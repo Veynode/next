@@ -34,10 +34,10 @@ export function BenchPage(fromAbove: FromAbove) {
   const phone = useMode() === "stack"
   const back = phone && backTo && <BackButton onClick={goBack} />
   const place = usePlace(sessionId)
-  const { status, agents, sessions, ownApps, servers } = place.view
+  const { status, agents, sessions, ownApps, servers, webEngines } = place.view
   const loaded = useOfSession(sessionId, (view) => view.loaded)
   const appAsk = useOfSession(sessionId, (view) => appAskIn(view))
-  const bench = useBenchTabs(sessionId)
+  const bench = useBenchTabs(sessionId, { isBench: true })
   const navigator = useAppNavigator()
   const { tabs, panes, layout, used, front, select } = bench
   const frontAsks = useOfSession(
@@ -47,7 +47,7 @@ export function BenchPage(fromAbove: FromAbove) {
   const session = sessions.find(({ id }) => id === sessionId)
   const hasAgent = session?.agent !== undefined
   const hasDesktop = showsDesktop(place) && place.view.protocol >= DESKTOP_SINCE
-  const offers = offered(ownApps, hasAgent, hasDesktop)
+  const offers = offered(ownApps, { hasAgent, hasDesktop, hasWeb: webEngines !== undefined })
   const apps = offeredApps(servers, hasAgent)
 
   const section = useRef<HTMLElement>(null)
@@ -82,6 +82,9 @@ export function BenchPage(fromAbove: FromAbove) {
     const left = () => {
       const { activeElement } = document
       const pane = activeElement?.matches("iframe") && activeElement.closest<HTMLElement>("[data-pane]")
+      // One that this window has itself is not in the pane, but over it.
+      const web = activeElement?.matches("webview") && tabs.find(({ id }) => activeElement.id === id)
+      if (web && web.id !== front?.id) return select(web.id)
       if (pane) use(Number(pane.dataset.pane))
     }
     window.addEventListener("blur", left)

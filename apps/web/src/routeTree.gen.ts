@@ -21,6 +21,7 @@ import { Route as SettingsAppsRouteImport } from "./routes/settings.apps"
 import { Route as SettingsComputerUseRouteImport } from "./routes/settings.computer-use"
 import { Route as SettingsComputersRouteImport } from "./routes/settings.computers"
 import { Route as SettingsServersRouteImport } from "./routes/settings.servers"
+import { Route as SettingsWebRouteImport } from "./routes/settings.web"
 import { Route as OverviewComputersComputerIdRouteImport } from "./routes/overview.computers.$computerId"
 import { Route as OverviewSSessionIdRouteImport } from "./routes/overview.s.$sessionId"
 import { Route as SSessionIdBenchRouteImport } from "./routes/s.$sessionId.bench"
@@ -89,6 +90,11 @@ const SettingsServersRoute = SettingsServersRouteImport.update({
   path: "/servers",
   getParentRoute: () => SettingsRoute,
 } as any)
+const SettingsWebRoute = SettingsWebRouteImport.update({
+  id: "/web",
+  path: "/web",
+  getParentRoute: () => SettingsRoute,
+} as any)
 const OverviewComputersComputerIdRoute =
   OverviewComputersComputerIdRouteImport.update({
     id: "/computers/$computerId",
@@ -142,6 +148,7 @@ export interface FileRoutesByFullPath {
   "/settings/computer-use": typeof SettingsComputerUseRoute
   "/settings/computers": typeof SettingsComputersRouteWithChildren
   "/settings/servers": typeof SettingsServersRoute
+  "/settings/web": typeof SettingsWebRoute
   "/overview/computers/$computerId": typeof OverviewComputersComputerIdRoute
   "/overview/s/$sessionId": typeof OverviewSSessionIdRouteWithChildren
   "/s/$sessionId/bench": typeof SSessionIdBenchRoute
@@ -163,6 +170,7 @@ export interface FileRoutesByTo {
   "/settings/computer-use": typeof SettingsComputerUseRoute
   "/settings/computers": typeof SettingsComputersRouteWithChildren
   "/settings/servers": typeof SettingsServersRoute
+  "/settings/web": typeof SettingsWebRoute
   "/overview/computers/$computerId": typeof OverviewComputersComputerIdRoute
   "/overview/s/$sessionId": typeof OverviewSSessionIdRouteWithChildren
   "/s/$sessionId/bench": typeof SSessionIdBenchRoute
@@ -185,6 +193,7 @@ export interface FileRoutesById {
   "/settings/computer-use": typeof SettingsComputerUseRoute
   "/settings/computers": typeof SettingsComputersRouteWithChildren
   "/settings/servers": typeof SettingsServersRoute
+  "/settings/web": typeof SettingsWebRoute
   "/overview/computers/$computerId": typeof OverviewComputersComputerIdRoute
   "/overview/s/$sessionId": typeof OverviewSSessionIdRouteWithChildren
   "/s/$sessionId/bench": typeof SSessionIdBenchRoute
@@ -208,6 +217,7 @@ export interface FileRouteTypes {
     | "/settings/computer-use"
     | "/settings/computers"
     | "/settings/servers"
+    | "/settings/web"
     | "/overview/computers/$computerId"
     | "/overview/s/$sessionId"
     | "/s/$sessionId/bench"
@@ -229,6 +239,7 @@ export interface FileRouteTypes {
     | "/settings/computer-use"
     | "/settings/computers"
     | "/settings/servers"
+    | "/settings/web"
     | "/overview/computers/$computerId"
     | "/overview/s/$sessionId"
     | "/s/$sessionId/bench"
@@ -250,6 +261,7 @@ export interface FileRouteTypes {
     | "/settings/computer-use"
     | "/settings/computers"
     | "/settings/servers"
+    | "/settings/web"
     | "/overview/computers/$computerId"
     | "/overview/s/$sessionId"
     | "/s/$sessionId/bench"
@@ -353,6 +365,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SettingsServersRouteImport
       parentRoute: typeof SettingsRoute
     }
+    "/settings/web": {
+      id: "/settings/web"
+      path: "/web"
+      fullPath: "/settings/web"
+      preLoaderRoute: typeof SettingsWebRouteImport
+      parentRoute: typeof SettingsRoute
+    }
     "/overview/computers/$computerId": {
       id: "/overview/computers/$computerId"
       path: "/computers/$computerId"
@@ -452,6 +471,7 @@ interface SettingsRouteChildren {
   SettingsComputerUseRoute: typeof SettingsComputerUseRoute
   SettingsComputersRoute: typeof SettingsComputersRouteWithChildren
   SettingsServersRoute: typeof SettingsServersRoute
+  SettingsWebRoute: typeof SettingsWebRoute
 }
 
 const SettingsRouteChildren: SettingsRouteChildren = {
@@ -462,6 +482,7 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsComputerUseRoute: SettingsComputerUseRoute,
   SettingsComputersRoute: SettingsComputersRouteWithChildren,
   SettingsServersRoute: SettingsServersRoute,
+  SettingsWebRoute: SettingsWebRoute,
 }
 
 const SettingsRouteWithChildren = SettingsRoute._addFileChildren(

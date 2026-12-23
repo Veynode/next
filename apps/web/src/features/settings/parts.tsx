@@ -1,5 +1,6 @@
 import {
   BotIcon,
+  GlobeIcon,
   LayoutGridIcon,
   LaptopIcon,
   type LucideIcon,
@@ -20,6 +21,7 @@ import { AppList } from "./AppList"
 import { AddComputer, ComputerList } from "./ComputerList"
 import { ComputerUse } from "./ComputerUse"
 import { AddServer, ServerList } from "./ServerList"
+import { WebBrowser } from "./WebBrowser"
 
 type Part = {
   title: string
@@ -38,6 +40,7 @@ export const parts: Record<SettingsPart, Part> = {
   computers: { title: "Computers", icon: LaptopIcon, View: ComputerList, Action: AddComputer },
   agents: { title: "Agents", icon: BotIcon, View: AgentList },
   "computer-use": { title: "Computer use", icon: MousePointerClickIcon, View: ComputerUse },
+  web: { title: "Browser", icon: GlobeIcon, View: WebBrowser },
   apps: { title: "MCP Apps", icon: LayoutGridIcon, View: AppList },
   servers: { title: "MCP servers", icon: PlugIcon, View: ServerList, Action: AddServer },
 }

@@ -1,4 +1,4 @@
-import { nameOfSelection, readSelection, type SentSelection } from "@veynode/protocol"
+import { nameOfSelection, type PageSelection, readSelection, type SentSelection } from "@veynode/protocol"
 import type { StickerKind } from "@veynode/ui"
 
 import type { Ran, SentFile } from "./timeline"
@@ -16,8 +16,8 @@ export const askedAside = (text: string) => /^\s*\/btw(?!\S)([\s\S]*)$/i.exec(te
 
 /** A text that Claude's own app takes for pasted. It ends where the same id is, and not at an end that was pasted. */
 const PASTED = /^<pasted_content([^>\n]*)>([\s\S]*?)<\/pasted_content\1>\s*/gm
-/** What was selected in a terminal, a file or a chat of Veynode's: see `writeSelection`. */
-const SELECTED = /^<(terminal|file|chat)-selection(?: [^>\n]*)?>\n[\s\S]*?\n<\/\1-selection>\s*/gm
+/** What was selected in a terminal, a file, a chat or a web page of Veynode's: see `writeSelection`. */
+const SELECTED = /^<(terminal|file|chat|page)-selection(?: [^>\n]*)?>\n[\s\S]*?\n<\/\1-selection>\s*/gm
 /** A command run with `!` in Claude Code, and what it printed: together, or in a message of its own. */
 const SHELL =
   /^(?=<(?:bash|local-command)-)(?:<bash-input>([\s\S]*?)<\/bash-input>\s*)?(?:<(bash|local-command)-stdout>([\s\S]*?)<\/\2-stdout>\s*)?(?:<(bash|local-command)-stderr>([\s\S]*?)<\/\4-stderr>\s*)?/gm
@@ -94,8 +94,13 @@ function linesIn(text: string): string {
   return count === 1 ? "1 line" : `${count} lines`
 }
 
-/** Which lines of a file were selected, or how many of a terminal or a chat. */
+/** Which lines of a file were selected, or how many of a terminal or a chat. Of an element of a page, where it is written. */
 export function detailOf(selection: SentSelection): string {
+  if ("element" in selection) {
+    const { tag, component, source } = selection.element
+    const is = selection.comment ? (component ?? `<${tag}>`) : "Element"
+    return [is, source?.replace(/^.*\//, "")].filter(Boolean).join(" · ")
+  }
   if ("from" in selection) return `Quote · ${linesIn(selection.text)}`
   if ("title" in selection || !selection.lines) return linesIn(selection.text)
   const [first, last] = selection.lines
@@ -105,7 +110,16 @@ export function detailOf(selection: SentSelection): string {
 /** Undefined: the one of a file with its name. */
 export function stickerOf(selection: SentSelection): StickerKind | undefined {
   if ("title" in selection) return "terminal"
+  if ("element" in selection) return "globe"
   return "from" in selection ? "doc" : undefined
+}
+
+/** For a person who opens it: what was said, and what went with it of the page. */
+function wordsOf({ url, comment, element }: PageSelection): string {
+  const { html, styles, size, window, ...rest } = element
+  const about = { url, ...rest, size: size.join(" × "), window: window.join(" × "), ...styles, html }
+  const lines = Object.entries(about).flatMap(([key, one]) => (one ? [`${key}: ${one}`] : []))
+  return [...(comment ? [comment, ""] : []), ...lines].join("\n")
 }
 
 const firstLine = (text: string) => text.trim().split("\n", 1)[0]!
@@ -191,7 +205,8 @@ export function readPrompt(all: string, hasPictures = false): { text: string; fi
   text = take(text, SELECTED, (whole) => {
     const selection = readSelection(whole.trimEnd())
     if (!selection) return whole
-    const [name, { text }] = [nameOfSelection(selection), selection]
+    const name = nameOfSelection(selection)
+    const text = "element" in selection ? wordsOf(selection) : selection.text
     return "title" in selection
       ? terminal(name, text)
       : { name, opens: { as: "text", sticker: stickerOf(selection), detail: detailOf(selection), text } }

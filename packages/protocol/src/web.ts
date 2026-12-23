@@ -1,0 +1,91 @@
+/** Which browser of a computer shows the pages of its tabs. `auto`: Veynode's own when it is there, or else one that is. */
+export const AUTO_ENGINE = "auto";
+/** Electron, which Veynode gets when the person wants it. The window of `vn desktop` is of it, too. */
+export const OWN_ENGINE = "electron";
+
+export type WebConfig = {
+  /** `auto`, `electron` or one of `WebEngines.found`. */
+  engine: string;
+};
+
+/** The browsers of a computer that can show a page. */
+export type WebEngines = {
+  /** Those the person has installed. */
+  found: { id: string; name: string }[];
+  /** Veynode's own. `coming`: how much of it is here, from 0 to 1. `bytes`: how large it is to get. */
+  own: { isInstalled: boolean; coming?: number | undefined; bytes: number };
+};
+
+/** What shows the pages of a computer now. Undefined: it has none, and one has to be installed first. */
+export function engineOf(engines: WebEngines, { engine }: WebConfig): string | undefined {
+  const there = [...(engines.own.isInstalled ? [OWN_ENGINE] : []), ...engines.found.map(({ id }) => id)];
+  return there.includes(engine) ? engine : there[0];
+}
+
+/**
+ * What goes over the channel of `web/open`: a byte that says what it is, and that. Texts are JSON of the Chrome DevTools
+ * Protocol: commands one way, answers and events the other. The commands that a browser does not have are `Veynode.show`
+ * (`WebShow`), `Veynode.hide` and `Veynode.drawn` (`{ number }`, of each picture that is dealt with).
+ */
+export const WEB = {
+  text: 0,
+  /** A picture of the page as a JPEG, with its number before it (4 bytes). */
+  picture: 1,
+  /** A frame of H.264, as screen-relay writes it (its PROTOCOL.md). Its number is the frame's sequence. */
+  frame: 2,
+} as const;
+
+/** How the page is shown to who watches it. */
+export type WebShow = {
+  /** Of the page, in its own px. */
+  width: number;
+  height: number;
+  /** How many px of the picture one of these is. */
+  scale: number;
+  /** As a phone has it: with fingers, and with the page's own viewport. */
+  mobile: boolean;
+  /** `video`: H.264, from an engine that can. Else the pictures come one by one. */
+  form: "video" | "pictures";
+  /** The most pictures a second that this screen can show. */
+  rate: number;
+};
+
+/** What a person writes as an address. A word alone is looked for. */
+export function addressOf(text: string): string {
+  const said = text.trim();
+  if (/^(https?|file|about|data|blob):/i.test(said) && URL.canParse(said)) return new URL(said).href;
+  if (/^:?\d{2,5}(\/|$)/.test(said)) return addressOf(`localhost:${said.replace(/^:/, "")}`);
+  // Who signs in with an address writes that before the host. It is not to be looked for on the web.
+  const [host = ""] = said.replace(/^(?!mailto:)[^\s/?#@:]+:[^\s/?#@]*@/i, "").split(/[/?#]/, 1);
+  // A word with a port is a computer in the same network.
+  const isLocal =
+    /^((localhost|[\w-]+\.(localhost|test|local)|\d+(\.\d+){3}|\[[\da-f:]+\])(:\d+)?|(?=.*[a-z])[\w-]+:\d+)$/i.test(
+      host,
+    );
+  const isHost = isLocal || /^[^\s:@]+\.[a-z\p{L}][^\s:@.]+(:\d+)?$/iu.test(host);
+  const url = `${isLocal ? "http" : "https"}://${said}`;
+  if (said !== "" && !/\s/.test(host) && isHost && URL.canParse(url)) return new URL(url).href;
+  return `https://www.google.com/search?${new URLSearchParams({ q: said })}`;
+}
+
+/** An address on the computer itself, which another one does not reach. */
+export const isLocalAddress = (url: string): boolean =>
+  URL.canParse(url) && /^(localhost|.+\.localhost|127(\.\d+){3}|0\.0\.0\.0|\[::1?\])$/.test(new URL(url).hostname);
+
+const SECRET =
+  /token|secret|passw(or)?d|passphrase|api[_-]?key|auth[_-]?key|signature|session|credential|authorization|cookie|^(x-)?auth$|^code$|^otp$/i;
+/** Whether something with this name is likely to sign somebody in. */
+export const isSecret = (name: string): boolean => SECRET.test(name);
+
+/** An address without what signs somebody in, for whoever is not to have that, such as an agent. */
+export function withoutSecrets(url: string): string {
+  if (!URL.canParse(url)) return url;
+  const plain = new URL(url);
+  if (plain.username) plain.username = "hidden";
+  if (plain.password) plain.password = "hidden";
+  for (const name of new Set(plain.searchParams.keys())) if (isSecret(name)) plain.searchParams.set(name, "hidden");
+  plain.hash = plain.hash.replace(/(?<![^#?&=])([^#?&=]+)=[^&]*/g, (all, name: string) =>
+    isSecret(name) ? `${name}=hidden` : all,
+  );
+  return plain.href;
+}

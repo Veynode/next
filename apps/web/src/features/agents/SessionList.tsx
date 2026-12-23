@@ -13,6 +13,7 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   transitions,
+  useSidebar,
 } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useAtom } from "jotai"
@@ -26,6 +27,8 @@ import { FolderIcon } from "../../shell/FolderIcon"
 import { later } from "../../shell/later"
 import { RowMenu } from "../../shell/RowMenu"
 import { folderName, NO_FOLDER } from "./folder-name"
+import { FoldedFolders } from "./FoldedFolders"
+import { type Folder, statusOf } from "./folders"
 import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
 import { closedAtom, inOrder, movedTo, orderAtom, reordered } from "./order"
 import { SessionMenuItems } from "./SessionActions"
@@ -60,8 +63,6 @@ const samples = {
 /** The list of the folders, among those that can be put in order. The others are the chats of a folder, by its key. */
 const FOLDERS = ""
 
-type Folder = { key: string; place: Place; inside: Session[] }
-
 /** What the rows do, each with the key of its list. It is one object for good, or every row would be drawn again. */
 type Hands = {
   lift: (list: string) => void
@@ -81,6 +82,7 @@ type Hands = {
 export function SessionList() {
   const { places, sessions } = useNodes()
   const wide = useMode() !== "stack"
+  const isFolded = useSidebar().state === "collapsed" && wide
   const open = useStackState().stack.find(isSession)?.params.sessionId
   const linkTo = useSessionLink()
   const [order, setOrder] = useAtom(orderAtom)
@@ -96,7 +98,7 @@ export function SessionList() {
     const touch = (e: TouchEvent) => el?.querySelector("[data-lifted]") && e.cancelable && e.preventDefault()
     el?.addEventListener("touchmove", touch, { passive: false })
     return () => el?.removeEventListener("touchmove", touch)
-  }, [])
+  }, [isFolded])
 
   const placeOf = new Map(places.flatMap((place) => place.view.sessions.map(({ id }) => [id, place] as const)))
   const byKey = new Map<string, Folder>()
@@ -147,8 +149,17 @@ export function SessionList() {
       if (now !== ids) drawn.current.keep(name, now)
     },
   }))
+  if (isFolded)
+    return (
+      <FoldedFolders
+        folders={folders}
+        open={open}
+        linkTo={linkTo}
+        onUnfold={(key) => setClosed(closed.filter((one) => one !== key))}
+      />
+    )
   return (
-    <SidebarGroup ref={box} className="group-data-[collapsible=icon]:hidden">
+    <SidebarGroup ref={box}>
       <SidebarMenu
         render={<Reorder.Group ref={list} as="ul" axis="y" values={keys} onReorder={(ids) => hands.order(ids)} />}
       >
@@ -349,13 +360,6 @@ const SessionRow = memo(function SessionRow(props: {
     </RowMenu>
   )
 })
-
-/** What the chats of a folder do, as far as the person has to know it: one that waits for them comes first. */
-function statusOf({ place, inside }: Folder): SessionStatus {
-  if (place.view.status !== "online") return "idle"
-  const all = inside.map(({ status }) => status)
-  return (["waiting", "running"] as const).find((status) => all.includes(status)) ?? "idle"
-}
 
 function FolderRow(props: {
   folder: Folder

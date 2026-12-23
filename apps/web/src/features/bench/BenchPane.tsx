@@ -4,6 +4,7 @@ import { PlusIcon } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 
 import { contentOf, type FromAbove, TabIcon, titleOf } from "./kinds"
+import { useLinks } from "./links"
 import { TabStrip } from "./TabStrip"
 import { useGit } from "./use-git"
 
@@ -48,6 +49,7 @@ export function BenchPane({
       className="flex min-h-0 min-w-0 flex-1 flex-col"
       onPointerDownCapture={onUse}
       onFocusCapture={onUse}
+      onClick={useLinks(session.id)}
     >
       <header className="flex-none border-b pt-[var(--stack-inset-top,0px)] in-data-stack-tight:not-focus-within:hidden">
         <div className="flex h-(--title-bar) items-center gap-1 pr-2 pl-3 max-md:gap-0 max-md:pl-2">

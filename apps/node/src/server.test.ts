@@ -29,6 +29,7 @@ import { pathToFileURL } from "node:url";
 import { version } from "../package.json";
 import type { AgentProgram } from "./acp/agents";
 import { Desktop } from "./bench/desktop";
+import { WebPages } from "./bench/web/pages";
 import { TerminalClient } from "./bench/terminal-client";
 import { McpConfigStore } from "./mcp/config";
 import { serve } from "./server";
@@ -261,6 +262,7 @@ const start = (port = 0, key = "") =>
       "terminals",
     ]),
     desktop: new Desktop(join(home, "data"), () => engineFile),
+    web: new WebPages({ home: join(home, "data"), own: join(home, "electron"), program: "", page: "" }),
     holdOffSleep: () => {
       sleep.push("held off");
       return () => void sleep.push("let go");

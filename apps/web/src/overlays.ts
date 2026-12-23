@@ -41,6 +41,7 @@ export const overlays = {
   },
   folder: { view: FolderDialog },
   history: { view: later(async () => (await import("./features/agents/HistoryDialog")).HistoryDialog, WAITING) },
+  link: { view: later(async () => (await import("./features/bench/LinkMenu")).LinkDialog, WAITING) },
   picture: {
     view: later(async () => (await import("./features/bench/chat/PictureOverlay")).PictureOverlay, null),
     paged: true,

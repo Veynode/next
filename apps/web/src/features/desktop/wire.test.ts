@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { ackOf, codecOf, inputOf, KEYS, maskOf, readMessage, speechOf } from "./wire"
+import { codecOf } from "../../shell/frames"
+import { ackOf, inputOf, KEYS, maskOf, readMessage, speechOf } from "./wire"
 
 const hex = (bytes: Uint8Array) => bytes.toHex()
 const HEAD = "4e534c3101"

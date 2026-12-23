@@ -25,7 +25,7 @@ const MARGIN = 16
  */
 export class AppStore {
   /** An App wants to lead somewhere. The app's root asks the person. */
-  onLink: (url: string) => void = () => {}
+  onLink: (url: string, sessionId: string) => void = () => {}
   /** Something the person pressed in one of Veynode's own Apps failed out of its sight. */
   onFail: (message: string) => void = () => {}
   readonly #request: Request
@@ -95,7 +95,7 @@ export class AppStore {
               else unsent.addSelection(sessionId, file)
           }
         : undefined,
-      onLink: (url) => this.onLink(url),
+      onLink: (url) => this.onLink(url, sessionId),
       // Ours has its own.
       margin: own ? 0 : MARGIN,
       onHeight: setHeight,

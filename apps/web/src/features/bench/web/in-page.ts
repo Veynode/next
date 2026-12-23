@@ -1,0 +1,306 @@
+import type { PageElement } from "@veynode/protocol"
+
+/**
+ * What runs in the web page itself. Each function goes there as its own text, so it uses only what it is given and what
+ * a page has: nothing of this module, and nothing that is imported.
+ */
+type SourceMap = {
+  mappings?: string
+  sources?: (string | null)[]
+  sourceRoot?: string
+  sections?: { offset: { line: number; column: number }; map: SourceMap }[]
+}
+
+/** The file and the line that this place in a script was made of, by its source map. All count from 0. */
+export function originalOf(map: SourceMap, line: number, column: number): { source: string; line: number } | undefined {
+  const section = map.sections?.findLast(
+    ({ offset }) => offset.line < line || (offset.line === line && offset.column <= column),
+  )
+  if (map.sections) {
+    if (!section) return undefined
+    const { offset } = section
+    return originalOf(section.map, line - offset.line, offset.line === line ? column - offset.column : column)
+  }
+  const DIGITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+  let [source, from] = [0, 0]
+  let found: { source: string; line: number } | undefined
+  const lines = (map.mappings ?? "").split(";")
+  for (let at = 0; at <= line && at < lines.length; at++) {
+    let place = 0
+    for (const part of lines[at]!.split(",")) {
+      const values: number[] = []
+      let [value, shift] = [0, 0]
+      for (const letter of part) {
+        const digit = DIGITS.indexOf(letter)
+        value += (digit & 31) * 2 ** shift
+        shift += 5
+        if (digit & 32) continue
+        values.push(value % 2 ? -(value - 1) / 2 : value / 2)
+        ;[value, shift] = [0, 0]
+      }
+      if (values.length === 0) continue
+      place += values[0]!
+      // What begins after the place we look for says nothing about it.
+      if (at === line && place > column) return found
+      if (values.length < 4) continue
+      source += values[1]!
+      from += values[2]!
+      const name = map.sources?.[source]
+      if (at === line && name) found = { source: `${map.sourceRoot ?? ""}${name}`, line: from }
+    }
+  }
+  return found
+}
+
+/**
+ * Says what an element is, for an agent that is to find it in the code. Its component and file are known where a page
+ * runs in development.
+ */
+export async function describe(element: Element, original: typeof originalOf): Promise<PageElement> {
+  const cut = (text: string, most: number) => (text.length > most ? `${text.slice(0, most)}…` : text)
+  const found: { component?: string | undefined; source?: string | undefined } = {}
+
+  const isOwn = (url: string) => !/node_modules|react-dom|react_jsx|jsx-(dev-)?runtime|react-stack|\/deps\//.test(url)
+  /** Without what a dev server puts around the path of a file. */
+  const plain = (url: string) =>
+    decodeURIComponent(url)
+      .replace(/^(webpack-internal|webpack|turbopack|rsc|file):\/{2,3}/, "")
+      .replace(/^https?:\/\/[^/]+\//, "")
+      .replace(/^(\([^)]*\)|_N_E|\[project\])\//, "")
+      .replace(/^(\.|@fs)\//, "")
+      .replace(/[?#].*$/, "")
+
+  /** The place a line of a stack names, in the file it was written in. */
+  const written = async (url: string, line: number, column: number) => {
+    const last = `${plain(url)}:${line}`
+    if (!/^https?:/.test(url)) return last
+    try {
+      // oxlint-disable-next-line no-restricted-globals -- The page's own files, asked for in that page.
+      const get = fetch
+      const code = await (await get(url)).text()
+      const link = /\/\/[#@] sourceMappingURL=(\S+)\s*$/.exec(code.slice(-5_000_000))?.[1]
+      if (!link) return last
+      const map = (await (await get(new URL(link, url))).json()) as SourceMap
+      const place = original(map, line - 1, column - 1)
+      if (!place) return last
+      // Some say only the name, as it is beside the script.
+      const source = /[/:]/.test(place.source) ? plain(place.source) : plain(new URL(place.source, url).href)
+      return `${source}:${place.line + 1}`
+    } catch {
+      return last
+    }
+  }
+
+  type Fiber = {
+    type: unknown
+    return: Fiber | null
+    _debugOwner?: Fiber & { name?: string }
+    _debugStack?: { stack?: string }
+    _debugSource?: { fileName: string; lineNumber: number }
+  }
+  const nameOf = (type: unknown): string | undefined => {
+    if (typeof type === "function") return (type as { displayName?: string }).displayName ?? (type.name || undefined)
+    const inner = type as { displayName?: string; render?: unknown; type?: unknown } | null
+    if (typeof type !== "object" || !inner) return undefined
+    return inner.displayName ?? nameOf(inner.render ?? inner.type)
+  }
+  const inReact = async (first: Fiber) => {
+    let fiber: Fiber | null = first
+    for (let steps = 0; fiber && steps < 40; steps++, fiber = fiber.return) {
+      const { _debugSource: source, _debugStack: stack } = fiber
+      found.component ??= nameOf(fiber._debugOwner?.type) ?? fiber._debugOwner?.name
+      if (source) return void (found.source ??= `${source.fileName}:${source.lineNumber}`)
+      for (const row of stack?.stack?.split("\n").slice(1) ?? []) {
+        const [, url, line, column] =
+          /\(?((?:https?|webpack-internal|file|rsc|about):.+?):(\d+):(\d+)\)?$/.exec(row.trim()) ?? []
+        if (!url || !isOwn(url)) continue
+        found.source = await written(url, Number(line), Number(column))
+        return
+      }
+    }
+    for (fiber = first; fiber && !found.component; fiber = fiber.return) found.component = nameOf(fiber.type)
+  }
+
+  try {
+    for (let at: Element | null = element; at && !found.source; at = at.parentElement) {
+      const own = at as unknown as Record<string, unknown>
+      const key = Object.keys(at).find((name) => /^__react(Fiber|InternalInstance)\$/.test(name))
+      const { loc } = (own.__svelte_meta ?? {}) as { loc?: { file: string; line: number } }
+      const vue = (own.__vueParentComponent ?? {}) as { type?: { __file?: string; __name?: string; name?: string } }
+      const said = at.getAttribute("data-astro-source-file")
+      if (key) await inReact(own[key] as Fiber)
+      else if (loc) found.source = `${loc.file}:${loc.line}`
+      else if (vue.type?.__file)
+        Object.assign(found, { source: vue.type.__file, component: vue.type.__name ?? vue.type.name })
+      else if (said) found.source = `${said}:${at.getAttribute("data-astro-source-loc") ?? ""}`.replace(/:$/, "")
+      if (key) break
+    }
+  } catch {
+    // Nobody promises that these are there, or stay as they are.
+  }
+
+  const names = (one: Element) =>
+    [...one.classList].filter((name) => /^[a-z][\w-]{1,40}$/i.test(name)).map((name) => `.${CSS.escape(name)}`)
+  const isOnly = (selector: string) => document.querySelectorAll(selector).length === 1
+  /** What finds it, as short as it can be. */
+  const selectorOf = () => {
+    let rest = ""
+    for (let at: Element | null = element; at; at = at.parentElement) {
+      const tag = at.localName
+      const test = at.getAttribute("data-testid")
+      const own = [
+        ...(at.id ? [`#${CSS.escape(at.id)}`] : []),
+        ...(test ? [`[data-testid="${CSS.escape(test)}"]`] : []),
+        ...names(at).map((name) => `${tag}${name}`),
+        tag,
+      ]
+      const short = own.find((one) => isOnly(one + rest))
+      if (short) return short + rest
+      const same = [...(at.parentElement?.children ?? [])].filter(({ localName }) => localName === tag)
+      rest = ` > ${tag}${same.length > 1 ? `:nth-of-type(${same.indexOf(at) + 1})` : ""}${rest}`
+    }
+    return rest.replace(/^ > /, "")
+  }
+
+  const text = (element instanceof HTMLElement ? element.innerText : element.textContent)?.trim().replace(/\s+/g, " ")
+  const shell = element.cloneNode(false) as Element
+  const { width, height } = element.getBoundingClientRect()
+  const style = getComputedStyle(element)
+  const looks = [
+    "color",
+    "background-color",
+    "font-size",
+    "font-weight",
+    "padding",
+    "margin",
+    "border-radius",
+    "display",
+    "gap",
+  ]
+  const usual = /^(0px|none|normal|auto|rgba\(0, 0, 0, 0\)|0)$/
+  return {
+    tag: element.localName,
+    selector: selectorOf(),
+    ...(text ? { text: cut(text, 200) } : {}),
+    html: cut(shell.outerHTML.replace(/<\/[^>]*>$/, ""), 400),
+    ...found,
+    size: [Math.round(width), Math.round(height)],
+    window: [innerWidth, innerHeight],
+    styles: Object.fromEntries(
+      looks.map((name) => [name, style.getPropertyValue(name)]).filter(([, value]) => value && !usual.test(value)),
+    ),
+  }
+}
+
+/** What a page that is watched from elsewhere tells, as its own window would show it: see `Told`. */
+export type Told =
+  /** Of the pointer, and whether the person can write where the focus is. */
+  | { cursor: string }
+  | { field: boolean }
+  /** What a browser opens a window of its own for, which nobody would see there. */
+  | { select: { options: { name: string; disabled: boolean }[]; chosen: number } }
+  | { picks: { type: string; value: string } }
+  /** One that knows no phones is shown smaller than it is, and the person can make a part of it larger. */
+  | { zoom: number }
+
+/** The name of what `watch` tells with, and of the world it runs in, where the page does not see it. */
+export const TELL = "veynodeTell"
+
+/** Runs in every page that is watched from elsewhere, before anything of its own. */
+export function watch(tellName: string): void {
+  const say = (told: Told) =>
+    (globalThis as unknown as Record<string, (text: string) => void>)[tellName]?.(JSON.stringify(told))
+  let cursor = ""
+  let field = false
+  const world = globalThis as unknown as { veynodeAsked?: Element | undefined }
+  const within = (e: Event) => e.composedPath()[0] as Element
+
+  if (window === top) {
+    const zoom = () => say({ zoom: visualViewport?.scale ?? 1 })
+    visualViewport?.addEventListener("resize", zoom)
+    addEventListener("load", zoom)
+    zoom()
+  }
+  addEventListener(
+    "mousemove",
+    (e) => {
+      const at = within(e)
+      if (!(at instanceof Element)) return
+      const said = getComputedStyle(at).cursor
+      const isText = said === "auto" && at.matches("input:not([type]), input[type=text], textarea, [contenteditable]")
+      const now = said === "auto" ? (isText ? "text" : "default") : said
+      if (now !== cursor) say({ cursor: (cursor = now) })
+    },
+    { capture: true, passive: true },
+  )
+  const look = () => {
+    let at = document.activeElement
+    while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement
+    const isField =
+      at instanceof HTMLTextAreaElement ||
+      (at instanceof HTMLInputElement &&
+        !/^(button|checkbox|radio|submit|reset|file|range|color|image)$/.test(at.type)) ||
+      (at instanceof HTMLElement && at.isContentEditable)
+    if (isField !== field) say({ field: (field = isField) })
+  }
+  addEventListener("focusin", look, true)
+  addEventListener("focusout", () => setTimeout(look), true)
+
+  const ask = (e: Event) => {
+    const select = within(e).closest?.("select")
+    if (!select || select.multiple || select.size > 1 || select.disabled) return
+    if (e instanceof KeyboardEvent && !["Enter", " "].includes(e.key)) return
+    e.preventDefault()
+    select.focus()
+    world.veynodeAsked = select
+    const options = [...select.options].map(({ label, disabled }) => ({ name: label, disabled }))
+    say({ select: { options, chosen: select.selectedIndex } })
+  }
+  addEventListener("mousedown", ask, true)
+  addEventListener("keydown", ask, true)
+  addEventListener(
+    "click",
+    (e) => {
+      const input = within(e)
+      if (!(input instanceof HTMLInputElement) || input.disabled || input.readOnly) return
+      if (!/^(date|datetime-local|month|week|time|color)$/.test(input.type)) return
+      e.preventDefault()
+      world.veynodeAsked = input
+      say({ picks: { type: input.type, value: input.value } })
+    },
+    true,
+  )
+}
+
+/** Gives the field that was asked for what the person chose: the number of an option, or a value. */
+export function settle(chosen: number | string): void {
+  const { veynodeAsked: asked } = globalThis as unknown as { veynodeAsked?: Element }
+  if (asked instanceof HTMLSelectElement) asked.selectedIndex = Number(chosen)
+  else if (asked instanceof HTMLInputElement) asked.value = String(chosen)
+  asked?.dispatchEvent(new Event("input", { bubbles: true, composed: true }))
+  asked?.dispatchEvent(new Event("change", { bubbles: true }))
+}
+
+/** Whether the person can write in it. */
+export function isField(element: Element | null): boolean {
+  const at = element?.closest("input, textarea, [contenteditable]")
+  if (at instanceof HTMLInputElement)
+    return !/^(button|checkbox|radio|submit|reset|file|range|color|image)$/.test(at.type)
+  return at instanceof HTMLTextAreaElement || (at instanceof HTMLElement && at.isContentEditable)
+}
+
+/** What is selected, also in a field. */
+export function selected(): string {
+  type Inner = { shadowRoot?: ShadowRoot | null; contentDocument?: Document | null }
+  let at: Element | null = document.activeElement
+  for (;;) {
+    const { shadowRoot, contentDocument } = (at ?? {}) as Inner
+    const inner = (shadowRoot ?? contentDocument)?.activeElement
+    if (!inner) break
+    at = inner
+  }
+  // In a frame it is another window's `HTMLInputElement`.
+  const { value, selectionStart: from, selectionEnd: to } = (at ?? {}) as Partial<HTMLInputElement>
+  if (typeof value === "string" && typeof from === "number") return value.slice(from, to ?? undefined)
+  return (at?.ownerDocument ?? document).getSelection()?.toString() ?? ""
+}

@@ -1,0 +1,263 @@
+import { Button, Input } from "@veynode/ui"
+import { useAtom, useAtomValue } from "jotai"
+import { RotateCwSquareIcon, XIcon } from "lucide-react"
+import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
+
+import { canDecode } from "../../../shell/frames"
+import { useIsVisible } from "../../../shell/use-visible"
+import { anchorOf, type Corners, drawHere, overAtom } from "./here"
+import type { LivePage } from "./page"
+import { RemotePage } from "./RemotePage"
+import { type Size, sizesAtom, within } from "./sizes"
+import { usePageView } from "./use-page"
+
+/** Around a page that is not as large as there is room. */
+const MARGIN = 16
+/** While the size changes, the page elsewhere hears of it so often. */
+const SETTLE_MS = 120
+const SHARPEST = 2
+
+type Box = { width: number; height: number }
+
+/** By how it is laid out, and not where it is seen: the bench may be on its way in. */
+function cornersOf(box: HTMLElement): Corners {
+  const sheet = box.closest<HTMLElement>('[data-slot="sidebar-inset"]')
+  if (!sheet) return { left: false, right: false }
+  let [left, top] = [0, 0]
+  for (let at: Element | null = box; at instanceof HTMLElement && at !== sheet; at = at.offsetParent) {
+    left += at.offsetLeft
+    top += at.offsetTop
+  }
+  const isLow = top + box.offsetHeight >= sheet.offsetHeight - 1
+  return { left: isLow && left <= 1, right: isLow && left + box.offsetWidth >= sheet.offsetWidth - 1 }
+}
+
+/** The room for a page. `whole`: its height without a keyboard on the screen, for a page with a size of its own. */
+function useRoomIn(box: HTMLElement | null) {
+  const [room, setRoom] = useState<Box & { whole: number; corners: Corners }>()
+  useLayoutEffect(() => {
+    if (!box) return
+    const read = () => {
+      const [width, height] = [box.clientWidth, box.clientHeight]
+      if (width === 0 || height === 0) return
+      const isWriting = document.documentElement.hasAttribute("data-stack-keyboard")
+      setRoom((was) => ({
+        ...{ width, height, corners: cornersOf(box) },
+        whole: isWriting && was?.width === width ? Math.max(was.whole, height) : height,
+      }))
+    }
+    read()
+    const observer = new ResizeObserver(read)
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [box])
+  return room
+}
+
+/**
+ * Where a page is seen: as large as there is room, or as a device has it, and then smaller if it has to be. `children`
+ * stands over the page and is told how it is drawn.
+ */
+export function Stage({
+  tabId,
+  page,
+  isHere,
+  isSeen,
+  dark,
+  children,
+}: {
+  tabId: string
+  page: LivePage
+  isHere: boolean
+  isSeen: boolean
+  /** What the page is told of the person's taste. Undefined: what is so on its computer. */
+  dark: boolean
+  children: (drawn: Box & { scale: number }) => ReactNode
+}) {
+  const [stage, setStage] = useState<HTMLDivElement | null>(null)
+  const room = useRoomIn(stage)
+  const [sizes, setSizes] = useAtom(sizesAtom)
+  const size = sizes[tabId]
+  const over = useAtomValue(overAtom)[tabId]
+  const isVisible = useIsVisible()
+  const watches = isSeen && isVisible
+  const set = (next: Size | undefined) => setSizes((all) => ({ ...all, [tabId]: next }))
+
+  const { width, height } = size ?? room ?? { width: 0, height: 0 }
+  const scale =
+    size && room ? Math.min(1, (room.width - 2 * MARGIN) / width, Math.max(0.2, (room.whole - 2 * MARGIN) / height)) : 1
+
+  const mobile = size?.mobile === true
+  const inLeft = !size && room?.corners.left === true
+  const inRight = !size && room?.corners.right === true
+  // Before the browser draws: the webview is where its tab was a moment ago.
+  useLayoutEffect(() => {
+    if (!isHere || !isSeen || width === 0) return
+    drawHere(tabId, { width, height, scale, corners: { left: inLeft, right: inRight }, isTouched: mobile })
+  }, [tabId, isHere, isSeen, width, height, scale, inLeft, inRight, mobile])
+  useLayoutEffect(() => (isHere && isSeen ? () => drawHere(tabId, undefined) : undefined), [tabId, isHere, isSeen])
+
+  const first = useRef(true)
+  const shape = useEffectEvent(() => {
+    const isTouched = matchMedia("(pointer: coarse)").matches
+    const sharp = Math.min(SHARPEST, Math.max(1, devicePixelRatio * scale))
+    page.shape(
+      { width, height, scale: sharp, mobile: size ? size.mobile : !isHere && isTouched, fits: !size, dark },
+      isHere ? undefined : canDecode() ? "video" : "pictures",
+    )
+  })
+  useEffect(() => {
+    if (!watches || width === 0) return
+    if (first.current) {
+      first.current = false
+      return shape()
+    }
+    const timer = setTimeout(shape, isHere ? 0 : SETTLE_MS)
+    return () => clearTimeout(timer)
+  }, [page, isHere, watches, width, height, scale, mobile, dark])
+  useEffect(() => {
+    if (isHere || !watches) return
+    return () => page.hide()
+  }, [page, isHere, watches])
+
+  // Such a page is then higher than what is left, and what is written in is brought there.
+  const { inField } = usePageView(page)
+  const left = size && room && room.height < room.whole ? room.height : undefined
+  useEffect(() => {
+    if (left === undefined || !stage || !inField) return
+    void page.fieldAt().then(
+      (at) => at !== undefined && stage.scrollTo({ top: MARGIN + at * scale - left / 2, behavior: "smooth" }),
+      () => {},
+    )
+  }, [page, stage, inField, left, scale])
+
+  const drawn = { width, height, scale }
+  const overIt = width > 0 && children(drawn)
+  return (
+    <div
+      // Its lowest line stays above what the phone has there, if nothing else of the tab is under it.
+      className={`flex min-h-0 min-w-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)] not-last:pb-0 ${size ? "bg-muted" : "bg-background"}`}
+    >
+      {size && <SizeBar size={size} scale={scale} onSize={set} />}
+      <div ref={setStage} className="relative flex min-h-0 flex-1 overflow-auto">
+        <div
+          className={`relative flex-none ${size ? "m-auto bg-background shadow-sm ring-1 ring-border" : ""}`}
+          style={
+            {
+              width: width * scale,
+              height: height * scale,
+              ...(isHere && { anchorName: anchorOf(tabId) }),
+            } as CSSProperties
+          }
+        >
+          {!isHere && width > 0 && <RemotePage page={page} drawn={drawn} active={watches} />}
+          {isHere ? over && createPortal(overIt, over) : overIt}
+          {size && room && (
+            <>
+              <Handle side="right" size={size} scale={scale} onSize={set} />
+              <Handle side="bottom" size={size} scale={scale} onSize={set} />
+              <Handle side="corner" size={size} scale={scale} onSize={set} />
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const HANDLES = {
+  right: "-right-3 inset-y-0 w-3 cursor-ew-resize after:h-8 after:w-1",
+  bottom: "-bottom-3 inset-x-0 h-3 cursor-ns-resize after:h-1 after:w-8",
+  corner: "-right-3 -bottom-3 size-3 cursor-nwse-resize after:size-1.5",
+}
+
+/** An edge of the page that is dragged, with the page in the middle: it grows on both sides. */
+function Handle({
+  side,
+  size,
+  scale,
+  onSize,
+}: {
+  side: keyof typeof HANDLES
+  size: Size
+  scale: number
+  onSize: (size: Size) => void
+}) {
+  const from = useRef<{ x: number; y: number; size: Size; scale: number }>(undefined)
+  return (
+    <div
+      aria-hidden
+      className={`absolute touch-none after:absolute after:top-1/2 after:left-1/2 after:-translate-1/2 after:rounded-full after:bg-muted-foreground/60 hover:after:bg-foreground ${HANDLES[side]}`}
+      onPointerDown={(e) => {
+        e.preventDefault()
+        e.currentTarget.setPointerCapture(e.pointerId)
+        from.current = { x: e.clientX, y: e.clientY, size, scale }
+      }}
+      onPointerMove={(e) => {
+        const began = from.current
+        if (!began || !e.currentTarget.hasPointerCapture(e.pointerId)) return
+        const by = 2 / began.scale
+        onSize({
+          mobile: size.mobile,
+          width: side === "bottom" ? size.width : within(began.size.width + (e.clientX - began.x) * by),
+          height: side === "right" ? size.height : within(began.size.height + (e.clientY - began.y) * by),
+        })
+      }}
+      onLostPointerCapture={() => (from.current = undefined)}
+    />
+  )
+}
+
+/** The size in numbers, which can be written too. */
+function SizeBar({ size, scale, onSize }: { size: Size; scale: number; onSize: (size: Size | undefined) => void }) {
+  return (
+    <div className="flex h-9 flex-none items-center justify-center gap-1.5 border-b text-xs text-muted-foreground max-md:h-11 max-md:text-sm">
+      <Px label="Width" value={size.width} onChange={(width) => onSize({ ...size, width })} />
+      ×
+      <Px label="Height" value={size.height} onChange={(height) => onSize({ ...size, height })} />
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Rotate"
+        title="Rotate"
+        onClick={() => onSize({ ...size, width: size.height, height: size.width })}
+      >
+        <RotateCwSquareIcon />
+      </Button>
+      {scale < 1 && <span className="tabular-nums">{Math.round(scale * 100)}%</span>}
+      <Button variant="ghost" size="icon-sm" aria-label="Fit" title="Fit" onClick={() => onSize(undefined)}>
+        <XIcon />
+      </Button>
+    </div>
+  )
+}
+
+function Px({ label, value, onChange }: { label: string; value: number; onChange: (px: number) => void }) {
+  const [written, setWritten] = useState<string>()
+  const settle = () => {
+    const px = Number(written)
+    if (written !== undefined && px > 0) onChange(within(px))
+    setWritten(undefined)
+  }
+  return (
+    <Input
+      aria-label={label}
+      inputMode="numeric"
+      enterKeyHint="done"
+      data-quiet=""
+      className="w-14 px-1 text-center text-foreground tabular-nums [--control:24px] md:text-xs max-md:[--control:32px]"
+      value={written ?? value}
+      onChange={(e) => setWritten(e.target.value.replace(/\D/g, ""))}
+      onBlur={settle}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur()
+        if (e.key === "Escape") setWritten(undefined)
+        const step = { ArrowUp: 1, ArrowDown: -1 }[e.key]
+        if (!step) return
+        e.preventDefault()
+        onChange(within(value + step * (e.shiftKey ? 10 : 1)))
+      }}
+    />
+  )
+}

@@ -15,6 +15,7 @@ import type {
   SessionEvent,
   SessionState,
 } from "./session";
+import type { WebEngines } from "./web";
 
 /** What each request answers. */
 export type Results = {
@@ -61,6 +62,13 @@ export type Results = {
   "desktop/fit": null;
   "desktop/windows": DesktopWindow[];
   "desktop/capture": DesktopPicture;
+  /** The name of the browser it is in. A page that is new there is empty, and has yet to go to its address. */
+  "web/open": { engine: string };
+  "web/moved": null;
+  "web/install": null;
+  "web/uninstall": null;
+  "web/clear": null;
+  "window/open": null;
   "channel/ack": null;
   "channel/close": null;
   "app/open": AppPage;
@@ -173,6 +181,8 @@ export type NodeMessage =
       name: string;
       /** Whether it has a desktop that `desktop/open` can show. */
       hasDesktop: boolean;
+      /** Undefined from a node that has no tabs with web pages. */
+      webEngines?: WebEngines;
       /** The others it knows. Only a page on the computer itself hears of them. */
       computers: Computer[];
       /** The same for these. */
@@ -194,6 +204,9 @@ export type NodeMessage =
   | { event: "desktop_closed"; channel: number; taken: boolean }
   /** Null: there is no window to show by itself. */
   | { event: "desktop_window"; channel: number; window: ScreenWindow | null }
+  | { event: "web_engines"; webEngines: WebEngines }
+  /** The page of a tab is not on this channel any more. `taken`: another page of the web app shows it now. */
+  | { event: "web_closed"; channel: number; taken: boolean; why?: string | undefined }
   /** For the sessions this connection has open. */
   | { event: "state"; sessionId: string; state: Partial<SessionState> }
   | { event: "log"; sessionId: string; entries: SessionEvent[] };

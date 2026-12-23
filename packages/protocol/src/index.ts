@@ -21,3 +21,5 @@ export * from "./requests";
 export { type AppCsp, sandboxDocument, sandboxResponse, sandboxUrl, sharedSandboxResponse } from "./sandbox";
 export * from "./session";
 export * from "./selection";
+export * from "./web";
+export * from "./window";

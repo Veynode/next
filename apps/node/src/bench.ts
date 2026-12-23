@@ -1,4 +1,4 @@
-import type { Bench as BenchState, BenchTab } from "@veynode/protocol";
+import { addressOf, type Bench as BenchState, type BenchTab } from "@veynode/protocol";
 
 /** How long a closed tab can come back, as it was. */
 const REOPEN_MS = 60_000;
@@ -39,6 +39,14 @@ export class Bench {
     else if (this.#tabs.some(isBlank)) this.#set(this.#tabs.map((one) => (isBlank(one) ? tab : one)));
     else this.#set([...this.#tabs, tab]);
     return tab.id;
+  }
+
+  /** Opens a tab for a web page. An address that has one already goes there. */
+  openWeb(url = "", instead?: string): string {
+    // As the browser writes it, once it is there.
+    const address = url && addressOf(url);
+    const there = this.#tabs.find((tab) => tab.kind === "web" && address !== "" && tab.url === address);
+    return this.open(there ?? { id: `web-${crypto.randomUUID()}`, kind: "web", url: address }, instead);
   }
 
   close(ids: string[]): void {

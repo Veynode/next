@@ -1,6 +1,6 @@
 export type Painter = {
   /** Draws it, and closes it when it is not needed any more. */
-  paint: (picture: VideoFrame) => void
+  paint: (picture: VideoFrame | ImageBitmap) => void
   /** What it has drawn last, as a JPEG. */
   copy: () => Promise<Blob | undefined>
   close: () => void
@@ -49,6 +49,9 @@ function prepare(gl: WebGL2RenderingContext) {
   }
 }
 
+const sizeOf = (picture: VideoFrame | ImageBitmap) =>
+  "displayWidth" in picture ? { width: picture.displayWidth, height: picture.displayHeight } : picture
+
 /** A phone takes the context from a page that is not seen, and gives it back only to one that says this. */
 const wantsBack = (lost: Event) => lost.preventDefault()
 
@@ -58,7 +61,7 @@ const wantsBack = (lost: Event) => lost.preventDefault()
  */
 export function painterOn(canvas: HTMLCanvasElement): Painter {
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false })
-  let last: VideoFrame | undefined
+  let last: VideoFrame | ImageBitmap | undefined
   let forget = gl ? prepare(gl) : undefined
 
   const draw = () => {
@@ -77,7 +80,7 @@ export function painterOn(canvas: HTMLCanvasElement): Painter {
   canvas.addEventListener("webglcontextrestored", restored)
   return {
     paint: (picture) => {
-      const { displayWidth: width, displayHeight: height } = picture
+      const { width, height } = sizeOf(picture)
       if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height })
       last?.close()
       last = picture
@@ -86,7 +89,8 @@ export function painterOn(canvas: HTMLCanvasElement): Painter {
     copy: async () => {
       if (!last) return undefined
       // Not from the canvas itself: WebGL keeps nothing there after a frame.
-      const copy = new OffscreenCanvas(last.displayWidth, last.displayHeight)
+      const { width, height } = sizeOf(last)
+      const copy = new OffscreenCanvas(width, height)
       copy.getContext("2d")?.drawImage(last, 0, 0)
       return await copy.convertToBlob({ type: "image/jpeg", quality: 0.9 })
     },

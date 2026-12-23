@@ -1,0 +1,64 @@
+import { app } from "electron";
+
+import { version } from "../../../package.json";
+import { browsing, forget } from "./browsing";
+import { Pipe } from "./pipe";
+import { closeWindow, isOpen, openWindow, setMenu } from "./seen";
+import { Unseen } from "./unseen";
+
+/**
+ * What Electron runs: the window of `vn desktop`, and the web pages that others watch from elsewhere. The node starts it
+ * when there is something to show, and ends it: see bench/web/pages.ts.
+ */
+app.setName("Veynode");
+app.setAboutPanelOptions({ applicationName: "Veynode", applicationVersion: version, version: "" });
+// Nobody sees the windows whose pages are recorded, and they are to go on all the same.
+for (const name of ["renderer-backgrounding", "background-timer-throttling", "backgrounding-occluded-windows"])
+  app.commandLine.appendSwitch(`disable-${name}`);
+if (process.platform === "darwin") app.setActivationPolicy("accessory");
+
+// Electron would show it to whoever sits at this computer. The node reads it here.
+process.on("uncaughtException", (error) => {
+  console.error(error);
+  if (!app.isReady()) app.exit(1);
+});
+
+let over = false;
+async function end(): Promise<void> {
+  if (over) return;
+  over = true;
+  browsing().flushStorageData();
+  await browsing().cookies.flushStore();
+  app.exit(0);
+}
+
+const pipe: Pipe = new Pipe(
+  async (command) => {
+    await app.whenReady();
+    const { method, params } = command;
+    if (method === "Browser.getVersion") return { product: `Chrome/${process.versions.chrome}` };
+    if (method === "Browser.close") return void (await end());
+    if (method === "Veynode.clear") return void (await forget());
+    if (method === "Veynode.openWindow") {
+      const { url } = params as { url: string };
+      return void (await openWindow(url, () => pipe.tell("Veynode.windowClosed", {})));
+    }
+    return await unseen.answer(command);
+  },
+  () => void end(),
+);
+const unseen = new Unseen(pipe);
+
+// The person has pressed it in the Dock, where macOS starts nothing that runs.
+app.on("activate", () => isOpen() || pipe.tell("Veynode.windowWanted", {}));
+app.on("window-all-closed", () => {});
+app.on("before-quit", (event) => {
+  // Somebody watches a page from elsewhere: only the window goes.
+  if (over || unseen.isEmpty || !isOpen()) return;
+  event.preventDefault();
+  closeWindow();
+});
+void app.whenReady().then(() => {
+  setMenu();
+  unseen.keepNothing();
+});

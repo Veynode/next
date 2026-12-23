@@ -1,0 +1,246 @@
+import { type RefObject, useEffect, useEffectEvent, useState } from "react"
+
+import { modifiersOf, pressOf, softPressOf } from "./keys"
+import type { LivePage } from "./page"
+import { usePageView } from "./use-page"
+
+const BUTTONS = ["left", "middle", "right", "back", "forward"]
+const CLICKS_MS = 400
+const CLICKS_PX = 4
+/** Some soft keyboards tell nothing of a delete in an empty field. */
+const FILLED = "  "
+const LINE_PX = 40
+
+type Point = { x: number; y: number }
+
+/**
+ * The person's pointer, fingers and keys on the picture of a page. `offersKeys`: they pressed a field with a finger, and
+ * the browser shows its keyboard only when they press once more: `writes` is for that button.
+ */
+export function useRemoteInput({
+  page,
+  canvas,
+  field,
+  scale,
+  active,
+}: {
+  page: LivePage
+  canvas: RefObject<HTMLCanvasElement | null>
+  field: RefObject<HTMLTextAreaElement | null>
+  scale: number
+  active: boolean
+}) {
+  const { inField } = usePageView(page)
+  const [isWriting, setWriting] = useState(false)
+  const [touched, setTouched] = useState(false)
+  const scaleNow = useEffectEvent(() => scale)
+
+  useEffect(() => {
+    const el = canvas.current
+    if (!el || !active) return
+    const isMac = /Mac|iP(hone|ad|od)/.test(navigator.userAgent)
+    const at = (e: MouseEvent): Point => {
+      const box = el.getBoundingClientRect()
+      const by = scaleNow() * page.zoom
+      return { x: (e.clientX - box.left) / by, y: (e.clientY - box.top) / by }
+    }
+    const held = (e: MouseEvent) => modifiersOf(e, isMac, page.isMac)
+    const mouse = (type: string, e: PointerEvent, more: object) =>
+      page.tell("Input.dispatchMouseEvent", { type, ...at(e), modifiers: held(e), buttons: e.buttons, ...more })
+
+    /** What moves goes once for each picture: what came before it would not be seen. */
+    let moving = 0
+    let moved: (() => void) | undefined
+    let rolled: (() => void) | undefined
+    const settle = () => {
+      cancelAnimationFrame(moving)
+      moving = 0
+      const [move, roll] = [moved, rolled]
+      moved = rolled = undefined
+      move?.()
+      roll?.()
+    }
+    const soon = () => void (moving ||= requestAnimationFrame(settle))
+    const later = (move: () => void) => {
+      moved = move
+      soon()
+    }
+
+    let last = { x: 0, y: 0, at: 0, times: 0 }
+    const fingers = new Map<number, Point>()
+    const touch = (type: string) =>
+      page.tell("Input.dispatchTouchEvent", {
+        type,
+        touchPoints:
+          type === "touchEnd" || type === "touchCancel" ? [] : [...fingers].map(([id, point]) => ({ id, ...point })),
+      })
+    /** Whether the finger is on something to write in, as soon as the page has said so. */
+    let willWrite = false
+    const isFinger = (e: PointerEvent) => e.pointerType === "touch" || page.isTouched
+
+    const down = (e: PointerEvent) => {
+      el.setPointerCapture(e.pointerId)
+      settle()
+      if (isFinger(e)) {
+        setTouched(e.pointerType === "touch")
+        fingers.set(e.pointerId, at(e))
+        willWrite = false
+        if (e.pointerType === "touch")
+          void page.isFieldAt(at(e)).then(
+            (is) => (willWrite = is),
+            () => {},
+          )
+        else e.preventDefault()
+        touch("touchStart")
+        if (e.pointerType !== "touch") field.current?.focus({ preventScroll: true })
+        return
+      }
+      e.preventDefault()
+      setTouched(false)
+      field.current?.focus({ preventScroll: true })
+      const isNear = Math.hypot(e.clientX - last.x, e.clientY - last.y) < CLICKS_PX && e.timeStamp - last.at < CLICKS_MS
+      last = { x: e.clientX, y: e.clientY, at: e.timeStamp, times: isNear ? last.times + 1 : 1 }
+      mouse("mousePressed", e, { button: BUTTONS[e.button] ?? "left", clickCount: last.times })
+    }
+    const move = (e: PointerEvent) => {
+      if (isFinger(e)) {
+        if (!fingers.has(e.pointerId)) return
+        fingers.set(e.pointerId, at(e))
+        return later(() => touch("touchMove"))
+      }
+      later(() => mouse("mouseMoved", e, { button: e.buttons & 1 ? "left" : e.buttons & 2 ? "right" : "none" }))
+    }
+    const up = (e: PointerEvent) => {
+      settle()
+      if (fingers.delete(e.pointerId))
+        return touch(e.type === "pointercancel" ? "touchCancel" : fingers.size > 0 ? "touchMove" : "touchEnd")
+      if (!isFinger(e)) mouse("mouseReleased", e, { button: BUTTONS[e.button] ?? "left", clickCount: last.times })
+    }
+    // In the tap itself, or iOS shows no keyboard.
+    const click = () => {
+      if (willWrite) field.current?.focus({ preventScroll: true })
+    }
+    let [rollX, rollY] = [0, 0]
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const unit = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : LINE_PX
+      rollX += e.deltaX * unit
+      rollY += e.deltaY * unit
+      rolled = () => {
+        const roll = { type: "mouseWheel", ...at(e), modifiers: held(e), deltaX: rollX, deltaY: rollY }
+        page.tell("Input.dispatchMouseEvent", roll)
+        ;[rollX, rollY] = [0, 0]
+      }
+      soon()
+    }
+    const menu = (e: Event) => e.preventDefault()
+    el.addEventListener("pointerdown", down)
+    el.addEventListener("pointermove", move)
+    el.addEventListener("pointerup", up)
+    el.addEventListener("pointercancel", up)
+    el.addEventListener("click", click)
+    el.addEventListener("wheel", wheel, { passive: false })
+    el.addEventListener("contextmenu", menu)
+    return () => {
+      cancelAnimationFrame(moving)
+      if (fingers.size > 0) page.tell("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] })
+      el.removeEventListener("pointerdown", down)
+      el.removeEventListener("pointermove", move)
+      el.removeEventListener("pointerup", up)
+      el.removeEventListener("pointercancel", up)
+      el.removeEventListener("click", click)
+      el.removeEventListener("wheel", wheel)
+      el.removeEventListener("contextmenu", menu)
+    }
+  }, [page, canvas, field, active])
+
+  useEffect(() => {
+    const el = field.current
+    if (!el || !active) return
+    const isMac = /Mac|iP(hone|ad|od)/.test(navigator.userAgent)
+    const fill = () => {
+      el.value = FILLED
+      el.setSelectionRange(1, 1)
+    }
+    const write = (text: string) => void (text && page.tell("Input.insertText", { text }))
+    const press = (down: boolean, e: Parameters<typeof pressOf>[1], held = modifiersOf(e, isMac, page.isMac)) =>
+      page.tell("Input.dispatchKeyEvent", pressOf(down, e, held, page.isMac))
+    const copy = async (cuts: boolean) => {
+      // With nothing to copy, what is on the clipboard stays there.
+      const text = page.selected().then((said) => said || Promise.reject(new Error("Nothing is selected")))
+      // At once, with what is not there yet: a browser lets a page copy only in the press itself.
+      await navigator.clipboard.write([
+        new ClipboardItem({ "text/plain": text.then((said) => new Blob([said], { type: "text/plain" })) }),
+      ])
+      if (cuts) press(true, softPressOf("deleteContentBackward")!)
+    }
+    const key = (e: KeyboardEvent) => {
+      // The keys of an input method make a word, which comes when it is done.
+      if (e.isComposing || e.keyCode === 229) return
+      const down = e.type === "keydown"
+      const main = isMac ? e.metaKey : e.ctrlKey
+      const letter = e.key.toLowerCase()
+      // What is on the clipboard of this device comes as the browser's own event.
+      if (main && letter === "v") return
+      e.preventDefault()
+      e.stopPropagation()
+      if (main && down && !e.shiftKey && !e.altKey) {
+        if (letter === "r") return page.reload()
+        if (letter === "c" || letter === "x") return void copy(letter === "x").catch(() => {})
+      }
+      // Windows has the key for the third sign on a key as Control and Alt together.
+      press(down, e, e.getModifierState("AltGraph") ? 0 : undefined)
+    }
+    const input = (e: InputEvent) => {
+      if (e.isComposing) return
+      e.preventDefault()
+      const soft = softPressOf(e.inputType)
+      if (soft) {
+        press(true, soft)
+        return press(false, soft)
+      }
+      write(e.data ?? "")
+    }
+    const paste = (e: ClipboardEvent) => {
+      e.preventDefault()
+      write(e.clipboardData?.getData("text/plain") ?? "")
+    }
+    const composing = (e: CompositionEvent) =>
+      page.tell("Input.imeSetComposition", { text: e.data, selectionStart: e.data.length, selectionEnd: e.data.length })
+    const composed = (e: CompositionEvent) => {
+      write(e.data)
+      fill()
+    }
+    const focus = () => setWriting(true)
+    const blur = () => setWriting(false)
+    fill()
+    el.addEventListener("keydown", key)
+    el.addEventListener("keyup", key)
+    el.addEventListener("beforeinput", input)
+    el.addEventListener("paste", paste)
+    el.addEventListener("compositionupdate", composing)
+    el.addEventListener("compositionend", composed)
+    el.addEventListener("focus", focus)
+    el.addEventListener("blur", blur)
+    return () => {
+      el.removeEventListener("keydown", key)
+      el.removeEventListener("keyup", key)
+      el.removeEventListener("beforeinput", input)
+      el.removeEventListener("paste", paste)
+      el.removeEventListener("compositionupdate", composing)
+      el.removeEventListener("compositionend", composed)
+      el.removeEventListener("focus", focus)
+      el.removeEventListener("blur", blur)
+    }
+  }, [page, field, active])
+
+  // A keyboard on the screen goes when there is nothing to write in any more.
+  useEffect(() => {
+    if (touched && !inField) field.current?.blur()
+  }, [field, touched, inField])
+
+  return {
+    offersKeys: active && touched && inField && !isWriting,
+    writes: () => field.current?.focus({ preventScroll: true }),
+  }
+}

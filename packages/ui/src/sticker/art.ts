@@ -168,6 +168,14 @@ export const drawings = {
       `<path d="M24 36h16" stroke="${ink}" stroke-width="2.8" stroke-linecap="round"/>` +
       `<circle cx="24" cy="44.5" r="1.7" fill="${ink}"/><circle cx="30" cy="44.5" r="1.7" fill="${ink}"/>`,
   },
+  globe: {
+    tilt: 6,
+    sil: DISC,
+    art: ([m, s, , ink]) =>
+      `<path d="${DISC}" fill="${m}"/><path d="M11.8 45a24 24 0 0 0 40.4 0Z" fill="${s}"/>` +
+      line("M10 32h44 M32 10c-13 13-13 31 0 44 M32 10c13 13 13 31 0 44", ink) +
+      pill(20, 14, 9, 'transform="rotate(-25 24 15)"'),
+  },
   doc: { tilt: -5, sil: PAGE, art: page((ink) => line("M18 27h18 M18 34h24 M18 41h14", ink)) },
   table: {
     tilt: 5,
@@ -322,6 +330,7 @@ export const defaultColor: Record<StickerKind, StickerColor> = {
   folder: "yellow",
   terminal: "black",
   cloud: "blue",
+  globe: "teal",
   doc: "blue",
   table: "green",
   picture: "blue",

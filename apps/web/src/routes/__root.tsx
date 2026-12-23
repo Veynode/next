@@ -7,6 +7,7 @@ import {
   useHydrated,
   useRouter,
 } from "@tanstack/react-router"
+import { useSetAtom } from "jotai"
 import { type ReactNode, useEffect, useState } from "react"
 import { StackProvider } from "@veynode/navigation/react"
 import { MOBILE_BREAKPOINT, MotionProvider, toast, Toaster, ToastSticker } from "@veynode/ui"
@@ -14,7 +15,9 @@ import { MOBILE_BREAKPOINT, MotionProvider, toast, Toaster, ToastSticker } from 
 import appCss from "../app.css?url"
 import { BASE, HOSTED } from "../data/hosted"
 import { nodes, useNode, useNodes } from "../data/node"
+import { windowBridge } from "../data/web"
 import { createQueryClient } from "../data/queries"
+import { askedLinkAtom } from "../features/bench/links"
 import { createAppNavigator, NOT_FOUND } from "../navigation"
 import { overlays } from "../overlays"
 import { AppError } from "../shell/Page"
@@ -95,21 +98,24 @@ function App() {
 /** Only the app of veynode.com has it: there the person may be signed in nowhere, or no computer lets them in yet. */
 const Gate = HOSTED && later(async () => (await import("../features/gate/Gate")).Gate, <div data-slot="waiting-page" />)
 
+const LinkMenu = later(async () => (await import("../features/bench/LinkMenu")).LinkMenu, null)
+
+/** The window of `vn desktop` shows web pages itself, over the tabs they are in. */
+const WebViews = later(async () => (await import("../features/bench/web/WebViews")).WebViews, null)
+
 function Live() {
   const router = useRouter()
   const [navigator] = useState(() => createAppNavigator(router, { base: BASE, overlays }))
   const [queries] = useState(() => createQueryClient(tell))
+  const askWhere = useSetAtom(askedLinkAtom)
   // A session may get another title while its page is open.
   const { places } = useNodes()
   useEffect(() => {
     for (const { node } of places) {
-      node.apps.onLink = (url) => {
-        const open = () => window.open(url, "_blank", "noopener,noreferrer")
-        toast.offer("Open this link?", "Open", open, { sticker: "cloud", detail: url })
-      }
+      node.apps.onLink = (url, sessionId) => askWhere({ url, sessionId })
       node.apps.onFail = (message) => toast.error(message)
     }
-  }, [places])
+  }, [places, askWhere])
   useEffect(
     () =>
       followTheme(() => {
@@ -141,6 +147,8 @@ function Live() {
         title={({ notFound, stack }) => titleOf(notFound ? undefined : stack.at(-1)?.title, stack.at(-1)?.params)}
       >
         {Gate && computers.length === 0 ? <Gate /> : <Shell />}
+        {windowBridge() && <WebViews />}
+        <LinkMenu />
         <Toaster picture={ToastSticker} />
       </StackProvider>
     </QueryClientProvider>

@@ -12,22 +12,16 @@ import {
   MonitorIcon,
   SmartphoneIcon,
 } from "lucide-react"
-import {
-  type CSSProperties,
-  type ReactNode,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react"
+import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { computerUser, useStopComputerUse } from "../../shell/computer-use"
 import { ComputerIcon } from "../../shell/ComputerIcon"
+import { areKeysFree } from "../../shell/keys-free"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, TitleBar } from "../../shell/Page"
+import { useIsVisible } from "../../shell/use-visible"
 import { FullScreenBar } from "./FullScreenBar"
 import { cssOf, Pointer, type Shape, shapeOf } from "./Pointer"
 import { permissionsQuery } from "./queries"
@@ -53,30 +47,8 @@ let aloneOn: string | undefined
 /** The display that was chosen on each computer, as long as the app is open. */
 const chosen = new Map<string | undefined, string>()
 
-/**
- * Whether the keys may go to a screen that came up beside a chat: not while the person writes there, went to another chat
- * or goes through the tabs with the arrow keys.
- */
-const areKeysFree = () => {
-  const at = document.activeElement
-  if (!at || at === document.body) return true
-  return at.closest("[data-pane]") !== null && !at.matches('[role="tab"]:focus-visible')
-}
-
 /** Buttons on one ground. One that is on has its own. */
 const GROUP = "flex w-fit rounded-lg bg-muted [&>:not([aria-pressed=true],[data-on])]:bg-transparent"
-
-const onVisible = (tell: () => void) => {
-  document.addEventListener("visibilitychange", tell)
-  return () => document.removeEventListener("visibilitychange", tell)
-}
-/** Not while the browser shows another tab, or the phone another app. */
-const useIsVisible = () =>
-  useSyncExternalStore(
-    onVisible,
-    () => !document.hidden,
-    () => true,
-  )
 
 /**
  * The screen of a computer the person does not sit at. Whoever looks at it controls it, until they look at something else or another page is

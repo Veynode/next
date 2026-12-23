@@ -24,7 +24,7 @@ Code imports from its own layer and the ones below it: never upwards, never side
 3. `shell/`: the frame, and the parts every page shares.
 4. `data/`: the stores, and the only connection to the node; it draws nothing. `navigation.ts`: the page stack.
 
-**`apps/node/src`**, top first: `main.ts` and `main/` (each command) → `server.ts` (the WebSocket: a line for each request, no logic) and `server/` (the other computers) → `acp/` (agents and their sessions) → `mcp/` (MCP servers and their Apps) → `bench.ts` and `bench/` (its terminals, the desktop), `folders.ts` → `store/` (what is on disk), `programs.ts` (what is installed).
+**`apps/node/src`**, top first: `main.ts` and `main/` (each command) → `server.ts` (the WebSocket: a line for each request, no logic) and `server/` (the other computers) → `acp/` (agents and their sessions) → `mcp/` (MCP servers and their Apps) → `bench.ts` and `bench/` (its terminals, the desktop, web pages), `folders.ts` → `store/` (what is on disk), `programs.ts` (what is installed).
 
 **`apps/git/src`**: `main.ts` → `page/` (runs in a browser), `server/` → `git.ts`.
 

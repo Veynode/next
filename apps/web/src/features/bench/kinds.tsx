@@ -1,8 +1,17 @@
-import { type BenchTab, type McpServerInfo, OWN_APPS, type OwnApp, type OwnApps, type Session } from "@veynode/protocol"
-import { fileSticker, Sticker, type StickerKind } from "@veynode/ui"
+import {
+  type BenchTab,
+  isLocalAddress,
+  type McpServerInfo,
+  OWN_APPS,
+  type OwnApp,
+  type OwnApps,
+  type Session,
+} from "@veynode/protocol"
+import { fileSticker, Spinner, Sticker, type StickerKind } from "@veynode/ui"
 import type { ComponentType, ReactNode } from "react"
 
 import { SessionAppIcon } from "../../shell/AppIcon"
+import { later } from "../../shell/later"
 import { AppTab, OwnTab } from "./AppTab"
 import { SideChatTab } from "./chat/SideChatTab"
 import { DetailsTab } from "./details/DetailsTab"
@@ -12,6 +21,13 @@ import { splitPath } from "./paths"
 import { TerminalTab } from "./terminal/TerminalTab"
 import { TerminalTakeover } from "./terminal/TerminalTakeover"
 
+const WebTab = later(
+  async () => (await import("./web/WebTab")).WebTab,
+  <div className="grid flex-1 place-items-center">
+    <Spinner />
+  </div>,
+)
+
 const ownApps: Record<OwnApp, { title: string; detail: string; sticker: StickerKind }> = {
   git: { title: "Git", detail: "Changes, commits and branches", sticker: "git" },
 }
@@ -20,6 +36,13 @@ const ownApps: Record<OwnApp, { title: string; detail: string; sticker: StickerK
 export type FromAbove = { Desktop: ComponentType<{ session: Session }> }
 
 type Tab<K extends BenchTab["kind"]> = Extract<BenchTab, { kind: K }>
+
+/** A dev server's port says more than that it is on this computer. */
+const hostOf = (url: string) => {
+  if (!URL.canParse(url)) return ""
+  const { host, port, pathname } = new URL(url)
+  return isLocalAddress(url) && port ? `localhost:${port}` : host || pathname
+}
 
 /** What a tab of each kind is called, and what is in it. */
 const table: {
@@ -52,6 +75,11 @@ const table: {
     sticker: () => "monitor",
     content: (_, session, { Desktop }) => <Desktop key={session.id} session={session} />,
   },
+  web: {
+    title: ({ url, title }) => title || hostOf(url) || "Browser",
+    sticker: () => "globe",
+    content: (tab, session) => <WebTab key={`${session.id}-${tab.id}`} session={session} tab={tab} />,
+  },
   own: {
     title: ({ app }) => ownApps[app].title,
     sticker: ({ app }) => ownApps[app].sticker,
@@ -83,7 +111,7 @@ const table: {
 }
 
 export type Offer = {
-  what: { kind: "terminal" | "chat" | "details" | "files" | "desktop" } | { kind: "own"; app: OwnApp }
+  what: { kind: "terminal" | "chat" | "details" | "files" | "desktop" | "web" } | { kind: "own"; app: OwnApp }
   title: string
   detail: string
   sticker: StickerKind
@@ -105,11 +133,25 @@ const desktop: Offer = {
   sticker: "monitor",
 }
 
-/** What a blank page can become. A side chat needs an agent, and a desktop one that can be shown here. */
-export const offered = (installed: OwnApps, hasAgent: boolean, hasDesktop: boolean): Offer[] => [
+const web: Offer = {
+  what: { kind: "web" },
+  title: "Browser",
+  detail: "Web pages as that computer has them",
+  sticker: "globe",
+}
+
+/**
+ * What a blank page can become. A side chat needs an agent, a desktop one that can be shown here, and an older Veynode on
+ * the session's computer has no pages.
+ */
+export const offered = (
+  installed: OwnApps,
+  { hasAgent, hasDesktop, hasWeb }: { hasAgent: boolean; hasDesktop: boolean; hasWeb: boolean },
+): Offer[] => [
   { what: { kind: "details" }, title: "Details", detail: "Folder, tasks and outputs", sticker: "info" },
   { what: { kind: "files" }, title: "Files", detail: "What is in the folder", sticker: "folder" },
   { what: { kind: "terminal" }, title: "Terminal", detail: "A shell in the same folder", sticker: "terminal" },
+  ...(hasWeb ? [web] : []),
   ...(hasDesktop ? [desktop] : []),
   ...(hasAgent ? [sideChat] : []),
   ...OWN_APPS.filter((app) => installed[app]).map((app) => ({ what: { kind: "own" as const, app }, ...ownApps[app] })),

@@ -1,5 +1,5 @@
 import type { CallToolResult, Tool } from "@modelcontextprotocol/client";
-import { type BenchTab, type McpServerConfig, serverName, type Takeover } from "@veynode/protocol";
+import { type BenchTab, type McpServerConfig, serverName, type Takeover, withoutSecrets } from "@veynode/protocol";
 import { z } from "zod";
 
 import { version } from "../../package.json";
@@ -49,8 +49,8 @@ const LINES = 200;
 const MOST_LINES = 2000;
 
 const INSTRUCTIONS = `You work in Veynode, an app that shows the person this conversation, on this computer or from \
-another one or a phone. Beside the conversation it has tabs, the same on all their devices: terminals, Git, the details \
-of the session, side chats and Apps. These tools are for those tabs. Look at a terminal of the person's when \
+another one or a phone. Beside the conversation it has tabs, the same on all their devices: terminals, web pages, Git, \
+the details of the session, side chats and Apps. These tools are for those tabs. Look at a terminal of the person's when \
 they speak of what it shows, such as an error of their dev server. Your own commands run where they always do, not in \
 these terminals. Open or close a tab only when the person asks for it or it clearly helps them.`;
 
@@ -101,10 +101,22 @@ export function veynodeServer(beside: Beside): OwnServer {
       description:
         "Opens a tab beside this conversation, or finds the one there is; each terminal is a new one. The person sees " +
         "it in the row of tabs, and it does not come to the front by itself. A terminal is a shell in this session's " +
-        "folder, for the person to type in.",
+        "folder, for the person to type in. A web page, such as what you have built, is open to them on all their " +
+        "devices, also one at localhost of this computer. They can point at an element of it and tell you what to change.",
       reads: false,
-      input: z.object({ kind: z.enum(["terminal", "git", "details"]) }),
-      run: ({ kind }) => {
+      input: z.object({
+        kind: z.enum(["terminal", "web", "git", "details"]),
+        url: z
+          .url({ protocol: /^(https?|file)$/ })
+          .max(4000)
+          .optional()
+          .describe("Of the web page: http://localhost:5173"),
+      }),
+      run: ({ kind, url }) => {
+        if (kind === "web") {
+          if (url === undefined) throw new Error("A web page needs its url");
+          return JSON.stringify(told(tabOf(bench, bench.openWeb(url))));
+        }
         // Throws when it is not installed.
         if (kind === "git") servers.own(kind);
         const id =
@@ -266,12 +278,13 @@ function tabOf(bench: Bench, id: string): BenchTab {
   return tab;
 }
 
-const titleOf = (tab: BenchTab) => ("title" in tab ? tab.title : "Terminal");
+const titleOf = (tab: BenchTab) => ("title" in tab && tab.title) || "Terminal";
 
 /** A tab as the agent gets to know it, by the names `open_tab` has. */
 function told(tab: BenchTab): { id: string; kind: string; title?: string } {
   const { id } = tab;
   if (tab.kind === "own") return { id, kind: tab.app };
   if (tab.kind === "file") return { id, kind: tab.kind, title: tab.path };
+  if (tab.kind === "web") return { id, kind: tab.kind, title: `${tab.title ?? ""} ${withoutSecrets(tab.url)}`.trim() };
   return "title" in tab ? { id, kind: tab.kind, title: tab.title } : { id, kind: tab.kind };
 }

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Desktop } from "../bench/desktop";
+import { WebPages } from "../bench/web/pages";
 import { TerminalClient } from "../bench/terminal-client";
 import { McpConfigStore } from "../mcp/config";
 import { serve } from "../server";
@@ -37,6 +38,7 @@ function computer(home = mkdtempSync(join(tmpdir(), "veynode-computer-"))) {
     ownPrograms: { git: ["not-started"] },
     terminals: new TerminalClient(home, []),
     desktop: new Desktop(home, () => undefined),
+    web: new WebPages({ home: home, own: join(home, "electron"), program: "", page: "" }),
     computers: new ComputerStore(home),
     account: new AccountStore(home, "http://127.0.0.1:1"),
     config: new ConfigStore(home),

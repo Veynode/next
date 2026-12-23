@@ -11,6 +11,8 @@ Or without npm: `curl -fsSL https://veynode.com/next/install.sh | sh`. It runs o
 
 `vn` prints an address with a key. Open it in a browser on that computer, which remembers it. Leave the terminal open; Ctrl+C ends Veynode, but not the terminals you have open in it. `vn join <code>`, while `vn` runs there too, connects a computer without a screen to another one on the same network: Settings, Computers makes the code.
 
+`vn desktop` opens Veynode in a window of its own. The first time it gets Electron for that (121 MB, 271 MB on the disk), which also shows web pages in a tab beside a chat, such as what the agent is building. In a browser those tabs can use Chrome, Edge, Brave or Chromium instead, where one is installed: Settings, Browser.
+
 From anywhere else, open [veynode.com/next](https://veynode.com/next) and sign in there and on the computer (Settings, Account, or `vn login`) with the same email address. The first time both show a number: allow the browser on the computer, or with `vn allow <number>` where there is no screen. What the two say to each other is encrypted from end to end; the relay between them cannot read it.
 
 Claude Code also needs Anthropic's Claude Agent SDK here, which is not ours to pass on. The first time you use Claude Code in Veynode, it gets the SDK from npm (1.7 MB) and keeps it in `~/.veynode/claude-agent-sdk`; Anthropic's terms apply to it. `VEYNODE_REGISTRY` names a mirror of npm, for this and for the script above.

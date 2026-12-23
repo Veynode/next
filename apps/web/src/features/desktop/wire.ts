@@ -1,14 +1,10 @@
-/**
- * The messages of screen-relay (its PROTOCOL.md): a head of 20 bytes, `NSL1 · version · type · flags · generation ·
- * sequence · length`, and what the type says.
- */
-const MAGIC = 0x4e534c31
-const HEAD = 20
-const FRAME_HEAD = 12
+import { type Frame, HEAD, MAGIC, readFrame } from "../../shell/frames"
+
+/** The messages of screen-relay (its PROTOCOL.md): the head, and what the type says. */
 const RECORD = 16
 /** Before a sound is when it was heard. */
 const SOUND_HEAD = 8
-const TYPE = { frame: 1, ack: 2, input: 3, cursor: 6, sound: 8, microphone: 9, audio: 10, mask: 11 }
+const TYPE = { ack: 2, input: 3, cursor: 6, sound: 8, microphone: 9, audio: 10, mask: 11 }
 /** The flag of a sound that is PCM and not Opus. */
 const PCM = 1
 
@@ -23,15 +19,6 @@ const message = (type: number, generation: number, sequence: number, size: numbe
   return view
 }
 
-export type Frame = {
-  type: "frame"
-  key: boolean
-  generation: number
-  sequence: number
-  width: number
-  height: number
-  data: Uint8Array
-}
 /** `pixels` undefined: the usual arrow. */
 export type Cursor = {
   type: "cursor"
@@ -59,28 +46,10 @@ export function readMessage(bytes: Uint8Array): Frame | Cursor | Sound | Audio |
   if (view.getUint8(5) === TYPE.sound)
     return { type: "sound", pcm: (view.getUint16(6) & PCM) !== 0, data: bytes.subarray(HEAD + SOUND_HEAD) }
   const [width, height] = [view.getUint16(HEAD), view.getUint16(HEAD + 2)]
-  if (view.getUint8(5) === TYPE.frame)
-    return {
-      type: "frame",
-      key: (view.getUint16(6) & 1) === 1,
-      generation: view.getUint32(8),
-      sequence: view.getUint32(12),
-      width,
-      height,
-      data: bytes.subarray(HEAD + FRAME_HEAD),
-    }
-  if (view.getUint8(5) !== TYPE.cursor) return undefined
+  if (view.getUint8(5) !== TYPE.cursor) return readFrame(bytes)
   const pixels = bytes.subarray(HEAD + 8)
   const [hotX, hotY] = [view.getUint16(HEAD + 4), view.getUint16(HEAD + 6)]
   return { type: "cursor", width, height, hotX, hotY, pixels: pixels.length > 0 ? pixels : undefined }
-}
-
-/** The codec's name for a decoder, from the settings a key frame starts with. */
-export function codecOf(data: Uint8Array): string | undefined {
-  for (let i = 0; i + 6 < data.length; i++)
-    if (data[i] === 0 && data[i + 1] === 0 && data[i + 2] === 1 && (data[i + 3]! & 31) === 7)
-      return `avc1.${[...data.subarray(i + 4, i + 7)].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`
-  return undefined
 }
 
 /** The frame is drawn, or dropped. `waited`: how many ms after it came. */

@@ -311,6 +311,10 @@
 [data-slot="input"][data-bare] {
   border-color: transparent;
 }
+/* One in a toolbar is there all the time: its ground says that it is a field, and its line only where that ends. */
+[data-slot="input"][data-quiet] {
+  border-color: var(--border);
+}
 /* A search has a magnifier to say where it is, so it needs no line: with one it would be the darkest thing over its
    list, before anyone looks for something. `--start`: where the words of the rows below begin. */
 [data-slot="search"] {

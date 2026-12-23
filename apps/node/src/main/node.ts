@@ -8,6 +8,7 @@ import { holdOffSleep } from "../acp/awake";
 import { Desktop, findEngine } from "../bench/desktop";
 import { hasDesktop } from "../bench/displays";
 import { TerminalClient } from "../bench/terminal-client";
+import { WebPages } from "../bench/web/pages";
 import { McpConfigStore } from "../mcp/config";
 import { serve, type ServerOptions } from "../server";
 import { AccountStore } from "../store/account-store";
@@ -30,6 +31,8 @@ type Options = {
   home: string;
   /** The file this program was started with, where it is not compiled. */
   script: string;
+  /** It is about to open in a window of its own, and not in the person's browser. */
+  isWindow: boolean;
 };
 
 const compiled = Bun.isStandaloneExecutable;
@@ -73,7 +76,7 @@ async function start(options: ServerOptions, page: string): Promise<ReturnType<t
 }
 
 /** Serves this computer until the program is told to end. */
-export async function runNode({ dev, nth, port, origins, root, home, script }: Options): Promise<void> {
+export async function runNode({ dev, nth, port, origins, root, home, script, isWindow }: Options): Promise<void> {
   const isFirst = !existsSync(home);
   /** Vite passes its page on to phones too, which could not know it. */
   const key = dev ? "" : linkKey(home);
@@ -96,7 +99,7 @@ export async function runNode({ dev, nth, port, origins, root, home, script }: O
     origins,
     key,
     // `--asset` of the build puts it into the program, so that the page is always the one of this version.
-    web: compiled ? join(import.meta.dir, "client") : undefined,
+    client: compiled ? join(import.meta.dir, "client") : undefined,
     agents: agentsIn(root),
     store: new SessionStore(home),
     folderIcons: new FolderIconStore(home),
@@ -116,6 +119,13 @@ export async function runNode({ dev, nth, port, origins, root, home, script }: O
             ...(existsSync(frontWindow) && { front: frontWindow }),
           },
     ),
+    web: new WebPages({
+      home,
+      own: join(root, "electron"),
+      program: built("window"),
+      command: compiled ? [process.execPath, "desktop"] : undefined,
+      page,
+    }),
     agentDesktop: agentDesktopProgram,
     holder: holder === undefined ? undefined : { program: holder, guide: join(brought, "permission-guide") },
     holdOffSleep,
@@ -133,7 +143,7 @@ export async function runNode({ dev, nth, port, origins, root, home, script }: O
   const server = await start(options, page);
   console.log(`Veynode runs: ${page}\nCtrl+C ends it`);
   // Later the person knows where it is, and a page that is open connects by itself.
-  if (compiled && isFirst) show(page);
+  if (compiled && isFirst && !isWindow) show(page);
 
   let stopping: Promise<void> | undefined;
   const stop = () => void (stopping ??= server.stop().then(() => process.exit(0)));

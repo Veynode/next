@@ -30,6 +30,7 @@ import {
   type Session,
   type SessionEvent,
   type SessionState,
+  type WebEngines,
 } from "@veynode/protocol"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 
@@ -45,6 +46,7 @@ import { PictureParts } from "./picture-parts"
 import { isFurtherUp, placeOf } from "./reading"
 import { TerminalStore } from "./terminals"
 import { unsent } from "./unsent"
+import { WebStore } from "./web"
 
 /** What the node says of itself, for the lists. */
 export type NodeView = {
@@ -70,6 +72,8 @@ export type NodeView = {
   computers: Computer[]
   /** The browsers it lets in from anywhere, told only to its own pages too. Undefined: its version lets none in. */
   browsers: Browsers | undefined
+  /** What can show web pages there. Undefined: it has no tabs for them. */
+  webEngines: WebEngines | undefined
 }
 
 /** One session, for its page. */
@@ -109,6 +113,7 @@ const nothingYet: NodeView = {
   hasDesktop: undefined,
   computers: [],
   browsers: undefined,
+  webEngines: undefined,
 }
 const notLoaded: SessionView = {
   timeline: emptyTimeline,
@@ -253,6 +258,10 @@ export class NodeStore {
     (method, params) => this.request(method, params),
     (channel, payload) => this.#link.send(channel, payload),
   )
+  readonly web = new WebStore(
+    (method, params) => this.request(method, params),
+    (channel, payload) => this.#link.send(channel, payload),
+  )
   readonly pictures = new PictureParts((method, params) => this.request(method, params))
   /** What the node said last, and what the page shows of it: all but what is leaving. */
   #known = nothingYet
@@ -293,6 +302,7 @@ export class NodeStore {
       channel: (channel, payload) => {
         this.terminals.hear(channel, payload)
         this.desktop.hear(channel, payload)
+        this.web.hear(channel, payload)
         this.pictures.hear(channel, payload)
       },
     })
@@ -799,6 +809,7 @@ export class NodeStore {
           hasDesktop: event.hasDesktop,
           computers: event.computers,
           browsers: event.browsers,
+          webEngines: event.webEngines,
         })
         for (const [id, opened] of this.#opened) if (opened.listeners.size > 0) void this.#open(id, opened)
         void this.talks?.only(event.sessions.map(({ id }) => id))
@@ -826,6 +837,10 @@ export class NodeStore {
         return this.desktop.ended(event.channel, event.taken)
       case "desktop_window":
         return this.desktop.window(event.channel, event.window)
+      case "web_closed":
+        return this.web.ended(event.channel, event.taken, event.why)
+      case "web_engines":
+        return this.#show({ webEngines: event.webEngines })
       case "own_apps":
         return this.#show({ ownApps: event.ownApps })
       case "config":
@@ -860,6 +875,7 @@ export class NodeStore {
   /** What runs in a tab ends with it. */
   #keepTabs(sessionId: string, { bench: { tabs }, terminal }: SessionState): void {
     this.apps.keep(sessionId, tabs)
+    this.web.keep(sessionId, tabs)
     this.terminals.keep(sessionId, terminal ? [terminal, ...tabs] : tabs)
   }
 

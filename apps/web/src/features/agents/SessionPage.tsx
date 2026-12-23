@@ -10,6 +10,7 @@ import { isBench, useAppNavigator } from "../../navigation"
 import { TitleBar } from "../../shell/Page"
 import { BenchToggle } from "../bench/BenchToggle"
 import { SessionRoom } from "../bench/chat/SessionRoom"
+import { useLinks } from "../bench/links"
 import { SessionTerminal } from "../bench/terminal/SessionTerminal"
 import { SessionIcon } from "./SessionIcon"
 import { NoChat } from "../../shell/NotConnected"
@@ -34,6 +35,7 @@ export function SessionPage() {
   const phone = useMode() === "stack"
   const [renaming, setRenaming] = useState(false)
   const session = sessions.find(({ id }) => id === sessionId)
+  const onLink = useLinks(sessionId)
   const drawApp = useCallback((app: ChatApp) => <SessionApp sessionId={sessionId} app={app} />, [sessionId])
 
   useEffect(() => {
@@ -50,7 +52,10 @@ export function SessionPage() {
 
   const isTerminal = session.agent === undefined
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background [--title-inset:calc(var(--title-bar)+var(--stack-inset-top,0px))]">
+    <div
+      className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background [--title-inset:calc(var(--title-bar)+var(--stack-inset-top,0px))]"
+      onClick={onLink}
+    >
       {/* Over a talk it has no room of its own: that goes on under it. */}
       <div className={isTerminal ? "flex-none" : "absolute inset-x-0 top-0 z-10"}>
         <TitleBar

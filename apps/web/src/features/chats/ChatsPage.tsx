@@ -19,8 +19,8 @@ const Content = motion.create(SidebarContent)
 
 /**
  * The app's list: the sidebar on a wide screen, the first page on a phone. New, Overview and Settings, then
- * the conversations. The sidebar can be folded to its icons; what has no icon hides then, with
- * `group-data-[collapsible=icon]:hidden`.
+ * the conversations. The sidebar can be folded to its icons, and then has the folders of the conversations
+ * (`FoldedFolders`); what has no icon hides, with `group-data-[collapsible=icon]:hidden`.
  */
 export function ChatsPage() {
   const navigator = useAppNavigator()

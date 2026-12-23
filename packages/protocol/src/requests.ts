@@ -69,11 +69,14 @@ const terminalConfig = z.object({
   fontFamily: z.string().min(1).max(200),
   fontSize: z.number().min(8).max(32),
 });
+const webConfig = z.object({ engine: z.string().min(1).max(40) });
+const webAddress = z.string().max(4000);
 const computerName = z.string().trim().min(1).max(100);
 /** What the person sets, in Settings or by hand in `config.json`. A new one is a line here, in `Config` and in its default. */
 export const settings = z.object({
   terminal: terminalConfig,
   computerUse: z.boolean(),
+  web: webConfig,
   icon: chosenIcon.optional(),
   name: computerName.optional(),
 }) satisfies z.ZodType<Omit<Config, "problem">>;
@@ -177,6 +180,8 @@ const requestSchemas = {
     /** Only its tab: what is in it comes with `desktop/open`. */
     z.object({ sessionId, kind: z.literal("desktop"), instead }),
     z.object({ sessionId, kind: z.literal("file"), path: z.string().min(1) }),
+    /** Each is a new one, but not for a page that has a tab. Without `url` the person says it there. */
+    z.object({ sessionId, kind: z.literal("web"), url: webAddress.optional(), instead }),
     z.object({ sessionId, kind: z.literal("app"), appId }),
     /** One of a server's `entries`: its tool is called, without arguments, and the tab is there when that is done. */
     z.object({ sessionId, kind: z.literal("entry"), server: serverName, tool: z.string().min(1), instead }),
@@ -233,6 +238,21 @@ const requestSchemas = {
   "desktop/windows": z.object({ channel }),
   /** A picture of one of them by itself, also where others cover it. */
   "desktop/capture": z.object({ channel, window: z.string().min(1).max(200) }),
+  /**
+   * The page of a tab, on a channel (`WEB`). A tab has one page, and it is where it was opened last: whoever had it
+   * before hears `web_closed`. `here`: that page of the web app has it itself, as the window of `vn desktop` can. Then
+   * the channel is only for that.
+   */
+  "web/open": z.object({ sessionId, tabId: z.string(), channel, here: z.boolean() }),
+  /** Where the page of a tab is now, by who shows it. */
+  "web/moved": z.object({ sessionId, tabId: z.string(), url: webAddress, title: z.string().max(500) }),
+  /** Gets Veynode's own browser onto that computer. The answer comes when it is there, and `web_engines` till then. */
+  "web/install": z.object({}),
+  "web/uninstall": z.object({}),
+  /** Forgets the cookies, sign-ins and files of all pages in all of its browsers. */
+  "web/clear": z.object({}),
+  /** Opens the window of `vn desktop`. */
+  "window/open": z.object({}),
   /** So many bytes more are dealt with. The node sends only a little ahead of this. */
   "channel/ack": z.object({ channel, bytes: z.number().int().min(1) }),
   "channel/close": z.object({ channel }),
@@ -261,7 +281,12 @@ const requestSchemas = {
   "own_app/set": z.object({ app: z.enum(OWN_APPS), installed: z.boolean() }),
   /** Goes into `config.json`. What is not named stays. `icon`, `name`: null for the usual one. */
   "config/set": settings
-    .extend({ terminal: terminalConfig.partial(), icon: chosenIcon.nullable(), name: computerName.nullable() })
+    .extend({
+      terminal: terminalConfig.partial(),
+      web: webConfig.partial(),
+      icon: chosenIcon.nullable(),
+      name: computerName.nullable(),
+    })
     .partial(),
   /** What is still missing before an agent can use this computer's apps. */
   "computer_use/status": z.object({}),

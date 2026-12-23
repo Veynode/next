@@ -10,6 +10,9 @@
     "apps/git": {
       "entry": ["src/main.ts"]
     },
+    "apps/node": {
+      "entry": ["src/main.ts", "src/main/window/{main,preload,encoder,starter}.ts"]
+    },
     "apps/web": {
       "entry": ["src/routes/**/*.tsx", "src/router/client.tsx"]
     },

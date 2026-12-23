@@ -1,0 +1,222 @@
+import type { WindowSaid } from "@veynode/protocol";
+import {
+  app,
+  BrowserWindow,
+  type BrowserWindowConstructorOptions,
+  dialog,
+  type HandlerDetails,
+  ipcMain,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+  Menu,
+  nativeTheme,
+  type Rectangle,
+  screen,
+  shell,
+  type WebContents,
+  webContents,
+  type WindowOpenHandlerResponse,
+} from "electron";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { askInApp, browsing, HERE, PARTITION } from "./browsing";
+import { openContextMenu } from "./menus";
+
+const IS_MAC = process.platform === "darwin";
+const USUAL = { width: 1280, height: 860 };
+/** The colours of the app's paper, until it is drawn (`theme.css` of packages/ui). */
+const PAPER = { light: "#f2f2f3", dark: "#0c0c0e" };
+
+let window: BrowserWindow | undefined;
+/** The app that is in it: anything else opens in the person's browser. */
+let origin = "";
+
+/** What the person chose in the menu goes to the app too. */
+const say = (said: WindowSaid) => window?.webContents.send("said", said);
+export const isOpen = () => window !== undefined;
+export const closeWindow = () => window?.close();
+
+/** Opens the window with the web app, or brings it to the front. */
+export async function openWindow(url: string, onClosed: () => void): Promise<void> {
+  if (window) {
+    if (window.isMinimized()) window.restore();
+    window.show();
+    app.focus({ steal: true });
+    return;
+  }
+  browsing();
+  origin = new URL(url).origin;
+  if (IS_MAC) app.setActivationPolicy("regular");
+  const opened = new BrowserWindow({
+    ...lastPlace(),
+    ...{ minWidth: 380, minHeight: 480, title: "Veynode", show: false },
+    autoHideMenuBar: true,
+    // The page goes up to the edge there, and leaves room for the buttons.
+    ...(IS_MAC && {
+      ...{ titleBarStyle: "hiddenInset", trafficLightPosition: { x: 18, y: 14 } },
+      // Tells the page how high that is: `titlebar-area-height`.
+      titleBarOverlay: { height: 36 },
+      // The app has its paper clear in it (`data-glass`), and its sheet opaque.
+      ...{ vibrancy: "hud", visualEffectState: "active", backgroundColor: "#00000000" },
+    }),
+    ...(!IS_MAC && { backgroundColor: nativeTheme.shouldUseDarkColors ? PAPER.dark : PAPER.light }),
+    webPreferences: { preload: join(HERE, "preload.js"), webviewTag: true },
+  });
+  window = opened;
+  const { webContents: page } = opened;
+  page.session.setPermissionRequestHandler((asking, _permission, answer) =>
+    answer(asking === page && new URL(page.getURL()).origin === origin),
+  );
+  page.on("will-navigate", (event) => {
+    if (new URL(event.url).origin === origin) return;
+    event.preventDefault();
+    openElsewhere(event.url);
+  });
+  page.setWindowOpenHandler(({ url: wanted }) => {
+    openElsewhere(wanted);
+    return { action: "deny" };
+  });
+  page.on("will-attach-webview", (event, preferences, { partition, src }) => {
+    if (partition !== PARTITION || src !== "about:blank") return event.preventDefault();
+    delete preferences.preload;
+    Object.assign(preferences, { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true });
+    // A page without a colour of its own is white, as in any browser, and not what is behind it here.
+    Object.assign(preferences, { transparent: false });
+  });
+  page.on("did-attach-webview", (_event, guest) => keepTab(guest));
+  page.on("render-process-gone", () => setTimeout(() => window === opened && page.reload(), 1000));
+  page.on("context-menu", (_event, about) => openContextMenu(opened, page, about));
+  opened.once("ready-to-show", () => opened.show());
+  opened.on("close", () => writePlace(opened));
+  opened.on("closed", () => {
+    window = undefined;
+    if (IS_MAC) app.setActivationPolicy("accessory");
+    onClosed();
+  });
+  if (IS_MAC) await app.dock?.show();
+  await page.loadURL(url);
+}
+
+/** A page of a tab, in the app's own window. */
+function keepTab(guest: WebContents): void {
+  keep(guest, () => window);
+  askInApp(guest);
+  guest.debugger.on("message", (_event, method, params: object) => say({ page: guest.id, method, params }));
+  guest.on("input-event", (_event, { type }) => {
+    if (type === "mouseUp" || type === "rawKeyDown") say({ page: guest.id, method: "Veynode.pressed", params: {} });
+  });
+}
+
+/** `over`: the window it is in. */
+function keep(page: WebContents, over: () => BrowserWindow | undefined): void {
+  page.setWindowOpenHandler(popup);
+  page.on("will-prevent-unload", (event) => {
+    const message = "Leave this page? What you changed on it may be lost.";
+    const asks = { message, buttons: ["Leave", "Stay"], defaultId: 0, cancelId: 1 };
+    const at = over();
+    if (at && dialog.showMessageBoxSync(at, asks) === 0) event.preventDefault();
+  });
+  page.on("context-menu", (_event, about) => {
+    const at = over();
+    if (at) openContextMenu(at, page, about);
+  });
+}
+
+/** The small windows of all pages. More than a few at once is no sign-in. */
+const popups = new Set<BrowserWindow>();
+const MOST_POPUPS = 4;
+
+/** A small window of a page's own, as for a sign-in, says something back to it. Any other gets a tab from the app. */
+function popup({ disposition }: HandlerDetails): WindowOpenHandlerResponse {
+  if (disposition !== "new-window" || popups.size >= MOST_POPUPS) return { action: "deny" };
+  return { action: "allow", createWindow };
+}
+
+/**
+ * A page writes what it wants of its window, and Electron would do all of it: one that hides, or that nobody can close.
+ * It has a say in the size and the place, and in nothing else.
+ */
+function createWindow(wanted: BrowserWindowConstructorOptions): WebContents {
+  const { width, height, x, y, webPreferences } = wanted;
+  // The page that Electron has made for it, which its types leave out.
+  const { webContents: made } = wanted as { webContents?: WebContents };
+  const child = new BrowserWindow({
+    ...{ width: width ?? 520, height: height ?? 640, autoHideMenuBar: true },
+    ...(x !== undefined && y !== undefined && { x, y }),
+    ...(webPreferences && { webPreferences }),
+    ...(made && { webContents: made }),
+  });
+  popups.add(child);
+  child.on("closed", () => popups.delete(child));
+  keep(child.webContents, () => child);
+  return child.webContents;
+}
+
+/** The page of a tab that the app asks about, if it is the app that asks. */
+function guestOf({ senderFrame }: IpcMainEvent | IpcMainInvokeEvent, id: number): WebContents {
+  const guest = webContents.fromId(id);
+  const isApp = window !== undefined && senderFrame === window.webContents.mainFrame;
+  if (!isApp || !guest || guest.hostWebContents !== window?.webContents) throw new Error("There is no such page");
+  return guest;
+}
+
+ipcMain.handle("send", async (event, id: number, method: string, params: object) => {
+  const guest = guestOf(event, id);
+  if (!guest.debugger.isAttached()) guest.debugger.attach("1.3");
+  return (await guest.debugger.sendCommand(method, params)) as object;
+});
+ipcMain.on("theme", ({ senderFrame }, theme: "system" | "light" | "dark") => {
+  if (window !== undefined && senderFrame === window.webContents.mainFrame) nativeTheme.themeSource = theme;
+});
+ipcMain.on("devtools", (event, id: number) => {
+  const guest = guestOf(event, id);
+  if (guest.isDevToolsOpened()) guest.devToolsWebContents?.focus();
+  else guest.openDevTools({ mode: "detach" });
+});
+
+function openElsewhere(url: string): void {
+  if (/^(https?|mailto):/.test(url)) void shell.openExternal(url);
+}
+
+const placeFile = () => join(app.getPath("userData"), "window.json");
+
+function writePlace(opened: BrowserWindow): void {
+  if (!opened.isFullScreen()) writeFileSync(placeFile(), JSON.stringify(opened.getNormalBounds()));
+}
+
+/** Where the window was, if that is still on a display. */
+function lastPlace(): Partial<Rectangle> {
+  try {
+    if (!existsSync(placeFile())) return USUAL;
+    const place = JSON.parse(readFileSync(placeFile(), "utf8")) as Rectangle;
+    const { workArea } = screen.getDisplayMatching(place);
+    const isThere = place.x < workArea.x + workArea.width && place.x + place.width > workArea.x;
+    return isThere && place.y >= workArea.y && place.y < workArea.y + workArea.height ? place : USUAL;
+  } catch {
+    return USUAL;
+  }
+}
+
+export function setMenu(): void {
+  const menu = Menu.buildFromTemplate([
+    ...(IS_MAC ? [{ role: "appMenu" as const }] : []),
+    { role: "fileMenu" },
+    { role: "editMenu" },
+    {
+      label: "View",
+      submenu: [
+        { label: "Reload Page", accelerator: "CmdOrCtrl+R", click: () => say({ command: "reload" }) },
+        { label: "Open Address…", accelerator: "CmdOrCtrl+L", click: () => say({ command: "address" }) },
+        { type: "separator" },
+        { role: "resetZoom" },
+        { role: "zoomIn" },
+        { role: "zoomOut" },
+        { type: "separator" },
+        { role: "togglefullscreen" },
+      ],
+    },
+    { role: "windowMenu" },
+  ]);
+  Menu.setApplicationMenu(menu);
+}

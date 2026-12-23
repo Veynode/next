@@ -73,3 +73,11 @@ test("a closed tab is gone after a minute, unless it came back", () => {
     jest.useRealTimers();
   }
 });
+
+test("a web page that has a tab is found there, however its address is written", () => {
+  const bench = new Bench([], () => {});
+  const id = bench.openWeb("http://localhost:5173");
+  bench.change(id, (tab) => ({ ...tab, url: "http://localhost:5173/" }));
+  expect(bench.openWeb("localhost:5173")).toBe(id);
+  expect(bench.openWeb()).not.toBe(bench.openWeb());
+});

@@ -1,0 +1,657 @@
+import { addressOf, isLocalAddress, WEB, type WebShow, type WindowBridge } from "@veynode/protocol"
+import { toast } from "@veynode/ui"
+
+import type { NodeStore } from "../../../data/node"
+import { isField, selected, settle, TELL, type Told, watch } from "./in-page"
+import { cut, MOST_TEXT, print, printAll, type RemoteValue } from "./printed"
+import { openHere, openThere, type Opened, type Wire } from "./wire"
+
+/** Something in the console. `asked` is what the person wrote there, and `answer` what came of it. */
+export type Line = {
+  id: number
+  level: "log" | "info" | "warning" | "error" | "asked" | "answer"
+  text: string
+  /** The file and the line that said it. */
+  from?: string | undefined
+  times: number
+}
+export type Load = {
+  id: string
+  method: string
+  url: string
+  type: string
+  status?: number | undefined
+  /** Why nothing came. */
+  problem?: string | undefined
+  bytes?: number | undefined
+  /** In ms, `at` since the page began. */
+  at: number
+  took?: number | undefined
+  sent: Record<string, string>
+  body?: string | undefined
+  came?: Record<string, string> | undefined
+}
+export type Ask =
+  | { kind: "dialog"; type: Dialog["type"]; message: string; value: string }
+  | { kind: "select"; options: { name: string; disabled: boolean }[]; chosen: number }
+  | { kind: "picks"; type: string; value: string }
+
+type Dialog = { type: "alert" | "confirm" | "prompt" | "beforeunload"; message: string; defaultPrompt?: string }
+
+export type PageView = {
+  /** `ended`: see `why`. */
+  status: "opening" | "open" | "taken" | "ended"
+  why?: string | undefined
+  url: string
+  title: string
+  isLoading: boolean
+  canGoBack: boolean
+  canGoForward: boolean
+  /** Why there is no page at the address, as Chromium calls it. */
+  problem?: string | undefined
+  lines: readonly Line[]
+  loads: readonly Load[]
+  /** What the page asks, where a browser would open a window of its own for it. */
+  asks?: Ask | undefined
+  /** The person can write where the focus is. */
+  inField: boolean
+  cursor: string
+}
+
+/** How the page is to be: its size in px of its own, and what it is to take this device for. */
+export type Shape = {
+  width: number
+  height: number
+  /** Px of the picture for each. */
+  scale: number
+  mobile: boolean
+  /** As large as there is room, and not as another device has it. */
+  fits: boolean
+  dark: boolean
+}
+
+const EMPTY = "about:blank"
+const MOST_LINES = 500
+const MOST_LOADS = 500
+const OWN_WORLD = "Veynode"
+const RATE = 120
+/** The page's part of the app is drawn anew so often at most. */
+const DRAW_MS = 16
+const PRESS_MS = 1_000
+
+type Frame = { id: string; parentId?: string; url: string; loaderId: string; unreachableUrl?: string }
+type Place = { url: string; lineNumber: number }
+const levels: Record<string, Line["level"]> = { warning: "warning", error: "error", assert: "error", info: "info" }
+
+const fileOf = (place: Place | undefined) =>
+  place?.url
+    ? `${
+        place.url
+          .replace(/[?#].*$/, "")
+          .split("/")
+          .at(-1) || place.url
+      }:${place.lineNumber + 1}`
+    : undefined
+const inOwnWindow = (features: string[]) => !features.includes("toolbar")
+
+/**
+ * The page of a tab, live: in this window as a webview, or in a browser on the session's computer. What it draws goes
+ * to `onPicture`; all else that it tells is in its view.
+ */
+export class LivePage {
+  /** A page that wants another one: in a tab of its own. */
+  onWindow: ((url: string) => void) | undefined
+  onPicture: ((kind: number, bytes: Uint8Array) => void) | undefined
+  /** Another device has it, it broke, or its tab is closed: there is nothing to show any more, and it would go on. */
+  onGone: (() => void) | undefined
+  readonly #node: NodeStore
+  readonly #sessionId: string
+  readonly #tabId: string
+  #view: PageView
+  readonly #listeners = new Set<() => void>()
+  #opened: Opened | undefined
+  /** It is prepared, and does what it is told. */
+  #isReady = false
+  #over = false
+  #isHere = false
+  #here: { bridge: WindowBridge; page: number } | undefined
+  #shape: Shape | undefined
+  #mainFrame = ""
+  #documentId = ""
+  #lastLine = 0
+  /** The last line of the page that is being left. */
+  #lastOfOld = 0
+  #began = 0
+  #looking: ReturnType<typeof setTimeout> | undefined
+  #told = ""
+  #version = "0"
+  /** Where the field is that the person gives a value: the page, or a frame in it. */
+  #askedIn: number | undefined
+
+  constructor(node: NodeStore, sessionId: string, tab: { id: string; url: string; title?: string | undefined }) {
+    this.#node = node
+    this.#sessionId = sessionId
+    this.#tabId = tab.id
+    this.#view = {
+      ...{ status: "opening", url: tab.url, title: tab.title ?? "", isLoading: tab.url !== "" },
+      ...{ canGoBack: false, canGoForward: false, lines: [], loads: [], inField: false, cursor: "default" },
+    }
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener)
+    return () => this.#listeners.delete(listener)
+  }
+  view = (): PageView => this.#view
+
+  /** The browser that shows it. */
+  get engine(): string | undefined {
+    return this.#opened?.engine
+  }
+
+  /** `here`: the webview it is in. Without it, it runs on the session's computer. */
+  async open(here?: { bridge: WindowBridge; page: number }): Promise<void> {
+    const on = {
+      event: (method: string, params: object) => this.#hear(method, params as never),
+      picture: (kind: number, bytes: Uint8Array) => this.onPicture?.(kind, bytes),
+      closed: (taken: boolean, why?: string) => this.#end(taken ? "taken" : "ended", why),
+      gone: () => {
+        this.close()
+        this.onGone?.()
+      },
+    }
+    this.#isHere = here !== undefined
+    this.#here = here
+    const { web } = this.#node
+    try {
+      const opened = here
+        ? await openHere(here.bridge, here.page, web, this.#sessionId, this.#tabId, on)
+        : await openThere(web, this.#sessionId, this.#tabId, on)
+      if (this.#over) return opened.wire.close()
+      this.#opened = opened
+      await this.#prepare(opened)
+    } catch (error) {
+      this.#end("ended", error instanceof Error ? error.message : undefined)
+    }
+  }
+
+  async #prepare({ wire }: Opened): Promise<void> {
+    const { send } = wire
+    const { frameTree } = await send<{ frameTree: { frame: Frame } }>("Page.getFrameTree")
+    this.#mainFrame = frameTree.frame.id
+    const prepared: Promise<unknown>[] = [
+      send("Page.enable"),
+      send("Runtime.enable"),
+      send("Network.enable", { maxPostDataSize: 20_000 }),
+      send("Log.enable"),
+      send<{ result: RemoteValue }>("Runtime.evaluate", { expression: "navigator.userAgent" }).then(({ result }) => {
+        this.#version = /Chrome\/(\d+)/.exec(String(result.value))?.[1] ?? "140"
+        this.isMac = /Mac/.test(String(result.value))
+      }),
+    ]
+    if (!this.#isHere) {
+      const source = `(${watch.toString()})(${JSON.stringify(TELL)})`
+      prepared.push(
+        send("Runtime.addBinding", { name: TELL, executionContextName: OWN_WORLD }),
+        send("Page.addScriptToEvaluateOnNewDocument", { source, worldName: OWN_WORLD, runImmediately: true }),
+        send("Page.setInterceptFileChooserDialog", { enabled: true }),
+      )
+    }
+    await Promise.all(prepared)
+    this.#isReady = true
+    if (this.#shape) await this.#apply()
+    if (this.#over) return
+    this.#show({ status: "open", why: undefined })
+    // A new one is empty, and whoever shows it leads it to its address.
+    if (frameTree.frame.url === EMPTY && this.#view.url) await this.#navigate(this.#view.url)
+    else {
+      this.#look()
+      // One that goes on from before has told already that it was there.
+      const { result } = await send<{ result: RemoteValue }>("Runtime.evaluate", { expression: "document.readyState" })
+      if (result.value === "complete") this.#show({ isLoading: false })
+    }
+  }
+
+  close(): void {
+    this.#over = true
+    this.#opened?.wire.close()
+    this.#opened = undefined
+    this.#isReady = false
+    clearTimeout(this.#looking)
+  }
+
+  #end(status: "taken" | "ended", why?: string): void {
+    if (this.#over) return
+    this.close()
+    this.#show({ status, why, isLoading: false, asks: undefined })
+    this.onGone?.()
+  }
+
+  /** The person has pressed something in it: that can open one tab. */
+  #pressedAt = 0
+  #pressed(): void {
+    this.#pressedAt = Date.now()
+  }
+
+  /** Asks the page for something. Rejects when it is not open. */
+  ask<T = object>(method: string, params?: object): Promise<T> {
+    const { type } = (params ?? {}) as { type?: string }
+    if (method.startsWith("Input.dispatch") && /^(mouseReleased|(rawK|k)eyDown)$/.test(type ?? "")) this.#pressed()
+    const wire: Wire | undefined = this.#isReady ? this.#opened?.wire : undefined
+    return wire ? wire.send<T>(method, params) : Promise.reject(new Error("The page is not open yet"))
+  }
+  /** Tells it something, which may come to nothing: the page can be another one by then. */
+  tell(method: string, params?: object): void {
+    this.ask(method, params).catch(() => {})
+  }
+
+  go(written: string): void {
+    const url = addressOf(written)
+    this.#show({ url })
+    void this.#navigate(url).catch((error: Error) => this.#show({ problem: error.message, isLoading: false }))
+  }
+  async #navigate(url: string): Promise<void> {
+    this.#show({ isLoading: true })
+    const { errorText } = await this.ask<{ errorText?: string }>("Page.navigate", { url })
+    // Another one has taken its place, or it is a file to keep.
+    if (errorText && errorText !== "net::ERR_ABORTED") this.#show({ problem: errorText, isLoading: false })
+  }
+  reload(afresh = false): void {
+    if (this.#view.problem !== undefined) return this.go(this.#view.url)
+    this.tell("Page.reload", { ignoreCache: afresh })
+  }
+  stop(): void {
+    this.tell("Page.stopLoading")
+  }
+  /** -1: back. 1: forward. */
+  async step(by: 1 | -1): Promise<void> {
+    const { currentIndex, entries } = await this.#history()
+    const entryId = entries[currentIndex + by]?.id
+    if (entryId !== undefined) this.tell("Page.navigateToHistoryEntry", { entryId })
+  }
+  #history() {
+    return this.ask<{ currentIndex: number; entries: { id: number; url: string; title: string }[] }>(
+      "Page.getNavigationHistory",
+    )
+  }
+
+  /** Forgets what the site of the page has kept, and gets it anew. */
+  async clearSite(): Promise<void> {
+    const { origin } = new URL(this.#view.url)
+    await this.ask("Storage.clearDataForOrigin", { origin, storageTypes: "all" })
+    this.reload(true)
+  }
+
+  /** Runs what the person wrote in the console. */
+  async run(expression: string): Promise<void> {
+    this.#write("asked", expression)
+    const { result, exceptionDetails } = await this.ask<{ result: RemoteValue; exceptionDetails?: object }>(
+      "Runtime.evaluate",
+      {
+        ...{ expression, replMode: true, awaitPromise: true, includeCommandLineAPI: true },
+        ...{ generatePreview: true, userGesture: true, objectGroup: "console" },
+      },
+    )
+    this.#write(exceptionDetails ? "error" : "answer", print(result))
+  }
+  forgetLines(): void {
+    this.#show({ lines: [] })
+  }
+
+  /** Answers a dialog, or gives a field its value. Undefined: the person wants none of it. */
+  answer(given: string | number | undefined): void {
+    const { asks } = this.#view
+    this.#show({ asks: undefined })
+    if (asks?.kind === "dialog")
+      return this.tell("Page.handleJavaScriptDialog", {
+        accept: given !== undefined,
+        ...(asks.type === "prompt" && { promptText: String(given ?? "") }),
+      })
+    if (given !== undefined && this.#askedIn !== undefined)
+      this.tell("Runtime.evaluate", {
+        expression: `(${settle.toString()})(${JSON.stringify(given)})`,
+        contextId: this.#askedIn,
+      })
+  }
+  async selected(): Promise<string> {
+    const { result } = await this.ask<{ result: { value?: string } }>("Runtime.evaluate", {
+      expression: `(${selected.toString()})()`,
+      returnByValue: true,
+    })
+    return result.value ?? ""
+  }
+
+  /** Whether its computer is a Mac, where other keys do things. */
+  isMac = false
+  /** The person's mouse is a finger to it. */
+  get isTouched(): boolean {
+    return this.#shape?.mobile === true
+  }
+  /** How large it is shown, of one that comes from elsewhere: what is told of a place in it counts in its own px. */
+  zoom = 1
+  /** Something to write in is at this place of what is seen. */
+  async isFieldAt({ x, y }: { x: number; y: number }): Promise<boolean> {
+    const { result } = await this.ask<{ result: RemoteValue }>("Runtime.evaluate", {
+      expression: `(${isField.toString()})(document.elementFromPoint(${x} + visualViewport.offsetLeft, ${y} + visualViewport.offsetTop))`,
+      returnByValue: true,
+    })
+    return result.value === true
+  }
+  /** Brings what the person writes in to where it is seen. */
+  showField(): void {
+    this.tell("Runtime.evaluate", { expression: "document.activeElement?.scrollIntoViewIfNeeded?.()" })
+  }
+  /** How far down that is where the page is seen. */
+  async fieldAt(): Promise<number | undefined> {
+    const { result } = await this.ask<{ result: RemoteValue }>("Runtime.evaluate", {
+      expression:
+        "(document.activeElement?.getBoundingClientRect().bottom - visualViewport.offsetTop) * visualViewport.scale",
+    })
+    return typeof result.value === "number" ? result.value : undefined
+  }
+  /** Chromium's own, in a window of theirs. Only of a page that is in this window. */
+  openTools(): void {
+    this.#here?.bridge.openDevTools(this.#here.page)
+  }
+  /** Its picture cannot be shown here. */
+  fail(why: string): void {
+    this.#end("ended", why)
+  }
+
+  /** `watched`: its picture is to come here, in this form. */
+  shape(shape: Shape, watched?: WebShow["form"]): void {
+    this.#shape = shape
+    this.#form = watched
+    this.#isWatched = watched !== undefined
+    if (this.#isReady) void this.#apply().catch(() => {})
+  }
+  #form: WebShow["form"] | undefined
+  #isWatched = false
+  #applying: Promise<void> | undefined
+  #isShapeNew = false
+  /** One shape after another. What it is to be meanwhile comes next, without those in between. */
+  #apply(): Promise<void> {
+    this.#isShapeNew = true
+    this.#applying ??= (async () => {
+      try {
+        while (this.#isShapeNew && this.#shape && this.#opened) {
+          this.#isShapeNew = false
+          await this.#give(this.#shape, this.#opened.wire)
+        }
+      } finally {
+        this.#applying = undefined
+      }
+    })()
+    return this.#applying
+  }
+  async #give({ width, height, scale, mobile, fits, dark }: Shape, { send }: Wire): Promise<void> {
+    const form = this.#form
+    const agent = `Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${this.#version}.0.0.0`
+    // One that is here has the size of its webview.
+    const size = form ? { width, height, deviceScaleFactor: scale } : { width: 0, height: 0, deviceScaleFactor: 0 }
+    await Promise.all([
+      form || mobile || !fits
+        ? send("Emulation.setDeviceMetricsOverride", { ...size, mobile })
+        : send("Emulation.clearDeviceMetricsOverride"),
+      send("Emulation.setTouchEmulationEnabled", { enabled: mobile, ...(mobile && { maxTouchPoints: 5 }) }),
+      ...(form ? [] : [send("Emulation.setEmitTouchEventsForMouse", { enabled: mobile, configuration: "mobile" })]),
+      send("Emulation.setUserAgentOverride", {
+        // Empty: its own.
+        userAgent: mobile ? `${agent}${width < 600 ? " Mobile" : ""} Safari/537.36` : "",
+        ...(mobile && {
+          userAgentMetadata: {
+            ...{ platform: "Android", platformVersion: "16", architecture: "", model: "", mobile: width < 600 },
+          },
+        }),
+      }),
+      send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }],
+      }),
+    ])
+    if (form && this.#isWatched)
+      await send("Veynode.show", { width, height, scale, mobile, form, rate: RATE } satisfies WebShow)
+  }
+
+  /** The pictures are not to come any more. */
+  hide(): void {
+    this.#isWatched = false
+    this.tell("Veynode.hide")
+  }
+  /** This picture is dealt with. */
+  drawn(number: number): void {
+    this.tell("Veynode.drawn", { number })
+  }
+
+  #write(level: Line["level"], said: string, from?: string): void {
+    const { lines } = this.#view
+    const text = cut(said, MOST_TEXT)
+    const last = lines.at(-1)
+    if (last && last.level === level && last.text === text && last.from === from && level !== "asked")
+      return this.#show({ lines: [...lines.slice(0, -1), { ...last, times: last.times + 1 }] })
+    const line = { id: ++this.#lastLine, level, text, from, times: 1 }
+    this.#show({ lines: [...lines.slice(1 - MOST_LINES), line] })
+  }
+
+  #load(id: string, change: Partial<Load>): void {
+    const { loads } = this.#view
+    if (loads.some((load) => load.id === id))
+      this.#show({ loads: loads.map((load) => (load.id === id ? { ...load, ...change } : load)) })
+  }
+
+  /** Reads where the page is now, soon: more than one thing tells of the same change. */
+  #look(ms = 50): void {
+    clearTimeout(this.#looking)
+    this.#looking = setTimeout(() => {
+      this.#history().then(
+        ({ currentIndex, entries }) => {
+          const now = entries[currentIndex]
+          if (!now) return
+          const url = now.url === EMPTY ? this.#view.url : now.url
+          this.#show({
+            ...{ url, title: now.url === EMPTY ? "" : now.title },
+            canGoBack: entries.slice(0, currentIndex).some((one) => one.url !== EMPTY),
+            canGoForward: currentIndex < entries.length - 1,
+          })
+          const told = `${url}\n${now.title}`
+          if (now.url === EMPTY || told === this.#told) return
+          this.#told = told
+          const params = {
+            sessionId: this.#sessionId,
+            tabId: this.#tabId,
+            url: url.slice(0, 4000),
+            title: now.title.slice(0, 500),
+          }
+          this.#node.request("web/moved", params).catch(() => {})
+        },
+        () => {},
+      )
+    }, ms)
+  }
+
+  #hear(method: string, params: never): void {
+    const event = this.#events[method]
+    if (event && !this.#over) event(params)
+  }
+
+  readonly #events: Partial<Record<string, (params: never) => void>> = {
+    "Page.frameNavigated": ({ frame }: { frame: Frame }) => {
+      if (frame.parentId !== undefined) return
+      this.#mainFrame = frame.id
+      const { lines, loads, problem } = this.#view
+      this.#show({
+        lines: lines.filter(({ id }) => id > this.#lastOfOld),
+        loads: loads.filter(({ id }) => id === frame.loaderId),
+        problem: frame.unreachableUrl === undefined ? undefined : problem,
+        ...{ inField: false, cursor: "default", asks: undefined },
+      })
+      this.#look()
+    },
+    "Page.navigatedWithinDocument": ({ frameId }: { frameId: string }) => {
+      if (frameId === this.#mainFrame) this.#look(300)
+    },
+    "Page.frameStartedLoading": ({ frameId }: { frameId: string }) => {
+      if (frameId === this.#mainFrame) this.#show({ isLoading: true })
+    },
+    "Page.frameStoppedLoading": ({ frameId }: { frameId: string }) => {
+      if (frameId !== this.#mainFrame) return
+      this.#show({ isLoading: false })
+      this.#look()
+    },
+    "Page.domContentEventFired": () => this.#look(),
+    "Page.windowOpen": ({
+      url,
+      windowFeatures,
+      userGesture,
+    }: {
+      url: string
+      windowFeatures: string[]
+      userGesture: boolean
+    }) => {
+      // In the app's own window it has opened by itself: see `popup` of the node's main/window/seen.ts.
+      if (this.#isHere && inOwnWindow(windowFeatures)) return
+      if (userGesture) this.onWindow?.(url)
+    },
+    // A link that was pressed with the middle button, or with the key for that. A script can do as if, without end.
+    "Page.frameRequestedNavigation": ({ url, disposition }: { url: string; disposition: string }) => {
+      if (disposition !== "newTab" || Date.now() - this.#pressedAt > PRESS_MS) return
+      this.#pressedAt = 0
+      this.onWindow?.(url)
+    },
+    // The window says so of a page that it has itself.
+    "Veynode.pressed": () => this.#pressed(),
+    "Page.javascriptDialogOpening": ({ type, message, defaultPrompt: value = "" }: Dialog) => {
+      // Before it leaves a page, a window asks by itself.
+      if (!this.#isHere || type !== "beforeunload") this.#show({ asks: { kind: "dialog", type, message, value } })
+    },
+    "Page.javascriptDialogClosed": () => this.#show({ asks: undefined }),
+    "Page.fileChooserOpened": () => toast.error("Files can be chosen only in Veynode's own window on that computer"),
+    "Page.downloadWillBegin": () => {
+      if (!this.#isHere) toast.error("Downloads work only in Veynode's own window on that computer")
+    },
+    "Runtime.bindingCalled": (called: { name: string; payload: string; executionContextId: number }) => {
+      if (called.name !== TELL) return
+      const told = JSON.parse(called.payload) as Told
+      if ("cursor" in told) return this.#show({ cursor: told.cursor })
+      if ("field" in told) return this.#show({ inField: told.field })
+      if ("zoom" in told) return void (this.zoom = told.zoom || 1)
+      this.#askedIn = called.executionContextId
+      if ("select" in told) this.#show({ asks: { kind: "select", ...told.select } })
+      else this.#show({ asks: { kind: "picks", ...told.picks } })
+    },
+    "Runtime.consoleAPICalled": ({
+      type,
+      args,
+      stackTrace,
+    }: {
+      type: string
+      args: RemoteValue[]
+      stackTrace?: { callFrames: Place[] }
+    }) => {
+      if (type === "clear") return this.forgetLines()
+      if (type === "endGroup") return
+      this.#write(levels[type] ?? "log", printAll(args), fileOf(stackTrace?.callFrames[0]))
+    },
+    "Runtime.exceptionThrown": ({
+      exceptionDetails: thrown,
+    }: {
+      exceptionDetails: Place & { text: string; exception?: RemoteValue }
+    }) => {
+      const what = thrown.exception ? print(thrown.exception, true) : ""
+      this.#write("error", what.startsWith("Uncaught") ? what : `${thrown.text} ${what}`.trim(), fileOf(thrown))
+    },
+    "Log.entryAdded": ({ entry }: { entry: { level: string; text: string; url?: string; lineNumber?: number } }) => {
+      const from =
+        entry.url === undefined
+          ? undefined
+          : entry.lineNumber === undefined
+            ? entry.url
+            : fileOf({ url: entry.url, lineNumber: entry.lineNumber })
+      this.#write(levels[entry.level] ?? "log", entry.text, from)
+    },
+    "Network.requestWillBeSent": (sent: {
+      requestId: string
+      loaderId: string
+      frameId?: string
+      type: string
+      timestamp: number
+      request: { method: string; url: string; headers: Record<string, string>; postData?: string }
+      redirectResponse?: { status: number }
+    }) => {
+      const { requestId, request, timestamp } = sent
+      if (request.url.startsWith("data:")) return
+      if (sent.type === "Document" && sent.frameId === this.#mainFrame && requestId === sent.loaderId) {
+        this.#documentId = requestId
+        this.#lastOfOld = this.#lastLine
+        this.#began = timestamp
+      }
+      const { loads } = this.#view
+      const load: Load = {
+        ...{ id: requestId, method: request.method, url: request.url, type: sent.type, sent: request.headers },
+        ...{ at: Math.round((timestamp - this.#began) * 1000), body: request.postData },
+      }
+      // Where it was sent on, only the last one counts.
+      this.#show({ loads: [...loads.filter(({ id }) => id !== requestId).slice(1 - MOST_LOADS), load] })
+    },
+    "Network.responseReceived": ({
+      requestId,
+      response,
+    }: {
+      requestId: string
+      response: { status: number; headers: Record<string, string> }
+    }) => this.#load(requestId, { status: response.status, came: response.headers }),
+    "Network.loadingFinished": (ended: { requestId: string; timestamp: number; encodedDataLength: number }) =>
+      this.#load(ended.requestId, { took: this.#tookOf(ended), bytes: ended.encodedDataLength }),
+    "Network.loadingFailed": (ended: {
+      requestId: string
+      timestamp: number
+      errorText: string
+      canceled?: boolean
+    }) => {
+      // The page asked, had its answer and wanted no more of it: that was none.
+      const isAnswered = this.#view.loads.some(({ id, status }) => id === ended.requestId && status !== undefined)
+      this.#load(ended.requestId, {
+        took: this.#tookOf(ended),
+        ...((!ended.canceled || !isAnswered) && { problem: ended.canceled ? "Cancelled" : ended.errorText }),
+      })
+      if (ended.requestId === this.#documentId && !ended.canceled)
+        this.#show({ problem: ended.errorText, isLoading: false })
+    },
+  }
+
+  #tookOf({ requestId, timestamp }: { requestId: string; timestamp: number }): number {
+    const at = this.#view.loads.find(({ id }) => id === requestId)?.at ?? 0
+    return Math.max(0, Math.round((timestamp - this.#began) * 1000) - at)
+  }
+
+  #drawing = false
+  #show(change: Partial<PageView>): void {
+    this.#view = { ...this.#view, ...change }
+    // A page that loads, or that logs in a loop, tells of hundreds of things in a moment, one by one.
+    if (this.#drawing) return
+    this.#drawing = true
+    setTimeout(() => {
+      this.#drawing = false
+      for (const listener of this.#listeners) listener()
+    }, DRAW_MS)
+  }
+}
+
+/** In words, where there are some that help. `computer`: where the address was looked for. */
+export function problemOf(problem: string, url: string, computer: string): string {
+  const host = URL.canParse(url) ? new URL(url).host : url
+  if (/CONNECTION_(REFUSED|RESET|CLOSED)|EMPTY_RESPONSE|ADDRESS_UNREACHABLE/.test(problem))
+    return isLocalAddress(url) ? `Nothing answers at ${host} on ${computer}` : `${host} does not answer`
+  if (/NAME_NOT_RESOLVED/.test(problem)) return `There is no ${host}`
+  if (/INTERNET_DISCONNECTED/.test(problem)) return `${computer} is not connected to the internet`
+  if (/TIMED_OUT/.test(problem)) return `${host} took too long to answer`
+  if (/CERT_/.test(problem)) return `${host} cannot show that it is who it says`
+  return problem.replace(/^net::/, "")
+}
+
+/** A picture from an engine that makes no video: its number, and a JPEG. */
+export async function pictureOf(bytes: Uint8Array): Promise<{ number: number; picture: ImageBitmap }> {
+  const number = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0)
+  const picture = await createImageBitmap(new Blob([bytes.slice(4)], { type: "image/jpeg" }))
+  return { number, picture }
+}
+export const isVideo = (kind: number) => kind === WEB.frame

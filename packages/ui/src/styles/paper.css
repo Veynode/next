@@ -27,6 +27,20 @@ body,
 [data-slot="sidebar-inner"] {
   background: transparent;
 }
+/* Glass: the window lets what is behind it through, blurred (`vn desktop` on a Mac), and the paper is a tint on that.
+   Not in a narrow one, whose pages slide over each other. */
+@variant md {
+  html[data-glass] {
+    --paper: color-mix(in srgb, var(--paper-color) 50%, transparent);
+    & body {
+      background: transparent;
+    }
+  }
+  /* What is not seen through is a hole in the dark glass. */
+  html.dark[data-glass] {
+    --sidebar-accent: rgb(255 255 255 / 0.1);
+  }
+}
 [data-slot="sidebar-menu-button"][data-active="true"] {
   background: var(--raised);
   border-radius: var(--corner-panel);

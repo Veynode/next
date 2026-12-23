@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Desktop } from "../bench/desktop";
+import { WebPages } from "../bench/web/pages";
 import { TerminalClient } from "../bench/terminal-client";
 import { serve } from "../server";
 import { AccountStore } from "../store/account-store";
@@ -116,6 +117,7 @@ const start = (kind = "new") =>
     ownPrograms: { git: [process.execPath, join(home, "server.cjs")] },
     terminals: new TerminalClient(join(home, "data"), []),
     desktop: new Desktop(join(home, "data")),
+    web: new WebPages({ home: join(home, "data"), own: join(home, "electron"), program: "", page: "" }),
     computers: new ComputerStore(join(home, "data")),
     account: new AccountStore(join(home, "data"), "http://127.0.0.1:1"),
     config: new ConfigStore(join(home, "data")),

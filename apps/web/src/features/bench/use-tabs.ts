@@ -28,6 +28,7 @@ type Wanted =
   | { kind: "blank" }
   | { kind: "terminal" | "chat" | "details" | "files" | "desktop"; instead?: string | undefined }
   | { kind: "own"; app: OwnApp; instead?: string | undefined }
+  | { kind: "web"; url?: string | undefined; instead?: string | undefined }
   | { kind: "app"; appId: string }
   | { kind: "entry"; server: string; tool: string; instead?: string | undefined }
   | { kind: "file"; path: string }
@@ -37,6 +38,7 @@ const KINDS: Record<BenchTab["kind"], true> = {
   details: true,
   files: true,
   desktop: true,
+  web: true,
   file: true,
   own: true,
   app: true,
@@ -89,8 +91,9 @@ export const useOpenTab = (sessionId: string) => useOpeningTab(sessionId).open
 /**
  * The tabs beside a session, which the node keeps, and the one in front: the address says which. Where the bench is
  * split, it is the one in front in the pane that is used, and this device knows what is in front in the others.
+ * `isBench`: asked by the bench itself, which a phone still shows while it slides away and the address is another's.
  */
-export function useBenchTabs(sessionId: string) {
+export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
   const navigator = useAppNavigator()
   const phone = useMode() === "stack"
   const { stack, search } = useStackState()
@@ -115,13 +118,15 @@ export function useBenchTabs(sessionId: string) {
   }, [keeps, sessionId, now])
 
   const byId = (id: string | null | undefined) => tabs.find((tab) => tab.id === id)
-  const front: BenchTab | undefined = !page
-    ? undefined
-    : wanted !== null
-      ? byId(wanted)
-      : isSplit(layout)
-        ? byId(panesOf(layout).find(({ id }) => id === used)?.front)
-        : (byId(lastFront.get(sessionId)) ?? tabs[0])
+  const isLeaving = !page && phone && asked?.isBench
+  const front: BenchTab | undefined =
+    !page && !isLeaving
+      ? undefined
+      : wanted !== null
+        ? byId(wanted)
+        : isSplit(layout)
+          ? byId(panesOf(layout).find(({ id }) => id === used)?.front)
+          : (byId(lastFront.get(sessionId)) ?? tabs[0])
   const frontId = front?.id
   useEffect(() => {
     if (frontId !== undefined) lastFront.set(sessionId, frontId)

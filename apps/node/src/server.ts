@@ -33,6 +33,7 @@ import { hasDesktop } from "./bench/displays";
 import { news } from "./bench/news";
 import type { Watching } from "./bench/terminal";
 import type { TerminalClient } from "./bench/terminal-client";
+import type { WebPages } from "./bench/web/pages";
 import { listFolders } from "./folders";
 import { Computer } from "./mcp/computer";
 import { openPermission, type PermissionHolder } from "./mcp/computer-permissions";
@@ -85,7 +86,7 @@ export type ServerOptions = {
   /** What a page has to know besides: see store/link-key.ts. Empty in development, when it need not. */
   key: string;
   /** The folder with the web app. In development it comes from Vite. */
-  web?: string | undefined;
+  client?: string | undefined;
   agents: AgentProgram[];
   store: SessionStore;
   folderIcons: FolderIconStore;
@@ -94,6 +95,8 @@ export type ServerOptions = {
   ownPrograms: OwnPrograms;
   terminals: TerminalClient;
   desktop: Desktop;
+  /** The web pages in the tabs, and the window of `vn desktop` with this address in it. */
+  web: WebPages;
   /** The program agent-desktop, by which agents use the apps of this computer. */
   agentDesktop?: string | undefined;
   /** What macOS gives its permissions to, and starts that one. */
@@ -113,7 +116,7 @@ export type ServerOptions = {
  * Which computers and browsers may come in, and the account, are decided on the computer itself: not by a page elsewhere.
  * And a sign-in to an MCP server comes back to an address that only a browser on this computer reaches.
  */
-const ONLY_HERE = /^(computer|browser|account)\/|^server\/sign_in$/;
+const ONLY_HERE = /^(computer|browser|account|window)\/|^server\/sign_in$/;
 
 /** What comes just before or after the answer to one of these belongs to it. */
 const IN_ORDER = /^session\/(open|later|picture)$/;
@@ -129,7 +132,7 @@ const appHost = (server: string) =>
  * through those: see server/computers.ts.
  */
 export function serve(options: ServerOptions) {
-  const { port, origins, key, web, agents, store, folderIcons, mcpServers, ownApps, ownPrograms, desktop, config } =
+  const { port, origins, key, client, agents, store, folderIcons, mcpServers, ownApps, ownPrograms, desktop, config } =
     options;
   const sockets = new Set<Socket>();
   const send = (socket: Socket, message: NodeMessage) => void socket.send(JSON.stringify(message));
@@ -193,7 +196,7 @@ export function serve(options: ServerOptions) {
       if (url.pathname === McpServers.SIGNED_IN && request.method === "GET") return servers.signedIn(url.searchParams);
       if (url.pathname !== "/link") {
         // Only by our own names: an App's leads here too, and any web page can have one that does.
-        if (web !== undefined && origins.includes(url.origin)) return webApp(web, url.pathname);
+        if (client !== undefined && origins.includes(url.origin)) return webApp(client, url.pathname);
         return new Response("Not found", { status: 404 });
       }
       // Any web page can open a socket to this computer. The browser says which one it is, truthfully.
@@ -299,6 +302,12 @@ export function serve(options: ServerOptions) {
     onSignedOut: () => void account.read().catch(() => {}),
   });
   line.keep(options.account.token !== undefined);
+
+  const pages = options.web;
+  pages.begin(
+    () => config.get().web,
+    () => toAll({ event: "web_engines", webEngines: pages.engines }),
+  );
 
   let { computerUse } = config.get();
   config.onChange(() => {
@@ -428,6 +437,7 @@ export function serve(options: ServerOptions) {
       const show = (appId: string, instead?: string) =>
         bench.open({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }, instead);
       if (params.kind === "app") return show(params.appId);
+      if (params.kind === "web") return bench.openWeb(params.url, params.instead);
       return apps.open(params.server, params.tool).then((appId) => show(appId, params.instead));
     },
     "bench/close": (params) => {
@@ -495,6 +505,38 @@ export function serve(options: ServerOptions) {
     "desktop/capture": async (params, { data }) => {
       if (!data.channels.has(params.channel)) throw new Error("The desktop is not open any more");
       return await desktop.capture(params.window);
+    },
+    "web/open": async (params, socket) => {
+      const { channel, tabId, here } = params;
+      if (!sessions.get(params.sessionId).bench.all.some(({ id, kind }) => id === tabId && kind === "web"))
+        throw new Error("This tab is closed");
+      const { watching, opened } = pages.open(tabId, here, {
+        send: (kind, payload) => void socket.send(packFrame(channel, Buffer.concat([Buffer.of(kind), payload]))),
+        closed: (taken, why) => send(socket, { event: "web_closed", channel, taken, why }),
+      });
+      socket.data.channels.get(channel)?.leave();
+      socket.data.channels.set(channel, watching);
+      return await opened;
+    },
+    "web/moved": ({ sessionId, tabId, url, title }) => {
+      sessions.get(sessionId).bench.change(tabId, (tab) => (tab.kind === "web" ? { ...tab, url, title } : tab));
+      return null;
+    },
+    "web/install": async () => {
+      await pages.install();
+      return null;
+    },
+    "web/uninstall": async () => {
+      await pages.uninstall();
+      return null;
+    },
+    "web/clear": async () => {
+      await pages.clear();
+      return null;
+    },
+    "window/open": async () => {
+      await pages.openWindow();
+      return null;
     },
     "channel/ack": (params, { data }) => {
       data.channels.get(params.channel)?.ack(params.bytes);
@@ -635,6 +677,7 @@ export function serve(options: ServerOptions) {
       computerUse: computer.using,
       name: thisComputer(),
       hasDesktop: hasDesktop(),
+      webEngines: pages.engines,
       ...(socket.data.remote ? { computers: [] } : { computers: computers.list(), browsers: browsers.told() }),
     });
   }
@@ -695,6 +738,7 @@ export function serve(options: ServerOptions) {
       options.terminals.close();
       history.close();
       await desktop.stop();
+      await pages.stop();
       await computer.close();
       line.keep(false);
       browsers.hangUp();

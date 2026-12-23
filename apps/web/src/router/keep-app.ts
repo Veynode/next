@@ -9,7 +9,7 @@ const LOOK_MS = 60_000
 const wouldLose = () =>
   wouldLoseUnsent() ||
   // An MCP App that was used, also one out of sight, and a dialog, which may have words in it.
-  document.querySelector("iframe:not([data-unused]), [role=dialog], [role=alertdialog]") !== null
+  document.querySelector("iframe:not([data-unused]), webview, [role=dialog], [role=alertdialog]") !== null
 
 /** Keeps the app on this device (service-worker.ts), and the page at the newest build. */
 export function keepApp(): void {

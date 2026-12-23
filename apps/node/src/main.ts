@@ -2,9 +2,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { version } from "../package.json";
-import { linkKey } from "./store/link-key";
+import { linkKey, runningNode } from "./store/link-key";
 
 const HELP = `vn                 starts Veynode on this computer, until Ctrl+C
+vn desktop         the same in a window of its own, for which it gets Electron the first time
 vn login           signs this computer in, so that your browsers can ask to control it from anywhere
 vn allow <number>  lets the browser in that shows this number
 vn join <code>     connects this computer to the one that made the code
@@ -51,11 +52,24 @@ if (command === "terminals") {
     (text) => end(text, 0),
     (error: Error) => end(error.message, 1),
   );
-} else if (command === undefined) {
-  const { runNode } = await import("./main/node");
-  await runNode({ dev, nth, port, origins, root, home, script: import.meta.path }).catch((error: Error) =>
-    end(`Veynode cannot start: ${dev ? Bun.inspect(error) : error.message}`, 1),
-  );
+} else if (command === undefined || command === "desktop") {
+  const isWindow = command === "desktop";
+  const isThere = isWindow && (await runningNode(port, origins[0]!, dev ? "" : linkKey(home))) !== undefined;
+  if (!isThere) {
+    const { runNode } = await import("./main/node");
+    const options = { dev, nth, port, origins, root, home, script: import.meta.path, isWindow };
+    await runNode(options).catch((error: Error) =>
+      end(`Veynode cannot start: ${dev ? Bun.inspect(error) : error.message}`, 1),
+    );
+  }
+  if (isWindow) {
+    const [{ askNode }, { openDesktop }] = await Promise.all([import("./main/ask-node"), import("./main/desktop")]);
+    await askNode(port, origins[0]!, dev ? "" : linkKey(home))
+      .then(openDesktop)
+      .then(() => isThere && process.exit(0))
+      // The node that has just started here goes on without a window.
+      .catch((error: Error) => (isThere ? end(error.message, 1) : console.error(error.message)));
+  }
 } else if (/^(-v|--version|version)$/.test(command)) end(version, 0);
 else if (/^(-h|--help|help)$/.test(command)) end(HELP, 0);
 else end(command === "join" || command === "allow" ? HELP : `There is no "vn ${command}"\n\n${HELP}`, 2);

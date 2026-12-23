@@ -35,6 +35,53 @@
     }
   }
 }
+/* The window of `vn desktop` has no bar on a Mac: its three buttons are over the page, in the list's corner, and what is
+   empty at the top moves it. Everywhere else there is no such area, and this does nothing. */
+:root {
+  --window-top: max(env(titlebar-area-height, 0px), env(safe-area-inset-top, 0px));
+}
+@variant max-md {
+  :root {
+    --stack-safe-top: var(--window-top);
+  }
+}
+@variant md {
+  /* The list scrolls under them, not behind them. */
+  [data-slot="sidebar-inner"] {
+    padding-top: env(titlebar-area-height, 0px);
+  }
+  /* Folded, the list is as wide as they are, with its icons under the middle one. */
+  [data-slot="sidebar-wrapper"] {
+    --sidebar-width-icon: max(3rem, calc(env(titlebar-area-x, 0px) - 20px)) !important;
+  }
+  [data-slot="sidebar"][data-collapsible="icon"] [data-slot="sidebar-inner"] {
+    padding-left: max(0px, calc(env(titlebar-area-x, 0px) - 80px));
+  }
+}
+[data-slot="sidebar-container"]::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: env(titlebar-area-height, 0px);
+  content: "";
+  -webkit-app-region: drag;
+}
+:is(header, [role="tablist"]) {
+  -webkit-app-region: drag;
+}
+:is(
+  a,
+  button,
+  input,
+  textarea,
+  webview,
+  [role="tab"],
+  [role="separator"],
+  [role="menu"],
+  [role="listbox"],
+  [role="dialog"]
+) {
+  -webkit-app-region: no-drag;
+}
 /* Behind the pages, which is seen for moments only: under Safari's bars until the app has started, and at the foot of
    an App that follows the keyboard down. There it has the colour of the page on top. */
 @variant max-md {
@@ -86,6 +133,10 @@
     }
   }
 }
+/* On glass the app would be seen under it. */
+html[data-glass] body:has([data-slot="splash"]:not([data-leaves])) > :not([data-slot="splash"]) {
+  opacity: 0;
+}
 @keyframes splash-nearer {
   to {
     scale: 1.4;
@@ -93,7 +144,7 @@
 }
 
 /* An App has a page of its own, which takes the pointer that comes over it, also from what is being dragged there. */
-html:has(:is([role="tab"], [role="separator"]):active) iframe {
+html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
   pointer-events: none;
 }
 
