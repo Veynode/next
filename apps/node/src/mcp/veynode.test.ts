@@ -34,6 +34,7 @@ function setup({ onlyReads = false, output = undefined as string | undefined } =
       asks,
       enter: () => Promise.resolve(),
       enterInto: () => Promise.resolve("t2"),
+      mustTakeSecrets: () => Promise.resolve(),
     },
     servers: {
       own: () => {

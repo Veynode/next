@@ -25,7 +25,7 @@ export type OwnServer = {
 /** `onlyReads`: for the agent of a side chat, which must not get in the way of the work. */
 type Beside = {
   bench: Bench;
-  terminals: Pick<Terminals, "add" | "read" | "asks" | "enter" | "enterInto">;
+  terminals: Pick<Terminals, "add" | "read" | "asks" | "enter" | "enterInto" | "mustTakeSecrets">;
   servers: Pick<McpServers, "own" | "all" | "mustBeFree" | "restart">;
   onlyReads: boolean;
   /** The secrets that were given in the session. No answer has one in it. */

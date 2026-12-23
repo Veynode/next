@@ -101,6 +101,11 @@ export class Terminals {
     if (!(await this.get(tabId).enter(secret, askedAt))) throw new Error("The terminal does not wait for it any more");
   }
 
+  /** Fails with the reason when a new terminal could not be given a secret. */
+  async mustTakeSecrets(): Promise<void> {
+    await this.#client.asksAt("");
+  }
+
   /** Starts a command in a new tab, and types a secret as soon as that asks for one. The id of the tab. */
   async enterInto(command: string, secret: string, signal: AbortSignal): Promise<string> {
     mustFit(secret);

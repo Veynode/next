@@ -44,6 +44,7 @@ test("a value takes the place of the one that counts, and all else stays", () =>
   expect(withVariable("KEY=1\nexport KEY='2'\nMY_KEY=3", "KEY", "new")).toBe("KEY=1\nexport KEY=new\nMY_KEY=3");
   expect(withVariable(file, "OTHER", "new")).toBe("# KEY=1\r\nexport KEY=old # it\r\nMY_KEY=2\r\nOTHER=new\r\n");
   expect(withVariable("A=1", "KEY", "new")).toBe("A=1\nKEY=new\n");
+  expect(withVariable("export A=1\n", "KEY", "new", "export ")).toBe("export A=1\nexport KEY=new\n");
   expect(() => withVariable('KEY="one\ntwo"\n', "KEY", "new")).toThrow();
 });
 

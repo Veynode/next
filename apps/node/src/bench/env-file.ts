@@ -28,17 +28,19 @@ export async function setInEnvFile(folder: string, path: string, name: string, v
   const at = resolve(folder, path);
   const before = existsSync(at) ? readFileSync(at, "utf8") : "";
   // Not beside it first, as Veynode's own files are: Git may not ignore that one, and links lead to this one.
-  writeFileSync(at, withVariable(before, name, value), { mode: 0o600 });
+  // direnv, whose file .envrc is, only passes on what is exported.
+  const start = basename(at) === ".envrc" ? "export " : "";
+  writeFileSync(at, withVariable(before, name, value, start), { mode: 0o600 });
 }
 
-/** The text of such a file with this value under this name: where it was, or at the end. */
-export function withVariable(text: string, name: string, value: string): string {
+/** The text of such a file with this value under this name: where it was, or at the end after `first`. */
+export function withVariable(text: string, name: string, value: string, first = ""): string {
   const end = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(/\r?\n/);
   const isIt = new RegExp(`^(\\s*(?:export\\s+)?)${name}\\s*=\\s*(.*)$`);
   // Of several the last one counts.
   const at = lines.findLastIndex((line) => isIt.test(line));
-  const [, start = "", old = ""] = isIt.exec(lines[at] ?? "") ?? [];
+  const [, start = first, old = ""] = isIt.exec(lines[at] ?? "") ?? [];
   const quote = /^["'`]/.exec(old)?.[0];
   if (quote !== undefined && !old.slice(1).includes(quote))
     throw new Error(`${name} has more than one line there. Take it out first`);

@@ -1,5 +1,5 @@
 import type { SecretPlace } from "@veynode/protocol"
-import { Button, Input, Spinner, Sticker } from "@veynode/ui"
+import { Button, Input, Spinner, Sticker, toast } from "@veynode/ui"
 import { ArrowUpIcon, XIcon } from "lucide-react"
 import { createContext, use, useEffect, useState } from "react"
 
@@ -28,7 +28,6 @@ export function SecretCard({ item, onAnswer }: { item: SecretItem; onAnswer: OnA
   if (item.answer !== undefined) return <Answered {...givenOf(item)} />
 
   const { what, reason, place } = item.secret
-  const isRead = place.kind === "file"
   return (
     <form
       data-slot="question"
@@ -69,13 +68,20 @@ export function SecretCard({ item, onAnswer }: { item: SecretItem; onAnswer: OnA
           type="password"
           data-bare=""
           aria-label={what}
-          placeholder={isRead ? "The agent can read it there" : "The agent does not see it"}
+          // Not that the agent never sees it: it may have written what takes it there.
+          placeholder={place.kind === "file" ? "The agent can read it there" : "Goes there, not into the chat"}
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
           data-1p-ignore=""
           data-lpignore="true"
           disabled={sending}
+          onPaste={(event) => {
+            // The field would make one line of them, and nobody would see that the key is not what it was.
+            if (!/[\r\n]./.test(event.clipboardData.getData("text"))) return
+            event.preventDefault()
+            toast.error("It has more than one line. Put it there yourself")
+          }}
           value={secret}
           onChange={({ target }) => setSecret(target.value)}
         />

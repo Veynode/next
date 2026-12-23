@@ -17,7 +17,7 @@ export type SecretTarget = {
 /** What a session has for that. `field`: a field on the screen, by its ref. */
 export type SecretPlaces = {
   folder: string;
-  terminals: Pick<Terminals, "asks" | "enter" | "enterInto">;
+  terminals: Pick<Terminals, "asks" | "enter" | "enterInto" | "mustTakeSecrets">;
   titleOf: (tabId: string) => string;
   field?: ((ref: string) => Promise<SecretTarget>) | undefined;
 };
@@ -79,7 +79,7 @@ function targetOf({ tab, command, ref, file, variable }: Where, places: SecretPl
     throw new Error("Say one place: tab, command, ref, or file with variable");
   if ((file === undefined) !== (variable === undefined)) throw new Error("A file needs the variable, and only a file");
   if (tab !== undefined) return waitingIn(tab, places);
-  if (command !== undefined) return Promise.resolve(startedWith(command, places));
+  if (command !== undefined) return startedWith(command, places);
   if (file !== undefined) return writtenTo(file, variable!, places);
   if (!places.field) throw new Error("You cannot use the screen of this computer. Say another place");
   return places.field(ref!);
@@ -98,13 +98,17 @@ async function waitingIn(tabId: string, { terminals, titleOf }: SecretPlaces): P
   };
 }
 
-const startedWith = (command: string, { terminals, titleOf }: SecretPlaces): SecretTarget => ({
-  place: { kind: "command", command },
-  put: async (secret, signal) => {
-    const tabId = await terminals.enterInto(command, secret, signal);
-    return `The command is started in ${titleOf(tabId)}, and it is typed in there`;
-  },
-});
+async function startedWith(command: string, { terminals, titleOf }: SecretPlaces): Promise<SecretTarget> {
+  // Now, not when the person has given it.
+  await terminals.mustTakeSecrets();
+  return {
+    place: { kind: "command", command },
+    put: async (secret, signal) => {
+      const tabId = await terminals.enterInto(command, secret, signal);
+      return `The command is started in ${titleOf(tabId)}, and it is typed in there`;
+    },
+  };
+}
 
 async function writtenTo(file: string, name: string, { folder }: SecretPlaces): Promise<SecretTarget> {
   const path = await envFileIn(folder, file);

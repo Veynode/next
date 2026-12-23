@@ -2,6 +2,14 @@
 const INSTEAD = "[hidden]";
 /** A shorter one is in too many words that have nothing to do with it. */
 const SHORTEST = 4;
+/**
+ * These say what a thing is, which one or where. A secret may be the same word, such as `secret` or the name of a folder:
+ * with a mark in them nobody would find the thing again.
+ */
+const NAMES =
+  /^(type|kind|sessionUpdate|status|stopReason|mimeType|path|uri|cwd|agent|server|tool|toolName|view|id|\w+Id)$/;
+/** In these somebody else gives the names, so none of them says anything. */
+const FREE = /^(rawInput|rawOutput|input|structuredContent)$/;
 
 /** What a secret is known by: how long it is, a sum that is quick to compare, and a hash that is sure. */
 type Mark = { length: number; sum: number; hash: string };
@@ -25,14 +33,19 @@ export class Hidden {
     }
   }
 
-  /** The same without the secrets: a text, or whatever has texts in it. */
-  clean<T>(said: T): T {
+  /** The same without the secrets: a text, or whatever has texts in it. `isFree`: see `FREE`. */
+  clean<T>(said: T, isFree = false): T {
     if (this.#marks.length === 0) return said;
     if (typeof said === "string")
       return this.#marks.reduce((text, mark) => this.#without(text, mark), said as string) as T;
-    if (Array.isArray(said)) return said.map((one: unknown) => this.clean(one)) as T;
+    if (Array.isArray(said)) return said.map((one: unknown) => this.clean(one, isFree)) as T;
     if (said === null || typeof said !== "object") return said;
-    return Object.fromEntries(Object.entries(said).map(([key, value]) => [key, this.clean(value as unknown)])) as T;
+    const cleaned = Object.entries(said).map(([key, value]: [string, unknown]) =>
+      !isFree && typeof value === "string" && NAMES.test(key)
+        ? [key, value]
+        : [key, this.clean(value, isFree || FREE.test(key))],
+    );
+    return Object.fromEntries(cleaned) as T;
   }
 
   #without(text: string, { length, sum, hash }: Mark): string {

@@ -15,6 +15,14 @@ test("a secret is taken out wherever it is said, and nothing else is", () => {
   expect(hidden.clean("aab")).toBe("aab");
   const answer = { content: [{ text: JSON.stringify({ key: 'made"up\\one' }) }], ok: true, exit: null };
   expect(hidden.clean(answer)).toEqual({ content: [{ text: '{"key":"[hidden]"}' }], ok: true, exit: null });
+  // It is a word that says what something is, too.
+  hidden.add("diff");
+  expect(hidden.clean({ type: "diff", path: "/diff/a", text: "a diff", rawInput: { type: "diff" } })).toEqual({
+    type: "diff",
+    path: "/diff/a",
+    text: "a [hidden]",
+    rawInput: { type: "[hidden]" },
+  });
   const long = "ab\n".repeat(200_000);
   expect(hidden.clean(`${long}aab1${long}`)).toBe(`${long}[hidden]${long}`);
 });
