@@ -6,7 +6,7 @@ import { unsent } from "./unsent"
 
 type Files = Unsent["attached"]
 /** `id`: new with each change, also of the files. So a tab knows whether another one has written since. */
-export type Words = { text: string; at: number; id?: string }
+type Words = { text: string; at: number; id?: string }
 
 /** Where what is not sent is kept, for each chat its words and its files. All tabs of this browser have the same. */
 export type Box = {
