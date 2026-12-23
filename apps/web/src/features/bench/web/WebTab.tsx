@@ -23,6 +23,7 @@ import { Empty } from "../../../shell/Page"
 import { tell } from "../../../shell/tell"
 import { useIsDark } from "../../../shell/theme"
 import { OUTSIDE, openOutside } from "../links"
+import { paramOf } from "../tab-menu"
 import { useOpenTab } from "../use-tabs"
 import { useTalk } from "../use-talk"
 import { AddressBar } from "./AddressBar"
@@ -127,7 +128,7 @@ function Shown({
   const hear = useEffectEvent((command: "reload" | "address") => {
     // The bench can show more than one: the address names the one that is used.
     const named = new URLSearchParams(search).get("tab")
-    if (named !== null && named !== tab.id) return
+    if (named !== null && named !== tab.id && named !== paramOf(session.id, tab.id)) return
     if (command === "address") address.current?.focus()
     else page.reload()
   })

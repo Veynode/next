@@ -156,7 +156,8 @@ export function serve(options: ServerOptions) {
       if (desktop.isControlled || sessions.list().some(({ takeover }) => takeover && !takeover.terminal))
         return "The person has taken over the screen";
       // Else an agent could press the answer itself.
-      if (acts && sessions.isAsking) return "A question in Veynode waits for the person's answer";
+      if (acts && sessions.isAsking((id) => [...sockets].some(isOpen(id))))
+        return "A question in Veynode waits for the person's answer";
       return undefined;
     },
     onChange: (using) => toAll({ event: "computer_use", using }),

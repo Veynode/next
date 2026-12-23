@@ -141,9 +141,14 @@ export class Sessions {
     return [...this.#sessions.values()].flatMap(({ draft, session }) => (draft ? [] : [session]));
   }
 
-  /** Something waits for the person's answer. */
-  get isAsking(): boolean {
-    return [this.global, ...this.#sessions.values()].some((session) => session.isAsking);
+  /**
+   * Something waits for the person's answer. What an App asks where there is no conversation is in no list: only a page
+   * that has that session open shows it.
+   */
+  isAsking(isOpen: (id: string) => boolean): boolean {
+    return [this.global, ...this.#sessions.values()].some(
+      ({ isAsking, session }) => isAsking && (session.agent !== undefined || isOpen(session.id)),
+    );
   }
 
   find(id: string): AgentSession | TerminalSession | Global | undefined {

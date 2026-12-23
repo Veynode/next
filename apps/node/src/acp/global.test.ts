@@ -116,11 +116,14 @@ test("an App without an agent asks the person too, and what it may do always is 
   const sent = send(global);
   const { requestId, options } = await asked(global);
   expect(options.map(({ name }) => name)).toEqual(["Allow", "Always in Tabs", "Decline"]);
-  expect(sessions.isAsking).toBe(true);
+  // Elsewhere nobody can answer it, and an agent that uses the computer would wait for that.
+  expect([true, false].map((isOpen) => sessions.isAsking(() => isOpen))).toEqual([true, false]);
   global.answer(requestId, { kind: "option", optionId: "always" });
   expect((await sent).content).toEqual([{ type: "text", text: "send is done" }]);
   await send(global);
-  expect(sessions.isAsking).toBe(false);
+  expect(global.isAsking).toBe(false);
+  // There is no conversation to have the steps.
+  expect(last("update")).toBeUndefined();
 
   const beside = chat();
   await sessions.sendTab(idOf(global), tabId, idOf(beside));
@@ -130,6 +133,13 @@ test("an App without an agent asks the person too, and what it may do always is 
   await sessions.sendTab(idOf(beside), tabId, idOf(global));
   expect(await again).toContain("did not allow");
   expect(last("answer")?.answer).toEqual({ kind: "cancelled" });
+});
+
+test("an App whose tab was closed asks nothing any more", async () => {
+  const { global } = sessions;
+  const { appId, tabId } = await openBoard();
+  global.bench.close([tabId]);
+  await expect(global.apps.call(appId, "send", {}, { pressed: true })).rejects.toThrow("did not allow");
 });
 
 test("a file is read where its tab was brought, and no other one there", async () => {

@@ -1,5 +1,7 @@
 import type { TerminalOutput } from "@veynode/protocol";
 import type { Subprocess } from "bun";
+import { statSync } from "node:fs";
+import { homedir } from "node:os";
 
 import { shell } from "../programs";
 import { Hidden } from "./hidden";
@@ -187,7 +189,8 @@ export class Terminal {
 
   #start({ cols, rows }: Grid): void {
     const process = Bun.spawn(this.#command, {
-      cwd: this.#cwd,
+      // Its tab may have outlived the folder.
+      cwd: statSync(this.#cwd, { throwIfNoEntry: false })?.isDirectory() ? this.#cwd : homedir(),
       env: environment(),
       terminal: {
         cols,

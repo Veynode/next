@@ -1,14 +1,16 @@
 import { afterEach, expect, test } from "bun:test";
 import type { TerminalOutput } from "@veynode/protocol";
+import { mkdtempSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { Terminal } from "./terminal";
 
 const running: Terminal[] = [];
 afterEach(() => running.splice(0).forEach((terminal) => terminal.end()));
 
-function start(onEnd = () => {}, command = ["/bin/sh"], shortest?: number) {
-  const terminal = new Terminal(tmpdir(), onEnd, command, shortest);
+function start(onEnd = () => {}, command = ["/bin/sh"], shortest?: number, folder = tmpdir()) {
+  const terminal = new Terminal(folder, onEnd, command, shortest);
   running.push(terminal);
   return terminal;
 }
@@ -121,6 +123,15 @@ test("a shell that ends at once says so, and another starts when it is asked for
   const last = watcher.text().split("\x1bc").at(-1)!;
   expect(last).toContain("new");
   expect(last).not.toContain("old");
+});
+
+test("a shell starts in the home folder when its own is gone", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "veynode-gone-"));
+  rmdirSync(folder);
+  const watcher = page(start(undefined, ["/bin/sh", "-c", 'cd; echo "$OLDPWD=$PWD"; read line'], undefined, folder));
+  await watcher.until(() => watcher.text().includes("\n"));
+  const [before, home] = watcher.text().replace("\x1bc", "").trim().split("=");
+  expect(before).toBe(home!);
 });
 
 test("when a shell ends another starts by itself, for the page that shows it or the next one", async () => {

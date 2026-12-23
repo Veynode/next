@@ -39,11 +39,20 @@ export class QuietSession extends BaseSession {
     give(answer);
   }
 
+  /** There is no conversation that would tell what an App did, and one that is used by hand does a lot. */
+  protected override log(entry: SessionEntry): void {
+    if (entry.type !== "update") super.log(entry);
+  }
+
   protected askForApp(
     toolCall: ToolCallUpdate,
     options: PermissionOption[],
     signal: AbortSignal,
   ): Promise<string | undefined> {
+    const { app } = (toolCall._meta?.veynode ?? {}) as { app?: string };
+    // Its tab was closed meanwhile: nobody would see the question.
+    if (!this.bench.state.tabs.some((tab) => tab.kind === "app" && tab.appId === app))
+      return Promise.resolve(undefined);
     const requestId = crypto.randomUUID();
     this.log({ type: "permission", requestId, toolCall, options });
     return new Promise((resolve) => {
