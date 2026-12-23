@@ -174,6 +174,8 @@ const requestSchemas = {
     z.object({ sessionId, kind: z.literal("own"), app: z.enum(OWN_APPS), instead }),
     z.object({ sessionId, kind: z.literal("details"), instead }),
     z.object({ sessionId, kind: z.literal("files"), instead }),
+    /** Only its tab: what is in it comes with `desktop/open`. */
+    z.object({ sessionId, kind: z.literal("desktop"), instead }),
     z.object({ sessionId, kind: z.literal("file"), path: z.string().min(1) }),
     z.object({ sessionId, kind: z.literal("app"), appId }),
     /** One of a server's `entries`: its tool is called, without arguments, and the tab is there when that is done. */

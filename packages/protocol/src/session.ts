@@ -144,6 +144,8 @@ export type BenchTab =
   | { id: string; kind: "details" }
   /** What is in the session's folder. */
   | { id: string; kind: "files" }
+  /** The screen of the session's computer. */
+  | { id: string; kind: "desktop" }
   /** `path`: from the root of that computer. */
   | { id: string; kind: "file"; path: string }
   /** One of the Apps that come with Veynode. Its id is its name. */

@@ -55,6 +55,16 @@ let aloneOn: string | undefined
 /** The display that was chosen on each computer, as long as the app is open. */
 const chosen = new Map<string | undefined, string>()
 
+/**
+ * Whether the keys may go to a screen that came up beside a chat: not while the person writes there, went to another chat
+ * or goes through the tabs with the arrow keys.
+ */
+const areKeysFree = () => {
+  const at = document.activeElement
+  if (!at || at === document.body) return true
+  return at.closest("[data-pane]") !== null && !at.matches('[role="tab"]:focus-visible')
+}
+
 /** Buttons on one ground. One that is on has its own. */
 const GROUP = "flex w-fit rounded-lg bg-muted *:not-aria-pressed:bg-transparent"
 
@@ -72,14 +82,17 @@ const useIsVisible = () =>
 
 /**
  * The screen of a computer the person does not sit at. Whoever looks at it controls it, until they look at something else or another page is
- * opened on it.
+ * opened on it. Beside a chat they only watch while its agent works, or it could not use that computer.
  */
 export function Desktop({
   place,
+  beside,
   notice,
   onBack,
 }: {
   place: Place
+  /** It is in a tab beside a chat, which has a title and the way back already. */
+  beside?: { agentWorks: boolean }
   /** Between the title and the screen, which a keyboard does not cover. */
   notice?: ReactNode
   onBack: (() => void) | undefined
@@ -101,7 +114,12 @@ export function Desktop({
   const isOpen = usePage().active
   const isVisible = useIsVisible()
   const isSeen = isOpen && isVisible
-  const control = isSeen && !taken
+  const agentWorks = beside?.agentWorks === true
+  /** The person wants the control all the same, until the agent is done. */
+  const [insists, setInsists] = useState(false)
+  if (insists && !agentWorks) setInsists(false)
+  const yields = agentWorks && !insists
+  const control = isSeen && !taken && !yields
   /** One window by itself, in the shape of this page. */
   const [alone, setAlone] = useState(() => key === aloneOn)
   /** Where it is. Null: nothing there is in front. */
@@ -186,10 +204,16 @@ export function Desktop({
     }
   }, [alone, key])
 
+  const isTab = beside !== undefined
+  /** The person has asked for the screen. In a tab the control also comes back by itself, while they do something else. */
+  const isAsked = useRef(true)
   // A mouse says where it points, but keys need the field. On a phone that would bring up the keyboard.
   useEffect(() => {
-    if (active && matchMedia("(pointer: fine)").matches) field.current?.focus({ preventScroll: true })
-  }, [active])
+    if (!active) return
+    const takesKeys = !isTab || (isAsked.current && areKeysFree())
+    isAsked.current = false
+    if (takesKeys && matchMedia("(pointer: fine)").matches) field.current?.focus({ preventScroll: true })
+  }, [active, isTab])
 
   const direct = active && alone && !!shownWindow
   const view = useView({ frame, canvas, pointer, active: active && !direct })
@@ -230,9 +254,17 @@ export function Desktop({
 
   const bar = (children?: ReactNode) => (
     <>
-      <TitleBar wide title={name} icon={<ComputerIcon place={place} size={24} />} onBack={onBack}>
-        {children}
-      </TitleBar>
+      {isTab ? (
+        // With fingers all of that is under the picture.
+        <div className="flex h-10 flex-none items-center pr-1 pl-4 **:data-[slot=button]:[--control:32px] pointer-coarse:hidden">
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{name}</span>
+          {children}
+        </div>
+      ) : (
+        <TitleBar wide title={name} icon={<ComputerIcon place={place} size={24} />} onBack={onBack}>
+          {children}
+        </TitleBar>
+      )}
       {notice}
     </>
   )
@@ -338,9 +370,11 @@ export function Desktop({
         ? control
           ? "The agent waits"
           : "An agent uses it"
-        : active && alone && shownWindow === null
-          ? "No window to show, or it is in full screen"
-          : undefined
+        : yields
+          ? "You only watch while the agent works"
+          : active && alone && shownWindow === null
+            ? "No window to show, or it is in full screen"
+            : undefined
   return (
     <div
       // A tap on the picture is for the computer, which has the keyboard.
@@ -414,8 +448,16 @@ export function Desktop({
         }
       >
         <span className="min-w-0 flex-1 truncate">{news ?? (control ? "In control" : "Watching")}</span>
-        {taken && online && (
-          <Button size="sm" variant="outline" onClick={() => setTaken(false)}>
+        {(taken || yields) && online && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              isAsked.current = true
+              setTaken(false)
+              setInsists(true)
+            }}
+          >
             Control here
           </Button>
         )}
@@ -445,6 +487,7 @@ export function Desktop({
           <div className={`${GROUP} justify-self-end`}>
             {tool("How to use", <CircleQuestionMarkIcon />, () => navigator.openOverlay("desktop-guide"))}
             {shortcuts}
+            {isTab && shape("")}
           </div>
         </div>
       )}

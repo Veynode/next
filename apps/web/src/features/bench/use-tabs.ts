@@ -26,7 +26,7 @@ import { keepSplit, useSplit } from "./use-split"
 
 type Wanted =
   | { kind: "blank" }
-  | { kind: "terminal" | "chat" | "details" | "files"; instead?: string | undefined }
+  | { kind: "terminal" | "chat" | "details" | "files" | "desktop"; instead?: string | undefined }
   | { kind: "own"; app: OwnApp; instead?: string | undefined }
   | { kind: "app"; appId: string }
   | { kind: "entry"; server: string; tool: string; instead?: string | undefined }
@@ -36,6 +36,7 @@ const KINDS: Record<BenchTab["kind"], true> = {
   blank: true,
   details: true,
   files: true,
+  desktop: true,
   file: true,
   own: true,
   app: true,

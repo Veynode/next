@@ -373,7 +373,7 @@ export function serve(options: ServerOptions) {
         servers.own(app);
         return bench.open({ id: app, kind: "own", app }, instead);
       }
-      if (params.kind === "details" || params.kind === "files")
+      if (params.kind === "details" || params.kind === "files" || params.kind === "desktop")
         return bench.open({ id: params.kind, kind: params.kind }, params.instead);
       if (params.kind === "file") return sessions.get(params.sessionId).openFile(params.path);
       if (params.kind === "terminal") return terminals.add(params.instead);
