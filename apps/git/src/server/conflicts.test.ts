@@ -260,6 +260,42 @@ test("what an agent stages or commits while a merge or a rebase waits is only lo
   expect(await run("log", "-1", "--format=%s")).toBe("Without .env");
 });
 
+test("what an agent has done since the first of several stops is only lost to who is sure", async () => {
+  put(".env", "example\n");
+  const texts = (...lines: string[]) => lines.forEach((line, i) => put(`${i}.txt`, `${line}\n`));
+  texts("one", "one", "one");
+  await add("first");
+  await run("switch", "--quiet", "--create=side");
+  await run("rm", "--quiet", "--cached", ".env");
+  put(".gitignore", ".env\n");
+  await add("Without .env");
+  for (const lines of [["side"], ["side", "one", "side"], ["side", "side", "side"]]) {
+    texts(...lines);
+    await add(`Side ${lines.length}`);
+  }
+  await run("switch", "--quiet", "--force", "main");
+  texts("main", "main");
+  await add("Main");
+  await run("switch", "--quiet", "side");
+  const repository = await open();
+  await repository.rebaseByHand("main");
+  put("0.txt", "both\n");
+  await run("add", "0.txt");
+  put("work.txt", "an hour\n");
+  await add("An agent's");
+  await repository.goOn("continue");
+  expect((await repository.status()).uncommitted.files.map(({ path }) => path)).toEqual(["1.txt"]);
+  await expect(repository.goOn("abort")).rejects.toThrow("This would also take back “An agent's”");
+  await repository.goOn("abort", true);
+
+  // The first of these takes .env out of Git, and the second stops.
+  await run("switch", "--quiet", "main");
+  await run("cherry-pick", "main..side").catch(() => undefined);
+  put(".env", "a secret\n");
+  await expect(repository.goOn("abort")).rejects.toThrow("This would also take back .env");
+  expect(read(".env")).toBe("a secret\n");
+});
+
 test("a rebase does not begin where one of its commits would go over a file that Git ignores", async () => {
   const { repository } = await apart();
   await run("switch", "--quiet", "side");

@@ -162,6 +162,24 @@ test("one that cannot be written to its end leaves everything as it was", async 
     await expect(work()).rejects.toThrow("Nothing was changed");
     expect(await run("status", "--porcelain")).toBe("M src/b.txt");
   }
+  // An agent writes a file that Git has just deleted.
+  writeFileSync(join(home, "attributes"), "");
+  await run("switch", "--quiet", "side");
+  await run("rm", "--quiet", "gone.txt");
+  await run("commit", "--quiet", "--message=Without it");
+  await run("switch", "--quiet", "main");
+  await run("config", "filter.broken.smudge", "echo new > gone.txt; false");
+  writeFileSync(join(home, "attributes"), "new.txt filter=broken\n");
+  await expect(repository.merge("refs/heads/side")).rejects.toThrow("smudge filter broken failed");
+  expect(read("gone.txt")).toBe("new\n");
+  await run("checkout", "--quiet", "--", "gone.txt");
+  // Git has brought all of it, and staged it, when this says no.
+  writeFileSync(join(home, "attributes"), "");
+  put("a.txt", "main\n");
+  await run("commit", "--quiet", "--message=Main", "a.txt");
+  writeFileSync(join(top, ".git/hooks/prepare-commit-msg"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  await expect(repository.revert(await run("rev-parse", "HEAD"))).rejects.toThrow("Nothing was changed");
+  expect(await run("status", "--porcelain")).toBe("M src/b.txt");
 });
 
 test("a commit brought here is taken back also where Git keeps its branches in the newer way", async () => {

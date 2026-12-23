@@ -116,9 +116,10 @@ export async function takeBack(
   const goal = { GIT_INDEX_FILE: join(folder, "goal") };
   await run(["read-tree", to], { env: goal });
   const asked = ["diff", "--name-only", "--no-renames", "-z"];
-  const [between, fresh, others] = await Promise.all([
+  const [between, fresh, gone, others] = await Promise.all([
     run([...asked, from, to, "--"]).then(namesIn),
     run([...asked, "--diff-filter=A", from, to, "--"]).then(namesIn),
+    run([...asked, "--diff-filter=D", from, to, "--"]).then(namesIn),
     // Those that Git has not come to, or that somebody else wrote a moment ago.
     run([...asked, "--diff-filter=d"], { env: goal, timeout: LONG_MS }).then(namesIn),
   ]);
@@ -126,7 +127,11 @@ export async function takeBack(
   const written = between.filter((path) => !isOther.has(path) && !mine.has(path));
   // It is not there when a file is in the place of its folder.
   for (const path of written) if (isFresh.has(path)) await rm(join(top, path), { force: true }).catch(() => undefined);
-  const before = written.filter((path) => !isFresh.has(path));
+  // One that Git has deleted, and that is there, is somebody else's by now.
+  const isTheirs = new Set<string>();
+  for (const path of gone)
+    if ((await lstat(join(top, path)).catch(() => undefined))?.isDirectory() === false) isTheirs.add(path);
+  const before = written.filter((path) => !isFresh.has(path) && !isTheirs.has(path));
   if (before.length === 0) return;
   const write = (paths: string[]) =>
     run(["checkout-index", "--force", "-z", "--stdin"], { env, input: paths.join("\0"), timeout: LONG_MS });

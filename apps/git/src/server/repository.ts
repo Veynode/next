@@ -33,7 +33,7 @@ import {
   HEADS,
   MARK_SIZE,
   readHead,
-  readRebased,
+  readStart,
   readUnderWay,
   REBASING,
   SEQUENCE,
@@ -276,7 +276,8 @@ export class Repository {
     const [made = "", parent = null] = await this.#lines(["rev-parse", short, `${short}^@`]);
     const before = async () => {
       const all = await this.#lines(["log", "--walk-reflogs", "--max-count=50", "--format=%H", "HEAD", "--"]);
-      return all.includes(made) ? all[all.indexOf(made) + 1] : undefined;
+      // Where it came to be: a hook may have gone elsewhere since, and back.
+      return all.includes(made) ? all[all.lastIndexOf(made) + 1] : undefined;
     };
     const was = amended ? ((await before().catch(() => undefined)) ?? commit) : parent;
     if (was === commit || was === null) return true;
@@ -332,9 +333,10 @@ export class Repository {
       await this.#refuseUnderWay();
       await this.#stashAt(hash);
       const [base = "", , untrackedThen] = await this.#lines(["rev-parse", `${hash}^@`]);
-      const [touched, added, others] = await Promise.all([
+      const [touched, added, gone, others] = await Promise.all([
         this.#names(["diff", "--name-only", "--no-renames", base, hash, "--"]),
         this.#names(["diff", "--name-only", "--no-renames", "--diff-filter=A", base, hash, "--"]),
+        this.#names(["diff", "--name-only", "--no-renames", "--diff-filter=D", base, hash, "--"]),
         untrackedThen === undefined ? [] : this.#names(["ls-tree", "-r", "--name-only", untrackedThen]),
       ]);
       // Git finds these only when some of the files are back already, or writes over them.
@@ -350,8 +352,8 @@ export class Repository {
         const then =
           untrackedThen === undefined ? merged : await this.#together(merged, untrackedThen, join(folder, "then"));
         await bring(this.#run, this.#top, now, then, env, folder, true);
-        // Or nobody would see those that Git ignores.
-        return { added };
+        // Or nobody would see those that Git ignores, nor that one is gone where a sparse checkout has none.
+        return { added, gone };
       });
       if (drop) await this.#dropStash(hash);
     });
@@ -658,17 +660,18 @@ export class Repository {
     // An older Git cannot say how the files were when it stopped. Then all that is not as in the commit is named.
     const then = theirs === undefined ? undefined : await after(theirs).catch(() => undefined);
     const own = new Set([...conflicts, ...(then?.conflicts ?? [])]);
-    const goal = (what === "rebase" && (await readRebased(this.#folder))) || "HEAD";
-    const [changed, since, gone] = await Promise.all([
+    const goal = (await readStart(this.#folder)) ?? "HEAD";
+    const gone = ["--name-only", "--no-renames", "--ignore-submodules=all", "--cached", "--diff-filter=D"];
+    const [changed, since, back] = await Promise.all([
       this.#names(["diff", ...how, "HEAD", "--"]),
       then && this.#names(["diff", ...how, then.tree, "--"]),
       // They come back, also where there is one by now that Git does not know.
-      this.#names(["diff", "--name-only", "--no-renames", "--cached", "--diff-filter=D", goal, "--"]),
+      this.#names(["diff", ...gone, goal, "--"]),
     ]);
     const isSince = new Set(since ?? changed);
     return [
       ...changed.filter((path) => isSince.has(path) && !own.has(path)),
-      ...(await inTheWay(this.#run, this.#top, gone)),
+      ...(await inTheWay(this.#run, this.#top, back)),
       ...(what === "rebase" ? await this.#hidden() : []),
     ];
   }
@@ -677,9 +680,15 @@ export class Repository {
   async #commitsSince(what: keyof typeof HEADS | "rebase"): Promise<string[]> {
     if (what !== "rebase") return [];
     const all = await this.#lines(["log", "--walk-reflogs", "--max-count=200", "--format=%H %gs", "HEAD", "--"]);
-    const last = all.find((line) => /^\w+ (rebase|pull)\b/.test(line))?.split(" ")[0];
-    if (last === undefined) return [];
-    return (await this.#lines(["log", "--format=%s", `${last}..HEAD`, "--"])).map((subject) => `“${subject}”`);
+    const isOfIt = (line: string) => /^\w+ (rebase|pull)\b/.test(line);
+    const start = all.findIndex((line) => isOfIt(line) && line.includes("(start)"));
+    // An older Git does not say where it began. Then it is what came after its last step.
+    const since = all.slice(0, Math.max(0, start === -1 ? all.findIndex(isOfIt) : start));
+    const made = since.filter((line) => !isOfIt(line) && !/^\w+ (checkout|reset):/.test(line));
+    if (made.length === 0) return [];
+    const hashes = made.map((line) => line.split(" ")[0]!).toReversed();
+    const subjects = await this.#lines(["log", "--no-walk=unsorted", "--format=%s", ...hashes, "--"]);
+    return [...new Set(subjects)].map((subject) => `“${subject}”`);
   }
 
   /** New files that somebody has said will be added: Git refuses to stash those or to take a merge back. It forgets that. */
@@ -992,7 +1001,7 @@ export class Repository {
 
   async #dropStash(hash: string): Promise<void> {
     for (;;) {
-      const said = await this.#line(["stash", "drop", await this.#stashAt(hash)]);
+      const said = await this.#line(["stash", "drop", await this.#stashAt(hash)], { env: { LC_ALL: "C" } });
       const [, dropped = hash] = /\(([\da-f]{40,})\)$/.exec(said) ?? [];
       if (dropped === hash) return;
       // An agent has made one a moment ago, and that was in its place.
@@ -1009,14 +1018,15 @@ export class Repository {
   /**
    * Has Git work with another index than the folder's: one that is as the last commit, in a `folder` that goes again.
    * Nobody else can stage or commit until that is done. Then the folder's knows of the files that `work` names: that
-   * nothing of them is staged, or that they are new. When it fails, that stays as it was.
+   * nothing of them is staged, that they are new, or that they are gone also where a sparse checkout leaves them out.
+   * When it fails, that stays as it was.
    */
   #withIndex(
     work: (
       head: Head,
       env: Record<string, string>,
       folder: string,
-    ) => Promise<{ unstaged?: string[]; added?: string[] }>,
+    ) => Promise<{ unstaged?: string[]; added?: string[]; gone?: string[] }>,
   ): Promise<void> {
     const index = join(this.#folder, "index");
     return holdIndex(index, async (replace) => {
@@ -1029,13 +1039,18 @@ export class Repository {
         // With what it knows of the files that did not change, or Git would read all of them.
         if (existsSync(index)) await copyIndex(index, own);
         await this.#git(head.commit ? ["read-tree", "-i", "-m", "HEAD"] : ["read-tree", "--empty"], { env });
-        const { unstaged = [], added = [] } = await work(head, env, folder);
-        if (unstaged.length + added.length === 0) return;
+        const { unstaged = [], added = [], gone = [] } = await work(head, env, folder);
+        if (unstaged.length + added.length + gone.length === 0) return;
         if (existsSync(index)) await copyIndex(index, after);
         const tell = (args: string[], paths: string[]) =>
           this.#git(args, { env: { GIT_INDEX_FILE: after }, input: paths.join("\0") });
         if (unstaged.length > 0) await this.#settle({ GIT_INDEX_FILE: after }, new Set(unstaged), head.commit);
         if (added.length > 0) await tell(["update-index", "-z", "--add", "--remove", "--stdin"], added);
+        const known = async () =>
+          (await this.#git(["ls-files", "-z", "-t"], { env: { GIT_INDEX_FILE: after } })).toString();
+        const leftOut = new Set(gone.length > 0 ? (await known()).split("\0") : []);
+        const hidden = gone.filter((path) => leftOut.has(`S ${path}`));
+        if (hidden.length > 0) await tell(["update-index", "-z", "--no-skip-worktree", "--stdin"], hidden);
         await replace(after);
       } finally {
         await rm(folder, { recursive: true, force: true });
@@ -1298,15 +1313,19 @@ export class Repository {
     const commit = await this.#lastCommit();
     if (commit === null) return void (await work());
     const mine = await this.#notCommitted();
-    const others = async () => [...(await this.#notCommitted())].filter((path) => !mine.has(path));
+    const how = ["diff", "--name-only", "--no-renames", commit];
+    const own = after === undefined ? undefined : new Set(await this.#names([...how, after, "--"]));
+    const others = async () =>
+      [...(await this.#notCommitted())].filter((path) => !mine.has(path) && (own?.has(path) ?? true));
     try {
       await work();
     } catch (error) {
       if ((await this.#waits()) || (await this.#lastCommit()) !== commit || (await others()).length === 0) throw error;
       if (after !== undefined)
         await this.#withIndex(async (_, env, folder) => {
-          await takeBack(this.#run, this.#top, commit, after, env, folder, mine);
-          return {};
+          await takeBack(this.#run, this.#top, commit, after, env, folder, mine).catch(() => undefined);
+          // Git may have staged all of it already. The next commit in this folder would have that in it.
+          return { unstaged: [...(own ?? [])].filter((path) => !mine.has(path)) };
         }).catch(() => undefined);
       const { length } = await others();
       const left = length > 0 ? `${filesOf(length)} could not be written back` : "Nothing was changed";
