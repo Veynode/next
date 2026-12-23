@@ -107,7 +107,7 @@ export function veynodeServer(beside: Beside): OwnServer {
       input: z.object({
         kind: z.enum(["terminal", "web", "git", "details"]),
         url: z
-          .url({ protocol: /^(https?|file)$/ })
+          .url({ protocol: /^https?$/ })
           .max(4000)
           .optional()
           .describe("Of the web page: http://localhost:5173"),

@@ -641,6 +641,7 @@ export function problemOf(problem: string, url: string, computer: string): strin
   const host = URL.canParse(url) ? new URL(url).host : url
   if (/CONNECTION_(REFUSED|RESET|CLOSED)|EMPTY_RESPONSE|ADDRESS_UNREACHABLE/.test(problem))
     return isLocalAddress(url) ? `Nothing answers at ${host} on ${computer}` : `${host} does not answer`
+  if (/BLOCKED_BY_CLIENT/.test(problem) && url.startsWith("file:")) return "Veynode's browser opens no files"
   if (/NAME_NOT_RESOLVED/.test(problem)) return `There is no ${host}`
   if (/INTERNET_DISCONNECTED/.test(problem)) return `${computer} is not connected to the internet`
   if (/TIMED_OUT/.test(problem)) return `${host} took too long to answer`

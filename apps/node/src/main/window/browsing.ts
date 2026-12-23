@@ -33,9 +33,11 @@ export function browsing(): Session {
   // A page from the web has no business with what runs on this computer or beside it. Browsers ask the person about that,
   // and Electron leaves it open.
   prepared.webRequest.onBeforeRequest(({ url, resourceType, initiatorOrigin, frame }, answer) => {
+    // Electron lets a page from the disk read every other file, and what any site answers. No browser does.
+    if (url.startsWith("file:")) return answer({ cancel: true });
     // A frame that is kept apart says nothing of itself: it is what it stands in.
     const from = initiatorOrigin === "null" ? (frame?.top?.url ?? "") : initiatorOrigin;
-    if (resourceType === "mainFrame" || from === undefined || from.startsWith("file:") || isNear(from)) answer({});
+    if (resourceType === "mainFrame" || from === undefined || isNear(from)) answer({});
     // A dev server can have a name of its own, which leads here: what that asks is its own business.
     else void leadsNear(url).then(async (isSo) => answer({ cancel: isSo && !(await leadsNear(from)) }));
   });
