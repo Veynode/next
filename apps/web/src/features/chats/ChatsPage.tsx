@@ -1,0 +1,94 @@
+import { useMode } from "@veynode/navigation/react"
+import { motion, SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu, Sticker } from "@veynode/ui"
+
+import { useNodes } from "../../data/node"
+import { useAppNavigator } from "../../navigation"
+import { computerUser } from "../../shell/computer-use"
+import { ComputerUseNotice } from "../../shell/ComputerUseNotice"
+import { later } from "../../shell/later"
+import { NavRow } from "../../shell/NavRow"
+import { StartVeynode, useNeverStarted } from "../../shell/NotConnected"
+import { useOpenSession } from "../agents/session-link"
+import { SessionListSkeleton } from "../agents/SessionListSkeleton"
+
+/** With what a long list needs, which the first script has no room for. */
+const SessionList = later(async () => (await import("../agents/SessionList")).SessionList, <SessionListSkeleton />)
+
+/** With `layoutScroll` a chat that is dragged stays under the pointer while the list scrolls. */
+const Content = motion.create(SidebarContent)
+
+/**
+ * The app's list: the sidebar on a wide screen, the first page on a phone. New, Overview and Settings, then
+ * the conversations. The sidebar can be folded to its icons; what has no icon hides then, with
+ * `group-data-[collapsible=icon]:hidden`.
+ */
+export function ChatsPage() {
+  const navigator = useAppNavigator()
+  const { places, sessions } = useNodes()
+  const status = places[0]?.view.status
+  // On a wide screen the page beside the list says it.
+  const phone = useMode() === "stack"
+  const start = useNeverStarted() && phone
+  // That chat's own page says it, when it is beside the list.
+  const open = useOpenSession()
+  const used = places.filter((place) => {
+    const user = computerUser(place)
+    return user && (phone || user.session.id !== open)
+  })
+  // Also while only another computer has not said yet what it has.
+  const coming =
+    status === "connecting" || (status === "online" && places.some(({ view }) => view.status === "connecting"))
+  // The chats are in the list as they were last. That another computer is away, Overview and its chats say.
+  const offline = status !== "online" && status !== "connecting" && sessions.length > 0
+  return (
+    <>
+      {/* The first row sits level with the title of the page beside it. */}
+      <Content layoutScroll className="pt-[calc(8px+var(--stack-inset-top,0px))] pb-[var(--stack-inset-bottom,0px)]">
+        <SidebarGroup>
+          <SidebarMenu>
+            <NavRow page="/new" to={navigator.href("/new")} icon={<Sticker kind="newChat" size={24} />} label="New" />
+            <NavRow
+              page="/overview"
+              to={navigator.href("/overview")}
+              icon={<Sticker kind="home" size={24} />}
+              label="Overview"
+            />
+            <NavRow
+              page="/settings"
+              to={navigator.href("/settings")}
+              overlay="settings"
+              icon={<Sticker kind="gear" size={24} />}
+              label="Settings"
+            />
+          </SidebarMenu>
+        </SidebarGroup>
+        {sessions.length > 0 ? (
+          <SessionList />
+        ) : start ? (
+          <StartVeynode />
+        ) : coming ? (
+          <SessionListSkeleton />
+        ) : (
+          <p className="grid flex-1 place-items-center text-sm whitespace-nowrap text-muted-foreground group-data-[collapsible=icon]:hidden">
+            {status === "online" ? "No chats yet" : "Not connected"}
+          </p>
+        )}
+      </Content>
+      {used.length > 0 && (
+        <SidebarFooter className="flex-none px-2 pb-[calc(8px+var(--stack-inset-bottom,0px))] group-data-[collapsible=icon]:hidden">
+          {used.map((place) => (
+            <ComputerUseNotice key={place.id ?? ""} place={place} />
+          ))}
+        </SidebarFooter>
+      )}
+      {offline && (
+        <SidebarFooter
+          role="status"
+          className="flex-none px-4 pb-[calc(12px+var(--stack-inset-bottom,0px))] text-sm text-muted-foreground group-data-[collapsible=icon]:hidden"
+        >
+          Not connected
+        </SidebarFooter>
+      )}
+    </>
+  )
+}

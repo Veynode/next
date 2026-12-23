@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist/types",
+    // It runs on Bun, in browsers and on Cloudflare Workers: no DOM, and no types of Bun or Node.
+    "lib": ["ES2023", "WebWorker"],
+    "types": []
+  },
+  "include": ["src"],
+  // They need the types of Bun: the tsconfig.json at the root has them.
+  "exclude": ["src/**/*.test.ts"],
+  "references": [{ "path": "../crypto" }]
+}

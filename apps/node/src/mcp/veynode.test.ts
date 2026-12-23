@@ -1,0 +1,125 @@
+import { expect, test } from "bun:test";
+import type { BenchTab, McpServerConfig, Takeover } from "@veynode/protocol";
+
+import { Bench } from "../bench";
+import { McpServer } from "./server";
+import { veynodeServer } from "./veynode";
+
+// A computer with a desktop: on Linux it has one by this name.
+process.env.DISPLAY ||= ":0";
+
+function setup({ onlyReads = false, output = undefined as string | undefined } = {}) {
+  const tabs: BenchTab[] = [
+    { id: "t1", kind: "terminal", title: "Terminal", ended: false },
+    { id: "c1", kind: "chat", title: "Why?", sessionId: "s2" },
+  ];
+  const bench = new Bench(tabs, () => {});
+  const typed: (string | undefined)[] = [];
+  const handed: Takeover[] = [];
+  const offered: [string, McpServerConfig][] = [];
+  const restarted: string[] = [];
+  const add = (_?: string, command?: string) => {
+    typed.push(command);
+    return bench.open({ ...tabs[0]!, id: "t2" });
+  };
+  const server = veynodeServer({
+    bench,
+    terminals: { add, read: () => Promise.resolve(output) },
+    servers: {
+      own: () => {
+        throw new Error("This App is not installed");
+      },
+      all: () => [new McpServer("dice", { command: "node /dice.js", env: { KEY: "secret" } }, () => {})],
+      mustBeFree: (name) => {
+        if (name === "dice") throw new Error("There is already a server called dice");
+      },
+      restart: (name) => {
+        restarted.push(name);
+        return Promise.resolve([{ name: "roll", inputSchema: { type: "object" } }]);
+      },
+    },
+    onlyReads,
+    ...(!onlyReads && {
+      handOver: (takeover: Takeover) => handed.push(takeover),
+      offerServer: (name: string, config: McpServerConfig) => offered.push([name, config]),
+    }),
+  });
+  const call = async (name: string, args = {}) => {
+    const { content, isError = false } = await server.call(name, args);
+    return { text: content[0]?.type === "text" ? content[0].text : "", isError };
+  };
+  return { bench, server, call, typed, handed, offered, restarted };
+}
+
+test("an agent opens and closes tabs, but not the person's side chats", async () => {
+  const { bench, call } = setup();
+  expect(JSON.parse((await call("open_tab", { kind: "terminal" })).text)).toMatchObject({ id: "t2", kind: "terminal" });
+  await call("open_tab", { kind: "details" });
+  await call("open_tab", { kind: "details" });
+  expect(await call("close_tab", { tab: "t1" })).toEqual({ text: "Closed", isError: false });
+  expect(JSON.parse((await call("list_tabs")).text)).toMatchObject([{ id: "c1" }, { id: "t2" }, { id: "details" }]);
+  for (const [name, args] of [
+    ["close_tab", { tab: "c1" }],
+    ["close_tab", { tab: "t1" }],
+    ["open_tab", { kind: "git" }],
+    ["open_tab", { kind: "chat" }],
+    ["read_terminal", {}],
+  ] as const)
+    expect(await call(name, args)).toMatchObject({ isError: true });
+  expect(bench.state.tabs).toHaveLength(3);
+  bench.end();
+});
+
+test("a side chat's agent only looks", async () => {
+  const { bench, server, call } = setup({ onlyReads: true });
+  expect(server.tools.map(({ name }) => name)).toEqual(["list_tabs", "read_terminal"]);
+  expect(await call("close_tab", { tab: "t1" })).toMatchObject({ isError: true });
+  expect(bench.state.tabs).toHaveLength(2);
+});
+
+test("the person gets a terminal with a command that is one line they can read", async () => {
+  const { bench, call, typed, handed } = setup();
+  const said = { task: "Enter your password", reason: "It is yours", until: "It is installed" };
+  const terminal = { ...said, place: "terminal" };
+  const hidden = [0x0a, 0x0d, 0x202e, 0x200b, 0x2028].map((code) => `sudo ls${String.fromCodePoint(code)}ls`);
+  for (const command of [...hidden, "  "])
+    expect(await call("hand_over", { ...terminal, command })).toMatchObject({ isError: true });
+  expect(await call("hand_over", { ...said, place: "desktop", command: "sudo ls" })).toMatchObject({ isError: true });
+  expect([bench.state.tabs.length, handed]).toEqual([2, []]);
+  await call("hand_over", { ...terminal, command: "sudo brew services start nginx" });
+  await call("hand_over", { ...said, place: "desktop" });
+  expect(typed).toEqual(["sudo brew services start nginx"]);
+  expect(handed).toEqual([{ ...said, terminal: { tabId: "t2", title: "Terminal" } }, said]);
+});
+
+test("the person is asked for a new server they can read, and not again for one they have", async () => {
+  const { call, offered, restarted } = setup();
+  const add = (name: string, server: string) => call("add_server", { name, server });
+  for (const [name, server] of [
+    ["cards", `node /cards.js${String.fromCodePoint(0x202e)}`],
+    ["cards", "node /cards.js\nnode /other.js"],
+    ["cards", "https://"],
+    ["no/name", "node /cards.js"],
+    // Another program under a name the person knows.
+    ["dice", "node /other.js"],
+  ] as const)
+    expect(await add(name, server)).toMatchObject({ isError: true });
+  expect([offered, restarted]).toEqual([[], []]);
+
+  await add("cards", "node /cards.js");
+  await add("shop", `https://sh${String.fromCodePoint(0x43e)}p.example/mcp`);
+  expect(offered).toEqual([
+    ["cards", { command: "node /cards.js", env: {} }],
+    ["shop", { url: "https://xn--shp-ted.example/mcp", headers: {} }],
+  ]);
+  const { text } = await add("dice", "node /dice.js");
+  expect(text).toContain("roll");
+  expect(text).not.toContain("secret");
+  expect([offered.length, restarted]).toEqual([2, ["dice"]]);
+});
+
+test("a terminal is read from its end", async () => {
+  const { call } = setup({ output: "one\r\ntwo\r\nthree\r\n" });
+  expect((await call("read_terminal", { tab: "t1", lines: 2 })).text).toBe("(The last 2 of 3 lines)\ntwo\nthree");
+  expect((await setup().call("read_terminal", { tab: "t1" })).text).toContain("Nothing yet");
+});

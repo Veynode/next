@@ -1,0 +1,85 @@
+import type { Asking, SessionEntry, SessionEvent, ToolCallUpdate, ToolKind } from "@veynode/protocol";
+
+import { VEYNODE } from "../mcp/servers";
+
+type Question = Extract<SessionEntry, { type: "permission" | "question" | "takeover" }>;
+
+/** What may stand beside a command and asks for nothing more. Codex adds the hosts and folders it wants opened. */
+const HARMLESS = new Set(["command", "cwd", "description", "timeout", "run_in_background"]);
+
+/** A list has room for so much. */
+const LONGEST = 300;
+const MOST_LINES = 6;
+
+/** What a list says of a question. `events`: what the log has of the call before it. */
+export function askingOf(asked: Question, events: SessionEvent[], at: number): Asking {
+  const { requestId } = asked;
+  if (asked.type === "question") return { requestId, at, text: cut(asked.message) };
+  if (asked.type === "takeover") return { requestId, at, text: cut(asked.takeover.task) };
+  const { toolCall, options } = asked;
+  const command = kindOf(toolCall, events) === "execute" ? commandOf(toolCall, events) : undefined;
+  const text = command ?? said(toolCall, events, ({ title }) => title ?? undefined) ?? "";
+  const [allow, another] = options.filter(({ kind }) => kind === "allow_once");
+  const reject = options.find(({ kind }) => kind === "reject_once");
+  // Nobody says yes to what they do not see, nor to one of two ways of it.
+  const isPlain = command !== undefined && cut(command) === command.trim() && allow && !another && reject;
+  return {
+    requestId,
+    at,
+    text: cut(text),
+    ...(isPlain && { command: { allow: allow.optionId, reject: reject.optionId } }),
+  };
+}
+
+export const kindOf = (toolCall: ToolCallUpdate, events: SessionEvent[]): ToolKind | undefined =>
+  said(toolCall, events, ({ kind }) => kind ?? undefined);
+
+type ClaudeMeta = { toolName?: string; mcpServer?: { name: string; source: string } };
+
+/**
+ * Whether the agent asks for this tool of the server it has from Veynode, and not of one with the same name in its own
+ * settings. Only Claude Code says enough for that: with Codex a question can be put to another call of the same server.
+ */
+export function isOwnTool(name: string, toolCall: ToolCallUpdate, events: SessionEvent[]): boolean {
+  const metaOf = ({ _meta }: ToolCallUpdate) => (_meta?.claudeCode ?? {}) as ClaudeMeta;
+  const { mcpServer } = metaOf(toolCall);
+  // "dynamic": it came with the session.
+  if (mcpServer?.name !== VEYNODE || mcpServer.source !== "dynamic") return false;
+  return said(toolCall, events, (call) => metaOf(call).toolName) === `mcp__${VEYNODE}__${name}`;
+}
+
+/** What an agent asks for may only say in the call before what it is. */
+function said<T>(toolCall: ToolCallUpdate, events: SessionEvent[], read: (call: ToolCallUpdate) => T | undefined) {
+  const now = read(toolCall);
+  if (now !== undefined) return now;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i]!;
+    if (event.type !== "update") continue;
+    const { update } = event;
+    if (update.sessionUpdate !== "tool_call" && update.sessionUpdate !== "tool_call_update") continue;
+    if (update.toolCallId !== toolCall.toolCallId) continue;
+    const before = read(update);
+    if (before !== undefined) return before;
+    if (update.sessionUpdate === "tool_call") return undefined;
+  }
+  return undefined;
+}
+
+function commandOf(toolCall: ToolCallUpdate, events: SessionEvent[]): string | undefined {
+  const found = said(toolCall, events, ({ rawInput }) => {
+    const input = (rawInput ?? {}) as Record<string, unknown>;
+    if (typeof input.command !== "string" || !input.command.trim()) return undefined;
+    return { command: input.command, isAll: Object.keys(input).every((name) => HARMLESS.has(name)) };
+  });
+  // Codex runs everything in a login shell. Within plain quotes is exactly what that runs.
+  if (!found?.isAll) return undefined;
+  const { command } = found;
+  return /^\S*\/(?:ba|z)?sh -lc '([^']+)'$/.exec(command)?.[1] ?? command;
+}
+
+function cut(text: string): string {
+  const lines = text.trim().split("\n");
+  const short = lines.slice(0, MOST_LINES).join("\n");
+  if (short.length > LONGEST) return `${short.slice(0, LONGEST).trimEnd()}…`;
+  return lines.length > MOST_LINES ? `${short}…` : short;
+}

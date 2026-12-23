@@ -1,0 +1,191 @@
+import type { MyAccount } from "./account";
+import type { AppPage, AppResult, McpServerInfo, OwnApps } from "./apps";
+import type { ComputerUse, ComputerUseStatus } from "./computer-use";
+import type { Computer } from "./computers";
+import type { Config } from "./config";
+import type { ChosenIcon, Method, PromptContent } from "./requests";
+import type {
+  Agent,
+  AgentInfo,
+  ContextReport,
+  LaterPart,
+  LogPart,
+  PastSession,
+  Session,
+  SessionEvent,
+  SessionState,
+} from "./session";
+
+/** What each request answers. */
+export type Results = {
+  "agent/list": AgentInfo[];
+  "session/create": Session;
+  /** With `earlier` the entries are not all after `after`: a page has nothing before them now. */
+  "session/open": { state: SessionState } & LogPart;
+  "session/earlier": LogPart;
+  "session/later": LaterPart;
+  "session/pick": SessionEvent[];
+  "session/picture": PicturePart;
+  "session/call": SessionEvent[];
+  "session/leave": null;
+  "session/prompt": null;
+  /** The prompt as it was sent, or null when the agent has it already. */
+  "session/unqueue": PromptContent[] | null;
+  "session/cancel": null;
+  "session/stop_task": null;
+  "session/answer": null;
+  "session/configure": null;
+  "session/agent": null;
+  "session/rename": null;
+  "session/icon": null;
+  /** Null when the agent does not tell more than `SessionState.usage`. */
+  "session/context": ContextReport | null;
+  /** `reading`: the agent has not told all of them yet. Asked again, it goes on. */
+  "history/list": { sessions: PastSession[]; more: boolean; reading: boolean };
+  "history/import": Session;
+  "session/remove": null;
+  /** The id of the tab. */
+  "bench/open": string;
+  "bench/close": null;
+  "bench/move": null;
+  "bench/reopen": string;
+  "terminal/create": Session;
+  "terminal/open": null;
+  "terminal/resize": null;
+  "terminal/restart": null;
+  /** Null from a node that does not know it. */
+  "desktop/open": DesktopShown | null;
+  /** Its id. */
+  "upload/start": string;
+  "upload/part": null;
+  /** What it is called there, and the folder it is in. */
+  "upload/end": { name: string; folder: string };
+  "upload/cancel": null;
+  "desktop/clipboard": string;
+  "desktop/fit": null;
+  "channel/ack": null;
+  "channel/close": null;
+  "app/open": AppPage;
+  "app/call": AppResult;
+  "app/read": AppResult;
+  "app/note": null;
+  "own_app/set": null;
+  "config/set": null;
+  "computer_use/status": ComputerUseStatus;
+  "computer_use/settings": null;
+  "computer_use/stop": null;
+  "server/add": null;
+  "server/remove": null;
+  "server/switch": null;
+  /** The page to sign in on, for a browser on that computer. Null: it wants a client first (`needsClient`). */
+  "server/sign_in": string | null;
+  "server/connect": null;
+  "server/logo": string | null;
+  "computer/invite": { code: string; until: number };
+  "computer/join": Computer;
+  "computer/remove": null;
+  "account/read": MyAccount | null;
+  "account/code": null;
+  "account/sign_in": null;
+  "account/sign_out": null;
+  "account/remove_device": null;
+  "account/delete": null;
+  /** Null: it is still as `known` says. */
+  "file/read": FileContent | null;
+  "file/list": FileListing | null;
+  "file/find": FoundFiles;
+  "folder/list": Folder;
+  "folder/icon": null;
+};
+
+/** `bytes`: how many all of it has. */
+export type PicturePart = { mimeType: string; bytes: number };
+
+export type FileContent =
+  /** Nothing is there, or not any more. */
+  | { kind: "missing"; version: string }
+  /** `cut`: this is only the beginning of it. */
+  | { kind: "text"; version: string; text: string; cut: boolean }
+  /** `data`: in base64. */
+  | { kind: "picture"; version: string; mimeType: string; data: string }
+  /** What a page cannot show: neither text nor a picture, or a picture that is too large. */
+  | { kind: "other"; version: string; why: "format" | "size" };
+
+/** A folder that was asked for and is not here cannot be opened, or is gone. */
+export type FileListing = { version: string; folders: { path: string; entries: FileEntry[] }[] };
+
+/** `ignored`: Git does not keep it. */
+export type FileEntry = { name: string; folder?: true; ignored?: true };
+
+/** `more`: these are not all, or not every folder was looked at. */
+export type FoundFiles = { paths: string[]; more: boolean };
+
+export type Folder = {
+  path: string;
+  parent: string | null;
+  folders: { name: string; path: string }[];
+};
+
+/** The folders that were given an icon of their own, by path. */
+export type FolderIcons = Record<string, ChosenIcon>;
+
+/** Of a screen, each from 0 to 1. */
+export type ScreenPart = { x: number; y: number; width: number; height: number };
+/** What a computer runs, for the names of its keys and what they do. */
+export type DesktopSystem = "mac" | "linux";
+export type ScreenDisplay = { id: string; name: string };
+/**
+ * `fits`: `desktop/fit` works there. `displays`: those to choose from, the main one first, and none where all are shown
+ * as one. `display`: the one that is shown.
+ */
+export type DesktopShown = {
+  fits: boolean;
+  system?: DesktopSystem;
+  displays?: ScreenDisplay[];
+  display?: string | undefined;
+};
+/** Where a window is, by its number, and the menus that are open over it. */
+export type ScreenWindow = { window: number; at: ScreenPart; menu?: ScreenPart | undefined };
+
+/** What a node sends: the answer to a request, or something that happened. */
+export type NodeMessage =
+  | { id: number; result: Results[Method] }
+  | { id: number; error: string }
+  /** The first message on every connection. */
+  | {
+      event: "hello";
+      protocol: number;
+      /** `OLDEST_PROTOCOL` of that node. */
+      oldest: number;
+      agents: Agent[];
+      sessions: Session[];
+      folderIcons: FolderIcons;
+      servers: McpServerInfo[];
+      ownApps: OwnApps;
+      config: Config;
+      computerUse: ComputerUse | null;
+      /** What this computer's system calls it. The person may call it something else: `Config.name`. */
+      name: string;
+      /** Whether it has a desktop that `desktop/open` can show. */
+      hasDesktop: boolean;
+      /** The others it knows. Only a page on the computer itself hears of them. */
+      computers: Computer[];
+    }
+  /** A session is new or its line in the list changed. */
+  | { event: "session"; session: Session }
+  | { event: "session_removed"; sessionId: string }
+  /** All of them, after one changed. */
+  | { event: "folder_icons"; folderIcons: FolderIcons }
+  | { event: "servers"; servers: McpServerInfo[] }
+  | { event: "own_apps"; ownApps: OwnApps }
+  | { event: "config"; config: Config }
+  | { event: "computers"; computers: Computer[] }
+  /** An agent began to use this computer's apps, or is done with it. */
+  | { event: "computer_use"; using: ComputerUse | null }
+  /** A desktop's channel has ended. `taken`: another page has the control now. */
+  | { event: "desktop_closed"; channel: number; taken: boolean }
+  /** Null: there is no window to show by itself. */
+  | { event: "desktop_window"; channel: number; window: ScreenWindow | null }
+  /** For the sessions this connection has open. */
+  | { event: "state"; sessionId: string; state: Partial<SessionState> }
+  | { event: "log"; sessionId: string; entries: SessionEvent[] };

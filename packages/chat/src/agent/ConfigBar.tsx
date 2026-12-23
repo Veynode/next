@@ -1,0 +1,104 @@
+import type { ContextReport, SessionConfigOption, SessionState } from "@veynode/protocol"
+import {
+  Context,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  Skeleton,
+  useIsMobile,
+} from "@veynode/ui"
+import { SlidersHorizontalIcon } from "lucide-react"
+import type { ReactNode } from "react"
+
+import {
+  nameOf,
+  type OnConfigure,
+  Setting,
+  settingOf,
+  SettingTrigger,
+  SubTrigger,
+  type Switch,
+  SwitchItem,
+} from "./choices"
+import { ModelMenu } from "./ModelMenu"
+import { pagesOf, SettingSheet, SeveralRows } from "./SettingSheet"
+
+export type ConfigBarProps = {
+  state: SessionState
+  onConfigure: OnConfigure
+  /** What fills the context, null when the agent does not say. `onOpen`: the person wants to see it. */
+  context: { details: ContextReport | null | undefined; failed?: boolean; onOpen?: () => void }
+  end?: ReactNode
+}
+
+/**
+ * Under the composer: the agent's settings, as the agent offers them, and how full its context is. The mode is not
+ * here, but behind the + (`AddMenu`). On a phone the buttons are only words, without arrows, or they would not fit.
+ */
+export function ConfigBar({ state, onConfigure, context, end }: ConfigBarProps) {
+  const phone = useIsMobile()
+  const { config, usage, starting } = state
+  const mode = settingOf(config, "mode")
+  const model = settingOf(config, "model")
+  // Both belong to the model: without one they are settings like the others.
+  const effort = model && settingOf(config, "thought_level")
+  const switches = config.filter(
+    (option): option is Switch =>
+      model !== undefined && option.type === "boolean" && option.category === "model_config",
+  )
+  const placed = new Set<SessionConfigOption | undefined>([mode, model, effort, ...switches])
+  const rest = config.filter((option) => !placed.has(option))
+  return (
+    <div data-slot="config-bar" aria-busy={starting}>
+      {/* Where the model will be, until the agent says what it can be set to. */}
+      {starting && config.length === 0 && <Skeleton className="mx-2 h-3 w-24" />}
+      {model && <ModelMenu model={model} effort={effort} switches={switches} others={rest} onConfigure={onConfigure} />}
+      {rest.length > 0 && !(phone && model) && <RestMenu options={rest} onConfigure={onConfigure} />}
+      {(usage || end) && (
+        <span className="ml-auto flex min-w-0 items-center gap-0.5">
+          {end}
+          {usage && <Context used={usage.used} size={usage.size} {...context} />}
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** The settings that have no button of their own. */
+function RestMenu({ options, onConfigure }: { options: SessionConfigOption[]; onConfigure: OnConfigure }) {
+  const phone = useIsMobile()
+  const label = "More settings"
+  if (phone)
+    return (
+      <SettingSheet
+        label={label}
+        button={<SlidersHorizontalIcon />}
+        title={label}
+        pages={pagesOf(options, onConfigure)}
+      >
+        {({ go }) => <SeveralRows options={options} onConfigure={onConfigure} go={go} />}
+      </SettingSheet>
+    )
+  return (
+    <DropdownMenu>
+      <SettingTrigger label={label}>
+        <SlidersHorizontalIcon />
+      </SettingTrigger>
+      <DropdownMenuContent side="top" className="w-60">
+        {options.map((option) =>
+          option.type === "boolean" ? (
+            <SwitchItem key={option.id} option={option} onConfigure={onConfigure} />
+          ) : (
+            <DropdownMenuSub key={option.id}>
+              <SubTrigger name={option.name} value={nameOf(option)} />
+              <DropdownMenuSubContent className="w-60">
+                <Setting option={option} onConfigure={onConfigure} />
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          ),
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

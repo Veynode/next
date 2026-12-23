@@ -1,0 +1,45 @@
+# Changelog
+
+## Unreleased
+
+- A drag down that takes a sheet along (`data-stack-sheet`) leaves the keyboard until the sheet goes. On iOS the sheet fell with the keyboard instead of following the finger, and was gone in one frame.
+- iOS: a sheet that is still on its way in as the keyboard comes goes the rest of it with the keyboard, in one move. It leapt up by half the way in one frame, or back and forth.
+- iOS: an app on the home screen that is drawn under the status bar is not taken for a page that scrolls the window.
+- iOS: with the page made smaller in Safari's menu the page makes room for the keyboard too, and a field no longer zooms it in. `--stack-page-zoom` is for the `font-size` of fields; `KEYBOARD_CSS` has it. `measureKeyboard` is told `pinched`, not the `scale`.
+- The keyboard restyles a page twice instead of a dozen times: a box of `avoidKeyboard` with a callback keeps its own values from the start of the rise. `--stack-keyboard-height`, which nothing read, is gone; `getKeyboardState().height` has the number.
+- A scroll area's `scroll-padding-bottom` counts, for a bar that lies over its end.
+- An area that was scrolled is let go of once it has left the page.
+- A textarea that the keyboard made lower shows the line of its caret.
+- `html[data-stack-tight]` while the keyboard leaves less than 200 px of the page.
+- A page behind a sheet no longer makes room for a moment as the sheet closes with the keyboard up.
+- iOS: a page behind a sheet keeps its bottom inset from the first moment the keyboard goes. In an app on the home screen a list at its end stood 34 px above it once the sheet was closed with a tap beside it.
+- iOS: a tap on a field that got the focus from code, and so no keyboard, no longer pans the window.
+- iOS: the page makes room for the keyboard of a field in an `<iframe>` too. `fieldMiddle()`, `typingInFrame()`: what the page in the frame needs for it.
+- A scroll area marked `data-stack-stay` is not scrolled to the focused field in it.
+- iOS: a scroll area with the focused field in it no longer jumps to its start when the keyboard is put away and the field keeps the focus.
+- iOS: the browser draws the move with the keyboard now, by `transform` animations, instead of a layout per frame. It stays even while the page is busy. `--stack-keyboard` and the callback of `avoidKeyboard` change once per move then.
+- iOS: a tap or drag that puts the keyboard away moves the page before the field loses the focus, so the page no longer sets off late.
+- iOS: a field no longer shows near the top of the screen for a frame, now and then, as it takes the focus.
+- A downward drag that starts on the composer, on its field or a button, puts the keyboard away as well.
+- iOS: with the keyboard up a finger no longer drags the window along where nothing scrolls.
+- Android: the system makes the room now. The controller adds `interactive-widget=resizes-content` to the viewport tag there and no longer takes the keyboard over with `virtualKeyboard`, which left the foot of the page covered on Android 17. `ANDROID_KEYBOARD_MOTION`, `keyboardWentAway` and the `overlay` input of `measureKeyboard` are gone.
+- `html[data-stack-keyboard]` is written also where the browser makes the room.
+- `html[data-stack-keyboard="bar"]`: it is only the bar iOS shows for a hardware keyboard, so there is no need to hide anything for it. `="leaving"`: it is on its way down, and what was hidden for it can come back.
+- `[data-stack-behind]` marks a page while the keyboard is there for a sheet over it.
+- The caret stays in view when it moves without typing, and when content around the field changes size. A page scrolled away by hand is left alone.
+- A page behind a dialog that marks it `aria-hidden` stays still, as an `inert` one does.
+- `typesOnScreen()` tells the keyboard on the screen from a hardware one, so that Return can be a new line on one and send on the other.
+- A form scrolled to its end no longer carries the focused field out of view as the keyboard comes up.
+- A field brought into view stays clear of sticky bars in its scroll area; going back to an earlier field used to put it behind the title bar.
+- A field taller than what the keyboard leaves shows the line with the caret, not its top.
+- A field in a sticky bar no longer makes the rows behind it scroll, and one among the rows of a chat at its end is no longer carried away.
+- Nested scroll areas share the distance to a field; an area above the keyboard is left alone; a scroll under way stops when the focus moves on.
+- Layouts that make no room follow the field after the keyboard got lower, or when the focus goes to a field further up.
+- Going from a field in a sheet straight to one on the page behind it makes room on that page.
+- Its own package, taken out of `@veynode/stack/keyboard`. `useKeyboard` is in `@veynode/keyboard/react`. See REFERENCE.md.
+- iOS no longer pans the page at focus, so nothing jumps up and settles back. The keyboard's height is not guessed and nothing is stored.
+- `avoidKeyboard(el, apply?)`: keeps one element clear of the keyboard. `StackView` and `SplitView` use it, so a page inside them needs no CSS for the keyboard, and large pages keep their frame rate.
+- A focused field is visible even when the layout makes no room (iOS).
+- `scroll: "document"` for pages the window itself scrolls.
+- Scroll areas marked `data-stack-scroll` stay at their end as the keyboard comes and goes.
+- A keyboard put away while a field keeps focus lowers the page. iPad: hide key, floating and hardware keyboards.

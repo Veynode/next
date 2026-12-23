@@ -1,0 +1,36 @@
+{
+  "name": "@veynode/virtual-list",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A list of any length that keeps only the rows near the screen in the page, holds the reader's place and stays at the end of a chat. React. Heights of text and Markdown without drawing it are in ./text and ./markdown.",
+  "keywords": [
+    "virtual-list",
+    "virtual-scroll",
+    "chat",
+    "react",
+    "mobile-web"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./markdown": "./src/markdown.ts",
+    "./text": "./src/text.ts"
+  },
+  "scripts": {
+    "demo": "bun --hot demo/index.html"
+  },
+  "dependencies": {
+    "@chenglou/pretext": "1.0.0",
+    "@tanstack/virtual-core": "3.22.2"
+  },
+  "peerDependencies": {
+    "react": ">=19",
+    "react-dom": ">=19"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  }
+}

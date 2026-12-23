@@ -1,0 +1,152 @@
+import type { Computer, Session } from "@veynode/protocol"
+
+import { type KeptChats, keptChats } from "./kept-chats"
+import { onlyTalksOf } from "./kept-talks"
+import type { NodeStore, NodeView } from "./node"
+
+/** A computer whose chats the pages show. */
+export type Place = {
+  /** Undefined: the one this page comes from. */
+  id: string | undefined
+  /** The person sits at it. Never so on a phone, whichever computer the page comes from. */
+  isHere: boolean
+  /** What it is called: by the person, or else by its system. */
+  name: string
+  node: NodeStore
+  view: NodeView
+}
+
+/** Whether its screen can be shown here: the person is not in front of it, and it has one. */
+export const showsDesktop = ({ isHere, view }: Place): boolean => !isHere && view.hasDesktop !== false
+
+/** In place of an id, of the computer this page comes from. */
+export const OWN = "main"
+
+/** Of a computer in the address of a page. */
+export const placeKey = ({ id }: Place): string => id ?? OWN
+
+/**
+ * Whether a page with this host is open on the computer it comes from. A node listens to its own computer only, so to
+ * any other the page is passed on, under another name. To ask 127.0.0.1 would tell less: browsers ask the person first,
+ * or refuse, and a node that answers may be another one.
+ */
+export const isOwnHost = (host: string): boolean => /^(localhost|127(\.\d+){3}|\[::1\])$/.test(host)
+
+type View = {
+  /** This one first, then the others it knows. */
+  places: Place[]
+  /** The chats of all of them, the newest first. */
+  sessions: Session[]
+}
+
+type Listener = () => void
+type Connect = (computerId: string, kept: KeptChats) => NodeStore
+
+/** This computer's node and those of the computers it knows, each with a connection of its own that leads through it. */
+export class Nodes {
+  readonly #own: NodeStore
+  readonly #connect: Connect
+  readonly #isOpenHere: () => boolean
+  readonly #others = new Map<string, { node: NodeStore; leave: () => void; isThere: boolean }>()
+  readonly #listeners = new Set<Listener>()
+  #started = false
+  /** The others as this computer named them last. */
+  #known: Computer[] | undefined
+  #view: View
+
+  /** `isOpenHere`: whether the page is open on the computer it comes from. It is asked once a page wants to know. */
+  constructor(own: NodeStore, connect: Connect, isOpenHere: () => boolean) {
+    this.#own = own
+    this.#connect = connect
+    this.#isOpenHere = isOpenHere
+    this.#view = this.#read()
+  }
+
+  /** Connects when the first page wants to know, so never while a page is built. */
+  subscribe = (listener: Listener): (() => void) => {
+    this.#listeners.add(listener)
+    if (!this.#started) {
+      this.#started = true
+      this.#own.subscribe(() => this.#follow())
+    }
+    return () => this.#listeners.delete(listener)
+  }
+  view = (): View => this.#view
+
+  /** Where a session is. Its id is its own on every computer. One that nobody knows is looked for here. */
+  of(sessionId: string): Place {
+    const { places } = this.#view
+    return places.find(({ node }) => node.has(sessionId)) ?? places[0]!
+  }
+
+  /** The others are those that this computer's node tells of. */
+  #follow(): void {
+    const { status, computers } = this.#own.view()
+    // Not before it has said which there are.
+    if (status === "online" && computers !== this.#known) {
+      this.#known = computers
+      const ids = computers.map(({ id }) => id)
+      keptChats.only(ids)
+      void onlyTalksOf([OWN, ...ids])
+    }
+    for (const [id, { node, leave }] of this.#others) {
+      if (computers.some((one) => one.id === id)) continue
+      this.#others.delete(id)
+      leave()
+      node.end()
+    }
+    for (const { id, online } of computers) {
+      const isThere = online && status === "online"
+      const known = this.#others.get(id)
+      if (known) {
+        if (isThere !== known.isThere) known.node.expect(isThere)
+        known.isThere = isThere
+        continue
+      }
+      const node = this.#connect(id, keptChats.of(id))
+      // One that is off is not tried every few seconds: this computer says when it is back.
+      node.expect(isThere)
+      let last = node.view()
+      const leave = node.subscribe(() => {
+        const now = node.view()
+        const isNew =
+          now.sessions !== last.sessions || now.folderIcons !== last.folderIcons || now.config !== last.config
+        last = now
+        if (isNew && now.status === "online") keptChats.keep(id, now)
+        this.#tell()
+      })
+      this.#others.set(id, { node, isThere, leave })
+    }
+    this.#tell()
+  }
+
+  #tell(): void {
+    this.#view = this.#read()
+    for (const listener of this.#listeners) listener()
+  }
+
+  #read(): View {
+    const own = this.#own.view()
+    const last = this.#view?.places ?? []
+    /** The same one as long as nothing of it changed: another computer's news draws nothing again. */
+    const place = (id: string | undefined, known: string, node: NodeStore): Place => {
+      const view = node.view()
+      // `known` is as it was when the two connected.
+      const name = view.config.name ?? (view.name || known)
+      const isHere = id === undefined && (!this.#started || this.#isOpenHere())
+      const before = last.find((one) => one.node === node)
+      return before?.view === view && before.name === name && before.isHere === isHere
+        ? before
+        : { id, isHere, name, node, view }
+    }
+    const places = [
+      place(undefined, own.name, this.#own),
+      ...own.computers.flatMap(({ id, name }) => {
+        const other = this.#others.get(id)
+        return other ? [place(id, name, other.node)] : []
+      }),
+    ]
+    const sessions = places.flatMap(({ view }) => view.sessions)
+    return { places, sessions: sessions.toSorted((a, b) => b.createdAt - a.createdAt) }
+  }
+}

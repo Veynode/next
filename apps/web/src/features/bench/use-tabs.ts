@@ -1,0 +1,216 @@
+import { useMutation } from "@tanstack/react-query"
+import { type BenchTab, OWN_APPS, type OwnApp, type Params } from "@veynode/protocol"
+import { useMode, useStackState } from "@veynode/navigation/react"
+import { useCallback, useEffect, useMemo } from "react"
+
+import { useOfSession, usePlace } from "../../data/node"
+import { nodeMutation } from "../../data/queries"
+import { type AppNavigator, isBench, sessionPagesIn, useAppNavigator } from "../../navigation"
+import { connected } from "../../shell/connected"
+import { tell } from "../../shell/tell"
+import { nextTab, placeAmongAll } from "./next-tab"
+import {
+  afterClosing,
+  arrange,
+  type Arrangement,
+  isSplit,
+  moveOver,
+  panesOf,
+  paneWith,
+  type Path,
+  resize,
+  type Side,
+  splitOff,
+} from "./split"
+import { keepSplit, useSplit } from "./use-split"
+
+type Wanted =
+  | { kind: "blank" }
+  | { kind: "terminal" | "chat" | "details" | "files"; instead?: string | undefined }
+  | { kind: "own"; app: OwnApp; instead?: string | undefined }
+  | { kind: "app"; appId: string }
+  | { kind: "entry"; server: string; tool: string; instead?: string | undefined }
+  | { kind: "file"; path: string }
+
+const KINDS: Record<BenchTab["kind"], true> = {
+  blank: true,
+  details: true,
+  files: true,
+  file: true,
+  own: true,
+  app: true,
+  chat: true,
+  terminal: true,
+}
+/** Not a kind that only a newer Veynode, on another computer, has. */
+const isShown = (tab: BenchTab) => Object.hasOwn(KINDS, tab.kind) && (tab.kind !== "own" || OWN_APPS.includes(tab.app))
+
+/** The tab that was last in front, by session: for an address that names none. */
+const lastFront = new Map<string, string>()
+
+/**
+ * Goes to a tab beside a session, and opens the bench for it. Called when the tab is asked for: what it gives goes there
+ * once the tab is known, but not if the person has left the chat or closed the bench meanwhile.
+ */
+export function useBringTab(sessionId: string) {
+  const navigator = useAppNavigator()
+  return useCallback(() => {
+    const isOpen = () => navigator.getState().stack.some(isBench)
+    const wasOpen = isOpen()
+    return (tab: string) => {
+      const isHere = navigator.getState().stack.some(({ params }) => params.sessionId === sessionId)
+      if (isHere && (!wasOpen || isOpen()))
+        navigator.to(benchIn(navigator), { sessionId }, { search: { tab }, replace: isOpen() })
+    }
+  }, [navigator, sessionId])
+}
+
+/**
+ * Opens a tab beside a session and goes to it. What comes after the answer is settled when it is asked: what was pressed
+ * may be gone by then, or show another chat. `opening`: what was asked for and is not there yet.
+ */
+function useOpeningTab(sessionId: string) {
+  const { node: there } = usePlace(sessionId)
+  const { mutate, isPending, variables } = useMutation({
+    ...nodeMutation("bench/open", there),
+    onMutate: useBringTab(sessionId),
+    onSuccess: (id, _params, bring) => bring(id),
+  })
+  const open = useCallback(
+    (what: Wanted) => mutate({ sessionId, ...what } as Params<"bench/open">),
+    [mutate, sessionId],
+  )
+  return { open, opening: isPending ? variables : undefined }
+}
+
+export const useOpenTab = (sessionId: string) => useOpeningTab(sessionId).open
+
+/**
+ * The tabs beside a session, which the node keeps, and the one in front: the address says which. Where the bench is
+ * split, it is the one in front in the pane that is used, and this device knows what is in front in the others.
+ */
+export function useBenchTabs(sessionId: string) {
+  const navigator = useAppNavigator()
+  const phone = useMode() === "stack"
+  const { stack, search } = useStackState()
+  const page = stack.find(isBench)
+  const { node: there } = usePlace(sessionId)
+  const loaded = useOfSession(sessionId, (view) => view.loaded)
+  const { tabs: all, canReopen } = useOfSession(sessionId, (view) => view.state.bench)
+  const tabs = useMemo(() => all.filter(isShown), [all])
+  const named = page ? new URLSearchParams(search).get("tab") : null
+  const wanted = all.some((tab) => tab.id === named && !isShown(tab)) ? null : named
+
+  const kept = useSplit(sessionId)
+  // A phone has no room for two panes. It leaves them as they are, for when the window is wide again.
+  const now = useMemo(
+    () => arrange(phone ? undefined : kept, idsOf(tabs), wanted ?? undefined),
+    [phone, kept, tabs, wanted],
+  )
+  const { layout, used } = now
+  const keeps = Boolean(page) && loaded && !phone
+  useEffect(() => {
+    if (keeps) keepSplit(sessionId, now)
+  }, [keeps, sessionId, now])
+
+  const byId = (id: string | null | undefined) => tabs.find((tab) => tab.id === id)
+  const front: BenchTab | undefined = !page
+    ? undefined
+    : wanted !== null
+      ? byId(wanted)
+      : isSplit(layout)
+        ? byId(panesOf(layout).find(({ id }) => id === used)?.front)
+        : (byId(lastFront.get(sessionId)) ?? tabs[0])
+  const frontId = front?.id
+  useEffect(() => {
+    if (frontId !== undefined) lastFront.set(sessionId, frontId)
+  }, [sessionId, frontId])
+
+  const select = (tab: string) =>
+    navigator.to(
+      benchIn(navigator),
+      { sessionId },
+      { search: { tab }, replace: navigator.getState().stack.some(isBench) },
+    )
+  const bring = useBringTab(sessionId)
+  const put = (next: Arrangement, id: string) => {
+    keepSplit(sessionId, next)
+    select(id)
+  }
+  const { open, opening } = useOpeningTab(sessionId)
+  // As in `useOpeningTab`.
+  const reopening = useMutation({
+    ...nodeMutation("bench/reopen", there),
+    onMutate: bring,
+    onSuccess: (id, _params, bring) => bring(id),
+  })
+  /** Splits off the only tab of a pane: a blank one stays there. */
+  const splitting = useMutation({
+    mutationFn: () => there.request("bench/open", { sessionId, kind: "blank" }),
+    onMutate:
+      ({ id, side, beside }: { id: string; side: Side; beside: number }) =>
+      (blank: string) =>
+        put(splitOff(now, id, beside, side, blank), id),
+    onSuccess: (blank, _params, split) => split(blank),
+  })
+  const panes = panesOf(layout).map((pane) => ({
+    id: pane.id,
+    tabs: pane.tabs.flatMap((id) => byId(id) ?? []),
+    front: pane.id === used ? front : byId(pane.front),
+  }))
+  return {
+    tabs,
+    /** One, or more where the bench is split: the tabs in each, and the one in front there. */
+    panes,
+    /** Where they stand. */
+    layout,
+    used,
+    canReopen,
+    front,
+    /** The address names a tab that is not there. */
+    gone: wanted !== null && !front && tabs.length > 0,
+    select,
+    /** Goes to the tab, and opens the bench for it. */
+    open,
+    opening,
+    reopen: () => reopening.mutate({ sessionId }),
+    /** Among the tabs of its pane. */
+    move: (id: string, to: number) => {
+      if (!connected(there)) return
+      const place = placeAmongAll(idsOf(all), paneWith(now, id)?.tabs ?? idsOf(tabs), id, to)
+      void there.moveTab(sessionId, id, place).catch(tell)
+    },
+    /** Gives the tab a pane of its own, on that side of `beside`. The only one there leaves a blank one behind. */
+    splitOff: (id: string, side: Side, beside: number) => {
+      const pane = paneWith(now, id)
+      if (pane?.id !== beside || pane.tabs.length > 1) return put(splitOff(now, id, beside, side), id)
+      splitting.mutate({ id, side, beside })
+    },
+    /** To the end of another pane. */
+    moveOver: (id: string, to: number) => {
+      if (!connected(there)) return
+      void there.moveTab(sessionId, id, all.length - 1).catch(tell)
+      put(moveOver(now, id, to), id)
+    },
+    resize: (path: Path, share: number) => keepSplit(sessionId, { ...now, layout: resize(layout, path, share) }),
+    close: (ids: string[]) => {
+      if (!connected(there)) return
+      let next = nextTab(idsOf(tabs), front?.id, ids)
+      if (isSplit(layout)) {
+        const closing = afterClosing(now, ids)
+        keepSplit(sessionId, closing)
+        const left = idsOf(tabs).filter((id) => !ids.includes(id))
+        const after = arrange(closing, left, undefined)
+        next = panesOf(after.layout).find(({ id }) => id === after.used)?.front
+      }
+      // Without a tab it is a blank page.
+      if (page && next === undefined) navigator.to(benchIn(navigator), { sessionId }, { replace: true })
+      else if (page && next !== undefined && next !== front?.id) select(next)
+      there.closeTabs(sessionId, ids).catch(tell)
+    },
+  }
+}
+
+const idsOf = (tabs: BenchTab[]) => tabs.map(({ id }) => id)
+/** The page of the bench, under the session that is open. */
+const benchIn = (navigator: AppNavigator) => sessionPagesIn(navigator.getState().stack).bench

@@ -1,0 +1,149 @@
+/* @veynode/ui: the composer, by data-slot: its capsule, the words, the + and the send. Imported by styles/index.css. */
+/* The composer: a capsule, 22px (a pill on one line that keeps its corner once the words
+   stack). It has one hairline and one soft shadow: more layers read as several outlines on
+   the chat's sheet. */
+[data-slot="composer"] {
+  border-radius: var(--corner-card);
+  background: var(--raised);
+  box-shadow: var(--shadow-rest);
+  transition:
+    background var(--dur-tint) var(--ease-out),
+    box-shadow var(--dur-tint) var(--ease-out);
+}
+/* Files are held over the chat: this is where they go. */
+[data-slot="composer"][data-dropping] {
+  background: color-mix(in srgb, var(--primary) 8%, var(--raised));
+  box-shadow:
+    0 0 0 2px var(--primary),
+    var(--shadow-rest);
+}
+[data-slot="composer-editor"] {
+  font-size: var(--text-base);
+  line-height: 24px;
+  padding-inline: 4px;
+  color: var(--foreground);
+  /* Its first line stays under the title bar: 160px are that bar's and what is around the words. */
+  max-height: max(36px, 100dvh - var(--stack-keyboard, 0px) - 160px);
+}
+/* Several lines have the whole capsule. The last one rests above the buttons; what is scrolled under them fades out
+   down to the edge. */
+[data-slot="composer"][data-stacked] [data-slot="composer-editor"] {
+  padding: 14px 16px 50px;
+  scroll-padding-block: 14px 50px;
+  mask-image: linear-gradient(to top, transparent 0, #000 50px);
+}
+/* The keyboard leaves about a line, on a phone on its side: the words take one, between the buttons, and scroll there. */
+html[data-stack-tight] [data-slot="composer"] {
+  > :last-child > * {
+    grid-area: 1 / auto;
+    margin: 0;
+  }
+  [data-slot="composer-editor"] {
+    max-height: 36px;
+    padding: 6px 4px;
+    scroll-padding-block: 0;
+    mask-image: none;
+  }
+}
+[data-slot="composer-editor"]::placeholder {
+  color: var(--muted-foreground);
+}
+/* Takes a picture or a file out of what will be sent: a small copy of the capsule's own surface, on the curve
+   of the corner. What a finger hits is larger than what is seen. */
+[data-slot="composer-remove"] {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--corner-round);
+  background: var(--raised);
+  color: var(--muted-foreground);
+  box-shadow: var(--shadow-small);
+  cursor: default;
+  transition:
+    background var(--dur-tint) var(--ease-out),
+    color var(--dur-tint) var(--ease-out);
+}
+[data-slot="composer-remove"]::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+@media (hover: hover) {
+  [data-slot="composer-remove"]:hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
+}
+/* The + and the send are 36px circles. */
+[data-slot="composer-add"],
+[data-slot="composer-send"] {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--corner-round);
+  cursor: default;
+  transition:
+    background var(--dur-tint) var(--ease-out),
+    color var(--dur-tint) var(--ease-out),
+    box-shadow var(--dur-tint) var(--ease-out),
+    scale var(--dur-press) var(--ease-out);
+}
+[data-slot="composer-add"] {
+  background: var(--muted);
+  color: color-mix(in srgb, var(--muted-foreground) 65%, var(--foreground));
+}
+@media (hover: hover) {
+  [data-slot="composer-add"]:hover {
+    background: var(--accent);
+    color: var(--foreground);
+  }
+}
+[data-slot="composer-add"][aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--foreground);
+}
+/* Send wears the accent with a lip: light on top, a darker edge below. */
+[data-slot="composer-send"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.35),
+    inset 0 -1px 0 rgb(0 0 0 / 0.12),
+    0 1px 2px rgb(15 18 25 / 0.2);
+}
+@media (hover: hover) {
+  [data-slot="composer-send"]:hover:not(:disabled) {
+    background: var(--primary-hover);
+  }
+}
+[data-slot="composer-send"]:active:not(:disabled) {
+  scale: 0.94;
+}
+[data-slot="composer-send"]:disabled {
+  pointer-events: none; /* a tap goes to the box around it, which keeps the keyboard up */
+  background: var(--muted);
+  color: color-mix(in srgb, var(--muted-foreground) 62%, var(--muted));
+  box-shadow: none;
+}
+/* Sending: the arrow lifts 3px and springs back. */
+[data-slot="composer-send"] [data-sent] {
+  animation: send-lift var(--dur-pop) both;
+}
+@keyframes send-lift {
+  0% {
+    translate: 0 0;
+    animation-timing-function: var(--ease-out);
+  }
+  37.5% {
+    translate: 0 -3px;
+    animation-timing-function: var(--ease-spring);
+  }
+  100% {
+    translate: 0 0;
+  }
+}

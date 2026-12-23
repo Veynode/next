@@ -1,0 +1,132 @@
+import { useQueryClient } from "@tanstack/react-query"
+import { AgentComposer } from "@veynode/chat"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@veynode/ui"
+import { type ReactNode, useState } from "react"
+
+import { useDraft, useNode, useNodes } from "../../data/node"
+import type { Place } from "../../data/nodes"
+import { keepSent } from "../../data/pictures"
+import { NEW_CHAT, unsent, useUnsent } from "../../data/unsent"
+import { useAppNavigator } from "../../navigation"
+import { AgentPicker } from "../../shell/AgentPicker"
+import { Page } from "../../shell/Page"
+import { ComputerPicker } from "../agents/ComputerPicker"
+import { FolderPicker } from "../agents/FolderPicker"
+import { NotConnected } from "../../shell/NotConnected"
+import { tell } from "../../shell/tell"
+import { PastChatsButton } from "../agents/PastChatsButton"
+import { useSessionLink } from "../agents/session-link"
+import { startTransition } from "../agents/start-transition"
+import { useOpenPicture } from "../bench/chat/PictureOverlay"
+import { TerminalStart } from "./TerminalStart"
+
+const RECENT = 5
+
+type Kind = "chat" | "terminal"
+
+/** Where a chat or a terminal is started. It stays while the connection is away, with the words in it. */
+export function NewChatPage() {
+  const { status, name } = useNode()
+  // A computer without an agent still has a terminal. It has a name as soon as it was heard of.
+  return <Page untitled>{name === "" || status === "outdated" ? <NotConnected main /> : <Start />}</Page>
+}
+
+/** On which computer, where there are several. The words that are written stay when it is another one. */
+function Start() {
+  const { places, sessions } = useNodes()
+  // As last time, if that one is connected, until the person says otherwise.
+  const [chosen, setChosen] = useState(
+    () => places.find(({ node, view }) => view.status === "online" && sessions[0] && node.has(sessions[0].id))?.id,
+  )
+  // The same on another computer, once the person has said it.
+  const [kind, setKind] = useState<Kind>()
+  const place = places.find(({ id }) => id === chosen) ?? places[0]!
+  return (
+    <StartOn key={place.id ?? ""} place={place} chosen={kind} onKind={setKind}>
+      {places.length > 1 && <ComputerPicker places={places} value={place} onChange={setChosen} />}
+    </StartOn>
+  )
+}
+
+type StartOnProps = { place: Place; chosen: Kind | undefined; onKind: (kind: Kind) => void; children: ReactNode }
+
+/**
+ * A chat, with which agent, how it is set, and the first words; or a terminal, and what runs in it. In which folder, for
+ * both. `children`: what is chosen before.
+ */
+function StartOn({ place, chosen, onKind, children }: StartOnProps) {
+  const navigator = useAppNavigator()
+  const linkTo = useSessionLink()
+  const { agents, sessions } = place.view
+  const written = useUnsent(NEW_CHAT)
+  const openPicture = useOpenPicture(NEW_CHAT)
+  const queries = useQueryClient()
+  // As last time, until the person says otherwise. A chat started elsewhere meanwhile changes nothing here.
+  const [last] = useState(sessions[0])
+  const kind = chosen ?? (last && last.agent === undefined ? "terminal" : "chat")
+  const [agentId, setAgentId] = useState(() => sessions.find(({ agent }) => agent !== undefined)?.agent)
+  const [cwd, setCwd] = useState(last?.noFolder ? undefined : last?.cwd)
+  /** Without one there are only terminals. */
+  const offered = agents.find(({ id }) => id === agentId) ?? agents[0]
+  const agent = kind === "chat" ? offered : undefined
+  const state = useDraft(place, agent?.id, cwd)
+  const folders = new Set(sessions.flatMap((session) => (session.noFolder ? [] : [session.cwd])))
+  return (
+    <Tabs
+      value={agent ? "chat" : "terminal"}
+      onValueChange={onKind}
+      data-chat={NEW_CHAT}
+      // A column of 48rem, but as wide as the page: files can be dropped beside it too.
+      className="flex w-full flex-1 flex-col justify-center gap-4 px-[max(1rem,calc(50%-24rem))] py-4"
+    >
+      <h1 className="sr-only">{agent ? "New chat" : "New terminal"}</h1>
+      <div className="flex items-center justify-between gap-2 px-1">
+        {offered && (
+          <TabsList aria-label="What to start" className="flex-none">
+            <TabsTrigger value="chat" className="px-3">
+              Chat
+            </TabsTrigger>
+            <TabsTrigger value="terminal" className="px-3">
+              Terminal
+            </TabsTrigger>
+          </TabsList>
+        )}
+        <div className="flex min-w-0 items-center gap-0.5">
+          {children}
+          <FolderPicker place={place} value={cwd} recent={[...folders].slice(0, RECENT)} onChange={setCwd} />
+        </div>
+      </div>
+      {agent ? (
+        <TabsContent value="chat" className="min-h-[220px] flex-none text-base">
+          <AgentComposer
+            agent={agent.name}
+            state={state}
+            unsent={written}
+            first
+            onSend={async (prompt) => {
+              const sessionId = await place.node.begin(agent.id, cwd, prompt)
+              keepSent(queries, sessionId, prompt)
+              // In place of this page: going back leads to the list.
+              startTransition(() => {
+                navigator.navigate(linkTo(sessionId), { replace: true })
+                unsent.drop(NEW_CHAT)
+              })
+            }}
+            onConfigure={(configId, value) =>
+              void place.node.configureDraft(agent.id, cwd, configId, value).catch(tell)
+            }
+            end={agents.length > 1 && <AgentPicker agents={agents} value={agent} onChange={setAgentId} />}
+            onPicture={openPicture}
+          />
+          <div className="mt-6 flex px-1.5">
+            <PastChatsButton place={place} agent={agent.id} />
+          </div>
+        </TabsContent>
+      ) : (
+        <TabsContent value="terminal" className="min-h-[220px] flex-none text-base">
+          <TerminalStart place={place} cwd={cwd} />
+        </TabsContent>
+      )}
+    </Tabs>
+  )
+}

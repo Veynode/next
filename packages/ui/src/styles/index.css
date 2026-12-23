@@ -1,0 +1,29 @@
+/*
+ * @veynode/ui styles. An app imports Tailwind once, then this:
+ *
+ *   @import "tailwindcss";
+ *   @import "@veynode/ui/styles.css";
+ *
+ * Tailwind finds the classes used by the components through @source below. Everything after
+ * theme.css is plain (unlayered) CSS keyed on data-slot, so it wins over the components' own
+ * utilities without !important.
+ */
+@import "tw-animate-css";
+@import "@fontsource-variable/jetbrains-mono";
+@import "./shadcn.css";
+@import "./theme.css";
+@import "./paper.css";
+@import "./components.css";
+@import "./hardware.css";
+@import "./composer.css";
+@import "./motion.css";
+@import "./ai.css";
+@import "./terminal-themes.css";
+@import "./shell.css";
+@import "./diff.css";
+@import "./picture.css";
+@import "./face.css";
+
+@source "../";
+/* The Markdown of an answer is drawn by Streamdown, with utilities of its own. */
+@source "../../node_modules/streamdown/dist/*.js";

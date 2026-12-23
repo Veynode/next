@@ -1,0 +1,589 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import type { Method, NodeMessage, Params, Results, SessionEntry, SessionEvent } from "@veynode/protocol";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { Desktop } from "../bench/desktop";
+import { TerminalClient } from "../bench/terminal-client";
+import { serve } from "../server";
+import { AccountStore } from "../store/account-store";
+import { ComputerStore } from "../store/computer-store";
+import { ConfigStore } from "../store/config";
+import { FolderIconStore } from "../store/folder-icons";
+import { OwnAppStore } from "../store/own-apps";
+import { SessionStore } from "../store/session-store";
+import { McpConfigStore } from "./config";
+
+// A computer with a desktop: on Linux it has one by this name.
+process.env.DISPLAY ||= ":0";
+
+const ORIGIN = "http://127.0.0.1:5330";
+
+/** An MCP server as most still are: it knows `initialize` and nothing of the newest revision. */
+const SERVER = `
+const ui = (more) => ({ ui: { resourceUri: "ui://prices/view", ...more } });
+const tool = (name, more) => ({ name, inputSchema: { type: "object" }, ...more });
+const tools = [
+  tool("preview", { title: "Price preview", _meta: ui() }),
+  tool("plain"),
+  tool("apply", { title: "Apply" }),
+  tool("send", {}),
+  tool("save", { _meta: { ui: { visibility: ["app"] } } }),
+  tool("look", { annotations: { readOnlyHint: true }, _meta: { ui: { visibility: ["app"] } } }),
+  tool("secret", { _meta: { ui: { visibility: ["model"] } } }),
+  tool("overview", { title: "Overview", _meta: ui({ visibility: ["app"], entrypoints: [null, { type: "thread" }] }) }),
+  tool("asks", {
+    inputSchema: { type: "object", required: ["a"] },
+    _meta: ui({ visibility: ["app"], entrypoints: [{ type: "global" }] }),
+  }),
+];
+let client;
+const answer = {
+  initialize: ({ protocolVersion, capabilities }) => {
+    client = capabilities;
+    return { protocolVersion, capabilities: { tools: {}, resources: {} }, serverInfo: { name: "prices", version: "1" } };
+  },
+  "tools/list": () => ({ tools }),
+  "tools/call": ({ name, arguments: args }) => ({
+    content: [{ type: "text", text: name + " " + JSON.stringify(args) + (process.env.TOKEN ?? "") }],
+    structuredContent: { shown: "extensions" in client },
+  }),
+  "resources/list": () => ({ resources: [{ uri: "ui://prices/view", name: "view", _meta: { ui: { csp: { connectDomains: ["https://api.example"] }, permissions: { clipboardWrite: {} } } } }] }),
+  "resources/read": ({ uri }) => ({ contents: [{ uri, mimeType: "text/html;profile=mcp-app", text: "<p>Prices</p>" }] }),
+};
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, method, params } = JSON.parse(line);
+  if (id === undefined) return;
+  const say = answer[method];
+  const reply = say ? { result: say(params ?? {}) } : { error: { code: -32601, message: "Method not found" } };
+  console.log(JSON.stringify({ jsonrpc: "2.0", id, ...reply }));
+});
+`;
+
+/** An agent that calls the tool its prompt names, and says what it got: its servers, its prompts, the results. */
+const AGENT = `
+import { existsSync } from "node:fs";
+import { agent, methods, ndJsonStream, McpOverAcpCaller } from ${JSON.stringify(import.meta.resolve("@agentclientprotocol/sdk/unstable"))};
+const caller = new McpOverAcpCaller();
+let servers = [];
+agent({ name: "fake" })
+  .onNotification(methods.agent.mcp.message, caller.handleNotification)
+  .onRequest(methods.agent.initialize, () => ({
+    protocolVersion: 1,
+    agentCapabilities: { mcpCapabilities: { acp: process.argv[2] !== "old" }, sessionCapabilities: { resume: {} } },
+  }))
+  .onRequest(methods.agent.session.new, ({ params }) => ((servers = params.mcpServers), { sessionId: "s1" }))
+  .onRequest(methods.agent.session.resume, ({ params }) => ((servers = params.mcpServers), {}))
+  .onRequest(methods.agent.session.prompt, async ({ params: { sessionId, prompt }, client }) => {
+    const update = (update) => client.notify(methods.client.session.update, { sessionId, update });
+    const say = (value) =>
+      update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: JSON.stringify(value) } });
+    const [, what, name, args] = /^([^ ]+) ?([^ ]*) ?(.*)$/.exec(prompt[0].text) ?? [];
+    if (what === "servers") await say(servers.map(({ type, name, command, args, env }) => ({ type, name, command, args, env })));
+    // Asks for a server, and works on until that file is there.
+    if (what === "add") {
+      await caller.request(client, servers.at(-1).serverId, "tools/call", { name: "add_server", arguments: JSON.parse(args) }, { sessionId, toolCallId: "t1" });
+      while (!existsSync(name)) await Bun.sleep(5);
+    }
+    if (what === "prompt") await say(prompt.map(({ text }) => text));
+    if (what === "tools") await say((await caller.request(client, servers[0].serverId, "tools/list")).result.tools.map(({ name }) => name));
+    if (what === "call") {
+      await update({ sessionUpdate: "tool_call", toolCallId: "t1", title: name, status: "pending" });
+      const options = { sessionId, toolCallId: "t1" };
+      await say(await caller.request(client, servers[0].serverId, "tools/call", { name, arguments: args ? JSON.parse(args) : { discount: 20 } }, options));
+      await update({ sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed" });
+    }
+    return { stopReason: "end_turn" };
+  })
+  .connect(ndJsonStream(
+    new WritableStream({ write: (chunk) => void process.stdout.write(chunk) }),
+    Bun.stdin.stream(),
+  ));
+`;
+
+let home: string;
+let node: ReturnType<typeof serve>;
+const start = (kind = "new") =>
+  serve({
+    port: 0,
+    key: "",
+    origins: [ORIGIN],
+    agents: [{ id: "fake", name: "Fake", command: () => [process.execPath, join(home, "agent.ts"), kind], signIn: "" }],
+    store: new SessionStore(join(home, "data")),
+    folderIcons: new FolderIconStore(join(home, "data")),
+    ownApps: new OwnAppStore(join(home, "data")),
+    ownPrograms: { git: [process.execPath, join(home, "server.cjs")] },
+    terminals: new TerminalClient(join(home, "data"), []),
+    desktop: new Desktop(join(home, "data")),
+    computers: new ComputerStore(join(home, "data")),
+    account: new AccountStore(join(home, "data"), "http://127.0.0.1:1"),
+    config: new ConfigStore(join(home, "data")),
+    peers: { port: 0 },
+    mcpServers: new McpConfigStore(join(home, "data")),
+  });
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "veynode-mcp-"));
+  writeFileSync(join(home, "agent.ts"), AGENT);
+  writeFileSync(join(home, "server.cjs"), SERVER);
+  node = start();
+});
+afterEach(async () => {
+  await node.stop();
+  rmSync(home, { recursive: true, force: true });
+});
+
+async function browser() {
+  // Bun takes headers here, which the DOM's types do not know.
+  const socket = new WebSocket(`ws://127.0.0.1:${node.port}/link`, {
+    headers: { origin: ORIGIN },
+  } as unknown as string[]);
+  const heard: NodeMessage[] = [];
+  const waiting = new Set<() => void>();
+  socket.onmessage = ({ data }) => {
+    heard.push(JSON.parse(String(data)) as NodeMessage);
+    for (const look of waiting) look();
+  };
+  const find = <T>(pick: (message: NodeMessage) => T | undefined) =>
+    new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        waiting.delete(look);
+        reject(new Error("Not heard"));
+      }, 4000);
+      const look = () => {
+        const found = heard.map(pick).find((one) => one !== undefined);
+        if (found === undefined) return;
+        clearTimeout(timer);
+        waiting.delete(look);
+        resolve(found);
+      };
+      waiting.add(look);
+      look();
+    });
+  let id = 0;
+  const ask = async <M extends Method>(method: M, params: Params<M>): Promise<Results[M]> => {
+    const mine = ++id;
+    socket.send(JSON.stringify({ id: mine, method, params }));
+    const answer = await find((message) => ("id" in message && message.id === mine ? message : undefined));
+    if ("error" in answer) throw new Error(answer.error);
+    return answer.result as Results[M];
+  };
+  /** The first entry of the log of this type, of those that fit. */
+  const entry = <T extends SessionEntry["type"]>(
+    type: T,
+    fits: (entry: Extract<SessionEntry, { type: T }>) => boolean = () => true,
+  ) =>
+    find((message) => {
+      if (!("event" in message) || message.event !== "log") return undefined;
+      return message.entries.find((one): one is SessionEvent & Extract<SessionEntry, { type: T }> => {
+        return one.type === type && fits(one as unknown as Extract<SessionEntry, { type: T }>);
+      });
+    });
+  const forget = () => void heard.splice(0);
+  /** A turn, and what the agent said in it. */
+  const turn = async (sessionId: string, text: string): Promise<unknown> => {
+    forget();
+    await ask("session/prompt", { sessionId, prompt: [{ type: "text", text }] });
+    await entry("turn_end");
+    const said = await entry("update", ({ update }) => update.sessionUpdate === "agent_message_chunk");
+    const { update } = said;
+    return update.sessionUpdate === "agent_message_chunk" && update.content.type === "text"
+      ? JSON.parse(update.content.text)
+      : undefined;
+  };
+  await find((message) => ("event" in message && message.event === "hello" ? true : undefined));
+  return { ask, heard, find, entry, forget, turn };
+}
+
+/**
+ * Why it was refused. Not `expect(…).rejects`: Bun runs everything else inside that call until the answer is there, and
+ * the end or the output of an MCP server's process at that moment is sometimes lost. The test then waits for ever.
+ */
+const refusal = (asked: Promise<unknown>): Promise<string> =>
+  asked.then(
+    () => "",
+    (error: Error) => error.message,
+  );
+
+const addPrices = (ask: Awaited<ReturnType<typeof browser>>["ask"]) =>
+  ask("server/add", {
+    name: "prices",
+    config: { command: `"${process.execPath}" "${join(home, "server.cjs")}"`, env: { TOKEN: "!" } },
+  });
+
+async function withApp() {
+  const page = await browser();
+  await addPrices(page.ask);
+  const { id: sessionId } = await page.ask("session/create", { agent: "fake", config: {} });
+  await page.ask("session/open", { sessionId, after: 0 });
+  await page.turn(sessionId, "call preview");
+  const { app } = await page.entry("app");
+  await page.entry("app_result");
+  return { ...page, sessionId, app, appId: app.id };
+}
+
+test("a server is tried when it is added, and what is secret stays on the node", async () => {
+  const { ask, find } = await browser();
+  await addPrices(ask);
+  const ready = await find((message) =>
+    "event" in message && message.event === "servers"
+      ? message.servers.find(({ status }) => status === "ready")
+      : undefined,
+  );
+  expect(ready).toMatchObject({ name: "prices", status: "ready" });
+  expect(JSON.stringify(ready)).not.toContain("TOKEN");
+  expect(statSync(join(home, "data", "mcp-servers.json")).mode & 0o077).toBe(0);
+  await ask("server/add", { name: "broken", config: { command: "/not/there", env: {} } });
+  const failed = await find((message) =>
+    "event" in message && message.event === "servers"
+      ? message.servers.find(({ name, status }) => name === "broken" && status === "failed")
+      : undefined,
+  );
+  expect(failed.error).toBeTruthy();
+  expect(await refusal(ask("server/add", { name: "prices", config: { command: "x", env: {} } }))).toContain("already");
+});
+
+test("one that is switched off runs for nobody, also after a restart, until it is on again", async () => {
+  const { ask, turn, sessionId, appId } = await withApp();
+  const look = () => ask("app/call", { sessionId, appId, tool: "look", arguments: {}, pressed: true });
+  await look();
+  await ask("server/add", { name: "second", config: { command: "/not/there", env: {} } });
+  await ask("server/switch", { name: "second", on: false });
+  await ask("server/switch", { name: "prices", on: false });
+  expect(await refusal(look())).toContain("switched off");
+  expect(await turn(sessionId, "servers")).toMatchObject([{ name: "veynode" }]);
+  await node.stop();
+  node = start();
+  const later = await browser();
+  const hello = await later.find((message) => ("event" in message && message.event === "hello" ? message : undefined));
+  // In the order they came.
+  expect(hello.servers).toMatchObject([{ name: "prices", status: "off", switchedOff: true }, { name: "second" }]);
+  await later.ask("server/switch", { name: "prices", on: true });
+  await later.ask("session/open", { sessionId, after: 0 });
+  expect(await later.turn(sessionId, "servers")).toMatchObject([{ name: "prices" }, { name: "veynode" }]);
+});
+
+test("a call that brings an App shows it with the agent's own call", async () => {
+  const { ask, turn, sessionId, app, appId } = await withApp();
+  expect(app).toMatchObject({ toolCallId: "t1", server: "prices", title: "Price preview", input: { discount: 20 } });
+  const { events } = await ask("session/open", { sessionId, after: 0 });
+  // The server was told that Apps can be shown.
+  expect(events.find(({ type }) => type === "app_result")).toMatchObject({
+    appId,
+    result: { structuredContent: { shown: true } },
+  });
+  const { url, html } = await ask("app/open", { sessionId, appId });
+  expect(html).toBe("<p>Prices</p>");
+  expect(url).toMatch(/^http:\/\/app-[0-9a-f]{16}\.localhost:/);
+  // By its host name, on any address.
+  const at = new URL(url);
+  const page = await fetch(`http://127.0.0.1:${node.port}${at.pathname}${at.search}`, { headers: { host: at.host } });
+  expect(page.headers.get("content-security-policy")).toContain("connect-src blob: data: https://api.example;");
+  expect((await fetch(`http://127.0.0.1:${node.port}/app`)).status).toBe(404);
+  expect(await turn(sessionId, "tools")).toEqual(["preview", "plain", "apply", "send", "secret"]);
+  expect(await turn(sessionId, "call save")).toMatchObject({ result: { isError: true } });
+});
+
+test("an App stays in its chat after a restart, also without its server", async () => {
+  const { ask, sessionId, appId } = await withApp();
+  await ask("bench/open", { sessionId, kind: "app", appId });
+  await ask("server/remove", { name: "prices" });
+  await node.stop();
+  node = start();
+  const later = await browser();
+  const { state } = await later.ask("session/open", { sessionId, after: 0 });
+  expect(state.bench.tabs.at(-1)).toMatchObject({ kind: "app", appId, title: "Price preview", server: "prices" });
+  expect((await later.ask("app/open", { sessionId, appId })).html).toBe("<p>Prices</p>");
+  expect(
+    await refusal(later.ask("app/call", { sessionId, appId, tool: "look", arguments: {}, pressed: true })),
+  ).toContain("any more");
+});
+
+test("an App calls only its own tools, and the person is asked before one that changes something", async () => {
+  const { ask, heard, entry, forget, turn, sessionId, appId } = await withApp();
+  const call = (tool: string, pressed = true) =>
+    ask("app/call", { sessionId, appId, tool, arguments: { a: 1 }, pressed });
+  const text = (result: Record<string, unknown>) => (result.content as { text: string }[])[0]!.text;
+  expect(text(await call("look"))).toBe('look {"a":1}!');
+  for (const tool of ["secret", "nothing"]) expect(await refusal(call(tool))).toContain("may not call");
+
+  // What no agent has needs no question. The conversation has it when the person pressed something.
+  forget();
+  expect(text(await call("save", false))).toBe('save {"a":1}!');
+  expect(heard.some((message) => "event" in message && message.event === "log")).toBe(false);
+  expect(text(await call("save"))).toBe('save {"a":1}!');
+  expect((await entry("update")).update).toMatchObject({ sessionUpdate: "tool_call", title: "Price preview: save" });
+  await ask("app/note", { sessionId, appId, text: null });
+
+  forget();
+  const declined = call("apply").catch((error: Error) => error.message);
+  let asked = await entry("permission");
+  expect(asked.toolCall.title).toBe("Price preview: Apply");
+  await ask("session/answer", { sessionId, requestId: asked.requestId, answer: { kind: "option", optionId: "no" } });
+  expect(await declined).toContain("did not allow");
+
+  // By itself it does not ask again.
+  forget();
+  expect(await refusal(call("apply", false))).toContain("did not allow");
+  const allowed = call("apply");
+  asked = await entry("permission");
+  // The same again waits for the same answer.
+  const again = call("apply", false);
+  // A turn that ends meanwhile does not take the question away.
+  await ask("session/prompt", { sessionId, prompt: [{ type: "text", text: "servers" }] });
+  await entry("turn_end");
+  await ask("session/answer", {
+    sessionId,
+    requestId: asked.requestId,
+    answer: { kind: "option", optionId: "always" },
+  });
+  expect(text(await allowed)).toBe('apply {"a":1}!');
+  expect(await again).toEqual(await allowed);
+  // What it goes on doing by itself does not fill the conversation.
+  forget();
+  expect(text(await call("apply", false))).toBe('apply {"a":1}!');
+  await ask("app/note", { sessionId, appId, text: null });
+  expect(heard.some((message) => "event" in message && message.event === "log")).toBe(false);
+  expect(text(await call("apply"))).toBe('apply {"a":1}!');
+
+  // The agent hears of it once.
+  await ask("app/note", { sessionId, appId, text: "20% is chosen" });
+  const [words, note] = (await turn(sessionId, "prompt")) as string[];
+  expect(words).toBe("prompt");
+  expect(note).toStartWith('<app name="Price preview" server="prices">\n20% is chosen\n');
+  expect(note!.match(/apply\(/g)).toHaveLength(1);
+  expect(await entry("prompt")).toMatchObject({ apps: ["Price preview"] });
+  expect(await turn(sessionId, "prompt")).toEqual(["prompt"]);
+});
+
+test("the person opens an App by themselves where its server declares it, and nothing goes along with their next message", async () => {
+  const { ask, find, turn, sessionId } = await withApp();
+  const known = (heard: NodeMessage) =>
+    "event" in heard && (heard.event === "servers" || heard.event === "hello") && heard.servers[0]?.entries
+      ? heard.servers[0]
+      : undefined;
+  const entries = [{ tool: "overview", title: "Overview" }];
+  expect(await find(known)).toMatchObject({ entries });
+
+  const blank = await ask("bench/open", { sessionId, kind: "blank" });
+  const open = (tool: string) =>
+    ask("bench/open", { sessionId, kind: "entry", server: "prices", tool, instead: blank });
+  // One that does not say so, and one that cannot be called without arguments.
+  for (const tool of ["preview", "asks"]) expect(await refusal(open(tool))).toContain("does not have this App");
+  const tab = await open("overview");
+  const { state, events } = await ask("session/open", { sessionId, after: 0 });
+  expect(state.bench.tabs).toMatchObject([{ id: tab, kind: "app", title: "Overview", server: "prices" }]);
+  expect(events.at(-1)).toMatchObject({ type: "app_result", result: { content: [{ text: "overview {}!" }] } });
+  expect(state.notes).toEqual([]);
+  expect(JSON.stringify(await turn(sessionId, "prompt"))).not.toContain("overview");
+
+  // It is known without starting the server.
+  await node.stop();
+  node = start();
+  expect(await (await browser()).find(known)).toMatchObject({ entries, status: "off" });
+});
+
+test("a question of an App goes with its tab, and what is always allowed is still that after a restart", async () => {
+  const { ask, entry, forget, heard, sessionId, appId } = await withApp();
+  const apply = { sessionId, appId, tool: "apply", arguments: {}, pressed: false };
+  const tab = await ask("bench/open", { sessionId, kind: "app", appId });
+  forget();
+  // One that nobody has touched asks nothing.
+  expect(await refusal(ask("app/call", { ...apply, unasked: true }))).toContain("has not used the App");
+  expect(heard.some((message) => "event" in message && message.event === "log")).toBe(false);
+  const closed = refusal(ask("app/call", apply));
+  const { requestId } = await entry("permission");
+  await ask("bench/open", { sessionId, kind: "details" });
+  await ask("bench/close", { sessionId, tabIds: [tab] });
+  expect(await closed).toContain("did not allow");
+  expect(await entry("answer")).toMatchObject({ requestId, answer: { kind: "cancelled" } });
+
+  // One in the conversation itself has no tab, and waits whatever happens to the others.
+  forget();
+  const inTalk = refusal(ask("app/call", { ...apply, tool: "plain" }));
+  const waits = await entry("permission");
+  await ask("bench/close", { sessionId, tabIds: ["details"] });
+  await ask("session/answer", {
+    sessionId,
+    requestId: waits.requestId,
+    answer: { kind: "option", optionId: "no" },
+  });
+  expect(await inTalk).toContain("did not allow");
+  expect(await entry("answer")).toMatchObject({ answer: { kind: "option" } });
+
+  // Nobody said no: it asks again when it is back.
+  await ask("bench/reopen", { sessionId });
+  await ask("bench/open", { sessionId, kind: "app", appId });
+  forget();
+  const allowed = ask("app/call", apply);
+  const again = await entry("permission");
+  const answer = { kind: "option" as const, optionId: "always" };
+  await ask("session/answer", { sessionId, requestId: again.requestId, answer });
+  await allowed;
+  // One that waits when the node stops was no work of the agent's.
+  forget();
+  void ask("app/call", { ...apply, tool: "send" }).catch(() => {});
+  await entry("permission");
+  await node.stop();
+  node = start();
+  const later = await browser();
+  await later.ask("session/open", { sessionId, after: 0 });
+  expect(await later.ask("app/call", apply)).toEqual(await allowed);
+  expect(later.heard.some((message) => JSON.stringify(message).includes("was restarted"))).toBe(false);
+});
+
+test("an App of Veynode's own needs no question, works only in the chat's folder, and is no agent's", async () => {
+  const { ask, heard, find, turn } = await browser();
+  const { id: sessionId, cwd } = await ask("session/create", { agent: "fake", config: {} });
+  await ask("session/open", { sessionId, after: 0 });
+  expect(await ask("bench/open", { sessionId, kind: "own", app: "git" })).toBe("git");
+  const { url, html, mayCopy } = await ask("app/open", { sessionId, appId: "git" });
+  expect({ html, mayCopy }).toEqual({ html: "<p>Prices</p>", mayCopy: true });
+  await addPrices(ask);
+  // A server the person adds is never on its origin, whatever they call it.
+  await ask("server/add", { name: "git", config: { command: "x", env: {} } });
+  expect(new URL(url).hostname).toMatch(/^app-[0-9a-f]{16}\.localhost$/);
+
+  const call = (tool: string, pressed: boolean) =>
+    ask("app/call", { sessionId, appId: "git", tool, arguments: { a: 1, folder: "/etc", alone: false }, pressed });
+  const text = (result: Record<string, unknown>) => (result.content as { text: string }[])[0]!.text;
+  const where = JSON.stringify({ a: 1, folder: cwd, alone: true });
+  expect(text(await call("look", false))).toBe(`look ${where}`);
+  expect(await refusal(call("apply", false))).toContain("press");
+  expect(text(await call("apply", true))).toBe(`apply ${where}`);
+  expect(await refusal(call("secret", true))).toContain("may not call");
+  expect(heard.some((message) => "event" in message && message.event === "log")).toBe(false);
+  expect(await turn(sessionId, "servers")).toMatchObject([{ name: "prices" }, { name: "git" }, { name: "veynode" }]);
+
+  await ask("own_app/set", { app: "git", installed: false });
+  await find((message) => ("event" in message && message.event === "own_apps" ? true : undefined));
+  expect(await refusal(call("look", true))).toContain("not installed");
+  expect(await refusal(ask("app/open", { sessionId, appId: "git" }))).toContain("not installed");
+});
+
+test("an agent has the tabs beside its own session", async () => {
+  const { ask, turn } = await browser();
+  const { id: sessionId } = await ask("session/create", { agent: "fake", config: {} });
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("bench/open", { sessionId, kind: "details" });
+  expect(await turn(sessionId, "tools")).toContain("read_terminal");
+  expect(await turn(sessionId, "call list_tabs")).toMatchObject({
+    result: { content: [{ text: '[{"id":"details","kind":"details"}]' }] },
+  });
+  expect(await refusal(ask("server/add", { name: "Veynode", config: { command: "x", env: {} } }))).toContain(
+    "own server",
+  );
+});
+
+test("what only the person can do is there after the turn, and how it went is the next prompt", async () => {
+  const { ask, entry, find, forget, turn } = await browser();
+  const { id: sessionId } = await ask("session/create", { agent: "fake", config: {} });
+  await ask("session/open", { sessionId, after: 0 });
+  const takeover = { task: "Sign in to the shop", reason: "It is your account", until: "Orders are shown" };
+  const handOver = () => turn(sessionId, `call hand_over ${JSON.stringify({ ...takeover, place: "desktop" })}`);
+  const until = (status: string) =>
+    find((message) =>
+      "event" in message && message.event === "session" && message.session.status === status
+        ? message.session
+        : undefined,
+    );
+  await handOver();
+  const { requestId } = await entry("takeover");
+  expect(await until("waiting")).toMatchObject({
+    takeover: { ...takeover, requestId },
+    asking: { text: takeover.task },
+  });
+
+  forget();
+  await ask("session/answer", {
+    sessionId,
+    requestId,
+    answer: { kind: "handed_back", done: false, note: "It wants a code" },
+  });
+  const text = "I could not do it: Sign in to the shop\n\nIt wants a code";
+  await entry("prompt", ({ content }) => content[0]?.type === "text" && content[0].text === text);
+  await entry("turn_end");
+  expect((await until("idle")).takeover).toBeUndefined();
+
+  // Another one takes the place of the first, and Stop ends it without a word to the agent.
+  await handOver();
+  await handOver();
+  await entry("answer", ({ answer }) => answer.kind === "cancelled");
+  await ask("session/cancel", { sessionId });
+  expect((await until("idle")).takeover).toBeUndefined();
+  const { events } = await ask("session/open", { sessionId, after: 0 });
+  expect(events.filter(({ type }) => type === "prompt")).toHaveLength(4);
+  expect(events.at(-1)).toMatchObject({ type: "answer", answer: { kind: "cancelled" } });
+});
+
+test("a server an agent asks for is there once the person says so, and it goes on with its tools", async () => {
+  const { ask, entry, find, forget, turn } = await browser();
+  const { id: sessionId } = await ask("session/create", { agent: "fake", config: {} });
+  await ask("session/open", { sessionId, after: 0 });
+  const go = join(home, "go");
+  const wants = (name: string, file: string) => {
+    forget();
+    const server = `"${process.execPath}" "${join(home, file)}"`;
+    const text = `add ${go} ${JSON.stringify({ name, server })}`;
+    return ask("session/prompt", { sessionId, prompt: [{ type: "text", text }] });
+  };
+  const answer = async (optionId: string) => {
+    const { requestId, toolCall } = await entry("permission");
+    expect(JSON.stringify(toolCall.content)).toContain(home);
+    await ask("session/answer", { sessionId, requestId, answer: { kind: "option", optionId } });
+  };
+  const said = (start: string) =>
+    entry("prompt", ({ content: [first] }) => first?.type === "text" && first.text.startsWith(start));
+  const servers = async () => ((await turn(sessionId, "servers")) as { name: string }[]).map(({ name }) => name);
+
+  // They are quicker than the agent, which has the tools only after its turn.
+  await wants("prices", "server.cjs");
+  await answer("add");
+  await find((message) =>
+    "event" in message && message.event === "servers" && message.servers[0]?.status === "ready" ? true : undefined,
+  );
+  const { events } = await ask("session/open", { sessionId, after: 0 });
+  expect(events.filter(({ type }) => type === "prompt")).toHaveLength(1);
+  writeFileSync(go, "");
+  await said("I added the MCP server prices. You have its tools now");
+  expect(await servers()).toEqual(["prices", "veynode"]);
+
+  // The turn is over, and the question is still there.
+  await wants("broken", "nothing.cjs");
+  await entry("turn_end");
+  await answer("add");
+  await said("I added the MCP server broken, but it does not start");
+  await wants("unwanted", "server.cjs");
+  await answer("no");
+  await said("I do not want the MCP server unwanted");
+  expect(await servers()).toEqual(["prices", "broken", "veynode"]);
+
+  // Stop takes it back.
+  await wants("late", "server.cjs");
+  await entry("turn_end");
+  await ask("session/cancel", { sessionId });
+  expect((await entry("answer")).answer).toEqual({ kind: "cancelled" });
+  expect(await servers()).toEqual(["prices", "broken", "veynode"]);
+});
+
+test("an agent learns of a server that came later, and one that cannot go through the node gets it itself", async () => {
+  await node.stop();
+  node = start("old");
+  const { ask, turn } = await browser();
+  const { id: sessionId } = await ask("session/create", { agent: "fake", config: {} });
+  await ask("session/open", { sessionId, after: 0 });
+  expect(await turn(sessionId, "servers")).toEqual([]);
+  await addPrices(ask);
+  expect(await turn(sessionId, "servers")).toEqual([
+    {
+      name: "prices",
+      command: process.execPath,
+      args: [join(home, "server.cjs")],
+      env: [{ name: "TOKEN", value: "!" }],
+    },
+  ]);
+  await ask("session/remove", { sessionId });
+  expect(existsSync(join(home, "data", "sessions", sessionId))).toBe(false);
+  expect(readFileSync(join(home, "data", "mcp-servers.json"), "utf8")).toContain("prices");
+});

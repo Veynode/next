@@ -1,0 +1,641 @@
+import {
+  type AgentInfo,
+  InvalidRequest,
+  LOCKED,
+  type Method,
+  type NodeMessage,
+  packFrame,
+  type Params,
+  parseRequest,
+  OLDEST_PROTOCOL,
+  PROTOCOL_VERSION,
+  readFrame,
+  type Results,
+  sandboxResponse,
+  sandboxUrl,
+} from "@veynode/protocol";
+import type { Stream } from "@veynode/link";
+
+import { agentInfo } from "./acp/agent-info";
+import { type AgentProgram, isInTerminal } from "./acp/agents";
+import { Awake, type Hold } from "./acp/awake";
+import { configured, type Draft, Drafts } from "./acp/drafts";
+import { History } from "./acp/history";
+import { IdleAgents } from "./acp/idle-agents";
+import { LiveLog } from "./acp/live-log";
+import { callOf } from "./acp/outline";
+import { logAfter, logBefore, logFrom, pick } from "./acp/parts";
+import { partOf, pictureIn, withoutPictures, withoutPicturesIn } from "./acp/pictures";
+import { Sessions } from "./acp/sessions";
+import type { Desktop } from "./bench/desktop";
+import { hasDesktop } from "./bench/displays";
+import { news } from "./bench/news";
+import type { Watching } from "./bench/terminal";
+import type { TerminalClient } from "./bench/terminal-client";
+import { Uploads } from "./bench/uploads";
+import { listFolders } from "./folders";
+import { Computer } from "./mcp/computer";
+import { openPermission, type PermissionHolder } from "./mcp/computer-permissions";
+import type { McpConfigStore } from "./mcp/config";
+import { McpEntry } from "./mcp/entry";
+import { McpServers, type OwnPrograms } from "./mcp/servers";
+import { responsibleProgram, toAllow } from "./programs";
+import { Computers, type ComputersOptions, thisComputer } from "./server/computers";
+import { MyAccountClient } from "./server/my-account";
+import { webApp } from "./server/web";
+import type { AccountStore } from "./store/account-store";
+import type { ComputerStore } from "./store/computer-store";
+import type { ConfigStore } from "./store/config";
+import type { FolderIconStore } from "./store/folder-icons";
+import { answerTo } from "./store/link-key";
+import type { OwnAppStore } from "./store/own-apps";
+import type { SessionStore } from "./store/session-store";
+
+/** What one browser has open, the terminals by channel, and the session it is about to start. */
+type Browser = {
+  open: Set<string>;
+  channels: Map<number, Watching>;
+  uploads: Uploads;
+  draft?: Draft;
+  /** It is on another computer, whose node serves the sandbox to it, at this port. */
+  remote?: { port: number };
+};
+/** A browser's socket here, or its stream from another computer. */
+type Socket = {
+  data: Browser;
+  /** `packs`: it is worth packing on its way to a browser. */
+  send(message: string | Uint8Array, packs?: boolean): unknown;
+  close(code?: number, reason?: string): void;
+};
+/**
+ * `to`: the computer a browser here wants to see. What it says then goes there as it is. `isLocked`: it did not say the
+ * key.
+ */
+type Local = Browser & { to?: string; stream?: Stream | undefined; isLocked: boolean };
+
+/** A prompt may have pictures and files in it: 40 MB as the composer counts, and a third more on the way. */
+const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
+
+export type ServerOptions = {
+  port: number;
+  /** The pages that may connect. Whoever connects can run programs here, so there is no "any". */
+  origins: string[];
+  /** What a page has to know besides: see store/link-key.ts. Empty in development, when it need not. */
+  key: string;
+  /** The folder with the web app. In development it comes from Vite. */
+  web?: string | undefined;
+  agents: AgentProgram[];
+  store: SessionStore;
+  folderIcons: FolderIconStore;
+  mcpServers: McpConfigStore;
+  ownApps: OwnAppStore;
+  ownPrograms: OwnPrograms;
+  terminals: TerminalClient;
+  desktop: Desktop;
+  /** The program agent-desktop, by which agents use the apps of this computer. */
+  agentDesktop?: string | undefined;
+  /** What macOS gives its permissions to, and starts that one. */
+  holder?: PermissionHolder | undefined;
+  /** Holds off this computer's sleep while an agent is at work. */
+  holdOffSleep?: Hold | undefined;
+  computers: ComputerStore;
+  account: AccountStore;
+  config: ConfigStore;
+  /** Where other computers connect, while they may. */
+  peers: Pick<ComputersOptions, "port" | "addresses">;
+};
+
+/**
+ * Which computers may come in, and the account, are decided on the computer itself: not by a page on another one. And a
+ * sign-in to an MCP server comes back to an address that only a browser on this computer reaches.
+ */
+const ONLY_HERE = /^(computer|account)\/|^server\/sign_in$/;
+
+/** Each MCP server's Apps run on a host name of their own, which leads to this computer: so their origin is not Veynode's. */
+const APP_HOST = /^app-[0-9a-f]{16}\.localhost$/;
+const appHost = (server: string) =>
+  `app-${new Bun.CryptoHasher("sha256").update(server).digest("hex").slice(0, 16)}.localhost`;
+
+/**
+ * Serves this computer to the browsers on it, on the loopback address only. Browsers on the computers it knows come
+ * through those: see server/computers.ts.
+ */
+export function serve(options: ServerOptions) {
+  const { port, origins, key, web, agents, store, folderIcons, mcpServers, ownApps, ownPrograms, desktop, config } =
+    options;
+  const sockets = new Set<Socket>();
+  const send = (socket: Socket, message: NodeMessage) => void socket.send(JSON.stringify(message));
+  const toAll = (message: NodeMessage) => sockets.forEach((socket) => send(socket, message));
+  const isOpen = (sessionId: string) => (socket: Socket) => socket.data.open.has(sessionId);
+  const toOpen = (sessionId: string, message: NodeMessage) =>
+    [...sockets].filter(isOpen(sessionId)).forEach((socket) => send(socket, message));
+
+  const servers = new McpServers(mcpServers, ownApps, ownPrograms);
+  servers.onChange(() => toAll({ event: "servers", servers: servers.list() }));
+
+  const computer = new Computer({
+    program: options.agentDesktop,
+    holder: options.holder?.program,
+    isOn: () => config.get().computerUse,
+    held: (acts) => {
+      if (desktop.isControlled || sessions.list().some(({ takeover }) => takeover && !takeover.terminal))
+        return "The person has taken over the screen";
+      // Else an agent could press the answer itself.
+      if (acts && sessions.list().some(({ status }) => status === "waiting"))
+        return "A question in Veynode waits for the person's answer";
+      return undefined;
+    },
+    onChange: (using) => toAll({ event: "computer_use", using }),
+  });
+  const entry = new McpEntry();
+  const awake = new Awake(options.holdOffSleep ?? (() => () => {}));
+  const name = () => config.get().name ?? thisComputer();
+  const account = new MyAccountClient(options.account, () => options.computers.identity(), name);
+
+  // Before anything of the data is read or written: when another Veynode runs on it, this throws.
+  const server = Bun.serve<Local>({
+    hostname: "127.0.0.1",
+    port,
+    fetch(request, bun) {
+      const url = new URL(request.url);
+      const sandbox = APP_HOST.test(url.hostname) && sandboxResponse(url, origins);
+      if (sandbox) return sandbox;
+      if (url.pathname === McpEntry.PATH) {
+        // A tool may work for long.
+        bun.timeout(request, 0);
+        return entry.answer(request);
+      }
+      if (url.pathname === McpServers.SIGNED_IN && request.method === "GET") return servers.signedIn(url.searchParams);
+      if (url.pathname !== "/link") {
+        // Only by our own names: an App's leads here too, and any web page can have one that does.
+        if (web !== undefined && origins.includes(url.origin)) return webApp(web, url.pathname);
+        return new Response("Not found", { status: 404 });
+      }
+      // Any web page can open a socket to this computer. The browser says which one it is, truthfully.
+      if (!origins.includes(request.headers.get("origin") ?? "")) return new Response("Forbidden", { status: 403 });
+      const to = url.searchParams.get("computer");
+      const isLocked = key !== "" && url.searchParams.get("key") !== key;
+      const data: Local = { open: new Set(), channels: new Map(), uploads: new Uploads(), isLocked };
+      if (to !== null) data.to = to;
+      if (bun.upgrade(request, { data })) return undefined;
+      // It is a WebSocket. Only `runningNode` asks like this.
+      return new Response(answerTo(key, url.searchParams.get("nonce") ?? ""), { status: 426 });
+    },
+    websocket: {
+      // Nothing is packed here (`perMessageDeflate`): it does not leave the computer, and Safari ends the connection
+      // after a short message that Bun has packed.
+      maxPayloadLength: MAX_MESSAGE_BYTES,
+      // An answer that is left out would be waited for without end: rather end the connection.
+      backpressureLimit: 4 * MAX_MESSAGE_BYTES,
+      closeOnBackpressureLimit: true,
+      open(socket) {
+        const { data } = socket;
+        // Not refused before: a browser does not tell its page why there is no connection.
+        if (data.isLocked) return socket.close(LOCKED, "Wrong key");
+        if (data.to === undefined) return begin(socket);
+        const stream = computers.open(data.to, String(server.port));
+        // The page tries again by itself.
+        if (!stream) return socket.close(1013, "That computer is not connected");
+        data.stream = stream;
+        stream.onMessage = (message) => void socket.send(message);
+        stream.onClose = () => socket.close();
+      },
+      message(socket, message) {
+        const { to, stream, isLocked } = socket.data;
+        // It may have said something before it was closed.
+        if (isLocked) return;
+        if (to === undefined) return hear(socket, message);
+        stream?.send(message);
+      },
+      close(socket) {
+        const { to, stream } = socket.data;
+        if (to === undefined) return end(socket);
+        stream?.close();
+      },
+    },
+  });
+
+  const live = new LiveLog(
+    (sessionId, entries) => toOpen(sessionId, { event: "log", sessionId, entries: withoutPictures(entries) }),
+    (sessionId) => sessions.find(sessionId)?.events,
+  );
+  const sessions = new Sessions(
+    agents,
+    { store, servers, ownApps, terminals: options.terminals, computer, entry, awake, idle: new IdleAgents() },
+    {
+      onSession: (session) => {
+        live.flush(session.id);
+        toAll({ event: "session", session });
+      },
+      onState: (sessionId, state) => {
+        live.flush(sessionId);
+        toOpen(sessionId, { event: "state", sessionId, state: withoutPicturesIn(state) });
+      },
+      onEvent: (sessionId, event) => [...sockets].some(isOpen(sessionId)) && live.add(sessionId, event),
+      onRemoved: (sessionId) => {
+        live.forget(sessionId);
+        toAll({ event: "session_removed", sessionId });
+      },
+    },
+  );
+
+  const drafts = new Drafts(sessions);
+  const history = new History(agents);
+
+  const computers = new Computers({
+    ...options.peers,
+    store: options.computers,
+    name,
+    serve: serveRemote,
+    onChange: () =>
+      sockets.forEach(
+        (socket) => !socket.data.remote && send(socket, { event: "computers", computers: computers.list() }),
+      ),
+  });
+
+  let { computerUse } = config.get();
+  config.onChange(() => {
+    const now = config.get();
+    toAll({ event: "config", config: now });
+    if (now.computerUse === computerUse) return;
+    computerUse = now.computerUse;
+    sessions.serversChanged();
+  });
+
+  let listing: Promise<AgentInfo[]> | undefined;
+
+  /** What this computer answers, by request. A request without a row, or with another one's answer, is a type error. */
+  const answers: { [M in Method]: (params: Params<M>, socket: Socket) => Results[M] | Promise<Results[M]> } = {
+    "agent/list": async () => {
+      // Whoever asks meanwhile gets the same answer.
+      listing ??= Promise.all(agents.map(agentInfo)).finally(() => (listing = undefined));
+      return await listing;
+    },
+    "session/create": (params, { data }) => {
+      const session = drafts.take(params) ?? sessions.create(params.agent, params.cwd, Object.entries(params.config));
+      sessions.dropDraft(data.draft?.id);
+      data.draft = { id: session.id, params };
+      return session;
+    },
+    "session/open": (params, { data }) => {
+      const session = sessions.get(params.sessionId);
+      // This page gets it with the answer, the others before.
+      live.flush(params.sessionId);
+      data.open.add(params.sessionId);
+      const { events, earlier } = logAfter(session.events, params);
+      return { state: withoutPicturesIn(session.state), events: withoutPictures(events), earlier };
+    },
+    "session/earlier": (params) => {
+      const { events, earlier } = logBefore(sessions.get(params.sessionId).events, params.before);
+      return { events: withoutPictures(events), earlier };
+    },
+    "session/later": ({ sessionId, from }) => {
+      // It is up to date with this answer: what it has in it does not come once more.
+      live.flush(sessionId);
+      const { events, later } = logFrom(sessions.get(sessionId).events, from);
+      return { events: withoutPictures(events), later };
+    },
+    "session/pick": (params) => withoutPictures(pick(sessions.get(params.sessionId).events, params)),
+    "session/picture": async ({ sessionId, name, channel, ...which }, socket) => {
+      const { events, state } = sessions.get(sessionId);
+      const { part, ...picture } = await partOf(pictureIn(events, state.queue, name), which);
+      socket.send(packFrame(channel, part));
+      return picture;
+    },
+    "session/call": (params) => callOf(sessions.get(params.sessionId).events, params.toolCallId),
+    "session/leave": (params, { data }) => {
+      data.open.delete(params.sessionId);
+      return null;
+    },
+    "session/prompt": (params) => {
+      sessions.withAgent(params.sessionId).prompt(params.prompt);
+      return null;
+    },
+    "session/unqueue": (params) => sessions.withAgent(params.sessionId).unqueue(params.promptId),
+    "session/cancel": async (params) => {
+      await sessions.withAgent(params.sessionId).cancel();
+      return null;
+    },
+    "session/stop_task": async (params) => {
+      await sessions.withAgent(params.sessionId).stopTask(params.taskId);
+      return null;
+    },
+    "session/answer": (params) => {
+      sessions.withAgent(params.sessionId).answer(params.requestId, params.answer);
+      return null;
+    },
+    "session/configure": async (params, { data }) => {
+      await sessions.withAgent(params.sessionId).configure(params.configId, params.value);
+      if (data.draft?.id === params.sessionId) data.draft = configured(data.draft, params);
+      return null;
+    },
+    "session/agent": (params) => {
+      sessions.changeAgent(params.sessionId, params.agent);
+      return null;
+    },
+    "session/rename": (params) => {
+      sessions.get(params.sessionId).rename(params.title);
+      return null;
+    },
+    "session/icon": (params) => {
+      sessions.get(params.sessionId).setIcon(params.icon);
+      return null;
+    },
+    "session/context": async (params) => {
+      // Awaited here: Bun takes one that fails at once for an error nobody handles.
+      return await sessions.withAgent(params.sessionId).context();
+    },
+    "session/remove": (params) => {
+      sessions.remove(params.sessionId);
+      return null;
+    },
+    "history/list": async (params) => {
+      const { agent, query, limit } = params;
+      return await history.list(agent, query, limit, (id) => sessions.of(agent, id) !== undefined);
+    },
+    "history/import": async (params) => {
+      const { agent, id } = params;
+      return sessions.of(agent, id) ?? sessions.add(agent, await history.read(agent, id));
+    },
+    "bench/open": (params) => {
+      const { bench, apps, terminals } = sessions.get(params.sessionId);
+      if (params.kind === "blank") return bench.open({ id: `blank-${crypto.randomUUID()}`, kind: "blank" });
+      if (params.kind === "own") {
+        const { app, instead } = params;
+        servers.own(app);
+        return bench.open({ id: app, kind: "own", app }, instead);
+      }
+      if (params.kind === "details" || params.kind === "files")
+        return bench.open({ id: params.kind, kind: params.kind }, params.instead);
+      if (params.kind === "file") return sessions.get(params.sessionId).openFile(params.path);
+      if (params.kind === "terminal") return terminals.add(params.instead);
+      if (params.kind === "chat") return sessions.openSide(params.sessionId, params);
+      const show = (appId: string, instead?: string) =>
+        bench.open({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }, instead);
+      if (params.kind === "app") return show(params.appId);
+      return apps.open(params.server, params.tool).then((appId) => show(appId, params.instead));
+    },
+    "bench/close": (params) => {
+      sessions.get(params.sessionId).bench.close(params.tabIds);
+      return null;
+    },
+    "bench/move": (params) => {
+      sessions.get(params.sessionId).bench.move(params.tabId, params.to);
+      return null;
+    },
+    "bench/reopen": (params) => sessions.get(params.sessionId).bench.reopen(),
+    "terminal/create": (params) => sessions.createTerminal(params.agent, params.cwd),
+    "terminal/open": async (params, socket) => {
+      const { data } = socket;
+      const { channel, after, cols, rows } = params;
+      const terminal = sessions.get(params.sessionId).terminals.get(params.tabId);
+      const { watching, opened } = terminal.watch(
+        after,
+        { cols, rows },
+        (output) => void socket.send(packFrame(channel, output)),
+      );
+      data.channels.get(channel)?.leave();
+      data.channels.set(channel, watching);
+      await opened;
+      return null;
+    },
+    "terminal/resize": (params, { data }) => {
+      data.channels.get(params.channel)?.resize({ cols: params.cols, rows: params.rows });
+      return null;
+    },
+    "terminal/restart": async (params) => {
+      await sessions.get(params.sessionId).terminals.get(params.tabId).restart();
+      return null;
+    },
+    "desktop/open": async (params, socket) => {
+      const { data } = socket;
+      const { channel, control, sound, display } = params;
+      const { watching, opened } = desktop.watch(
+        control,
+        {
+          send: (message) => void socket.send(packFrame(channel, message)),
+          closed: (taken) => send(socket, { event: "desktop_closed", channel, taken }),
+          window: (window) => send(socket, { event: "desktop_window", channel, window }),
+        },
+        { sound, display },
+      );
+      data.channels.get(channel)?.leave();
+      data.channels.set(channel, watching);
+      return { ...(await opened), system: process.platform === "darwin" ? "mac" : "linux" };
+    },
+    "upload/start": (params, { data }) => data.uploads.start(params.name, params.size),
+    "upload/part": async (params, { data }) => {
+      await data.uploads.part(params.id, params.data);
+      return null;
+    },
+    "upload/end": (params, { data }) => data.uploads.end(params.id),
+    "upload/cancel": async (params, { data }) => {
+      await data.uploads.cancel(params.id);
+      return null;
+    },
+    "desktop/clipboard": async (params, { data }) => {
+      const watching = data.channels.get(params.channel);
+      if (!watching) throw new Error("The desktop is not open any more");
+      return await desktop.clipboard(watching, params.text);
+    },
+    "desktop/fit": async (params, { data }) => {
+      const watching = data.channels.get(params.channel);
+      if (watching) await desktop.fit(watching, params.size);
+      return null;
+    },
+    "channel/ack": (params, { data }) => {
+      data.channels.get(params.channel)?.ack(params.bytes);
+      return null;
+    },
+    "channel/close": (params, { data }) => {
+      data.channels.get(params.channel)?.leave();
+      data.channels.delete(params.channel);
+      return null;
+    },
+    "app/open": async (params, { data }) => {
+      const { server: name, view } = await sessions.get(params.sessionId).apps.view(params.appId);
+      const { html, csp, mayCopy = false } = view;
+      const at = data.remote?.port ?? server.port;
+      return { url: sandboxUrl(`http://${appHost(name)}:${at}`, csp), html, mayCopy };
+    },
+    "app/call": ({ sessionId, appId, tool, arguments: args, ...how }) =>
+      sessions.get(sessionId).apps.call(appId, tool, args, how),
+    "app/read": (params) => sessions.get(params.sessionId).apps.read(params.appId, params.uri),
+    "app/note": (params) => {
+      sessions.get(params.sessionId).apps.note(params.appId, params.text);
+      return null;
+    },
+    "own_app/set": (params) => {
+      ownApps.set(params.app, params.installed);
+      if (!params.installed) {
+        sessions.dropTab(params.app);
+        servers.endOwn(params.app);
+      }
+      toAll({ event: "own_apps", ownApps: ownApps.all() });
+      return null;
+    },
+    "config/set": (params) => {
+      config.set(params);
+      return null;
+    },
+    "computer_use/status": async () => ({
+      ...(await computer.status()),
+      program: options.holder ? toAllow(options.holder.program) : await responsibleProgram(),
+    }),
+    "computer_use/settings": (params) => {
+      openPermission(params.permission, options.holder);
+      return null;
+    },
+    "computer_use/stop": async () => {
+      if (computer.using) await sessions.withAgent(computer.using.sessionId).cancel();
+      return null;
+    },
+    "server/add": (params) => {
+      servers.add(params.name, params.config);
+      return null;
+    },
+    "server/remove": (params) => {
+      servers.remove(params.name);
+      return null;
+    },
+    "server/switch": (params) => {
+      servers.switch(params.name, params.on);
+      return null;
+    },
+    "server/sign_in": (params) => servers.signIn(params),
+    "server/logo": ({ name }) => servers.logo(name),
+    "server/connect": async (params) => {
+      await servers.connect(params.name);
+      return null;
+    },
+    "computer/invite": () => computers.invite(),
+    "computer/join": (params) => computers.join(params.code),
+    "computer/remove": (params) => {
+      computers.remove(params.id);
+      return null;
+    },
+    "account/read": () => account.read(),
+    "account/code": async (params) => {
+      await account.sendCode(params);
+      return null;
+    },
+    "account/sign_in": async (params) => {
+      await account.signIn(params);
+      return null;
+    },
+    "account/sign_out": async () => {
+      await account.signOut();
+      return null;
+    },
+    "account/remove_device": async (params) => {
+      await account.removeDevice(params);
+      return null;
+    },
+    "account/delete": async (params) => {
+      await account.delete(params);
+      return null;
+    },
+    "file/read": (params, socket) =>
+      news(
+        () => sessions.get(params.sessionId).readFile(params.path, params.known),
+        () => sockets.has(socket),
+      ),
+    "file/list": (params, socket) =>
+      news(sessions.get(params.sessionId).listFiles(params.folders, params.known), () => sockets.has(socket)),
+    "file/find": (params) => sessions.get(params.sessionId).findFiles(params.text),
+    "folder/list": (params) => listFolders(params.path),
+    "folder/icon": (params) => {
+      folderIcons.set(params.path, params.icon);
+      toAll({ event: "folder_icons", folderIcons: folderIcons.all() });
+      return null;
+    },
+  };
+
+  async function answer<M extends Method>(method: M, params: Params<M>, socket: Socket): Promise<Results[M]> {
+    if (socket.data.remote && ONLY_HERE.test(method))
+      throw new Error("Only Veynode on that computer itself can do this");
+    return await answers[method](params, socket);
+  }
+
+  function begin(socket: Socket): void {
+    sockets.add(socket);
+    send(socket, {
+      event: "hello",
+      protocol: PROTOCOL_VERSION,
+      oldest: OLDEST_PROTOCOL,
+      agents: agents.flatMap((agent) =>
+        agent.installed?.() === false ? [] : [{ id: agent.id, name: agent.name, inTerminal: isInTerminal(agent) }],
+      ),
+      sessions: sessions.list(),
+      folderIcons: folderIcons.all(),
+      servers: servers.list(),
+      ownApps: ownApps.all(),
+      config: config.get(),
+      computerUse: computer.using,
+      name: thisComputer(),
+      hasDesktop: hasDesktop(),
+      computers: socket.data.remote ? [] : computers.list(),
+    });
+  }
+
+  async function hear(socket: Socket, message: string | Uint8Array): Promise<void> {
+    if (typeof message !== "string") {
+      if (message.length < 4) return socket.close(1007, "Not a channel's message");
+      const { channel, payload } = readFrame(message);
+      // One that was closed a moment ago may still get some.
+      return socket.data.channels.get(channel)?.type(payload);
+    }
+    let id: number | undefined;
+    try {
+      const request = parseRequest(message);
+      id = request.id;
+      send(socket, { id, result: await answer(request.method, request.params, socket) });
+    } catch (error) {
+      if (error instanceof InvalidRequest) id = error.id;
+      // Nobody to answer to.
+      if (id === undefined) return socket.close(1007, "Not a request");
+      send(socket, { id, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  function end(socket: Socket): void {
+    sockets.delete(socket);
+    for (const channel of socket.data.channels.values()) channel.leave();
+    drafts.leave(socket.data.draft);
+    void socket.data.uploads.leave().catch(() => {});
+  }
+
+  /** A browser on another computer. `why`: the port of its own node. */
+  function serveRemote(stream: Stream, why: string): void {
+    const socket: Socket = {
+      data: { open: new Set(), channels: new Map(), uploads: new Uploads(), remote: { port: Number(why) } },
+      send: stream.send,
+      close: () => {
+        stream.close();
+        end(socket);
+      },
+    };
+    stream.onMessage = (message) => void hear(socket, message);
+    stream.onClose = () => end(socket);
+    begin(socket);
+  }
+
+  entry.port = server.port ?? 0;
+  servers.port = server.port ?? 0;
+
+  return {
+    port: server.port,
+    stop: async () => {
+      config.close();
+      drafts.close();
+      sessions.close();
+      options.terminals.close();
+      history.close();
+      await desktop.stop();
+      await computer.close();
+      await computers.stop();
+      await servers.close();
+      await server.stop(true);
+    },
+  };
+}

@@ -1,0 +1,304 @@
+:root {
+  color-scheme: light dark;
+  --bg: #fafafa;
+  --fg: #18181b;
+  --muted: #71717a;
+  --line: #e4e4e7;
+  --card: #ffffff;
+  --accent: #2563eb;
+  --stack-page-bg: var(--bg);
+  --stack-overlay-bg: var(--card);
+  font:
+    15px/1.45 system-ui,
+    -apple-system,
+    "PingFang SC",
+    sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111113;
+    --fg: #ededef;
+    --muted: #a1a1aa;
+    --line: #27272a;
+    --card: #18181b;
+    --accent: #60a5fa;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+/* StackView and SplitView make room for the keyboard themselves; the root stays as tall as the screen. */
+#root {
+  height: 100dvh;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+}
+input,
+textarea,
+select {
+  font-size: max(16px, 1em);
+}
+body {
+  background: var(--bg);
+  color: var(--fg);
+  overscroll-behavior: none;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.app {
+  --tabs-height: 44px;
+  height: 100%;
+  position: relative;
+}
+.app > .body {
+  height: 100%;
+}
+
+.split {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 72px 280px 1fr;
+  padding-left: var(--stack-inset-left, 0px);
+  --split-right: var(--stack-inset-right, 0px);
+}
+.split.with-aside {
+  grid-template-columns: 72px 280px 1fr 320px;
+}
+.split > section {
+  --stack-inset-left: 0px;
+  --stack-inset-right: 0px;
+}
+.split > section:last-child {
+  --stack-inset-right: var(--split-right);
+}
+.split > * {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+}
+.split > :last-child {
+  border-right: 0;
+}
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 8px;
+  align-items: center;
+}
+.rail a {
+  width: 52px;
+  padding: 8px 0;
+  border-radius: 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.rail a[aria-current="page"] {
+  background: var(--card);
+  color: var(--fg);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-sizing: content-box;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: var(--stack-inset-top, 0px) calc(12px + var(--stack-inset-right, 0px)) 0
+    calc(12px + var(--stack-inset-left, 0px));
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+.bar h1 {
+  font-size: 16px;
+  margin: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bar button,
+.btn {
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 8px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+.btn.primary {
+  background: var(--accent);
+  color: white;
+  border-color: transparent;
+}
+.list a {
+  display: block;
+  padding: 12px calc(16px + var(--stack-inset-right, 0px)) 12px calc(16px + var(--stack-inset-left, 0px));
+  border-bottom: 1px solid var(--line);
+}
+.list a[aria-current="page"] {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.list small {
+  display: block;
+  color: var(--muted);
+}
+.content {
+  padding: 16px calc(16px + var(--stack-inset-right, 0px)) 16px calc(16px + var(--stack-inset-left, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.msg {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sheet {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sheet h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.sheet input,
+.sheet textarea {
+  font: inherit;
+  font-size: max(16px, 1em);
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.tabs {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  height: calc(var(--tabs-height) + var(--stack-inset-bottom)); /* its background runs to the bottom of the screen */
+  padding: 0 var(--stack-inset-right) var(--stack-inset-bottom) var(--stack-inset-left);
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 78%, transparent);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+.tabs a {
+  padding: 6px 14px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.tabs a[aria-current="page"] {
+  color: var(--accent);
+}
+.debug {
+  position: fixed;
+  opacity: 0.85;
+  font:
+    11px ui-monospace,
+    monospace;
+  color: var(--muted);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 6px;
+  pointer-events: none;
+  z-index: 5000;
+}
+
+.composer {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px calc(12px + var(--stack-inset-right, 0px)) calc(8px + var(--stack-inset-bottom, 0px))
+    calc(12px + var(--stack-inset-left, 0px));
+  border-top: 1px solid var(--line);
+  background: var(--card);
+}
+.composer textarea,
+.field input,
+.field textarea {
+  font: inherit;
+  font-size: max(16px, 1em);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg);
+  color: var(--fg);
+}
+.composer textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  field-sizing: content;
+  max-height: 8lh;
+}
+.msg.mine {
+  align-self: flex-end;
+  background: var(--accent);
+  color: white;
+  border-color: transparent;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.field span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.field input,
+.field textarea {
+  border-radius: 8px;
+}
+.sheet textarea {
+  resize: none;
+}
+/* The tab bar stays under the keyboard, as in a native tab bar controller. */
+html[data-stack-keyboard] .tabs {
+  visibility: hidden;
+}

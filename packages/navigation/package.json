@@ -1,0 +1,41 @@
+{
+  "name": "@veynode/navigation",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "General navigation: the route table is the page stack, one page at a time on a phone, regions on a wide screen, overlays in the URL. The core needs no framework; the React bindings are in ./react.",
+  "keywords": [
+    "router",
+    "navigation",
+    "page-stack",
+    "ios",
+    "safe-area",
+    "mobile-web"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./react": "./src/react/index.ts"
+  },
+  "scripts": {
+    "demo": "bun --hot demo/index.html"
+  },
+  "dependencies": {
+    "@tanstack/history": "^1.162.5",
+    "@veynode/keyboard": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": ">=19"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@happy-dom/global-registrator": "^21.0.4",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  }
+}

@@ -1,0 +1,224 @@
+import { useMode, usePage } from "@veynode/navigation/react"
+import { Button, Notice, Spinner } from "@veynode/ui"
+import { useEffect, useRef } from "react"
+
+import { useOfSession, usePlace } from "../../data/node"
+import { useAppNavigator } from "../../navigation"
+import { NoChat, NotConnected } from "../../shell/NotConnected"
+import { BackButton, Empty } from "../../shell/Page"
+import { useRoom } from "../../shell/Sheet"
+import { appAskIn } from "./app-ask"
+import { BenchPane } from "./BenchPane"
+import { BenchToggle } from "./BenchToggle"
+import { BlankPage } from "./BlankPage"
+import { offered, offeredApps, TabIcon, titleOf } from "./kinds"
+import { Panes } from "./Panes"
+import { countOf, isSplit, type Layout, MOST_PANES, panesOf, paneWith, type Side, splitOff, stacked } from "./split"
+import { useCarry } from "./use-carry"
+import { useBenchTabs } from "./use-tabs"
+
+const SIDES: Side[] = ["left", "right", "top", "bottom"]
+
+/** The one in the bench's upper right corner. */
+const inCorner = (layout: Layout): number =>
+  isSplit(layout) ? inCorner(layout.parts[layout.across ? 1 : 0]) : layout.id
+
+/** Beside a session: its tabs, which the node keeps, in one pane or in several. */
+export function BenchPage() {
+  const { entry, backTo, goBack } = usePage()
+  const sessionId = entry.params.sessionId ?? ""
+  const phone = useMode() === "stack"
+  const back = phone && backTo && <BackButton onClick={goBack} />
+  const place = usePlace(sessionId)
+  const { status, agents, sessions, ownApps, servers } = place.view
+  const loaded = useOfSession(sessionId, (view) => view.loaded)
+  const appAsk = useOfSession(sessionId, (view) => appAskIn(view))
+  const bench = useBenchTabs(sessionId)
+  const navigator = useAppNavigator()
+  const { tabs, panes, layout, used, front, select } = bench
+  const frontAsks = useOfSession(
+    sessionId,
+    (view) => front?.kind === "app" && appAskIn(view, front.appId) !== undefined,
+  )
+  const session = sessions.find(({ id }) => id === sessionId)
+  const hasAgent = session?.agent !== undefined
+  const offers = offered(ownApps, hasAgent)
+  const apps = offeredApps(servers, hasAgent)
+
+  const section = useRef<HTMLElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const room = useRoom(section)
+  // Without room for them side by side, they stand one above the other until there is.
+  const drawn = countOf(layout, true) > room.columns ? stacked(layout) : layout
+  const columns = countOf(drawn, true)
+
+  /** Where the tab can get a pane of its own beside this one. */
+  const sidesOf = (tab: string, pane: number) =>
+    SIDES.filter((side) => {
+      const next = splitOff({ layout, used }, tab, pane, side, "blank").layout
+      if (panesOf(next).length > MOST_PANES) return false
+      const fits = countOf(next, true) <= room.columns
+      if (!fits && (side === "left" || side === "right")) return false
+      return countOf(fits ? next : stacked(next), false) <= room.rows
+    })
+  const { carried, ghost, carry, land } = useCarry({
+    panes: box,
+    sidesOf,
+    onLand: (id, { pane, side }) => (side ? bench.splitOff(id, side, pane) : bench.moveOver(id, pane)),
+  })
+  const held = tabs.find(({ id }) => id === carried?.id)
+
+  const use = (pane: number) => {
+    const id = panes.find((one) => one.id === pane)?.front?.id
+    if (used !== pane && id !== undefined) select(id)
+  }
+  // A press in an App is the App's own to hear. That the focus went there is all the page is told.
+  useEffect(() => {
+    const left = () => {
+      const { activeElement } = document
+      const pane = activeElement?.matches("iframe") && activeElement.closest<HTMLElement>("[data-pane]")
+      if (pane) use(Number(pane.dataset.pane))
+    }
+    window.addEventListener("blur", left)
+    return () => window.removeEventListener("blur", left)
+  })
+
+  const showMenu = (id: string) => {
+    // Android tells of one long press twice.
+    if (navigator.getState().overlays.length === 0) navigator.openOverlay("tab", { param: `${sessionId}:${id}` })
+  }
+  const places = (id: string) => {
+    const from = paneWith({ layout, used }, id)?.id ?? used
+    const sides = sidesOf(id, from)
+    const order = panesOf(layout).map((pane) => pane.id)
+    const next = order[(order.indexOf(from) + 1) % order.length]!
+    return [
+      ...(sides.includes("right") ? [{ label: "Split right", onChoose: () => bench.splitOff(id, "right", from) }] : []),
+      ...(sides.includes("bottom")
+        ? [{ label: "Split down", onChoose: () => bench.splitOff(id, "bottom", from) }]
+        : []),
+      ...(next === from ? [] : [{ label: "Move to next pane", onChoose: () => bench.moveOver(id, next) }]),
+    ]
+  }
+  // What it waits for is what the person is at. An App in front asks for itself, whoever else waits.
+  const isAtIt =
+    frontAsks ||
+    (session?.takeover?.terminal !== undefined &&
+      session.takeover.terminal.tabId === front?.id &&
+      session.takeover.requestId === session.asking?.requestId)
+
+  return (
+    <section
+      ref={section}
+      aria-label="Bench"
+      data-columns={columns > 1 ? columns : undefined}
+      className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background"
+    >
+      {!phone && (
+        // Only where the bench covers the session, and at the place of the session's own, which is there to press beside it.
+        <div className="absolute top-[var(--stack-inset-top,0px)] right-2 z-10 flex h-14 items-center @min-[720px]:hidden">
+          <BenchToggle sessionId={sessionId} />
+        </div>
+      )}
+      {!session || !loaded ? (
+        <>
+          {back && <div className="flex flex-none px-2 pt-[calc(var(--stack-inset-top,0px)+8px)]">{back}</div>}
+          {!session ? (
+            <NoChat />
+          ) : status !== "online" ? (
+            <NotConnected place={place} />
+          ) : (
+            <div className="grid flex-1 place-items-center">
+              <Spinner />
+            </div>
+          )}
+        </>
+      ) : (
+        <div ref={box} className="relative flex min-h-0 flex-1">
+          <Panes layout={drawn} onResize={bench.resize}>
+            {({ id }) => {
+              const nth = panes.findIndex((pane) => pane.id === id)
+              const pane = panes[nth]!
+              return (
+                <BenchPane
+                  key={id}
+                  id={id}
+                  label={panes.length === 1 ? "Bench" : `Pane ${nth + 1}`}
+                  session={session}
+                  tabs={pane.tabs}
+                  front={pane.front}
+                  back={nth === 0 && back}
+                  corner={
+                    // The bench's own button is there.
+                    !phone && id === inCorner(drawn) && <div className="w-9 flex-none @min-[720px]:hidden" />
+                  }
+                  notice={
+                    nth === 0 &&
+                    session.status === "waiting" &&
+                    !isAtIt && (
+                      // Only where the bench covers the conversation: beside it the question itself is there to see.
+                      <Notice className="mx-3 my-2 @min-[720px]:hidden">
+                        <span className="min-w-0 flex-1 truncate">
+                          {appAsk
+                            ? "An App"
+                            : (agents.find((agent) => agent.id === session.agent)?.name ?? session.agent)}{" "}
+                          is waiting for your answer
+                        </span>
+                        <Button size="sm" onClick={goBack}>
+                          Show
+                        </Button>
+                      </Notice>
+                    )
+                  }
+                  empty={
+                    bench.gone && !pane.front ? (
+                      <Empty title="This tab was closed" />
+                    ) : (
+                      <BlankPage
+                        sessionId={sessionId}
+                        offers={offers}
+                        apps={apps}
+                        opening={bench.opening}
+                        onChoose={(what) => bench.open({ ...what, instead: (pane.front ?? front)?.id })}
+                      />
+                    )
+                  }
+                  canReopen={bench.canReopen}
+                  onUse={() => use(id)}
+                  onNew={() => bench.open({ kind: "blank" })}
+                  onSelect={select}
+                  onClose={bench.close}
+                  onMove={bench.move}
+                  onReopen={bench.reopen}
+                  onMenu={phone ? showMenu : undefined}
+                  places={phone ? undefined : places}
+                  onCarry={phone ? undefined : carry}
+                  onLand={land}
+                />
+              )
+            }}
+          </Panes>
+          {held && (
+            // Over everything, or an App would take the pointer.
+            <div className="absolute inset-0 z-(--layer-carried) overflow-clip">
+              {carried?.target && (
+                <div
+                  className="absolute rounded-lg bg-primary/10 ring-1 ring-primary/30 ring-inset"
+                  style={carried.target.box}
+                />
+              )}
+              <div
+                ref={ghost}
+                data-slot="tab"
+                className="absolute top-0 left-0 flex items-center gap-1.5 bg-popover pr-3 pl-2 text-sm whitespace-nowrap shadow-lg"
+              >
+                <TabIcon sessionId={sessionId} tab={held} size={20} />
+                {titleOf(held)}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}

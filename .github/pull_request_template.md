@@ -1,0 +1,1 @@
+- [ ] I have read the [contributor licence agreement](https://github.com/veynode/next/blob/main/CLA.md) and agree to it.

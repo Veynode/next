@@ -1,0 +1,173 @@
+/**
+ * What `npm install -g @veynode/cli` and apps/web/hosted/install.sh bring. .github/workflows/release.yml runs all of it
+ * for a tag; RELEASES.md says how. The version is the one in apps/node/package.json.
+ *
+ *     bun scripts/release.ts make      packs it for every kind of computer into dist: on a Mac with Apple silicon
+ *     bun scripts/release.ts try       installs that on this computer as people will, starts it and asks for its page
+ *     bun scripts/release.ts publish   gives it to npm: as `latest`, or a version such as 1.0.0-beta.1 as `next`
+ *
+ * `VEYNODE_SIGN_IDENTITY` is the certificate for the Mac's programs. Without it they can be tried, not published.
+ */
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
+import { $ } from "bun";
+
+import { version } from "../apps/node/package.json";
+import { notices } from "./notices";
+
+const ROOT = resolve(import.meta.dir, "..");
+const NODE = join(ROOT, "apps/node");
+const OUT = join(ROOT, "dist");
+const NAME = "@veynode/cli";
+/** By the names npm has for them, and for what Bun compiles. The Mac's is last: development uses what is left in dist. */
+const KINDS = { "linux-x64": "bun-linux-x64-baseline", "linux-arm64": "bun-linux-arm64", "darwin-arm64": "" };
+/** What the build makes that belongs to the program. */
+const PARTS = ["veynode", "adapters", "apps", "computer", "front-window", "holder", "screen-relay"];
+
+const nameOf = (kind?: string) => (kind === undefined ? NAME : `${NAME}-${kind}`);
+const archive = (kind?: string) => join(OUT, `${nameOf(kind).slice(1).replace("/", "-")}-${version}.tgz`);
+/** What npm knows its content by. */
+const integrityOf = async (file: string) =>
+  `sha512-${new Bun.CryptoHasher("sha512").update(await Bun.file(file).bytes()).digest("base64")}`;
+
+async function make(): Promise<void> {
+  rmSync(OUT, { recursive: true, force: true });
+  const others = await notices();
+  const sums: Record<string, string> = {};
+  for (const [kind, VEYNODE_TARGET] of Object.entries(KINDS)) {
+    console.log(`${kind} …`);
+    for (const part of PARTS) rmSync(join(NODE, "dist", part), { recursive: true, force: true });
+    await $`bun run build`
+      .cwd(NODE)
+      .env({ ...process.env, VEYNODE_TARGET })
+      .quiet();
+    const folder = join(OUT, kind);
+    mkdirSync(folder, { recursive: true });
+    for (const part of PARTS)
+      if (existsSync(join(NODE, "dist", part)))
+        cpSync(join(NODE, "dist", part), join(folder, part), { recursive: true });
+    const [os, cpu] = kind.split("-");
+    if (os === "darwin") cpSync(join(ROOT, "LICENSE-GPL"), join(folder, "LICENSE-GPL"));
+    await Bun.write(join(folder, "THIRD_PARTY_NOTICES.txt"), others);
+    await pack(folder, kind, {
+      description: `Veynode for ${kind}. Install ${NAME}, which brings it`,
+      os: [os],
+      cpu: [cpu],
+      ...(os === "linux" && { libc: ["glibc"] }),
+    });
+    sums[kind] = new Bun.CryptoHasher("sha256").update(await Bun.file(archive(kind)).bytes()).digest("hex");
+  }
+  const folder = join(OUT, "cli");
+  await $`bun build scripts/vn.ts --target node --outfile ${join(folder, "vn.js")}`.cwd(ROOT).quiet();
+  cpSync(join(ROOT, "README.md"), join(folder, "README.md"));
+  await pack(folder, undefined, {
+    description: "One interface for the coding agents, terminals and desktops on all your computers",
+    type: "module",
+    bin: { vn: "vn.js" },
+    optionalDependencies: Object.fromEntries(Object.keys(KINDS).map((kind) => [nameOf(kind), version])),
+    // For install.sh.
+    vn: { version, ...sums },
+  });
+}
+
+async function pack(folder: string, kind: string | undefined, more: object): Promise<void> {
+  for (const file of ["LICENSE", "NOTICE"]) cpSync(join(ROOT, file), join(folder, file));
+  const about = {
+    ...{ name: nameOf(kind), version, license: "AGPL-3.0-only" },
+    homepage: "https://veynode.com/next/",
+    repository: { type: "git", url: "git+https://github.com/veynode/next.git" },
+    ...more,
+  };
+  await Bun.write(join(folder, "package.json"), `${JSON.stringify(about, null, 2)}\n`);
+  // What is out cannot be taken back, and a compiler puts paths into what it makes.
+  const told = await $`grep -rlF ${ROOT} ${folder}`.nothrow().text();
+  if (told) throw new Error(`The folder of whoever built it is in:\n${told}`);
+  await $`npm pack --pack-destination ${OUT}`.cwd(folder).quiet();
+}
+
+/** npm's registry, with only this in it. */
+async function registry({ pathname, origin }: URL): Promise<Response> {
+  // As it calls them, without the scope.
+  if (pathname.endsWith(".tgz")) return new Response(Bun.file(join(OUT, `veynode-${pathname.split("/").at(-1)}`)));
+  const [, kind, rest] = /^\/@veynode(?:\/|%2f)cli(?:-(\w+-\w+))?(\/.*)?$/i.exec(pathname) ?? [];
+  const file = archive(kind);
+  if (!pathname.toLowerCase().startsWith("/@veynode") || !existsSync(file)) return new Response(null, { status: 404 });
+  const about = await $`tar xzOf ${file} package/package.json`.json();
+  const tarball = `${origin}/${nameOf(kind)}/-/${file.split("/veynode-").at(-1)}`;
+  about.dist = { tarball, integrity: await integrityOf(file) };
+  if (rest) return Response.json(about);
+  return Response.json({ name: about.name, "dist-tags": { latest: version }, versions: { [version]: about } });
+}
+
+/** Nothing of this computer's own is touched, but the port has to be free. */
+async function tryIt(): Promise<void> {
+  const home = mkdtempSync(join(tmpdir(), "veynode-try-"));
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => registry(new URL(request.url)) });
+  const from = `http://127.0.0.1:${server.port}`;
+  const env = { ...process.env, HOME: home, VEYNODE_HOME: join(home, ".veynode"), VEYNODE_REGISTRY: from };
+  try {
+    await $`npm install --global --prefix ${home}/npm --registry ${from} ${NAME}`.env(env).quiet();
+    await $`sh ${ROOT}/apps/web/hosted/install.sh`.env(env);
+    for (const vn of [`${home}/npm/bin/vn`, `${home}/.local/bin/vn`]) {
+      const said = (await $`${vn} --version`.env(env).text()).trim();
+      if (said !== version) throw new Error(`${vn} says ${said}`);
+      const node = Bun.spawn([vn], { env, stdout: "pipe" });
+      const { value } = await node.stdout.getReader().read();
+      const page = new URL(/http\S+/.exec(new TextDecoder().decode(value))?.[0] ?? "", "http://nowhere");
+      const text = await (await fetch(page)).text();
+      const script = await fetch(new URL(/\/assets\/[\w-]+\.js/.exec(text)?.[0] ?? "/none.js", page));
+      if (!script.ok) throw new Error(`${vn} shows no page`);
+      node.kill();
+      if ((await node.exited) !== 0) throw new Error(`${vn} did not end well`);
+    }
+    // Neither npm nor tar may have changed what is signed.
+    if (process.platform === "darwin")
+      for (const name of [
+        "veynode",
+        "front-window",
+        "computer/agent-desktop",
+        "screen-relay/relay-engine",
+        "holder/Veynode Computer Use.app",
+      ])
+        await $`codesign --verify --strict ${join(home, ".veynode/program", version, name)}`.quiet();
+  } finally {
+    await server.stop(true);
+    rmSync(home, { recursive: true, force: true });
+  }
+  console.log(`${version} works on ${process.platform}-${process.arch}`);
+}
+
+async function publish(): Promise<void> {
+  // npm tells everybody where the files were that it was given, so it gets them from a folder that is nobody's.
+  const work = mkdtempSync(join(tmpdir(), "veynode-publish-"));
+  try {
+    await $`tar xzf ${archive("darwin-arm64")} -C ${work} package/veynode`;
+    const signature = await $`codesign -dvv ${join(work, "package/veynode")}`.nothrow().quiet();
+    if (!signature.stderr.includes("Authority=Developer ID Application")) throw new Error("The Mac's is not signed");
+    const tag = version.includes("-") ? "next" : "latest";
+    // The one that names the others, with their sums, is last. A run that broke off goes on where it was, but only with
+    // the same files: each build is another one, as Apple's time is in its signatures.
+    for (const kind of [...Object.keys(KINDS), undefined]) {
+      const name = `${nameOf(kind)}@${version}`;
+      const there = (await $`npm view ${name} dist.integrity`.nothrow().quiet()).stdout.toString().trim();
+      if (there === (await integrityOf(archive(kind)))) continue;
+      if (there) throw new Error(`npm has another ${name}: release a higher version`);
+      const file = join(work, basename(archive(kind)));
+      cpSync(archive(kind), file);
+      // With this terminal, in which npm asks for the second factor.
+      execFileSync("npm", ["publish", file, "--access", "public", "--tag", tag], { stdio: "inherit" });
+    }
+  } finally {
+    rmSync(work, { recursive: true });
+  }
+}
+
+const steps: Record<string, () => Promise<void>> = { make, try: tryIt, publish };
+const step = steps[process.argv[2] ?? ""];
+if (!step) throw new Error(`bun scripts/release.ts ${Object.keys(steps).join(" | ")}`);
+await step();
+for (const file of existsSync(OUT) ? readdirSync(OUT) : [])
+  if (step === make && file.endsWith(".tgz"))
+    console.log(`${file}  ${(Bun.file(join(OUT, file)).size / 1e6).toFixed(1)} MB`);

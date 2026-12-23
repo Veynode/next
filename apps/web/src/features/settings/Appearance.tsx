@@ -1,0 +1,66 @@
+import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle, RadioGroup, RadioGroupItem } from "@veynode/ui"
+import { useAtom } from "jotai"
+import { MonitorIcon, MoonIcon, PaletteIcon, SunIcon } from "lucide-react"
+
+import { useNode } from "../../data/node"
+import { type Accent, accentAtom, accents, type Theme, themeAtom } from "../../shell/theme"
+import { Row, Rows } from "./Rows"
+import { TerminalRows } from "./TerminalRows"
+
+const themes = [
+  { theme: "system", name: "System", icon: MonitorIcon },
+  { theme: "light", name: "Light", icon: SunIcon },
+  { theme: "dark", name: "Dark", icon: MoonIcon },
+] as const
+
+const nameOf = (accent: Accent) => accent.charAt(0).toUpperCase() + accent.slice(1)
+
+/** How Veynode looks in this browser, and its terminals everywhere. */
+export function Appearance() {
+  const [chosenTheme, setTheme] = useAtom(themeAtom)
+  const [chosenAccent, setAccent] = useAtom(accentAtom)
+  return (
+    <div className="flex flex-col gap-4">
+      <RadioGroup aria-label="Appearance" value={chosenTheme} onValueChange={(theme: Theme) => setTheme(theme)}>
+        <Rows>
+          {themes.map(({ theme, name, icon: Icon }) => (
+            <div key={theme} role="listitem">
+              <Item size="sm" className="min-h-14" render={<label />}>
+                <ItemMedia className="w-7">
+                  <Icon className="size-5" />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>{name}</ItemTitle>
+                </ItemContent>
+                <ItemActions>
+                  <RadioGroupItem value={theme} />
+                </ItemActions>
+              </Item>
+            </div>
+          ))}
+        </Rows>
+      </RadioGroup>
+      <Rows>
+        <Row icon={<PaletteIcon className="size-5" />} name="Color">
+          <RadioGroup
+            aria-label="Color"
+            className="flex w-auto gap-2.5"
+            value={chosenAccent}
+            onValueChange={(accent: Accent) => setAccent(accent)}
+          >
+            {accents.map((accent) => (
+              <RadioGroupItem
+                key={accent}
+                value={accent}
+                data-accent={accent}
+                aria-label={nameOf(accent)}
+                title={nameOf(accent)}
+              />
+            ))}
+          </RadioGroup>
+        </Row>
+      </Rows>
+      {useNode().status === "online" && <TerminalRows />}
+    </div>
+  )
+}

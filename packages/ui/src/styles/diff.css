@@ -1,0 +1,249 @@
+/* @veynode/ui: diffs. Machinery, so flat: a surface row like a tool step (16px, the list-row
+   role), the lines in mono on the page's colour inside it. Green and red are tints, never solid fills; the
+   changed characters of a replaced line are a stronger tint of the same. */
+:root {
+  --diff-add: #e9f8f0;
+  --diff-add-mark: #b9ecd2;
+  --diff-del: #fdeeee;
+  --diff-del-mark: #f8c9c6;
+}
+.dark {
+  --diff-add: #182b23;
+  --diff-add-mark: #1a4733;
+  --diff-del: #321f23;
+  --diff-del-mark: #6b2f36;
+}
+[data-slot="file-diff"] {
+  background: var(--surface);
+  border-radius: var(--corner-panel);
+  overflow: hidden;
+}
+[data-slot="file-diff-header"] {
+  display: flex;
+  width: 100%;
+  /* Beside a checkbox it gives way to a long name: the name is cut, the arrow stays. */
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: default;
+  transition: background var(--dur-tint) var(--ease-out);
+}
+/* With something beside it, such as a checkbox, both are one row. */
+[data-slot="file-diff-row"] {
+  display: flex;
+  align-items: center;
+  transition: background var(--dur-tint) var(--ease-out);
+}
+@media (hover: hover) {
+  [data-slot="file-diff-row"]:hover,
+  [data-slot="file-diff"] > [data-slot="file-diff-header"]:hover {
+    background: var(--surface-2);
+  }
+}
+[data-slot="file-diff-header"]:focus-visible {
+  border-radius: var(--corner-panel);
+}
+[data-slot="file-diff-path"] {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+}
+[data-slot="file-diff-folder"] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted-foreground);
+  /* The folder gives way first, the name only once there is no folder left to cut. */
+  flex-shrink: 9999;
+}
+[data-slot="file-diff-name"] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+[data-slot="file-diff-kind"] {
+  flex: none;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--corner-round);
+  background: var(--done-tint);
+  color: var(--done);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 20px;
+}
+[data-slot="file-diff-kind"][data-deleted] {
+  background: var(--failed-tint);
+  color: var(--failed);
+}
+[data-slot="file-diff-counts"] {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  font: 600 14px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+[data-slot="file-diff-counts"] [data-add] {
+  color: var(--done);
+}
+[data-slot="file-diff-counts"] [data-del] {
+  color: var(--failed);
+}
+/* It does not open. The row around it takes the pointer, with its menu. */
+[data-slot="file-diff-header"][data-disabled] {
+  padding-right: 8px;
+  pointer-events: none;
+}
+[data-slot="file-diff-header"][data-disabled] [data-chevron] {
+  display: none;
+}
+/* Not a padding: the panel closes to nothing. */
+[data-slot="file-diff-content"] > [data-slot="diff"] {
+  margin: 0 6px 6px;
+}
+
+[data-slot="diff"] {
+  background: var(--background);
+  border-radius: var(--corner-inner);
+  overflow: hidden;
+  /* A border, not an inset shadow: the tint of a line would be drawn over that. */
+  border: 1px solid var(--border);
+}
+[data-slot="diff-scroll"] {
+  /* Every line is as wide as the widest, so that the tints end together when it is scrolled. */
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr);
+  /* Not up and down: a stretch of its lines asks what it is scrolled in. */
+  overflow: auto hidden;
+  font: 14px/20px var(--font-mono);
+  font-variant-ligatures: none;
+  scrollbar-width: thin;
+  --no: max(3ch, var(--digits) * 1ch);
+  --sign: 2ch;
+  --gap: 4px;
+}
+/* Lines away from the view, as one text: as wide as with their numbers. */
+[data-slot="diff-scroll"] > [data-far] {
+  padding-inline: calc(2 * var(--no) + var(--sign) + 3 * var(--gap) + 6px) 18px;
+  white-space: pre;
+}
+[data-slot="diff-scroll"] > [data-far="add"] {
+  background: var(--diff-add);
+}
+[data-slot="diff-scroll"] > [data-far="del"] {
+  background: var(--diff-del);
+}
+[data-slot="diff-line"] {
+  display: grid;
+  grid-template-columns: var(--no) var(--no) var(--sign) 1fr;
+  column-gap: var(--gap);
+  padding-inline: 6px;
+}
+/* The room at the top and the bottom is in the line, so that its tint reaches the border. */
+[data-slot="diff-scroll"] > [data-far]:first-child,
+[data-slot="diff-scroll"] > :first-child > [data-slot="diff-line"]:first-child {
+  padding-top: 4px;
+}
+[data-slot="diff-scroll"] > [data-far]:last-child,
+[data-slot="diff-scroll"] > :last-child > [data-slot="diff-line"]:last-child {
+  padding-bottom: 4px;
+}
+/* Said to a screen reader, and no part of the line that is copied. */
+[data-slot="diff-text"] > .sr-only {
+  user-select: none;
+}
+:is([data-slot="diff-no"], [data-slot="code-no"]) {
+  text-align: right;
+  color: color-mix(in srgb, var(--muted-foreground) 60%, var(--background));
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+[data-slot="diff-sign"] {
+  text-align: center;
+  user-select: none;
+}
+[data-slot="diff-text"] {
+  white-space: pre;
+  padding-right: 12px;
+}
+[data-slot="diff-line"][data-kind="add"] {
+  background: var(--diff-add);
+}
+[data-slot="diff-line"][data-kind="add"] [data-slot="diff-sign"],
+[data-slot="diff-line"][data-kind="add"] [data-slot="diff-no"] {
+  color: var(--done);
+}
+[data-slot="diff-line"][data-kind="del"] {
+  background: var(--diff-del);
+}
+[data-slot="diff-line"][data-kind="del"] [data-slot="diff-sign"],
+[data-slot="diff-line"][data-kind="del"] [data-slot="diff-no"] {
+  color: var(--failed);
+}
+[data-slot="diff-mark"] {
+  color: inherit;
+  border-radius: 3px;
+}
+[data-kind="add"] [data-slot="diff-mark"] {
+  background: var(--diff-add-mark);
+}
+[data-kind="del"] [data-slot="diff-mark"] {
+  background: var(--diff-del-mark);
+}
+[data-slot="diff-fold"] {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  margin-block: 2px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font:
+    14px/20px -apple-system,
+    "PingFang SC",
+    system-ui,
+    sans-serif;
+  cursor: default;
+  transition:
+    background var(--dur-tint) var(--ease-out),
+    color var(--dur-tint) var(--ease-out);
+}
+[data-slot="diff-fold"]:first-child {
+  margin-top: 0;
+}
+[data-slot="diff-fold"]:last-child {
+  margin-bottom: 0;
+}
+/* A file, line by line, from edge to edge. */
+[data-slot="code-line"] {
+  display: grid;
+  grid-template-columns: 5ch minmax(0, 1fr);
+  column-gap: 16px;
+  padding-right: 16px;
+  font: 14px/20px var(--font-mono);
+  font-variant-ligatures: none;
+}
+[data-slot="code-text"] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+@media (hover: hover) {
+  [data-slot="diff-fold"]:hover {
+    background: var(--accent);
+    color: var(--foreground);
+  }
+}
+@media (max-width: 599px) {
+  [data-slot="diff-scroll"] {
+    --no: max(2.5ch, var(--digits) * 1ch);
+    --sign: 1.5ch;
+    --gap: 3px;
+  }
+}

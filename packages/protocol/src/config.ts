@@ -1,0 +1,29 @@
+import type { ChosenIcon } from "./requests";
+
+/** `Default` is light or dark as the page is, the others always. Their colours are the page's to know. */
+export const TERMINAL_THEMES = ["Default", "Light", "Dark"] as const;
+
+export type TerminalConfig = {
+  theme: (typeof TERMINAL_THEMES)[number];
+  /** As it is called on the device that shows the terminal. */
+  fontFamily: string;
+  fontSize: number;
+};
+
+/** What the person set in `config.json`, in Settings or by hand. */
+export type Config = {
+  terminal: TerminalConfig;
+  /** Whether agents may ask to use this computer's apps. */
+  computerUse: boolean;
+  /** This computer's, wherever it is shown. Without one it has the usual one of its kind. */
+  icon?: ChosenIcon | undefined;
+  /** What the person calls this computer, wherever it is shown. Without it, it is called as its system says. */
+  name?: string | undefined;
+  /** What in the file is not right, and is left out. */
+  problem?: string;
+};
+
+export const defaultConfig: Config = {
+  terminal: { theme: "Default", fontFamily: "JetBrains Mono", fontSize: 13 },
+  computerUse: true,
+};

@@ -1,0 +1,29 @@
+# Veynode
+
+One interface for the coding agents, terminals and remote desktops on all your computers. It uses the agents you have: Claude Code, Codex, OpenCode and Antigravity, with their own sign-in.
+
+```bash
+npm install -g @veynode/cli
+vn
+```
+
+Or without npm: `curl -fsSL https://veynode.com/next/install.sh | sh`. It runs on macOS 13 or later with Apple silicon, and on Linux (x64 and arm64, with glibc). To show the screen of a Linux computer with X11, first run `npm install -g screen-relay && screen-relay install` there.
+
+`vn` prints an address with a key. Open it in a browser on that computer, which remembers it. Leave the terminal open; Ctrl+C ends Veynode, but not the terminals you have open in it. `vn join <code>`, while `vn` runs there too, connects a computer without a screen to another one on the same network: Settings, Computers makes the code.
+
+To update, install it again, then end `vn` and start it anew. To remove it, `npm uninstall -g @veynode/cli`, or delete `~/.veynode/program` and `~/.local/bin/vn`. Your chats are in `~/.veynode/node`.
+
+## Working on it
+
+```bash
+bun install
+bun run dev:web   # the web app only, http://127.0.0.1:5330
+bun run dev       # the web app and node together: start here to work with an agent
+bun run check
+```
+
+[AGENTS.md](AGENTS.md) describes the layers and where a change goes; `bun run check` holds the code to them ([scripts/check-deps.ts](scripts/check-deps.ts)). [RELEASES.md](RELEASES.md) is how a version gets to people.
+
+## Licence
+
+[AGPL-3.0-only](LICENSE): use it, change it and pass it on, and give your changes under the same licence, also to those who only use them over a network. The name and the logo are not part of it ([NOTICE](NOTICE)). A pull request comes under the [contributor licence agreement](CLA.md).

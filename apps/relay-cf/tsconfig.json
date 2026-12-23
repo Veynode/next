@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist/types",
+    // It runs on Cloudflare Workers.
+    "lib": ["ES2023"],
+    "types": ["@cloudflare/workers-types"]
+  },
+  "include": ["src"],
+  // They need the types of Bun: the tsconfig.json at the root has them.
+  "exclude": ["src/**/*.test.ts"],
+  "references": [{ "path": "../../packages/crypto" }, { "path": "../../packages/protocol" }]
+}

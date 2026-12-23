@@ -1,0 +1,1315 @@
+import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
+import {
+  LOCKED,
+  type Method,
+  type NodeMessage,
+  packFrame,
+  type Params,
+  readFrame,
+  readOutput,
+  type Results,
+  type SessionEntry,
+} from "@veynode/protocol";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+import { version } from "../package.json";
+import type { AgentProgram } from "./acp/agents";
+import { Desktop } from "./bench/desktop";
+import { TerminalClient } from "./bench/terminal-client";
+import { McpConfigStore } from "./mcp/config";
+import { serve } from "./server";
+import { AccountStore } from "./store/account-store";
+import { ComputerStore } from "./store/computer-store";
+import { ConfigStore } from "./store/config";
+import { FolderIconStore } from "./store/folder-icons";
+import { runningNode } from "./store/link-key";
+import { OwnAppStore } from "./store/own-apps";
+import { fileName, SessionStore } from "./store/session-store";
+
+const ORIGIN = "http://127.0.0.1:5330";
+
+/** An ACP agent in its own process, as the real ones are. What it does is in the prompt. */
+const AGENT = `
+import { agent, methods, ndJsonStream, RequestError } from ${JSON.stringify(import.meta.resolve("@agentclientprotocol/sdk"))};
+import { appendFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+const PROMPTED = join(dirname(process.argv[1]), "prompted");
+appendFileSync(join(dirname(process.argv[1]), "pids"), process.pid + "\\n");
+const say = (client, sessionId, text) =>
+  client.notify(methods.client.session.update, {
+    sessionId,
+    update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } },
+  });
+/** As Claude's adapter passes on what Claude Code says. */
+const tasks = (client, sessionId, tasks) => client.notify("_claude/sdkMessage", { sessionId, message: { tasks } });
+let cancelled = () => {};
+/** What a running turn does with a prompt that is given to it. */
+let steered;
+/** As Claude's adapter, after Claude Code itself has ended. */
+let forgot = existsSync(join(dirname(process.argv[1]), "forgets"));
+let model = "small";
+/** Only a copy says it has one, and an agent that is started in one. */
+let mode = process.argv[2];
+let mayRead = [];
+const options = () => [
+  {
+    id: "model",
+    name: "Model",
+    category: "model",
+    type: "select",
+    currentValue: model,
+    options: ["small", "large"].map((value) => ({ value, name: value })),
+  },
+  ...(mode === undefined ? [] : [{
+    id: "mode",
+    name: "Mode",
+    category: "mode",
+    type: "select",
+    currentValue: mode,
+    options: ["work", "plan"].map((value) => ({ value, name: value })),
+  }]),
+];
+agent({ name: "fake" })
+  .onRequest(methods.agent.initialize, () => ({
+    protocolVersion: 1,
+    _meta: { steering: { supported: true } },
+    agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {}, additionalDirectories: {}, list: {} } },
+  }))
+  .onRequest(methods.agent.session.list, ({ params: { cursor } }) => {
+    const past = (id, title, cwd = import.meta.dirname) => ({ sessionId: id, cwd, title, updatedAt: "2026-12-01T10:00:00Z" });
+    return cursor
+      ? { sessions: [past("p3", "Fix the footer")] }
+      : { sessions: [past("p1", "Fix the header"), past("p2", "Lost", "/nowhere")], nextCursor: "2" };
+  })
+  .onRequest(methods.agent.session.load, async ({ params: { sessionId }, client }) => {
+    const text = (sessionUpdate, words) =>
+      client.notify(methods.client.session.update, {
+        sessionId,
+        update: { sessionUpdate, content: { type: "text", text: words } },
+      });
+    appendFileSync(PROMPTED, "elsewhere\\n");
+    await text("user_message_chunk", "Fix it");
+    await text("agent_message_chunk", "Fixed");
+    return { configOptions: options() };
+  })
+  .onRequest(methods.agent.session.new, async ({ params: { cwd, additionalDirectories }, client }) => {
+    mayRead = additionalDirectories;
+    // One that never gets ready.
+    if (existsSync(join(cwd, "hang"))) await new Promise(() => {});
+    if (existsSync(join(cwd, "notice"))) setTimeout(() => void say(client, "s1", "Before you start"), 20);
+    return { sessionId: "s1", configOptions: options() };
+  })
+  .onRequest("session/fork", { parse: (params) => params }, ({ params: { sessionId } }) => {
+    mode = "work";
+    return { sessionId: "copy of " + sessionId, configOptions: options() };
+  })
+  .onRequest(methods.agent.session.setConfigOption, ({ params: { configId, value } }) => {
+    if (configId === "mode") mode = value;
+    else model = value;
+    return { configOptions: options() };
+  })
+  .onRequest(methods.agent.session.resume, () => {
+    // As the real ones: without a prompt there is nothing to go on with.
+    if (!existsSync(PROMPTED)) throw new Error("no such session");
+    return {};
+  })
+  .onRequest("_session/async_task/stop", { parse: (params) => params }, async ({ params, client }) => {
+    await tasks(client, params.sessionId, []);
+    return { stopped: params.asyncTaskId === "t1" };
+  })
+  .onRequest("_session/steering", { parse: (params) => params }, ({ params: { prompt } }) => {
+    if (!steered) return { outcome: "promptRequired" };
+    steered(prompt[0].text);
+    return { outcome: "injected" };
+  })
+  .onNotification(methods.agent.session.cancel, () => cancelled())
+  .onRequest(methods.agent.session.prompt, async ({ params: { sessionId, prompt }, client }) => {
+    const text = prompt[0].text;
+    if (forgot) {
+      rmSync(join(dirname(process.argv[1]), "forgets"), { force: true });
+      throw new RequestError(-32002, "Resource not found");
+    }
+    if (text === "forget") forgot = true;
+    if (text === "hang") {
+      const { pid } = Bun.spawn(["sleep", "60"], { stdio: ["ignore", "ignore", "ignore"] });
+      appendFileSync(join(dirname(process.argv[1]), "pids"), pid + "\\n");
+      await new Promise(() => {});
+    }
+    appendFileSync(PROMPTED, text + "\\n");
+    if (text === "crash") { console.error("out of memory"); process.exit(1); }
+    if (text === "wait") {
+      await new Promise((resolve) => (cancelled = resolve));
+      return { stopReason: "cancelled" };
+    }
+    if (text === "tools" || text === "last tool") {
+      const tell = (update) => client.notify(methods.client.session.update, { sessionId, update });
+      await tell({ sessionUpdate: "available_commands_update", availableCommands: [{ name: "compact", description: "" }] });
+      for (const toolCallId of ["a", "b"]) await tell({ sessionUpdate: "tool_call", toolCallId, title: toolCallId });
+      const read = [];
+      const both = new Promise((resolve) => {
+        if (text === "tools") steered = (words) => read.push(words) === 2 && setTimeout(resolve);
+        else resolve();
+      });
+      await tell({ sessionUpdate: "tool_call_update", toolCallId: "a", status: "completed" });
+      await client.request(methods.client.session.requestPermission, {
+        sessionId,
+        toolCall: { toolCallId: "b", title: "b" },
+        options: [{ optionId: "yes", name: "Yes", kind: "allow_once" }],
+      });
+      await tell({ sessionUpdate: "tool_call_update", toolCallId: "b", status: "completed" });
+      await both;
+      steered = undefined;
+      await say(client, sessionId, "Read " + read.join(", "));
+      return { stopReason: "end_turn" };
+    }
+    if (text === "usage")
+      for (const size of [200, 1000])
+        await client.notify(methods.client.session.update, {
+          sessionId,
+          update: { sessionUpdate: "usage_update", used: 30, size },
+        });
+    if (text === "background")
+      await tasks(client, sessionId, [
+        { task_id: "t1", task_type: "local_bash", description: "Dev server" },
+        { task_id: "t2", task_type: "local_agent", description: "Look around" },
+        { task_id: "t3", task_type: "local_bash", description: "Watcher", ambient: true },
+      ]);
+    if (text === "title")
+      await client.notify(methods.client.session.update, {
+        sessionId,
+        update: { sessionUpdate: "session_info_update", title: "The agent's title" },
+      });
+    if (text === "who") await say(client, sessionId, [sessionId, model, mode].join(", "));
+    else if (text === "begin") {
+      // Only the call says of which kind it is, as Claude's adapter does it.
+      const call = { toolCallId: "t2", title: "Approve plan" };
+      await client.notify(methods.client.session.update, {
+        sessionId,
+        update: { sessionUpdate: "tool_call", ...call, kind: "switch_mode" },
+      });
+      const { outcome } = await client.request(methods.client.session.requestPermission, {
+        sessionId,
+        toolCall: call,
+        options: [{ optionId: "yes", name: "Yes", kind: "allow_once" }],
+      });
+      await say(client, sessionId, outcome.outcome);
+    }
+    else if (text === "model") await say(client, sessionId, model);
+    else if (text === "read") {
+      const path = fileURLToPath(prompt[1].uri);
+      const allowed = mayRead.some((folder) => path.startsWith(folder + "/"));
+      await say(client, sessionId, allowed + ": " + readFileSync(path, "utf8"));
+    }
+    else if (text === "ask") {
+      const { outcome } = await client.request(methods.client.session.requestPermission, {
+        sessionId,
+        toolCall: { toolCallId: "t1", title: "rm -rf dist" },
+        options: [{ optionId: "yes", name: "Yes", kind: "allow_once" }],
+      });
+      await say(client, sessionId, outcome.optionId ?? outcome.outcome);
+    } else await say(client, sessionId, "You said " + prompt.map((block) => block.text).join(", "));
+    return { stopReason: "end_turn" };
+  })
+  .connect(ndJsonStream(
+    new WritableStream({ write: (chunk) => void process.stdout.write(chunk) }),
+    Bun.stdin.stream(),
+  ));
+`;
+
+let home: string;
+let program: AgentProgram;
+let engineFile: string | undefined;
+/** What was done about this computer's sleep. */
+let sleep: ("held off" | "let go")[];
+let node: ReturnType<typeof serve>;
+const sockets: WebSocket[] = [];
+
+const start = (port = 0, key = "") =>
+  serve({
+    port,
+    key,
+    origins: [ORIGIN],
+    agents: [program, { ...program, id: "other", name: "Other" }],
+    store: new SessionStore(join(home, "data")),
+    folderIcons: new FolderIconStore(join(home, "data")),
+    mcpServers: new McpConfigStore(join(home, "data")),
+    ownApps: new OwnAppStore(join(home, "data")),
+    ownPrograms: { git: ["not-started"] },
+    terminals: new TerminalClient(join(home, "data"), [
+      process.execPath,
+      join(import.meta.dir, "main.ts"),
+      "terminals",
+    ]),
+    desktop: new Desktop(join(home, "data"), () => engineFile),
+    holdOffSleep: () => {
+      sleep.push("held off");
+      return () => void sleep.push("let go");
+    },
+    computers: new ComputerStore(join(home, "data")),
+    account: new AccountStore(join(home, "data"), "http://127.0.0.1:1"),
+    config: new ConfigStore(join(home, "data")),
+    peers: { port: 0 },
+  });
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "veynode-node-"));
+  const script = join(home, "agent.ts");
+  writeFileSync(script, AGENT);
+  program = { id: "fake", name: "Fake", command: () => [process.execPath, script], signIn: "" };
+  sleep = [];
+  node = start();
+});
+
+afterEach(async () => {
+  for (const socket of sockets.splice(0)) socket.close();
+  await node.stop();
+  rmSync(home, { recursive: true, force: true });
+});
+
+/** A browser: it asks, and it can wait for what the node sends. */
+async function browser() {
+  const socket = new WebSocket(`ws://127.0.0.1:${node.port}/link`, {
+    headers: { origin: ORIGIN },
+  } as unknown as string[]);
+  sockets.push(socket);
+  socket.binaryType = "arraybuffer";
+  const messages: NodeMessage[] = [];
+  const printed = new Map<number, string>();
+  const waiting: (() => void)[] = [];
+  const more = () => new Promise<void>((resolve) => void waiting.push(resolve));
+  socket.onmessage = ({ data }) => {
+    if (typeof data === "string") messages.push(JSON.parse(data) as NodeMessage);
+    else {
+      const { channel, payload } = readFrame(new Uint8Array(data as ArrayBuffer));
+      printed.set(channel, (printed.get(channel) ?? "") + new TextDecoder().decode(readOutput(payload).bytes));
+    }
+    for (const go of waiting.splice(0)) go();
+  };
+  async function until<T>(find: (message: NodeMessage) => T | undefined): Promise<T> {
+    for (let at = 0; ; at++) {
+      while (at >= messages.length) await more();
+      const found = find(messages[at]!);
+      if (found !== undefined) return found;
+    }
+  }
+  let last = 0;
+  async function ask<M extends Method>(method: M, params: Params<M>): Promise<Results[M]> {
+    const id = ++last;
+    socket.send(JSON.stringify({ id, method, params }));
+    const reply = await until((m) => ("id" in m && m.id === id ? m : undefined));
+    if ("error" in reply) throw new Error(reply.error);
+    return reply.result as Results[M];
+  }
+  const entry = <T extends SessionEntry["type"]>(type: T, nth = 1) => {
+    let seen = 0;
+    return until((m) =>
+      "event" in m && m.event === "log"
+        ? (m.entries.find((one) => one.type === type && ++seen === nth) as
+            | Extract<SessionEntry, { type: T }>
+            | undefined)
+        : undefined,
+    );
+  };
+  /** A new session, with its first prompt. */
+  async function begin(words: string): Promise<string> {
+    const { id } = await ask("session/create", { agent: "fake", cwd: home, config: {} });
+    await ask("session/prompt", { sessionId: id, prompt: text(words) });
+    return id;
+  }
+  const type = (channel: number, words: string) =>
+    void socket.send(packFrame(channel, new TextEncoder().encode(words)));
+  const prints = async (channel: number, words: string) => {
+    while (!printed.get(channel)?.includes(words)) await more();
+  };
+  const hello = await until((m) => ("event" in m && m.event === "hello" ? m : undefined));
+  return { ask, begin, entry, until, hello, type, prints, close: () => socket.close() };
+}
+
+/** The agent's processes, whether they still run or not. */
+const pids = () => readFileSync(join(home, "pids"), "utf8").trim().split("\n").map(Number);
+const runs = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+/** Waits for what no message tells. */
+async function eventually(holds: () => boolean): Promise<void> {
+  while (!holds()) await Bun.sleep(20);
+}
+const text = (words: string) => [{ type: "text" as const, text: words }];
+const kinds = (entries: SessionEntry[]) => entries.map(({ type }) => type);
+
+test("a page that is not ours cannot connect", async () => {
+  const from = (origin?: string) =>
+    fetch(`http://127.0.0.1:${node.port}/link`, origin ? { headers: { origin } } : {}).then(({ status }) => status);
+  expect(await from("https://example.com")).toBe(403);
+  expect(await from()).toBe(403);
+  expect(await from(ORIGIN)).toBe(426);
+});
+
+test("without the key a page hears nothing, and nothing it says is done", async () => {
+  await node.stop();
+  node = start(0, "secret");
+  const connect = (path: string) =>
+    new Promise<string>((resolve) => {
+      const socket = new WebSocket(`ws://127.0.0.1:${node.port}${path}`, {
+        headers: { origin: ORIGIN },
+      } as unknown as string[]);
+      sockets.push(socket);
+      socket.onopen = () => socket.send(JSON.stringify({ id: 1, method: "config/set", params: { name: "Mine now" } }));
+      socket.onmessage = ({ data }) => resolve((JSON.parse(String(data)) as { event: string }).event);
+      socket.onclose = ({ code }) => resolve(String(code));
+    });
+  for (const path of ["/link", "/link?key=wrong", "/link?key=", "/link?computer=x"])
+    expect(await connect(path)).toBe(String(LOCKED));
+  expect(new ConfigStore(join(home, "data")).get().name).toBeUndefined();
+  expect(await connect("/link?key=secret")).toBe("hello");
+  // The second `vn` knows its own by that, and is told nothing by another's.
+  expect(await runningNode(node.port!, ORIGIN, "secret")).toBe(version);
+  expect(await runningNode(node.port!, ORIGIN, "of another account")).toBeUndefined();
+});
+
+test("a prompt is answered, and the log has both", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("hello");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  const { events } = await ask("session/open", { sessionId, after: 0 });
+  expect(kinds(events)).toEqual(["prompt", "update", "turn_end"]);
+  expect(events.map(({ seq }) => seq)).toEqual([1, 2, 3]);
+  expect((await ask("session/open", { sessionId, after: 2 })).events).toHaveLength(1);
+});
+
+test("no message is packed: Safari ends the connection after one", async () => {
+  await browser();
+  expect(sockets[0]!.extensions).toBe("");
+});
+
+test("every request is answered, however much is asked for at once", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("a".repeat(1_000_000));
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  const answers = await Promise.all(Array.from({ length: 40 }, () => ask("session/open", { sessionId, after: 0 })));
+  expect(answers.every(({ events }) => events.length === 3)).toBe(true);
+});
+
+/** A prompt with a file in it. */
+const withFile = (words: string, name: string, says: string) => [
+  ...text(words),
+  { type: "file" as const, name, mimeType: "text/plain", data: Buffer.from(says).toString("base64") },
+];
+const kept = () => readdirSync(join(home, "data", "files"), { recursive: true }).map(String);
+
+test("a file is kept for the agent to read, and the log only says where it is", async () => {
+  const { ask, entry } = await browser();
+  const { id: sessionId } = await ask("session/create", { agent: "fake", cwd: home, config: {} });
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/prompt", { sessionId, prompt: withFile("read", "../价格 2027.txt", "Pro: 48") });
+  const { content } = await entry("prompt");
+  expect(content[1]).toMatchObject({
+    type: "resource_link",
+    name: "../价格 2027.txt",
+    size: 7,
+    mimeType: "text/plain",
+  });
+  expect(content[1]).not.toHaveProperty("data");
+  expect((await entry("update")).update).toMatchObject({ content: { text: "true: Pro: 48" } });
+  expect(kept().some((path) => path.startsWith(sessionId) && path.endsWith("..-价格 2027.txt"))).toBe(true);
+  await ask("session/remove", { sessionId });
+  expect(kept()).toEqual([]);
+});
+
+test("a waiting prompt is taken back as it was sent, with its file and its picture", async () => {
+  const { ask, begin, until } = await browser();
+  const sessionId = await begin("wait");
+  await ask("session/open", { sessionId, after: 0 });
+  const picture = { type: "image" as const, mimeType: "image/png", data: "A".repeat(20_000) };
+  const prompt = [...withFile("read", "a.txt", "a"), picture];
+  await ask("session/prompt", { sessionId, prompt });
+  const { id: promptId, content } = await until((m) =>
+    "event" in m && m.event === "state" ? m.state.queue?.[0] : undefined,
+  );
+  expect(content[2]).toMatchObject({ type: "image", data: "" });
+  expect(kept().some((path) => path.endsWith("a.txt"))).toBe(true);
+  expect(await ask("session/unqueue", { sessionId, promptId })).toEqual(prompt);
+  expect(kept()).toEqual([sessionId]);
+  expect(await ask("session/unqueue", { sessionId, promptId })).toBeNull();
+  await ask("session/cancel", { sessionId });
+});
+
+test("a file that is sent by its path stays where it is, also when the prompt is taken back", async () => {
+  const { ask, begin, until } = await browser();
+  const sessionId = await begin("wait");
+  await ask("session/open", { sessionId, after: 0 });
+  const path = join(home, "own.txt");
+  writeFileSync(path, "mine");
+  const inPlace = (at: string) => [...text("read"), { type: "path" as const, path: at }];
+  await expect(ask("session/prompt", { sessionId, prompt: inPlace("gone.txt") })).rejects.toThrow("not there");
+  await ask("session/prompt", { sessionId, prompt: inPlace(path) });
+  const waiting = await until((m) =>
+    "event" in m && m.event === "state" && m.state.queue?.length ? m.state.queue[0]! : undefined,
+  );
+  expect(waiting.content[1]).toEqual({
+    type: "resource_link",
+    uri: pathToFileURL(path).href,
+    name: "own.txt",
+    size: 4,
+  });
+  expect(await ask("session/unqueue", { sessionId, promptId: waiting.id })).toEqual(inPlace(path));
+  expect(readFileSync(path, "utf8")).toBe("mine");
+  await ask("session/cancel", { sessionId });
+});
+
+test("a file's name cannot lead out of its folder, and is not too long for a disk", () => {
+  expect(["../../.zshrc", "a\\b/c.txt", "..", ""].map(fileName)).toEqual(["..-..-.zshrc", "a-b-c.txt", "file", "file"]);
+  const long = fileName(`${"价".repeat(300)}.xlsx`);
+  expect(long.endsWith("价.xlsx")).toBe(true);
+  expect(Buffer.byteLength(long)).toBeLessThanOrEqual(200);
+});
+
+test("a permission request waits for its answer", async () => {
+  const { ask, begin, entry, until } = await browser();
+  const sessionId = await begin("ask");
+  await ask("session/open", { sessionId, after: 0 });
+  await until((m) => ("event" in m && m.event === "session" && m.session.status === "waiting" ? true : undefined));
+  const { events } = await ask("session/open", { sessionId, after: 0 });
+  const request = events.find((e) => e.type === "permission");
+  if (request?.type !== "permission") throw new Error("It did not ask");
+  // In the list too, until it is answered.
+  const listed = async () => (await browser()).hello.sessions.find(({ id }) => id === sessionId)?.asking;
+  expect(await listed()).toMatchObject({ requestId: request.requestId, text: "rm -rf dist" });
+  const answer = { sessionId, requestId: request.requestId, answer: { kind: "option" as const, optionId: "yes" } };
+  await ask("session/answer", answer);
+  expect(await entry("update")).toMatchObject({ update: { content: { text: "yes" } } });
+  await expect(ask("session/answer", answer)).rejects.toThrow("no longer open");
+  expect(await listed()).toBeUndefined();
+});
+
+test("an agent may do everything while the person has chosen that, but not in a side chat", async () => {
+  const { command } = program;
+  program = { ...program, command: () => [...command(), "work"], bypassIn: "work" };
+  await node.stop();
+  node = start();
+  const { ask, entry, until } = await browser();
+  const { id: sessionId } = await ask("session/create", {
+    agent: "fake",
+    cwd: home,
+    config: { mode: "bypassPermissions" },
+  });
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/prompt", { sessionId, prompt: text("ask") });
+  await entry("turn_end");
+  await ask("session/prompt", { sessionId, prompt: text("who") });
+  await entry("turn_end", 2);
+  const { events, state } = await ask("session/open", { sessionId, after: 0 });
+  expect(kinds(events)).not.toContain("permission");
+  const said = events.flatMap((one) => (one.type === "update" && "content" in one.update ? [one.update.content] : []));
+  // The agent only knows its own modes.
+  expect(said).toMatchObject([{ text: "yes" }, { text: "s1, small, work" }]);
+  expect(state.config.find(({ id }) => id === "mode")).toMatchObject({ currentValue: "bypassPermissions" });
+
+  const asks = (id: string) =>
+    until((m) =>
+      "event" in m && m.event === "session" && m.session.id === id && m.session.status === "waiting" ? true : undefined,
+    );
+  await ask("bench/open", { sessionId, kind: "chat" });
+  const [tab] = (await ask("session/open", { sessionId, after: 0 })).state.bench.tabs;
+  if (tab?.kind !== "chat") throw new Error("There is no side chat");
+  await ask("session/prompt", { sessionId: tab.sessionId, prompt: text("ask") });
+  await asks(tab.sessionId);
+
+  // Also when it is the mode the agent is in all the time.
+  await ask("session/configure", { sessionId, configId: "mode", value: "work" });
+  await ask("session/prompt", { sessionId, prompt: text("ask") });
+  await asks(sessionId);
+});
+
+/** A session that runs two tools and asks about the second, with prompts that were written meanwhile. */
+async function whileToolsRun(first: string, ...written: string[]) {
+  const page = await browser();
+  const sessionId = await page.begin(first);
+  await page.ask("session/open", { sessionId, after: 0 });
+  await page.until((m) => ("event" in m && m.event === "session" && m.session.status === "waiting" ? true : undefined));
+  const { events } = await page.ask("session/open", { sessionId, after: 0 });
+  const request = events.find((e) => e.type === "permission");
+  if (request?.type !== "permission") throw new Error("It did not ask");
+  for (const words of written) await page.ask("session/prompt", { sessionId, prompt: text(words) });
+  const waiting = (await page.ask("session/open", { sessionId, after: 0 })).state.queue.length;
+  await page.ask("session/answer", {
+    sessionId,
+    requestId: request.requestId,
+    answer: { kind: "option", optionId: "yes" },
+  });
+  /** What was said after the tools, up to the end of this turn. */
+  const talk = async (turns: number) => {
+    await page.entry("turn_end", turns);
+    const { events } = await page.ask("session/open", { sessionId, after: 0 });
+    const done = events.findLastIndex((e) => e.type === "update" && e.update.sessionUpdate === "tool_call_update");
+    return events.slice(done + 1).map((e) => {
+      if (e.type === "prompt") return e.content.map((block) => (block.type === "text" ? block.text : "")).join();
+      if (e.type !== "update" || e.update.sessionUpdate !== "agent_message_chunk") return e.type;
+      return e.update.content.type === "text" ? `> ${e.update.content.text}` : "";
+    });
+  };
+  return { waiting, talk };
+}
+
+test("the agent reads what was written while its tools ran, when the last is done; a command waits for the end", async () => {
+  const { waiting, talk } = await whileToolsRun("tools", "one", "/compact", "two");
+  expect(waiting).toBe(3);
+  expect(await talk(2)).toEqual([
+    "one",
+    "two",
+    "> Read one, two",
+    "turn_end",
+    "/compact",
+    "> You said /compact",
+    "turn_end",
+  ]);
+});
+
+test("what a turn does not take any more goes into the next one together, up to a command", async () => {
+  const { talk } = await whileToolsRun("last tool", "/tmp/a is wrong", "two", "/compact", "three");
+  const said = await talk(4);
+  expect(said.filter((words) => words.startsWith(">"))).toEqual([
+    "> Read ",
+    "> You said /tmp/a is wrong, two",
+    "> You said /compact",
+    "> You said three",
+  ]);
+});
+
+test("a prompt written during a turn is sent after it, and stopping ends only the turn", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("wait");
+  await ask("session/prompt", { sessionId, prompt: text("next") });
+  const { state } = await ask("session/open", { sessionId, after: 0 });
+  expect(state.queue).toHaveLength(1);
+  // Not before the agent has the prompt: it would have nothing to stop.
+  await Bun.sleep(300);
+  await ask("session/cancel", { sessionId });
+  expect(await entry("turn_end")).toMatchObject({ stopReason: "cancelled" });
+  expect(await entry("turn_end", 2)).toMatchObject({ stopReason: "end_turn" });
+});
+
+test("sleep is held off once while agents work, until the last of them is done", async () => {
+  const { ask, begin, entry } = await browser();
+  const [first, second] = [await begin("wait"), await begin("wait")];
+  await ask("session/open", { sessionId: first, after: 0 });
+  // It goes on with this one, so it is not done with the first.
+  await ask("session/prompt", { sessionId: first, prompt: text("hello") });
+  await ask("session/cancel", { sessionId: first });
+  await entry("turn_end", 2);
+  expect(sleep).toEqual(["held off"]);
+  // In the middle of its turn.
+  await ask("session/remove", { sessionId: second });
+  await eventually(() => sleep.length === 2);
+  expect(sleep).toEqual(["held off", "let go"]);
+});
+
+test("sleep is not held off while all an agent does is wait for an answer", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("ask");
+  await ask("session/open", { sessionId, after: 0 });
+  await eventually(() => sleep.length === 2);
+  const { events } = await ask("session/open", { sessionId, after: 0 });
+  const request = events.find((e) => e.type === "permission");
+  if (request?.type !== "permission") throw new Error("It did not ask");
+  expect(sleep).toEqual(["held off", "let go"]);
+  await ask("session/answer", { sessionId, requestId: request.requestId, answer: { kind: "option", optionId: "yes" } });
+  await entry("turn_end");
+  await eventually(() => sleep.length === 4);
+  expect(sleep).toEqual(["held off", "let go", "held off", "let go"]);
+});
+
+test("an agent that crashes says why, and the next prompt starts it again", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("crash");
+  await ask("session/open", { sessionId, after: 0 });
+  const { events } = await ask("session/open", { sessionId, after: 0 });
+  const error = events.find((e) => e.type === "error") ?? (await entry("error"));
+  expect(error).toMatchObject({ message: "Fake stopped: out of memory" });
+  await ask("session/prompt", { sessionId, prompt: text("again") });
+  expect(await entry("turn_end")).toMatchObject({ stopReason: "end_turn" });
+});
+
+test("a prompt that finds the agent gone but not its adapter goes to a new one, as the first of a chat too", async () => {
+  const { ask, begin, entry } = await browser();
+  writeFileSync(join(home, "forgets"), "");
+  const sessionId = await begin("one");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  await ask("session/prompt", { sessionId, prompt: text("forget") });
+  await entry("turn_end", 2);
+  await ask("session/prompt", { sessionId, prompt: text("two") });
+  await entry("turn_end", 3);
+  const { events } = await ask("session/open", { sessionId, after: 0 });
+  expect(events.at(-2)).toMatchObject({ type: "update", update: { content: { text: "You said two" } } });
+  expect(kinds(events)).not.toContain("error");
+});
+
+test.each(["later", "with its chat"])("an agent that hangs is ended with what it started: %s", async (when) => {
+  const { ask, begin } = await browser();
+  const sessionId = await begin("hang");
+  await eventually(() => existsSync(join(home, "pids")) && pids().length === 2);
+  jest.useFakeTimers();
+  try {
+    await ask("session/cancel", { sessionId });
+    if (when === "with its chat") await ask("session/remove", { sessionId });
+    else jest.advanceTimersByTime(10_000);
+    jest.advanceTimersByTime(10_000);
+  } finally {
+    jest.useRealTimers();
+  }
+  await eventually(() => !pids().some(runs));
+});
+
+test("sessions are still there after a restart and go on", async () => {
+  const before = await browser();
+  const sessionId = await before.begin("one");
+  await before.ask("session/open", { sessionId, after: 0 });
+  await before.until((m) => ("event" in m && m.event === "session" && m.session.status === "idle" ? true : undefined));
+  await node.stop();
+  node = start();
+  const { ask, entry, hello } = await browser();
+  expect(hello.sessions).toMatchObject([{ id: sessionId, title: "one", status: "idle" }]);
+  expect((await ask("session/open", { sessionId, after: 0 })).events).toHaveLength(3);
+  await ask("session/prompt", { sessionId, prompt: text("two") });
+  expect(await entry("update")).toMatchObject({ update: { content: { text: "You said two" } } });
+});
+
+test("a session is called what its agent says, until the person renames it", async () => {
+  const before = await browser();
+  const sessionId = await before.begin("title");
+  await before.ask("session/open", { sessionId, after: 0 });
+  await before.entry("turn_end");
+  const title = async () => (await browser()).hello.sessions[0]?.title;
+  expect(await title()).toBe("The agent's title");
+  await expect(before.ask("session/rename", { sessionId, title: "  " })).rejects.toThrow("title");
+  await before.ask("session/rename", { sessionId, title: " Mine " });
+  await node.stop();
+  node = start();
+  const { ask, entry } = await browser();
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/prompt", { sessionId, prompt: text("title") });
+  await entry("turn_end");
+  expect(await title()).toBe("Mine");
+});
+
+test("only a folder that exists can be worked in, and the folder list shows the ones there are", async () => {
+  const { ask } = await browser();
+  const cwd = join(home, "nowhere");
+  await expect(ask("session/create", { agent: "fake", cwd, config: {} })).rejects.toThrow("not a folder");
+  expect((await ask("folder/list", { path: home })).folders.map(({ name }) => name)).toEqual(["data"]);
+});
+
+test("a session is set before its first prompt, and is nobody else's until then", async () => {
+  const { ask, entry, until } = await browser();
+  const { id: sessionId } = await ask("session/create", { agent: "fake", config: { model: "large" } });
+  await ask("session/open", { sessionId, after: 0 });
+  await until((m) => ("event" in m && m.event === "state" && m.state.starting === false ? true : undefined));
+  const { state } = await ask("session/open", { sessionId, after: 0 });
+  expect(state).toMatchObject({ starting: false, config: [{ id: "model", currentValue: "large" }] });
+  expect((await browser()).hello.sessions).toEqual([]);
+  await ask("session/prompt", { sessionId, prompt: text("model") });
+  expect(await entry("update")).toMatchObject({ update: { content: { text: "large" } } });
+  expect((await browser()).hello.sessions).toMatchObject([{ id: sessionId, title: "model" }]);
+});
+
+test("what is chosen before the agent is there holds for the first prompt", async () => {
+  const { ask, entry } = await browser();
+  const { id: sessionId } = await ask("session/create", { agent: "fake", cwd: home, config: { model: "large" } });
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/prompt", { sessionId, prompt: text("model") });
+  expect(await entry("update")).toMatchObject({ update: { content: { text: "large" } } });
+});
+
+test("a session without a prompt goes when another takes its place, one with a prompt stays", async () => {
+  const { ask, begin } = await browser();
+  const create = () => ask("session/create", { agent: "fake", cwd: home, config: {} });
+  const { id: unused } = await create();
+  const sessionId = await begin("hello");
+  await create();
+  await expect(ask("session/open", { sessionId: unused, after: 0 })).rejects.toThrow("does not exist");
+  await ask("session/open", { sessionId, after: 0 });
+});
+
+test("a session can be removed in the middle of a turn, and the node goes on", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("wait");
+  await ask("session/open", { sessionId, after: 0 });
+  await Bun.sleep(300);
+  await ask("session/remove", { sessionId });
+  await expect(ask("session/open", { sessionId, after: 0 })).rejects.toThrow("does not exist");
+  await ask("session/open", { sessionId: await begin("hello"), after: 0 });
+  expect(await entry("update")).toMatchObject({ update: { content: { text: "You said hello" } } });
+});
+
+test("without a folder a session gets an empty one, which goes with it unless there is something in it", async () => {
+  const { ask } = await browser();
+  const create = () => ask("session/create", { agent: "fake", config: {} });
+  const unused = await create();
+  expect(unused.noFolder).toBe(true);
+  expect(readdirSync(unused.cwd)).toEqual([]);
+  const { id: sessionId, cwd } = await create();
+  expect(existsSync(unused.cwd)).toBe(false);
+  await ask("session/prompt", { sessionId, prompt: text("hello") });
+  writeFileSync(join(cwd, "made.txt"), "");
+  await ask("session/remove", { sessionId });
+  expect(readdirSync(cwd)).toEqual(["made.txt"]);
+});
+
+test("a session that is removed takes the prompts that wait in it along", async () => {
+  const { ask, begin } = await browser();
+  const sessionId = await begin("wait");
+  await eventually(() => existsSync(join(home, "prompted")));
+  await ask("session/prompt", { sessionId, prompt: text("later") });
+  await ask("session/remove", { sessionId });
+  await eventually(() => !pids().some(runs));
+  await Bun.sleep(300);
+  expect(readFileSync(join(home, "prompted"), "utf8")).toBe("wait\n");
+  expect(pids().filter(runs)).toEqual([]);
+});
+
+test("an agent that never gets ready is ended with its session", async () => {
+  const { ask } = await browser();
+  writeFileSync(join(home, "hang"), "");
+  const create = () => ask("session/create", { agent: "fake", cwd: home, config: {} });
+  await create();
+  await eventually(() => existsSync(join(home, "pids")));
+  const [first] = pids();
+  const { id: sessionId } = await create();
+  await eventually(() => !runs(first!) && pids().length === 2);
+  await ask("session/prompt", { sessionId, prompt: text("hello") });
+  await ask("session/remove", { sessionId });
+  await eventually(() => !pids().some(runs));
+});
+
+test("a session whose agent goes before the first prompt starts anew, set as it was", async () => {
+  const { ask, entry } = await browser();
+  const { id: sessionId } = await ask("session/create", { agent: "fake", cwd: home, config: {} });
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/configure", { sessionId, configId: "model", value: "small" });
+  const [first] = pids();
+  process.kill(first!);
+  await eventually(() => !runs(first!));
+  await Bun.sleep(100);
+  await ask("session/configure", { sessionId, configId: "model", value: "large" });
+  await ask("session/prompt", { sessionId, prompt: text("model") });
+  expect(await entry("update")).toMatchObject({ update: { content: { text: "large" } } });
+});
+
+test("what an agent says before the first prompt is kept", async () => {
+  const { ask, entry } = await browser();
+  writeFileSync(join(home, "notice"), "");
+  const { id: sessionId } = await ask("session/create", { agent: "fake", cwd: home, config: {} });
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("update");
+  await ask("session/prompt", { sessionId, prompt: text("hello") });
+  await entry("turn_end");
+  await node.stop();
+  node = start();
+  const { events } = await (await browser()).ask("session/open", { sessionId, after: 0 });
+  expect(kinds(events)).toEqual(["update", "prompt", "update", "turn_end"]);
+});
+
+test("the context is as large as the smallest size the agent says, and its parts come from the agent", async () => {
+  const report = { used: 40, size: 100, parts: [{ name: "Messages", tokens: 40, kind: "used" as const, items: [] }] };
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("usage");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  expect((await ask("session/open", { sessionId, after: 0 })).state.usage).toEqual({ used: 30, size: 200 });
+  expect(await ask("session/context", { sessionId })).toBeNull();
+  program.readContext = async () => report;
+  expect(await ask("session/context", { sessionId })).toEqual(report);
+  expect((await ask("session/open", { sessionId, after: 0 })).state.usage).toEqual({ used: 40, size: 100 });
+});
+
+test("what the agent does in the background can be seen and stopped, and is over when the agent is", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("background");
+  const tasks = async () => (await ask("session/open", { sessionId, after: 0 })).state.tasks;
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  expect(await tasks()).toEqual([
+    { id: "t1", title: "Dev server", kind: "command", canStop: true },
+    { id: "t2", title: "Look around", kind: "agent", canStop: false },
+  ]);
+  await ask("session/stop_task", { sessionId, taskId: "t1" });
+  expect(await tasks()).toEqual([]);
+  await ask("session/prompt", { sessionId, prompt: text("background") });
+  await entry("turn_end", 2);
+  await ask("session/prompt", { sessionId, prompt: text("crash") });
+  await entry("error");
+  expect(await tasks()).toEqual([]);
+});
+
+test("an agent nobody uses is stopped, but not while it does something in the background", async () => {
+  const { ask, begin, entry } = await browser();
+  const hour = 60 * 60_000;
+  jest.useFakeTimers();
+  try {
+    const sessionId = await begin("background");
+    const state = async () => (await ask("session/open", { sessionId, after: 0 })).state;
+    await ask("session/open", { sessionId, after: 0 });
+    await entry("turn_end");
+    expect((await state()).tasks).toHaveLength(2);
+    jest.advanceTimersByTime(hour);
+    // Had it been stopped, there would be none.
+    expect((await state()).tasks).toHaveLength(2);
+    await ask("session/stop_task", { sessionId, taskId: "t1" });
+    expect((await state()).tasks).toEqual([]);
+    expect(pids().every(runs)).toBe(true);
+    jest.advanceTimersByTime(hour);
+  } finally {
+    jest.useRealTimers();
+  }
+  await eventually(() => !pids().some(runs));
+});
+
+test("of the agents with nothing to do those used last stay, and the others start again when they are needed", async () => {
+  const { ask, begin, until } = await browser();
+  /** Until it has worked so many times. */
+  const worked = (sessionId: string, times = 1) => {
+    let [works, seen] = [false, 0];
+    return until((m) => {
+      if (!("event" in m) || m.event !== "session" || m.session.id !== sessionId) return undefined;
+      if (works && m.session.status === "idle") seen++;
+      works = m.session.status !== "idle";
+      return seen === times ? true : undefined;
+    });
+  };
+  const first = await begin("one");
+  await worked(first);
+  for (let i = 0; i < 3; i++) await worked(await begin("more"));
+  await eventually(() => pids().filter(runs).length === 3);
+  expect(runs(pids()[0]!)).toBe(false);
+  await ask("session/prompt", { sessionId: first, prompt: text("again") });
+  await worked(first, 2);
+  expect((await ask("session/open", { sessionId: first, after: 0 })).events.at(-1)).toMatchObject({ type: "turn_end" });
+});
+
+test("a log nobody has read for a while is read again from the disk, and goes on where it was", async () => {
+  const { ask, begin, entry } = await browser();
+  jest.useFakeTimers();
+  try {
+    const sessionId = await begin("one");
+    const { events } = await ask("session/open", { sessionId, after: 0 });
+    if (!events.some(({ type }) => type === "turn_end")) await entry("turn_end");
+    const before = (await ask("session/open", { sessionId, after: 0 })).events;
+    // As if it had been written by another run of the node: only what is read from the disk has it.
+    const file = join(home, "data/sessions", sessionId, "events.jsonl");
+    writeFileSync(file, readFileSync(file, "utf8").replaceAll("You said one", "It said one"));
+    jest.advanceTimersByTime(5 * 60_000);
+    await ask("session/prompt", { sessionId, prompt: text("two") });
+    await entry("turn_end", 2);
+    const after = (await ask("session/open", { sessionId, after: 0 })).events;
+    expect(JSON.stringify(after)).toContain("It said one");
+    expect(after.map(({ seq }) => seq)).toEqual(after.map((_, i) => i + 1));
+    expect(after.length).toBeGreaterThan(before.length);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("a side chat knows what was said, is set as its parent, and only reads", async () => {
+  const { ask, begin, entry } = await browser();
+  const parent = await begin("hello");
+  await ask("session/open", { sessionId: parent, after: 0 });
+  await entry("turn_end");
+  await ask("session/configure", { sessionId: parent, configId: "model", value: "large" });
+  await ask("bench/open", { sessionId: parent, kind: "chat" });
+  const tabs = async () => (await ask("session/open", { sessionId: parent, after: 0 })).state.bench.tabs;
+  const [tab] = await tabs();
+  if (tab?.kind !== "chat") throw new Error("There is no side chat");
+  const { sessionId } = tab;
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/prompt", { sessionId, prompt: text("who") });
+  await entry("turn_end", 2);
+  await expect(ask("session/configure", { sessionId, configId: "mode", value: "work" })).rejects.toThrow("only reads");
+  await ask("session/prompt", { sessionId, prompt: text("begin") });
+  await entry("turn_end", 3);
+  const { events } = await ask("session/open", { sessionId, after: 0 });
+  const said = events.flatMap((one) => (one.type === "update" && "content" in one.update ? [one.update.content] : []));
+  expect(said).toMatchObject([{ text: "copy of s1, large, plan" }, { text: "cancelled" }]);
+  expect(kinds(events)).not.toContain("permission");
+  expect(await tabs()).toMatchObject([{ kind: "chat", title: "who" }]);
+});
+
+test("a side chat goes with its session, and with a tab that cannot come back", async () => {
+  const { ask, begin, until } = await browser();
+  const [first, second] = [await begin("one"), await begin("two")];
+  for (const sessionId of [first, second]) await ask("bench/open", { sessionId, kind: "chat" });
+  const sides = (sessions: { id: string; parentSessionId?: string }[]) =>
+    sessions.flatMap(({ id, parentSessionId }) => (parentSessionId ? [{ id, of: parentSessionId }] : []));
+  const [side, closed] = sides((await browser()).hello.sessions).toSorted((a) => (a.of === first ? -1 : 1));
+  await ask("session/remove", { sessionId: first });
+  await until((m) => ("event" in m && m.event === "session_removed" && m.sessionId === side!.id ? true : undefined));
+  await ask("bench/close", { sessionId: second, tabIds: [`chat-${closed!.id}`] });
+  expect(sides((await browser()).hello.sessions)).toEqual([closed!]);
+  await node.stop();
+  node = start();
+  expect((await browser()).hello.sessions).toMatchObject([{ id: second }]);
+});
+
+test("a side chat waits on the disk for its session, when that cannot be read", async () => {
+  const { ask, begin } = await browser();
+  const sessionId = await begin("one");
+  await ask("bench/open", { sessionId, kind: "chat" });
+  await node.stop();
+  const file = join(home, "data", "sessions", sessionId, "session.json");
+  const whole = readFileSync(file, "utf8");
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  writeFileSync(file, "");
+  node = start();
+  expect((await browser()).hello.sessions).toEqual([]);
+  await node.stop();
+  writeFileSync(file, whole);
+  node = start();
+  expect((await browser()).hello.sessions).toHaveLength(2);
+  warn.mockRestore();
+});
+
+test("what the disk did not take is written when the node stops, the session with its log", async () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("one");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  const [record, log] = ["session.json", "events.jsonl"].map((name) => join(home, "data/sessions", sessionId, name));
+  // They take nothing, as on a full disk: one is a folder now, the other can only be read.
+  renameSync(record!, `${record}.away`);
+  mkdirSync(record!);
+  chmodSync(log!, 0o400);
+  await ask("session/rename", { sessionId, title: "On a full disk" });
+  await ask("session/prompt", { sessionId, prompt: text("two") });
+  await entry("turn_end", 2);
+  const { events } = await ask("session/open", { sessionId, after: 0 });
+  rmSync(record!, { recursive: true });
+  renameSync(`${record}.away`, record!);
+  chmodSync(log!, 0o600);
+  await node.stop();
+  node = start();
+  const again = await browser();
+  expect(again.hello.sessions).toMatchObject([{ id: sessionId, title: "On a full disk" }]);
+  expect((await again.ask("session/open", { sessionId, after: 0 })).events).toEqual(events);
+  warn.mockRestore();
+});
+
+test("a second Veynode on the same port leaves the data of the first alone", async () => {
+  const sessionId = await (await browser()).begin("ask");
+  const log = join(home, "data", "sessions", sessionId, "events.jsonl");
+  const before = readFileSync(log, "utf8");
+  // To it the agent that works seems to be one that a crash ended.
+  expect(() => start(node.port)).toThrow();
+  expect(readFileSync(log, "utf8")).toBe(before);
+});
+
+test("another agent goes on with a chat, and each hears once what it has not seen", async () => {
+  const before = await browser();
+  const sessionId = await before.begin("title");
+  await before.ask("session/open", { sessionId, after: 0 });
+  await before.entry("turn_end");
+  await before.ask("session/agent", { sessionId, agent: "other" });
+  const said = async (page: typeof before, words: string, nth: number) => {
+    await page.ask("session/prompt", { sessionId, prompt: text(words) });
+    await page.entry("turn_end", nth);
+    const { events } = await page.ask("session/open", { sessionId, after: 0 });
+    const last = events.findLast((one) => one.type === "update")?.update;
+    return last?.sessionUpdate === "agent_message_chunk" && last.content.type === "text" ? last.content.text : "";
+  };
+  expect(await said(before, "second", 2)).toMatch(/Person:\ntitle\n.*You said title\n<\/veynode_context>, second$/s);
+  expect(await said(before, "third", 3)).toBe("You said third");
+  await before.ask("session/agent", { sessionId, agent: "fake" });
+  await node.stop();
+  node = start();
+  const after = await browser();
+  // The agent that came later does not give it another title.
+  expect(after.hello.sessions).toMatchObject([{ id: sessionId, agent: "fake", title: "The agent's title" }]);
+  await after.ask("session/open", { sessionId, after: 0 });
+  const back = await said(after, "fourth", 1);
+  // From where it left on, and not what it was there for.
+  expect(back).toMatch(/know by it\.\n\nPerson:\nsecond\n.*You said third\n<\/veynode_context>, fourth$/s);
+  const { events } = await after.ask("session/open", { sessionId, after: 0 });
+  expect(events.flatMap((one) => (one.type === "agent" ? [one.name] : []))).toEqual(["Other", "Fake"]);
+});
+
+test("an agent keeps its chat while it works, or while something of it runs in the background", async () => {
+  const { ask, begin, entry } = await browser();
+  const working = await begin("wait");
+  await expect(ask("session/agent", { sessionId: working, agent: "other" })).rejects.toThrow("still at work");
+  const sessionId = await begin("background");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  await expect(ask("session/agent", { sessionId, agent: "other" })).rejects.toThrow("in the background");
+});
+
+test("a folder's icon is told to every page and is there after a restart", async () => {
+  const [one, other] = [await browser(), await browser()];
+  expect(one.hello.folderIcons).toEqual({});
+  const icon = { kind: "cloud", color: "teal" };
+  await one.ask("folder/icon", { path: "/work/a", icon });
+  await one.ask("folder/icon", { path: "/work/b", icon: { kind: "server" } });
+  await one.ask("folder/icon", { path: "/work/b", icon: null });
+  const told = await other.until((m) => ("event" in m && m.event === "folder_icons" ? m : undefined));
+  expect(told.folderIcons).toEqual({ "/work/a": icon });
+  await node.stop();
+  node = start();
+  expect((await browser()).hello.folderIcons).toEqual({ "/work/a": icon });
+});
+
+test("a terminal's icon is told to every page and is there after a restart", async () => {
+  const [one, other] = [await browser(), await browser()];
+  const { id: sessionId } = await one.ask("terminal/create", { cwd: home });
+  const icon = { kind: "cloud", color: "teal" };
+  await one.ask("session/icon", { sessionId, icon });
+  await other.until((m) => ("event" in m && m.event === "session" && m.session.icon ? true : undefined));
+  await node.stop();
+  node = start();
+  const later = await browser();
+  expect(later.hello.sessions).toMatchObject([{ id: sessionId, icon }]);
+  await later.ask("session/icon", { sessionId, icon: null });
+  expect((await browser()).hello.sessions[0]).not.toHaveProperty("icon");
+});
+
+test("a chat the agent has from elsewhere can be found, imported once, and goes on", async () => {
+  const { ask, entry } = await browser();
+  const find = (query: string, limit = 10) => ask("history/list", { agent: "fake", query, limit });
+  const titles = async (query: string, limit?: number) => {
+    const { sessions, more } = await find(query, limit);
+    return [...sessions.map(({ title }) => title), more];
+  };
+  expect(await titles("")).toEqual(["Fix the header", "Fix the footer", false]);
+  expect(await titles("", 1)).toEqual(["Fix the header", true]);
+  expect(await titles("FOOTER fix")).toEqual(["Fix the footer", false]);
+  const session = await ask("history/import", { agent: "fake", id: "p3" });
+  expect(session).toMatchObject({ title: "Fix the footer", status: "idle", cwd: realpathSync(home) });
+  expect(await ask("history/import", { agent: "fake", id: "p3" })).toEqual(session);
+  expect(await titles("")).toEqual(["Fix the header", false]);
+  const sessionId = session.id;
+  const { events, state } = await ask("session/open", { sessionId, after: 0 });
+  expect(kinds(events)).toEqual(["prompt", "update", "turn_end"]);
+  expect(state.config).toMatchObject([{ id: "model" }]);
+  await ask("session/prompt", { sessionId, prompt: text("more") });
+  expect(await entry("update")).toMatchObject({ update: { content: { text: "You said more" } } });
+  await expect(ask("history/import", { agent: "fake", id: "p9" })).rejects.toThrow("does not have this chat");
+});
+
+test("the bench is the same on every page, and is there after a restart", async () => {
+  const [one, other] = [await browser(), await browser()];
+  const sessionId = await one.begin("hello");
+  const { state } = await other.ask("session/open", { sessionId, after: 0 });
+  expect(state.bench).toEqual({ tabs: [], canReopen: false });
+  await one.ask("bench/open", { sessionId, kind: "own", app: "git" });
+  await one.ask("bench/close", { sessionId, tabIds: ["git"] });
+  const told = await other.until((m) =>
+    "event" in m && m.event === "state" && m.state.bench?.canReopen ? m.state.bench : undefined,
+  );
+  expect(told).toEqual({ tabs: [], canReopen: true });
+  await node.stop();
+  node = start();
+  const later = await browser();
+  const { bench } = (await later.ask("session/open", { sessionId, after: 0 })).state;
+  expect(bench).toEqual({ tabs: [], canReopen: false });
+  expect(await later.ask("bench/open", { sessionId, kind: "own", app: "git" })).toBe("git");
+});
+
+test("a file has one tab, and only those of the chat's folder are read", async () => {
+  const { ask, begin } = await browser();
+  const sessionId = await begin("hello");
+  mkdirSync(join(home, "src"));
+  writeFileSync(join(home, "src", "a.ts"), "const a = 1");
+  const tabId = await ask("bench/open", { sessionId, kind: "file", path: "src/a.ts" });
+  expect(await ask("bench/open", { sessionId, kind: "file", path: join(home, "src", "a.ts") })).toBe(tabId);
+  const { bench } = (await ask("session/open", { sessionId, after: 0 })).state;
+  const [tab] = bench.tabs;
+  if (tab?.kind !== "file") throw new Error("It is no file");
+  expect(await ask("file/read", { sessionId, path: tab.path })).toMatchObject({ kind: "text", text: "const a = 1" });
+  await expect(ask("file/read", { sessionId, path: "/etc/hosts" })).rejects.toThrow("outside the chat's folder");
+  const listing = await ask("file/list", { sessionId, folders: ["src", "/etc", "../.."] });
+  expect(listing?.folders).toEqual([{ path: "src", entries: [{ name: "a.ts" }] }]);
+});
+
+test("a terminal goes on without a page and without the node, until its session is removed", async () => {
+  const shell = process.env.SHELL;
+  process.env.SHELL = "/bin/sh";
+  try {
+    const page = await browser();
+    const sessionId = await page.begin("hello");
+    const tabId = await page.ask("bench/open", { sessionId, kind: "terminal" });
+    const grid = { cols: 90, rows: 30 };
+    await page.ask("terminal/open", { sessionId, tabId, channel: 7, after: 0, ...grid });
+    page.type(7, "pwd -P; echo $$ > pid\n");
+    await page.prints(7, realpathSync(home));
+    await eventually(() => existsSync(join(home, "pid")) && readFileSync(join(home, "pid"), "utf8") !== "");
+    const pid = Number(readFileSync(join(home, "pid"), "utf8"));
+    page.close();
+    await node.stop();
+    node = start();
+    const later = await browser();
+    const { bench } = (await later.ask("session/open", { sessionId, after: 0 })).state;
+    expect(bench.tabs.at(-1)).toEqual({ id: tabId, kind: "terminal", title: "Terminal", ended: false });
+    await later.ask("terminal/open", { sessionId, tabId, channel: 1, after: 0, ...grid });
+    await later.prints(1, realpathSync(home));
+    later.type(1, "echo pid=$$\n");
+    await later.prints(1, `pid=${pid}`);
+    await later.ask("session/remove", { sessionId });
+    await eventually(() => !runs(pid));
+  } finally {
+    process.env.SHELL = shell;
+  }
+});
+
+test("a session can be a terminal that starts an agent's own program once, and is there after a restart", async () => {
+  const shell = process.env.SHELL;
+  process.env.SHELL = "/bin/sh";
+  try {
+    const cli = join(home, "own");
+    writeFileSync(cli, `#!/bin/sh\necho ran >> '${join(home, "ran")}'\necho "at $(pwd -P), it is $((20 + 22))"\n`, {
+      mode: 0o755,
+    });
+    program.cli = cli;
+    const page = await browser();
+    const { id: sessionId, agent, title } = await page.ask("terminal/create", { agent: "fake", cwd: home });
+    expect({ agent, title }).toEqual({ agent: undefined, title: "Fake" });
+    expect((await page.ask("terminal/create", { cwd: home })).title).toBe("Terminal");
+    expect((await page.ask("terminal/create", { cwd: home })).title).toBe("Terminal 2");
+    const { state } = await page.ask("session/open", { sessionId, after: 0 });
+    const { id: tabId } = state.terminal!;
+    const grid = { cols: 200, rows: 30 };
+    await page.ask("terminal/open", { sessionId, tabId, channel: 1, after: 0, ...grid });
+    await page.prints(1, `at ${realpathSync(home)}, it is 42`);
+    await expect(page.ask("session/prompt", { sessionId, prompt: text("hi") })).rejects.toThrow("no agent works in it");
+    page.close();
+    await node.stop();
+    node = start();
+    const later = await browser();
+    expect(later.hello.sessions.map((session) => session.title).toSorted()).toEqual(["Fake", "Terminal", "Terminal 2"]);
+    await later.ask("terminal/open", { sessionId, tabId, channel: 1, after: 0, ...grid });
+    await later.prints(1, "it is 42");
+    later.type(1, "echo $$ > pid\n");
+    const pidFile = join(home, "pid");
+    await eventually(() => existsSync(pidFile) && readFileSync(pidFile, "utf8") !== "");
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    expect(readFileSync(join(home, "ran"), "utf8")).toBe("ran\n");
+    await later.ask("session/remove", { sessionId });
+    await eventually(() => !runs(pid));
+  } finally {
+    process.env.SHELL = shell;
+  }
+});
+
+test("Git can be uninstalled, which takes its tab from every session, and installed again", async () => {
+  const [one, other] = [await browser(), await browser()];
+  expect(one.hello.ownApps).toEqual({ git: true });
+  const [open, closed] = [await one.begin("hello"), await one.begin("hello")];
+  for (const sessionId of [open, closed]) await one.ask("bench/open", { sessionId, kind: "own", app: "git" });
+  await one.ask("bench/close", { sessionId: closed, tabIds: ["git"] });
+  await one.ask("own_app/set", { app: "git", installed: false });
+  const told = await other.until((m) => ("event" in m && m.event === "own_apps" ? m : undefined));
+  expect(told.ownApps).toEqual({ git: false });
+  const benchOf = async (page: typeof one, sessionId: string) =>
+    (await page.ask("session/open", { sessionId, after: 0 })).state.bench;
+  for (const sessionId of [open, closed]) expect(await benchOf(one, sessionId)).toEqual({ tabs: [], canReopen: false });
+  await node.stop();
+  node = start();
+  const later = await browser();
+  expect(later.hello.ownApps).toEqual({ git: false });
+  const fresh = await later.begin("hello");
+  expect((await benchOf(later, fresh)).tabs).toEqual([]);
+  await expect(later.ask("bench/open", { sessionId: fresh, kind: "own", app: "git" })).rejects.toThrow("not installed");
+  await later.ask("own_app/set", { app: "git", installed: true });
+  expect(await later.ask("bench/open", { sessionId: fresh, kind: "own", app: "git" })).toBe("git");
+});
+
+test("the desktop is watched by many and controlled by one", async () => {
+  const engine = join(home, "relay-engine");
+  // Says who came, and repeats what it is sent. Another that takes the control sends the one before away.
+  writeFileSync(
+    engine,
+    `#!${process.execPath}
+const arg = (name) => process.argv[process.argv.indexOf(name) + 1];
+const token = (await Bun.file(arg("--token-file")).text()).trim();
+let owner;
+let copied = "";
+Bun.serve({
+  hostname: "127.0.0.1",
+  port: Number(arg("--port")),
+  async fetch(request, server) {
+    const { pathname } = new URL(request.url);
+    if (pathname === "/clipboard" && request.headers.get("authorization") === "Bearer " + token) {
+      if (request.method === "POST") copied = await request.text();
+      return Response.json({ text: copied });
+    }
+    if (!request.headers.get("sec-websocket-protocol")?.includes("bearer." + token)) return new Response("", { status: 401 });
+    return server.upgrade(request, { data: new URL(request.url).search }) ? undefined : new Response("", { status: 400 });
+  },
+  websocket: {
+    open(socket) {
+      if (socket.data.startsWith("?take=1")) [owner?.close(4001, "taken"), (owner = socket)];
+      socket.send(new TextEncoder().encode(" ".repeat(13) + socket.data));
+    },
+    message: (socket, message) => void socket.send(message),
+  },
+});
+`,
+    { mode: 0o755 },
+  );
+  engineFile = engine;
+  try {
+    const [one, other] = [await browser(), await browser()];
+    // What a terminal's output starts with, which `prints` leaves out.
+    const head = " ".repeat(13);
+    await one.ask("desktop/open", { channel: 7, control: false });
+    await one.prints(7, "?view=1");
+    await one.ask("desktop/open", { channel: 8, control: true });
+    one.type(8, `${head}a key`);
+    await one.prints(8, "a key");
+    await one.ask("desktop/clipboard", { channel: 8, text: "copied" });
+    expect(await one.ask("desktop/clipboard", { channel: 8 })).toBe("copied");
+    await expect(one.ask("desktop/clipboard", { channel: 7 })).rejects.toThrow("has the control");
+    await other.ask("desktop/open", { channel: 7, control: true, sound: "opus" });
+    await other.prints(7, "?take=1&audio=1");
+    expect(await one.until((m) => ("event" in m && m.event === "desktop_closed" ? m : undefined))).toMatchObject({
+      channel: 8,
+      taken: true,
+    });
+  } finally {
+    engineFile = undefined;
+  }
+});
+
+test("an agent this computer does not have is not offered", async () => {
+  program.installed = () => false;
+  expect((await browser()).hello.agents.map(({ id }) => id)).toEqual(["other"]);
+});
+
+test("files and an empty folder that a crash left behind go at the next start", async () => {
+  const left = join(home, "data", "folders", "left");
+  const files = join(home, "data", "files", "left");
+  mkdirSync(left);
+  mkdirSync(files);
+  await node.stop();
+  node = start();
+  expect(existsSync(left)).toBe(false);
+  expect(existsSync(files)).toBe(false);
+});

@@ -1,0 +1,10 @@
+/*
+ * Motion, through the design system: components use these, never "motion/react" directly, so
+ * the numbers stay in one place. `motion` is Motion's async component: layout and drag code load
+ * the first time something needs them, so the first page carries only Motion's shell.
+ */
+export { AnimatePresence, motion, Reorder, useDragControls, useReducedMotion } from "motion/react"
+export { MotionProvider } from "./MotionProvider"
+export { hop, shake } from "./signals"
+export { duration, ease, transitions } from "./tokens"
+export type { DragControls } from "motion/react"

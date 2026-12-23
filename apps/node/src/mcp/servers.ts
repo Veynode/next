@@ -1,0 +1,207 @@
+import type { Tool } from "@modelcontextprotocol/client";
+import type { McpServerConfig, McpServerInfo, OwnApp, Params } from "@veynode/protocol";
+
+import type { OwnAppStore } from "../store/own-apps";
+import type { KeptServer, McpConfigStore } from "./config";
+import { McpServer } from "./server";
+import { logoOf } from "./logo";
+import { backPage, SignIn } from "./sign-in";
+
+/** The name of the server that is part of the node: see veynode.ts. */
+export const VEYNODE = "veynode";
+
+/** An open Git page asks every 25 seconds. Its server keeps nothing that the next one would miss. */
+const OWN_IDLE_MS = 2 * 60_000;
+/** Every agent that starts asks each server for its tools, and uses few of them. A program takes some 100 MB. */
+const IDLE_MS = 5 * 60_000;
+
+/** How the server of each App that comes with Veynode is started: a program and its arguments. */
+export type OwnPrograms = Record<OwnApp, string[]>;
+
+/** The MCP servers of this computer: those the person added, and behind `own` those of Veynode's own Apps. */
+export class McpServers {
+  /** Where a browser comes back to from a sign-in. The web app's service worker leaves what is under /api alone. */
+  static readonly SIGNED_IN = "/api/signed-in";
+  /** The node's. Known once it listens. */
+  port = 0;
+  readonly #store: McpConfigStore;
+  readonly #ownApps: OwnAppStore;
+  readonly #programs: OwnPrograms;
+  readonly #servers = new Map<string, McpServer>();
+  readonly #own = new Map<OwnApp, McpServer>();
+  readonly #logos = new Map<string, Promise<string | null>>();
+  readonly #listeners = new Set<(which: "status" | "servers") => void>();
+
+  constructor(store: McpConfigStore, ownApps: OwnAppStore, programs: OwnPrograms) {
+    this.#store = store;
+    this.#ownApps = ownApps;
+    this.#programs = programs;
+    for (const [name, config] of Object.entries(store.all())) this.#servers.set(name, this.#make(name, config));
+  }
+
+  /** `servers`: one came or went. `status`: only what is known of them changed. */
+  onChange(listener: (which: "status" | "servers") => void): void {
+    this.#listeners.add(listener);
+  }
+
+  all(): McpServer[] {
+    return [...this.#servers.values()];
+  }
+
+  /** Those an agent gets. */
+  on(): McpServer[] {
+    return this.all().filter(({ isOn }) => isOn);
+  }
+
+  list(): McpServerInfo[] {
+    return this.all().map(({ info }) => info);
+  }
+
+  get(name: string): McpServer {
+    const server = this.#servers.get(name);
+    if (!server) throw new Error(`There is no MCP server called ${name} any more`);
+    return server;
+  }
+
+  /** The server of an App that comes with Veynode. No agent gets it, and it is in no list. */
+  own(app: OwnApp): McpServer {
+    if (!this.#ownApps.has(app)) throw new Error("This App is not installed. Settings has it");
+    const known = this.#own.get(app);
+    if (known) return known;
+    const command = this.#programs[app].map((word) => JSON.stringify(word)).join(" ");
+    // In the compiled program, `execPath` is this program; the variable makes it run the script it is given. No server
+    // the person adds can have a name with a colon, so none is on the same origin.
+    const server = new McpServer(`veynode:${app}`, { command, env: { BUN_BE_BUN: "1" } }, () => undefined, {
+      isOwn: true,
+      idleMs: OWN_IDLE_MS,
+    });
+    this.#own.set(app, server);
+    return server;
+  }
+
+  /** It was uninstalled: its program ends. */
+  endOwn(app: OwnApp): void {
+    void this.#own.get(app)?.close();
+    this.#own.delete(app);
+  }
+
+  /** Throws when a new server cannot have this name. */
+  mustBeFree(name: string): void {
+    if (name.toLowerCase() === VEYNODE) throw new Error("Veynode's own server has this name. Choose another");
+    if (this.#servers.has(name)) throw new Error(`There is already a server called ${name}`);
+  }
+
+  add(name: string, config: McpServerConfig): void {
+    this.mustBeFree(name);
+    this.#store.set(name, config);
+    this.#servers.set(name, this.#make(name, config));
+    this.#tell("servers");
+    // So that the person sees at once whether it works.
+    this.#look(name);
+  }
+
+  remove(name: string): void {
+    const server = this.get(name);
+    this.#store.set(name, null);
+    this.#servers.delete(name);
+    void server.close();
+    this.#tell("servers");
+  }
+
+  async connect(name: string): Promise<void> {
+    await this.get(name).rest();
+    this.#look(name);
+  }
+
+  /** Starts it anew, for the agent that changed its code. What it has now, or why it does not work. */
+  async restart(name: string): Promise<Tool[]> {
+    const server = this.get(name);
+    await server.rest();
+    const tools = await server.tools();
+    // Agents that were told that it does not work, or of other tools.
+    this.#tell("servers");
+    return tools;
+  }
+
+  switch(name: string, on: boolean): void {
+    const server = this.get(name);
+    this.#store.change(name, { switchedOff: on ? undefined : true });
+    void server.switch(on);
+    this.#tell("servers");
+    if (on) this.#look(name);
+  }
+
+  /** The page to sign in on, or null when the person has to give a client first: `needsClient` says so too. */
+  async signIn({ name, client }: Params<"server/sign_in">): Promise<string | null> {
+    const { signIn } = this.get(name);
+    if (!signIn) throw new Error("This server has a key of its own. Remove it, and add it again without that");
+    const page = await signIn.begin(client);
+    this.#tell("status");
+    return page;
+  }
+
+  /** Asked once for each address, until the node ends. One that was not found is looked for again. */
+  async logo(name: string): Promise<string | null> {
+    const { config } = this.get(name);
+    if (!("url" in config)) return null;
+    const { url } = config;
+    const asked = this.#logos.get(url) ?? logoOf(url);
+    this.#logos.set(url, asked);
+    const logo = await asked;
+    if (!logo) this.#logos.delete(url);
+    return logo;
+  }
+
+  /** The person's browser is back from a sign-in. Anyone could send one here, so only the one that was begun counts. */
+  async signedIn(said: URLSearchParams): Promise<Response> {
+    const server = this.all().find(({ signIn }) => signIn?.hasBegun(said.get("state")));
+    const again = "Go back to Veynode and press Sign in again.";
+    if (!server?.signIn) return backPage("This sign-in is over", again, 400);
+    try {
+      await server.signIn.finish(said);
+    } catch (error) {
+      console.warn(`The sign-in to ${server.name} failed:`, error);
+      return backPage(`Not signed in to ${server.name}`, again, 400);
+    }
+    // The agents that run were told that it does not work.
+    void this.connect(server.name).then(() => this.#tell("servers"));
+    return backPage(`Signed in to ${server.name}`, "You can close this and go back to Veynode.");
+  }
+
+  close(): Promise<unknown> {
+    return Promise.all([...this.all(), ...this.#own.values()].map((server) => server.close()));
+  }
+
+  #look(name: string): void {
+    // What went wrong is in its status.
+    this.get(name)
+      .tools()
+      .catch(() => undefined);
+  }
+
+  #make(name: string, config: KeptServer): McpServer {
+    const isRemote = "url" in config;
+    // The person has a key, and with it no need to sign in.
+    const hasKey = isRemote && Object.keys(config.headers).some((header) => header.toLowerCase() === "authorization");
+    return new McpServer(name, config, () => this.#tell("status"), {
+      switchedOff: config.switchedOff,
+      entries: config.entries,
+      keepEntries: (entries) => this.#store.change(name, { entries }),
+      ...(isRemote ? {} : { idleMs: IDLE_MS }),
+      ...(isRemote && !hasKey && { signIn: this.#signInTo(name, config.url) }),
+    });
+  }
+
+  #signInTo(name: string, url: string): SignIn {
+    return new SignIn(url, {
+      // By this name: the MCP spec has it so, and services that know their apps' addresses allow it.
+      back: () => `http://localhost:${this.port}${McpServers.SIGNED_IN}`,
+      kept: () => this.#store.all()[name]?.signIn ?? {},
+      keep: (signIn) => this.#store.change(name, { signIn }),
+    });
+  }
+
+  #tell(which: "status" | "servers"): void {
+    for (const listener of this.#listeners) listener(which);
+  }
+}

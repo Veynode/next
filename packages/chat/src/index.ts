@@ -1,0 +1,33 @@
+/**
+ * @veynode/chat: the chat, drawn from a view model (model.ts), and a coding agent's session, drawn from
+ * its log (agent/). Components only take props. Styles: "@veynode/chat/styles.css".
+ */
+export * from "./model"
+export { ChatRoom } from "./room/ChatRoom"
+export { AgentComposer } from "./agent/AgentComposer"
+export { putBack } from "./agent/attachments"
+export { AppAsk } from "./agent/AppAsk"
+export { AgentTranscript, type AgentTranscriptProps } from "./agent/AgentTranscript"
+export { type Takeovers, TakeoversContext } from "./agent/TakeoverStep"
+export { modelNameOf, SettingButton } from "./agent/choices"
+export { type DrawPicture, isUnsent, picturesOf, unsentPicturesOf } from "./agent/pictures"
+export { TakeoverBar } from "./parts/TakeoverBar"
+export { AppCard, AppIconContext, AppsContext } from "./apps/AppCard"
+export { AppSlot } from "./apps/AppSlot"
+export { InlineApp } from "./apps/InlineApp"
+
+// For the trial with Bots and the mockups, which are not in Git.
+/** @public */
+export { type ChatSpeaker, isAgent, SpeakerMark } from "./parts/SpeakerMark"
+/** @public */
+export { Composer } from "./composer/Composer"
+/** @public */
+export { Transcript } from "./transcript/Transcript"
+/** @public */
+export { ApprovalCard } from "./parts/ApprovalCard"
+/** @public */
+export { TaskSteps } from "./parts/TaskSteps"
+/** @public */
+export { EditSteps } from "./parts/EditSteps"
+/** @public */
+export type { TakeoverAction } from "./parts/TakeoverCard"

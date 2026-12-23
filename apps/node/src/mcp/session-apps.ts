@@ -1,0 +1,335 @@
+import type { SessionUpdate, ToolCallUpdate } from "@agentclientprotocol/sdk";
+import type { CallToolResult, Tool } from "@modelcontextprotocol/client";
+import {
+  type AppCall,
+  type AppNote,
+  type AppResult,
+  type BenchTab,
+  type ContentBlock,
+  OWN_APPS,
+  type OwnApp,
+  type Params,
+  type PermissionOption,
+  type SessionEntry,
+  type SessionEvent,
+} from "@veynode/protocol";
+
+import type { AppView } from "../store/session-store";
+import type { RunTool } from "./offer";
+import { isEntry, isFor, titleOf, viewOf } from "./server";
+import type { McpServers } from "./servers";
+
+/** What the Apps of a session need of it. */
+export type AppsSession = {
+  /** Where Veynode's own Apps work. They are told, and cannot choose another. */
+  where: { folder: string; alone: boolean };
+  /** What its log has of these types. */
+  events: (...types: SessionEvent["type"][]) => Iterable<SessionEvent>;
+  log: (entry: SessionEntry) => void;
+  /** Asks the person in the conversation: the option they chose, or undefined when nobody answered until `signal`. */
+  ask: (toolCall: ToolCallUpdate, options: PermissionOption[], signal: AbortSignal) => Promise<string | undefined>;
+  /** A page goes with the session it is in, so that an old conversation shows what it showed. */
+  keepView: (view: AppView) => string;
+  readView: (id: string) => AppView;
+  onNotes: (notes: AppNote[]) => void;
+};
+
+/** `said`: in the App's own words. `did`: what it had done since the agent last heard. */
+type Note = { title: string; server: string; said: string | null; did: string[] };
+
+const ALWAYS = "always";
+const DECLINED = "The person did not allow this";
+const OPTIONS: PermissionOption[] = [
+  { optionId: "once", name: "Allow", kind: "allow_once" },
+  { optionId: ALWAYS, name: "Always in this chat", kind: "allow_always" },
+  { optionId: "no", name: "Decline", kind: "reject_once" },
+];
+/** Of each result the agent is told about. */
+const TOLD = 4000;
+const MOST_TOLD = 20;
+/** What a toast has room for. */
+const LONGEST_REASON = 200;
+
+type How = Pick<Params<"app/call">, "pressed" | "unasked">;
+
+/** The Apps in one session: those the agent's calls bring, and what they ask for. */
+export class SessionApps {
+  readonly #servers: McpServers;
+  readonly #session: AppsSession;
+  readonly #notes = new Map<string, Note>();
+  /** Those with a tab. */
+  #tabs = new Set<string>();
+  /** Tools the person allows in this session without a question, once they were read from its log. */
+  #allowed: Set<string> | undefined;
+  /** Tools of an App that the person declined: it may ask for them again only when they press something in it. */
+  readonly #declined = new Set<string>();
+  /** The one call of each App's tool that the person is asked about. */
+  readonly #asked = new Map<string, { appId: string; args: string; run: Promise<AppResult>; gone: AbortController }>();
+
+  constructor(servers: McpServers, session: AppsSession) {
+    this.#servers = servers;
+    this.#session = session;
+  }
+
+  get notes(): AppNote[] {
+    return [...this.#notes].map(([appId, { title, server }]) => ({ appId, title, server }));
+  }
+
+  /** The agent calls a tool. If it brings an App, that shows while the tool still works. */
+  readonly run: RunTool = async (server, name, args, { signal, toolCallId, params, notify }) => {
+    const tool = (await server.tools()).find((one) => one.name === name);
+    if (!tool || !isFor("model", tool)) return failed(`There is no tool called ${name}`);
+    server.hold(this);
+    const progressToken = (params?._meta as { progressToken?: string | number } | undefined)?.progressToken;
+    const calling = server.call(name, args, {
+      signal,
+      ...(progressToken !== undefined && {
+        onProgress: (progress) => void notify("notifications/progress", { progressToken, ...progress }).catch(() => {}),
+      }),
+    });
+    const uri = viewOf(tool);
+    if (uri) {
+      const call = {
+        id: crypto.randomUUID(),
+        toolCallId,
+        server: server.name,
+        tool: name,
+        title: titleOf(tool),
+        input: args,
+      };
+      void this.#show(call, server.view(uri), calling);
+    }
+    return calling;
+  };
+
+  /** The person opens one by themselves. Its id, once there is something to show: until then nothing is in the chat. */
+  async open(name: string, toolName: string): Promise<string> {
+    const server = this.#servers.get(name);
+    const tools = await server.tools().catch((error: unknown) => {
+      // What a program prints as it fails is long. Its row in Settings has it.
+      if (server.info.status === "failed") throw new Error(`${name} does not start. Settings, MCP servers, says why`);
+      throw error;
+    });
+    const tool = tools.find((one) => one.name === toolName);
+    const uri = tool && viewOf(tool);
+    if (!uri || !isEntry(tool)) throw new Error(`${name} does not have this App any more`);
+    const [page, result] = await Promise.all([server.view(uri), server.call(toolName, {})]);
+    if (result.isError) throw new Error(textOf(result).slice(0, LONGEST_REASON));
+    const id = crypto.randomUUID();
+    const view = this.#session.keepView(page);
+    const app = { id, server: name, tool: toolName, title: titleOf(tool), input: {}, view };
+    // The agent is not told: to look at something is not to talk about it.
+    this.#session.log({ type: "app", app });
+    this.#session.log({ type: "app_result", appId: id, result });
+    return id;
+  }
+
+  /** The agent has ended, and with it what a server kept for it. */
+  agentEnded(): void {
+    for (const server of this.#servers.all()) server.letGo(this);
+  }
+
+  async view(appId: string): Promise<{ server: string; view: AppView }> {
+    if (isOwn(appId)) {
+      const own = this.#servers.own(appId);
+      const uri = (await own.tools()).map(viewOf).find((one) => one !== undefined);
+      if (!uri) throw new Error("This App has no page");
+      return { server: own.name, view: await own.view(uri) };
+    }
+    const { server, view } = this.#app(appId);
+    return { server, view: this.#session.readView(view) };
+  }
+
+  /** An App ends with its tab, and what it asked the person goes with it. One in the conversation itself has none. */
+  keep(tabs: BenchTab[]): void {
+    const before = this.#tabs;
+    this.#tabs = new Set(tabs.flatMap((tab) => (tab.kind === "app" ? [tab.appId] : [])));
+    for (const { appId, gone } of [...this.#asked.values()])
+      if (before.has(appId) && !this.#tabs.has(appId)) gone.abort();
+  }
+
+  tab(appId: string): { title: string; server: string } {
+    const { title, server } = this.#app(appId);
+    return { title, server };
+  }
+
+  /** An App calls a tool of its server. `how`: see `app/call` in the protocol. */
+  async call(appId: string, name: string, args: Record<string, unknown>, how: How): Promise<AppResult> {
+    const { pressed, unasked } = how;
+    // Awaited here: Bun takes one that fails at once for an error nobody handles.
+    if (isOwn(appId)) return await this.#callOwn(appId, name, args, pressed);
+    const app = this.#app(appId);
+    const server = this.#servers.get(app.server);
+    const tool = (await server.tools()).find((one) => one.name === name);
+    if (!tool || !isFor("app", tool)) throw new Error("This App may not call that tool");
+    // The server's own word. The person trusted it when they added the server.
+    if (tool.annotations?.readOnlyHint) return server.call(name, args);
+
+    const allowed = (this.#allowed ??= alwaysIn(this.#session.events("app", "permission", "answer")));
+    const known = keyOf(app.server, name);
+    // One that no agent has is how the App works inside, and its name says nothing to the person.
+    if (!isFor("model", tool) || allowed.has(known)) {
+      // One that keeps itself up to date would fill the conversation.
+      return pressed ? this.#callLogged(app, tool, args) : server.call(name, args);
+    }
+    if (unasked) throw new Error("The person has to allow this, and has not used the App yet");
+    const mine = JSON.stringify([appId, name]);
+    const same = JSON.stringify(args);
+    const asked = this.#asked.get(mine);
+    if (asked?.args === same) return asked.run;
+    if (asked && pressed) {
+      await asked.run.catch(() => {});
+      return this.call(appId, name, args, how);
+    }
+    if (asked) throw new Error("The person has not answered yet");
+    if (pressed) this.#declined.delete(mine);
+    if (this.#declined.has(mine)) throw new Error(DECLINED);
+    const gone = new AbortController();
+    const run = this.#callLogged(app, tool, args, {
+      signal: gone.signal,
+      allow: () => void allowed.add(known),
+      decline: () => void this.#declined.add(mine),
+    }).finally(() => this.#asked.delete(mine));
+    this.#asked.set(mine, { appId, args: same, run, gone });
+    return run;
+  }
+
+  async read(appId: string, uri: string): Promise<AppResult> {
+    const server = isOwn(appId) ? this.#servers.own(appId) : this.#servers.get(this.#app(appId).server);
+    return server.read(uri);
+  }
+
+  note(appId: string, text: string | null): void {
+    const { title, server } = this.#app(appId);
+    if (text === null) this.#notes.delete(appId);
+    else this.#notes.set(appId, { title, server, did: this.#notes.get(appId)?.did ?? [], said: text });
+    this.#session.onNotes(this.notes);
+  }
+
+  /** What goes with the next prompt, for the agent. After this it is told. */
+  takeNotes(): { titles: string[]; blocks: ContentBlock[] } {
+    const notes = [...this.#notes.values()];
+    this.#notes.clear();
+    if (notes.length > 0) this.#session.onNotes([]);
+    return {
+      titles: notes.map(({ title }) => title),
+      blocks: notes.map((note) => ({ type: "text", text: tell(note) })),
+    };
+  }
+
+  /** It came with Veynode: what the person presses in it is done, as anywhere else in Veynode. */
+  async #callOwn(app: OwnApp, name: string, args: Record<string, unknown>, pressed: boolean): Promise<AppResult> {
+    const server = this.#servers.own(app);
+    const tool = (await server.tools()).find((one) => one.name === name);
+    if (!tool || !isFor("app", tool)) throw new Error("This App may not call that tool");
+    if (!tool.annotations?.readOnlyHint && !pressed) throw new Error("Only a press in the App does this");
+    return server.call(name, { ...args, ...this.#session.where });
+  }
+
+  /** In the log like a step of the agent's, so that the conversation has what was done. */
+  async #callLogged(
+    app: AppCall,
+    tool: Tool,
+    args: Record<string, unknown>,
+    question?: { signal: AbortSignal; allow: () => void; decline: () => void },
+  ): Promise<AppResult> {
+    const toolCallId = `app-${crypto.randomUUID()}`;
+    const title = `${app.title}: ${titleOf(tool)}`;
+    const step = {
+      toolCallId,
+      title,
+      kind: "other" as const,
+      status: "in_progress" as const,
+      content: [textBlock(`\`\`\`json\n${JSON.stringify(args, null, 2)}\n\`\`\``)],
+      _meta: { veynode: { app: app.id, tool: tool.name } },
+    } satisfies ToolCallUpdate;
+    const log = (change: Partial<ToolCallUpdate>) => {
+      const update: SessionUpdate = { sessionUpdate: "tool_call_update", toolCallId, ...change };
+      this.#session.log({ type: "update", update });
+    };
+    if (!question) this.#session.log({ type: "update", update: { sessionUpdate: "tool_call", ...step } });
+    else {
+      const chosen = await this.#session.ask(step, OPTIONS, question.signal);
+      if (chosen === ALWAYS) question.allow();
+      else if (chosen !== "once") {
+        // One that comes back may ask again.
+        if (!question.signal.aborted) question.decline();
+        log({ status: "failed" });
+        throw new Error(DECLINED);
+      }
+    }
+    try {
+      const result = await this.#servers.get(app.server).call(tool.name, args);
+      log({ status: result.isError ? "failed" : "completed", content: [textBlock(textOf(result))] });
+      this.#did(app, `${tool.name}(${JSON.stringify(args)}) returned: ${textOf(result)}`);
+      return result;
+    } catch (error) {
+      log({ status: "failed", content: [textBlock(error instanceof Error ? error.message : String(error))] });
+      throw error;
+    }
+  }
+
+  #did({ id, title, server }: AppCall, what: string): void {
+    const note = this.#notes.get(id) ?? { title, server, said: null, did: [] };
+    this.#notes.set(id, { ...note, did: [...note.did, what.slice(0, TOLD)].slice(-MOST_TOLD) });
+    this.#session.onNotes(this.notes);
+  }
+
+  async #show(call: Omit<AppCall, "view">, reading: Promise<AppView>, calling: Promise<CallToolResult>): Promise<void> {
+    // Its failure is the agent's to hear; here it only means that there is no result to show.
+    const ended = calling.catch(() => null);
+    try {
+      const view = this.#session.keepView(await reading);
+      this.#session.log({ type: "app", app: { ...call, view } });
+    } catch (error) {
+      // Then the call is a line like any other.
+      return console.warn(`The App of ${call.server}/${call.tool} cannot be shown:`, error);
+    }
+    this.#session.log({ type: "app_result", appId: call.id, result: await ended });
+  }
+
+  #app(appId: string): AppCall {
+    for (const event of this.#session.events("app"))
+      if (event.type === "app" && event.app.id === appId) return event.app;
+    throw new Error("This App is not in the chat any more");
+  }
+}
+
+const keyOf = (server: string, tool: string) => JSON.stringify([server, tool]);
+
+/** The tools the person has chosen to always allow, by what the log has of it: a restart does not forget them. */
+function alwaysIn(events: Iterable<SessionEvent>): Set<string> {
+  const servers = new Map<string, string>();
+  const asked = new Map<string, string>();
+  const allowed = new Set<string>();
+  for (const event of events)
+    if (event.type === "app") servers.set(event.app.id, event.app.server);
+    else if (event.type === "permission") {
+      const { app, tool } = (event.toolCall._meta?.veynode ?? {}) as { app?: string; tool?: string };
+      const server = app && servers.get(app);
+      if (server && tool) asked.set(event.requestId, keyOf(server, tool));
+    } else if (event.type === "answer" && event.answer.kind === "option" && event.answer.optionId === ALWAYS) {
+      const known = asked.get(event.requestId);
+      if (known) allowed.add(known);
+    }
+  return allowed;
+}
+
+const isOwn = (appId: string): appId is OwnApp => (OWN_APPS as readonly string[]).includes(appId);
+
+const failed = (text: string): CallToolResult => ({ content: [{ type: "text", text }], isError: true });
+
+const textBlock = (text: string) => ({ type: "content" as const, content: { type: "text" as const, text } });
+
+const textOf = ({ content }: CallToolResult): string =>
+  content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n") || "Done";
+
+/** In marks of its own, so that the agent does not take it for the person's words. */
+function tell({ title, server, said, did }: Note): string {
+  const parts = [
+    ...(said === null ? [] : [said]),
+    ...(did.length > 0 ? ["In this App the person had these tools run:", ...did] : []),
+  ];
+  const name = (text: string) => text.replace(/["<>]/g, "");
+  return `<app name="${name(title)}" server="${name(server)}">\n${parts.join("\n")}\n</app>`;
+}

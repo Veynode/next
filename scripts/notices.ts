@@ -1,0 +1,77 @@
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+
+const ROOT = resolve(import.meta.dir, "..");
+/** What a release is made of, and of the web app's tools the one whose styles are in it. */
+const OURS = ["apps/node", "apps/git", "apps/web", "apps/web/node_modules/tailwindcss"];
+const IS_LICENCE = /^(licen[cs]e|copying|notice)/i;
+
+type Package = { name: string; version: string; license?: string; dependencies?: Record<string, string> };
+
+/**
+ * The licences of what others made that a release has parts of, to go along with it. All packages that our own depend
+ * on, and what those do: a few too many, as a bundle leaves out what it does not use. And what is in the programs and
+ * the WebAssembly among them, which they do not say themselves.
+ */
+export async function notices(): Promise<string> {
+  const found = new Map<string, string>();
+  const seen = new Set<string>();
+  const add = (folder: string) => {
+    if (seen.has(folder)) return;
+    seen.add(folder);
+    const text = readFileSync(join(folder, "package.json"), "utf8");
+    const { name, version, license, dependencies = {} } = JSON.parse(text) as Package;
+    if (!name.startsWith("@veynode/")) {
+      const texts = readdirSync(folder)
+        .filter((file) => IS_LICENCE.test(file))
+        .map((file) => readFileSync(join(folder, file), "utf8"));
+      if (license === undefined && texts.length === 0) throw new Error(`${name} does not say its licence`);
+      found.set(`${name} ${version}`, [`Licence: ${license ?? "see below"}`, ...texts].join("\n\n"));
+    }
+    for (const dependency of Object.keys(dependencies)) add(folderOf(dependency, folder));
+  };
+  for (const folder of OURS) add(realpathSync(join(ROOT, folder)));
+
+  const github = "https://raw.githubusercontent.com";
+  found.set(`Bun ${Bun.version}`, await textAt(`${github}/oven-sh/bun/bun-v${Bun.version}/LICENSE.md`));
+  found.set("Ghostty, in @wterm/ghostty", await textAt(`${github}/ghostty-org/ghostty/main/LICENSE`));
+  const [, version] = [...found.keys()].find((name) => name.startsWith("agent-desktop "))!.split(" ");
+  const lock = Bun.TOML.parse(await textAt(`${github}/vercel-labs/agent-desktop/v${version}/Cargo.lock`));
+  await Promise.all(
+    // Those without a source are its own.
+    (lock as { package: (Package & { source?: string })[] }).package.map(async ({ name, version: its, source }) => {
+      if (source) found.set(`${name} ${its}, in agent-desktop`, await licenceOfCrate(name, its));
+    }),
+  );
+  const line = "=".repeat(80);
+  return [...found]
+    .toSorted(([a], [b]) => (a < b ? -1 : 1))
+    .map(([name, text]) => `${line}\n${name}\n${text.trim()}\n`)
+    .join("\n");
+}
+
+/** Where a package gets another one from. */
+function folderOf(name: string, from: string): string {
+  const folder = join(from, "node_modules", name);
+  if (existsSync(folder)) return realpathSync(folder);
+  if (from === dirname(from)) throw new Error(`${name} is not installed`);
+  return folderOf(name, dirname(from));
+}
+
+async function licenceOfCrate(name: string, version: string): Promise<string> {
+  const crate = new Bun.Archive(
+    await (await at(`https://static.crates.io/crates/${name}/${version}/download`)).bytes(),
+  );
+  const files = [...(await crate.files())].map(([path, file]) => ({ name: path.split("/").slice(1).join("/"), file }));
+  const about = Bun.TOML.parse(await files.find((file) => file.name === "Cargo.toml")!.file.text());
+  const { license = "see below" } = (about as { package: Partial<Package> }).package;
+  const texts = files.filter((file) => IS_LICENCE.test(file.name)).map(({ file }) => file.text());
+  return [`Licence: ${license}`, ...(await Promise.all(texts))].join("\n\n");
+}
+
+async function at(url: string): Promise<Response> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  return response;
+}
+const textAt = async (url: string) => (await at(url)).text();

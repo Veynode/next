@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>@veynode/keyboard: whole-page scrolling</title>
+    <style>
+      body {
+        margin: 0;
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+        background: #131316;
+        color: #eee;
+      }
+      main {
+        padding: 16px;
+      }
+      label {
+        display: block;
+        margin-top: 18px;
+        color: #aaa;
+        font-size: 13px;
+      }
+      input,
+      textarea {
+        width: 100%;
+        box-sizing: border-box;
+        margin-top: 6px;
+        padding: 8px 10px;
+        font: inherit;
+        font-size: max(16px, 1em);
+        border: 1px solid #333;
+        border-radius: 8px;
+        background: #0c0c0e;
+        color: inherit;
+      }
+      p {
+        color: #888;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Whole-page scrolling (document mode)</h1>
+      <p>
+        There is no inner scroll area here: the window itself scrolls. The controller detects document mode by itself:
+        it neither shrinks the page nor cancels the browser's pan, and only publishes the CSS variables.
+      </p>
+      <p id="state">Keyboard: —</p>
+    </main>
+    <script type="module" src="./document.ts"></script>
+  </body>
+</html>

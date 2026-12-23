@@ -1,0 +1,62 @@
+import { useLayoutEffect, useRef, useState, type RefObject } from "react"
+
+const ONE_LINE = 37
+/** Of the words, without the field's padding. */
+const MOST = 148
+
+/** How wide the words would be on one line, in the editor's own font. */
+function lineWidth(words: HTMLTextAreaElement) {
+  const ctx = document.createElement("canvas").getContext("2d")
+  if (!ctx) return Number.POSITIVE_INFINITY
+  ctx.font = getComputedStyle(words).font
+  return ctx.measureText(words.value).width
+}
+
+/**
+ * Whether the composer is "stacked": the words on a row of their own, the buttons on a second
+ * row. The rule: stack once the words wrap or hold a new line; go back only when they are
+ * shorter than when it stacked and fit the pill again.
+ * The textarea also grows with its words here, up to ten lines. The movement between the two
+ * shapes is Motion's layout animation, in the Composer.
+ */
+export function useComposerStacked(editor: RefObject<HTMLTextAreaElement | null>, text: string) {
+  const [stacked, setStacked] = useState(false)
+  const pillWidth = useRef(0)
+  const stackedAt = useRef(0)
+  // A window that is resized or a phone that is turned wraps the words anew.
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const words = editor.current
+    if (!words) return
+    const observer = new ResizeObserver(() => setWidth(words.clientWidth))
+    observer.observe(words)
+    return () => observer.disconnect()
+  }, [editor])
+
+  useLayoutEffect(() => {
+    const words = editor.current
+    if (!words) return
+    words.style.height = "auto"
+    const { paddingTop, paddingBottom } = getComputedStyle(words)
+    const most = MOST + parseFloat(paddingTop) + parseFloat(paddingBottom)
+    words.style.height = `${Math.min(words.scrollHeight, most)}px`
+    const written = words.value
+    if (!stacked) {
+      pillWidth.current = words.clientWidth
+      if (written && (text.includes("\n") || words.scrollHeight > ONE_LINE)) {
+        stackedAt.current = written.length
+        setStacked(true)
+      }
+    } else if (!written) {
+      setStacked(false)
+    } else if (
+      written.length < stackedAt.current &&
+      !text.includes("\n") &&
+      lineWidth(words) < pillWidth.current - 28
+    ) {
+      setStacked(false)
+    }
+  }, [editor, text, stacked, width])
+
+  return stacked
+}

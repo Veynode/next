@@ -1,0 +1,36 @@
+@import "tailwindcss";
+@import "@veynode/ui/styles.css";
+
+@source "./";
+
+/* Here the screen is the panel the page is in. As in main.tsx. */
+@theme {
+  --breakpoint-md: 440px;
+}
+
+/* What lies over the foot of the page, such as a phone's home indicator: the host says how much. What scrolls runs on
+   under it, and ends above it. */
+:root {
+  --inset-bottom: 0px;
+  /* How high it is, for what has to stay above it. */
+  --commit-bar: 88px;
+}
+@media (width < 440px) {
+  :root {
+    --commit-bar: 104px;
+  }
+}
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  overflow: hidden;
+  /* A panel's, not the paper around it. */
+  background: var(--background);
+}
+#root {
+  display: flex;
+  flex-direction: column;
+}

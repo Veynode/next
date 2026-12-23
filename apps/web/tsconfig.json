@@ -1,0 +1,29 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist/types",
+    "jsx": "react-jsx",
+    // TanStack Start: with it on, server code can leak into the client bundle.
+    "verbatimModuleSyntax": false,
+    "types": ["bun", "vite/client"],
+    // Also a file without imports has names of its own: the service worker.
+    "moduleDetection": "force"
+  },
+  "include": ["src", "vite.config.ts"],
+  "references": [
+    {
+      "path": "../../packages/ui"
+    },
+    { "path": "../../packages/virtual-list" },
+    {
+      "path": "../../packages/navigation"
+    },
+    {
+      "path": "../../packages/protocol"
+    },
+    {
+      "path": "../../packages/chat"
+    }
+  ]
+}

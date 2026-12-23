@@ -1,0 +1,28 @@
+import { queryOptions } from "@tanstack/react-query"
+
+import type { Place } from "../../data/nodes"
+
+/** What is in a folder of that computer. Without a path: in the home folder. It is not kept: a folder that went would still be shown. */
+export const folderQuery = ({ id, node }: Place, path: string | undefined) =>
+  queryOptions({
+    queryKey: ["folder", id ?? null, path ?? null],
+    queryFn: () => node.request("folder/list", { path }),
+    gcTime: 0,
+  })
+
+const historyKey = ({ id }: Place, agent: string) => ["history", id ?? null, agent]
+/** The chats an agent on that computer has from elsewhere, as they were asked for so far. */
+export const historyFilter = (place: Place, agent: string) => ({ queryKey: historyKey(place, agent) })
+
+/** The chats an agent on that computer has from elsewhere. It is asked on until it has told all of them. */
+export const historyQuery = (place: Place, agent: string, query: string, limit: number) =>
+  queryOptions({
+    queryKey: [...historyKey(place, agent), query, limit],
+    queryFn: () => place.node.request("history/list", { agent, query, limit }),
+    // The last ones stay while others are looked for, but not another agent's.
+    placeholderData: (last, from) =>
+      historyKey(place, agent).every((part, i) => from?.queryKey[i] === part) ? last : undefined,
+    refetchInterval: ({ state }) =>
+      state.status === "success" && state.fetchStatus === "idle" && state.data?.reading ? 1 : false,
+    refetchIntervalInBackground: true,
+  })

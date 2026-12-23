@@ -1,0 +1,726 @@
+import type {
+  ContentBlock,
+  Earlier,
+  LaterPart,
+  LogPart,
+  NamedPicture,
+  PermissionOption,
+  PlanEntry,
+  SessionEvent,
+  SessionUpdate,
+  Takeover,
+  ToolCallContent,
+  ToolCallLocation,
+  ToolCallUpdate,
+  ToolKind,
+} from "@veynode/protocol"
+import { beginningOf, createdDiff, isLong, namedPictureOf, outlivesTurn, withoutLong } from "@veynode/protocol"
+import type { StickerKind } from "@veynode/ui"
+
+import type { ChatApp } from "../apps/bridge"
+import { readPrompt, shortened, shortOf, wasStopped, wasSummarised } from "./prompt-text"
+import { type Field, fieldsOf } from "./question-fields"
+
+/**
+ * An agent's session as its page draws it: the log (ACP's updates and what Veynode adds) put together into
+ * the things a person sees. Nothing here knows React.
+ */
+export type Timeline = {
+  /** The last entry of the log that is in it, and when that was. */
+  seq: number
+  at?: number | undefined
+  /** A turn is running. */
+  running: boolean
+  items: TimelineItem[]
+  /** It does not begin with the log: what there is before it. */
+  earlier?: Earlier | undefined
+  /** Nor does it end with it: what comes after the items is left out, but for what runs there, waits or was the last, and the last App. */
+  cut?: TimelineItem[] | undefined
+  /** With `cut`: the entry of the log that what is left out begins with. */
+  later?: number | undefined
+  /** With `cut`: the last entry there was when something came that is left out, and that the bench wants (`isAbout`). */
+  missing?: number | undefined
+}
+
+type Base = {
+  id: string
+  /** The entry of the log that began it. */
+  seq: number
+  /** The tool call it belongs to, when a subagent said or did it. */
+  parent?: string | undefined
+}
+
+export type PromptItem = Base & {
+  kind: "prompt"
+  at: number
+  text: string
+  /** The beginning of a long text: what is shown of it at first. */
+  short?: string | undefined
+  images: Picture[]
+  files: SentFile[]
+  /** It waited under the talk before the agent read it: it does not come from the composer. */
+  waited?: boolean | undefined
+}
+export type TextItem = Base & { kind: "text"; messageId: string | null; text: string }
+type ImageItem = Base & { kind: "image"; image: Picture }
+export type ThoughtItem = Base & { kind: "thought"; text: string; startedAt: number; endedAt?: number | undefined }
+export type PlanItem = Base & { kind: "plan"; entries: PlanEntry[] }
+type NoticeItem = Base & { kind: "notice"; tone: "info" | "error"; title: string; detail?: string | undefined }
+export type QuestionItem = Base & {
+  kind: "question"
+  /** The tool call that asks: the question is drawn in its place. */
+  toolCallId?: string | undefined
+  message: string
+  fields: Field[]
+  /** The answer by field; null when it was declined or nobody answered. Undefined while it waits. */
+  answer?: Record<string, string | number | boolean | string[]> | null | undefined
+}
+export type TakeoverItem = Base & {
+  kind: "takeover"
+  takeover: Takeover
+  /** What the person said of it. Undefined while the agent waits for them. */
+  answer?: "done" | "failed" | "skipped" | undefined
+}
+export type ToolItem = Base & {
+  kind: "tool"
+  title: string
+  toolKind: ToolKind
+  /**
+   * `stopped`: the turn ended before it did. `unknown`: it ran when this was read, which may be long ago. ACP's pending
+   * and in_progress are both `running`: agents do not keep them apart.
+   */
+  status: "running" | "completed" | "failed" | "stopped" | "unknown"
+  content: ToolCallContent[]
+  locations: ToolCallLocation[]
+  /** The command it runs, when it runs one. */
+  command?: string | undefined
+  /** All it writes into a file, when it says so. */
+  written?: string | undefined
+  /** What the command printed. */
+  output?: string | undefined
+  exitCode?: number | undefined
+  /**
+   * Its long texts are not here, only how they begin (see `withoutLong`): it has ended. The last entry of the log about
+   * it, so another number is another text.
+   */
+  more?: number | undefined
+  ask?: Ask | undefined
+  /** The App it brought, which is shown in its place. */
+  app?: ChatApp | undefined
+  /** The App that did it, and not the agent. */
+  byApp?: string | undefined
+  /** It does not end with the turn. */
+  outlives?: boolean | undefined
+}
+
+/** `named`: it is not here, and this is what to ask for it with. */
+export type Picture = { data: string; mimeType: string; named?: NamedPicture | undefined }
+export type SentFile = {
+  name: string
+  size?: number | undefined
+  /** It is no file, but what an App said: the MCP server that is from. */
+  app?: string | undefined
+  /** Where it is, when it was only named. */
+  path?: string | undefined
+  /** It is no file, but a text the agent got, such as an element of a page. It opens to that. */
+  opens?: SentText | undefined
+  /** It is no file, but a command that the person ran. */
+  ran?: Ran | undefined
+}
+export type SentText = {
+  as: "terminal" | "html" | "text"
+  sticker?: StickerKind | undefined
+  /** What it is, in a few words. */
+  detail: string
+  text: string
+}
+/** `command` is empty where only what was printed is known. `short`: how both begin, when they are long. */
+export type Ran = { command: string; output: string; short?: Pick<Ran, "command" | "output"> | undefined }
+export type Ask = {
+  requestId: string
+  options: PermissionOption[]
+  /** Undefined while it waits. */
+  answer?: "allowed" | "declined" | "cancelled" | undefined
+}
+
+export type TimelineItem =
+  | PromptItem
+  | TextItem
+  | ImageItem
+  | ThoughtItem
+  | PlanItem
+  | NoticeItem
+  | QuestionItem
+  | TakeoverItem
+  | ToolItem
+
+export const emptyTimeline: Timeline = { seq: 0, running: false, items: [] }
+
+/** The timeline of a part of the log. */
+export const partOf = ({ events, earlier }: LogPart): Timeline =>
+  extend(earlier ? { seq: earlier.seq - 1, running: earlier.running, items: [], earlier } : emptyTimeline, events)
+
+/** These end where the next part of the log begins: what was thought last does as well. */
+const thoughtUntil = (items: TimelineItem[], at: number | undefined) =>
+  items.map((item) => (item.kind === "thought" && item.endedAt === undefined ? { ...item, endedAt: at } : item))
+
+/** The timeline with the part of the log that comes before it. None of its own items goes or changes. */
+export function precede(timeline: Timeline, part: LogPart): Timeline {
+  const { items, earlier } = partOf(part)
+  const before = thoughtUntil(items, timeline.earlier?.at)
+  // A turn has one plan. The later one says how it is now, and stays where the reader may have it before them.
+  const plan = before.findLastIndex(({ kind }) => kind === "plan" || kind === "prompt")
+  const later = timeline.items.find(({ kind }) => kind === "plan" || kind === "prompt")
+  if (before[plan]?.kind === "plan" && later?.kind === "plan") before.splice(plan, 1)
+  return { ...timeline, items: [...before, ...timeline.items], earlier }
+}
+
+/** Whether an item asks the person something, and has no answer yet. */
+export const waits = (item: TimelineItem) =>
+  item.kind === "question" || item.kind === "takeover"
+    ? item.answer === undefined
+    : item.kind === "tool" && item.ask !== undefined && item.ask.answer === undefined
+
+const goesOn = (item: TimelineItem) => waits(item) || (item.kind === "tool" && item.status === "running")
+
+/** What the node picks of all of a chat (`pick` of its `acp/parts.ts`), of what the page has itself. */
+export const isAbout = {
+  edits: (item: TimelineItem) => item.kind === "tool" && item.content.some(({ type }) => type === "diff"),
+  pictures: (item: TimelineItem) => item.kind === "image" || (item.kind === "prompt" && item.images.length > 0),
+  apps: (item: TimelineItem) => item.kind === "tool" && item.app !== undefined,
+}
+const isPicked = (item: TimelineItem) => Object.values(isAbout).some((is) => is(item))
+
+/** The timeline with no more than its first `most` items, for a page that has too much of it. */
+export function cutAfter(timeline: Timeline, most: number): Timeline {
+  const out = [...timeline.items.slice(most), ...(timeline.cut ?? [])]
+  // What comes goes on from these, not from the last ones that are shown. A subagent may work on after its call ended.
+  const prompt = out.findLast(({ kind }) => kind === "prompt")
+  const last = new Map(out.map((item) => [item.parent, item]))
+  const app = out.findLast(bringsApp)
+  const cut = out.filter((item) => goesOn(item) || item === prompt || item === app || last.get(item.parent) === item)
+  const later = timeline.items[most]?.seq ?? timeline.later
+  return { ...timeline, items: timeline.items.slice(0, most), cut, later, missing: timeline.missing ?? timeline.seq }
+}
+
+/** The timeline that was cut, with the part of the log that comes after its items. */
+export function follow(timeline: Timeline, { events, later }: LaterPart): Timeline {
+  const { items, cut = [], later: from = 1 } = timeline
+  const all = extend({ ...timeline, seq: from - 1, cut: undefined }, events)
+  // Its own items have in them what this part says of them.
+  const came = all.items.slice(items.length)
+  if (later === undefined) return { ...all, items: [...items, ...came] }
+  const known = new Set(came.map(({ id }) => id))
+  return {
+    ...timeline,
+    items: [...items, ...thoughtUntil(came, later.at)],
+    cut: cut.filter(({ id }) => !known.has(id)),
+    later: later.seq,
+  }
+}
+
+/** Whether something with this id is among them: a call, a question or an App. */
+export const isIn = (items: TimelineItem[], id: string): boolean =>
+  items.findLast(
+    (item) => item.id === id || (item.kind === "tool" && (item.ask?.requestId === id || item.app?.id === id)),
+  ) !== undefined
+
+/**
+ * What these entries are about that is from before the timeline, such as the call of a subagent that began long ago: the
+ * timeline has to begin there. Of one that was cut nobody can say it: it may be in what was left out. `strangers` are
+ * nowhere in the log: a skill that runs by itself names a call that nobody made.
+ */
+export function goesBack(
+  { items, earlier, cut }: Timeline,
+  events: SessionEvent[],
+  strangers: ReadonlySet<string>,
+): string | undefined {
+  if (!earlier || cut) return undefined
+  const known = new Set(strangers)
+  const older = (id: string | undefined) => (id === undefined || known.has(id) || isIn(items, id) ? undefined : id)
+  const olderIn = (event: SessionEvent): string | undefined => {
+    switch (event.type) {
+      case "update": {
+        const { update } = event
+        const parent = older(parentOf(update._meta))
+        if (parent !== undefined || !("toolCallId" in update)) return parent
+        const id = update.sessionUpdate === "tool_call_update" ? older(update.toolCallId) : undefined
+        known.add(update.toolCallId)
+        return id
+      }
+      case "permission":
+        // A call that nobody named before is a new one: one that runs is never before the timeline.
+        known.add(event.toolCall.toolCallId).add(event.requestId)
+        return older(parentOf(event.toolCall._meta))
+      case "question":
+      case "takeover":
+        known.add(event.requestId)
+        return undefined
+      case "app":
+        known.add(event.app.toolCallId ?? event.app.id).add(event.app.id)
+        return undefined
+      case "answer":
+        return older(event.requestId)
+      case "app_result":
+        return older(event.appId)
+      default:
+        return undefined
+    }
+  }
+  for (const event of events) {
+    const id = olderIn(event)
+    if (id !== undefined) return id
+  }
+  return undefined
+}
+
+/**
+ * The timeline with more of the log in it. Entries it has already are left out; items that did not change stay the same
+ * objects. What a tool brought back can be a whole file: of a call that has ended only the beginning is kept.
+ */
+export function extend(timeline: Timeline, events: SessionEvent[]): Timeline {
+  const { items, cut, later, missing } = timeline
+  if (cut) {
+    const known = [...items, ...cut]
+    const all = extend({ ...timeline, items: known, cut: undefined }, events)
+    // Also one that is not left out yet, but has changed.
+    const isMissing = all.items.some((item, i) => item !== known[i] && isPicked(item))
+    return { ...cutAfter(all, items.length), later, missing: isMissing ? all.seq : missing }
+  }
+  const next = grown(timeline, events)
+  /** The last entry about each call: the same one, however much of the log comes at once. */
+  const last = new Map<string, number>()
+  for (const event of events) {
+    const said = event.type === "permission" ? event.toolCall : event.type === "update" ? event.update : undefined
+    if (said && "toolCallId" in said) last.set(said.toolCallId, event.seq)
+  }
+  // Items come behind the others or in the place of one.
+  next.items = next.items.map((item, i) =>
+    item === timeline.items[i] || item.kind !== "tool" ? item : withoutLongTexts(item, last.get(item.id) ?? next.seq),
+  )
+  return next
+}
+
+/** A timeline while entries are put into it. */
+type Growing = Timeline & {
+  /** How many items it had before. */
+  had: number
+  /** Where the calls are that these entries are about. */
+  places: Map<string, number>
+}
+
+function grown(timeline: Timeline, events: SessionEvent[]): Timeline {
+  const next: Growing = { ...timeline, items: [...timeline.items], had: timeline.items.length, places: new Map() }
+  for (const event of events) {
+    if (event.seq <= next.seq) continue
+    next.seq = event.until ?? event.seq
+    next.at = event.at
+    add(next, event)
+  }
+  const { seq, at, running, items, earlier } = next
+  return { seq, at, running, items, ...(earlier && { earlier }) }
+}
+
+/** Where a call is, or -1. A long log has thousands: only those from before these entries are looked through. */
+function placeOf({ items, had, places }: Growing, id: string): number {
+  const place = places.get(id)
+  if (place !== undefined) return place
+  for (let i = had - 1; i >= 0; i--) if (items[i]!.kind === "tool" && items[i]!.id === id) return i
+  return -1
+}
+
+function withoutLongTexts(item: ToolItem, seq: number): ToolItem {
+  // The text of a plan is always shown.
+  if (item.status === "running" || item.toolKind === "switch_mode") return item
+  const { content, more } = withoutLong(item.content)
+  const cut = item.output !== undefined && isLong(item.output.length)
+  if (!more && !cut && content === item.content && item.written === undefined) return item
+  return {
+    ...item,
+    content,
+    written: undefined,
+    ...(cut && { output: beginningOf(item.output!) }),
+    ...((more || cut) && { more: item.more ?? seq }),
+  }
+}
+
+/** The long texts of a call. */
+export type Whole = Pick<ToolItem, "content" | "output">
+
+/** They are in what the log has of the call. */
+export function wholeOf(events: SessionEvent[]): Whole {
+  const call = grown(emptyTimeline, events).items.find((item) => item.kind === "tool")
+  return { content: call?.content ?? [], output: call?.output }
+}
+
+const wordsOf = (content: ContentBlock[]) =>
+  content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n")
+
+/** What a prompt says, as it is drawn. */
+export function saidIn(content: ContentBlock[]): Pick<PromptItem, "text" | "short" | "images" | "files"> {
+  const images = content.flatMap((block) => (block.type === "image" ? [pictureOf(block)] : []))
+  const { text, files } = readPrompt(wordsOf(content), images.length > 0)
+  return {
+    text,
+    short: shortOf(text),
+    images,
+    files: [
+      ...files,
+      ...content.flatMap((block) =>
+        block.type === "resource_link" ? [{ name: block.name, size: block.size ?? undefined }] : [],
+      ),
+    ],
+  }
+}
+
+function add(timeline: Growing, event: SessionEvent): void {
+  const base = { id: String(event.seq), seq: event.seq }
+  switch (event.type) {
+    case "prompt": {
+      const all = wordsOf(event.content)
+      if (wasStopped(all)) return push(timeline, { ...base, kind: "notice", tone: "info", title: "Stopped" }, event.at)
+      if (wasSummarised(all))
+        return push(timeline, { ...base, kind: "notice", tone: "info", title: SUMMARISED }, event.at)
+      timeline.running = true
+      const said = saidIn(event.content)
+      if (putOutput(timeline, said)) return
+      // What an App said went along with it.
+      const files = [...said.files, ...(event.apps ?? []).map((name) => ({ name, app: serverOf(timeline, name) }))]
+      return push(
+        timeline,
+        { ...base, kind: "prompt", at: event.at, ...said, files, ...(event.waited && { waited: true }) },
+        event.at,
+      )
+    }
+    case "update":
+      return update(timeline, event.update, base, event.at)
+    case "permission": {
+      const { toolCall, options, requestId } = event
+      return tool(timeline, toolCall, base, event.at, { requestId, options })
+    }
+    case "question": {
+      const { toolCallId, message, schema } = event
+      return push(
+        timeline,
+        { ...base, id: event.requestId, kind: "question", toolCallId, message, fields: fieldsOf(schema) },
+        event.at,
+      )
+    }
+    case "takeover":
+      return push(timeline, { ...base, id: event.requestId, kind: "takeover", takeover: event.takeover }, event.at)
+    case "answer": {
+      const { requestId, answer } = event
+      return change(timeline, (item) => {
+        if (item.kind === "takeover" && item.id === requestId)
+          return { ...item, answer: answer.kind !== "handed_back" ? "skipped" : answer.done ? "done" : "failed" }
+        if (item.kind === "question" && item.id === requestId)
+          return { ...item, answer: answer.kind === "form" ? answer.content : null }
+        if (item.kind !== "tool" || item.ask?.requestId !== requestId) return undefined
+        const chosen = answer.kind === "option" && item.ask.options.find((o) => o.optionId === answer.optionId)
+        return {
+          ...item,
+          // An agent says itself how its call ended. The App may be gone, or the node was.
+          ...(!chosen && item.outlives && { status: "stopped" as const }),
+          ask: {
+            ...item.ask,
+            answer: !chosen ? "cancelled" : chosen.kind.startsWith("allow") ? "allowed" : "declined",
+          },
+        }
+      })
+    }
+    case "app": {
+      const { id, toolCallId, title, server, input, tool: name } = event.app
+      // The agent's call may come after its App, and then finds it here.
+      const step = { toolCallId: toolCallId ?? id, title }
+      if (placeOf(timeline, step.toolCallId) < 0) tool(timeline, step, base, event.at)
+      return change(timeline, (item) =>
+        item.kind === "tool" && item.id === step.toolCallId
+          ? { ...item, app: { id, title, server, input, call: { id: item.id, tool: name } } }
+          : undefined,
+      )
+    }
+    case "app_result": {
+      const { appId, result } = event
+      return change(timeline, (item) => {
+        if (item.kind !== "tool" || item.app?.id !== appId) return undefined
+        // Without a call of the agent's, nobody else says that it is done.
+        const alone = item.id === appId && { status: result ? ("completed" as const) : ("failed" as const) }
+        return { ...item, ...alone, app: { ...item.app, result } }
+      })
+    }
+    case "turn_end": {
+      if (event.stopReason === "cancelled") stop(timeline)
+      finish(timeline, event.at)
+      const title = ENDINGS[event.stopReason]
+      if (title) push(timeline, { ...base, kind: "notice", tone: "info", title }, event.at)
+      return
+    }
+    case "agent":
+      return push(
+        timeline,
+        { ...base, kind: "notice", tone: "info", title: `${event.name} goes on from here` },
+        event.at,
+      )
+    case "error":
+      finish(timeline, event.at, true)
+      return push(timeline, { ...base, kind: "notice", tone: "error", title: event.message }, event.at)
+  }
+}
+
+/**
+ * The App that may run in the conversation itself: the last one that came, once its tool has done its work. What a
+ * subagent brought is in the subagent's own steps.
+ */
+export function lastApp({ items, cut }: Timeline): ChatApp | undefined {
+  const last = cut?.findLast(bringsApp) ?? items.findLast(bringsApp)
+  return last?.app?.result && !last.app.result.isError ? last.app : undefined
+}
+
+const bringsApp = (item: TimelineItem): item is ToolItem =>
+  item.kind === "tool" && item.app !== undefined && !item.parent
+
+const SUMMARISED = "Earlier messages were summarised to make room"
+
+/** Older versions of Claude Code tell what a command printed in a message of its own: it goes to the command. */
+function putOutput(timeline: Growing, { text, files, images }: ReturnType<typeof saidIn>): boolean {
+  const printed = files.length === 1 && !text && images.length === 0 ? files[0]?.ran : undefined
+  const before = timeline.items.at(-1)
+  if (printed?.command !== "" || before?.kind !== "prompt" || before.text) return false
+  const last = before.files.at(-1)
+  if (!last?.ran?.command || last.ran.output) return false
+  const { command } = last.ran
+  const { output } = printed
+  const ran = { command, output, ...shortened(command, output) }
+  replace(timeline, before, { ...before, files: [...before.files.slice(0, -1), { ...last, ran }] })
+  return true
+}
+
+/** The ends of a turn that say something. The usual one, `end_turn`, does not. */
+const ENDINGS: Record<string, string | undefined> = {
+  cancelled: "Stopped",
+  max_tokens: "The answer reached the model's length limit",
+  max_turn_requests: "The agent reached its limit of steps for one turn",
+  refusal: "The agent declined to go on",
+}
+
+function update(timeline: Growing, said: SessionUpdate, base: { id: string; seq: number }, at: number): void {
+  const parent = parentOf(said._meta)
+  switch (said.sessionUpdate) {
+    case "agent_message_chunk": {
+      const { content, messageId = null } = said
+      if (content.type === "image")
+        return push(timeline, { ...base, parent, kind: "image", image: pictureOf(content) }, at)
+      const text = textOf(content)
+      if (!text) return
+      const last = lastOf(timeline, parent)
+      // The same message goes on, unless something came between its parts.
+      if (last?.kind === "text" && (!messageId || !last.messageId || last.messageId === messageId))
+        return replace(timeline, last, { ...last, text: last.text + text })
+      return push(timeline, { ...base, parent, kind: "text", messageId, text }, at)
+    }
+    case "agent_thought_chunk": {
+      const text = textOf(said.content)
+      const last = lastOf(timeline, parent)
+      if (last?.kind === "thought") return replace(timeline, last, { ...last, text: last.text + text })
+      return push(timeline, { ...base, parent, kind: "thought", text, startedAt: at }, at)
+    }
+    case "tool_call":
+    case "tool_call_update":
+      return tool(timeline, said, base, at)
+    case "plan": {
+      // One plan a turn: a change to it is a change where it stands.
+      const turn = timeline.items.findLastIndex((item) => item.kind === "prompt")
+      const plan = timeline.items.findLast((item, i): item is PlanItem => i > turn && item.kind === "plan")
+      if (plan) return replace(timeline, plan, { ...plan, entries: said.entries })
+      if (said.entries.length > 0) push(timeline, { ...base, kind: "plan", entries: said.entries }, at)
+      return
+    }
+    case "notice": {
+      const tone = said.severity === "error" ? "error" : "info"
+      return push(
+        timeline,
+        { ...base, kind: "notice", tone, title: said.title, detail: said.description ?? undefined },
+        at,
+      )
+    }
+    case "compaction_update": {
+      const id = `compaction-${said.compactionId}`
+      const title =
+        said.status === "completed"
+          ? SUMMARISED
+          : said.status === "failed"
+            ? "Earlier messages could not be summarised"
+            : "Summarising earlier messages…"
+      const known = timeline.items.find((item): item is NoticeItem => item.id === id && item.kind === "notice")
+      const item: NoticeItem = { ...base, id, kind: "notice", tone: "info", title, detail: said.error ?? undefined }
+      return known ? replace(timeline, known, { ...item, seq: known.seq }) : push(timeline, item, at)
+    }
+    // What a later version of ACP adds is left out, not drawn wrong.
+    default:
+      return
+  }
+}
+
+function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: number }, at: number, ask?: Ask): void {
+  const id = said.toolCallId
+  const place = placeOf(timeline, id)
+  const known = timeline.items[place] as ToolItem | undefined
+  const old: ToolItem = known ?? {
+    ...base,
+    id,
+    parent: parentOf(said._meta),
+    kind: "tool",
+    title: "Tool",
+    toolKind: "other",
+    status: "running",
+    content: [],
+    locations: [],
+  }
+  const toolKind = said.kind ?? old.toolKind
+  const { app: byApp } = record(said._meta?.veynode)
+  const item: ToolItem = {
+    ...old,
+    title: titleOf(said.title || old.title, toolKind, said.locations ?? old.locations),
+    toolKind,
+    status:
+      // Nobody answered, so it was never done.
+      said.status === "failed" && old.ask?.answer === "cancelled"
+        ? "stopped"
+        : said.status === "completed" || said.status === "failed"
+          ? said.status
+          : said.status
+            ? "running"
+            : old.status,
+    written: writtenOf(said.rawInput) ?? old.written,
+    content: said.content ?? old.content,
+    locations: said.locations ?? old.locations,
+    command: commandOf(said.rawInput) ?? old.command,
+    ...terminalOf(said._meta, old.output),
+    ...(ask && { ask }),
+    ...((known?.more !== undefined || record(said._meta?.veynode).more === true) && { more: base.seq }),
+    ...(typeof byApp === "string" && { byApp }),
+    ...(outlivesTurn(said) && { outlives: true }),
+  }
+  const { status, written, content } = item
+  const made = { kind: toolKind, completed: status === "completed", path: item.locations[0]?.path, written }
+  const created = createdDiff(made, content)
+  if (created) item.content = [created]
+  if (known) timeline.items[place] = item
+  else push(timeline, item, at)
+  timeline.places.set(id, known ? place : timeline.items.length - 1)
+}
+
+/** OpenCode only names its tool ("write"): then the file it is about says more. */
+function titleOf(title: string, kind: ToolKind, locations: ToolCallLocation[]): string {
+  const path = locations.length === 1 ? locations[0]?.path : undefined
+  if (!path || kind === "execute" || !/^[a-z]+$/.test(title)) return title
+  return `${title.charAt(0).toUpperCase()}${title.slice(1)} ${path}`
+}
+
+/** The person stopped the turn. The agent says that what it was at has failed; it was stopped. */
+function stop({ items }: Growing): void {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i]!
+    if (item.kind !== "tool" || item.status !== "failed") return
+    if (!item.outlives) items[i] = { ...item, status: "stopped" }
+  }
+}
+
+/** As it is while nobody knows whether its turn goes on: nothing in it runs. */
+export function atRest(timeline: Timeline): Timeline {
+  const next: Growing = { ...timeline, items: [...timeline.items], had: 0, places: new Map() }
+  // How long its last thought took nobody knows either.
+  finish(next, 0, true, "unknown")
+  // Nor whether an App still has a result to come.
+  const items = next.items.map((item) =>
+    item.kind === "tool" && item.app && item.app.result === undefined
+      ? { ...item, app: { ...item.app, result: null } }
+      : item,
+  )
+  return { ...timeline, running: next.running, items }
+}
+
+/** The turn is over: whatever still ran does not any more. `all`: nor does what outlives it. */
+function finish(timeline: Growing, at: number, all = false, status: ToolItem["status"] = "stopped"): void {
+  timeline.running = false
+  // In place: a long log has many turns.
+  for (const [i, item] of timeline.items.entries()) {
+    if (item.kind === "tool" && item.status === "running" && (all || !item.outlives))
+      timeline.items[i] = { ...item, status }
+    if (item.kind === "thought" && item.endedAt === undefined) timeline.items[i] = { ...item, endedAt: at }
+  }
+}
+
+const lastOf = (timeline: Timeline, parent: string | undefined) =>
+  timeline.items.findLast((item) => item.parent === parent)
+
+function push(timeline: Timeline, item: TimelineItem, at: number): void {
+  // A thought ends when something else begins.
+  const last = lastOf(timeline, item.parent)
+  if (last?.kind === "thought" && last.endedAt === undefined) replace(timeline, last, { ...last, endedAt: at })
+  timeline.items.push(item)
+}
+
+function replace(timeline: Timeline, old: TimelineItem, item: TimelineItem): void {
+  timeline.items[timeline.items.lastIndexOf(old)] = item
+}
+
+/** Changes the one item that `to` has another for: the last ones are asked first, as it is most often one of them. */
+function change({ items }: Growing, to: (item: TimelineItem) => TimelineItem | undefined): void {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = to(items[i]!)
+    if (!item) continue
+    items[i] = item
+    return
+  }
+}
+
+/** Of the App in the conversation that is called so. One that is not in it goes by its own name. */
+const serverOf = ({ items, earlier }: Timeline, title: string): string =>
+  items.findLast((item): item is ToolItem => item.kind === "tool" && item.app?.title === title)?.app?.server ??
+  new Map(earlier?.apps).get(title) ??
+  title
+
+const pictureOf = (block: Extract<ContentBlock, { type: "image" }>): Picture => {
+  const { data, mimeType } = block
+  return { data, mimeType, named: namedPictureOf(block) }
+}
+
+/** A block as the Markdown it is written into. */
+function textOf(block: ContentBlock): string {
+  if (block.type === "text") return block.text
+  if (block.type === "resource_link") return `[${block.title || block.name}](${block.uri})`
+  return block.type === "resource" && "text" in block.resource ? block.resource.text : ""
+}
+
+const record = (value: unknown): Record<string, unknown> =>
+  value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {}
+
+type Meta = { [key: string]: unknown } | null | undefined
+
+/** Claude's adapter says so which subagent an update is from. */
+function parentOf(meta: Meta): string | undefined {
+  const id = record(meta?.claudeCode).parentToolUseId
+  return typeof id === "string" ? id : undefined
+}
+
+function writtenOf(input: unknown): string | undefined {
+  const { content } = record(input)
+  return typeof content === "string" ? content : undefined
+}
+
+function commandOf(input: unknown): string | undefined {
+  const { command } = record(input)
+  if (typeof command !== "string") return undefined
+  // Codex runs everything in a login shell. What it runs there is the title it gives.
+  return /^\S*\/(ba|z)?sh -lc /.test(command) ? undefined : command
+}
+
+/** A command's output, in the adapters' own fields: a `delta` goes behind what there is, the other replaces it. */
+function terminalOf(meta: Meta, before: string | undefined): Pick<ToolItem, "output" | "exitCode"> {
+  const whole = record(meta?.terminal_output).data
+  const more = record(meta?.terminal_output_delta).data
+  const code = record(meta?.terminal_exit).exit_code
+  const output = typeof whole === "string" ? whole : typeof more === "string" ? (before ?? "") + more : undefined
+  return { ...(output !== undefined && { output }), ...(typeof code === "number" && { exitCode: code }) }
+}

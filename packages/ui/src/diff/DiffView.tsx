@@ -1,0 +1,120 @@
+import { type CSSProperties, memo, type Ref, useMemo, useState, type ReactNode } from "react"
+import { ChevronsUpDownIcon } from "lucide-react"
+
+import { Stretch, stretchesOf } from "../lib/stretch"
+import { type HighlightedSides, tokensOf } from "./highlight"
+import { fileDiff, type DiffLine, type FileDiffModel } from "./line-diff"
+import { LineText } from "./LineText"
+
+export type DiffViewProps = {
+  /** The text before; null or empty for a new file. */
+  oldText?: string | null | undefined
+  /** The text after; null for a deleted file. */
+  newText?: string | null | undefined
+  /** A model already computed (by FileDiff, which also shows its counts). */
+  model?: FileDiffModel | undefined
+  /** Both sides coloured (useHighlightedSides); plain until they arrive. */
+  sides?: HighlightedSides | undefined
+  /** The unchanged stretches that are shown, by their place. Without it, it keeps them by itself. */
+  unfolded?: ReadonlySet<number> | undefined
+  onUnfoldedChange?: ((unfolded: ReadonlySet<number>) => void) | undefined
+  /** What it is drawn in, to look for its selected lines (`selectedLines`). */
+  ref?: Ref<HTMLDivElement> | undefined
+}
+
+function Text({ line, sides }: { line: DiffLine; sides?: HighlightedSides | undefined }): ReactNode {
+  const tokens = !sides
+    ? undefined
+    : line.kind === "del"
+      ? tokensOf(sides.old, (line.oldNo ?? 0) - 1)
+      : tokensOf(sides.new, (line.newNo ?? 0) - 1)
+  return line.text ? <LineText text={line.text} tokens={tokens} mark={line.mark} /> : " "
+}
+
+function Row({ line, sides }: { line: DiffLine; sides?: HighlightedSides | undefined }) {
+  return (
+    <div data-slot="diff-line" data-kind={line.kind}>
+      <span data-slot="diff-no">{line.oldNo ?? ""}</span>
+      <span data-slot="diff-no">{line.newNo ?? ""}</span>
+      <span data-slot="diff-sign" aria-hidden>
+        {line.kind === "add" ? "+" : line.kind === "del" ? "−" : ""}
+      </span>
+      <span data-slot="diff-text">
+        <span className="sr-only">{line.kind === "add" ? "Added: " : line.kind === "del" ? "Removed: " : ""}</span>
+        <Text line={line} sides={sides} />
+      </span>
+    </div>
+  )
+}
+
+type LinesProps = { lines: DiffLine[]; from: number; to: number; sides?: HighlightedSides | undefined }
+
+const Lines = memo(function Lines({ lines, from, to, sides }: LinesProps) {
+  const own = lines.slice(from, to)
+  const kind = own[0]?.kind
+  return (
+    <Stretch
+      text={own.map(({ text }) => text)}
+      first={from === 0}
+      from={from}
+      far={own.every((line) => line.kind === kind) ? kind : undefined}
+    >
+      {() => own.map((line, i) => <Row key={i} line={line} sides={sides} />)}
+    </Stretch>
+  )
+})
+
+function Fold({ count, onOpen }: { count: number; onOpen: () => void }) {
+  return (
+    <button type="button" data-slot="diff-fold" onClick={onOpen}>
+      <ChevronsUpDownIcon className="size-3.5" />
+      Show {count} unchanged {count === 1 ? "line" : "lines"}
+    </button>
+  )
+}
+
+/**
+ * A file's changes, line by line: two columns of line numbers, a sign, the line; the characters
+ * that changed inside a replaced line marked, in the file's syntax colours when they have loaded. Unchanged stretches are folded; each fold opens on
+ * its own. Long lines scroll sideways rather than wrap, so the columns stay in line.
+ */
+export function DiffView({ oldText, newText, model, sides, unfolded, onUnfoldedChange, ref }: DiffViewProps) {
+  const diff = useMemo(() => model ?? fileDiff(oldText, newText), [model, oldText, newText])
+  const [own, setOwn] = useState<ReadonlySet<number>>(() => new Set())
+  const open = unfolded ?? own
+  const openFold = (i: number) => {
+    const next = new Set(open).add(i)
+    setOwn(next)
+    onUnfoldedChange?.(next)
+  }
+
+  const parts: ReactNode[] = []
+  const show = (from: number, to: number) => {
+    for (const [start, end] of stretchesOf(from, to))
+      parts.push(<Lines key={start} lines={diff.lines} from={start} to={end} sides={sides} />)
+  }
+  let end = 0
+  diff.hunks.forEach((hunk, i) => {
+    if (hunk.hiddenBefore) {
+      if (open.has(i)) show(end, hunk.start)
+      else parts.push(<Fold key={`fold${i}`} count={hunk.hiddenBefore} onOpen={() => openFold(i)} />)
+    }
+    end = hunk.start + hunk.lines.length
+    show(hunk.start, end)
+  })
+  if (diff.hiddenAfter) {
+    const last = diff.hunks.length
+    if (open.has(last)) show(end, diff.lines.length)
+    else parts.push(<Fold key="fold-end" count={diff.hiddenAfter} onOpen={() => openFold(last)} />)
+  }
+
+  const last = diff.lines.at(-1)
+  const digits = String(Math.max(last?.oldNo ?? 0, last?.newNo ?? 0)).length
+  return (
+    <div ref={ref} data-slot="diff" role="table" aria-label="Changes">
+      <div data-slot="diff-scroll" style={{ "--digits": digits } as CSSProperties}>
+        {parts}
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,158 @@
+@import "tailwindcss";
+@import "@veynode/ui/styles.css";
+@import "@veynode/chat/styles.css";
+
+@source "./";
+
+/* What each of @veynode/navigation's pages on a phone lies on, as on a wide screen: the list on the paper, the
+   pages opened from it on the page's colour. Opaque: pages slide over each other. */
+:root {
+  --stack-page-bg: var(--background);
+}
+[data-stack-depth="0"] {
+  --stack-page-bg: var(--paper);
+}
+/* How high the window is. On an iPhone's home screen iOS starts the app under the status bar, but with a window that is
+   shorter than the screen by as much, and a strip at the foot stays empty. It makes the window as high as the screen
+   once the document is. */
+:root {
+  --stack-window: 100svh;
+}
+@media (display-mode: standalone) {
+  @supports (-webkit-touch-callout: none) {
+    :root {
+      --stack-window: min(100lvh, 100svh + env(safe-area-inset-top, 0px));
+      /* Also while nothing in it is that high. */
+      min-height: var(--stack-window);
+    }
+  }
+}
+/* Behind the pages, which is seen for moments only: under Safari's bars until the app has started, and at the foot of
+   an App that follows the keyboard down. There it has the colour of the page on top. */
+@variant max-md {
+  body:has([data-stack-depth]:not([data-stack-depth="0"])),
+  [data-slot="sidebar-wrapper"]:has([data-stack-depth]:not([data-stack-depth="0"])) {
+    background: var(--background);
+  }
+}
+
+/* A page under another one on a phone: Safari shows it with the swipe back, so it is drawn, and what moves in it for as
+   long as something works would have the phone draw it 60 times a second. */
+[data-stack-page]:not([data-stack-top]) {
+  :is([data-slot="skeleton"], .bot-face, .bot-face *),
+  :is([data-slot="shimmer"], [data-slot="trace-title"])::after {
+    animation-play-state: paused;
+  }
+  /* Paused it keeps a picture of its own, and so does all that is drawn after it. */
+  [data-slot="spinner"] {
+    animation: none;
+  }
+}
+
+/* The logo until the app has started (shell/Splash.tsx). Then it comes nearer and fades, and what it covered is there.
+   Only what the browser moves by itself: the page is still busy with its first lists. */
+[data-slot="splash"] {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-splash);
+  display: grid;
+  place-items: center;
+  background: var(--paper);
+  /* In the middle of the screen, also where the window starts below an iPhone's status bar, as it does for who put the
+     app on the home screen before it was drawn under it: there it started with a picture of it (shell/launch-image.tsx). */
+  @media (display-mode: standalone) {
+    padding-bottom: calc(100lvh - var(--stack-window));
+  }
+  > svg {
+    transition: opacity var(--dur-tint) var(--ease-out);
+  }
+  [data-has-script] & > svg {
+    opacity: 0;
+  }
+  &[data-leaves] {
+    pointer-events: none;
+    animation: fade-out var(--dur-travel) var(--ease-out) forwards;
+    > svg {
+      animation: splash-nearer var(--dur-travel) var(--ease-out) forwards;
+    }
+  }
+}
+@keyframes splash-nearer {
+  to {
+    scale: 1.4;
+  }
+}
+
+/* An App has a page of its own, which takes the pointer that comes over it, also from what is being dragged there. */
+html:has(:is([role="tab"], [role="separator"]):active) iframe {
+  pointer-events: none;
+}
+
+/* A phone on its side. By its height, and not less wide than one can be: the keyboard makes an upright one low. */
+@custom-variant sideways (@media (pointer: coarse) and (min-width: 560px) and (max-height: 500px));
+
+/* Another computer's screen (features/desktop) needs all of that. */
+@variant sideways {
+  [data-slot="sidebar-wrapper"]:has([data-remote-screen]) {
+    > [data-slot="sidebar"] {
+      display: none;
+    }
+    > [data-slot="sidebar-inset"] {
+      margin: 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+  }
+}
+
+/* Starting a chat (features/agents/start-transition.ts): the composer moves from the middle of the page to
+   its end, the first message rises from where its words were written, and the rest fades. */
+[data-starting] {
+  [data-slot="composer"] {
+    view-transition-name: composer;
+  }
+  /* The bubble, not the row it is in, which is as wide as the page: it goes from the words to its side. */
+  [data-slot="composer-editor"],
+  [data-slot="transcript"] [aria-posinset="1"] [data-slot="message-content"] > :last-child {
+    view-transition-name: first-message;
+  }
+  /* The words are where the message starts; the session's own composer has none yet. */
+  [data-slot="chat-room"] [data-slot="composer-editor"] {
+    view-transition-name: none;
+  }
+}
+[data-starting]::view-transition-group(*) {
+  animation-duration: var(--dur-glide);
+  animation-timing-function: var(--ease-out);
+}
+[data-starting]::view-transition-old(root) {
+  animation-duration: var(--dur-tint);
+}
+[data-starting]::view-transition-new(root) {
+  animation-duration: var(--dur-glide);
+}
+/* Of several lines it is higher than the empty one: neither is stretched, both stand on the same line. */
+[data-starting]::view-transition-old(composer),
+[data-starting]::view-transition-new(composer) {
+  top: auto;
+  bottom: 0;
+  height: auto;
+  animation-duration: var(--dur-pop);
+}
+/* As a message sent in a chat (`lift` in @veynode/chat's use-glide.ts). */
+[data-starting]::view-transition-group(first-message) {
+  z-index: 1;
+  animation-duration: var(--dur-pop);
+}
+/* The words and the message in their own size all the way, from the same corner. */
+[data-starting]::view-transition-old(first-message),
+[data-starting]::view-transition-new(first-message) {
+  width: auto;
+  height: auto;
+  animation-duration: var(--dur-tint);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-starting]::view-transition-group(*) {
+    animation: none;
+  }
+}

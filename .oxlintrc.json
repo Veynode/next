@@ -1,0 +1,91 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "react", "import"],
+  "categories": { "correctness": "error" },
+  "options": { "typeAware": true },
+  "rules": {
+    "import/no-cycle": "error",
+    "react/exhaustive-deps": "warn",
+    // A component that breaks these is one the React Compiler leaves as it is, such as VirtualList.
+    "react/immutability": "off",
+    "react/refs": "off",
+    "react/set-state-in-effect": "off",
+    // Listeners are copied before the loop on purpose: one may unsubscribe while it runs.
+    "unicorn/no-useless-spread": "off",
+    // Strings are spread into code points on purpose.
+    "typescript/no-misused-spread": "off",
+    // Our "methods" are closures and never use `this`.
+    "typescript/unbound-method": "off",
+    // `void el.offsetHeight` forces a layout.
+    "typescript/no-meaningless-void-operator": "off"
+  },
+  // Where two overrides set the same rule, the later one counts alone: it repeats what it keeps.
+  "overrides": [
+    {
+      "files": ["packages/**", "apps/web/src/**"],
+      "rules": { "no-restricted-globals": ["error", "Bun", "Buffer"] }
+    },
+    {
+      "files": ["apps/web/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@tanstack/react-router",
+                "importNames": [
+                  "Link",
+                  "Navigate",
+                  "Outlet",
+                  "useLocation",
+                  "useNavigate",
+                  "useParams",
+                  "useRouterState",
+                  "useSearch"
+                ],
+                "message": "The page stack navigates: useAppNavigator(), usePage() and the Link of @veynode/navigation/react."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/web/src/{features,shell,routes}/**"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          "Bun",
+          "Buffer",
+          { "name": "location", "message": "Use usePage()." },
+          { "name": "history", "message": "Use useAppNavigator()." },
+          { "name": "fetch", "message": "Ask the node: node.request() of data/node.ts." },
+          { "name": "WebSocket", "message": "Only data/ opens a connection." },
+          { "name": "EventSource", "message": "Only data/ opens a connection." },
+          { "name": "localStorage", "message": "Use savedAtom() of shell/use-saved.ts." },
+          { "name": "sessionStorage", "message": "Keep it in a store in data/, by id." }
+        ],
+        "no-restricted-properties": [
+          "error",
+          { "object": "window", "property": "location", "message": "Use usePage()." },
+          { "object": "window", "property": "history", "message": "Use useAppNavigator()." },
+          { "object": "window", "property": "localStorage", "message": "Use savedAtom() of shell/use-saved.ts." },
+          { "object": "window", "property": "sessionStorage", "message": "Keep it in a store in data/, by id." },
+          { "object": "window", "property": "fetch", "message": "Ask the node: node.request() of data/node.ts." },
+          { "object": "window", "property": "WebSocket", "message": "Only data/ opens a connection." },
+          { "object": "window", "property": "EventSource", "message": "Only data/ opens a connection." }
+        ]
+      }
+    },
+    {
+      "files": ["apps/web/src/shell/use-saved.ts"],
+      "rules": { "no-restricted-globals": ["error", "Bun", "Buffer"] }
+    },
+    {
+      "files": ["**/*.test.{ts,tsx}"],
+      "rules": { "no-control-regex": "off", "no-setter-return": "off", "no-restricted-globals": "off" }
+    }
+  ],
+  "ignorePatterns": ["**/dist/**", "**/routeTree.gen.ts"]
+}

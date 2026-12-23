@@ -1,0 +1,62 @@
+/**
+ * MCP servers and their Apps (MCP Apps, spec 2026-01-26): a tool can bring a page of its own, which Veynode shows in
+ * the conversation and beside it.
+ */
+
+/**
+ * The Apps that come with Veynode. The person can uninstall each and install it again. In a session such an App has its
+ * name as its id: it is opened from the bench, not by a call of the agent's.
+ */
+export const OWN_APPS = ["git"] as const;
+export type OwnApp = (typeof OWN_APPS)[number];
+/** Whether each is installed. All of them are, from the start. */
+export type OwnApps = Record<OwnApp, boolean>;
+
+/** A tool whose App the person can open by themselves, in a chat: its server says so (`_meta.ui.entrypoints`). */
+export type AppEntry = { tool: string; title: string };
+
+/** An MCP server the person added. Every agent on this computer gets it, through the node. */
+export type McpServerInfo = {
+  name: string;
+  /** The program it is, or its address. Without what is secret: variables and headers stay on the node. */
+  target: string;
+  /** `off`: it does not run now, and starts when it is needed. `sign_in`: it wants the person to sign in. */
+  status: "off" | "connecting" | "ready" | "failed" | "sign_in";
+  error?: string | undefined;
+  /** By the person: until they switch it on no agent gets it. */
+  switchedOff?: boolean | undefined;
+  /** As far as is known: it says so when it is asked for its tools. */
+  entries?: AppEntry[] | undefined;
+  /**
+   * Its service only signs people in to apps it knows. The person has to make one there, for this address, and give its
+   * client ID with `server/sign_in`.
+   */
+  needsClient?: string | undefined;
+};
+
+/** One call of a tool that brings an App. Its page is asked for with `app/open`. */
+export type AppCall = {
+  id: string;
+  /** The agent's call it belongs to, as far as the agent says: it only tells where to draw the App. */
+  toolCallId?: string | undefined;
+  server: string;
+  tool: string;
+  title: string;
+  /** Names the page among those kept with the session. */
+  view: string;
+  input: Record<string, unknown>;
+};
+
+/** A tool's result, as MCP has it. The App reads it, Veynode does not. */
+export type AppResult = Record<string, unknown>;
+
+export type AppPage = {
+  /** The sandbox to load into the frame. It asks for the HTML once it is there. */
+  url: string;
+  html: string;
+  /** It may put something into the clipboard. */
+  mayCopy: boolean;
+};
+
+/** What an App wants the agent to know with the next prompt. */
+export type AppNote = { appId: string; title: string; /** A node before 20 does not say. */ server?: string };

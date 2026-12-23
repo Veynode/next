@@ -1,0 +1,14 @@
+{
+  "name": "@veynode/crypto",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "description": "End-to-end encryption between two computers: their keys, the handshake and the frames.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

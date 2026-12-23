@@ -1,0 +1,54 @@
+import type { NamedPicture, Size } from "@veynode/protocol"
+import type { ViewerPicture } from "@veynode/ui"
+import { type ComponentProps, createContext, type ReactNode } from "react"
+
+import type { Attachment } from "./attachments"
+import { ownSize } from "./picture-size"
+import type { Picture, Timeline } from "./timeline"
+
+/** A picture's id in its chat: the item it is in, and which of the item's it is. */
+export const pictureId = (itemId: string, index = 0) => `${itemId}.${index}`
+
+const UNSENT = "unsent"
+export const unsentId = (index: number) => pictureId(UNSENT, index)
+export const isUnsent = (id: string) => id.startsWith(`${UNSENT}.`)
+
+/** Draws a picture that is not here, with all that the `img` has besides its `src`. */
+export type DrawPicture = (picture: NamedPicture, img: ComponentProps<"img">) => ReactNode
+
+export const DrawPictureContext = createContext<DrawPicture | null>(null)
+
+type Shown = Partial<Size> & { src?: string | undefined }
+/** A picture stays the same object, and its address is as long as the picture: written once. */
+const shown = new WeakMap<Picture, Shown>()
+
+export function shownOf(picture: Picture): Shown {
+  const known = shown.get(picture)
+  if (known) return known
+  const src = picture.named ? undefined : `data:${picture.mimeType};base64,${picture.data}`
+  const made = { src, ...ownSize(picture) }
+  shown.set(picture, made)
+  return made
+}
+
+const extensionOf = ({ mimeType }: Picture) => /^image\/([a-z]+)/.exec(mimeType)?.[1] ?? "png"
+
+/** All pictures of a session, in the order of the talk. One that is not here has its name instead of a `src`. */
+export function picturesOf({ items }: Timeline): (ViewerPicture & Pick<Picture, "named">)[] {
+  return items
+    .flatMap((item) => {
+      const pictures = item.kind === "prompt" ? item.images : item.kind === "image" ? [item.image] : []
+      return pictures.map((picture, i) => ({ id: pictureId(item.id, i), picture }))
+    })
+    .map(({ id, picture }, i) => {
+      const name = `picture-${i + 1}.${extensionOf(picture)}`
+      return { id, name, alt: `Picture ${i + 1}`, ...shownOf(picture), named: picture.named }
+    })
+}
+
+/** Those in a composer that are not sent. */
+export function unsentPicturesOf(attached: Attachment[]): ViewerPicture[] {
+  return attached.flatMap(({ name, content }, i) =>
+    content.type === "image" ? [{ id: unsentId(i), name, alt: name, ...shownOf(content) }] : [],
+  )
+}

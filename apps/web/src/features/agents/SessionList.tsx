@@ -1,0 +1,423 @@
+import type { Session, SessionStatus } from "@veynode/protocol"
+import { Link, useMode, useStackState } from "@veynode/navigation/react"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  DropdownMenuItem,
+  Reorder,
+  SidebarGroup,
+  SidebarMenu,
+  SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+  transitions,
+} from "@veynode/ui"
+import { heightSample, VirtualList } from "@veynode/virtual-list"
+import { useAtom } from "jotai"
+import { ChevronDownIcon } from "lucide-react"
+import { type KeyboardEvent, memo, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react"
+
+import { useNodes } from "../../data/node"
+import type { Place } from "../../data/nodes"
+import { isSession, useAppNavigator } from "../../navigation"
+import { FolderIcon } from "../../shell/FolderIcon"
+import { later } from "../../shell/later"
+import { RowMenu } from "../../shell/RowMenu"
+import { computerName, folderName, NO_FOLDER } from "./folder-name"
+import { CHAT_ICON, FOLDER_CHATS, FOLDER_ICON, FOLDER_ROW } from "./list-look"
+import { closedAtom, inOrder, movedTo, orderAtom, reordered } from "./order"
+import { SessionMenuItems } from "./SessionActions"
+import { SessionIcon } from "./SessionIcon"
+import { useSessionLink } from "./session-link"
+import { StatusMark } from "./StatusMark"
+import { TitleField } from "./TitleField"
+import { useHop } from "./use-hop"
+import { useLift } from "./use-lift"
+
+/** Out of sight, so nothing waits for it, and the list is there without it. */
+const FirstTalk = later(
+  async () => (await import("./FirstTalk").catch(() => ({ FirstTalk: () => null }))).FirstTalk,
+  null,
+)
+
+/** Each session without a folder has one of its own; to the person they are together. */
+const keyOf = ({ cwd, noFolder }: Session) => (noFolder ? NO_FOLDER : cwd)
+
+/** A dropped row goes to its place in about 150ms, without swinging. */
+const DROP = { bounceStiffness: 900, bounceDamping: 60 }
+
+/** The space between two chats is in their rows, half of it on either side: a list only knows whole rows. */
+const CHAT_ROW = "py-0.5"
+
+/** All chats are as high as this one. */
+const samples = {
+  chat: heightSample(
+    <SidebarMenuSubItem className={CHAT_ROW} render={<div />}>
+      <SidebarMenuSubButton render={<div />}>Sample</SidebarMenuSubButton>
+    </SidebarMenuSubItem>,
+  ),
+}
+
+/** The list of the folders, among those that can be put in order. The others are the chats of a folder, by its key. */
+const FOLDERS = ""
+
+type Folder = { key: string; place: Place; inside: Session[] }
+
+/** What the rows do, each with the key of its list. It is one object for good, or every row would be drawn again. */
+type Hands = {
+  lift: (list: string) => void
+  /** The order of the folders while one is dragged. */
+  order: (ids: string[]) => void
+  /** Which place of its list a chat is dragged over. */
+  over: (list: string, id: string, place: number) => void
+  drop: (list: string, keep: boolean) => void
+  /** One place up (-1) or down. */
+  step: (list: string, id: string, by: number) => void
+}
+
+/**
+ * The agents' sessions on all computers, by the folder they work in. The newest come first, until the person drags them
+ * into another order.
+ */
+export function SessionList() {
+  const { places, sessions } = useNodes()
+  const wide = useMode() !== "stack"
+  const open = useStackState().stack.find(isSession)?.params.sessionId
+  const linkTo = useSessionLink()
+  const [order, setOrder] = useAtom(orderAtom)
+  const [closed, setClosed] = useAtom(closedAtom)
+  /** The list a row is dragged in, and its order meanwhile. It is kept once, when the row is dropped. */
+  const [drag, setDrag] = useState<{ list: string; ids: string[] }>()
+  const box = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLUListElement>(null)
+
+  // Not passive, and there before the touch: a lifted row must keep the list from scrolling.
+  useEffect(() => {
+    const el = box.current
+    const touch = (e: TouchEvent) => el?.querySelector("[data-lifted]") && e.cancelable && e.preventDefault()
+    el?.addEventListener("touchmove", touch, { passive: false })
+    return () => el?.removeEventListener("touchmove", touch)
+  }, [])
+
+  const placeOf = new Map(places.flatMap((place) => place.view.sessions.map(({ id }) => [id, place] as const)))
+  const byKey = new Map<string, Folder>()
+  for (const session of sessions) {
+    const place = placeOf.get(session.id)!
+    const key = `${place.id ?? ""} ${keyOf(session)}`
+    const folder = byKey.get(key)
+    if (folder) folder.inside.push(session)
+    else byKey.set(key, { key, place, inside: [session] })
+  }
+  const sorted = (name: string, ids: string[], kept: string[]) => inOrder(ids, drag?.list === name ? drag.ids : kept)
+  const folders = sorted(FOLDERS, [...byKey.keys()], order.folders).map((key): Folder => {
+    const { place, inside } = byKey.get(key)!
+    const byId = new Map(inside.map((session) => [session.id, session]))
+    return { key, place, inside: sorted(key, [...byId.keys()], order.chats[key] ?? []).map((id) => byId.get(id)!) }
+  })
+
+  const keep = (name: string, ids: string[]) =>
+    setOrder(
+      name === FOLDERS
+        ? { ...order, folders: reordered(order.folders, ids) }
+        : { ...order, chats: { ...order.chats, [name]: ids } },
+    )
+  // Rows glide when their order changes, not when the page around them does. A lift measures them all again.
+  const layout = JSON.stringify([drag?.list, folders.map(({ key, inside }) => [key, inside.map(({ id }) => id)])])
+  const keys = folders.map(({ key }) => key)
+  const idsIn = (name: string) =>
+    name === FOLDERS ? keys : (folders.find(({ key }) => key === name)?.inside.map(({ id }) => id) ?? [])
+  const drawn = useRef({ idsIn, keep })
+  useLayoutEffect(() => {
+    drawn.current = { idsIn, keep }
+  })
+  const [hands] = useState((): Hands => ({
+    lift: (name) => setDrag({ list: name, ids: drawn.current.idsIn(name) }),
+    order: (ids) => setDrag({ list: FOLDERS, ids }),
+    over: (name, id, place) => {
+      const ids = drawn.current.idsIn(name)
+      const now = movedTo(ids, id, place)
+      if (now !== ids) setDrag({ list: name, ids: now })
+    },
+    drop: (name, kept) => {
+      setDrag(undefined)
+      if (kept) drawn.current.keep(name, drawn.current.idsIn(name))
+    },
+    step: (name, id, by) => {
+      const ids = drawn.current.idsIn(name)
+      const now = movedTo(ids, id, ids.indexOf(id) + by)
+      if (now !== ids) drawn.current.keep(name, now)
+    },
+  }))
+  return (
+    <SidebarGroup ref={box} className="group-data-[collapsible=icon]:hidden">
+      <SidebarMenu
+        render={<Reorder.Group ref={list} as="ul" axis="y" values={keys} onReorder={(ids) => hands.order(ids)} />}
+      >
+        {folders.map((folder) => (
+          <FolderGroup
+            key={folder.key}
+            folder={folder}
+            named={places.length > 1}
+            open={wide ? open : undefined}
+            closed={closed.includes(folder.key)}
+            onClose={(closes) =>
+              setClosed([...closed.filter((key) => key !== folder.key), ...(closes ? [folder.key] : [])])
+            }
+            list={list}
+            layout={layout}
+            hands={hands}
+            linkTo={linkTo}
+          />
+        ))}
+      </SidebarMenu>
+      <FirstTalk />
+    </SidebarGroup>
+  )
+}
+
+/** A folder and its chats. A press on its name folds them away, and by it the folder is dragged with them. */
+function FolderGroup(props: {
+  folder: Folder
+  named: boolean
+  /** The session whose page is open. */
+  open: string | undefined
+  closed: boolean
+  onClose: (closes: boolean) => void
+  list: RefObject<HTMLUListElement | null>
+  /** Another one: the rows were laid out again. */
+  layout: string
+  hands: Hands
+  linkTo: ReturnType<typeof useSessionLink>
+}) {
+  const { folder, layout, hands, closed } = props
+  const { place, inside } = folder
+  const chats = useRef<HTMLDivElement>(null)
+  const lift = useLift({ onLift: () => hands.lift(FOLDERS), onDrop: (keep) => hands.drop(FOLDERS, keep) })
+  const ids = inside.map(({ id }) => id)
+  return (
+    <SidebarMenuItem
+      className={lift.up ? "rounded-lg bg-sidebar-accent shadow-lg" : ""}
+      render={
+        <Reorder.Item
+          as="li"
+          value={folder.key}
+          layout="position"
+          layoutDependency={layout}
+          transition={transitions.settle}
+          dragTransition={DROP}
+          dragConstraints={props.list}
+          tabIndex={undefined}
+          {...lift.item}
+        />
+      }
+    >
+      <Collapsible open={!closed} onOpenChange={(opens) => props.onClose(!opens)}>
+        <FolderRow
+          folder={folder}
+          named={props.named}
+          hides={closed ? { status: statusOf(folder), open: ids.includes(props.open ?? "") } : undefined}
+          lift={lift}
+        />
+        {/* It cuts off what is over its edges, so there is room in it for the ring and the shadow of a row. */}
+        <CollapsibleContent className="-mx-2 -mt-px -mb-1">
+          <div className="px-2 pt-px pb-1">
+            <SidebarMenuSub
+              className={`${FOLDER_CHATS} py-0`}
+              render={
+                <Reorder.Group
+                  ref={chats}
+                  as="div"
+                  axis="y"
+                  values={ids}
+                  // Said in `over` of the row.
+                  onReorder={() => {}}
+                />
+              }
+            >
+              <VirtualList
+                items={inside.map((session) => ({
+                  id: session.id,
+                  session,
+                  node: place.node,
+                  online: place.view.status === "online",
+                  open: props.open === session.id,
+                  folder: folder.key,
+                  layout,
+                }))}
+                samples={samples}
+                height={(_chat, _width, by) => by.chat}
+              >
+                {(chat) => <SessionRow {...chat} count={ids.length} list={chats} hands={hands} linkTo={props.linkTo} />}
+              </VirtualList>
+            </SidebarMenuSub>
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
+    </SidebarMenuItem>
+  )
+}
+
+/**
+ * There can be hundreds, under the page on a phone too, and one has news each time its agent begins or ends: the others
+ * are not drawn again for it. So what it gets stays the same object while nothing in it is another.
+ */
+const SessionRow = memo(function SessionRow(props: {
+  session: Session
+  node: Place["node"]
+  online: boolean
+  open: boolean
+  folder: string
+  /** How many are in its list. */
+  count: number
+  list: RefObject<HTMLDivElement | null>
+  layout: string
+  hands: Hands
+  linkTo: ReturnType<typeof useSessionLink>
+}) {
+  const { session, node, online, open, folder, hands, linkTo } = props
+  const [renaming, setRenaming] = useState(false)
+  const lift = useLift({ onLift: () => hands.lift(folder), onDrop: (keep) => hands.drop(folder, keep) })
+  const icon = useHop(online ? Number(session.status === "waiting") : undefined)
+  // As a tab of the bench is moved, but up and down.
+  const key = (e: KeyboardEvent) => {
+    const by = { ArrowUp: -1, ArrowDown: 1 }[e.key]
+    if (!by || renaming || !e.shiftKey || !(e.ctrlKey || e.metaKey)) return
+    e.preventDefault()
+    hands.step(folder, session.id, by)
+  }
+  // All rows are as high. Motion moves it by one place at a time, and is left behind when the list scrolls under it.
+  const over = (y: number) => {
+    const { top, height } = props.list.current!.getBoundingClientRect()
+    hands.over(folder, session.id, Math.floor((y - top) / (height / props.count)))
+  }
+  return (
+    <RowMenu
+      overlay="chat"
+      param={session.id}
+      onOpen={lift.onMenu}
+      row={
+        <SidebarMenuSubItem
+          {...lift.handle}
+          className={CHAT_ROW}
+          onKeyDown={key}
+          render={
+            <Reorder.Item
+              as="div"
+              value={session.id}
+              layout="position"
+              layoutDependency={props.layout}
+              transition={transitions.settle}
+              dragTransition={DROP}
+              dragConstraints={props.list}
+              tabIndex={undefined}
+              onDrag={(_, { point }) => over(point.y)}
+              {...lift.item}
+            />
+          }
+        />
+      }
+      items={<SessionMenuItems session={session} onRename={() => setRenaming(true)} />}
+    >
+      <SidebarMenuSubButton
+        // What is too long is cut off by itself, and the icon may hop over the edge.
+        className={`overflow-visible group-data-popup-open/menu-sub-item:bg-sidebar-accent has-[input]:bg-muted has-[input]:ring-2 has-[input]:ring-ring ${lift.up ? "scale-[1.03] bg-sidebar-accent shadow-lg" : ""}`}
+        isActive={open}
+        // Or the browser drags the link itself.
+        draggable={false}
+        render={
+          renaming ? (
+            <div />
+          ) : (
+            <Link
+              to={linkTo(session.id)}
+              prepare={session.agent !== undefined}
+              onPointerDown={() => void node.readAhead(session.id)}
+            />
+          )
+        }
+      >
+        <span ref={icon} className={`${CHAT_ICON} max-md:*:size-5! max-md:*:data-sticker:size-6!`}>
+          <SessionIcon session={session} size={session.agent === undefined ? 20 : 16} flat={false} />
+        </span>
+        {renaming ? (
+          <TitleField
+            session={session}
+            className="flex-1 bg-transparent! max-md:text-lg!"
+            onDone={() => setRenaming(false)}
+          />
+        ) : (
+          <span className="min-w-0 flex-1 truncate">{session.title}</span>
+        )}
+        {/* What it does now, nobody knows without the node. */}
+        {online && session.status !== "idle" && <StatusMark status={session.status} />}
+      </SidebarMenuSubButton>
+    </RowMenu>
+  )
+})
+
+/** What the chats of a folder do, as far as the person has to know it: one that waits for them comes first. */
+function statusOf({ place, inside }: Folder): SessionStatus {
+  if (place.view.status !== "online") return "idle"
+  const all = inside.map(({ status }) => status)
+  return (["waiting", "running"] as const).find((status) => all.includes(status)) ?? "idle"
+}
+
+function FolderRow(props: {
+  folder: Folder
+  /** There are other computers, so it says which one it is on. */
+  named: boolean
+  /** Its chats are folded away: what they do, and whether the page of one is open. */
+  hides: { status: SessionStatus; open: boolean } | undefined
+  lift: ReturnType<typeof useLift>
+}) {
+  const { folder, named, hides, lift } = props
+  const { place } = folder
+  // One that works in it.
+  const session = folder.inside[0]!
+  const navigator = useAppNavigator()
+  const { cwd, noFolder } = session
+  const waiting = folder.inside.filter(({ status }) => status === "waiting").length
+  const icon = useHop(hides && place.view.status === "online" ? waiting : undefined)
+  const inside = (
+    <>
+      <span ref={icon} className={`${FOLDER_ICON} max-md:*:size-7!`}>
+        <FolderIcon place={place} path={noFolder ? undefined : cwd} size={24} />
+      </span>
+      <span data-engraved className="truncate">
+        {noFolder ? NO_FOLDER : folderName(cwd)}
+      </span>
+      <ChevronDownIcon data-chevron className="-ml-1 size-3.5 flex-none text-muted-foreground" />
+      <span className="flex-1" />
+      {named && place.id !== undefined && (
+        <span className="max-w-1/2 flex-none truncate text-xs text-muted-foreground" title={place.name}>
+          {computerName(place)}
+        </span>
+      )}
+      {hides && hides.status !== "idle" && <StatusMark status={hides.status} />}
+    </>
+  )
+  const look = `${FOLDER_ROW} outline-hidden select-none ring-sidebar-ring hover:bg-sidebar-accent data-popup-open:bg-sidebar-accent ${hides?.open ? "bg-sidebar-accent" : ""}`
+  if (noFolder)
+    return (
+      <CollapsibleTrigger className={look} {...lift.handle}>
+        {inside}
+      </CollapsibleTrigger>
+    )
+  return (
+    <RowMenu
+      overlay="folder"
+      param={session.id}
+      onOpen={lift.onMenu}
+      row={<CollapsibleTrigger className={look} title={cwd} {...lift.handle} />}
+      items={
+        <DropdownMenuItem onClick={() => navigator.openOverlay("folder", { param: session.id })}>
+          Change icon
+        </DropdownMenuItem>
+      }
+    >
+      {inside}
+    </RowMenu>
+  )
+}

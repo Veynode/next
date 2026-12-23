@@ -1,0 +1,164 @@
+import {
+  client,
+  type ClientContext,
+  type CreateElicitationRequest,
+  type CreateElicitationResponse,
+  type InitializeResponse,
+  methods,
+  ndJsonStream,
+  PROTOCOL_VERSION,
+  type RequestPermissionRequest,
+  type RequestPermissionResponse,
+  type SessionUpdate,
+} from "@agentclientprotocol/sdk";
+import { MCP_MESSAGE_METHOD, type McpMessageParams, McpOverAcpProvider } from "@agentclientprotocol/sdk/unstable";
+import type { BackgroundTask } from "@veynode/protocol";
+
+import { version } from "../../package.json";
+import { endGroup } from "../programs";
+import { type AgentProgram, checkAgent, environmentOf } from "./agents";
+import { CLAUDE_MESSAGE, type ClaudeContext, type ClaudeMessage } from "./claude-context";
+import { TASKS_CAPABILITY, tasksOf, withoutTaskUpdates } from "./claude-tasks";
+
+/** What the agent says and asks while it works. */
+export type AgentHandlers = {
+  onUpdate: (sessionId: string, update: SessionUpdate) => void;
+  onPermission: (request: RequestPermissionRequest) => Promise<RequestPermissionResponse>;
+  onQuestion: (request: CreateElicitationRequest) => Promise<CreateElicitationResponse>;
+  /** What it does in the background now, all of it. */
+  onTasks?: (sessionId: string, tasks: BackgroundTask[]) => void;
+  /** How many more tasks it has. */
+  onUnlisted?: (count: number) => void;
+  /** The process is gone, whoever ended it. */
+  onExit: () => void;
+};
+
+/** One agent process with an ACP connection to it. */
+export type AgentConnection = {
+  agent: ClientContext;
+  capabilities: NonNullable<InitializeResponse["agentCapabilities"]>;
+  /** Whether it takes a prompt into the turn that is running. */
+  steers: boolean;
+  /** Where it asks the MCP servers it gets from us. */
+  provider: McpOverAcpProvider;
+  /** What Claude Code said of its context, by session. */
+  contexts: Map<string, ClaudeContext>;
+  /** Whether it is over. */
+  lost: () => boolean;
+  /** The end of what it wrote to its error output, for when it ended without saying why. */
+  lastWords: () => Promise<string>;
+};
+
+const LAST_WORDS = 2000;
+const LAST_WORDS_MS = 1000;
+/** How long an agent has to end by itself. */
+const GRACE_MS = 3000;
+/** What Claude's adapter writes there at each start, and is no reason. */
+const TIMES = /^\[session\/.*\n?/gm;
+
+/**
+ * The process ends when `signal` says so, whether it has answered by then or not. The signal's reason is "hangs" for an
+ * agent that did not stop when it was told to.
+ */
+export async function connectAgent(
+  program: AgentProgram,
+  cwd: string,
+  signal: AbortSignal,
+  handlers: AgentHandlers,
+): Promise<AgentConnection> {
+  await checkAgent(program);
+  signal.throwIfAborted();
+  const child = Bun.spawn(program.command(), {
+    cwd,
+    env: environmentOf(program),
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "pipe",
+    // It leads a group of its own, so that an agent that hangs can be ended with it.
+    detached: true,
+  });
+
+  let words = "";
+  const listening = (async () => {
+    const reader = child.stderr.pipeThrough(new TextDecoderStream()).getReader();
+    for (let read = await reader.read(); !read.done; read = await reader.read())
+      words = (words + read.value).slice(-LAST_WORDS);
+  })();
+
+  const input = new WritableStream<Uint8Array>({
+    async write(chunk) {
+      void child.stdin.write(chunk);
+      await child.stdin.flush();
+    },
+    async close() {
+      await child.stdin.end();
+    },
+  });
+  const contexts = new Map<string, ClaudeContext>();
+  const provider = new McpOverAcpProvider();
+  const { writable, readable } = ndJsonStream(input, child.stdout);
+  const connection = client({ name: "veynode" })
+    .onNotification(methods.client.session.update, ({ params }) => handlers.onUpdate(params.sessionId, params.update))
+    .onNotification(CLAUDE_MESSAGE, { parse: (params) => params as ClaudeMessage }, ({ params }) => {
+      if (params.message.context_usage) contexts.set(params.sessionId, params.message.context_usage);
+      if (params.message.tasks) handlers.onTasks?.(params.sessionId, tasksOf(params.message.tasks));
+    })
+    .onRequest(methods.client.session.requestPermission, ({ params }) => handlers.onPermission(params))
+    .onRequest(methods.client.elicitation.create, ({ params }) => handlers.onQuestion(params))
+    .onRequest(MCP_MESSAGE_METHOD, { parse: (params) => params as McpMessageParams }, provider.handleRequest)
+    .connect({ writable, readable: readable.pipeThrough(withoutTaskUpdates((count) => handlers.onUnlisted?.(count))) });
+
+  const close = () => {
+    connection.close();
+    child.kill();
+    // The adapter does end, and leaves behind an agent that listens to nobody. Only then: what a hook of the person's
+    // started may be there to stay.
+    if (signal.reason === "hangs") {
+      const end = () => {
+        process.off("exit", end);
+        endGroup(child);
+      };
+      // The node may stop before that.
+      process.once("exit", end);
+      return void setTimeout(end, GRACE_MS);
+    }
+    const force = setTimeout(() => child.kill("SIGKILL"), GRACE_MS);
+    void child.exited.then(() => clearTimeout(force));
+  };
+  signal.addEventListener("abort", close, { once: true });
+  // Either one ends the other.
+  void child.exited.then(() => connection.close());
+  void connection.closed.then(() => {
+    child.kill();
+    handlers.onExit();
+  });
+  // A process the agent started may still hold the output open.
+  const lastWords = async () => {
+    await Promise.race([listening.catch(() => undefined), Bun.sleep(LAST_WORDS_MS)]);
+    return words.replace(TIMES, "").trim();
+  };
+
+  try {
+    const { protocolVersion, agentCapabilities, _meta } = await connection.agent.request(methods.agent.initialize, {
+      protocolVersion: PROTOCOL_VERSION,
+      clientInfo: { name: "veynode", title: "Veynode", version },
+      // No `fs` and no `terminal`: the agent is on the same computer and uses its own.
+      clientCapabilities: {
+        elicitation: { form: {} },
+        session: { compaction: {}, configOptions: { boolean: {} }, notices: {} },
+        // Not in ACP, but what the adapters agreed on: a command's output comes with its tool call.
+        _meta: { terminal_output: true, terminal_output_delta: true, ...TASKS_CAPABILITY },
+      },
+    });
+    if (protocolVersion !== PROTOCOL_VERSION)
+      throw new Error(`${program.name} speaks version ${protocolVersion} of ACP, Veynode version ${PROTOCOL_VERSION}`);
+    const lost = () => connection.signal.aborted;
+    const { supported: steers = false } = (_meta?.steering ?? {}) as { supported?: boolean };
+    const capabilities = agentCapabilities ?? {};
+    return { agent: connection.agent, capabilities, steers, provider, contexts, lost, lastWords };
+  } catch (error) {
+    close();
+    const said = await lastWords();
+    throw said ? new Error(`${program.name} did not start: ${said}`, { cause: error }) : error;
+  }
+}

@@ -1,0 +1,213 @@
+import type {
+  AvailableCommand,
+  ContentBlock,
+  ElicitationSchema,
+  PermissionOption,
+  SessionConfigOption,
+  SessionUpdate,
+  StopReason,
+  ToolCallUpdate,
+} from "./acp";
+import type { AppCall, AppNote, AppResult, OwnApp } from "./apps";
+import type { Answer, ChosenIcon } from "./requests";
+
+/** A coding agent this computer can run. `inTerminal`: the person has its own program, which a terminal can start. */
+export type Agent = { id: string; name: string; inTerminal?: boolean };
+
+/** How an agent is on this computer. What it does not say is left out. */
+export type AgentInfo = Agent & {
+  installed: boolean;
+  version?: string | undefined;
+  signedIn?: boolean | undefined;
+  /** How to sign in, in a terminal. */
+  signIn: string;
+};
+
+/** `waiting`: it asked something and goes on once the person answers. */
+export type SessionStatus = "idle" | "running" | "waiting";
+
+/** A session as a list shows it. */
+export type Session = {
+  id: string;
+  /** Without one it is a terminal: a shell has the page, and there is no conversation. */
+  agent?: string;
+  /** The folder it works in, an absolute path. */
+  cwd: string;
+  /** Nobody chose a folder: `cwd` is one of its own, empty at first, or the home folder for a terminal. */
+  noFolder?: true;
+  title: string;
+  /** The one the person gave it. Pages offer that for a terminal: a chat has its agent's. */
+  icon?: ChosenIcon | undefined;
+  status: SessionStatus;
+  /** Only while it is `waiting`. */
+  asking?: Asking | undefined;
+  /** What it asked the person to do by hand, until they say how it went. Its turns may go on meanwhile. */
+  takeover?: (Takeover & { requestId: string }) | undefined;
+  createdAt: number;
+  updatedAt: number;
+  /** A side chat of that session: it is in a tab there, and in no list. */
+  parentSessionId?: string;
+};
+
+/** What a session waits for, short enough for a list: of several questions the oldest. All of it is in its log. */
+export type Asking = {
+  requestId: string;
+  at: number;
+  /** The command, what a tool would do, or the question. A long one is cut. */
+  text: string;
+  /**
+   * `text` is a command, all of it, so it can be answered from a list: with these options of the request. Anything else
+   * is to be looked at first, such as a change to a file.
+   */
+  command?: { allow: string; reject: string } | undefined;
+};
+
+/** What only the person can do, by hand: type a password, sign in, answer a prompt of the system. */
+export type Takeover = {
+  task: string;
+  /** Why the agent cannot go on without it. */
+  reason: string;
+  /** What is so when it is done. */
+  until: string;
+  /** The tab where they do it. Without one it is on the screen of the session's computer. */
+  terminal?: { tabId: string; title: string } | undefined;
+};
+
+/** A session the agent has from elsewhere, such as its own program in a terminal. */
+export type PastSession = { id: string; title: string; cwd: string; updatedAt: number };
+
+/** What a session is like now, for the page that shows it. It is replaced, not logged. */
+export type SessionState = {
+  /** The agent is on its way, and says what it can be set to once it is here. */
+  starting: boolean;
+  /** The agent's own settings: model, mode, effort. */
+  config: SessionConfigOption[];
+  commands: AvailableCommand[];
+  usage: { used: number; size: number } | null;
+  /**
+   * Prompts written while it works. The agent reads them after the tools it runs now, or after this turn when it runs
+   * none; its commands wait for the end of the turn in any case.
+   */
+  queue: { id: string; content: ContentBlock[] }[];
+  /** What the agent does in the background, as far as it tells: it goes on after the turn. */
+  tasks: BackgroundTask[];
+  /** What Apps want the agent to know. It goes with the next prompt. */
+  notes: AppNote[];
+  /** Only of a session that is a terminal. It is opened as one in a tab is, with this id. */
+  terminal?: MainTerminal;
+  bench: Bench;
+};
+
+/** `ended`: as of a terminal in a tab. */
+export type MainTerminal = { id: string; ended: boolean };
+
+export type BackgroundTask = {
+  id: string;
+  title: string;
+  kind: "command" | "agent" | "other";
+  canStop: boolean;
+};
+
+/** The tabs beside a session's conversation, the same on every device. Which one is in front is each page's own. */
+export type Bench = {
+  tabs: BenchTab[];
+  /** A tab was closed a moment ago and can come back. */
+  canReopen: boolean;
+};
+
+export type BenchTab =
+  /** Empty: the person has yet to say what it shall be. */
+  | { id: string; kind: "blank" }
+  /** Where the session works, what it can use and what it made. */
+  | { id: string; kind: "details" }
+  /** What is in the session's folder. */
+  | { id: string; kind: "files" }
+  /** `path`: from the root of that computer. */
+  | { id: string; kind: "file"; path: string }
+  /** One of the Apps that come with Veynode. Its id is its name. */
+  | { id: string; kind: "own"; app: OwnApp }
+  | { id: string; kind: "app"; appId: string; title: string; server: string }
+  /** `sessionId`: the side chat in it, a session with this one as its parent. */
+  | { id: string; kind: "chat"; title: string; sessionId: string }
+  /** `ended`: its shell ended as soon as it had started. Another starts when the person asks for it. */
+  | { id: string; kind: "terminal"; title: string; ended: boolean };
+
+/** What an agent's context is filled with, as far as the agent tells. */
+export type ContextReport = {
+  used: number;
+  /** What it can hold before it is compacted. */
+  size: number;
+  parts: ContextPart[];
+};
+
+export type ContextPart = {
+  /** In the agent's words. */
+  name: string;
+  tokens: number;
+  /** `buffer` is kept free to compact in. */
+  kind: "used" | "buffer" | "free";
+  /** What is in it, the largest first: the files, skills or agents by name. */
+  items: { name: string; tokens: number }[];
+};
+
+/**
+ * One entry of a session's log, which is its history: whoever has the entries up to `seq` asks only for
+ * those after it. ACP's updates are in it unchanged. The rest is what ACP says in requests and responses,
+ * which a log would not have otherwise: the prompt, what the agent asked, the answer, the end of the turn.
+ * `until`: what the agent said in pieces, as one entry on its way to a page. It is all of them up to this one.
+ */
+export type SessionEvent = { seq: number; until?: number; at: number } & SessionEntry;
+
+/**
+ * Part of a log that can be put together by itself: no entry after it is about something in it, and none in it about
+ * something before it. `earlier`: there is more before it.
+ */
+export type LogPart = { events: SessionEvent[]; earlier?: Earlier | undefined };
+/** The same after what a page has. `later`: there is more after it, which begins with that. */
+export type LaterPart = { events: SessionEvent[]; later?: Earlier | undefined };
+
+/** What a page has to know of what is before the part that it has. */
+export type Earlier = {
+  /** The entry that the part begins with, and when that was. */
+  seq: number;
+  at: number;
+  /** It begins within a turn. */
+  running: boolean;
+  /** When the person wrote last before it. */
+  promptAt?: number | undefined;
+  /** The Apps shown before it: the title of each and its server. */
+  apps?: [title: string, server: string][] | undefined;
+};
+
+export type SessionEntry =
+  /** `apps`: whose notes went with it, by title. `waited`: it was in the queue before. */
+  | { type: "prompt"; content: ContentBlock[]; apps?: string[]; waited?: true }
+  | { type: "update"; update: SessionUpdate }
+  | { type: "permission"; requestId: string; toolCall: ToolCallUpdate; options: PermissionOption[] }
+  | {
+      type: "question";
+      requestId: string;
+      toolCallId?: string | undefined;
+      message: string;
+      schema: ElicitationSchema;
+    }
+  /** What the person says of it is an answer, and then a prompt: the agent has no turn that waits for it. */
+  | { type: "takeover"; requestId: string; takeover: Takeover }
+  /** From here on it is this agent that works. `name`: what it is called. */
+  | { type: "agent"; agent: string; name: string }
+  /** `cancelled`: nobody answered, the turn ended first. */
+  | { type: "answer"; requestId: string; answer: Answer | { kind: "cancelled" } }
+  /** A tool that brings an App was called, and what it returned: null when the call was stopped or failed. */
+  | { type: "app"; app: AppCall }
+  | { type: "app_result"; appId: string; result: AppResult | null }
+  | { type: "turn_end"; stopReason: StopReason }
+  | { type: "error"; message: string };
+
+/**
+ * Whether a step goes on after the turn it began in: what an App in the conversation does, and the question whether an
+ * MCP server is to be added. Every other one is over with its turn.
+ */
+export function outlivesTurn({ _meta }: ToolCallUpdate): boolean {
+  const { app, server } = (_meta?.veynode ?? {}) as { app?: unknown; server?: unknown };
+  return app !== undefined || server !== undefined;
+}

@@ -1,0 +1,290 @@
+import type { PromptContent, Session } from "@veynode/protocol";
+import { statSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute } from "node:path";
+
+import { nextTitle } from "../bench/terminals";
+import type { SessionRecord, SessionStore } from "../store/session-store";
+import { type AgentProgram, isInTerminal } from "./agents";
+import type { Around, SessionListener } from "./base-session";
+import type { Told } from "./history";
+import { AgentSession, type Offer, type Setting } from "./session";
+import { TerminalSession } from "./terminal-session";
+
+/** `onRemoved`: also for the side chats that went with a session, or with their tab. */
+type Listener = Omit<SessionListener, "onSideGone"> & { onRemoved: (sessionId: string) => void };
+
+/** All sessions of this computer. */
+export class Sessions {
+  readonly #programs: AgentProgram[];
+  readonly #store: SessionStore;
+  readonly #around: Around;
+  readonly #listener: SessionListener;
+  readonly #onRemoved: Listener["onRemoved"];
+  readonly #sessions = new Map<string, AgentSession | TerminalSession>();
+  /** By agent. */
+  readonly #offers = new Map<string, Offer>();
+
+  constructor(programs: AgentProgram[], around: Omit<Around, "listener">, { onRemoved, ...listener }: Listener) {
+    const { store, servers, terminals } = around;
+    this.#programs = programs;
+    this.#store = store;
+    this.#onRemoved = onRemoved;
+    this.#listener = {
+      ...listener,
+      onSession: (session) => {
+        listener.onSession(session);
+        this.#nameTab(session);
+      },
+      onSideGone: (id) => this.#sessions.has(id) && this.remove(id),
+    };
+    this.#around = { ...around, listener: this.#listener };
+    servers.onChange((which) => {
+      if (which === "servers") this.serversChanged();
+    });
+    for (const record of store.all()) {
+      const { id, agent } = record.session;
+      const program = programs.find((one) => one.id === agent);
+      try {
+        if (program) this.#add(program, record);
+        else if (agent === undefined) this.#sessions.set(id, new TerminalSession(this.#around, record));
+      } catch (error) {
+        console.warn(`Session ${id} is left out:`, error);
+      }
+    }
+    const all = store.ids();
+    for (const [id, { session }] of this.#sessions) {
+      const { parentSessionId: parent } = session;
+      if (parent === undefined) continue;
+      // Left out with the one it belongs to: a damaged file, or an agent this version does not know.
+      if (!this.#sessions.has(parent) && all.includes(parent)) this.#sessions.delete(id);
+      // The node stopped before the tab it was in was gone for good.
+      else if (!this.#hasTab(session)) this.remove(id);
+    }
+    // The shells of one that was left out are not known here.
+    if (store.ids().every((id) => this.#sessions.has(id)))
+      terminals.keep([...this.#sessions.values()].flatMap((session) => session.terminals.ids));
+  }
+
+  #add(program: AgentProgram, record: SessionRecord, draft?: { wanted: Setting[] }): AgentSession {
+    const { id, parentSessionId } = record.session;
+    const session = new AgentSession(program, this.#around, record, this.#offerOf(program.id), {
+      ...(draft && { draft }),
+      ...(parentSessionId !== undefined && {
+        parent: {
+          idIn: () => this.withAgent(parentSessionId).idIn(program.id),
+          missed: () => this.withAgent(parentSessionId).missedBy(program.id),
+          files: this.#store.filesOf(parentSessionId),
+          beside: () => this.get(parentSessionId),
+        },
+      }),
+    });
+    this.#sessions.set(id, session);
+    return session;
+  }
+
+  /** Whether a side chat still has its tab. */
+  #hasTab({ id, parentSessionId = "" }: Session): boolean {
+    const tabs = this.#sessions.get(parentSessionId)?.bench.all ?? [];
+    return tabs.some((tab) => tab.kind === "chat" && tab.sessionId === id);
+  }
+
+  /** The tab of a side chat has its title, once it has one. */
+  #nameTab({ id, title, parentSessionId }: Session): void {
+    const bench = parentSessionId === undefined ? undefined : this.#sessions.get(parentSessionId)?.bench;
+    const tab = bench?.all.find((one) => one.kind === "chat" && one.sessionId === id);
+    if (bench && tab?.kind === "chat" && title && tab.title !== title)
+      bench.change(tab.id, (now) => ({ ...now, title }));
+  }
+
+  #offerOf(agent: string): Offer {
+    const offer = this.#offers.get(agent) ?? {};
+    this.#offers.set(agent, offer);
+    return offer;
+  }
+
+  /** The agents get other tools from now on. */
+  serversChanged(): void {
+    for (const session of this.#sessions.values()) if (session instanceof AgentSession) session.serversChanged();
+  }
+
+  list(): Session[] {
+    return [...this.#sessions.values()].flatMap(({ draft, session }) => (draft ? [] : [session]));
+  }
+
+  find(id: string): AgentSession | TerminalSession | undefined {
+    return this.#sessions.get(id);
+  }
+
+  get(id: string): AgentSession | TerminalSession {
+    const session = this.find(id);
+    if (!session) throw new Error("This chat does not exist");
+    return session;
+  }
+
+  /** For what only a conversation has. */
+  withAgent(id: string): AgentSession {
+    const session = this.get(id);
+    if (session instanceof AgentSession) return session;
+    throw new Error("This is a terminal: no agent works in it");
+  }
+
+  #programOf(agent: string): AgentProgram {
+    const program = this.#programs.find(({ id }) => id === agent);
+    if (!program) throw new Error(`There is no agent called ${agent}`);
+    return program;
+  }
+
+  /** A session without a prompt yet, its agent on the way. Whoever creates it drops it if none comes. */
+  create(agent: string, folder: string | undefined, wanted: Setting[]): Session {
+    const program = this.#programOf(agent);
+    if (folder !== undefined) checkFolder(folder);
+    const now = Date.now();
+    const id = crypto.randomUUID();
+    const place = folder === undefined ? { cwd: this.#store.makeFolder(id), noFolder: true as const } : { cwd: folder };
+    const record: SessionRecord = {
+      session: { id, agent, ...place, title: "", status: "idle", createdAt: now, updatedAt: now },
+      agentSessionId: null,
+      state: { config: [], commands: [], usage: null },
+    };
+    const session = this.#add(program, record, { wanted });
+    session.prepare();
+    return session.session;
+  }
+
+  /** A session that is a terminal. `agent`: the one whose own program is started in it. */
+  createTerminal(agent: string | undefined, folder: string | undefined): Session {
+    const program = agent === undefined ? undefined : this.#programOf(agent);
+    if (program && !isInTerminal(program)) throw new Error(`${program.name} is not installed for the terminal`);
+    if (folder !== undefined) checkFolder(folder);
+    const now = Date.now();
+    const place = folder === undefined ? { cwd: homedir(), noFolder: true as const } : { cwd: folder };
+    const beside = this.list().filter(({ cwd, noFolder }) => (noFolder ? undefined : cwd) === folder);
+    const title = nextTitle(
+      program?.name ?? "Terminal",
+      beside.map((session) => session.title),
+    );
+    const record: SessionRecord = {
+      session: { id: crypto.randomUUID(), ...place, title, status: "idle", createdAt: now, updatedAt: now },
+      agentSessionId: null,
+      state: { config: [], commands: [], usage: null },
+    };
+    this.#store.save(record);
+    const { session } = record;
+    this.#sessions.set(session.id, new TerminalSession(this.#around, record, program?.cli));
+    this.#listener.onSession(session);
+    return session;
+  }
+
+  /**
+   * Opens a side chat in a tab of its own beside a session. Its agent starts with the first prompt, and knows what was
+   * said up to then.
+   */
+  openSide(
+    parentId: string,
+    { instead, prompt }: { instead?: string | undefined; prompt?: PromptContent[] | undefined } = {},
+  ): string {
+    const { session: parent, state, bench } = this.withAgent(parentId);
+    const program = this.#programs.find(({ id }) => id === parent.agent);
+    if (!program || parent.parentSessionId !== undefined) throw new Error("A side chat has none of its own");
+    const now = Date.now();
+    const id = crypto.randomUUID();
+    const record: SessionRecord = {
+      session: {
+        ...parent,
+        id,
+        parentSessionId: parentId,
+        title: "",
+        status: "idle",
+        asking: undefined,
+        takeover: undefined,
+        createdAt: now,
+        updatedAt: now,
+      },
+      agentSessionId: null,
+      // Set as its parent is, but for the mode.
+      state: { config: state.config, commands: state.commands, usage: null },
+    };
+    this.#store.save(record);
+    this.#listener.onSession(this.#add(program, record).session);
+    const tabId = bench.open({ id: `chat-${id}`, kind: "chat", title: "Side chat", sessionId: id }, instead);
+    if (prompt) this.withAgent(id).prompt(prompt);
+    return tabId;
+  }
+
+  /** Another agent goes on with a session. */
+  changeAgent(id: string, agent: string): void {
+    const program = this.#programOf(agent);
+    this.withAgent(id).handTo(program, this.#offerOf(program.id));
+  }
+
+  /** The one that goes on with this session of the agent, or did before it got another agent. */
+  of(agent: string, agentSessionId: string): Session | undefined {
+    for (const one of this.#sessions.values())
+      if (one instanceof AgentSession && one.idIn(agent) === agentSessionId) return one.session;
+    return undefined;
+  }
+
+  /** Makes a session of one that its agent told. */
+  add(agent: string, { past, entries, config }: Told): Session {
+    const known = this.of(agent, past.id);
+    if (known) return known;
+    const program = this.#programOf(agent);
+    const { cwd, updatedAt } = past;
+    const id = crypto.randomUUID();
+    const title = past.title || "Untitled chat";
+    const record: SessionRecord = {
+      session: { id, agent, cwd, title, status: "idle", createdAt: Date.now(), updatedAt },
+      agentSessionId: past.id,
+      state: { config, commands: [], usage: null },
+    };
+    this.#store.save(record);
+    const added = this.#add(program, record);
+    entries.forEach((entry, i) => added.events.add({ seq: i + 1, at: updatedAt, ...entry }));
+    added.write();
+    this.#listener.onSession(added.session);
+    return added.session;
+  }
+
+  /** Takes a tab away from all of them. */
+  dropTab(tabId: string): void {
+    for (const { bench } of this.#sessions.values()) bench.drop(tabId);
+  }
+
+  isDraft(id: string): boolean {
+    return this.#sessions.get(id)?.draft ?? false;
+  }
+
+  /** Ends a session that never had a prompt. Any other stays. */
+  dropDraft(id: string | undefined): void {
+    const session = id === undefined ? undefined : this.#sessions.get(id);
+    if (!session?.draft) return;
+    this.#sessions.delete(session.session.id);
+    session.terminals.endAll();
+    session.end();
+    this.#store.remove(session.session.id);
+  }
+
+  remove(id: string): void {
+    const session = this.get(id);
+    this.#sessions.delete(id);
+    session.terminals.endAll();
+    session.end();
+    this.#store.remove(id);
+    this.#onRemoved(id);
+    for (const [side, { session: one }] of this.#sessions) if (one.parentSessionId === id) this.remove(side);
+  }
+
+  /** The node stops. The terminals go on without it. */
+  close(): void {
+    for (const [id, session] of this.#sessions) {
+      this.dropDraft(id);
+      session.end();
+    }
+  }
+}
+
+function checkFolder(path: string): void {
+  if (!isAbsolute(path) || !statSync(path, { throwIfNoEntry: false })?.isDirectory())
+    throw new Error(`${path} is not a folder`);
+}

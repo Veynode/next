@@ -1,0 +1,65 @@
+import { attachPath, attachSelection, nothingUnsent, type Unsent } from "@veynode/chat/log"
+import type { SentSelection } from "@veynode/protocol"
+import { atom, getDefaultStore, useAtomValueRawSync } from "jotai"
+import { useCallback, useMemo } from "react"
+
+type Change = (now: Unsent) => Unsent
+
+/**
+ * What was written and not sent, by chat. A page goes when the person goes back or the window changes
+ * between phone and wide; this stays until the browser's page is closed or loaded again.
+ */
+const keptAtom = atom<ReadonlyMap<string, Unsent>>(new Map())
+const store = getDefaultStore()
+
+/** Also for a page that is gone: a file is read, or a message comes back, after the person has left. */
+export const unsent = {
+  of: (chat: string): Unsent => store.get(keptAtom).get(chat) ?? nothingUnsent,
+
+  /** Whether there is any in a chat, which the page would lose when it is loaded again. */
+  isAny: (): boolean => store.get(keptAtom).size > 0,
+
+  change(chat: string, change: Change): void {
+    const now = unsent.of(chat)
+    const next = change(now)
+    if (next === now) return
+    const kept = new Map(store.get(keptAtom))
+    if (next.text === "" && next.attached.length === 0 && !next.starting) kept.delete(chat)
+    else kept.set(chat, next)
+    store.set(keptAtom, kept)
+  },
+
+  /** Puts words behind those that are there, for the person to read, change and send. */
+  add(chat: string, text: string): void {
+    unsent.change(chat, (now) =>
+      now.starting ? now : { ...now, text: now.text.trim() ? `${now.text.trimEnd()}\n${text}` : text },
+    )
+  },
+
+  /** What was selected in a terminal, a file or a chat goes along with the next words. */
+  addSelection(chat: string, selection: SentSelection): void {
+    unsent.change(chat, (now) =>
+      now.starting ? now : { ...now, attached: [...now.attached, attachSelection(selection)] },
+    )
+  },
+
+  /** A file on the chat's computer goes along with the next words, once. */
+  addFile(chat: string, path: string): void {
+    unsent.change(chat, (now) => {
+      const isThere = now.attached.some(({ content }) => content.type === "path" && content.path === path)
+      return now.starting || isThere ? now : { ...now, attached: [...now.attached, attachPath(path)] }
+    })
+  },
+
+  drop: (chat: string): void => unsent.change(chat, () => nothingUnsent),
+}
+
+/** The chat that is not started yet. A session's id is never this. */
+export const NEW_CHAT = "new"
+
+/** For the composer of one chat: a session's id, or `NEW_CHAT`. */
+export function useUnsent(chat: string): [Unsent, (change: Change) => void] {
+  // Drawn before the next key: `useAtomValue` may be later, and that key would then write over what was just added.
+  const now = useAtomValueRawSync(useMemo(() => atom((get) => get(keptAtom).get(chat) ?? nothingUnsent), [chat]))
+  return [now, useCallback((change) => unsent.change(chat, change), [chat])]
+}

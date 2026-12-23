@@ -1,0 +1,105 @@
+/* A terminal one types in, drawn by wterm. It looks as the element around it says: its colours are in
+   terminal-themes.css, its letters come from the app. */
+[data-slot="shell"] {
+  color: var(--term-fg);
+  background: var(--term-bg);
+}
+/* ⏸ ⏹ ⏺, which agents begin their lines with. iOS has them as emoji only, wider than their cell, but for this font. */
+@font-face {
+  font-family: "Terminal Symbols";
+  src: local("STIX Two Math"), local("STIXTwoMath-Regular");
+  size-adjust: 75%;
+  unicode-range: U+23F8-23FA;
+}
+[data-slot="shell"] .wterm {
+  --term-fg: inherit;
+  --term-bg: inherit;
+  --term-cursor: inherit;
+  --term-color-0: inherit;
+  --term-color-1: inherit;
+  --term-color-2: inherit;
+  --term-color-3: inherit;
+  --term-color-4: inherit;
+  --term-color-5: inherit;
+  --term-color-6: inherit;
+  --term-color-7: inherit;
+  --term-color-8: inherit;
+  --term-color-9: inherit;
+  --term-color-10: inherit;
+  --term-color-11: inherit;
+  --term-color-12: inherit;
+  --term-color-13: inherit;
+  --term-color-14: inherit;
+  --term-color-15: inherit;
+  --term-font-family: inherit;
+  --term-font-size: inherit;
+  /* wterm writes the first one it had on the element, and other letters may come. */
+  --term-row-height: inherit !important;
+  --term-selection-bg: color-mix(in srgb, var(--primary) 25%, transparent);
+
+  /* It has the size of its place, and scrolls when the terminal is larger: another device has set its size. With the
+     keyboard up it can be higher than its place. wterm writes a height on it as well. */
+  height: var(--shell-height, 100%) !important;
+  padding: 4px 6px 4px 20px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  border-radius: 0;
+  box-shadow: none;
+}
+[data-slot="shell"] .wterm[data-kept] {
+  position: absolute;
+  inset: auto 0 0;
+}
+[data-slot="shell"] .wterm textarea {
+  translate: 0 var(--shell-field, 0);
+}
+[data-slot="shell"] .wterm ::selection {
+  background: var(--term-selection-bg);
+}
+/* What is selected with the keyboard up, which iOS does not draw. */
+[data-slot="shell"] ::highlight(held-text) {
+  background: var(--term-selection-bg);
+}
+[data-slot="shell"] .term-grid {
+  min-width: max-content;
+}
+/* What to do with the text that is selected: at the text, but never out of what it is in. */
+[data-slot="selection-bar"] {
+  --room: 252px;
+  &:has(> :nth-child(3)) {
+    --room: 356px;
+  }
+  position: absolute;
+  z-index: var(--layer-page);
+  top: var(--top);
+  left: clamp(8px, var(--left), calc(100% - var(--room)));
+  display: flex;
+  padding: 4px;
+  border-radius: var(--corner-notice);
+  color: var(--popover-foreground);
+  background: var(--popover);
+  box-shadow: var(--shadow-float);
+}
+@media (pointer: coarse) {
+  /* The browser has a menu of its own at the text. */
+  [data-slot="selection-bar"] {
+    inset: auto 12px 8px auto;
+  }
+  [data-slot="selection-bar"] [data-slot="button"] {
+    --control: 40px;
+    padding-inline: 14px;
+  }
+  /* A phone of 360px has room for three of them. */
+  [data-slot="selection-bar"]:has(> :nth-child(3)) [data-slot="button"] {
+    padding-inline: 10px;
+  }
+  [data-slot="shell"] .wterm {
+    padding-left: 12px;
+  }
+  /* Under 16px iOS zooms the page to the field. */
+  [data-slot="shell"] .wterm textarea {
+    font-size: 16px !important;
+  }
+}

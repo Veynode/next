@@ -1,0 +1,39 @@
+{
+  "name": "@veynode/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The web app and PWA (TanStack Start). Desktop and phone share one set of routes.",
+  "dependencies": {
+    "@tanstack/react-query": "^5.108.9",
+    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-start": "^1.170.1",
+    "@veynode/chat": "workspace:*",
+    "@veynode/navigation": "workspace:*",
+    "@veynode/protocol": "workspace:*",
+    "@veynode/ui": "workspace:*",
+    "@veynode/virtual-list": "workspace:*",
+    "@wterm/dom": "0.6.1",
+    "@wterm/ghostty": "0.6.1",
+    "idb-keyval": "6.3.0",
+    "jotai": "^3.1.0",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "oxc-transform-react": "^0.164.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.5",
+    "wrangler": "^4.176.2"
+  },
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "deploy": "wrangler deploy"
+  }
+}

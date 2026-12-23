@@ -1,0 +1,70 @@
+# @veynode/chat
+
+The chat, drawn from props: with Bots from a view model (`model.ts`), with coding agents from a session's log (`agent/`).
+
+```css
+@import "@veynode/chat/styles.css"; /* put it after the @veynode/ui styles */
+```
+
+## Agent sessions (`agent/`)
+
+`extend(timeline, events)` puts a session's log (`@veynode/protocol`: ACP updates, prompts, questions, answers) together into the items a person sees. It takes the log in any pieces, and an item that did not change stays the same object, so only what changed is drawn again. The tests use updates cut from recorded sessions of Claude Code and Codex.
+
+A call that has ended keeps only the beginning of its long texts, and of a long diff what its line says: `ToolItem.more` is set then. `AgentTranscript` reads the rest with `readWhole` when the person opens the step, which opens once it is there (`agent/whole.ts`); `wholeOf(events)` makes it from what the log has of the call. Whoever needs the texts of all calls has to read them too.
+
+| Component | What it is |
+| --- | --- |
+| `AgentTranscript` | The session. All that is done between two messages is one line (`StepRun`): what runs now, then what was done ("Edited 6 files, ran 4 commands"), and it opens to the steps, with each changed file once. What waits for the person, an App and a plan stay outside it, and a single step is itself. A tool call is one line that opens to its output (`Terminal` for commands); an element of a page that the person pointed at, and a file that is only named (`@"/a/b.mov"`), go with a prompt as files, and a long prompt is short at first (`prompt-text.ts`); changed files are diffs; a subagent's work is inside the call that started it; a permission request has every answer the agent offers, and the command (`CodeBlock`) when it is about one; plans and questions have their own cards, and so has what the person is to do by hand (`TakeoverStep`, with the page's `TakeoversContext`); what the person wrote and the agent has not read yet is grey at the end (`WaitingPrompts`) |
+| `AgentComposer` | `Composer` with pictures and files (chosen, pasted, or dropped anywhere in its `[data-chat]`), behind the + where they come from, the agent's permissions (what it calls its mode) and its skills (`AddMenu`: a menu, on a phone a sheet; of an agent that does not mark its skills, all its commands), the agent's commands after `/`, with `onAside` also `/btw` for a question on the side, Stop, `end` at the end of the line under it, and the agent's other settings: the model with its effort and switches behind one button (`ModelMenu`), the rest behind another (on a phone in the sheet of the model), each a menu and on a phone a sheet (`SettingSheet`), with how full its context is and, on a click, what fills it. That line is gone while a keyboard is on the screen. What is not sent is kept by whoever passes `unsent`; without it, it goes with the composer |
+
+A picture that the node only named (`Picture.named`) is drawn with `drawPicture`, in the room its size gives it.
+
+A press on a picture says so in `onPicture`, with an id that `picturesOf` (sent) and `unsentPicturesOf` (still in the composer) also give, with all that `PictureViewer` of `@veynode/ui` needs. `[data-picture]` in the `[data-chat]` of the `ChatRoom` is where it is on the page.
+
+Put both in a `ChatRoom`. "Working…" has a line of its own at the end, also when it is empty, so nothing moves when a turn ends.
+
+## The list of messages (`transcript/MessageList.tsx`)
+
+`Transcript` (Bots) and `AgentTranscript` are the same list with other rows. The end stays in view until the person scrolls up; then what comes is counted on the button that goes back. A timeline may begin in the middle of its log (`Timeline.earlier`): `onEarlier` is called when the reader comes close to that, and `precede` puts the part before it in front. It may also stop before the end (`cutAfter`), for a reader who is far up: then `onLater` and `follow` do the same there, and the button calls `onToEnd` first. A line that is clicked stays where it is while its panel opens; the list only moves when the panel would go under the composer (`use-line.ts`).
+
+To open a chat again where the person was reading, keep what `onPositionChange` says and give it back as `defaultPosition`. Undefined is the end.
+
+A chat can have thousands of rows. They are a `VirtualList` (`@veynode/virtual-list`), so only those near the view are in the page. Find in page therefore finds only those, and a row has no live role: it would be news each time it is scrolled to. What comes is said to screen readers outside the list (`Spoken.tsx`). Three files go with a row, the first two once in `transcript/` and once in `agent/`:
+
+- `rows.ts`: the rows, each with all that its look depends on, also the space above it and the sides on which its bubble meets the next. The turn that goes on changes only its own rows.
+- `row-heights.tsx`: how high a row is before it is drawn. The list says in the console when that is wrong. What was worked out for an answer is kept with its item, for the next time the chat is opened.
+- `parts/kept.ts`: `useKept` is `useState` for what the person did in a row, such as opening it. A row that is scrolled away leaves the page, and plain state goes with it.
+
+## View model (`model.ts`)
+
+`ChatMessage`: `from` (me / bot), `text`, and the optional `time`, `thought` (how many seconds it thought), `steps` (what it did), `work` (what it is working on), `edits` (changed files, as ACP diffs: path, before, after), `approval` (waiting for your answer) and `arrival` (a message that just arrived; animates only once). Components only read it.
+
+## Components
+
+| Component | What it is |
+| --- | --- |
+| `ChatRoom` | The room: the chat passes behind the floating input and fades out above it; passes the input's height to the chat (`--composer-inset`) |
+| `Transcript` | The chat with a Bot: opens at its end, time separators, past messages do not animate. `renderApp` draws the card of an App, never the App itself: it is also drawn out of sight, and taken away when it is scrolled out of view |
+| `MessageView` | One message: what it thought, the bubble, what it did, what it is working on, what it asks you, in this order |
+| `Composer` | `Composer` of `@veynode/ui` in a chat: tells it whether the keyboard is on the screen (there Enter is a new line), and gives `ChatRoom` its field, which a sent bubble rises from |
+| `ThinkingLine` | "Thought for 4 seconds", with a Bot's thinking face; an agent has no icon there |
+| `SpeakerMark` | Who is speaking: a Bot has a face and speaks in bubbles; an Agent is a tool, so it has a sticker and speaks in body text |
+| `StepTrace` | What it did, one flat sticker per line |
+| `WorkStep` | What it is working on, with a state mark (Working / Done / Waiting for you…) |
+| `ApprovalCard` | Waiting for your answer: the waiting face, how long it has waited, two answers; controlled, the answer lives in the model |
+| `EditSteps` | Changed files: a one-line summary (N files changed +a −b) and one `FileDiff` per file; a single file is expanded right away |
+| `AppAsk` | Over the foot of an App that hides the conversation and waits until the person allows something: what it wants, what it sends, and the answers |
+| `AppCard` | An MCP App in the conversation, in the place of the tool call that brought it (`AppsContext` draws it): which one it is, and the way to it. `AppIconContext` draws its icon, here and where its words go with a message. It is always as high and drawn from its props alone, so a list knows its height before it draws it |
+| `InlineApp` | The last App of a conversation, which runs there itself, under a line with its name and the way to the bench. It is its card until it has said how high it is (`height`): at most 480 px, and one that wants far more, or says nothing, stays the card (`apps/inline.ts`). On a touch screen it is tapped before it has the touches, so that a finger that scrolls is not kept by it. Until the person has touched it, it asks them nothing, and puts nothing into the composer |
+| `AppSlot` / `AppHost` | The App itself, which runs in one place at a time: the bench or, the last one, the conversation. `AppHost` is one running App: an iframe on the sandbox's origin, and the protocol, which is in `apps/bridge.ts`. On a phone, where the sandbox's address leads nowhere, the iframe has the sandbox in itself, under the same rules and with no origin, so without storage. It tells the App which margin to keep (`margin`, as the spec's `safeAreaInsets`), as many have none without. `AppSlot` is the place it is shown in, with a spinner until the App has started: a frame that loads is blank, and white for a moment in the dark. Without a slot it goes on out of sight, with its state kept. Safari cannot move an iframe (`moveBefore`), so there it loads again when its tab comes back |
+| `TakeoverCard` | It is stuck and needs you to do a part by hand: what to do, and opened, why and what counts as done; Take over, Later (not with `postpones={false}`), Try another way. The state lives in the model |
+| `TakeoverBar` | Beside the screen or terminal while you take over: what to do, Done, or Couldn't do it with a note |
+| `TaskSteps` | The steps of one task; finished ones are crossed out |
+
+## Motion
+
+- A sent bubble rises from where the text was in the input (200ms); a reply grows out of the bottom corner on the Bot's side (0.94 → 1, 200ms, an overshoot curve).
+- Only messages with `arrival` animate, once. A sent one takes the chat to its end first, so it always rises right above the input. A received one never moves a person who is reading further up.
+- When something comes at the end, the talk glides up (260ms) instead of jumping: the list is at its end at once, and what is in it is drawn as if it still went there (`use-glide.ts`). The button that goes to the end does the same, from at most one view away. This does not use Motion's layout animation, which would take the list's scrolling for a change of layout.
+- That button is a circle with an arrow, and a capsule in the accent when something came or waits for an answer (`ScrollToEnd`). It glides from one to the other over 260ms, the old words fading before the new ones; another number just changes in its place. It keeps its words until it is gone.
+- In a setting's drawer on a phone, a page comes from the right over 380ms and goes back there, while the drawer grows or shrinks to its height (`SettingSheet`).

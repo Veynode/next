@@ -1,0 +1,144 @@
+import type { SessionConfigOption, SessionConfigSelectOption } from "@veynode/protocol"
+import {
+  Button,
+  DialogTrigger,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSubTrigger,
+  DropdownMenuSwitchItem,
+  DropdownMenuTrigger,
+} from "@veynode/ui"
+import { cn } from "cn"
+import type { ComponentProps, ReactNode } from "react"
+
+export type Select = Extract<SessionConfigOption, { type: "select" }>
+export type Switch = Extract<SessionConfigOption, { type: "boolean" }>
+export type OnConfigure = (configId: string, value: string | boolean) => void
+
+/** The choices, out of their groups when they are in some. */
+export const choicesOf = (option: Select): SessionConfigSelectOption[] =>
+  option.options.flatMap((choice) => ("options" in choice ? choice.options : [choice]))
+
+export const nameOf = (option: Select) =>
+  choicesOf(option).find(({ value }) => value === option.currentValue)?.name ?? option.currentValue
+
+/** The setting that is the agent's "mode", "model" or "thought_level". */
+export const settingOf = (config: SessionConfigOption[], category: string): Select | undefined =>
+  config.find((option): option is Select => option.type === "select" && option.category === category)
+
+/** What the model is called that the agent uses now. */
+export function modelNameOf(config: SessionConfigOption[]): string | undefined {
+  const model = settingOf(config, "model")
+  return model && nameOf(model)
+}
+
+export type Choice = {
+  value: string
+  name: string
+  description?: string | null | undefined
+  /** A word beside the name. */
+  note?: string | undefined
+}
+
+/** A quiet button under the composer. */
+export function SettingButton({ className, ...props }: ComponentProps<typeof Button>) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className={cn(
+        "min-w-0 shrink px-2 text-sm font-normal text-muted-foreground [&_svg:not([class*='size-'])]:size-3.5",
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+type SettingTriggerProps = { label: string; sheet?: boolean; className?: string | undefined; children: ReactNode }
+
+/** What opens a setting's menu, or its sheet. */
+export function SettingTrigger({ label, sheet = false, className, children }: SettingTriggerProps) {
+  const Trigger = sheet ? DialogTrigger : DropdownMenuTrigger
+  return (
+    <Trigger aria-label={label} render={<SettingButton className={className} />}>
+      {children}
+    </Trigger>
+  )
+}
+
+/** The items of one setting, for inside a menu. */
+export function Choices({
+  label,
+  value,
+  choices,
+  brief = false,
+  onChoose,
+}: {
+  /** What to know before choosing. */
+  label?: string
+  value: string
+  choices: Choice[]
+  /** Only a line of what there is to know about each. */
+  brief?: boolean
+  onChoose: (value: string) => void
+}) {
+  return (
+    <DropdownMenuRadioGroup value={value} onValueChange={(chosen: string) => onChoose(chosen)}>
+      {label && <DropdownMenuLabel>{label}</DropdownMenuLabel>}
+      {choices.map((choice) => (
+        <DropdownMenuRadioItem key={choice.value} value={choice.value} closeOnClick>
+          <span className="min-w-0">
+            <span className="flex gap-2">
+              <span className="truncate">{choice.name}</span>
+              {choice.note && <span className="flex-none text-muted-foreground">{choice.note}</span>}
+            </span>
+            {choice.description && (
+              <span className={cn("text-sm text-muted-foreground", brief ? "block truncate" : "line-clamp-3")}>
+                {choice.description}
+              </span>
+            )}
+          </span>
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  )
+}
+
+/** All there is to choose for one setting, for inside a menu. */
+export function Setting({ option, onConfigure }: { option: Select; onConfigure: OnConfigure }) {
+  return (
+    <Choices
+      value={option.currentValue}
+      choices={choicesOf(option)}
+      onChoose={(value) => onConfigure(option.id, value)}
+    />
+  )
+}
+
+/** A menu in the menu, and what is chosen in it. */
+export function SubTrigger({ icon, name, value }: { icon?: ReactNode; name: string; value?: string | undefined }) {
+  return (
+    <DropdownMenuSubTrigger>
+      {icon}
+      <span className="flex-none">{name}</span>
+      <span className="min-w-0 flex-1 truncate text-right text-muted-foreground">{value}</span>
+    </DropdownMenuSubTrigger>
+  )
+}
+
+/** A setting that is on or off, for inside a menu, with what the agent says about it. */
+export function SwitchItem({ option, onConfigure }: { option: Switch; onConfigure: OnConfigure }) {
+  return (
+    <DropdownMenuSwitchItem
+      checked={option.currentValue}
+      onCheckedChange={(checked) => onConfigure(option.id, checked)}
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block">{option.name}</span>
+        {option.description && <span className="block text-sm text-muted-foreground">{option.description}</span>}
+      </span>
+    </DropdownMenuSwitchItem>
+  )
+}

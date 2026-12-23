@@ -1,0 +1,31 @@
+{
+  "name": "@veynode/chat",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ACP events to view model to chat components. Takes only props; tested with recorded event streams.",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./log": "./src/agent/log.ts",
+    "./styles.css": "./src/styles.css"
+  },
+  "dependencies": {
+    "@veynode/keyboard": "workspace:*",
+    "@veynode/protocol": "workspace:*",
+    "@veynode/ui": "workspace:*",
+    "@veynode/virtual-list": "workspace:*",
+    "cn": "^0.5.2",
+    "lucide-react": "^1.94.0"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "react-dom": "^19.3.1"
+  }
+}

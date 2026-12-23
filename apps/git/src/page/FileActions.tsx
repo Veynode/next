@@ -1,0 +1,159 @@
+import {
+  Action,
+  Actions,
+  ContextMenu,
+  ContextMenuTrigger,
+  Dialog,
+  DialogContent,
+  DialogSubject,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  fileSticker,
+  Sticker,
+  toast,
+  useIsMobile,
+} from "@veynode/ui"
+import { CopyIcon, MessageSquarePlusIcon, Trash2Icon, Undo2Icon, XIcon } from "lucide-react"
+import { type ReactElement, type ReactNode, useRef, useState } from "react"
+
+import type { GitFile } from "../git"
+import { act, addToContext, placeOf, type Scope, useView } from "./store"
+
+type File = Pick<GitFile, "path" | "kind">
+type FileProps = { file: File; scope: Scope }
+
+const ADD = "Add to Context"
+const COPY = "Copy path"
+const DISCARD = "Discard changes"
+/** What cannot be taken back says what it does. */
+const forGood = ({ kind }: File) => (kind === "new" ? "Delete this file" : "Back to the last commit")
+
+const copyPath = ({ path }: File) =>
+  // A page that did not come over HTTPS has no clipboard.
+  void (async () => navigator.clipboard.writeText(path))().catch(() => toast.error("Could not copy"))
+const discard = ({ path }: File) => void act("discard", { path }).catch((error: Error) => toast.error(error.message))
+
+/** What the scope and the chat allow. */
+function useAllowed({ file: { path, kind }, scope }: FileProps) {
+  const { takesFiles } = useView()
+  return {
+    // One that is deleted is not there to be read.
+    canAdd: takesFiles && kind !== "deleted",
+    canDiscard: scope === "uncommitted",
+    add: () => void addToContext([{ path: placeOf(path, scope) }]).catch((error: Error) => toast.error(error.message)),
+  }
+}
+
+/** What can be done with a changed file, as the items of a menu. */
+function FileMenuItems({ file, scope }: FileProps) {
+  const { canAdd, canDiscard, add } = useAllowed({ file, scope })
+  return (
+    <>
+      {canAdd && <DropdownMenuItem onClick={add}>{ADD}</DropdownMenuItem>}
+      <DropdownMenuItem onClick={() => copyPath(file)}>{COPY}</DropdownMenuItem>
+      {canDiscard && (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>{DISCARD}</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuItem variant="destructive" onClick={() => discard(file)}>
+              {forGood(file)}
+            </DropdownMenuItem>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      )}
+    </>
+  )
+}
+
+type FileMenuProps = FileProps & { row: ReactElement; children: ReactNode }
+
+/** A file's row. What can be done with it comes with a right click or a long press: in a menu, on a phone in a dialog. */
+export function FileMenu({ file, scope, row, children }: FileMenuProps) {
+  const phone = useIsMobile()
+  const [open, setOpen] = useState(false)
+  const held = useRef(false)
+  return (
+    <>
+      <ContextMenu
+        onOpenChange={(opens, details) => {
+          if (!opens) return
+          held.current = true
+          if (!phone) return
+          details.cancel()
+          setOpen(true)
+        }}
+      >
+        <ContextMenuTrigger
+          render={row}
+          className="select-none"
+          onTouchStart={() => {
+            held.current = false
+          }}
+          // The finger that opened it does not tap as well.
+          onTouchEnd={(event) => held.current && event.preventDefault()}
+        >
+          {children}
+        </ContextMenuTrigger>
+        <DropdownMenuContent className="w-56">
+          <FileMenuItems file={file} scope={scope} />
+        </DropdownMenuContent>
+      </ContextMenu>
+      <Dialog open={open} onOpenChange={(to) => setOpen(to)}>
+        <DialogContent>
+          <FileChoices file={file} scope={scope} close={() => setOpen(false)} />
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
+/** The same for a finger. */
+function FileChoices({ file, scope, close }: FileProps & { close: () => void }) {
+  const { canAdd, canDiscard, add } = useAllowed({ file, scope })
+  const [discarding, setDiscarding] = useState(false)
+  const last = (what: (file: File) => void) => () => {
+    close()
+    what(file)
+  }
+  const cut = file.path.lastIndexOf("/")
+  return (
+    <>
+      <DialogSubject
+        icon={<Sticker kind={fileSticker(file.path)} size={32} />}
+        name={file.path.slice(cut + 1)}
+        place={file.path.slice(0, Math.max(cut, 0))}
+      />
+      <div className="flex flex-col gap-3">
+        {discarding ? (
+          <>
+            <Actions destructive>
+              <Action
+                icon={file.kind === "new" ? <Trash2Icon /> : <Undo2Icon />}
+                name={forGood(file)}
+                onClick={last(discard)}
+              />
+            </Actions>
+            <Actions>
+              <Action icon={<XIcon />} name="Cancel" onClick={() => setDiscarding(false)} />
+            </Actions>
+          </>
+        ) : (
+          <>
+            <Actions>
+              {canAdd && <Action icon={<MessageSquarePlusIcon />} name={ADD} onClick={last(add)} />}
+              <Action icon={<CopyIcon />} name={COPY} onClick={last(copyPath)} />
+            </Actions>
+            {canDiscard && (
+              <Actions destructive>
+                <Action icon={<Undo2Icon />} name={DISCARD} onClick={() => setDiscarding(true)} />
+              </Actions>
+            )}
+          </>
+        )}
+      </div>
+    </>
+  )
+}

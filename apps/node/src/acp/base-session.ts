@@ -1,0 +1,227 @@
+import type { ToolCallUpdate } from "@agentclientprotocol/sdk";
+import type {
+  BenchTab,
+  ChosenIcon,
+  FileContent,
+  FileListing,
+  FoundFiles,
+  PermissionOption,
+  Session,
+  SessionEntry,
+  SessionEvent,
+  SessionState,
+} from "@veynode/protocol";
+import { resolve } from "node:path";
+
+import { Bench } from "../bench";
+import { isInside, readFile } from "../bench/file";
+import { findFiles, listFiles } from "../bench/files";
+import type { TerminalClient } from "../bench/terminal-client";
+import { Terminals } from "../bench/terminals";
+import type { Computer } from "../mcp/computer";
+import type { McpEntry } from "../mcp/entry";
+import type { McpServers } from "../mcp/servers";
+import { SessionApps } from "../mcp/session-apps";
+import type { OwnAppStore } from "../store/own-apps";
+import type { SessionRecord, SessionStore } from "../store/session-store";
+import type { Awake } from "./awake";
+import type { IdleAgents } from "./idle-agents";
+import { Log } from "./log";
+import { linkedTo, wrote } from "./outline";
+
+/** What is known of a log that nobody asked for in this long is let go of. To read through one of 30 MB takes some 50 ms. */
+const FORGET_MS = 30 * 60_000;
+
+/** Who hears what happens in a session. */
+export type SessionListener = {
+  onSession: (session: Session) => void;
+  onState: (sessionId: string, state: Partial<SessionState>) => void;
+  onEvent: (sessionId: string, event: SessionEvent) => void;
+  /** The tab with this side chat cannot come back any more. */
+  onSideGone: (sessionId: string) => void;
+};
+
+/** What every session has of the node. */
+export type Around = {
+  store: SessionStore;
+  servers: McpServers;
+  ownApps: OwnAppStore;
+  terminals: TerminalClient;
+  computer: Computer;
+  entry: McpEntry;
+  awake: Awake;
+  idle: IdleAgents;
+  listener: SessionListener;
+};
+
+/** What a session has whether an agent works in it or it is a terminal: its line in the list, its log and its bench. */
+export abstract class BaseSession {
+  protected readonly store: SessionStore;
+  protected readonly servers: McpServers;
+  protected readonly listener: SessionListener;
+  protected readonly record: SessionRecord;
+  readonly bench: Bench;
+  readonly terminals: Terminals;
+  readonly apps: SessionApps;
+  /** The node is done with it: what still happens in it goes nowhere. */
+  protected over = false;
+  #events: Log | undefined;
+  /** Files outside its folder that its agent wrote or linked to, of those a page has asked for. */
+  readonly #given = new Set<string>();
+  #forget: Timer | undefined;
+
+  /** `main`: the terminal it is, and what is typed into that first. */
+  constructor(
+    { store, servers, ownApps, terminals, listener }: Around,
+    record: SessionRecord,
+    main?: { id: string; first: string | undefined },
+  ) {
+    this.store = store;
+    this.servers = servers;
+    this.listener = listener;
+    this.record = record;
+    const { id, cwd, noFolder } = record.session;
+    const tabs = (record.bench ?? [])
+      // As Git's tab was kept before it was an App.
+      .map((tab): BenchTab => ((tab.kind as string) === "changes" ? { id: "git", kind: "own", app: "git" } : tab))
+      // The screen had a tab before it had a page.
+      .filter((tab) => (tab.kind as string) !== "desktop" && (tab.kind !== "own" || ownApps.has(tab.app)))
+      // Whoever runs it says so if its shell does not start.
+      .map((tab) => (tab.kind === "terminal" ? { ...tab, ended: false } : tab));
+    this.bench = new Bench(
+      tabs,
+      (now) => {
+        this.apps.keep(now);
+        this.#keepBench(now);
+      },
+      (tab) => (tab.kind === "chat" ? listener.onSideGone(tab.sessionId) : this.terminals.end(tab.id)),
+    );
+    this.terminals = new Terminals(
+      cwd,
+      this.bench,
+      terminals,
+      main && { ...main, onChange: (terminal) => this.over || listener.onState(id, { terminal }) },
+    );
+    this.apps = new SessionApps(servers, {
+      where: { folder: cwd, alone: noFolder === true },
+      events: (...types) => this.events.only(types),
+      log: (entry) => this.log(entry),
+      ask: (toolCall, options, signal) => this.askForApp(toolCall, options, signal),
+      keepView: (view) => store.keepView(id, view),
+      readView: (view) => store.readView(id, view),
+      onNotes: (notes) => this.over || listener.onState(id, { notes }),
+    });
+    this.apps.keep(tabs);
+  }
+
+  abstract get state(): SessionState;
+
+  /** Asks the person in the conversation: the option they chose, or undefined when nobody answered until `signal`. */
+  protected abstract askForApp(
+    toolCall: ToolCallUpdate,
+    options: PermissionOption[],
+    signal: AbortSignal,
+  ): Promise<string | undefined>;
+
+  get session(): Session {
+    return this.record.session;
+  }
+
+  /** Nothing was said yet: it is not kept, and not in any list. */
+  get draft(): boolean {
+    return false;
+  }
+
+  /** Its log. Entries are numbered from 1 without gaps, but a line may have been lost to a crash. */
+  get events(): Log {
+    this.#forget ??= setTimeout(() => {
+      this.#forget = undefined;
+      // A draft's is nowhere else.
+      if (this.#events?.isWritten) this.#events = undefined;
+    }, FORGET_MS).unref();
+    this.#forget.refresh();
+    // Another one may have been put in its place.
+    if (this.#events?.isCurrent) return this.#events;
+    return (this.#events = new Log(this.store.logOf(this.session.id)));
+  }
+
+  rename(title: string): void {
+    this.record.renamed = true;
+    this.setSession({ title });
+  }
+
+  setIcon(icon: ChosenIcon | null): void {
+    this.setSession({ icon: icon ?? undefined });
+  }
+
+  /** The tab with a file: each has one. */
+  openFile(path: string): string {
+    const at = resolve(this.session.cwd, path);
+    return this.bench.open({ id: `file-${Bun.hash(at).toString(36)}`, kind: "file", path: at });
+  }
+
+  /** What is in a file of its folder, or in one elsewhere that its agent wrote or linked to. No other is read for a page. */
+  async readFile(path: string, known?: string): Promise<FileContent | null> {
+    const { cwd } = this.session;
+    const at = resolve(cwd, path);
+    if (!(await isInside(at, cwd)) && !this.#given.has(at)) {
+      if (!linkedTo(this.events, cwd, at) && !wrote(this.events, cwd, at))
+        throw new Error("This file is outside the chat's folder");
+      this.#given.add(at);
+    }
+    return readFile(at, known);
+  }
+
+  /** Looks at what is in some folders of its folder. */
+  listFiles(folders: string[], known?: string): () => Promise<FileListing | null> {
+    return listFiles(this.session.cwd, folders, known);
+  }
+
+  findFiles(text: string): Promise<FoundFiles> {
+    return findFiles(this.session.cwd, text);
+  }
+
+  /** For good, as far as this node goes. */
+  end(): void {
+    this.over = true;
+    clearTimeout(this.#forget);
+    // What could not be written is tried once more.
+    if (!this.draft) this.write();
+    this.bench.end();
+  }
+
+  protected log(entry: SessionEntry): void {
+    if (this.over) return;
+    const { events } = this;
+    const event: SessionEvent = { seq: events.seq + 1, at: Date.now(), ...entry };
+    events.add(event);
+    // A draft is not on disk: its first prompt brings what came before it.
+    if (!this.draft) this.write();
+    this.listener.onEvent(this.session.id, event);
+  }
+
+  /** Writes the log, after the record: without that nobody would find it. */
+  write(): void {
+    if (this.store.isSaved(this.session.id)) this.#events?.write();
+    else this.save();
+  }
+
+  /** Writes the record, and what the disk did not take of the log before. */
+  protected save(): void {
+    if (this.store.save(this.record)) this.#events?.write();
+  }
+
+  protected setSession(change: Partial<Session>): void {
+    this.record.session = { ...this.session, ...change };
+    if (this.draft || this.over) return;
+    this.save();
+    this.listener.onSession(this.session);
+  }
+
+  #keepBench(tabs: BenchTab[]): void {
+    if (this.over) return;
+    this.record.bench = tabs;
+    if (!this.draft) this.save();
+    this.listener.onState(this.session.id, { bench: this.bench.state });
+  }
+}

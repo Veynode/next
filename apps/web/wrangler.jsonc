@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // veynode.com/next/: how to install Veynode. The web app itself comes with the program, and will be here too once a
+  // page can reach a computer from anywhere.
+  "name": "veynode-next",
+  "compatibility_date": "2026-12-01",
+  // Beside the website's veynode.com/*: the more specific route wins. The first is the address without its slash.
+  "routes": [
+    { "pattern": "veynode.com/next", "zone_name": "veynode.com" },
+    { "pattern": "veynode.com/next/*", "zone_name": "veynode.com" },
+  ],
+  "workers_dev": false,
+  "assets": { "directory": "hosted", "base_path": "/next" },
+}

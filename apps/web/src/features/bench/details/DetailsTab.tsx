@@ -1,0 +1,286 @@
+import { useMutation } from "@tanstack/react-query"
+import { modelNameOf } from "@veynode/chat"
+import type { BackgroundTask, McpServerInfo, Session } from "@veynode/protocol"
+import { Button, fileSticker, Spinner, Sticker, type StickerKind } from "@veynode/ui"
+import { heightSample, VirtualList } from "@veynode/virtual-list"
+import { type ReactNode, useMemo, useRef, useState } from "react"
+import { flushSync } from "react-dom"
+
+import { type NodeStore, useOfSession, usePlace } from "../../../data/node"
+import type { Place } from "../../../data/nodes"
+import { nodeMutation } from "../../../data/queries"
+import { AgentIcon } from "../../../shell/AgentIcon"
+import { AppIcon } from "../../../shell/AppIcon"
+import { ComputerIcon } from "../../../shell/ComputerIcon"
+import { FolderIcon } from "../../../shell/FolderIcon"
+import { useServerSignIn } from "../../../shell/server-sign-in"
+import { editingCalls, outputsOf } from "../chat-edits"
+import { splitPath } from "../paths"
+import { useAll } from "../use-all"
+import { useGit } from "../use-git"
+import { useBenchTabs } from "../use-tabs"
+
+const sticker = (kind: StickerKind) => <Sticker kind={kind} size={20} flat={false} />
+
+/** On a phone everything here is as large as in the settings. */
+const buttonLook = "max-md:text-base"
+
+const MOST_TASKS = 5
+const MOST_SERVERS = 3
+const MOST_OUTPUTS = 5
+
+/** What there is to know of a session: where it works, what it can use, what it made and what is not committed. */
+export function DetailsTab({ session }: { session: Session }) {
+  const { id, cwd, noFolder } = session
+  const place = usePlace(id)
+  const {
+    node: there,
+    view: { name, agents, servers },
+  } = place
+  const state = useOfSession(id, (view) => view.state)
+  const { all } = useAll(id, "edits")
+  const { open } = useBenchTabs(id)
+  const git = useGit(id)
+  const outputs = useMemo(() => outputsOf(editingCalls(all), cwd), [all, cwd])
+  // The others the agent does not have.
+  const usable = servers.filter(({ switchedOff }) => !switchedOff)
+  const [folder, parent] = splitPath(cwd)
+  const openGit = () => open({ kind: "own", app: "git" })
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-[calc(var(--stack-inset-bottom,0px)+16px)]">
+      <Section title="Environment">
+        <Row icon={<ComputerIcon place={place} size={20} />} name={name} />
+        <Row
+          icon={<FolderIcon place={place} path={noFolder ? undefined : cwd} size={20} flat={false} />}
+          {...(noFolder ? { name: "No folder" } : { name: folder, detail: parent, title: cwd })}
+        />
+        {git && <Row icon={sticker("git")} name={git.branch ?? "No branch"} onClick={openGit} />}
+        {session.agent !== undefined && (
+          <Row
+            icon={<AgentIcon agent={session.agent} size={16} />}
+            name={agents.find((agent) => agent.id === session.agent)?.name ?? session.agent}
+            detail={modelNameOf(state.config)}
+          />
+        )}
+      </Section>
+      {state.tasks.length > 0 && (
+        <LongSection title="Background tasks" most={MOST_TASKS} items={state.tasks} keyOf={(task) => task.id}>
+          {(task) => <Task there={there} session={session} task={task} />}
+        </LongSection>
+      )}
+      {/* The agent's: a terminal's programs have their own. */}
+      {session.agent !== undefined && usable.length > 0 && (
+        <LongSection
+          title="MCP servers"
+          most={MOST_SERVERS}
+          // Those that need something first.
+          items={usable.toSorted((a, b) => Number(needsPerson(b)) - Number(needsPerson(a)))}
+          keyOf={(server) => server.name}
+        >
+          {(server) => <Server place={place} server={server} />}
+        </LongSection>
+      )}
+      {outputs.length > 0 && (
+        <LongSection title="Outputs" most={MOST_OUTPUTS} items={outputs} keyOf={(path) => path}>
+          {(path) => (
+            <Row
+              icon={sticker(fileSticker(path))}
+              name={splitPath(path)[0]}
+              title={path}
+              onClick={() => open({ kind: "file", path })}
+            />
+          )}
+        </LongSection>
+      )}
+      {git && git.uncommitted.total > 0 && (
+        <Section title="Changes">
+          <Row
+            icon={sticker("git")}
+            name={
+              <span className="flex gap-1.5 tabular-nums">
+                <span className="text-(--done)">+{git.uncommitted.added.toLocaleString("en-US")}</span>
+                <span className="text-(--failed)">−{git.uncommitted.deleted.toLocaleString("en-US")}</span>
+              </span>
+            }
+          >
+            <Button variant="secondary" size="sm" className={buttonLook} onClick={openGit}>
+              Review
+            </Button>
+          </Row>
+        </Section>
+      )}
+    </div>
+  )
+}
+
+type TaskProps = { there: NodeStore; session: Session; task: BackgroundTask }
+
+function Task({ there, session, task: { id, title, kind, canStop } }: TaskProps) {
+  const stop = useMutation(nodeMutation("session/stop_task", there))
+  const icon =
+    kind === "agent" ? <AgentIcon agent={session.agent} size={16} /> : sticker(kind === "command" ? "terminal" : "gear")
+  return (
+    <Row icon={icon} name={title} title={title}>
+      {canStop && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={`-mr-3 ${buttonLook}`}
+          disabled={stop.isPending}
+          onClick={() => stop.mutate({ sessionId: session.id, taskId: id })}
+        >
+          Stop
+        </Button>
+      )}
+    </Row>
+  )
+}
+
+const needsPerson = ({ status }: McpServerInfo) => status === "failed" || status === "sign_in"
+
+type ServerProps = { place: Place; server: McpServerInfo }
+
+function Server({ place, server }: ServerProps) {
+  const { name, target, status, error } = server
+  const connect = useMutation(nodeMutation("server/connect", place.node))
+  const { signIn, isPending } = useServerSignIn()
+  return (
+    <Row icon={<AppIcon place={place} server={name} size={20} />} name={name} title={error ?? target}>
+      {status === "connecting" && <Spinner className="size-3.5 max-md:size-5" />}
+      {status === "failed" && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={`-mr-3 text-(--waiting) ${buttonLook}`}
+          onClick={() => connect.mutate({ name })}
+        >
+          Reconnect
+        </Button>
+      )}
+      {status === "sign_in" &&
+        // It ends at an address of that computer's own.
+        (place.isHere ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className={`-mr-3 text-(--waiting) ${buttonLook}`}
+            disabled={isPending}
+            onClick={() => signIn(server)}
+          >
+            Sign in
+          </Button>
+        ) : (
+          <span className="text-sm text-muted-foreground max-md:text-base">Not signed in</span>
+        ))}
+    </Row>
+  )
+}
+
+const sectionLook = "border-b border-border/60 py-3 last:border-b-0"
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className={sectionLook}>
+      <h2 className="flex h-8 items-center text-sm font-medium max-md:h-10 max-md:text-base">{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+type LongSectionProps<T> = {
+  title: string
+  /** So many rows are there at first, the others when they are asked for. */
+  most: number
+  items: T[]
+  keyOf: (item: T) => string
+  children: (item: T) => ReactNode
+}
+
+function LongSection<T>({ title, most, items, keyOf, children }: LongSectionProps<T>) {
+  const [all, setAll] = useState(false)
+  const section = useRef<HTMLElement>(null)
+  const toggle = () => {
+    flushSync(() => setAll(!all))
+    // Folded from far down, its title would be above what is seen.
+    if (all) section.current?.scrollIntoView({ block: "nearest" })
+  }
+  return (
+    <section ref={section} aria-label={title} className={sectionLook}>
+      {/* It stays while its rows go by, to fold them from anywhere. */}
+      <div className="sticky top-0 z-10 flex h-8 items-center justify-between bg-background max-md:h-10">
+        <h2 className="text-sm font-medium max-md:text-base">{title}</h2>
+        {items.length > most && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className={`-mr-3 font-normal text-muted-foreground not-hover:aria-expanded:bg-transparent aria-expanded:text-muted-foreground ${buttonLook}`}
+            aria-expanded={all}
+            onClick={toggle}
+          >
+            {all ? "Show less" : "Show more"}
+          </Button>
+        )}
+      </div>
+      {all ? (
+        <VirtualList items={items} keyOf={keyOf} samples={samples} height={(_item, _width, by) => by.row}>
+          {children}
+        </VirtualList>
+      ) : (
+        <ul>
+          {items.slice(0, most).map((item) => (
+            <li key={keyOf(item)}>{children(item)}</li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+/** All rows are as high as this one. */
+const samples = { row: heightSample(<Row icon={sticker("doc")} name="Sample" />) }
+
+type RowProps = {
+  /** A sticker of 20px, or an agent's mark of 16px. On a phone the row makes them larger. */
+  icon: ReactNode
+  name: ReactNode
+  /** After the name, quieter. */
+  detail?: string | undefined
+  /** All of it, where the row has room for a part. */
+  title?: string | undefined
+  onClick?: () => void
+  /** At the end: how it is, or what to do about it. */
+  children?: ReactNode
+}
+
+function Row({ icon, name, detail, title, onClick, children }: RowProps) {
+  const line = (
+    <>
+      {/* A sticker's outline needs more room than a mark. The words stand where they would after the mark. */}
+      <span className="-mx-0.5 grid size-5 flex-none place-items-center max-md:size-7 max-md:*:size-6! max-md:*:data-sticker:size-7!">
+        {icon}
+      </span>
+      <span className="min-w-0 truncate">
+        {name}
+        {detail && <span className="text-muted-foreground"> · {detail}</span>}
+      </span>
+    </>
+  )
+  return (
+    <div className="flex items-center gap-2" title={title}>
+      {onClick ? (
+        // Its icon stands under the others', its ground (and the button's border of 1px) reaches past them.
+        <Button
+          data-wide
+          variant="ghost"
+          className="-mx-[9px] h-8 min-w-0 flex-1 justify-start gap-3 px-2 font-normal max-md:h-12 max-md:text-base"
+          onClick={onClick}
+        >
+          {line}
+        </Button>
+      ) : (
+        <div className="flex h-8 min-w-0 flex-1 items-center gap-3 text-sm max-md:h-12 max-md:text-base">{line}</div>
+      )}
+      {children}
+    </div>
+  )
+}

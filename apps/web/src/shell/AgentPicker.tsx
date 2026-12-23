@@ -1,0 +1,40 @@
+import { SettingButton } from "@veynode/chat"
+import { useMode } from "@veynode/navigation/react"
+import type { Agent } from "@veynode/protocol"
+import { Picker } from "@veynode/ui"
+import { ChevronDownIcon } from "lucide-react"
+
+import { AgentIcon } from "./AgentIcon"
+
+export type AgentPickerProps = {
+  agents: Agent[]
+  value: Agent
+  disabled?: boolean
+  onChange: (id: string) => void
+}
+
+/** Which of a computer's agents does the work, at the end of the line under the composer. */
+export function AgentPicker({ agents, value, disabled = false, onChange }: AgentPickerProps) {
+  const phone = useMode() === "stack"
+  return (
+    <Picker
+      title="Work with"
+      button={<SettingButton className="gap-1.5" disabled={disabled} aria-label={`Agent: ${value.name}`} />}
+      choices={agents.map(({ id, name }) => ({ id, name, icon: <AgentIcon agent={id} /> }))}
+      value={value.id}
+      onChoose={onChange}
+      side="top"
+      align="end"
+      className="w-52"
+    >
+      <AgentIcon agent={value.id} size={16} />
+      {/* A phone has no room for the name beside the settings, and the composer has it. */}
+      {!phone && (
+        <>
+          <span className="truncate">{value.name}</span>
+          <ChevronDownIcon />
+        </>
+      )}
+    </Picker>
+  )
+}

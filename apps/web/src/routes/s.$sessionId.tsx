@@ -1,0 +1,8 @@
+import { createFileRoute } from "@tanstack/react-router"
+
+import { later, WaitingPage } from "../shell/later"
+
+export const Route = createFileRoute("/s/$sessionId")({
+  staticData: { page: { title: "Chat" } },
+  component: later(async () => (await import("../features/agents/SessionPage")).SessionPage, <WaitingPage />),
+})

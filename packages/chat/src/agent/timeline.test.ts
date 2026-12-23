@@ -1,0 +1,515 @@
+import { expect, test } from "bun:test"
+import type { SessionEntry, SessionEvent, SessionUpdate } from "@veynode/protocol"
+
+import {
+  cutAfter,
+  emptyTimeline,
+  extend,
+  follow,
+  goesBack,
+  lastApp,
+  partOf,
+  precede,
+  type Timeline,
+  wholeOf,
+  waits,
+} from "./timeline"
+
+/* The updates are cut from recorded sessions of Claude Code and Codex. */
+
+const log = (...entries: SessionEntry[]): SessionEvent[] =>
+  entries.map((entry, i) => ({ seq: i + 1, at: 1000 * (i + 1), ...entry }))
+const update = (said: SessionUpdate): SessionEntry => ({ type: "update", update: said })
+const say = (text: string, messageId: string | null = "m1") =>
+  update({ sessionUpdate: "agent_message_chunk", messageId, content: { type: "text", text } })
+const prompt: SessionEntry = { type: "prompt", content: [{ type: "text", text: "Fix the test" }] }
+const end: SessionEntry = { type: "turn_end", stopReason: "end_turn" }
+const read = (...entries: SessionEntry[]): Timeline => extend(emptyTimeline, log(...entries))
+const kinds = ({ items }: Timeline) => items.map(({ kind }) => kind)
+
+test("a prompt has its pictures and files beside its words", () => {
+  const content = [
+    { type: "text" as const, text: "Compare them" },
+    { type: "image" as const, data: "AA==", mimeType: "image/png" },
+    { type: "resource_link" as const, uri: "file:///files/a/prices.xlsx", name: "prices.xlsx", size: 48_200 },
+  ]
+  expect(read({ type: "prompt", content }).items).toMatchObject([
+    {
+      kind: "prompt",
+      text: "Compare them",
+      images: [{ data: "AA==", mimeType: "image/png" }],
+      files: [{ name: "prices.xlsx", size: 48_200 }],
+    },
+  ])
+})
+
+test("what a command printed goes to the command, also in a message of its own", () => {
+  const said = (text: string): SessionEntry => ({ type: "prompt", content: [{ type: "text", text }] })
+  const printed = "<bash-stdout>a\nb</bash-stdout><bash-stderr></bash-stderr>"
+  const { items } = read(said("<bash-input>ls</bash-input>"), end, said(printed), end, said(printed), end)
+  expect(items).toMatchObject([
+    { text: "", files: [{ name: "ls", ran: { command: "ls", output: "a\nb" } }] },
+    // Of nothing that was run.
+    { text: "", files: [{ name: "Output", ran: { command: "", output: "a\nb" } }] },
+  ])
+})
+
+test("chunks become one message, and what comes between them divides it", () => {
+  const timeline = read(
+    prompt,
+    say("The bug "),
+    say("is here."),
+    update({ sessionUpdate: "tool_call", toolCallId: "t", title: "Read math.ts", kind: "read" }),
+    say(" Fixed."),
+    say("Next", "m2"),
+  )
+  expect(timeline.items).toMatchObject([
+    { kind: "prompt", text: "Fix the test" },
+    { kind: "text", text: "The bug is here." },
+    { kind: "tool", title: "Read math.ts" },
+    { kind: "text", text: " Fixed." },
+    { kind: "text", text: "Next" },
+  ])
+  expect(timeline.running).toBe(true)
+})
+
+test("the log can come in parts, twice, and in one piece: the timeline is the same", () => {
+  const events = log(prompt, say("a"), say("b"), end)
+  const whole = extend(emptyTimeline, events)
+  const parts = extend(extend(emptyTimeline, events.slice(0, 3)), events.slice(1))
+  expect(parts).toEqual(whole)
+  expect(whole).toMatchObject({ seq: 4, running: false })
+})
+
+test("an item that did not change stays the same object", () => {
+  const before = read(prompt, say("a"))
+  const after = extend(before, [{ seq: 3, at: 1, ...say("b") }])
+  expect(after.items[0]).toBe(before.items[0]!)
+  expect(after.items[1]).not.toBe(before.items[1]!)
+  expect(before.items[1]).toMatchObject({ text: "a" })
+})
+
+test("a thought lasts until something else begins", () => {
+  const think = (text: string) => update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text } })
+  expect(read(prompt, think("Hm"), think("m"), say("Yes")).items[1]).toMatchObject({
+    kind: "thought",
+    text: "Hmm",
+    startedAt: 2000,
+    endedAt: 4000,
+  })
+})
+
+test("Claude's command: the output replaces what there was, and the exit code comes last", () => {
+  const { items } = read(
+    prompt,
+    update({ sessionUpdate: "tool_call", toolCallId: "t", title: "Terminal", kind: "execute", status: "pending" }),
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "t",
+      title: "bun test",
+      rawInput: { command: "bun test" },
+    }),
+    update({ sessionUpdate: "tool_call_update", toolCallId: "t", _meta: { terminal_output: { data: "1 pa" } } }),
+    update({ sessionUpdate: "tool_call_update", toolCallId: "t", _meta: { terminal_output: { data: "1 pass" } } }),
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "t",
+      status: "completed",
+      _meta: { terminal_exit: { exit_code: 0 } },
+    }),
+  )
+  expect(items[1]).toMatchObject({ title: "bun test", command: "bun test", output: "1 pass", exitCode: 0 })
+})
+
+test("Codex's command: the output is added to what there was, and its shell is not shown", () => {
+  const { items } = read(
+    update({
+      sessionUpdate: "tool_call",
+      toolCallId: "t",
+      title: "bun test",
+      kind: "execute",
+      rawInput: { command: "/bin/zsh -lc 'bun test'" },
+    }),
+    update({ sessionUpdate: "tool_call_update", toolCallId: "t", _meta: { terminal_output_delta: { data: "1 pa" } } }),
+    update({ sessionUpdate: "tool_call_update", toolCallId: "t", _meta: { terminal_output_delta: { data: "ss" } } }),
+  )
+  expect(items[0]).toMatchObject({ output: "1 pass", command: undefined })
+})
+
+const options = [
+  { optionId: "allow-once", name: "Yes", kind: "allow_once" as const },
+  { optionId: "reject", name: "No", kind: "reject_once" as const },
+]
+const ask: SessionEntry = {
+  type: "permission",
+  requestId: "r",
+  toolCall: { toolCallId: "t", title: "Edit math.ts", kind: "edit" },
+  options,
+}
+
+test("a permission request is part of its tool call, known or not", () => {
+  const call = update({ sessionUpdate: "tool_call", toolCallId: "t", title: "Edit", kind: "edit" })
+  for (const timeline of [read(prompt, call, ask), read(prompt, ask)]) {
+    expect(kinds(timeline)).toEqual(["prompt", "tool"])
+    expect(timeline.items[1]).toMatchObject({ title: "Edit math.ts", ask: { requestId: "r", options } })
+  }
+})
+
+test("what was answered stays with the request", () => {
+  const answered = (answer: Extract<SessionEntry, { type: "answer" }>["answer"]) =>
+    read(ask, { type: "answer", requestId: "r", answer }).items[0]
+  expect(answered({ kind: "option", optionId: "allow-once" })).toMatchObject({ ask: { answer: "allowed" } })
+  expect(answered({ kind: "option", optionId: "reject" })).toMatchObject({ ask: { answer: "declined" } })
+  expect(answered({ kind: "cancelled" })).toMatchObject({ ask: { answer: "cancelled" } })
+})
+
+test("a question has its fields, then its answer", () => {
+  const question: SessionEntry = {
+    type: "question",
+    requestId: "q",
+    toolCallId: "t",
+    message: "Please answer the following questions.",
+    schema: {
+      type: "object",
+      required: ["question_0"],
+      properties: {
+        question_0: {
+          type: "string",
+          title: "License",
+          description: "Which license should the project use?",
+          oneOf: [{ const: "MIT", title: "MIT" }],
+        },
+        question_1: { type: "array", title: "Extras", items: { anyOf: [{ const: "CI", title: "CI workflow" }] } },
+        question_1_custom: { type: "string", title: "Other" },
+      },
+    },
+  }
+  const { items } = read(question, {
+    type: "answer",
+    requestId: "q",
+    answer: { kind: "form", content: { question_0: "MIT" } },
+  })
+  expect(items[0]).toMatchObject({
+    fields: [
+      { name: "question_0", type: "choice", required: true, choices: [{ value: "MIT", label: "MIT" }] },
+      { name: "question_1", type: "choices", required: false, choices: [{ value: "CI", label: "CI workflow" }] },
+      { name: "question_1_custom", type: "text", label: "Other" },
+    ],
+    answer: { question_0: "MIT" },
+  })
+})
+
+test("a plan changes where it stands, and the next turn has its own", () => {
+  const plan = (status: "pending" | "completed") =>
+    update({ sessionUpdate: "plan", entries: [{ content: "Fix it", priority: "medium", status }] })
+  const timeline = read(prompt, plan("pending"), say("On it"), plan("completed"), end, prompt, plan("pending"))
+  expect(kinds(timeline)).toEqual(["prompt", "plan", "text", "prompt", "plan"])
+  expect(timeline.items[1]).toMatchObject({ entries: [{ status: "completed" }] })
+})
+
+test("what the person does by hand waits beyond the turn, until they say how it went", () => {
+  const takeover = { task: "Sign in", reason: "It is yours", until: "It opens" }
+  const asked = ["a", "b", "c", "d"].map((requestId) => ({ type: "takeover" as const, requestId, takeover }))
+  const back = (requestId: string, done: boolean): SessionEntry => ({
+    type: "answer",
+    requestId,
+    answer: { kind: "handed_back", done },
+  })
+  const skipped: SessionEntry = { type: "answer", requestId: "c", answer: { kind: "decline" } }
+  const { items } = read(prompt, ...asked, end, back("a", true), back("b", false), skipped)
+  expect(items.slice(1).map((item) => item.kind === "takeover" && item.answer)).toEqual([
+    "done",
+    "failed",
+    "skipped",
+    undefined,
+  ])
+})
+
+test("a subagent's work belongs to the call that started it and does not divide the agent's words", () => {
+  const _meta = { claudeCode: { parentToolUseId: "task" } }
+  const timeline = read(
+    update({ sessionUpdate: "tool_call", toolCallId: "task", title: "Find the bug", kind: "think" }),
+    say("While it "),
+    update({ sessionUpdate: "tool_call", toolCallId: "t", title: "Read math.ts", kind: "read", _meta }),
+    say("looks"),
+  )
+  expect(timeline.items).toMatchObject([{ id: "task" }, { text: "While it looks" }, { id: "t", parent: "task" }])
+})
+
+test("the end of a turn stops what still ran, and says so when it is not the usual end", () => {
+  const call = update({ sessionUpdate: "tool_call", toolCallId: "t", title: "Sleep", status: "in_progress" })
+  expect(read(prompt, call, end).items).toMatchObject([{}, { status: "stopped" }])
+  const stopped = read(prompt, call, { type: "turn_end", stopReason: "cancelled" })
+  expect(stopped.items.at(-1)).toMatchObject({ kind: "notice", title: "Stopped" })
+  const failed = update({ sessionUpdate: "tool_call_update", toolCallId: "t", status: "failed" })
+  const both = read(prompt, call, failed, { type: "turn_end", stopReason: "cancelled" })
+  expect(both.items[1]).toMatchObject({ status: "stopped" })
+  const broken = read(prompt, { type: "error", message: "Claude Code is not signed in." })
+  expect(broken).toMatchObject({ running: false, items: [{}, { kind: "notice", tone: "error" }] })
+})
+
+test("a tool that is only named says which file it is about", () => {
+  const call = { toolCallId: "t", kind: "edit" as const }
+  const item = read(
+    prompt,
+    update({ ...call, sessionUpdate: "tool_call", title: "write", locations: [] }),
+    update({ ...call, sessionUpdate: "tool_call_update", title: "write", locations: [{ path: "/app/oc.txt" }] }),
+    update({ ...call, sessionUpdate: "tool_call_update", status: "completed" }),
+  ).items[1]
+  expect(item).toMatchObject({ title: "Write /app/oc.txt", status: "completed" })
+})
+
+test("a file that was made is a diff, also when the agent only says what it wrote", () => {
+  const wrote = (result: string) =>
+    read(
+      prompt,
+      update({
+        sessionUpdate: "tool_call",
+        toolCallId: "t",
+        title: "write",
+        kind: "edit",
+        locations: [{ path: "/app/oc.txt" }],
+        rawInput: { path: "/app/oc.txt", content: "hi\n" },
+      }),
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "t",
+        status: "completed",
+        content: [{ type: "content", content: { type: "text", text: result } }],
+      }),
+    ).items[1]
+  expect(wrote("Created file successfully: oc.txt")).toMatchObject({
+    content: [{ type: "diff", path: "/app/oc.txt", newText: "hi\n" }],
+  })
+  expect(wrote("Wrote file successfully: oc.txt")).toMatchObject({ content: [{ type: "content" }] })
+})
+
+const priceApp = {
+  id: "a1",
+  server: "prices",
+  tool: "preview",
+  title: "Price preview",
+  view: "v",
+  input: { discount: 20 },
+}
+const shown = (toolCallId?: string): SessionEntry => ({ type: "app", app: { ...priceApp, toolCallId } })
+const returned: SessionEntry = { type: "app_result", appId: "a1", result: { content: [] } }
+
+test("an App stands in the place of the call that brought it, whichever came first", () => {
+  const call = update({ sessionUpdate: "tool_call", toolCallId: "t", title: "prices: preview" })
+  const done = update({ sessionUpdate: "tool_call_update", toolCallId: "t", status: "completed" })
+  for (const entries of [
+    [prompt, call, shown("t"), returned, done, end],
+    [prompt, shown("t"), call, done, returned, end],
+  ]) {
+    const { items } = read(...entries)
+    expect(items).toHaveLength(2)
+    expect(items[1]).toMatchObject({
+      id: "t",
+      status: "completed",
+      app: { id: "a1", title: "Price preview", server: "prices", input: { discount: 20 }, result: { content: [] } },
+    })
+  }
+})
+
+test("an App of a call nobody named has a place of its own", () => {
+  expect(read(prompt, shown(), returned, end).items[1]).toMatchObject({
+    id: "a1",
+    status: "completed",
+    app: { id: "a1", call: { id: "a1" } },
+  })
+  const failed: SessionEntry = { type: "app_result", appId: "a1", result: null }
+  expect(read(prompt, shown(), failed).items[1]).toMatchObject({ status: "failed", app: { result: null } })
+})
+
+test("the last App may run in the conversation, once its tool is done", () => {
+  const second: SessionEntry = { type: "app", app: { ...priceApp, id: "a2", toolCallId: undefined } }
+  expect(lastApp(read(prompt, shown()))).toBeUndefined()
+  expect(lastApp(read(prompt, shown(), returned))).toMatchObject({ id: "a1" })
+  // The one before has had its time, also while the next one still works.
+  expect(lastApp(read(prompt, shown(), returned, second))).toBeUndefined()
+  expect(lastApp(read(prompt, shown(), returned, second, { ...returned, appId: "a2" }))).toMatchObject({ id: "a2" })
+  expect(lastApp(read(prompt, shown(), { ...returned, result: { isError: true, content: [] } }))).toBeUndefined()
+  // A reader further up, for whom the page has let go of the end: it does not start one from up there instead.
+  const all = read(prompt, shown(), returned, second, { ...returned, appId: "a2" }, say("One"), say("Two"))
+  expect(lastApp(cutAfter(all, 2))).toMatchObject({ id: "a2" })
+})
+
+test.each([{ app: "a1" }, { server: "dice" }])("what %p asks outlives the turn, but not the node", (veynode) => {
+  const toolCall = { toolCallId: "x", title: "Price preview: Apply", _meta: { veynode } }
+  const asks: SessionEntry = { type: "permission", requestId: "r", toolCall, options: [] }
+  expect(read(prompt, asks, end).items[1]).toMatchObject({ status: "running", ask: { requestId: "r" } })
+  expect(read(prompt, asks, { type: "error", message: "Restarted" }).items[1]).toMatchObject({ status: "stopped" })
+  const back: SessionEntry = { type: "answer", requestId: "r", answer: { kind: "cancelled" } }
+  const failed = update({ sessionUpdate: "tool_call_update", toolCallId: "x", status: "failed" })
+  for (const rest of [[back], [back, failed]])
+    expect(read(prompt, asks, end, ...rest).items[1]).toMatchObject({ status: "stopped", ask: { answer: "cancelled" } })
+})
+
+test("a prompt says which Apps' words went with it, also of one from before the timeline", () => {
+  const events = log(prompt, shown(), returned, end, { ...prompt, apps: ["Price preview"] })
+  const earlier = { seq: 5, at: 5, running: false, apps: [["Price preview", "prices"]] satisfies [string, string][] }
+  for (const part of [{ events }, { events: events.slice(4), earlier }])
+    expect(partOf(part).items.at(-1)).toMatchObject({ files: [{ name: "Price preview", app: "prices" }] })
+})
+
+test("a call lets go of its long texts when it ends, and they are in the log of it", () => {
+  const file = "a line\n".repeat(500)
+  const tool = (seq: number, said: object): SessionEvent => ({
+    seq,
+    at: seq,
+    ...update({ sessionUpdate: "tool_call_update", toolCallId: "t", ...said }),
+  })
+  const content = [{ type: "content", content: { type: "text", text: file } }]
+  const started = [tool(1, { title: "Read a.ts", kind: "read", status: "in_progress", content })]
+  const running = extend(emptyTimeline, started)
+  expect(running.items[0]).toMatchObject({ content })
+
+  const ended = [tool(2, { status: "completed", _meta: { terminal_output: { data: file } } })]
+  const done = extend(running, ended)
+  expect(JSON.stringify(done).length).toBeLessThan(1000)
+  expect(done.items[0]).toMatchObject({ title: "Read a.ts", status: "completed", more: 2, output: file.slice(0, 200) })
+  expect(wholeOf([...started, ...ended])).toMatchObject({ content, output: file })
+
+  // Other texts are asked for under another number.
+  expect(extend(done, [tool(3, { title: "Read it" })]).items[0]).toMatchObject({ title: "Read it", more: 3 })
+})
+
+test("a part of the log goes in front of the timeline as if both had been read at once", () => {
+  const thought = update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Hm" } })
+  const plan = (status: "pending" | "completed") =>
+    update({ sessionUpdate: "plan", entries: [{ content: "Look", priority: "medium", status }] })
+  const run = (toolCallId: string) =>
+    update({ sessionUpdate: "tool_call", toolCallId, title: "ls", status: "completed" })
+  const events = log(
+    prompt,
+    plan("pending"),
+    run("a"),
+    thought,
+    say("Found"),
+    run("b"),
+    plan("completed"),
+    say("Done", "m2"),
+    end,
+  )
+  const later = partOf({ events: events.slice(4), earlier: { seq: 5, at: 5000, running: true, promptAt: 1000 } })
+  expect(later).toMatchObject({ seq: 9, running: false, items: [{ text: "Found" }, {}, {}, { text: "Done" }] })
+  const whole = precede(later, { events: events.slice(0, 4) })
+  expect(whole.earlier).toBeUndefined()
+  const all = extend(emptyTimeline, events).items
+  const isPlan = ({ kind }: { kind: string }) => kind === "plan"
+  expect(whole.items.filter((item) => !isPlan(item))).toEqual(all.filter((item) => !isPlan(item)))
+  // The plan says the same, and stays where the reader had it.
+  expect(whole.items.filter(isPlan)).toMatchObject([{ seq: 7, entries: [{ status: "completed" }] }])
+})
+
+test("a timeline without its end goes on with what is in it, and knows what waits behind that", () => {
+  const other = { ...ask, requestId: "r2", toolCall: { ...ask.toolCall, toolCallId: "t2" } }
+  const events = log(prompt, ask, say("Hm"), other)
+  const cut = cutAfter(extend(emptyTimeline, events.slice(0, 3)), 2)
+  expect(kinds(cut)).toEqual(["prompt", "tool"])
+  const waiting = extend(cut, events)
+  expect(waiting).toMatchObject({ seq: 4, items: cut.items, cut: [{ ask: { requestId: "r2" } }] })
+  const answers = ["r", "r2"].map((requestId): SessionEntry => ({
+    type: "answer",
+    requestId,
+    answer: { kind: "option", optionId: "allow-once" },
+  }))
+  const over = extend(waiting, log(prompt, ask, say("Hm"), other, ...answers, end))
+  expect(over).toMatchObject({ running: false, items: [{}, { ask: { answer: "allowed" } }] })
+  expect(over.cut?.some(waits)).toBe(false)
+  // What is said behind the gap does not go on with the words before it.
+  const said = cutAfter(extend(emptyTimeline, log(prompt, say("Then"), ask)), 2)
+  expect(extend(said, log(prompt, say("Then"), ask, say("Now"))).items).toEqual(said.items)
+})
+
+test("a timeline without its end says when a file is changed there, and not with every word", () => {
+  const cut = cutAfter(extend(emptyTimeline, log(prompt, say("Then"), ask)), 2)
+  const later = extend(cut, log(prompt, say("Then"), ask, say("Now")))
+  expect(later.missing).toBe(cut.missing!)
+  const content = [{ type: "diff" as const, path: "/a.md", oldText: null, newText: "a" }]
+  const edit = update({ sessionUpdate: "tool_call", toolCallId: "e", title: "Write", status: "completed", content })
+  expect(extend(later, log(prompt, say("Then"), ask, say("Now"), edit)).missing).toBe(5)
+  // Or in what is shown, which may be left out next time.
+  const running = update({ sessionUpdate: "tool_call", toolCallId: "e", title: "Write", status: "in_progress" })
+  const shown = cutAfter(extend(emptyTimeline, log(prompt, running, say("Then"))), 2)
+  const done = update({ sessionUpdate: "tool_call_update", toolCallId: "e", status: "completed", content })
+  expect(extend(shown, log(prompt, running, say("Then"), done)).missing).toBe(4)
+})
+
+test("what was left out after a timeline comes back in parts, and is what it would have been", () => {
+  const running = update({ sessionUpdate: "tool_call", toolCallId: "b", title: "Build", status: "in_progress" })
+  const done = update({ sessionUpdate: "tool_call_update", toolCallId: "b", status: "completed" })
+  const events = log(prompt, running, say("One"), done, end, prompt, say("Two"), say(" and three"), ask)
+  const whole = extend(emptyTimeline, events)
+  const cut = extend(cutAfter(extend(emptyTimeline, events.slice(0, 3)), 2), events)
+  expect(cut).toMatchObject({ later: 3, seq: 9 })
+  const more = follow(cut, { events: events.slice(2, 5), later: { seq: 6, at: 6, running: false } })
+  expect(more).toMatchObject({ later: 6, seq: 9, items: whole.items.slice(0, 3) })
+  expect(more.cut?.some(waits)).toBe(true)
+  expect(follow(more, { events: events.slice(5) })).toEqual(whole)
+})
+
+test("what the agent thought last in a part ends where the next one begins", () => {
+  const think = update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Hm" } })
+  const events = log(prompt, say("One"), think, say("Two"), think, say("Three"))
+  const cut = cutAfter(extend(emptyTimeline, events), 1)
+  const more = follow(cut, { events: events.slice(1, 3), later: { seq: 4, at: events[3]!.at, running: true } })
+  expect(follow(more, { events: events.slice(3) })).toEqual(extend(emptyTimeline, events))
+})
+
+test("what a subagent does behind the end of a timeline changes nothing that is shown", () => {
+  const child = (id: string, status: "completed" | "failed") =>
+    update({
+      sessionUpdate: "tool_call",
+      toolCallId: id,
+      title: id,
+      status,
+      _meta: { claudeCode: { parentToolUseId: "task" } },
+    })
+  const task = update({ sessionUpdate: "tool_call", toolCallId: "task", title: "Look", status: "in_progress" })
+  const events = log(prompt, task, child("a", "failed"), child("b", "completed"), child("c", "failed"))
+  const stopped = [...events, { ...log(end)[0]!, seq: 6, stopReason: "cancelled" } as SessionEvent]
+  const cut = extend(cutAfter(extend(emptyTimeline, events.slice(0, 4)), 3), stopped)
+  expect(cut.items[2]).toMatchObject({ id: "a", status: "failed" })
+  // Nor what one thinks that works on in the background, after its call has ended.
+  const thinks = update({
+    sessionUpdate: "agent_thought_chunk",
+    content: { type: "text", text: "Hm" },
+    _meta: { claudeCode: { parentToolUseId: "bg" } },
+  })
+  const bg = update({ sessionUpdate: "tool_call", toolCallId: "bg", title: "Look", status: "completed" })
+  const work = update({
+    sessionUpdate: "tool_call",
+    toolCallId: "x",
+    title: "ls",
+    status: "completed",
+    _meta: { claudeCode: { parentToolUseId: "bg" } },
+  })
+  const all = log(prompt, bg, thinks, work, say("Meanwhile"), thinks, thinks)
+  const before = cutAfter(extend(emptyTimeline, all.slice(0, 5)), 3)
+  expect(extend(before, all).items).toEqual(before.items)
+})
+
+test("a timeline without its beginning says when something from there goes on", () => {
+  const events = log(prompt, say("Later"), update({ sessionUpdate: "tool_call", toolCallId: "t", title: "ls" }))
+  const part = partOf({ events, earlier: { seq: 1, at: 0, running: false } })
+  const none = new Set<string>()
+  const about = (toolCallId: string, parentToolUseId?: string): SessionEntry =>
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId,
+      ...(parentToolUseId && { _meta: { claudeCode: { parentToolUseId } } }),
+    })
+  expect(goesBack(part, log(about("t"), say("More")), none)).toBeUndefined()
+  expect(goesBack(part, log(about("long ago")), none)).toBe("long ago")
+  expect(goesBack(part, log(about("long ago")), new Set(["long ago"]))).toBeUndefined()
+  expect(goesBack(part, log(about("t", "long ago")), none)).toBe("long ago")
+  // A call that the node asks about by itself, which nobody named before.
+  const ask: SessionEntry = { type: "permission", requestId: "r", toolCall: { toolCallId: "new" }, options: [] }
+  expect(
+    goesBack(part, log(ask, { type: "answer", requestId: "r", answer: { kind: "decline" } }), none),
+  ).toBeUndefined()
+  // It begins with the log: there is nothing to go back to.
+  expect(goesBack(extend(emptyTimeline, events), log(about("long ago")), none)).toBeUndefined()
+})

@@ -1,0 +1,21 @@
+{
+  "name": "@veynode/relay-cf",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The Cloudflare Worker for access from outside: today the accounts, later the relay.",
+  "dependencies": {
+    "@veynode/crypto": "workspace:*",
+    "@veynode/protocol": "workspace:*",
+    "better-auth": "1.7.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "latest",
+    "wrangler": "latest"
+  },
+  "scripts": {
+    "dev": "wrangler d1 migrations apply ACCOUNTS --local && wrangler dev --port 11480 --var ORIGIN:http://127.0.0.1:11480 --var AUTH_SECRET:only-for-development-on-this-computer",
+    "deploy": "wrangler d1 migrations apply ACCOUNTS --remote && wrangler deploy"
+  }
+}

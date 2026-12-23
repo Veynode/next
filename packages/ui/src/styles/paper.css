@@ -1,0 +1,95 @@
+/* @veynode/ui: the paper: the sticker theme for surfaces (dotted paper, white sheets, pale cards). Imported by styles/index.css; see packages/ui/README.md. */
+/* Sticker theme (the one deliberate layer of custom CSS). Unlayered on purpose, so it wins over
+   the components' own utilities without !important.
+
+   Only "objects" are stickers: the icons and the Bot avatars (src/sticker, src/face).
+   Everything that is UI machinery stays flat and quiet: pale grey paper, pill shapes, soft
+   fills, at most one gentle shadow. */
+:root {
+  --paper-color: #f2f2f3;
+  --paper-dots: #dadade;
+  --sheet-edge: #fff;
+  --paper: radial-gradient(var(--paper-dots) 1.1px, transparent 1.3px) 0 0 / 16px 16px var(--paper-color);
+  /* The dots are for the paper around a sheet. On a phone text lies right on it, so it is plain. */
+  @variant max-md {
+    --paper: var(--paper-color);
+  }
+}
+.dark {
+  --paper-color: #0c0c0e;
+  --paper-dots: #26262a;
+  --sheet-edge: rgb(255 255 255 / 0.07);
+}
+body,
+[data-slot="sidebar-wrapper"] {
+  background: var(--paper);
+}
+[data-slot="sidebar-inner"] {
+  background: transparent;
+}
+[data-slot="sidebar-menu-button"][data-active="true"] {
+  background: var(--raised);
+  border-radius: var(--corner-panel);
+  box-shadow: 0 1px 3px rgb(11 13 18 / 0.12);
+}
+[data-slot="sidebar-inset"] {
+  border-radius: var(--corner-sheet);
+  box-shadow:
+    0 8px 28px rgb(11 13 18 / 0.07),
+    0 0 0 1px var(--sheet-edge);
+}
+/* On a phone on its side the paper goes on under the Dynamic Island, and what lies on it keeps clear of that. */
+[data-slot="sidebar"][data-variant="inset"] {
+  > [data-slot="sidebar-gap"] {
+    box-sizing: content-box;
+    padding-left: var(--stack-inset-left, 0px);
+  }
+  > [data-slot="sidebar-container"] {
+    left: var(--stack-inset-left, 0px);
+  }
+  ~ [data-slot="sidebar-inset"] {
+    margin-right: max(8px, var(--stack-inset-right, 0px));
+  }
+}
+/* With the keyboard up there as well, the sheet has all of the height there is. */
+html[data-stack-tight] [data-slot="sidebar-inset"] {
+  margin-block: 0;
+}
+[data-slot="card"] {
+  background: var(--surface);
+  border: none;
+  border-radius: var(--corner-card);
+  box-shadow: none;
+  --tw-ring-shadow: 0 0 #0000;
+}
+/* A card of rows is embossed, as in the settings of old iOS: dark along its top, light along its foot, and a
+   light line under each line between rows. The dark one lies in the card: outside, whatever the card scrolls in or
+   under would cut it off, all but its two ends in the corners. */
+[data-slot="card"]:has(> [data-slot="item-group"]) {
+  box-shadow:
+    0 1px 0 var(--emboss-light),
+    inset 0 1px 0 var(--emboss-dark);
+}
+[data-slot="card"] [data-slot="item-separator"] {
+  background: var(--emboss-dark);
+  box-shadow: 0 1px 0 var(--emboss-light);
+}
+/* The title of a group, pressed into the paper. Only there: on a white sheet it does not show. */
+[data-engraved],
+[data-slot="sidebar-group-label"] {
+  color: var(--muted-foreground);
+  font-weight: 600;
+  text-shadow: var(--engrave);
+}
+/* A skeleton on it: the grey of the others is the paper's own in the light. */
+[data-slot="sidebar-group"] [data-slot="skeleton"] {
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+[data-slot="item"] {
+  border-radius: var(--corner-panel);
+  border-color: transparent;
+}
+[data-slot="item"][data-variant="muted"],
+[data-slot="item"][data-variant="outline"] {
+  background: var(--surface);
+}

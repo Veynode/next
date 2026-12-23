@@ -1,0 +1,315 @@
+import type { CallToolResult, Client, StreamableHTTPClientTransport, Tool } from "@modelcontextprotocol/client";
+import type { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import type { AppCsp, AppEntry, AppResult, McpServerConfig, McpServerInfo } from "@veynode/protocol";
+import { homedir } from "node:os";
+
+import { version } from "../../package.json";
+import { PATH } from "../programs";
+import type { AppView } from "../store/session-store";
+import { wordsOf } from "./config";
+import type { SignIn } from "./sign-in";
+
+/** What Veynode says it can show. Without this a server offers no Apps. */
+const UI = "io.modelcontextprotocol/ui";
+const APP_HTML = "text/html;profile=mcp-app";
+/** A first start may have to download the server. */
+const CONNECT_MS = 60_000;
+/** A tool may work for long. The agent, or the person, ends it before this. */
+const CALL_MS = 30 * 60_000;
+
+export type CallOptions = {
+  signal?: AbortSignal;
+  onProgress?: (progress: { progress: number; total?: number | undefined; message?: string | undefined }) => void;
+};
+
+export type McpServerOptions = {
+  /** One of Veynode's own Apps. */
+  isOwn?: boolean;
+  /** It ends when nothing was asked of it for so long, and nobody holds it. */
+  idleMs?: number | undefined;
+  switchedOff?: boolean | undefined;
+  /** What the person can open of it by themselves, as it was known last, and what keeps it when it is another. */
+  entries?: AppEntry[] | undefined;
+  keepEntries?: ((entries: AppEntry[]) => void) | undefined;
+  /** For one with an address. */
+  signIn?: SignIn | undefined;
+};
+
+/** One MCP server, for all sessions. It starts when it is first needed, and again after it was lost. */
+export class McpServer {
+  readonly name: string;
+  readonly config: McpServerConfig;
+  readonly signIn: SignIn | undefined;
+  readonly #isOwn: boolean;
+  readonly #idleMs: number | undefined;
+  readonly #onChange: () => void;
+  #client: Promise<Client> | undefined;
+  /** Ends the connection of `#client`, also while it is being made. */
+  #end: (() => Promise<void>) | undefined;
+  #status: McpServerInfo["status"] = "off";
+  #error: string | undefined;
+  #closed = false;
+  #switchedOff: boolean;
+  #entries: AppEntry[];
+  readonly #keepEntries: McpServerOptions["keepEntries"];
+  /** What is asked of it now. */
+  #asked = 0;
+  #idle: Timer | undefined;
+  /** Those it may keep something for, such as a browser it has open. */
+  readonly #holders = new Set<object>();
+
+  constructor(name: string, config: McpServerConfig, onChange: () => void, options: McpServerOptions = {}) {
+    this.name = name;
+    this.config = config;
+    this.#onChange = onChange;
+    this.signIn = options.signIn;
+    this.#isOwn = options.isOwn ?? false;
+    this.#idleMs = options.idleMs;
+    this.#switchedOff = options.switchedOff ?? false;
+    this.#entries = options.entries ?? [];
+    this.#keepEntries = options.keepEntries;
+  }
+
+  get info(): McpServerInfo {
+    return {
+      name: this.name,
+      target: "url" in this.config ? this.config.url : this.config.command,
+      status: this.#status,
+      error: this.#error,
+      ...(this.#switchedOff && { switchedOff: true }),
+      ...(this.#entries.length > 0 && { entries: this.#entries }),
+      ...(this.signIn?.needsClient && { needsClient: this.signIn.back }),
+    };
+  }
+
+  get isOn(): boolean {
+    return !this.#switchedOff;
+  }
+
+  /** Off, it runs for nobody. */
+  async switch(on: boolean): Promise<void> {
+    this.#switchedOff = !on;
+    if (on) this.#onChange();
+    else await this.rest();
+  }
+
+  /** It is not to rest until `letGo`. */
+  hold(holder: object): void {
+    this.#holders.add(holder);
+    clearTimeout(this.#idle);
+  }
+
+  letGo(holder: object): void {
+    if (this.#holders.delete(holder)) this.#restLater();
+  }
+
+  client(): Promise<Client> {
+    if (this.#closed) return Promise.reject(new Error(`${this.name} was removed`));
+    if (this.#switchedOff) return Promise.reject(new Error(`${this.name} is switched off in Veynode's Settings`));
+    if (this.#client) return this.#client;
+    const connecting = this.#connect();
+    this.#client = connecting;
+    this.#show("connecting");
+    connecting.then(
+      () => this.#client === connecting && this.#show("ready"),
+      (error: unknown) => {
+        if (this.#client !== connecting) return;
+        this.#client = undefined;
+        if (this.signIn?.isNeeded) this.#show("sign_in");
+        else this.#show("failed", error instanceof Error ? error.message : String(error));
+      },
+    );
+    return connecting;
+  }
+
+  /** Its tools as they are now. */
+  tools = async (): Promise<Tool[]> => {
+    const tools = await this.use(toolsOf);
+    const entries = tools.filter(isEntry).map((tool) => ({ tool: tool.name, title: titleOf(tool) }));
+    if (!Bun.deepEquals(entries, this.#entries)) {
+      this.#entries = entries;
+      this.#keepEntries?.(entries);
+      this.#onChange();
+    }
+    return tools;
+  };
+
+  call = (name: string, args: Record<string, unknown>, options: CallOptions = {}): Promise<CallToolResult> =>
+    this.use((client) =>
+      client.callTool(
+        { name, arguments: args },
+        {
+          timeout: CALL_MS,
+          ...(options.signal && { signal: options.signal }),
+          ...(options.onProgress && { onprogress: options.onProgress }),
+        },
+      ),
+    );
+
+  /** The page behind a `ui://` address. */
+  read = (uri: string): Promise<AppResult> => this.use((client) => client.readResource({ uri }));
+
+  view = (uri: string): Promise<AppView> => this.use((client) => viewIn(client, uri));
+
+  /** Everything that is asked of it goes through here, so that it does not rest meanwhile. */
+  async use<T>(work: (client: Client) => Promise<T>): Promise<T> {
+    this.#asked++;
+    clearTimeout(this.#idle);
+    try {
+      return await work(await this.client());
+    } catch (error) {
+      if (!this.signIn?.isNeeded) throw error;
+      // It let us in before, and does not any more.
+      if (this.#client) await this.rest().then(() => this.#show("sign_in"));
+      throw new Error(`${this.name} needs the person to sign in: Veynode's Settings, MCP servers`, { cause: error });
+    } finally {
+      this.#asked--;
+      this.#restLater();
+    }
+  }
+
+  #restLater(): void {
+    clearTimeout(this.#idle);
+    if (this.#idleMs === undefined || this.#asked > 0 || this.#holders.size > 0 || !this.#client) return;
+    this.#idle = setTimeout(() => void this.rest(), this.#idleMs).unref();
+  }
+
+  /** Ends the connection, also with a server that has yet to answer. The next one who needs it makes another. */
+  async rest(): Promise<void> {
+    const client = this.#client;
+    this.#client = undefined;
+    this.#show("off");
+    await this.#end?.();
+    // While connecting there may be a second process, to find out what the server speaks. It has ended after this.
+    await client?.catch(() => undefined);
+  }
+
+  /** For good. */
+  async close(): Promise<void> {
+    this.#closed = true;
+    clearTimeout(this.#idle);
+    await this.rest();
+  }
+
+  async #connect(): Promise<Client> {
+    // It may let everybody in by now.
+    if (this.signIn) this.signIn.isNeeded = false;
+    const stop = new AbortController();
+    this.#end = () => Promise.resolve(stop.abort());
+    // Not before: it is a third of what an idle node takes, and most have no server.
+    const { Client } = await import("@modelcontextprotocol/client");
+    const transport = await transportTo(this.config, this.signIn);
+    stop.signal.throwIfAborted();
+    const client = new Client(
+      { name: "veynode", title: "Veynode", version },
+      {
+        capabilities: { extensions: { [UI]: { mimeTypes: [APP_HTML] } } },
+        // Most servers still speak an older revision than the agents do. This one speaks both. To find out, a second
+        // process is started: not for ours, which is known.
+        versionNegotiation: { mode: this.#isOwn ? "legacy" : "auto" },
+      },
+    );
+    this.#end = async () => {
+      await transport.close().catch(() => undefined);
+      // A process the server started may still hold its output open: then nothing says that it is gone.
+      stop.abort();
+    };
+    let words = "";
+    if ("stderr" in transport)
+      transport.stderr?.on("data", (chunk: Buffer) => (words = (words + String(chunk)).slice(-1000)));
+    try {
+      await client.connect(transport, { timeout: CONNECT_MS, signal: stop.signal });
+    } catch (error) {
+      await client.close().catch(() => undefined);
+      throw words.trim() ? new Error(words.trim(), { cause: error }) : error;
+    }
+    client.onclose = () => {
+      void this.#client?.then((current) => {
+        if (current !== client) return;
+        this.#client = undefined;
+        this.#show("off");
+      });
+    };
+    return client;
+  }
+
+  #show(status: McpServerInfo["status"], error?: string): void {
+    this.#status = status;
+    this.#error = error;
+    this.#onChange();
+  }
+}
+
+const toolsOf = async (client: Client): Promise<Tool[]> =>
+  client.getServerCapabilities()?.tools ? (await client.listTools()).tools : [];
+
+async function viewIn(client: Client, uri: string): Promise<AppView> {
+  const { contents } = await client.readResource({ uri });
+  const page = contents.find(({ mimeType }) => mimeType?.replace(/\s/g, "") === APP_HTML);
+  if (!page) throw new Error(`${uri} is not an App's page`);
+  const html = "text" in page ? page.text : Buffer.from(page.blob, "base64").toString();
+  const listed = async () =>
+    client.getServerCapabilities()?.resources
+      ? (await client.listResources().catch(() => undefined))?.resources.find((resource) => resource.uri === uri)
+      : undefined;
+  const ui = record((page._meta ?? (await listed())?._meta)?.ui);
+  return {
+    html,
+    ...(ui.csp !== undefined && { csp: record(ui.csp) as AppCsp }),
+    ...(record(ui.permissions).clipboardWrite !== undefined && { mayCopy: true }),
+  };
+}
+
+async function transportTo(
+  config: McpServerConfig,
+  signIn: SignIn | undefined,
+): Promise<StdioClientTransport | StreamableHTTPClientTransport> {
+  if ("url" in config) {
+    const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/client");
+    return new StreamableHTTPClientTransport(new URL(config.url), {
+      requestInit: { headers: config.headers },
+      ...(signIn && { authProvider: signIn }),
+    });
+  }
+  const { StdioClientTransport } = await import("@modelcontextprotocol/client/stdio");
+  const [command = "", ...args] = wordsOf(config.command);
+  const env = { ...environment(), ...config.env };
+  return new StdioClientTransport({ command, args, cwd: homedir(), env, stderr: "pipe" });
+}
+
+/** The person's own, as a terminal has it. */
+const environment = (): Record<string, string> => ({
+  ...Object.fromEntries(
+    Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
+  ),
+  PATH,
+});
+
+const record = (value: unknown): Record<string, unknown> =>
+  value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
+
+/** The address of the page a tool brings. */
+export function viewOf({ _meta }: Tool): string | undefined {
+  // The second is how servers wrote it before the spec was done.
+  const uri = record(_meta?.ui).resourceUri ?? _meta?.["ui/resourceUri"];
+  return typeof uri === "string" && uri.startsWith("ui://") ? uri : undefined;
+}
+
+/** Whether a tool is for the agent, or for the Apps of its server. Both, when it does not say. */
+export function isFor(who: "model" | "app", { _meta }: Tool): boolean {
+  const { visibility } = record(_meta?.ui);
+  return !Array.isArray(visibility) || visibility.includes(who);
+}
+
+/**
+ * Whether the person may open its App by themselves: only when the server says so, as MCP Apps has it. `thread` is for
+ * a place in a conversation, `global` for one outside, which Veynode does not have. Both are called with nothing.
+ */
+export function isEntry(tool: Tool): boolean {
+  const { entrypoints } = record(tool._meta?.ui);
+  if (!viewOf(tool) || !Array.isArray(entrypoints) || tool.inputSchema.required?.length) return false;
+  return entrypoints.some((entry) => ["thread", "global"].includes(record(entry).type as string));
+}
+
+export const titleOf = (tool: Tool): string =>
+  tool.title ?? tool.annotations?.title ?? tool.name.replace(/[_-]+/g, " ");

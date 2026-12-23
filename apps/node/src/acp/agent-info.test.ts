@@ -1,0 +1,69 @@
+import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { agentInfo } from "./agent-info";
+import { type AgentProgram, checkAgent, codexUsesOpenAi } from "./agents";
+
+/** An agent that runs this when it is asked whether somebody is signed in. */
+const saying = (script: string): AgentProgram => ({
+  id: "fake",
+  name: "Fake",
+  command: () => [process.execPath, "-e"],
+  signIn: "Run `fake login`.",
+  signInStatus: { args: [script], signedOut: /not logged in/i },
+});
+
+test("an agent is signed in, signed out, or does not say", async () => {
+  const signedIn = async (script: string) => (await agentInfo(saying(script))).signedIn;
+  expect(await signedIn("console.log('Logged in as me@example.com')")).toBe(true);
+  // Codex says it on its error output.
+  expect(await signedIn("console.error('Not logged in'); process.exit(1)")).toBe(false);
+  expect(await signedIn("console.error('No such file'); process.exit(1)")).toBeUndefined();
+});
+
+test("nobody has to be signed in where the agent works without", async () => {
+  const { signInStatus, ...program } = saying("console.error('Not logged in'); process.exit(1)");
+  const info = await agentInfo({ ...program, signInStatus: { ...signInStatus!, needed: () => false } });
+  expect(info.signedIn).toBeUndefined();
+});
+
+test("Codex needs a sign-in only for OpenAI, also when a profile says so", () => {
+  const before = process.env.CODEX_HOME;
+  const home = (process.env.CODEX_HOME = mkdtempSync(join(tmpdir(), "veynode-codex-")));
+  const using = (config: string) => {
+    writeFileSync(join(home, "config.toml"), config);
+    return codexUsesOpenAi();
+  };
+  try {
+    expect(codexUsesOpenAi()).toBe(true);
+    expect(using('model = "gpt-5"')).toBe(true);
+    expect(using('model_provider = "azure"')).toBe(false);
+    expect(using('profile = "local"\n[profiles.local]\nmodel_provider = "ollama"')).toBe(false);
+  } finally {
+    if (before === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = before;
+    rmSync(home, { recursive: true });
+  }
+});
+
+test("only whether there is an account leaves the node", async () => {
+  const info = await agentInfo(saying("console.log('Logged in as me@example.com')"));
+  expect(JSON.stringify(info)).not.toContain("me@example.com");
+});
+
+test("an agent that is not installed is not started", async () => {
+  const command = () => {
+    throw new Error("started");
+  };
+  const info = await agentInfo({ ...saying(""), command, installed: () => false });
+  expect(info).toMatchObject({ id: "fake", installed: false });
+});
+
+test("an agent that is missing or too old is not started, and says so", async () => {
+  const having = (version: string) => ({ ...saying(""), oldest: "2.1.10", version: async () => version });
+  await expect(checkAgent({ ...saying(""), installed: () => false })).rejects.toThrow("Fake is not installed");
+  await expect(checkAgent(having("2.1.9"))).rejects.toThrow("Fake 2.1.9 is too old for Veynode. Update it to 2.1.10");
+  await checkAgent(having("2.1.10"));
+});

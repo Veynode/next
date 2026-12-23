@@ -1,0 +1,53 @@
+import { createElement } from "react"
+
+import { DeleteDialog } from "./features/agents/DeleteDialog"
+import { FolderDialog } from "./features/agents/FolderDialog"
+import { RenameDialog } from "./features/agents/RenameDialog"
+import { SessionDialog } from "./features/agents/SessionActions"
+import { TerminalIconDialog } from "./features/agents/TerminalIconDialog"
+import { later, WaitingDialog } from "./shell/later"
+
+const WAITING = createElement(WaitingDialog)
+const WAITING_PAGES = createElement(WaitingDialog, { pages: true })
+
+/** The overlays there are, by their name in the address. Each draws its own `DialogTitle`. */
+export const overlays = {
+  chat: { view: SessionDialog },
+  computer: { view: later(async () => (await import("./features/settings/ComputerDialog")).ComputerDialog, WAITING) },
+  "computer-icon": {
+    view: later(async () => (await import("./features/settings/ComputerIconDialog")).ComputerIconDialog, WAITING),
+  },
+  "computer-name": {
+    view: later(async () => (await import("./features/settings/ComputerNameDialog")).ComputerNameDialog, WAITING),
+  },
+  "delete-account": {
+    view: later(async () => (await import("./features/settings/DeleteAccountDialog")).DeleteAccountDialog, WAITING),
+  },
+  "delete-chat": { view: DeleteDialog },
+  "desktop-guide": { view: later(async () => (await import("./features/desktop/GuideDialog")).GuideDialog, WAITING) },
+  "desktop-shortcuts": {
+    view: later(async () => (await import("./features/desktop/ShortcutsDialog")).ShortcutsDialog, WAITING),
+  },
+  "file-picture": {
+    view: later(async () => (await import("./features/bench/file/FilePicture")).FilePictureOverlay, null),
+    bare: true,
+  },
+  folder: { view: FolderDialog },
+  history: { view: later(async () => (await import("./features/agents/HistoryDialog")).HistoryDialog, WAITING) },
+  picture: {
+    view: later(async () => (await import("./features/bench/chat/PictureOverlay")).PictureOverlay, null),
+    paged: true,
+    bare: true,
+  },
+  rename: { view: RenameDialog },
+  server: { view: later(async () => (await import("./features/settings/ServerDialog")).ServerDialog, WAITING) },
+  "server-client": {
+    view: later(async () => (await import("./features/settings/ServerDialog")).ServerClientDialog, WAITING),
+  },
+  settings: {
+    view: later(async () => (await import("./features/settings/SettingsDialog")).SettingsDialog, WAITING_PAGES),
+    paged: true,
+  },
+  tab: { view: later(async () => (await import("./features/bench/TabDialog")).TabDialog, WAITING) },
+  "terminal-icon": { view: TerminalIconDialog },
+}

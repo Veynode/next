@@ -1,0 +1,41 @@
+import { expect, test } from "bun:test";
+
+import { InvalidRequest, parseRequest } from "./requests";
+
+const request = (method: string, params: unknown) => JSON.stringify({ id: 7, method, params });
+
+test("a request comes out with its params", () => {
+  const prompt = [
+    { type: "text" as const, text: "Fix the test" },
+    { type: "file" as const, name: "notes.pdf", data: "AA==" },
+  ];
+  expect(parseRequest(request("session/prompt", { sessionId: "a", prompt }))).toEqual({
+    id: 7,
+    method: "session/prompt",
+    params: { sessionId: "a", prompt },
+  });
+});
+
+test("what the version does not know is refused, with the id to answer to", () => {
+  for (const text of [
+    request("session/explode", {}),
+    request("toString", {}),
+    request("session/prompt", { sessionId: "a", prompt: [] }),
+    request("session/prompt", { sessionId: "a", prompt: [{ type: "resource_link", uri: "file:///etc/passwd" }] }),
+    request("session/answer", { sessionId: "a", requestId: "r", answer: { kind: "cancelled" } }),
+  ]) {
+    let error: unknown;
+    try {
+      parseRequest(text);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(InvalidRequest);
+    expect((error as InvalidRequest).id).toBe(7);
+  }
+});
+
+test("what is not a request at all throws", () => {
+  expect(() => parseRequest("hello")).toThrow();
+  expect(() => parseRequest(JSON.stringify({ method: "folder/list" }))).toThrow();
+});

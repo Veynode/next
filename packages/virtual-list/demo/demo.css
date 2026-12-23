@@ -1,0 +1,63 @@
+:root {
+  color-scheme: light dark;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  font:
+    16px/24px -apple-system,
+    "PingFang SC",
+    system-ui,
+    sans-serif;
+}
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+  border-bottom: 1px solid #8884;
+}
+.bar output {
+  flex-basis: 100%;
+  font-size: 13px;
+  line-height: 18px;
+}
+.area {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.head,
+.foot {
+  padding: 16px;
+  color: GrayText;
+}
+.bubble {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 85%;
+  margin: 0 12px 12px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: #8883;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  line-height: 24px;
+}
+.card {
+  margin: 0 12px 12px;
+  padding: 12px;
+  border: 1px solid #8886;
+  border-radius: 12px;
+}
+.line {
+  box-sizing: border-box;
+  height: 44px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #8883;
+}

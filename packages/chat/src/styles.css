@@ -1,0 +1,501 @@
+/*
+ * @veynode/chat styles: the fade behind the composer, and an agent's session.
+ * Import after @veynode/ui's:  @import "@veynode/chat/styles.css";
+ */
+@source "./";
+
+/* The words behind the floating composer fade out from just above it and are gone a little way
+   down it, so nothing shows between the composer and the bottom of the pane. The fade is painted
+   in the pane's colour. */
+[data-slot="chat-room"] {
+  --composer-fade-color: var(--background);
+  /* Above a phone's own bar, which has room over it already, an agent's settings come this much further down: their
+     words are still over the 16px in which Safari takes every tap for its bar. */
+  --config-bar-closer: min(16px, var(--stack-inset-bottom, 0px) / 2);
+  --composer-foot: calc(16px + var(--stack-inset-bottom, 0px)); /* the room below the composer */
+}
+html[data-stack-tight] [data-slot="chat-room"] {
+  --composer-foot: 3px;
+}
+/* The command menu asks how high the room is. Not of the room itself: Safari goes through all that is in a container
+   each time its height changes, and with the keyboard that would be the whole transcript. */
+[data-slot="chat-over"] {
+  container-type: size;
+}
+/* Over a talk that glides, Safari draws this in a picture of its own: without the rule, one as large as the room. */
+@media (pointer: coarse) {
+  [data-slot="chat-compose"] {
+    will-change: opacity;
+  }
+}
+[data-slot="chat-compose"] [data-slot="composer-frame"]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  top: -4px;
+  bottom: calc(-18px - var(--stack-inset-bottom, 0px)); /* to the end of the pane */
+  background: linear-gradient(to bottom, transparent 0, var(--composer-fade-color) 26px);
+  pointer-events: none;
+}
+/* With the agent's settings under the composer, the end is that line further down. */
+[data-slot="chat-compose"]:has([data-slot="config-bar"]) [data-slot="composer-frame"]::before {
+  bottom: calc(var(--config-bar-closer) - 46px - var(--stack-inset-bottom, 0px));
+}
+
+/* What glides is one picture, and Safari makes a new one of all of it each time its size changes: with every line of an
+   answer, faster than it lets go of the old ones. So the picture grows by 512px, as high as a tile of Safari's. */
+[data-slot="transcript-content"]::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: round(up, 100%, 512px);
+  pointer-events: none;
+}
+
+/* An agent's words: the page's text across the column, from the composer's one edge to its other. */
+[data-slot="bubble"][data-variant="ghost"] {
+  max-width: 100%;
+}
+[data-slot="bubble"][data-variant="ghost"] [data-slot="bubble-content"] {
+  overflow: visible; /* a bubble's round corners would cut the first letters */
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+[data-working="text"] {
+  animation: chat-still-working var(--dur-glide) var(--ease-out);
+}
+@keyframes chat-still-working {
+  from {
+    opacity: 0;
+  }
+}
+/* A run of bubbles of one speaker: the corners where two meet, on the speaker's side (the rows have the space
+   between them). */
+[data-joins~="above"] [data-align="end"] > [data-slot="bubble-content"] {
+  border-top-right-radius: 6px;
+}
+[data-joins~="below"] [data-align="end"] > [data-slot="bubble-content"] {
+  border-bottom-right-radius: 6px;
+}
+[data-joins~="above"] [data-align="start"] > [data-slot="bubble-content"] {
+  border-top-left-radius: 6px;
+}
+[data-joins~="below"] [data-align="start"] > [data-slot="bubble-content"] {
+  border-bottom-left-radius: 6px;
+}
+
+/* A command the person ran: the bubble is its panel. */
+[data-slot="bubble"][data-variant="muted"]:has([data-slot="terminal"]) [data-slot="bubble-content"] {
+  padding-block: 8px;
+}
+:is([data-slot="bubble"], [data-slot="sent-text"]) :is([data-slot="terminal"], [data-slot="code-block"]) {
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+[data-slot="bubble"] [data-slot="terminal-screen"] {
+  max-height: none;
+  padding: 0;
+}
+[data-slot="bubble"] [data-slot="terminal-screen"] pre {
+  padding-right: 0;
+}
+[data-slot="bubble"] [data-slot="terminal-command"] ~ pre {
+  color: var(--muted-foreground);
+}
+[data-slot="bubble"] [data-slot="copy-button"] {
+  display: none;
+}
+/* A text that went with a message. It opens in its own panel, as wide as a bubble gets. */
+[data-slot="sent-text"] {
+  overflow: hidden;
+  min-width: 0;
+  max-width: min(600px, 100%);
+  border-radius: var(--corner-panel);
+  background: var(--muted);
+}
+[data-slot="sent-text"][data-open] {
+  width: 100%;
+}
+[data-slot="sent-text"] :is([data-slot="terminal"], [data-slot="code-block"]) {
+  border-top: 1px solid var(--border);
+}
+[data-slot="sent-text"] [data-slot="copy-button"] {
+  background: var(--muted);
+}
+
+/* An MCP App. It is as high whatever it says: two lines, and what does not fit in one is cut. */
+[data-slot="app-card"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 22rem;
+  padding: 8px 14px 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--corner-panel);
+  background: var(--surface);
+  text-align: start;
+  transition: background var(--dur-tint) var(--ease-out);
+}
+@media (hover: hover) {
+  [data-slot="app-card"]:hover {
+    background: var(--surface-2);
+  }
+}
+[data-slot="app-card"][data-shown] {
+  background: var(--surface-2);
+}
+/* One that runs in the conversation itself, under a line that says what it is. */
+[data-slot="app-inline"] {
+  position: relative;
+}
+[data-slot="app-inline"][data-shown] {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--corner-panel);
+  background: var(--background);
+}
+[data-slot="app-bar"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  font-size: var(--text-sm);
+}
+[data-slot="app-room"] {
+  position: relative;
+}
+/* Out of sight, but where the browser draws it: it has to start, and to say how high it is. */
+[data-slot="app-inline"]:not([data-shown]) > [data-slot="app-room"] {
+  position: absolute;
+  inset: 0 0 auto;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* A request to take over: the approval card's surface, one step heavier (it asks for hands). */
+[data-slot="takeover"] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 28rem;
+  padding: 14px 16px;
+  border-radius: var(--corner-card);
+  background: var(--surface);
+}
+[data-slot="takeover-state"][data-state="waiting"] {
+  background: var(--waiting-tint);
+  color: var(--waiting);
+}
+[data-slot="takeover-state"]:is([data-state="active"], [data-state="checking"]) {
+  background: var(--info-tint);
+  color: var(--info);
+}
+[data-slot="takeover-bar"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--corner-panel);
+  background: var(--muted);
+}
+
+/* It floats over an App, which can have any colour, as the composer does over the talk. */
+[data-slot="app-ask"] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--corner-card);
+  background: var(--raised);
+  box-shadow: var(--shadow-float);
+}
+/* It is as long as the App likes, and the App is to stay in sight. */
+[data-slot="app-ask"] [data-slot="code-block"] pre {
+  max-height: 8.75rem;
+  overflow-y: auto;
+}
+
+/* An agent's session. The list of what to do and the plan to agree to are flat surfaces, like a tool's row. */
+[data-slot="agent-plan"],
+[data-slot="agent-plan-text"],
+[data-slot="question"] {
+  width: 100%;
+  max-width: 42rem; /* the file rows' width */
+  padding: 12px;
+  border-radius: var(--corner-panel);
+  background: var(--surface);
+}
+[data-slot="agent-plan-text"] {
+  padding: 14px 16px;
+  font-size: var(--text-sm);
+}
+[data-slot="question"] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 28rem;
+  padding: 14px 16px;
+  border-radius: var(--corner-card);
+}
+[data-slot="question"][data-answered] {
+  gap: 8px;
+}
+[data-slot="question"] [data-slot="input"] {
+  background: var(--raised);
+}
+[data-slot="question-choice"] {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--corner-notice);
+  background: var(--raised);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: 20px;
+}
+.dark [data-slot="question"] :is([data-slot="input"], [data-slot="question-choice"]) {
+  background: var(--input);
+}
+[data-slot="question-choice"]:has([data-checked]) {
+  box-shadow: inset 0 0 0 1.5px var(--primary);
+}
+[data-slot="question-choice"] :is([data-slot="checkbox"], [data-slot="radio-group-item"]) {
+  margin: 2px 0;
+}
+
+/* What the agent has not read yet is grey, and turns blue in the talk when it has. */
+[data-slot="waiting-prompts"] {
+  margin-top: 12px;
+}
+[data-slot="waiting-prompts"] [data-slot="bubble-content"] {
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+[data-slot="waiting-prompts"] :is(img, [data-slot="attached-file"]) {
+  opacity: 0.6;
+}
+[data-slot="waiting-prompts"] [data-slot="button"] {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+[data-slot="waiting-prompts"] kbd {
+  font: inherit;
+  opacity: 0.6;
+}
+@media (pointer: coarse) {
+  [data-slot="waiting-prompts"] kbd {
+    display: none;
+  }
+}
+/* One of the places in the sheet of the +. */
+[data-slot="add-source"] {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 4px 10px;
+  border-radius: var(--corner-notice);
+  background: var(--muted);
+  font-weight: 500;
+  cursor: default;
+  transition: background var(--dur-tint) var(--ease-out);
+}
+[data-slot="add-source"]:active {
+  background: var(--accent);
+}
+@media (hover: hover) {
+  [data-slot="add-source"]:hover {
+    background: var(--accent);
+  }
+}
+[data-slot="command-menu"] {
+  position: absolute;
+  z-index: var(--layer-page);
+  right: 0;
+  bottom: calc(100% + 8px);
+  left: 0;
+  /* In the room between the title bar and the composer, also when the keyboard takes most of it. */
+  max-height: clamp(96px, 100cqh - var(--composer-inset, 0px) - var(--title-inset, 0px) - 16px, 260px);
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: var(--corner-panel);
+  background: var(--popover);
+  box-shadow: var(--shadow-float);
+}
+
+/* Where a chat is started the composer stands high on the page, and the room is under it. */
+[data-slot="command-menu"]:not([data-slot="chat-room"] *) {
+  top: calc(100% + 8px);
+  bottom: auto;
+  max-height: clamp(96px, 100dvh - var(--stack-keyboard, 0px) - 200px, 260px);
+}
+/* What lies over the ends of the talk, for a field in it that is brought into view: the title bar, the composer and
+   the button above that. */
+[data-slot="transcript-viewport"] {
+  scroll-padding: var(--title-inset, 0px) 0 calc(var(--composer-inset, 0px) + 56px);
+}
+
+/* The button back to the end. It floats 12px above the composer, over words of any length, so its line and its shadow
+   are stronger than the composer's. It is a circle as large as the composer's own, and a capsule when it says something:
+   the arrow stays in its round end. Its margins keep it in the middle: `translate` is for how it comes and goes. */
+[data-slot="scroll-to-end"] {
+  --ground: var(--raised);
+  .dark & {
+    --ground: var(--secondary); /* a shadow does not show there */
+  }
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(var(--composer-inset, 0px) + 12px);
+  justify-content: flex-start;
+  gap: 0;
+  width: fit-content;
+  margin-inline: auto;
+  padding-inline: 8px;
+  border: 0;
+  border-radius: var(--corner-round);
+  background: var(--ground);
+  color: var(--foreground);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent),
+    0 6px 20px rgb(11 13 18 / 0.2);
+  transition:
+    translate var(--dur-pop) var(--ease-out),
+    scale var(--dur-pop) var(--ease-out),
+    opacity var(--dur-pop) var(--ease-out),
+    background-color var(--dur-glide) var(--ease-out),
+    color var(--dur-glide) var(--ease-out),
+    box-shadow var(--dur-glide) var(--ease-out);
+  /* Something came while the reader was further up, or waits for their answer: it says so, in the accent. */
+  &[data-news] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--primary) 85%, #000),
+      0 6px 20px color-mix(in srgb, var(--primary) 45%, transparent);
+  }
+  @media (hover: hover) {
+    &:hover {
+      background: color-mix(in srgb, var(--ground) 94%, var(--foreground));
+      transition-duration: var(--dur-tint);
+    }
+    &[data-news]:hover {
+      background: var(--primary-hover);
+    }
+  }
+  &:active {
+    translate: 0 1px;
+    scale: 0.98;
+    transition-duration: var(--dur-press);
+  }
+  /* The reader is at the end. */
+  &[inert] {
+    translate: 0 12px;
+    scale: 0.95;
+    opacity: 0;
+    transition-duration: var(--dur-pop-out);
+    transition-timing-function: var(--ease-in);
+  }
+  /* 44px for a finger. */
+  @media (pointer: coarse) {
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+    }
+  }
+}
+/* For a finger, what can be done with a selection is in its place. */
+@media (pointer: coarse) {
+  [data-slot="transcript"]:has([data-slot="selection-bar"]) [data-slot="scroll-to-end"] {
+    visibility: hidden;
+  }
+}
+/* It takes the room there is, so that words that go are still seen while the button closes over them. */
+[data-slot="scroll-to-end-words"] {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  & > span {
+    display: block;
+    width: max-content;
+    padding-inline: 4px 8px;
+  }
+}
+
+/* The agent's settings, one quiet line under the composer. */
+[data-slot="config-bar"] {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 28px;
+  margin: 6px 0 calc(-8px - var(--config-bar-closer, 0px));
+  padding-inline: 6px;
+  transition: opacity var(--dur-tint) var(--ease-out);
+}
+[data-slot="config-bar"] [data-slot="button"] {
+  --control: 28px; /* on a phone too: it is a line of words */
+}
+/* The foot of a button can be where Safari takes the taps: it has the space above it instead. */
+[data-slot="config-bar"] button {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0 0;
+  }
+}
+/* While the person types on the screen there is only the composer. The line keeps its place and the room lowers it
+   out of the pane: were it taken out, the transcript would hear of the other height only after the move with the
+   keyboard has begun. It stays with a hardware keyboard, and behind a sheet that has the field. */
+html[data-stack-keyboard=""] :not(:is([inert], [aria-hidden="true"], [data-stack-behind]) *) {
+  &[data-slot="config-bar"] {
+    opacity: 0;
+    visibility: hidden; /* its buttons follow this one a little later */
+  }
+  /* Without a room there is no transcript to tell: what is under it moves up. */
+  &[data-slot="config-bar"]:not([data-slot="chat-room"] *) {
+    display: none;
+  }
+  &[data-slot="chat-room"]:has([data-slot="config-bar"]) {
+    --composer-lowered: calc(26px - var(--config-bar-closer)); /* its height and margins */
+  }
+}
+/* Where the page follows the keyboard down frame by frame, the room rises on the way. */
+html[data-stack-keyboard="leaving"]
+  [data-slot="chat-room"]:has([data-slot="config-bar"]):not(:is([inert], [aria-hidden="true"], [data-stack-behind]) *) {
+  animation: composer-rises 250ms var(--ease-out); /* the time a keyboard takes */
+}
+@property --composer-lowered {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@keyframes composer-rises {
+  from {
+    --composer-lowered: calc(26px - var(--config-bar-closer));
+  }
+}
+/* On a phone on its side the keyboard leaves room for the words alone. Those of an answer to the agent's question, that
+   is: the composer would be over them, and the button above it. */
+html[data-stack-tight]
+  [data-slot="chat-room"]:has([data-slot="question"] :is(input, textarea):focus)
+  :is([data-slot="chat-compose"], [data-slot="scroll-to-end"]) {
+  display: none;
+}
+html[data-stack-tight] [data-slot="transcript-viewport"] {
+  scroll-padding: 0;
+}

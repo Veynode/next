@@ -1,0 +1,18 @@
+node_modules/
+dist/
+.tanstack/
+*.tsbuildinfo
+.DS_Store
+*.log
+.env
+.env.*
+
+# Cloudflare local state and secrets
+.wrangler/
+.dev.vars*
+
+# Local only: tool settings, design notes, task list, mockups
+.claude/
+/ARCHITECTURE.md
+/TASKS.md
+/apps/mockup/

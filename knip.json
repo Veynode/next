@@ -1,0 +1,27 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.ts"]
+    },
+    "apps/*": {
+      "entry": ["src/{index,main}.ts"]
+    },
+    "apps/git": {
+      "entry": ["src/main.ts"]
+    },
+    "apps/web": {
+      "entry": ["src/routes/**/*.tsx", "src/router/client.tsx"]
+    },
+    "packages/chat": {
+      "includeEntryExports": true
+    },
+    "packages/protocol": {
+      "includeEntryExports": true
+    },
+    "packages/ui": {
+      "entry": ["src/lib/{remark-gfm,tailwind-merge}.ts"],
+      "includeEntryExports": true
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "name": "@veynode/git",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Git as an MCP App: a server with its tools and the page they bring.",
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
+    "@veynode/ui": "workspace:*",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "oxc-transform-react": "^0.164.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.5"
+  },
+  "scripts": {
+    "dev": "bun run build && bun run --parallel 'dev:*'",
+    "dev:page": "vite build --watch",
+    "dev:server": "bun build src/main.ts --target bun --outfile dist/main.js --watch --no-clear-screen",
+    "build": "vite build && bun build src/main.ts --target bun --minify --keep-names --outfile dist/main.js"
+  }
+}

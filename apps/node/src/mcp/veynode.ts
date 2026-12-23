@@ -1,0 +1,272 @@
+import type { CallToolResult, Tool } from "@modelcontextprotocol/client";
+import { type BenchTab, type McpServerConfig, serverName, type Takeover } from "@veynode/protocol";
+import { z } from "zod";
+
+import { version } from "../../package.json";
+import type { Bench } from "../bench";
+import { hasDesktop } from "../bench/displays";
+import { plainText } from "../bench/plain-text";
+import type { Terminals } from "../bench/terminals";
+import { COMPUTER_INSTRUCTIONS } from "./computer-tools";
+import { isFor } from "./server";
+import { type McpServers, VEYNODE } from "./servers";
+import { define, type OwnTool, runTool } from "./tool";
+
+/** A server that is part of the node. Unlike the person's own it runs in no process, and each session has its own. */
+export type OwnServer = {
+  name: string;
+  instructions: string;
+  tools: Tool[];
+  call: (name: string, args: Record<string, unknown>) => Promise<CallToolResult>;
+};
+
+/** `onlyReads`: for the agent of a side chat, which must not get in the way of the work. */
+type Beside = {
+  bench: Bench;
+  terminals: Pick<Terminals, "add" | "read">;
+  servers: Pick<McpServers, "own" | "all" | "mustBeFree" | "restart">;
+  onlyReads: boolean;
+  /** Shows the person what they are to do by hand. Their next prompt says how it went. */
+  handOver?: (takeover: Takeover) => void;
+  /** Asks the person whether this server is to be added. Their next prompt says how it went. */
+  offerServer?: (name: string, config: McpServerConfig) => void;
+  /** Those for the apps of this computer, when the agent may have them. */
+  computer?: OwnTool[];
+};
+
+const HAND_OVER = "hand_over";
+const ADD_SERVER = "add_server";
+/** Each is a question to the person itself: nothing happens until they say so. */
+export const ASKING_TOOLS = [HAND_OVER, ADD_SERVER];
+
+const LINES = 200;
+const MOST_LINES = 2000;
+
+const INSTRUCTIONS = `You work in Veynode, an app that shows the person this conversation, on this computer or from \
+another one or a phone. Beside the conversation it has tabs, the same on all their devices: terminals, Git, the details \
+of the session, side chats and Apps. These tools are for those tabs. Look at a terminal of the person's when \
+they speak of what it shows, such as an error of their dev server. Your own commands run where they always do, not in \
+these terminals. Open or close a tab only when the person asks for it or it clearly helps them.`;
+
+const HANDING_OVER = `When something needs the person's password, a code or their sign-in, call hand_over, also instead of \
+a command of yours that would ask for one, such as sudo. Never ask for it in the conversation or in a question: what \
+they answer there is kept in its log.`;
+
+const ADDING = `When the person wants an App or a tool of their own in Veynode, write an MCP server for it, try it, and call \
+add_server.`;
+
+/** One line of what can be seen: a line break would start the command, and what is invisible would hide in it. */
+const isPlain = (command: string) => !/\p{C}|\p{Zl}|\p{Zp}/u.test(command);
+const words = (most: number) => z.string().trim().min(1).max(most);
+
+/** Veynode's own server, by which an agent knows where it works and has the tabs beside its session. */
+export function veynodeServer(beside: Beside): OwnServer {
+  const { bench, terminals, servers, onlyReads, handOver, offerServer, computer = [] } = beside;
+  const own = [
+    define({
+      name: "list_tabs",
+      title: "List tabs",
+      description: "The tabs beside this conversation, in their order. Which one is in front is not known.",
+      reads: true,
+      input: z.object({}),
+      run: () => JSON.stringify(bench.state.tabs.map(told)),
+    }),
+    define({
+      name: "read_terminal",
+      title: "Read a terminal",
+      description: "The last lines a terminal tab printed, as text. It cannot type into it.",
+      reads: true,
+      input: z.object({
+        tab: z.string().describe("The id of the tab, from list_tabs"),
+        lines: z.number().int().min(1).max(MOST_LINES).default(LINES).describe("How many lines, from the end"),
+      }),
+      run: async ({ tab, lines }) => {
+        const output = await terminals.read(tab);
+        if (output === undefined) return "Nothing yet: its shell starts when the person looks at the tab.";
+        const { lines: all, fullScreen } = plainText(output);
+        const shown = all.slice(-lines);
+        return [
+          ...(shown.length < all.length ? [`(The last ${shown.length} of ${all.length} lines)`] : []),
+          ...(shown.length > 0 ? shown : ["(Empty)"]),
+          ...(fullScreen ? ["(A full-screen program is running. What it shows cannot be read.)"] : []),
+        ].join("\n");
+      },
+    }),
+    define({
+      name: "open_tab",
+      title: "Open a tab",
+      description:
+        "Opens a tab beside this conversation, or finds the one there is; each terminal is a new one. The person sees " +
+        "it in the row of tabs, and it does not come to the front by itself. A terminal is a shell in this session's " +
+        "folder, for the person to type in.",
+      reads: false,
+      input: z.object({ kind: z.enum(["terminal", "git", "details"]) }),
+      run: ({ kind }) => {
+        // Throws when it is not installed.
+        if (kind === "git") servers.own(kind);
+        const id =
+          kind === "terminal"
+            ? terminals.add()
+            : bench.open(kind === "git" ? { id: kind, kind: "own", app: kind } : { id: kind, kind });
+        return JSON.stringify(told(tabOf(bench, id)));
+      },
+    }),
+    define({
+      name: "close_tab",
+      title: "Close a tab",
+      description:
+        "Closes a tab. The person can bring it back for a minute; after that what runs in a terminal is ended. A side " +
+        "chat is the person's to close.",
+      reads: false,
+      destroys: true,
+      input: z.object({ tab: z.string().describe("The id of the tab, from list_tabs") }),
+      run: ({ tab: id }) => {
+        const tab = tabOf(bench, id);
+        if (tab.kind === "chat") throw new Error("Only the person can close a side chat");
+        bench.close([id]);
+        return "Closed";
+      },
+    }),
+  ].filter(({ tool }) => !onlyReads || tool.annotations?.readOnlyHint);
+
+  const tools = [
+    ...own,
+    ...(handOver ? [handOverTool(beside, handOver)] : []),
+    ...(offerServer ? [addServerTool(servers, offerServer)] : []),
+    ...computer,
+  ];
+  const about = [
+    INSTRUCTIONS,
+    ...(handOver ? [HANDING_OVER] : []),
+    ...(offerServer ? [ADDING] : []),
+    ...(computer.length > 0 ? [COMPUTER_INSTRUCTIONS] : []),
+  ];
+  return {
+    name: VEYNODE,
+    instructions: about.join("\n\n"),
+    tools: tools.map(({ tool }) => tool),
+    call: (name, args) => runTool(tools, name, args),
+  };
+}
+
+function handOverTool({ bench, terminals }: Beside, handOver: NonNullable<Beside["handOver"]>): OwnTool {
+  return define({
+    name: HAND_OVER,
+    title: "Ask the person to do it by hand",
+    description:
+      "Asks the person to do what only they can: type a password, sign in, enter a code, answer a prompt of the " +
+      "system. It does not wait for them. End your turn after it: their next message says how it went, and then you " +
+      "check it yourself before you go on.",
+    reads: false,
+    input: z.object({
+      place: z
+        .enum(["terminal", "desktop"])
+        .describe("terminal: a new one beside the conversation. desktop: the screen of this computer, for an app"),
+      task: words(200).describe("What to do, short, as the person reads it: Enter your password to install nginx"),
+      reason: words(500).describe("Why you cannot do it"),
+      until: words(300).describe("What is so when it is done: The command ended without an error"),
+      command: words(2000)
+        .refine(isPlain, "One line, without characters that cannot be seen")
+        .optional()
+        .describe(
+          "For a terminal: one line that is typed in and not started, for the person to read and start. Put all in it " +
+            "that needs the password: sudo remembers it in that terminal only, not for your own commands",
+        ),
+    }),
+    run: ({ place, command, ...said }) => {
+      if (place === "desktop") {
+        if (command !== undefined) throw new Error("A command needs a terminal");
+        if (!hasDesktop()) throw new Error("This computer has no desktop. Ask for it in a terminal");
+        handOver(said);
+        return "The person sees it now. End your turn";
+      }
+      const tab = tabOf(bench, terminals.add(undefined, command));
+      handOver({ ...said, terminal: { tabId: tab.id, title: "title" in tab ? tab.title : "Terminal" } });
+      return `The person sees it now, with the terminal ${tab.id}. End your turn. Once they are done, read_terminal has what it printed`;
+    },
+  });
+}
+
+function addServerTool(servers: Beside["servers"], offerServer: NonNullable<Beside["offerServer"]>): OwnTool {
+  return define({
+    name: ADD_SERVER,
+    title: "Ask to add an MCP server",
+    description:
+      "Asks the person to add an MCP server to Veynode, such as one you wrote for them. All agents on this computer then " +
+      "have its tools, and a tool that names a page (MCP Apps: _meta.ui.resourceUri) shows that beside the conversation. " +
+      "Mark the tools that change nothing with readOnlyHint, or the person is asked each time the page calls one. " +
+      'One whose page is of use without arguments declares _meta.ui.entrypoints: [{ type: "thread" }]. The person can ' +
+      "then open it by themselves, in a new tab. " +
+      "It does not wait for them. End your turn after it: once they press Add you get a message by itself, and have " +
+      "the tools. They need not write anything. For a server that is there already nobody is asked: it starts anew, " +
+      "and you read what it has, or why it does not start. Do that after you changed its code. One that needs a key " +
+      "is for the person to add, in Veynode's Settings, MCP servers.",
+    reads: false,
+    input: z.object({
+      name: serverName.describe("Short. It is a part of its tools' names"),
+      server: words(500)
+        .refine(isPlain, "One line, without characters that cannot be seen")
+        .describe(
+          "The command that starts it, with full paths, as the person reads it: node /Users/me/dice/server.js. No shell " +
+            "runs it. Or its address: https://example.com/mcp",
+        ),
+    }),
+    run: async ({ name, server }) => {
+      const isRemote = /^https?:/i.test(server);
+      // As a browser shows it: letters that only look like others are not in it.
+      const target = isRemote ? new URL(server).href : server;
+      const known = servers.all().find((one) => one.name === name);
+      if (known?.info.target !== target) {
+        servers.mustBeFree(name);
+        offerServer(name, isRemote ? { url: target, headers: {} } : { command: target, env: {} });
+        return "The person is asked now. End your turn: you go on by yourself when they have answered";
+      }
+      const tools = (await servers.restart(name)).filter((tool) => isFor("model", tool));
+      const has = tools.map((tool) => tool.name).join(", ") || "no tools";
+      return `It runs, and has: ${has}. What you do not have of that yet is there after this turn`;
+    },
+  });
+}
+
+/** What it answers to a request of MCP's. Undefined for one it does not know. */
+export function answerOwn(
+  { name, instructions, tools, call }: OwnServer,
+  revision: string,
+  method: string,
+  params: Record<string, unknown>,
+): Promise<object> | object | undefined {
+  const about = { capabilities: { tools: {} }, serverInfo: { name, title: "Veynode", version }, instructions };
+  const { arguments: args } = params;
+  switch (method) {
+    case "server/discover":
+      return { supportedVersions: [revision], ...about, ...FRESH };
+    // How it was asked before there was `server/discover`.
+    case "initialize":
+      return { protocolVersion: revision, ...about };
+    case "ping":
+      return {};
+    case "tools/list":
+      return { tools, ...FRESH };
+    case "tools/call":
+      return call(String(params.name), args !== null && typeof args === "object" ? { ...args } : {});
+    default:
+      return undefined;
+  }
+}
+
+/** Nobody keeps an answer for later. */
+export const FRESH = { ttlMs: 0, cacheScope: "private" };
+
+function tabOf(bench: Bench, id: string): BenchTab {
+  const tab = bench.state.tabs.find((one) => one.id === id);
+  if (!tab) throw new Error("There is no such tab. list_tabs has those there are");
+  return tab;
+}
+
+/** A tab as the agent gets to know it, by the names `open_tab` has. */
+function told(tab: BenchTab): { id: string; kind: string; title?: string } {
+  const { id } = tab;
+  if (tab.kind === "own") return { id, kind: tab.app };
+  if (tab.kind === "file") return { id, kind: tab.kind, title: tab.path };
+  return "title" in tab ? { id, kind: tab.kind, title: tab.title } : { id, kind: tab.kind };
+}

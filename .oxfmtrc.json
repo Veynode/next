@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 120,
+  "sortPackageJson": false,
+  "overrides": [
+    // The React UI follows shadcn: no semicolons.
+    {
+      "files": ["apps/web/**", "apps/git/src/page/**", "packages/ui/**", "packages/chat/**"],
+      "options": { "semi": false }
+    }
+  ],
+  "ignorePatterns": ["**/*.md", "**/dist/**", "**/routeTree.gen.ts", "bun.lock"]
+}

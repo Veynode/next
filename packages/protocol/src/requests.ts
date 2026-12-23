@@ -1,0 +1,328 @@
+import { z } from "zod";
+
+import { accountCode, accountEmail } from "./account";
+import { OWN_APPS } from "./apps";
+import { LONGEST_COPY } from "./channels";
+import { COMPUTER_PERMISSIONS } from "./computer-use";
+import { type Config, TERMINAL_THEMES } from "./config";
+
+const sessionId = z.string().min(1);
+
+const promptContent = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("text"), text: z.string() }),
+  z.object({ type: z.literal("image"), data: z.string(), mimeType: z.string().startsWith("image/") }),
+  /** The node keeps it with the session. The agent gets its path and the log a `resource_link`, not what is in it. */
+  z.object({ type: z.literal("file"), name: z.string().min(1), mimeType: z.string().optional(), data: z.string() }),
+  /** A file on the node's computer. It stays where it is, so the agent also changes that one and no copy. */
+  z.object({ type: z.literal("path"), path: z.string().min(1) }),
+]);
+/** What a person can put in a prompt: text and pictures as ACP has them, and files. `data` is base64. */
+export type PromptContent = z.infer<typeof promptContent>;
+
+const prompt = z.array(promptContent).min(1);
+
+const answer = z.discriminatedUnion("kind", [
+  /** One of a permission request's options. */
+  z.object({ kind: z.literal("option"), optionId: z.string() }),
+  /** A question's fields, by name. */
+  z.object({
+    kind: z.literal("form"),
+    content: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string())])),
+  }),
+  z.object({ kind: z.literal("decline") }),
+  /** What the agent asked the person to do by hand: whether they did it, and what they say of it. */
+  z.object({ kind: z.literal("handed_back"), done: z.boolean(), note: z.string().max(2000).optional() }),
+]);
+export type Answer = z.infer<typeof answer>;
+
+const chosenIcon = z.object({ kind: z.string().max(32), color: z.string().max(32).optional() });
+/**
+ * The picture a person gave a folder, a terminal or a computer, by the names the page knows it by. Without `color` it
+ * has its usual one.
+ */
+export type ChosenIcon = z.infer<typeof chosenIcon>;
+
+const setting = z.union([z.string(), z.boolean()]);
+
+const appId = z.string().min(1);
+
+const instead = z.string().optional();
+const pixels = z.number().int().min(1).max(4000);
+const channel = z.number().int().min(0).max(0xffffffff);
+/** How much of a terminal fits where a page shows it. */
+const grid = { cols: z.number().int().min(2).max(1000), rows: z.number().int().min(1).max(500) };
+
+/** Its name is a part of its tools' names, as the agents see them. */
+export const serverName = z
+  .string()
+  .regex(/^[A-Za-z0-9][\w .-]{0,39}$/, "A name has up to 40 letters, digits, spaces, - and _");
+const pairs = z.record(z.string().min(1), z.string());
+const serverConfig = z.union([
+  /** A program on this computer, as in a terminal, but no shell runs it. */
+  z.object({ command: z.string().trim().min(1), env: pairs }),
+  z.object({ url: z.url({ protocol: /^https?$/ }), headers: pairs }),
+]);
+export type McpServerConfig = z.infer<typeof serverConfig>;
+
+const terminalConfig = z.object({
+  theme: z.enum(TERMINAL_THEMES),
+  fontFamily: z.string().min(1).max(200),
+  fontSize: z.number().min(8).max(32),
+});
+const computerName = z.string().trim().min(1).max(100);
+/** What the person sets, in Settings or by hand in `config.json`. A new one is a line here, in `Config` and in its default. */
+export const settings = z.object({
+  terminal: terminalConfig,
+  computerUse: z.boolean(),
+  icon: chosenIcon.optional(),
+  name: computerName.optional(),
+}) satisfies z.ZodType<Omit<Config, "problem">>;
+
+/** What a browser can ask of a node, by method. */
+const requestSchemas = {
+  /** Every agent there could be on this computer, and how it is now. Each is asked, so this takes a second. */
+  "agent/list": z.object({}),
+  /**
+   * A session to be: its agent starts, so that it says what it can be set to. Only this connection knows of
+   * it, and it goes with the connection or when the connection creates another, until its first prompt makes
+   * it a session like the others. Without `cwd` it gets an empty folder of its own. `config`: settings by id, set in
+   * this order.
+   */
+  "session/create": z.object({ agent: z.string(), cwd: z.string().optional(), config: z.record(z.string(), setting) }),
+  /**
+   * The log after `after` (0: all of it), and from then on every new entry. The tool calls that have ended are without
+   * their long texts (`left-out.ts`), and say so with `_meta.veynode.more`. The larger pictures are there by their names
+   * (`pictures.ts`).
+   * `part`: of a long log the last part is enough, with the entry `from` and all after it. What comes before that is left
+   * out, and the answer says so with `earlier`.
+   * `at`: when the entry `after` was. A log without one of then was put back to a day before, and went on: all of it is
+   * new.
+   */
+  "session/open": z.object({
+    sessionId,
+    after: z.number().int().min(0),
+    at: z.number().optional(),
+    part: z.object({ from: z.number().int().optional() }).optional(),
+  }),
+  /** The part of the log before an entry that began one: the `seq` of its `earlier`. */
+  "session/earlier": z.object({ sessionId, before: z.number().int() }),
+  /** The part that begins with an entry, for a page that let go of what is from there on. */
+  "session/later": z.object({ sessionId, from: z.number().int() }),
+  /** Of all that is before such an entry only the calls that changed files, what was said with pictures, or the Apps. */
+  "session/pick": z.object({ sessionId, before: z.number().int(), what: z.enum(["edits", "pictures", "apps"]) }),
+  /**
+   * A picture of the session, in parts: the one from byte `from` on comes on `channel`, just before the answer.
+   * `within`: a copy no larger than that, in px, which comes whole. Without it, it is the picture itself.
+   */
+  "session/picture": z.object({
+    sessionId,
+    name: z.string().min(1).max(200),
+    within: z.object({ width: pixels, height: pixels }).optional(),
+    from: z.number().int().min(0),
+    channel,
+  }),
+  /** All the log has of one tool call, with its long texts. */
+  "session/call": z.object({ sessionId, toolCallId: z.string() }),
+  /** No more new entries, please. */
+  "session/leave": z.object({ sessionId }),
+  "session/prompt": z.object({ sessionId, prompt }),
+  /** Takes a waiting prompt back. */
+  "session/unqueue": z.object({ sessionId, promptId: z.string() }),
+  "session/cancel": z.object({ sessionId }),
+  /** Ends one of `SessionState.tasks`. */
+  "session/stop_task": z.object({ sessionId, taskId: z.string() }),
+  "session/answer": z.object({ sessionId, requestId: z.string(), answer }),
+  "session/configure": z.object({ sessionId, configId: z.string(), value: setting }),
+  /**
+   * Another agent goes on with the session, which has no turn then. It hears what it has not seen of the conversation
+   * with the next prompt.
+   */
+  "session/agent": z.object({ sessionId, agent: z.string() }),
+  /** From then on it keeps this title, whatever its agent would call it. */
+  "session/rename": z.object({ sessionId, title: z.string().trim().min(1).max(200) }),
+  /** Null: the usual one again. */
+  "session/icon": z.object({ sessionId, icon: chosenIcon.nullable() }),
+  /** What fills the context now. The agent works it out, so this takes a second. */
+  "session/context": z.object({ sessionId }),
+  /**
+   * The sessions an agent has that Veynode does not, the last used first, as many as `limit`. `query`: words in the title
+   * or the folder. The first time the agent has to start, so this takes a second.
+   */
+  "history/list": z.object({ agent: z.string(), query: z.string().max(200), limit: z.number().int().min(1).max(5000) }),
+  /** Makes one of them a session here, with what was said in it. It goes on where it was. */
+  "history/import": z.object({ agent: z.string(), id: z.string().min(1) }),
+  /** Forgets Veynode's copy. What the agent keeps itself stays. */
+  "session/remove": z.object({ sessionId }),
+  /**
+   * Adds a tab, or goes to the one of its kind where there can be only one. Each terminal, side chat and blank tab is a
+   * new one. `instead`: the blank tab it takes the place of. `prompt`: the first one of the side chat.
+   */
+  "bench/open": z.discriminatedUnion("kind", [
+    z.object({ sessionId, kind: z.literal("blank") }),
+    z.object({ sessionId, kind: z.literal("own"), app: z.enum(OWN_APPS), instead }),
+    z.object({ sessionId, kind: z.literal("details"), instead }),
+    z.object({ sessionId, kind: z.literal("files"), instead }),
+    z.object({ sessionId, kind: z.literal("file"), path: z.string().min(1) }),
+    z.object({ sessionId, kind: z.literal("app"), appId }),
+    /** One of a server's `entries`: its tool is called, without arguments, and the tab is there when that is done. */
+    z.object({ sessionId, kind: z.literal("entry"), server: serverName, tool: z.string().min(1), instead }),
+    z.object({ sessionId, kind: z.literal("terminal"), instead }),
+    z.object({ sessionId, kind: z.literal("chat"), instead, prompt: prompt.optional() }),
+  ]),
+  "bench/close": z.object({ sessionId, tabIds: z.array(z.string()).min(1) }),
+  /** `to`: its place among the tabs once it is there. */
+  "bench/move": z.object({ sessionId, tabId: z.string(), to: z.number().int().min(0) }),
+  /** The tab that was closed last comes back to its place. */
+  "bench/reopen": z.object({ sessionId }),
+  /**
+   * A session that is a terminal, in the list from the start. `agent`: its own program is started in it. Without `cwd`
+   * it is in the home folder.
+   */
+  "terminal/create": z.object({ agent: z.string().optional(), cwd: z.string().optional() }),
+  /**
+   * What the terminal in a tab prints, on a channel with a number this page has not used on this connection. `after`:
+   * the position up to which it has it (0: nothing). The shell starts when its terminal is opened first, this large.
+   */
+  "terminal/open": z.object({ sessionId, tabId: z.string(), channel, after: z.number().min(0), ...grid }),
+  /** The page has another place for it now. The terminal itself is as large as where it was typed in last. */
+  "terminal/resize": z.object({ channel, ...grid }),
+  /** Another shell, where one has ended. */
+  "terminal/restart": z.object({ sessionId, tabId: z.string() }),
+  /**
+   * The screen of this computer on a channel, in the messages of screen-relay (its PROTOCOL.md, "Messages"). `control`:
+   * the page's mouse and keys count, and no other page's do from then on.
+   */
+  "desktop/open": z.object({
+    channel,
+    control: z.boolean(),
+    /** How this page can play what that computer plays. Without it no sound comes. */
+    sound: z.enum(["opus", "pcm"]).optional(),
+    /** Which of its displays, for who controls it. Without it the one that is shown already, or else the main one. */
+    display: z.string().optional(),
+  }),
+  /** A file for the person's Downloads there: it starts, its parts come one after the other, and it ends or is given up. */
+  "upload/start": z.object({ name: z.string().min(1), size: z.number().int().min(0) }),
+  /** `data` is base64. */
+  "upload/part": z.object({ id: z.string(), data: z.string() }),
+  "upload/end": z.object({ id: z.string() }),
+  "upload/cancel": z.object({ id: z.string() }),
+  /** The clipboard of that computer, for the page that controls it: puts this there, or gives the text it has. */
+  "desktop/clipboard": z.object({ channel, text: z.string().max(LONGEST_COPY).optional() }),
+  /**
+   * The window in front gets the shape of this place on the page, in px, and so does each that comes to the front later,
+   * as long as the page has the control. `desktop_window` tells where it is. Null: they all go back to where they were.
+   */
+  "desktop/fit": z.object({
+    channel,
+    size: z.object({ width: z.number().min(100).max(4000), height: z.number().min(100).max(4000) }).nullable(),
+  }),
+  /** So many bytes more are dealt with. The node sends only a little ahead of this. */
+  "channel/ack": z.object({ channel, bytes: z.number().int().min(1) }),
+  "channel/close": z.object({ channel }),
+  /** The page of an App in a session. */
+  "app/open": z.object({ sessionId, appId }),
+  /**
+   * The App calls a tool of its own server. One that may change something asks the person first, in the conversation,
+   * unless it is only for the App and no agent has it; in an App that comes with Veynode their press is enough.
+   * `pressed`: the person has just pressed something in the App. Without that it acts by itself, and does not ask
+   * again for what was declined. `unasked`: it runs in the conversation, and nobody has touched it yet. What needs a
+   * question is then refused, and the person is not asked.
+   */
+  "app/call": z.object({
+    sessionId,
+    appId,
+    tool: z.string(),
+    arguments: z.record(z.string(), z.unknown()),
+    pressed: z.boolean(),
+    unasked: z.boolean().optional(),
+  }),
+  /** The App reads a resource of its own server. */
+  "app/read": z.object({ sessionId, appId, uri: z.string() }),
+  /** What the agent gets to know with the next prompt, in place of what this App said before. Null: nothing. */
+  "app/note": z.object({ sessionId, appId, text: z.string().max(100_000).nullable() }),
+  /** Installs an App that comes with Veynode, or uninstalls it: then its tab goes from every session. */
+  "own_app/set": z.object({ app: z.enum(OWN_APPS), installed: z.boolean() }),
+  /** Goes into `config.json`. What is not named stays. `icon`, `name`: null for the usual one. */
+  "config/set": settings
+    .extend({ terminal: terminalConfig.partial(), icon: chosenIcon.nullable(), name: computerName.nullable() })
+    .partial(),
+  /** What is still missing before an agent can use this computer's apps. */
+  "computer_use/status": z.object({}),
+  /** Opens the page of the system's settings where the person gives this permission, on that computer. */
+  "computer_use/settings": z.object({ permission: z.enum(COMPUTER_PERMISSIONS) }),
+  /** Ends the turn of the agent that uses the computer. It has to ask again before the next time. */
+  "computer_use/stop": z.object({}),
+  "server/add": z.object({ name: serverName, config: serverConfig }),
+  "server/remove": z.object({ name: serverName }),
+  /** Off, it does not run, and no agent gets it. */
+  "server/switch": z.object({ name: serverName, on: z.boolean() }),
+  /** `client`: what the person made at a service that takes no app it does not know. */
+  "server/sign_in": z.object({
+    name: serverName,
+    client: z
+      .object({ id: z.string().trim().min(1).max(500), secret: z.string().trim().max(2000).optional() })
+      .optional(),
+  }),
+  /** Connects again, and reads its tools again. */
+  "server/connect": z.object({ name: serverName }),
+  /** The logo of the service behind its address, as a data URL. Null: it has none. */
+  "server/logo": z.object({ name: serverName }),
+  /** A code that lets one other computer in, for ten minutes. Until then this one takes connections from outside. */
+  "computer/invite": z.object({}),
+  /** Uses the code of another computer: from then on the two know each other. */
+  "computer/join": z.object({ code: z.string().trim().min(1).max(4000) }),
+  /** Forgets it. It is told, and forgets this one too. */
+  "computer/remove": z.object({ id: z.string() }),
+  /** The account this computer is signed in to, or null. The account service is asked each time. */
+  "account/read": z.object({}),
+  /** Mails a code to sign in with, or to delete the account with. */
+  "account/code": z.object({ email: accountEmail }),
+  "account/sign_in": z.object({ email: accountEmail, code: accountCode }),
+  "account/sign_out": z.object({}),
+  /** Signs another device out. */
+  "account/remove_device": z.object({ id: z.string() }),
+  "account/delete": z.object({ code: accountCode }),
+  /**
+   * A file as it is on that computer now: one in the session's folder, or one its agent wrote elsewhere. `known`: the
+   * version the page has. The answer then waits until there is another, or for a while.
+   */
+  "file/read": z.object({ sessionId, path: z.string().min(1), known: z.string().optional() }),
+  /**
+   * What is in some folders of the session's folder now. They are named from there, with `/`; empty: that folder itself.
+   * `known`: the version the page has of these, as above.
+   */
+  "file/list": z.object({ sessionId, folders: z.array(z.string()).min(1), known: z.string().optional() }),
+  /** The files in the session's folder with all of these words in their path, the best first. Not those Git ignores. */
+  "file/find": z.object({ sessionId, text: z.string().trim().min(1) }),
+  /** The folders in a folder; without a path, in the home folder. */
+  "folder/list": z.object({ path: z.string().optional() }),
+  /** Null: the usual one again. */
+  "folder/icon": z.object({ path: z.string().min(1), icon: chosenIcon.nullable() }),
+};
+
+export type Method = keyof typeof requestSchemas;
+export type Params<M extends Method> = z.infer<(typeof requestSchemas)[M]>;
+/** A request with its method and its params matched to each other. */
+export type Request = { [M in Method]: { id: number; method: M; params: Params<M> } }[Method];
+
+const envelope = z.object({ id: z.number().int(), method: z.string(), params: z.unknown() });
+
+/** Reads a message from a browser. Whatever is not a request of this version throws, with the id if it had one. */
+export function parseRequest(text: string): Request {
+  const { id, method, params } = envelope.parse(JSON.parse(text));
+  // The page is of a newer version, and shows the person what is said here.
+  if (!Object.hasOwn(requestSchemas, method))
+    throw new InvalidRequest(id, `Veynode on that computer is older and cannot do this yet (${method})`);
+  const parsed = requestSchemas[method as Method].safeParse(params);
+  if (!parsed.success) throw new InvalidRequest(id, `Invalid params for ${method}: ${z.prettifyError(parsed.error)}`);
+  return { id, method, params: parsed.data } as Request;
+}
+
+export class InvalidRequest extends Error {
+  constructor(
+    readonly id: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}

@@ -1,0 +1,103 @@
+/* @veynode/ui: the picture viewer. How it moves is in primitives/picture-stage.ts, which sets --picture-ground and
+   --picture-bars, how much there is of the black and of the bars. Imported by styles/index.css. */
+[data-slot="picture-viewer"] {
+  position: fixed;
+  z-index: var(--layer-picture); /* over a dialog, under a toast */
+  inset: 0;
+  overflow: hidden;
+  outline: none;
+  color: #fff;
+  pointer-events: auto;
+  /* Every touch is the viewer's: no scrolling, no zoom of the page, no menu of a long press. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+[data-slot="picture-viewer"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: var(--picture-ground, 1);
+}
+/* The whole screen, also under Safari's bars: the viewer runs on past it there. */
+[data-slot="picture-stage"] {
+  position: absolute;
+  inset: calc(var(--stack-bleed-top, 0px) - var(--stack-edge-top, 0px)) 0
+    calc(var(--stack-bleed-bottom, 0px) - var(--stack-edge-bottom, 0px));
+}
+[data-slot="picture-stage"] img {
+  position: absolute;
+  inset: 0;
+  max-width: none;
+  margin: auto;
+}
+/* Not while it lies still: a layer keeps the sharpness it was made with. */
+[data-slot="picture-viewer"][data-moving] img {
+  will-change: transform;
+}
+[data-slot="picture-viewer"][data-closer] [data-slot="picture-stage"] {
+  cursor: grab;
+}
+[data-slot="picture-viewer"][data-closer] [data-slot="picture-stage"]:active {
+  cursor: grabbing;
+}
+[data-slot="picture-empty"] {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+/* The bars: gone with the black as the picture is pulled away. */
+[data-slot="picture-bar"] {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: calc(8px + var(--stack-inset-top, 0px)) calc(8px + var(--stack-inset-right, 0px)) 24px
+    calc(8px + var(--stack-inset-left, 0px));
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.55), transparent);
+  pointer-events: none;
+}
+[data-slot="picture-bar"] > :last-child {
+  justify-self: end;
+}
+[data-slot="picture-bar"] button {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--corner-round);
+  pointer-events: auto;
+}
+[data-slot="picture-bar"] svg {
+  width: 22px;
+  height: 22px;
+}
+:is([data-slot="picture-bar"], [data-slot="picture-turn"]) {
+  opacity: var(--picture-bars, 1);
+}
+[data-slot="picture-turn"] {
+  position: absolute;
+  top: calc(50% - 22px);
+  width: 44px;
+  height: 44px;
+  border-radius: var(--corner-round);
+}
+[data-slot="picture-turn"][data-side="left"] {
+  left: 16px;
+}
+[data-slot="picture-turn"][data-side="right"] {
+  right: 16px;
+}
+/* A finger has its own ways to do these. */
+@media (pointer: coarse) {
+  :is([data-slot="picture-turn"], [data-slot="picture-zoom"]) {
+    display: none;
+  }
+}

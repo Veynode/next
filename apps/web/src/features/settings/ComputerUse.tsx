@@ -1,0 +1,157 @@
+import { useMutation, useQuery } from "@tanstack/react-query"
+import type { ComputerPermission, ComputerUseStatus } from "@veynode/protocol"
+import { Button, Spinner, Switch } from "@veynode/ui"
+import { AccessibilityIcon, MonitorIcon } from "lucide-react"
+
+import { useNodes } from "../../data/node"
+import { type Place, placeKey } from "../../data/nodes"
+import { nodeMutation } from "../../data/queries"
+import { ComputerIcon } from "../../shell/ComputerIcon"
+import { computerUseQuery } from "../../shell/computer-use"
+import { OTHER_VERSION } from "./PerComputer"
+import { Row, Rows } from "./Rows"
+
+const PERMISSIONS = {
+  accessibility: { name: "Accessibility", icon: AccessibilityIcon },
+  screen_recording: { name: "Screen Recording", icon: MonitorIcon },
+} as const satisfies Record<ComputerPermission, object>
+
+/** On which computers agents may use the apps, and what macOS still wants for that. */
+export function ComputerUse() {
+  const { places } = useNodes()
+  return (
+    <div className="flex flex-col gap-4">
+      <Rows>
+        {places.map((place) => (
+          <ComputerRow key={placeKey(place)} place={place} />
+        ))}
+      </Rows>
+      <p className="px-3 text-sm text-muted-foreground">
+        An agent can use the computer it runs on, where that is on. It asks in its chat first, and again before it opens
+        an app or moves the mouse. On each computer one chat does at a time.
+      </p>
+      {places.map((place) => (
+        <Permissions key={placeKey(place)} place={place} />
+      ))}
+    </div>
+  )
+}
+
+function ComputerRow({ place }: { place: Place }) {
+  const { isHere, name, node, view } = place
+  const set = useMutation(nodeMutation("config/set", node))
+  const { data: status, error } = useQuery(computerUseQuery(place))
+  const online = view.status === "online"
+  const isOn = view.config.computerUse
+  const [problem, reason] = whatIsWrong(place, status, error)
+  return (
+    <Row
+      icon={<ComputerIcon place={place} size={28} />}
+      name={name}
+      detail={isHere ? "This computer" : online ? "Connected" : "Not connected"}
+      value={online && !status && !error && <Spinner className="size-3.5" />}
+      problem={problem}
+      reason={reason}
+    >
+      {online && status?.available !== false && (
+        <Switch
+          aria-label={`Agents can use ${isHere ? "this computer" : name}`}
+          checked={isOn}
+          disabled={set.isPending}
+          onCheckedChange={(computerUse) => set.mutate({ computerUse })}
+        />
+      )}
+    </Row>
+  )
+}
+
+/** In two words, and why. */
+function whatIsWrong(
+  { view }: Place,
+  status: ComputerUseStatus | undefined,
+  error: Error | null,
+): [problem: string, reason: string] | [] {
+  if (view.status === "outdated") return [OTHER_VERSION.problem, OTHER_VERSION.reason]
+  if (view.status !== "online") return []
+  if (error) return ["Not checked", error.message]
+  if (!status) return []
+  if (!status.available)
+    return [
+      "Not available",
+      view.hasDesktop === false
+        ? "Veynode was not started in a desktop there, but on a server or over SSH."
+        : "Veynode has nothing for this on this kind of computer.",
+    ]
+  if (!view.config.computerUse || status.missing.length === 0) return []
+  return [
+    "Not allowed yet",
+    status.program === undefined
+      ? "Veynode cannot reach the apps there. On Linux, start it in the desktop, not over SSH, and install at-spi2-core if it is missing."
+      : "macOS wants you to allow it first. How to is below.",
+  ]
+}
+
+/** What macOS on that computer still wants. Nothing when it has it all, or when it is another system. */
+function Permissions({ place }: { place: Place }) {
+  const { data: status } = useQuery(computerUseQuery(place))
+  const { isHere, view } = place
+  if (view.status !== "online" || !view.config.computerUse) return null
+  if (!status?.available || status.missing.length === 0 || status.program === undefined) return null
+  const name = isHere ? "this computer" : place.name
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="px-3 text-sm font-medium max-md:text-base">Allow it on {name}</h3>
+      <Rows>
+        {(["accessibility", "screen_recording"] as const).map((permission) => (
+          <Permission
+            key={permission}
+            place={place}
+            permission={permission}
+            isMissing={status.missing.includes(permission)}
+          />
+        ))}
+      </Rows>
+      <Guide program={status.program} computer={name} />
+    </section>
+  )
+}
+
+type PermissionProps = { place: Place; permission: ComputerPermission; isMissing: boolean }
+
+function Permission({ place, permission, isMissing }: PermissionProps) {
+  const open = useMutation(nodeMutation("computer_use/settings", place.node))
+  const { name, icon: Icon } = PERMISSIONS[permission]
+  return (
+    <Row icon={<Icon className="size-5" />} name={name} value={!isMissing && "Allowed"}>
+      {isMissing && (
+        <Button size="sm" variant="outline" onClick={() => open.mutate({ permission })}>
+          Open settings
+        </Button>
+      )}
+    </Row>
+  )
+}
+
+/** macOS lets nobody but the person do this, and says little about how. */
+function Guide({ program, computer }: { program: string; computer: string }) {
+  const name = program
+    .split("/")
+    .at(-1)!
+    .replace(/\.app$/, "")
+  return (
+    <ol className="flex list-decimal flex-col gap-1.5 pr-3 pl-8 text-sm">
+      <li>
+        Press Open settings. System Settings opens on {computer}, with a small window beside it that says what to do.
+      </li>
+      <li>
+        Allow <strong className="font-medium">{name}</strong> there. When macOS asks which apps it may use, choose all,
+        or only those you want agents to use.
+      </li>
+      <li>
+        If it is not offered there, press +, choose an app yourself, press ⌘⇧G and enter this path:
+        <code className="mt-1 block text-xs wrap-anywhere text-muted-foreground">{program}</code>
+      </li>
+      <li>Come back here. If it still says Open settings, start Veynode again.</li>
+    </ol>
+  )
+}

@@ -1,0 +1,104 @@
+import type { Bench as BenchState, BenchTab } from "@veynode/protocol";
+
+/** How long a closed tab can come back, as it was. */
+const REOPEN_MS = 60_000;
+
+type Closed = { tab: BenchTab; at: number; timer: Timer };
+
+/** The tabs beside a session. */
+export class Bench {
+  #tabs: BenchTab[];
+  #closed: Closed[] = [];
+  readonly #onChange: (tabs: BenchTab[]) => void;
+  readonly #onGone: (tab: BenchTab) => void;
+
+  /** `onGone`: a closed tab cannot come back any more. */
+  constructor(tabs: BenchTab[], onChange: (tabs: BenchTab[]) => void, onGone: (tab: BenchTab) => void = () => {}) {
+    this.#tabs = tabs;
+    this.#onChange = onChange;
+    this.#onGone = onGone;
+  }
+
+  get state(): BenchState {
+    return { tabs: this.#tabs, canReopen: this.#closed.length > 0 };
+  }
+
+  /** Also the closed ones that can come back. */
+  get all(): BenchTab[] {
+    return [...this.#tabs, ...this.#closed.map(({ tab }) => tab)];
+  }
+
+  /** Goes to the tab with this id, or adds it. `instead`: the blank tab whose place it takes. */
+  open(tab: BenchTab, instead?: string): string {
+    const isBlank = (one: BenchTab) => one.id === instead && one.kind === "blank";
+    const there = this.#tabs.some(({ id }) => id === tab.id);
+    if (there && !this.#tabs.some(isBlank)) return tab.id;
+    // It is here again: the closed one has nothing to come back to.
+    this.#forget((closed) => closed.tab.id === tab.id);
+    if (there) this.#set(this.#tabs.filter((one) => !isBlank(one)));
+    else if (this.#tabs.some(isBlank)) this.#set(this.#tabs.map((one) => (isBlank(one) ? tab : one)));
+    else this.#set([...this.#tabs, tab]);
+    return tab.id;
+  }
+
+  close(ids: string[]): void {
+    const closed = this.#tabs.flatMap((tab, at) => (ids.includes(tab.id) ? [{ tab, at }] : []));
+    if (closed.length === 0) return;
+    for (const { tab, at } of closed) {
+      // There is nothing in it to come back to.
+      if (tab.kind === "blank") continue;
+      const timer = setTimeout(() => {
+        this.#forget((one) => one.tab.id === tab.id);
+        this.#onChange(this.#tabs);
+        this.#onGone(tab);
+      }, REOPEN_MS);
+      this.#closed.push({ tab, at, timer });
+    }
+    this.#set(this.#tabs.filter(({ id }) => !ids.includes(id)));
+  }
+
+  /** Takes a tab away for good, closed or not. */
+  drop(id: string): void {
+    if (!this.all.some((tab) => tab.id === id)) return;
+    this.#forget(({ tab }) => tab.id === id);
+    this.#set(this.#tabs.filter((tab) => tab.id !== id));
+  }
+
+  /** A tab that another device has closed meanwhile stays closed. */
+  move(id: string, to: number): void {
+    const tab = this.#tabs.find((one) => one.id === id);
+    if (tab) this.#set(this.#tabs.filter((one) => one !== tab).toSpliced(to, 0, tab));
+  }
+
+  /** A tab says something else of itself now, closed or not. */
+  change(id: string, to: (tab: BenchTab) => BenchTab): void {
+    const changed = (tab: BenchTab) => (tab.id === id ? to(tab) : tab);
+    this.#closed = this.#closed.map((one) => ({ ...one, tab: changed(one.tab) }));
+    this.#set(this.#tabs.map(changed));
+  }
+
+  reopen(): string {
+    const last = this.#closed.at(-1);
+    if (!last) throw new Error("There is no closed tab to reopen");
+    this.#forget((one) => one === last);
+    this.#set(this.#tabs.toSpliced(last.at, 0, last.tab));
+    return last.tab.id;
+  }
+
+  end(): void {
+    this.#forget(() => true);
+  }
+
+  #forget(which: (closed: Closed) => boolean): void {
+    this.#closed = this.#closed.filter((closed) => {
+      if (!which(closed)) return true;
+      clearTimeout(closed.timer);
+      return false;
+    });
+  }
+
+  #set(tabs: BenchTab[]): void {
+    this.#tabs = tabs;
+    this.#onChange(tabs);
+  }
+}

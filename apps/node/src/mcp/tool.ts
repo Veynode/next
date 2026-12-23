@@ -1,0 +1,45 @@
+import type { CallToolResult, Tool } from "@modelcontextprotocol/client";
+import { z } from "zod";
+
+/** What a tool of Veynode's own says: a text, or parts of which some are pictures. */
+type Said = string | CallToolResult["content"];
+
+/** A tool of Veynode's own, and what it does. */
+export type OwnTool = { tool: Tool; run: (args: Record<string, unknown>) => Promise<Said> | Said };
+
+export function define<Input extends z.ZodObject>({
+  name,
+  title,
+  description,
+  reads,
+  destroys = false,
+  input,
+  run,
+}: {
+  name: string;
+  title: string;
+  description: string;
+  /** It changes nothing. */
+  reads: boolean;
+  /** Something may be lost by it. */
+  destroys?: boolean;
+  input: Input;
+  run: (args: z.output<Input>) => Promise<Said> | Said;
+}): OwnTool {
+  const inputSchema = z.toJSONSchema(input, { io: "input" }) as Tool["inputSchema"];
+  const annotations = { readOnlyHint: reads, destructiveHint: destroys, openWorldHint: false };
+  return { tool: { name, title, description, inputSchema, annotations }, run: (args) => run(input.parse(args)) };
+}
+
+/** Runs one of them. What goes wrong is for the agent to read. */
+export async function runTool(tools: OwnTool[], name: string, args: Record<string, unknown>): Promise<CallToolResult> {
+  try {
+    const found = tools.find(({ tool }) => tool.name === name);
+    if (!found) throw new Error(`There is no tool called ${name}`);
+    const said = await found.run(args);
+    return { content: typeof said === "string" ? [{ type: "text", text: said }] : said };
+  } catch (error) {
+    const text = error instanceof z.ZodError ? z.prettifyError(error) : String((error as Error).message);
+    return { content: [{ type: "text", text }], isError: true };
+  }
+}

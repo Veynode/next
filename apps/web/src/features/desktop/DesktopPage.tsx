@@ -1,0 +1,74 @@
+import { usePage } from "@veynode/navigation/react"
+import { Sticker } from "@veynode/ui"
+
+import { useNodes } from "../../data/node"
+import { placeKey } from "../../data/nodes"
+import { sessionPagesIn, useAppNavigator } from "../../navigation"
+import { ComputerIcon } from "../../shell/ComputerIcon"
+import { NotConnected } from "../../shell/NotConnected"
+import { HomeButton, Lost } from "../../shell/Lost"
+import { TitleBar } from "../../shell/Page"
+import { TakeoverNotice } from "../../shell/TakeoverNotice"
+import { Desktop } from "./Desktop"
+
+/**
+ * Remote control: the screen of a computer the person does not sit at. It has an address under each page that leads to it,
+ * so that the way back is to that one.
+ */
+export function DesktopPage() {
+  const { entry, backTo, goBack } = usePage()
+  const { places } = useNodes()
+  const place = places.find((one) => placeKey(one) === entry.params.computerId)
+  const navigator = useAppNavigator()
+  /** Its agent wants the person to do something there. */
+  const asks = place?.view.sessions.find(({ takeover }) => takeover && !takeover.terminal)
+  // No button leads here then, but an address may.
+  const hasNone = place?.view.hasDesktop === false
+  return (
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">
+      {(!place || hasNone) && (
+        <TitleBar
+          wide
+          title={place?.name ?? entry.title}
+          icon={place ? <ComputerIcon place={place} size={24} /> : <Sticker kind="monitor" size={24} />}
+          onBack={backTo && goBack}
+        />
+      )}
+      {place && hasNone ? (
+        <Lost mood="inactive" title={`${place.name} has no desktop`}>
+          <HomeButton />
+        </Lost>
+      ) : place ? (
+        <Desktop
+          key={placeKey(place)}
+          place={place}
+          notice={
+            asks && (
+              <TakeoverNotice
+                session={asks}
+                className="mx-3 mt-2 flex-none"
+                // To where the agent goes on with it. This page was only for that.
+                onSettled={() =>
+                  entry.params.sessionId === asks.id
+                    ? goBack()
+                    : navigator.to(
+                        sessionPagesIn(navigator.getState().stack).session,
+                        { sessionId: asks.id },
+                        { replace: true },
+                      )
+                }
+              />
+            )
+          }
+          onBack={backTo && goBack}
+        />
+      ) : places[0]?.view.status === "online" ? (
+        <Lost mood="observing" title="This computer is not in Settings any more">
+          <HomeButton />
+        </Lost>
+      ) : (
+        <NotConnected main />
+      )}
+    </div>
+  )
+}

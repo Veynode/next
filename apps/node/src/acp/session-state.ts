@@ -1,0 +1,133 @@
+import type { SessionModeState, SessionUpdate, ToolCallUpdate } from "@agentclientprotocol/sdk";
+import type { SessionConfigOption, SessionState } from "@veynode/protocol";
+
+/** The model it is set to: how much context there is depends on it. */
+export const modelOf = ({ config }: Pick<SessionState, "config">) =>
+  config.find(({ category }) => category === "model")?.currentValue;
+
+/** The settings with the models of `offered`, unless the one that is chosen is not among them. */
+export function withModels(config: SessionConfigOption[], offered: SessionConfigOption | undefined) {
+  if (offered?.type !== "select") return config;
+  const values = offered.options.flatMap((option) => ("options" in option ? option.options : [option]));
+  return config.map((option) =>
+    option.type === "select" && option.id === offered.id && values.some(({ value }) => value === option.currentValue)
+      ? { ...option, options: offered.options }
+      : option,
+  );
+}
+
+/** Older agents have modes instead of settings. They are shown as the setting they are. */
+export const MODE = "mode";
+
+export function configOf(answer: {
+  configOptions?: SessionConfigOption[] | null;
+  modes?: SessionModeState | null;
+}): SessionConfigOption[] {
+  if (answer.configOptions?.length) return answer.configOptions;
+  if (!answer.modes) return [];
+  return [
+    {
+      id: MODE,
+      name: "Mode",
+      category: "mode",
+      type: "select",
+      currentValue: answer.modes.currentModeId,
+      options: answer.modes.availableModes.map(({ id, name, description }) => ({
+        value: id,
+        name,
+        description: description ?? null,
+      })),
+    },
+  ];
+}
+
+/** The mode in which Veynode says yes for the person (`bypassIn` of an agent). Claude Code calls its own the same. */
+export const BYPASS = "bypassPermissions";
+
+export const isBypassed = (config: SessionConfigOption[]): boolean =>
+  config.some(({ category, currentValue }) => category === "mode" && currentValue === BYPASS);
+
+/**
+ * The settings with that mode after the agent's own, which knows nothing of it and is in its mode `behind` meanwhile.
+ * `isOn`: the person has chosen it. An agent that goes to another mode by itself ends it.
+ */
+export function withBypass(config: SessionConfigOption[], behind: string, isOn: boolean): SessionConfigOption[] {
+  return config.map((option) => {
+    if (option.category !== "mode" || option.type !== "select") return option;
+    const own = option.options
+      .flatMap((one) => ("options" in one ? one.options : [one]))
+      .filter(({ value }) => value !== BYPASS);
+    if (!own.some(({ value }) => value === behind)) return option;
+    const now = option.currentValue === BYPASS ? behind : option.currentValue;
+    return {
+      ...option,
+      currentValue: isOn && now === behind ? BYPASS : now,
+      options: [
+        ...own,
+        {
+          value: BYPASS,
+          name: "Bypass permissions",
+          description: "Approve everything without asking, also what cannot be undone.",
+        },
+      ],
+    };
+  });
+}
+
+/** What the agents call the mode in which they change nothing by themselves. */
+const ONLY_READING = ["read-only", "plan"];
+
+/** The setting that keeps it to reading. Undefined for an agent that has none. */
+export function onlyReading(config: SessionConfigOption[]): { id: string; value: string; isSet: boolean } | undefined {
+  const mode = config.find(({ category }) => category === "mode");
+  if (mode?.type !== "select") return undefined;
+  const values = mode.options.flatMap((option) => ("options" in option ? option.options : [option]));
+  const value = ONLY_READING.find((name) => values.some((option) => option.value === name));
+  return value === undefined ? undefined : { id: mode.id, value, isSet: mode.currentValue === value };
+}
+
+/**
+ * The updates that say how the session is now, as a change to its state. The others are its history:
+ * for them this is undefined.
+ */
+export function stateChange(update: SessionUpdate, now: SessionState): Partial<SessionState> | undefined {
+  switch (update.sessionUpdate) {
+    case "available_commands_update":
+      return { commands: update.availableCommands };
+    case "config_option_update":
+      return { config: update.configOptions };
+    case "current_mode_update":
+      return {
+        config: now.config.map((option) =>
+          option.category === "mode" && option.type === "select"
+            ? { ...option, currentValue: update.currentModeId }
+            : option,
+        ),
+      };
+    case "usage_update":
+      return { usage: { used: update.used, size: update.size } };
+    default:
+      return undefined;
+  }
+}
+
+/** An App in the conversation does it, and not the agent. */
+export const isOfApp = ({ _meta }: ToolCallUpdate): boolean =>
+  (_meta?.veynode as { app?: unknown } | undefined)?.app !== undefined;
+
+/** Claude's adapter says of what a subagent does to which call it belongs. */
+export const isOfSubagent = ({ _meta }: SessionUpdate): boolean =>
+  typeof (_meta?.claudeCode as { parentToolUseId?: unknown } | undefined)?.parentToolUseId === "string";
+
+/**
+ * Claude's adapter repeats every tool's result under `_meta`, an edited file with all its text. What it
+ * says besides stays; an update that said nothing else is undefined.
+ */
+export function withoutRepeats(update: SessionUpdate): SessionUpdate | undefined {
+  const claude = update._meta?.claudeCode;
+  if (!claude || typeof claude !== "object" || !("toolResponse" in claude)) return update;
+  const { toolResponse: _, ...rest } = claude;
+  const trimmed = { ...update, _meta: { ...update._meta, claudeCode: rest } };
+  const said = Object.keys(trimmed).filter((key) => !["sessionUpdate", "toolCallId", "_meta"].includes(key));
+  return said.length > 0 || Object.keys(trimmed._meta).length > 1 ? trimmed : undefined;
+}

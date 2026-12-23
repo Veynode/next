@@ -1,0 +1,35 @@
+{
+  "name": "@veynode/keyboard",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The on-screen keyboard on phones: the page makes room, the field stays in view, chats stay at the end, and it dismisses. No framework; React's useKeyboard is in ./react.",
+  "keywords": [
+    "keyboard",
+    "visualviewport",
+    "virtualkeyboard",
+    "ios",
+    "mobile-web"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./react": "./src/react.ts",
+    "./window": "./src/window.ts"
+  },
+  "scripts": {
+    "demo": "bun --hot demo/document.html"
+  },
+  "peerDependencies": {
+    "react": ">=19"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@happy-dom/global-registrator": "^21.0.4",
+    "@types/react": "^19.2.0",
+    "react": "^19.2.0"
+  }
+}

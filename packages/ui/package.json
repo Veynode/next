@@ -1,0 +1,46 @@
+{
+  "name": "@veynode/ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The design system: shadcn components, AI Elements, tokens. No data, no routing.",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./markdown": "./src/ai/markdown.ts",
+    "./styles.css": "./src/styles/index.css"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.10.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@streamdown/cjk": "^1.0.7",
+    "anser": "^2.4.0",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
+    "lucide-react": "^1.94.0",
+    "mdast-util-gfm": "^3.1.0",
+    "micromark-extension-gfm": "^3.0.0",
+    "motion": "^15.0.3",
+    "property-information": "^7.2.0",
+    "remark-parse": "^11.0.0",
+    "shiki": "^4.7.0",
+    "streamdown": "2.8.3",
+    "tw-animate-css": "^1.5.0",
+    "unified": "^11.0.0"
+  },
+  "devDependencies": {
+    "@types/hast": "^3.0.4",
+    "@types/mdast": "^4.0.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "peerDependencies": {
+    "react": ">=19",
+    "react-dom": ">=19",
+    "tailwindcss": ">=4"
+  }
+}

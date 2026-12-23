@@ -1,0 +1,68 @@
+/* @veynode/ui: the things of a desk: a key, a trackpad, the stick that scrolls. Imported by styles/index.css; see packages/ui/README.md. */
+/* They are Apple's in what they are and do: a key goes down and may stay there, a trackpad is one slab that is pressed
+   as a whole. They are drawn as everything else here: one flat colour, a hairline and one soft shadow, as the
+   composer. No gradients, gloss or thick edges. */
+[data-slot="keycap"],
+[data-slot="trackpad"],
+[data-slot="scroll-ball"] {
+  background: var(--raised);
+}
+[data-slot="keycap"] {
+  border-radius: var(--corner-inner);
+  color: var(--foreground);
+  box-shadow: var(--shadow-small);
+  transition: var(--dur-press) var(--ease-out);
+  transition-property: translate, box-shadow, background-color, color;
+}
+/* Down: on the page, and without a shadow. */
+[data-slot="keycap"]:is(:active, [data-held]) {
+  translate: 0 1.5px;
+  background: var(--secondary);
+  box-shadow: 0 0 0 1px var(--hairline);
+}
+[data-slot="keycap"][data-held] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: none;
+}
+
+/* Without seams. Only a short line says where its two buttons meet. */
+[data-slot="trackpad"] {
+  border-radius: var(--corner-card);
+  box-shadow: var(--shadow-rest);
+  transition: var(--dur-press) var(--ease-out);
+  transition-property: translate, box-shadow;
+}
+[data-slot="trackpad"]::after {
+  content: "";
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  width: 1px;
+  height: 16px;
+  background: var(--faint);
+  pointer-events: none;
+}
+[data-slot="trackpad"]:has([data-held]) {
+  translate: 0 1.5px;
+  box-shadow: 0 0 0 1px var(--hairline);
+}
+[data-slot="trackpad-button"] {
+  transition: var(--dur-press) var(--ease-out);
+  transition-property: background-color, color;
+}
+[data-slot="trackpad-button"][data-held] {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+
+/* Its ball is the thumb of a switch, and springs back to the middle. */
+[data-slot="scroll-ball"] {
+  box-shadow: var(--shadow-small);
+}
+.dark [data-slot="scroll-ball"] {
+  background: var(--foreground);
+}
+[data-slot="scroll-ball"]:not([data-held]) {
+  transition: translate var(--dur-glide) var(--ease-spring);
+}

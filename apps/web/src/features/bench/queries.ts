@@ -1,0 +1,87 @@
+import { type Query, queryOptions } from "@tanstack/react-query"
+import { emptyTimeline, extend, type Timeline, type ToolItem, type Whole, wholeOf } from "@veynode/chat/log"
+import { usePage } from "@veynode/navigation/react"
+import type { FileContent, FileListing, Params, Session } from "@veynode/protocol"
+
+import { nodes } from "../../data/node"
+
+/** After a failure, such as a folder that went. */
+const AGAIN_MS = 3000
+
+/**
+ * Has a query asked again after each answer, while its page is in front. That is seldom: asked for news of the version
+ * it knows, the node answers when there is some, or after a while.
+ */
+export function useFollowed() {
+  const { active } = usePage()
+  const refetchInterval = ({ state }: Pick<Query, "state">) =>
+    !active || state.fetchStatus !== "idle" ? false : state.status === "error" ? AGAIN_MS : 1
+  return { refetchInterval }
+}
+
+/** What fills the context of a session's agent now. It works that out, so it is only asked when someone looks. */
+export const contextQuery = ({ id: sessionId, agent }: Session) =>
+  queryOptions({
+    queryKey: ["context", sessionId, agent],
+    queryFn: () => nodes.of(sessionId).node.request("session/context", { sessionId }),
+    enabled: false,
+  })
+
+/** A file on the disk of the chat's computer. Asked again, it is sent once it has changed. */
+export const fileQuery = (sessionId: string, path: string) =>
+  queryOptions({
+    queryKey: ["file", sessionId, path],
+    queryFn: async ({ client, queryKey }): Promise<FileContent> => {
+      const before = client.getQueryData<FileContent>(queryKey)
+      const now = await nodes.of(sessionId).node.request("file/read", { sessionId, path, known: before?.version })
+      return now ?? before!
+    },
+  })
+
+/** What is in some folders of the chat's folder (see `file/list`). Asked again, it is sent once it has changed. */
+export const listingQuery = (sessionId: string, folders: string[]) =>
+  queryOptions({
+    queryKey: ["files", sessionId, folders],
+    queryFn: async ({ client, queryKey }): Promise<FileListing> => {
+      const before = client.getQueryData<FileListing>(queryKey)
+      const known = before?.version
+      return (await nodes.of(sessionId).node.request("file/list", { sessionId, folders, known })) ?? before!
+    },
+  })
+
+export const foundQuery = (sessionId: string, text: string) =>
+  queryOptions({
+    queryKey: ["found", sessionId, text],
+    queryFn: () => nodes.of(sessionId).node.request("file/find", { sessionId, text }),
+  })
+
+/** Of what is before the part of a chat that the page has only what is about one thing (see `useAll`). */
+export const pickQuery = (
+  sessionId: string,
+  { earlier, cut, missing }: Timeline,
+  what: Params<"session/pick">["what"],
+) =>
+  queryOptions({
+    // Of one whose end is left out too it is about all of the chat, and asked for again when more of that is.
+    queryKey: ["pick", sessionId, what, cut ? `all ${missing}` : earlier?.seq],
+    queryFn: async () => {
+      const before = cut ? Number.MAX_SAFE_INTEGER : earlier!.seq
+      return extend(emptyTimeline, await nodes.of(sessionId).node.request("session/pick", { sessionId, before, what }))
+    },
+    // The log before that stays as it is.
+    staleTime: Number.POSITIVE_INFINITY,
+    ...(cut && { gcTime: 0 }),
+  })
+
+/** The long texts of a tool call that has ended, which a page only gets when someone looks (see `ToolItem.more`). */
+export const wholeQuery = (sessionId: string, { id, more }: ToolItem) =>
+  queryOptions({
+    queryKey: ["call", sessionId, id, more],
+    queryFn: async (): Promise<Whole> =>
+      wholeOf(await nodes.of(sessionId).node.request("session/call", { sessionId, toolCallId: id })),
+    // Another entry about it makes it another key.
+    staleTime: Number.POSITIVE_INFINITY,
+    // Whoever pressed hears at once that there is no connection. What is still shown is asked for with the next one.
+    networkMode: "always",
+    refetchOnReconnect: true,
+  })
