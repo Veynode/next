@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test"
-import { nothingUnsent } from "@veynode/chat/log"
+import { haveRead, haveSent, nothingUnsent } from "@veynode/chat/log"
 
-import { type Box, keepUnsent, wouldLoseUnsent } from "./kept-unsent"
+import { type Box, filesKey, idOf, keepUnsent, wordsKey, wouldLoseUnsent } from "./kept-unsent"
 import { unsent } from "./unsent"
 
 const DAY = 24 * 60 * 60 * 1000
+const reading = { name: "photo.jpg", giveUp: () => {} }
 const file = { name: "a.txt", size: 1, content: { type: "file" as const, name: "a.txt", data: "YQ==" } }
 
 let kept: Map<string, unknown>
@@ -16,14 +17,19 @@ let told: string[]
 let tellHere: (chats: string[]) => void
 const box: Box = {
   all: async () => [...structuredClone(kept)],
-  read: async (keys) => keys.map((key) => structuredClone(kept.get(key))),
-  async change(values) {
-    if (values.some(([key]) => isFull(key))) throw new Error("QuotaExceededError")
-    for (const [key, value] of values) {
-      if (value === undefined) kept.delete(key)
-      else kept.set(key, structuredClone(value))
+  read: async (chat) => [wordsKey(chat), filesKey(chat)].map((key) => structuredClone(kept.get(key))),
+  async change(chat, known, words, files) {
+    if (idOf(kept.get(wordsKey(chat))) !== known) return false
+    if (words && isFull(wordsKey(chat))) throw new Error("QuotaExceededError")
+    if (words && files && isFull(filesKey(chat))) throw new Error("QuotaExceededError")
+    const put = (key: string, value: unknown) => {
+      kept.set(key, structuredClone(value))
+      written.push(key)
     }
-    written.push(...values.flatMap(([key, value]) => (value === undefined ? [] : [key])))
+    if (words) put(wordsKey(chat), words)
+    else for (const key of [wordsKey(chat), filesKey(chat)]) kept.delete(key)
+    if (words && files) put(filesKey(chat), files)
+    return true
   },
   empty: async () => kept.clear(),
   tell: (chats) => void told.push(...chats),
@@ -31,6 +37,14 @@ const box: Box = {
     tellHere = listener
     return () => {}
   },
+}
+/** Another tab has this for a chat now. */
+function there(chat: string, text: string, files: unknown[] = []): void {
+  if (text || files.length > 0) {
+    kept.set(wordsKey(chat), { text, at: Date.now(), id: `there ${Math.random()}` })
+    kept.set(filesKey(chat), files)
+  } else for (const key of [wordsKey(chat), filesKey(chat)]) kept.delete(key)
+  tellHere([chat])
 }
 
 /** Everything in memory is gone, and a page is loaded. */
@@ -88,14 +102,15 @@ test("the files are not written again with every word", async () => {
   expect(unsent.of("a")).toEqual({ ...nothingUnsent, text: "more" })
 })
 
-test("what was written while it was read is newer", async () => {
+test("what was written while it was read comes behind it", async () => {
   kept.set("words a", { text: "old", at: Date.now() })
+  kept.set("files a", [file])
   const reading = reload()
   unsent.change("a", (now) => ({ ...now, text: "new" }))
   await reading
-  expect(unsent.of("a").text).toBe("new")
+  expect(unsent.of("a")).toEqual({ ...nothingUnsent, text: "old\nnew", attached: [file] })
   await settle()
-  expect(kept.get("words a")).toMatchObject({ text: "new" })
+  expect(kept.get("words a")).toMatchObject({ text: "old\nnew" })
 })
 
 test("what was not sent for a month is forgotten, and what cannot be read", async () => {
@@ -123,45 +138,89 @@ test("one that was sent while storage was full does not come back", async () => 
   expect([...kept.keys()]).toEqual(["words b"])
 })
 
-test("one that is too large keeps no other out", async () => {
+test("files that are too large keep no words out, neither theirs nor those of another chat", async () => {
   await reload()
   isFull = (key) => key === "files a"
   unsent.change("a", (now) => ({ ...now, text: "for a", attached: [file] }))
   unsent.change("b", (now) => ({ ...now, text: "for b" }))
   await settle()
-  expect([...kept.keys()]).toEqual(["words b"])
+  expect([...kept.keys()]).toEqual(["words a", "words b"])
   expect(wouldLoseUnsent()).toBe(true)
+  unsent.drop("a")
+  await settle()
+  expect([...kept.keys()]).toEqual(["words b"])
 })
 
-test("another tab has the same, unless something newer was written here", async () => {
+test("another tab has the same, and none takes away what was written in the other", async () => {
   await reload()
   unsent.change("a", (now) => ({ ...now, text: "from here" }))
   await settle()
   expect(told).toEqual(["a"])
-  kept.set("words a", { text: "from there", at: Date.now() })
-  tellHere(["a"])
+  there("a", "from there")
   await settle()
   expect(unsent.of("a").text).toBe("from there")
-  // It was sent there, but the person goes on writing here.
-  kept.delete("words a")
-  unsent.change("a", (now) => ({ ...now, text: "newer" }))
-  tellHere(["a"])
-  await settle()
-  expect([unsent.of("a").text, kept.get("words a")]).toMatchObject(["newer", { text: "newer" }])
   // Nothing was sent back and forth.
-  expect(told).toEqual(["a", "a"])
-  kept.delete("words a")
-  tellHere(["a"])
+  expect(told).toEqual(["a"])
+  // Both write before they hear of each other.
+  unsent.change("a", (now) => ({ ...now, text: "newer", reading: [reading] }))
+  there("a", "other", [file])
+  await settle()
+  expect(unsent.of("a")).toEqual({ ...nothingUnsent, text: "other\nnewer", attached: [file], reading: [reading] })
+  expect(kept.get("words a")).toMatchObject({ text: "other\nnewer" })
+  unsent.change("a", (now) => ({ ...now, reading: [] }))
+  await settle()
+  there("a", "")
   await settle()
   expect([unsent.of("a"), kept.size]).toEqual([nothingUnsent, 0])
+})
+
+test("a message that arrives takes nothing with it that was written in another tab meanwhile", async () => {
+  await reload()
+  const sent = { text: "sent", attached: [] }
+  unsent.change("a", () => ({ ...nothingUnsent, sending: [sent] }))
+  await settle()
+  there("a", "the next one", [file])
+  await settle()
+  // Nor does it come back there as a draft.
+  expect(kept.get("words a")).toMatchObject({ text: "the next one" })
+  unsent.change("a", (now) => haveSent(now, sent, true))
+  await settle()
+  expect(unsent.of("a")).toEqual({ ...nothingUnsent, text: "the next one", attached: [file] })
+  expect(kept.get("words a")).toMatchObject({ text: "the next one" })
+})
+
+test("nor does the first message of a chat", async () => {
+  await reload()
+  unsent.change("new", (now) => ({ ...now, text: "first task" }))
+  await settle()
+  unsent.change("new", (now) => ({ ...now, starting: true }))
+  there("new", "second task", [file])
+  await settle()
+  expect(unsent.of("new").text).toBe("first task")
+  unsent.drop("new")
+  await settle()
+  expect(unsent.of("new")).toEqual({ ...nothingUnsent, text: "second task", attached: [file] })
+  expect(kept.get("words new")).toMatchObject({ text: "second task" })
 })
 
 test("nothing is left for who uses this browser next, also of what this page does not know", async () => {
   await reload()
   kept.set("words of another tab", { text: "secret", at: Date.now() })
+  const sent = { text: "on its way", attached: [] }
+  unsent.change("a", () => ({ ...nothingUnsent, sending: [sent], reading: [reading] }))
   unsent.clear()
+  // Signing out ends the connection, and a photo is made smaller only now.
+  unsent.change("a", (now) => haveSent(now, sent, false))
+  unsent.change("a", (now) => haveRead(now, reading, [file]))
   await settle()
-  expect(kept.size).toBe(0)
+  expect([kept.size, unsent.all().size]).toEqual([0, 0])
+  // Before it was read.
+  kept.set("words a", { text: "secret", at: Date.now() })
+  const loading = reload()
+  unsent.clear()
+  await loading
+  await settle()
+  expect([kept.size, unsent.all().size]).toEqual([0, 0])
 })
 
 test("a message on its way is there again in a page that is loaded before it has arrived", async () => {

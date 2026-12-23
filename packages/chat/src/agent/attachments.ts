@@ -85,6 +85,8 @@ export function putBack<T extends { text: string; attached: Attachment[] }>(now:
   return { ...now, text: [...words, now.text].filter(Boolean).join("\n"), attached: [...attached, ...now.attached] }
 }
 
+export const weightOf = (attached: Attachment[]): number => attached.reduce((sum, { size }) => sum + size, 0)
+
 /** A size in the words of a file manager. */
 export function sizeOf(bytes: number): string {
   if (bytes < 1000) return `${bytes} B`

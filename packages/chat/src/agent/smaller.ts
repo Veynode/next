@@ -37,12 +37,13 @@ export function partsOf({ width, height }: Size): { top: number; height: number 
   })
 }
 
-/** A photo as large as the models look at it, a long one in parts. As it is when the browser cannot read it. */
+/** A photo as large as the models look at it, a long one in parts. */
 export async function smaller(file: File): Promise<Blob[]> {
   if (!getsSmaller(file)) return [file]
   // It turns a photo that lies on its side in the file.
   const picture = await createImageBitmap(file).catch(() => undefined)
-  if (!picture) return [file]
+  // Nor can the models, and one they refuse is refused again with every later turn. It goes as a file.
+  if (!picture) return [new Blob([file], { type: "application/octet-stream" })]
   try {
     const parts = partsOf(picture)
     const { width, height } = within(picture)

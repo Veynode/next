@@ -18,7 +18,8 @@ import { useComposerStacked } from "./use-composer-stacked"
 export type ComposerProps = {
   placeholder: string
   /** Called with the trimmed words when the person sends. The composer then clears itself. */
-  onSend?: ((text: string) => void) | undefined
+  /** False: it was not sent, and the words stay. */
+  onSend?: ((text: string) => void | false) | undefined
   /** The words, when something besides the person changes them too. */
   value?: string | undefined
   onValueChange?: ((text: string) => void) | undefined
@@ -86,7 +87,7 @@ export function Composer({
 
   const send = () => {
     if (empty) return
-    onSend?.(text.trim())
+    if (onSend?.(text.trim()) === false) return
     setText("")
     setSent((n) => n + 1)
     input.current?.focus()

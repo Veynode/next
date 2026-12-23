@@ -7,14 +7,14 @@ import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } 
 import { Composer } from "../composer/Composer"
 import { AddMenu, type Source } from "./AddMenu"
 import { AttachedFile } from "./AttachedFile"
-import { attach, MOST_BYTES, PICTURE_TYPES, sizeOf } from "./attachments"
+import { attach, MOST_BYTES, PICTURE_TYPES, sizeOf, weightOf } from "./attachments"
 import type { OnConfigure } from "./choices"
 import { withCommand } from "./commands"
 import { ConfigBar, type ConfigBarProps } from "./ConfigBar"
 import { shownOf, unsentId } from "./pictures"
 import { askedAside } from "./prompt-text"
 import { getsSmaller } from "./smaller"
-import { nothingUnsent, readLess, sendingBack, type Unsent } from "./unsent"
+import { haveRead, haveSent, nothingUnsent, type Unsent } from "./unsent"
 import { useDroppedFiles } from "./use-dropped-files"
 
 export type AgentComposerProps = {
@@ -88,32 +88,35 @@ export function AgentComposer({
   /** What the words ask on the side, if they do. */
   const asideIn = (words: string) => (onAside ? askedAside(words) : undefined)
 
+  const tooMuch = () =>
+    void toast.error("Too much for one message", {
+      sticker: "doc",
+      detail: `It takes up to ${sizeOf(MOST_BYTES)} of files`,
+    })
+
   const add = async (files: File[]) => {
-    const tooMuch = () =>
-      void toast.error("Too much for one message", {
-        sticker: "doc",
-        detail: `It takes up to ${sizeOf(MOST_BYTES)} of files`,
-      })
-    let bytes = attached.reduce((sum, { size }) => sum + size, 0)
+    // It would not go with the words that are on their way, and be gone with them.
+    if (starting) return
+    let bytes = weightOf(attached)
     // Before they are read: one may be larger than the memory. How much a photo is, is known once it was made smaller.
     if (files.reduce((sum, file) => sum + (getsSmaller(file) ? 0 : file.size), bytes) > MOST_BYTES) return tooMuch()
+    const all = files.map((file) => {
+      const { promise: givenUp, resolve } = Promise.withResolvers<undefined>()
+      return { file, givenUp, one: { name: file.name, giveUp: () => resolve(undefined) } }
+    })
+    change((now) => ({ ...now, reading: [...now.reading, ...all.map(({ one }) => one)] }))
     let isBroken = false
-    let left = files.length
-    change((now) => ({ ...now, reading: now.reading + left }))
-    try {
-      // One by one, as a phone has no room for ten photos at once, and each is there as soon as it can be.
-      for (const file of files) {
-        const added = await attach(file).catch(() => undefined)
-        if (!added) isBroken = true
-        else if ((bytes += added.reduce((sum, { size }) => sum + size, 0)) > MOST_BYTES) return tooMuch()
-        else {
-          left--
-          change((now) => ({ ...readLess(now, 1), attached: [...now.attached, ...added] }))
-        }
+    // One by one, as a phone has no room for ten photos at once, and each is there as soon as it can be.
+    for (const { file, givenUp, one } of all) {
+      const read = await Promise.race([givenUp, attach(file)]).catch(() => {
+        isBroken = true
+      })
+      bytes += weightOf(read ?? [])
+      if (bytes > MOST_BYTES) {
+        change((now) => all.reduce((left, { one: other }) => haveRead(left, other), now))
+        return tooMuch()
       }
-    } finally {
-      // Those that could not be read, and those that nobody tries any more.
-      change((now) => readLess(now, left))
+      change((now) => haveRead(now, one, read ?? []))
     }
     if (isBroken) toast.error("A file could not be read", { sticker: "doc" })
   }
@@ -136,7 +139,6 @@ export function AgentComposer({
   })
 
   const send = async (words: string) => {
-    if (starting || reading > 0) return
     const sent = { text: words, attached }
     change((now) => (first ? { ...now, starting: true } : { ...nothingUnsent, sending: [...now.sending, sent] }))
     const aside = asideIn(words)
@@ -144,15 +146,15 @@ export function AgentComposer({
     const to = aside === undefined || !onAside ? onSend : onAside
     try {
       await to([...(said ? [{ type: "text" as const, text: said }] : []), ...attached.map(({ content }) => content)])
-      if (!first) change((now) => ({ ...now, sending: now.sending.filter((one) => one !== sent) }))
+      if (!first) change((now) => haveSent(now, sent, true))
     } catch (error) {
-      change((now) => (first ? { ...now, starting: false } : sendingBack(now, [sent])))
+      change((now) => (first ? { ...now, starting: false } : haveSent(now, sent, false)))
       toast.error(error instanceof Error ? error.message : String(error))
     }
   }
 
   // What is still being read would stay behind.
-  const canSend = reading === 0 && (text.trim() !== "" || attached.length > 0)
+  const canSend = reading.length === 0 && (text.trim() !== "" || attached.length > 0)
   const waits = state.queue.length > 0
 
   /** The keys of Claude Code: up takes back what waits, Escape stops, Enter with Ctrl stops and sends at once. */
@@ -184,8 +186,17 @@ export function AgentComposer({
           value={text}
           onValueChange={setText}
           canSend={canSend}
-          onSend={(words) => void send(words)}
-          onStop={running ? onStop : undefined}
+          onSend={(words) => {
+            if (starting) return false
+            // Several that did not arrive have come back as one.
+            if (weightOf(attached) > MOST_BYTES) {
+              tooMuch()
+              return false
+            }
+            void send(words)
+          }}
+          // Not while the person waits for a file to send it: Send would be Stop under their finger.
+          onStop={running && reading.length === 0 ? onStop : undefined}
           onKeyDown={onKeyDown}
           list={menu.open}
           dropping={dropping}
@@ -210,7 +221,7 @@ export function AgentComposer({
             />
           )}
           top={
-            attached.length + state.notes.length + reading > 0 && (
+            attached.length + state.notes.length + reading.length > 0 && (
               // 8px from the capsule's edge, so a corner of 14px runs along its 22px.
               <div className="flex flex-wrap gap-2 p-1 pb-2">
                 {state.notes.map(({ appId, title, server = title }) => (
@@ -268,9 +279,21 @@ export function AgentComposer({
                     </button>
                   </div>
                 ))}
-                {Array.from({ length: reading }, (_, i) => (
-                  <div key={i} className="grid size-14 place-items-center rounded-lg border bg-muted">
-                    <Spinner aria-label="Reading a file" />
+                {reading.map((one, i) => (
+                  <div key={i} className="relative grid size-14 place-items-center rounded-lg border bg-muted">
+                    <Spinner aria-label={`Reading ${one.name}`} />
+                    <button
+                      type="button"
+                      data-slot="composer-remove"
+                      aria-label={`Leave out ${one.name}`}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        one.giveUp()
+                        change((now) => haveRead(now, one))
+                      }}
+                    >
+                      <XIcon className="size-3" />
+                    </button>
                   </div>
                 ))}
               </div>

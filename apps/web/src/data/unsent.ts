@@ -1,4 +1,4 @@
-import { attach, attachPath, attachSelection, nothingUnsent, type Unsent } from "@veynode/chat/log"
+import { attach, attachPath, attachSelection, haveRead, nothingUnsent, type Unsent } from "@veynode/chat/log"
 import type { SentSelection } from "@veynode/protocol"
 import { atom, getDefaultStore, useAtomValueRawSync } from "jotai"
 import { useCallback, useMemo } from "react"
@@ -28,7 +28,7 @@ export const unsent = {
     const next = change(now)
     if (next === now) return
     const kept = new Map(store.get(keptAtom))
-    const isEmpty = next.text === "" && next.attached.length + next.sending.length + next.reading === 0
+    const isEmpty = next.text === "" && next.attached.length + next.sending.length + next.reading.length === 0
     if (isEmpty && !next.starting) kept.delete(chat)
     else kept.set(chat, next)
     store.set(keptAtom, kept)
@@ -58,8 +58,13 @@ export const unsent = {
 
   /** What was made here, such as a picture of a screen, goes along with the next words. */
   async addMade(chat: string, file: File): Promise<void> {
-    const made = await attach(file)
-    unsent.change(chat, (now) => (now.starting ? now : { ...now, attached: [...now.attached, ...made] }))
+    const one = { name: file.name, giveUp: () => {} }
+    unsent.change(chat, (now) => (now.starting ? now : { ...now, reading: [...now.reading, one] }))
+    const made = await attach(file).catch((error: unknown) => {
+      unsent.change(chat, (now) => haveRead(now, one))
+      throw error
+    })
+    unsent.change(chat, (now) => haveRead(now, one, made))
   },
 
   drop: (chat: string): void => unsent.change(chat, () => nothingUnsent),
