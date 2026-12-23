@@ -7,14 +7,17 @@ import { type HighlightedSides, tokensOf } from "./highlight"
 import { fileDiff, type DiffLine, type FileDiffModel } from "./line-diff"
 import { LineText } from "./LineText"
 
-/** Changed lines that are chosen together, from one place in the model's lines to before another. */
-export type DiffPick = { from: number; to: number; on: boolean }
+/**
+ * Changed lines that are chosen together, from one place in the model's lines to before another. `off`: the places of
+ * those that are not, while the others are.
+ */
+export type DiffPick = { from: number; to: number; on: boolean; off: readonly number[] }
 
 type Picks = {
   /** Has a box beside the first line of each. In their order. */
   picks?: readonly DiffPick[] | undefined
-  /** `at`: which of the picks. */
-  onPick?: ((at: number, on: boolean) => void) | undefined
+  /** `at`: which of the picks. `line`: the place of the one line it is about. */
+  onPick?: ((at: number, on: boolean, line?: number) => void) | undefined
 }
 
 export type DiffViewProps = Picks & {
@@ -47,14 +50,30 @@ type RowProps = {
   sides?: HighlightedSides | undefined
   /** It is among lines that are not chosen. */
   off: boolean
+  /** Others of its change are. */
+  some: boolean
   /** The box that stands before it, or its room. Undefined where nothing is chosen. */
   box?: ReactNode
+  /** Chooses it by itself, or leaves it. */
+  onPick?: ((on: boolean) => void) | undefined
 }
 
-function Row({ line, sides, off, box }: RowProps) {
+function Row({ line, sides, off, some, box, onPick }: RowProps) {
   return (
-    <div data-slot="diff-line" data-kind={line.kind} data-off={off || undefined}>
+    <div data-slot="diff-line" data-kind={line.kind} data-off={off || undefined} data-some={some || undefined}>
       {box !== undefined && <span data-slot="diff-pick">{box}</span>}
+      {onPick && (
+        <button
+          type="button"
+          data-slot="diff-pick-line"
+          // The box before the change is there for the keyboard: one stop for each line would be too many.
+          tabIndex={-1}
+          aria-pressed={!off}
+          aria-label={`${line.kind === "add" ? "Added" : "Removed"} line ${line.newNo ?? line.oldNo}`}
+          title={off ? "Take this line too" : "Leave this line out"}
+          onClick={() => onPick(off)}
+        />
+      )}
       <span data-slot="diff-no">{line.oldNo ?? ""}</span>
       <span data-slot="diff-no">{line.newNo ?? ""}</span>
       <span data-slot="diff-sign" aria-hidden>
@@ -78,9 +97,24 @@ const Lines = memo(function Lines({ lines, from, to, sides, picks, onPick }: Lin
     const at = line.kind === "context" || !picks ? -1 : picks.findIndex((pick) => place < pick.to)
     const pick = picks?.[at]
     const box = pick && pick.from === place && (
-      <Checkbox checked={pick.on} onCheckedChange={(on) => onPick?.(at, on)} aria-label={`Change ${at + 1}`} />
+      <Checkbox
+        checked={pick.on && pick.off.length === 0}
+        indeterminate={pick.off.length > 0}
+        onCheckedChange={(on) => onPick?.(at, on)}
+        aria-label={`Change ${at + 1}`}
+      />
     )
-    return <Row key={i} line={line} sides={sides} off={pick?.on === false} box={picks && (box || null)} />
+    return (
+      <Row
+        key={i}
+        line={line}
+        sides={sides}
+        off={pick !== undefined && (!pick.on || pick.off.includes(place))}
+        some={pick !== undefined && pick.off.length > 0}
+        box={picks && (box || null)}
+        onPick={pick && pick.to - pick.from > 1 ? (on) => onPick?.(at, on, place) : undefined}
+      />
+    )
   }
   return (
     <Stretch
@@ -107,7 +141,7 @@ function Fold({ count, onOpen }: { count: number; onOpen: () => void }) {
  * A file's changes, line by line: two columns of line numbers, a sign, the line; the characters
  * that changed inside a replaced line marked, in the file's syntax colours when they have loaded. Unchanged stretches are folded; each fold opens on
  * its own. Long lines scroll sideways rather than wrap, so the columns stay in line. With `picks` each change can be
- * chosen or left, and the ones left are pale.
+ * chosen or left, by its box or line by line at its numbers, and what is left is pale.
  */
 export function DiffView(props: DiffViewProps) {
   const { oldText, newText, model, sides, unfolded, onUnfoldedChange, picks, onPick, ref } = props

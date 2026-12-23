@@ -8,9 +8,14 @@ export type Block = GitBlock & {
   /** The places of its lines in the diff. */
   from: number
   to: number
+  /** Each of its lines by itself. */
+  lines: GitBlock[]
   /** What is in them, which it keeps when the file changes elsewhere. */
   key: string
 }
+
+/** One line of it. That of the change begins with a sign, never with a number. */
+const keyOf = ({ key }: Block, line: number) => `${line}${key}`
 
 /** The changes in a diff, one after the other. */
 export function blocksOf(lines: DiffLine[]): Block[] {
@@ -25,29 +30,56 @@ export function blocksOf(lines: DiffLine[]): Block[] {
       continue
     }
     const [from, oldFrom, newFrom] = [i, old, now]
+    const single: GitBlock[] = []
     let text = ""
+    /** Where the last removed lines began, and how many were added since. */
+    let [removed, added] = [old, 0]
     for (; i < lines.length && lines[i]!.kind !== "context"; i++) {
       const { kind, text: line } = lines[i]!
-      if (kind === "del") old++
-      else now++
+      if (kind === "del") {
+        if (added > 0) [removed, added] = [old, 0]
+        single.push({ old: [old, old + 1], new: [now, now] })
+        old++
+      } else {
+        // The first of them is for the first that was removed, and stands there when the others stay as they were.
+        const place = Math.min(removed + ++added, old)
+        single.push({ old: [place, place], new: [now, now + 1] })
+        now++
+      }
       text += `${kind === "del" ? "-" : "+"}${line}\n`
     }
     // The same change may be there twice.
     const time = times.get(text) ?? 0
     times.set(text, time + 1)
-    blocks.push({ from, to: i, old: [oldFrom, old], new: [newFrom, now], key: time === 0 ? text : `${text}${time}` })
+    const key = time === 0 ? text : `${text}${time}`
+    blocks.push({ from, to: i, old: [oldFrom, old], new: [newFrom, now], lines: single, key })
   }
   return blocks
 }
 
-type Left = Pick<View, "left" | "leftBlocks">
+/** Which lines of a change stay out, by their number in it. `out`: what stays out of its file. */
+export const outOf = (block: Block, out: readonly string[]): number[] =>
+  block.lines.flatMap((_, i) => (out.includes(block.key) || out.includes(keyOf(block, i)) ? [i] : []))
 
-/** A change of a file goes into the commit, or stays out of it. */
-export function choose({ left, leftBlocks }: Left, path: string, blocks: Block[], at: number, into: boolean): Left {
-  const all = blocks.map(({ key }) => key)
-  const before = leftBlocks.get(path) ?? []
-  const out = all.filter((key, i) => (i === at ? !into : left.has(path) || before.includes(key)))
-  return chooseFile({ left, leftBlocks }, path, out.length < all.length, out)
+type Left = Pick<View, "left" | "leftBlocks">
+type Chosen = {
+  /** Which of the changes, and which of its lines if not all. */
+  at: number
+  line?: number | undefined
+  into: boolean
+}
+
+/** A change of a file, or a line of one, goes into the commit or stays out of it. */
+export function choose({ left, leftBlocks }: Left, path: string, blocks: Block[], { at, line, into }: Chosen): Left {
+  const before = left.has(path) ? blocks.map(({ key }) => key) : (leftBlocks.get(path) ?? [])
+  const out = blocks.flatMap((block, b) => {
+    const were = outOf(block, before)
+    const all = block.lines.map((_, i) => i)
+    const now = b !== at ? were : all.filter((i) => (line === undefined || line === i ? !into : were.includes(i)))
+    return now.length === all.length ? [block.key] : now.map((i) => keyOf(block, i))
+  })
+  const nothing = blocks.every(({ key }) => out.includes(key))
+  return chooseFile({ left, leftBlocks }, path, !nothing, out)
 }
 
 /** All of a file goes into the commit, or nothing of it; or `out` stays out. */
@@ -61,12 +93,24 @@ export function chooseFile({ left, leftBlocks }: Left, path: string, into: boole
 }
 
 /** What of a file goes into the commit when these changes stay out: some of it, or nothing. `gone`: those not in it. */
-export function partOf({ path, version }: GitFile, text: GitText, out: readonly string[]) {
+export function partOf(
+  { path, version }: GitFile,
+  text: GitText,
+  out: readonly string[],
+): { part: GitPart | undefined; gone: string[] } {
   if (!("oldText" in text)) throw new Error(`${path} can only be committed as a whole`)
   const all = blocksOf(fileDiff(text.oldText, text.newText).lines)
-  const into = all.filter(({ key }) => !out.includes(key))
-  const part: GitPart = { path, version, blocks: into.map(({ old, new: now }) => ({ old, new: now })) }
-  return { part: into.length > 0 ? part : undefined, gone: out.filter((key) => !all.some((one) => one.key === key)) }
+  const into = all.flatMap((block): GitBlock[] => {
+    const stay = outOf(block, out)
+    if (stay.length === 0) return [{ old: block.old, new: block.new }]
+    // By their place in the file. What was added for a line stands before the next one that was removed.
+    const added = ({ old: [from, to] }: GitBlock) => (from === to ? 0 : 1)
+    return block.lines
+      .filter((_, i) => !stay.includes(i))
+      .toSorted((a, b) => a.old[0] - b.old[0] || added(a) - added(b))
+  })
+  const isGone = (key: string) => !all.some((block) => block.key === key.replace(/^\d+/, ""))
+  return { part: into.length > 0 ? { path, version, blocks: into } : undefined, gone: out.filter(isGone) }
 }
 
 /** Nothing is left out. Of a list that was cut nobody sees whether one of the others is. */

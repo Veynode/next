@@ -161,6 +161,48 @@
   height: 20px;
   user-select: none;
 }
+/* All that is before a changed line's words, to choose it by itself. */
+[data-slot="diff-scroll"][data-picks] [data-slot="diff-line"] {
+  position: relative;
+}
+[data-slot="diff-pick"]:has(> *) {
+  z-index: 1;
+}
+[data-slot="diff-pick-line"] {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(6px + var(--pick) + 2 * var(--no) + var(--sign) + 3 * var(--gap));
+  cursor: default;
+  /* A smaller box than that of the change: in its place, but for the first line, where that one is. */
+  &::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 8px;
+    width: 12px;
+    height: 12px;
+    border: 1px solid var(--faint);
+    border-radius: 4px;
+    background: var(--raised);
+    transform: translateY(-50%);
+    opacity: 0;
+  }
+  [data-slot="diff-pick"]:has(> *) + &::before {
+    display: none;
+  }
+  /* The others of its change go, and it stays. */
+  [data-some] &[aria-pressed="false"]::before {
+    opacity: 1;
+  }
+}
+@media (hover: hover) {
+  [data-slot="diff-pick-line"]:hover {
+    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+    &::before {
+      opacity: 1;
+    }
+  }
+}
 /* The room at the top and the bottom is in the line, so that its tint reaches the border. */
 [data-slot="diff-scroll"] > [data-far]:first-child,
 [data-slot="diff-scroll"] > :first-child > [data-slot="diff-line"]:first-child {

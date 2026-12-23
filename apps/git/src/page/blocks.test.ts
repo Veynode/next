@@ -29,7 +29,7 @@ test("each change says which lines it takes the place of", () => {
 
 test("a change stays out while the file changes elsewhere, also when another one is the same", () => {
   const twice = blocksOf(fileDiff("a\nb\n", "x\na\nx\nb\n").lines)
-  const { leftBlocks } = choose(none, "a", twice, 1, false)
+  const { leftBlocks } = choose(none, "a", twice, { at: 1, into: false })
   const now = partOf(file, { oldText: "a\nb\n", newText: "x\na\nx\nb\nnew\n" }, leftBlocks.get("a")!)
   expect(now).toEqual({
     part: {
@@ -45,14 +45,38 @@ test("a change stays out while the file changes elsewhere, also when another one
 })
 
 test("a file of which every change is left out is left out, and one of which none is goes in as a whole", () => {
-  let now = choose(none, "a", blocks, 0, false)
+  let now = choose(none, "a", blocks, { at: 0, into: false })
   expect([now.left.size, now.leftBlocks.get("a")]).toEqual([0, [blocks[0]!.key]])
-  now = choose(choose(now, "a", blocks, 1, false), "a", blocks, 2, false)
+  now = choose(choose(now, "a", blocks, { at: 1, into: false }), "a", blocks, { at: 2, into: false })
   expect([[...now.left], now.leftBlocks.size]).toEqual([["a"], 0])
   // One of a file that is left out: the others stay out.
-  now = choose(now, "a", blocks, 1, true)
+  now = choose(now, "a", blocks, { at: 1, into: true })
   expect(now.leftBlocks.get("a")).toEqual([blocks[0]!.key, blocks[2]!.key])
   expect(chooseFile(now, "a", true)).toEqual(none)
+})
+
+test("a line goes in without the others of its change, and stands where the one was that it is for", () => {
+  const text = { oldText: "a\nb\nc\n", newText: "A\nB\nb2\nc\n" }
+  const change = blocksOf(fileDiff(text.oldText, text.newText).lines)
+  // -a -b +A +B +b2, without -a and +A.
+  let now = choose(none, "a", change, { at: 0, line: 0, into: false })
+  now = choose(now, "a", change, { at: 0, line: 2, into: false })
+  const taken = (out = now.leftBlocks.get("a")!) => partOf(file, text, out).part?.blocks
+  expect(taken()).toEqual([
+    { old: [1, 2], new: [0, 0] },
+    { old: [2, 2], new: [1, 2] },
+    { old: [2, 2], new: [2, 3] },
+  ])
+  // Only them: A is where a was, before b.
+  for (const line of [0, 2]) now = choose(now, "a", change, { at: 0, line, into: true })
+  expect(now).toEqual(none)
+  for (const line of [1, 3, 4]) now = choose(now, "a", change, { at: 0, line, into: false })
+  expect(taken(now.leftBlocks.get("a"))).toEqual([
+    { old: [0, 1], new: [0, 0] },
+    { old: [1, 1], new: [0, 1] },
+  ])
+  for (const line of [0, 2]) now = choose(now, "a", change, { at: 0, line, into: false })
+  expect([[...now.left], now.leftBlocks.size]).toEqual([["a"], 0])
 })
 
 test("a change that was left out and is another one now is told of, not taken along", () => {
