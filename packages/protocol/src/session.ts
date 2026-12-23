@@ -21,6 +21,8 @@ export type AgentInfo = Agent & {
   signedIn?: boolean | undefined;
   /** How to sign in, in a terminal. */
   signIn: string;
+  /** It is not installed, and `terminal/create` can bring what installs it. */
+  installs?: true | undefined;
 };
 
 /** `waiting`: it asked something and goes on once the person answers. */

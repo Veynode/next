@@ -18,6 +18,7 @@ import { PastChatsButton } from "../agents/PastChatsButton"
 import { useSessionLink } from "../agents/session-link"
 import { startTransition } from "../agents/start-transition"
 import { useOpenPicture } from "../bench/chat/PictureOverlay"
+import { AgentsToGet } from "./AgentsToGet"
 import { TerminalStart } from "./TerminalStart"
 
 const RECENT = 5
@@ -128,6 +129,7 @@ function StartOn({ place, chosen, onKind, children }: StartOnProps) {
         </TabsContent>
       ) : (
         <TabsContent value="terminal" className="min-h-[220px] flex-none text-base">
+          {!offered && <AgentsToGet place={place} />}
           <TerminalStart place={place} cwd={cwd} />
         </TabsContent>
       )}

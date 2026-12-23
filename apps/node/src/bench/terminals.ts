@@ -41,7 +41,7 @@ export class Terminals {
     this.#bench = bench;
     this.#client = client;
     this.#main = main;
-    if (main?.first !== undefined) this.#first.set(main.id, `${main.first}\r`);
+    if (main?.first !== undefined) this.#first.set(main.id, main.first);
   }
 
   get main(): MainTerminal | undefined {

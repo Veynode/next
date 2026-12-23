@@ -36,7 +36,7 @@ function setup(first?: string) {
 }
 
 test("a command for the person is typed in once and not started, an agent's own program is started", () => {
-  const { terminals, typed, show } = setup("claude");
+  const { terminals, typed, show } = setup("claude\r");
   const id = terminals.add(undefined, "sudo ls");
   for (const one of ["main", terminals.add(), id, id, "main"]) show(one);
   expect(typed).toEqual(["claude\r", "sudo ls"]);

@@ -188,9 +188,14 @@ const requestSchemas = {
   "bench/reopen": z.object({ sessionId }),
   /**
    * A session that is a terminal, in the list from the start. `agent`: its own program is started in it. Without `cwd`
-   * it is in the home folder.
+   * it is in the home folder. `install`: what installs that agent stands behind the prompt instead, for the person to
+   * start.
    */
-  "terminal/create": z.object({ agent: z.string().optional(), cwd: z.string().optional() }),
+  "terminal/create": z.object({
+    agent: z.string().optional(),
+    cwd: z.string().optional(),
+    install: z.boolean().optional(),
+  }),
   /**
    * What the terminal in a tab prints, on a channel with a number this page has not used on this connection. `after`:
    * the position up to which it has it (0: nothing). The shell starts when its terminal is opened first, this large.

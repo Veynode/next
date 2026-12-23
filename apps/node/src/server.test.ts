@@ -1216,6 +1216,19 @@ test("a session can be a terminal that starts an agent's own program once, and i
     const page = await browser();
     const { id: sessionId, agent, title } = await page.ask("terminal/create", { agent: "fake", cwd: home });
     expect({ agent, title }).toEqual({ agent: undefined, title: "Fake" });
+    const got = join(home, "got");
+    program.install = `echo one >> '${got}'`;
+    const toInstall = await page.ask("terminal/create", { agent: "fake", install: true });
+    expect(toInstall.title).toBe("Install Fake");
+    const { terminal } = (await page.ask("session/open", { sessionId: toInstall.id, after: 0 })).state;
+    const itsGrid = { channel: 2, after: 0, cols: 200, rows: 30 };
+    await page.ask("terminal/open", { sessionId: toInstall.id, tabId: terminal!.id, ...itsGrid });
+    await page.prints(2, "echo one");
+    // It waits for the person's Enter, so there may be more words before it.
+    page.type(2, " two\n");
+    await eventually(() => existsSync(got) && readFileSync(got, "utf8") !== "");
+    expect(readFileSync(got, "utf8")).toBe("one two\n");
+    await page.ask("session/remove", { sessionId: toInstall.id });
     expect((await page.ask("terminal/create", { cwd: home })).title).toBe("Terminal");
     expect((await page.ask("terminal/create", { cwd: home })).title).toBe("Terminal 2");
     const { state } = await page.ask("session/open", { sessionId, after: 0 });

@@ -153,15 +153,17 @@ export class Sessions {
   }
 
   /** A session that is a terminal. `agent`: the one whose own program is started in it. */
-  createTerminal(agent: string | undefined, folder: string | undefined): Session {
+  createTerminal(agent: string | undefined, folder: string | undefined, isToInstall = false): Session {
     const program = agent === undefined ? undefined : this.#programOf(agent);
-    if (program && !isInTerminal(program)) throw new Error(`${program.name} is not installed for the terminal`);
+    if (isToInstall && !program?.install) throw new Error("Nothing here knows how to install that");
+    if (program && !isToInstall && !isInTerminal(program))
+      throw new Error(`${program.name} is not installed for the terminal`);
     if (folder !== undefined) checkFolder(folder);
     const now = Date.now();
     const place = folder === undefined ? { cwd: homedir(), noFolder: true as const } : { cwd: folder };
     const beside = this.list().filter(({ cwd, noFolder }) => (noFolder ? undefined : cwd) === folder);
     const title = nextTitle(
-      program?.name ?? "Terminal",
+      program ? `${isToInstall ? "Install " : ""}${program.name}` : "Terminal",
       beside.map((session) => session.title),
     );
     const record: SessionRecord = {
@@ -171,7 +173,9 @@ export class Sessions {
     };
     this.#store.save(record);
     const { session } = record;
-    this.#sessions.set(session.id, new TerminalSession(this.#around, record, program?.cli));
+    // What installs something is started by the person, who sees it first.
+    const first = isToInstall ? program?.install : program?.cli && `${program.cli}\r`;
+    this.#sessions.set(session.id, new TerminalSession(this.#around, record, first));
     this.#listener.onSession(session);
     return session;
   }

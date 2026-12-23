@@ -24,6 +24,8 @@ export type AgentProgram = Agent & {
   env?: () => Promise<Record<string, string | undefined>>;
   /** How to sign in, in a terminal. */
   signIn: string;
+  /** What installs it for this account, as its maker's own page has it. It needs nothing that may not be there, as npm. */
+  install?: string;
   /** The agent's own program, where `command` is an adapter of it. */
   own?: () => string | undefined;
   /**
@@ -145,6 +147,7 @@ export const agentsIn = (root: string): AgentProgram[] => [
     ),
     oldest: minimumClaudeCodeVersion,
     signIn: "Run `claude` in a terminal and sign in.",
+    install: "curl -fsSL https://claude.ai/install.sh | bash",
     signInStatus: { args: ["auth", "status"], signedOut: /"loggedIn":\s*false/ },
     readContext: readClaudeContext,
   },
@@ -154,6 +157,7 @@ export const agentsIn = (root: string): AgentProgram[] => [
     color: "#7a9dff",
     ...adapter(() => import.meta.resolve("@agentclientprotocol/codex-acp"), "codex", "CODEX_PATH"),
     signIn: "Run `codex login` in a terminal.",
+    install: "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
     signInStatus: { args: ["login", "status"], signedOut: /not logged in/i, needed: codexUsesOpenAi },
   },
   {
@@ -164,6 +168,7 @@ export const agentsIn = (root: string): AgentProgram[] => [
     command: () => [find("opencode") ?? "opencode", "acp"],
     // Without a sign-in it still has models, so whether there is one says nothing.
     signIn: "Choose a model of a provider you are signed in to, or run `opencode auth login` in a terminal.",
+    install: "curl -fsSL https://opencode.ai/v2/install | bash",
     version: async () => versionOf(find("opencode") ?? "opencode"),
     installed: () => find("opencode") !== null,
   },
@@ -176,6 +181,7 @@ export const agentsIn = (root: string): AgentProgram[] => [
     command: () => [find("agy") ?? "agy", "acp"],
     bypassIn: "auto",
     signIn: "Run `agy login` in a terminal.",
+    install: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
     version: async () => versionOf(find("agy") ?? "agy"),
     installed: () => find("agy") !== null,
   },

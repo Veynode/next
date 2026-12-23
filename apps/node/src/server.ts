@@ -441,7 +441,7 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "bench/reopen": (params) => sessions.get(params.sessionId).bench.reopen(),
-    "terminal/create": (params) => sessions.createTerminal(params.agent, params.cwd),
+    "terminal/create": (params) => sessions.createTerminal(params.agent, params.cwd, params.install),
     "terminal/open": async (params, socket) => {
       const { data } = socket;
       const { channel, after, cols, rows } = params;

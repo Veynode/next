@@ -5,8 +5,9 @@ import { type AgentProgram, environment, isInTerminal } from "./agents";
 
 /** How an agent is on this computer now. Of its account only whether there is one: the rest stays here. */
 export async function agentInfo(program: AgentProgram): Promise<AgentInfo> {
-  const { id, name, signIn } = program;
-  if (program.installed?.() === false) return { id, name, signIn, installed: false };
+  const { id, name, signIn, install } = program;
+  if (program.installed?.() === false)
+    return { id, name, signIn, installed: false, ...(install && { installs: true }) };
   const [version, signedIn] = await Promise.all([program.version?.(), isSignedIn(program)]);
   return { id, name, signIn, installed: true, inTerminal: isInTerminal(program), version, signedIn };
 }

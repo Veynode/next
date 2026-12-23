@@ -1,6 +1,14 @@
 import { queryOptions } from "@tanstack/react-query"
 
-import type { Place } from "../../data/nodes"
+import { type Place, placeKey } from "../../data/nodes"
+
+/** The agents there could be on that computer. The person may install one or sign in elsewhere, and come back. */
+export const agentsQuery = (place: Place) =>
+  queryOptions({
+    queryKey: ["agents", placeKey(place)],
+    queryFn: () => place.node.readAgents(),
+    refetchOnWindowFocus: true,
+  })
 
 /** What is in a folder of that computer. Without a path: in the home folder. It is not kept: a folder that went would still be shown. */
 export const folderQuery = ({ id, node }: Place, path: string | undefined) =>
