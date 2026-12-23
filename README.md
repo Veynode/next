@@ -11,6 +11,8 @@ Or without npm: `curl -fsSL https://veynode.com/next/install.sh | sh`. It runs o
 
 `vn` prints an address with a key. Open it in a browser on that computer, which remembers it. Leave the terminal open; Ctrl+C ends Veynode, but not the terminals you have open in it. `vn join <code>`, while `vn` runs there too, connects a computer without a screen to another one on the same network: Settings, Computers makes the code.
 
+Claude Code also needs Anthropic's Claude Agent SDK here, which is not ours to pass on. The first time you use Claude Code in Veynode, it gets the SDK from npm (1.7 MB) and keeps it in `~/.veynode/claude-agent-sdk`; Anthropic's terms apply to it. `VEYNODE_REGISTRY` names a mirror of npm, for this and for the script above.
+
 To update, install it again, then end `vn` and start it anew. To remove it, `npm uninstall -g @veynode/cli`, or delete `~/.veynode/program` and `~/.local/bin/vn`. Your chats are in `~/.veynode/node`.
 
 ## Working on it

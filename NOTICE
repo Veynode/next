@@ -9,14 +9,16 @@ redistributed build must not be named or presented as Veynode.
 What others made keeps its own licence. THIRD_PARTY_NOTICES.txt, which comes with a release, has those of the packages
 and programs in it, among them Bun, which it runs on. Besides:
 
-- The Claude Agent SDK, in adapters/claude.js (Copyright Anthropic PBC, all rights reserved), is not free software.
-  Anthropic's Commercial Terms apply to it: https://code.claude.com/docs/en/legal-and-compliance
 - relay-engine, for the remote desktop of a Mac, is a program of its own that has x264 in it. As a whole it is under the
   GNU General Public License, version 3 (see LICENSE-GPL). screen-relay/licenses/SOURCES says what it is built from.
 - Components of AI Elements (Apache-2.0, Copyright 2023 Vercel, Inc.), changed, in packages/ui
 - Components of shadcn/ui (MIT, Copyright (c) 2023 shadcn), changed, in packages/ui
 - The marks of the agents, from Lobe Icons (MIT, Copyright (c) 2023 LobeHub). They identify the agents, and are
   trademarks of their owners.
+
+The Claude Agent SDK (Copyright Anthropic PBC, all rights reserved) is not free software, and not in a release. Whoever
+uses Claude Code in Veynode gets it from npm, where Anthropic publishes it, and uses it under Anthropic's terms:
+https://code.claude.com/docs/en/legal-and-compliance
 
 --------------------------------------------------------------------------------
 The MIT License

@@ -6,6 +6,9 @@ const ROOT = resolve(import.meta.dir, "..");
 const OURS = ["apps/node", "apps/git", "apps/web", "apps/web/node_modules/tailwindcss"];
 const IS_LICENCE = /^(licen[cs]e|copying|notice)/i;
 
+/** Whoever uses Claude Code gets it from Anthropic: see build-claude-adapter.ts. */
+const NOT_IN_IT = "@anthropic-ai/claude-agent-sdk";
+
 type Package = { name: string; version: string; license?: string; dependencies?: Record<string, string> };
 
 /**
@@ -28,7 +31,7 @@ export async function notices(): Promise<string> {
       if (license === undefined && texts.length === 0) throw new Error(`${name} does not say its licence`);
       found.set(`${name} ${version}`, [`Licence: ${license ?? "see below"}`, ...texts].join("\n\n"));
     }
-    for (const dependency of Object.keys(dependencies)) add(folderOf(dependency, folder));
+    for (const dependency of Object.keys(dependencies)) if (dependency !== NOT_IN_IT) add(folderOf(dependency, folder));
   };
   for (const folder of OURS) add(realpathSync(join(ROOT, folder)));
 

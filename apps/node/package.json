@@ -18,7 +18,7 @@
   "scripts": {
     "dev": "bun ../../scripts/watch.ts src/main.ts --dev",
     "build": "bun run --cwd ../web build && bun build --compile ${VEYNODE_TARGET:+--target=$VEYNODE_TARGET} --asset ../web/dist/client --splitting --minify-syntax --minify-whitespace --compile-autoload-package-json --no-compile-autoload-bunfig --no-compile-autoload-dotenv src/main.ts --outfile dist/veynode && bun run build:claude && bun run build:codex && bun run --cwd ../git build && mkdir -p dist/apps/git/dist && cp -R ../git/dist/main.js ../git/dist/page.html ../git/dist/languages dist/apps/git/dist/ && bun ../../scripts/bring-programs.ts dist",
-    "build:claude": "bun build node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js --target bun --minify --keep-names --banner 'delete process.env.BUN_BE_BUN;' --outfile dist/adapters/claude.js",
+    "build:claude": "bun ../../scripts/build-claude-adapter.ts dist/adapters",
     "build:codex": "bun build node_modules/@agentclientprotocol/codex-acp/dist/index.js --target bun --minify --keep-names --banner 'delete process.env.BUN_BE_BUN;' --outfile dist/adapters/codex.js"
   }
 }

@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { version } from "../../package.json";
-import { agents } from "../acp/agents";
+import { agentsIn } from "../acp/agents";
 import { holdOffSleep } from "../acp/awake";
 import { Desktop, findEngine } from "../bench/desktop";
 import { hasDesktop } from "../bench/displays";
@@ -97,7 +97,7 @@ export async function runNode({ dev, nth, port, origins, root, home, script }: O
     key,
     // `--asset` of the build puts it into the program, so that the page is always the one of this version.
     web: compiled ? join(import.meta.dir, "client") : undefined,
-    agents,
+    agents: agentsIn(root),
     store: new SessionStore(home),
     folderIcons: new FolderIconStore(home),
     mcpServers: new McpConfigStore(home),

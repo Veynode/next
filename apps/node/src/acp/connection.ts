@@ -16,7 +16,7 @@ import type { BackgroundTask } from "@veynode/protocol";
 
 import { version } from "../../package.json";
 import { endGroup } from "../programs";
-import { type AgentProgram, checkAgent, environmentOf } from "./agents";
+import { type AgentProgram, checkAgent, environment } from "./agents";
 import { CLAUDE_MESSAGE, type ClaudeContext, type ClaudeMessage } from "./claude-context";
 import { TASKS_CAPABILITY, tasksOf, withoutTaskUpdates } from "./claude-tasks";
 
@@ -66,11 +66,14 @@ export async function connectAgent(
   signal: AbortSignal,
   handlers: AgentHandlers,
 ): Promise<AgentConnection> {
-  await checkAgent(program);
+  const { promise: over, reject } = Promise.withResolvers<never>();
+  signal.addEventListener("abort", () => reject(new Error(`${program.name} was stopped`)), { once: true });
+  // What it needs may have to come first, and nobody waits for that who has stopped it.
+  const own = await Promise.race([over, checkAgent(program).then(() => program.env?.())]);
   signal.throwIfAborted();
   const child = Bun.spawn(program.command(), {
     cwd,
-    env: environmentOf(program),
+    env: { ...environment(), ...own },
     stdin: "pipe",
     stdout: "pipe",
     stderr: "pipe",

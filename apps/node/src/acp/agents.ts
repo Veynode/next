@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { answerOf, find, PATH } from "../programs";
 import { type ClaudeContext, readClaudeContext } from "./claude-context";
+import { claudeSdk, type Published } from "./claude-sdk";
 
 /** A session as its agent knows it, and the model it is set to. */
 export type SessionToRead = { sessionId: string; cwd: string; model: string | boolean | undefined };
@@ -19,12 +20,14 @@ export type AgentProgram = Agent & {
   color?: string;
   /** The agent's own program, for a terminal. */
   cli?: string;
-  /** Read at each start: the person may have installed what it names. */
-  env?: () => Record<string, string | undefined>;
+  /** Read at each start: the person may have installed what it names. It takes a while when something has to come first. */
+  env?: () => Promise<Record<string, string | undefined>>;
   /** How to sign in, in a terminal. */
   signIn: string;
+  /** The agent's own program, where `command` is an adapter of it. */
+  own?: () => string | undefined;
   /**
-   * What asks it whether somebody is signed in, behind its command, and what it says when nobody is.
+   * What asks its own program whether somebody is signed in, and what it says when nobody is.
    * `needed`: whether it does not work without. Default: it does not.
    */
   signInStatus?: { args: string[]; signedOut: RegExp; needed?: () => boolean };
@@ -60,26 +63,35 @@ async function versionOf(path: string): Promise<string | undefined> {
 /**
  * An adapter of ours: a script in its own package. The build makes one file of it and all it needs, beside the compiled
  * program. The agent itself is the person's own: the package brings one too, which is large and which Veynode neither
- * ships nor starts. `variable` names the agent's program for the adapter.
+ * ships nor starts. `variable` names the agent's program for the adapter. `more`: what its one file does not have in it.
  */
-const adapter = (locate: () => string, cli: string, variable: string) => {
+const adapter = (
+  locate: () => string,
+  cli: string,
+  variable: string,
+  more?: (beside: string) => Promise<Record<string, string>>,
+) => {
   const compiled = Bun.isStandaloneExecutable;
+  const adapters = join(dirname(process.execPath), "adapters");
   const own = () => process.env[variable] ?? find(cli) ?? undefined;
   return {
     cli,
+    own,
     command: () => [
       process.execPath,
       // It starts in the chat's folder, where Bun would run what a bunfig.toml says and read the .env.
       `--config=${devNull}`,
       "--no-env-file",
+      // Nor would it ask before it gets from npm what a script does not find.
+      "--no-install",
       compiled
-        ? join(dirname(process.execPath), "adapters", `${cli}.js`)
+        ? join(adapters, `${cli}.js`)
         : // Both packages have their program beside their main file.
           join(dirname(realpathSync(fileURLToPath(locate()))), "index.js"),
     ],
     // `execPath` is then this program, and the variable makes it run the script it is given. The build has the script
     // delete it, or each program of Bun's that the agent starts would take itself for Bun.
-    env: () => ({ ...(compiled && { BUN_BE_BUN: "1" }), [variable]: own() }),
+    env: async () => ({ ...(compiled && { BUN_BE_BUN: "1", ...(await more?.(adapters)) }), [variable]: own() }),
     version: async () => {
       const path = own();
       return path && versionOf(path);
@@ -116,16 +128,24 @@ export function codexUsesOpenAi(): boolean {
 
 export const isInTerminal = ({ cli }: AgentProgram): boolean => cli !== undefined && find(cli) !== null;
 
-export const agents: AgentProgram[] = [
+/** `root`: Veynode's folder. */
+export const agentsIn = (root: string): AgentProgram[] => [
   {
     id: "claude",
     name: "Claude Code",
     color: "#d97757",
-    ...adapter(() => import.meta.resolve("@agentclientprotocol/claude-agent-acp"), "claude", "CLAUDE_CODE_EXECUTABLE"),
+    ...adapter(
+      () => import.meta.resolve("@agentclientprotocol/claude-agent-acp"),
+      "claude",
+      "CLAUDE_CODE_EXECUTABLE",
+      async (beside) => {
+        const wanted = (await Bun.file(join(beside, "claude-sdk.json")).json()) as Published;
+        return { VEYNODE_CLAUDE_SDK: await claudeSdk(join(root, "claude-agent-sdk"), wanted) };
+      },
+    ),
     oldest: minimumClaudeCodeVersion,
     signIn: "Run `claude` in a terminal and sign in.",
-    // `--cli`: the adapter passes the rest on to the Claude Code it uses.
-    signInStatus: { args: ["--cli", "auth", "status"], signedOut: /"loggedIn":\s*false/ },
+    signInStatus: { args: ["auth", "status"], signedOut: /"loggedIn":\s*false/ },
     readContext: readClaudeContext,
   },
   {
@@ -134,8 +154,7 @@ export const agents: AgentProgram[] = [
     color: "#7a9dff",
     ...adapter(() => import.meta.resolve("@agentclientprotocol/codex-acp"), "codex", "CODEX_PATH"),
     signIn: "Run `codex login` in a terminal.",
-    // `cli`: as above, for Codex.
-    signInStatus: { args: ["cli", "login", "status"], signedOut: /not logged in/i, needed: codexUsesOpenAi },
+    signInStatus: { args: ["login", "status"], signedOut: /not logged in/i, needed: codexUsesOpenAi },
   },
   {
     // It speaks ACP itself.
@@ -168,10 +187,9 @@ export const agents: AgentProgram[] = [
  */
 const PARENT_SESSION = /^(CLAUDECODE|CLAUDE_CODE_(ENTRYPOINT|SESSION_ID|SSE_PORT|CHILD_SESSION)|CLAUDE_AGENT_SDK.*)$/;
 
-/** What an agent's process has as its environment. */
-export const environmentOf = (program: AgentProgram): Record<string, string | undefined> => ({
+/** What an agent's own program has as its environment. */
+export const environment = (): Record<string, string | undefined> => ({
   ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !PARENT_SESSION.test(name))),
   // What a package manager installed may be a script, which looks for its own runtime there.
   PATH,
-  ...program.env?.(),
 });

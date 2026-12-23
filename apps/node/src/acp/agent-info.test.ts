@@ -10,9 +10,10 @@ import { type AgentProgram, checkAgent, codexUsesOpenAi } from "./agents";
 const saying = (script: string): AgentProgram => ({
   id: "fake",
   name: "Fake",
-  command: () => [process.execPath, "-e"],
+  command: () => [],
+  own: () => process.execPath,
   signIn: "Run `fake login`.",
-  signInStatus: { args: [script], signedOut: /not logged in/i },
+  signInStatus: { args: ["-e", script], signedOut: /not logged in/i },
 });
 
 test("an agent is signed in, signed out, or does not say", async () => {
