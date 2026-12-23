@@ -144,6 +144,23 @@
   column-gap: var(--gap);
   padding-inline: 6px;
 }
+/* A box before the first line of each change. */
+[data-slot="diff-scroll"][data-picks] {
+  --pick: 18px;
+  & > [data-far] {
+    padding-left: calc(var(--pick) + 2 * var(--no) + var(--sign) + 4 * var(--gap) + 6px);
+  }
+  & [data-slot="diff-line"] {
+    grid-template-columns: var(--pick) var(--no) var(--no) var(--sign) 1fr;
+  }
+}
+[data-slot="diff-pick"] {
+  display: grid;
+  align-content: center;
+  /* A line is as high as its words, not as the box of a finger. */
+  height: 20px;
+  user-select: none;
+}
 /* The room at the top and the bottom is in the line, so that its tint reaches the border. */
 [data-slot="diff-scroll"] > [data-far]:first-child,
 [data-slot="diff-scroll"] > :first-child > [data-slot="diff-line"]:first-child {
@@ -172,18 +189,27 @@
   padding-right: 12px;
 }
 [data-slot="diff-line"][data-kind="add"] {
-  background: var(--diff-add);
+  --tint: var(--diff-add);
+  background: var(--tint);
 }
 [data-slot="diff-line"][data-kind="add"] [data-slot="diff-sign"],
 [data-slot="diff-line"][data-kind="add"] [data-slot="diff-no"] {
   color: var(--done);
 }
 [data-slot="diff-line"][data-kind="del"] {
-  background: var(--diff-del);
+  --tint: var(--diff-del);
+  background: var(--tint);
 }
 [data-slot="diff-line"][data-kind="del"] [data-slot="diff-sign"],
 [data-slot="diff-line"][data-kind="del"] [data-slot="diff-no"] {
   color: var(--failed);
+}
+/* A change that stays out: still to be read, with a trace of its colour. */
+[data-slot="diff-line"][data-off] {
+  background: color-mix(in srgb, var(--tint) 35%, transparent);
+  & [data-slot="diff-text"] {
+    opacity: 0.55;
+  }
 }
 [data-slot="diff-mark"] {
   color: inherit;

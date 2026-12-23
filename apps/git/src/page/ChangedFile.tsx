@@ -2,15 +2,18 @@ import {
   Checkbox,
   Collapsible,
   CollapsibleContent,
+  type DiffPick,
   DiffView,
   fileDiff,
   FileDiffHeader,
+  type FileDiffModel,
   Spinner,
   useHighlightedSides,
 } from "@veynode/ui"
 import { type ReactNode, useCallback, useMemo } from "react"
 
-import type { GitFile, GitOmitted, GitScope, GitText } from "../git"
+import type { GitFile, GitOmitted, GitSide, GitText } from "../git"
+import { blocksOf, choose, chooseFile } from "./blocks"
 import { FileMenu } from "./FileActions"
 import { showing } from "./selection"
 import { ask, change, placeOf, read as view } from "./store"
@@ -22,26 +25,29 @@ export const MOST_LINES = 3000
 const reasons: Record<GitOmitted, string> = { binary: "Not text", large: "Too large" }
 
 type ChangedFileProps = {
-  scope: GitScope
+  scope: GitSide
   file: GitFile
   defaultOpen: boolean
   /** Whether it goes into the commit. Undefined where nothing is committed. */
-  chosen: boolean | undefined
+  chosen?: boolean | undefined
+  /** The changes in it that stay out. */
+  leftBlocks?: readonly string[] | undefined
 }
 
 /** A file Git says has changed. Its text is only asked for while it is open. */
-export function ChangedFile({ scope, file, defaultOpen, chosen }: ChangedFileProps) {
+export function ChangedFile({ scope, file, defaultOpen, chosen, leftBlocks }: ChangedFileProps) {
   const { path, kind, lines, version } = file
   const omitted = file.omitted ?? (lines && lines.added + lines.deleted > MOST_LINES ? "large" : undefined)
   const read = useCallback(() => ask<GitText>("text", { scope, path }), [scope, path])
   const { text, open, busy, toggle } = useText(read, version, defaultOpen, omitted !== undefined)
+  const [oldText, newText] = text && "oldText" in text ? [text.oldText, text.newText] : [undefined, undefined]
+  const model = useMemo(() => fileDiff(oldText, newText), [oldText, newText])
   const beside = chosen !== undefined
-  const choose = (into: boolean) => {
-    const left = new Set(view().left)
-    if (into) left.delete(path)
-    else left.add(path)
-    change({ left })
-  }
+  const blocks = beside && kind === "changed" ? blocksOf(model.lines) : []
+  const picks = blocks.map(({ from, to, key }) => ({ from, to, on: chosen === true && !leftBlocks?.includes(key) }))
+  // Until its text is here nobody knows whether some of it is still left out.
+  const all = picks.length > 0 ? picks.every(({ on }) => on) : chosen === true && !leftBlocks
+  const some = picks.length > 0 ? picks.some(({ on }) => on) : chosen === true
   return (
     <Collapsible
       data-slot="file-diff"
@@ -53,7 +59,13 @@ export function ChangedFile({ scope, file, defaultOpen, chosen }: ChangedFilePro
     >
       <FileMenu file={file} scope={scope} row={<div data-slot="file-diff-row" title={omitted && path} />}>
         {beside && (
-          <Checkbox checked={chosen} onCheckedChange={choose} aria-label={`Commit ${path}`} className="ml-3" />
+          <Checkbox
+            checked={all}
+            indeterminate={some && !all}
+            onCheckedChange={(into) => change(chooseFile(view(), path, into))}
+            aria-label={`Commit ${path}`}
+            className="ml-3"
+          />
         )}
         <FileDiffHeader
           path={path}
@@ -69,7 +81,18 @@ export function ChangedFile({ scope, file, defaultOpen, chosen }: ChangedFilePro
       </FileMenu>
       <CollapsibleContent data-slot="file-diff-content">
         {kind === "conflict" && <Note beside={beside}>In conflict. Resolve it before you commit.</Note>}
-        <FileText path={path} place={placeOf(path, scope)} text={text} beside={beside} />
+        <FileText
+          path={path}
+          place={placeOf(path, scope)}
+          // The lines of a commit may be elsewhere in the file by now.
+          numbered={scope === "uncommitted" || scope === "wholeBranch"}
+          text={text}
+          model={model}
+          // One change is the file.
+          picks={picks.length > 1 ? picks : undefined}
+          onPick={(at, into) => change(choose(view(), path, blocks, at, into))}
+          beside={beside}
+        />
       </CollapsibleContent>
     </Collapsible>
   )
@@ -89,20 +112,35 @@ export const Reading = () => (
   </div>
 )
 
-type FileTextProps = { path: string; place: string; text: GitText | Error | undefined; beside: boolean }
+type OfFile = {
+  path: string
+  place: string
+  numbered: boolean
+  model: FileDiffModel
+  picks: DiffPick[] | undefined
+  onPick: (at: number, on: boolean) => void
+}
+type FileTextProps = OfFile & { text: GitText | Error | undefined; beside: boolean }
 
-function FileText({ path, place, text, beside }: FileTextProps) {
+function FileText({ text, beside, ...file }: FileTextProps) {
   if (!text) return <Reading />
   if (text instanceof Error) return <Note beside={beside}>{text.message}</Note>
   // It became so a moment ago.
   if ("omitted" in text) return <Note beside={beside}>{reasons[text.omitted]}</Note>
-  return <TextDiff path={path} place={place} {...text} />
+  return <TextDiff {...file} {...text} />
 }
 
-type TextDiffProps = { path: string; place: string; oldText: string | null; newText: string | null }
+type TextDiffProps = OfFile & { oldText: string | null; newText: string | null }
 
-function TextDiff({ path, place, oldText, newText }: TextDiffProps) {
+function TextDiff({ path, place, numbered, oldText, newText, model, picks, onPick }: TextDiffProps) {
   const sides = useHighlightedSides(path, oldText, newText)
-  const model = useMemo(() => fileDiff(oldText, newText), [oldText, newText])
-  return <DiffView ref={showing({ path: place, lines: model.lines, numbered: true })} model={model} sides={sides} />
+  return (
+    <DiffView
+      ref={showing({ path: place, lines: model.lines, numbered })}
+      model={model}
+      sides={sides}
+      picks={picks}
+      onPick={onPick}
+    />
+  )
 }

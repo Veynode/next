@@ -12,13 +12,8 @@
    under it, and ends above it. */
 :root {
   --inset-bottom: 0px;
-  /* How high it is, for what has to stay above it. */
-  --commit-bar: 88px;
-}
-@media (width < 440px) {
-  :root {
-    --commit-bar: 104px;
-  }
+  /* How high it is, for what has to stay above it. It says so itself. */
+  --commit-bar: 0px;
 }
 html,
 body,
@@ -33,4 +28,50 @@ body {
 #root {
   display: flex;
   flex-direction: column;
+}
+
+/* The history. Its lines have a color each, in turn: only to follow them by, so none of them means anything. */
+:root {
+  --lane-0: oklch(0.62 0.17 255);
+  --lane-1: oklch(0.65 0.17 45);
+  --lane-2: oklch(0.62 0.14 155);
+  --lane-3: oklch(0.6 0.2 310);
+  --lane-4: oklch(0.66 0.13 90);
+  --lane-5: oklch(0.62 0.12 205);
+}
+.dark {
+  --lane-0: oklch(0.72 0.14 255);
+  --lane-1: oklch(0.74 0.14 45);
+  --lane-2: oklch(0.72 0.13 155);
+  --lane-3: oklch(0.72 0.15 310);
+  --lane-4: oklch(0.76 0.12 90);
+  --lane-5: oklch(0.73 0.1 205);
+}
+/* A branch or a tag at a commit. */
+[data-slot="git-ref"] {
+  flex: none;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 7px;
+  border-radius: var(--corner-round);
+  background: var(--secondary);
+  color: color-mix(in srgb, var(--muted-foreground) 95%, var(--foreground));
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 18px;
+}
+[data-slot="git-ref"][data-kind="head"] {
+  background: var(--info-tint);
+  color: var(--info);
+}
+[data-slot="git-ref"][data-kind="tag"] {
+  background: var(--waiting-tint);
+  color: var(--waiting);
+}
+@media (width < 440px) {
+  [data-slot="git-ref"] {
+    max-width: 112px;
+  }
 }

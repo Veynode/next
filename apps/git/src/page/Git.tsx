@@ -4,22 +4,25 @@ import { Bar } from "./Bar"
 import { ChangedFile } from "./ChangedFile"
 import { ChatFile } from "./ChatFile"
 import { CommitBar } from "./CommitBar"
+import { History } from "./History"
+import { areSmall } from "./open-files"
 import { readSelection } from "./selection"
+import { Stashes } from "./Stashes"
 import { addToContext, type ChatFile as File, type Given, useView } from "./store"
 
-/** With more than this the files start closed: then the list is what one looks for first. */
-const OPEN_FILES = 8
-const OPEN_LINES = 400
 const NO_EDITS: File[] = []
 
 const add = (files: Given[]) => void addToContext(files).catch((error: Error) => toast.error(error.message))
 
-/** What has changed in the folder: against the last commit, on the whole branch, or as the conversation tells it. */
+/** What has changed in the folder: against the last commit, on the whole branch, as the conversation tells it, or ever. */
 export function Git() {
-  const { status, error, scope: chosen, left, edits: told, takesFiles } = useView()
+  const { status, error, scope: chosen, left, leftBlocks, amend, edits: told, takesFiles } = useView()
   const outside = status === null
   // A choice that is gone, such as the whole branch once it is the main one, is not kept to.
-  const gone = chosen === "wholeBranch" ? !status?.wholeBranch : chosen === "chat" && told === undefined
+  const gone =
+    (chosen === "wholeBranch" && !status?.wholeBranch) ||
+    (chosen === "chat" && told === undefined) ||
+    (chosen === "stashes" && !status?.stashes.length)
   const scope = outside && told !== undefined ? "chat" : gone ? "uncommitted" : chosen
   const edits = scope === "chat" && told ? told : NO_EDITS
   const said = {
@@ -38,22 +41,33 @@ export function Git() {
     )
   if (outside && told === undefined) return <Empty title="This folder is not in a Git repository" />
 
-  const changes = scope === "chat" ? undefined : (status?.[scope] ?? undefined)
-  const commits = scope === "uncommitted" && changes !== undefined && changes.total > 0
-  const { total, added, deleted } = changes ?? said
-  const small = total <= OPEN_FILES && added + deleted <= OPEN_LINES
+  const onAdd = takesFiles ? add : undefined
+  if ((scope === "history" || scope === "stashes") && status) {
+    const List = scope === "history" ? History : Stashes
+    return (
+      <>
+        <Bar status={status} scope={scope} withChat={told !== undefined} />
+        <List status={status} onAdd={onAdd} />
+      </>
+    )
+  }
+  const compared = scope === "uncommitted" || scope === "wholeBranch" ? scope : undefined
+  const changes = (compared && status?.[compared]) ?? undefined
+  // Without a change the last commit can still get another message.
+  const commits = scope === "uncommitted" && status && (status.uncommitted.total > 0 || amend !== undefined)
+  const small = areSmall(changes ?? said)
   const nothing =
     scope === "chat"
       ? "The agent has changed no files in this chat"
       : scope === "uncommitted"
-        ? "Everything is committed"
+        ? "Nothing to commit"
         : "This branch has no changes"
   return (
     <>
       <Bar status={status} scope={scope} lines={changes ?? said} withChat={told !== undefined} />
       {scope === "chat" && told === null ? (
         <Spinner className="m-auto translate-y-[calc(var(--inset-bottom)/-2)]" />
-      ) : edits.length === 0 && !changes?.total ? (
+      ) : edits.length === 0 && !changes?.total && !commits ? (
         <Empty title={nothing} />
       ) : (
         <main className="flex min-h-0 flex-1 flex-col">
@@ -62,19 +76,26 @@ export function Git() {
             // Where the files end: the bar for the commit is over them, 12px from the foot.
             inset={commits ? "calc(var(--commit-bar) + 12px + var(--inset-bottom))" : "var(--inset-bottom)"}
             read={readSelection}
-            onAdd={takesFiles ? add : undefined}
+            onAdd={onAdd}
           >
             {edits.map((file) => (
               <ChatFile key={file.path} file={file} defaultOpen={small} />
             ))}
-            {scope !== "chat" &&
+            {/* Where it is without the bar. */}
+            {commits && changes?.total === 0 && (
+              <div className="absolute inset-0 flex">
+                <Empty title={nothing} />
+              </div>
+            )}
+            {compared &&
               changes?.files.map((file) => (
                 <ChangedFile
-                  key={`${scope}-${file.path}`}
-                  scope={scope}
+                  key={`${compared}-${file.path}`}
+                  scope={compared}
                   file={file}
                   defaultOpen={small}
                   chosen={commits ? !left.has(file.path) : undefined}
+                  leftBlocks={commits ? leftBlocks.get(file.path) : undefined}
                 />
               ))}
             {changes && changes.total > changes.files.length && (
@@ -82,7 +103,7 @@ export function Git() {
                 And {changes.total - changes.files.length} more files
               </p>
             )}
-            {commits && <CommitBar changes={changes} />}
+            {commits && <CommitBar status={status} />}
           </Selectable>
         </main>
       )}

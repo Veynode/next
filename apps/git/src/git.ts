@@ -4,14 +4,26 @@ export type GitStatus = {
   top: string;
   /** The last one. Null before the first. */
   commit: string | null;
+  /** All that it says. Empty before the first. */
+  message: string;
   /** Null when no branch is checked out. */
   branch: string | null;
-  /** The ones on this computer, the last changed first. */
+  /** The ones on this computer, the last changed first. The list ends at some length. */
   branches: string[];
+  /** Those of the remotes as of the last time they were asked, such as `origin/main`. As above. */
+  remoteBranches: string[];
+  /** How many are in neither list. */
+  otherBranches: number;
+  /** Another one means that some branch or tag is new, gone or elsewhere, and with it the history. */
+  refs: string;
   hasRemote: boolean;
+  /** The branch it is pushed to and pulled from, such as `origin/main`. Null while it follows none. */
+  upstream: string | null;
   /** Commits that are only here, and those that are only on the remote as of the last time it was asked. */
   ahead: number;
   behind: number;
+  /** What was put aside, the last first. The list ends at some length. */
+  stashes: GitStash[];
   /** Against the last commit. */
   uncommitted: GitChanges;
   /** Against where the branch left the main one, with what is not committed. Null on the main branch. */
@@ -19,6 +31,9 @@ export type GitStatus = {
 };
 
 export type GitScope = "uncommitted" | "wholeBranch";
+
+/** What a file is compared in: one of the above, a commit with the one before it, or a stash with what it was made on. */
+export type GitSide = GitScope | `commit:${string}` | `stash:${string}`;
 
 /** `files` ends at some length; the numbers count all of them. */
 export type GitChanges = { files: GitFile[]; total: number; added: number; deleted: number };
@@ -40,6 +55,66 @@ export type GitOmitted = "binary" | "large";
 
 /** A file before and after. Null where there is none. */
 export type GitText = { oldText: string | null; newText: string | null } | { omitted: GitOmitted };
+
+/** Lines of a file that others take the place of, each from the first of them to before the last. The file starts at 0. */
+export type GitBlock = { old: [from: number, to: number]; new: [from: number, to: number] };
+
+/** Some of the changes in a file, in their order. `version`: that of the file they were read in. */
+export type GitPart = { path: string; version: string; blocks: GitBlock[] };
+
+/** What a commit is made of. */
+export type GitCommitOf = {
+  message: string;
+  /** The files that go into it as they are now. Null: everything. */
+  paths: string[] | null;
+  /** The files that go into it only in part. */
+  parts?: GitPart[] | undefined;
+  /** The last commit, if this takes its place. */
+  amend?: string | undefined;
+};
+
+/** Changes that were put aside. Git keeps them as a commit. */
+export type GitStash = {
+  hash: string;
+  /** What the person called it. Null when they did not. */
+  message: string | null;
+  /** Where it was made. Null when no branch was checked out. */
+  branch: string | null;
+  /** In milliseconds. */
+  at: number;
+};
+
+export type GitCommit = {
+  /** Its whole name. */
+  hash: string;
+  /** Two or more: it is a merge. */
+  parents: string[];
+  author: string;
+  /** When it was made here, in milliseconds. */
+  at: number;
+  /** What stands at it, in full: `refs/heads/main`. */
+  refs: string[];
+  /** The first line of its message. */
+  subject: string;
+};
+
+/** What a history is of, and what is looked for in it. */
+export type GitLogOf = {
+  /** `HEAD` or a branch in full, such as `refs/remotes/origin/main`. Null: all branches. */
+  ref: string | null;
+  /** Not the commits that this has too, named as above. */
+  without?: string | undefined;
+  /** Only the commits that changed this file, under the names it had. */
+  path?: string | undefined;
+  /** A part of the message or the author, or how a commit's name begins. */
+  query?: string | undefined;
+};
+
+/** The newest first. `more`: there are older ones. */
+export type GitLog = { commits: GitCommit[]; more: boolean };
+
+/** One commit. `body`: its message after the first line. `changes`: against the first of its parents. */
+export type GitCommitDetail = GitCommit & { email: string; body: string; changes: GitChanges };
 
 /** Where a tool works. The host says so when it opens the App. */
 export type Where = {

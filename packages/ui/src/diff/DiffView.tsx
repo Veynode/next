@@ -2,11 +2,22 @@ import { type CSSProperties, memo, type Ref, useMemo, useState, type ReactNode }
 import { ChevronsUpDownIcon } from "lucide-react"
 
 import { Stretch, stretchesOf } from "../lib/stretch"
+import { Checkbox } from "../primitives/checkbox"
 import { type HighlightedSides, tokensOf } from "./highlight"
 import { fileDiff, type DiffLine, type FileDiffModel } from "./line-diff"
 import { LineText } from "./LineText"
 
-export type DiffViewProps = {
+/** Changed lines that are chosen together, from one place in the model's lines to before another. */
+export type DiffPick = { from: number; to: number; on: boolean }
+
+type Picks = {
+  /** Has a box beside the first line of each. In their order. */
+  picks?: readonly DiffPick[] | undefined
+  /** `at`: which of the picks. */
+  onPick?: ((at: number, on: boolean) => void) | undefined
+}
+
+export type DiffViewProps = Picks & {
   /** The text before; null or empty for a new file. */
   oldText?: string | null | undefined
   /** The text after; null for a deleted file. */
@@ -31,9 +42,19 @@ function Text({ line, sides }: { line: DiffLine; sides?: HighlightedSides | unde
   return line.text ? <LineText text={line.text} tokens={tokens} mark={line.mark} /> : " "
 }
 
-function Row({ line, sides }: { line: DiffLine; sides?: HighlightedSides | undefined }) {
+type RowProps = {
+  line: DiffLine
+  sides?: HighlightedSides | undefined
+  /** It is among lines that are not chosen. */
+  off: boolean
+  /** The box that stands before it, or its room. Undefined where nothing is chosen. */
+  box?: ReactNode
+}
+
+function Row({ line, sides, off, box }: RowProps) {
   return (
-    <div data-slot="diff-line" data-kind={line.kind}>
+    <div data-slot="diff-line" data-kind={line.kind} data-off={off || undefined}>
+      {box !== undefined && <span data-slot="diff-pick">{box}</span>}
       <span data-slot="diff-no">{line.oldNo ?? ""}</span>
       <span data-slot="diff-no">{line.newNo ?? ""}</span>
       <span data-slot="diff-sign" aria-hidden>
@@ -47,11 +68,20 @@ function Row({ line, sides }: { line: DiffLine; sides?: HighlightedSides | undef
   )
 }
 
-type LinesProps = { lines: DiffLine[]; from: number; to: number; sides?: HighlightedSides | undefined }
+type LinesProps = Picks & { lines: DiffLine[]; from: number; to: number; sides?: HighlightedSides | undefined }
 
-const Lines = memo(function Lines({ lines, from, to, sides }: LinesProps) {
+const Lines = memo(function Lines({ lines, from, to, sides, picks, onPick }: LinesProps) {
   const own = lines.slice(from, to)
   const kind = own[0]?.kind
+  const row = (line: DiffLine, i: number) => {
+    const place = from + i
+    const at = line.kind === "context" || !picks ? -1 : picks.findIndex((pick) => place < pick.to)
+    const pick = picks?.[at]
+    const box = pick && pick.from === place && (
+      <Checkbox checked={pick.on} onCheckedChange={(on) => onPick?.(at, on)} aria-label={`Change ${at + 1}`} />
+    )
+    return <Row key={i} line={line} sides={sides} off={pick?.on === false} box={picks && (box || null)} />
+  }
   return (
     <Stretch
       text={own.map(({ text }) => text)}
@@ -59,7 +89,7 @@ const Lines = memo(function Lines({ lines, from, to, sides }: LinesProps) {
       from={from}
       far={own.every((line) => line.kind === kind) ? kind : undefined}
     >
-      {() => own.map((line, i) => <Row key={i} line={line} sides={sides} />)}
+      {() => own.map(row)}
     </Stretch>
   )
 })
@@ -76,9 +106,11 @@ function Fold({ count, onOpen }: { count: number; onOpen: () => void }) {
 /**
  * A file's changes, line by line: two columns of line numbers, a sign, the line; the characters
  * that changed inside a replaced line marked, in the file's syntax colours when they have loaded. Unchanged stretches are folded; each fold opens on
- * its own. Long lines scroll sideways rather than wrap, so the columns stay in line.
+ * its own. Long lines scroll sideways rather than wrap, so the columns stay in line. With `picks` each change can be
+ * chosen or left, and the ones left are pale.
  */
-export function DiffView({ oldText, newText, model, sides, unfolded, onUnfoldedChange, ref }: DiffViewProps) {
+export function DiffView(props: DiffViewProps) {
+  const { oldText, newText, model, sides, unfolded, onUnfoldedChange, picks, onPick, ref } = props
   const diff = useMemo(() => model ?? fileDiff(oldText, newText), [model, oldText, newText])
   const [own, setOwn] = useState<ReadonlySet<number>>(() => new Set())
   const open = unfolded ?? own
@@ -91,7 +123,9 @@ export function DiffView({ oldText, newText, model, sides, unfolded, onUnfoldedC
   const parts: ReactNode[] = []
   const show = (from: number, to: number) => {
     for (const [start, end] of stretchesOf(from, to))
-      parts.push(<Lines key={start} lines={diff.lines} from={start} to={end} sides={sides} />)
+      parts.push(
+        <Lines key={start} lines={diff.lines} from={start} to={end} sides={sides} picks={picks} onPick={onPick} />,
+      )
   }
   let end = 0
   diff.hunks.forEach((hunk, i) => {
@@ -112,7 +146,7 @@ export function DiffView({ oldText, newText, model, sides, unfolded, onUnfoldedC
   const digits = String(Math.max(last?.oldNo ?? 0, last?.newNo ?? 0)).length
   return (
     <div ref={ref} data-slot="diff" role="table" aria-label="Changes">
-      <div data-slot="diff-scroll" style={{ "--digits": digits } as CSSProperties}>
+      <div data-slot="diff-scroll" data-picks={picks && ""} style={{ "--digits": digits } as CSSProperties}>
         {parts}
       </div>
     </div>

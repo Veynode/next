@@ -7,6 +7,8 @@ import type { Folders } from "./folders";
 import type { Repository } from "./repository";
 
 const PAGE = "ui://git/page";
+/** In one answer. A page asks for as many as it has shown when it reads them again. */
+const MOST_COMMITS = 2000;
 
 const where = {
   folder: z.string().refine(isAbsolute, "Not a whole path"),
@@ -19,6 +21,19 @@ const path = z
   .refine((one) => !one.startsWith("/") && !one.split("/").includes(".."), "Not a path in the repository");
 /** Git would take one that starts with a dash for an option. */
 const branch = z.string().regex(/^[^-]/, "Not a branch's name");
+
+/** A commit's whole name, and that of a branch in full. */
+const HASH = "[\\da-f]{40}|[\\da-f]{64}";
+const hash = z.string().regex(new RegExp(`^(${HASH})$`), "Not a commit's name");
+const ref = z.string().regex(/^refs\/(heads|remotes)\/\S+$/, "Not a branch's name in full");
+/** What a file is compared in. */
+const side = z.union([
+  z.enum(["uncommitted", "wholeBranch"]),
+  z.templateLiteral([z.enum(["commit", "stash"]), ":", hash]),
+]);
+const line = z.number().int().min(0);
+const lines = z.tuple([line, line]);
+const part = z.object({ path, version: z.string(), blocks: z.array(z.object({ old: lines, new: lines })).min(1) });
 
 /** For the page. An agent has Git itself. */
 const forPage = { ui: { visibility: ["app"] } };
@@ -76,11 +91,48 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
     "text",
     {
       description: "A changed file, before and after",
-      inputSchema: z.object({ ...where, scope: z.enum(["uncommitted", "wholeBranch"]), path }),
+      inputSchema: z.object({ ...where, scope: side, path }),
       annotations: { readOnlyHint: true },
       _meta: forPage,
     },
-    async ({ scope, path: file, ...at }) => answer(file, await folders.text(at, scope, file)),
+    async ({ scope, path: file, ...at }) => answer(file, await (await folders.repository(at)).text(scope, file)),
+  );
+
+  server.registerTool(
+    "log",
+    {
+      description: "The commits of a branch or of all, the newest first",
+      inputSchema: z.object({
+        ...where,
+        ref: z.union([z.literal("HEAD"), ref]).nullable(),
+        without: z.union([z.literal("HEAD"), ref]).optional(),
+        path: path.optional(),
+        query: z.string().trim().min(1).optional(),
+        skip: z.number().int().min(0),
+        most: z.number().int().min(1).max(MOST_COMMITS),
+      }),
+      annotations: { readOnlyHint: true },
+      _meta: forPage,
+    },
+    async ({ folder, alone, skip, most, ...of }) => {
+      const log = await (await folders.repository({ folder, alone })).log(of, skip, most);
+      return answer(`${log.commits.length} commits`, log);
+    },
+  );
+
+  server.registerTool(
+    "show",
+    {
+      description: "A commit, or a stash, and what it changed",
+      inputSchema: z.object({ ...where, commit: hash, stash: z.boolean().optional() }),
+      annotations: { readOnlyHint: true },
+      _meta: forPage,
+    },
+    async ({ commit, stash, ...at }) => {
+      const repository = await folders.repository(at);
+      const detail = await (stash ? repository.stashDetail(commit) : repository.commitDetail(commit));
+      return answer(detail.subject, detail);
+    },
   );
 
   /** A tool that changes something, and answers how the repository is after it. */
@@ -104,17 +156,72 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
 
   change(
     "commit",
-    "Commits these files as they are now; without `paths` everything",
-    { message: z.string().trim().min(1), paths: z.array(path).min(1).nullable() },
-    (repository, { message, paths }) => repository.commit(message, paths),
+    "Commits these files as they are now, and of `parts` some changes; without `paths` everything",
+    {
+      message: z.string().trim().min(1),
+      paths: z.array(path).nullable(),
+      parts: z.array(part).optional(),
+      amend: hash.optional().describe("The last commit, if this takes its place"),
+    },
+    (repository, given) => repository.commit(given),
   );
+  change(
+    "stash",
+    "Puts these files aside, and takes them back to the last commit; without `paths` everything",
+    { message: z.string().trim(), paths: z.array(path).min(1).nullable() },
+    (repository, { message, paths }) => repository.stash(message, paths),
+  );
+  change(
+    "unstash",
+    "Brings a stash back, or does nothing if there are conflicts. `drop`: and deletes it",
+    { stash: hash, drop: z.boolean() },
+    (repository, { stash, drop }) => repository.unstash(stash, drop),
+  );
+  change("drop_stash", "Deletes a stash", { stash: hash }, (repository, { stash }) => repository.dropStash(stash));
   change("push", "Pushes the branch", {}, (repository) => repository.push());
+  change(
+    "force_push",
+    "Pushes the branch in place of what the remote has, unless that has commits that were never here",
+    {},
+    (repository) => repository.forcePush(),
+  );
   change("pull", "Pulls, when nothing has to be merged", {}, (repository) => repository.pull());
   change(
     "switch",
-    "Goes to a branch, or makes one from here",
-    { branch, create: z.boolean() },
-    (repository, { branch: to, create }) => repository.switchTo(to, create),
+    "Goes to a branch, or makes one, from here or `from` elsewhere",
+    { branch, create: z.boolean(), from: z.union([hash, ref]).optional() },
+    (repository, { branch: to, create, from }) => repository.switchTo(to, create, from),
+  );
+  change(
+    "switch_remote",
+    "Goes to a branch of a remote, by one here that follows it",
+    { branch },
+    (repository, { branch: to }) => repository.switchToRemote(to),
+  );
+  change("fetch", "Asks the remotes what is new", {}, (repository) => repository.fetch());
+  change(
+    "merge",
+    "Merges a branch into this one, or does nothing if there are conflicts",
+    { ref },
+    (repository, given) => repository.merge(given.ref),
+  );
+  change(
+    "cherry_pick",
+    "Makes a commit's change here too, or does nothing if there are conflicts",
+    { commit: hash },
+    (repository, { commit }) => repository.cherryPick(commit),
+  );
+  change(
+    "revert",
+    "Takes a commit back with a new one, or does nothing if there are conflicts",
+    { commit: hash },
+    (repository, { commit }) => repository.revert(commit),
+  );
+  change(
+    "delete_branch",
+    "Deletes a branch on this computer whose commits are all in another",
+    { branch },
+    (repository, { branch: gone }) => repository.deleteBranch(gone),
   );
   change(
     "discard",

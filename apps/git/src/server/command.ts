@@ -1,8 +1,17 @@
 /** Git said no. The message is for the person. */
-export class GitError extends Error {}
+export class GitError extends Error {
+  constructor(
+    message: string,
+    /** How it ended, and all that it wrote to its output. */
+    readonly code?: number,
+    readonly output = "",
+  ) {
+    super(message);
+  }
+}
 
 type Options = {
-  input?: string;
+  input?: string | Buffer;
   timeout?: number;
   env?: Record<string, string>;
 };
@@ -35,7 +44,8 @@ export async function git(
   ]);
   const output = Buffer.from(out);
   if (child.signalCode) throw new GitError(`git ${args[0]} took too long and was stopped`);
-  if (code !== 0) throw new GitError(explain(said || output.toString()) || `git ${args[0]} failed`);
+  if (code !== 0)
+    throw new GitError(explain(said || output.toString()) || `git ${args[0]} failed`, code, output.toString());
   return output;
 }
 

@@ -3,20 +3,23 @@ import { useState } from "react"
 
 import { act } from "./store"
 
-type BranchDialogProps = { open: boolean; onOpenChange: (open: boolean) => void }
+/** A commit or a branch, for Git and for the person. */
+export type From = { ref: string; name: string }
 
-/** A new branch from where the folder is now. What is not committed comes along. */
-export function BranchDialog({ open, onOpenChange }: BranchDialogProps) {
+type BranchDialogProps = { from?: From | undefined; open: boolean; onOpenChange: (open: boolean) => void }
+
+/** A new branch, from where the folder is now or `from` elsewhere. What is not committed comes along. */
+export function BranchDialog({ from, open, onOpenChange }: BranchDialogProps) {
   return (
     <Dialog open={open} onOpenChange={(to) => onOpenChange(to)}>
       <DialogContent>
-        <NewBranch onDone={() => onOpenChange(false)} />
+        <NewBranch from={from} onDone={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   )
 }
 
-function NewBranch({ onDone }: { onDone: () => void }) {
+function NewBranch({ from, onDone }: { from: From | undefined; onDone: () => void }) {
   const [name, setName] = useState("")
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -26,7 +29,7 @@ function NewBranch({ onDone }: { onDone: () => void }) {
     if (!branch || busy) return
     setBusy(true)
     setError(undefined)
-    act("switch", { branch, create: true })
+    act("switch", { branch, create: true, from: from?.ref })
       .then(onDone, (reason: Error) => setError(reason.message))
       .finally(() => setBusy(false))
   }
@@ -34,6 +37,7 @@ function NewBranch({ onDone }: { onDone: () => void }) {
     <>
       <DialogHeader className="pr-10">
         <DialogTitle className="leading-normal">New branch</DialogTitle>
+        {from && <p className="truncate text-sm text-muted-foreground">From {from.name}</p>}
       </DialogHeader>
       <form
         className="flex flex-col gap-4"

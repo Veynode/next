@@ -1,11 +1,28 @@
 import { useSyncExternalStore } from "react"
 
-import type { Changes, GitScope, GitStatus, Where } from "../git"
+import type {
+  Changes,
+  GitChanges,
+  GitCommitOf,
+  GitFile,
+  GitLogOf,
+  GitPart,
+  GitScope,
+  GitSide,
+  GitStatus,
+  GitText,
+  Where,
+} from "../git"
+import { partOf } from "./blocks"
 import { call, connect, request } from "./host"
 import { holdFieldsAt } from "./keyboard"
 
-/** What the list shows: a comparison in Git, or what the agent said it changed. */
-export type Scope = GitScope | "chat"
+/** What a list of files shows: a comparison in Git, or what the agent said it changed. */
+export type Scope = GitSide | "chat"
+/** What the page shows. */
+export type Tab = GitScope | "chat" | "history" | "stashes"
+/** What the history is of. */
+export type LogOf = Pick<GitLogOf, "ref" | "path">
 
 /** A file the agent changed in the conversation. `version`: another one has other texts. */
 export type ChatFile = { path: string; isNew: boolean; added: number; deleted: number; version: string }
@@ -20,10 +37,19 @@ export type View = {
   status: GitStatus | null | undefined
   /** Why there is no status. */
   error: string | undefined
-  scope: Scope
+  scope: Tab
+  log: LogOf
+  /** The commit that is open, by its name. */
+  opened: string | undefined
+  /** The stash that is open, by its name. */
+  stash: string | undefined
   message: string
+  /** The last commit, while the next one is to take its place. `was`: what it says. `draft`: what was written before. */
+  amend: { commit: string; was: string; draft: string } | undefined
   /** The files that stay out of the commit. */
   left: ReadonlySet<string>
+  /** Of files that go in only in part: the changes that stay out, by their lines (`blocksOf`). */
+  leftBlocks: ReadonlyMap<string, readonly string[]>
   /** Null: the host is still reading them. Undefined where it tells of no conversation. */
   edits: ChatFile[] | null | undefined
   /** There is a chat that takes files. Only Veynode says so. */
@@ -37,8 +63,13 @@ let view: View = {
   status: undefined,
   error: undefined,
   scope: "uncommitted",
+  log: { ref: null },
+  opened: undefined,
+  stash: undefined,
   message: "",
+  amend: undefined,
   left: new Set(),
+  leftBlocks: new Map(),
   edits: undefined,
   takesFiles: false,
 }
@@ -63,30 +94,37 @@ const show = (patch: Partial<View>) => {
   for (const listener of listeners) listener()
 }
 
+type Chosen = "scope" | "log" | "opened" | "stash" | "message" | "amend" | "left" | "leftBlocks"
+
 /** What the person sets. It outlives the page, which a browser may load again when its place on the screen changes. */
-export function change(patch: Partial<Pick<View, "scope" | "message" | "left">>): void {
+export function change(patch: Partial<Pick<View, Chosen>>): void {
   show(patch)
   keep()
 }
 
 function keep(): void {
-  const { scope, message, left } = view
+  const { scope, log, opened, stash, message, amend, left, leftBlocks } = view
+  const kept: Kept = { scope, log, opened, stash, message, amend, left: [...left], leftBlocks: [...leftBlocks], sent }
   try {
-    if (place) sessionStorage.setItem(place, JSON.stringify({ scope, message, left: [...left], sent }))
+    if (place) sessionStorage.setItem(place, JSON.stringify(kept))
   } catch {
     // Without storage it is kept as long as the page.
   }
 }
 
+type Kept = Pick<View, Exclude<Chosen, "left" | "leftBlocks">> & {
+  left: string[]
+  leftBlocks?: [string, readonly string[]][]
+  sent?: typeof sent
+}
+
 function recall(): void {
   try {
-    const kept = JSON.parse(sessionStorage.getItem(place) ?? "null") as
-      | (Pick<View, "scope" | "message"> & { left: string[]; sent?: typeof sent })
-      | null
+    const kept = JSON.parse(sessionStorage.getItem(place) ?? "null") as Kept | null
     if (!kept) return
-    const { scope, message, left } = kept
-    sent = kept.sent
-    show({ scope, message, left: new Set(left) })
+    const { left, leftBlocks, sent: before, ...rest } = kept
+    sent = before
+    show({ ...rest, left: new Set(left), leftBlocks: new Map(leftBlocks) })
   } catch {
     // As above.
   }
@@ -120,21 +158,72 @@ export function counted(path: string, version: string, counts: Pick<ChatFile, "a
 export const act = async (tool: string, args: Record<string, unknown> = {}): Promise<void> =>
   hear(await ask<Changes>(tool, args))
 
-/** Commits, and then the message has done its work. Null: every file. */
-export async function commit(paths: string[] | null): Promise<void> {
-  const { message, status } = view
+/** The message has done its work. What was written before the last commit was opened again is back. */
+const committed = (): Partial<View> => ({ message: view.amend?.draft ?? "", amend: undefined })
+
+/** The files that are not left out. Null: all there are, which may be more than are listed. */
+function chosen({ files, total }: GitChanges): GitFile[] | null {
+  const { left, leftBlocks } = view
+  if (left.size === 0 && leftBlocks.size === 0 && total > files.length) return null
+  return files.filter(({ path }) => !left.has(path))
+}
+
+/** Where the changes are that go in is looked up now: a file may be another one than when they were chosen. */
+async function chosenParts(files: GitFile[]) {
+  const parts = await Promise.all(
+    files.map(async (file) => {
+      const out = view.leftBlocks.get(file.path)
+      return out ? partOf(file, await ask<GitText>("text", { scope: "uncommitted", path: file.path }), out) : "all"
+    }),
+  )
+  return {
+    paths: files.filter((_, i) => parts[i] === "all").map(({ path }) => path),
+    parts: parts.filter((part): part is GitPart => typeof part === "object"),
+  }
+}
+
+/** Commits what is chosen, and then the message has done its work. */
+export async function commit(): Promise<void> {
+  const { message, status, amend } = view
+  if (!status) return
   committing = true
-  sent = { message, head: status?.commit ?? null }
+  sent = { message, head: status.commit }
   keep()
   try {
-    await act("commit", { message, paths })
+    const files = chosen(status.uncommitted)
+    const { paths, parts } = files ? await chosenParts(files) : { paths: null, parts: [] }
+    if (!amend && paths?.length === 0 && parts.length === 0) throw new Error("Nothing is chosen to commit")
+    await act("commit", { message, paths, parts, amend: amend?.commit } satisfies GitCommitOf)
     // Not what was written meanwhile.
-    if (view.message === message) show({ message: "" })
+    show(view.message === message ? committed() : { amend: undefined })
+    // What is not committed of these files stays out as a whole.
+    const partly = parts.map(({ path }) => path)
+    show({ left: new Set([...view.left, ...partly]) })
+    show({ leftBlocks: new Map([...view.leftBlocks].filter(([path]) => !partly.includes(path))) })
   } finally {
     committing = false
     sent = undefined
     keep()
   }
+}
+
+/** Puts the chosen files aside, under the message if there is one. */
+export async function stash(): Promise<void> {
+  const { message, status, leftBlocks } = view
+  if (!status) return
+  const files = chosen(status.uncommitted)
+  const partly = files?.find(({ path }) => leftBlocks.has(path))
+  if (partly) throw new Error(`Only whole files can be stashed. Choose all of ${partly.path}, or nothing of it`)
+  await act("stash", { message: message.trim(), paths: files?.map(({ path }) => path) ?? null })
+  if (view.message === message) change({ message: "" })
+}
+
+/** The next commit takes the place of the last one, and starts with what that says; or it does not any more. */
+export function amendLast(on: boolean): void {
+  const { status, message, amend } = view
+  if (!on) change({ message: amend && message !== amend.was ? message : (amend?.draft ?? message), amend: undefined })
+  else if (status?.commit && !amend)
+    change({ message: status.message, amend: { commit: status.commit, was: status.message, draft: message } })
 }
 
 function hear(changes: Changes): void {
@@ -143,14 +232,17 @@ function hear(changes: Changes): void {
   const { status } = changes
   const listed = new Set(status?.uncommitted.files.map(({ path }) => path))
   const left = new Set([...view.left].filter((path) => listed.has(path)))
+  const leftBlocks = new Map([...view.leftBlocks].filter(([path]) => listed.has(path)))
   show({ status, error: undefined })
   // The page that sent it is gone, and the commit was made.
   if (sent && !committing && status && status.commit !== sent.head) {
     const done = view.message === sent.message
     sent = undefined
-    change(done ? { message: "" } : {})
+    change(done ? committed() : { amend: undefined })
   }
-  if (left.size !== view.left.size) change({ left })
+  // Somebody else made another one meanwhile.
+  if (view.amend && !committing && status?.commit !== view.amend.commit) amendLast(false)
+  if (left.size !== view.left.size || leftBlocks.size !== view.leftBlocks.size) change({ left, leftBlocks })
 }
 
 /** Only Veynode says when it does not show this page. */

@@ -16,17 +16,18 @@ import {
   toast,
   useIsMobile,
 } from "@veynode/ui"
-import { CopyIcon, MessageSquarePlusIcon, Trash2Icon, Undo2Icon, XIcon } from "lucide-react"
+import { CopyIcon, HistoryIcon, MessageSquarePlusIcon, Trash2Icon, Undo2Icon, XIcon } from "lucide-react"
 import { type ReactElement, type ReactNode, useRef, useState } from "react"
 
 import type { GitFile } from "../git"
-import { act, addToContext, placeOf, type Scope, useView } from "./store"
+import { act, addToContext, change, placeOf, type Scope, useView } from "./store"
 
 type File = Pick<GitFile, "path" | "kind">
 type FileProps = { file: File; scope: Scope }
 
 const ADD = "Add to Context"
 const COPY = "Copy path"
+const HISTORY = "Show history"
 const DISCARD = "Discard changes"
 /** What cannot be taken back says what it does. */
 const forGood = ({ kind }: File) => (kind === "new" ? "Delete this file" : "Back to the last commit")
@@ -34,25 +35,30 @@ const forGood = ({ kind }: File) => (kind === "new" ? "Delete this file" : "Back
 const copyPath = ({ path }: File) =>
   // A page that did not come over HTTPS has no clipboard.
   void (async () => navigator.clipboard.writeText(path))().catch(() => toast.error("Could not copy"))
+const showHistory = ({ path }: File) => change({ scope: "history", log: { ref: "HEAD", path }, opened: undefined })
 const discard = ({ path }: File) => void act("discard", { path }).catch((error: Error) => toast.error(error.message))
 
 /** What the scope and the chat allow. */
 function useAllowed({ file: { path, kind }, scope }: FileProps) {
   const { takesFiles } = useView()
+  const now = scope === "uncommitted" || scope === "wholeBranch"
   return {
-    // One that is deleted is not there to be read.
-    canAdd: takesFiles && kind !== "deleted",
+    // One that is deleted is not there to be read, and one of a commit may be gone since.
+    canAdd: takesFiles && kind !== "deleted" && (now || scope === "chat"),
     canDiscard: scope === "uncommitted",
+    // What the conversation tells of may be in no repository.
+    hasHistory: scope !== "chat" && !(kind === "new" && (scope === "uncommitted" || scope.startsWith("stash:"))),
     add: () => void addToContext([{ path: placeOf(path, scope) }]).catch((error: Error) => toast.error(error.message)),
   }
 }
 
 /** What can be done with a changed file, as the items of a menu. */
 function FileMenuItems({ file, scope }: FileProps) {
-  const { canAdd, canDiscard, add } = useAllowed({ file, scope })
+  const { canAdd, canDiscard, hasHistory, add } = useAllowed({ file, scope })
   return (
     <>
       {canAdd && <DropdownMenuItem onClick={add}>{ADD}</DropdownMenuItem>}
+      {hasHistory && <DropdownMenuItem onClick={() => showHistory(file)}>{HISTORY}</DropdownMenuItem>}
       <DropdownMenuItem onClick={() => copyPath(file)}>{COPY}</DropdownMenuItem>
       {canDiscard && (
         <DropdownMenuSub>
@@ -112,7 +118,7 @@ export function FileMenu({ file, scope, row, children }: FileMenuProps) {
 
 /** The same for a finger. */
 function FileChoices({ file, scope, close }: FileProps & { close: () => void }) {
-  const { canAdd, canDiscard, add } = useAllowed({ file, scope })
+  const { canAdd, canDiscard, hasHistory, add } = useAllowed({ file, scope })
   const [discarding, setDiscarding] = useState(false)
   const last = (what: (file: File) => void) => () => {
     close()
@@ -144,6 +150,7 @@ function FileChoices({ file, scope, close }: FileProps & { close: () => void }) 
           <>
             <Actions>
               {canAdd && <Action icon={<MessageSquarePlusIcon />} name={ADD} onClick={last(add)} />}
+              {hasHistory && <Action icon={<HistoryIcon />} name={HISTORY} onClick={last(showHistory)} />}
               <Action icon={<CopyIcon />} name={COPY} onClick={last(copyPath)} />
             </Actions>
             {canDiscard && (

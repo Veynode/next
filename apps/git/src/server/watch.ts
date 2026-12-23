@@ -11,10 +11,10 @@ const REST = 4;
 const POLL_MS = 3000;
 
 /**
- * What Git writes for itself. What a command changed shows in the other files of `.git`. Outside of it, a `.lock` is
- * a file like any other, such as Cargo's.
+ * What Git writes for itself. What a command changed shows in the other files of `.git`, but for the stashes: all but
+ * the last of them are only in a log. Outside of it, a `.lock` is a file like any other, such as Cargo's.
  */
-const isNoise = (name: string) => /(^|\/)\.git\/((.*\/)?(objects|logs)\/|.*\.lock$)/.test(name);
+const isNoise = (name: string) => /(^|\/)\.git\/((.*\/)?(objects|logs)\/(?!refs\/stash$)|.*\.lock$)/.test(name);
 
 /** Looks at a repository again whenever something in it changes. */
 export class RepositoryWatch {

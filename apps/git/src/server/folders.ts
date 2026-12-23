@@ -91,10 +91,11 @@ export class Folders {
     }
   }
 
-  async text(where: Where, ...what: Parameters<Repository["text"]>): ReturnType<Repository["text"]> {
+  /** For a question that changes nothing. */
+  async repository(where: Where): Promise<Repository> {
     const repository = this.#followed.get(keyOf(where))?.repository ?? (await find(where));
     if (!repository) throw new Error("This folder is not in a Git repository");
-    return repository.text(...what);
+    return repository;
   }
 
   close(): void {

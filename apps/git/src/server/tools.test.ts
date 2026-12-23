@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { Changes } from "../git";
+import type { Changes, GitCommitDetail, GitLog, GitText } from "../git";
 import { Folders } from "./folders";
 import { gitServer } from "./tools";
 
@@ -104,4 +104,40 @@ test("what is refused says why, and no path leads out of the repository", async 
   await expect(call("push")).rejects.toThrow("nowhere to push");
   for (const path of ["../a", "/etc/hosts", "a/../../b"]) await expect(call("discard", { path })).rejects.toThrow();
   await expect(call("switch", { branch: "--orphan", create: false })).rejects.toThrow();
+  for (const ref of ["--output=/tmp/x", "main", "refs/heads/a b"])
+    await expect(call("log", { ref, skip: 0, most: 1 })).rejects.toThrow();
+  await expect(call("text", { scope: "commit:HEAD", path: "a" })).rejects.toThrow();
+  await expect(call("show", { commit: "HEAD" })).rejects.toThrow();
+});
+
+test("a commit of the history can be opened, and a file in it", async () => {
+  makeRepository();
+  writeFileSync(join(folder, "a.txt"), "a\n");
+  await call("commit", { message: "First", paths: null });
+  const { commits } = await call<GitLog>("log", { ref: "HEAD", skip: 0, most: 10 });
+  const commit = commits[0]!.hash;
+  const { changes } = await call<GitCommitDetail>("show", { commit });
+  expect(changes.files).toMatchObject([{ path: "a.txt", kind: "new" }]);
+  expect(await call<GitText>("text", { scope: `commit:${commit}`, path: "a.txt" })).toEqual({
+    oldText: null,
+    newText: "a\n",
+  });
+});
+
+test("some of a file's changes are committed, and the others put aside", async () => {
+  makeRepository();
+  writeFileSync(join(folder, "a.txt"), "1\n2\n3\n");
+  await call("commit", { message: "First", paths: null });
+  writeFileSync(join(folder, "a.txt"), "one\n2\nthree\n");
+  const { version } = (await call("changes")).status!.uncommitted.files[0]!;
+  const parts = [{ path: "a.txt", version, blocks: [{ old: [0, 1], new: [0, 1] }] }];
+  await call("commit", { message: "Second", paths: [], parts });
+  const { stashes } = (await call("stash", { message: "", paths: ["a.txt"] })).status!;
+  const stash = stashes[0]!.hash;
+  expect((await call<GitCommitDetail>("show", { commit: stash, stash: true })).changes).toMatchObject({ total: 1 });
+  expect(await call<GitText>("text", { scope: `stash:${stash}`, path: "a.txt" })).toEqual({
+    oldText: "one\n2\n3\n",
+    newText: "one\n2\nthree\n",
+  });
+  expect((await call("drop_stash", { stash })).status!.stashes).toEqual([]);
 });
