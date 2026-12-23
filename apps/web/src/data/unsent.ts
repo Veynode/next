@@ -59,7 +59,7 @@ export const unsent = {
   /** What was made here, such as a picture of a screen, goes along with the next words. */
   async addMade(chat: string, file: File): Promise<void> {
     const made = await attach(file)
-    unsent.change(chat, (now) => (now.starting ? now : { ...now, attached: [...now.attached, made] }))
+    unsent.change(chat, (now) => (now.starting ? now : { ...now, attached: [...now.attached, ...made] }))
   },
 
   drop: (chat: string): void => unsent.change(chat, () => nothingUnsent),
