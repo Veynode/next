@@ -25,7 +25,7 @@ import { isSession, useAppNavigator } from "../../navigation"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { later } from "../../shell/later"
 import { RowMenu } from "../../shell/RowMenu"
-import { computerName, folderName, NO_FOLDER } from "./folder-name"
+import { folderName, NO_FOLDER } from "./folder-name"
 import { CHAT_ICON, FOLDER_CHATS, FOLDER_ICON, FOLDER_ROW } from "./list-look"
 import { closedAtom, inOrder, movedTo, orderAtom, reordered } from "./order"
 import { SessionMenuItems } from "./SessionActions"
@@ -159,7 +159,6 @@ export function SessionList() {
           <FolderGroup
             key={folder.key}
             folder={folder}
-            named={places.length > 1}
             open={wide ? open : undefined}
             closed={closed.includes(folder.key)}
             onClose={(closes) =>
@@ -180,7 +179,6 @@ export function SessionList() {
 /** A folder and its chats. A press on its name folds them away, and by it the folder is dragged with them. */
 function FolderGroup(props: {
   folder: Folder
-  named: boolean
   /** The session whose page is open. */
   open: string | undefined
   closed: boolean
@@ -216,7 +214,6 @@ function FolderGroup(props: {
       <Collapsible open={!closed} onOpenChange={(opens) => props.onClose(!opens)}>
         <FolderRow
           folder={folder}
-          named={props.named}
           hides={closed ? { status: statusOf(folder), open: ids.includes(props.open ?? "") } : undefined}
           lift={lift}
         />
@@ -366,13 +363,11 @@ function statusOf({ place, inside }: Folder): SessionStatus {
 
 function FolderRow(props: {
   folder: Folder
-  /** There are other computers, so it says which one it is on. */
-  named: boolean
   /** Its chats are folded away: what they do, and whether the page of one is open. */
   hides: { status: SessionStatus; open: boolean } | undefined
   lift: ReturnType<typeof useLift>
 }) {
-  const { folder, named, hides, lift } = props
+  const { folder, hides, lift } = props
   const { place } = folder
   // One that works in it.
   const session = folder.inside[0]!
@@ -390,11 +385,6 @@ function FolderRow(props: {
       </span>
       <ChevronDownIcon data-chevron className="-ml-1 size-3.5 flex-none text-muted-foreground" />
       <span className="flex-1" />
-      {named && place.id !== undefined && (
-        <span className="max-w-1/2 flex-none truncate text-xs text-muted-foreground" title={place.name}>
-          {computerName(place)}
-        </span>
-      )}
       {hides && hides.status !== "idle" && <StatusMark status={hides.status} />}
     </>
   )
@@ -410,7 +400,14 @@ function FolderRow(props: {
       overlay="folder"
       param={session.id}
       onOpen={lift.onMenu}
-      row={<CollapsibleTrigger className={look} title={cwd} {...lift.handle} />}
+      // Which computer it is on is said here only: beside the name it took the room of that.
+      row={
+        <CollapsibleTrigger
+          className={look}
+          title={place.id === undefined ? cwd : `${cwd} · ${place.name}`}
+          {...lift.handle}
+        />
+      }
       items={
         <DropdownMenuItem onClick={() => navigator.openOverlay("folder", { param: session.id })}>
           Change icon
