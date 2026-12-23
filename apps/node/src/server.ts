@@ -1,5 +1,6 @@
 import {
   type AgentInfo,
+  type Browsers as BrowsersTold,
   InvalidRequest,
   LOCKED,
   type Method,
@@ -14,7 +15,7 @@ import {
   sandboxResponse,
   sandboxUrl,
 } from "@veynode/protocol";
-import type { Stream } from "@veynode/link";
+import { AccountClient, type Stream } from "@veynode/link";
 
 import { agentInfo } from "./acp/agent-info";
 import { type AgentProgram, isInTerminal } from "./acp/agents";
@@ -40,8 +41,9 @@ import type { McpConfigStore } from "./mcp/config";
 import { McpEntry } from "./mcp/entry";
 import { McpServers, type OwnPrograms } from "./mcp/servers";
 import { responsibleProgram, toAllow } from "./programs";
+import { Browsers } from "./server/browsers";
 import { Computers, type ComputersOptions, thisComputer } from "./server/computers";
-import { MyAccountClient } from "./server/my-account";
+import { RelayLine } from "./server/relay-line";
 import { webApp } from "./server/web";
 import type { AccountStore } from "./store/account-store";
 import type { ComputerStore } from "./store/computer-store";
@@ -57,7 +59,7 @@ type Browser = {
   channels: Map<number, Watching>;
   uploads: Uploads;
   draft?: Draft;
-  /** It is on another computer, whose node serves the sandbox to it, at this port. */
+  /** It is not on this computer, but on another one, whose node serves the sandbox to it at this port, or at none. */
   remote?: { port: number };
 };
 /** A browser's socket here, or its stream from another computer. */
@@ -100,16 +102,18 @@ export type ServerOptions = {
   holdOffSleep?: Hold | undefined;
   computers: ComputerStore;
   account: AccountStore;
+  /** A browser asks to be let in. `isSeen`: a page of this computer shows it. */
+  onAsking?: ((asking: NonNullable<BrowsersTold["asking"]>, isSeen: boolean) => void) | undefined;
   config: ConfigStore;
   /** Where other computers connect, while they may. */
   peers: Pick<ComputersOptions, "port" | "addresses">;
 };
 
 /**
- * Which computers may come in, and the account, are decided on the computer itself: not by a page on another one. And a
- * sign-in to an MCP server comes back to an address that only a browser on this computer reaches.
+ * Which computers and browsers may come in, and the account, are decided on the computer itself: not by a page elsewhere.
+ * And a sign-in to an MCP server comes back to an address that only a browser on this computer reaches.
  */
-const ONLY_HERE = /^(computer|account)\/|^server\/sign_in$/;
+const ONLY_HERE = /^(computer|browser|account)\/|^server\/sign_in$/;
 
 /** Each MCP server's Apps run on a host name of their own, which leads to this computer: so their origin is not Veynode's. */
 const APP_HOST = /^app-[0-9a-f]{16}\.localhost$/;
@@ -141,7 +145,7 @@ export function serve(options: ServerOptions) {
       if (desktop.isControlled || sessions.list().some(({ takeover }) => takeover && !takeover.terminal))
         return "The person has taken over the screen";
       // Else an agent could press the answer itself.
-      if (acts && sessions.list().some(({ status }) => status === "waiting"))
+      if (acts && (browsers.told().asking || sessions.list().some(({ status }) => status === "waiting")))
         return "A question in Veynode waits for the person's answer";
       return undefined;
     },
@@ -150,7 +154,21 @@ export function serve(options: ServerOptions) {
   const entry = new McpEntry();
   const awake = new Awake(options.holdOffSleep ?? (() => () => {}));
   const name = () => config.get().name ?? thisComputer();
-  const account = new MyAccountClient(options.account, () => options.computers.identity(), name);
+  const account = new AccountClient({
+    service: options.account.service,
+    kind: "computer",
+    store: {
+      get token() {
+        return options.account.token;
+      },
+      set: (token) => {
+        options.account.set(token);
+        line.keep(token !== undefined);
+      },
+    },
+    identity: () => options.computers.identity(),
+    name,
+  });
 
   // Before anything of the data is read or written: when another Veynode runs on it, this throws.
   const server = Bun.serve<Local>({
@@ -242,16 +260,38 @@ export function serve(options: ServerOptions) {
   const drafts = new Drafts(sessions);
   const history = new History(agents);
 
+  const own = () => [...sockets].filter(({ data }) => !data.remote);
+  const toOwn = (message: NodeMessage) => own().forEach((socket) => send(socket, message));
   const computers = new Computers({
     ...options.peers,
     store: options.computers,
     name,
     serve: serveRemote,
-    onChange: () =>
-      sockets.forEach(
-        (socket) => !socket.data.remote && send(socket, { event: "computers", computers: computers.list() }),
-      ),
+    onChange: () => toOwn({ event: "computers", computers: computers.list() }),
   });
+  let asked: string | undefined;
+  const browsers = new Browsers({
+    store: options.computers,
+    name,
+    serve: serveRemote,
+    onChange: () => {
+      const now = browsers.told();
+      toOwn({ event: "browsers", browsers: now });
+      if (now.asking && now.asking.number !== asked) options.onAsking?.(now.asking, own().length > 0);
+      asked = now.asking?.number;
+    },
+  });
+  const line = new RelayLine({
+    service: options.account.service,
+    identity: () => options.computers.identity(),
+    onCall: (socket) => browsers.take(socket),
+    onDevices: async (devices) => {
+      // A list without this computer is of no account it is in.
+      if (devices.includes((await options.computers.identity()).publicKey)) browsers.only(devices);
+    },
+    onSignedOut: () => void account.read().catch(() => {}),
+  });
+  line.keep(options.account.token !== undefined);
 
   let { computerUse } = config.get();
   config.onChange(() => {
@@ -459,7 +499,8 @@ export function serve(options: ServerOptions) {
     "app/open": async (params, { data }) => {
       const { server: name, view } = await sessions.get(params.sessionId).apps.view(params.appId);
       const { html, csp, mayCopy = false } = view;
-      const at = data.remote?.port ?? server.port;
+      const at = data.remote ? data.remote.port : server.port;
+      if (!at) throw new Error("Open this chat on that computer to use this App");
       return { url: sandboxUrl(`http://${appHost(name)}:${at}`, csp), html, mayCopy };
     },
     "app/call": ({ sessionId, appId, tool, arguments: args, ...how }) =>
@@ -516,6 +557,14 @@ export function serve(options: ServerOptions) {
     "computer/join": (params) => computers.join(params.code),
     "computer/remove": (params) => {
       computers.remove(params.id);
+      return null;
+    },
+    "browser/answer": (params) => {
+      browsers.answer(params.number, params.allow);
+      return null;
+    },
+    "browser/remove": (params) => {
+      browsers.remove(params.id);
       return null;
     },
     "account/read": () => account.read(),
@@ -578,7 +627,7 @@ export function serve(options: ServerOptions) {
       computerUse: computer.using,
       name: thisComputer(),
       hasDesktop: hasDesktop(),
-      computers: socket.data.remote ? [] : computers.list(),
+      ...(socket.data.remote ? { computers: [] } : { computers: computers.list(), browsers: browsers.told() }),
     });
   }
 
@@ -609,7 +658,7 @@ export function serve(options: ServerOptions) {
     void socket.data.uploads.leave().catch(() => {});
   }
 
-  /** A browser on another computer. `why`: the port of its own node. */
+  /** A browser that is not on this computer. `why`: the port of its own node, if it has one. */
   function serveRemote(stream: Stream, why: string): void {
     const socket: Socket = {
       data: { open: new Set(), channels: new Map(), uploads: new Uploads(), remote: { port: Number(why) } },
@@ -637,6 +686,8 @@ export function serve(options: ServerOptions) {
       history.close();
       await desktop.stop();
       await computer.close();
+      line.keep(false);
+      browsers.stop();
       await computers.stop();
       await servers.close();
       await server.stop(true);

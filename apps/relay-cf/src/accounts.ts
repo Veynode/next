@@ -1,5 +1,12 @@
 import { verify } from "@veynode/crypto";
-import { type Account, type accountRequests, deviceWords } from "@veynode/protocol";
+import {
+  type Account,
+  type accountRequests,
+  type Device,
+  deviceWords,
+  type RelayAsk,
+  relayWords,
+} from "@veynode/protocol";
 import { betterAuth } from "better-auth";
 import { bearer, emailOTP } from "better-auth/plugins";
 import type { z } from "zod";
@@ -10,8 +17,12 @@ type Body<Path extends keyof typeof accountRequests> = z.infer<(typeof accountRe
 type Options = {
   db: D1Database;
   secret: string;
-  /** Where the service is, as the devices know it. */
+  /** For better-auth, which wants one without a path. */
   origin: string;
+  /** Where the service was asked, as the device knows it. */
+  service: string;
+  /** What the relay does for an account. */
+  hub: (account: string) => { changed(account: string): Promise<void>; online(): Promise<string[]> };
   mail: (to: string, code: string) => Promise<void>;
   now?: () => number;
 };
@@ -21,6 +32,8 @@ export type Caller = { token: string | undefined; ip: string };
 const DAY_S = 86_400;
 const HOUR_MS = 3_600_000;
 const CODE_MINUTES = 10;
+/** What a device signed for the relay is good for so long: its clock may be wrong, and alone it opens no computer. */
+const PROOF_MS = 24 * HOUR_MS;
 /** Codes mailed to one address in an hour, and to all in a day: nobody floods a person, or spends what we may send. */
 const MAILS_TO_ONE = 10;
 const MAILS_TO_ALL = 1000;
@@ -52,39 +65,65 @@ export class Accounts {
   }
 
   async signIn({ email, code, device, proof }: Body<"/api/sign-in">, caller: Caller): Promise<{ token: string }> {
-    const words = new TextEncoder().encode(deviceWords(this.#options.origin, email, code));
+    const words = new TextEncoder().encode(deviceWords(this.#options.service, email, code));
     if (!(await verify(device.id, proof, words)))
       throw new Refusal(400, "This device could not show that it is itself");
     const token = await this.#redeem(email, code, caller);
     const session = await this.#session({ ...caller, token });
     // Signed in again, perhaps to another account: what it had before ends.
-    const { db } = this.#options;
+    const { db, hub } = this.#options;
+    const before = await this.#sessionOf(device.id);
     await db.batch([
       db.prepare('DELETE FROM "session" WHERE id = (SELECT session_id FROM device WHERE id = ?)').bind(device.id),
       db
-        .prepare("INSERT INTO device (id, session_id, name, seen_at) VALUES (?, ?, ?, ?)")
-        .bind(device.id, session.id, device.name, this.#now()),
+        .prepare("INSERT INTO device (id, session_id, name, kind, seen_at) VALUES (?, ?, ?, ?, ?)")
+        .bind(device.id, session.id, device.name, device.kind, this.#now()),
     ]);
+    if (before && before.userId !== session.userId) await hub(before.userId).changed(before.userId);
     return { token };
   }
 
   async read(caller: Caller): Promise<Account> {
     const { id, userId, email } = await this.#session(caller);
-    const { db } = this.#options;
+    const { db, hub } = this.#options;
     await db.prepare("UPDATE device SET seen_at = ? WHERE session_id = ?").bind(this.#now(), id).run();
+    // Without the relay there is still an account.
+    const online = await hub(userId)
+      .online()
+      .catch((error: unknown): string[] => {
+        console.error(error);
+        return [];
+      });
     const { results } = await db
       .prepare(
-        `SELECT device.id, device.name, seen_at AS seen FROM device JOIN "session" ON "session".id = session_id
+        `SELECT device.id, device.name, kind, seen_at AS seen, line_at IS NOT NULL AS relay
+         FROM device JOIN "session" ON "session".id = session_id
          WHERE "userId" = ? AND "expiresAt" > ? ORDER BY seen_at DESC`,
       )
       .bind(userId, new Date(this.#now()).toISOString())
-      .all<Account["devices"][number]>();
-    return { email, devices: results };
+      .all<Omit<Device, "relay" | "online"> & { relay: number }>();
+    return {
+      email,
+      devices: results.map((device) => ({ ...device, relay: device.relay === 1, online: online.includes(device.id) })),
+    };
   }
 
   async signOut(caller: Caller): Promise<void> {
-    const { id } = await this.#session(caller);
+    const { id, userId } = await this.#session(caller);
     await this.#options.db.prepare('DELETE FROM "session" WHERE id = ?').bind(id).run();
+    await this.#options.hub(userId).changed(userId);
+  }
+
+  /** The account of the device that asks something of the relay. */
+  async accountOf(ask: RelayAsk, at: number, proof: string, ip: string): Promise<string> {
+    const words = new TextEncoder().encode(relayWords(this.#options.service, ask, at));
+    if (!(Math.abs(this.#now() - at) < PROOF_MS && (await verify(ask.from, proof, words))))
+      throw new Refusal(401, SIGNED_OUT);
+    // As if it had asked with its token, so that a computer which only keeps its line stays signed in.
+    const { userId } = await this.#session({ token: (await this.#sessionOf(ask.from))?.token, ip });
+    if (ask.to === undefined && ask.answer === undefined)
+      await this.#options.db.prepare("UPDATE device SET line_at = ? WHERE id = ?").bind(this.#now(), ask.from).run();
+    return userId;
   }
 
   async removeDevice({ id }: Body<"/api/device/remove">, caller: Caller): Promise<void> {
@@ -93,6 +132,7 @@ export class Accounts {
       .prepare('DELETE FROM "session" WHERE "userId" = ? AND id = (SELECT session_id FROM device WHERE id = ?)')
       .bind(userId, id)
       .run();
+    await this.#options.hub(userId).changed(userId);
   }
 
   /** Not with a session alone: whoever took a device could do it. */
@@ -105,6 +145,7 @@ export class Accounts {
       .prepare("DELETE FROM mail_count WHERE key = ?")
       .bind(await hashOf(email))
       .run();
+    await this.#options.hub(userId).changed(userId);
   }
 
   /** Changes the code for a new session. */
@@ -121,6 +162,13 @@ export class Accounts {
     const found = (await answer.json()) as { session: { id: string }; user: { id: string; email: string } } | null;
     if (!found) throw new Refusal(401, SIGNED_OUT);
     return { id: found.session.id, userId: found.user.id, email: found.user.email };
+  }
+
+  async #sessionOf(device: string): Promise<{ token: string; userId: string } | null> {
+    return await this.#options.db
+      .prepare('SELECT token, "userId" FROM "session" WHERE id = (SELECT session_id FROM device WHERE id = ?)')
+      .bind(device)
+      .first<{ token: string; userId: string }>();
   }
 
   async #mail(to: string, code: string): Promise<void> {
@@ -188,6 +236,17 @@ export class Accounts {
       }),
     );
   }
+}
+
+/** The keys of the devices that are signed in. */
+export async function devicesOf(db: D1Database, account: string): Promise<string[]> {
+  const { results } = await db
+    .prepare(
+      'SELECT device.id FROM device JOIN "session" ON "session".id = session_id WHERE "userId" = ? AND "expiresAt" > ?',
+    )
+    .bind(account, new Date().toISOString())
+    .all<{ id: string }>();
+  return results.map(({ id }) => id);
 }
 
 /** An address as `mail_count` has it. */

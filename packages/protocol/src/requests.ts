@@ -283,6 +283,9 @@ const requestSchemas = {
   "computer/join": z.object({ code: z.string().trim().min(1).max(4000) }),
   /** Forgets it. It is told, and forgets this one too. */
   "computer/remove": z.object({ id: z.string() }),
+  /** Whether the browser that asks may control this computer. `number`: the one the person saw, as another may ask by now. */
+  "browser/answer": z.object({ number: z.string().max(20), allow: z.boolean() }),
+  "browser/remove": z.object({ id: z.string() }),
   /** The account this computer is signed in to, or null. The account service is asked each time. */
   "account/read": z.object({}),
   /** Mails a code to sign in with, or to delete the account with. */

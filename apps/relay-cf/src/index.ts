@@ -1,12 +1,16 @@
-import { accountRequests } from "@veynode/protocol";
+import { accountRequests, RELAY, RelayEnd, WEB_SERVICE } from "@veynode/protocol";
 import type { z } from "zod";
 
 import { Accounts, type Caller } from "./accounts";
+import { type Hub, refuse } from "./hub";
 import { mailer } from "./mail";
 import { Refusal } from "./refusal";
 
+export { Hub } from "./hub";
+
 export type Env = {
   ACCOUNTS: D1Database;
+  HUB: DurableObjectNamespace<Hub>;
   EMAIL?: SendEmail;
   ORIGIN: string;
   AUTH_SECRET?: string;
@@ -14,39 +18,74 @@ export type Env = {
 };
 
 const MOST_BYTES = 4096;
+/** Where it is for the web app, on the same host. */
+const UNDER = "/next";
+/** Nothing here is a page, whatever a browser takes it for. */
+const HEADERS = {
+  "cache-control": "no-store",
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
+  "x-content-type-options": "nosniff",
+};
 
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
-    if (url.protocol === "http:" && env.ORIGIN.startsWith("https:"))
-      return Response.redirect(`${env.ORIGIN}${url.pathname}${url.search}`, 301);
+    if (url.protocol === "http:" && env.ORIGIN.startsWith("https:")) {
+      url.protocol = "https:";
+      return Response.redirect(url.href, 301);
+    }
+    const under = url.pathname.startsWith(`${UNDER}/`) ? UNDER : "";
+    const path = url.pathname.slice(under.length);
+    const service = under ? WEB_SERVICE : env.ORIGIN;
+    if (path === RELAY && request.headers.get("upgrade") === "websocket")
+      return await relay(request, url, service, env);
     try {
-      return Response.json((await answer(request, url.pathname, env)) ?? null, {
-        headers: { "cache-control": "no-store" },
-      });
+      return Response.json((await answer(request, path, accountsOf(env, service))) ?? null, { headers: HEADERS });
     } catch (error) {
       const known = error instanceof Refusal;
       if (!known) console.error(error);
       return Response.json(
         { error: known ? error.message : "The account service has a problem. Try again later" },
-        { status: known ? error.status : 500, headers: { "cache-control": "no-store" } },
+        { status: known ? error.status : 500, headers: HEADERS },
       );
     }
   },
 } satisfies ExportedHandler<Env>;
 
-async function answer(request: Request, path: string, env: Env): Promise<unknown> {
+function accountsOf(env: Env, service: string): Accounts {
   if (!env.AUTH_SECRET) throw new Error("AUTH_SECRET is not set");
-  const accounts = new Accounts({
+  return new Accounts({
     db: env.ACCOUNTS,
     secret: env.AUTH_SECRET,
     origin: env.ORIGIN,
+    service,
+    hub: (account) => env.HUB.getByName(account),
     mail: mailer(env),
   });
+}
+
+const addressOf = (request: Request) => request.headers.get("cf-connecting-ip") ?? "127.0.0.1";
+
+/** A socket to the relay of the account, for a device that signed what it asks. */
+async function relay(request: Request, url: URL, service: string, env: Env): Promise<Response> {
+  const { from = "", to, answer, at, proof = "" } = Object.fromEntries(url.searchParams);
+  try {
+    const ask = { from, ...(to && { to }), ...(answer && { answer }) };
+    const account = await accountsOf(env, service).accountOf(ask, Number(at), proof, addressOf(request));
+    const asked = new URLSearchParams({ account, ...ask });
+    return await env.HUB.getByName(account).fetch(new Request(`https://hub/?${asked.toString()}`, request));
+  } catch (error) {
+    if (error instanceof Refusal && error.status === 401) return refuse(RelayEnd.signedOut);
+    console.error(error);
+    return refuse(RelayEnd.broken);
+  }
+}
+
+async function answer(request: Request, path: string, accounts: Accounts): Promise<unknown> {
   const caller: Caller = {
     // Only in this header, which no page of another site can make a browser send.
     token: request.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1],
-    ip: request.headers.get("cf-connecting-ip") ?? "127.0.0.1",
+    ip: addressOf(request),
   };
   if (path === "/api/account" && request.method === "GET") return await accounts.read(caller);
   if (request.method !== "POST" || !(path in accountRequests)) throw new Refusal(404, "There is nothing here");

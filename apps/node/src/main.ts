@@ -4,11 +4,15 @@ import { join } from "node:path";
 import { version } from "../package.json";
 import { linkKey } from "./store/link-key";
 
-const HELP = `vn               starts Veynode on this computer, until Ctrl+C
-vn join <code>   connects this computer to the one that made the code
-vn --version     says which version this is`;
+const HELP = `vn                 starts Veynode on this computer, until Ctrl+C
+vn login           signs this computer in, so that your browsers can ask to control it from anywhere
+vn allow <number>  lets the browser in that shows this number
+vn join <code>     connects this computer to the one that made the code
+vn --version       says which version this is`;
 
-const [command, code = ""] = process.argv.slice(2).filter((word) => word !== "--dev");
+const [command, ...words] = process.argv.slice(2).filter((word) => word !== "--dev");
+/** A number may be typed as it is shown, with a space in it. */
+const word = words.join("");
 /** In development the page comes from Vite, and an installed node may be running beside this one. */
 const dev = process.argv.includes("--dev");
 /** `VEYNODE_DEV=1`, `2` and so on: more of them side by side, one for each checkout, with ports and data of their own. */
@@ -31,13 +35,20 @@ function end(text: string, code: number): never {
 
 // Each loads only what it needs: what runs the terminals lives for days, and is a quarter of the size of the node.
 if (command === "terminals") {
-  // The node starts it. `code`: where the two meet.
+  // The node starts it. `word`: where the two meet.
   const { hostTerminals } = await import("./bench/terminal-host");
-  hostTerminals(code);
-} else if (command === "join" && code !== "") {
-  const { join: joinComputer } = await import("./main/join");
-  await joinComputer(port, origins[0]!, dev ? "" : linkKey(home), code).then(
-    (name) => end(`Added ${name}`, 0),
+  hostTerminals(words[0]!);
+} else if (command === "login" || (word !== "" && (command === "allow" || command === "join"))) {
+  const { askNode, login } = await import("./main/ask-node");
+  const done = async () => {
+    const ask = await askNode(port, origins[0]!, dev ? "" : linkKey(home));
+    if (command === "login") return await login(ask);
+    if (command === "join") return `Added ${(await ask("computer/join", { code: word })).name}`;
+    await ask("browser/answer", { number: word, allow: true });
+    return "It may control this computer now";
+  };
+  await done().then(
+    (text) => end(text, 0),
     (error: Error) => end(error.message, 1),
   );
 } else if (command === undefined) {
@@ -47,7 +58,7 @@ if (command === "terminals") {
   );
 } else if (/^(-v|--version|version)$/.test(command)) end(version, 0);
 else if (/^(-h|--help|help)$/.test(command)) end(HELP, 0);
-else end(command === "join" ? HELP : `There is no "vn ${command}"\n\n${HELP}`, 2);
+else end(command === "join" || command === "allow" ? HELP : `There is no "vn ${command}"\n\n${HELP}`, 2);
 // It has started. From here on an error that nobody caught is about one thing, and does not end all the others: they
 // are the agents and the shells of this computer.
 for (const event of ["uncaughtException", "unhandledRejection"]) process.on(event, (error) => console.error(error));

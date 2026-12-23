@@ -118,6 +118,7 @@ test("after a code was used, each computer's pages can show the other one", asyn
     expect(ownApps.git).toBe(false);
     // Whom a computer knows is for its own pages.
     await expect(there.ask("computer/invite", {})).rejects.toThrow("Only Veynode on that computer");
+    await expect(there.ask("browser/answer", { number: "1", allow: true })).rejects.toThrow("Only Veynode on that");
     await expect(at.ask("folder/list", {})).resolves.toBeTruthy();
   }
 });

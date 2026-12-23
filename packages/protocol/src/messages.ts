@@ -1,7 +1,7 @@
 import type { MyAccount } from "./account";
 import type { AppPage, AppResult, McpServerInfo, OwnApps } from "./apps";
 import type { ComputerUse, ComputerUseStatus } from "./computer-use";
-import type { Computer } from "./computers";
+import type { Browsers, Computer } from "./computers";
 import type { Config } from "./config";
 import type { ChosenIcon, Method, PromptContent } from "./requests";
 import type {
@@ -85,6 +85,8 @@ export type Results = {
   "computer/invite": { code: string; until: number };
   "computer/join": Computer;
   "computer/remove": null;
+  "browser/answer": null;
+  "browser/remove": null;
   "account/read": MyAccount | null;
   "account/code": null;
   "account/sign_in": null;
@@ -171,6 +173,8 @@ export type NodeMessage =
       hasDesktop: boolean;
       /** The others it knows. Only a page on the computer itself hears of them. */
       computers: Computer[];
+      /** The same for these. */
+      browsers?: Browsers;
     }
   /** A session is new or its line in the list changed. */
   | { event: "session"; session: Session }
@@ -181,6 +185,7 @@ export type NodeMessage =
   | { event: "own_apps"; ownApps: OwnApps }
   | { event: "config"; config: Config }
   | { event: "computers"; computers: Computer[] }
+  | { event: "browsers"; browsers: Browsers }
   /** An agent began to use this computer's apps, or is done with it. */
   | { event: "computer_use"; using: ComputerUse | null }
   /** A desktop's channel has ended. `taken`: another page has the control now. */

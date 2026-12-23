@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 22;
+export const PROTOCOL_VERSION = 23;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 18;
 /** The code a node closes a socket with whose page did not say its key: it hears and says nothing. */
@@ -16,6 +16,7 @@ export * from "./left-out";
 export * from "./links";
 export * from "./messages";
 export * from "./pictures";
+export * from "./relay";
 export * from "./requests";
 export { type AppCsp, sandboxDocument, sandboxResponse, sandboxUrl } from "./sandbox";
 export * from "./session";

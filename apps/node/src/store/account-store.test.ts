@@ -1,11 +1,11 @@
 import { createIdentity } from "@veynode/crypto";
+import { AccountClient } from "@veynode/link";
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { AccountStore } from "../store/account-store";
-import { MyAccountClient } from "./my-account";
+import { AccountStore } from "./account-store";
 
 const home = mkdtempSync(join(tmpdir(), "veynode-account-"));
 const identity = createIdentity();
@@ -26,11 +26,13 @@ test("a computer that was signed out elsewhere is, and its token goes to no othe
   });
   const at = `http://127.0.0.1:${service.port}`;
   const open = (where: string) =>
-    new MyAccountClient(
-      new AccountStore(home, where),
-      () => identity,
-      () => "Mac",
-    );
+    new AccountClient({
+      service: where,
+      kind: "computer",
+      store: new AccountStore(home, where),
+      identity: () => identity,
+      name: () => "Mac",
+    });
 
   await open(at).signIn({ email: "ann@example.com", code: "123456" });
   expect(await open(at).read()).toMatchObject({ email: "ann@example.com", here: (await identity).publicKey });

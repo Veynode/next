@@ -3,10 +3,17 @@
   "name": "veynode-beta",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
-  "compatibility_flags": ["nodejs_compat"],
-  // Only this address. The other domains of this zone serve something else: leave them alone.
-  "routes": [{ "pattern": "beta.veynode.com", "custom_domain": true }],
+  // What it passes on is encrypted, and gets no smaller.
+  "compatibility_flags": ["nodejs_compat", "no_web_socket_compression"],
+  // The computers ask at the first address, and the web app at the second, which is under its own. The rest of this zone
+  // serves something else: leave it alone.
+  "routes": [
+    { "pattern": "beta.veynode.com", "custom_domain": true },
+    { "pattern": "veynode.com/next/api/*", "zone_name": "veynode.com" },
+  ],
   "workers_dev": false,
+  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
+  "exports": { "Hub": { "type": "durable-object", "storage": "sqlite" } },
   "vars": { "ORIGIN": "https://beta.veynode.com" },
   // Secrets, set with `wrangler secret put`: AUTH_SECRET signs the sessions, MAIL_FROM is the address codes come from.
   "d1_databases": [
@@ -18,5 +25,6 @@
     },
   ],
   "send_email": [{ "name": "EMAIL" }],
-  "observability": { "enabled": true },
+  // Not a line for each message that is passed on, and nothing of an address, which has the keys of devices.
+  "observability": { "redact_query_string": true, "logs": { "enabled": true, "invocation_logs": false } },
 }

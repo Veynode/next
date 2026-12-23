@@ -1,7 +1,7 @@
 export type Bytes = Uint8Array<ArrayBuffer>;
 
-/** A computer's own keys. The public one is its id. Both are base64url. */
-export type Identity = { publicKey: string; privateKey: string };
+/** A computer's own keys, or a browser's. The public one is its id. In base64url, or a key that only works where it is. */
+export type Identity = { publicKey: string; privateKey: string | CryptoKey };
 
 const { subtle } = globalThis.crypto;
 const encoder = new TextEncoder();
@@ -38,8 +38,20 @@ export async function createIdentity(): Promise<Identity> {
   };
 }
 
-export async function sign(privateKey: string, message: Bytes): Promise<string> {
-  const key = await subtle.importKey("pkcs8", fromBase64Url(privateKey), "Ed25519", false, ["sign"]);
+/** One for a browser, which can keep the key itself: no script there can read it, only use it. */
+export async function createKeptIdentity(): Promise<Identity> {
+  const pair = (await subtle.generateKey("Ed25519", false, ["sign", "verify"])) as CryptoKeyPair;
+  return {
+    publicKey: toBase64Url(new Uint8Array(await subtle.exportKey("raw", pair.publicKey))),
+    privateKey: pair.privateKey,
+  };
+}
+
+export async function sign(privateKey: string | CryptoKey, message: Bytes): Promise<string> {
+  const key =
+    typeof privateKey === "string"
+      ? await subtle.importKey("pkcs8", fromBase64Url(privateKey), "Ed25519", false, ["sign"])
+      : privateKey;
   return toBase64Url(new Uint8Array(await subtle.sign("Ed25519", key, message)));
 }
 

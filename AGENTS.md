@@ -10,11 +10,11 @@ Code imports from its own layer and the ones below it: never upwards, never side
 
 - `apps/web`: the web app. `apps/node`: the daemon on each computer, which runs the agents and serves their sessions.
 - `apps/git`: Git, an MCP App that comes with Veynode. The node starts it as a program of its own; nothing imports it.
-- `apps/relay-cf`: the Cloudflare Worker with the accounts, and the relay when it comes. Nothing imports it.
+- `apps/relay-cf`: the Cloudflare Worker with the accounts and the relay. Nothing imports it.
 - `packages/chat`: a session's log → timeline → chat components, from props only.
 - `packages/ui`: the design system. No data, no routing, nothing about the app.
 - `packages/navigation` → `packages/keyboard`, and `packages/virtual-list`: generic, nothing about the app.
-- `packages/protocol`: what web and node say to each other. Only web-standard APIs, as in the two below, and in `relay` when it comes: they run on Bun, in browsers and on Cloudflare Workers.
+- `packages/protocol`: what web and node say to each other. Only web-standard APIs, as in the two below: they run on Bun, in browsers and on Cloudflare Workers.
 - `packages/link` → `packages/crypto`: the encrypted connection between two computers, whatever carries it.
 
 **`apps/web/src`**, top first:

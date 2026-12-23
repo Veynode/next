@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The Cloudflare Worker for access from outside: today the accounts, later the relay.",
+  "description": "The Cloudflare Worker for access from outside: the accounts and the relay.",
   "dependencies": {
     "@veynode/crypto": "workspace:*",
     "@veynode/protocol": "workspace:*",

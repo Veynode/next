@@ -54,6 +54,8 @@ beforeEach(() => {
     db,
     secret: "a secret of at least thirty-two letters",
     origin: ORIGIN,
+    service: ORIGIN,
+    hub: () => ({ changed: async () => {}, online: async () => [] }),
     now: () => now,
     mail: async (_, code) => {
       if (fails) throw new Error("no mail");
@@ -67,7 +69,10 @@ async function signIn(email: string, identity: Identity, name = "Mac") {
   const code = codes.at(-1)!;
   const words = new TextEncoder().encode(deviceWords(ORIGIN, email, code));
   const proof = await sign(identity.privateKey, words);
-  const { token } = await accounts.signIn({ email, code, device: { id: identity.publicKey, name }, proof }, nobody());
+  const { token } = await accounts.signIn(
+    { email, code, device: { id: identity.publicKey, name, kind: "computer" }, proof },
+    nobody(),
+  );
   return { token, ip: "10.1.0.1" };
 }
 
@@ -76,18 +81,18 @@ test("a mailed code signs a device in, once, and only the device whose key it is
   const caller = await signIn("Ann@example.com", mine);
   expect(await accounts.read(caller)).toEqual({
     email: "ann@example.com",
-    devices: [{ id: mine.publicKey, name: "Mac", seen: now }],
+    devices: [{ id: mine.publicKey, name: "Mac", kind: "computer", seen: now, relay: false, online: false }],
   });
 
   const code = codes.at(-1)!;
   const proof = await sign(mine.privateKey, new TextEncoder().encode(deviceWords(ORIGIN, "ann@example.com", code)));
   const again = { email: "ann@example.com", code, proof };
-  await expect(accounts.signIn({ ...again, device: { id: mine.publicKey, name: "Mac" } }, nobody())).rejects.toThrow(
-    "not right",
-  );
-  await expect(accounts.signIn({ ...again, device: { id: other.publicKey, name: "Mac" } }, nobody())).rejects.toThrow(
-    "could not show",
-  );
+  await expect(
+    accounts.signIn({ ...again, device: { id: mine.publicKey, name: "Mac", kind: "computer" } }, nobody()),
+  ).rejects.toThrow("not right");
+  await expect(
+    accounts.signIn({ ...again, device: { id: other.publicKey, name: "Mac", kind: "computer" } }, nobody()),
+  ).rejects.toThrow("could not show");
 });
 
 test("a removed device is signed out, and nobody removes one of another account", async () => {
@@ -139,7 +144,7 @@ test("a code cannot be guessed", async () => {
   const tries = async (code: string) => {
     const words = new TextEncoder().encode(deviceWords(ORIGIN, "ann@example.com", code));
     const proof = await sign(identity.privateKey, words);
-    const device = { id: identity.publicKey, name: "Mac" };
+    const device = { id: identity.publicKey, name: "Mac", kind: "computer" as const };
     return await accounts.signIn({ email: "ann@example.com", code, device, proof }, nobody());
   };
   const wrong = codes[0] === "000000" ? "000001" : "000000";
