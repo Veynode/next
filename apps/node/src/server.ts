@@ -111,7 +111,8 @@ export type ServerOptions = {
 
 /**
  * Which account a computer is signed in to is decided there, and a page of another device has the account by itself. And
- * a sign-in to an MCP server comes back to an address that only a browser on this computer reaches.
+ * a sign-in to an MCP server comes back to an address that only a browser on this computer reaches. The window opens on
+ * the screen here.
  */
 const ONLY_HERE = /^(account|window)\/|^server\/sign_in$/;
 

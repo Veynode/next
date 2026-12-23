@@ -82,16 +82,21 @@ export function playOwn(socket: PageSocket): void {
       said = await computers()
     } while (kept.now() !== last)
     if (socket.isClosed) return
+    const tell = (now: Computer[]) => {
+      if (isSame(now, said)) return
+      said = now
+      say({ event: "computers", computers: now })
+    }
     const tellComputers = async () => {
       const now = await computers()
       // Another change came meanwhile, and is told after this one.
-      if (kept.now() !== last || isSame(now, said)) return
-      said = now
-      say({ event: "computers", computers: now })
+      if (kept.now() === last) tell(now)
     }
     const leave = kept.subscribe(() => {
       const before = last
       last = kept.now()
+      // Somebody else signed in over the one before. The page lets go of all that is theirs when there is no computer.
+      if (last.signedIn?.account !== before.signedIn?.account) tell([])
       if (last.signedIn !== before.signedIn) void tellComputers()
       if (!isSame(last.config, before.config)) say({ event: "config", config: last.config })
     })

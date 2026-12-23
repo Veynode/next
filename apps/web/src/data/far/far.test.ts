@@ -5,6 +5,7 @@ import { defaultConfig, type Directory, PROTOCOL_VERSION, RelayEnd, type Session
 import { Link, PageSocket } from "../link"
 import { NodeStore } from "../node"
 import { Nodes } from "../nodes"
+import { NEW_CHAT, unsent } from "../unsent"
 import { browserName } from "./browser-name"
 
 const { subtle } = crypto
@@ -335,6 +336,21 @@ test("signed out, here or by another device, it knows no computer and keeps none
     expect(nodes.view()).toEqual({ places: [], sessions: [] })
     expect(isKept()).toBe(false)
   }
+})
+
+test("who signs in over somebody else finds nothing that they wrote", async () => {
+  const signedIn = await signInWith(await computer("MacBook"))
+  const { own, nodes } = open()
+  await until(() => nodes.view().places[0]?.view.status === "online")
+  unsent.add(NEW_CHAT, "from Ann")
+  // The same account, in another sign-in.
+  kept.setSignedIn({ ...signedIn, token: "new" })
+  await until(() => own.view().computers.length === 1)
+  expect(unsent.of(NEW_CHAT).text).toBe("from Ann")
+  const theirs = await signInWith(await computer("Mac mini"))
+  kept.setSignedIn({ ...theirs, account: "bob" })
+  await until(() => nodes.view().places[0]?.name === "Mac mini")
+  expect(unsent.of(NEW_CHAT).text).toBe("")
 })
 
 test("all tabs share what is kept, and nothing is left of what an older version kept", async () => {
