@@ -1,13 +1,12 @@
 import { useQuery } from "@tanstack/react-query"
 import { usePage } from "@veynode/navigation/react"
 import type { DesktopShown, ScreenWindow } from "@veynode/protocol"
-import { Button, Notice, Picker, Spinner, toast } from "@veynode/ui"
+import { Button, Notice, Picker, Spinner } from "@veynode/ui"
 import { useSetAtom } from "jotai"
 import {
   ChevronLeft,
   CircleQuestionMarkIcon,
   CommandIcon,
-  FileUpIcon,
   MicIcon,
   MicOffIcon,
   MonitorIcon,
@@ -38,8 +37,6 @@ import { ScrollStick } from "./ScrollStick"
 import { openDesktopAtom, type OpenDesktop } from "./shortcuts"
 import { TouchKeys } from "./TouchKeys"
 import { TouchPad } from "./TouchPad"
-import { UploadRow } from "./UploadRow"
-import { sendFiles } from "./uploads"
 import { useHands } from "./use-hands"
 import { useSound } from "./use-sound"
 import { useView } from "./use-view"
@@ -131,7 +128,6 @@ export function Desktop({
   const [facts, setFacts] = useState<DesktopShown>()
   // An older node does not say it, and is on a Mac.
   const system = facts?.system ?? "mac"
-  const chooser = useRef<HTMLInputElement>(null)
   /** What it can do with sound. */
   const [audio, setAudio] = useState<Audio>()
   /** Of the pointer there. */
@@ -335,7 +331,6 @@ export function Desktop({
     <>
       {sound && tool("Sound", sound.on ? <Volume2Icon /> : <VolumeXIcon />, sound.toggle, sound.on)}
       {microphone && tool("Microphone", microphone.on ? <MicIcon /> : <MicOffIcon />, microphone.toggle, microphone.on)}
-      {tool("Send files", <FileUpIcon />, () => chooser.current?.click())}
       {displays.length > 1 && !alone && (
         <Picker
           title="Displays"
@@ -406,19 +401,6 @@ export function Desktop({
               : ""
         }`}
         style={{ "--picture": ratio } as CSSProperties}
-        onDragOver={(e) => {
-          if (!active || !e.dataTransfer.types.includes("Files")) return
-          e.preventDefault()
-          e.dataTransfer.dropEffect = "copy"
-        }}
-        onDrop={(e) => {
-          if (!active || !e.dataTransfer.types.includes("Files")) return
-          e.preventDefault()
-          const items = [...e.dataTransfer.items]
-          if (items.some((item) => item.webkitGetAsEntry()?.isDirectory))
-            toast.error("Folders cannot be sent. Only files can", { sticker: "folder" })
-          else sendFiles(place, [...e.dataTransfer.files])
-        }}
       >
         <canvas
           ref={canvas}
@@ -467,18 +449,6 @@ export function Desktop({
           </Button>
         )}
       </Notice>
-      <UploadRow place={place} />
-      <input
-        ref={chooser}
-        type="file"
-        multiple
-        hidden
-        onChange={(e) => {
-          sendFiles(place, [...(e.target.files ?? [])])
-          // The same one again is a change too.
-          e.target.value = ""
-        }}
-      />
       {active && (
         <div className="hidden flex-none grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-3 pt-2.5 pointer-coarse:grid sideways:hidden">
           <div className={GROUP}>{tools}</div>

@@ -45,9 +45,6 @@ export const GuideDialog: OverlayComponent = () => (
         </section>
       ))}
       <p className="text-muted-foreground">
-        Files you send are in the Downloads folder of that computer. With a mouse you can also drop them on its screen.
-      </p>
-      <p className="text-muted-foreground">
         A phone on its side has no room for the trackpad: there the picture is the trackpad.
       </p>
     </div>

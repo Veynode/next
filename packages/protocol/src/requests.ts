@@ -214,12 +214,6 @@ const requestSchemas = {
     /** Which of its displays, for who controls it. Without it the one that is shown already, or else the main one. */
     display: z.string().optional(),
   }),
-  /** A file for the person's Downloads there: it starts, its parts come one after the other, and it ends or is given up. */
-  "upload/start": z.object({ name: z.string().min(1), size: z.number().int().min(0) }),
-  /** `data` is base64. */
-  "upload/part": z.object({ id: z.string(), data: z.string() }),
-  "upload/end": z.object({ id: z.string() }),
-  "upload/cancel": z.object({ id: z.string() }),
   /** The clipboard of that computer, for the page that controls it: puts this there, or gives the text it has. */
   "desktop/clipboard": z.object({ channel, text: z.string().max(LONGEST_COPY).optional() }),
   /**

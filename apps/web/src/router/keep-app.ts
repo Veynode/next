@@ -1,8 +1,5 @@
-import { getDefaultStore } from "jotai"
-
 import { node } from "../data/node"
 import { unsent } from "../data/unsent"
-import { uploadsAtom } from "../features/desktop/uploads"
 
 /** An app on a phone is not loaded for days, only looked at again: so often it asks then whether there is a new build. */
 const LOOK_MS = 60_000
@@ -10,7 +7,6 @@ const LOOK_MS = 60_000
 /** What a page has that would not be there after it is loaded again. */
 const wouldLose = () =>
   unsent.isAny() ||
-  Object.values(getDefaultStore().get(uploadsAtom)).some((upload) => upload?.state === "sends") ||
   // An MCP App that was used, also one out of sight, and a dialog, which may have words in it.
   document.querySelector("iframe:not([data-unused]), [role=dialog], [role=alertdialog]") !== null
 
