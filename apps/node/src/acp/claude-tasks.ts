@@ -31,17 +31,20 @@ type TaskUpdate = { sessionUpdate?: unknown; asyncTaskId?: string; taskType?: st
 const UNLISTED = new Set(["turn", "shell"]);
 const ENDED = new Set(["completed", "failed", "stopped"]);
 
-/** Leaves out the adapter's updates on tasks. `onUnlisted`: how many run that are in no list of the agent. */
-export function withoutTaskUpdates(onUnlisted: (count: number) => void) {
-  const open = new Set<string>();
+/** What runs that is in no list of the agent. `turns`: of those, what it works on without having been asked. */
+export type Unlisted = { count: number; turns: number };
+
+/** Leaves out the adapter's updates on tasks. */
+export function withoutTaskUpdates(onUnlisted: (now: Unlisted) => void) {
+  const open = new Map<string, string>();
   return new TransformStream<AnyMessage, AnyMessage>({
     transform(message, controller) {
       const { update } = ("params" in message ? (message.params ?? {}) : {}) as { update?: TaskUpdate };
       if (!String(update?.sessionUpdate).startsWith("async_task_")) return controller.enqueue(message);
       const { asyncTaskId: id = "", taskType = "", state = "" } = update ?? {};
-      if (UNLISTED.has(taskType)) open.add(id);
+      if (UNLISTED.has(taskType)) open.set(id, taskType);
       else if (!ENDED.has(state) || !open.delete(id)) return;
-      onUnlisted(open.size);
+      onUnlisted({ count: open.size, turns: [...open.values()].filter((type) => type === "turn").length });
     },
   });
 }

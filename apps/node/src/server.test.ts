@@ -157,8 +157,24 @@ agent({ name: "fake" })
         category: "limit", severity: "error", title: "Limit reached", resetsAt: "2026-12-24T10:00:00Z", actions: [],
       } } } } };
     if (text === "crash") { console.error("out of memory"); process.exit(1); }
-    if (text === "wait") {
+    if (text === "wait" || text === "go on") {
       await new Promise((resolve) => (cancelled = resolve));
+      // As Claude Code after something in the background has ended.
+      if (text === "go on") setTimeout(async () => {
+        const task = (update) => client.notify(methods.client.session.update, {
+          sessionId,
+          update: { asyncTaskId: "own", taskType: "turn", ...update },
+        });
+        const isStopped = new Promise((resolve) => (cancelled = resolve));
+        await task({ sessionUpdate: "async_task_spawned" });
+        await client.request(methods.client.session.requestPermission, {
+          sessionId,
+          toolCall: { toolCallId: "t1", title: "ls" },
+          options: [{ optionId: "yes", name: "Yes", kind: "allow_once" }],
+        });
+        await isStopped;
+        await task({ sessionUpdate: "async_task_state_update", state: "stopped" });
+      }, 20);
       return { stopReason: "cancelled" };
     }
     if (text === "tools" || text === "last tool") {
@@ -483,6 +499,26 @@ test("also when the node was started again before", async () => {
   await again.ask("session/prompt", { sessionId, prompt: text("hi"), id: "1", first: true });
   const { events } = await again.ask("session/open", { sessionId, after: 0 });
   expect(events.filter(({ type }) => type === "prompt")).toHaveLength(1);
+});
+
+test("what waits for the agent is still there when the node was started again, and goes when they say so", async () => {
+  const { ask, begin } = await browser();
+  const sessionId = await begin("wait");
+  for (const id of ["1", "2"]) await ask("session/prompt", { sessionId, prompt: text(id), id });
+  await node.stop();
+  node = start();
+  const again = await browser();
+  await again.ask("session/prompt", { sessionId, prompt: text("2"), id: "2" });
+  const { state } = await again.ask("session/open", { sessionId, after: 0 });
+  expect(state.queue.map(({ content }) => content)).toEqual([text("1"), text("2")]);
+  // As "Send now" does it.
+  await again.ask("session/cancel", { sessionId });
+  expect(await again.entry("update")).toMatchObject({ update: { content: { text: "You said 1, 2" } } });
+  await again.entry("turn_end");
+  await node.stop();
+  node = start();
+  const later = await browser();
+  expect((await later.ask("session/open", { sessionId, after: 0 })).state.queue).toEqual([]);
 });
 
 test("a first prompt that is sent again does not get into the chat another page is about to start", async () => {
@@ -1125,6 +1161,52 @@ test("an agent keeps its chat while it works, or while something of it runs in t
   await ask("session/open", { sessionId, after: 0 });
   await entry("turn_end");
   await expect(ask("session/agent", { sessionId, agent: "other" })).rejects.toThrow("in the background");
+});
+
+test("an agent that goes on by itself after its turn is at work: it can ask, and it can be stopped", async () => {
+  const { ask, begin, entry, until } = await browser();
+  const sessionId = await begin("go on");
+  await ask("session/open", { sessionId, after: 0 });
+  await eventually(() => existsSync(join(home, "prompted")));
+  await ask("session/cancel", { sessionId });
+  const { requestId } = await entry("permission");
+  await ask("session/answer", { sessionId, requestId, answer: { kind: "option", optionId: "yes" } });
+  await expect(ask("session/agent", { sessionId, agent: "other" })).rejects.toThrow("still at work");
+  expect((await browser()).hello.sessions).toMatchObject([{ status: "running" }]);
+  await ask("session/cancel", { sessionId });
+  let isAnswered = false;
+  await until((m) => {
+    if (!("event" in m)) return undefined;
+    if (m.event === "log") isAnswered ||= m.entries.some(({ type }) => type === "answer");
+    return (isAnswered && m.event === "session" && m.session.status === "idle") || undefined;
+  });
+});
+
+test("another MCP server does not end what an agent does in the background", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("background");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  await ask("server/add", { name: "notes", config: { command: "true", env: {} } });
+  expect((await ask("session/open", { sessionId, after: 0 })).state.tasks).toHaveLength(2);
+  // It learns of the server when it starts again.
+  await ask("session/stop_task", { sessionId, taskId: "t1" });
+  await eventually(() => !pids().some(runs));
+});
+
+test("what another agent did cannot be written down for this one: the prompt is there, and the chat goes on", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("x".repeat(70_000));
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  await ask("session/agent", { sessionId, agent: "other" });
+  const files = join(home, "data/files", sessionId);
+  rmSync(files, { recursive: true, force: true });
+  writeFileSync(files, "");
+  await ask("session/prompt", { sessionId, prompt: text("and now?") });
+  await entry("error");
+  expect(await entry("prompt", 1)).toMatchObject({ content: text("and now?") });
+  expect((await browser()).hello.sessions).toMatchObject([{ status: "idle" }]);
 });
 
 test("a folder's icon is told to every page and is there after a restart", async () => {

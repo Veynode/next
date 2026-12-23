@@ -18,7 +18,8 @@ import { version } from "../../package.json";
 import { endGroup } from "../programs";
 import { type AgentProgram, checkAgent, environment } from "./agents";
 import { CLAUDE_MESSAGE, type ClaudeContext, type ClaudeMessage } from "./claude-context";
-import { TASKS, tasksOf, withoutTaskUpdates } from "./claude-tasks";
+import { TASKS, tasksOf, type Unlisted, withoutTaskUpdates } from "./claude-tasks";
+import { isEnding } from "./ending";
 import { FAILURES } from "./failures";
 
 /** What the agent says and asks while it works. */
@@ -29,7 +30,7 @@ export type AgentHandlers = {
   /** What it does in the background now, all of it. */
   onTasks?: (sessionId: string, tasks: BackgroundTask[]) => void;
   /** How many more tasks it has. */
-  onUnlisted?: (count: number) => void;
+  onUnlisted?: (now: Unlisted) => void;
   /** The process is gone, whoever ended it. */
   onExit: () => void;
 };
@@ -110,7 +111,7 @@ export async function connectAgent(
     .onRequest(methods.client.session.requestPermission, ({ params }) => handlers.onPermission(params))
     .onRequest(methods.client.elicitation.create, ({ params }) => handlers.onQuestion(params))
     .onRequest(MCP_MESSAGE_METHOD, { parse: (params) => params as McpMessageParams }, provider.handleRequest)
-    .connect({ writable, readable: readable.pipeThrough(withoutTaskUpdates((count) => handlers.onUnlisted?.(count))) });
+    .connect({ writable, readable: readable.pipeThrough(withoutTaskUpdates((now) => handlers.onUnlisted?.(now))) });
 
   const close = () => {
     connection.close();
@@ -128,6 +129,7 @@ export async function connectAgent(
     }
     const force = setTimeout(() => child.kill("SIGKILL"), GRACE_MS);
     void child.exited.then(() => clearTimeout(force));
+    isEnding(child.exited);
   };
   signal.addEventListener("abort", close, { once: true });
   // Either one ends the other.

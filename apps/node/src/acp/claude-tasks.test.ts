@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { withoutTaskUpdates } from "./claude-tasks";
 
 test("the adapter's updates on tasks go no further, and say what else the agent still does", async () => {
-  const counts: number[] = [];
+  const counts: number[][] = [];
   const update = (update: object) => ({ jsonrpc: "2.0", method: "session/update", params: { update } }) as AnyMessage;
   const said = update({ sessionUpdate: "agent_message_chunk" });
   const messages = [
@@ -25,7 +25,12 @@ test("the adapter's updates on tasks go no further, and say what else the agent 
       controller.close();
     },
   });
-  const through = from.pipeThrough(withoutTaskUpdates((count) => counts.push(count)));
+  const through = from.pipeThrough(withoutTaskUpdates(({ count, turns }) => counts.push([count, turns])));
   expect(await Array.fromAsync(through)).toEqual([said]);
-  expect(counts).toEqual([1, 2, 1, 0]);
+  expect(counts).toEqual([
+    [1, 1],
+    [2, 1],
+    [1, 0],
+    [0, 0],
+  ]);
 });

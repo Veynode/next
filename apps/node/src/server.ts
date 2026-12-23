@@ -21,6 +21,7 @@ import { agentInfo } from "./acp/agent-info";
 import { type AgentProgram, isInTerminal } from "./acp/agents";
 import { Awake, type Hold } from "./acp/awake";
 import { configured, type Draft, Drafts } from "./acp/drafts";
+import { agentsEnded } from "./acp/ending";
 import { History } from "./acp/history";
 import { IdleAgents } from "./acp/idle-agents";
 import { LiveLog } from "./acp/live-log";
@@ -642,7 +643,11 @@ export function serve(options: ServerOptions) {
     });
   }
 
+  let isStopping = false;
+
   async function hear(socket: Socket, message: string | Uint8Array): Promise<void> {
+    // Without an answer the page asks the next node. An answer would say that it was done.
+    if (isStopping) return;
     if (typeof message !== "string") {
       if (message.length < 4) return socket.close(1007, "Not a channel's message");
       const { channel, payload } = readFrame(message);
@@ -692,9 +697,11 @@ export function serve(options: ServerOptions) {
   return {
     port: server.port,
     stop: async () => {
+      isStopping = true;
       config.close();
       drafts.close();
       sessions.close();
+      const ended = agentsEnded();
       options.terminals.close();
       history.close();
       await desktop.stop();
@@ -703,6 +710,7 @@ export function serve(options: ServerOptions) {
       browsers.hangUp();
       await computers.stop();
       await servers.close();
+      await ended;
       await server.stop(true);
     },
   };
