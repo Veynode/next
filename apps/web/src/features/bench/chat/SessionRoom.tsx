@@ -76,6 +76,10 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
     // oxlint-disable-next-line react/exhaustive-deps
     [queries, sessionId, status],
   )
+  const retry = useCallback(
+    () => there.request("session/retry", { sessionId }).then(() => {}, tell),
+    [there, sessionId],
+  )
   const openPicture = useOpenPicture(sessionId)
   const drawPicture = useCallback<DrawPicture>(
     (named, img) => <NamedPicture {...img} chat={sessionId} named={named} />,
@@ -184,6 +188,8 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
                   onSendNow: () => stop.mutate({ sessionId }),
                 }}
                 cwd={session.cwd}
+                retrying={state.retrying}
+                onRetry={status === "online" ? retry : undefined}
                 onAnswer={onAnswer}
                 onPicture={openPicture}
                 onFile={(path) => openTab({ kind: "file", path })}

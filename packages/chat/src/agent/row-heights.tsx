@@ -115,8 +115,13 @@ const prompt: Sample<(item: PromptItem, time: boolean) => number | undefined> = 
   },
 }
 
-const notice = (tone: "info" | "error"): Sample<(title: string, detail?: string) => number | undefined> => ({
-  node: row({ kind: "notice", tone, title: WORDS, detail: WORDS }),
+const failed: Sample<(title: string) => number | undefined> = {
+  node: row({ kind: "notice", tone: "error", title: WORDS, words: WORDS }),
+  read: (el) => textIn(find(el, "failed-title").firstElementChild!).height,
+}
+
+const info: Sample<(title: string, detail?: string) => number | undefined> = {
+  node: row({ kind: "notice", tone: "info", title: WORDS, detail: WORDS }),
   read: (el) => {
     const content = find(el, "marker-content")
     const detail = textIn(content.firstElementChild!)
@@ -124,7 +129,7 @@ const notice = (tone: "info" | "error"): Sample<(title: string, detail?: string)
     const around = heightOf(el) - title.drawn
     return (first, second) => sum([around, title.height(first), second ? detail.height(second) : 0])
   },
-})
+}
 
 const plan: Sample<(entries: PlanItem["entries"]) => number | undefined> = {
   node: row({ kind: "plan", entries: [{ content: WORDS, status: "pending", priority: "medium" }] }),
@@ -290,8 +295,8 @@ export const agentSamples = {
   prompt,
   answer: markdownSample({ draw: (text) => row({ kind: "text", messageId: null, text }), parse: responseBlocks }),
   thought: heightSample(row({ kind: "thought", text: "Sample", startedAt: 0, endedAt: 1 })),
-  info: notice("info"),
-  error: notice("error"),
+  info,
+  failed,
   plan,
   line: heightSample(tool([])),
   opens: heightSample(tool(words("Sample"))),
@@ -337,7 +342,7 @@ function answerHeight(item: TextItem, heightOf: HeightOf): number | undefined {
 }
 
 function heightInside(
-  { item, steps, nested, time, live, running, appHeight }: Row,
+  { item, steps, nested, time, live, running, fails, appHeight }: Row,
   width: number,
   by: Readings<typeof agentSamples>,
   apps: boolean,
@@ -355,7 +360,9 @@ function heightInside(
     case "plan":
       return by.plan(item.entries)
     case "notice":
-      return by[item.tone](item.title, item.detail)
+      // There is only one, at the end.
+      if (fails) return undefined
+      return item.tone === "info" ? by.info(item.title, item.detail) : by.failed(item.title)
     case "question":
       return item.answer === undefined ? by.question(item) : by.answered(item)
     case "takeover":

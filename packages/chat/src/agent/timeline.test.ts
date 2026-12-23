@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import type { SecretAsk, SessionEntry, SessionEvent, SessionUpdate } from "@veynode/protocol"
 
+import { rowsOf } from "./rows"
 import {
   cutAfter,
   emptyTimeline,
@@ -265,6 +266,19 @@ test("the end of a turn stops what still ran, and says so when it is not the usu
   expect(both.items[1]).toMatchObject({ status: "stopped" })
   const broken = read(prompt, { type: "error", message: "Claude Code is not signed in." })
   expect(broken).toMatchObject({ running: false, items: [{}, { kind: "notice", tone: "error" }] })
+})
+
+test("a turn that failed can go on while nothing came after it, and then nothing is said of it any more", () => {
+  const failure = { kind: "limit" as const, agent: "Claude Code", words: "Weekly limit" }
+  const failed: SessionEntry = { type: "error", message: "Weekly limit", failure }
+  const fails = (...entries: SessionEntry[]) => rowsOf(read(prompt, ...entries)).map((row) => row.fails === true)
+  expect(fails(failed)).toEqual([false, true])
+  expect(fails(failed, prompt, say("Done"), end)).toEqual([false, false, false, false])
+  expect(fails({ type: "turn_end", stopReason: "cancelled" })).toEqual([false, false])
+  const again: SessionEntry = { type: "prompt", content: [], again: true }
+  expect(fails(failed, again)).toEqual([false])
+  expect(read(prompt, failed, again).running).toBe(true)
+  expect(fails(failed, again, failed)).toEqual([false, true])
 })
 
 test("a tool that is only named says which file it is about", () => {

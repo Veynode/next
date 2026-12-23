@@ -151,6 +151,11 @@ agent({ name: "fake" })
       await new Promise(() => {});
     }
     appendFileSync(PROMPTED, text + "\\n");
+    // As Claude's adapter says it to a client with the capability.
+    if (text === "limit" && readFileSync(PROMPTED, "utf8").split(text).length === 2)
+      return { stopReason: "end_turn", _meta: { jetbrains: { air: { sessionFailure: {
+        category: "limit", severity: "error", title: "Limit reached", resetsAt: "2026-12-24T10:00:00Z", actions: [],
+      } } } } };
     if (text === "crash") { console.error("out of memory"); process.exit(1); }
     if (text === "wait") {
       await new Promise((resolve) => (cancelled = resolve));
@@ -649,6 +654,26 @@ test("an agent that crashes says why, and the next prompt starts it again", asyn
   expect(error).toMatchObject({ message: "Fake stopped: out of memory" });
   await ask("session/prompt", { sessionId, prompt: text("again") });
   expect(await entry("turn_end")).toMatchObject({ stopReason: "end_turn" });
+});
+
+test("a turn that failed says of what, and the same is asked once more without a word of the person's", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("limit");
+  await ask("session/open", { sessionId, after: 0 });
+  const { events } = await ask("session/open", { sessionId, after: 0 });
+  if (!events.some(({ type }) => type === "error")) await entry("error");
+  const error = (await ask("session/open", { sessionId, after: 0 })).events.at(-1)!;
+  const resetsAt = Date.parse("2026-12-24T10:00:00Z");
+  expect(error).toMatchObject({ failure: { kind: "limit", agent: "Fake", words: "Limit reached", resetsAt } });
+  await ask("session/retry", { sessionId });
+  await entry("turn_end");
+  const after = (await ask("session/open", { sessionId, after: error.seq })).events;
+  expect(after).toMatchObject([
+    { type: "prompt", content: [], again: true },
+    { type: "update", update: { content: { text: "You said limit" } } },
+    { type: "turn_end" },
+  ]);
+  await expect(ask("session/retry", { sessionId })).rejects.toThrow("nothing to try again");
 });
 
 test("a prompt that finds the agent gone but not its adapter goes to a new one, as the first of a chat too", async () => {

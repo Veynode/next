@@ -474,8 +474,9 @@
   height: 16px;
   border-radius: 50%;
   background: var(--failed);
-  box-shadow: 0 0 0 2px var(--popover);
-  color: var(--popover);
+  /* `--ground`: what it lies on, where that is no toast. */
+  box-shadow: 0 0 0 2px var(--ground, var(--popover));
+  color: var(--ground, var(--popover));
   font-size: 11px;
   font-weight: 700;
   line-height: 1;

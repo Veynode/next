@@ -19,6 +19,7 @@ import { beginningOf, createdDiff, isLong, namedPictureOf, outlivesTurn, without
 import type { StickerKind } from "@veynode/ui"
 
 import type { ChatApp } from "../apps/bridge"
+import { noticeOf, type Trouble } from "./failures"
 import { readPrompt, shortened, shortOf, wasStopped, wasSummarised } from "./prompt-text"
 import { type Field, fieldsOf } from "./question-fields"
 
@@ -66,7 +67,21 @@ export type TextItem = Base & { kind: "text"; messageId: string | null; text: st
 type ImageItem = Base & { kind: "image"; image: Picture }
 export type ThoughtItem = Base & { kind: "thought"; text: string; startedAt: number; endedAt?: number | undefined }
 export type PlanItem = Base & { kind: "plan"; entries: PlanEntry[] }
-type NoticeItem = Base & { kind: "notice"; tone: "info" | "error"; title: string; detail?: string | undefined }
+export type NoticeItem = Base & {
+  kind: "notice"
+  /** `waiting`: the work is not done, but nothing broke. `error`: something did. */
+  tone: "info" | "waiting" | "error"
+  title: string
+  detail?: string | undefined
+  /** A turn failed with it. */
+  about?: Trouble | undefined
+  /** What the agent said of it itself. */
+  words?: string | undefined
+  /** When there is more of what is used up. */
+  resetsAt?: number | undefined
+  /** The turn went on after all: it is not shown any more. */
+  past?: true | undefined
+}
 export type QuestionItem = Base & {
   kind: "question"
   /** The tool call that asks: the question is drawn in its place. */
@@ -388,6 +403,7 @@ function add(timeline: Growing, event: SessionEvent): void {
   const base = { id: String(event.seq), seq: event.seq }
   switch (event.type) {
     case "prompt": {
+      if (event.again) return goOn(timeline)
       const all = wordsOf(event.content)
       if (wasStopped(all)) return push(timeline, { ...base, kind: "notice", tone: "info", title: "Stopped" }, event.at)
       if (wasSummarised(all))
@@ -467,8 +483,8 @@ function add(timeline: Growing, event: SessionEvent): void {
     case "turn_end": {
       if (event.stopReason === "cancelled") stop(timeline)
       finish(timeline, event.at)
-      const title = ENDINGS[event.stopReason]
-      if (title) push(timeline, { ...base, kind: "notice", tone: "info", title }, event.at)
+      const ending = ENDINGS[event.stopReason]
+      if (ending) push(timeline, { ...base, kind: "notice", ...ending }, event.at)
       return
     }
     case "agent":
@@ -479,7 +495,7 @@ function add(timeline: Growing, event: SessionEvent): void {
       )
     case "error":
       finish(timeline, event.at, true)
-      return push(timeline, { ...base, kind: "notice", tone: "error", title: event.message }, event.at)
+      return push(timeline, { ...base, kind: "notice", ...noticeOf(event.message, event.failure) }, event.at)
   }
 }
 
@@ -512,11 +528,11 @@ function putOutput(timeline: Growing, { text, files, images }: ReturnType<typeof
 }
 
 /** The ends of a turn that say something. The usual one, `end_turn`, does not. */
-const ENDINGS: Record<string, string | undefined> = {
-  cancelled: "Stopped",
-  max_tokens: "The answer reached the model's length limit",
-  max_turn_requests: "The agent reached its limit of steps for one turn",
-  refusal: "The agent declined to go on",
+const ENDINGS: Record<string, Pick<NoticeItem, "tone" | "title" | "about"> | undefined> = {
+  cancelled: { tone: "info", title: "Stopped" },
+  max_tokens: { tone: "waiting", about: "length", title: "The answer was cut short" },
+  max_turn_requests: { tone: "waiting", about: "length", title: "The agent reached its step limit" },
+  refusal: { tone: "waiting", about: "refusal", title: "The model declined this request" },
 }
 
 function update(timeline: Growing, said: SessionUpdate, base: { id: string; seq: number }, at: number): void {
@@ -552,7 +568,7 @@ function update(timeline: Growing, said: SessionUpdate, base: { id: string; seq:
       return
     }
     case "notice": {
-      const tone = said.severity === "error" ? "error" : "info"
+      const tone = said.severity === "error" ? "error" : said.severity === "warning" ? "waiting" : "info"
       return push(
         timeline,
         { ...base, kind: "notice", tone, title: said.title, detail: said.description ?? undefined },
@@ -632,6 +648,13 @@ function titleOf(title: string, kind: ToolKind, locations: ToolCallLocation[]): 
   const path = locations.length === 1 ? locations[0]?.path : undefined
   if (!path || kind === "execute" || !/^[a-z]+$/.test(title)) return title
   return `${title.charAt(0).toUpperCase()}${title.slice(1)} ${path}`
+}
+
+/** The turn that failed is asked for once more: what was said of that is over. */
+function goOn(timeline: Growing): void {
+  timeline.running = true
+  const failed = timeline.items.findLast((item) => item.kind === "notice" && item.about !== undefined)
+  if (failed?.kind === "notice") replace(timeline, failed, { ...failed, past: true })
 }
 
 /** The person stopped the turn. The agent says that what it was at has failed; it was stopped. */

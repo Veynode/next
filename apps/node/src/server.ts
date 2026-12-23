@@ -316,6 +316,10 @@ export function serve(options: ServerOptions) {
       await sessions.withAgent(params.sessionId).cancel();
       return null;
     },
+    "session/retry": (params) => {
+      sessions.withAgent(params.sessionId).retry();
+      return null;
+    },
     "session/stop_task": async (params) => {
       await sessions.withAgent(params.sessionId).stopTask(params.taskId);
       return null;

@@ -1,10 +1,11 @@
-import { Bubble, BubbleContent, Marker, MarkerContent, Message, MessageContent } from "@veynode/ui"
+import { Bubble, BubbleContent, Message, MessageContent } from "@veynode/ui"
 import { MessageResponse } from "@veynode/ui/markdown"
 import { memo, use, useMemo } from "react"
 
 import { ThinkingLine } from "../parts/ThinkingLine"
 import { TimeMark } from "../parts/TimeMark"
 import { AttachedFile } from "./AttachedFile"
+import { FailureCard, NoticeLine } from "./NoticeLine"
 import { useKept } from "../parts/kept"
 import { drawnSize } from "./picture-size"
 import { DrawPictureContext, pictureId, shownOf } from "./pictures"
@@ -28,6 +29,7 @@ export const NONE: TimelineItem[] = []
 export type AgentRowProps = Pick<Row, "item" | "nested" | "live" | "running"> & {
   steps?: Row["steps"]
   still?: Row["still"]
+  fails?: Row["fails"]
   time?: string | undefined
   cwd: string
   onAnswer: OnAnswer
@@ -37,7 +39,7 @@ export type AgentRowProps = Pick<Row, "item" | "nested" | "live" | "running"> & 
 
 /** One thing in an agent's session. How high it is, is worked out in row-heights.tsx: what changes here may change there. */
 export const AgentRow = memo((props: AgentRowProps) => {
-  const { item, steps, still, nested, time, live, running, cwd, onAnswer, onPicture } = props
+  const { item, steps, still, fails, nested, time, live, running, cwd, onAnswer, onPicture } = props
   if (steps)
     return (
       <StepRun id={item.id} steps={steps} live={live} still={still} cwd={cwd}>
@@ -74,14 +76,7 @@ export const AgentRow = memo((props: AgentRowProps) => {
     case "secret":
       return <SecretCard item={item} onAnswer={onAnswer} />
     case "notice":
-      return (
-        <Marker data-tone={item.tone} className="text-sm">
-          <MarkerContent className={item.tone === "error" ? "whitespace-pre-wrap text-destructive" : undefined}>
-            {item.title}
-            {item.detail && <span className="block opacity-80">{item.detail}</span>}
-          </MarkerContent>
-        </Marker>
-      )
+      return fails ? <FailureCard item={item} /> : <NoticeLine item={item} />
     case "tool":
       return (
         <ToolStep item={item} cwd={cwd} onAnswer={onAnswer} waiting={nested.some(waits)}>

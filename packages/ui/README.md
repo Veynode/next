@@ -13,7 +13,7 @@ The design system: shadcn components, AI Elements, stickers and Bot faces, token
 | Directory | What goes in it | Examples |
 | --- | --- | --- |
 | `primitives/` | shadcn/ui (the Base UI version); every part has a `data-slot` | Button, Select, Field, Item, Sidebar, Bubble |
-| `sticker/` | Object stickers: `art.ts` is the drawing data, `files.ts` that of files with the endings each is for (`fileSticker(path)`), `Sticker.tsx` is the component. `AppSticker` is that of an App: its logo, or a window with the first letter of its name, and `ToastSticker` that of a toast: `<Toaster picture={ToastSticker} />` | `<Sticker kind="laptop" size={38} />` |
+| `sticker/` | Object stickers: `art.ts` is the drawing data, `files.ts` that of files with the endings each is for (`fileSticker(path)`), `Sticker.tsx` is the component. `AppSticker` is that of an App: its logo, or a window with the first letter of its name, and `ToastSticker` that of a toast, `<Toaster picture={ToastSticker} />`, or of a card that says what went wrong | `<Sticker kind="laptop" size={38} />` |
 | `face/` | Bot faces: the face drawing engine `screen-face.ts`, the palette `avatar.ts`, the `FaceLook` type | `BotFace`, `GroupFace`, `FaceThumb`, `AvatarPicker` |
 | `ai/` | AI Elements, with Veynode's own wording and state marks | MessageResponse (Markdown), Terminal, CodeBlock, Context, Reasoning, Tool, Confirmation, QueueItem |
 | `composer/` | The input of a chat: a capsule with a + (`add` gives it its menu or dialog) and a round send, which becomes two lines when one is not enough (`useComposerStacked`). Enter sends, except on a keyboard on the screen (`enterSends`) | `<Composer placeholder="Ask" onSend={send} />` |

@@ -1,3 +1,4 @@
+import type { SessionState } from "@veynode/protocol"
 import { TraceLine, TraceSpark, TraceTitle } from "@veynode/ui"
 import { use, useMemo, useState } from "react"
 
@@ -6,6 +7,8 @@ import { Elapsed } from "../parts/Elapsed"
 import { type Around, type Arrival, MessageList, type Quoting, type ReadingPlace } from "../transcript/MessageList"
 import { type Said, Spoken } from "../transcript/Spoken"
 import { AgentRow } from "./AgentRow"
+import { RETRYING } from "./failures"
+import { detailOf, type OnRetry, RetryContext } from "./NoticeLine"
 import { type DrawPicture, DrawPictureContext } from "./pictures"
 import { agentRowHeight, agentSamples } from "./row-heights"
 import { isStill, rowsOf } from "./rows"
@@ -38,6 +41,10 @@ export type AgentTranscriptProps = ReadingPlace & {
   inline?: { id: string; height: number } | undefined
   /** The session's folder: paths in it are shown from there. */
   cwd: string
+  /** The agent does not get through to its model, and tries again. */
+  retrying?: SessionState["retrying"]
+  /** Asks once more for what a turn that failed did not get done. Without it nobody can. */
+  onRetry?: OnRetry | undefined
   /** Keep it the same function: every item gets it. */
   onAnswer: OnAnswer
   /** A picture was pressed, by its id in `picturesOf`. Keep it the same function, too. */
@@ -65,6 +72,8 @@ export function AgentTranscript({
   earlierComes,
   inline,
   cwd,
+  retrying,
+  onRetry,
   onAnswer,
   onPicture,
   readWhole,
@@ -83,10 +92,13 @@ export function AgentTranscript({
   const end = rows.at(-1)
   // A line of steps says it itself.
   const still = isStill(timeline, end) && end?.still === undefined
+  // It was asked to go on, and nothing came of that yet.
+  const newest = timeline.items.at(-1)
+  const again = newest?.kind === "notice" && newest.past === true
 
   const apps = use(AppsContext) !== null
   const prompt = rows.findLast(({ item }) => item.kind === "prompt")?.item
-  const word = thinkingWord(prompt?.kind === "prompt" ? prompt.at : 0)
+  const word = retrying ? RETRYING[retrying] : thinkingWord(prompt?.kind === "prompt" ? prompt.at : 0)
   // One that waited has come already.
   const sent = prompt?.kind === "prompt" && prompt.seq > opened && !prompt.waited ? prompt.id : undefined
   const queue = waiting?.queue
@@ -103,74 +115,88 @@ export function AgentTranscript({
 
   return (
     <ThinkingContext value={word}>
-      <WholeContext value={readWhole ?? null}>
-        <DrawPictureContext value={drawPicture ?? null}>
-          <MessageList
-            rows={rows}
-            samples={agentSamples}
-            height={(row, width, by) => agentRowHeight(row, width, by, apps)}
-            arrivals={arrivals}
-            still={timeline.seq <= opened}
-            onEarlier={timeline.earlier && onEarlier}
-            onLater={cut && onLater}
-            onToEnd={cut && onToEnd}
-            earlierComes={earlierComes}
-            asks={rows.find(({ item, nested }) => waits(item) || nested.some(waits))?.id ?? cut?.find(waits)?.id}
-            quoting={quoting}
-            {...place}
-            // It has its line also when it says nothing, so the talk stays where it is as it comes and goes. A row that
-            // begins with a thought takes its place, just as high, and the line comes back with the next row.
-            after={
-              end && (
-                <>
-                  {(still || end.item.kind !== "thought") && (
-                    <div className="mt-3 h-5">
-                      {still && (
-                        // Each prompt has its own: it comes anew after the one that is sent while the agent works.
-                        <Thinking
-                          key={end.item.kind === "prompt" ? end.item.id : undefined}
-                          last={end.item}
-                          at={timeline.at}
-                          arrives={end.item.kind === "prompt" && end.item.seq > opened}
-                        />
-                      )}
-                    </div>
-                  )}
-                  {waiting && waiting.queue.length > 0 && <WaitingPrompts {...waiting} />}
-                </>
-              )
-            }
-          >
-            {({ item, steps, still, nested, time, live, running }) => (
-              <AgentRow
-                item={item}
-                steps={steps}
-                still={still}
-                nested={nested}
-                time={time}
-                live={live}
-                running={running}
-                cwd={cwd}
-                onAnswer={onAnswer}
-                onPicture={onPicture}
-              />
-            )}
-          </MessageList>
-          <Heard timeline={timeline} opened={opened} />
-        </DrawPictureContext>
-      </WholeContext>
+      <RetryContext value={onRetry ?? null}>
+        <WholeContext value={readWhole ?? null}>
+          <DrawPictureContext value={drawPicture ?? null}>
+            <MessageList
+              rows={rows}
+              samples={agentSamples}
+              height={(row, width, by) => agentRowHeight(row, width, by, apps)}
+              arrivals={arrivals}
+              still={timeline.seq <= opened}
+              onEarlier={timeline.earlier && onEarlier}
+              onLater={cut && onLater}
+              onToEnd={cut && onToEnd}
+              earlierComes={earlierComes}
+              asks={rows.find(({ item, nested }) => waits(item) || nested.some(waits))?.id ?? cut?.find(waits)?.id}
+              quoting={quoting}
+              {...place}
+              // It has its line also when it says nothing, so the talk stays where it is as it comes and goes. A row that
+              // begins with a thought takes its place, just as high, and the line comes back with the next row.
+              after={
+                end && (
+                  <>
+                    {(still || end.item.kind !== "thought") && (
+                      <div className="mt-3 h-5">
+                        {still && (
+                          // Each prompt has its own: it comes anew after the one that is sent while the agent works.
+                          <Thinking
+                            key={end.item.kind === "prompt" ? end.item.id : undefined}
+                            last={end.item}
+                            at={timeline.at}
+                            again={again}
+                            arrives={end.item.kind === "prompt" && end.item.seq > opened && !again}
+                          />
+                        )}
+                      </div>
+                    )}
+                    {waiting && waiting.queue.length > 0 && <WaitingPrompts {...waiting} />}
+                  </>
+                )
+              }
+            >
+              {({ item, steps, still, fails, nested, time, live, running }) => (
+                <AgentRow
+                  item={item}
+                  steps={steps}
+                  still={still}
+                  fails={fails}
+                  nested={nested}
+                  time={time}
+                  live={live}
+                  running={running}
+                  cwd={cwd}
+                  onAnswer={onAnswer}
+                  onPicture={onPicture}
+                />
+              )}
+            </MessageList>
+            <Heard timeline={timeline} opened={opened} />
+          </DrawPictureContext>
+        </WholeContext>
+      </RetryContext>
     </ThinkingContext>
   )
 }
 
 /**
- * Under what came last. That shows by itself for a while that the agent works, except what the person said or did. While
- * a prompt still `arrives`, it lets it come to rest first.
+ * Under what came last. That shows by itself for a while that the agent works, except what the person said or did, such
+ * as to ask for it `again`. While a prompt still `arrives`, it lets it come to rest first.
  */
-function Thinking({ last, at, arrives }: { last: TimelineItem; at: number | undefined; arrives: boolean }) {
+function Thinking({
+  last,
+  at,
+  again,
+  arrives,
+}: {
+  last: TimelineItem
+  at: number | undefined
+  again: boolean
+  arrives: boolean
+}) {
   const word = use(ThinkingContext)
   const quiet = useQuiet(last, at)
-  const waits = last.kind === "text" || last.kind === "tool"
+  const waits = !again && (last.kind === "text" || last.kind === "tool")
   const since = waits ? quiet : at
   if (since === undefined) return null
   return (
@@ -192,10 +218,10 @@ function Heard({ timeline: { items, running, seq, cut }, opened }: { timeline: T
   const [begun] = useState(() => (running && last?.kind === "text" ? last.id : undefined))
   const news = own
     .slice(own.findLastIndex((item) => item.kind === "prompt") + 1)
-    .filter((item) => item.seq > opened || item.id === begun)
+    .filter((item) => (item.seq > opened || item.id === begun) && !(item.kind === "notice" && item.past))
     .flatMap((item): Said[] => {
       if (item.kind === "notice")
-        return [{ id: item.id, text: `${item.title} ${item.detail ?? ""}`, alert: item.tone === "error" }]
+        return [{ id: item.id, text: `${item.title} ${detailOf(item) ?? ""}`, alert: item.tone !== "info" }]
       return item.kind === "text" && !(running && item === last) ? [{ id: item.id, text: item.text }] : []
     })
   const asked = asks ? askedIn(asks) : ""
