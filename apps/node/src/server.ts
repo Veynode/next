@@ -742,6 +742,7 @@ export function serve(options: ServerOptions) {
 
   entry.port = server.port ?? 0;
   servers.port = server.port ?? 0;
+  servers.start();
 
   return {
     port: server.port,

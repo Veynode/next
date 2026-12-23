@@ -39,6 +39,12 @@ export class McpServers {
     for (const [name, config] of Object.entries(store.all())) this.#servers.set(name, this.#make(name, config));
   }
 
+  /** Asks those whose Apps were kept by a Veynode before 0.2.0-beta.6: it did not say which are of use without a chat. */
+  start(): void {
+    for (const { name, info } of this.on())
+      if (info.entries?.some(({ alone }) => alone === undefined)) this.#look(name);
+  }
+
   /** `servers`: one came or went. `status`: only what is known of them changed. */
   onChange(listener: (which: "status" | "servers") => void): void {
     this.#listeners.add(listener);

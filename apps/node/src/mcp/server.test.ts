@@ -3,7 +3,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { OwnAppStore } from "../store/own-apps";
+import { McpConfigStore } from "./config";
 import { McpServer } from "./server";
+import { McpServers } from "./servers";
 
 /** It leaves one request without an answer, and writes down which process got it. */
 const SILENT = `
@@ -109,7 +112,20 @@ test("it says which of its Apps the person can open by themselves, and which wit
   await server.tools();
   expect(server.info.entries).toEqual([
     { tool: "board", title: "BOARD", alone: true },
-    { tool: "beside", title: "BESIDE" },
+    { tool: "beside", title: "BESIDE", alone: false },
   ]);
   await server.close();
+});
+
+test("a server is asked at the start when an older Veynode did not keep which of its Apps need no chat", async () => {
+  const store = new McpConfigStore(home);
+  const command = `"${process.execPath}" "${join(home, "apps.cjs")}"`;
+  store.set("older", { command, env: {}, entries: [{ tool: "board", title: "BOARD" }] });
+  store.set("newer", { command, env: {}, entries: [{ tool: "board", title: "BOARD", alone: false }] });
+  const servers = new McpServers(store, new OwnAppStore(home), { git: [] });
+  servers.start();
+  while (store.all().older?.entries?.[0]?.alone === undefined) await Bun.sleep(5);
+  expect(store.all().older?.entries?.[0]?.alone).toBe(true);
+  expect(servers.get("newer").info.status).toBe("off");
+  await servers.close();
 });

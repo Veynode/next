@@ -4,12 +4,13 @@ import { CheckIcon } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
 
 import { useNode, useNodes } from "../../data/node"
+import type { Place } from "../../data/nodes"
 import { NotConnected } from "../../shell/NotConnected"
 import { Page } from "../../shell/Page"
 import { Apps } from "./Apps"
 import { ChatCard } from "./ChatCard"
 import { Computers } from "./Computers"
-import { offeredBy } from "./offered"
+import { keyOf, type Offered, offeredBy, rowOf } from "./offered"
 import { columnsOf, NOBODY, standsOf } from "./stands"
 import "./overview.css"
 
@@ -25,7 +26,7 @@ export function OverviewPage() {
   const sessions = places.flatMap(({ view }) => (view.status === "online" ? view.sessions : []))
   const isSettled = useSettled(places.some(({ view }) => view.status === "connecting"))
   const [waiting, working, finished] = useColumns(sessions, isSettled)
-  const apps = useKept(offeredBy(places), isSettled)
+  const apps = useApps(places, isSettled)
   const now = useNow()
   const count = sessions.filter(({ status }) => status === "waiting").length
   const needs = count === 0 ? "Nothing needs you" : count === 1 ? "1 chat needs you" : `${count} chats need you`
@@ -80,11 +81,15 @@ function useSettled(isConnecting: boolean): boolean {
   return active && (isLate || !isConnecting)
 }
 
-/** What it was as the page was settled. */
-function useKept<T>(now: T, isSettled: boolean): T {
-  const [kept, setKept] = useState<{ value: T }>()
-  if (isSettled !== (kept !== undefined)) setKept(isSettled ? { value: now } : undefined)
-  return isSettled && kept ? kept.value : now
+/** The row of Apps. Each stays where it is once the page is settled. */
+function useApps(places: Place[], isSettled: boolean): Offered[] {
+  const [kept, setKept] = useState<Offered[]>()
+  const now = offeredBy(places)
+  // Before the first computer answers there are no chats either that a row would move.
+  const hasBegun = kept !== undefined || places.some(({ view }) => view.status === "online")
+  const row = isSettled && hasBegun ? rowOf(now, kept) : undefined
+  if (row !== kept) setKept(row)
+  return row?.map((one) => now.find((other) => keyOf(other) === keyOf(one)) ?? one) ?? now
 }
 
 /** The chats of each column. Who stands where stays so once it is settled: what changes then, changes in its place. */

@@ -127,7 +127,7 @@ export class McpServer {
     const tools = await this.use(toolsOf);
     const entries = tools
       .filter(isEntry)
-      .map((tool) => ({ tool: tool.name, title: titleOf(tool), ...(mayBeAlone(tool) && { alone: true as const }) }));
+      .map((tool) => ({ tool: tool.name, title: titleOf(tool), alone: mayBeAlone(tool) }));
     if (!Bun.deepEquals(entries, this.#entries)) {
       this.#entries = entries;
       this.#keepEntries?.(entries);

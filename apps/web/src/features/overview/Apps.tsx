@@ -2,19 +2,18 @@ import { useMutation } from "@tanstack/react-query"
 import { Link } from "@veynode/navigation/react"
 import { Spinner } from "@veynode/ui"
 
-import { placeKey } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { AppIcon } from "../../shell/AppIcon"
 import { paramOf } from "../bench/tab-menu"
 import { useBringGlobalTab, useGlobalHref } from "../bench/use-global"
-import type { Offered } from "./offered"
+import { keyOf, type Offered } from "./offered"
 
 /** The Apps of all computers. Each opens in a tab of Global. */
 export function Apps({ apps }: { apps: Offered[] }) {
   return (
     <ul data-slot="overview-apps" aria-label="Apps">
       {apps.map((app) => (
-        <li key={`${placeKey(app.place)} ${app.server} ${app.tool}`}>
+        <li key={keyOf(app)}>
           <App {...app} />
         </li>
       ))}

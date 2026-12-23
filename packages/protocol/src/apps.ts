@@ -14,9 +14,9 @@ export type OwnApps = Record<OwnApp, boolean>;
 
 /**
  * A tool whose App the person can open by themselves, in a chat: its server says so (`_meta.ui.entrypoints`). `alone`:
- * without a chat too, in Global.
+ * without a chat too, in Global. A node before 30 does not say it.
  */
-export type AppEntry = { tool: string; title: string; alone?: true };
+export type AppEntry = { tool: string; title: string; alone?: boolean };
 
 /** An MCP server the person added. Every agent on this computer gets it, through the node. */
 export type McpServerInfo = {
