@@ -8,6 +8,7 @@ import type { Grid, Terminal, TerminalScreen } from "../../../data/terminals"
 import { Finger } from "./finger"
 import { HeldText } from "./held-text"
 import { tellMovedRows } from "./moved-rows"
+import { usedRows } from "./used-rows"
 import { drag, follow } from "./window"
 
 const HISTORY_LINES = 5000
@@ -183,9 +184,28 @@ export class Screen implements TerminalScreen {
     } finally {
       this.#printing = false
     }
+    this.#trim()
     this.#settle(wterm)
     if (this.#isFull !== this.#core.usingAltScreen()) this.#fullChanged()
     else if (this.#isShort) this.#followSoon()
+  }
+
+  /**
+   * With the size of a larger page it is higher than its place, and what is printed may be far above its end. It ends
+   * where that does, so that whoever opens it or types in it sees that, not blank rows: see shell.css.
+   */
+  #trim(): void {
+    const { style } = this.#element
+    if (this.#isOurs || this.#core.usingAltScreen()) return void style.removeProperty("--shell-grid")
+    const [used, all, before] = [usedRows(this.#core), this.#core.getRows(), this.#core.getScrollbackCount()].map(
+      (rows) => `${rows} * var(--term-row-height)`,
+    )
+    style.setProperty("--shell-grid", `calc(${before} + clamp(${used}, 100%, ${all}))`)
+    this.#stayAtEnd()
+  }
+
+  #stayAtEnd(): void {
+    if (this.#place === undefined) this.#element.scrollTop = this.#element.scrollHeight
   }
 
   /**
@@ -369,6 +389,7 @@ export class Screen implements TerminalScreen {
       onData: (text) => this.#typed(text),
     })
     this.#wterm = wterm
+    keepScrolled(wterm)
     this.#look = this.#lookNow()
     await wterm.init()
     const field = this.#element.querySelector("textarea")
@@ -379,7 +400,12 @@ export class Screen implements TerminalScreen {
     if (field) this.#heldText = new HeldText(this.#element, field)
     this.#listenToSelection()
     // On a phone its own listener, which is before this one, goes to the end to take the focus. Typing goes there too.
-    this.#element.addEventListener("click", () => this.#place === undefined || this.#scrollBack())
+    this.#element.addEventListener("click", () => {
+      if (this.#place === undefined) return
+      // Who taps where the cursor is in view wants to type there. The keyboard would cover it.
+      if (matchMedia("(pointer: coarse)").matches && this.#showsCursor(this.#place)) this.#place = undefined
+      this.#scrollBack()
+    })
     // How many columns fit is measured with the font it is drawn in. If it does not load, the next one draws it.
     await this.#fontLoaded()
     this.#element.inert = false
@@ -420,7 +446,7 @@ export class Screen implements TerminalScreen {
 
   /** It goes on at its end only if it is there now. */
   #resize(wterm: WTerm, { cols, rows }: Grid): void {
-    if (this.#place === undefined) this.#element.scrollTop = this.#element.scrollHeight
+    this.#stayAtEnd()
     wterm.resize(cols, rows)
   }
 
@@ -484,6 +510,13 @@ export class Screen implements TerminalScreen {
 
   #cursorTop(): number {
     return parseFloat(getComputedStyle(this.#element).paddingTop) + this.#core.getCursor().row * this.#look.line
+  }
+
+  /** Whether the line that is typed in is in view with this one at the top. */
+  #showsCursor(place: number): boolean {
+    const above = this.#core.getScrollbackCount() - place
+    const top = above * this.#look.line + this.#cursorTop()
+    return top >= 0 && top + this.#look.line <= this.#element.clientHeight
   }
 
   /** The part above the keyboard first, and then the program's own lines. */
@@ -554,6 +587,8 @@ export class Screen implements TerminalScreen {
   /** At once the first time: as the keyboard goes, what it covered stays empty until the program has drawn it. */
   #fitSoon(): void {
     this.#keepSize()
+    // With another page's size none comes for it, with which it would go there.
+    if (!this.#isOurs) this.#stayAtEnd()
     this.#outgrown = this.#fitting > 0
     if (this.#outgrown) return
     this.#terminal.resize(this.#fits())
@@ -583,6 +618,17 @@ export class Screen implements TerminalScreen {
       cols: between(2, (inner.width * 100) / width || 80, 1000),
       rows: between(1, inner.height / height || 24, 500),
     }
+  }
+}
+
+/**
+ * wterm goes to the top each time it draws one that has no history, as if that always fitted. One with the size of a
+ * larger page does not: it would jump up from wherever it was scrolled to.
+ */
+function keepScrolled(wterm: WTerm): void {
+  const scroll = wterm["_scrollRender"]
+  wterm["_scrollRender"] = (frame: { followOutput: boolean; restoreScroll: boolean }) => {
+    if (frame.followOutput || frame.restoreScroll) scroll.call(wterm, frame)
   }
 }
 

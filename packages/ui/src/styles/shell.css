@@ -65,6 +65,10 @@
 [data-slot="shell"] .term-grid {
   min-width: max-content;
 }
+/* Without the blank rows at its end that it has only from a larger page. A picture takes more than its rows say. */
+[data-slot="shell"] .wterm:not(.has-image-flow) .term-grid {
+  height: var(--shell-grid, auto);
+}
 /* What to do with the text that is selected: at the text, but never out of what it is in. */
 [data-slot="selection-bar"] {
   --room: 252px;
