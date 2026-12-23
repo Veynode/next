@@ -10,6 +10,7 @@ import {
 import { useAtomValue, useSetAtom } from "jotai"
 import { type ReactNode, useEffect, useState } from "react"
 import { StackProvider } from "@veynode/navigation/react"
+import { NO_ZOOM } from "@veynode/protocol"
 import { MOBILE_BREAKPOINT, MotionProvider, toast, Toaster, ToastSticker } from "@veynode/ui"
 
 import appCss from "../app.css?url"
@@ -69,6 +70,7 @@ function Document({ children }: { children: ReactNode }) {
         {BASE !== "/" && (
           <script dangerouslySetInnerHTML={{ __html: 'if(!isSecureContext)location.protocol="https:"' }} />
         )}
+        <script dangerouslySetInnerHTML={{ __html: NO_ZOOM }} />
         <script dangerouslySetInnerHTML={{ __html: readTheme }} />
         <script dangerouslySetInnerHTML={{ __html: readScript }} />
       </head>

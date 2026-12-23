@@ -3,6 +3,8 @@
  * away. The App's HTML comes in by `postMessage`, so whoever serves this page never sees it.
  */
 
+import { NO_ZOOM } from "./no-zoom";
+
 /** The outside addresses an App declared (`_meta.ui.csp` of its resource). It reaches no others. */
 export type AppCsp = {
   connectDomains?: string[] | undefined;
@@ -24,6 +26,7 @@ addEventListener("message", function take(event) {
   document.open();
   document.write(event.data.params.html);
   document.close();
+  ${NO_ZOOM}
 });
 parent.postMessage({ jsonrpc: "2.0", method: "ui/notifications/sandbox-proxy-ready", params: {} }, "*");
 </script>`;

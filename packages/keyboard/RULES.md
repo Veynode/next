@@ -30,7 +30,7 @@ Read this before you write a field, an overlay or a bottom bar, or change this p
 | Android, `resizes-content` | The layout itself shrinks and `dvh` follows [3], in one step; the browser scrolls to the field; right with the emoji keyboard and the autofill bar too (measured, Pixel 6) | Preferred; the lift is 0 |
 | Anything that ignores the tag | `visualViewport` shrinks | Make room ourselves |
 
-Conclusion: **the system makes the room on Android, we do on iOS.** Leave `interactive-widget` out of the HTML, because iOS reads it too; the controller adds it everywhere else. Write only `width=device-width, initial-scale=1, viewport-fit=cover`. Do not add `maximum-scale=1` or `user-scalable=no`: that stops people who need to zoom in.
+Conclusion: **the system makes the room on Android, we do on iOS.** Leave `interactive-widget` out of the HTML, because iOS reads it too; the controller adds it everywhere else. Write only `width=device-width, initial-scale=1, viewport-fit=cover`. Do not add `maximum-scale=1` or `user-scalable=no`: Safari ignores them. Only `touch-action` keeps a page from being zoomed.
 
 ## 3. Where the field is decides what to do
 
@@ -157,7 +157,7 @@ Read from the top and take the first row that fits.
 ### M. Accessibility
 
 - **M1** A focused control must not be completely hidden by our own fixed bars or overlays; this is 2.4.11 in WCAG 2.2 [17]. The standard does not say whether the system keyboard counts; we hold ourselves to the same requirement. `page`
-- **M2** Allow pinch zoom; while zoomed, do not fight the user over the window position. `stack`
+- **M2** While somebody has zoomed in, do not fight them over the window position. `stack`
 - **M3** With a larger system font size, the order in C2 must still hold. `page`
 - **M4** Link error text to its field with `aria-describedby`, and put it inside `data-field`. `page`
 
