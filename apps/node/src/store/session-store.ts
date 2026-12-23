@@ -1,10 +1,19 @@
-import type { AppCsp, BenchTab, ContentBlock, PromptContent, Session, SessionState } from "@veynode/protocol";
+import type {
+  AppCsp,
+  BenchTab,
+  ContentBlock,
+  PromptContent,
+  Session,
+  SessionEvent,
+  SessionState,
+} from "@veynode/protocol";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { readJson, replaceFile } from "./json-file";
+import { LogFile } from "./log-file";
 
 /** An App's page as its server gives it. */
 export type AppView = { html: string; csp?: AppCsp | undefined; mayCopy?: boolean | undefined };
@@ -19,7 +28,7 @@ type AgentRecord = {
 };
 
 /** A Veynode that writes something an older one would misread or lose has to raise it. */
-const VERSION = 1;
+const VERSION = 2;
 
 /** What is kept of a session besides its log. */
 export type SessionRecord = AgentRecord & {
@@ -31,6 +40,8 @@ export type SessionRecord = AgentRecord & {
   earlier?: Record<string, AgentRecord>;
   /** Not there until the person changes them. */
   bench?: BenchTab[];
+  /** It keeps the tabs of Global, the row Tabs in the sidebar, and is in no list. There is one. */
+  isSidebar?: true;
   /** The id that a page gave the last prompt the agent began with. */
   lastPrompt?: string;
 };
@@ -117,7 +128,8 @@ export class SessionStore {
     const { id } = record.session;
     const file = join(this.#folder, id, "session.json");
     try {
-      replaceFile(file, JSON.stringify({ ...record, version: VERSION }));
+      // An older one would list Global as a terminal. It still reads all the others.
+      replaceFile(file, JSON.stringify({ ...record, version: record.isSidebar ? VERSION : 1 }));
       this.#unwritten.delete(id);
       return true;
     } catch (error) {
@@ -150,6 +162,24 @@ export class SessionStore {
   /** Where the log of a session is. */
   logOf(id: string): string {
     return join(this.#folder, id, "events.jsonl");
+  }
+
+  /** Lets go of the entries of a log that are not among these, and of the pages of Apps that no entry names any more. */
+  keepOnly(id: string, among: (events: SessionEvent[]) => SessionEvent[]): void {
+    try {
+      const file = this.logOf(id);
+      const events: SessionEvent[] = [];
+      new LogFile(file, (event) => events.push(event));
+      const kept = among(events);
+      if (kept.length === events.length) return;
+      replaceFile(file, kept.map((event) => `${JSON.stringify(event)}\n`).join(""));
+      const views = new Set(kept.flatMap((event) => (event.type === "app" ? [`${event.app.view}.json`] : [])));
+      const folder = join(this.#folder, id, "views");
+      for (const name of existsSync(folder) ? readdirSync(folder) : [])
+        if (!views.has(name)) rmSync(join(folder, name), { force: true });
+    } catch (error) {
+      console.warn(`The log of ${id} cannot be made shorter:`, error);
+    }
   }
 
   /** Keeps an App's page with the session, once however often it is shown. */

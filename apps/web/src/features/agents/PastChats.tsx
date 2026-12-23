@@ -67,7 +67,7 @@ export function PastChats({ place, agent, chats, onNearEnd, onImported }: PastCh
       onNearEnd={onNearEnd}
     >
       {({ id, title, cwd, updatedAt, importing, disabled }) => (
-        <Row
+        <ChatRow
           icon={
             importing ? <Spinner className="size-5" /> : <FolderIcon place={place} path={cwd} size={20} flat={false} />
           }
@@ -91,7 +91,8 @@ type RowProps = {
   onClick?: () => void
 }
 
-function Row({ icon, title, detail, path, disabled, onClick }: RowProps) {
+/** A chat in a list to choose from. */
+export function ChatRow({ icon, title, detail, path, disabled, onClick }: RowProps) {
   return (
     <Button
       data-wide
@@ -110,4 +111,4 @@ function Row({ icon, title, detail, path, disabled, onClick }: RowProps) {
 }
 
 /** All rows are as high as this one. */
-const samples = { row: heightSample(<Row title="Sample" />) }
+export const samples = { row: heightSample(<ChatRow title="Sample" />) }

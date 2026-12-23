@@ -32,6 +32,8 @@ export type AppsSession = {
   keepView: (view: AppView) => string;
   readView: (id: string) => AppView;
   onNotes: (notes: AppNote[]) => void;
+  /** What the person calls it: "this chat". */
+  name: string;
 };
 
 /** `said`: in the App's own words. `did`: what it had done since the agent last heard. */
@@ -39,9 +41,9 @@ type Note = { title: string; server: string; said: string | null; did: string[] 
 
 const ALWAYS = "always";
 const DECLINED = "The person did not allow this";
-const OPTIONS: PermissionOption[] = [
+const optionsFor = (session: string): PermissionOption[] => [
   { optionId: "once", name: "Allow", kind: "allow_once" },
-  { optionId: ALWAYS, name: "Always in this chat", kind: "allow_always" },
+  { optionId: ALWAYS, name: `Always in ${session}`, kind: "allow_always" },
   { optionId: "no", name: "Decline", kind: "reject_once" },
 ];
 /** What the log has of each text that an App sent or got, and what the agent is told of each call. */
@@ -124,6 +126,25 @@ export class SessionApps {
     this.#session.log({ type: "app", app });
     this.#session.log({ type: "app_result", appId: id, result });
     return id;
+  }
+
+  /** One comes from another session, with what its tool had to show and what an agent is to know of it. */
+  take(appId: string, from: SessionApps): void {
+    const app = from.#app(appId);
+    const shown = resultIn(from.#session.events("app_result"), appId);
+    if (!shown) throw new Error(`${app.title} is still being opened`);
+    // It was here before.
+    if (!resultIn(this.#session.events("app_result"), appId)) {
+      const view = this.#session.keepView(from.#session.readView(app.view));
+      this.#session.log({ type: "app", app: { ...app, toolCallId: undefined, view } });
+      this.#session.log({ type: "app_result", appId, result: shown.result });
+    }
+    const note = from.#notes.get(appId);
+    if (!note) return;
+    from.#notes.delete(appId);
+    this.#notes.set(appId, note);
+    from.#session.onNotes(from.notes);
+    this.#session.onNotes(this.notes);
   }
 
   /** The agent has ended, and with it what a server kept for it. */
@@ -253,7 +274,7 @@ export class SessionApps {
     };
     if (!question) this.#session.log({ type: "update", update: { sessionUpdate: "tool_call", ...step } });
     else {
-      const chosen = await this.#session.ask(step, OPTIONS, question.signal);
+      const chosen = await this.#session.ask(step, optionsFor(this.#session.name), question.signal);
       if (chosen === ALWAYS) question.allow();
       else if (chosen !== "once") {
         // One that comes back may ask again.
@@ -297,6 +318,11 @@ export class SessionApps {
       if (event.type === "app" && event.app.id === appId) return event.app;
     throw new Error("This App is not in the chat any more");
   }
+}
+
+function resultIn(events: Iterable<SessionEvent>, appId: string) {
+  for (const event of events) if (event.type === "app_result" && event.appId === appId) return event;
+  return undefined;
 }
 
 const keyOf = (server: string, tool: string) => JSON.stringify([server, tool]);

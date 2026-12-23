@@ -1,6 +1,8 @@
 import { expect, jest, test } from "bun:test"
 import {
   ASKED_AGAIN_PROTOCOL,
+  type GlobalTabs,
+  type BenchTab,
   defaultConfig,
   type NodeMessage,
   OLDEST_PROTOCOL,
@@ -49,7 +51,7 @@ class FakeSocket {
   say(message: NodeMessage) {
     this.onmessage?.({ data: JSON.stringify(message) })
   }
-  hello(protocol = PROTOCOL_VERSION, sessions = [session], oldest = protocol) {
+  hello(protocol = PROTOCOL_VERSION, sessions = [session], oldest = protocol, global?: GlobalTabs) {
     this.say({
       event: "hello",
       protocol,
@@ -64,6 +66,7 @@ class FakeSocket {
       name: "Laptop",
       hasDesktop: true,
       computers: [],
+      ...(global && { global }),
     })
   }
 }
@@ -1135,4 +1138,47 @@ test("the next session is one until its first prompt, and keeps what was set whe
   expect(store.session("d2").loaded).toBe(true)
   void store.draft("claude", "/work")
   expect(asked().at(-1)).toEqual(["session/create", { agent: "claude", cwd: "/work", config: {} }])
+})
+
+test("a tab shows at once where it was sent, and is back when the node says no", async () => {
+  const { store, sockets } = setup()
+  store.subscribe(() => {})
+  const [socket] = sockets
+  const web = (id: string): BenchTab => ({ id, kind: "web", url: "" })
+  const { agent: _, ...terminal } = session
+  const global: Session = { ...terminal, id: "g" }
+  const bench = (...tabs: string[]) => ({ tabs: tabs.map(web), canReopen: false })
+  socket!.hello(PROTOCOL_VERSION, [session], PROTOCOL_VERSION, { session: global, bench: bench("a", "b") })
+  store.subscribeSession("s", () => {})
+  const opened = { state: { ...state, bench: bench("c") }, events: [] }
+  socket!.say({ id: socket!.sent.at(-1)!.id, result: opened } as never)
+  await settled()
+  const tabs = () =>
+    [store.session("s").state.bench.tabs, store.view().global!.bench.tabs].map((all) => all.map(({ id }) => id))
+  expect(store.has("g")).toBe(true)
+
+  const sent = store.sendTab("g", "a", "s")
+  expect(tabs()).toEqual([["c", "a"], ["b"]])
+  const { id, method, params } = socket!.sent.at(-1)!
+  expect([method, params]).toEqual(["bench/send", { sessionId: "g", tabId: "a", to: "s" }])
+  socket!.say({ id, error: "This tab was closed" } as never)
+  await expect(sent).rejects.toThrow("This tab was closed")
+  expect(tabs()).toEqual([["c"], ["a", "b"]])
+
+  // Each can have a Desktop, and there is one in each again.
+  const desktop: BenchTab = { id: "desktop", kind: "desktop" }
+  socket!.say({ event: "global", bench: { tabs: [web("a"), desktop], canReopen: false } })
+  socket!.say({
+    event: "state",
+    sessionId: "s",
+    state: { ...state, bench: { tabs: [desktop], canReopen: false } },
+  } as never)
+  const moved = store.sendTab("g", "desktop", "s")
+  expect(tabs()).toEqual([["desktop"], ["a"]])
+  socket!.say({ id: socket!.sent.at(-1)!.id, error: "This tab was closed" } as never)
+  await expect(moved).rejects.toThrow("This tab was closed")
+  expect(tabs()).toEqual([["desktop"], ["a", "desktop"]])
+
+  socket!.say({ event: "global", bench: bench("b") })
+  expect(tabs()).toEqual([["desktop"], ["b"]])
 })

@@ -125,7 +125,9 @@ export class McpServer {
   /** Its tools as they are now. */
   tools = async (): Promise<Tool[]> => {
     const tools = await this.use(toolsOf);
-    const entries = tools.filter(isEntry).map((tool) => ({ tool: tool.name, title: titleOf(tool) }));
+    const entries = tools
+      .filter(isEntry)
+      .map((tool) => ({ tool: tool.name, title: titleOf(tool), ...(mayBeAlone(tool) && { alone: true as const }) }));
     if (!Bun.deepEquals(entries, this.#entries)) {
       this.#entries = entries;
       this.#keepEntries?.(entries);
@@ -166,6 +168,11 @@ export class McpServer {
       this.#asked--;
       this.#restLater();
     }
+  }
+
+  /** The time until it rests begins again. */
+  stay(): void {
+    this.#restLater();
   }
 
   #restLater(): void {
@@ -302,14 +309,17 @@ export function isFor(who: "model" | "app", { _meta }: Tool): boolean {
 }
 
 /**
- * Whether the person may open its App by themselves: only when the server says so, as MCP Apps has it. `thread` is for
- * a place in a conversation, `global` for one outside, which Veynode does not have. Both are called with nothing.
+ * Where the person may open its App by themselves: only where the server says so, as MCP Apps has it. `thread` is for a
+ * place in a conversation, `global` for one outside. Both are called with nothing.
  */
-export function isEntry(tool: Tool): boolean {
+function placesOf(tool: Tool): unknown[] {
   const { entrypoints } = record(tool._meta?.ui);
-  if (!viewOf(tool) || !Array.isArray(entrypoints) || tool.inputSchema.required?.length) return false;
-  return entrypoints.some((entry) => ["thread", "global"].includes(record(entry).type as string));
+  if (!viewOf(tool) || !Array.isArray(entrypoints) || tool.inputSchema.required?.length) return [];
+  return entrypoints.map((entry) => record(entry).type).filter((type) => type === "thread" || type === "global");
 }
+const mayBeAlone = (tool: Tool): boolean => placesOf(tool).includes("global");
+/** A chat takes both. */
+export const isEntry = (tool: Tool): boolean => placesOf(tool).length > 0;
 
 export const titleOf = (tool: Tool): string =>
   tool.title ?? tool.annotations?.title ?? tool.name.replace(/[_-]+/g, " ");

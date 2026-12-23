@@ -1,15 +1,17 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { AppAsk, AppSlot } from "@veynode/chat"
-import { type ChatApp, type ToolItem } from "@veynode/chat/log"
+import type { AppHost, ChatApp, ToolItem } from "@veynode/chat/log"
 import type { BenchTab, OwnApp, Session } from "@veynode/protocol"
-import { useMode, usePage } from "@veynode/navigation/react"
+import { usePage } from "@veynode/navigation/react"
 import { Spinner } from "@veynode/ui"
 import { memo, useEffect, useRef } from "react"
 
 import { Disconnected } from "../../data/link"
 import { nodes, useOfSession, usePlace } from "../../data/node"
 import { nodeMutation } from "../../data/queries"
+import { useAppNavigator } from "../../navigation"
 import { Empty } from "../../shell/Page"
+import { SwipeEdge } from "../../shell/SwipeEdge"
 import { appAskIn } from "./app-ask"
 import { callsOn, editingCalls, editsOf, filesChanged } from "./chat-edits"
 import { wholeQuery } from "./queries"
@@ -19,8 +21,12 @@ import { useTalk } from "./use-talk"
 /** An App from the conversation. This is the one place it runs in, for as long as its tab is there. */
 export function AppTab({ session, tab }: { session: Session; tab: Extract<BenchTab, { kind: "app" }> }) {
   const { all, ready, error } = useAll(session.id, "apps")
+  const { apps } = usePlace(session.id).node
   const call = all.items.find((item) => item.kind === "tool" && item.app?.id === tab.appId)
-  if (call?.kind === "tool" && call.app) return <Running session={session} app={call.app} />
+  const app = call?.kind === "tool" ? call.app : undefined
+  // It may have come with its tab from another session, and is here before the node has said what it is.
+  const host = app ? apps.host(session.id, app) : apps.running(session.id, tab.appId)
+  if (host) return <Running session={session} appId={tab.appId} app={app} host={host} />
   if (ready || error) return <Empty title={error ? error.message : "This App is not in the chat any more"} />
   return (
     <div className="grid flex-1 place-items-center">
@@ -97,15 +103,26 @@ function useSame(calls: ToolItem[]): ToolItem[] {
 }
 
 /** The conversation grows with every word, and nothing here changes with that. */
-const Running = memo(function Running({ session, app }: { session: Session; app: ChatApp }) {
+const Running = memo(function Running({
+  session,
+  appId,
+  app,
+  host,
+}: {
+  session: Session
+  appId: string
+  app: ChatApp | undefined
+  host: AppHost
+}) {
+  const navigator = useAppNavigator()
   const { goBack } = usePage()
   const covers = useRef<HTMLSpanElement>(null)
   const there = usePlace(session.id).node
-  const host = there.apps.host(session.id, app)
   // The tool may still be working.
-  useEffect(() => host.update(app), [host, app])
-  const call = useOfSession(session.id, (view) => appAskIn(view, app.id))
+  useEffect(() => app && host.update(app), [host, app])
+  const call = useOfSession(session.id, (view) => appAskIn(view, appId))
   const requestId = call?.ask?.requestId
+  const hasAgent = session.agent !== undefined
   const answer = useMutation(nodeMutation("session/answer", there))
   return (
     <div className="relative min-h-0 flex-1">
@@ -114,12 +131,17 @@ const Running = memo(function Running({ session, app }: { session: Session; app:
       <AppSlot
         host={host}
         // To the composer, where its words are now.
-        onMessage={() => covers.current && getComputedStyle(covers.current).display !== "none" && goBack()}
+        onMessage={() => {
+          if (!hasAgent) navigator.to("/new")
+          else if (covers.current && getComputedStyle(covers.current).display !== "none") goBack()
+        }}
       />
       <SwipeEdge />
       {call && requestId !== undefined && (
-        // Only there too: beside the App the conversation asks, and once is enough.
-        <div className="absolute inset-x-3 bottom-[calc(12px+var(--stack-inset-bottom,0px))] mx-auto max-w-md @min-[720px]:hidden">
+        // Only there too: beside the App the conversation asks, and once is enough. Without an agent there is none.
+        <div
+          className={`absolute inset-x-3 bottom-[calc(12px+var(--stack-inset-bottom,0px))] mx-auto max-w-md ${hasAgent ? "@min-[720px]:hidden" : ""}`}
+        >
           <AppAsk
             key={requestId}
             call={call}
@@ -131,6 +153,3 @@ const Running = memo(function Running({ session, app }: { session: Session; app:
     </div>
   )
 })
-
-/** An App keeps the touches on it. On a phone the swipe back starts here, over its left edge. */
-const SwipeEdge = () => useMode() === "stack" && <div aria-hidden className="absolute inset-y-0 left-0 w-4" />

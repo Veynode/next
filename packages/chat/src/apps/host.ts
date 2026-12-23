@@ -227,6 +227,11 @@ export class AppHost {
     return this.slot === undefined
   }
 
+  /** It has a place of its own on the page, and not one in the conversation. */
+  get inFront(): boolean {
+    return this.slot !== undefined && !this.slot.inline
+  }
+
   attach(slot: Slot): () => void {
     this.slot = slot
     if (!slot.inline) this.used()

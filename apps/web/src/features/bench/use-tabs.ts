@@ -1,11 +1,11 @@
 import { useMutation } from "@tanstack/react-query"
-import { type BenchTab, OWN_APPS, type OwnApp, type Params } from "@veynode/protocol"
+import { type BenchTab, canMove, OWN_APPS, type OwnApp, type Params } from "@veynode/protocol"
 import { useMode, useStackState } from "@veynode/navigation/react"
 import { useCallback, useEffect, useMemo } from "react"
 
-import { useOfSession, usePlace } from "../../data/node"
+import { nodes, useOfSession, usePlace } from "../../data/node"
 import { nodeMutation } from "../../data/queries"
-import { type AppNavigator, isBench, sessionPagesIn, useAppNavigator } from "../../navigation"
+import { type AppNavigator, isBench, sessionPages, sessionPagesIn, useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
 import { tell } from "../../shell/tell"
 import { nextTab, placeAmongAll } from "./next-tab"
@@ -22,6 +22,7 @@ import {
   type Side,
   splitOff,
 } from "./split"
+import { useBringGlobalTab } from "./use-global"
 import { keepSplit, useSplit } from "./use-split"
 
 type Wanted =
@@ -53,11 +54,15 @@ const lastFront = new Map<string, string>()
 
 /**
  * Goes to a tab beside a session, and opens the bench for it. Called when the tab is asked for: what it gives goes there
- * once the tab is known, but not if the person has left the chat or closed the bench meanwhile.
+ * once the tab is known, but not if the person has left the chat or closed the bench meanwhile. One of Global is on the
+ * page of that.
  */
 export function useBringTab(sessionId: string) {
   const navigator = useAppNavigator()
+  const isInGlobal = usePlace(sessionId).view.global?.session.id === sessionId
+  const bringThere = useBringGlobalTab()
   return useCallback(() => {
+    if (isInGlobal) return bringThere(sessionId)
     const isOpen = () => navigator.getState().stack.some(isBench)
     const wasOpen = isOpen()
     return (tab: string) => {
@@ -65,14 +70,29 @@ export function useBringTab(sessionId: string) {
       if (isHere && (!wasOpen || isOpen()))
         navigator.to(benchIn(navigator), { sessionId }, { search: { tab }, replace: isOpen() })
     }
-  }, [navigator, sessionId])
+  }, [navigator, sessionId, isInGlobal, bringThere])
+}
+
+/** Takes a tab from its session, or from Global, to a chat, and goes there. */
+export function useSendTab() {
+  const navigator = useAppNavigator()
+  const phone = useMode() === "stack"
+  return (from: string, tab: string, to: string) => {
+    const { node } = nodes.of(from)
+    if (!connected(node)) return
+    node.sendTab(from, tab, to).catch(tell)
+    const { stack } = navigator.getState()
+    const isThere = stack.some(({ params }) => params.sessionId === to)
+    const { bench } = phone || isThere ? sessionPagesIn(stack) : sessionPages.list
+    navigator.to(bench, { sessionId: to }, { search: { tab }, replace: isThere && stack.some(isBench) })
+  }
 }
 
 /**
  * Opens a tab beside a session and goes to it. What comes after the answer is settled when it is asked: what was pressed
  * may be gone by then, or show another chat. `opening`: what was asked for and is not there yet.
  */
-function useOpeningTab(sessionId: string) {
+export function useOpeningTab(sessionId: string) {
   const { node: there } = usePlace(sessionId)
   const { mutate, isPending, variables } = useMutation({
     ...nodeMutation("bench/open", there),
@@ -98,7 +118,7 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
   const phone = useMode() === "stack"
   const { stack, search } = useStackState()
   const page = stack.find(isBench)
-  const { node: there } = usePlace(sessionId)
+  const { node: there, view } = usePlace(sessionId)
   const loaded = useOfSession(sessionId, (view) => view.loaded)
   const { tabs: all, canReopen } = useOfSession(sessionId, (view) => view.state.bench)
   const tabs = useMemo(() => all.filter(isShown), [all])
@@ -159,6 +179,20 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
         put(splitOff(now, id, beside, side, blank), id),
     onSuccess: (blank, _params, split) => split(blank),
   })
+  /** Another tab comes to the front, where one of these was. */
+  const goOnWithout = (ids: string[]) => {
+    let next = nextTab(idsOf(tabs), front?.id, ids)
+    if (isSplit(layout)) {
+      const closing = afterClosing(now, ids)
+      keepSplit(sessionId, closing)
+      const left = idsOf(tabs).filter((id) => !ids.includes(id))
+      const after = arrange(closing, left, undefined)
+      next = panesOf(after.layout).find(({ id }) => id === after.used)?.front
+    }
+    // Without a tab it is a blank page.
+    if (page && next === undefined) navigator.to(benchIn(navigator), { sessionId }, { replace: true })
+    else if (page && next !== undefined && next !== front?.id) select(next)
+  }
   const panes = panesOf(layout).map((pane) => ({
     id: pane.id,
     tabs: pane.tabs.flatMap((id) => byId(id) ?? []),
@@ -201,18 +235,17 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
     resize: (path: Path, share: number) => keepSplit(sessionId, { ...now, layout: resize(layout, path, share) }),
     close: (ids: string[]) => {
       if (!connected(there)) return
-      let next = nextTab(idsOf(tabs), front?.id, ids)
-      if (isSplit(layout)) {
-        const closing = afterClosing(now, ids)
-        keepSplit(sessionId, closing)
-        const left = idsOf(tabs).filter((id) => !ids.includes(id))
-        const after = arrange(closing, left, undefined)
-        next = panesOf(after.layout).find(({ id }) => id === after.used)?.front
-      }
-      // Without a tab it is a blank page.
-      if (page && next === undefined) navigator.to(benchIn(navigator), { sessionId }, { replace: true })
-      else if (page && next !== undefined && next !== front?.id) select(next)
+      goOnWithout(ids)
       there.closeTabs(sessionId, ids).catch(tell)
+    },
+    /** These go to another session, which the caller sees to. */
+    letGo: goOnWithout,
+    /** To Global, or to another chat. An older Veynode takes it nowhere. */
+    canLeave: (id: string) => view.global !== undefined && all.some((tab) => tab.id === id && canMove(tab)),
+    toGlobal: (id: string) => {
+      if (!view.global || !connected(there)) return
+      goOnWithout([id])
+      there.sendTab(sessionId, id, view.global.session.id).catch(tell)
     },
   }
 }

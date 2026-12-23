@@ -1,0 +1,155 @@
+import { type BenchTab, canMove } from "@veynode/protocol"
+import { useMode, useStackState } from "@veynode/navigation/react"
+import { atom, useAtom, useSetAtom } from "jotai"
+import { useCallback, useEffect } from "react"
+
+import { useNodes } from "../../data/node"
+import type { Place } from "../../data/nodes"
+import { globalPageIn, globalPages, isGlobal, useAppNavigator } from "../../navigation"
+import { connected } from "../../shell/connected"
+import { tell } from "../../shell/tell"
+import { nextTab, placeAmongAll, placeAmongOwn } from "./next-tab"
+import { paramOf } from "./tab-menu"
+
+/** A tab that belongs to no chat. `key`: what the address says of it, and the overlays about it. */
+export type GlobalTab = { key: string; sessionId: string; tab: BenchTab }
+
+/** A page with nothing in it yet. Only this device has it, until it becomes something on one of the computers. */
+const BLANK: GlobalTab = { key: "new", sessionId: "", tab: { id: "new", kind: "blank" } }
+export const isBlank = (key: string | undefined): boolean => key === BLANK.key
+const blankAtom = atom(false)
+
+/** The one that was last in front, for an address that names none. */
+let lastFront: string | undefined
+/** Where one was last closed. */
+let lastClosed: string | undefined
+
+const tabsOf = ({ view: { global } }: Place): GlobalTab[] =>
+  global?.bench.tabs
+    .filter(canMove)
+    .map((tab) => ({ key: paramOf(global.session.id, tab.id), sessionId: global.session.id, tab })) ?? []
+/** The tabs of all computers, those of one together. */
+const allOf = (places: Place[]) => places.flatMap(tabsOf)
+
+export const useGlobalCount = (): number => allOf(useNodes().places).length
+
+/** The address of a tab, or of the page as it was last. */
+export function useGlobalHref(): (key?: string) => string {
+  const navigator = useAppNavigator()
+  const phone = useMode() === "stack"
+  const { stack } = useStackState()
+  return (key) =>
+    navigator.href(phone ? globalPageIn(stack) : globalPages.list, {}, key === undefined ? undefined : { tab: key })
+}
+
+/**
+ * Goes to a tab there. Called when the tab is asked for: what it gives goes there once the tab is known, but not if the
+ * person has gone elsewhere meanwhile. It takes the place of a blank one.
+ */
+export function useBringGlobalTab() {
+  const navigator = useAppNavigator()
+  const phone = useMode() === "stack"
+  const setBlank = useSetAtom(blankAtom)
+  return useCallback(
+    (sessionId: string) => {
+      const from = navigator.getState().stack.at(-1)?.key
+      return (tabId: string) => {
+        const { stack, search } = navigator.getState()
+        if (stack.at(-1)?.key !== from) return
+        const isHere = stack.some(isGlobal)
+        if (isHere && isBlank(new URLSearchParams(search).get("tab") ?? lastFront)) setBlank(false)
+        navigator.to(
+          phone ? globalPageIn(stack) : globalPages.list,
+          {},
+          { search: { tab: paramOf(sessionId, tabId) }, replace: isHere },
+        )
+      }
+    },
+    [navigator, phone, setBlank],
+  )
+}
+
+/** The tabs of Global as one strip, and the one in front: the address says which. */
+export function useGlobalTabs() {
+  const navigator = useAppNavigator()
+  const { places } = useNodes()
+  const { stack, search } = useStackState()
+  const bring = useBringGlobalTab()
+  const [hasBlank, setBlank] = useAtom(blankAtom)
+  // While its page slides away the address is another's.
+  const named = stack.some(isGlobal) ? (new URLSearchParams(search).get("tab") ?? undefined) : undefined
+  const tabs = hasBlank || isBlank(named) ? [...allOf(places), BLANK] : allOf(places)
+  const byKey = (key: string | undefined) => tabs.find((tab) => tab.key === key)
+  /** It may be on a computer that has not said yet what it has. */
+  const isComing =
+    named !== undefined && !byKey(named) && places.some(({ view }) => view.status === "connecting" && !view.global)
+  const front = isComing ? undefined : (byKey(named) ?? byKey(lastFront) ?? tabs[0])
+  const frontKey = front?.key
+  useEffect(() => {
+    if (frontKey !== undefined) lastFront = frontKey
+  }, [frontKey])
+
+  const go = (key: string | undefined) =>
+    navigator.to(
+      globalPageIn(navigator.getState().stack),
+      {},
+      { ...(key !== undefined && { search: { tab: key } }), replace: true },
+    )
+  const keysOf = (all: GlobalTab[]) => all.map(({ key }) => key)
+  /** Another tab comes to the front, where one of these was. */
+  const goOnWithout = (keys: string[]) => {
+    const next = nextTab(keysOf(tabs), frontKey, keys)
+    if (next !== frontKey) go(next)
+  }
+  const closers = places.filter(({ view }) => view.global?.bench.canReopen)
+  const closer = closers.find(({ view }) => view.global?.session.id === lastClosed) ?? closers[0]
+  return {
+    tabs,
+    front,
+    isComing,
+    canReopen: closer !== undefined,
+    select: go,
+    addBlank: () => {
+      setBlank(true)
+      go(BLANK.key)
+    },
+    close: (keys: string[]) => {
+      const there = places.flatMap((place) => {
+        const closing = tabsOf(place).filter(({ key }) => keys.includes(key))
+        return closing.length > 0 && connected(place.node) ? [{ node: place.node, closing }] : []
+      })
+      const isBlankToo = keys.some(isBlank)
+      goOnWithout([...there.flatMap(({ closing }) => keysOf(closing)), ...(isBlankToo ? [BLANK.key] : [])])
+      if (isBlankToo) setBlank(false)
+      for (const { node, closing } of there) {
+        const { sessionId } = closing[0]!
+        lastClosed = sessionId
+        node
+          .closeTabs(
+            sessionId,
+            closing.map(({ tab }) => tab.id),
+          )
+          .catch(tell)
+      }
+    },
+    reopen: () => {
+      const sessionId = closer?.view.global?.session.id
+      if (!closer || sessionId === undefined || !connected(closer.node)) return
+      closer.node.request("bench/reopen", { sessionId }).then(bring(sessionId), tell)
+    },
+    /** Each computer keeps the order of its own: `to` is among all of them. */
+    move: (key: string, to: number) => {
+      const place = places.find((one) => tabsOf(one).some((tab) => tab.key === key))
+      if (!place?.view.global || !connected(place.node)) return
+      const { session, bench } = place.view.global
+      const own = tabsOf(place)
+      const at = placeAmongOwn(keysOf(tabs), keysOf(own), key, to)
+      const { id } = byKey(key)!.tab
+      const ids = (all: BenchTab[]) => all.map((tab) => tab.id)
+      const among = placeAmongAll(ids(bench.tabs), ids(own.map(({ tab }) => tab)), id, at)
+      void place.node.moveTab(session.id, id, among).catch(tell)
+    },
+    /** It goes to a chat, which the caller sees to. */
+    letGo: (key: string) => goOnWithout([key]),
+  }
+}

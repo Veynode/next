@@ -63,8 +63,10 @@ export function Desktop({
   onBack,
 }: {
   place: Place
-  /** It is in a tab beside a chat, which has a title and the way back already. */
+  /** It is in a tab, which has a title and the way back already. */
   beside?: {
+    /** Which computer it is, where the tab does not say it. */
+    title: string | undefined
     agentWorks: boolean
     /** What takes a picture of the screen along with the next words. A terminal has nobody to tell. */
     chat: Pick<ChatBeside, "id" | "show"> | undefined
@@ -270,7 +272,7 @@ export function Desktop({
       {isTab ? (
         // With fingers all of that is under the picture.
         <div className="flex h-10 flex-none items-center pr-1 pl-4 **:data-[slot=button]:[--control:32px] pointer-coarse:hidden">
-          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{name}</span>
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{beside.title}</span>
           <div className="mr-2 flex gap-1.5">{children}</div>
         </div>
       ) : (

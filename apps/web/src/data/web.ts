@@ -5,6 +5,8 @@ type Send = (channel: number, payload: Uint8Array) => void
 
 /** What shows the page of a tab. */
 export type WebViewer = {
+  /** Its tab is this session's now. */
+  moved: (sessionId: string) => void
   /** `kind`: one of `WEB`. */
   hear: (kind: number, payload: Uint8Array) => void
   /** It has ended. `taken`: another page of the app shows it now. */
@@ -55,6 +57,15 @@ export class WebStore {
     const { viewer } = this.#viewers.get(channel) ?? {}
     this.#viewers.delete(channel)
     viewer?.closed(taken, why)
+  }
+
+  /** These tabs are the session's now, whichever they came from. */
+  adopt(sessionId: string, tabs: BenchTab[]): void {
+    for (const one of this.#viewers.values()) {
+      if (one.sessionId === sessionId || !tabs.some(({ id }) => id === one.tabId)) continue
+      one.sessionId = sessionId
+      one.viewer.moved(sessionId)
+    }
   }
 
   /** Ends the session's pages that have no tab any more, whichever device closed it. */

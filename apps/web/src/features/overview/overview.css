@@ -103,6 +103,61 @@
   }
 }
 
+/* Their Apps, as on a phone's home screen. Where there is no room for all, the row scrolls. */
+[data-slot="overview-apps"] {
+  display: flex;
+  margin: -8px -16px 20px;
+  padding: 0 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  li {
+    flex: none;
+  }
+  li > * {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    width: 116px;
+    padding: 8px 4px;
+    border-radius: var(--corner-panel);
+    font-size: 12px;
+    line-height: 16px;
+    transition: background-color var(--dur-tint) var(--ease-out);
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+    @media (hover: hover) {
+      &:hover {
+        background: var(--surface);
+      }
+    }
+  }
+  span {
+    overflow: hidden;
+    max-width: 100%;
+    margin-top: 4px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  span + span {
+    margin-top: 0;
+    color: var(--muted-foreground);
+  }
+  /* It starts: that takes a program a moment. */
+  [data-opening] {
+    display: grid;
+    place-items: center;
+    > * {
+      grid-area: 1 / 1;
+      margin: 0;
+    }
+    > :first-child {
+      opacity: 0.35;
+    }
+  }
+}
+
 /* One list, in a card as those of @veynode/ui: lit from above, and between two rows the same two lines. */
 [data-slot="overview-chats"] {
   overflow: hidden;
@@ -238,6 +293,12 @@
   [data-slot="overview-computers"] {
     margin-bottom: 24px;
   }
+  [data-slot="overview-apps"] {
+    margin-bottom: 16px;
+    li > * {
+      width: 104px;
+    }
+  }
   [data-slot="overview-computer"] {
     grid-template-rows: auto 24px 20px;
     [data-part="status"] {
@@ -283,6 +344,11 @@
   }
   [data-slot="overview-computer"] {
     width: auto;
+  }
+  [data-slot="overview-apps"] {
+    flex-wrap: wrap;
+    margin-inline: -16px;
+    padding: 0;
   }
   [data-slot="overview-chats"] {
     display: grid;

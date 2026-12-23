@@ -150,8 +150,8 @@ export type BenchTab =
   | { id: string; kind: "files" }
   /** The screen of the session's computer. */
   | { id: string; kind: "desktop" }
-  /** `path`: from the root of that computer. */
-  | { id: string; kind: "file"; path: string }
+  /** `path`: from the root of that computer. `brought`: from a session that may read it, so this one may too. */
+  | { id: string; kind: "file"; path: string; brought?: true }
   /** A web page in a browser of the session's computer. `url`: empty until the person says one. `title`: the page's own. */
   | { id: string; kind: "web"; url: string; title?: string | undefined }
   /** One of the Apps that come with Veynode. Its id is its name. */
@@ -159,8 +159,22 @@ export type BenchTab =
   | { id: string; kind: "app"; appId: string; title: string; server: string }
   /** `sessionId`: the side chat in it, a session with this one as its parent. */
   | { id: string; kind: "chat"; title: string; sessionId: string }
-  /** `ended`: its shell ended as soon as it had started. Another starts when the person asks for it. */
-  | { id: string; kind: "terminal"; title: string; ended: boolean };
+  /**
+   * `ended`: its shell ended as soon as it had started. Another starts when the person asks for it. `cwd`: the folder of
+   * the session it was brought from, if that is another one.
+   */
+  | { id: string; kind: "terminal"; title: string; ended: boolean; cwd?: string | undefined };
+
+/** Whether it can go to another session, or to Global. The other kinds are about the session they are beside. */
+export const canMove = ({ kind }: BenchTab): boolean =>
+  kind === "app" || kind === "web" || kind === "terminal" || kind === "file" || kind === "desktop";
+
+/**
+ * What the page Tabs has of this computer: the tabs that belong to no chat. In the code they are Global, as each chat has
+ * tabs too. They are the bench of a session that is in no list and has nothing else, so what is asked about a tab is
+ * asked with its id.
+ */
+export type GlobalTabs = { session: Session; bench: Bench };
 
 /** What an agent's context is filled with, as far as the agent tells. */
 export type ContextReport = {

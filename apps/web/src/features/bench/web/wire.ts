@@ -13,6 +13,7 @@ type Heard = {
   picture: (kind: number, bytes: Uint8Array) => void
   closed: (taken: boolean, why?: string) => void
   gone: () => void
+  moved: (sessionId: string) => void
 }
 export type Opened = { wire: Wire; engine: string }
 
@@ -49,6 +50,7 @@ export async function openThere(web: WebStore, sessionId: string, tabId: string,
       stop("The tab is closed")
       on.gone()
     },
+    moved: on.moved,
   })
   const wire: Wire = {
     send: (method, params = {}) =>
@@ -79,7 +81,7 @@ export async function openHere(
   tabId: string,
   on: Heard,
 ): Promise<Opened> {
-  const { opened, close } = web.open(sessionId, tabId, true, { hear: () => {}, closed: on.closed, gone: on.gone })
+  const { opened, close } = web.open(sessionId, tabId, true, { ...on, hear: () => {} })
   const forget = bridge.listen((said) => {
     if ("page" in said && said.page === page) on.event(said.method, said.params)
   })

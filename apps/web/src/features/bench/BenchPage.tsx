@@ -11,11 +11,14 @@ import { useRoom } from "../../shell/Sheet"
 import { appAskIn } from "./app-ask"
 import { BenchPane } from "./BenchPane"
 import { BenchToggle } from "./BenchToggle"
-import { BlankPage } from "./BlankPage"
-import { type FromAbove, offered, offeredApps, TabIcon, titleOf } from "./kinds"
+import { BlankPage, Offers } from "./BlankPage"
+import { carry, land, putBack } from "./carry"
+import { type FromAbove, offered } from "./kinds"
+import { offeredApps } from "./offered-apps"
 import { Panes } from "./Panes"
 import { countOf, isSplit, type Layout, MOST_PANES, panesOf, paneWith, type Side, splitOff, stacked } from "./split"
-import { useCarry } from "./use-carry"
+import { MOVE_TO_CHAT, MOVE_TO_GLOBAL, paramOf } from "./tab-menu"
+import { useBenchZone } from "./use-bench-zone"
 import { useBenchTabs } from "./use-tabs"
 
 const SIDES: Side[] = ["left", "right", "top", "bottom"]
@@ -48,7 +51,8 @@ export function BenchPage(fromAbove: FromAbove) {
   const hasAgent = session?.agent !== undefined
   const hasDesktop = showsDesktop(place) && place.view.protocol >= DESKTOP_SINCE
   const offers = offered(ownApps, { hasAgent, hasDesktop, hasWeb: webEngines !== undefined })
-  const apps = offeredApps(servers, hasAgent)
+  // Without an agent there is no conversation they could belong to.
+  const apps = hasAgent ? offeredApps(servers) : []
 
   const section = useRef<HTMLElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -66,12 +70,14 @@ export function BenchPage(fromAbove: FromAbove) {
       if (!fits && (side === "left" || side === "right")) return false
       return countOf(fits ? next : stacked(next), false) <= room.rows
     })
-  const { carried, ghost, carry, land } = useCarry({
+  useBenchZone({
+    sessionId,
     panes: box,
     sidesOf,
     onLand: (id, { pane, side }) => (side ? bench.splitOff(id, side, pane) : bench.moveOver(id, pane)),
   })
-  const held = tabs.find(({ id }) => id === carried?.id)
+  /** The tab that is held outside the strips. */
+  const held = useRef<string>(undefined)
 
   const use = (pane: number) => {
     const id = panes.find((one) => one.id === pane)?.front?.id
@@ -93,7 +99,7 @@ export function BenchPage(fromAbove: FromAbove) {
 
   const showMenu = (id: string) => {
     // Android tells of one long press twice.
-    if (navigator.getState().overlays.length === 0) navigator.openOverlay("tab", { param: `${sessionId}:${id}` })
+    if (navigator.getState().overlays.length === 0) navigator.openOverlay("tab", { param: paramOf(sessionId, id) })
   }
   const places = (id: string) => {
     const from = paneWith({ layout, used }, id)?.id ?? used
@@ -106,6 +112,15 @@ export function BenchPage(fromAbove: FromAbove) {
         ? [{ label: "Split down", onChoose: () => bench.splitOff(id, "bottom", from) }]
         : []),
       ...(next === from ? [] : [{ label: "Move to next pane", onChoose: () => bench.moveOver(id, next) }]),
+      ...(bench.canLeave(id)
+        ? [
+            { label: MOVE_TO_GLOBAL, onChoose: () => bench.toGlobal(id) },
+            {
+              label: MOVE_TO_CHAT,
+              onChoose: () => navigator.openOverlay("move-tab", { param: paramOf(sessionId, id) }),
+            },
+          ]
+        : []),
     ]
   }
   // What it waits for is what the person is at. An App in front asks for itself, whoever else waits.
@@ -119,6 +134,7 @@ export function BenchPage(fromAbove: FromAbove) {
   return (
     <section
       ref={section}
+      data-slot="bench"
       aria-label="Bench"
       data-columns={columns > 1 ? columns : undefined}
       className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background"
@@ -184,13 +200,15 @@ export function BenchPage(fromAbove: FromAbove) {
                     bench.gone && !pane.front ? (
                       <Empty title="This tab was closed" />
                     ) : (
-                      <BlankPage
-                        sessionId={sessionId}
-                        offers={offers}
-                        apps={apps}
-                        opening={bench.opening}
-                        onChoose={(what) => bench.open({ ...what, instead: (pane.front ?? front)?.id })}
-                      />
+                      <BlankPage>
+                        <Offers
+                          sessionId={sessionId}
+                          offers={offers}
+                          apps={apps}
+                          opening={bench.opening}
+                          onChoose={(what) => bench.open({ ...what, instead: (pane.front ?? front)?.id })}
+                        />
+                      </BlankPage>
                     )
                   }
                   canReopen={bench.canReopen}
@@ -202,31 +220,21 @@ export function BenchPage(fromAbove: FromAbove) {
                   onReopen={bench.reopen}
                   onMenu={phone ? showMenu : undefined}
                   places={phone ? undefined : places}
-                  onCarry={phone ? undefined : carry}
-                  onLand={land}
+                  onCarry={
+                    phone
+                      ? undefined
+                      : (id, at) => {
+                          const tab = at && tabs.find((one) => one.id === id)
+                          held.current = tab?.id
+                          if (tab) carry({ sessionId, tab }, at)
+                          else putBack()
+                        }
+                  }
+                  onLand={() => land(() => held.current !== undefined && bench.letGo([held.current]))}
                 />
               )
             }}
           </Panes>
-          {held && (
-            // Over everything, or an App would take the pointer.
-            <div className="absolute inset-0 z-(--layer-carried) overflow-clip">
-              {carried?.target && (
-                <div
-                  className="absolute rounded-lg bg-primary/10 ring-1 ring-primary/30 ring-inset"
-                  style={carried.target.box}
-                />
-              )}
-              <div
-                ref={ghost}
-                data-slot="tab"
-                className="absolute top-0 left-0 flex items-center gap-1.5 bg-popover pr-3 pl-2 text-sm whitespace-nowrap shadow-lg"
-              >
-                <TabIcon sessionId={sessionId} tab={held} size={20} />
-                {titleOf(held)}
-              </div>
-            </div>
-          )}
         </div>
       )}
     </section>

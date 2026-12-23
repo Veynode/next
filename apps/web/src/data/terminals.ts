@@ -24,7 +24,8 @@ const ACK_BYTES = 64 * 1024
 /** One terminal of the node, as this page has it: how far it has read, and the channel while someone looks at it. */
 export class Terminal {
   screen: TerminalScreen | undefined
-  readonly #sessionId: string
+  /** Its tab may go to another one. */
+  sessionId: string
   readonly #tabId: string
   readonly #store: TerminalStore
   #grid: Grid | undefined
@@ -33,7 +34,7 @@ export class Terminal {
   #dealtWith = 0
 
   constructor(sessionId: string, tabId: string, store: TerminalStore) {
-    this.#sessionId = sessionId
+    this.sessionId = sessionId
     this.#tabId = tabId
     this.#store = store
   }
@@ -44,7 +45,7 @@ export class Terminal {
     this.#grid = grid
     this.#dealtWith = 0
     this.#channel = this.#store.channelFor(this)
-    const at = { sessionId: this.#sessionId, tabId: this.#tabId, channel: this.#channel }
+    const at = { sessionId: this.sessionId, tabId: this.#tabId, channel: this.#channel }
     await this.#store.request("terminal/open", { ...at, after: this.#position, ...grid }).catch((error: unknown) => {
       // The next connection opens it.
       if (!(error instanceof Disconnected)) throw error
@@ -91,7 +92,7 @@ export class Terminal {
 
   /** Another shell, once this one has ended. */
   async restart(): Promise<void> {
-    await this.#store.request("terminal/restart", { sessionId: this.#sessionId, tabId: this.#tabId })
+    await this.#store.request("terminal/restart", { sessionId: this.sessionId, tabId: this.#tabId })
   }
 
   hear(output: TerminalOutput): void {
@@ -106,7 +107,7 @@ export class Terminal {
 
 /** The terminals this page shows and the few it has left last, by tab. */
 export class TerminalStore {
-  readonly #terminals = new Map<string, { sessionId: string; terminal: Terminal }>()
+  readonly #terminals = new Map<string, Terminal>()
   /** The tabs of those that are in no page any more, the last one left at the end. */
   readonly #left = new Set<string>()
   readonly #channels = new Map<number, Terminal>()
@@ -121,9 +122,9 @@ export class TerminalStore {
     const known = this.#terminals.get(tabId)
     // The page that asks is about to show it, and the one before it leaves its own only then.
     this.taken(tabId)
-    if (known) return known.terminal
+    if (known) return known
     const terminal = new Terminal(sessionId, tabId, this)
-    this.#terminals.set(tabId, { sessionId, terminal })
+    this.#terminals.set(tabId, terminal)
     return terminal
   }
 
@@ -133,7 +134,7 @@ export class TerminalStore {
 
   /** Lets go of the one that was left longest ago: the node still has what it printed last. */
   left(tabId: string, terminal: Terminal): void {
-    if (this.#terminals.get(tabId)?.terminal !== terminal) return
+    if (this.#terminals.get(tabId) !== terminal) return
     this.#left.delete(tabId)
     this.#left.add(tabId)
     const [oldest] = this.#left
@@ -141,7 +142,7 @@ export class TerminalStore {
   }
 
   #letGo(tabId: string): void {
-    const terminal = this.#terminals.get(tabId)?.terminal
+    const terminal = this.#terminals.get(tabId)
     this.#terminals.delete(tabId)
     this.#left.delete(tabId)
     terminal?.close()
@@ -171,12 +172,20 @@ export class TerminalStore {
 
   /** Tells every terminal that is shown. The others hear of it when they are. */
   themeChanged(): void {
-    for (const { terminal } of this.#terminals.values()) terminal.screen?.themeChanged()
+    for (const { screen } of this.#terminals.values()) screen?.themeChanged()
+  }
+
+  /** These tabs are the session's now, whichever they came from. */
+  adopt(sessionId: string, tabs: { id: string }[]): void {
+    for (const { id } of tabs) {
+      const terminal = this.#terminals.get(id)
+      if (terminal) terminal.sessionId = sessionId
+    }
   }
 
   /** Lets go of the session's terminals that have no tab any more, whichever device closed it. */
   keep(sessionId: string, tabs: { id: string }[]): void {
-    for (const [tabId, one] of this.#terminals)
-      if (one.sessionId === sessionId && !tabs.some(({ id }) => id === tabId)) this.#letGo(tabId)
+    for (const [tabId, terminal] of this.#terminals)
+      if (terminal.sessionId === sessionId && !tabs.some(({ id }) => id === tabId)) this.#letGo(tabId)
   }
 }

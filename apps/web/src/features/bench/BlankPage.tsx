@@ -3,17 +3,29 @@ import { Button, Spinner, Sticker } from "@veynode/ui"
 import type { ReactNode } from "react"
 
 import { SessionAppIcon } from "../../shell/AppIcon"
-import type { AppOffer, Offer } from "./kinds"
+import type { Offer } from "./kinds"
+import type { AppOffer } from "./offered-apps"
 
-/** A page with nothing in it yet: the person says what it becomes. */
-export function BlankPage({
+const HEADING = "px-3 pb-1 text-sm text-muted-foreground"
+
+/** A page with nothing in it yet: the person says what it becomes. In it are the `Offers` of a session, or of several. */
+export const BlankPage = ({ children }: { children: ReactNode }) => (
+  <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-[var(--stack-inset-bottom,0px)]">
+    <div className="m-auto flex w-full max-w-xs flex-col gap-4 py-6">{children}</div>
+  </div>
+)
+
+export function Offers({
   sessionId,
+  title,
   offers,
   apps,
   opening,
   onChoose,
 }: {
   sessionId: string
+  /** Whose they are, where there are several. */
+  title?: string | undefined
   offers: Offer[]
   apps: AppOffer[]
   /** What is on its way: an App's server may have to start first. */
@@ -23,29 +35,28 @@ export function BlankPage({
   const isOpening = ({ server, tool }: AppOffer) =>
     opening?.kind === "entry" && opening.server === server && opening.tool === tool
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-[var(--stack-inset-bottom,0px)]">
-      <div role="group" aria-label="Open" className="m-auto flex w-full max-w-xs flex-col gap-1 py-6">
-        {offers.map(({ what, title, detail, sticker }) => (
-          <Row
-            key={title}
-            icon={<Sticker kind={sticker} size={32} />}
-            title={title}
-            detail={detail}
-            onClick={() => onChoose(what)}
-          />
-        ))}
-        {apps.length > 0 && <h2 className="px-3 pt-4 pb-1 text-sm text-muted-foreground">Apps</h2>}
-        {apps.map((app) => (
-          <Row
-            key={`${app.server} ${app.tool}`}
-            icon={<SessionAppIcon sessionId={sessionId} server={app.server} size={32} />}
-            title={app.title}
-            detail={app.server}
-            busy={isOpening(app)}
-            onClick={() => onChoose({ kind: app.kind, server: app.server, tool: app.tool })}
-          />
-        ))}
-      </div>
+    <div role="group" aria-label={title ?? "Open"} className="flex flex-col gap-1">
+      {title !== undefined && <h2 className={HEADING}>{title}</h2>}
+      {offers.map(({ what, title, detail, sticker }) => (
+        <Row
+          key={title}
+          icon={<Sticker kind={sticker} size={32} />}
+          title={title}
+          detail={detail}
+          onClick={() => onChoose(what)}
+        />
+      ))}
+      {title === undefined && apps.length > 0 && <h2 className={`${HEADING} pt-4`}>Apps</h2>}
+      {apps.map((app) => (
+        <Row
+          key={`${app.server} ${app.tool}`}
+          icon={<SessionAppIcon sessionId={sessionId} server={app.server} size={32} />}
+          title={app.title}
+          detail={app.server}
+          busy={isOpening(app)}
+          onClick={() => onChoose({ kind: app.kind, server: app.server, tool: app.tool })}
+        />
+      ))}
     </div>
   )
 }

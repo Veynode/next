@@ -17,3 +17,12 @@ export const Bench = later(
   },
   <WaitingPage />,
 )
+
+/** The page of both routes to Global, for the same reason. */
+export const Global = later(
+  async () => {
+    const { GlobalPage } = await import("../bench/GlobalPage")
+    return () => <GlobalPage Desktop={DesktopTab} />
+  },
+  <WaitingPage />,
+)

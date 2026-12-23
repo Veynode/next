@@ -1,8 +1,8 @@
-import type { ReactNode } from "react"
+import type { ReactNode, Ref } from "react"
 import { Link, useMode, useStackState } from "@veynode/navigation/react"
 import { SidebarMenuButton, SidebarMenuItem } from "@veynode/ui"
 
-import { isSession, type PageName, useAppNavigator } from "../navigation"
+import { isGlobal, isSession, type PageName, useAppNavigator } from "../navigation"
 
 type NavRowProps = {
   page: PageName
@@ -11,16 +11,21 @@ type NavRowProps = {
   label: string
   /** The dialog that a wide screen opens instead, over the page that is there. */
   overlay?: string
+  /** How many things are there. None is not said. */
+  count?: number
+  ref?: Ref<HTMLLIElement>
 }
 
-/** A list's row that leads to a page, marked while that page is open beside the list. A session has a row of its own. */
-export function NavRow({ page, to, icon, label, overlay }: NavRowProps) {
+/** A list's row that leads to a page, marked while that page is open beside the list. */
+export function NavRow({ page, to, icon, label, overlay, count = 0, ref }: NavRowProps) {
   const navigator = useAppNavigator()
   const wide = useMode() !== "stack"
   const { stack, notFound } = useStackState()
-  const open = !notFound && stack.some((entry) => entry.name === page) && !stack.some(isSession)
+  // A session and Tabs have rows of their own, also over another page.
+  const isHere = stack.some(isGlobal) ? page === "/tabs" : stack.some((entry) => entry.name === page)
+  const open = !notFound && isHere && !stack.some(isSession)
   return (
-    <SidebarMenuItem>
+    <SidebarMenuItem ref={ref}>
       <SidebarMenuButton
         tooltip={label}
         isActive={wide && open}
@@ -30,6 +35,11 @@ export function NavRow({ page, to, icon, label, overlay }: NavRowProps) {
       >
         {icon}
         <span>{label}</span>
+        {count > 0 && (
+          <span className="ml-auto pr-1 text-xs text-muted-foreground tabular-nums group-data-[collapsible=icon]:hidden max-md:text-sm">
+            {count}
+          </span>
+        )}
       </SidebarMenuButton>
     </SidebarMenuItem>
   )

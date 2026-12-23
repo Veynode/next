@@ -188,7 +188,8 @@ const requestSchemas = {
   "session/remove": z.object({ sessionId }),
   /**
    * Adds a tab, or goes to the one of its kind where there can be only one. Each terminal, side chat and blank tab is a
-   * new one. `instead`: the blank tab it takes the place of. `prompt`: the first one of the side chat.
+   * new one. `instead`: the blank tab it takes the place of. `prompt`: the first one of the side chat. Global only
+   * takes what is of use without a chat: a web page, a terminal, the desktop, an App.
    */
   "bench/open": z.discriminatedUnion("kind", [
     z.object({ sessionId, kind: z.literal("blank") }),
@@ -211,6 +212,8 @@ const requestSchemas = {
   "bench/move": z.object({ sessionId, tabId: z.string(), to: z.number().int().min(0) }),
   /** The tab that was closed last comes back to its place. */
   "bench/reopen": z.object({ sessionId }),
+  /** Takes a tab to another session, or to Global or from there, with what runs in it. Only one that `canMove`. */
+  "bench/send": z.object({ sessionId, tabId: z.string(), to: sessionId }),
   /**
    * A session that is a terminal, in the list from the start. `agent`: its own program is started in it. Without `cwd`
    * it is in the home folder. `install`: what installs that agent stands behind the prompt instead, for the person to
@@ -329,6 +332,8 @@ const requestSchemas = {
   "server/connect": z.object({ name: serverName }),
   /** The logo of the service behind its address, as a data URL. Null: it has none. */
   "server/logo": z.object({ name: serverName }),
+  /** One of its Apps is in front of the person: it is not to rest yet. Asked now and then. */
+  "server/stay": z.object({ name: serverName }),
   /** The account this computer is signed in to, or null. */
   "account/read": z.object({}),
   /** Makes an account. After `verify` the person opens the link in a mail, and `account/verified` asks if they did. */

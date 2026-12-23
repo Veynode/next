@@ -105,7 +105,7 @@ export class LivePage {
   /** Another device has it, it broke, or its tab is closed: there is nothing to show any more, and it would go on. */
   onGone: (() => void) | undefined
   readonly #node: NodeStore
-  readonly #sessionId: string
+  #sessionId: string
   readonly #tabId: string
   #view: PageView
   readonly #listeners = new Set<() => void>()
@@ -158,6 +158,9 @@ export class LivePage {
       gone: () => {
         this.close()
         this.onGone?.()
+      },
+      moved: (sessionId: string) => {
+        this.#sessionId = sessionId
       },
     }
     this.#isHere = here !== undefined

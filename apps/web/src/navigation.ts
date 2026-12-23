@@ -89,6 +89,14 @@ export const isSession = ({ name }: Named) =>
 
 export const isBench = ({ name }: Named) => name === sessionPages.list.bench || name === sessionPages.overview.bench
 
+/** The page of the tabs that belong to no chat. Its two addresses are for the same reason. */
+export const globalPages = { list: "/tabs", overview: "/overview/tabs" } as const satisfies Record<string, PageName>
+
+export const globalPageIn = (stack: readonly Named[]) =>
+  stack.some(({ name }) => name === "/overview") ? globalPages.overview : globalPages.list
+
+export const isGlobal = ({ name }: Named) => name === globalPages.list || name === globalPages.overview
+
 /** The parts of Settings. On a phone each is a page, on a wide screen one of the dialog `settings`: see shell/use-fit.ts. */
 export const settingsPages = {
   appearance: "/settings/appearance",

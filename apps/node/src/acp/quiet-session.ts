@@ -1,0 +1,58 @@
+import type { Answer, PermissionOption, SessionEntry, SessionState, ToolCallUpdate } from "@veynode/protocol";
+
+import type { SessionRecord } from "../store/session-store";
+import { type Around, BaseSession } from "./base-session";
+
+type Given = Extract<SessionEntry, { type: "answer" }>["answer"];
+
+/** A session in which no agent works. Only an App asks the person something here, and the page shows that over the App. */
+export class QuietSession extends BaseSession {
+  readonly #asked = new Map<string, (answer: Given) => void>();
+
+  constructor(around: Around, record: SessionRecord, main?: { id: string; first: string | undefined }) {
+    super(around, record, main);
+    // The node stopped before they were answered.
+    for (const { requestId } of this.events.open)
+      this.log({ type: "answer", requestId, answer: { kind: "cancelled" } });
+  }
+
+  get state(): SessionState {
+    const { main } = this.terminals;
+    return {
+      ...this.record.state,
+      starting: false,
+      queue: [],
+      tasks: [],
+      notes: this.apps.notes,
+      ...(main && { terminal: main }),
+      bench: this.bench.state,
+    };
+  }
+
+  override get isAsking(): boolean {
+    return this.#asked.size > 0;
+  }
+
+  override answer(requestId: string, answer: Answer): void {
+    const give = this.#asked.get(requestId);
+    if (!give) return super.answer(requestId, answer);
+    give(answer);
+  }
+
+  protected askForApp(
+    toolCall: ToolCallUpdate,
+    options: PermissionOption[],
+    signal: AbortSignal,
+  ): Promise<string | undefined> {
+    const requestId = crypto.randomUUID();
+    this.log({ type: "permission", requestId, toolCall, options });
+    return new Promise((resolve) => {
+      this.#asked.set(requestId, (answer) => {
+        this.#asked.delete(requestId);
+        this.log({ type: "answer", requestId, answer });
+        resolve(answer.kind === "option" ? answer.optionId : undefined);
+      });
+      signal.addEventListener("abort", () => this.#asked.get(requestId)?.({ kind: "cancelled" }));
+    });
+  }
+}

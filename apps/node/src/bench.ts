@@ -65,6 +65,13 @@ export class Bench {
     this.#set(this.#tabs.filter(({ id }) => !ids.includes(id)));
   }
 
+  /** A tab comes from another bench. */
+  take(tab: BenchTab): string {
+    this.#forget((closed) => closed.tab.id === tab.id);
+    this.#set([...this.#tabs.filter(({ id }) => id !== tab.id), tab]);
+    return tab.id;
+  }
+
   /** Takes a tab away for good, closed or not. */
   drop(id: string): void {
     if (!this.all.some((tab) => tab.id === id)) return;

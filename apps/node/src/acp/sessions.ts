@@ -7,6 +7,7 @@ import { nextTitle } from "../bench/terminals";
 import type { SessionRecord, SessionStore } from "../store/session-store";
 import { type AgentProgram, isInTerminal } from "./agents";
 import type { Around, SessionListener } from "./base-session";
+import { Global } from "./global";
 import type { Told } from "./history";
 import { AgentSession, type Offer, type Setting } from "./session";
 import { TerminalSession } from "./terminal-session";
@@ -26,6 +27,7 @@ export class Sessions {
   readonly #listener: SessionListener;
   readonly #onRemoved: Listener["onRemoved"];
   readonly #sessions = new Map<string, AgentSession | TerminalSession>();
+  readonly global: Global;
   /** By agent. */
   readonly #offers = new Map<string, Offer>();
 
@@ -46,7 +48,10 @@ export class Sessions {
     servers.onChange((which) => {
       if (which === "servers") this.serversChanged();
     });
-    for (const record of store.all()) {
+    const records = store.all();
+    this.global = new Global(this.#around, records.find(({ isSidebar }) => isSidebar) ?? this.#newGlobal());
+    for (const record of records) {
+      if (record.isSidebar) continue;
       const { id, agent } = record.session;
       const program = programs.find((one) => one.id === agent);
       try {
@@ -66,8 +71,8 @@ export class Sessions {
       else if (!this.#hasTab(session)) this.remove(id);
     }
     // The shells of one that was left out are not known here.
-    if (store.ids().every((id) => this.#sessions.has(id)))
-      void terminals.keep([...this.#sessions.values()].flatMap((session) => session.terminals.ids));
+    if (store.ids().every((id) => this.find(id)))
+      void terminals.keep([this.global, ...this.#sessions.values()].flatMap((session) => session.terminals.ids));
     // Those from before a chat said what was said in it last.
     const silent = [...this.#sessions.values()]
       .filter((one) => one instanceof AgentSession)
@@ -75,6 +80,19 @@ export class Sessions {
       .slice(0, SHOWN)
       .filter(({ session }) => session.said === undefined);
     for (const [i, session] of silent.entries()) setTimeout(() => session.tellWords(), (i + 1) * APART_MS).unref();
+  }
+
+  #newGlobal(): SessionRecord {
+    const now = Date.now();
+    const id = crypto.randomUUID();
+    const record: SessionRecord = {
+      session: { id, cwd: homedir(), noFolder: true, title: "", status: "idle", createdAt: now, updatedAt: now },
+      agentSessionId: null,
+      state: { config: [], commands: [], usage: null },
+      isSidebar: true,
+    };
+    this.#store.save(record);
+    return record;
   }
 
   #add(program: AgentProgram, record: SessionRecord, draft?: { wanted: Setting[] }): AgentSession {
@@ -123,11 +141,16 @@ export class Sessions {
     return [...this.#sessions.values()].flatMap(({ draft, session }) => (draft ? [] : [session]));
   }
 
-  find(id: string): AgentSession | TerminalSession | undefined {
-    return this.#sessions.get(id);
+  /** Something waits for the person's answer. */
+  get isAsking(): boolean {
+    return [this.global, ...this.#sessions.values()].some((session) => session.isAsking);
   }
 
-  get(id: string): AgentSession | TerminalSession {
+  find(id: string): AgentSession | TerminalSession | Global | undefined {
+    return id === this.global.session.id ? this.global : this.#sessions.get(id);
+  }
+
+  get(id: string): AgentSession | TerminalSession | Global {
     const session = this.find(id);
     if (!session) throw new Error("This chat does not exist");
     return session;
@@ -262,6 +285,14 @@ export class Sessions {
     return added.session;
   }
 
+  /** Takes a tab from one to another, or to Global or from there. */
+  async sendTab(id: string, tabId: string, to: string): Promise<string> {
+    const [from, there] = [this.get(id), this.get(to)];
+    if (from === there) throw new Error("This tab is there already");
+    if (there.draft || there.session.parentSessionId !== undefined) throw new Error("This chat has no tabs");
+    return await there.takeTab(from, tabId);
+  }
+
   /** Takes a tab away from all of them. */
   dropTab(tabId: string): void {
     for (const { bench } of this.#sessions.values()) bench.drop(tabId);
@@ -283,6 +314,7 @@ export class Sessions {
 
   remove(id: string): void {
     const session = this.get(id);
+    if (session === this.global) throw new Error("Tabs cannot be removed");
     this.#sessions.delete(id);
     session.terminals.endAll();
     session.end();
@@ -297,6 +329,7 @@ export class Sessions {
       this.dropDraft(id);
       session.end();
     }
+    this.global.end();
   }
 }
 

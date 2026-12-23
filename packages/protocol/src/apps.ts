@@ -12,8 +12,11 @@ export type OwnApp = (typeof OWN_APPS)[number];
 /** Whether each is installed. All of them are, from the start. */
 export type OwnApps = Record<OwnApp, boolean>;
 
-/** A tool whose App the person can open by themselves, in a chat: its server says so (`_meta.ui.entrypoints`). */
-export type AppEntry = { tool: string; title: string };
+/**
+ * A tool whose App the person can open by themselves, in a chat: its server says so (`_meta.ui.entrypoints`). `alone`:
+ * without a chat too, in Global.
+ */
+export type AppEntry = { tool: string; title: string; alone?: true };
 
 /** An MCP server the person added. Every agent on this computer gets it, through the node. */
 export type McpServerInfo = {

@@ -19,7 +19,7 @@ import { mailedLink } from "../data/mailed-link"
 import { nodes, useNode, useNodes } from "../data/node"
 import { windowBridge } from "../data/web"
 import { createQueryClient } from "../data/queries"
-import { askedLinkAtom } from "../features/bench/links"
+import { askedLinkAtom } from "../features/bench/asked-link"
 import { createAppNavigator, NOT_FOUND } from "../navigation"
 import { overlays } from "../overlays"
 import { newRecoveryCode } from "../shell/account"
@@ -106,6 +106,8 @@ function App() {
 /** Only a gateway's page has it: there the person may not be signed in, or have no computer yet. */
 const Gate = HOSTED && later(async () => (await import("../features/gate/Gate")).Gate, <div data-slot="waiting-page" />)
 
+const CarriedTab = later(async () => (await import("../features/bench/CarriedTab")).CarriedTab, null)
+
 const LinkMenu = later(async () => (await import("../features/bench/LinkMenu")).LinkMenu, null)
 
 /** The window of `vn desktop` shows web pages itself, over the tabs they are in. */
@@ -154,6 +156,7 @@ function Live() {
         {Gate && (computers.length === 0 || isLed || hasNewCode) ? <Gate /> : <Shell />}
         {windowBridge() && <WebViews />}
         <LinkMenu />
+        <CarriedTab />
         <Toaster picture={ToastSticker} />
       </StackProvider>
     </QueryClientProvider>

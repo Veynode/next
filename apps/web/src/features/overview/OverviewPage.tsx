@@ -6,8 +6,10 @@ import { type ReactNode, useEffect, useState } from "react"
 import { useNode, useNodes } from "../../data/node"
 import { NotConnected } from "../../shell/NotConnected"
 import { Page } from "../../shell/Page"
+import { Apps } from "./Apps"
 import { ChatCard } from "./ChatCard"
 import { Computers } from "./Computers"
+import { offeredBy } from "./offered"
 import { columnsOf, NOBODY, standsOf } from "./stands"
 import "./overview.css"
 
@@ -15,16 +17,15 @@ const MINUTE = 60_000
 /** A computer that has not answered by then may never do. */
 const ANSWER_MS = 1500
 
-/** The overview: the computers, what needs the person, what works, and what was done last. */
+/** The overview: the computers and their Apps, what needs the person, what works, and what was done last. */
 export function OverviewPage() {
   const { status } = useNode()
   const { places } = useNodes()
   // What a chat does now, nobody knows without its node.
   const sessions = places.flatMap(({ view }) => (view.status === "online" ? view.sessions : []))
-  const [waiting, working, finished] = useColumns(
-    sessions,
-    places.some(({ view }) => view.status === "connecting"),
-  )
+  const isSettled = useSettled(places.some(({ view }) => view.status === "connecting"))
+  const [waiting, working, finished] = useColumns(sessions, isSettled)
+  const apps = useKept(offeredBy(places), isSettled)
   const now = useNow()
   const count = sessions.filter(({ status }) => status === "waiting").length
   const needs = count === 0 ? "Nothing needs you" : count === 1 ? "1 chat needs you" : `${count} chats need you`
@@ -50,6 +51,7 @@ export function OverviewPage() {
         <div data-slot="overview">
           <div>
             <Computers places={places} />
+            {apps.length > 0 && <Apps apps={apps} />}
             <h2>{needs}</h2>
             <div data-slot="overview-chats">
               {column(needs, <CheckIcon aria-hidden />, waiting, true)}
@@ -63,11 +65,8 @@ export function OverviewPage() {
   )
 }
 
-/**
- * The chats of each column. Who stands where is settled once the page is seen and the computers have answered, and
- * stays so until it is left: what changes then, changes in its place.
- */
-function useColumns(sessions: Session[], isConnecting: boolean) {
+/** The page is seen, and the computers have answered. From then on, until it is left, nothing on it moves. */
+function useSettled(isConnecting: boolean): boolean {
   const { active } = usePage()
   const [isLate, setLate] = useState(false)
   useEffect(() => {
@@ -78,7 +77,18 @@ function useColumns(sessions: Session[], isConnecting: boolean) {
       setLate(false)
     }
   }, [active])
-  const isSettled = active && (isLate || !isConnecting)
+  return active && (isLate || !isConnecting)
+}
+
+/** What it was as the page was settled. */
+function useKept<T>(now: T, isSettled: boolean): T {
+  const [kept, setKept] = useState<{ value: T }>()
+  if (isSettled !== (kept !== undefined)) setKept(isSettled ? { value: now } : undefined)
+  return isSettled && kept ? kept.value : now
+}
+
+/** The chats of each column. Who stands where stays so once it is settled: what changes then, changes in its place. */
+function useColumns(sessions: Session[], isSettled: boolean) {
   const [kept, setKept] = useState(NOBODY)
   const stands = standsOf(sessions, isSettled ? kept : NOBODY)
   const next = isSettled ? stands : NOBODY

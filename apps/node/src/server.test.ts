@@ -1328,6 +1328,45 @@ test("a terminal goes on without a page and without the node, until its session 
   }
 });
 
+test("a terminal goes to Global with its shell, and one that starts there is in the folder it came from", async () => {
+  const shell = process.env.SHELL;
+  process.env.SHELL = "/bin/sh";
+  try {
+    const [page, other] = [await browser(), await browser()];
+    const to = page.hello.global!.session.id;
+    const sessionId = await page.begin("hello");
+    const tabId = await page.ask("bench/open", { sessionId, kind: "terminal" });
+    const grid = { after: 0, cols: 200, rows: 30 };
+    await page.ask("terminal/open", { sessionId, tabId, channel: 1, ...grid });
+    page.type(1, "here=kept; echo so it is $here\n");
+    await page.prints(1, "so it is kept");
+    await page.ask("bench/send", { sessionId, tabId, to });
+    const tab = { id: tabId, kind: "terminal" as const, title: "Terminal", ended: false };
+    // Every page is told, whatever it has open.
+    const told = await other.until((m) => ("event" in m && m.event === "global" ? m.bench.tabs : undefined));
+    expect(told).toEqual([{ ...tab, cwd: home }]);
+    await other.ask("terminal/open", { sessionId: to, tabId, channel: 1, ...grid });
+    other.type(1, "echo still $here\n");
+    await other.prints(1, "still kept");
+
+    // Nobody has looked at this one, so it has no shell yet.
+    const second = await page.ask("bench/open", { sessionId, kind: "terminal" });
+    await page.ask("bench/send", { sessionId, tabId: second, to });
+    await other.ask("terminal/open", { sessionId: to, tabId: second, channel: 2, ...grid });
+    other.type(2, "echo in $(pwd -P)\n");
+    await other.prints(2, `in ${realpathSync(home)}`);
+
+    await other.ask("bench/send", { sessionId: to, tabId, to: sessionId });
+    expect((await page.ask("session/open", { sessionId, after: 0 })).state.bench.tabs).toEqual([tab]);
+    expect((await page.ask("session/open", { sessionId: to, after: 0 })).state.bench.tabs).toEqual([
+      // Two of a name cannot be told apart.
+      { ...tab, id: second, title: "Terminal 2", cwd: home },
+    ]);
+  } finally {
+    process.env.SHELL = shell;
+  }
+});
+
 test("a session can be a terminal that starts an agent's own program once, and is there after a restart", async () => {
   const shell = process.env.SHELL;
   process.env.SHELL = "/bin/sh";

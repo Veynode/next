@@ -117,3 +117,17 @@ test("only the few that were left last keep what they drew, and none that a page
   all[1]!.leave()
   expect(ended).toEqual(["b"])
 })
+
+test("a terminal whose tab goes to another session is that one's, and goes on where it was", async () => {
+  const { store, terminal, asked, shown, print } = setup()
+  await terminal.open({ cols: 80, rows: 24 })
+  print(1, 5003, bytes("one"))
+  store.adopt("global", [{ id: "t" }])
+  store.keep("s", [])
+  expect(store.get("global", "t")).toBe(terminal)
+  await terminal.open({ cols: 80, rows: 24 })
+  expect(asked.at(-1)).toMatchObject(["terminal/open", { sessionId: "global", tabId: "t", after: 5003 }])
+  expect(shown).toEqual(["one"])
+  store.keep("global", [])
+  expect(shown).toEqual(["one", "(end)"])
+})

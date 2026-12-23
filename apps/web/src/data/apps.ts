@@ -4,7 +4,7 @@ import type { BenchTab, Method, Params, Results } from "@veynode/protocol"
 import { BASE, HOSTED } from "./hosted"
 import { Disconnected } from "./link"
 import { isOwnHost } from "./nodes"
-import { unsent } from "./unsent"
+import { NEW_CHAT, unsent } from "./unsent"
 
 /** The tab with an App in it, by the App's id. */
 const appOf = (tab: BenchTab) => (tab.kind === "app" ? [tab.appId] : tab.kind === "own" ? [tab.app] : [])
@@ -15,8 +15,13 @@ const keyOf = (sessionId: string, appId: string) => `${sessionId} ${appId}`
 
 /** Apps out of sight that go on running. The one that was left longest ago goes first. */
 const MOST_PARKED = 6
+/** A node ends the program behind an App after five minutes in which nobody asked anything of it. */
+const STAY_MS = 2 * 60_000
 /** As wide as the left edge of a phone's screen that the swipe back takes. */
 const MARGIN = 16
+
+/** `at`: what it is asked for with. Its tab may go to another session. */
+type Running = { at: { sessionId: string; appId: string }; server: string | undefined; host: AppHost }
 
 /**
  * The Apps that run in this page, by session. One has its tab in the bench, or is the last of the conversation and runs
@@ -29,8 +34,11 @@ export class AppStore {
   /** Something the person pressed in one of Veynode's own Apps failed out of its sight. */
   onFail: (message: string) => void = () => {}
   readonly #request: Request
+  /** Not a terminal, nor Global. */
+  readonly #hasAgent: (sessionId: string) => boolean
   /** The one looked at last is the last. */
-  readonly #hosts = new Map<string, { sessionId: string; appId: string; host: AppHost }>()
+  readonly #hosts = new Map<string, Running>()
+  #isStaying = false
   /** The Apps with a tab, by session, and the one that runs in its conversation. */
   readonly #tabs = new Map<string, Set<string>>()
   readonly #inTalk = new Map<string, string>()
@@ -38,8 +46,9 @@ export class AppStore {
   readonly #heights = new Map<string, number | null>()
   readonly #listeners = new Set<() => void>()
 
-  constructor(request: Request) {
+  constructor(request: Request, hasAgent: (sessionId: string) => boolean) {
     this.#request = request
+    this.#hasAgent = hasAgent
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -65,6 +74,7 @@ export class AppStore {
     if (known) return known.host
     const at = { sessionId, appId: app.id }
     const setHeight = (height: number | null) => {
+      const key = keyOf(at.sessionId, at.appId)
       if (this.#heights.get(key) === height) return
       this.#heights.set(key, height)
       for (const listener of this.#listeners) listener()
@@ -86,24 +96,56 @@ export class AppStore {
       },
       onRead: (uri) => this.#request("app/read", { ...at, uri }),
       onNote: (text) => void this.#request("app/note", { ...at, text }).catch(() => {}),
-      // In the composer, where the person reads it, changes it and sends it.
-      onMessage: (text) => unsent.add(sessionId, text),
+      // In the composer, where the person reads it, changes it and sends it. Without an agent that is a new chat's.
+      onMessage: (text) => {
+        if (this.#hasAgent(at.sessionId)) return unsent.add(at.sessionId, text)
+        if (host.parked) throw new Error("The person does not look at the App now")
+        unsent.add(NEW_CHAT, text)
+      },
       onFiles: own
         ? (files) => {
             for (const file of files)
-              if (file.text === undefined) unsent.addFile(sessionId, file.path)
-              else unsent.addSelection(sessionId, file)
+              if (file.text === undefined) unsent.addFile(at.sessionId, file.path)
+              else unsent.addSelection(at.sessionId, file)
           }
         : undefined,
-      onLink: (url) => this.onLink(url, sessionId),
+      onLink: (url) => this.onLink(url, at.sessionId),
       // Ours has its own.
       margin: own ? 0 : MARGIN,
       onHeight: setHeight,
       onFail: own ? (message) => this.onFail(message) : undefined,
     })
-    this.#hosts.set(key, { ...at, host })
+    this.#hosts.set(key, { at, server: own ? undefined : app.server, host })
     this.#tidy()
+    this.#stay()
     return host
+  }
+
+  /** The one that has started already, whatever the page knows of it. */
+  running = (sessionId: string, appId: string): AppHost | undefined => this.#hosts.get(keyOf(sessionId, appId))?.host
+
+  /** These tabs are the session's now. An App that came with one from another session goes on, for this one. */
+  adopt(sessionId: string, tabs: BenchTab[]): void {
+    for (const tab of tabs) {
+      const own = this.#tabs.get(sessionId) ?? new Set()
+      // Veynode's own have the same id in every session, and stay in theirs.
+      if (tab.kind !== "app" || own.has(tab.appId)) continue
+      // From where it has a tab: one that only runs in a conversation stays there.
+      const [was, one] =
+        [...this.#hosts].find(
+          ([, { at }]) =>
+            at.appId === tab.appId && at.sessionId !== sessionId && this.#tabs.get(at.sessionId)?.has(at.appId),
+        ) ?? []
+      if (was === undefined || !one) continue
+      const key = keyOf(sessionId, tab.appId)
+      // The conversation here may have begun it once more.
+      const inTalk = this.#hosts.get(key)
+      if (inTalk) this.#stop(key, inTalk.host)
+      this.#hosts.delete(was)
+      one.at.sessionId = sessionId
+      this.#hosts.set(key, one)
+      this.#tabs.set(sessionId, own.add(tab.appId))
+    }
   }
 
   /** Ends the session's Apps that have no tab any more, whichever device closed it. */
@@ -115,12 +157,28 @@ export class AppStore {
   #end(sessionId: string): void {
     const kept = new Set([...(this.#tabs.get(sessionId) ?? []), this.#inTalk.get(sessionId)])
     for (const [key, one] of this.#hosts)
-      if (one.sessionId === sessionId && !kept.has(one.appId)) this.#stop(key, one.host)
+      if (one.at.sessionId === sessionId && !kept.has(one.at.appId)) this.#stop(key, one.host)
   }
 
   /** Tells every App that runs. */
   themeChanged(): void {
     for (const { host } of this.#hosts.values()) host.themeChanged()
+  }
+
+  /**
+   * An App may show for long what comes to it by a way of its own, such as a screen, and ask nothing meanwhile. While the
+   * person sees it, its server does not rest.
+   */
+  #stay(): void {
+    if (this.#isStaying) return
+    this.#isStaying = true
+    setInterval(() => {
+      if (document.visibilityState !== "visible") return
+      const inFront = [...this.#hosts.values()].flatMap(({ host, server }) => (server && host.inFront ? [server] : []))
+      for (const name of new Set(inFront))
+        // An older node does not know this, and one that is away has nothing to keep.
+        void this.#request("server/stay", { name }).catch(() => {})
+    }, STAY_MS)
   }
 
   #tidy(): void {

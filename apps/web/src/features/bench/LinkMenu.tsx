@@ -14,7 +14,8 @@ import { ExternalLinkIcon, GlobeIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
 import { useAppNavigator } from "../../navigation"
-import { type AskedLink, askedLinkAtom, OUTSIDE, openOutside, useWaysOut } from "./links"
+import { type AskedLink, askedLinkAtom } from "./asked-link"
+import { OUTSIDE, openOutside, useWaysOut } from "./links"
 import { useOpenTab } from "./use-tabs"
 
 /** Asks where a link is to be opened: at the link, and on a phone in a dialog. There is one for the whole app. */

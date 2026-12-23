@@ -20,6 +20,7 @@ import {
   defaultConfig,
   type Earlier,
   type FolderIcons,
+  type GlobalTabs,
   type McpServerInfo,
   type Method,
   type OwnApps,
@@ -72,6 +73,8 @@ export type NodeView = {
   computers: Computer[]
   /** What can show web pages there. Undefined: it has no tabs for them. */
   webEngines: WebEngines | undefined
+  /** Undefined: it said nothing yet, or is of an older version, which has no tabs there. */
+  global: GlobalTabs | undefined
 }
 
 /** One session, for its page. */
@@ -111,6 +114,7 @@ const nothingYet: NodeView = {
   hasDesktop: undefined,
   computers: [],
   webEngines: undefined,
+  global: undefined,
 }
 const notLoaded: SessionView = {
   timeline: emptyTimeline,
@@ -258,7 +262,10 @@ type Draft = { agent: string; cwd: string | undefined; id: Promise<string> }
 
 /** Everything the page knows of a computer's node, kept up to date by what the node sends. */
 export class NodeStore {
-  readonly apps = new AppStore((method, params) => this.request(method, params))
+  readonly apps = new AppStore(
+    (method, params) => this.request(method, params),
+    (sessionId) => this.#agentOf(sessionId) !== undefined,
+  )
   readonly terminals = new TerminalStore(
     (method, params) => this.request(method, params),
     (channel, payload) => this.#link.send(channel, payload),
@@ -327,10 +334,15 @@ export class NodeStore {
   }
   view = (): NodeView => this.#view
 
-  /** Whether the session is on this node, also one that is being taken away. */
+  /** Whether the session is on this node, also one that is being taken away, or what the tabs in Global are of. */
   has(sessionId: string): boolean {
+    const { sessions, sides, global } = this.#known
+    return global?.session.id === sessionId || [sessions, sides].some((all) => all.some(({ id }) => id === sessionId))
+  }
+
+  #agentOf(sessionId: string): string | undefined {
     const { sessions, sides } = this.#known
-    return [sessions, sides].some((all) => all.some(({ id }) => id === sessionId))
+    return [...sessions, ...sides].find(({ id }) => id === sessionId)?.agent
   }
 
   /** Connects now, if it waits to try again. */
@@ -350,6 +362,7 @@ export class NodeStore {
     this.#link.stop()
     for (const sessionId of this.#opened.keys()) this.#keepTabs(sessionId, EMPTY_STATE)
     this.#opened.clear()
+    if (this.#known.global) this.#keepTabs(this.#known.global.session.id, EMPTY_STATE)
   }
 
   /** The session the next first prompt goes to, the same one until then. Its agent is already starting. */
@@ -650,8 +663,40 @@ export class NodeStore {
     return this.request("bench/move", { sessionId, tabId, to })
   }
 
+  /** Takes a tab to another session, where it is the last. */
+  async sendTab(sessionId: string, tabId: string, to: string): Promise<string> {
+    const tabs = this.#tabsOf(sessionId)
+    const was = tabs.findIndex(({ id }) => id === tabId)
+    const tab = tabs[was]
+    // There can be one Desktop in each.
+    const hadOne = this.#tabsOf(to).some(({ id }) => id === tabId)
+    if (tab) this.#pass(tab, sessionId, to)
+    try {
+      return await this.request("bench/send", { sessionId, tabId, to })
+    } catch (error) {
+      if (tab) this.#pass(tab, to, sessionId, was)
+      if (tab && hadOne) this.#showTabs(to, (tabs) => [...tabs, tab])
+      throw error
+    }
+  }
+
+  /** It is in the other one first, as with the node: what runs in it goes on, and does not end with its old place. */
+  #pass(tab: BenchTab, from: string, to: string, at = Infinity): void {
+    this.#adopt(to, [tab])
+    this.#showTabs(to, (tabs) => tabs.filter(({ id }) => id !== tab.id).toSpliced(at, 0, tab))
+    this.#showTabs(from, (tabs) => tabs.filter(({ id }) => id !== tab.id))
+  }
+
+  #tabsOf(sessionId: string): BenchTab[] {
+    const { global } = this.#known
+    return global?.session.id === sessionId ? global.bench.tabs : this.session(sessionId).state.bench.tabs
+  }
+
   /** What the person did to the tabs shows at once: one that was dropped must not jump back until the node knows. */
   #showTabs(sessionId: string, change: (tabs: BenchTab[]) => BenchTab[]): void {
+    const { global } = this.#known
+    if (global?.session.id === sessionId)
+      this.#show({ global: { ...global, bench: { ...global.bench, tabs: change(global.bench.tabs) } } })
     const opened = this.#opened.get(sessionId)
     if (!opened) return
     const { state } = opened.view
@@ -867,7 +912,9 @@ export class NodeStore {
           hasDesktop: event.hasDesktop,
           computers: event.computers,
           webEngines: event.webEngines,
+          global: event.global,
         })
+        if (event.global) this.#keepBench(event.global.session.id, event.global.bench.tabs)
         for (const [id, opened] of this.#opened) if (opened.listeners.size > 0) void this.#open(id, opened)
         void this.talks?.only(event.sessions.map(({ id }) => id))
         this.terminals.online()
@@ -890,6 +937,12 @@ export class NodeStore {
       }
       case "servers":
         return this.#show({ servers: event.servers })
+      case "global": {
+        const { global } = this.#known
+        if (!global) return
+        this.#show({ global: { ...global, bench: event.bench } })
+        return this.#keepBench(global.session.id, event.bench.tabs)
+      }
       case "desktop_closed":
         return this.desktop.ended(event.channel, event.taken)
       case "desktop_window":
@@ -927,11 +980,22 @@ export class NodeStore {
     }
   }
 
-  /** What runs in a tab ends with it. */
   #keepTabs(sessionId: string, { bench: { tabs }, terminal }: SessionState): void {
+    this.#keepBench(sessionId, tabs, terminal ? [terminal, ...tabs] : tabs)
+  }
+
+  /** What runs in a tab ends with it. One that came from another session has brought it along. */
+  #keepBench(sessionId: string, tabs: BenchTab[], terminals: { id: string }[] = tabs): void {
+    this.#adopt(sessionId, tabs)
     this.apps.keep(sessionId, tabs)
     this.web.keep(sessionId, tabs)
-    this.terminals.keep(sessionId, terminal ? [terminal, ...tabs] : tabs)
+    this.terminals.keep(sessionId, terminals)
+  }
+
+  #adopt(sessionId: string, tabs: BenchTab[]): void {
+    this.apps.adopt(sessionId, tabs)
+    this.web.adopt(sessionId, tabs)
+    this.terminals.adopt(sessionId, tabs)
   }
 
   #show(change: Partial<NodeView>): void {

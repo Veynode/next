@@ -40,6 +40,7 @@ export const overlays = {
   folder: { view: FolderDialog },
   history: { view: later(async () => (await import("./features/agents/HistoryDialog")).HistoryDialog, WAITING) },
   link: { view: later(async () => (await import("./features/bench/LinkMenu")).LinkDialog, WAITING) },
+  "move-tab": { view: later(async () => (await import("./features/agents/MoveTabDialog")).MoveTabDialog, WAITING) },
   passkey: {
     view: later(async () => (await import("./features/settings/PasskeyDialog")).PasskeyDialog, WAITING),
   },

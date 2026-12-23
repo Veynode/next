@@ -11,6 +11,7 @@ import {
 } from "@veynode/ui"
 import { XIcon } from "lucide-react"
 import {
+  Fragment,
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
@@ -35,7 +36,7 @@ const EDGE = 20
 const DROP = { bounceStiffness: 900, bounceDamping: 60 }
 
 /**
- * The bench's tabs, as a browser's: press, drag, middle click, the x, a menu, the arrow keys. It says what the
+ * Tabs, as a browser's: press, drag, middle click, the x, a menu, the arrow keys. It says what the
  * person did and draws what it is given.
  */
 export function TabStrip({
@@ -72,6 +73,7 @@ export function TabStrip({
   /** Stands right after the last tab: the + button. On a phone it stays at the end of the line. */
   children: ReactNode
 }) {
+  const line = useRef<HTMLDivElement>(null)
   const strip = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const refocus = useRef(false)
@@ -138,17 +140,18 @@ export function TabStrip({
   const drop = (id: string, keep: boolean) => {
     const to = drawn.findIndex((tab) => tab.id === id)
     const landed = out === id && keep && onLand?.() === true
-    if (out !== undefined) onCarry?.(id, undefined)
+    if (out !== undefined && !landed) onCarry?.(id, undefined)
     setOut(undefined)
     setOrder(null)
-    if (landed) return
+    // Let go outside, it is another's now, or is back where it was.
+    if (out === id) return
     if (keep && to >= 0 && to !== tabs.findIndex((tab) => tab.id === id)) onMove(id, to)
   }
 
   /** Where it is now, also when the strip scrolls under a pointer that rests: Motion only looks while that moves. */
   const drag = (id: string, at: { x: number; y: number }) => {
-    const { top = 0, bottom = 0 } = strip.current?.getBoundingClientRect() ?? {}
-    const isOut = onCarry !== undefined && (at.y < top || at.y > bottom)
+    const { left: start = 0, right = 0, top = 0, bottom = 0 } = line.current?.getBoundingClientRect() ?? {}
+    const isOut = onCarry !== undefined && (at.y < top || at.y > bottom || at.x < start || at.x > right)
     if (isOut || out !== undefined) onCarry?.(id, isOut ? at : undefined)
     setOut(isOut ? id : undefined)
     if (isOut) return
@@ -202,7 +205,11 @@ export function TabStrip({
   const layout = JSON.stringify([drawn.map(({ id, title, count }) => [id, title, count]), held])
 
   return (
-    <div className="flex h-full min-w-0 flex-1 items-center gap-1 max-md:gap-0" onPointerLeave={() => setHeld(null)}>
+    <div
+      ref={line}
+      className="flex h-full min-w-0 flex-1 items-center gap-1 max-md:gap-0"
+      onPointerLeave={() => setHeld(null)}
+    >
       <motion.div
         ref={strip}
         layoutScroll
@@ -251,16 +258,12 @@ export function TabStrip({
               >
                 {CLOSE_RIGHT}
               </DropdownMenuItem>
-              {places && (
-                <>
-                  <DropdownMenuSeparator />
-                  {places(tab.id).map((place) => (
-                    <DropdownMenuItem key={place.label} onClick={place.onChoose}>
-                      {place.label}
-                    </DropdownMenuItem>
-                  ))}
-                </>
-              )}
+              {places?.(tab.id).map((place, i) => (
+                <Fragment key={place.label}>
+                  {i === 0 && <DropdownMenuSeparator />}
+                  <DropdownMenuItem onClick={place.onChoose}>{place.label}</DropdownMenuItem>
+                </Fragment>
+              ))}
               <DropdownMenuSeparator />
               <DropdownMenuItem disabled={!canReopen} onClick={onReopen}>
                 {REOPEN}

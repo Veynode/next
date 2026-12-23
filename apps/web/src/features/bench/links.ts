@@ -1,22 +1,13 @@
 import { isLocalAddress } from "@veynode/protocol"
-import { atom, useSetAtom } from "jotai"
+import { useSetAtom } from "jotai"
 import type { MouseEvent } from "react"
 
 import { usePlace } from "../../data/node"
+import { askedLinkAtom } from "./asked-link"
 import { useOpenTab } from "./use-tabs"
 
 export const OUTSIDE = "Open in my browser"
 export const openOutside = (url: string) => void window.open(url, "_blank", "noopener,noreferrer")
-
-/** A link that is to be opened beside this session or in the person's own browser. */
-export type AskedLink = {
-  sessionId: string
-  url: string
-  /** The line that was pressed. Without it an App asks, whose link has no place on this page. */
-  at?: DOMRect
-}
-/** What the menu or the dialog of LinkMenu.tsx is about. An address does not say it: it can have a secret in it. */
-export const askedLinkAtom = atom<AskedLink | undefined>(undefined)
 
 /** Where a link of a session can be opened. */
 export function useWaysOut(sessionId: string, url: string | undefined) {

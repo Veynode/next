@@ -21,6 +21,7 @@ export const paints = {
   steel: ["#7c9ccb", "#6485b8", "#d3e0f3", "#fff"],
   slate: ["#5d6880", "#4a556c", "#b4bfd2", "#fff"],
   sage: ["#6fae93", "#549479", "#cfe6db", "#fff"],
+  mauve: ["#9d8dcb", "#7f6eb0", "#ddd5f1", "#fff"],
 } satisfies Record<string, Paint>
 
 export type StickerColor = keyof typeof paints
@@ -219,6 +220,16 @@ export const drawings = {
       `<rect x="14" y="8" width="42" height="40" rx="6" fill="${light}"/><rect x="8" y="16" width="42" height="40" rx="6" fill="${body}"/>` +
       `<path d="M8 46h42v4a6 6 0 0 1-6 6H14a6 6 0 0 1-6-6Z" fill="${shade}"/>${pill(13, 21)}${line("M17 33h20 M17 40h12", ink)}`,
   },
+  /** The page of the tabs that belong to no chat. */
+  tabs: {
+    tilt: 4,
+    sil: WINDOW,
+    art: ([body, shade, light, ink]) =>
+      `<path d="${WINDOW}" fill="${body}"/><path d="M7 18a7 7 0 0 1 7-7h36a7 7 0 0 1 7 7v8H7Z" fill="${shade}"/>` +
+      `<path d="M12 26v-5a4.5 4.5 0 0 1 4.5-4.5h12A4.5 4.5 0 0 1 33 21v5Z" fill="${body}"/>` +
+      `<rect x="37" y="18.5" width="14" height="5" rx="2.5" fill="${light}" opacity=".6"/>` +
+      line("M17 35h22 M17 43h13", ink),
+  },
   /** The overview, where the app opens. */
   home: {
     tilt: -5,
@@ -337,6 +348,7 @@ export const defaultColor: Record<StickerKind, StickerColor> = {
   camera: "purple",
   calendar: "orange",
   cards: "pink",
+  tabs: "mauve",
   home: "steel",
   info: "steel",
   hourglass: "yellow",

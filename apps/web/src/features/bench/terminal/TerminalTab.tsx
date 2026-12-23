@@ -7,10 +7,11 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "re
 import { Disconnected } from "../../../data/link"
 import { useNode, usePlace } from "../../../data/node"
 import { unsent } from "../../../data/unsent"
-import { useAppNavigator } from "../../../navigation"
+import { isGlobal, useAppNavigator } from "../../../navigation"
 import { Empty } from "../../../shell/Page"
 import { terminalLook } from "../../../shell/terminal-look"
 import type { Terminal } from "../../../data/terminals"
+import { paramOf } from "../tab-menu"
 import { useTalk } from "../use-talk"
 import type { Screen, Selected } from "./screen"
 
@@ -43,6 +44,7 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
   // but not in the stack yet.
   const { entry, active } = usePage()
   const isCovered = useStackState().stack.includes(entry) && !active
+  const isInGlobal = isGlobal(entry)
   // The other computers' look like this one's.
   const config = useNode().config.terminal
   // Before the browser moves what is scrolled in it.
@@ -55,8 +57,8 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
     // The bench that is open beside the next session too is not what the person went there for. Nor is one that is
     // only there in another pane.
     const asked =
-      (main || kind === "initial" || from.some(({ params }) => params.sessionId === session.id)) &&
-      (named === null || named === tab.id)
+      (main || isInGlobal || kind === "initial" || from.some(({ params }) => params.sessionId === session.id)) &&
+      (named === null || named === (isInGlobal ? paramOf(session.id, tab.id) : tab.id))
     let left = false
     let shown: Screen | undefined
     const show = async () => {
@@ -77,7 +79,7 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
       // Left before it was there: it counts among the few that are kept, too.
       else terminal.leave()
     }
-  }, [navigator, session.id, tab.id, terminal, main])
+  }, [navigator, session.id, tab.id, terminal, main, isInGlobal])
 
   useEffect(() => {
     if (!screen || !isCovered) return

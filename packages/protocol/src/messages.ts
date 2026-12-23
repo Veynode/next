@@ -8,7 +8,9 @@ import type { ChosenIcon, Method, PromptContent } from "./requests";
 import type {
   Agent,
   AgentInfo,
+  Bench,
   ContextReport,
+  GlobalTabs,
   LaterPart,
   LogPart,
   PastSession,
@@ -53,6 +55,8 @@ export type Results = {
   "bench/close": null;
   "bench/move": null;
   "bench/reopen": string;
+  /** The id of the tab there. */
+  "bench/send": string;
   "terminal/create": Session;
   "terminal/open": null;
   "terminal/resize": null;
@@ -89,6 +93,7 @@ export type Results = {
   "server/sign_in": string | null;
   "server/connect": null;
   "server/logo": string | null;
+  "server/stay": null;
   "account/read": MyAccount | null;
   "account/sign_up": SignedInAs;
   "account/sign_in": SignedInAs;
@@ -181,6 +186,8 @@ export type NodeMessage =
       oldest: number;
       agents: Agent[];
       sessions: Session[];
+      /** Undefined from a node before 30. */
+      global?: GlobalTabs;
       folderIcons: FolderIcons;
       servers: McpServerInfo[];
       ownApps: OwnApps;
@@ -198,6 +205,7 @@ export type NodeMessage =
   /** A session is new or its line in the list changed. */
   | { event: "session"; session: Session }
   | { event: "session_removed"; sessionId: string }
+  | { event: "global"; bench: Bench }
   /** All of them, after one changed. */
   | { event: "folder_icons"; folderIcons: FolderIcons }
   | { event: "servers"; servers: McpServerInfo[] }

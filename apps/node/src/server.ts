@@ -119,6 +119,9 @@ const ONLY_HERE = /^(account|window)\/|^server\/sign_in$/;
 /** This often the gateway hears that this computer is there. It connects none that did not say so for a day. */
 const CONFIRM_MS = 12 * 3600_000;
 
+/** What Global can open by itself. An App only by its entry: the others are of a conversation. */
+const ALONE: ReadonlySet<Params<"bench/open">["kind"]> = new Set(["entry", "web", "terminal", "desktop"]);
+
 /** What comes just before or after the answer to one of these belongs to it. */
 const IN_ORDER = /^session\/(open|later|picture)$/;
 const LONG = 32 * 1024;
@@ -153,8 +156,7 @@ export function serve(options: ServerOptions) {
       if (desktop.isControlled || sessions.list().some(({ takeover }) => takeover && !takeover.terminal))
         return "The person has taken over the screen";
       // Else an agent could press the answer itself.
-      if (acts && sessions.list().some(({ status }) => status === "waiting"))
-        return "A question in Veynode waits for the person's answer";
+      if (acts && sessions.isAsking) return "A question in Veynode waits for the person's answer";
       return undefined;
     },
     onChange: (using) => toAll({ event: "computer_use", using }),
@@ -261,6 +263,8 @@ export function serve(options: ServerOptions) {
       onState: (sessionId, state) => {
         live.flush(sessionId);
         toOpen(sessionId, { event: "state", sessionId, state: withoutPicturesIn(state) });
+        // Every page shows them.
+        if (state.bench && sessionId === sessions.global.session.id) toAll({ event: "global", bench: state.bench });
       },
       onEvent: (sessionId, event) => [...sockets].some(isOpen(sessionId)) && live.add(sessionId, event),
       onRemoved: (sessionId) => {
@@ -396,7 +400,7 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "session/answer": (params) => {
-      sessions.withAgent(params.sessionId).answer(params.requestId, params.answer);
+      sessions.get(params.sessionId).answer(params.requestId, params.answer);
       return null;
     },
     "session/secret": async ({ sessionId, requestId, secret }) => {
@@ -437,7 +441,9 @@ export function serve(options: ServerOptions) {
       return sessions.of(agent, id) ?? sessions.add(agent, await history.read(agent, id));
     },
     "bench/open": (params) => {
-      const { bench, apps, terminals } = sessions.get(params.sessionId);
+      const session = sessions.get(params.sessionId);
+      const { bench, apps, terminals } = session;
+      if (session === sessions.global && !ALONE.has(params.kind)) throw new Error("This needs a chat");
       if (params.kind === "blank") return bench.open({ id: `blank-${crypto.randomUUID()}`, kind: "blank" });
       if (params.kind === "own") {
         const { app, instead } = params;
@@ -446,7 +452,7 @@ export function serve(options: ServerOptions) {
       }
       if (params.kind === "details" || params.kind === "files" || params.kind === "desktop")
         return bench.open({ id: params.kind, kind: params.kind }, params.instead);
-      if (params.kind === "file") return sessions.get(params.sessionId).openFile(params.path);
+      if (params.kind === "file") return session.openFile(params.path);
       if (params.kind === "terminal") return terminals.add(params.instead);
       if (params.kind === "chat") return sessions.openSide(params.sessionId, params);
       const show = (appId: string, instead?: string) =>
@@ -463,6 +469,7 @@ export function serve(options: ServerOptions) {
       sessions.get(params.sessionId).bench.move(params.tabId, params.to);
       return null;
     },
+    "bench/send": (params) => sessions.sendTab(params.sessionId, params.tabId, params.to),
     "bench/reopen": (params) => sessions.get(params.sessionId).bench.reopen(),
     "terminal/create": (params) => sessions.createTerminal(params.agent, params.cwd, params.install),
     "terminal/open": async (params, socket) => {
@@ -615,6 +622,10 @@ export function serve(options: ServerOptions) {
     },
     "server/sign_in": (params) => servers.signIn(params),
     "server/logo": ({ name }) => servers.logo(name),
+    "server/stay": ({ name }) => {
+      servers.get(name).stay();
+      return null;
+    },
     "server/connect": async (params) => {
       await servers.connect(params.name);
       return null;
@@ -668,6 +679,7 @@ export function serve(options: ServerOptions) {
         agent.installed?.() === false ? [] : [{ id: agent.id, name: agent.name, inTerminal: isInTerminal(agent) }],
       ),
       sessions: sessions.list(),
+      global: { session: sessions.global.session, bench: sessions.global.bench.state },
       folderIcons: folderIcons.all(),
       servers: servers.list(),
       ownApps: ownApps.all(),

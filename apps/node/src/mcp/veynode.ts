@@ -213,7 +213,8 @@ function addServerTool(servers: Beside["servers"], offerServer: NonNullable<Besi
       "have its tools, and a tool that names a page (MCP Apps: _meta.ui.resourceUri) shows that beside the conversation. " +
       "Mark the tools that change nothing with readOnlyHint, or the person is asked each time the page calls one. " +
       'One whose page is of use without arguments declares _meta.ui.entrypoints: [{ type: "thread" }]. The person can ' +
-      "then open it by themselves, in a new tab. " +
+      'then open it by themselves, in a new tab. One that is of use without a conversation too adds { type: "global" }: ' +
+      "it is then on their overview. " +
       "It does not wait for them. End your turn after it: once they press Add you get a message by itself, and have " +
       "the tools. They need not write anything. For a server that is there already nobody is asked: it starts anew, " +
       "and you read what it has, or why it does not start. Do that after you changed its code. One that needs a key " +

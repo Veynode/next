@@ -11,3 +11,11 @@ export function placeAmongAll(all: readonly string[], shown: readonly string[], 
   const next = shown.filter((one) => one !== id)[to]
   return next === undefined ? others.length : others.indexOf(next)
 }
+
+/** The same where the strip has those of others too: its place among its `own`, which stand together. */
+export const placeAmongOwn = (strip: readonly string[], own: readonly string[], id: string, to: number): number =>
+  strip
+    .filter((one) => one !== id)
+    .toSpliced(to, 0, id)
+    .filter((one) => own.includes(one))
+    .indexOf(id)

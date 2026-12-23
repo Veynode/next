@@ -1,16 +1,18 @@
 import type { ToolCallUpdate } from "@agentclientprotocol/sdk";
-import type {
-  BenchTab,
-  ChosenIcon,
-  FileContent,
-  FileListing,
-  FoundFiles,
-  Params,
-  PermissionOption,
-  Session,
-  SessionEntry,
-  SessionEvent,
-  SessionState,
+import {
+  type Answer,
+  type BenchTab,
+  canMove,
+  type ChosenIcon,
+  type FileContent,
+  type FileListing,
+  type FoundFiles,
+  type Params,
+  type PermissionOption,
+  type Session,
+  type SessionEntry,
+  type SessionEvent,
+  type SessionState,
 } from "@veynode/protocol";
 import { resolve } from "node:path";
 
@@ -114,18 +116,28 @@ export abstract class BaseSession {
       keepView: (view) => store.keepView(id, view),
       readView: (view) => store.readView(id, view),
       onNotes: (notes) => this.over || listener.onState(id, { notes }),
+      name: record.isSidebar ? "Tabs" : "this chat",
     });
     this.apps.keep(tabs);
   }
 
   abstract get state(): SessionState;
 
-  /** Asks the person in the conversation: the option they chose, or undefined when nobody answered until `signal`. */
+  /** Asks the person: the option they chose, or undefined when nobody answered until `signal`. */
   protected abstract askForApp(
     toolCall: ToolCallUpdate,
     options: PermissionOption[],
     signal: AbortSignal,
   ): Promise<string | undefined>;
+
+  /** Something in it waits for the person's answer. */
+  get isAsking(): boolean {
+    return this.session.status === "waiting";
+  }
+
+  answer(_requestId: string, _answer: Answer): void {
+    throw new Error("This question is no longer open");
+  }
 
   get session(): Session {
     return this.record.session;
@@ -164,17 +176,48 @@ export abstract class BaseSession {
     return this.bench.open({ id: `file-${Bun.hash(at).toString(36)}`, kind: "file", path: at });
   }
 
-  /** What is in a file of its folder, or in one elsewhere that its agent wrote or linked to. No other is read for a page. */
+  /** What is in a file, if it may be read here. */
   async readFile({ path, known, within }: Omit<Params<"file/read">, "sessionId">): Promise<FileContent | null> {
-    const { cwd } = this.session;
-    const at = resolve(cwd, path);
+    const at = resolve(this.session.cwd, path);
     if (within && isElsewhere(at)) throw new Error("This is on another computer");
-    if (!(await isInside(at, cwd)) && !this.#given.has(at)) {
-      if (!linkedTo(this.events, cwd, at) && !wrote(this.events, cwd, at))
-        throw new Error("This file is outside the chat's folder");
-      this.#given.add(at);
-    }
+    if (!(await this.mayRead(at))) throw new Error("This file is outside the chat's folder");
     return readFile(at, known, within);
+  }
+
+  /**
+   * One in its folder, or one elsewhere that its agent wrote or linked to, or that was brought here. No other is read for
+   * a page.
+   */
+  async mayRead(path: string): Promise<boolean> {
+    const { cwd } = this.session;
+    if ((await isInside(path, cwd)) || this.#given.has(path) || this.isBrought(path)) return true;
+    if (!linkedTo(this.events, cwd, path) && !wrote(this.events, cwd, path)) return false;
+    this.#given.add(path);
+    return true;
+  }
+
+  /** It was read in another session, and its tab came from there. */
+  protected isBrought(path: string): boolean {
+    return this.bench.all.some((tab) => tab.kind === "file" && tab.brought === true && tab.path === path);
+  }
+
+  /** Takes a tab of another session, with what runs in it. */
+  async takeTab(from: BaseSession, tabId: string): Promise<string> {
+    const find = () => from.bench.state.tabs.find(({ id }) => id === tabId);
+    const asked = find();
+    if (asked?.kind === "file" && !(await from.mayRead(asked.path)))
+      throw new Error("This file is outside the chat's folder");
+    const tab = find();
+    if (!tab) throw new Error("This tab was closed");
+    if (!canMove(tab)) throw new Error("This tab belongs to its chat");
+    // It is here before it is gone there: a tab that is in no session is not found again.
+    if (tab.kind === "terminal") this.terminals.take(tab, from.terminals);
+    else {
+      if (tab.kind === "app") this.apps.take(tab.appId, from.apps);
+      this.bench.take(tab.kind === "file" ? { ...tab, brought: true } : tab);
+    }
+    from.bench.drop(tabId);
+    return tabId;
   }
 
   /** Looks at what is in some folders of its folder. */

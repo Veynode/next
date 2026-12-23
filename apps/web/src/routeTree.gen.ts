@@ -13,7 +13,9 @@ import { Route as IndexRouteImport } from "./routes/index"
 import { Route as NewRouteImport } from "./routes/new"
 import { Route as OverviewRouteImport } from "./routes/overview"
 import { Route as SettingsRouteImport } from "./routes/settings"
+import { Route as TabsRouteImport } from "./routes/tabs"
 import { Route as ComputersComputerIdRouteImport } from "./routes/computers.$computerId"
+import { Route as OverviewTabsRouteImport } from "./routes/overview.tabs"
 import { Route as SSessionIdRouteImport } from "./routes/s.$sessionId"
 import { Route as SettingsAccountRouteImport } from "./routes/settings.account"
 import { Route as SettingsAgentsRouteImport } from "./routes/settings.agents"
@@ -51,10 +53,20 @@ const SettingsRoute = SettingsRouteImport.update({
   path: "/settings",
   getParentRoute: () => rootRouteImport,
 } as any)
+const TabsRoute = TabsRouteImport.update({
+  id: "/tabs",
+  path: "/tabs",
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ComputersComputerIdRoute = ComputersComputerIdRouteImport.update({
   id: "/computers/$computerId",
   path: "/computers/$computerId",
   getParentRoute: () => rootRouteImport,
+} as any)
+const OverviewTabsRoute = OverviewTabsRouteImport.update({
+  id: "/tabs",
+  path: "/tabs",
+  getParentRoute: () => OverviewRoute,
 } as any)
 const SSessionIdRoute = SSessionIdRouteImport.update({
   id: "/s/$sessionId",
@@ -146,7 +158,9 @@ export interface FileRoutesByFullPath {
   "/new": typeof NewRoute
   "/overview": typeof OverviewRouteWithChildren
   "/settings": typeof SettingsRouteWithChildren
+  "/tabs": typeof TabsRoute
   "/computers/$computerId": typeof ComputersComputerIdRoute
+  "/overview/tabs": typeof OverviewTabsRoute
   "/s/$sessionId": typeof SSessionIdRouteWithChildren
   "/settings/account": typeof SettingsAccountRoute
   "/settings/agents": typeof SettingsAgentsRoute
@@ -169,7 +183,9 @@ export interface FileRoutesByTo {
   "/new": typeof NewRoute
   "/overview": typeof OverviewRouteWithChildren
   "/settings": typeof SettingsRouteWithChildren
+  "/tabs": typeof TabsRoute
   "/computers/$computerId": typeof ComputersComputerIdRoute
+  "/overview/tabs": typeof OverviewTabsRoute
   "/s/$sessionId": typeof SSessionIdRouteWithChildren
   "/settings/account": typeof SettingsAccountRoute
   "/settings/agents": typeof SettingsAgentsRoute
@@ -193,7 +209,9 @@ export interface FileRoutesById {
   "/new": typeof NewRoute
   "/overview": typeof OverviewRouteWithChildren
   "/settings": typeof SettingsRouteWithChildren
+  "/tabs": typeof TabsRoute
   "/computers/$computerId": typeof ComputersComputerIdRoute
+  "/overview/tabs": typeof OverviewTabsRoute
   "/s/$sessionId": typeof SSessionIdRouteWithChildren
   "/settings/account": typeof SettingsAccountRoute
   "/settings/agents": typeof SettingsAgentsRoute
@@ -218,7 +236,9 @@ export interface FileRouteTypes {
     | "/new"
     | "/overview"
     | "/settings"
+    | "/tabs"
     | "/computers/$computerId"
+    | "/overview/tabs"
     | "/s/$sessionId"
     | "/settings/account"
     | "/settings/agents"
@@ -241,7 +261,9 @@ export interface FileRouteTypes {
     | "/new"
     | "/overview"
     | "/settings"
+    | "/tabs"
     | "/computers/$computerId"
+    | "/overview/tabs"
     | "/s/$sessionId"
     | "/settings/account"
     | "/settings/agents"
@@ -264,7 +286,9 @@ export interface FileRouteTypes {
     | "/new"
     | "/overview"
     | "/settings"
+    | "/tabs"
     | "/computers/$computerId"
+    | "/overview/tabs"
     | "/s/$sessionId"
     | "/settings/account"
     | "/settings/agents"
@@ -288,6 +312,7 @@ export interface RootRouteChildren {
   NewRoute: typeof NewRoute
   OverviewRoute: typeof OverviewRouteWithChildren
   SettingsRoute: typeof SettingsRouteWithChildren
+  TabsRoute: typeof TabsRoute
   ComputersComputerIdRoute: typeof ComputersComputerIdRoute
   SSessionIdRoute: typeof SSessionIdRouteWithChildren
 }
@@ -322,12 +347,26 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    "/tabs": {
+      id: "/tabs"
+      path: "/tabs"
+      fullPath: "/tabs"
+      preLoaderRoute: typeof TabsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     "/computers/$computerId": {
       id: "/computers/$computerId"
       path: "/computers/$computerId"
       fullPath: "/computers/$computerId"
       preLoaderRoute: typeof ComputersComputerIdRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    "/overview/tabs": {
+      id: "/overview/tabs"
+      path: "/tabs"
+      fullPath: "/overview/tabs"
+      preLoaderRoute: typeof OverviewTabsRouteImport
+      parentRoute: typeof OverviewRoute
     }
     "/s/$sessionId": {
       id: "/s/$sessionId"
@@ -459,11 +498,13 @@ const OverviewSSessionIdRouteWithChildren =
   OverviewSSessionIdRoute._addFileChildren(OverviewSSessionIdRouteChildren)
 
 interface OverviewRouteChildren {
+  OverviewTabsRoute: typeof OverviewTabsRoute
   OverviewComputersComputerIdRoute: typeof OverviewComputersComputerIdRoute
   OverviewSSessionIdRoute: typeof OverviewSSessionIdRouteWithChildren
 }
 
 const OverviewRouteChildren: OverviewRouteChildren = {
+  OverviewTabsRoute: OverviewTabsRoute,
   OverviewComputersComputerIdRoute: OverviewComputersComputerIdRoute,
   OverviewSSessionIdRoute: OverviewSSessionIdRouteWithChildren,
 }
@@ -528,6 +569,7 @@ const rootRouteChildren: RootRouteChildren = {
   NewRoute: NewRoute,
   OverviewRoute: OverviewRouteWithChildren,
   SettingsRoute: SettingsRouteWithChildren,
+  TabsRoute: TabsRoute,
   ComputersComputerIdRoute: ComputersComputerIdRoute,
   SSessionIdRoute: SSessionIdRouteWithChildren,
 }

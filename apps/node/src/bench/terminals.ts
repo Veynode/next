@@ -1,10 +1,11 @@
-import { type MainTerminal, readOutput } from "@veynode/protocol";
+import { type BenchTab, type MainTerminal, readOutput } from "@veynode/protocol";
 
 import type { Bench } from "../bench";
 import { plainText } from "./plain-text";
 import type { TerminalClient } from "./terminal-client";
 
 const PREFIX = "terminal-";
+const NAME = "Terminal";
 
 /** The terminal that a session is, in no tab. `first`: typed into it once its shell is there. */
 type Main = { id: string; first: string | undefined; onChange: (now: MainTerminal) => void };
@@ -57,10 +58,22 @@ export class Terminals {
   /** A new one, in a tab of its own. `command`: it stands behind the prompt, for the person to start. */
   add(instead?: string, command?: string): string {
     const taken = this.#bench.all.flatMap((tab) => (tab.kind === "terminal" ? [tab.title] : []));
-    const title = nextTitle("Terminal", taken);
+    const title = nextTitle(NAME, taken);
     const id = PREFIX + crypto.randomUUID();
     if (command !== undefined) this.#first.set(id, command);
     return this.#bench.open({ id, kind: "terminal", title, ended: false }, instead);
+  }
+
+  /** One comes from another session, with its shell. What is not typed into it yet, is. */
+  take(tab: Extract<BenchTab, { kind: "terminal" }>, from: Terminals): string {
+    const { id } = tab;
+    const first = from.#first.get(id);
+    from.#first.delete(id);
+    if (first !== undefined) this.#first.set(id, first);
+    const others = this.#bench.all.flatMap((one) => (one.kind === "terminal" && one.id !== id ? [one.title] : []));
+    const title = others.includes(tab.title) ? nextTitle(NAME, others) : tab.title;
+    const cwd = tab.cwd ?? from.#cwd;
+    return this.#bench.take({ ...tab, title, cwd: cwd === this.#cwd ? undefined : cwd });
   }
 
   /** Takes a tab away again whose command nobody has seen. */
@@ -77,7 +90,7 @@ export class Terminals {
     if (tab?.kind !== "terminal") throw new Error("This terminal is closed");
     return this.#typing(
       tabId,
-      this.#client.get(tabId, this.#cwd, (ended) => this.#mark(tabId, ended)),
+      this.#client.get(tabId, tab.cwd ?? this.#cwd, (ended) => this.#mark(tabId, ended)),
     );
   }
 

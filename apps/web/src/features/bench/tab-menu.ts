@@ -3,6 +3,15 @@ export const CLOSE = "Close"
 export const CLOSE_OTHERS = "Close others"
 export const CLOSE_RIGHT = "Close tabs to the right"
 export const REOPEN = "Reopen closed tab"
+export const MOVE_TO_GLOBAL = "Move to Tabs"
+export const MOVE_TO_CHAT = "Move to chat"
+
+/** What the overlays are about that are about a tab. */
+export const paramOf = (sessionId: string, tabId: string) => `${sessionId}:${tabId}`
+export function tabIn(param: string | undefined): { sessionId: string; tabId: string } {
+  const [sessionId = "", ...rest] = (param ?? "").split(":")
+  return { sessionId, tabId: rest.join(":") }
+}
 
 type Tabs = readonly { id: string }[]
 

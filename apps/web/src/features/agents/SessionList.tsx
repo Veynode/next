@@ -26,6 +26,8 @@ import { isSession, useAppNavigator } from "../../navigation"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { later } from "../../shell/later"
 import { RowMenu } from "../../shell/RowMenu"
+import { canGo, isIn, useDropZone } from "../bench/carry"
+import { useSendTab } from "../bench/use-tabs"
 import { folderName, NO_FOLDER } from "./folder-name"
 import { FoldedFolders } from "./FoldedFolders"
 import { type Folder, statusOf } from "./folders"
@@ -99,6 +101,24 @@ export function SessionList() {
     el?.addEventListener("touchmove", touch, { passive: false })
     return () => el?.removeEventListener("touchmove", touch)
   }, [isFolded])
+
+  // A tab that is held over a chat goes there.
+  const send = useSendTab()
+  useDropZone("chat row", (held, at) => {
+    const row = [...(box.current?.querySelectorAll<HTMLElement>("[data-session]") ?? [])].find((one) =>
+      isIn(at, one.getBoundingClientRect()),
+    )
+    const to = row?.dataset.session
+    if (!row || to === undefined) return undefined
+    if (!canGo(held, to)) return null
+    return {
+      key: `chat ${to}`,
+      look: "row",
+      box: row.getBoundingClientRect(),
+      leaves: true,
+      land: () => send(held.sessionId, held.tab.id, to),
+    }
+  })
 
   const placeOf = new Map(places.flatMap((place) => place.view.sessions.map(({ id }) => [id, place] as const)))
   const byKey = new Map<string, Folder>()
@@ -328,6 +348,7 @@ const SessionRow = memo(function SessionRow(props: {
         // What is too long is cut off by itself, and the icon may hop over the edge.
         className={`overflow-visible group-data-popup-open/menu-sub-item:bg-sidebar-accent has-[input]:bg-muted has-[input]:ring-2 has-[input]:ring-ring ${lift.up ? "scale-[1.03] bg-(--raised) shadow-lg" : ""}`}
         isActive={open}
+        data-session={session.id}
         // Or the browser drags the link itself.
         draggable={false}
         render={

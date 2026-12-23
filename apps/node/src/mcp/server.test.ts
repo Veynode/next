@@ -27,11 +27,29 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
 });
 `;
 
+/** Its Apps say where the person can open them. */
+const APPS = `
+const page = (type) => ({ ui: { resourceUri: "ui://apps/page", entrypoints: [{ type }] } });
+const tool = (name, more) => ({ name, title: name.toUpperCase(), inputSchema: { type: "object" }, ...more });
+const tools = [tool("board", { _meta: page("global") }), tool("beside", { _meta: page("thread") }), tool("send")];
+const answer = {
+  initialize: ({ protocolVersion }) => ({ protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "apps", version: "1" } }),
+  "tools/list": () => ({ tools }),
+};
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, method, params } = JSON.parse(line);
+  if (id === undefined) return;
+  const reply = answer[method] ? { result: answer[method](params ?? {}) } : { error: { code: -32601, message: "Method not found" } };
+  console.log(JSON.stringify({ jsonrpc: "2.0", id, ...reply }));
+});
+`;
+
 let home: string;
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "veynode-server-"));
   writeFileSync(join(home, "silent.cjs"), SILENT);
   writeFileSync(join(home, "slow.cjs"), SLOW);
+  writeFileSync(join(home, "apps.cjs"), APPS);
 });
 afterEach(() => rmSync(home, { recursive: true, force: true }));
 
@@ -73,7 +91,25 @@ test("a server that may rest ends when nothing is asked of it, not in the middle
   await other.call("tool", {});
   while (other.info.status !== "off") await Bun.sleep(5);
   expect(await pid()).toBe(second);
+  // Nor while a page says that one of its Apps is on the screen.
+  await other.call("tool", {});
   server.letGo(agent);
+  while (other.info.status !== "off") {
+    server.stay();
+    await Bun.sleep(5);
+  }
+  expect(await pid()).toBe(second);
   while (server.info.status !== "off") await Bun.sleep(5);
+  await server.close();
+});
+
+test("it says which of its Apps the person can open by themselves, and which without a chat", async () => {
+  const command = `"${process.execPath}" "${join(home, "apps.cjs")}"`;
+  const server = new McpServer("apps", { command, env: {} }, () => {});
+  await server.tools();
+  expect(server.info.entries).toEqual([
+    { tool: "board", title: "BOARD", alone: true },
+    { tool: "beside", title: "BESIDE" },
+  ]);
   await server.close();
 });
