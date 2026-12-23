@@ -2,11 +2,12 @@
   // Only the tests of protocol, whose own project has no types of Bun. Everything else is in the references.
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "composite": false, "declaration": false, "emitDeclarationOnly": false, "noEmit": true },
-  "include": ["packages/{protocol,crypto,link}/src/**/*.test.ts"],
+  "include": ["packages/{protocol,crypto,link,relay}/src/**/*.test.ts"],
   "references": [
     { "path": "packages/protocol" },
     { "path": "packages/crypto" },
     { "path": "packages/link" },
+    { "path": "packages/relay" },
     { "path": "packages/ui" },
     { "path": "packages/keyboard" },
     { "path": "packages/navigation" },

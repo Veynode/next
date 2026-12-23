@@ -1,6 +1,5 @@
 import {
   type AgentInfo,
-  type Browsers as BrowsersTold,
   InvalidRequest,
   LOCKED,
   type Method,
@@ -41,12 +40,10 @@ import type { McpConfigStore } from "./mcp/config";
 import { McpEntry } from "./mcp/entry";
 import { McpServers, type OwnPrograms } from "./mcp/servers";
 import { responsibleProgram, toAllow } from "./programs";
-import { Browsers } from "./server/browsers";
-import { Computers, type ComputersOptions, thisComputer } from "./server/computers";
+import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { RelayLine } from "./server/relay-line";
 import { webApp } from "./server/web";
 import type { AccountStore } from "./store/account-store";
-import type { ComputerStore } from "./store/computer-store";
 import type { ConfigStore } from "./store/config";
 import type { FolderIconStore } from "./store/folder-icons";
 import { answerTo } from "./store/link-key";
@@ -68,8 +65,8 @@ type Socket = {
   /** `packs`: it is worth packing on its way to a browser. */
   send(message: string | Uint8Array, packs?: boolean): unknown;
   close(code?: number, reason?: string): void;
-  /** Sends something long, which the rest may overtake. Only where the way is slow. */
-  aside?: ((message: string) => void) | undefined;
+  /** Sends something long, which the rest may overtake. Not needed on this computer. */
+  aside?: (message: string) => void;
 };
 /**
  * `to`: the computer a browser here wants to see. What it says then goes there as it is. `isLocked`: it did not say the
@@ -102,20 +99,22 @@ export type ServerOptions = {
   holder?: PermissionHolder | undefined;
   /** Holds off this computer's sleep while an agent is at work. */
   holdOffSleep?: Hold | undefined;
-  computers: ComputerStore;
   account: AccountStore;
-  /** A browser asks to be let in. `isSeen`: a page of this computer shows it. */
-  onAsking?: ((asking: NonNullable<BrowsersTold["asking"]>, isSeen: boolean) => void) | undefined;
+  /** The address of the gateway for whoever names none. */
+  gateway: string;
   config: ConfigStore;
-  /** Where other computers connect, while they may. */
-  peers: Pick<ComputersOptions, "port" | "addresses">;
+  /** Where the other computers in the local network connect. */
+  peers: Pick<DevicesOptions, "port" | "addresses">;
 };
 
 /**
- * Which computers and browsers may come in, and the account, are decided on the computer itself: not by a page elsewhere.
- * And a sign-in to an MCP server comes back to an address that only a browser on this computer reaches.
+ * Which account a computer is signed in to is decided there, and a page of another device has the account by itself. And
+ * a sign-in to an MCP server comes back to an address that only a browser on this computer reaches.
  */
-const ONLY_HERE = /^(computer|browser|account)\/|^server\/sign_in$/;
+const ONLY_HERE = /^account\/|^server\/sign_in$/;
+
+/** This often the gateway hears that this computer is there. It connects none that did not say so for a day. */
+const CONFIRM_MS = 12 * 3600_000;
 
 /** What comes just before or after the answer to one of these belongs to it. */
 const IN_ORDER = /^session\/(open|later|picture)$/;
@@ -127,8 +126,8 @@ const appHost = (server: string) =>
   `app-${new Bun.CryptoHasher("sha256").update(server).digest("hex").slice(0, 16)}.localhost`;
 
 /**
- * Serves this computer to the browsers on it, on the loopback address only. Browsers on the computers it knows come
- * through those: see server/computers.ts.
+ * Serves this computer to the browsers on it, on the loopback address only. Those on the person's other devices come by
+ * another way: see server/devices.ts.
  */
 export function serve(options: ServerOptions) {
   const { port, origins, key, web, agents, store, folderIcons, mcpServers, ownApps, ownPrograms, desktop, config } =
@@ -151,7 +150,7 @@ export function serve(options: ServerOptions) {
       if (desktop.isControlled || sessions.list().some(({ takeover }) => takeover && !takeover.terminal))
         return "The person has taken over the screen";
       // Else an agent could press the answer itself.
-      if (acts && (browsers.told().asking || sessions.list().some(({ status }) => status === "waiting")))
+      if (acts && sessions.list().some(({ status }) => status === "waiting"))
         return "A question in Veynode waits for the person's answer";
       return undefined;
     },
@@ -161,23 +160,24 @@ export function serve(options: ServerOptions) {
   const awake = new Awake(options.holdOffSleep ?? (() => () => {}));
   const name = () => config.get().name ?? thisComputer();
   const account = new AccountClient({
-    service: options.account.service,
     kind: "computer",
+    gateway: options.gateway,
+    name,
     store: {
-      get token() {
-        return options.account.token;
-      },
-      set: (token) => {
-        options.account.set(token);
-        // Anew also for another account. And who came by the one before goes at once, whatever the relay does.
-        line.keep(false);
-        browsers.hangUp();
-        line.keep(token !== undefined);
+      now: () => options.account.now(),
+      set: (signedIn) => {
+        try {
+          options.account.set(signedIn);
+        } finally {
+          // Also when it cannot be written: whoever was removed goes now.
+          line.keep(options.account.now());
+          void devices.changed();
+        }
       },
     },
-    identity: () => options.computers.identity(),
-    name,
   });
+  /** Without a way to the gateway it is done when the line is back. */
+  const confirm = () => void account.read().catch(() => {});
 
   // Before anything of the data is read or written: when another Veynode runs on it, this throws.
   const server = Bun.serve<Local>({
@@ -219,13 +219,13 @@ export function serve(options: ServerOptions) {
         const { data } = socket;
         // Not refused before: a browser does not tell its page why there is no connection.
         if (data.isLocked) return socket.close(LOCKED, "Wrong key");
-        if (data.to === undefined) return begin(socket);
-        const stream = computers.open(data.to, String(server.port));
-        // The page tries again by itself.
-        if (!stream) return socket.close(1013, "That computer is not connected");
+        if (data.to === undefined)
+          return void devices.listed.then(() => socket.readyState === WebSocket.OPEN && begin(socket));
+        const stream = devices.open(data.to, server.port!);
         data.stream = stream;
         stream.onMessage = (message) => void socket.send(message);
-        stream.onClose = () => socket.close();
+        // The page tries again by itself.
+        stream.onClose = () => socket.close(1013, "That computer is not connected");
       },
       message(socket, message) {
         const { to, stream, isLocked } = socket.data;
@@ -269,49 +269,53 @@ export function serve(options: ServerOptions) {
   const drafts = new Drafts(sessions);
   const history = new History(agents);
 
-  const own = () => [...sockets].filter(({ data }) => !data.remote);
-  const toOwn = (message: NodeMessage) => own().forEach((socket) => send(socket, message));
-  const computers = new Computers({
+  const devices = new Devices({
     ...options.peers,
-    store: options.computers,
-    name,
-    serve: serveRemote,
-    onChange: () => toOwn({ event: "computers", computers: computers.list() }),
-  });
-  let asked: string | undefined;
-  const browsers = new Browsers({
-    store: options.computers,
+    store: options.account,
+    devices: () => account.devices(),
     name,
     serve: serveRemote,
     onChange: () => {
-      const now = browsers.told();
-      toOwn({ event: "browsers", browsers: now });
-      if (now.asking && now.asking.number !== asked) options.onAsking?.(now.asking, own().length > 0);
-      asked = now.asking?.number;
+      const told: NodeMessage = { event: "computers", computers: devices.list() };
+      for (const socket of sockets) if (!socket.data.remote) send(socket, told);
     },
+    onOff: confirm,
   });
   const line = new RelayLine({
-    service: options.account.service,
-    identity: () => options.computers.identity(),
-    onCall: (socket) => browsers.take(socket),
-    onDevices: async (devices) => {
-      // A list without this computer is of no account it is in.
-      if (devices.includes((await options.computers.identity()).publicKey)) browsers.only(devices);
+    onCall: (socket) => devices.take(socket),
+    onDirectory: (directory) => {
+      const heard = account.hear(directory).then(() => {
+        const me = options.account.now()?.identity.publicKey;
+        // Signed out from another device, or the gateway has lost it.
+        if (me !== undefined && !options.account.has(me)) confirm();
+      });
+      heard.catch((error: unknown) => console.warn("The devices of the account cannot be kept:", error));
     },
-    onSignedOut: () => void account.read().catch(() => {}),
+    confirm,
+    onUp: (isUp) => void devices.told(isUp),
   });
-  line.keep(options.account.token !== undefined);
+  line.keep(options.account.now());
+  confirm();
+  const confirming = setInterval(confirm, CONFIRM_MS);
 
   let { computerUse } = config.get();
+  let called = name();
   config.onChange(() => {
     const now = config.get();
     toAll({ event: "config", config: now });
+    // The other devices hear it from the gateway.
+    if (name() !== called) confirm();
+    called = name();
     if (now.computerUse === computerUse) return;
     computerUse = now.computerUse;
     sessions.serversChanged();
   });
 
   let listing: Promise<AgentInfo[]> | undefined;
+  const done = async (doing: Promise<void>) => {
+    await doing;
+    return null;
+  };
 
   /** What this computer answers, by request. A request without a row, or with another one's answer, is a type error. */
   const answers: { [M in Method]: (params: Params<M>, socket: Socket) => Results[M] | Promise<Results[M]> } = {
@@ -561,41 +565,23 @@ export function serve(options: ServerOptions) {
       await servers.connect(params.name);
       return null;
     },
-    "computer/invite": () => computers.invite(),
-    "computer/join": (params) => computers.join(params.code),
-    "computer/remove": (params) => {
-      computers.remove(params.id);
-      return null;
-    },
-    "browser/answer": (params) => {
-      browsers.answer(params.number, params.allow);
-      return null;
-    },
-    "browser/remove": (params) => {
-      browsers.remove(params.id);
-      return null;
-    },
     "account/read": () => account.read(),
-    "account/code": async (params) => {
-      await account.sendCode(params);
-      return null;
-    },
-    "account/sign_in": async (params) => {
-      await account.signIn(params);
-      return null;
-    },
-    "account/sign_out": async () => {
-      await account.signOut();
-      return null;
-    },
-    "account/remove_device": async (params) => {
-      await account.removeDevice(params);
-      return null;
-    },
-    "account/delete": async (params) => {
-      await account.delete(params);
-      return null;
-    },
+    "account/sign_up": (params) => account.signUp(params),
+    "account/sign_in": (params) => account.signIn(params),
+    "account/verified": () => account.verified(),
+    "account/recover": (params) => account.recover(params),
+    "account/start_over": () => account.startOver(),
+    "account/forgot": (params) => done(account.forgot(params)),
+    "account/reset": (params) => account.reset(params),
+    "account/login_code": () => account.loginCode(),
+    "account/peek": (params) => account.peek(params),
+    "account/join": (params) => done(account.join(params)),
+    "account/change_password": (params) => done(account.changePassword(params)),
+    "account/recovery_code": () => account.recoveryCode(),
+    "account/remove_device": (params) => done(account.removeDevice(params)),
+    "account/remove_passkey": (params) => done(account.removePasskey(params)),
+    "account/sign_out": () => done(account.signOut()),
+    "account/delete": (params) => account.delete(params),
     "file/read": (params, socket) =>
       news(
         () => sessions.get(params.sessionId).readFile(params.path, params.known),
@@ -635,7 +621,7 @@ export function serve(options: ServerOptions) {
       computerUse: computer.using,
       name: thisComputer(),
       hasDesktop: hasDesktop(),
-      ...(socket.data.remote ? { computers: [] } : { computers: computers.list(), browsers: browsers.told() }),
+      computers: socket.data.remote ? [] : devices.list(),
     });
   }
 
@@ -668,10 +654,9 @@ export function serve(options: ServerOptions) {
     void socket.data.uploads.leave().catch(() => {});
   }
 
-  /** A browser that is not on this computer. `why`: the port of its own node, if it has one. */
-  function serveRemote(stream: Stream, why: string, aside?: Socket["aside"]): void {
+  function serveRemote(stream: Stream, port: number, aside: (message: string) => void): void {
     const socket: Socket = {
-      data: { open: new Set(), channels: new Map(), uploads: new Uploads(), remote: { port: Number(why) } },
+      data: { open: new Set(), channels: new Map(), uploads: new Uploads(), remote: { port } },
       send: stream.send,
       aside,
       close: () => {
@@ -697,9 +682,9 @@ export function serve(options: ServerOptions) {
       history.close();
       await desktop.stop();
       await computer.close();
-      line.keep(false);
-      browsers.hangUp();
-      await computers.stop();
+      clearInterval(confirming);
+      line.keep(undefined);
+      await devices.stop();
       await servers.close();
       await server.stop(true);
     },

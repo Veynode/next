@@ -63,7 +63,7 @@ export class Sessions {
     }
     // The shells of one that was left out are not known here.
     if (store.ids().every((id) => this.#sessions.has(id)))
-      terminals.keep([...this.#sessions.values()].flatMap((session) => session.terminals.ids));
+      void terminals.keep([...this.#sessions.values()].flatMap((session) => session.terminals.ids));
   }
 
   #add(program: AgentProgram, record: SessionRecord, draft?: { wanted: Setting[] }): AgentSession {

@@ -1,0 +1,173 @@
+import { AccountClient, relayPath, type SignedIn } from "@veynode/link";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { serveGateway } from "./gateway";
+
+const home = mkdtempSync(join(tmpdir(), "veynode-gateway-"));
+let gateway: ReturnType<typeof serveGateway>;
+let url: string;
+const links: string[] = [];
+const { log } = console;
+const { fetch } = globalThis;
+
+beforeAll(() => {
+  let nth = 0;
+  // Each from another address, as a proxy on this computer says it: the limits are by address.
+  globalThis.fetch = ((at: string, { headers, ...init }: RequestInit) =>
+    fetch(at, { ...init, headers: { ...(headers as object), "x-forwarded-for": `10.0.0.${++nth}` } })) as typeof fetch;
+  console.log = (text: string) => void links.push(text);
+  url = "http://127.0.0.1:18631";
+  const options = { host: "127.0.0.1", isOpen: true, trustsProxy: false, home, web: undefined };
+  gateway = serveGateway({ ...options, port: 18631, url });
+});
+afterAll(async () => {
+  console.log = log;
+  globalThis.fetch = fetch;
+  await gateway.stop();
+  rmSync(home, { recursive: true });
+});
+
+function device(kind: "computer" | "browser", name: string) {
+  let kept: SignedIn | undefined;
+  const store = { now: () => kept, set: (next: SignedIn | undefined) => void (kept = next) };
+  return { store, client: new AccountClient({ kind, store, gateway: url, name: () => name }) };
+}
+/** Closes with why the relay does not take it, or opens. */
+const relay = async ({ store }: ReturnType<typeof device>, ask: { to?: string; answer?: string } = {}) => {
+  const { identity, account } = store.now()!;
+  const socket = new WebSocket(url.replace("http", "ws") + (await relayPath(identity, { account, ...ask })));
+  const heard: string[] = [];
+  let told = () => {};
+  socket.onmessage = ({ data }: MessageEvent<string>) => {
+    heard.push(data);
+    told();
+  };
+  const closed = new Promise<number>((resolve) => (socket.onclose = ({ code }) => resolve(code)));
+  const next = async (what: string): Promise<string> => {
+    for (;;) {
+      const index = heard.findIndex((data) => data.includes(what));
+      if (index >= 0) return heard.splice(index, 1)[0]!;
+      await new Promise<void>((resolve) => (told = resolve));
+    }
+  };
+  const opened = new Promise<void>((resolve) => (socket.onopen = () => resolve()));
+  return { socket, closed, next, opened };
+};
+
+const email = "ada@example.com";
+const password = "correct horse battery";
+
+test("a person's devices sign in, find and reach one another, and one that is removed is out", async () => {
+  const [mac, mini, phone] = [device("computer", "Mac"), device("computer", "Mini"), device("browser", "Phone")];
+  const first = await mac.client.signUp({ email, password });
+  expect(first).toEqual({ state: "in", recoveryCode: expect.stringMatching(/^(\w{4}-){5}\w{4}$/) as string });
+  const { code } = await mac.client.loginCode();
+  expect(code).toEndWith(` --server ${url}`);
+  expect(await mini.client.peek({ code: `vn login ${code}` })).toEqual({ email });
+  await mini.client.join({ code: `vn login ${code}` });
+  expect(await mini.client.join({ code }).catch((error: Error) => error.message)).toContain("not valid any more");
+  expect(await phone.client.signIn({ email, password })).toEqual({ state: "in" });
+
+  const { devices } = (await mac.client.read())!;
+  expect(devices.map(({ name, kind }) => `${name} ${kind}`).toSorted()).toEqual([
+    "Mac computer",
+    "Mini computer",
+    "Phone browser",
+  ]);
+
+  const line = await relay(mini);
+  await line.next("directory");
+  const to = mini.store.now()!.identity.publicKey;
+  const calls = await relay(phone, { to });
+  const { call } = JSON.parse(await line.next("call")) as { call: string };
+  const answers = await relay(mini, { answer: call });
+  await Promise.all([calls.opened, answers.opened]);
+  calls.socket.send("hello");
+  expect(await answers.next("")).toBe("hello");
+
+  await mac.client.removeDevice({ id: phone.store.now()!.identity.publicKey });
+  expect(await calls.closed).toBe(4401);
+  expect(await phone.client.read()).toBeNull();
+  expect(phone.store.now()).toBeUndefined();
+  const { directory } = JSON.parse(await line.next("directory")) as { directory: { devices: unknown[] } };
+  expect(directory.devices.length).toBeLessThanOrEqual(3);
+
+  await mini.client.signOut();
+  expect(await line.closed).toBe(4401);
+  expect((await mac.client.read())!.devices).toHaveLength(1);
+}, 20_000);
+
+test("a new password by mail opens the account only with the recovery code, which counts once", async () => {
+  const bob = "bob@example.com";
+  const [mac, phone] = [device("computer", "Mac"), device("browser", "Phone")];
+  const { recoveryCode } = (await mac.client.signUp({ email: bob, password })) as { recoveryCode: string };
+  expect(await phone.client.signIn({ email: bob, password: "not the password" }).catch(String)).toContain("not right");
+  expect(await phone.client.forgot({ email: bob }).catch(String)).toContain("log");
+  const token = /token=(\S+)/.exec(links.at(-1)!)![1]!;
+  const next = "another long password";
+  const reset = (email: string) => phone.client.reset({ token, email, password: next });
+  expect(await reset("bob2@example.com").catch(String)).toContain("another email");
+  expect(await reset(bob)).toEqual({ state: "key-lost" });
+  expect(await phone.client.recover({ code: "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA" }).catch(String)).toContain("not right");
+  expect(await phone.client.recover({ code: recoveryCode.toLowerCase() })).toEqual({ state: "in" });
+  // All of its sessions ended with the reset.
+  expect(await mac.client.read()).toBeNull();
+}, 20_000);
+
+test("a change of the password that was cut off at its end leaves one that opens the account", async () => {
+  const dan = "dan@example.com";
+  const [mac, phone] = [device("browser", "Mac"), device("browser", "Phone")];
+  await mac.client.signUp({ email: dan, password });
+  const second = "a second long password";
+  const {
+    fetch: whole,
+    console: { warn },
+  } = globalThis;
+  console.warn = () => {};
+  globalThis.fetch = ((at: string, init: RequestInit) =>
+    at.endsWith("/commit") ? Promise.reject(new Error("cut off")) : whole(at, init)) as typeof fetch;
+  await mac.client.changePassword({ current: password, password: second, others: false });
+  globalThis.fetch = whole;
+  console.warn = warn;
+  const again = (current: string) =>
+    mac.client.changePassword({ current, password: "a third long password", others: false });
+  expect(await again(password).catch(String)).toContain("not right");
+  expect(await phone.client.signIn({ email: dan, password: second })).toEqual({ state: "in" });
+  await again(second);
+  expect(await phone.client.signIn({ email: dan, password: "a third long password" })).toEqual({ state: "in" });
+}, 20_000);
+
+test("a passkey signs in without the password, also after that has changed", async () => {
+  const eve = "eve@example.com";
+  const [mac, phone, tablet] = [device("computer", "Mac"), device("browser", "Phone"), device("browser", "Tablet")];
+  await mac.client.signUp({ email: eve, password });
+  await phone.client.signIn({ email: eve, password });
+  const secret = crypto.getRandomValues(new Uint8Array(32));
+  const passkey = { secret, credential: "credential", name: "iPhone" };
+  expect(await phone.client.addPasskey({ ...passkey, password: "wrong password" }).catch(String)).toContain(
+    "not right",
+  );
+  await phone.client.addPasskey({ ...passkey, password });
+  const [added] = (await phone.client.read())!.passkeys;
+  const lost = device("browser", "Lost");
+  await lost.client.signIn({ email: eve, password });
+  await phone.client.changePassword({ current: password, password: "a new long password", others: true });
+  expect(await lost.client.read()).toBeNull();
+  const { account } = phone.store.now()!;
+  expect(await tablet.client.signInWithPasskey({ secret, account })).toEqual({ state: "in" });
+  // A computer stays signed in when the browsers are signed out.
+  expect((await mac.client.read())!.devices).toHaveLength(3);
+  const { code } = await tablet.client.loginCode();
+  expect(code).toStartWith("vn_");
+
+  await tablet.client.removePasskey({ id: added!.id });
+  expect((await tablet.client.read())!.passkeys).toEqual([]);
+
+  expect(await tablet.client.delete({ password: "a new long password" })).toEqual({ mailed: false });
+  expect(await mac.client.read()).toBeNull();
+  const stranger = { secret: crypto.getRandomValues(new Uint8Array(32)), account };
+  expect(await phone.client.signInWithPasskey(stranger).catch(String)).toContain("Sign in with your password");
+}, 20_000);

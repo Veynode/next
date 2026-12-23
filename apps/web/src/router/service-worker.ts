@@ -2,13 +2,15 @@
  * The service worker: keeps the app on the device, so that it opens at once and without a network. It answers only for
  * what the build made. What the node, the relay and the account service say goes past it.
  *
- * The build writes it as `sw.js` with these two in front (vite.config.ts), so with every build it is another worker
+ * The build writes it as `sw.js` with these three in front (vite.config.ts), so with every build it is another worker
  * with files of its own. That one takes over at once: a page that is open goes on with its own files, which are kept
  * until the build after that, and keep-app.ts loads it anew when it is a good moment.
  */
 declare const BUILD: string
 /** What a page needs to start and to show a chat. The rest is kept once it was used. */
 declare const FILES: readonly string[]
+/** What a gateway's page needs besides, where the same build is a computer's page too. */
+declare const GATEWAY_FILES: readonly string[]
 
 interface WorkerEvent extends Event {
   waitUntil(work: Promise<unknown>): void
@@ -35,17 +37,23 @@ const CACHE = PREFIX + BUILD
 /** Those of this app, in the order they were made. What else is at veynode.com has caches of its own. */
 const builds = async () => (await caches.keys()).filter((name) => name.startsWith(PREFIX))
 
-async function keepDocument(cache: Cache) {
+/** Whether it is a gateway's: the gateway marks it (data/hosted.ts). */
+async function keepDocument(cache: Cache): Promise<boolean> {
   const response = await fetch(DOCUMENT, { cache: "reload" })
   if (!response.ok) throw new Error(`${DOCUMENT}: ${response.status}`)
   // A host may send it from another address, and a browser takes no such answer for a page: a copy does not know that.
-  await cache.put(DOCUMENT, new Response(response.body, { headers: response.headers }))
+  const html = await response.text()
+  await cache.put(DOCUMENT, new Response(html, { headers: response.headers }))
+  return html.includes('<meta name="veynode-gateway"')
 }
 
 async function install() {
   const cache = await caches.open(CACHE)
   // The files' names are their content, so what the browser has of them already will do.
-  await Promise.all([keepDocument(cache), cache.addAll([...FILES])])
+  await Promise.all([
+    cache.addAll([...FILES]),
+    keepDocument(cache).then((isGateway) => (isGateway ? cache.addAll([...GATEWAY_FILES]) : undefined)),
+  ])
   await worker.skipWaiting()
 }
 

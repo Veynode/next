@@ -1,17 +1,26 @@
 import { dlopen } from "bun:ffi";
-import { homedir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir, userInfo } from "node:os";
 import { delimiter, join } from "node:path";
 
 /** Where programs are put that a service started without a shell does not see. */
 const PLACES = [".opencode/bin", ".bun/bin", ".local/bin", ".claude/local"].map((place) => join(homedir(), place));
 
 /** What a program started here has as its `PATH`. */
-export const PATH = [process.env.PATH, ...PLACES, "/opt/homebrew/bin", "/usr/local/bin"]
-  .filter(Boolean)
-  .join(delimiter);
+export const searchPath = () =>
+  [process.env.PATH, ...PLACES, "/opt/homebrew/bin", "/usr/local/bin"].filter(Boolean).join(delimiter);
 
 /** A program the person installed. */
-export const find = (name: string) => Bun.which(name, { PATH });
+export const find = (name: string) => Bun.which(name, { PATH: searchPath() });
+
+/** The person's shell. Bun takes it from the environment only, and says "unknown" when a service has none there. */
+export function shell(): string {
+  if (process.env.SHELL) return process.env.SHELL;
+  const { uid } = userInfo();
+  const users = existsSync("/etc/passwd") ? readFileSync("/etc/passwd", "utf8").split("\n") : [];
+  const own = users.map((line) => line.split(":")).find((fields) => fields[2] === String(uid))?.[6];
+  return [own, "/bin/zsh", "/bin/bash"].find((file) => file && existsSync(file)) ?? "/bin/sh";
+}
 
 /** What the person allows for a program: of an app the app, not the program in it. */
 export const toAllow = (program: string): string => /^.*?\.app(?=\/)/.exec(program)?.[0] ?? program;

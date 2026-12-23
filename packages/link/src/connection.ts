@@ -1,7 +1,8 @@
 import { answerHandshake, concat, type Identity, type Session, startHandshake } from "@veynode/crypto";
 import { z } from "zod";
 
-import { ADDRESS } from "./invite";
+/** `host:port`, and nothing that could make another address of it. */
+const ADDRESS = /^[\w.-]{1,200}:\d{1,5}$/;
 
 /** What a connection needs of a socket. The one who has the socket hands on what comes, to `hear` and `ended`. */
 export type Wire = {
@@ -34,12 +35,10 @@ export type Events = {
   ready: (key: string, about: About) => boolean;
   /** It opened a stream. `why`: what for. */
   stream: (stream: Stream, why: string) => void;
-  /** It does not know this computer any more. */
-  forgotten: () => void;
   closed: (reason: Error) => void;
 };
 
-const Kind = { about: 0, open: 1, text: 2, binary: 3, close: 4, ping: 5, forget: 6 } as const;
+const Kind = { about: 0, open: 1, text: 2, binary: 3, close: 4, ping: 5 } as const;
 /** `[u8 kind][u32 stream][payload]` */
 const HEAD = 5;
 /** On the kind of a frame: the next one of its stream goes on where it ends. */
@@ -97,11 +96,11 @@ export class Connection {
     this.#late = setTimeout(() => this.#end(new Error("The other computer does not answer")), HANDSHAKE_MS);
   }
 
-  /** Begins on an open wire with the computer `key`. `invitation`: the secret it gave. */
-  static start(wire: Wire, identity: Identity, key: string, me: About, on: Events, invitation?: Uint8Array) {
+  /** Begins on an open wire with the computer `key`. */
+  static start(wire: Wire, identity: Identity, key: string, me: About, on: Events) {
     const connection = new Connection(wire, me, on, true);
     connection.#key = key;
-    void startHandshake(identity, key, invitation).then(({ hello, finish }) => {
+    void startHandshake(identity, key).then(({ hello, finish }) => {
       connection.#handshake = async (message) => connection.#begin(await finish(message));
       if (!connection.#closed) wire.send(JSON.stringify(hello));
     });
@@ -152,13 +151,6 @@ export class Connection {
     return this.#stream(id);
   }
 
-  /** Tells the other computer that it is not known here any more, and closes. */
-  forget(): void {
-    // Before all that waits, and also when it takes nothing: it has to go.
-    if (this.#session) void this.#seal(this.#session, frameOf(Kind.forget, 0, nothing)).then(() => this.close());
-    else this.close();
-  }
-
   close(): void {
     this.#end(new Error("The connection was closed"));
   }
@@ -203,9 +195,6 @@ export class Connection {
       case Kind.close:
         this.#streams.delete(id);
         return stream?.onClose();
-      case Kind.forget:
-        this.on.forgotten();
-        return this.close();
     }
   }
 

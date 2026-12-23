@@ -7,16 +7,19 @@ import {
   useHydrated,
   useRouter,
 } from "@tanstack/react-router"
+import { useAtomValue } from "jotai"
 import { type ReactNode, useEffect, useState } from "react"
 import { StackProvider } from "@veynode/navigation/react"
 import { MOBILE_BREAKPOINT, MotionProvider, toast, Toaster, ToastSticker } from "@veynode/ui"
 
 import appCss from "../app.css?url"
 import { BASE, HOSTED } from "../data/hosted"
+import { mailedLink } from "../data/mailed-link"
 import { nodes, useNode, useNodes } from "../data/node"
 import { createQueryClient } from "../data/queries"
 import { createAppNavigator, NOT_FOUND } from "../navigation"
 import { overlays } from "../overlays"
+import { newRecoveryCode } from "../shell/account"
 import { AppError } from "../shell/Page"
 import { later, loadTheRest } from "../shell/later"
 import { Shell } from "../shell/Shell"
@@ -28,8 +31,6 @@ export const Route = createRootRoute({
   head: ({ matches }) => ({
     meta: [
       { charSet: "utf-8" },
-      // An App cannot lead its frame to anywhere else, which would be a way out for what it knows.
-      { httpEquiv: "Content-Security-Policy", content: `frame-src ${HOSTED ? "'self'" : "http://*.localhost:*"}` },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { title: titleOf(matches.at(-1)?.staticData.page?.title, matches.at(-1)?.params) },
       // On an iPhone's home screen. The page is drawn under the status bar, whose words are black or white by what is
@@ -63,7 +64,9 @@ function Document({ children }: { children: ReactNode }) {
       <head>
         <HeadContent />
         {/* Without https a browser gives the page no keys. veynode.com itself does not lead there. */}
-        {HOSTED && <script dangerouslySetInnerHTML={{ __html: 'if(!isSecureContext)location.protocol="https:"' }} />}
+        {BASE !== "/" && (
+          <script dangerouslySetInnerHTML={{ __html: 'if(!isSecureContext)location.protocol="https:"' }} />
+        )}
         <script dangerouslySetInnerHTML={{ __html: readTheme }} />
         <script dangerouslySetInnerHTML={{ __html: readScript }} />
       </head>
@@ -92,7 +95,7 @@ function App() {
   )
 }
 
-/** Only the app of veynode.com has it: there the person may be signed in nowhere, or no computer lets them in yet. */
+/** Only a gateway's page has it: there the person may not be signed in, or have no computer yet. */
 const Gate = HOSTED && later(async () => (await import("../features/gate/Gate")).Gate, <div data-slot="waiting-page" />)
 
 function Live() {
@@ -120,13 +123,10 @@ function Live() {
       }),
     [],
   )
-  const { computers, browsers } = useNode()
-  // A browser that asks for this computer is shown on each of its pages, over what is open there.
-  const asking = browsers?.asking?.number
-  useEffect(() => {
-    if (asking === undefined || navigator.getState().overlays.some(({ param }) => param === asking)) return
-    navigator.openOverlay("browser", { param: asking })
-  }, [navigator, asking])
+  const { computers } = useNode()
+  // Each has to be seen to its end, also by whoever is signed in and has computers.
+  const isLed = useAtomValue(mailedLink) !== undefined
+  const hasNewCode = useAtomValue(newRecoveryCode) !== undefined
   useEffect(loadTheRest, [])
   useEffect(() => {
     const settle = () => nodes.view().places.forEach(({ node }) => void node.settle())
@@ -140,7 +140,7 @@ function Live() {
         breakpoint={MOBILE_BREAKPOINT}
         title={({ notFound, stack }) => titleOf(notFound ? undefined : stack.at(-1)?.title, stack.at(-1)?.params)}
       >
-        {Gate && computers.length === 0 ? <Gate /> : <Shell />}
+        {Gate && (computers.length === 0 || isLed || hasNewCode) ? <Gate /> : <Shell />}
         <Toaster picture={ToastSticker} />
       </StackProvider>
     </QueryClientProvider>

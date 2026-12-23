@@ -1,8 +1,7 @@
-import { createIdentity, createSecret } from "@veynode/crypto";
+import { createIdentity } from "@veynode/crypto";
 import { expect, test } from "bun:test";
 
 import { Connection, type Events, MOST_AT_ONCE, type Stream, type Wire } from "./connection";
-import { readInvite, writeInvite } from "./invite";
 
 const [laptop, server] = await Promise.all([createIdentity(), createIdentity()]);
 const me = (name: string) => ({ name, addresses: [] });
@@ -28,7 +27,6 @@ function side(ready: Events["ready"] = () => true) {
       stream.onClose = () => say("stream closed");
       say(`stream ${why}`);
     },
-    forgotten: () => say("forgotten"),
     closed: ({ message }) => say(`closed: ${message}`),
   };
   const until = async (what: string) => {
@@ -38,7 +36,7 @@ function side(ready: Events["ready"] = () => true) {
 }
 
 /** Two computers on one wire. `seen` is what somebody on the way reads. */
-function connect(a = side(), b = side(), invitation?: Uint8Array, admits: () => boolean = () => true) {
+function connect(a = side(), b = side(), admits: () => boolean = () => true) {
   const seen: (string | Uint8Array)[] = [];
   const wireTo = (other: () => Connection): Wire => ({
     send: (data) => {
@@ -53,7 +51,6 @@ function connect(a = side(), b = side(), invitation?: Uint8Array, admits: () => 
     server.publicKey,
     me("Laptop"),
     a.on,
-    invitation,
   );
   const two: Connection = Connection.answer(
     wireTo(() => one),
@@ -108,7 +105,7 @@ test("a long message goes in parts and comes as one, and what is closed on the w
 });
 
 test("a computer that is not let in hears nothing, and both ends are told", async () => {
-  const { a, b, seen } = connect(side(), side(), undefined, () => false);
+  const { a, b, seen } = connect(side(), side(), () => false);
   await Promise.all([a.until("closed: The connection was lost"), b.until("closed: This computer is not known here")]);
   expect([...a.said, ...b.said].some((what) => what.startsWith("ready"))).toBe(false);
   // Only the first message was ever sent.
@@ -131,24 +128,13 @@ test("somebody who repeats a first message is never taken for that computer", as
   expect(victim.said[0]).toStartWith("closed");
 });
 
-test("a connection that ends takes its streams with it, and one that forgets says so", async () => {
+test("a connection that ends takes its streams with it", async () => {
   const { a, b, one, two } = connect();
   await Promise.all([a.until("ready Server"), b.until("ready Laptop")]);
   one.open("page");
   await b.until("stream page");
-  two.forget();
-  await a.until("forgotten");
+  two.close();
+  await a.until("closed: The connection was lost");
   await b.until("stream closed");
   expect(one.open("late").send("lost")).toBeUndefined();
-});
-
-test("a code brings the key, the secret and the addresses, and nothing else is one", () => {
-  const invite = {
-    key: server.publicKey,
-    secret: createSecret(),
-    addresses: ["mini.local:11431", "192.168.1.4:11431"],
-  };
-  const code = writeInvite(invite);
-  expect(readInvite(` ${code}\n`)).toEqual(invite);
-  for (const wrong of ["", "hello", code.slice(0, 60), `${code}!`]) expect(readInvite(wrong)).toBeUndefined();
 });

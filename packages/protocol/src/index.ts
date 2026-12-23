@@ -1,7 +1,7 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 23;
+export const PROTOCOL_VERSION = 24;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
-export const OLDEST_PROTOCOL = 18;
+export const OLDEST_PROTOCOL = 24;
 /** The code a node closes a socket with whose page did not say its key: it hears and says nothing. */
 export const LOCKED = 4001;
 

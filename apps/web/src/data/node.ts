@@ -14,7 +14,6 @@ import {
   type Agent,
   type AgentInfo,
   type BenchTab,
-  type Browsers,
   type Computer,
   type ComputerUse,
   type Config,
@@ -64,10 +63,8 @@ export type NodeView = {
   name: string
   /** Undefined until it said so. */
   hasDesktop: boolean | undefined
-  /** The others that computer knows, told only to its own pages. */
+  /** The others of the person's account, told only to its own pages. */
   computers: Computer[]
-  /** The browsers it lets in from anywhere, told only to its own pages too. Undefined: its version lets none in. */
-  browsers: Browsers | undefined
 }
 
 /** One session, for its page. */
@@ -105,7 +102,6 @@ const nothingYet: NodeView = {
   name: "",
   hasDesktop: undefined,
   computers: [],
-  browsers: undefined,
 }
 const notLoaded: SessionView = {
   timeline: emptyTimeline,
@@ -794,7 +790,6 @@ export class NodeStore {
           name: event.name,
           hasDesktop: event.hasDesktop,
           computers: event.computers,
-          browsers: event.browsers,
         })
         for (const [id, opened] of this.#opened) if (opened.listeners.size > 0) void this.#open(id, opened)
         void this.talks?.only(event.sessions.map(({ id }) => id))
@@ -828,8 +823,6 @@ export class NodeStore {
         return this.#show({ config: event.config })
       case "computers":
         return this.#show({ computers: event.computers })
-      case "browsers":
-        return this.#show({ browsers: event.browsers })
       case "computer_use":
         return this.#show({ computerUse: event.using })
       case "folder_icons":
@@ -916,7 +909,7 @@ const inLists = (all: Session[]) => ({
 const connectTo = (computerId?: string) => (): LinkSocket => {
   if (!HOSTED) return new WebSocket(linkAddress(computerId))
   const socket = new PageSocket()
-  // Loaded only here: a page that a node serves has no use for it.
+  // Loaded only here: a page of a computer has no use for it.
   const play = async () => {
     if (computerId === undefined) (await import("./far/own-node")).playOwn(socket)
     else (await import("./far/far-socket")).playFar(socket, computerId)
@@ -926,8 +919,8 @@ const connectTo = (computerId?: string) => (): LinkSocket => {
 }
 
 /**
- * The node that serves this page, or in development the one behind Vite: whose settings the pages show. A page from
- * veynode.com has none, and plays it itself.
+ * The node that serves this page, or in development the one behind Vite: whose settings the pages show. A gateway's page
+ * has none, and plays it itself.
  */
 export const node = new NodeStore(connectTo(), undefined, talksOf(OWN))
 // A phone drops the connections of a page nobody looks at: they are made again at once, not with the next try.
@@ -952,7 +945,7 @@ export const nodes = new Nodes(
   HOSTED ? undefined : () => isOwnHost(location.hostname),
 )
 
-/** The one's that this page comes from. A page from veynode.com plays it itself: it is online, and has no chats. */
+/** The one's that this page comes from. A gateway's page plays it itself: it is online, and has no chats. */
 export const useNode = (): NodeView => useSyncExternalStore(node.subscribe, node.view, () => nothingYet)
 /** All the computers, and the chats on them. */
 export const useNodes = () => useSyncExternalStore(nodes.subscribe, nodes.view, nodes.view)

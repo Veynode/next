@@ -1,38 +1,28 @@
-import { useMutation } from "@tanstack/react-query"
 import { Link } from "@veynode/navigation/react"
 import { Button, DropdownMenuItem } from "@veynode/ui"
 import { PlusIcon } from "lucide-react"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey, showsDesktop } from "../../data/nodes"
-import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
-import { Browsers } from "./Browsers"
 import { Row, RowActions, Rows } from "./Rows"
 
-/**
- * The computer the page comes from and the ones it knows: whether each is there, and the way to its screen. In the app of
- * veynode.com those that let this browser in.
- */
+/** The computer the page comes from and the others of the account: whether each is there, and the way to its screen. */
 export function ComputerList() {
   const { places } = useNodes()
   return (
-    <div className="flex flex-col gap-5">
-      <Rows>
-        {places.map((place) => (
-          <ComputerRow key={placeKey(place)} place={place} />
-        ))}
-      </Rows>
-      <Browsers />
-    </div>
+    <Rows>
+      {places.map((place) => (
+        <ComputerRow key={placeKey(place)} place={place} />
+      ))}
+    </Rows>
   )
 }
 
 function ComputerRow({ place }: { place: Place }) {
   const { id, isHere, name, view } = place
   const navigator = useAppNavigator()
-  const remove = useMutation(nodeMutation("computer/remove"))
   const online = view.status === "online"
   return (
     <Row
@@ -54,7 +44,10 @@ function ComputerRow({ place }: { place: Place }) {
             </>
           )}
           {id !== undefined && (
-            <DropdownMenuItem variant="destructive" onClick={() => remove.mutate({ id })}>
+            <DropdownMenuItem
+              variant="destructive"
+              onClick={() => navigator.openOverlay("remove-device", { param: id })}
+            >
               Remove
             </DropdownMenuItem>
           )}
@@ -79,7 +72,8 @@ function Control({ name, computerId }: { name: string; computerId: string }) {
   )
 }
 
-export function AddComputer() {
+/** Beside the page's title. */
+export function OpenAddComputer() {
   const navigator = useAppNavigator()
   return (
     <Button

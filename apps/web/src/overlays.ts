@@ -1,12 +1,10 @@
 import { createElement } from "react"
 
-import { HOSTED } from "./data/hosted"
 import { DeleteDialog } from "./features/agents/DeleteDialog"
 import { FolderDialog } from "./features/agents/FolderDialog"
 import { RenameDialog } from "./features/agents/RenameDialog"
 import { SessionDialog } from "./features/agents/SessionActions"
 import { TerminalIconDialog } from "./features/agents/TerminalIconDialog"
-import { AllowBrowser } from "./features/settings/AllowBrowser"
 import { later, WaitingDialog } from "./shell/later"
 
 const WAITING = createElement(WaitingDialog)
@@ -14,12 +12,9 @@ const WAITING_PAGES = createElement(WaitingDialog, { pages: true })
 
 /** The overlays there are, by their name in the address. Each draws its own `DialogTitle`. */
 export const overlays = {
-  browser: { view: AllowBrowser },
   chat: { view: SessionDialog },
   computer: {
-    view: HOSTED
-      ? later(async () => (await import("./features/gate/ChoiceDialog")).ChoiceDialog, WAITING)
-      : later(async () => (await import("./features/settings/ComputerDialog")).ComputerDialog, WAITING),
+    view: later(async () => (await import("./features/settings/ComputerDialog")).ComputerDialog, WAITING),
   },
   "computer-icon": {
     view: later(async () => (await import("./features/settings/ComputerIconDialog")).ComputerIconDialog, WAITING),
@@ -41,10 +36,22 @@ export const overlays = {
   },
   folder: { view: FolderDialog },
   history: { view: later(async () => (await import("./features/agents/HistoryDialog")).HistoryDialog, WAITING) },
+  passkey: {
+    view: later(async () => (await import("./features/settings/PasskeyDialog")).PasskeyDialog, WAITING),
+  },
+  password: {
+    view: later(async () => (await import("./features/settings/PasswordDialog")).PasswordDialog, WAITING),
+  },
   picture: {
     view: later(async () => (await import("./features/bench/chat/PictureOverlay")).PictureOverlay, null),
     paged: true,
     bare: true,
+  },
+  "recovery-code": {
+    view: later(async () => (await import("./features/settings/RecoveryCodeDialog")).RecoveryCodeDialog, WAITING),
+  },
+  "remove-device": {
+    view: later(async () => (await import("./features/settings/RemoveDeviceDialog")).RemoveDeviceDialog, WAITING),
   },
   rename: { view: RenameDialog },
   server: { view: later(async () => (await import("./features/settings/ServerDialog")).ServerDialog, WAITING) },

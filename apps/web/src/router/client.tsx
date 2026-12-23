@@ -3,11 +3,13 @@ import { StrictMode, startTransition } from "react"
 import { hydrateRoot } from "react-dom/client"
 
 import { takeKey } from "../data/link-key"
+import { takeLink } from "../data/mailed-link"
 import { getRouter } from "../router"
 import { offerLaunchImages } from "../shell/launch-image"
 import { keepApp } from "./keep-app"
 
 takeKey()
+takeLink()
 const router = getRouter()
 // The stack keeps each page where it was. The router would scroll the window to its start whenever a page or a dialog
 // opens or closes, away from where Safari's bars have it rest, and iOS shows that jump when a field takes the focus.

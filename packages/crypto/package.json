@@ -4,11 +4,13 @@
   "private": true,
   "type": "module",
   "sideEffects": false,
-  "description": "End-to-end encryption between two computers: their keys, the handshake and the frames.",
+  "description": "End-to-end encryption between the devices of an account: its root key, their certificates, the handshake and the frames.",
   "exports": {
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@noble/hashes": "2.5.1",
+    "@veynode/protocol": "workspace:*",
     "zod": "^4.6.7"
   }
 }

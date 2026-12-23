@@ -1,6 +1,8 @@
 import { z } from "zod";
 
-/** Where the relay is, under the address of the account service. */
+import { directory } from "./account";
+
+/** Where the relay is, under the address of the gateway. */
 export const RELAY = "/api/relay";
 
 /**
@@ -32,15 +34,12 @@ export const RELAY_PING_MS = 30_000;
  * What a device asks of the relay. With neither `to` nor `answer` it is a computer's line, on which it hears of calls.
  * `to`: a call to that device. `answer`: the call that this computer was told of.
  */
-export type RelayAsk = { from: string; to?: string; answer?: string };
+export type RelayAsk = { account: string; from: string; to?: string; answer?: string };
 
-/** What a device signs to show that it asks this itself, at `at` (ms), of the service at that address. */
-export const relayWords = (service: string, { from, to = "", answer = "" }: RelayAsk, at: number): string =>
-  JSON.stringify(["veynode-relay", service, from, to, answer, at]);
+/** What a device signs to show that it asks this itself, at `at` (ms). It has another key at each gateway. */
+export const relayWords = ({ account, from, to = "", answer = "" }: RelayAsk, at: number): string =>
+  JSON.stringify(["veynode-relay-2", account, from, to, answer, at]);
 
-/** What a computer hears on its line: a call, or which devices are signed in to its account now. */
-export const relayNews = z.union([
-  z.object({ call: z.string().regex(/^[\w-]{1,64}$/) }),
-  z.object({ devices: z.array(z.string().max(100)).max(1000) }),
-]);
+/** What a computer hears on its line: a call, or which devices its account has now. */
+export const relayNews = z.union([z.object({ call: z.string().regex(/^[\w-]{1,64}$/) }), z.object({ directory })]);
 export type RelayNews = z.infer<typeof relayNews>;

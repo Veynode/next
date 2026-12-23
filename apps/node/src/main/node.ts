@@ -11,25 +11,24 @@ import { TerminalClient } from "../bench/terminal-client";
 import { McpConfigStore } from "../mcp/config";
 import { serve, type ServerOptions } from "../server";
 import { AccountStore } from "../store/account-store";
-import { ComputerStore } from "../store/computer-store";
 import { ConfigStore } from "../store/config";
 import { FolderIconStore } from "../store/folder-icons";
-import { linkKey, runningNode } from "../store/link-key";
+import { runningNode } from "../store/link-key";
 import { OwnAppStore } from "../store/own-apps";
 import { SessionStore } from "../store/session-store";
+import { type Here, pageOf, portIsTaken } from "./background";
 import { placeHolder } from "./holder";
+import { ownGateway, portTaken, usualGateway } from "./own-gateway";
 
-type Options = {
+type Options = Here & {
   dev: boolean;
   /** Which of those in development it is: see main.ts. */
   nth: number;
-  port: number;
   origins: string[];
-  /** Veynode's folder, and in it the one with this node's data. */
-  root: string;
-  home: string;
   /** The file this program was started with, where it is not compiled. */
   script: string;
+  /** No terminal is there to end it, or to show anything on. */
+  isBackground: boolean;
 };
 
 const compiled = Bun.isStandaloneExecutable;
@@ -48,37 +47,39 @@ function agentDesktop(): string | undefined {
   return existsSync(path) ? path : undefined;
 }
 
-/**
- * Shows a page in the person's browser, where somebody sits at this computer. Only on a Mac: elsewhere the browser keeps
- * the address among its arguments, which every account on the computer can read. It is on the terminal in any case.
- */
-function show(url: string): void {
-  if (process.platform === "darwin" && process.stdout.isTTY && !process.env.SSH_CONNECTION) Bun.spawn(["open", url]);
-}
-
-/** With another node of this person's on the port it only says where that one is. */
-async function start(options: ServerOptions, page: string): Promise<ReturnType<typeof serve>> {
+async function start(options: ServerOptions, here: Options): Promise<ReturnType<typeof serve>> {
   try {
     return serve(options);
   } catch (error) {
     if ((error as { code?: string }).code !== "EADDRINUSE") throw error;
     const running = await runningNode(options.port, options.origins[0]!, options.key);
-    if (running === undefined)
-      throw new Error(`port ${options.port} is taken, by another program or by Veynode of another account`);
-    console.log(`Veynode ${running} already runs: ${page}`);
-    if (running !== version) console.log(`This is ${version}. For it, end that one with Ctrl+C and run vn again`);
-    show(page);
+    const why = running ? `Veynode ${running.version} runs already` : portIsTaken(here);
+    if (!running && !here.isBackground) throw new Error(why);
+    console.log(why);
+    // Else the system would try again and again, and start this one when the person ends that.
     process.exit(0);
   }
 }
 
+/** Loads the person's own gateway, if they want one: its code is large. It starts when it is called. */
+async function loadGateway(home: string, web: string | undefined) {
+  const own = ownGateway(home);
+  if (!own) return undefined;
+  const { serveGateway } = await import("./gateway");
+  return () => {
+    try {
+      const gateway = serveGateway({ ...own, home: join(home, "gateway"), web });
+      console.log(`Your gateway runs: ${own.url}`);
+      return gateway;
+    } catch (error) {
+      throw (error as { code?: string }).code === "EADDRINUSE" ? new Error(portTaken(own.port)) : error;
+    }
+  };
+}
+
 /** Serves this computer until the program is told to end. */
-export async function runNode({ dev, nth, port, origins, root, home, script }: Options): Promise<void> {
-  const isFirst = !existsSync(home);
-  /** Vite passes its page on to phones too, which could not know it. */
-  const key = dev ? "" : linkKey(home);
-  /** What is behind the `#` goes to no server. */
-  const page = key === "" ? origins[0]! : `${origins[0]}/#key=${key}`;
+export async function runNode(here: Options): Promise<void> {
+  const { dev, nth, port, origins, key, root, home, script, isBackground } = here;
   /** In development what the last `bun run build` made. */
   const built = (name: string) => (compiled ? beside(name) : resolve(dirname(script), "../dist", name));
   /** The servers of Veynode's own Apps are programs of their own; in development `bun run --cwd apps/git build`. */
@@ -90,13 +91,14 @@ export async function runNode({ dev, nth, port, origins, root, home, script }: O
   const agentDesktopProgram = hasDesktop() ? agentDesktop() : undefined;
   /** On a Mac: it knows which window is in front. agent-desktop moves that for a phone. */
   const frontWindow = built("front-window");
+  // `--asset` of the build puts it into the program, so that the page is always the one of this version.
+  const web = compiled ? join(import.meta.dir, "client") : undefined;
 
   const options: ServerOptions = {
     port,
     origins,
     key,
-    // `--asset` of the build puts it into the program, so that the page is always the one of this version.
-    web: compiled ? join(import.meta.dir, "client") : undefined,
+    web,
     agents: agentsIn(root),
     store: new SessionStore(home),
     folderIcons: new FolderIconStore(home),
@@ -115,24 +117,25 @@ export async function runNode({ dev, nth, port, origins, root, home, script }: O
     agentDesktop: agentDesktopProgram,
     holder: holder === undefined ? undefined : { program: holder, guide: join(brought, "permission-guide") },
     holdOffSleep,
-    computers: new ComputerStore(home),
-    // Another one for work on the service itself: see apps/relay-cf.
-    account: new AccountStore(home, process.env.VEYNODE_ACCOUNTS ?? "https://beta.veynode.com"),
-    onAsking: ({ name }, isSeen) => {
-      // Without the number, so that it has to be read from the browser: then this program compares the two.
-      console.log(`${name} wants to control this computer. To allow it: vn allow, and the number that it shows`);
-      if (!isSeen) show(page);
-    },
+    account: new AccountStore(home),
+    gateway: usualGateway(home),
     config: new ConfigStore(home),
     peers: { port: dev ? 11432 + 100 * nth : 11431 },
   };
-  const server = await start(options, page);
-  console.log(`Veynode runs: ${page}\nCtrl+C ends it`);
-  // Later the person knows where it is, and a page that is open connects by itself.
-  if (compiled && isFirst) show(page);
+  const startGateway = await loadGateway(home, web);
+  const server = await start(options, here);
+  // With no wait in between: where it cannot start, nobody has found the node running either.
+  const gateway = startGateway?.();
+  // The log of a container or a service is read by others too: without the key.
+  if (isBackground) console.log(`Veynode ${version} runs`);
+  else console.log(`Veynode runs: ${process.stdout.isTTY ? pageOf(here) : here.origin}\nCtrl+C ends it`);
 
   let stopping: Promise<void> | undefined;
-  const stop = () => void (stopping ??= server.stop().then(() => process.exit(0)));
+  const stop = () =>
+    void (stopping ??= server
+      .stop()
+      .then(() => gateway?.stop())
+      .then(() => process.exit(0)));
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   // The terminal it runs in was closed. Without one it is there to stay, as with `nohup`: that has to be said, as the

@@ -21,15 +21,17 @@ Then release what was good under a higher number. One that npm has seen is gone,
 
 ## What is at veynode.com/next/
 
-The web app there, `install.sh` beside it, and the accounts and the relay under it are no part of a version: they are deployed by hand, and meet programs of every version. A change that needs more than one of them goes out in this order, each when the one before is there:
+The web app there, `install.sh` beside it, and the gateway under it are no part of a version: they are deployed by hand, and meet programs of every version. A change that needs more than one of them goes out in this order, each when the one before is there:
 
-1. `bun run --cwd apps/relay-cf deploy`: the relay and the accounts. All programs that are out use them from then on, so what they say only grows.
-2. The program, with a tag as above, until npm has it.
+1. `bun run --cwd apps/relay-cf deploy`: the gateway, and before it its tables (`migrations/`). All programs that are out use it from then on, so what it says only grows. Where it cannot, and signs them out, have the program packed and tried before.
+2. The program, with a tag as above, until npm has it. The line that the app shows installs `latest`, which a beta is not by itself: `npm dist-tag add @veynode/cli@1.0.0-beta.1 latest`.
 3. `bun run --cwd apps/web deploy`: the app. A page that is open gets it when the person comes back to it.
+
+The gateway has no accounts itself. It asks for them, by the binding `ACCOUNTS`, the Worker `veynode-cloud-gateway` of the Veynode before, which has a repository and releases of its own: it has to be there in the same Cloudflare account, and what `packages/relay/src/upstream.ts` asks has to stay in it.
 
 A page that a node serves is always of that node's version; this one is of the last one deployed. So a higher `OLDEST_PROTOCOL` (`packages/protocol`) cuts off, the moment the app is deployed, everybody whose computer was not updated since. Raise it only when that is meant, and best some time after the program that speaks both is out. A higher `PROTOCOL_VERSION` alone cuts off nobody.
 
-`bunx wrangler rollback` in `apps/web` or `apps/relay-cf` brings the one before back. A migration stays, so it only adds. Before the relay there is no way by that: Cloudflare goes back to no version without its class. For that, deploy the older source with `"exports": { "Hub": { "type": "durable-object", "state": "deleted" } }` in its `wrangler.jsonc`.
+`bunx wrangler rollback` in `apps/web` or `apps/relay-cf` brings the one before back. A migration stays, so it only adds. The tables from before `0003_gateway.sql` and the secrets `AUTH_SECRET` and `MAIL_FROM` are only for the versions of the gateway up to 0.2.0-beta.3, which had accounts of their own. Before the relay there is no way by that: Cloudflare goes back to no version without its class. For that, deploy the older source with `"exports": { "Hub": { "type": "durable-object", "state": "deleted" } }` in its `wrangler.jsonc`.
 
 ## Once
 

@@ -17,7 +17,7 @@ async function connect() {
   let isReady = false;
   const streams: Stream[] = [];
   const said: string[] = [];
-  const on = { forgotten: () => void said.push("forgotten"), closed: () => {} };
+  const on = { closed: () => {} };
   const connections = {
     phone: Connection.start(ends.phone.wire, phone, mac.publicKey, me, {
       ...on,
@@ -66,15 +66,7 @@ test("only a little is on its way, and what is short does not wait for what is l
   expect(most).toBeLessThan(500 * KB);
 });
 
-test("one that takes nothing any more is still told that it is forgotten, and one that will not catch up is let go", async () => {
-  const { mac, ends, underway, said, until } = await connect();
-  mac.open("file").send(new Uint8Array(1000 * KB));
-  await Bun.sleep(5);
-  mac.forget();
-  await until(() => said.includes("forgotten"));
-  expect(bytesOf(underway)).toBeLessThan(200 * KB);
-  expect(ends.closed).toBe(true);
-
+test("one that will not catch up is let go", async () => {
   const other = await connect();
   const stream = other.mac.open("file");
   for (let i = 0; i < 26; i++) stream.send(new Uint8Array(10_000 * KB));

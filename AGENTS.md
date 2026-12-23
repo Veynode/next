@@ -10,12 +10,13 @@ Code imports from its own layer and the ones below it: never upwards, never side
 
 - `apps/web`: the web app. `apps/node`: the daemon on each computer, which runs the agents and serves their sessions.
 - `apps/git`: Git, an MCP App that comes with Veynode. The node starts it as a program of its own; nothing imports it.
-- `apps/relay-cf`: the Cloudflare Worker with the accounts and the relay. Nothing imports it.
+- `apps/relay-cf`: the Cloudflare Worker that is the gateway at veynode.com/next. Nothing imports it.
 - `packages/chat`: a session's log → timeline → chat components, from props only.
 - `packages/ui`: the design system. No data, no routing, nothing about the app.
 - `packages/navigation` → `packages/keyboard`, and `packages/virtual-list`: generic, nothing about the app.
-- `packages/protocol`: what web and node say to each other. Only web-standard APIs, as in the two below: they run on Bun, in browsers and on Cloudflare Workers.
-- `packages/link` → `packages/crypto`: the encrypted connection between two computers, whatever carries it.
+- `packages/protocol`: what web and node say to each other. Only web-standard APIs, as in the three below: they run on Bun, on Cloudflare Workers and, all but `relay`, in browsers.
+- `packages/relay`: the gateway where the devices of an account meet, whatever runs it: the accounts, the list of devices, the relay.
+- `packages/link` → `packages/crypto`: what a device asks of the gateway, and the encrypted connection between two of them.
 
 **`apps/web/src`**, top first:
 
@@ -24,7 +25,7 @@ Code imports from its own layer and the ones below it: never upwards, never side
 3. `shell/`: the frame, and the parts every page shares.
 4. `data/`: the stores, and the only connection to the node; it draws nothing. `navigation.ts`: the page stack.
 
-**`apps/node/src`**, top first: `main.ts` and `main/` (each command) → `server.ts` (the WebSocket: a line for each request, no logic) and `server/` (the other computers) → `acp/` (agents and their sessions) → `mcp/` (MCP servers and their Apps) → `bench.ts` and `bench/` (its terminals, the desktop), `folders.ts` → `store/` (what is on disk), `programs.ts` (what is installed).
+**`apps/node/src`**, top first: `main.ts` and `main/` (each command, and the gateway of one's own) → `server.ts` (the WebSocket: a line for each request, no logic) and `server/` (the other computers) → `acp/` (agents and their sessions) → `mcp/` (MCP servers and their Apps) → `bench.ts` and `bench/` (its terminals, the desktop), `folders.ts` → `store/` (what is on disk), `programs.ts` (what is installed).
 
 **`apps/git/src`**: `main.ts` → `page/` (runs in a browser), `server/` → `git.ts`.
 

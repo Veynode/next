@@ -1,7 +1,7 @@
-import type { MyAccount } from "./account";
+import type { MyAccount, SignedInAs } from "./account";
 import type { AppPage, AppResult, McpServerInfo, OwnApps } from "./apps";
 import type { ComputerUse, ComputerUseStatus } from "./computer-use";
-import type { Browsers, Computer } from "./computers";
+import type { Computer } from "./computers";
 import type { Config } from "./config";
 import type { ChosenIcon, Method, PromptContent } from "./requests";
 import type {
@@ -82,17 +82,24 @@ export type Results = {
   "server/sign_in": string | null;
   "server/connect": null;
   "server/logo": string | null;
-  "computer/invite": { code: string; until: number };
-  "computer/join": Computer;
-  "computer/remove": null;
-  "browser/answer": null;
-  "browser/remove": null;
   "account/read": MyAccount | null;
-  "account/code": null;
-  "account/sign_in": null;
-  "account/sign_out": null;
+  "account/sign_up": SignedInAs;
+  "account/sign_in": SignedInAs;
+  "account/verified": SignedInAs | null;
+  "account/recover": SignedInAs;
+  "account/start_over": SignedInAs;
+  "account/forgot": null;
+  "account/reset": SignedInAs;
+  "account/login_code": { code: string; until: number };
+  "account/peek": { email: string };
+  "account/join": null;
+  "account/change_password": null;
+  "account/recovery_code": { code: string };
   "account/remove_device": null;
-  "account/delete": null;
+  "account/remove_passkey": null;
+  "account/sign_out": null;
+  /** `mailed`: it goes with the link in a mail. Else it is gone. */
+  "account/delete": { mailed: boolean };
   /** Null: it is still as `known` says. */
   "file/read": FileContent | null;
   "file/list": FileListing | null;
@@ -171,10 +178,8 @@ export type NodeMessage =
       name: string;
       /** Whether it has a desktop that `desktop/open` can show. */
       hasDesktop: boolean;
-      /** The others it knows. Only a page on the computer itself hears of them. */
+      /** The others of the person's account. Only a page on the computer itself hears of them. */
       computers: Computer[];
-      /** The same for these. */
-      browsers?: Browsers;
     }
   /** A session is new or its line in the list changed. */
   | { event: "session"; session: Session }
@@ -185,7 +190,6 @@ export type NodeMessage =
   | { event: "own_apps"; ownApps: OwnApps }
   | { event: "config"; config: Config }
   | { event: "computers"; computers: Computer[] }
-  | { event: "browsers"; browsers: Browsers }
   /** An agent began to use this computer's apps, or is done with it. */
   | { event: "computer_use"; using: ComputerUse | null }
   /** A desktop's channel has ended. `taken`: another page has the control now. */

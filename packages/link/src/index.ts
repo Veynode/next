@@ -1,6 +1,5 @@
-export { createKeptIdentity, type Identity } from "@veynode/crypto";
+export { type Identity, passwordProblem, PASSKEY_INPUT } from "@veynode/crypto";
 export * from "./account-client";
-export * from "./ask";
 export * from "./connection";
-export * from "./invite";
+export * from "./login-line";
 export * from "./relayed";

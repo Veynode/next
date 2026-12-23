@@ -4,7 +4,7 @@ import type { AppCsp, AppEntry, AppResult, McpServerConfig, McpServerInfo } from
 import { homedir } from "node:os";
 
 import { version } from "../../package.json";
-import { PATH } from "../programs";
+import { searchPath } from "../programs";
 import type { AppView } from "../store/session-store";
 import { wordsOf } from "./config";
 import type { SignIn } from "./sign-in";
@@ -282,7 +282,7 @@ const environment = (): Record<string, string> => ({
   ...Object.fromEntries(
     Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
   ),
-  PATH,
+  PATH: searchPath(),
 });
 
 const record = (value: unknown): Record<string, unknown> =>

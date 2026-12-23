@@ -8,6 +8,7 @@
   "references": [
     { "path": "../../packages/protocol" },
     { "path": "../../packages/crypto" },
-    { "path": "../../packages/link" }
+    { "path": "../../packages/link" },
+    { "path": "../../packages/relay" }
   ]
 }

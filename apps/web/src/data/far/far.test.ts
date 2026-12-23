@@ -1,36 +1,26 @@
-import { afterAll, afterEach, beforeAll, beforeEach, expect, jest, setSystemTime, test } from "bun:test"
-import {
-  ASK,
-  commitTo,
-  Connection,
-  createKeptIdentity,
-  createNonce,
-  type Identity,
-  numberOf,
-  readCommit,
-  readOpening,
-  relayed,
-  type Stream,
-} from "@veynode/link"
-import { defaultConfig, PROTOCOL_VERSION, RelayEnd, type Session } from "@veynode/protocol"
-import { getDefaultStore } from "jotai"
+import { afterAll, afterEach, beforeAll, beforeEach, expect, setSystemTime, test } from "bun:test"
+import { Connection, type Identity, relayed, type SignedIn, type Stream } from "@veynode/link"
+import { defaultConfig, type Directory, PROTOCOL_VERSION, RelayEnd, type Session } from "@veynode/protocol"
 
 import { Link, PageSocket } from "../link"
 import { NodeStore } from "../node"
 import { Nodes } from "../nodes"
 import { browserName } from "./browser-name"
 
+const { subtle } = crypto
+const textOf = (bytes: ArrayBuffer | Uint8Array<ArrayBuffer>) =>
+  Buffer.from(bytes instanceof Uint8Array ? bytes.buffer : bytes).toString("base64url")
+
+async function createIdentity(): Promise<Identity> {
+  const { publicKey, privateKey } = (await subtle.generateKey("Ed25519", false, ["sign", "verify"])) as CryptoKeyPair
+  return { publicKey: textOf(await subtle.exportKey("raw", publicKey)), privateKey }
+}
+
 /** A computer at the other end of the relay, with the real connection. */
 class Computer {
   isOn = true
-  knows = true
   /** Its calls that are open, each with the socket of the browser. */
   calls = new Map<RelaySocket, Connection>()
-  /** What it says once the person has answered, to the browser that asks. */
-  tell = (_said: "allowed" | "refused"): void => {}
-  /** The number it shows. */
-  number = ""
-  readonly #nonces = new Map<string, string>()
 
   constructor(
     readonly name: string,
@@ -43,25 +33,16 @@ class Computer {
 
   take(socket: RelaySocket): void {
     const over = relayed({ send: (data) => queueMicrotask(() => socket.hear(data)), close: () => socket.end() })
-    let browser = ""
     const connection = Connection.answer(
       over.wire,
       this.identity,
       { name: this.name, addresses: [] },
       {
-        ready: (key) => {
-          browser = key
-          return true
-        },
-        stream: (stream, why) => {
-          if (why === ASK) this.#ask(stream, browser)
-          else if (this.knows) this.#serve(stream)
-          else connection.forget()
-        },
-        forgotten: () => void (this.knows = false),
+        ready: () => true,
+        stream: (stream) => this.#serve(stream),
         closed: () => this.calls.delete(socket),
       },
-      () => true,
+      (from) => from === kept.now().signedIn?.identity.publicKey,
     )
     this.calls.set(socket, connection)
     socket.other = (data) => {
@@ -91,28 +72,10 @@ class Computer {
     stream.onMessage = (data) => typeof data !== "string" && stream.send(data)
     stream.send(JSON.stringify({ ...hello, ...rest, name: this.name, hasDesktop: true, computers: [] }))
   }
-
-  /** As the node does it: the same browser with the same commitment gets the same nonce again. */
-  #ask(stream: Stream, browser: string): void {
-    let commit = ""
-    const hear = async (data: unknown) => {
-      if (commit === "") {
-        commit = readCommit(data)
-        const nonce = this.#nonces.get(commit) ?? createNonce()
-        this.#nonces.set(commit, nonce)
-        return stream.send(JSON.stringify({ nonce }))
-      }
-      const theirs = readOpening(data)
-      if (theirs === null) return void (this.number = "")
-      expect(await commitTo(browser, this.id, theirs)).toBe(commit)
-      this.tell = (said) => stream.send(JSON.stringify({ said }))
-      this.number = await numberOf(browser, this.id, theirs, this.#nonces.get(commit)!)
-    }
-    stream.onMessage = (data) => void hear(data)
-  }
 }
 
 const computers = new Map<string, Computer>()
+/** What the gateway knows. */
 let isSignedIn = false
 /** So many calls there were. */
 let called = 0
@@ -154,27 +117,52 @@ class RelaySocket {
   }
 }
 
-const account = async (url: string) => {
-  if (url.endsWith("/api/sign-in")) isSignedIn = true
-  else if (!isSignedIn) return new Response("null", { status: 401 })
-  if (url.endsWith("/api/sign-out")) isSignedIn = false
-  return Response.json({ token: "t", email: "ann@example.com", devices: [] })
+/** The gateway cannot be asked, but it says when this browser is signed out. */
+const gateway = async () => {
+  if (isSignedIn) throw new TypeError("There is no network")
+  return Response.json({ error: "You are signed out" }, { status: 401 })
 }
 
-const names = ["location", "localStorage", "WebSocket", "fetch", "document"] as const
+/** As much of IndexedDB as idb-keyval takes, with one store. */
+const stored = new Map<string, unknown>()
+const answered = <T>(result: T) => {
+  const request = { result, onsuccess: () => {}, oncomplete: () => {} }
+  queueMicrotask(() => {
+    request.onsuccess()
+    request.oncomplete()
+  })
+  return request
+}
+const indexedDB = {
+  open: () =>
+    answered({
+      transaction: () => ({
+        objectStore: () => ({
+          get transaction() {
+            return answered(undefined)
+          },
+          get: (key: string) => answered(structuredClone(stored.get(key))),
+          put: (value: unknown, key: string) => stored.set(key, structuredClone(value)),
+        }),
+      }),
+    }),
+}
+
+const names = ["location", "localStorage", "indexedDB", "WebSocket", "fetch", "document"] as const
 const before = names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const)
 const put = (name: (typeof names)[number], value: unknown) =>
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
 
-let far: typeof import("./own-node") & typeof import("./far-socket") & typeof import("./asking")
+let far: typeof import("./own-node") & typeof import("./far-socket")
 let kept: typeof import("./kept").kept
 beforeAll(async () => {
   put("location", { origin: "http://localhost", hostname: "localhost" })
   put("WebSocket", RelaySocket)
-  put("fetch", account)
-  put("document", { visibilityState: "visible" })
+  put("fetch", gateway)
+  put("indexedDB", indexedDB)
+  put("document", { visibilityState: "visible", querySelector: () => null })
   // They read the address of the page as they are loaded.
-  far = { ...(await import("./own-node")), ...(await import("./far-socket")), ...(await import("./asking")) }
+  far = { ...(await import("./own-node")), ...(await import("./far-socket")) }
   kept = (await import("./kept")).kept
 })
 afterAll(() => {
@@ -197,21 +185,18 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
-  jest.useRealTimers()
   setSystemTime()
-  far.cancelAsking()
-  kept.setToken(undefined)
+  kept.setSignedIn(undefined)
   computers.clear()
   isSignedIn = false
 })
 
-/** Without a timer, which a test may have stopped. */
 const until = async (is: () => boolean) => {
   while (!is()) await new Promise((resolve) => setImmediate(resolve))
 }
 
 async function computer(name: string, sessions?: string[]): Promise<Computer> {
-  const made = new Computer(name, await createKeptIdentity(), sessions)
+  const made = new Computer(name, await createIdentity(), sessions)
   computers.set(made.id, made)
   return made
 }
@@ -237,18 +222,48 @@ function open() {
   nodes.subscribe(() => {})
   return { own, nodes }
 }
-async function signedIn() {
-  const page = open()
-  await until(() => page.own.view().status === "online")
-  await page.own.request("account/sign_in", { email: "ann@example.com", code: "123456" })
-  return page
+/** What a sign-in leaves, with these computers in the account. That itself is tested in packages/link. */
+async function signInWith(...mine: Computer[]): Promise<SignedIn> {
+  const usages: KeyUsage[] = ["encrypt", "decrypt"]
+  const [wrap, names] = await Promise.all(
+    [0, 1].map(async () => await subtle.generateKey({ name: "AES-GCM", length: 256 }, false, usages)),
+  )
+  const seal = async (name: string) => {
+    const iv = crypto.getRandomValues(new Uint8Array(12))
+    const sealed = await subtle.encrypt({ name: "AES-GCM", iv }, names!, new TextEncoder().encode(name))
+    return Buffer.concat([iv, new Uint8Array(sealed)]).toString("base64url")
+  }
+  const identity = await createIdentity()
+  const certificateOf = (id: string, kind: "computer" | "browser") => ({
+    claims: { account: "ann", id, kind, from: 0, until: Number.MAX_SAFE_INTEGER },
+    signature: "",
+  })
+  const rest = { seen: 1, online: true, session: "" }
+  const devices = await Promise.all(
+    mine.map(async ({ id, name }) => ({
+      ...rest,
+      certificate: certificateOf(id, "computer"),
+      name: await seal(name),
+    })),
+  )
+  const certificate = certificateOf(identity.publicKey, "browser")
+  devices.push({ ...rest, certificate, name: await seal("Safari on iPhone") })
+  const directory: Directory = { devices, removals: null, passkeys: [] }
+  const signedIn = {
+    ...{ gateway: "http://localhost", token: "t", account: "ann", email: "ann@example.com", root: "" },
+    ...{ identity, certificate, directory, keys: { wrap: wrap!, names: names! } },
+  }
+  isSignedIn = true
+  kept.setSignedIn(signedIn)
+  return signedIn
 }
 
-test("a page without a node of its own has the chats of the computers that let it in, also of one that is off", async () => {
+test("a page of a gateway has the chats of the account's computers, also of one that is off", async () => {
   const [mac, mini] = [await computer("MacBook", ["a"]), await computer("Mac mini", ["b"])]
-  const { own, nodes } = await signedIn()
+  const { own, nodes } = open()
+  await until(() => own.view().status === "online")
   expect(nodes.view().places).toEqual([])
-  for (const { id, name } of [mac, mini]) kept.add({ id, name })
+  await signInWith(mac, mini)
   await until(() => nodes.view().sessions.length === 2)
   expect(nodes.view().places.map(({ id, name }) => [id, name])).toEqual([
     [mac.id, "MacBook"],
@@ -267,21 +282,9 @@ test("a page without a node of its own has the chats of the computers that let i
   expect(again.view().sessions.map(({ id }) => id)).toEqual(["a", "b"])
 })
 
-test("a computer that knows this browser no more is off the list, and one that is removed here is told", async () => {
-  const [mac, mini] = [await computer("MacBook"), await computer("Mac mini")]
-  const { own } = await signedIn()
-  mac.knows = false
-  for (const { id, name } of [mac, mini]) kept.add({ id, name })
-  await until(() => own.view().computers.length === 1)
-  expect(own.view().computers[0]).toMatchObject({ id: mini.id })
-  await own.request("computer/remove", { id: mini.id })
-  expect(own.view().computers).toEqual([])
-  await until(() => !mini.knows)
-})
-
 test("what a terminal and a screen say goes through as bytes", async () => {
   const mac = await computer("MacBook")
-  await signedIn()
+  await signInWith()
   const socket = new PageSocket()
   const heard: [number, Uint8Array][] = []
   const channel = (at: number, payload: Uint8Array) => void heard.push([at, payload])
@@ -298,8 +301,8 @@ test("what a terminal and a screen say goes through as bytes", async () => {
 
 test("a page that is seen again dials anew, unless it heard its computer a moment ago", async () => {
   const mac = await computer("MacBook")
-  const { nodes } = await signedIn()
-  kept.add({ id: mac.id, name: mac.name })
+  await signInWith(mac)
+  const { nodes } = open()
   const status = () => nodes.view().places[0]?.view.status
   await until(() => status() === "online")
   const back = (after: number) => {
@@ -316,97 +319,54 @@ test("a page that is seen again dials anew, unless it heard its computer a momen
   expect(called).toBe(first + 1)
 })
 
-test("signed out, here or by the service, it keeps no computer and none of their chats", async () => {
+test("signed out, here or by another device, it knows no computer and keeps none of their chats", async () => {
   for (const leave of ["here", "elsewhere"]) {
     const mac = await computer("MacBook", ["a"])
-    const { own, nodes } = await signedIn()
-    const { publicKey } = await kept.identity()
-    kept.add({ id: mac.id, name: mac.name })
-    await until(() => Object.values(localStorage).some((text) => String(text).includes('"a"')))
+    await signInWith(mac)
+    const { own, nodes } = open()
+    const isKept = () => Object.values(localStorage).some((text) => String(text).includes('"a"'))
+    await until(isKept)
+    isSignedIn = false
     if (leave === "here") await own.request("account/sign_out", {})
-    else {
-      isSignedIn = false
-      // The relay says it first, and the account then.
-      for (const socket of mac.calls.keys()) socket.end(RelayEnd.signedOut)
-    }
+    // The relay says it first, and the gateway then.
+    else for (const socket of mac.calls.keys()) socket.end(RelayEnd.signedOut)
     await until(() => own.view().computers.length === 0)
     expect(await own.request("account/read", {})).toBeNull()
     expect(nodes.view()).toEqual({ places: [], sessions: [] })
-    expect(Object.values(localStorage).some((text) => String(text).includes('"a"'))).toBe(false)
-    expect((await kept.identity()).publicKey).toBe(publicKey)
+    expect(isKept()).toBe(false)
   }
 })
 
-const asking = () => getDefaultStore().get(far.farAsking)
+test("all tabs share what is kept, and nothing is left of what an older version kept", async () => {
+  stored.set("kept", { token: "old", computers: [{ id: "x", name: "Old" }] })
+  // Loaded once more, as in another tab. Its name says that to Bun.
+  const other = ((await import(`${"./kept"}?tab`)) as typeof import("./kept")).kept
+  await other.load()
+  expect(other.now()).toEqual({ signedIn: undefined, config: defaultConfig })
+  const next = () => new Promise<void>((resolve) => void (stop = other.subscribe(resolve)))
+  let stop = () => {}
 
-test("a computer is kept once it says yes and the person has compared the numbers, in either order", async () => {
-  await signedIn()
-  for (const first of ["allowed", "same"]) {
-    const mac = await computer("MacBook")
-    far.askComputer({ id: mac.id, name: "MacBook" })
-    await until(() => asking()?.number !== undefined && mac.number !== "")
-    expect(asking()!.number).toBe(mac.number)
-    if (first === "same") far.confirmSame()
-    else mac.tell("allowed")
-    await until(() => (first === "same" ? asking()!.isSame : asking()!.isAllowed))
-    expect(kept.now().computers.map(({ id }) => id)).not.toContain(mac.id)
-    if (first === "same") mac.tell("allowed")
-    else far.confirmSame()
-    await until(() => asking() === undefined)
-    expect(kept.now().computers.at(-1)).toEqual({ id: mac.id, name: "MacBook" })
-  }
-})
+  let heard = next()
+  const { identity } = await signInWith(await computer("MacBook"))
+  await heard
+  stop()
+  expect(other.now().signedIn?.identity.publicKey).toBe(identity.publicKey)
+  // It works there too, though no script can read it.
+  const { privateKey } = other.now().signedIn!.identity
+  expect(privateKey).toMatchObject({ extractable: false })
 
-test("a computer that refuses, or is off, is not kept, and one hears that the person gave up", async () => {
-  await signedIn()
-  const mac = await computer("MacBook")
-  far.askComputer({ id: mac.id, name: "MacBook" })
-  await until(() => mac.number !== "")
-  far.cancelAsking()
-  expect(asking()).toBeUndefined()
-  await until(() => mac.number === "")
-  far.askComputer({ id: mac.id, name: "MacBook" })
-  await until(() => mac.number !== "")
-  far.confirmSame()
-  mac.tell("refused")
-  await until(() => asking()?.ended !== undefined)
-  expect(asking()!.ended).toBe("refused")
-  mac.goOff()
-  far.askComputer({ id: mac.id, name: "MacBook" })
-  await until(() => asking()?.ended === "off")
-  expect(kept.now().computers).toEqual([])
-})
+  heard = next()
+  kept.setTerminal({ fontSize: 20 } as never)
+  await heard
+  stop()
+  expect(other.now()).toMatchObject({ config: { terminal: { fontSize: 20 } }, signedIn: { account: "ann" } })
 
-test("an asking whose connection is lost goes on with the same number", async () => {
-  await signedIn()
-  const mac = await computer("MacBook")
-  jest.useFakeTimers()
-  far.askComputer({ id: mac.id, name: "MacBook" })
-  await until(() => mac.number !== "" && asking()?.number !== undefined)
-  const { number } = mac
-  mac.number = ""
-  mac.goOff()
-  await until(() => mac.calls.size === 0)
-  const callsAgain = async () => {
-    const before = called
-    await new Promise((resolve) => setImmediate(resolve))
-    // What is left of the last call.
-    jest.advanceTimersByTime(100)
-    // How long it may take in all, and until it calls again: that begins once all that had come is decrypted.
-    await until(() => jest.getTimerCount() === 2)
-    // Once: keys take real time, in which a clock that goes on would end the asking.
-    jest.advanceTimersByTime(1000)
-    await until(() => called > before)
-  }
-  // It is still off, and then back.
-  await callsAgain()
-  mac.isOn = true
-  await callsAgain()
-  await until(() => mac.number !== "")
-  expect(mac.number).toBe(number)
-  expect(asking()).toMatchObject({ number, isSame: false, isAllowed: false })
-  mac.tell("allowed")
-  await until(() => asking()!.isAllowed)
+  heard = next()
+  other.setSignedIn(undefined)
+  await heard
+  await until(() => kept.now().signedIn === undefined)
+  expect(stored.get("kept")).toEqual({ signedIn: undefined, config: kept.now().config })
+  stop()
 })
 
 test("a browser is called by its name and its device", () => {

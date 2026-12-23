@@ -3,19 +3,18 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The Cloudflare Worker for access from outside: the accounts and the relay.",
+  "description": "The Cloudflare Worker that is the gateway at veynode.com/next.",
   "dependencies": {
-    "@veynode/crypto": "workspace:*",
     "@veynode/protocol": "workspace:*",
-    "better-auth": "1.7.31",
-    "zod": "^4.6.7"
+    "@veynode/relay": "workspace:*"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "latest",
+    "@veynode/crypto": "workspace:*",
     "wrangler": "latest"
   },
   "scripts": {
-    "dev": "wrangler d1 migrations apply ACCOUNTS --local && wrangler dev --port 11480 --var ORIGIN:http://127.0.0.1:11480 --var AUTH_SECRET:only-for-development-on-this-computer",
-    "deploy": "wrangler d1 migrations apply ACCOUNTS --remote && wrangler deploy"
+    "dev": "wrangler d1 migrations apply DEVICES --local && wrangler dev --port 11480 --var ACCOUNTS_URL:${ACCOUNTS_URL:-http://localhost:8787}",
+    "deploy": "wrangler d1 migrations apply DEVICES --remote && wrangler deploy"
   }
 }

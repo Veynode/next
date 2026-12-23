@@ -1,0 +1,127 @@
+import { existsSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, sep } from "node:path";
+
+import { TerminalClient } from "../bench/terminal-client";
+import { AccountStore } from "../store/account-store";
+import type { Command, Options } from "./arguments";
+import { askNode } from "./ask-node";
+import {
+  end,
+  find,
+  type Here,
+  isTaken,
+  logOf,
+  notRunning,
+  older,
+  pageOf,
+  quoted,
+  show,
+  start as startHere,
+  startsByItself,
+  stop,
+} from "./background";
+import { login, logout, readWish } from "./login";
+import { gatewayWords, keepGateway, ownGateway, usualGateway } from "./own-gateway";
+import { isYes, person } from "./person";
+import { removeService } from "./service";
+import { status } from "./status";
+
+type Given = Pick<Command, "words" | "options">;
+
+/** Undefined: it is to run in this terminal. */
+export async function start(here: Here, options: Options): Promise<string | undefined> {
+  const running = await find(here);
+  // From its source it is not a program of its own that the system could start.
+  const isForeground = options.foreground || !Bun.isStandaloneExecutable;
+  if (running && isForeground) throw new Error(`Veynode ${running.version} runs already. End it first: vn stop`);
+  const isAnother = await keepGateway(here.home, options);
+  if (isForeground) return undefined;
+  if (running && isAnother) await stop(running);
+  const said = await startHere(here);
+  // Later the person knows where it is, and a page that is open connects by itself.
+  if (here.isFirst && process.stdout.isTTY) show(pageOf(here));
+  return options.gateway ? `${said}\n${gatewayWords(ownGateway(here.home)!)}` : said;
+}
+
+/** Each answers with what to say. */
+export const COMMANDS = {
+  stop: async (here: Here) => {
+    if (!(await end(here))) {
+      if (await isTaken(here.port)) throw new Error(await notRunning(here));
+      return "Veynode does not run";
+    }
+    return `Veynode has stopped${startsByItself(here) ? ", until you log in again. vn uninstall ends it for good" : ""}`;
+  },
+  restart: async (here: Here) => {
+    await end(here);
+    return await startHere(here);
+  },
+  status: async (here: Here, { options }: Given) => {
+    const { text, isRunning } = await status(here, options.json === true);
+    if (!isRunning) process.exitCode = 3;
+    return text;
+  },
+  logs: async ({ home }: Here, { options }: Given) => {
+    const log = logOf(home);
+    if (!existsSync(log)) return "There is no log yet";
+    const command = ["tail", "-n", "100", ...(options.follow ? ["-F"] : []), log];
+    process.exitCode = await Bun.spawn(command, { stdio: ["ignore", "inherit", "inherit"] }).exited;
+    return undefined;
+  },
+  open: async (here: Here) => {
+    if (!(await find(here))) await startHere(here);
+    return show(pageOf(here)) ? `Opened ${here.origin}` : `Open this in a browser on this computer: ${pageOf(here)}`;
+  },
+  login: async (here: Here, { words, options }: Given) => {
+    const wish = readWish(words, options, usualGateway(here.home));
+    const somebody = person();
+    const said = await login(wish, somebody, async () => {
+      const running = await find(here);
+      if (!running) console.log(`Veynode does not run. Starting it\n${await startHere(here)}`);
+      else if (older(running) && running.pid === undefined)
+        throw new Error(
+          `Veynode ${running.version} runs in a terminal of yours, and is too old for this. End it there, with Ctrl+C, and then run this again`,
+        );
+      else if (older(running)) console.log(`Veynode ${running.version} runs here.${older(running)}`);
+      return askNode(here);
+    });
+    if (somebody && !options["no-open"]) show(pageOf(here));
+    return said;
+  },
+  logout: async (here: Here, { options }: Given) => {
+    if (!(await find(here))) throw new Error("Veynode does not run. Start it with vn, and then run vn logout again");
+    return await logout(options.yes === true, person(), askNode(here));
+  },
+  /** The program itself stays: whoever put it there takes it away. */
+  uninstall: async (here: Here, { options }: Given) => {
+    const question =
+      "Stop Veynode and its terminals for good, and take this computer out of your account? The chats here stay. [y/N] ";
+    const somebody = person();
+    if (!options.yes && !somebody) throw new Error("There is nobody to ask. To do it all the same: vn uninstall --yes");
+    if (!options.yes && !isYes(await somebody!.ask(question))) throw new Error("Nothing was changed");
+    const running = await find(here);
+    if (running) {
+      const ask = askNode(here);
+      // Else it would stay in the list of the others, where nobody could reach it.
+      if (await ask("account/read", {})) await ask("account/sign_out", {});
+      await stop(running);
+    }
+    if (here.isUsual) await removeService();
+    // They go on without it, and would do so for ever.
+    await new TerminalClient(here.home, []).keep([]);
+    // It did not run, so nobody could tell the account.
+    const left = new AccountStore(here.home).now();
+    const programs = join(here.root, "program");
+    const isFromScript = existsSync(programs) && process.execPath.startsWith(realpathSync(programs) + sep);
+    const remove = isFromScript
+      ? `rm -r ${quoted(programs)} ${quoted(join(homedir(), ".local/bin/vn"))}`
+      : "npm uninstall -g @veynode/cli";
+    return [
+      "Veynode has stopped, and does not start by itself any more",
+      ...(left ? [`${left.email}'s account still lists this computer: remove it there, in Settings`] : []),
+      `To remove it: ${remove}`,
+      `Your chats stay in ${here.home}`,
+    ].join("\n");
+  },
+};

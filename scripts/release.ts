@@ -121,7 +121,7 @@ async function tryIt(): Promise<void> {
     for (const vn of [`${home}/npm/bin/vn`, `${home}/.local/bin/vn`]) {
       const said = (await $`${vn} --version`.env(env).text()).trim();
       if (said !== version) throw new Error(`${vn} says ${said}`);
-      const node = Bun.spawn([vn], { env, stdout: "pipe" });
+      const node = Bun.spawn([vn, "start", "--foreground"], { env, stdout: "pipe" });
       const { value } = await node.stdout.getReader().read();
       const page = new URL(/http\S+/.exec(new TextDecoder().decode(value))?.[0] ?? "", "http://nowhere");
       const text = await (await fetch(page)).text();

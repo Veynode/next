@@ -6,7 +6,7 @@ import { devNull, homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { answerOf, find, PATH } from "../programs";
+import { answerOf, find, searchPath } from "../programs";
 import { type ClaudeContext, readClaudeContext } from "./claude-context";
 import { claudeSdk, type Published } from "./claude-sdk";
 
@@ -55,7 +55,7 @@ const VERSION_MS = 3000;
 
 /** The version a program says it is. */
 async function versionOf(path: string): Promise<string | undefined> {
-  const said = await answerOf([path, "--version"], { ...process.env, PATH }, VERSION_MS);
+  const said = await answerOf([path, "--version"], { ...process.env, PATH: searchPath() }, VERSION_MS);
   // One that breaks may name the version of something else.
   return said?.code === 0 ? VERSION.exec(said.text)?.[0] : undefined;
 }
@@ -191,5 +191,5 @@ const PARENT_SESSION = /^(CLAUDECODE|CLAUDE_CODE_(ENTRYPOINT|SESSION_ID|SSE_PORT
 export const environment = (): Record<string, string | undefined> => ({
   ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !PARENT_SESSION.test(name))),
   // What a package manager installed may be a script, which looks for its own runtime there.
-  PATH,
+  PATH: searchPath(),
 });

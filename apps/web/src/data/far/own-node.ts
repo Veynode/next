@@ -1,4 +1,5 @@
 import {
+  type Computer,
   type Method,
   type NodeMessage,
   OLDEST_PROTOCOL,
@@ -10,7 +11,6 @@ import {
 
 import type { PageSocket } from "../link"
 import { account } from "./account"
-import { call } from "./call"
 import { kept } from "./kept"
 
 const done = async (what: Promise<void>) => {
@@ -21,30 +21,38 @@ const done = async (what: Promise<void>) => {
 /** What a page asks of its own node and not of a chat's. */
 const answers: { [M in Method]?: (params: Params<M>) => Promise<Results[M]> } = {
   "account/read": () => account.read(),
-  "account/code": (params) => done(account.sendCode(params)),
-  "account/sign_in": (params) => done(account.signIn(params)),
-  "account/sign_out": () => done(account.signOut()),
+  "account/sign_up": (params) => account.signUp(params),
+  "account/sign_in": (params) => account.signIn(params),
+  "account/verified": () => account.verified(),
+  "account/recover": (params) => account.recover(params),
+  "account/start_over": () => account.startOver(),
+  "account/forgot": (params) => done(account.forgot(params)),
+  "account/reset": (params) => account.reset(params),
+  "account/login_code": () => account.loginCode(),
+  "account/change_password": (params) => done(account.changePassword(params)),
+  "account/recovery_code": () => account.recoveryCode(),
   "account/remove_device": (params) => done(account.removeDevice(params)),
-  "account/delete": (params) => done(account.delete(params)),
-  "computer/remove": async ({ id }) => {
-    // One that is off goes on knowing this browser, until somebody removes it there.
-    call(id, { ready: (connection) => connection.forget(), closed: () => {} })
-    kept.forget(id)
-    return null
-  },
+  "account/remove_passkey": (params) => done(account.removePasskey(params)),
+  "account/sign_out": () => done(account.signOut()),
+  "account/delete": (params) => account.delete(params),
   "config/set": async ({ terminal }) => {
     if (terminal) kept.setTerminal(terminal as Partial<TerminalConfig>)
     return null
   },
 }
 
-/** Whether each is there, only the call to it can tell. */
-const computers = () => kept.now().computers.map((one) => ({ ...one, online: true }))
+/** Those of the account. Whether each is there, only the call to it can tell. */
+const computers = async (): Promise<Computer[]> =>
+  (await account.devices())
+    .filter(({ kind }) => kind === "computer")
+    .map(({ id, name }) => ({ id, name, online: true }))
 
-/**
- * Plays the node of a page that comes from none. It has no agents and no chats, but knows the account and the computers
- * that let this browser in.
- */
+const isSame = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other)
+
+/** So long after it was heard last which devices there are, somebody who comes back to the page is told anew. */
+const OLD_MS = 60_000
+
+/** Plays the node of a page that comes from none. It has no agents and no chats, but knows the account. */
 export function playOwn(socket: PageSocket): void {
   const say = (message: NodeMessage) => socket.hear(JSON.stringify(message))
   const answer = async ({ id, method, params }: { id: number; method: Method; params: never }) => {
@@ -56,16 +64,42 @@ export function playOwn(socket: PageSocket): void {
       say({ id, error: error instanceof Error ? error.message : String(error) })
     }
   }
-  socket.send = (data) => void answer(JSON.parse(String(data)))
-  void kept.load().then(() => {
+  /** Says that this browser is there, as the relay wants to hear once a day, and hears which computers there are now. */
+  const look = () => {
+    if (document.visibilityState !== "visible" || Date.now() - lookedAt < OLD_MS) return
+    lookedAt = Date.now()
+    // Without the gateway it stays as it is.
+    account.read().catch(() => {})
+  }
+  let lookedAt = 0
+
+  const play = async () => {
+    await kept.load()
+    let last: ReturnType<typeof kept.now>
+    let said: Computer[]
+    do {
+      last = kept.now()
+      said = await computers()
+    } while (kept.now() !== last)
     if (socket.isClosed) return
-    let last = kept.now()
-    socket.close = kept.subscribe(() => {
+    const tellComputers = async () => {
+      const now = await computers()
+      // Another change came meanwhile, and is told after this one.
+      if (kept.now() !== last || isSame(now, said)) return
+      said = now
+      say({ event: "computers", computers: now })
+    }
+    const leave = kept.subscribe(() => {
       const before = last
       last = kept.now()
-      if (last.computers !== before.computers) say({ event: "computers", computers: computers() })
-      if (last.config !== before.config) say({ event: "config", config: last.config })
+      if (last.signedIn !== before.signedIn) void tellComputers()
+      if (!isSame(last.config, before.config)) say({ event: "config", config: last.config })
     })
+    addEventListener("visibilitychange", look)
+    socket.close = () => {
+      leave()
+      removeEventListener("visibilitychange", look)
+    }
     say({
       event: "hello",
       protocol: PROTOCOL_VERSION,
@@ -79,7 +113,10 @@ export function playOwn(socket: PageSocket): void {
       computerUse: null,
       name: "This browser",
       hasDesktop: false,
-      computers: computers(),
+      computers: said,
     })
-  })
+    look()
+  }
+  socket.send = (data) => void answer(JSON.parse(String(data)))
+  void play()
 }

@@ -1,0 +1,125 @@
+import { deviceRequests, type RelayAsk } from "@veynode/protocol";
+import type { z } from "zod";
+
+import { type Accounts, isAsked } from "./accounts";
+import type { Devices, Member } from "./devices";
+import { Refusal } from "./refusal";
+
+/** A list of devices that were removed can be long. */
+const MOST_LETTERS = 64 * 1024;
+/** Nothing here is a page, whatever a browser takes it for. */
+const HEADERS = {
+  "cache-control": "no-store",
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
+  "x-content-type-options": "nosniff",
+};
+
+export type GatewayOptions = {
+  accounts: Accounts;
+  devices: Devices;
+  /** The relay for one account, wherever its sockets are. */
+  relay: (account: string) => { online(): Promise<string[]>; changed(): Promise<void> };
+};
+
+/**
+ * What a gateway answers over HTTP, whatever runs it. A page of another site gets nothing: who asks shows a token in a
+ * header, which only a page of the gateway itself can put there.
+ */
+export class Gateway {
+  constructor(private readonly options: GatewayOptions) {}
+
+  /** `path`: under the address of the gateway. `ip`: who asks. */
+  async answer(request: Request, path: string, ip: string): Promise<Response> {
+    let answer: Response;
+    try {
+      if (/^(cross|same)-site$/.test(request.headers.get("sec-fetch-site") ?? ""))
+        throw new Refusal(403, "Not from there");
+      if (Number(request.headers.get("content-length") ?? 0) > MOST_LETTERS) throw new Refusal(413, "This is too long");
+      answer = isAsked(path)
+        ? await this.options.accounts.answer(request, path, ip)
+        : Response.json((await this.#devices(request, path, ip)) ?? null);
+    } catch (error) {
+      const known = error instanceof Refusal;
+      if (!known) console.error(error);
+      const { status, message, code } = known ? error : new Refusal(500, "The gateway has a problem. Try again later");
+      answer = Response.json({ error: message, ...(code && { code }) }, { status });
+    }
+    const headers = new Headers(answer.headers);
+    for (const [name, value] of Object.entries(HEADERS)) headers.set(name, value);
+    // It takes no part in this: a page has its token from the header.
+    headers.delete("set-cookie");
+    return new Response(answer.body, { status: answer.status, headers });
+  }
+
+  /** Whether the device in the address of a socket may ask this of the relay. */
+  async admits(asked: URLSearchParams): Promise<RelayAsk | null> {
+    const { account = "", from = "", to, answer, at, proof = "" } = Object.fromEntries(asked);
+    const ask = { account, from, ...(to && { to }), ...(answer && { answer }) };
+    return (await this.options.devices.admits(ask, Number(at), proof)) ? ask : null;
+  }
+
+  async #devices(request: Request, path: string, ip: string): Promise<unknown> {
+    if (request.method !== "POST" || !Object.hasOwn(deviceRequests, path))
+      throw new Refusal(404, "There is nothing here");
+    const text = await request.text();
+    if (text.length > MOST_LETTERS) throw new Refusal(413, "This is too long");
+    const read = <T>(schema: z.ZodType<T>): T => {
+      try {
+        return schema.parse(JSON.parse(text));
+      } catch {
+        throw new Refusal(400, "This cannot be read");
+      }
+    };
+    const { accounts, devices, relay } = this.options;
+    const what = path as keyof typeof deviceRequests;
+    if (what === "/api/passkeys/open") return await devices.openPasskey(read(deviceRequests[what]));
+    const member = await this.#member(request, ip);
+    const { changed, online } = {
+      // The others hear of it when they ask next, if not now.
+      changed: () =>
+        relay(member.account)
+          .changed()
+          .catch((error: unknown) => console.error(error)),
+      online: () =>
+        relay(member.account)
+          .online()
+          .catch((error: unknown): string[] => {
+            console.error(error);
+            return [];
+          }),
+    };
+    switch (what) {
+      case "/api/devices":
+        if (await devices.register(member, read(deviceRequests[what]), () => accounts.sessions(request, ip)))
+          await changed();
+        break;
+      case "/api/devices/leave":
+        await devices.leave(member, read(deviceRequests[what]));
+        await changed();
+        break;
+      case "/api/devices/remove":
+        await devices.remove(member, read(deviceRequests[what]));
+        // Not `changed`: whoever removes a device has to know that it may still be connected.
+        await relay(member.account).changed();
+        break;
+      case "/api/passkeys/add":
+        await devices.addPasskey(member, read(deviceRequests[what]));
+        break;
+      case "/api/passkeys/remove":
+        await devices.removePasskey(member, read(deviceRequests[what]));
+        break;
+      case "/api/passkeys/sign-in":
+        await devices.setSignIn(member, read(deviceRequests[what]));
+    }
+    return await devices.list(member.account, await online());
+  }
+
+  async #member(request: Request, ip: string): Promise<Member> {
+    const { accounts } = this.options;
+    const session = await accounts.session(request, ip);
+    if (!session) throw new Refusal(401, "You are signed out");
+    const root = await accounts.root(request, session.account, ip);
+    if (root === null) throw new Refusal(409, "The account has no key yet");
+    return { account: session.account, session: session.id, root };
+  }
+}

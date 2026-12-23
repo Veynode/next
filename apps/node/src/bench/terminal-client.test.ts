@@ -21,7 +21,7 @@ function setup() {
   const connect = () => {
     const client = new TerminalClient(home, host);
     ends.unshift(() => {
-      client.keep([]);
+      void client.keep([]);
       client.close();
     });
     return client;
@@ -57,7 +57,7 @@ test("another node finds the terminals running, and ends those that have no tab 
   expect(statSync(socket).mode & 0o077).toBe(0);
   first.close();
   const second = connect();
-  second.keep(["a"]);
+  void second.keep(["a"]);
   expect(await (await show(second, "a")).pid("$$")).toBe(kept);
   await until(() => !runs(lost));
   // Without a shell and a page there is nothing for it to do.

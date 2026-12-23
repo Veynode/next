@@ -20,6 +20,30 @@ import type { ReactNode } from "react"
 /** Things of one kind in one card. The page's title says what they are. */
 export { Actions as Rows } from "@veynode/ui"
 
+type SectionProps = {
+  icon?: ReactNode
+  name: string
+  /** What it is, in a word. */
+  note?: ReactNode
+  /** One button at the end of that line. */
+  action?: ReactNode
+  children: ReactNode
+}
+
+/** One of several cards, under its name. */
+export const Section = ({ icon, name, note, action, children }: SectionProps) => (
+  <section aria-label={name} className="flex flex-col gap-1.5">
+    <div className="flex h-8 items-center gap-2.5 px-3 max-md:h-10">
+      {icon}
+      <h3 className="min-w-0 truncate text-sm font-medium max-md:text-base">{name}</h3>
+      {note && <span className="flex-none text-xs text-muted-foreground max-md:text-sm">{note}</span>}
+      {/* Above the rows' "…". */}
+      {action && <div className="-mr-[5px] ml-auto flex flex-none max-md:-mr-[9px]">{action}</div>}
+    </div>
+    {children}
+  </section>
+)
+
 export type RowProps = {
   icon: ReactNode
   name: ReactNode
