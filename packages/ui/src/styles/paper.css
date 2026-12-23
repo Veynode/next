@@ -62,17 +62,23 @@ html[data-stack-tight] [data-slot="sidebar-inset"] {
   box-shadow: none;
   --tw-ring-shadow: 0 0 #0000;
 }
-/* A card of rows is embossed, as in the settings of old iOS: dark along its top, light along its foot, and a
-   light line under each line between rows. The dark one lies in the card: outside, whatever the card scrolls in or
-   under would cut it off, all but its two ends in the corners. */
+/* A card of rows lies on the paper, lit from above, in the dark as in the light: a light line along its top, a dark one
+   along its foot. Between two rows are the same two, the foot of the one and the top of the next. The light one lies in
+   the card: outside, whatever the card scrolls in or under would cut it off. */
 [data-slot="card"]:has(> [data-slot="item-group"]) {
   box-shadow:
-    0 1px 0 var(--emboss-light),
-    inset 0 1px 0 var(--emboss-dark);
+    inset 0 1px 0 var(--emboss-light),
+    0 1px 0 var(--emboss-dark);
 }
-[data-slot="card"] [data-slot="item-separator"] {
+/* It takes no room, or the first row would be lower than the others. */
+[data-slot="card"] > [data-slot="item-group"] > * + *::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
   background: var(--emboss-dark);
   box-shadow: 0 1px 0 var(--emboss-light);
+  pointer-events: none;
 }
 /* The title of a group, pressed into the paper. Only there: on a white sheet it does not show. */
 [data-engraved],

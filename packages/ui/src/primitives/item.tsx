@@ -4,8 +4,6 @@ import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
-import { Separator } from "./separator"
-
 function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -18,10 +16,6 @@ function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
       {...props}
     />
   )
-}
-
-function ItemSeparator({ className, ...props }: React.ComponentProps<typeof Separator>) {
-  return <Separator data-slot="item-separator" orientation="horizontal" className={cn("my-2", className)} {...props} />
 }
 
 const itemVariants = cva(
@@ -165,6 +159,6 @@ function ItemFooter({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-export { Item, ItemMedia, ItemContent, ItemActions, ItemGroup, ItemSeparator, ItemTitle, ItemDescription }
+export { Item, ItemMedia, ItemContent, ItemActions, ItemGroup, ItemTitle, ItemDescription }
 /** @public */
 export { ItemHeader, ItemFooter }

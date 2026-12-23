@@ -76,7 +76,7 @@ function Server({ place, server }: { place: Place; server: McpServerInfo }) {
         : []
   return (
     <Row
-      icon={<AppIcon place={place} server={name} size={28} />}
+      icon={<AppIcon place={place} server={name} size="row" />}
       name={<span title={target}>{name}</span>}
       value={status === "connecting" && <Spinner className="size-3.5" />}
       problem={problem}

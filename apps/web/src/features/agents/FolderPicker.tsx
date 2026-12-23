@@ -117,7 +117,7 @@ function FolderChoices({
             {recent.map((path) => (
               <Action
                 key={path}
-                icon={<FolderIcon place={place} path={path} size={20} flat={false} />}
+                icon={<FolderIcon place={place} path={path} size="row" />}
                 name={folderName(path)}
                 chosen={path === value}
                 onClick={() => onChoose(path)}
@@ -149,7 +149,7 @@ function FolderChoices({
             {folder.folders.map((inside) => (
               <Action
                 key={inside.path}
-                icon={<FolderIcon place={place} path={inside.path} size={20} flat={false} />}
+                icon={<FolderIcon place={place} path={inside.path} size="row" />}
                 name={inside.name}
                 end={<ChevronRightIcon className="size-4 flex-none text-muted-foreground" />}
                 onClick={() => go(inside.path)}

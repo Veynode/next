@@ -46,7 +46,7 @@ function ComputerRow({ place }: { place: Place }) {
   const [problem, reason] = whatIsWrong(place, status, error)
   return (
     <Row
-      icon={<ComputerIcon place={place} size={28} />}
+      icon={<ComputerIcon place={place} size="row" />}
       name={name}
       detail={isHere ? "This computer" : online ? "Connected" : "Not connected"}
       value={online && !status && !error && <Spinner className="size-3.5" />}
@@ -122,7 +122,7 @@ function Permission({ place, permission, isMissing }: PermissionProps) {
   const open = useMutation(nodeMutation("computer_use/settings", place.node))
   const { name, icon: Icon } = PERMISSIONS[permission]
   return (
-    <Row icon={<Icon className="size-5" />} name={name} value={!isMissing && "Allowed"}>
+    <Row icon={<Icon />} name={name} value={!isMissing && "Allowed"}>
       {isMissing && (
         <Button size="sm" variant="outline" onClick={() => open.mutate({ permission })}>
           Open settings

@@ -1,10 +1,9 @@
-import { Children, Fragment, isValidElement, type ReactNode } from "react"
-import { cn } from "cn"
+import type { ReactNode } from "react"
 import { CheckIcon } from "lucide-react"
 
 import { Card } from "./card"
 import { DialogHeader, DialogTitle } from "./dialog"
-import { Item, ItemContent, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "./item"
+import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "./item"
 import { Switch } from "./switch"
 
 /** The head of a dialog about one thing: its icon, its name and, quieter, where it is. */
@@ -20,18 +19,18 @@ export function DialogSubject({ icon, name, place }: { icon: ReactNode; name: Re
   )
 }
 
+type ActionsProps = {
+  destructive?: boolean
+  /** What is under the names is there to be read, such as what a choice does: it may take three lines. */
+  isRead?: boolean
+  children: ReactNode
+}
+
 /** What can be done with a thing, for a finger: a card of rows. What takes something away has a card of its own. */
-export function Actions({ destructive = false, children }: { destructive?: boolean; children: ReactNode }) {
+export function Actions({ destructive = false, isRead = false, children }: ActionsProps) {
   return (
-    <Card size="sm" className={cn("py-1", destructive && "text-destructive")}>
-      <ItemGroup className="gap-0 has-data-[size=sm]:gap-0">
-        {Children.toArray(children).map((row, i) => (
-          <Fragment key={isValidElement(row) ? row.key : i}>
-            {i > 0 && <ItemSeparator className="my-0" />}
-            {row}
-          </Fragment>
-        ))}
-      </ItemGroup>
+    <Card size="sm" className={destructive ? "text-destructive" : undefined}>
+      <ItemGroup data-read={isRead ? "" : undefined}>{children}</ItemGroup>
     </Card>
   )
 }
@@ -39,7 +38,7 @@ export function Actions({ destructive = false, children }: { destructive?: boole
 type ActionProps = {
   icon?: ReactNode
   name: ReactNode
-  /** What there is to know about it, in a few lines at most. */
+  /** What there is to know about it, in a few words. More only in `<Actions isRead>`. */
   detail?: ReactNode
   /** One of several to choose from: whether it is the one. */
   chosen?: boolean
@@ -49,8 +48,7 @@ type ActionProps = {
   onClick: () => void
 }
 
-const rowLook =
-  "min-h-13 flex-nowrap py-1.5 text-left active:bg-foreground/5 disabled:pointer-events-none disabled:opacity-50"
+const rowLook = "text-left active:bg-foreground/5 disabled:pointer-events-none disabled:opacity-50"
 
 export function Action({ icon, name, detail, chosen, end, disabled = false, onClick }: ActionProps) {
   return (
@@ -60,7 +58,7 @@ export function Action({ icon, name, detail, chosen, end, disabled = false, onCl
         className={rowLook}
         render={<button type="button" aria-pressed={chosen} disabled={disabled} onClick={onClick} />}
       >
-        {icon && <ItemMedia className="w-7 [&_svg]:size-5">{icon}</ItemMedia>}
+        {icon && <ItemMedia variant="icon">{icon}</ItemMedia>}
         <Words name={name} detail={detail} />
         {chosen && <CheckIcon className="size-5 flex-none" />}
         {end}
@@ -88,9 +86,14 @@ export function SwitchAction({
 
 function Words({ name, detail }: Pick<ActionProps, "name" | "detail">) {
   return (
-    <ItemContent className="min-w-0 gap-0">
-      <ItemTitle className="block max-w-full truncate text-base">{name}</ItemTitle>
-      {detail && <span className="line-clamp-3 text-sm text-muted-foreground">{detail}</span>}
+    <ItemContent className="min-w-0">
+      <ItemTitle>{name}</ItemTitle>
+      {/* In a button, where no paragraph can be. */}
+      {detail && (
+        <span data-slot="item-description" className="line-clamp-3 text-muted-foreground">
+          {detail}
+        </span>
+      )}
     </ItemContent>
   )
 }

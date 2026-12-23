@@ -1,13 +1,14 @@
-import { Sticker } from "@veynode/ui"
+import { ROW_MARK, Sticker } from "@veynode/ui"
 import { useId } from "react"
 
 /** An agent's own mark, by its id; without one it is a terminal's. The drawings are from Lobe Icons (MIT). */
-export function AgentIcon({ agent, size = 18 }: { agent: string | undefined; size?: number }) {
+export function AgentIcon({ agent, size = 18 }: { agent: string | undefined; size?: number | "row" }) {
   const gradient = useId()
+  const side = size === "row" ? ROW_MARK : size
   // As a style, or a button's rule for its icons sets the size.
   const svg = {
     viewBox: "0 0 24 24",
-    style: { width: size, height: size },
+    style: { width: side, height: side },
     className: "flex-none",
     "aria-hidden": true,
   }

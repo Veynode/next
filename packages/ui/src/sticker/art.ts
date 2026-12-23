@@ -27,6 +27,12 @@ export type StickerColor = keyof typeof paints
 
 /** Below this a sticker is drawn flat: no outline, shadow or tilt. */
 export const STICKER_MIN_SIZE = 24
+/**
+ * `size="row"`, in a row of a list. A sticker has air and an outline around its drawing, which is then about as large as
+ * what has none, such as an agent's mark.
+ */
+export const ROW_STICKER = 38
+export const ROW_MARK = 28
 const BEZEL = "#2b2f39"
 
 const pill = (x: number, y: number, w = 9, extra = "") =>

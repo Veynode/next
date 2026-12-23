@@ -23,7 +23,7 @@ export function AccountView() {
   return (
     <Rows>
       <Row
-        icon={error ? <TriangleAlertIcon className="size-5" /> : <UserIcon className="size-5" />}
+        icon={error ? <TriangleAlertIcon /> : <UserIcon />}
         name="Account"
         value={!error && <Spinner className="size-3.5" />}
         problem={error ? "Not checked" : undefined}
@@ -43,7 +43,7 @@ function SignedIn({ email, devices, here }: MyAccount) {
   return (
     <div className="flex flex-col gap-4">
       <Rows>
-        <Row icon={<UserIcon className="size-5" />} name={email}>
+        <Row icon={<UserIcon />} name={email}>
           <RowActions of={email}>
             <DropdownMenuItem onClick={() => leaving.mutate({})}>Sign out</DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onClick={() => navigator.openOverlay("delete-account")}>
@@ -60,7 +60,7 @@ function SignedIn({ email, devices, here }: MyAccount) {
           return (
             <Row
               key={device.id}
-              icon={place ? <ComputerIcon place={place} size={28} /> : <Sticker kind="monitor" size={28} />}
+              icon={place ? <ComputerIcon place={place} size="row" /> : <Sticker kind="monitor" size="row" />}
               name={name}
               value={place?.isHere ? "This computer" : lastSeen(device)}
             >

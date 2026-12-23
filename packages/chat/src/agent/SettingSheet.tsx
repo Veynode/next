@@ -12,6 +12,7 @@ import {
   duration,
   ease,
   hasWords,
+  ItemActions,
   motion,
   SearchInput,
   SwitchAction,
@@ -187,7 +188,7 @@ export function ChoiceRows({
   onChoose: (value: string) => void
 }) {
   return (
-    <Actions>
+    <Actions isRead={!brief}>
       {choices.map((choice) => (
         <Action
           key={choice.value}
@@ -197,7 +198,7 @@ export function ChoiceRows({
               {choice.note && <span className="ml-2 font-normal text-muted-foreground">{choice.note}</span>}
             </>
           }
-          detail={brief ? <span className="block truncate">{choice.description}</span> : choice.description}
+          detail={choice.description}
           chosen={choice.value === value}
           onClick={() => onChoose(choice.value)}
         />
@@ -244,7 +245,7 @@ export const pagesOf = (options: SessionConfigOption[], onConfigure: OnConfigure
 /** Several settings, a row for each. */
 export function SeveralRows({ options, onConfigure, go }: SeveralRowsProps) {
   return (
-    <Actions>
+    <Actions isRead>
       {options.map((option) =>
         option.type === "boolean" ? (
           <SwitchRow key={option.id} option={option} onConfigure={onConfigure} />
@@ -289,10 +290,10 @@ export function PageRow({ name, value, onClick }: { name: string; value: string 
     <Action
       name={name}
       end={
-        <>
-          <span className="max-w-[50%] truncate text-muted-foreground">{value}</span>
+        <ItemActions className="max-w-[50%] min-w-0">
+          <span className="truncate text-muted-foreground">{value}</span>
           <ChevronRightIcon className="size-4 flex-none text-muted-foreground" />
-        </>
+        </ItemActions>
       }
       onClick={onClick}
     />

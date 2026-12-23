@@ -738,6 +738,73 @@ html[data-stack-bleed] [data-slot="drawer-popup"] {
   --closed-transform: translate3d(0, calc(100% + var(--drawer-inset, 0px) + var(--drawer-below) + 2px), 0);
 }
 
+/* A name and the line under it are one thing, in every row there is: nothing is between them but their own height. */
+[data-slot="item-content"] {
+  gap: 0;
+}
+[data-slot="item-content"] > [data-slot="item-description"] {
+  line-height: 1.3;
+}
+/* In a card of rows the line under a name is a step smaller than the name, on a phone too. */
+[data-slot="card"] > [data-slot="item-group"] [data-slot="item-description"] {
+  font-size: var(--text-xs);
+  @variant max-md {
+    font-size: var(--text-sm);
+  }
+}
+/* Both have one line, and an ellipsis where that is not enough: a line more would make all rows taller. What is said
+   under a name to be read, as of a choice what it does, is the exception: that list has data-read. */
+[data-slot="card"] > [data-slot="item-group"] [data-slot="item-title"],
+[data-slot="card"] > [data-slot="item-group"]:not([data-read]) [data-slot="item-description"] {
+  display: block;
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The rows of one card are equally tall, whatever is in them: as the tallest is, and never lower than a name with a
+   line under it takes. They reach the edges of the card, and one alone is as high as one of many. */
+[data-slot="card"]:has(> [data-slot="item-group"]) {
+  padding-block: 0;
+}
+[data-slot="card"] > [data-slot="item-group"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: 1fr;
+  gap: 0;
+}
+/* The whole row is what is pressed. */
+[data-slot="card"] > [data-slot="item-group"] > * {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 56px;
+}
+[data-slot="card"] > [data-slot="item-group"] [data-slot="item"] {
+  flex-wrap: nowrap;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 0;
+}
+[data-slot="card"] > [data-slot="item-group"] [data-slot="item-media"] {
+  align-self: center;
+  translate: none;
+}
+[data-slot="card"] > [data-slot="item-group"] [data-slot="item-media"] > .lucide {
+  width: 20px;
+  height: 20px;
+}
+/* The words of all rows on a page begin in one line, whatever icon is before them: each icon is in the middle of a
+   column as wide as a sticker. A list that has only line icons needs less. */
+[data-slot="card"] > [data-slot="item-group"] [data-slot="item-media"][data-variant="icon"] {
+  width: 38px;
+}
+[data-slot="card"]
+  > [data-slot="item-group"]:has([data-slot="item-media"] > .lucide):not(:has([data-slot="item-media"] > :not(.lucide)))
+  [data-slot="item-media"][data-variant="icon"] {
+  width: 28px;
+}
+
 [data-slot="avatar"] {
   box-shadow:
     0 0 0 3px var(--raised),

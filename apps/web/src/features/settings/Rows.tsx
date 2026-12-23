@@ -35,38 +35,43 @@ export type RowProps = {
   children?: ReactNode
 }
 
-/** One thing on one line. */
+/** One thing. */
 export function Row({ icon, name, detail, value, problem, reason, children }: RowProps) {
   return (
-    <Item size="sm" role="listitem" className="min-h-14 flex-nowrap py-1.5">
-      <ItemMedia className="w-7 translate-y-0! self-center!">{icon}</ItemMedia>
-      <ItemContent className="min-w-0">
-        <ItemTitle className="block max-w-full truncate">{name}</ItemTitle>
-        {detail && <ItemDescription>{detail}</ItemDescription>}
-      </ItemContent>
-      <ItemActions className="flex-none">
-        {value && <span className="text-muted-foreground">{value}</span>}
-        {problem && (
-          <Popover>
-            <PopoverTrigger
-              data-tone="attention"
-              render={
-                <Badge
-                  render={<button type="button" />}
-                  className="relative cursor-pointer overflow-visible after:absolute after:-inset-[11px]"
-                />
-              }
-            >
-              {problem}
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-auto max-w-72 px-3 py-2 text-sm wrap-anywhere whitespace-pre-wrap">
-              <p>{reason}</p>
-            </PopoverContent>
-          </Popover>
-        )}
-        {children}
-      </ItemActions>
-    </Item>
+    <div role="listitem">
+      <Item size="sm">
+        <ItemMedia variant="icon">{icon}</ItemMedia>
+        <ItemContent className="min-w-0">
+          <ItemTitle>{name}</ItemTitle>
+          {detail && <ItemDescription>{detail}</ItemDescription>}
+        </ItemContent>
+        <ItemActions className="flex-none">
+          {value && <span className="text-muted-foreground">{value}</span>}
+          {problem && (
+            <Popover>
+              <PopoverTrigger
+                data-tone="attention"
+                render={
+                  <Badge
+                    render={<button type="button" />}
+                    className="relative cursor-pointer overflow-visible after:absolute after:-inset-[11px]"
+                  />
+                }
+              >
+                {problem}
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                className="w-auto max-w-72 px-3 py-2 text-sm wrap-anywhere whitespace-pre-wrap"
+              >
+                <p>{reason}</p>
+              </PopoverContent>
+            </Popover>
+          )}
+          {children}
+        </ItemActions>
+      </Item>
+    </div>
   )
 }
 

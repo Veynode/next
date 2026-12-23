@@ -21,7 +21,7 @@ function GitApp({ place }: { place: Place }) {
   const installed = place.view.ownApps.git
   const set = useMutation(nodeMutation("own_app/set", place.node))
   return (
-    <Row icon={<Sticker kind="git" size={28} />} name="Git" value={!installed && "Not installed"}>
+    <Row icon={<Sticker kind="git" size="row" />} name="Git" value={!installed && "Not installed"}>
       <RowActions of="Git">
         <DropdownMenuItem onClick={() => set.mutate({ app: "git", installed: !installed })}>
           {installed ? "Uninstall" : "Install"}
