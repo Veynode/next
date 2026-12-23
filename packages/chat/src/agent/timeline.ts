@@ -6,6 +6,7 @@ import type {
   NamedPicture,
   PermissionOption,
   PlanEntry,
+  SecretAsk,
   SessionEvent,
   SessionUpdate,
   Takeover,
@@ -81,6 +82,12 @@ export type TakeoverItem = Base & {
   /** What the person said of it. Undefined while the agent waits for them. */
   answer?: "done" | "failed" | "skipped" | undefined
 }
+export type SecretItem = Base & {
+  kind: "secret"
+  secret: SecretAsk
+  /** Whether it is in its place. Undefined while the agent waits for it. */
+  answer?: "done" | "failed" | "skipped" | undefined
+}
 export type ToolItem = Base & {
   kind: "tool"
   title: string
@@ -152,6 +159,7 @@ export type TimelineItem =
   | NoticeItem
   | QuestionItem
   | TakeoverItem
+  | SecretItem
   | ToolItem
 
 export const emptyTimeline: Timeline = { seq: 0, running: false, items: [] }
@@ -177,7 +185,7 @@ export function precede(timeline: Timeline, part: LogPart): Timeline {
 
 /** Whether an item asks the person something, and has no answer yet. */
 export const waits = (item: TimelineItem) =>
-  item.kind === "question" || item.kind === "takeover"
+  item.kind === "question" || item.kind === "takeover" || item.kind === "secret"
     ? item.answer === undefined
     : item.kind === "tool" && item.ask !== undefined && item.ask.answer === undefined
 
@@ -254,6 +262,7 @@ export function goesBack(
         return older(parentOf(event.toolCall._meta))
       case "question":
       case "takeover":
+      case "secret":
         known.add(event.requestId)
         return undefined
       case "app":
@@ -408,11 +417,15 @@ function add(timeline: Growing, event: SessionEvent): void {
     }
     case "takeover":
       return push(timeline, { ...base, id: event.requestId, kind: "takeover", takeover: event.takeover }, event.at)
+    case "secret":
+      return push(timeline, { ...base, id: event.requestId, kind: "secret", secret: event.secret }, event.at)
     case "answer": {
       const { requestId, answer } = event
       return change(timeline, (item) => {
         if (item.kind === "takeover" && item.id === requestId)
           return { ...item, answer: answer.kind !== "handed_back" ? "skipped" : answer.done ? "done" : "failed" }
+        if (item.kind === "secret" && item.id === requestId)
+          return { ...item, answer: answer.kind !== "given" ? "skipped" : answer.done ? "done" : "failed" }
         if (item.kind === "question" && item.id === requestId)
           return { ...item, answer: answer.kind === "form" ? answer.content : null }
         if (item.kind !== "tool" || item.ask?.requestId !== requestId) return undefined

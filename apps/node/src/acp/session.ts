@@ -20,7 +20,9 @@ import type {
   McpServerConfig,
   PromptContent,
   PermissionOption,
+  SecretAsk,
   SessionConfigOption,
+  SessionEntry,
   SessionEvent,
   SessionState,
   SessionStatus,
@@ -29,10 +31,11 @@ import type {
 import { nameOfSelection, readSelection } from "@veynode/protocol";
 import { resolve } from "node:path";
 
-import type { Computer } from "../mcp/computer";
-import { computerTools } from "../mcp/computer-tools";
+import type { Computer, ComputerUser } from "../mcp/computer";
+import { computerTools, secretField } from "../mcp/computer-tools";
 import type { McpEntry } from "../mcp/entry";
 import { offer } from "../mcp/offer";
+import type { SecretTarget } from "../mcp/secret";
 import { ASKING_TOOLS, veynodeServer } from "../mcp/veynode";
 import { linkTo, type SessionRecord } from "../store/session-store";
 import type { AgentProgram } from "./agents";
@@ -67,16 +70,23 @@ export type Parent = {
   /** Where the files sent to it are. */
   files: string;
   /** Its tabs, which are those beside the side chat too. */
-  beside: () => Pick<BaseSession, "bench" | "terminals">;
+  beside: () => Pick<BaseSession, "bench" | "terminals" | "hidden">;
 };
 
-type Given = Answer | { kind: "cancelled" };
+type Given = Answer | { kind: "cancelled" } | { kind: "given"; done: boolean };
 /**
  * Who asks. What the `agent` waits for goes with its turn. An `app` in the conversation has nothing to do with that, and
- * a `takeover`, or a `server` to add, is there until the person has done it or stops the agent.
+ * a `takeover`, a `secret`, or a `server` to add, is there until the person has done it or stops the agent.
  */
-type By = "agent" | "app" | "takeover" | "server";
-type Asked = { give: (answer: Given) => void; by: By; asking: Asking; takeover?: Takeover | undefined };
+type By = "agent" | "app" | "takeover" | "secret" | "server";
+type Asked = {
+  give: (answer: Given) => void;
+  by: By;
+  asking: Asking;
+  takeover?: Takeover | undefined;
+  /** Puts a secret in its place. It is gone once the person gave one. */
+  put?: ((secret: string) => Promise<void>) | undefined;
+};
 
 /** A prompt that waits. */
 type Waiting = SessionState["queue"][number];
@@ -94,6 +104,8 @@ export type Setting = readonly [id: string, value: string | boolean];
 const IDLE_MS = 30 * 60_000;
 /** How long an agent has to stop its turn when told to. */
 const CANCEL_MS = 10_000;
+/** How long a command has to ask for the secret it was started for. */
+const PUT_MS = 30_000;
 const TITLE_LENGTH = 80;
 /** Not in ACP, but what the adapters agreed on. It answers how that went: `injected` when the turn has the prompt. */
 const STEER = "_session/steering";
@@ -181,7 +193,7 @@ export class AgentSession extends BaseSession {
     return {
       ...state,
       config: this.#withBypass(config),
-      queue: this.#queue,
+      queue: this.#shownQueue,
       starting: this.#starting,
       tasks: this.#tasks,
       notes: this.apps.notes,
@@ -289,11 +301,11 @@ export class AgentSession extends BaseSession {
 
   /** Stops the turn that is running. */
   async cancel(): Promise<void> {
-    if (!this.#working) return this.#dropQuestions("app", "takeover", "server");
+    if (!this.#working) return this.#dropQuestions("app", "takeover", "secret", "server");
     if (this.#cancelled) return;
     this.#cancelled = true;
     this.#computer.stop(this.session.id);
-    this.#dropQuestions("agent", "takeover", "server");
+    this.#dropQuestions("agent", "takeover", "secret", "server");
     // One that does not listen is ended, and the turn with it.
     this.#overdue = setTimeout(() => this.#disconnect("hangs"), CANCEL_MS);
     const connection = await this.#connection?.catch(() => undefined);
@@ -304,7 +316,24 @@ export class AgentSession extends BaseSession {
   answer(requestId: string, answer: Answer): void {
     const asked = this.#asked.get(requestId);
     if (!asked) throw new Error("This question is no longer open");
+    if (asked.by === "secret" && !(asked.put && answer.kind === "decline")) throw new Error("This is no answer to it");
     asked.give(answer);
+  }
+
+  /** Puts a secret where the question says, once. An error says why it is not there. */
+  async giveSecret(requestId: string, secret: string): Promise<void> {
+    const asked = this.#asked.get(requestId);
+    const put = asked?.put;
+    if (!put) throw new Error("This question is no longer open");
+    asked.put = undefined;
+    let done = false;
+    try {
+      await put(secret);
+      done = true;
+    } finally {
+      // Not when the agent was stopped meanwhile.
+      if (this.#asked.has(requestId)) asked.give({ kind: "given", done });
+    }
   }
 
   async configure(configId: string, value: string | boolean): Promise<void> {
@@ -351,9 +380,19 @@ export class AgentSession extends BaseSession {
     super.end();
     this.#stayAwake();
     this.#queue = [];
-    this.#dropQuestions("agent", "app", "takeover", "server");
+    this.#dropQuestions("agent", "app", "takeover", "secret", "server");
     this.#computer.stop(this.session.id);
     this.#rest();
+  }
+
+  protected override log(entry: SessionEntry): void {
+    // An agent may have come across a secret all the same, such as in the file it is in.
+    super.log(this.#beside.hidden.clean(entry));
+  }
+
+  /** The session its tabs are of. */
+  get #beside(): ReturnType<Parent["beside"]> {
+    return this.#parent?.beside() ?? this;
   }
 
   /** Ends the process. The session can go on later. */
@@ -613,17 +652,26 @@ export class AgentSession extends BaseSession {
     this.#outdated = false;
     // Not in the stable part of ACP yet.
     const { acp = false, http = false } = (capabilities.mcpCapabilities ?? {}) as { acp?: boolean; http?: boolean };
-    const { bench, terminals } = this.#parent?.beside() ?? this;
+    const { bench, terminals, hidden } = this.#beside;
     const own = veynodeServer({
       bench,
       terminals,
       servers: this.servers,
       onlyReads: this.#parent !== undefined,
+      hidden,
       ...(!this.#parent && {
         handOver: (takeover: Takeover) => this.#handOver(takeover),
+        askSecret: {
+          folder: this.session.cwd,
+          field: this.#computer.isOffered
+            ? (ref: string) => secretField(this.#computer, this.#computerUser(), ref)
+            : undefined,
+          show: (secret: Omit<SecretAsk, "place">, target: SecretTarget) => this.#askSecret(secret, target),
+        },
         offerServer: (name: string, config: McpServerConfig) => void this.#offerServer(name, config),
       }),
-      ...(!this.#parent && this.#computer.isOffered && { computer: this.#computerTools() }),
+      ...(!this.#parent &&
+        this.#computer.isOffered && { computer: computerTools(this.#computer, this.#computerUser()) }),
     });
     const entry = () => {
       if (!http) return [];
@@ -802,6 +850,31 @@ export class AgentSession extends BaseSession {
     });
   }
 
+  /** Asks the person for a secret. The agent only hears whether it is in its place, in a prompt here too. */
+  #askSecret(said: Omit<SecretAsk, "place">, target: SecretTarget): void {
+    // It asks for something else now.
+    this.#dropQuestions("secret");
+    const secret = { ...said, place: target.place };
+    const { hidden } = this.#beside;
+    const stopped = new AbortController();
+    let went = "";
+    const put = async (given: string) => {
+      hidden.add(given);
+      try {
+        went = await target.put(given, AbortSignal.any([stopped.signal, AbortSignal.timeout(PUT_MS)]));
+      } catch (error) {
+        went = hidden.clean((error as Error).message);
+        // The one before may have it.
+        // oxlint-disable-next-line preserve-caught-error
+        throw new Error(went);
+      }
+    };
+    void this.#ask((requestId) => ({ type: "secret", requestId, secret }), "secret", undefined, put).then((answer) => {
+      stopped.abort();
+      if (answer.kind !== "cancelled") this.prompt([{ type: "text", text: secretGiven(secret, answer, went) }]);
+    });
+  }
+
   /**
    * Asks the person for a server the agent wants to have. How it went is a prompt here too: they may be away while the
    * agent writes one, and it gets the tools only when it opens its session again.
@@ -849,6 +922,7 @@ export class AgentSession extends BaseSession {
     question: (requestId: string) => Parameters<typeof askingOf>[0],
     by: By = "agent",
     signal?: AbortSignal,
+    put?: Asked["put"],
   ): Promise<Given> {
     if (this.#cancelled && by !== "app") return Promise.resolve({ kind: "cancelled" });
     const requestId = crypto.randomUUID();
@@ -864,19 +938,20 @@ export class AgentSession extends BaseSession {
         this.#setStatus(this.#asked.size > 0 ? "waiting" : this.#working ? "running" : "idle");
         resolve(answer);
       };
-      this.#asked.set(requestId, { give, by, asking, ...(entry.type === "takeover" && { takeover: entry.takeover }) });
+      const takeover = entry.type === "takeover" ? entry.takeover : undefined;
+      this.#asked.set(requestId, { give, by, asking, takeover, put });
       signal?.addEventListener("abort", () => this.#asked.has(requestId) && give({ kind: "cancelled" }));
       this.#stayAwake();
       this.#setStatus("waiting");
     });
   }
 
-  #computerTools() {
-    return computerTools(this.#computer, {
+  #computerUser(): ComputerUser {
+    return {
       sessionId: this.session.id,
       pointer: this.#program,
       ask: (title, text, options) => this.#askInStep({ title }, text, options),
-    });
+    };
   }
 
   /** Asks in a step of its own, which ends with the answer: the option they chose, or undefined when nobody answered. */
@@ -994,9 +1069,14 @@ export class AgentSession extends BaseSession {
     this.#restWhenIdle();
   }
 
+  /** What waits, as pages get it: a secret that the person wrote into it themselves is not for all of them. */
+  get #shownQueue(): Waiting[] {
+    return this.#beside.hidden.clean(this.#queue);
+  }
+
   #setQueue(queue: Waiting[]): void {
     this.#queue = queue;
-    this.listener.onState(this.session.id, { queue });
+    this.listener.onState(this.session.id, { queue: this.#shownQueue });
   }
 }
 
@@ -1029,10 +1109,18 @@ function asCode(text: string): string {
 }
 
 /** What the person says when they give it back, as they would write it. */
-function handedBack({ task }: Takeover, answer: Answer): string {
+function handedBack({ task }: Takeover, answer: Given): string {
   if (answer.kind !== "handed_back") return `Find another way, please: ${task}`;
   const note = answer.note?.trim();
   return `${answer.done ? "Done" : "I could not do it"}: ${task}${note ? `\n\n${note}` : ""}`;
+}
+
+/** What the person says of a secret they were asked for, without it. */
+function secretGiven({ what }: SecretAsk, answer: Given, went: string): string {
+  // Told to find another way, an agent began to guess the password.
+  if (answer.kind !== "given")
+    return `I do not give it: ${what}\n\nDo what can be done without it. Do not guess it, or look for it elsewhere`;
+  return `${answer.done ? "Done" : "It did not work"}: ${what}\n\n${went}`;
 }
 
 type Form = Extract<CreateElicitationRequest, { requestedSchema: unknown }> & { toolCallId?: string | null };

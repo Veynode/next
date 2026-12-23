@@ -137,7 +137,7 @@ function QuestionField({
   )
 }
 
-function Answered({ fields, answer }: { fields: Field[]; answer: Values | null }) {
+export function Answered({ fields, answer }: { fields: Field[]; answer: Values | null }) {
   const lines = answeredOf(fields, answer)
   return (
     <dl data-slot="question" data-answered="" className="wrap-anywhere">

@@ -101,6 +101,12 @@ test("a question", () => {
   expect(heightOf({ kind: "question", message: "ab", answer: null })).toBe(400)
 })
 
+test("a secret that is asked for is drawn, and one that was given is as high as an answer", () => {
+  const secret = { what: "Key", reason: "", place: { kind: "file", path: ".env", name: "KEY" } }
+  expect(heightOf({ kind: "secret", secret })).toBeUndefined()
+  expect(heightOf({ kind: "secret", secret, answer: "done" })).toBe(400)
+})
+
 test("a step that asks has its card under it", () => {
   expect(heightOf(tool({ ask }))).toBe(2021)
   expect(heightOf(tool({ ask: { ...ask, answer: "allowed" } }))).toBe(21)

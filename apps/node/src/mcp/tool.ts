@@ -1,6 +1,14 @@
 import type { CallToolResult, Tool } from "@modelcontextprotocol/client";
 import { z } from "zod";
 
+/** One line of what can be seen: a line break would start a command, and what is invisible would hide in it. */
+const isPlain = (text: string) => !/\p{C}|\p{Zl}|\p{Zp}/u.test(text);
+/** Words of an agent's that the person reads. */
+export const words = (most: number) => z.string().trim().min(1).max(most);
+/** What the person has to see all of, such as a command. */
+export const plainLine = (most: number) =>
+  words(most).refine(isPlain, "One line, without characters that cannot be seen");
+
 /** What a tool of Veynode's own says: a text, or parts of which some are pictures. */
 type Said = string | CallToolResult["content"];
 

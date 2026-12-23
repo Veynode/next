@@ -31,9 +31,10 @@ const IS = {
   plan: 1 << 15,
   /** What a call that makes or changes a file says of it (`changedIn` of `outline.ts`). */
   file: 1 << 16,
+  secret: 1 << 17,
 } satisfies { [T in SessionEvent["type"]]: number } & Record<string, number>;
 type What = keyof typeof IS;
-type Asked = Extract<SessionEvent, { type: "permission" | "question" | "takeover" }>;
+type Asked = Extract<SessionEvent, { type: "permission" | "question" | "takeover" | "secret" }>;
 
 /**
  * The log of a session. What is in it stays on the disk; this knows of each entry what it is and what it is about, in
@@ -101,7 +102,7 @@ export class Log {
     return last !== undefined && this.is(last, "prompt");
   }
 
-  /** The questions, permissions and takeovers that nobody has answered. */
+  /** The questions, permissions, takeovers and secrets that nobody has answered. */
   get open(): Asked[] {
     return [...this.#file.read([...this.#open.values()])] as Asked[];
   }
@@ -110,9 +111,9 @@ export class Log {
   get awaited(): number {
     let first = Infinity;
     for (const id of this.#running) if (!this.#outlive.has(id)) first = Math.min(first, this.#begun.get(id)!);
-    // What the person does by hand is beside its work, and may take them days.
+    // What the person does by hand, or is asked to give, is beside its work, and may take them days.
     for (const [id, at] of this.#open)
-      if (!this.is(at, "takeover")) first = Math.min(first, this.#begun.get(`ask ${id}`)!);
+      if (!this.is(at, "takeover") && !this.is(at, "secret")) first = Math.min(first, this.#begun.get(`ask ${id}`)!);
     return first;
   }
 
@@ -261,7 +262,8 @@ export class Log {
         break;
       case "permission":
       case "question":
-      case "takeover": {
+      case "takeover":
+      case "secret": {
         const id = event.type === "permission" ? event.toolCall.toolCallId : undefined;
         if (event.type === "question" && event.toolCallId) this.#isAbout(i, event.toolCallId);
         this.#begun.set(`ask ${event.requestId}`, (id === undefined ? undefined : this.#begun.get(id)) ?? i);

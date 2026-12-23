@@ -3,6 +3,8 @@ import type { Subprocess } from "bun";
 import { existsSync, readFileSync } from "node:fs";
 import { userInfo } from "node:os";
 
+import { Hidden } from "./hidden";
+import { plainText } from "./plain-text";
 import { Tail } from "./tail";
 
 /** What a page may have on its way to it, not yet dealt with. */
@@ -21,6 +23,13 @@ const PICTURE_MS = 2;
 const SHORTEST_MS = 2000;
 /** How long a full-screen program is given to notice that its size changed. */
 const NUDGE_MS = 100;
+
+/** Of a terminal's local flags: what is typed is printed, and it comes line by line. */
+const ECHO = 0x8;
+const LINES = process.platform === "darwin" ? 0x100 : 0x2;
+/** Where sudo prints a star for each letter it reads, as a shell does with what it prints itself. */
+const SUDO = /^\[sudo\b/;
+const LAST_LINE = 1024;
 
 export type Grid = { cols: number; rows: number };
 
@@ -68,6 +77,8 @@ export class Terminal {
   /** Where a picture starts of which nothing may be sent yet, as it has not ended. */
   #picture: number | undefined;
   #nudge: Timer | undefined;
+  /** What was typed in for programs that do not show it. One may print it all the same. */
+  readonly #hidden = new Hidden();
 
   /** `onEnd`: its shell ended as soon as it had started, and it takes `restart` to have another. */
   constructor(cwd: string, onEnd: () => void, command = [shell(), "-l"], shortest = SHORTEST_MS) {
@@ -122,7 +133,31 @@ export class Terminal {
   /** All it still has of what was printed. Unlike a page, who reads it neither starts a shell nor sets the size. */
   read(): string {
     const tail = this.#tail;
-    return tail.opening + Buffer.from(tail.read(tail.start, Infinity)).toString();
+    return this.#hidden.clean(tail.opening + Buffer.from(tail.read(tail.start, Infinity)).toString());
+  }
+
+  /** Where its output ends while a program in it reads what it does not show, such as a password. */
+  get asksAt(): number | undefined {
+    const terminal = this.#process?.terminal;
+    if (!this.#running || !terminal) return undefined;
+    const flags = terminal.localFlags;
+    // Closed, or whatever is typed can be read there.
+    if (flags === 0 || flags & ECHO) return undefined;
+    const tail = this.#tail;
+    // A shell that waits for a command prints itself what is typed, and so do editors.
+    if (!(flags & LINES)) {
+      const end = Buffer.from(tail.read(Math.max(tail.start, tail.end - LAST_LINE), LAST_LINE)).toString();
+      if (!SUDO.test(plainText(end).lines.at(-1) ?? "")) return undefined;
+    }
+    return tail.end;
+  }
+
+  /** Types it for the program that asked at that place. False: that one does not wait for it any more. */
+  enter(secret: string, askedAt: number): boolean {
+    if (this.asksAt !== askedAt) return false;
+    this.#hidden.add(secret);
+    this.#process?.terminal?.write(`${secret}\r`);
+    return true;
   }
 
   restart(): void {

@@ -35,6 +35,13 @@ test("what the version does not know is refused, with the id to answer to", () =
   }
 });
 
+test("a secret that is refused is not in the error", () => {
+  for (const secret of ["made-up\n", `made-up${"!".repeat(4000)}`])
+    expect(() => parseRequest(request("session/secret", { sessionId: "a", requestId: "r", secret }))).toThrow(
+      /^(?![\s\S]*made-up)/,
+    );
+});
+
 test("what is not a request at all throws", () => {
   expect(() => parseRequest("hello")).toThrow();
   expect(() => parseRequest(JSON.stringify({ method: "folder/list" }))).toThrow();

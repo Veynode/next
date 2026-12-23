@@ -5,12 +5,14 @@ import { z } from "zod";
 import { version } from "../../package.json";
 import type { Bench } from "../bench";
 import { hasDesktop } from "../bench/displays";
+import type { Hidden } from "../bench/hidden";
 import { plainText } from "../bench/plain-text";
 import type { Terminals } from "../bench/terminals";
 import { COMPUTER_INSTRUCTIONS } from "./computer-tools";
+import { ASK_SECRET, askSecretTool, type SecretPlaces } from "./secret";
 import { isFor } from "./server";
 import { type McpServers, VEYNODE } from "./servers";
-import { define, type OwnTool, runTool } from "./tool";
+import { define, type OwnTool, plainLine, runTool, words } from "./tool";
 
 /** A server that is part of the node. Unlike the person's own it runs in no process, and each session has its own. */
 export type OwnServer = {
@@ -23,11 +25,15 @@ export type OwnServer = {
 /** `onlyReads`: for the agent of a side chat, which must not get in the way of the work. */
 type Beside = {
   bench: Bench;
-  terminals: Pick<Terminals, "add" | "read">;
+  terminals: Pick<Terminals, "add" | "read" | "asks" | "enter" | "enterInto">;
   servers: Pick<McpServers, "own" | "all" | "mustBeFree" | "restart">;
   onlyReads: boolean;
+  /** The secrets that were given in the session. No answer has one in it. */
+  hidden: Hidden;
   /** Shows the person what they are to do by hand. Their next prompt says how it went. */
   handOver?: (takeover: Takeover) => void;
+  /** Asks the person for a secret the agent does not get to see. Their next prompt says whether it is in its place. */
+  askSecret?: Pick<SecretPlaces, "folder" | "field"> & { show: Parameters<typeof askSecretTool>[1] };
   /** Asks the person whether this server is to be added. Their next prompt says how it went. */
   offerServer?: (name: string, config: McpServerConfig) => void;
   /** Those for the apps of this computer, when the agent may have them. */
@@ -37,7 +43,7 @@ type Beside = {
 const HAND_OVER = "hand_over";
 const ADD_SERVER = "add_server";
 /** Each is a question to the person itself: nothing happens until they say so. */
-export const ASKING_TOOLS = [HAND_OVER, ADD_SERVER];
+export const ASKING_TOOLS = [HAND_OVER, ASK_SECRET, ADD_SERVER];
 
 const LINES = 200;
 const MOST_LINES = 2000;
@@ -48,20 +54,17 @@ of the session, side chats and Apps. These tools are for those tabs. Look at a t
 they speak of what it shows, such as an error of their dev server. Your own commands run where they always do, not in \
 these terminals. Open or close a tab only when the person asks for it or it clearly helps them.`;
 
-const HANDING_OVER = `When something needs the person's password, a code or their sign-in, call hand_over, also instead of \
-a command of yours that would ask for one, such as sudo. Never ask for it in the conversation or in a question: what \
-they answer there is kept in its log.`;
+const HANDING_OVER = `When something needs a password, a key or a token of the person's, call ask_secret, also instead of a \
+command of yours that would ask for one, such as sudo: they write it into a card, and it goes to its place without you \
+seeing it. What they have to do themselves, such as a sign-in with several steps, a passkey or a captcha, is for \
+hand_over. Never ask for a secret in the conversation or in a question: what they answer there is kept in its log.`;
 
 const ADDING = `When the person wants an App or a tool of their own in Veynode, write an MCP server for it, try it, and call \
 add_server.`;
 
-/** One line of what can be seen: a line break would start the command, and what is invisible would hide in it. */
-const isPlain = (command: string) => !/\p{C}|\p{Zl}|\p{Zp}/u.test(command);
-const words = (most: number) => z.string().trim().min(1).max(most);
-
 /** Veynode's own server, by which an agent knows where it works and has the tabs beside its session. */
 export function veynodeServer(beside: Beside): OwnServer {
-  const { bench, terminals, servers, onlyReads, handOver, offerServer, computer = [] } = beside;
+  const { bench, terminals, servers, onlyReads, hidden, handOver, askSecret, offerServer, computer = [] } = beside;
   const own = [
     define({
       name: "list_tabs",
@@ -132,6 +135,9 @@ export function veynodeServer(beside: Beside): OwnServer {
   const tools = [
     ...own,
     ...(handOver ? [handOverTool(beside, handOver)] : []),
+    ...(askSecret
+      ? [askSecretTool({ ...askSecret, terminals, titleOf: (id) => titleOf(tabOf(bench, id)) }, askSecret.show)]
+      : []),
     ...(offerServer ? [addServerTool(servers, offerServer)] : []),
     ...computer,
   ];
@@ -145,7 +151,7 @@ export function veynodeServer(beside: Beside): OwnServer {
     name: VEYNODE,
     instructions: about.join("\n\n"),
     tools: tools.map(({ tool }) => tool),
-    call: (name, args) => runTool(tools, name, args),
+    call: async (name, args) => hidden.clean(await runTool(tools, name, args)),
   };
 }
 
@@ -154,8 +160,8 @@ function handOverTool({ bench, terminals }: Beside, handOver: NonNullable<Beside
     name: HAND_OVER,
     title: "Ask the person to do it by hand",
     description:
-      "Asks the person to do what only they can: type a password, sign in, enter a code, answer a prompt of the " +
-      "system. It does not wait for them. End your turn after it: their next message says how it went, and then you " +
+      "Asks the person to do what only they can: sign in, use a passkey, enter a code, answer a prompt of the system. " +
+      "For a password or a key alone there is ask_secret. It does not wait for them. End your turn after it: their next message says how it went, and then you " +
       "check it yourself before you go on.",
     reads: false,
     input: z.object({
@@ -165,8 +171,7 @@ function handOverTool({ bench, terminals }: Beside, handOver: NonNullable<Beside
       task: words(200).describe("What to do, short, as the person reads it: Enter your password to install nginx"),
       reason: words(500).describe("Why you cannot do it"),
       until: words(300).describe("What is so when it is done: The command ended without an error"),
-      command: words(2000)
-        .refine(isPlain, "One line, without characters that cannot be seen")
+      command: plainLine(2000)
         .optional()
         .describe(
           "For a terminal: one line that is typed in and not started, for the person to read and start. Put all in it " +
@@ -181,7 +186,7 @@ function handOverTool({ bench, terminals }: Beside, handOver: NonNullable<Beside
         return "The person sees it now. End your turn";
       }
       const tab = tabOf(bench, terminals.add(undefined, command));
-      handOver({ ...said, terminal: { tabId: tab.id, title: "title" in tab ? tab.title : "Terminal" } });
+      handOver({ ...said, terminal: { tabId: tab.id, title: titleOf(tab) } });
       return `The person sees it now, with the terminal ${tab.id}. End your turn. Once they are done, read_terminal has what it printed`;
     },
   });
@@ -204,12 +209,10 @@ function addServerTool(servers: Beside["servers"], offerServer: NonNullable<Besi
     reads: false,
     input: z.object({
       name: serverName.describe("Short. It is a part of its tools' names"),
-      server: words(500)
-        .refine(isPlain, "One line, without characters that cannot be seen")
-        .describe(
-          "The command that starts it, with full paths, as the person reads it: node /Users/me/dice/server.js. No shell " +
-            "runs it. Or its address: https://example.com/mcp",
-        ),
+      server: plainLine(500).describe(
+        "The command that starts it, with full paths, as the person reads it: node /Users/me/dice/server.js. No shell " +
+          "runs it. Or its address: https://example.com/mcp",
+      ),
     }),
     run: async ({ name, server }) => {
       const isRemote = /^https?:/i.test(server);
@@ -262,6 +265,8 @@ function tabOf(bench: Bench, id: string): BenchTab {
   if (!tab) throw new Error("There is no such tab. list_tabs has those there are");
   return tab;
 }
+
+const titleOf = (tab: BenchTab) => ("title" in tab ? tab.title : "Terminal");
 
 /** A tab as the agent gets to know it, by the names `open_tab` has. */
 function told(tab: BenchTab): { id: string; kind: string; title?: string } {

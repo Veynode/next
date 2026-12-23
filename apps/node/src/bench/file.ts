@@ -48,16 +48,16 @@ export async function readFile(path: string, known?: string): Promise<FileConten
 
 /** Whether a path leads to something in a folder, wherever the links on the way go. */
 export async function isInside(path: string, folder: string): Promise<boolean> {
-  const way = relative(await real(folder), await real(path));
+  const way = relative(await realPath(folder), await realPath(path));
   return way !== "" && way !== ".." && !way.startsWith(`..${sep}`) && !isAbsolute(way);
 }
 
 /** Without links, also where the last part of the way is not there. */
-async function real(path: string): Promise<string> {
+export async function realPath(path: string): Promise<string> {
   try {
     return await realpath(path);
   } catch {
     const parent = dirname(path);
-    return parent === path ? path : join(await real(parent), basename(path));
+    return parent === path ? path : join(await realPath(parent), basename(path));
   }
 }

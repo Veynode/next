@@ -34,6 +34,7 @@ export type Results = {
   "session/cancel": null;
   "session/stop_task": null;
   "session/answer": null;
+  "session/secret": null;
   "session/configure": null;
   "session/agent": null;
   "session/rename": null;

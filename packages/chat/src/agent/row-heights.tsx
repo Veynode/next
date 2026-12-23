@@ -25,12 +25,13 @@ import {
   waits,
 } from "./timeline"
 import type { Row } from "./rows"
+import { givenOf } from "./SecretCard"
 import { textOf } from "./steps"
 
 /**
  * How high an agent's rows are, before they are drawn. The rows below are drawn once out of sight, and what is said
  * here is only how others differ from them. Undefined for a row that is drawn to know: a question about a change or
- * a text that is open above it, and what still grows.
+ * a text that is open above it, a secret that is asked for, and what still grows.
  */
 
 /** Without the item's own id and place in the log, which do not show. */
@@ -252,7 +253,7 @@ const question: Sample<(item: QuestionItem) => number | undefined> = {
   },
 }
 
-const answered: Sample<(item: QuestionItem) => number | undefined> = {
+const answered: Sample<(item: Pick<QuestionItem, "fields" | "answer">) => number | undefined> = {
   node: row({ kind: "question", message: "", fields: [{ ...field, type: "text" }], answer: { sample: WORDS } }),
   read: (el) => {
     const card = find(el, "question")
@@ -350,6 +351,8 @@ function heightInside(
       return item.answer === undefined ? by.question(item) : by.answered(item)
     case "takeover":
       return by.takeover({ task: item.takeover.task, state: item.answer ?? "waiting" })
+    case "secret":
+      return item.answer === undefined ? undefined : by.answered(givenOf(item))
     case "tool": {
       if (item.app && apps) return appHeight === undefined ? by.app : by.appFrame + appHeight
       const { ask, status, toolKind } = item

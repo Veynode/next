@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import type { BenchTab, McpServerConfig, Takeover } from "@veynode/protocol";
+import type { BenchTab, McpServerConfig, SecretPlace, Takeover } from "@veynode/protocol";
 
 import { Bench } from "../bench";
+import { Hidden } from "../bench/hidden";
 import { McpServer } from "./server";
 import { veynodeServer } from "./veynode";
 
@@ -18,13 +19,22 @@ function setup({ onlyReads = false, output = undefined as string | undefined } =
   const handed: Takeover[] = [];
   const offered: [string, McpServerConfig][] = [];
   const restarted: string[] = [];
+  const places: SecretPlace[] = [];
+  const hidden = new Hidden();
+  const asks = (tab: string) => Promise.resolve(tab === "t1" ? { askedAt: 7, lines: "Password:" } : undefined);
   const add = (_?: string, command?: string) => {
     typed.push(command);
     return bench.open({ ...tabs[0]!, id: "t2" });
   };
   const server = veynodeServer({
     bench,
-    terminals: { add, read: () => Promise.resolve(output) },
+    terminals: {
+      add,
+      read: () => Promise.resolve(output),
+      asks,
+      enter: () => Promise.resolve(),
+      enterInto: () => Promise.resolve("t2"),
+    },
     servers: {
       own: () => {
         throw new Error("This App is not installed");
@@ -39,7 +49,9 @@ function setup({ onlyReads = false, output = undefined as string | undefined } =
       },
     },
     onlyReads,
+    hidden,
     ...(!onlyReads && {
+      askSecret: { folder: "/", show: (_: object, { place }: { place: SecretPlace }) => places.push(place) },
       handOver: (takeover: Takeover) => handed.push(takeover),
       offerServer: (name: string, config: McpServerConfig) => offered.push([name, config]),
     }),
@@ -48,7 +60,7 @@ function setup({ onlyReads = false, output = undefined as string | undefined } =
     const { content, isError = false } = await server.call(name, args);
     return { text: content[0]?.type === "text" ? content[0].text : "", isError };
   };
-  return { bench, server, call, typed, handed, offered, restarted };
+  return { bench, server, call, typed, handed, offered, restarted, places, hidden };
 }
 
 test("an agent opens and closes tabs, but not the person's side chats", async () => {
@@ -90,6 +102,37 @@ test("the person gets a terminal with a command that is one line they can read",
   await call("hand_over", { ...said, place: "desktop" });
   expect(typed).toEqual(["sudo brew services start nginx"]);
   expect(handed).toEqual([{ ...said, terminal: { tabId: "t2", title: "Terminal" } }, said]);
+});
+
+test("a secret has one place, which the person can read, and a terminal has to wait for it", async () => {
+  const { bench, call, places } = setup();
+  const ask = (where: object) => call("ask_secret", { what: "Password", reason: "To install it", ...where });
+  bench.open({ id: "t3", kind: "terminal", title: "Terminal 2", ended: false });
+  for (const where of [
+    {},
+    { tab: "t1", command: "sudo ls" },
+    { command: "sudo ls\nls" },
+    { command: `sudo ls${String.fromCodePoint(0x202e)}` },
+    { tab: "t3" },
+    { tab: "gone" },
+    { ref: "@s1:e1" },
+    { file: ".env" },
+    { file: ".env", variable: "A=1\nB" },
+  ])
+    expect(await ask(where)).toMatchObject({ isError: true });
+  expect(places).toEqual([]);
+  await ask({ tab: "t1" });
+  await ask({ command: "sudo ls" });
+  expect(places).toEqual([
+    { kind: "terminal", tabId: "t1", title: "Terminal", asks: "Password:" },
+    { kind: "command", command: "sudo ls" },
+  ]);
+});
+
+test("no tool answers with a secret that was given, whatever a terminal prints", async () => {
+  const { call, hidden } = setup({ output: "Password: made-up\r\nWelcome" });
+  hidden.add("made-up");
+  expect((await call("read_terminal", { tab: "t1" })).text).toBe("Password: [hidden]\nWelcome");
 });
 
 test("the person is asked for a new server they can read, and not again for one they have", async () => {

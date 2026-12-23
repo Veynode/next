@@ -132,6 +132,16 @@ const requestSchemas = {
   /** Ends one of `SessionState.tasks`. */
   "session/stop_task": z.object({ sessionId, taskId: z.string() }),
   "session/answer": z.object({ sessionId, requestId: z.string(), answer }),
+  /** What a `secret` in the log asks for. It goes to its place there and nowhere else. An error says why it did not. */
+  "session/secret": z.object({
+    sessionId,
+    requestId: z.string(),
+    secret: z
+      .string()
+      .min(1)
+      .max(4000)
+      .regex(/^\P{Cc}+$/u, "It has to be one line"),
+  }),
   "session/configure": z.object({ sessionId, configId: z.string(), value: setting }),
   /**
    * Another agent goes on with the session, which has no turn then. It hears what it has not seen of the conversation

@@ -38,6 +38,7 @@ const isNews = (item: TimelineItem) =>
   item.kind === "image" ||
   item.kind === "question" ||
   item.kind === "takeover" ||
+  item.kind === "secret" ||
   item.kind === "notice" ||
   (item.kind === "tool" && item.ask !== undefined)
 

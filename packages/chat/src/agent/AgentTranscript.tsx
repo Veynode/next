@@ -191,11 +191,12 @@ function Heard({ timeline: { items, running, seq, cut }, opened }: { timeline: T
 function askedIn(item: TimelineItem): string {
   if (item.kind === "question") return item.message
   if (item.kind === "takeover") return item.takeover.task
+  if (item.kind === "secret") return item.secret.what
   return item.kind === "tool" ? item.title : ""
 }
 
-/** The agent does nothing until it is answered. What the person does by hand is beside its work. */
-const holdsUp = (item: TimelineItem) => item.kind !== "takeover" && waits(item)
+/** The agent does nothing until it is answered. What the person does by hand, or is asked to give, is beside its work. */
+const holdsUp = (item: TimelineItem) => item.kind !== "takeover" && item.kind !== "secret" && waits(item)
 
 /** Whether an item shows by itself that work goes on. */
 const busy = (item: TimelineItem | undefined) =>

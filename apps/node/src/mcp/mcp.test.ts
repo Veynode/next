@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Method, NodeMessage, Params, Results, SessionEntry, SessionEvent } from "@veynode/protocol";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -515,6 +515,63 @@ test("what only the person can do is there after the turn, and how it went is th
   const { events } = await ask("session/open", { sessionId, after: 0 });
   expect(events.filter(({ type }) => type === "prompt")).toHaveLength(4);
   expect(events.at(-1)).toMatchObject({ type: "answer", answer: { kind: "cancelled" } });
+});
+
+test("a secret goes to its place once, and nobody else gets to see it", async () => {
+  const { ask, entry, turn } = await browser();
+  // Another page, which hears all of it.
+  const [witness, later] = [await browser(), await browser()];
+  const cwd = join(home, "work");
+  mkdirSync(cwd);
+  const { id: sessionId } = await ask("session/create", { agent: "fake", cwd, config: {} });
+  for (const page of [{ ask }, witness]) await page.ask("session/open", { sessionId, after: 0 });
+  const secret = 'made-up "one"';
+  const wants = { what: "Key of the shop", reason: "To read the orders" };
+  const asks = async () => {
+    await turn(sessionId, `call ask_secret ${JSON.stringify({ ...wants, file: ".env", variable: "KEY" })}`);
+    return (await entry("secret")).requestId;
+  };
+  const give = (requestId: string) => ask("session/secret", { sessionId, requestId, secret });
+  const said = (start: string) =>
+    entry("prompt", ({ content: [first] }) => first?.type === "text" && first.text.startsWith(start));
+
+  const requestId = await asks();
+  expect((await entry("secret")).secret).toEqual({ ...wants, place: { kind: "file", path: ".env", name: "KEY" } });
+  // Not as an answer, which is kept.
+  const answer = { kind: "form" as const, content: { secret } };
+  expect(await refusal(ask("session/answer", { sessionId, requestId, answer }))).not.toBe("");
+  const twice = await Promise.all([refusal(give(requestId)), refusal(give(requestId))]);
+  expect(twice).toEqual(["", "This question is no longer open"]);
+  await said("Done: Key of the shop");
+  expect(readFileSync(join(cwd, ".env"), "utf8")).toBe(`KEY='${secret}'\n`);
+  // An agent that has read the file. The second prompt waits for the first, which every page is told.
+  const read = `prompt ${JSON.stringify({ secret })}`;
+  const first = turn(sessionId, read);
+  await ask("session/prompt", { sessionId, prompt: [{ type: "text", text: read }] });
+  expect(JSON.stringify(await first)).toContain("[hidden]");
+
+  // What it says when it does not work.
+  const second = await asks();
+  rmSync(join(cwd, ".env"));
+  mkdirSync(join(cwd, ".env"));
+  expect(await refusal(give(second))).toContain("no such file");
+  expect((await entry("answer")).answer).toEqual({ kind: "given", done: false });
+  await said("It did not work: Key of the shop");
+  rmSync(join(cwd, ".env"), { recursive: true });
+
+  // Stop takes it back.
+  const third = await asks();
+  await ask("session/cancel", { sessionId });
+  expect((await entry("answer")).answer).toEqual({ kind: "cancelled" });
+  expect(await refusal(give(third))).toContain("no longer open");
+  expect(existsSync(join(cwd, ".env"))).toBe(false);
+
+  await later.ask("session/open", { sessionId, after: 0 });
+  const log = readFileSync(join(home, "data", "sessions", sessionId, "events.jsonl"), "utf8");
+  for (const text of [JSON.stringify(witness.heard), JSON.stringify(later.heard), log]) {
+    expect(text).not.toContain("made-up");
+    expect(text).toContain("Key of the shop");
+  }
 });
 
 test("a server an agent asks for is there once the person says so, and it goes on with its tools", async () => {

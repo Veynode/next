@@ -4,7 +4,9 @@ import {
   AppIconContext,
   ChatRoom,
   type DrawPicture,
+  type OnSecret,
   putBack,
+  SecretContext,
   type Takeovers,
   TakeoversContext,
 } from "@veynode/chat"
@@ -60,6 +62,11 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
       void there.request("session/answer", { sessionId, requestId, answer }).catch((error: Error) => {
         if (error instanceof Disconnected) tell(error)
       }),
+    [there, sessionId],
+  )
+  // Not a mutation: react-query keeps what those are given.
+  const onSecret = useCallback<OnSecret>(
+    (requestId, secret) => there.request("session/secret", { sessionId, requestId, secret }).then(() => {}, tell),
     [there, sessionId],
   )
   const queries = useQueryClient()
@@ -167,28 +174,30 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
         }
       >
         {(readable && (loaded || status !== "outdated")) || status === "online" ? (
-          <TakeoversContext value={takeovers}>
-            <SessionTalk
-              sessionId={sessionId}
-              waiting={{
-                queue: state.queue,
-                onTakeBack: () => void takeBack(),
-                onSendNow: () => stop.mutate({ sessionId }),
-              }}
-              cwd={session.cwd}
-              onAnswer={onAnswer}
-              onPicture={openPicture}
-              onFile={(path) => openTab({ kind: "file", path })}
-              quoting={{
-                onAdd: (text) => unsent.addSelection(sessionId, { from: "chat", text }),
-                onAside: isSide ? undefined : (text) => void quoteAside(text),
-              }}
-              readWhole={readWhole}
-              drawPicture={drawPicture}
-              {...readingPlace(sessionId, () => there.readEnd(sessionId))}
-              onNearEndChange={onNearEndChange}
-            />
-          </TakeoversContext>
+          <SecretContext value={onSecret}>
+            <TakeoversContext value={takeovers}>
+              <SessionTalk
+                sessionId={sessionId}
+                waiting={{
+                  queue: state.queue,
+                  onTakeBack: () => void takeBack(),
+                  onSendNow: () => stop.mutate({ sessionId }),
+                }}
+                cwd={session.cwd}
+                onAnswer={onAnswer}
+                onPicture={openPicture}
+                onFile={(path) => openTab({ kind: "file", path })}
+                quoting={{
+                  onAdd: (text) => unsent.addSelection(sessionId, { from: "chat", text }),
+                  onAside: isSide ? undefined : (text) => void quoteAside(text),
+                }}
+                readWhole={readWhole}
+                drawPicture={drawPicture}
+                {...readingPlace(sessionId, () => there.readEnd(sessionId))}
+                onNearEndChange={onNearEndChange}
+              />
+            </TakeoversContext>
+          </SecretContext>
         ) : (
           <NotConnected place={place} />
         )}

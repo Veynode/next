@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import type { Computer, ComputerUser, Need } from "./computer";
+import type { SecretTarget } from "./secret";
 import { define, type OwnTool } from "./tool";
 
 /** Of one answer. A browser's window can have a hundred times that. */
@@ -214,6 +215,27 @@ export function computerTools(computer: Computer, user: ComputerUser): OwnTool[]
       },
     }),
   ];
+}
+
+/** The field a secret goes into, which has to hide it. What it is called is what its app says, not the agent. */
+export async function secretField(computer: Computer, user: ComputerUser, ref: string): Promise<SecretTarget> {
+  const find = async () => {
+    const said = await computer.run(user, { command: "snapshot", args: { root: ref, compact: true } });
+    const { app = "", window, tree } = said as { app?: string; window?: { title?: string }; tree?: Node };
+    if (!tree?.states?.includes("secure"))
+      throw new Error("This is not a field that hides what is in it. If the secret belongs there, use hand_over");
+    return { kind: "field" as const, app, window: window?.title ?? "", field: tree.name || tree.description || "" };
+  };
+  const place = await find();
+  return {
+    place,
+    put: async (secret) => {
+      if (!Bun.deepEquals(await find(), place)) throw new Error("The field is not the one it was");
+      // Without `acts`: it is the person who does this, whatever else waits for their answer.
+      await computer.run(user, { command: "set_value", args: { ref_id: ref, value: secret } });
+      return `It is in the field${place.field && ` ${place.field}`} of ${place.app}`;
+    },
+  };
 }
 
 type Node = {

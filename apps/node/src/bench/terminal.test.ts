@@ -139,3 +139,32 @@ test("when a shell ends another starts by itself, for the page that shows it or 
   await next.until(() => ![0, two].includes(pidIn(next.text())));
   expect(ends).toBe(0);
 });
+
+test("a secret is typed only for what asked for it, and is not read again", async () => {
+  const program = `printf 'Name: '; read name; stty -echo; printf 'Password: '; read secret; stty echo; echo "got $secret"; cat`;
+  const terminal = start(undefined, ["/bin/sh", "-c", program]);
+  const shown = page(terminal);
+  await shown.until(() => shown.text().includes("Name: "));
+  expect(terminal.asksAt).toBeUndefined();
+  shown.type("me\n");
+  await shown.until(() => shown.text().includes("Password: "));
+  const askedAt = terminal.asksAt!;
+  expect(askedAt).toBeNumber();
+  expect(terminal.enter("made-up", askedAt - 1)).toBe(false);
+  expect(terminal.enter("made-up", askedAt)).toBe(true);
+  await shown.until(() => shown.text().includes("got made-up"));
+  expect(terminal.enter("made-up", askedAt)).toBe(false);
+  expect(terminal.read()).toContain("got [hidden]");
+  expect(terminal.read()).not.toContain("made-up");
+});
+
+test("a shell or an editor that prints itself what is typed does not ask for a secret, but sudo with its stars does", async () => {
+  const ask = async (prompt: string) => {
+    const terminal = start(undefined, ["/bin/sh", "-c", `stty -echo -icanon; printf '${prompt}'; cat >/dev/null`]);
+    const shown = page(terminal);
+    await shown.until(() => shown.text().includes(prompt));
+    return terminal.asksAt;
+  };
+  expect(await ask("$ ")).toBeUndefined();
+  expect(await ask("[sudo] password for me: ")).toBeNumber();
+});

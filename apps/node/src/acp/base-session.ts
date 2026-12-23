@@ -16,6 +16,7 @@ import { resolve } from "node:path";
 import { Bench } from "../bench";
 import { isInside, readFile } from "../bench/file";
 import { findFiles, listFiles } from "../bench/files";
+import { Hidden } from "../bench/hidden";
 import type { TerminalClient } from "../bench/terminal-client";
 import { Terminals } from "../bench/terminals";
 import type { Computer } from "../mcp/computer";
@@ -63,6 +64,8 @@ export abstract class BaseSession {
   readonly bench: Bench;
   readonly terminals: Terminals;
   readonly apps: SessionApps;
+  /** What the person gave for a place and nobody else is to see. */
+  readonly hidden = new Hidden();
   /** The node is done with it: what still happens in it goes nowhere. */
   protected over = false;
   #events: Log | undefined;

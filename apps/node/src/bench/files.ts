@@ -85,6 +85,12 @@ async function ignoredOf(folders: Listed[]): Promise<Set<string>> {
   return new Set(said.flat());
 }
 
+/** Whether Git leaves a file out of what is shared, whether it is there or not. Yes where there is no repository. */
+export async function isIgnored(path: string): Promise<boolean> {
+  const top = repositoryOf(dirname(path));
+  return top === undefined || ((await git(top, ["check-ignore", "-z", "--stdin"], path)) ?? []).length > 0;
+}
+
 /** The top of the repository a folder is in. Without one Git is not started: on a new Mac it would offer to install itself. */
 function repositoryOf(folder: string): string | undefined {
   if (existsSync(join(folder, ".git"))) return folder;

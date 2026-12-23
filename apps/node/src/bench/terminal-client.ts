@@ -69,6 +69,17 @@ export class TerminalClient {
         if (output === undefined) throw new Error("This terminal is from an older Veynode, and cannot be read");
         return output ?? undefined;
       },
+      /** The place at which something in it asked for what it does not show, and waits for it. */
+      asksAt: async (): Promise<number | undefined> => {
+        if (!this.#connecting && !existsSync(this.#path)) return undefined;
+        const { askedAt } = await this.#ask({ do: "asks", terminal });
+        if (askedAt === undefined)
+          throw new Error("The terminals here are from an older Veynode, and take no secret until they are all closed");
+        return askedAt ?? undefined;
+      },
+      /** Types a secret for what asked at that place. False: it does not wait for it any more. */
+      enter: async (secret: string, askedAt: number): Promise<boolean> =>
+        (await this.#ask({ do: "enter", terminal, secret, askedAt })).entered === true,
     };
   }
 

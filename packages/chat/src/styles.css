@@ -274,6 +274,42 @@ html[data-stack-tight] [data-slot="chat-room"] {
   margin: 2px 0;
 }
 
+/* Where a secret goes, with what is exact about it as it is there. */
+[data-slot="secret-place"] {
+  margin-top: 6px;
+  :is(code, pre) {
+    font: 13px/20px var(--font-mono);
+    white-space: pre-wrap;
+  }
+}
+/* The composer's capsule, for one thing to write: a hairline alone, as it lies on a card. */
+[data-slot="secret-field"] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--corner-card);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+  &:has(input:focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: -1px;
+  }
+  [data-slot="input"] {
+    --control: 36px;
+    background: none;
+  }
+  > button {
+    flex: none;
+  }
+}
+.dark [data-slot="secret-field"] {
+  background: var(--input);
+  [data-slot="input"] {
+    background: none;
+  }
+}
+
 /* What the agent has not read yet is grey, and turns blue in the talk when it has. */
 [data-slot="waiting-prompts"] {
   margin-top: 12px;

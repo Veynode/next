@@ -73,6 +73,26 @@ export type Takeover = {
   terminal?: { tabId: string; title: string } | undefined;
 };
 
+/** A password or a key the agent needs and does not get to see: the person gives it, and the node puts it in its place. */
+export type SecretAsk = {
+  /** What it is, in the agent's words. */
+  what: string;
+  /** Why the agent needs it. */
+  reason: string;
+  place: SecretPlace;
+};
+
+/** The one place a secret goes to. It is settled before the person is asked, and looked up by the node where it can be. */
+export type SecretPlace =
+  /** A terminal where something waits for it. `asks`: the last lines there. */
+  | { kind: "terminal"; tabId: string; title: string; asks: string }
+  /** What this command asks for, which starts in a new terminal once the person has given it. */
+  | { kind: "command"; command: string }
+  /** A field on the screen of the session's computer, which hides what is in it. */
+  | { kind: "field"; app: string; window: string; field: string }
+  /** A line of a file of settings, such as `.env`. `path`: from the session's folder. The agent can read that file. */
+  | { kind: "file"; path: string; name: string };
+
 /** A session the agent has from elsewhere, such as its own program in a terminal. */
 export type PastSession = { id: string; title: string; cwd: string; updatedAt: number };
 
@@ -193,10 +213,12 @@ export type SessionEntry =
     }
   /** What the person says of it is an answer, and then a prompt: the agent has no turn that waits for it. */
   | { type: "takeover"; requestId: string; takeover: Takeover }
+  /** What the person gives is in no entry: the answer only says that they did. It waits beyond the turn, too. */
+  | { type: "secret"; requestId: string; secret: SecretAsk }
   /** From here on it is this agent that works. `name`: what it is called. */
   | { type: "agent"; agent: string; name: string }
-  /** `cancelled`: nobody answered, the turn ended first. */
-  | { type: "answer"; requestId: string; answer: Answer | { kind: "cancelled" } }
+  /** `cancelled`: nobody answered, the turn ended first. `given`: a secret was, and whether it is where it belongs. */
+  | { type: "answer"; requestId: string; answer: Answer | { kind: "cancelled" } | { kind: "given"; done: boolean } }
   /** A tool that brings an App was called, and what it returned: null when the call was stopped or failed. */
   | { type: "app"; app: AppCall }
   | { type: "app_result"; appId: string; result: AppResult | null }

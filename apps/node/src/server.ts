@@ -324,6 +324,10 @@ export function serve(options: ServerOptions) {
       sessions.withAgent(params.sessionId).answer(params.requestId, params.answer);
       return null;
     },
+    "session/secret": async ({ sessionId, requestId, secret }) => {
+      await sessions.withAgent(sessionId).giveSecret(requestId, secret);
+      return null;
+    },
     "session/configure": async (params, { data }) => {
       await sessions.withAgent(params.sessionId).configure(params.configId, params.value);
       if (data.draft?.id === params.sessionId) data.draft = configured(data.draft, params);

@@ -4,7 +4,9 @@ import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { Bench } from "../bench";
 import { TerminalClient } from "./terminal-client";
+import { Terminals } from "./terminals";
 
 const GRID = { cols: 80, rows: 24 };
 const ends: (() => void)[] = [];
@@ -73,6 +75,19 @@ test("a terminal is read without starting its shell", async () => {
   const pid = await (await show(client, "a")).pid("$$");
   expect(await read("a")).toContain(`pid=${pid}.`);
   expect(await read("b")).toBeUndefined();
+});
+
+test("a command is started for a secret and gets it, and one that does not ask for it does not", async () => {
+  const { connect } = setup();
+  const bench = new Bench([], () => {});
+  const terminals = new Terminals("/", bench, connect());
+  const ask = `sh -c 'stty -echo; printf "Pass""word: "; read secret; stty echo; echo; echo "got: $secret"'`;
+  const id = await terminals.enterInto(ask, "made-up", AbortSignal.timeout(20_000));
+  for (let said = ""; !said.includes("got: [hidden]");) said = (await terminals.read(id)) ?? "";
+  await expect(terminals.enterInto("cat", "made-up", AbortSignal.timeout(1000))).rejects.toThrow("did not ask");
+  const [, other] = bench.all.map((tab) => tab.id);
+  expect(await terminals.read(other!)).not.toContain("made-up");
+  expect(await terminals.asks(other!)).toBeUndefined();
 });
 
 async function until(holds: () => boolean) {

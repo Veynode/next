@@ -11,6 +11,7 @@ import { DrawPictureContext, pictureId, shownOf } from "./pictures"
 import { PlanList } from "./PlanList"
 import { QuestionCard } from "./QuestionCard"
 import type { Row } from "./rows"
+import { SecretCard } from "./SecretCard"
 import { SentCommand } from "./SentCommand"
 import { SentTextPart } from "./SentTextPart"
 import { ShowMore } from "./ShowMore"
@@ -68,6 +69,8 @@ export const AgentRow = memo((props: AgentRowProps) => {
       return <QuestionCard item={item} onAnswer={onAnswer} />
     case "takeover":
       return <TakeoverStep item={item} onAnswer={onAnswer} />
+    case "secret":
+      return <SecretCard item={item} onAnswer={onAnswer} />
     case "notice":
       return (
         <Marker data-tone={item.tone} className="text-sm">

@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { ComputerUse } from "@veynode/protocol";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Computer, type ComputerUser } from "./computer";
-import { computerTools, treeOf } from "./computer-tools";
+import { computerTools, secretField, treeOf } from "./computer-tools";
 import { runTool } from "./tool";
 
 /** Answers as agent-desktop does, with what it was asked. In `denied` is what macOS does not allow. */
 const PROGRAM = `#!${process.execPath}
-const { appendFileSync, existsSync } = require("node:fs");
+const { appendFileSync, existsSync, readFileSync } = require("node:fs");
 if (process.argv[2] === "session") {
   const kept = __dirname + "/sessions";
   if (process.argv[3] === "start") appendFileSync(kept, "kept");
@@ -28,6 +28,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     return say(id, { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "fake", version: "1" } });
   if (method !== "tools/call") return console.log(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32601, message: "No" } }));
   const { name, arguments: args } = params;
+  if (name === "desktop_set_value") appendFileSync(__dirname + "/set", args.value);
   if (name.startsWith("desktop_cursor_overlay_") || name === "desktop_click")
     appendFileSync(__dirname + "/screen", [name.split("_").at(-1), args.label, args.accent].filter(Boolean).join(" ") + "\\n");
   // This one never ends by itself.
@@ -39,6 +40,8 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   const data =
     name === "desktop_list_windows"
       ? []
+      : name === "desktop_snapshot"
+      ? JSON.parse(readFileSync(__dirname + "/field", "utf8"))
       : name === "desktop_permissions"
       ? { accessibility: state("accessibility"), screen_recording: state("screen") }
       : { name, args, headed: process.argv.includes("--headed"), disposition: { delivery: name } };
@@ -138,6 +141,28 @@ test("each app that is opened and the real mouse are asked for by themselves", a
   await call("a", "computer_mouse", { action: "hover", ref: "@s1:e1" });
   await call("a", "computer_mouse", { action: "hover", ref: "@s1:e1" });
   expect(asked).toEqual(["Use this computer", "Open Notes", "Open Notes", "Use the real mouse"]);
+});
+
+test("a secret goes only into a field that hides it, as long as that is the one the person was shown", async () => {
+  const shows = (title: string, states: string[]) =>
+    writeFileSync(
+      join(folder, "field"),
+      JSON.stringify({ app: "Shop", window: { title }, tree: { role: "textfield", name: "Password", states } }),
+    );
+  const find = () => secretField(computer, user("a"), "@s1:e1");
+  const { signal } = new AbortController();
+  shows("Sign in", ["focused"]);
+  await expect(find()).rejects.toThrow("hand_over");
+  shows("Sign in", ["secure"]);
+  const { place, put } = await find();
+  expect(place).toEqual({ kind: "field", app: "Shop", window: "Sign in", field: "Password" });
+  shows("Forum", ["secure"]);
+  await expect(put("made-up", signal)).rejects.toThrow("not the one");
+  expect(existsSync(join(folder, "set"))).toBe(false);
+  shows("Sign in", ["secure"]);
+  held = (acts) => (acts ? "A question waits" : undefined);
+  expect(await put("made-up", signal)).not.toContain("made-up");
+  expect(readFileSync(join(folder, "set"), "utf8")).toBe("made-up");
 });
 
 test("one chat has the screen until its turn ends", async () => {

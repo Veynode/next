@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import type { SessionEntry, SessionEvent, SessionUpdate } from "@veynode/protocol"
+import type { SecretAsk, SessionEntry, SessionEvent, SessionUpdate } from "@veynode/protocol"
 
 import {
   cutAfter,
@@ -223,6 +223,25 @@ test("what the person does by hand waits beyond the turn, until they say how it 
     "skipped",
     undefined,
   ])
+})
+
+test("a secret waits beyond the turn, until it is in its place or not", () => {
+  const secret: SecretAsk = { what: "Key", reason: "", place: { kind: "file", path: ".env", name: "KEY" } }
+  const asked = ["a", "b", "c", "d"].map((requestId) => ({ type: "secret" as const, requestId, secret }))
+  const given = (requestId: string, done: boolean): SessionEntry => ({
+    type: "answer",
+    requestId,
+    answer: { kind: "given", done },
+  })
+  const skipped: SessionEntry = { type: "answer", requestId: "c", answer: { kind: "decline" } }
+  const { items } = read(prompt, ...asked, end, given("a", true), given("b", false), skipped)
+  expect(items.slice(1).map((item) => item.kind === "secret" && item.answer)).toEqual([
+    "done",
+    "failed",
+    "skipped",
+    undefined,
+  ])
+  expect(waits(items.at(-1)!)).toBe(true)
 })
 
 test("a subagent's work belongs to the call that started it and does not divide the agent's words", () => {

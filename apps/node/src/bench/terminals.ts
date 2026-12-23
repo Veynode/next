@@ -1,6 +1,7 @@
 import { type MainTerminal, readOutput } from "@veynode/protocol";
 
 import type { Bench } from "../bench";
+import { plainText } from "./plain-text";
 import type { TerminalClient } from "./terminal-client";
 
 const PREFIX = "terminal-";
@@ -10,6 +11,13 @@ type Main = { id: string; first: string | undefined; onChange: (now: MainTermina
 
 /** A shell that has said nothing more for this long has its prompt there, and listens. */
 const PROMPT_MS = 250;
+/** How often a command that was started is asked whether it waits for a secret by now. */
+const ASK_MS = 100;
+/** So many of the last lines say what a secret is asked for. */
+const LAST_LINES = 2;
+const LONGEST_ASK = 500;
+/** A terminal takes no longer line, on a Mac. */
+const LONGEST_LINE = 1000;
 
 /** The name, or with the first number that makes it one of its own. */
 export function nextTitle(name: string, taken: string[]): string {
@@ -78,6 +86,44 @@ export class Terminals {
     return this.get(tabId).read();
   }
 
+  /** What waits in a terminal for something it does not show: where it asked, and the last lines there. */
+  async asks(tabId: string): Promise<{ askedAt: number; lines: string } | undefined> {
+    const terminal = this.get(tabId);
+    const askedAt = await terminal.asksAt();
+    if (askedAt === undefined) return undefined;
+    const { lines } = plainText((await terminal.read()) ?? "");
+    return { askedAt, lines: lines.filter(Boolean).slice(-LAST_LINES).join("\n").slice(-LONGEST_ASK) };
+  }
+
+  /** Types a secret for what asked at that place, unless that does not wait for it any more. */
+  async enter(tabId: string, secret: string, askedAt: number): Promise<void> {
+    mustFit(secret);
+    if (!(await this.get(tabId).enter(secret, askedAt))) throw new Error("The terminal does not wait for it any more");
+  }
+
+  /** Starts a command in a new tab, and types a secret as soon as that asks for one. The id of the tab. */
+  async enterInto(command: string, secret: string, signal: AbortSignal): Promise<string> {
+    mustFit(secret);
+    const id = this.add(undefined, `${command}\r`);
+    const terminal = this.get(id);
+    const { watching, opened } = terminal.watch(0, { cols: 80, rows: 24 }, (output) =>
+      watching.ack(readOutput(output).bytes.length),
+    );
+    try {
+      await opened;
+      while (!signal.aborted) {
+        // What asks before the command is there is not the command.
+        const askedAt = this.#first.has(id) ? undefined : await terminal.asksAt();
+        if (askedAt !== undefined && (await terminal.enter(secret, askedAt))) return id;
+        await Bun.sleep(ASK_MS);
+      }
+      throw new Error("The command did not ask for it, so it was not typed in");
+    } finally {
+      watching.leave();
+      this.takeBack(id);
+    }
+  }
+
   #getMain({ id, onChange }: Main): ReturnType<TerminalClient["get"]> {
     return this.#typing(
       id,
@@ -129,4 +175,8 @@ export class Terminals {
     if (!this.#bench.all.some((tab) => tab.id === tabId && tab.kind === "terminal" && tab.ended !== ended)) return;
     this.#bench.change(tabId, (tab) => (tab.kind === "terminal" ? { ...tab, ended } : tab));
   }
+}
+
+function mustFit(secret: string): void {
+  if (Buffer.byteLength(secret) > LONGEST_LINE) throw new Error("It is too long to be typed into a terminal");
 }

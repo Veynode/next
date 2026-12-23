@@ -19,13 +19,18 @@ export type HostRequest = { id?: number } & (
   | { do: "leave"; channel: number }
   | { do: "restart"; terminal: string; cwd: string }
   | { do: "read"; terminal: string }
+  | { do: "asks"; terminal: string }
+  | { do: "enter"; terminal: string; secret: string; askedAt: number }
   | { do: "end"; terminal: string }
   /** Ends every other. */
   | { do: "keep"; terminals: string[] }
   | { do: "stop" }
 );
-/** `output`: null when no page has shown the terminal yet, so there is no shell. */
-type HostAnswer = { ended?: boolean; output?: string | null };
+/**
+ * `output`: null when no page has shown the terminal yet, so there is no shell. `askedAt`: null when nothing in it waits
+ * for what it does not show.
+ */
+type HostAnswer = { ended?: boolean; output?: string | null; askedAt?: number | null; entered?: boolean };
 /** What is printed comes as a frame. `ended` in an answer: how the terminal is, elsewhere: which one it is. */
 export type HostMessage = { version: number } | ({ id: number; error?: string } & HostAnswer) | { ended: string };
 
@@ -89,6 +94,10 @@ export function hostTerminals(path: string): void {
         return {};
       case "read":
         return { output: terminals.get(request.terminal)?.read() ?? null };
+      case "asks":
+        return { askedAt: terminals.get(request.terminal)?.asksAt ?? null };
+      case "enter":
+        return { entered: terminals.get(request.terminal)?.enter(request.secret, request.askedAt) ?? false };
       case "end":
         end(request.terminal);
         return {};

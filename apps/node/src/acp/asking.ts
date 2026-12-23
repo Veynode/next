@@ -2,7 +2,7 @@ import type { Asking, SessionEntry, SessionEvent, ToolCallUpdate, ToolKind } fro
 
 import { VEYNODE } from "../mcp/servers";
 
-type Question = Extract<SessionEntry, { type: "permission" | "question" | "takeover" }>;
+type Question = Extract<SessionEntry, { type: "permission" | "question" | "takeover" | "secret" }>;
 
 /** What may stand beside a command and asks for nothing more. Codex adds the hosts and folders it wants opened. */
 const HARMLESS = new Set(["command", "cwd", "description", "timeout", "run_in_background"]);
@@ -16,6 +16,7 @@ export function askingOf(asked: Question, events: SessionEvent[], at: number): A
   const { requestId } = asked;
   if (asked.type === "question") return { requestId, at, text: cut(asked.message) };
   if (asked.type === "takeover") return { requestId, at, text: cut(asked.takeover.task) };
+  if (asked.type === "secret") return { requestId, at, text: cut(asked.secret.what) };
   const { toolCall, options } = asked;
   const command = kindOf(toolCall, events) === "execute" ? commandOf(toolCall, events) : undefined;
   const text = command ?? said(toolCall, events, ({ title }) => title ?? undefined) ?? "";
