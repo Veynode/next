@@ -160,7 +160,8 @@ test("nothing goes over what Git ignores or is told of: another repository's fil
   const goesBack = () => repository.reset(second, first, false);
 
   put("Names.txt", "mine");
-  await expect(goesBack()).rejects.toThrow("1 file here would be overwritten");
+  // Only where the disk takes both spellings for one file, unlike most on Linux.
+  if (existsSync(join(top, "names.txt"))) await expect(goesBack()).rejects.toThrow("1 file here would be overwritten");
   expect(read("Names.txt")).toBe("mine");
   rmSync(join(top, "Names.txt"));
 

@@ -163,10 +163,10 @@ agent({ name: "fake" })
       if (text === "go on") setTimeout(async () => {
         const task = (update) => client.notify(methods.client.session.update, {
           sessionId,
-          update: { asyncTaskId: "own", taskType: "turn", ...update },
+          update: { asyncTaskId: "own", ...update },
         });
         const isStopped = new Promise((resolve) => (cancelled = resolve));
-        await task({ sessionUpdate: "async_task_spawned" });
+        await task({ sessionUpdate: "async_task_spawned", taskType: "turn" });
         await client.request(methods.client.session.requestPermission, {
           sessionId,
           toolCall: { toolCallId: "t1", title: "ls" },
