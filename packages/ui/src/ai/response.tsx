@@ -4,11 +4,14 @@ import { type ComponentProps, memo } from "react"
 import { type ControlsConfig, Streamdown } from "streamdown/core"
 
 import { codeHighlighter } from "../diff/highlight"
+import { withFormulas } from "./formulas"
 import { rehypePlugins } from "./raw-html"
 import { pictureName } from "./response-blocks"
 import { ResponseTable } from "./response-table"
+import { useMath } from "./use-math"
+import { useWideFormulas } from "./wide-formulas"
 
-const plugins = { cjk, code: codeHighlighter }
+const plain = { cjk, code: codeHighlighter }
 const controls: ControlsConfig = {
   code: { copy: true, download: false },
   mermaid: false,
@@ -46,23 +49,31 @@ function withoutHalfTable(text: string): string {
   return inTable || inCode ? text : before
 }
 
-/** AI Elements' MessageResponse: an answer in Markdown, with our colours for code and no maths or diagrams. */
-export const MessageResponse = memo(({ children, streaming = false, className }: MessageResponseProps) => (
-  <div data-slot="response" className={cn("min-w-0", className)}>
-    <Streamdown
-      // Not "static" at the end: that draws all of it anew, a little apart from where it was.
-      mode="streaming"
-      parseIncompleteMarkdown={streaming}
-      isAnimating={streaming}
-      plugins={plugins}
-      rehypePlugins={rehypePlugins}
-      controls={controls}
-      components={components}
-      linkSafety={{ enabled: false }}
-      lineNumbers={false}
-    >
-      {streaming ? withoutHalfTable(children) : children}
-    </Streamdown>
-  </div>
-))
+/** AI Elements' MessageResponse: an answer in Markdown, with our colours for code and no diagrams. */
+export const MessageResponse = memo(({ children, streaming = false, className }: MessageResponseProps) => {
+  const written = withFormulas(children, streaming)
+  const math = useMath(written.some)
+  const plugins = math ? { ...plain, math } : plain
+  const response = useWideFormulas(math !== undefined)
+  // Without what draws them, formulas are as they were written.
+  const text = math ? written.text : children
+  return (
+    <div ref={response} data-slot="response" className={cn("min-w-0", className)}>
+      <Streamdown
+        // Not "static" at the end: that draws all of it anew, a little apart from where it was.
+        mode="streaming"
+        parseIncompleteMarkdown={streaming}
+        isAnimating={streaming}
+        plugins={plugins}
+        rehypePlugins={rehypePlugins}
+        controls={controls}
+        components={components}
+        linkSafety={{ enabled: false }}
+        lineNumbers={false}
+      >
+        {streaming ? withoutHalfTable(text) : text}
+      </Streamdown>
+    </div>
+  )
+})
 MessageResponse.displayName = "MessageResponse"

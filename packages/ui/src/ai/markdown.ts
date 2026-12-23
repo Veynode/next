@@ -2,3 +2,4 @@
 export * from "./reasoning"
 export * from "./response"
 export { responseBlocks } from "./response-blocks"
+export { lacksMath, useMathWait } from "./use-math"

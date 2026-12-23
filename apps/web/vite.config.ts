@@ -53,7 +53,7 @@ const firstScript: Plugin = {
 const WORKER = new URL("./src/router/service-worker.ts", import.meta.url)
 /**
  * Writes the service worker, with the files it keeps from the start: the first script, what that loads by itself right
- * after (shell/later.tsx), and what those need. Not what few chats need, such as the grammars of the languages.
+ * after (shell/later.tsx), and what those need. Not what few chats need: the grammars of the languages, or formulas.
  */
 const serviceWorker: Plugin = {
   name: "veynode:service-worker",
@@ -71,6 +71,9 @@ const serviceWorker: Plugin = {
     // The terminal's too: a page that is open while Veynode is updated finds its own only here.
     for (const chunk of Object.values(bundle))
       if (chunk.type === "chunk" && (chunk.isEntry || chunk.name === "screen")) add(chunk.fileName)
+    for (const chunk of Object.values(bundle))
+      if (chunk.type === "chunk" && !files.has(chunk.fileName))
+        chunk.viteMetadata?.importedCss.forEach((name) => files.delete(name))
     const FILES = Array.from(files, (name) => `/${name}`).toSorted()
     const { code } = await transformWithOxc(await readFile(WORKER, "utf8"), WORKER.pathname)
     const BUILD = createHash("sha256")
@@ -79,6 +82,16 @@ const serviceWorker: Plugin = {
       .slice(0, 12)
     const source = `const BUILD = ${JSON.stringify(BUILD)}\nconst FILES = ${JSON.stringify(FILES)}\n${code}`
     this.emitFile({ type: "asset", fileName: "sw.js", source })
+  },
+}
+
+/** The styles of KaTeX name each of its fonts in three formats. Every browser takes the first. */
+const oneFormat: Plugin = {
+  name: "veynode:one-format",
+  enforce: "pre",
+  transform: {
+    filter: { id: /\/katex[^/]*\.css$/ },
+    handler: (code) => code.replace(/,\s*url\([^)]*\.(?:woff|ttf)\) format\("[^"]*"\)/g, ""),
   },
 }
 
@@ -103,6 +116,7 @@ export default defineConfig({
     }),
     react({ compiler: true }),
     tailwindcss(),
+    oneFormat,
     reloadOnRouteChange,
     oneVite,
     firstScript,

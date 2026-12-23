@@ -302,6 +302,46 @@
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
+/* Formulas, from KaTeX. Its own size makes lines with one in them higher than the others. */
+[data-slot="response"] .katex {
+  font-size: 1.1em;
+  line-height: 1;
+}
+/* What is there for screen readers is out of sight, and not a part of what is selected. */
+[data-slot="response"] .katex-mathml {
+  user-select: none;
+}
+[data-slot="response"] :is(.katex-display, .katex[data-wide]) {
+  overflow: auto hidden;
+  scrollbar-width: thin;
+}
+/* Room for what is higher than its line: it would be cut. */
+[data-slot="response"] .katex-display {
+  margin-block: 8px;
+  padding-block: 6px;
+}
+[data-slot="response"] .katex[data-wide] {
+  display: inline-block;
+  max-width: 100%;
+  padding-block: 6px;
+  vertical-align: middle;
+}
+/* Its number stays beside it: KaTeX has it over the end of a wide one. */
+[data-slot="response"] .katex-display .katex-html:has(> .katex-tag) {
+  display: flex;
+  align-items: baseline;
+  width: max-content;
+  min-width: 100%;
+
+  > .katex-base:first-child,
+  > .katex-tag {
+    margin-left: auto;
+  }
+  > .katex-tag {
+    position: static;
+    padding-left: 24px;
+  }
+}
 /* Headings inside an answer part the text; they are not a page's. In a chat there are two sizes, 16px for
    what is said and 14px for the rest: headings stand out by weight and the room above them. */
 [data-slot="response"] :is(h1, h2, h3, h4, h5, h6) {

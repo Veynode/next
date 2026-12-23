@@ -1,5 +1,6 @@
 import { AgentTranscript, type AgentTranscriptProps } from "@veynode/chat"
 import { usePage } from "@veynode/navigation/react"
+import { lacksMath, useMathWait } from "@veynode/ui/markdown"
 import { useEffect, useState } from "react"
 
 import { followLinks } from "../follow-links"
@@ -23,10 +24,14 @@ function afterFrame(then: () => void): () => void {
   }
 }
 
+const answersOf = ({ items }: AgentTranscriptProps["timeline"]) =>
+  items.flatMap((item) => (item.kind === "text" ? [item.text] : []))
+
 /**
  * The transcript of a session. The first one takes a while to draw, so the page is shown before it, with a skeleton
  * in its place; so is any other whose log is not here yet. One that comes as the page is about to slide in lets it set
- * off first: from then on the browser moves the page by itself, whatever is drawn.
+ * off first: from then on the browser moves the page by itself, whatever is drawn. The first with a formula in it waits
+ * for what draws those.
  */
 export function Talk({
   readable,
@@ -42,8 +47,10 @@ export function Talk({
   const { active } = usePage()
   /** The page has set off. One that is still built out of sight, while its link is pressed, does not wait for that. */
   const [off, setOff] = useState(false)
-  const [begun, setBegun] = useState(readable && painted)
-  if (!begun && readable && painted && (off || !active)) setBegun(true)
+  const { timeline } = transcript
+  const [begun, setBegun] = useState(() => readable && painted && !lacksMath(answersOf(timeline)))
+  const waitsForMath = useMathWait(!begun && readable && lacksMath(answersOf(timeline)))
+  if (!begun && readable && painted && (off || !active) && !waitsForMath) setBegun(true)
   const drawn = readable && begun
   const [waited] = useState(!drawn)
   useEffect(() => {

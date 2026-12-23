@@ -4,16 +4,23 @@ import remarkParse from "remark-parse"
 import { defaultRemarkPlugins, parseMarkdownIntoBlocks } from "streamdown/core"
 import { unified } from "unified"
 
+import { withFormulas } from "./formulas"
+
 const markdown = unified()
   .use(remarkParse)
   .use([...cjk.remarkPluginsBefore, ...Object.values(defaultRemarkPlugins), ...cjk.remarkPluginsAfter])
   .freeze()
 
+/** Only drawing them tells how high formulas are, and they may not be drawn yet. */
+export type Formula = { type: "math"; value: string }
+
 /** What a MessageResponse draws for this Markdown: the same blocks, with the same words in them. */
-export const responseBlocks = (text: string): RootContent[] =>
-  parseMarkdownIntoBlocks(text).flatMap((block) =>
-    (markdown.runSync(markdown.parse(block)) as Root).children.map(drawn),
-  )
+export const responseBlocks = (text: string): (RootContent | Formula)[] =>
+  withFormulas(text).some
+    ? [{ type: "math", value: text }]
+    : parseMarkdownIntoBlocks(text).flatMap((block) =>
+        (markdown.runSync(markdown.parse(block)) as Root).children.map(drawn),
+      )
 
 function drawn<T extends Nodes>(node: T): T {
   // A picture is a link to it.
