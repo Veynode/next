@@ -152,7 +152,7 @@ button[data-slot="blame"] {
     background: var(--waiting-tint);
     color: var(--waiting);
   }
-  & [aria-checked="true"] {
+  & [aria-pressed="true"] {
     background: var(--foreground);
     color: var(--background);
   }

@@ -170,16 +170,9 @@ type SidesProps = { names: Names; side: Side | undefined; onSide: (side: Side) =
 function Sides({ names: [ours, theirs], side, onSide }: SidesProps) {
   const each = { ours, theirs, both: "Both" }
   return (
-    <div role="radiogroup" aria-label="Which version" data-slot="conflict-sides">
+    <div role="group" aria-label="Which version" data-slot="conflict-sides">
       {(["ours", "theirs", "both"] as const).map((one) => (
-        <button
-          key={one}
-          type="button"
-          role="radio"
-          aria-checked={side === one}
-          data-side={one}
-          onClick={() => onSide(one)}
-        >
+        <button key={one} type="button" aria-pressed={side === one} data-side={one} onClick={() => onSide(one)}>
           {each[one]}
         </button>
       ))}
