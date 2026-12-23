@@ -72,7 +72,10 @@ function StartOn({ place, chosen, onKind, children }: StartOnProps) {
   const [last] = useState(sessions[0])
   // The first agent was installed in one, to chat with it.
   const [hadNone] = useState(agents.length === 0)
-  const kind = chosen ?? (last && last.agent === undefined && !hadNone ? "terminal" : "chat")
+  // What was written and not sent is to be seen again. It stays the chat when that is deleted.
+  const [hasWritten, setHasWritten] = useState(false)
+  if (!hasWritten && (written[0].text !== "" || written[0].attached.length > 0)) setHasWritten(true)
+  const kind = chosen ?? (last && last.agent === undefined && !hadNone && !hasWritten ? "terminal" : "chat")
   // The person may come back from a terminal where one was installed.
   useQuery({ ...agentsQuery(place), enabled: usePage().active })
   const [agentId, setAgentId] = useState(() => sessions.find(({ agent }) => agent !== undefined)?.agent)
