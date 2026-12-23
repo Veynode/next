@@ -39,8 +39,10 @@ export async function readFile(path: string, known?: string, within?: Size): Pro
   const mimeType = PICTURES[extname(path).toLowerCase()];
   if (mimeType !== undefined) {
     if (size > MOST_PICTURE) return { kind: "other", version, why: "size" };
-    const bytes = Buffer.from(await file.bytes());
-    const picture = within ? await shownOf(mimeType, bytes, within) : { mimeType, bytes };
+    const read = async () => Buffer.from(await file.bytes());
+    const picture = within
+      ? await fewAtOnce(async () => shownOf(mimeType, await read(), within))
+      : { mimeType, bytes: await read() };
     if (typeof picture === "string") return { kind: "other", version, why: picture };
     const { bytes: data, ...rest } = picture;
     return { kind: "picture", version, ...rest, data: data.toString("base64") };
@@ -51,6 +53,24 @@ export async function readFile(path: string, known?: string, within?: Size): Pro
   // A character that the cut goes through is left out.
   return { kind: "text", version, text: new TextDecoder().decode(bytes, { stream: cut }), cut };
 }
+
+/**
+ * A page asks for all pictures of an answer together, and each is in memory whole. Two: the one that is only in the cloud
+ * so far does not keep the others waiting.
+ */
+async function fewAtOnce<T>(work: () => Promise<T>): Promise<T> {
+  if (free > 0) free--;
+  else await new Promise<void>((begin) => waiting.push(begin));
+  try {
+    return await work();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else free++;
+  }
+}
+let free = 2;
+const waiting: (() => void)[] = [];
 
 /** Whether a path leads to something in a folder, wherever the links on the way go. */
 export async function isInside(path: string, folder: string): Promise<boolean> {

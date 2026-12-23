@@ -53,6 +53,8 @@ function sizesIn(event: SessionEvent, { events: log, session }: From): LinkedSiz
   const paths = new Set(linksIn(text).flatMap((address) => linkedPicture(address) ?? []));
   const sizes: LinkedSizes = {};
   for (const path of [...paths].slice(0, MOST_SIZES)) {
+    // On Linux nothing here reads one, so it stays a link: a small file may hold a picture that hangs the page.
+    if (process.platform === "linux" && /\.avif$/i.test(path)) continue;
     const at = resolve(session.cwd, path);
     if (!isElsewhere(at)) sizes[path] = sizeOnDisk(at);
   }
