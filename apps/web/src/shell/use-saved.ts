@@ -19,6 +19,7 @@ type Preference =
   | "desktop-microphone"
   | "desktop-shortcuts"
   | "desktop-zoom-hint"
+  | "pinned-desktops"
 
 /** Where a preference is in `localStorage`. At veynode.com the website and the Veynode before this one have names there too. */
 export const savedKey = (preference: Preference) => `veynode-${HOSTED ? "next-" : ""}${preference}`
@@ -63,6 +64,10 @@ export const orElse =
   <T extends number | boolean | string>(initial: T) =>
   (saved: unknown): T =>
     typeof saved === typeof initial ? (saved as T) : initial
+
+/** The texts in what was saved, if that is a list. */
+export const strings = (saved: unknown): string[] =>
+  Array.isArray(saved) ? (saved as unknown[]).filter((one) => typeof one === "string") : []
 
 /** What was saved if it is one of these, and else the first. */
 export const oneOf =

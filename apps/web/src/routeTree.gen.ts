@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from "./routes/index"
 import { Route as NewRouteImport } from "./routes/new"
 import { Route as OverviewRouteImport } from "./routes/overview"
 import { Route as SettingsRouteImport } from "./routes/settings"
+import { Route as ComputersComputerIdRouteImport } from "./routes/computers.$computerId"
 import { Route as SSessionIdRouteImport } from "./routes/s.$sessionId"
 import { Route as SettingsAccountRouteImport } from "./routes/settings.account"
 import { Route as SettingsAgentsRouteImport } from "./routes/settings.agents"
@@ -47,6 +48,11 @@ const OverviewRoute = OverviewRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: "/settings",
   path: "/settings",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ComputersComputerIdRoute = ComputersComputerIdRouteImport.update({
+  id: "/computers/$computerId",
+  path: "/computers/$computerId",
   getParentRoute: () => rootRouteImport,
 } as any)
 const SSessionIdRoute = SSessionIdRouteImport.update({
@@ -134,6 +140,7 @@ export interface FileRoutesByFullPath {
   "/new": typeof NewRoute
   "/overview": typeof OverviewRouteWithChildren
   "/settings": typeof SettingsRouteWithChildren
+  "/computers/$computerId": typeof ComputersComputerIdRoute
   "/s/$sessionId": typeof SSessionIdRouteWithChildren
   "/settings/account": typeof SettingsAccountRoute
   "/settings/agents": typeof SettingsAgentsRoute
@@ -155,6 +162,7 @@ export interface FileRoutesByTo {
   "/new": typeof NewRoute
   "/overview": typeof OverviewRouteWithChildren
   "/settings": typeof SettingsRouteWithChildren
+  "/computers/$computerId": typeof ComputersComputerIdRoute
   "/s/$sessionId": typeof SSessionIdRouteWithChildren
   "/settings/account": typeof SettingsAccountRoute
   "/settings/agents": typeof SettingsAgentsRoute
@@ -177,6 +185,7 @@ export interface FileRoutesById {
   "/new": typeof NewRoute
   "/overview": typeof OverviewRouteWithChildren
   "/settings": typeof SettingsRouteWithChildren
+  "/computers/$computerId": typeof ComputersComputerIdRoute
   "/s/$sessionId": typeof SSessionIdRouteWithChildren
   "/settings/account": typeof SettingsAccountRoute
   "/settings/agents": typeof SettingsAgentsRoute
@@ -200,6 +209,7 @@ export interface FileRouteTypes {
     | "/new"
     | "/overview"
     | "/settings"
+    | "/computers/$computerId"
     | "/s/$sessionId"
     | "/settings/account"
     | "/settings/agents"
@@ -221,6 +231,7 @@ export interface FileRouteTypes {
     | "/new"
     | "/overview"
     | "/settings"
+    | "/computers/$computerId"
     | "/s/$sessionId"
     | "/settings/account"
     | "/settings/agents"
@@ -242,6 +253,7 @@ export interface FileRouteTypes {
     | "/new"
     | "/overview"
     | "/settings"
+    | "/computers/$computerId"
     | "/s/$sessionId"
     | "/settings/account"
     | "/settings/agents"
@@ -264,6 +276,7 @@ export interface RootRouteChildren {
   NewRoute: typeof NewRoute
   OverviewRoute: typeof OverviewRouteWithChildren
   SettingsRoute: typeof SettingsRouteWithChildren
+  ComputersComputerIdRoute: typeof ComputersComputerIdRoute
   SSessionIdRoute: typeof SSessionIdRouteWithChildren
 }
 
@@ -295,6 +308,13 @@ declare module "@tanstack/react-router" {
       path: "/settings"
       fullPath: "/settings"
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/computers/$computerId": {
+      id: "/computers/$computerId"
+      path: "/computers/$computerId"
+      fullPath: "/computers/$computerId"
+      preLoaderRoute: typeof ComputersComputerIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     "/s/$sessionId": {
@@ -487,6 +507,7 @@ const rootRouteChildren: RootRouteChildren = {
   NewRoute: NewRoute,
   OverviewRoute: OverviewRouteWithChildren,
   SettingsRoute: SettingsRouteWithChildren,
+  ComputersComputerIdRoute: ComputersComputerIdRoute,
   SSessionIdRoute: SSessionIdRouteWithChildren,
 }
 export const routeTree = rootRouteImport

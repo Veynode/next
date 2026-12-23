@@ -1,10 +1,7 @@
-import { savedAtom } from "../../shell/use-saved"
+import { savedAtom, strings } from "../../shell/use-saved"
 
 /** The order the person dragged the list into: its folders by their key, and the chats of a folder by their id. */
 export type Order = { folders: string[]; chats: Record<string, string[]> }
-
-const strings = (saved: unknown) =>
-  Array.isArray(saved) ? (saved as unknown[]).filter((one) => typeof one === "string") : []
 
 export function readOrder(saved: unknown): Order {
   const { folders, chats } = (saved ?? {}) as { folders?: unknown; chats?: unknown }

@@ -6,6 +6,7 @@ import { FolderDialog } from "./features/agents/FolderDialog"
 import { RenameDialog } from "./features/agents/RenameDialog"
 import { SessionDialog } from "./features/agents/SessionActions"
 import { TerminalIconDialog } from "./features/agents/TerminalIconDialog"
+import { PinnedDesktopDialog } from "./features/chats/PinnedDesktopDialog"
 import { AllowBrowser } from "./features/settings/AllowBrowser"
 import { later, WaitingDialog } from "./shell/later"
 
@@ -46,6 +47,7 @@ export const overlays = {
     paged: true,
     bare: true,
   },
+  "pinned-desktop": { view: PinnedDesktopDialog },
   rename: { view: RenameDialog },
   server: { view: later(async () => (await import("./features/settings/ServerDialog")).ServerDialog, WAITING) },
   "server-client": {
