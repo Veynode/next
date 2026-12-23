@@ -200,6 +200,26 @@
   color: var(--muted-foreground);
 }
 
+/* A chat is read, and for long, so its words are larger than those around it, in two sizes: 17px for what is said and
+   15px for the rest, such as steps and tables. On a phone they are 18 and 16px, and what is under the composer goes with
+   them. Code stays at 14px, which its font makes as large. */
+[data-slot="transcript"] {
+  --text-base: 17px;
+  --text-base--line-height: 26px;
+  --text-sm: 15px;
+  --text-sm--line-height: 22px;
+  /* A question's fields. */
+  --field-text: var(--text-base);
+}
+:is([data-slot="transcript"], [data-slot="chat-compose"]) {
+  @variant max-md {
+    --text-base: 18px;
+    --text-base--line-height: 28px;
+    --text-sm: 16px;
+    --text-sm--line-height: 24px;
+  }
+}
+
 [data-slot="response"] a {
   color: var(--link);
 }
@@ -230,7 +250,7 @@
   border: 0;
   padding: 4px 12px 12px;
   background: none;
-  font-size: var(--text-sm);
+  font-size: 14px;
   line-height: 20px;
 }
 /* Code that is still empty is one line high, before its colours come and after. */
@@ -253,7 +273,7 @@
   width: 100%;
   border-collapse: collapse;
   font-size: var(--text-sm);
-  line-height: 20px;
+  line-height: var(--text-sm--line-height);
 }
 [data-slot="response-table"] :is(th, td) {
   padding: 8px 12px;
@@ -339,12 +359,12 @@
     padding-left: 24px;
   }
 }
-/* Headings inside an answer part the text; they are not a page's. In a chat there are two sizes, 16px for
-   what is said and 14px for the rest: headings stand out by weight and the room above them. */
+/* Headings inside an answer part the text; they are not a page's: they are as large as it, and stand out by weight and
+   the room above them. */
 [data-slot="response"] :is(h1, h2, h3, h4, h5, h6) {
   margin-block: 18px 6px;
   font-size: var(--text-base);
-  line-height: 24px;
+  line-height: var(--text-base--line-height);
   font-weight: 600;
 }
 [data-slot="response"] :is(h1, h2) {

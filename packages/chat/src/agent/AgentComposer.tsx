@@ -369,7 +369,7 @@ function useCommandMenu(commands: AvailableCommand[], text: string, setText: (te
             take(command)
           }}
         >
-          <span className="flex-none font-medium">/{command.name}</span>
+          <span className="max-w-full flex-none truncate font-medium">/{command.name}</span>
           <span className="min-w-0 truncate text-sm text-muted-foreground">{command.description}</span>
         </li>
       ))}

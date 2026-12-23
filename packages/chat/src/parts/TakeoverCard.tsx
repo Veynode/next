@@ -58,7 +58,7 @@ export function TakeoverCard({ takeover, name = "", postpones = true, away = tru
           <h4 className="text-sm font-semibold">
             <CollapsibleTrigger className="flex w-full items-start gap-1 text-left">
               <span className="min-w-0">{takeover.task}</span>
-              <ChevronDownIcon data-chevron className="mt-0.5 size-4 flex-none text-muted-foreground" />
+              <ChevronDownIcon data-chevron className="h-lh w-4 flex-none text-muted-foreground" />
             </CollapsibleTrigger>
           </h4>
           <div className="mt-1.5 flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
@@ -79,7 +79,7 @@ export function TakeoverCard({ takeover, name = "", postpones = true, away = tru
         <div className="flex items-center gap-2">
           {/* Its words, not its unseen edge, line up with the card. */}
           <Button variant="ghost" className="mr-auto -ml-3" onClick={() => onAction?.("skip")}>
-            Try another way
+            Another way
           </Button>
           {state === "waiting" && postpones && (
             <Button variant="outline" onClick={() => onAction?.("later")}>

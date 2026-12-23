@@ -59,7 +59,7 @@ A page says which part it takes and where that goes. It never says how high a co
 - **A row of a menu or a select** is 36px, on a phone 44px with larger words.
 - **Corners** `--corner-*`, by what has them: `rounded-sm` 8 a line of words, `rounded-md` 10 what lies in a panel, and a row of the sidebar, `rounded-lg` 14 a notice, `rounded-xl` 16 a panel, `rounded-2xl` 22 a card, `rounded-3xl` 24 a dialog, `rounded-4xl` 9 a sheet; `--corner-drawer` 40 a dialog on a phone.
 - **Shadows** `--shadow-*`, only for what lies over the page: `shadow-sm` a thing as small as a finger, or what slides in its own line and would be cut off with more, `shadow-md` the composer, `shadow-lg` what opens or is carried, `shadow-xl` a dialog.
-- **Words** are 12, 14, 16, 17 or 24px: `text-xs`, `sm`, `base`, `lg`, `2xl`.
+- **Words** are 12, 14, 16, 17 or 24px: `text-xs`, `sm`, `base`, `lg`, `2xl`. In a chat (`data-slot="transcript"`) `base` is 17 and `sm` 15, on a phone 18 and 16: it is read for long.
 - **Layers** `--layer-*`: page, divider, carried, overlay, picture, toast, splash.
 - **Times and curves** `--dur-*`, `--ease-*` in `styles/motion.css`, and the same in `motion/tokens.ts`. A class with `transition` in it takes `tint` by itself.
 - **Colours are readable.** Words are 4.5:1 on what is under them, also the white ones on each accent and a state's on its tint; the line of a field or an empty circle (`--faint`) is 3:1. A search has a magnifier instead of a line (`SearchInput`). The accent is a ground, not a colour for words: a link is `--link`. There is one red, `--failed`; `--destructive` is its name in shadcn.

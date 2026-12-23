@@ -432,6 +432,8 @@ html[data-stack-tight] [data-slot="chat-room"] {
 }
 /* The composer's capsule, for one thing to write: a hairline alone, as it lies on a card. */
 [data-slot="secret-field"] {
+  --text-base: 16px; /* what stands in it says who can read it, and fits a phone of 360px */
+  --field-text: var(--text-base);
   display: flex;
   align-items: center;
   gap: 4px;

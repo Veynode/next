@@ -16,8 +16,8 @@ export function PlanList({ entries, running }: { entries: PlanItem["entries"]; r
       </p>
       <ol className="flex flex-col gap-1">
         {entries.map(({ content, status }, i) => (
-          <li key={i} className="flex items-start gap-2 text-sm leading-5">
-            <span className="grid h-5 w-3.5 shrink-0 place-items-center text-muted-foreground">
+          <li key={i} className="flex items-start gap-2 text-sm">
+            <span className="grid h-lh w-3.5 shrink-0 place-items-center text-muted-foreground">
               {status === "completed" ? (
                 <CheckIcon className="size-3.5" />
               ) : status === "in_progress" && running ? (

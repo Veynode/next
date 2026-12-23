@@ -18,8 +18,13 @@
     var(--shadow-rest);
 }
 [data-slot="composer-editor"] {
-  font-size: var(--text-base);
+  /* As large as what is said in the chat (`transcript` in ai.css), for iOS too, which has a rule of its own for fields. */
+  --field-text: 17px;
+  font-size: var(--field-text);
   line-height: 24px;
+  @variant max-md {
+    --field-text: 18px;
+  }
   padding-inline: 4px;
   color: var(--foreground);
   /* Its first line stays under the title bar: 160px are that bar's and what is around the words. */

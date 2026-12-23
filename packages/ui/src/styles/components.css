@@ -1,13 +1,14 @@
 /* @veynode/ui: component rules by data-slot: radius by role, buttons by height, concentric menus, bubbles, grouped rows. Imported by styles/index.css; see packages/ui/README.md. */
 /* iOS zooms the page in on a field with smaller words than 16px, at any width (an iPad, a phone on its
    side), and leaves it there. That is as they are seen: a page made smaller in Safari's menu has more px.
-   Only iOS knows this property. !important: whoever sizes a field, for iOS this is the least. */
+   Only iOS knows this property. !important: whoever sizes a field, for iOS this is the least. One with larger words says
+   so with `--field-text`. */
 @supports (-webkit-touch-callout: none) {
   input,
   textarea,
   select,
   [contenteditable]:not([contenteditable="false"]) {
-    font-size: max(16px / var(--stack-page-zoom, 1), 1rem) !important;
+    font-size: max(16px / var(--stack-page-zoom, 1), var(--field-text, 1rem)) !important;
   }
 }
 /* What a control measures: a button, a field, a select, a toggle, tabs. `--control` is how high it is drawn, and all else
@@ -257,7 +258,7 @@
   background: var(--primary);
   color: var(--primary-foreground);
 }
-/* Bubbles: 18px corners, 6px 12px padding, the message text 16px on a 24px line, at most
+/* Bubbles: 18px corners, 6px 12px padding, the message text in the size of the place (`transcript` in ai.css), at most
    min(600px, 88% - 40px) wide. */
 [data-slot="bubble"] {
   max-width: min(600px, calc(88% - 40px));
@@ -266,7 +267,7 @@
   border-radius: var(--corner-bubble);
   padding: 6px 12px;
   font-size: var(--text-base);
-  line-height: 24px;
+  line-height: var(--text-base--line-height);
   letter-spacing: -0.006em;
   transition: border-radius var(--dur-tint) var(--ease-out);
 }
