@@ -12,6 +12,14 @@
 [data-stack-depth="0"] {
   --stack-page-bg: var(--paper);
 }
+/* How high the line at the top of a page is: a title, or the tabs of the bench beside it. It has 6px over and under its
+   buttons, and on a phone 8px. */
+:root {
+  --title-bar: 44px;
+  @variant max-md {
+    --title-bar: 56px;
+  }
+}
 /* How high the window is. On an iPhone's home screen iOS starts the app under the status bar, but with a window that is
    shorter than the screen by as much, and a strip at the foot stays empty. It makes the window as high as the screen
    once the document is. */

@@ -50,7 +50,7 @@ export function SessionPage() {
 
   const isTerminal = session.agent === undefined
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background [--title-inset:calc(56px+var(--stack-inset-top,0px))]">
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background [--title-inset:calc(var(--title-bar)+var(--stack-inset-top,0px))]">
       {/* Over a talk it has no room of its own: that goes on under it. */}
       <div className={isTerminal ? "flex-none" : "absolute inset-x-0 top-0 z-10"}>
         <TitleBar

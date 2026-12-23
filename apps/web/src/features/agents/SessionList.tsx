@@ -26,7 +26,7 @@ import { FolderIcon } from "../../shell/FolderIcon"
 import { later } from "../../shell/later"
 import { RowMenu } from "../../shell/RowMenu"
 import { folderName, NO_FOLDER } from "./folder-name"
-import { CHAT_ICON, FOLDER_CHATS, FOLDER_ICON, FOLDER_ROW } from "./list-look"
+import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
 import { closedAtom, inOrder, movedTo, orderAtom, reordered } from "./order"
 import { SessionMenuItems } from "./SessionActions"
 import { SessionIcon } from "./SessionIcon"
@@ -47,9 +47,6 @@ const keyOf = ({ cwd, noFolder }: Session) => (noFolder ? NO_FOLDER : cwd)
 
 /** A dropped row goes to its place in about 150ms, without swinging. */
 const DROP = { bounceStiffness: 900, bounceDamping: 60 }
-
-/** The space between two chats is in their rows, half of it on either side: a list only knows whole rows. */
-const CHAT_ROW = "py-0.5"
 
 /** All chats are as high as this one. */
 const samples = {
@@ -196,7 +193,7 @@ function FolderGroup(props: {
   const ids = inside.map(({ id }) => id)
   return (
     <SidebarMenuItem
-      className={lift.up ? "rounded-lg bg-sidebar-accent shadow-lg" : ""}
+      className={lift.up ? "rounded-lg bg-(--raised) shadow-lg" : ""}
       render={
         <Reorder.Item
           as="li"
@@ -219,9 +216,8 @@ function FolderGroup(props: {
         />
         {/* It cuts off what is over its edges, so there is room in it for the ring and the shadow of a row. */}
         <CollapsibleContent className="-mx-2 -mt-px -mb-1">
-          <div className="px-2 pt-px pb-1">
+          <div className={`px-2 ${FOLDER_CHATS}`}>
             <SidebarMenuSub
-              className={`${FOLDER_CHATS} py-0`}
               render={
                 <Reorder.Group
                   ref={chats}
@@ -319,7 +315,7 @@ const SessionRow = memo(function SessionRow(props: {
     >
       <SidebarMenuSubButton
         // What is too long is cut off by itself, and the icon may hop over the edge.
-        className={`overflow-visible group-data-popup-open/menu-sub-item:bg-sidebar-accent has-[input]:bg-muted has-[input]:ring-2 has-[input]:ring-ring ${lift.up ? "scale-[1.03] bg-sidebar-accent shadow-lg" : ""}`}
+        className={`overflow-visible group-data-popup-open/menu-sub-item:bg-sidebar-accent has-[input]:bg-muted has-[input]:ring-2 has-[input]:ring-ring ${lift.up ? "scale-[1.03] bg-(--raised) shadow-lg" : ""}`}
         isActive={open}
         // Or the browser drags the link itself.
         draggable={false}
@@ -335,7 +331,7 @@ const SessionRow = memo(function SessionRow(props: {
           )
         }
       >
-        <span ref={icon} className={`${CHAT_ICON} max-md:*:size-5! max-md:*:data-sticker:size-6!`}>
+        <span ref={icon} className={`${ROW_ICON} max-md:*:size-5! max-md:*:data-sticker:size-6!`}>
           <SessionIcon session={session} size={session.agent === undefined ? 20 : 16} flat={false} />
         </span>
         {renaming ? (
@@ -377,7 +373,7 @@ function FolderRow(props: {
   const icon = useHop(hides && place.view.status === "online" ? waiting : undefined)
   const inside = (
     <>
-      <span ref={icon} className={`${FOLDER_ICON} max-md:*:size-7!`}>
+      <span ref={icon} className={`${ROW_ICON} max-md:*:size-7!`}>
         <FolderIcon place={place} path={noFolder ? undefined : cwd} size={24} />
       </span>
       <span data-engraved className="truncate">
