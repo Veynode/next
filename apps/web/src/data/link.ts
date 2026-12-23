@@ -24,6 +24,30 @@ export class Disconnected extends Error {
 const FIRST_RETRY_MS = 500
 const LAST_RETRY_MS = 10_000
 
+/** What it needs of a WebSocket. */
+export type LinkSocket = Pick<WebSocket, "binaryType" | "onmessage" | "onclose"> & {
+  send(data: string | Uint8Array<ArrayBuffer>): void
+  close(): void
+}
+
+/** One whose other end is played by this page. Who plays it sets `send` and `close`, which do nothing until then. */
+export class PageSocket implements LinkSocket {
+  binaryType: BinaryType = "arraybuffer"
+  onmessage: LinkSocket["onmessage"] = null
+  onclose: LinkSocket["onclose"] = null
+  isClosed = false
+  send = (_data: string | Uint8Array<ArrayBuffer>): void => {}
+  close = (): void => void (this.isClosed = true)
+
+  hear(data: string | Uint8Array): void {
+    this.onmessage?.call(this as never, new MessageEvent("message", { data }))
+  }
+  /** `code`: 1006 is what a browser says of a connection that went without a word. */
+  lose(code = 1006): void {
+    this.onclose?.call(this as never, new CloseEvent("close", { code }))
+  }
+}
+
 type Waiting = { resolve: (result: never) => void; reject: (error: Error) => void }
 
 /** The connection to the node: it comes back by itself, and starts every time with a `hello`. */
@@ -31,14 +55,14 @@ export class Link {
   status: LinkStatus = "connecting"
   /** Nobody is there to answer: it does not try until it is told otherwise. */
   away = false
-  #socket: WebSocket | undefined
+  #socket: LinkSocket | undefined
   #waiting = new Map<number, Waiting>()
   #lastId = 0
   #retry = FIRST_RETRY_MS
   #again: ReturnType<typeof setTimeout> | undefined
 
   constructor(
-    private readonly connect: () => WebSocket,
+    private readonly connect: () => LinkSocket,
     private readonly on: {
       status: () => void
       event: (event: NodeEvent) => void
@@ -51,9 +75,9 @@ export class Link {
     const socket = this.connect()
     this.#socket = socket
     socket.binaryType = "arraybuffer"
-    socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
+    socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer | Uint8Array>) => {
       if (typeof data === "string") return this.#hear(JSON.parse(data) as NodeMessage)
-      const { channel, payload } = readFrame(new Uint8Array(data))
+      const { channel, payload } = readFrame(data instanceof Uint8Array ? data : new Uint8Array(data))
       this.on.channel(channel, payload)
     }
     // A socket that could not open closes too.

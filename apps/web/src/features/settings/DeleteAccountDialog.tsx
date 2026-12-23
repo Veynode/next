@@ -4,8 +4,8 @@ import { Button, DialogDescription, DialogHeader, DialogTitle, Spinner } from "@
 import { useState } from "react"
 
 import { nodeMutation } from "../../data/queries"
-import { CodeForm } from "./CodeForm"
-import { accountQuery } from "./queries"
+import { accountQuery } from "../../shell/account"
+import { CodeForm } from "../../shell/CodeForm"
 
 /** Deletes the account, with a code of its own: a computer that is signed in is not enough. */
 export const DeleteAccountDialog: OverlayComponent = ({ close }) => {

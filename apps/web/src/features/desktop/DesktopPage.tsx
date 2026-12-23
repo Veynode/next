@@ -1,7 +1,7 @@
 import { usePage } from "@veynode/navigation/react"
 import { Sticker } from "@veynode/ui"
 
-import { useNodes } from "../../data/node"
+import { useNode, useNodes } from "../../data/node"
 import { placeKey } from "../../data/nodes"
 import { sessionPagesIn, useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
@@ -17,6 +17,7 @@ import { Desktop } from "./Desktop"
  */
 export function DesktopPage() {
   const { entry, backTo, goBack } = usePage()
+  const { status } = useNode()
   const { places } = useNodes()
   const place = places.find((one) => placeKey(one) === entry.params.computerId)
   const navigator = useAppNavigator()
@@ -62,7 +63,7 @@ export function DesktopPage() {
           }
           onBack={backTo && goBack}
         />
-      ) : places[0]?.view.status === "online" ? (
+      ) : status === "online" ? (
         <Lost mood="observing" title="This computer is not in Settings any more">
           <HomeButton />
         </Lost>

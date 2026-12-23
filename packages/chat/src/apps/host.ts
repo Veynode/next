@@ -72,8 +72,8 @@ export type AppSource = Omit<AppHandlers, "onReady" | "onCall" | "onEdits" | "on
   ) => ReturnType<AppHandlers["onCall"]>
   /** The App's page, and the address of the sandbox it runs in. */
   onOpen: () => Promise<AppPage>
-  /** Whether that address leads to the sandbox from here. If not, the frame has the sandbox in itself. */
-  reachesSandbox: () => boolean
+  /** Where the sandbox with that address is for this page. Undefined: nowhere, so the frame has it in itself. */
+  sandbox: (url: string) => string | undefined
   /**
    * The px it is told to keep clear at each side. Many Apps take that for their own margin, and 0 leaves them none. One
    * that fills its place, like a map, still does.
@@ -415,17 +415,13 @@ export class AppHost {
     const frame = document.createElement("iframe")
     frame.title = this.app.title
     if (this.slot?.inline) frame.dataset.unused = ""
-    if (this.source.reachesSandbox()) {
-      this.origin = new URL(url).origin
-      // `allow-same-origin` leaves it the origin of its sandbox, which is not ours.
-      frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms")
-      frame.src = url
-    } else {
-      this.origin = NO_ORIGIN
-      // Here that would be ours.
-      frame.setAttribute("sandbox", "allow-scripts allow-forms")
-      frame.srcdoc = sandboxDocument(url)
-    }
+    const at = this.source.sandbox(url)
+    // Only the node's address is an origin of this App alone. Elsewhere it would be ours, so there it has none.
+    const isItsOwn = at === url
+    this.origin = isItsOwn ? new URL(url).origin : NO_ORIGIN
+    frame.setAttribute("sandbox", `allow-scripts allow-forms${isItsOwn ? " allow-same-origin" : ""}`)
+    if (at === undefined) frame.srcdoc = sandboxDocument(url)
+    else frame.src = at
     frame.referrerPolicy = "no-referrer"
     if (mayCopy) frame.allow = "clipboard-write"
     frame.style.cssText = "display:block;width:100%;height:100%;border:0"

@@ -12,13 +12,13 @@ import { StackProvider } from "@veynode/navigation/react"
 import { MOBILE_BREAKPOINT, MotionProvider, toast, Toaster, ToastSticker } from "@veynode/ui"
 
 import appCss from "../app.css?url"
-import { BASE } from "../data/hosted"
-import { nodes, useNodes } from "../data/node"
+import { BASE, HOSTED } from "../data/hosted"
+import { nodes, useNode, useNodes } from "../data/node"
 import { createQueryClient } from "../data/queries"
 import { createAppNavigator, NOT_FOUND } from "../navigation"
 import { overlays } from "../overlays"
 import { AppError } from "../shell/Page"
-import { loadTheRest } from "../shell/later"
+import { later, loadTheRest } from "../shell/later"
 import { Shell } from "../shell/Shell"
 import { readScript, Splash } from "../shell/Splash"
 import { tell } from "../shell/tell"
@@ -29,7 +29,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       // An App cannot lead its frame to anywhere else, which would be a way out for what it knows.
-      { httpEquiv: "Content-Security-Policy", content: "frame-src http://*.localhost:*" },
+      { httpEquiv: "Content-Security-Policy", content: `frame-src ${HOSTED ? "'self'" : "http://*.localhost:*"}` },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { title: titleOf(matches.at(-1)?.staticData.page?.title, matches.at(-1)?.params) },
       // On an iPhone's home screen. The page is drawn under the status bar, whose words are black or white by what is
@@ -62,6 +62,8 @@ function Document({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
+        {/* Without https a browser gives the page no keys. veynode.com itself does not lead there. */}
+        {HOSTED && <script dangerouslySetInnerHTML={{ __html: 'if(!isSecureContext)location.protocol="https:"' }} />}
         <script dangerouslySetInnerHTML={{ __html: readTheme }} />
         <script dangerouslySetInnerHTML={{ __html: readScript }} />
       </head>
@@ -90,6 +92,9 @@ function App() {
   )
 }
 
+/** Only the app of veynode.com has it: there the person may be signed in nowhere, or no computer lets them in yet. */
+const Gate = HOSTED && later(async () => (await import("../features/gate/Gate")).Gate, <div data-slot="waiting-page" />)
+
 function Live() {
   const router = useRouter()
   const [navigator] = useState(() => createAppNavigator(router, { base: BASE, overlays }))
@@ -115,6 +120,13 @@ function Live() {
       }),
     [],
   )
+  const { computers, browsers } = useNode()
+  // A browser that asks for this computer is shown on each of its pages, over what is open there.
+  const asking = browsers?.asking?.number
+  useEffect(() => {
+    if (asking === undefined || navigator.getState().overlays.some(({ param }) => param === asking)) return
+    navigator.openOverlay("browser", { param: asking })
+  }, [navigator, asking])
   useEffect(loadTheRest, [])
   useEffect(() => {
     const settle = () => nodes.view().places.forEach(({ node }) => void node.settle())
@@ -128,7 +140,7 @@ function Live() {
         breakpoint={MOBILE_BREAKPOINT}
         title={({ notFound, stack }) => titleOf(notFound ? undefined : stack.at(-1)?.title, stack.at(-1)?.params)}
       >
-        <Shell />
+        {Gate && computers.length === 0 ? <Gate /> : <Shell />}
         <Toaster picture={ToastSticker} />
       </StackProvider>
     </QueryClientProvider>

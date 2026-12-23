@@ -14,7 +14,9 @@ export const ASK = "ask";
 const nonce = z.string().regex(/^[\w-]{22}$/);
 /** From the browser. */
 const commitment = z.strictObject({ commit: z.string().regex(/^[\w-]{43}$/) });
-const opening = z.strictObject({ nonce });
+const opening = z.strictObject({ nonce: nonce.nullable() });
+/** In place of its nonce, or after it: the person does not want it any more. A connection that is lost does not say so. */
+export const GIVE_UP = JSON.stringify({ nonce: null });
 /** From the computer: its nonce, and later what the person said. `busy`: another browser asks, or too many did. */
 const answer = z.union([z.object({ nonce }), z.object({ said: z.enum(["allowed", "refused", "busy"]) })]);
 export type AskAnswer = z.infer<typeof answer>;

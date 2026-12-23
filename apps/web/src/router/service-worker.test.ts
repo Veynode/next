@@ -75,7 +75,7 @@ beforeEach(async () => {
     await cache.put("404.html", new Response(`document of ${build}`))
     await cache.put(`assets/index-${build}.js`, new Response(`script of ${build}`))
   }
-  await caches.open("of-something-else")
+  await (await caches.open("of-something-else")).put("assets/python.js", new Response("not of the app"))
   await tell("install")
   await tell("activate")
   asked.length = 0
@@ -98,8 +98,7 @@ test("a page of the build before still gets its files, and older ones are gone",
   expect([...builds.keys()]).toEqual(["veynode-app-old", "of-something-else", "veynode-app-new"])
 })
 
-test("a file that is not kept from the start is asked for once", async () => {
-  await ask("assets/python.js", "cors")
-  await ask("assets/python.js", "cors")
+test("a file that is not kept from the start is asked for once, and only the app's own caches are read", async () => {
+  for (const _ of [1, 2]) expect(await ask("assets/python.js", "cors")).toBe("from the host: /next/assets/python.js")
   expect(asked).toEqual(["/next/assets/python.js"])
 })

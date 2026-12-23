@@ -1,5 +1,7 @@
 import { type ChosenIcon, type Config, defaultConfig, type FolderIcons, type Session } from "@veynode/protocol"
 
+import { HOSTED } from "./hosted"
+
 /** What the lists show of a computer and its chats. */
 export type KeptChats = {
   sessions: Session[]
@@ -9,8 +11,8 @@ export type KeptChats = {
   hasDesktop: boolean | undefined
 }
 
-/** Where those of a computer are in `localStorage`, by its id. */
-const PREFIX = "veynode-chats-"
+/** Where those of a computer are in `localStorage`, by its id. At veynode.com other pages keep something there too. */
+const PREFIX = `veynode-${HOSTED ? "next-" : ""}chats-`
 
 /**
  * The chats of the other computers as each said them last, in this browser: so they are in the list of a page that is

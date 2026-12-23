@@ -1,7 +1,7 @@
 import { Button, Input, Spinner } from "@veynode/ui"
 import { useId, useState } from "react"
 
-import { useShake } from "../../shell/use-shake"
+import { useShake } from "./use-shake"
 
 type CodeFormProps = {
   email: string

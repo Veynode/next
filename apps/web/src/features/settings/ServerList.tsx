@@ -41,8 +41,9 @@ export function ServerList() {
 
 /** Beside the page's title. Where there are several computers each has its own, beside its name. */
 export function AddServer() {
-  const { places } = useNodes()
-  return places.length === 1 ? <AddTo place={places[0]!} label="Add an MCP server" /> : null
+  const [place, ...others] = useNodes().places
+  if (place?.view.status !== "online" || others.length > 0) return null
+  return <AddTo place={place} label="Add an MCP server" />
 }
 
 function AddTo({ place, label }: { place: Place; label: string }) {

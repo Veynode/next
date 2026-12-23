@@ -14,6 +14,7 @@ import {
   type Agent,
   type AgentInfo,
   type BenchTab,
+  type Browsers,
   type Computer,
   type ComputerUse,
   type Config,
@@ -34,9 +35,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 
 import { AppStore } from "./apps"
 import { DesktopStore } from "./desktop"
+import { HOSTED } from "./hosted"
 import type { KeptChats } from "./kept-chats"
 import { type KeptTalks, talksOf } from "./kept-talks"
-import { Disconnected, Link, type LinkStatus, type NodeEvent } from "./link"
+import { Disconnected, Link, type LinkSocket, type LinkStatus, type NodeEvent, PageSocket } from "./link"
 import { judgeKey, linkAddress } from "./link-key"
 import { isOwnHost, Nodes, OWN, type Place } from "./nodes"
 import { PictureParts } from "./picture-parts"
@@ -64,6 +66,8 @@ export type NodeView = {
   hasDesktop: boolean | undefined
   /** The others that computer knows, told only to its own pages. */
   computers: Computer[]
+  /** The browsers it lets in from anywhere, told only to its own pages too. Undefined: its version lets none in. */
+  browsers: Browsers | undefined
 }
 
 /** One session, for its page. */
@@ -101,6 +105,7 @@ const nothingYet: NodeView = {
   name: "",
   hasDesktop: undefined,
   computers: [],
+  browsers: undefined,
 }
 const notLoaded: SessionView = {
   timeline: emptyTimeline,
@@ -269,7 +274,7 @@ export class NodeStore {
    * some of them.
    */
   constructor(
-    connect: () => WebSocket,
+    connect: () => LinkSocket,
     kept?: KeptChats,
     private readonly talks?: KeptTalks,
   ) {
@@ -789,6 +794,7 @@ export class NodeStore {
           name: event.name,
           hasDesktop: event.hasDesktop,
           computers: event.computers,
+          browsers: event.browsers,
         })
         for (const [id, opened] of this.#opened) if (opened.listeners.size > 0) void this.#open(id, opened)
         void this.talks?.only(event.sessions.map(({ id }) => id))
@@ -822,6 +828,8 @@ export class NodeStore {
         return this.#show({ config: event.config })
       case "computers":
         return this.#show({ computers: event.computers })
+      case "browsers":
+        return this.#show({ browsers: event.browsers })
       case "computer_use":
         return this.#show({ computerUse: event.using })
       case "folder_icons":
@@ -904,11 +912,31 @@ const inLists = (all: Session[]) => ({
   sides: all.filter(({ parentSessionId }) => parentSessionId !== undefined),
 })
 
-/** The node that serves this page, or in development the one behind Vite: whose settings the pages show. */
-export const node = new NodeStore(() => new WebSocket(linkAddress()), undefined, talksOf(OWN))
-// A phone drops the connection of a page nobody looks at: that is made again at once, not with the next try.
+/** Opens the way to the node this page comes from, or to that of another computer. */
+const connectTo = (computerId?: string) => (): LinkSocket => {
+  if (!HOSTED) return new WebSocket(linkAddress(computerId))
+  const socket = new PageSocket()
+  // Loaded only here: a page that a node serves has no use for it.
+  const play = async () => {
+    if (computerId === undefined) (await import("./far/own-node")).playOwn(socket)
+    else (await import("./far/far-socket")).playFar(socket, computerId)
+  }
+  play().catch(() => socket.lose())
+  return socket
+}
+
+/**
+ * The node that serves this page, or in development the one behind Vite: whose settings the pages show. A page from
+ * veynode.com has none, and plays it itself.
+ */
+export const node = new NodeStore(connectTo(), undefined, talksOf(OWN))
+// A phone drops the connections of a page nobody looks at: they are made again at once, not with the next try.
 if (typeof window !== "undefined") {
-  const back = () => document.visibilityState === "visible" && node.hurry()
+  const back = () => {
+    if (document.visibilityState !== "visible") return
+    node.hurry()
+    for (const place of nodes.view().places) place.node.hurry()
+  }
   window.addEventListener("online", back)
   window.addEventListener("pageshow", back)
   document.addEventListener("visibilitychange", back)
@@ -920,18 +948,18 @@ if (typeof window !== "undefined") {
 /** That one and the other computers', whose chats the pages show too. */
 export const nodes = new Nodes(
   node,
-  (computerId, kept) => new NodeStore(() => new WebSocket(linkAddress(computerId)), kept, talksOf(computerId)),
-  () => isOwnHost(location.hostname),
+  (computerId, kept) => new NodeStore(connectTo(computerId), kept, talksOf(computerId)),
+  HOSTED ? undefined : () => isOwnHost(location.hostname),
 )
 
-/** The one's that this page comes from. */
+/** The one's that this page comes from. A page from veynode.com plays it itself: it is online, and has no chats. */
 export const useNode = (): NodeView => useSyncExternalStore(node.subscribe, node.view, () => nothingYet)
 /** All the computers, and the chats on them. */
 export const useNodes = () => useSyncExternalStore(nodes.subscribe, nodes.view, nodes.view)
 
 /** What the pages call the computer they come from: the person may sit at it, or have the page on a phone. */
 export function useOwnName(): { isHere: boolean; name: string } {
-  const { isHere, name } = useNodes().places[0]!
+  const { isHere = false, name = "" } = useNodes().places.find(({ id }) => id === undefined) ?? {}
   return { isHere, name: isHere ? "this computer" : name || "your computer" }
 }
 

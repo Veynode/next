@@ -31,6 +31,7 @@ ACP connects one client to one agent. Veynode adds what several pages looking at
 - **Sessions from elsewhere.** `history/list` has those an agent knows and Veynode does not, and `history/import` makes one a session here, with its log.
 - **MCP servers and Apps.** The node is the client of the servers the person added, and gives their tools to every agent. A tool that brings an App puts `app` into the log, with the id of the agent's call, and `app_result` when it is done (`src/apps.ts`). The App's page and what it asks for go through `app/*`; the node decides what it may do. `src/sandbox.ts` is the page an App runs in, with the rules it cannot take away, for whoever serves it. An App that comes with Veynode has its name as its id (`OWN_APPS`) and is opened with `bench/open`; Git is one, and has no messages of its own here.
 - **Other computers.** `computer/*` and the event `computers` are for pages on the computer itself. A page that shows another computer speaks to that one's node with the same messages, through its own (`/link?computer=<id>`).
+- **Browsers from anywhere.** The web app at veynode.com/next/ speaks to each node with the same messages too, encrypted, through the relay. `browser/*` and the event `browsers` are again for pages on the computer itself: which one asks, by the number both show, and which were let in. `src/account.ts` and `src/relay.ts` are what the service in `apps/relay-cf` takes and says.
 - **What fills the context.** ACP only says how full it is. `session/context` asks for the parts; the answer is null for an agent that does not tell.
 
 ## Messages
@@ -41,11 +42,11 @@ JSON over one WebSocket, `/link`, and binary messages for terminals and the desk
 | --- | --- |
 | browser → node | `{ id, method, params }`, checked by `parseRequest` (`src/requests.ts`) |
 | node → browser, an answer | `{ id, result }` or `{ id, error }` |
-| node → browser, news | `hello`, `session`, `session_removed`, `folder_icons`, `servers`, `own_apps`, `config`, `computers`, `computer_use`, `desktop_closed`, `state`, `log` (`src/messages.ts`) |
+| node → browser, news | `hello`, `session`, `session_removed`, `folder_icons`, `servers`, `own_apps`, `config`, `computers`, `browsers`, `computer_use`, `desktop_closed`, `state`, `log` (`src/messages.ts`) |
 | both ways, on a channel | `[u32 channel][payload]` (`src/channels.ts`): what a terminal prints, and what is typed; the desktop's messages, both ways |
 
 The page picks a channel's number when it opens it, and says with `channel/ack` how much it has dealt with. The node sends only a little ahead of that: a slow page skips to what is printed now.
 
 `hello` is the first message on every connection and has `PROTOCOL_VERSION`, and the oldest version that node speaks with. A page that is too old for it, or too new, stops there and says so.
 
-Computers are not updated in the same minute, and one page shows the chats of all. So change by adding: a request, an optional field, an event, a kind of tab or entry. That raises `PROTOCOL_VERSION` alone, and what the other one does not know fails by itself, or is left out. Any other change raises `OLDEST_PROTOCOL` too, and cuts off every computer that is not updated yet.
+Computers are not updated in the same minute, and one page shows the chats of all. So change by adding: a request, an optional field, an event, a kind of tab or entry. That raises `PROTOCOL_VERSION` alone, and what the other one does not know fails by itself, or is left out. Any other change raises `OLDEST_PROTOCOL` too, and cuts off every computer that is not updated yet: for the pages of other computers, and for the app at veynode.com/next/ from the day that is deployed with it.

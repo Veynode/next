@@ -2,7 +2,7 @@ import { type OverlayComponent, useMode } from "@veynode/navigation/react"
 import { DialogHeader, DialogScroll, DialogTitle, SearchInput, Spinner } from "@veynode/ui"
 import { useState } from "react"
 
-import { useNodes } from "../../data/node"
+import { useNode, useNodes } from "../../data/node"
 import type { Place } from "../../data/nodes"
 import { PastChats, usePastChats } from "./PastChats"
 
@@ -13,13 +13,14 @@ const MOST = 5000
 /** All the chats an agent has from elsewhere. The overlay is about `<agent>`, or `<agent>:<another computer>`. */
 export const HistoryDialog: OverlayComponent = ({ overlay, close }) => {
   const [agent = "", computerId] = (overlay.param ?? "").split(":")
+  const { status } = useNode()
   const { places } = useNodes()
   const place = places.find(({ id }) => id === computerId)
   if (place) return <History place={place} agent={agent} close={close} />
   return (
     <DialogHeader className="pr-10">
       <DialogTitle className="leading-normal">
-        {places[0]?.view.status === "online" ? "This computer is not in Settings any more" : "Not connected"}
+        {status === "online" ? "This computer is not in Settings any more" : "Not connected"}
       </DialogTitle>
     </DialogHeader>
   )

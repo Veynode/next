@@ -4,20 +4,10 @@ import { useState } from "react"
 import { keyIn, openWith } from "../data/link-key"
 import { useNode, useOwnName } from "../data/node"
 import type { Place } from "../data/nodes"
+import { InstallSteps } from "./InstallSteps"
 import { HomeButton, Lost } from "./Lost"
 import { Empty } from "./Page"
 import { useWhyMissing } from "./use-session-of"
-
-type Step = { what: string; command: string }
-
-/** From nothing to a node that runs. In development `vn` may be an installed one, which this page does not ask. */
-const STEPS: Step[] = import.meta.env.DEV
-  ? [{ what: "Run this in a terminal, and leave it open", command: "bun run dev:node" }]
-  : [
-      { what: "Install it once, in a terminal", command: "npm install -g @veynode/cli" },
-      { what: "Or without npm", command: "curl -fsSL https://veynode.com/next/install.sh | sh" },
-      { what: "Then start it, and leave the terminal open", command: "vn" },
-    ]
 
 /**
  * Whether this computer's node is not there, and was not since the page came: it may never have been started. Or it is
@@ -77,14 +67,7 @@ export function StartVeynode() {
     <div className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center gap-6 px-4 py-6">
       <Sticker kind="laptop" size={88} />
       <h2 className="text-center text-xl font-semibold">Start Veynode on {name}</h2>
-      <ul className="flex w-full flex-col gap-4">
-        {STEPS.map(({ what, command }) => (
-          <li key={command} className="flex flex-col gap-1.5">
-            <p className="px-3 text-sm text-muted-foreground">{what}</p>
-            <Terminal command={command} output="" />
-          </li>
-        ))}
-      </ul>
+      <InstallSteps />
       <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
         <Spinner />
         This page connects as soon as it runs
@@ -95,7 +78,7 @@ export function StartVeynode() {
 
 type NotConnectedProps = {
   /** Whose node it is. Without a word it is that of the computer the page comes from. */
-  place?: Place
+  place?: Place | undefined
   /** It is what the person came for, not something beside it: there is room to say how Veynode is started. */
   main?: boolean
 }

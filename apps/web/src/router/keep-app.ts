@@ -1,7 +1,7 @@
 import { getDefaultStore } from "jotai"
 
 import { BASE } from "../data/hosted"
-import { node } from "../data/node"
+import { nodes } from "../data/node"
 import { unsent } from "../data/unsent"
 import { uploadsAtom } from "../features/desktop/uploads"
 
@@ -33,7 +33,7 @@ export function keepApp(): void {
     isOld = hadWorker
     hadWorker = true
     // Else not under the person's eyes, but when they come back.
-    if (document.hidden || node.view().status === "outdated") renew()
+    if (document.hidden || nodes.view().places.some(({ view }) => view.status === "outdated")) renew()
   })
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) return

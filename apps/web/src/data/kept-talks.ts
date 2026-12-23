@@ -2,6 +2,8 @@ import type { Timeline } from "@veynode/chat/log"
 import type { SessionState } from "@veynode/protocol"
 import { clear, createStore, delMany, get, set, update, type UseStore } from "idb-keyval"
 
+import { HOSTED } from "./hosted"
+
 /** What was said last in a chat, and how it was set, as a page of this browser had it. */
 export type KeptTalk = { timeline: Timeline; state: SessionState }
 
@@ -32,7 +34,7 @@ let opened: Promise<UseStore> | undefined
 /** IndexedDB, not `localStorage`: there is room for them, and nothing waits while one is written. */
 function storage(): Promise<UseStore> {
   return (opened ??= (async () => {
-    const store = createStore("veynode-talks", "talks")
+    const store = createStore(HOSTED ? "veynode-next-talks" : "veynode-talks", "talks")
     if ((await get<Order>(ORDER, store))?.build !== BUILD) await clear(store)
     return store
   })())

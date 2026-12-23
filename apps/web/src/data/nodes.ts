@@ -33,7 +33,7 @@ export const placeKey = ({ id }: Place): string => id ?? OWN
 export const isOwnHost = (host: string): boolean => /^(localhost|127(\.\d+){3}|\[::1\])$/.test(host)
 
 type View = {
-  /** This one first, then the others it knows. */
+  /** This one first, then the others it knows. A page from veynode.com has only these, or none. */
   places: Place[]
   /** The chats of all of them, the newest first. */
   sessions: Session[]
@@ -42,24 +42,30 @@ type View = {
 type Listener = () => void
 type Connect = (computerId: string, kept: KeptChats) => NodeStore
 
-/** This computer's node and those of the computers it knows, each with a connection of its own that leads through it. */
+/** This computer's node and those of the computers it knows, each with a connection of its own. */
 export class Nodes {
   readonly #own: NodeStore
   readonly #connect: Connect
-  readonly #isOpenHere: () => boolean
+  readonly #isOpenHere: (() => boolean) | undefined
   readonly #others = new Map<string, { node: NodeStore; leave: () => void; isThere: boolean }>()
   readonly #listeners = new Set<Listener>()
   #started = false
   /** The others as this computer named them last. */
   #known: Computer[] | undefined
   #view: View
+  /** For what is still on the page when the last computer goes. */
+  readonly #nowhere: Place
 
-  /** `isOpenHere`: whether the page is open on the computer it comes from. It is asked once a page wants to know. */
-  constructor(own: NodeStore, connect: Connect, isOpenHere: () => boolean) {
+  /**
+   * `isOpenHere`: whether the page is open on the computer it comes from. It is asked once a page wants to know.
+   * Undefined: it comes from none, and `own` is no place but only knows which there are.
+   */
+  constructor(own: NodeStore, connect: Connect, isOpenHere: (() => boolean) | undefined) {
     this.#own = own
     this.#connect = connect
     this.#isOpenHere = isOpenHere
     this.#view = this.#read()
+    this.#nowhere = { id: undefined, isHere: false, name: "", node: own, view: own.view() }
   }
 
   /** Connects when the first page wants to know, so never while a page is built. */
@@ -76,7 +82,7 @@ export class Nodes {
   /** Where a session is. Its id is its own on every computer. One that nobody knows is looked for here. */
   of(sessionId: string): Place {
     const { places } = this.#view
-    return places.find(({ node }) => node.has(sessionId)) ?? places[0]!
+    return places.find(({ node }) => node.has(sessionId)) ?? places[0] ?? this.#nowhere
   }
 
   /** The others are those that this computer's node tells of. */
@@ -133,14 +139,14 @@ export class Nodes {
       const view = node.view()
       // `known` is as it was when the two connected.
       const name = view.config.name ?? (view.name || known)
-      const isHere = id === undefined && (!this.#started || this.#isOpenHere())
+      const isHere = id === undefined && (!this.#started || this.#isOpenHere!())
       const before = last.find((one) => one.node === node)
       return before?.view === view && before.name === name && before.isHere === isHere
         ? before
         : { id, isHere, name, node, view }
     }
     const places = [
-      place(undefined, own.name, this.#own),
+      ...(this.#isOpenHere ? [place(undefined, own.name, this.#own)] : []),
       ...own.computers.flatMap(({ id, name }) => {
         const other = this.#others.get(id)
         return other ? [place(id, name, other.node)] : []

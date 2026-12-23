@@ -8,17 +8,24 @@ import { type Place, placeKey, showsDesktop } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
+import { Browsers } from "./Browsers"
 import { Row, RowActions, Rows } from "./Rows"
 
-/** The computer the page comes from and the ones it knows: whether each is there, and the way to its screen. */
+/**
+ * The computer the page comes from and the ones it knows: whether each is there, and the way to its screen. In the app of
+ * veynode.com those that let this browser in.
+ */
 export function ComputerList() {
   const { places } = useNodes()
   return (
-    <Rows>
-      {places.map((place) => (
-        <ComputerRow key={placeKey(place)} place={place} />
-      ))}
-    </Rows>
+    <div className="flex flex-col gap-5">
+      <Rows>
+        {places.map((place) => (
+          <ComputerRow key={placeKey(place)} place={place} />
+        ))}
+      </Rows>
+      <Browsers />
+    </div>
   )
 }
 

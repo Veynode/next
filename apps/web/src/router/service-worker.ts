@@ -32,6 +32,8 @@ const DOCUMENT = "404.html"
 const BASE = new URL("./", worker.location.href).pathname
 const PREFIX = "veynode-app-"
 const CACHE = PREFIX + BUILD
+/** Those of this app, in the order they were made. What else is at veynode.com has caches of its own. */
+const builds = async () => (await caches.keys()).filter((name) => name.startsWith(PREFIX))
 
 async function keepDocument(cache: Cache) {
   const response = await fetch(DOCUMENT, { cache: "reload" })
@@ -47,9 +49,9 @@ async function install() {
   await worker.skipWaiting()
 }
 
-/** The build before this one stays, for the pages that are still open. The names come in the order they were made. */
+/** The build before this one stays, for the pages that are still open. */
 async function activate() {
-  const others = (await caches.keys()).filter((name) => name.startsWith(PREFIX) && name !== CACHE)
+  const others = (await builds()).filter((name) => name !== CACHE)
   await Promise.all(others.slice(0, -1).map((name) => caches.delete(name)))
   await worker.clients.claim()
 }
@@ -58,8 +60,10 @@ const page = async (request: Request) => (await caches.match(DOCUMENT, { cacheNa
 
 async function file(event: WorkerFetch) {
   const { request } = event
-  const kept = await caches.match(request, { ignoreVary: true })
-  if (kept) return kept
+  for (const cacheName of await builds()) {
+    const kept = await caches.match(request, { cacheName, ignoreVary: true })
+    if (kept) return kept
+  }
   const response = await fetch(request)
   if (response.ok) {
     const copy = response.clone()

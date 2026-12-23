@@ -18,8 +18,11 @@ import type { ComputerStore, KnownBrowser } from "../store/computer-store";
 const ASKING_MS = 5 * 60_000;
 /** Numbers in that time. Somebody between the two has one chance with each to make both sides show the same. */
 const MOST_ASKED = 5;
-/** Connections of browsers that were not let in. */
+/** Connections of browsers that were not let in, or did not say yet who they are. */
 const MOST_STRANGERS = 8;
+const MOST_COMING = 32;
+/** What one of those has to say is short. */
+const MOST_BYTES_OF_STRANGER = 64 * 1024;
 
 export type BrowsersOptions = {
   store: ComputerStore;
@@ -93,21 +96,29 @@ export class Browsers {
     onChange();
   }
 
-  stop(): void {
-    clearTimeout(this.#asking?.end);
+  /** All of them, and who asks. The ones that were let in may come again. */
+  hangUp(): void {
+    if (this.#asking) this.#drop(this.#asking);
     for (const all of [this.#strangers, ...this.#live.values()]) for (const one of all) one.close();
   }
 
   /** A device of the account called, and this socket leads to it. */
   take(socket: WebSocket): void {
+    if (this.#strangers.size >= MOST_COMING) return socket.close();
     const { wire, hear } = relayed({
       send: (data) => socket.send(data as string),
       close: () => socket.close(),
     });
     const connection = this.#answer(wire);
+    let said = 0;
     socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
       const heard = hear(typeof data === "string" ? data : new Uint8Array(data));
-      if (heard !== undefined) void connection.then((one) => one.hear(heard));
+      if (heard === undefined) return;
+      said += heard.length;
+      void connection.then((one) => {
+        if (said > MOST_BYTES_OF_STRANGER && this.#strangers.has(one)) one.close();
+        else one.hear(heard);
+      });
     };
     socket.onclose = () => void connection.then((one) => one.ended());
   }
@@ -125,8 +136,12 @@ export class Browsers {
       {
         ready: (key, about) => {
           from = key;
-          // It is shown in a terminal too, and nothing in it may move what stands around it.
-          called = about.name.replace(/\p{C}/gu, "").trim() || "Browser";
+          // It says this itself, and it is shown beside the number: so nothing that looks like one, or moves the words.
+          called =
+            about.name
+              .replace(/[^A-Za-z ]/g, "")
+              .trim()
+              .slice(0, 40) || "Browser";
           if (!isKnown(key)) return true;
           this.#strangers.delete(connection);
           clearTimeout(late);
@@ -167,6 +182,7 @@ export class Browsers {
         return tell(asking ? { nonce: asking.nonce } : { said: "busy" });
       }
       const nonce = readOpening(data);
+      if (nonce === null) return asking.said ? undefined : this.#drop(asking);
       if ((await commitTo(id, me, nonce)) !== asking.commit) throw new Error("It was bound to another one");
       const number = await numberOf(id, me, nonce, asking.nonce);
       // Another one took its place meanwhile.
@@ -180,6 +196,13 @@ export class Browsers {
     stream.onMessage = (data) => void (last = last.then(() => hear(data)).catch(() => stream.close()));
   }
 
+  #drop(asking: Asking): void {
+    if (this.#asking !== asking) return;
+    clearTimeout(asking.end);
+    this.#asking = undefined;
+    this.options.onChange();
+  }
+
   #begin(id: string, name: string, commit: string): Asking | undefined {
     const before = this.#asking;
     if (before?.id === id && before.commit === commit) return before;
@@ -189,10 +212,8 @@ export class Browsers {
     if (this.#asked.length >= MOST_ASKED) return undefined;
     this.#asked.push(now);
     clearTimeout(before?.end);
-    const end = setTimeout(() => {
-      this.#asking = undefined;
-      this.options.onChange();
-    }, ASKING_MS);
-    return (this.#asking = { id, name, commit, nonce: createNonce(), end });
+    const end = setTimeout(() => this.#drop(asking), ASKING_MS);
+    const asking: Asking = { id, name, commit, nonce: createNonce(), end };
+    return (this.#asking = asking);
   }
 }

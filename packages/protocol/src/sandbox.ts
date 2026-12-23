@@ -37,11 +37,21 @@ export function sandboxUrl(origin: string, csp: AppCsp = {}): string {
 
 /** Answers a request for the sandbox; undefined for any other. `embedders`: the only pages that may show it. */
 export function sandboxResponse(url: URL, embedders: string[]): Response | undefined {
-  if (url.pathname !== PATH) return undefined;
+  return url.pathname === PATH ? respond(url, `frame-ancestors ${embedders.join(" ")}`) : undefined;
+}
+
+/**
+ * The same page on a host with pages of our own, for them to show it. `sandbox` takes that origin from it, also where
+ * somebody opens it by itself: so the App has none, and no storage.
+ */
+export const sharedSandboxResponse = (url: URL): Response =>
+  respond(url, "frame-ancestors 'self'; sandbox allow-scripts allow-forms");
+
+function respond(url: URL, rules: string): Response {
   return new Response(HEAD + TAKE, {
     headers: {
       "content-type": "text/html; charset=utf-8",
-      "content-security-policy": `${rulesOf(url)}; frame-ancestors ${embedders.join(" ")}`,
+      "content-security-policy": `${rulesOf(url)}; ${rules}`,
       // Only this page's origin, which says no more than that it is an App. OpenStreetMap gives nobody maps without one.
       "referrer-policy": "strict-origin",
       "x-content-type-options": "nosniff",
@@ -51,8 +61,8 @@ export function sandboxResponse(url: URL, embedders: string[]): Response | undef
 }
 
 /**
- * The same page as a document to put into the frame itself, for a page that is open on another device than the one
- * which serves the sandbox: there its address leads nowhere. The frame must not have `allow-same-origin`, which would
+ * The same page as a document to put into the frame itself, for a page that has no address of it: it is open on another
+ * device than the one which serves the sandbox. The frame must not have `allow-same-origin`, which would
  * be the origin of the page around it. So the App has none, and no storage.
  */
 export function sandboxDocument(url: string): string {

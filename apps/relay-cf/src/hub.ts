@@ -8,7 +8,9 @@ import type { Env } from "./index";
 const MOST_BYTES = 2 * 1024 * 1024;
 /** What may wait here for an end that takes it slowly. The ends keep to less themselves (`relayed` in packages/link). */
 const MOST_WAITING = 4 * 1024 * 1024;
-const MOST_CALLS = 16;
+const MOST_CALLS = 32;
+/** Of one device, so that it leaves room for the others. */
+const MOST_OF_ONE = 16;
 const MOST_RINGING = 4;
 const ANSWER_MS = 10_000;
 
@@ -66,7 +68,9 @@ export class Hub extends DurableObject<Env> {
     if (!line) return refuse(RelayEnd.off);
     const calls = this.ctx.getWebSockets().filter((socket) => this.#tagsOf(socket)[0].startsWith("call:")).length / 2;
     const own = [...this.#ringing.values()].filter((one) => one.from === from).length;
-    if (calls + this.#ringing.size >= MOST_CALLS || own >= MOST_RINGING) return refuse(RelayEnd.busy);
+    if (own >= MOST_RINGING || own + this.ctx.getWebSockets(`of:${from}`).length >= MOST_OF_ONE)
+      return refuse(RelayEnd.busy);
+    if (calls + this.#ringing.size >= MOST_CALLS) return refuse(RelayEnd.busy);
     const call = crypto.randomUUID();
     const there = await new Promise<boolean>((answered) => {
       this.#ringing.set(call, { from, to, answered });

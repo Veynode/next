@@ -118,9 +118,9 @@ export async function runNode({ dev, nth, port, origins, root, home, script }: O
     computers: new ComputerStore(home),
     // Another one for work on the service itself: see apps/relay-cf.
     account: new AccountStore(home, process.env.VEYNODE_ACCOUNTS ?? "https://beta.veynode.com"),
-    onAsking: ({ name, number }, isSeen) => {
-      const shown = number.replace(/(?=\d{3}$)/, " ");
-      console.log(`${name} wants to control this computer. If it shows ${shown}: vn allow ${number}`);
+    onAsking: ({ name }, isSeen) => {
+      // Without the number, so that it has to be read from the browser: then this program compares the two.
+      console.log(`${name} wants to control this computer. To allow it: vn allow, and the number that it shows`);
       if (!isSeen) show(page);
     },
     config: new ConfigStore(home),

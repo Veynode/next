@@ -1,7 +1,7 @@
 import type { Session } from "@veynode/protocol"
 import { Link } from "@veynode/navigation/react"
 
-import { nodes, useNodes } from "../../data/node"
+import { nodes, useNode, useNodes } from "../../data/node"
 import { NotConnected } from "../../shell/NotConnected"
 import { Page } from "../../shell/Page"
 import { SessionIcon } from "../agents/SessionIcon"
@@ -17,6 +17,7 @@ const FINISHED = 8
 
 /** The overview: the computers, what needs the person, what runs, and what was done last. */
 export function OverviewPage() {
+  const { status } = useNode()
   const { places } = useNodes()
   // What a chat does now, nobody knows without its node.
   const sessions = places
@@ -31,7 +32,7 @@ export function OverviewPage() {
     .slice(0, FINISHED)
   return (
     <Page>
-      {places[0]?.view.status !== "online" ? (
+      {status !== "online" ? (
         <NotConnected main />
       ) : (
         <div className="mx-auto flex w-full max-w-[calc(48rem+2rem)] flex-col gap-6 px-4 py-4">

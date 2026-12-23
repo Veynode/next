@@ -23,7 +23,8 @@ type PerComputerProps = {
 /** What each computer has, under its name. Where there is only one, the page's title says enough. */
 export function PerComputer({ children, action }: PerComputerProps) {
   const { places } = useNodes()
-  if (places.length === 1) return children(places[0]!)
+  const [first, ...others] = places
+  if (first && others.length === 0) return first.view.status === "online" ? children(first) : <Away place={first} />
   return (
     <div className="flex flex-col gap-5">
       {places.map((place) => {

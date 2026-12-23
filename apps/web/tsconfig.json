@@ -24,6 +24,7 @@
     },
     {
       "path": "../../packages/chat"
-    }
+    },
+    { "path": "../../packages/link" }
   ]
 }

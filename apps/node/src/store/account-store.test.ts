@@ -44,3 +44,23 @@ test("a computer that was signed out elsewhere is, and its token goes to no othe
   expect(await open(at).read()).toBeNull();
   expect(asked).toHaveLength(3);
 });
+
+test("a computer stays signed in when the service says no of the token it had before", async () => {
+  const answered = Promise.withResolvers<Response>();
+  using service = Bun.serve({ port: 0, fetch: () => answered.promise });
+  const store = new AccountStore(home, `http://127.0.0.1:${service.port}`);
+  store.set("of ann");
+  const name = () => "Mac";
+  const reading = new AccountClient({
+    service: store.service,
+    kind: "computer",
+    store,
+    identity: () => identity,
+    name,
+  });
+  const read = reading.read();
+  store.set("of bob");
+  answered.resolve(Response.json(null, { status: 401 }));
+  await read;
+  expect(store.token).toBe("of bob");
+});

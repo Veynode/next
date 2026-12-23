@@ -59,7 +59,7 @@ type Browser = {
   channels: Map<number, Watching>;
   uploads: Uploads;
   draft?: Draft;
-  /** It is not on this computer, but on another one, whose node serves the sandbox to it at this port, or at none. */
+  /** It is not on this computer, but on another one, whose node serves the sandbox to it at this port. 0: none does. */
   remote?: { port: number };
 };
 /** A browser's socket here, or its stream from another computer. */
@@ -163,6 +163,9 @@ export function serve(options: ServerOptions) {
       },
       set: (token) => {
         options.account.set(token);
+        // Anew also for another account. And who came by the one before goes at once, whatever the relay does.
+        line.keep(false);
+        browsers.hangUp();
         line.keep(token !== undefined);
       },
     },
@@ -499,8 +502,7 @@ export function serve(options: ServerOptions) {
     "app/open": async (params, { data }) => {
       const { server: name, view } = await sessions.get(params.sessionId).apps.view(params.appId);
       const { html, csp, mayCopy = false } = view;
-      const at = data.remote ? data.remote.port : server.port;
-      if (!at) throw new Error("Open this chat on that computer to use this App");
+      const at = data.remote?.port || server.port;
       return { url: sandboxUrl(`http://${appHost(name)}:${at}`, csp), html, mayCopy };
     },
     "app/call": ({ sessionId, appId, tool, arguments: args, ...how }) =>
@@ -687,7 +689,7 @@ export function serve(options: ServerOptions) {
       await desktop.stop();
       await computer.close();
       line.keep(false);
-      browsers.stop();
+      browsers.hangUp();
       await computers.stop();
       await servers.close();
       await server.stop(true);

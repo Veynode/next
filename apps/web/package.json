@@ -9,6 +9,7 @@
     "@tanstack/react-router": "^1.171.0",
     "@tanstack/react-start": "^1.170.1",
     "@veynode/chat": "workspace:*",
+    "@veynode/link": "workspace:*",
     "@veynode/navigation": "workspace:*",
     "@veynode/protocol": "workspace:*",
     "@veynode/ui": "workspace:*",
@@ -34,7 +35,7 @@
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
-    "build:hosted": "VEYNODE_WEB_OUT=dist/next vite build --base /next/ && cp hosted/* dist/next/client/",
+    "build:hosted": "VEYNODE_WEB_OUT=${VEYNODE_WEB_OUT:-dist}/next vite build --base /next/",
     "deploy": "bun run build:hosted && wrangler deploy"
   }
 }

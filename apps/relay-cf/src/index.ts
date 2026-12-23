@@ -1,4 +1,4 @@
-import { accountRequests, RELAY, RelayEnd, WEB_SERVICE } from "@veynode/protocol";
+import { accountRequests, RELAY, RelayEnd, sharedSandboxResponse, WEB_SERVICE } from "@veynode/protocol";
 import type { z } from "zod";
 
 import { Accounts, type Caller } from "./accounts";
@@ -20,7 +20,9 @@ export type Env = {
 const MOST_BYTES = 4096;
 /** Where it is for the web app, on the same host. */
 const UNDER = "/next";
-/** Nothing here is a page, whatever a browser takes it for. */
+/** The page that Apps run in, for the web app: see `sandbox.ts` of the protocol. */
+const SANDBOX = "/api/app";
+/** Nothing else here is a page, whatever a browser takes it for. */
 const HEADERS = {
   "cache-control": "no-store",
   "content-security-policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
@@ -39,6 +41,7 @@ export default {
     const service = under ? WEB_SERVICE : env.ORIGIN;
     if (path === RELAY && request.headers.get("upgrade") === "websocket")
       return await relay(request, url, service, env);
+    if (path === SANDBOX && request.method === "GET") return sharedSandboxResponse(url);
     try {
       return Response.json((await answer(request, path, accountsOf(env, service))) ?? null, { headers: HEADERS });
     } catch (error) {
@@ -82,6 +85,8 @@ async function relay(request: Request, url: URL, service: string, env: Env): Pro
 }
 
 async function answer(request: Request, path: string, accounts: Accounts): Promise<unknown> {
+  // A page of another site could have codes mailed in the name of who looks at it. Only a browser says this.
+  if (/^(cross|same)-site$/.test(request.headers.get("sec-fetch-site") ?? "")) throw new Refusal(403, "Not from there");
   const caller: Caller = {
     // Only in this header, which no page of another site can make a browser send.
     token: request.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1],

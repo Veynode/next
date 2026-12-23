@@ -1,7 +1,7 @@
 import { useMode } from "@veynode/navigation/react"
 import { motion, SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu, Sticker } from "@veynode/ui"
 
-import { useNodes } from "../../data/node"
+import { useNode, useNodes } from "../../data/node"
 import { useAppNavigator } from "../../navigation"
 import { computerUser } from "../../shell/computer-use"
 import { ComputerUseNotice } from "../../shell/ComputerUseNotice"
@@ -24,8 +24,8 @@ const Content = motion.create(SidebarContent)
  */
 export function ChatsPage() {
   const navigator = useAppNavigator()
+  const { status } = useNode()
   const { places, sessions } = useNodes()
-  const status = places[0]?.view.status
   // On a wide screen the page beside the list says it.
   const phone = useMode() === "stack"
   const start = useNeverStarted() && phone
@@ -38,8 +38,8 @@ export function ChatsPage() {
   // Also while only another computer has not said yet what it has.
   const coming =
     status === "connecting" || (status === "online" && places.some(({ view }) => view.status === "connecting"))
-  // The chats are in the list as they were last. That another computer is away, Overview and its chats say.
-  const offline = status !== "online" && status !== "connecting" && sessions.length > 0
+  // The chats are in the list as they were last. That one computer of several is away, Overview and its chats say.
+  const offline = places.every(({ view }) => view.status !== "online" && view.status !== "connecting")
   return (
     <>
       {/* The first row sits level with the title of the page beside it. */}
@@ -70,7 +70,7 @@ export function ChatsPage() {
           <SessionListSkeleton />
         ) : (
           <p className="grid flex-1 place-items-center text-sm whitespace-nowrap text-muted-foreground group-data-[collapsible=icon]:hidden">
-            {status === "online" ? "No chats yet" : "Not connected"}
+            {offline ? "Not connected" : "No chats yet"}
           </p>
         )}
       </Content>
@@ -81,7 +81,7 @@ export function ChatsPage() {
           ))}
         </SidebarFooter>
       )}
-      {offline && (
+      {offline && sessions.length > 0 && (
         <SidebarFooter
           role="status"
           className="flex-none px-4 pb-[calc(12px+var(--stack-inset-bottom,0px))] text-sm text-muted-foreground group-data-[collapsible=icon]:hidden"

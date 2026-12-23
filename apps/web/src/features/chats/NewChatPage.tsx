@@ -27,17 +27,21 @@ type Kind = "chat" | "terminal"
 /** Where a chat or a terminal is started. It stays while the connection is away, with the words in it. */
 export function NewChatPage() {
   const { status, name } = useNode()
+  const { places } = useNodes()
   // A computer without an agent still has a terminal. It has a name as soon as it was heard of.
-  return <Page untitled>{name === "" || status === "outdated" ? <NotConnected main /> : <Start />}</Page>
+  const isThere = name !== "" && status !== "outdated" && places.some(({ view }) => view.name !== "")
+  const waitsFor = places.find(({ view }) => view.status === "connecting") ?? places[0]
+  return <Page untitled>{isThere ? <Start /> : <NotConnected place={waitsFor} main />}</Page>
 }
 
 /** On which computer, where there are several. The words that are written stay when it is another one. */
 function Start() {
   const { places, sessions } = useNodes()
   // As last time, if that one is connected, until the person says otherwise.
-  const [chosen, setChosen] = useState(
-    () => places.find(({ node, view }) => view.status === "online" && sessions[0] && node.has(sessions[0].id))?.id,
-  )
+  const [chosen, setChosen] = useState(() => {
+    const online = places.filter(({ view }) => view.status === "online")
+    return (online.find(({ node }) => sessions[0] && node.has(sessions[0].id)) ?? online[0])?.id
+  })
   // The same on another computer, once the person has said it.
   const [kind, setKind] = useState<Kind>()
   const place = places.find(({ id }) => id === chosen) ?? places[0]!

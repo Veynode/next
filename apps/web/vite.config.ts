@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
-import { readFile } from "node:fs/promises"
+import { copyFile, readdir, readFile, writeFile } from "node:fs/promises"
+import { basename, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackStart } from "@tanstack/react-start/plugin/vite"
@@ -50,6 +51,29 @@ const firstScript: Plugin = {
   },
 }
 
+/**
+ * What only the app of veynode.com loads is behind `HOSTED`. Rolldown takes such a branch out of the app that a node
+ * serves, but has made its chunks before that.
+ */
+const usedChunks: Plugin = {
+  name: "veynode:used-chunks",
+  apply: "build",
+  generateBundle(_, bundle) {
+    if (this.environment.name !== "client") return
+    const used = new Set<string>()
+    const use = (name: string) => {
+      const chunk = bundle[name]
+      if (chunk?.type !== "chunk" || used.has(name)) return
+      used.add(name)
+      chunk.imports.forEach(use)
+      for (const later of chunk.dynamicImports) if (chunk.code.includes(basename(later))) use(later)
+    }
+    const chunks = Object.values(bundle).filter((file) => file.type === "chunk")
+    for (const { isEntry, fileName } of chunks) if (isEntry) use(fileName)
+    for (const { fileName } of chunks) if (!used.has(fileName)) delete bundle[fileName]
+  },
+}
+
 const WORKER = new URL("./src/router/service-worker.ts", import.meta.url)
 /**
  * Writes the service worker, with the files it keeps from the start: the first script, what that loads by itself right
@@ -77,11 +101,75 @@ const serviceWorker: Plugin = {
     const FILES = [...files].toSorted()
     const { code } = await transformWithOxc(await readFile(WORKER, "utf8"), WORKER.pathname)
     const BUILD = createHash("sha256")
-      .update(JSON.stringify([FILES, code]))
+      // The policy too: the document is kept with the one it came with.
+      .update(JSON.stringify([FILES, code, policyOf([])]))
       .digest("hex")
       .slice(0, 12)
     const source = `const BUILD = ${JSON.stringify(BUILD)}\nconst FILES = ${JSON.stringify(FILES)}\n${code}`
     this.emitFile({ type: "asset", fileName: "sw.js", source })
+  },
+}
+
+/**
+ * What a page of veynode.com/next/ may load, and nothing else: it has the way into the person's computers. The scripts in
+ * the pages themselves are named by their hashes. A worker has the policy its own file came with, so all files get this.
+ */
+const policyOf = (scripts: Iterable<string>) =>
+  [
+    "default-src 'none'",
+    // Ghostty is WebAssembly.
+    `script-src 'self' 'wasm-unsafe-eval' ${[...scripts].join(" ")}`,
+    // The stack and the keyboard write rules, and an agent's HTML has styles.
+    "style-src 'self' 'unsafe-inline'",
+    // Those in a chat, the logo as a phone's launch image, and the pointer of another computer.
+    "img-src 'self' data: blob:",
+    // Vite puts a small one into the styles.
+    "font-src 'self' data:",
+    // Also the relay: Chrome and Safari 16 take 'self' for wss too. A picture that is saved is read from where it is.
+    "connect-src 'self' data: blob:",
+    "worker-src 'self'",
+    // An MCP App, in the page that apps/relay-cf has for it, which has rules of its own.
+    "frame-src 'self'",
+    "manifest-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ].join("; ")
+
+/** Cloudflare leaves out a longer line of `_headers`, and then nothing holds the page to its policy. */
+const MOST_OF_A_LINE = 2000
+
+/** What veynode.com/next/ has besides the app: install.sh, and the headers of all its files. */
+const hosted: Plugin = {
+  name: "veynode:hosted",
+  enforce: "post",
+  apply: ({ base }, { command }) => command === "build" && base === "/next/",
+  buildApp: {
+    // Start writes the pages in this step too, and its plugin comes before.
+    order: "post",
+    async handler({ environments }) {
+      const out = environments.client!.config.build.outDir
+      await copyFile("hosted/install.sh", join(out, "install.sh"))
+      const scripts = new Set<string>()
+      // Start's own script has the page's route in it, so it is another one in each.
+      for (const file of await readdir(out, { recursive: true })) {
+        if (!file.endsWith(".html")) continue
+        for (const [, script] of (await readFile(join(out, file), "utf8")).matchAll(/<script\b[^>]*>(.*?)<\/script>/gs))
+          if (script) scripts.add(`'sha256-${createHash("sha256").update(script).digest("base64")}'`)
+      }
+      const policy = `  Content-Security-Policy: ${policyOf(scripts)}`
+      if (policy.length > MOST_OF_A_LINE)
+        this.error(
+          `The policy has ${policy.length} characters, more than Cloudflare takes. Each page the build writes adds 53: ` +
+            "leave some out with prerender.filter, and the host sends 404.html for them.",
+        )
+      const others = [
+        "X-Content-Type-Options: nosniff",
+        "Referrer-Policy: no-referrer",
+        "Strict-Transport-Security: max-age=31536000",
+      ]
+      await writeFile(join(out, "_headers"), ["/next/*", policy, ...others.map((line) => `  ${line}`), ""].join("\n"))
+    },
   },
 }
 
@@ -120,7 +208,9 @@ export default defineConfig({
     reloadOnRouteChange,
     oneVite,
     firstScript,
+    usedChunks,
     serviceWorker,
+    hosted,
   ],
   resolve: {
     alias: [
@@ -136,6 +226,10 @@ export default defineConfig({
     port: 5330 + nth,
     strictPort: true,
     // The node of `bun run dev:node`. It checks which page asks, so the browser's Origin goes through as it is.
-    proxy: { "/link": { target: `ws://127.0.0.1:${11422 + 100 * nth}`, ws: true } },
+    proxy: {
+      "/link": { target: `ws://127.0.0.1:${11422 + 100 * nth}`, ws: true },
+      // With `--base /next/`: the accounts and the relay, which are under the same address there. See apps/relay-cf.
+      "/next/api": { target: "http://127.0.0.1:11480", ws: true },
+    },
   },
 })

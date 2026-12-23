@@ -1,5 +1,5 @@
 import { createIdentity, createKeptIdentity, type Identity } from "@veynode/crypto";
-import { ask, ASK, type Asking, Connection, createNonce, relayed } from "@veynode/link";
+import { ask, ASK, type Asking, Connection, createNonce, GIVE_UP, relayed, type Stream } from "@veynode/link";
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,7 +29,7 @@ function computer() {
     onChange: () => told(),
   });
   ends.push(
-    () => browsers.stop(),
+    () => browsers.hangUp(),
     () => rmSync(home, { recursive: true, force: true }),
   );
   const until = async (is: () => boolean) => {
@@ -76,8 +76,10 @@ async function connect({ store, browsers }: ReturnType<typeof computer>, me: Ide
   };
   here.onclose = () => connection.ended();
   await ready.promise;
+  let stream: Stream | undefined;
   return {
     connection,
+    giveUp: () => stream?.send(GIVE_UP),
     gone: gone.promise,
     /** What it hears, up to the first of these. */
     asks: (asking: Asking, last: RegExp) =>
@@ -87,11 +89,8 @@ async function connect({ store, browsers }: ReturnType<typeof computer>, me: Ide
           heard.push(one);
           if (last.test(one)) resolve(heard);
         };
-        void ask(
-          connection.open(ASK),
-          { browser: me.publicKey, computer: key, asking },
-          { number: hears, said: hears },
-        );
+        stream = connection.open(ASK);
+        void ask(stream, { browser: me.publicKey, computer: key, asking }, { number: hears, said: hears });
       }),
   };
 }
@@ -102,10 +101,13 @@ test("a browser is let in by the number that both show, also when its connection
   const mac = computer();
   const me = await createKeptIdentity();
   const asking: Asking = { nonce: createNonce() };
-  const first = await connect(mac, me, "Safari \u001b[2Jon iPhone");
+  const first = await connect(mac, me, "Safari \u001b[2Jon iPhone, which shows 123 456");
   const [number] = await first.asks(asking, NUMBER);
   await asked(mac);
-  expect(mac.browsers.told()).toEqual({ known: [], asking: { name: "Safari [2Jon iPhone", number: number! } });
+  expect(mac.browsers.told()).toEqual({
+    known: [],
+    asking: { name: "Safari Jon iPhone which shows", number: number! },
+  });
   first.connection.close();
   expect(() => mac.browsers.answer("another", true)).toThrow("does not ask any more");
   mac.browsers.answer(number!, true);
@@ -127,10 +129,21 @@ test("one that was not let in reaches nothing, and no other asks while one does"
   one.connection.open("");
   expect(await one.gone).toBe("forgotten");
   expect(mac.served).toEqual([]);
-  await (await connect(mac, await createIdentity())).asks({ nonce: createNonce() }, NUMBER);
+  const asking = await connect(mac, await createIdentity());
+  await asking.asks({ nonce: createNonce() }, NUMBER);
   await asked(mac);
   const other = await connect(mac, await createIdentity());
   expect(await other.asks({ nonce: createNonce() }, /./)).toEqual(["busy"]);
+  asking.giveUp();
+  await mac.until(() => mac.browsers.told().asking === null);
+  expect((await other.asks({ nonce: createNonce() }, /./))[0]).toMatch(NUMBER);
+});
+
+test("one that was not let in cannot fill the memory with what it says", async () => {
+  const { connection, gone } = await connect(computer(), await createIdentity());
+  const stream = connection.open(ASK);
+  for (let i = 0; i < 8; i++) stream.send(new Uint8Array(1024 * 1024));
+  expect(await gone).toBe("closed");
 });
 
 test("nobody gets many numbers to choose from", async () => {

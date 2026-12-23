@@ -29,11 +29,12 @@ const field: ComponentProps<"input"> = {
 
 /** Adds an MCP server to a computer: a program there, or an address. */
 export const ServerDialog: OverlayComponent = ({ overlay, close }) => {
+  const { status } = useNode()
   const { places } = useNodes()
   const place = places.find((one) => placeKey(one) === overlay.param)
   const title = place
     ? `Add an MCP server${places.length > 1 ? ` to ${place.isHere ? "this computer" : place.name}` : ""}`
-    : places[0]?.view.status === "online"
+    : status === "online"
       ? "This computer is not in Settings any more"
       : "Not connected"
   return (

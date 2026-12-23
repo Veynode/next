@@ -121,10 +121,13 @@ test("an account is deleted with a new code only, and all its devices are signed
   const phone = await signIn("ann@example.com", await createIdentity());
   await expect(accounts.delete({ code: codes.at(-1)! }, mac)).rejects.toThrow("not right");
   await accounts.sendCode({ email: "ann@example.com" }, nobody());
+  const counted = async () => (await db.prepare("SELECT key FROM mail_count").all()).results.length;
+  const before = await counted();
   await accounts.delete({ code: codes.at(-1)! }, mac);
   await expect(accounts.read(mac)).rejects.toThrow("signed out");
   await expect(accounts.read(phone)).rejects.toThrow("signed out");
-  expect(await db.prepare("SELECT key FROM mail_count WHERE key != 'all'").first()).toBeNull();
+  // How many codes that address got is forgotten too.
+  expect(await counted()).toBe(before - 1);
 });
 
 test("a mail that did not go out is said, and one address gets ten codes an hour", async () => {

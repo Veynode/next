@@ -1,6 +1,7 @@
 import { AppHost, type ChatApp } from "@veynode/chat/log"
 import type { BenchTab, Method, Params, Results } from "@veynode/protocol"
 
+import { BASE, HOSTED } from "./hosted"
 import { Disconnected } from "./link"
 import { isOwnHost } from "./nodes"
 import { unsent } from "./unsent"
@@ -70,8 +71,10 @@ export class AppStore {
     }
     const host = new AppHost(app, {
       onOpen: () => this.#request("app/open", at),
-      // It is an address of this computer's own (`*.localhost`), on a phone too.
-      reachesSandbox: () => isOwnHost(location.hostname),
+      // It is an address of this computer's own (`*.localhost`), on a phone too. The policy of the hosted page is also
+      // that of what is put into a frame, so there the service has it.
+      sandbox: (url) =>
+        HOSTED ? `${BASE}api/app${new URL(url).search}` : isOwnHost(location.hostname) ? url : undefined,
       onCall: async (tool, args, how) => {
         try {
           return await this.#request("app/call", { ...at, tool, arguments: args, ...how })

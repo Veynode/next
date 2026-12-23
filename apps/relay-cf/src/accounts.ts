@@ -36,6 +36,8 @@ const CODE_MINUTES = 10;
 const PROOF_MS = 24 * HOUR_MS;
 /** Codes mailed to one address in an hour, and to all in a day: nobody floods a person, or spends what we may send. */
 const MAILS_TO_ONE = 10;
+/** And for one network in a day: it cannot spend what all may. */
+const MAILS_FROM_ONE = 50;
 const MAILS_TO_ALL = 1000;
 
 const NOT_SENT = "The code could not be sent. Try again later";
@@ -56,7 +58,7 @@ export class Accounts {
 
   async sendCode({ email }: Body<"/api/code">, caller: Caller): Promise<void> {
     let sent: Promise<void> | undefined;
-    const mail = (to: string, code: string) => (sent = this.#mail(to, code));
+    const mail = (to: string, code: string) => (sent = this.#mail(to, code, caller.ip));
     const answer = await this.#ask("/email-otp/send-verification-otp", caller, { email, type: "sign-in" }, mail);
     // better-auth answers as if all went well when a mail did not go out.
     await sent;
@@ -71,7 +73,7 @@ export class Accounts {
     const token = await this.#redeem(email, code, caller);
     const session = await this.#session({ ...caller, token });
     // Signed in again, perhaps to another account: what it had before ends.
-    const { db, hub } = this.#options;
+    const { db } = this.#options;
     const before = await this.#sessionOf(device.id);
     await db.batch([
       db.prepare('DELETE FROM "session" WHERE id = (SELECT session_id FROM device WHERE id = ?)').bind(device.id),
@@ -79,7 +81,7 @@ export class Accounts {
         .prepare("INSERT INTO device (id, session_id, name, kind, seen_at) VALUES (?, ?, ?, ?, ?)")
         .bind(device.id, session.id, device.name, device.kind, this.#now()),
     ]);
-    if (before && before.userId !== session.userId) await hub(before.userId).changed(before.userId);
+    if (before && before.userId !== session.userId) await this.#tell(before.userId);
     return { token };
   }
 
@@ -111,7 +113,7 @@ export class Accounts {
   async signOut(caller: Caller): Promise<void> {
     const { id, userId } = await this.#session(caller);
     await this.#options.db.prepare('DELETE FROM "session" WHERE id = ?').bind(id).run();
-    await this.#options.hub(userId).changed(userId);
+    await this.#tell(userId);
   }
 
   /** The account of the device that asks something of the relay. */
@@ -132,6 +134,7 @@ export class Accounts {
       .prepare('DELETE FROM "session" WHERE "userId" = ? AND id = (SELECT session_id FROM device WHERE id = ?)')
       .bind(userId, id)
       .run();
+    // Not `#tell`: whoever removes a device has to know that it may still be connected. The next press tells it again.
     await this.#options.hub(userId).changed(userId);
   }
 
@@ -145,7 +148,15 @@ export class Accounts {
       .prepare("DELETE FROM mail_count WHERE key = ?")
       .bind(await hashOf(email))
       .run();
-    await this.#options.hub(userId).changed(userId);
+    await this.#tell(userId);
+  }
+
+  /** Lets the relay know who is left. What has happened has happened, also when that fails. */
+  async #tell(userId: string): Promise<void> {
+    await this.#options
+      .hub(userId)
+      .changed(userId)
+      .catch((error: unknown) => console.error(error));
   }
 
   /** Changes the code for a new session. */
@@ -171,7 +182,13 @@ export class Accounts {
       .first<{ token: string; userId: string }>();
   }
 
-  async #mail(to: string, code: string): Promise<void> {
+  async #mail(to: string, code: string, ip: string): Promise<void> {
+    const old = this.#now() - 24 * HOUR_MS;
+    await this.#options.db.prepare("DELETE FROM mail_count WHERE since <= ?").bind(old).run();
+    // Of an IPv6 address the half that a provider gives to one customer.
+    const network = ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip;
+    if ((await this.#count(await hashOf(`from ${network}`), 24 * HOUR_MS)) > MAILS_FROM_ONE)
+      throw new Refusal(429, "Too many codes were asked for from your network. Try again tomorrow");
     if ((await this.#count(await hashOf(to), HOUR_MS)) > MAILS_TO_ONE)
       throw new Refusal(429, "Too many codes were sent to this address. Try again in an hour");
     if ((await this.#count("all", 24 * HOUR_MS)) > MAILS_TO_ALL) {

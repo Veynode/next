@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { sandboxDocument, sandboxResponse, sandboxUrl } from "./sandbox";
+import { sandboxDocument, sandboxResponse, sandboxUrl, sharedSandboxResponse } from "./sandbox";
 
 const PAGE = "http://127.0.0.1:5330";
 const policyOf = (csp: object) =>
@@ -51,4 +51,9 @@ test("as a document it has the same rules, before anything of it runs", () => {
   const page = sandboxDocument(sandboxUrl("http://app-1.localhost:1", csp));
   const [, rules] = /content="([^"]*)"><script>/.exec(page)!;
   expect(policyOf(csp)).toBe(`${rules}; frame-ancestors ${PAGE}`);
+  // On a host with pages of our own it has not their origin, whoever opens it.
+  const shared = sharedSandboxResponse(new URL(sandboxUrl("https://example.com", csp)));
+  expect(shared.headers.get("content-security-policy")).toBe(
+    `${rules}; frame-ancestors 'self'; sandbox allow-scripts allow-forms`,
+  );
 });

@@ -60,6 +60,7 @@ export class AccountClient {
   }
 
   async delete({ code }: Params<"account/delete">): Promise<void> {
+    if ((await this.read()) === null) throw new Error("You are signed out. Sign in again to delete the account");
     await this.#ask("/api/account/delete", { code });
     this.options.store.set(undefined);
   }
@@ -81,7 +82,8 @@ export class AccountClient {
       throw new Error("The account service cannot be reached. Try again later", { cause: error });
     }
     if (answer.status === 401) {
-      store.set(undefined);
+      // Said of this token. Somebody may have signed in with another one meanwhile.
+      if (store.token === token) store.set(undefined);
       return null;
     }
     const said = (await answer.json().catch(() => undefined)) as T | { error: string } | undefined;
