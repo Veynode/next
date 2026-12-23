@@ -1,11 +1,11 @@
 name: Release
 
 # Packs a version, tries it on each kind of computer, and gives it to npm. A tag starts it: see RELEASES.md. Started by
-# hand it does all but the last, and needs no certificate.
+# hand it does all but the last.
 #
-# In the environment `release`, which only v* tags may use: APPLE_CODESIGN_P12, the "Developer ID Application"
-# certificate in base64, and APPLE_CODESIGN_P12_PASSWORD. npm needs no secret: its packages name this file as the one
-# that may publish them.
+# Only v* tags may use the environment `release`. npm needs no secret: its packages name this file as the one that may
+# publish them. With APPLE_CODESIGN_P12 there, the "Developer ID Application" certificate in base64, and
+# APPLE_CODESIGN_P12_PASSWORD, the Mac's programs are signed.
 
 on:
   push:
@@ -39,6 +39,7 @@ jobs:
           P12: ${{ secrets.APPLE_CODESIGN_P12 }}
           P12_PASSWORD: ${{ secrets.APPLE_CODESIGN_P12_PASSWORD }}
         run: |
+          if [ -z "$P12" ]; then echo "There is none: nobody signs the Mac's programs"; exit 0; fi
           umask 077
           keychain="$RUNNER_TEMP/signing.keychain-db"
           password=$(openssl rand -hex 16)

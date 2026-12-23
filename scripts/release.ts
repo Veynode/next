@@ -6,7 +6,9 @@
  *     bun scripts/release.ts try       installs that on this computer as people will, starts it and asks for its page
  *     bun scripts/release.ts publish   gives it to npm: as `latest`, or a version such as 1.0.0-beta.1 as `next`
  *
- * `VEYNODE_SIGN_IDENTITY` is the certificate for the Mac's programs. Without it they can be tried, not published.
+ * `VEYNODE_SIGN_IDENTITY` is the "Developer ID Application" certificate for the Mac's programs. They work without one
+ * too, as neither npm nor install.sh has macOS ask who made them. Never use another kind: it has its owner's mail address
+ * in it, for everybody to read.
  */
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
@@ -146,7 +148,8 @@ async function publish(): Promise<void> {
   try {
     await $`tar xzf ${archive("darwin-arm64")} -C ${work} package/veynode`;
     const signature = await $`codesign -dvv ${join(work, "package/veynode")}`.nothrow().quiet();
-    if (!signature.stderr.includes("Authority=Developer ID Application")) throw new Error("The Mac's is not signed");
+    if (signature.stderr.includes("Authority=") && !signature.stderr.includes("Authority=Developer ID Application"))
+      throw new Error("The Mac's is signed with a certificate that has its owner's mail address in it");
     const tag = version.includes("-") ? "next" : "latest";
     // The one that names the others, with their sums, is last. A run that broke off goes on where it was, but only with
     // the same files: each build is another one, as Apple's time is in its signatures.
