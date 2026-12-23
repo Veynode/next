@@ -58,6 +58,11 @@ const BINARY_BYTES = 8000;
 const MOST_KNOWN = 20_000;
 /** For what a hook or the network has a part in. */
 const LONG_MS = 5 * 60_000;
+/** Or Git puts aside what is not committed, and keeps it when it stops midway. An older one does not know the option. */
+const NO_AUTOSTASH = ["-c", "merge.autoStash=false"];
+const LFS_POINTER = "version https://git-lfs.github.com/spec/";
+const ONLY_WHOLE = "can only be taken as a whole";
+const STASH_MADE = "The stash was made, and has all that you chose";
 const OTHER_BRANCH = "This folder is on another branch by now. Nothing was changed";
 
 type Head = {
@@ -281,10 +286,20 @@ export class Repository {
     };
     const was = amended ? ((await before().catch(() => undefined)) ?? commit) : parent;
     if (was === commit || was === null) return true;
+    // The log lacks what was written without it, and what was made again just as it was: it says one from further back.
+    if (amended && commit && (await this.#isIn(was, commit))) return true;
     // Where there is more on it by now, it stays.
     return this.#git(["update-ref", "-m", "commit: there was another one", "HEAD", was, made]).then(
       () => false,
       () => true,
+    );
+  }
+
+  /** This commit comes before the other, or is it. */
+  #isIn(one: string, other: string): Promise<boolean> {
+    return this.#git(["merge-base", "--is-ancestor", one, other]).then(
+      () => true,
+      () => false,
     );
   }
 
@@ -310,17 +325,21 @@ export class Repository {
       await this.#refuseUnderWay();
       if (parts.length > 0) return this.#stashParts(message, paths ?? [], parts);
       const how = ["stash", "push", "--quiet", ...(message ? [`--message=${message}`] : [])];
+      const last = () => this.#line(["rev-parse", "--verify", "--quiet", "refs/stash"]).catch(() => "");
+      const before = await last();
+      const put = (args: string[], options?: { env: Record<string, string>; input: string }) =>
+        this.#git(args, { ...options, timeout: LONG_MS }).catch(async (error: Error) => {
+          throw (await last()) === before ? error : new Error(`${error.message}. ${STASH_MADE}`);
+        });
       if (paths === null) {
         await this.#forgetIntents();
         // Git cleans up after itself with a pattern, and would leave the new files here as well.
-        await this.#git(["--no-literal-pathspecs", ...how, "--include-untracked"], { timeout: LONG_MS });
+        await put(["--no-literal-pathspecs", ...how, "--include-untracked"]);
         return;
       }
       await this.#withIndex(async (_, env) => {
-        const last = () => this.#line(["rev-parse", "--verify", "--quiet", "refs/stash"]).catch(() => "");
-        const before = await last();
         // Git would put along whatever else is staged. `--all`: also one that is ignored, but was added.
-        await this.#git([...how, "--all", ...FROM_INPUT], { env, input: paths.join("\0"), timeout: LONG_MS });
+        await put([...how, "--all", ...FROM_INPUT], { env, input: paths.join("\0") });
         if ((await last()) === before) throw new Error("These files are as in the last commit. Nothing was stashed");
         return { unstaged: paths };
       });
@@ -402,7 +421,7 @@ export class Repository {
         }
       } catch (error) {
         // It is the only place that has all of it, if files could not be written back.
-        throw new Error(`${(error as Error).message}. The stash was made, and has all that you chose`);
+        throw new Error(`${(error as Error).message}. ${STASH_MADE}`);
       }
       return { unstaged: [...paths, ...partly] };
     });
@@ -457,7 +476,9 @@ export class Repository {
         throw new Error(`${branch} and ${upstream} ${BOTH_NEW}`);
       const to = await this.#line(["rev-parse", "@{upstream}"]);
       await this.#wholly(to, () =>
-        this.#git(["merge", "--ff-only", "--no-overwrite-ignore", "@{upstream}"], { timeout: LONG_MS }),
+        this.#git([...NO_AUTOSTASH, "merge", "--ff-only", "--no-overwrite-ignore", "@{upstream}"], {
+          timeout: LONG_MS,
+        }),
       );
     });
   }
@@ -902,15 +923,13 @@ export class Repository {
   /** `files`: brings them there too, but for what is not committed. If that is in the way, nothing is changed. */
   async #moveTo(from: string, to: string, branch: string | null, files: boolean, why: string): Promise<void> {
     if (files) {
-      const [between, mine, named] = await Promise.all([
+      const [between, mine] = await Promise.all([
         this.#names(["diff", "--name-only", "--no-renames", from, to, "--"]),
         // Git leaves the files of a submodule alone, so they are never at the commit that a branch has gone to.
         this.#names(["diff", "--name-only", "--no-renames", "--ignore-submodules=all", "HEAD", "--"]),
-        asOnDisk(this.#run),
         this.#refuseToOverwrite(from, to),
       ]);
-      const { length } = meeting(mine, between, named);
-      if (length > 0) throw new Error(`Commit or stash what you changed in ${filesOf(length)} first`);
+      await this.#refuseUncommitted(mine, between);
     }
     const index = join(this.#folder, "index");
     await holdIndex(index, async (replace) => {
@@ -1152,15 +1171,8 @@ export class Repository {
 
   /** What stays of a file here without these changes: other lines as Git writes them here, not as it keeps them. */
   async #restOf(commit: string, { path, blocks }: GitPart): Promise<Buffer> {
-    const name = `${commit}:${path}`;
-    const [kept, before, after] = await Promise.all([
-      this.#blob(name),
-      this.#git(["cat-file", "--filters", name], { timeout: LONG_MS }),
-      readWorking(join(this.#top, path)),
-    ]);
-    const lines = (text: Buffer) => text.toString("latin1").split("\n").length;
-    if (!Buffer.isBuffer(kept) || !Buffer.isBuffer(after) || lines(kept) !== lines(before))
-      throw new Error(`${path} can only be taken as a whole`);
+    const [[, before], after] = await Promise.all([this.#linesOf(commit, path), readWorking(join(this.#top, path))]);
+    if (!Buffer.isBuffer(after)) throw new Error(`${path} ${ONLY_WHOLE}`);
     return withBlocks(
       after,
       before,
@@ -1168,9 +1180,26 @@ export class Repository {
     );
   }
 
+  /**
+   * A file of a commit as Git keeps it, and as Git writes it here: with other ends of its lines, or with what a filter
+   * changes in some. One like that of LFS keeps something else in its place, of which no line is one of the file.
+   */
+  async #linesOf(commit: string, path: string): Promise<[Buffer, Buffer]> {
+    const name = `${commit}:${path}`;
+    const kept = await this.#blob(name);
+    // LFS can be told to give this back as it is, though the file itself is here.
+    if (Buffer.isBuffer(kept) && !kept.toString("latin1").startsWith(LFS_POINTER)) {
+      const written = await this.#git(["cat-file", "--filters", name], { timeout: LONG_MS });
+      const [there = [], here = []] = [kept, written].map((text) => text.toString("latin1").split(/\r?\n/));
+      const same = there.filter((line, i) => line === here[i]);
+      if (there.length === here.length && (same.length === there.length || same.some(Boolean))) return [kept, written];
+    }
+    throw new Error(`${path} ${ONLY_WHOLE}`);
+  }
+
   async #partly(commit: string, { path, version, blocks }: GitPart) {
-    const [before, after, at, listed] = await Promise.all([
-      this.#blob(`${commit}:${path}`),
+    const [[before], after, at, listed] = await Promise.all([
+      this.#linesOf(commit, path),
       readWorking(join(this.#top, path)),
       this.#at(path),
       this.#git(["ls-tree", "-z", commit, "--", path]),
@@ -1178,8 +1207,7 @@ export class Repository {
     // Where the changes are is only true of the file they were read in.
     if (versionOf(commit, at) !== version) throw new Error(`${path} has changed meanwhile`);
     const [mode = ""] = listed.toString().split(" ");
-    if (!Buffer.isBuffer(before) || !Buffer.isBuffer(after) || !mode.startsWith("100") || !at?.isFile())
-      throw new Error(`${path} can only be taken as a whole`);
+    if (!Buffer.isBuffer(after) || !mode.startsWith("100") || !at?.isFile()) throw new Error(`${path} ${ONLY_WHOLE}`);
     return { bytes: withBlocks(before, after, blocks), mode: Number.parseInt(mode.slice(3), 8) };
   }
 
@@ -1258,6 +1286,12 @@ export class Repository {
     if (length > 0) throw new Error(`${filesOf(length)} here would be overwritten. Nothing was changed`);
   }
 
+  /** `mine`: what is not committed. `paths`: what would be another file after this. */
+  async #refuseUncommitted(mine: Iterable<string>, paths: string[]): Promise<void> {
+    const { length } = meeting([...mine], paths, await asOnDisk(this.#run));
+    if (length > 0) throw new Error(`Commit or stash what you changed in ${filesOf(length)} first`);
+  }
+
   /** In a clone with only the newest commits the oldest looks like the first of all. Made again it would be that. */
   async #refuseCutOff(commits: string[]): Promise<void> {
     const cut = (await readFile(join(this.#common, "shallow"), "utf8").catch(() => "")).split("\n");
@@ -1278,19 +1312,25 @@ export class Repository {
     return this.#change(async () => {
       await this.#refuseUnderWay();
       const { from, to, args } = await how();
-      const after = (await treeAfter(this.#run, from, to).catch(() => undefined))?.tree;
+      const then = await treeAfter(this.#run, from, to).catch(() => undefined);
+      const after = then?.tree;
+      // Git leaves such a file as it is here, and has it as in the last commit when all is taken back.
+      const meets = then?.conflicts ?? (await this.#names(["diff", "--name-only", "--no-renames", from, to, "--"]));
+      await this.#refuseUncommitted(await this.#notCommitted(), meets);
       await (after === undefined ? this.#refuseToOverwrite(from, to) : this.#refuseToOverwrite("HEAD", after));
       try {
-        await this.#wholly(after, () => this.#git([command, ...args], { timeout: LONG_MS, env: { LC_ALL: "C" } }));
+        await this.#wholly(after, () =>
+          this.#git([...NO_AUTOSTASH, command, ...args], { timeout: LONG_MS, env: { LC_ALL: "C" } }),
+        );
       } catch (error) {
         if (!(await this.#isUnderWay(HEADS[command]))) throw error;
         const { size } = (await this.#head()).conflicts;
-        const meets = size > 0 || isRemembered(error);
-        if (stays && meets) return;
+        const isConflict = size > 0 || isRemembered(error);
+        if (stays && isConflict) return;
         await this.#git([command, "--abort"]);
-        if (!meets && command === "cherry-pick" && /is now empty/.test((error as Error).message))
+        if (!isConflict && command === "cherry-pick" && /is now empty/.test((error as Error).message))
           throw new Error("This branch has the change already");
-        if (!meets) throw error;
+        if (!isConflict) throw error;
         throw new Error(`${CONFLICTS}${filesOf(size || 1)}. Nothing was changed`);
       }
     });

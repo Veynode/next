@@ -127,6 +127,37 @@ test("some of the changes in a file leave the ends of its other lines as they ar
   expect((await git(top, ["show", "HEAD:a.txt"])).toString()).toBe("one\r\n2\r\n3\r\n");
 });
 
+test("a file of which Git keeps something else, as with LFS, is only committed as a whole", async () => {
+  await run("config", "filter.big.clean", "git hash-object --stdin");
+  await run("config", "filter.big.smudge", `cat >/dev/null; cat '${join(home, "big")}'`);
+  put(".gitattributes", "*.big filter=big\n");
+  // As many lines as Git keeps of it.
+  writeFileSync(join(home, "big"), "1\n");
+  put("a.big", "1\n");
+  await run("add", "--all");
+  await run("commit", "--quiet", "--message=first");
+  put("a.big", "one\n2\nthree\n");
+  const repository = await open();
+  const refused = async () => {
+    const before = await run("log", "--format=%s");
+    const { files } = (await repository.status()).uncommitted;
+    const parts: GitPart[] = [{ path: "a.big", version: files[0]!.version, blocks: [{ old: [0, 1], new: [0, 1] }] }];
+    for (const work of [
+      () => repository.commit({ message: "Some", paths: [], parts }),
+      () => repository.stash("Some", [], parts),
+    ])
+      await expect(work()).rejects.toThrow("a.big can only be taken as a whole");
+    expect(await run("log", "--format=%s")).toBe(before);
+  };
+  await refused();
+  // LFS can be told to leave there what Git keeps, until it is asked for the file.
+  await run("config", "filter.big.clean", "echo version https://git-lfs.github.com/spec/v1; git hash-object --stdin");
+  await run("config", "filter.big.smudge", "cat");
+  await repository.commit({ message: "second", paths: null });
+  put("a.big", "1\n2\n");
+  await refused();
+});
+
 test("nobody else stages or commits while a commit is made, and one waits for who is at it", async () => {
   const { repository } = await twoChanges();
   const lock = join(top, ".git/index.lock");
@@ -301,6 +332,22 @@ test("lines that Git could not bring back beside the others are not put aside", 
   expect((await repository.status()).stashes).toEqual([]);
 });
 
+test("who puts files aside hears that the stash was made when not all of them can be taken away", async () => {
+  await firstCommit();
+  put("a.txt", "mine\n");
+  put("src/b.txt", "mine\n");
+  const repository = await open();
+  for (const paths of [["a.txt", "src/b.txt"], null]) {
+    chmodSync(join(top, "src"), 0o555);
+    await expect(repository.stash("Mine", paths)).rejects.toThrow("The stash was made, and has all that you chose");
+    chmodSync(join(top, "src"), 0o755);
+    const [stash] = (await repository.status()).stashes;
+    expect(await run("show", `${stash!.hash}:a.txt`)).toBe("mine");
+    await run("reset", "--quiet", "--hard");
+    await repository.unstash(stash!.hash, true);
+  }
+});
+
 test("a stash that cannot be made to its end has everything, and takes nothing away", async () => {
   await run("config", "filter.big.clean", "sed 's/^REAL/PTR/'");
   await run("config", "filter.big.smudge", `test ! -e '${join(home, "offline")}' && sed 's/^PTR/REAL/'`);
@@ -354,6 +401,22 @@ test("hooks can use patterns, and what one adds to a commit is not taken back by
   writeFileSync(join(top, ".git/hooks/pre-push"), '#!/bin/sh\ngit ls-files -- "*.txt" > ../seen\n', { mode: 0o755 });
   await repository.push();
   expect(read("../seen")).toContain("a.txt");
+});
+
+test("an amend takes no commit off the branch that its log does not have, or that is made again just as it was", async () => {
+  await firstCommit();
+  for (const message of ["second", "third"]) {
+    put("a.txt", message);
+    await run("add", "a.txt");
+    const made = await run("commit-tree", await run("write-tree"), "-p", "HEAD", "-m", message);
+    writeFileSync(join(top, ".git/refs/heads/main"), `${made}\n`);
+  }
+  const repository = await open();
+  const amend = async (message: string) =>
+    repository.commit({ message, paths: [], amend: await run("rev-parse", "HEAD") });
+  await amend("Third");
+  await amend("Third");
+  expect(await run("log", "--format=%s")).toBe("Third\nsecond\nfirst");
 });
 
 test("a hook that makes a commit of its own after one, or puts more into it, takes nothing back", async () => {

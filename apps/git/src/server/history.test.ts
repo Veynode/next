@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { GitPart } from "../git";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { git } from "./command";
@@ -142,8 +142,38 @@ test("a commit is brought here or taken back, and one that conflicts leaves ever
   expect(await run("log", "-1", "--format=%s")).toBe('Revert "Add c"');
 });
 
+test("what is not committed in a file that is in conflict is not taken back with the rest", async () => {
+  await firstCommit();
+  const repository = await open();
+  put("a.bin", "\0one\n");
+  await repository.commit({ message: "Picture", paths: null });
+  const first = await run("rev-parse", "HEAD");
+  await repository.switchTo("side", true);
+  put("a.bin", "\0side\n");
+  rmSync(join(top, "gone.txt"));
+  await repository.commit({ message: "Side", paths: null });
+  const side = await run("rev-parse", "HEAD");
+  await repository.switchTo("main", false);
+  put("a.bin", "\0main\n");
+  put("gone.txt", "main\n");
+  await repository.commit({ message: "Main", paths: null });
+  // For Git these files stay as they are, so it says nothing of them, and has them as in the last commit when it stops.
+  for (const [path, work] of [
+    ["gone.txt", () => repository.merge("refs/heads/side")],
+    ["a.bin", () => repository.merge("refs/heads/side", true)],
+    ["gone.txt", () => repository.cherryPick(side)],
+    ["a.bin", () => repository.revert(first)],
+  ] as const) {
+    put(path, "\0mine\n");
+    await expect(work()).rejects.toThrow("Commit or stash what you changed in 1 file first");
+    expect(read(path)).toBe("\0mine\n");
+    await run("checkout", "--quiet", "--", path);
+  }
+});
+
 test("one that cannot be written to its end leaves everything as it was", async () => {
   await firstCommit();
+  await run("config", "merge.autostash", "true");
   await run("switch", "--quiet", "--create=side");
   put("a.txt", "side\n");
   put("gone.txt", "side\n");
