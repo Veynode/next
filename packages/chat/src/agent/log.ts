@@ -19,7 +19,7 @@ export {
   type Whole,
   wholeOf,
 } from "./timeline"
-export { nothingUnsent, type Unsent } from "./unsent"
+export { nothingUnsent, sendingBack, type Unsent } from "./unsent"
 export type { ChatApp, ChatEdit } from "../apps/bridge"
 export { AppHost } from "../apps/host"
 export type { Around, ReadingPlace } from "../transcript/MessageList"

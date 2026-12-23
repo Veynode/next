@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
+import { usePage } from "@veynode/navigation/react"
 import type { AgentInfo } from "@veynode/protocol"
 import { Button, Spinner } from "@veynode/ui"
 import { TriangleAlertIcon } from "lucide-react"
@@ -15,7 +16,7 @@ export const AgentList = () => <PerComputer>{(place) => <Agents place={place} />
 
 function Agents({ place }: { place: Place }) {
   const { agents } = place.view
-  const { data: found, error } = useQuery(agentsQuery(place))
+  const { data: found, error } = useQuery({ ...agentsQuery(place), enabled: usePage().active })
   return (
     <Rows>
       {found

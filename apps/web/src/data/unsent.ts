@@ -11,6 +11,7 @@ type Change = (now: Unsent) => Unsent
  */
 const keptAtom = atom<ReadonlyMap<string, Unsent>>(new Map())
 const store = getDefaultStore()
+const clears = new Set<() => void>()
 
 /** Also for a page that is gone: a file is read, or a message comes back, after the person has left. */
 export const unsent = {
@@ -27,7 +28,8 @@ export const unsent = {
     const next = change(now)
     if (next === now) return
     const kept = new Map(store.get(keptAtom))
-    if (next.text === "" && next.attached.length === 0 && !next.starting) kept.delete(chat)
+    const isEmpty = next.text === "" && next.attached.length + next.sending.length + next.reading === 0
+    if (isEmpty && !next.starting) kept.delete(chat)
     else kept.set(chat, next)
     store.set(keptAtom, kept)
   },
@@ -55,7 +57,15 @@ export const unsent = {
   },
 
   drop: (chat: string): void => unsent.change(chat, () => nothingUnsent),
-  clear: (): void => store.set(keptAtom, new Map()),
+  clear(): void {
+    store.set(keptAtom, new Map())
+    for (const listener of clears) listener()
+  },
+  /** Everything is to go, also what this page does not know of. Until the returned function is called. */
+  onClear(listener: () => void): () => void {
+    clears.add(listener)
+    return () => clears.delete(listener)
+  },
 }
 
 /** The chat that is not started yet. A session's id is never this. */

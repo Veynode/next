@@ -1,5 +1,6 @@
-import { useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { AgentComposer } from "@veynode/chat"
+import { usePage } from "@veynode/navigation/react"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@veynode/ui"
 import { type ReactNode, useState } from "react"
 
@@ -14,6 +15,7 @@ import { ComputerPicker } from "../agents/ComputerPicker"
 import { FolderPicker } from "../agents/FolderPicker"
 import { NotConnected } from "../../shell/NotConnected"
 import { tell } from "../../shell/tell"
+import { agentsQuery } from "../agents/queries"
 import { PastChatsButton } from "../agents/PastChatsButton"
 import { useSessionLink } from "../agents/session-link"
 import { startTransition } from "../agents/start-transition"
@@ -68,7 +70,11 @@ function StartOn({ place, chosen, onKind, children }: StartOnProps) {
   const queries = useQueryClient()
   // As last time, until the person says otherwise. A chat started elsewhere meanwhile changes nothing here.
   const [last] = useState(sessions[0])
-  const kind = chosen ?? (last && last.agent === undefined ? "terminal" : "chat")
+  // The first agent was installed in one, to chat with it.
+  const [hadNone] = useState(agents.length === 0)
+  const kind = chosen ?? (last && last.agent === undefined && !hadNone ? "terminal" : "chat")
+  // The person may come back from a terminal where one was installed.
+  useQuery({ ...agentsQuery(place), enabled: usePage().active })
   const [agentId, setAgentId] = useState(() => sessions.find(({ agent }) => agent !== undefined)?.agent)
   const [cwd, setCwd] = useState(last?.noFolder ? undefined : last?.cwd)
   /** Without one there are only terminals. */

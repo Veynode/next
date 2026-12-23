@@ -9,15 +9,27 @@ const file = { name: "a.txt", size: 1, content: { type: "file" as const, name: "
 
 let kept: Map<string, unknown>
 let written: string[]
-let isFull: boolean
+let isFull: (key: string) => boolean
 let ends: (() => void)[]
+/** What the other tabs were told, and how one of them tells this one. */
+let told: string[]
+let tellHere: (chats: string[]) => void
 const box: Box = {
   all: async () => [...structuredClone(kept)],
-  async change(set, remove) {
-    if (isFull) throw new Error("QuotaExceededError")
-    for (const [key, value] of set) kept.set(key, structuredClone(value))
-    for (const key of remove) kept.delete(key)
-    written.push(...set.map(([key]) => key))
+  read: async (keys) => keys.map((key) => structuredClone(kept.get(key))),
+  async change(values) {
+    if (values.some(([key]) => isFull(key))) throw new Error("QuotaExceededError")
+    for (const [key, value] of values) {
+      if (value === undefined) kept.delete(key)
+      else kept.set(key, structuredClone(value))
+    }
+    written.push(...values.flatMap(([key, value]) => (value === undefined ? [] : [key])))
+  },
+  empty: async () => kept.clear(),
+  tell: (chats) => void told.push(...chats),
+  hear(listener) {
+    tellHere = listener
+    return () => {}
   },
 }
 
@@ -25,19 +37,20 @@ const box: Box = {
 async function reload(now?: () => number): Promise<void> {
   for (const end of ends.splice(0)) end()
   unsent.clear()
+  told = []
   ends.push(await keepUnsent(box, now))
 }
 
 async function settle(): Promise<void> {
   jest.advanceTimersByTime(1000)
-  for (let i = 0; i < 5; i++) await Promise.resolve()
+  for (let i = 0; i < 50; i++) await Promise.resolve()
 }
 
 beforeEach(() => {
   jest.useFakeTimers()
   kept = new Map()
   written = []
-  isFull = false
+  isFull = () => false
   ends = []
 })
 afterEach(() => {
@@ -53,7 +66,7 @@ test("words and files are there again in a page that is loaded again, until they
   await settle()
   expect(wouldLoseUnsent()).toBe(false)
   await reload()
-  expect(unsent.of("a")).toEqual({ text: "for a", attached: [file], starting: false })
+  expect(unsent.of("a")).toEqual({ ...nothingUnsent, text: "for a", attached: [file] })
   expect(wouldLoseUnsent()).toBe(false)
   unsent.drop("a")
   await settle()
@@ -101,11 +114,68 @@ test("one that was sent while storage was full does not come back", async () => 
   await reload()
   unsent.change("a", (now) => ({ ...now, text: "sent" }))
   await settle()
-  isFull = true
+  isFull = () => true
   unsent.drop("a")
   await settle()
-  isFull = false
+  isFull = () => false
   unsent.change("b", (now) => ({ ...now, text: "next" }))
   await settle()
   expect([...kept.keys()]).toEqual(["words b"])
+})
+
+test("one that is too large keeps no other out", async () => {
+  await reload()
+  isFull = (key) => key === "files a"
+  unsent.change("a", (now) => ({ ...now, text: "for a", attached: [file] }))
+  unsent.change("b", (now) => ({ ...now, text: "for b" }))
+  await settle()
+  expect([...kept.keys()]).toEqual(["words b"])
+  expect(wouldLoseUnsent()).toBe(true)
+})
+
+test("another tab has the same, unless something newer was written here", async () => {
+  await reload()
+  unsent.change("a", (now) => ({ ...now, text: "from here" }))
+  await settle()
+  expect(told).toEqual(["a"])
+  kept.set("words a", { text: "from there", at: Date.now() })
+  tellHere(["a"])
+  await settle()
+  expect(unsent.of("a").text).toBe("from there")
+  // It was sent there, but the person goes on writing here.
+  kept.delete("words a")
+  unsent.change("a", (now) => ({ ...now, text: "newer" }))
+  tellHere(["a"])
+  await settle()
+  expect([unsent.of("a").text, kept.get("words a")]).toMatchObject(["newer", { text: "newer" }])
+  // Nothing was sent back and forth.
+  expect(told).toEqual(["a", "a"])
+  kept.delete("words a")
+  tellHere(["a"])
+  await settle()
+  expect([unsent.of("a"), kept.size]).toEqual([nothingUnsent, 0])
+})
+
+test("nothing is left for who uses this browser next, also of what this page does not know", async () => {
+  await reload()
+  kept.set("words of another tab", { text: "secret", at: Date.now() })
+  unsent.clear()
+  await settle()
+  expect(kept.size).toBe(0)
+})
+
+test("a message on its way is there again in a page that is loaded before it has arrived", async () => {
+  await reload()
+  const sent = { text: "sent", attached: [file] }
+  unsent.change("a", () => ({ ...nothingUnsent, sending: [sent] }))
+  unsent.change("a", (now) => ({ ...now, text: "next" }))
+  await settle()
+  expect(wouldLoseUnsent()).toBe(true)
+  await reload()
+  expect(unsent.of("a")).toEqual({ ...nothingUnsent, text: "sent\nnext", attached: [file] })
+  unsent.change("a", (now) => ({ ...now, text: "next", attached: [], sending: [sent] }))
+  unsent.change("a", (now) => ({ ...now, sending: [] }))
+  await settle()
+  await reload()
+  expect(unsent.of("a").text).toBe("next")
 })

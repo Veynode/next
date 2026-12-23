@@ -785,6 +785,9 @@ export class NodeStore {
         judgeKey(true)
         // It went with the connection it was made on.
         this.#draft = undefined
+        // Those that were deleted while nobody here heard of it.
+        for (const { id } of [...this.#known.sessions, ...this.#known.sides])
+          if (!event.sessions.some((session) => session.id === id)) unsent.drop(id)
         this.#show({
           status: "online",
           protocol: event.protocol,
