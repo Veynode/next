@@ -10,6 +10,7 @@ import { NavRow } from "../../shell/NavRow"
 import { StartVeynode, useNeverStarted } from "../../shell/NotConnected"
 import { useOpenSession } from "../agents/session-link"
 import { SessionListSkeleton } from "../agents/SessionListSkeleton"
+import { PinnedDesktops } from "./PinnedDesktops"
 
 /** With what a long list needs, which the first script has no room for. */
 const SessionList = later(async () => (await import("../agents/SessionList")).SessionList, <SessionListSkeleton />)
@@ -18,9 +19,9 @@ const SessionList = later(async () => (await import("../agents/SessionList")).Se
 const Content = motion.create(SidebarContent)
 
 /**
- * The app's list: the sidebar on a wide screen, the first page on a phone. New, Overview and Settings, then
- * the conversations. The sidebar can be folded to its icons, and then has the folders of the conversations
- * (`FoldedFolders`); what has no icon hides, with `group-data-[collapsible=icon]:hidden`.
+ * The app's list: the sidebar on a wide screen, the first page on a phone. New, Overview and Settings, the screens
+ * that were pinned, then the conversations. The sidebar can be folded to its icons, and then has the folders of the
+ * conversations (`FoldedFolders`); what has no icon hides, with `group-data-[collapsible=icon]:hidden`.
  */
 export function ChatsPage() {
   const navigator = useAppNavigator()
@@ -60,6 +61,7 @@ export function ChatsPage() {
               icon={<Sticker kind="gear" size={24} />}
               label="Settings"
             />
+            <PinnedDesktops />
           </SidebarMenu>
         </SidebarGroup>
         {sessions.length > 0 ? (

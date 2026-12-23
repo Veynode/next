@@ -10,6 +10,7 @@ import {
   MaximizeIcon,
   MinimizeIcon,
   MonitorIcon,
+  PinIcon,
   SmartphoneIcon,
 } from "lucide-react"
 import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
@@ -21,6 +22,7 @@ import { ComputerIcon } from "../../shell/ComputerIcon"
 import { areKeysFree } from "../../shell/keys-free"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, TitleBar } from "../../shell/Page"
+import { usePinnedDesktop } from "../../shell/pinned-desktops"
 import { useIsVisible } from "../../shell/use-visible"
 import { FullScreenBar } from "./FullScreenBar"
 import { cssOf, Pointer, type Shape, shapeOf } from "./Pointer"
@@ -48,7 +50,7 @@ let aloneOn: string | undefined
 const chosen = new Map<string | undefined, string>()
 
 /** Buttons on one ground. One that is on has its own. */
-const GROUP = "flex w-fit rounded-lg bg-muted [&>:not([aria-pressed=true],[data-on])]:bg-transparent"
+const GROUP = "flex w-fit rounded-lg bg-muted [&>:not([data-on])]:bg-transparent"
 
 /**
  * The screen of a computer the person does not sit at. Whoever looks at it controls it, until they look at something else or another page is
@@ -117,6 +119,7 @@ export function Desktop({
   const active = control && shown && online && error === undefined
   const agentUses = computerUser(place)?.isBlocked === false
   const { stop, isStopping } = useStopComputerUse(place)
+  const pin = usePinnedDesktop(key)
   const navigator = useAppNavigator()
   const { onSound, ...sounds } = useSound({ screen, there: audio, active })
   const hear = useEffectEvent(onSound)
@@ -248,17 +251,34 @@ export function Desktop({
     return () => setOpenDesktop((now) => (now === own ? undefined : now))
   }, [active, name, system, chatId, hasWindows, setOpenDesktop])
 
+  const tool = (label: string, icon: ReactNode, onClick: () => void) => (
+    <Button
+      variant="secondary"
+      size="icon"
+      className="flex-none [--control:40px]"
+      aria-label={label}
+      title={label}
+      // The field keeps the keyboard.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+    >
+      {icon}
+    </Button>
+  )
   const bar = (children?: ReactNode) => (
     <>
       {isTab ? (
         // With fingers all of that is under the picture.
         <div className="flex h-10 flex-none items-center pr-1 pl-4 **:data-[slot=button]:[--control:32px] pointer-coarse:hidden">
           <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{name}</span>
-          {children}
+          <div className="mr-2 flex gap-1.5">{children}</div>
         </div>
       ) : (
         <TitleBar wide title={name} icon={<ComputerIcon place={place} size={24} />} onBack={onBack}>
-          {children}
+          <div className="mr-2 flex gap-1.5 max-md:mr-1 pointer-fine:**:data-[slot=button]:[--control:32px]">
+            {tool(pin.label, <PinIcon className={pin.isPinned ? "fill-current" : ""} />, pin.toggle)}
+            {children}
+          </div>
         </TitleBar>
       )}
       {notice}
@@ -311,21 +331,6 @@ export function Desktop({
         {alone && shownWindow === undefined ? <Spinner /> : alone ? <MonitorIcon /> : <SmartphoneIcon />}
       </Button>
     )
-  const tool = (label: string, icon: ReactNode, onClick: () => void, on?: boolean) => (
-    <Button
-      variant={on ? "default" : "secondary"}
-      size="icon"
-      className="flex-none [--control:40px]"
-      aria-label={label}
-      title={label}
-      aria-pressed={on}
-      // The field keeps the keyboard.
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
-    >
-      {icon}
-    </Button>
-  )
   const { displays = [], display: shownDisplay } = facts ?? {}
   const tools = active && (
     <>
@@ -401,12 +406,12 @@ export function Desktop({
         ) : (
           bar(
             <>
-              <div className="mr-2 flex gap-1.5 pointer-coarse:hidden">
+              <div className="contents pointer-coarse:hidden">
                 {tools}
                 {shortcuts}
                 {fullScreen}
               </div>
-              {shape("mr-2 max-md:mr-1")}
+              {shape("")}
             </>,
           )
         )}

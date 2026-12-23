@@ -44,9 +44,11 @@ const OPTIONS: PermissionOption[] = [
   { optionId: ALWAYS, name: "Always in this chat", kind: "allow_always" },
   { optionId: "no", name: "Decline", kind: "reject_once" },
 ];
-/** Of each result the agent is told about. */
+/** What the log has of each text that an App sent or got, and what the agent is told of each call. */
 const TOLD = 4000;
 const MOST_TOLD = 20;
+/** No word is as long: it is a file, in letters. */
+const LONGEST_WORD = 1000;
 /** What a toast has room for. */
 const LONGEST_REASON = 200;
 
@@ -235,12 +237,14 @@ export class SessionApps {
   ): Promise<AppResult> {
     const toolCallId = `app-${crypto.randomUUID()}`;
     const title = `${app.title}: ${titleOf(tool)}`;
+    const sent = JSON.stringify(args, null, 2);
     const step = {
       toolCallId,
       title,
       kind: "other" as const,
       status: "in_progress" as const,
-      content: [textBlock(`\`\`\`json\n${JSON.stringify(args, null, 2)}\n\`\`\``)],
+      // Who is asked has to see all of it.
+      content: [textBlock(`\`\`\`json\n${question ? sent : brief(sent)}\n\`\`\``)],
       _meta: { veynode: { app: app.id, tool: tool.name } },
     } satisfies ToolCallUpdate;
     const log = (change: Partial<ToolCallUpdate>) => {
@@ -260,7 +264,7 @@ export class SessionApps {
     }
     try {
       const result = await this.#servers.get(app.server).call(tool.name, args);
-      log({ status: result.isError ? "failed" : "completed", content: [textBlock(textOf(result))] });
+      log({ status: result.isError ? "failed" : "completed", content: [textBlock(brief(textOf(result)))] });
       this.#did(app, `${tool.name}(${JSON.stringify(args)}) returned: ${textOf(result)}`);
       return result;
     } catch (error) {
@@ -271,7 +275,7 @@ export class SessionApps {
 
   #did({ id, title, server }: AppCall, what: string): void {
     const note = this.#notes.get(id) ?? { title, server, said: null, did: [] };
-    this.#notes.set(id, { ...note, did: [...note.did, what.slice(0, TOLD)].slice(-MOST_TOLD) });
+    this.#notes.set(id, { ...note, did: [...note.did, brief(what)].slice(-MOST_TOLD) });
     this.#session.onNotes(this.notes);
   }
 
@@ -323,6 +327,14 @@ const textBlock = (text: string) => ({ type: "content" as const, content: { type
 
 const textOf = ({ content }: CallToolResult): string =>
   content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n") || "Done";
+
+/** An editor may send its whole file at every save. The log would grow by that each time, and the agent read it. */
+function brief(text: string): string {
+  const said = text.replace(/[\w+/=-]+/g, (word) =>
+    word.length > LONGEST_WORD ? `(${word.length} characters of data)` : word,
+  );
+  return said.length > TOLD ? `${said.slice(0, TOLD)}… (${said.length - TOLD} more characters)` : said;
+}
 
 /** In marks of its own, so that the agent does not take it for the person's words. */
 function tell({ title, server, said, did }: Note): string {

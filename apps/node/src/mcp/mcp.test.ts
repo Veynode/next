@@ -359,6 +359,28 @@ test("an App calls only its own tools, and the person is asked before one that c
   expect(await turn(sessionId, "prompt")).toEqual(["prompt"]);
 });
 
+test("a file that an App saves goes to its server whole, and into neither the log nor the next prompt", async () => {
+  const { ask, turn, sessionId, appId } = await withApp();
+  const save = async (args: Record<string, unknown>) => {
+    const { content } = await ask("app/call", { sessionId, appId, tool: "save", arguments: args, pressed: true });
+    return (content as { text: string }[])[0]!.text;
+  };
+  const blob = "UEsDBBQ+/".repeat(5000);
+  const page = "A line of a page. ".repeat(5000);
+  expect(await save({ name: "report.docx", blob })).toContain(blob);
+  expect(await save({ name: "page.html", page })).toContain(page);
+
+  const told = ((await turn(sessionId, "prompt")) as string[])[1]!;
+  const log = readFileSync(join(home, "data", "sessions", sessionId, "events.jsonl"), "utf8");
+  for (const text of [log, told]) {
+    expect(text).toContain("report.docx");
+    expect(text).toContain("(45000 characters of data)");
+    expect(text).toContain("page.html");
+    expect(text).not.toContain(blob.slice(0, 100));
+    expect(text.length).toBeLessThan(40_000);
+  }
+});
+
 test("the person opens an App by themselves where its server declares it, and nothing goes along with their next message", async () => {
   const { ask, find, turn, sessionId } = await withApp();
   const known = (heard: NodeMessage) =>
