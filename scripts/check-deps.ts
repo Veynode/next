@@ -73,12 +73,14 @@ const FORBIDDEN: [spec: RegExp, place: RegExp, instead: string][] = [
 const SCOPE = "@veynode/";
 const SIZE_BUDGET_LINES = 20_000;
 /** The checkout a file is in. An editor's hook may run the script of another one, which would find nothing wrong. */
-function checkoutOf(path = ""): string | undefined {
+function checkoutOf(path: string): string | undefined {
   const folder = dirname(resolve(path));
   if (existsSync(resolve(folder, "scripts/check-deps.ts"))) return folder;
   return folder === dirname(folder) ? undefined : checkoutOf(folder);
 }
-const ROOT = checkoutOf(process.argv[2]) ?? resolve(import.meta.dir, "..");
+const [asked] = process.argv.slice(2);
+// Without a file it is this one: a worktree is in the folder of another checkout.
+const ROOT = (asked !== undefined && checkoutOf(asked)) || resolve(import.meta.dir, "..");
 /** Static imports start a line, as oxfmt puts them, so comments and strings do not count. The last kind is CSS. */
 const IMPORT =
   /^(?:import|export)\s*(?:[\w$*\s,]|\{[^}]*\})*?from\s*["']([^"']+)["']|^import\s*["']([^"']+)["']|\b(?:import|require)\(\s*["'`]([^"'`]+)["'`]|^@(?:import|source|reference)\s+["']([^"']+)["']/gm;

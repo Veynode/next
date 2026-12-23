@@ -13,7 +13,7 @@ import {
 import { type ReactNode, useCallback, useMemo } from "react"
 
 import type { GitFile, GitOmitted, GitSide, GitText } from "../git"
-import { blocksOf, choose, chooseFile } from "./blocks"
+import { blocksOf, choose, chooseFile, outOf } from "./blocks"
 import { FileMenu } from "./FileActions"
 import { showing } from "./selection"
 import { ask, change, placeOf, read as view } from "./store"
@@ -22,7 +22,7 @@ import { useText } from "./use-text"
 /** Drawing more changed lines than this takes too long. */
 export const MOST_LINES = 3000
 
-const reasons: Record<GitOmitted, string> = { binary: "Not text", large: "Too large" }
+export const reasons: Record<GitOmitted, string> = { binary: "Not text", large: "Too large" }
 
 type ChangedFileProps = {
   scope: GitSide
@@ -44,9 +44,14 @@ export function ChangedFile({ scope, file, defaultOpen, chosen, leftBlocks }: Ch
   const model = useMemo(() => fileDiff(oldText, newText), [oldText, newText])
   const beside = chosen !== undefined
   const blocks = beside && kind === "changed" ? blocksOf(model.lines) : []
-  const picks = blocks.map(({ from, to, key }) => ({ from, to, on: chosen === true && !leftBlocks?.includes(key) }))
+  const picks = blocks.map((block): DiffPick => {
+    const { from, to, lines: own } = block
+    const off = outOf(block, leftBlocks ?? []).map((i) => from + i)
+    const on = chosen === true && off.length < own.length
+    return { from, to, on, off: on ? off : [] }
+  })
   // Until its text is here nobody knows whether some of it is still left out.
-  const all = picks.length > 0 ? picks.every(({ on }) => on) : chosen === true && !leftBlocks
+  const all = picks.length > 0 ? picks.every(({ on, off }) => on && off.length === 0) : chosen === true && !leftBlocks
   const some = picks.length > 0 ? picks.some(({ on }) => on) : chosen === true
   return (
     <Collapsible
@@ -73,14 +78,9 @@ export function ChangedFile({ scope, file, defaultOpen, chosen, leftBlocks }: Ch
           additions={lines?.added ?? 0}
           deletions={lines?.deleted ?? 0}
         />
-        {omitted && (
-          <span className="flex-none pr-3 text-sm text-muted-foreground">
-            {kind === "conflict" ? "In conflict" : reasons[omitted]}
-          </span>
-        )}
+        {omitted && <span className="flex-none pr-3 text-sm text-muted-foreground">{reasons[omitted]}</span>}
       </FileMenu>
       <CollapsibleContent data-slot="file-diff-content">
-        {kind === "conflict" && <Note beside={beside}>In conflict. Resolve it before you commit.</Note>}
         <FileText
           path={path}
           place={placeOf(path, scope)}
@@ -88,9 +88,12 @@ export function ChangedFile({ scope, file, defaultOpen, chosen, leftBlocks }: Ch
           numbered={scope === "uncommitted" || scope === "wholeBranch"}
           text={text}
           model={model}
-          // One change is the file.
-          picks={picks.length > 1 ? picks : undefined}
-          onPick={(at, into) => change(choose(view(), path, blocks, at, into))}
+          // One change of one line is the file.
+          picks={blocks.length > 1 || (lines && Math.max(lines.added, lines.deleted) > 1) ? picks : undefined}
+          onPick={(at, into, place) => {
+            const line = place === undefined ? undefined : place - blocks[at]!.from
+            change(choose(view(), path, blocks, { at, line, into }))
+          }}
           beside={beside}
         />
       </CollapsibleContent>
@@ -118,7 +121,7 @@ type OfFile = {
   numbered: boolean
   model: FileDiffModel
   picks: DiffPick[] | undefined
-  onPick: (at: number, on: boolean) => void
+  onPick: (at: number, on: boolean, line?: number) => void
 }
 type FileTextProps = OfFile & { text: GitText | Error | undefined; beside: boolean }
 
@@ -127,6 +130,14 @@ function FileText({ text, beside, ...file }: FileTextProps) {
   if (text instanceof Error) return <Note beside={beside}>{text.message}</Note>
   // It became so a moment ago.
   if ("omitted" in text) return <Note beside={beside}>{reasons[text.omitted]}</Note>
+  // Each line reads as before.
+  if (
+    file.model.kind === "unchanged" &&
+    text.oldText !== null &&
+    text.newText !== null &&
+    text.oldText !== text.newText
+  )
+    return <Note beside={beside}>Only the ends of its lines have changed</Note>
   return <TextDiff {...file} {...text} />
 }
 

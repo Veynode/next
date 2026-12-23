@@ -1,22 +1,27 @@
 import { Selectable, Spinner, toast } from "@veynode/ui"
 
+import { NO_GIT, NO_REPOSITORY } from "../git"
 import { Bar } from "./Bar"
 import { ChangedFile } from "./ChangedFile"
 import { ChatFile } from "./ChatFile"
 import { CommitBar } from "./CommitBar"
+import { ConflictFile } from "./ConflictFile"
 import { History } from "./History"
 import { areSmall } from "./open-files"
 import { readSelection } from "./selection"
 import { Stashes } from "./Stashes"
 import { addToContext, type ChatFile as File, type Given, useView } from "./store"
+import { UnderWay } from "./UnderWay"
 
 const NO_EDITS: File[] = []
+/** So many files in conflict are open from the start. */
+const FEW = 5
 
 const add = (files: Given[]) => void addToContext(files).catch((error: Error) => toast.error(error.message))
 
 /** What has changed in the folder: against the last commit, on the whole branch, as the conversation tells it, or ever. */
 export function Git() {
-  const { status, error, scope: chosen, left, leftBlocks, amend, edits: told, takesFiles } = useView()
+  const { status, hasGit, error, scope: chosen, left, leftBlocks, amend, edits: told, takesFiles } = useView()
   const outside = status === null
   // A choice that is gone, such as the whole branch once it is the main one, is not kept to.
   const gone =
@@ -39,7 +44,7 @@ export function Git() {
     ) : (
       <Empty title={error} />
     )
-  if (outside && told === undefined) return <Empty title="This folder is not in a Git repository" />
+  if (outside && told === undefined) return <Empty title={hasGit ? NO_REPOSITORY : NO_GIT} />
 
   const onAdd = takesFiles ? add : undefined
   if ((scope === "history" || scope === "stashes") && status) {
@@ -53,8 +58,10 @@ export function Git() {
   }
   const compared = scope === "uncommitted" || scope === "wholeBranch" ? scope : undefined
   const changes = (compared && status?.[compared]) ?? undefined
-  // Without a change the last commit can still get another message.
-  const commits = scope === "uncommitted" && status && (status.uncommitted.total > 0 || amend !== undefined)
+  const underWay = scope === "uncommitted" ? status?.underWay : undefined
+  // Without a change the last commit can still get another message. What waits here makes its own commit.
+  const commits =
+    scope === "uncommitted" && status && !underWay && (status.uncommitted.total > 0 || amend !== undefined)
   const small = areSmall(changes ?? said)
   const nothing =
     scope === "chat"
@@ -67,7 +74,7 @@ export function Git() {
       <Bar status={status} scope={scope} lines={changes ?? said} withChat={told !== undefined} />
       {scope === "chat" && told === null ? (
         <Spinner className="m-auto translate-y-[calc(var(--inset-bottom)/-2)]" />
-      ) : edits.length === 0 && !changes?.total && !commits ? (
+      ) : edits.length === 0 && !changes?.total && !commits && !underWay ? (
         <Empty title={nothing} />
       ) : (
         <main className="flex min-h-0 flex-1 flex-col">
@@ -78,6 +85,7 @@ export function Git() {
             read={readSelection}
             onAdd={onAdd}
           >
+            {underWay && <UnderWay {...underWay} conflicts={status!.conflicts} />}
             {edits.map((file) => (
               <ChatFile key={file.path} file={file} defaultOpen={small} />
             ))}
@@ -88,16 +96,25 @@ export function Git() {
               </div>
             )}
             {compared &&
-              changes?.files.map((file) => (
-                <ChangedFile
-                  key={`${compared}-${file.path}`}
-                  scope={compared}
-                  file={file}
-                  defaultOpen={small}
-                  chosen={commits ? !left.has(file.path) : undefined}
-                  leftBlocks={commits ? leftBlocks.get(file.path) : undefined}
-                />
-              ))}
+              changes?.files.map((file) =>
+                file.kind === "conflict" ? (
+                  <ConflictFile
+                    key={`conflict-${file.path}`}
+                    file={file}
+                    sides={underWay ? [underWay.ours, underWay.theirs] : undefined}
+                    defaultOpen={(status?.conflicts ?? 0) <= FEW}
+                  />
+                ) : (
+                  <ChangedFile
+                    key={`${compared}-${file.path}`}
+                    scope={compared}
+                    file={file}
+                    defaultOpen={small}
+                    chosen={commits ? !left.has(file.path) : undefined}
+                    leftBlocks={commits ? leftBlocks.get(file.path) : undefined}
+                  />
+                ),
+              )}
             {changes && changes.total > changes.files.length && (
               <p className="py-2 text-center text-sm text-muted-foreground">
                 And {changes.total - changes.files.length} more files

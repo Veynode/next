@@ -25,11 +25,17 @@ export const PICTURE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/web
 /** What the node takes in one message is more than this by the third that base64 adds. */
 export const MOST_BYTES = 40 * 1000 * 1000
 
-export const isPicture = ({ type }: Blob): boolean => PICTURE_TYPES.includes(type)
+const isPicture = ({ type }: Blob): boolean => PICTURE_TYPES.includes(type)
 
-export async function attach(file: File): Promise<Attachment> {
-  const { name } = file
-  const sent = await smaller(file)
+/** Usually one. A long screenshot goes in several. */
+export async function attach(file: File): Promise<Attachment[]> {
+  const parts = await smaller(file)
+  return Promise.all(
+    parts.map((part, i) => attached(part, parts.length > 1 ? `${file.name} (${i + 1} of ${parts.length})` : file.name)),
+  )
+}
+
+async function attached(sent: Blob, name: string): Promise<Attachment> {
   const { size, type } = sent
   // Fails for a folder that was dropped or pasted: it cannot be read.
   const data = new Uint8Array(await sent.arrayBuffer()).toBase64()
@@ -78,6 +84,8 @@ export function putBack<T extends { text: string; attached: Attachment[] }>(now:
   })
   return { ...now, text: [...words, now.text].filter(Boolean).join("\n"), attached: [...attached, ...now.attached] }
 }
+
+export const weightOf = (attached: Attachment[]): number => attached.reduce((sum, { size }) => sum + size, 0)
 
 /** A size in the words of a file manager. */
 export function sizeOf(bytes: number): string {

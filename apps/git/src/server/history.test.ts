@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import type { GitPart } from "../git";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { git } from "./command";
-import { eachInItsOwn, brief, firstCommit, home, open, put, read, run, top, withRemote } from "./for-tests";
+import { eachInItsOwn, brief, firstCommit, home, open, put, read, run, setTop, top, withRemote } from "./for-tests";
 import { Repository } from "./repository";
 
 eachInItsOwn();
@@ -142,6 +142,56 @@ test("a commit is brought here or taken back, and one that conflicts leaves ever
   expect(await run("log", "-1", "--format=%s")).toBe('Revert "Add c"');
 });
 
+test("one that cannot be written to its end leaves everything as it was", async () => {
+  await firstCommit();
+  await run("switch", "--quiet", "--create=side");
+  put("a.txt", "side\n");
+  put("gone.txt", "side\n");
+  put("new.txt", "new\n");
+  await run("add", "--all");
+  await run("commit", "--quiet", "--message=Side");
+  const side = await run("rev-parse", "HEAD");
+  await run("switch", "--quiet", "main");
+  for (const [name, does] of Object.entries({ clean: "cat", smudge: "false", required: "true" }))
+    await run("config", `filter.broken.${name}`, does);
+  await run("config", "core.attributesFile", join(home, "attributes"));
+  writeFileSync(join(home, "attributes"), "new.txt filter=broken\n");
+  put("src/b.txt", "mine\n");
+  const repository = await open();
+  for (const work of [() => repository.merge("refs/heads/side"), () => repository.cherryPick(side)]) {
+    await expect(work()).rejects.toThrow("Nothing was changed");
+    expect(await run("status", "--porcelain")).toBe("M src/b.txt");
+  }
+});
+
+test("a commit brought here is taken back also where Git keeps its branches in the newer way", async () => {
+  // Before 2.45 it has none.
+  if (await run("init", "--quiet", "--ref-format=reftable", "newer").catch(() => "none")) return;
+  const work = top;
+  try {
+    setTop(join(work, "newer"));
+    put("a.txt", "a\n");
+    await run("add", "--all");
+    await run("commit", "--quiet", "--message=first");
+    await run("switch", "--quiet", "--create=side");
+    put("a.txt", "side\n");
+    await run("commit", "--quiet", "--all", "--message=Side");
+    const side = await run("rev-parse", "HEAD");
+    await run("switch", "--quiet", "main");
+    put("a.txt", "main\n");
+    await run("commit", "--quiet", "--all", "--message=Main");
+    const repository = await open();
+    await expect(repository.cherryPick(side)).rejects.toThrow("Conflicts in 1 file. Nothing was changed");
+    expect(await run("status", "--porcelain")).toBe("");
+    await repository.cherryPick(side, true);
+    expect((await repository.status()).underWay).toMatchObject({ what: "cherry-pick" });
+    await repository.goOn("abort");
+    expect(read("a.txt")).toBe("main\n");
+  } finally {
+    setTop(work);
+  }
+});
+
 test("nothing that is brought here goes over a file that Git ignores", async () => {
   await firstCommit();
   const repository = await open();
@@ -221,4 +271,78 @@ test("a branch is only deleted when its commits are somewhere else", async () =>
   await repository.deleteBranch("same");
   await expect(repository.deleteBranch("side")).rejects.toThrow("not fully merged");
   expect((await repository.status()).branches.toSorted()).toEqual(["main", "side"]);
+});
+
+test("a branch gets another name, and is pushed by that", async () => {
+  await firstCommit();
+  await withRemote();
+  const repository = await open();
+  await repository.push();
+  await repository.renameBranch("main", "Trunk");
+  // On most disks of a Mac both are one file.
+  await repository.renameBranch("Trunk", "trunk");
+  expect(await repository.status()).toMatchObject({ branch: "trunk", branches: ["trunk"], upstream: null });
+  await repository.push();
+  expect(await repository.status()).toMatchObject({
+    upstream: "origin/trunk",
+    remoteBranches: ["main", "trunk"].map((name) => `origin/${name}`),
+  });
+  await repository.switchTo("other", true);
+  await expect(repository.renameBranch("other", "trunk")).rejects.toThrow("already exists");
+  expect((await repository.status()).branches.toSorted()).toEqual(["other", "trunk"]);
+});
+
+test("a commit gets a tag, which is pushed and deleted by itself", async () => {
+  await firstCommit();
+  await withRemote();
+  await run("config", "tag.gpgSign", "true");
+  const repository = await open();
+  const commit = await run("rev-parse", "HEAD");
+  const before = (await repository.status()).refs;
+  await repository.tag("v1", commit);
+  expect((await repository.status()).refs).not.toBe(before);
+  expect((await repository.log({ ref: null }, 0, 1)).commits[0]!.refs).toContain("refs/tags/v1");
+  await expect(repository.tag("v1", commit)).rejects.toThrow("already exists");
+  await repository.pushTag("v1");
+  await repository.deleteTag("v1");
+  expect(await run("ls-remote", "origin")).toBe(`${commit}\trefs/tags/v1`);
+  expect((await repository.log({ ref: null }, 0, 1)).commits[0]!.refs).not.toContain("refs/tags/v1");
+});
+
+test("another branch is compared from where both were the same", async () => {
+  const repository = await twoSides();
+  const compared = await repository.compare("refs/heads/side");
+  expect(compared).toMatchObject({ ahead: 2, behind: 1 });
+  expect(brief(compared.changes)).toEqual(["changed a.txt +1 -2", "new c.txt +1 -0"]);
+  expect(await repository.text(`compare:${compared.base}..${compared.tip}`, "a.txt")).toEqual({
+    oldText: "one\ntwo\n",
+    newText: "side\n",
+  });
+  // One that has nothing in common with this.
+  await run("switch", "--quiet", "--orphan", "alone");
+  put("alone.txt", "x\n");
+  await repository.commit({ message: "Alone", paths: null });
+  expect(await repository.compare("refs/heads/main")).toMatchObject({ ahead: 2, behind: 1, changes: { total: 3 } });
+  await expect(repository.compare("refs/heads/none")).rejects.toThrow("This branch is gone");
+});
+
+test("each line of a file says its commit, also under another name and further in", async () => {
+  await firstCommit();
+  const repository = await open();
+  await run("mv", "a.txt", "b.txt");
+  await repository.commit({ message: "Moved", paths: null });
+  put("b.txt", "one\r\n  two\r\n\tthree\r\n");
+  await repository.commit({ message: "Second\n\nauthor nobody", paths: null });
+  put("b.txt", "zero\none\n  two\n\tthree\nlast");
+  const blame = await repository.blame("b.txt");
+  if (!("lines" in blame)) throw new Error("It has lines");
+  expect(blame.lines).toEqual(["zero", "one", "  two", "\tthree", "last"]);
+  const said = ({ commits, runs }: typeof blame) =>
+    runs.map(({ commit, count }) => `${count} ${commit === null ? "now" : commits[commit]!.subject}`);
+  expect(said(blame)).toEqual(["1 now", "2 first", "1 Second", "1 now"]);
+  expect(blame.commits.every(({ author, at }) => author === "Veynode" && at > 0)).toBe(true);
+  const committed = await repository.blame("b.txt", "refs/heads/main");
+  expect("lines" in committed && said(committed)).toEqual(["2 first", "1 Second"]);
+  put("b.txt", Buffer.from([1, 0, 2]));
+  expect(await repository.blame("b.txt")).toEqual({ omitted: "binary" });
 });

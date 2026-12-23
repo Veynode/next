@@ -43,7 +43,7 @@ export class RelayLine {
   async #open(): Promise<void> {
     const socket = await this.#ask({});
     if (!this.#isWanted || this.#end) return socket.close();
-    let heard = Date.now();
+    const pulse = new Pulse(performance.now(), Date.now());
     const end = () => {
       this.#end = undefined;
       clearInterval(beat);
@@ -62,13 +62,13 @@ export class RelayLine {
       this.#wait = Math.min(this.#wait * 2, LAST_RETRY_MS);
     };
     const beat = setInterval(() => {
-      const quiet = Date.now() - heard;
-      if (quiet > RELAY_PING_MS + ANSWER_MS) lost();
-      else if (quiet >= RELAY_PING_MS && socket.readyState === WebSocket.OPEN) socket.send(RELAY_PING);
+      const next = pulse.look(performance.now(), Date.now());
+      if (next === "lost") lost();
+      else if (next === "ping" && socket.readyState === WebSocket.OPEN) socket.send(RELAY_PING);
     }, LOOK_MS);
     socket.onclose = ({ code }) => lost(code);
     socket.onmessage = ({ data }: MessageEvent<string>) => {
-      heard = Date.now();
+      pulse.heard(performance.now());
       if (data === RELAY_PONG) return;
       const news = readNews(data);
       if (!news) return;
@@ -83,6 +83,33 @@ export class RelayLine {
     const socket = new WebSocket(service.replace(/^http/, "ws") + (await relayPath(service, await identity(), what)));
     socket.binaryType = "arraybuffer";
     return socket;
+  }
+}
+
+/**
+ * What to do about a line that may be gone. The relay goes by the pings alone, so they go out whatever else is heard.
+ * `now` is a clock that nobody sets, but it stands still while the computer sleeps: `time` is the one that does not.
+ */
+export class Pulse {
+  #heard: number;
+  #pinged: number;
+  #looked: number;
+
+  constructor(now: number, time: number) {
+    [this.#heard, this.#pinged, this.#looked] = [now, now, time];
+  }
+
+  heard(now: number): void {
+    this.#heard = now;
+  }
+
+  look(now: number, time: number): "ping" | "lost" | undefined {
+    const slept = time - this.#looked > RELAY_PING_MS;
+    this.#looked = time;
+    if (slept || now - this.#heard > RELAY_PING_MS + ANSWER_MS) return "lost";
+    if (now - this.#pinged < RELAY_PING_MS) return undefined;
+    this.#pinged = now;
+    return "ping";
   }
 }
 

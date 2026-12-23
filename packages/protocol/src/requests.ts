@@ -128,9 +128,10 @@ const requestSchemas = {
   "session/call": z.object({ sessionId, toolCallId: z.string() }),
   /** No more new entries, please. */
   "session/leave": z.object({ sessionId }),
-  "session/prompt": z.object({ sessionId, prompt }),
-  /** Takes a waiting prompt back. */
-  "session/unqueue": z.object({ sessionId, promptId: z.string() }),
+  /** `id`: made by the page. Asked again with the same, after a connection that went before the answer, it is sent once. */
+  "session/prompt": z.object({ sessionId, prompt, id: z.string().min(1).max(100).optional() }),
+  /** Takes a waiting prompt back. `again`: also one that was taken a moment ago, whose answer did not come. */
+  "session/unqueue": z.object({ sessionId, promptId: z.string(), again: z.literal(true).optional() }),
   "session/cancel": z.object({ sessionId }),
   /** After an `error` in the log that says its `failure`: asks for the same again, or to go on with what was begun. */
   "session/retry": z.object({ sessionId }),

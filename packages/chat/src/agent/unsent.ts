@@ -6,5 +6,39 @@ export type Unsent = {
   attached: Attachment[]
   /** The first prompt is on its way: the words stay as they are until its page goes. */
   starting: boolean
+  /** Files that are still being read. A photo is made smaller first, which takes a phone its time. */
+  reading: Reading[]
+  /** On its way. It is not shown here any more, and comes back when it does not arrive. */
+  sending: Sending[]
 }
-export const nothingUnsent: Unsent = { text: "", attached: [], starting: false }
+/** Its file may never come, as one of a cloud that is not on the device. */
+export type Reading = { name: string; giveUp: () => void }
+export type Sending = Pick<Unsent, "text" | "attached"> & { failed?: true }
+export const nothingUnsent: Unsent = { text: "", attached: [], starting: false, reading: [], sending: [] }
+
+/** A file was read. Nobody wants it any more when it was given up, or everything was emptied since. */
+export function haveRead(now: Unsent, one: Reading, attached: Attachment[] = []): Unsent {
+  if (!now.reading.includes(one)) return now
+  return { ...now, reading: now.reading.filter((other) => other !== one), attached: [...now.attached, ...attached] }
+}
+
+/** What was on its way is to be sent again, before what was written since. */
+export function sendingBack(now: Unsent): Unsent {
+  if (now.sending.length === 0) return now
+  return {
+    ...now,
+    text: [...now.sending.map(({ text }) => text), now.text].filter(Boolean).join("\n"),
+    attached: [...now.sending.flatMap(({ attached }) => attached), ...now.attached],
+    sending: [],
+  }
+}
+
+/** One has arrived, or did not. Several that failed come back together, in the order they were written. */
+export function haveSent(now: Unsent, one: Sending, arrived: boolean): Unsent {
+  // Everything was emptied since: somebody else may sit here now.
+  if (!now.sending.includes(one)) return now
+  const sending = now.sending.flatMap((other): Sending[] =>
+    other !== one ? [other] : arrived ? [] : [{ ...one, failed: true }],
+  )
+  return sending.every(({ failed }) => failed) ? sendingBack({ ...now, sending }) : { ...now, sending }
+}

@@ -122,7 +122,7 @@ test("a new branch is pushed to one of its name, and a pull brings what others p
   await repository.commit({ message: "Mine", paths: null });
   expect(await repository.status()).toMatchObject({ ahead: 1 });
   await expect(repository.push()).rejects.toThrow("rejected");
-  await expect(repository.pull()).rejects.toThrow();
+  await expect(repository.pull()).rejects.toThrow("main and origin/main both have new commits");
   await run("reset", "--quiet", "--hard", "HEAD~1");
   await repository.pull();
   expect(read("theirs.txt")).toBe("t\n");

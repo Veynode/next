@@ -81,6 +81,10 @@
   background: var(--failed-tint);
   color: var(--failed);
 }
+[data-slot="file-diff-kind"][data-conflict] {
+  background: var(--waiting-tint);
+  color: var(--waiting);
+}
 [data-slot="file-diff-counts"] {
   display: flex;
   flex: none;
@@ -159,6 +163,86 @@
   align-content: center;
   /* A line is as high as its words, not as the box of a finger. */
   height: 20px;
+  user-select: none;
+}
+/* All that is before a changed line's words, to choose it by itself. */
+[data-slot="diff-scroll"][data-picks] [data-slot="diff-line"] {
+  position: relative;
+}
+[data-slot="diff-pick"]:has(> *) {
+  z-index: 1;
+}
+[data-slot="diff-pick-line"] {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(6px + var(--pick) + 2 * var(--no) + var(--sign) + 3 * var(--gap));
+  cursor: default;
+  /* A smaller box than that of the change: in its place, but for the first line, where that one is. */
+  &::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 8px;
+    width: 12px;
+    height: 12px;
+    border: 1px solid var(--faint);
+    border-radius: 4px;
+    background: var(--raised);
+    transform: translateY(-50%);
+    opacity: 0;
+  }
+  [data-slot="diff-pick"]:has(> *) + &::before {
+    display: none;
+  }
+  /* The others of its change go, and it stays. */
+  [data-some] &[aria-pressed="false"]::before {
+    opacity: 1;
+  }
+}
+@media (hover: hover) {
+  [data-slot="diff-pick-line"]:hover {
+    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+    &::before {
+      opacity: 1;
+    }
+  }
+}
+/* Something said before each line of a file. It has one number, and no signs. */
+[data-slot="diff-scroll"][data-notes] {
+  --note: 88px;
+  --sign: 4px;
+  & > [data-far] {
+    padding-left: calc(var(--note) + var(--no) + 4 * var(--gap));
+  }
+  & [data-slot="diff-line"] {
+    grid-template-columns: var(--note) var(--no) var(--sign) 1fr;
+    padding-left: 0;
+  }
+}
+[data-slot="diff-note"] {
+  display: grid;
+  min-width: 0;
+  user-select: none;
+}
+/* Two versions of which neither is the newer one: each has a color of its own, and no sign. */
+[data-slot="diff-scroll"][data-versus] {
+  --diff-del: color-mix(in srgb, var(--info-tint) 55%, var(--background));
+  --diff-del-mark: color-mix(in srgb, var(--info) 24%, var(--background));
+  --diff-add: color-mix(in srgb, var(--waiting-tint) 65%, var(--background));
+  --diff-add-mark: color-mix(in srgb, var(--waiting) 20%, var(--background));
+  --failed: var(--info);
+  --done: var(--waiting);
+  --sign: 4px;
+  & [data-slot="diff-sign"] {
+    visibility: hidden;
+  }
+}
+/* What stands over each change stays in view when its lines are scrolled. */
+[data-slot="diff-over"] {
+  position: sticky;
+  left: 0;
+  width: fit-content;
+  font-family: var(--font-sans);
   user-select: none;
 }
 /* The room at the top and the bottom is in the line, so that its tint reaches the border. */

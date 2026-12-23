@@ -11,3 +11,11 @@ export function whenOf(at: number): string {
 /** The day and the time. */
 export const momentOf = (at: number): string =>
   new Date(at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })
+
+/** The same in eight letters at most: of another year only the month. */
+export function monthOf(at: number): string {
+  const date = new Date(at)
+  return date.getFullYear() === new Date().getFullYear()
+    ? whenOf(at)
+    : date.toLocaleDateString("en-US", { month: "short", year: "numeric" })
+}

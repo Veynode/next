@@ -364,10 +364,10 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "session/prompt": (params) => {
-      sessions.withAgent(params.sessionId).prompt(params.prompt);
+      sessions.withAgent(params.sessionId).prompt(params.prompt, params.id);
       return null;
     },
-    "session/unqueue": (params) => sessions.withAgent(params.sessionId).unqueue(params.promptId),
+    "session/unqueue": (params) => sessions.withAgent(params.sessionId).unqueue(params.promptId, params.again),
     "session/cancel": async (params) => {
       await sessions.withAgent(params.sessionId).cancel();
       return null;

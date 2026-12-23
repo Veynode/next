@@ -24,16 +24,52 @@ export type GitStatus = {
   behind: number;
   /** What was put aside, the last first. The list ends at some length. */
   stashes: GitStash[];
+  /** It is the branch that others start from. */
+  isMain: boolean;
+  /** What was begun here and waits for the person, mostly for its conflicts. */
+  underWay: GitUnderWay | null;
+  /** How many files are in conflict. */
+  conflicts: number;
   /** Against the last commit. */
   uncommitted: GitChanges;
   /** Against where the branch left the main one, with what is not committed. Null on the main branch. */
   wholeBranch: GitChanges | null;
 };
 
+/** `ours` and `theirs`: what its two sides are called. Of a rebase `ours` is what it goes onto. */
+export type GitUnderWay = { what: "merge" | "rebase" | "cherry-pick" | "revert"; ours: string; theirs: string };
+
+/** How a refusal begins that there would be conflicts. The same can then be asked for with them. */
+export const CONFLICTS = "Conflicts in ";
+
+/** How a refusal begins to take back what waits, because of other files. Who is `sure` can still do it. */
+export const TAKES_ALONG = "This would also take back ";
+
+/** How a refusal to pull ends when there are commits on both sides. The person then says how they come together. */
+export const BOTH_NEW = "both have new commits";
+
+/**
+ * A file that Git could not merge. `names`: what its marks call the two sides. Its two versions, which are the same but
+ * for the conflicts; or, where there is no text to choose from, which of the two there are.
+ */
+/**
+ * How a file's conflict ends: with all of one side's file, which may be that there is none; with one side at each place
+ * where they differ; or with ours, where these lines of theirs have taken the place of ours.
+ */
+export type GitTake = "ours" | "theirs" | "ourPlaces" | "theirPlaces" | GitBlock[];
+
+export type GitConflict = { version: string; names: [ours: string, theirs: string] | null } & (
+  | { ours: string; theirs: string }
+  | { there: { ours: boolean; theirs: boolean } }
+);
+
 export type GitScope = "uncommitted" | "wholeBranch";
 
-/** What a file is compared in: one of the above, a commit with the one before it, or a stash with what it was made on. */
-export type GitSide = GitScope | `commit:${string}` | `stash:${string}`;
+/**
+ * What a file is compared in: one of the above, a commit with the one before it, a stash with what it was made on, or two
+ * commits, `compare:<hash>..<hash>`.
+ */
+export type GitSide = GitScope | `${"commit" | "stash" | "compare"}:${string}`;
 
 /** `files` ends at some length; the numbers count all of them. */
 export type GitChanges = { files: GitFile[]; total: number; added: number; deleted: number };
@@ -102,7 +138,7 @@ export type GitCommit = {
 export type GitLogOf = {
   /** `HEAD` or a branch in full, such as `refs/remotes/origin/main`. Null: all branches. */
   ref: string | null;
-  /** Not the commits that this has too, named as above. */
+  /** Not the commits that this has too, named as above or a commit. */
   without?: string | undefined;
   /** Only the commits that changed this file, under the names it had. */
   path?: string | undefined;
@@ -113,8 +149,29 @@ export type GitLogOf = {
 /** The newest first. `more`: there are older ones. */
 export type GitLog = { commits: GitCommit[]; more: boolean };
 
-/** One commit. `body`: its message after the first line. `changes`: against the first of its parents. */
-export type GitCommitDetail = GitCommit & { email: string; body: string; changes: GitChanges };
+/** One commit. `message`: all of it, `body`: after the first line. `changes`: against the first of its parents. */
+export type GitCommitDetail = GitCommit & { email: string; message: string; body: string; changes: GitChanges };
+
+/** A branch against the one that is checked out: `ahead` commits that only it has, `behind` that only this one has. */
+export type GitComparison = {
+  ahead: number;
+  behind: number;
+  /** The commit where both were the same, or Git's name for nothing, and the branch's last one. */
+  base: string;
+  tip: string;
+  /** From `base` to `tip`. */
+  changes: GitChanges;
+};
+
+/** A file, and which commit each of its lines is from. */
+export type GitBlame =
+  | {
+      lines: string[];
+      commits: Pick<GitCommit, "hash" | "author" | "at" | "subject">[];
+      /** Lines that follow each other: their commit's place in the list, or null when they are not committed. */
+      runs: { commit: number | null; count: number }[];
+    }
+  | { omitted: GitOmitted };
 
 /** Where a tool works. The host says so when it opens the App. */
 export type Where = {
@@ -123,5 +180,14 @@ export type Where = {
   alone?: boolean | undefined;
 };
 
-/** What the tools answer. `state` names this status; null: the folder is in no repository. */
-export type Changes = { state: string; status: GitStatus | null };
+/** A tool has the branch end at another commit than before. */
+export type Moved = { from: string; to: string };
+
+/** Said where there is no status. */
+export const NO_REPOSITORY = "This folder is not in a Git repository";
+export const NO_GIT = "Git is not installed on this computer";
+
+/**
+ * What the tools answer. `state` names this status; null: the folder is in no repository, or this computer has no Git.
+ */
+export type Changes = { state: string; status: GitStatus | null; hasGit?: false; moved?: Moved };

@@ -34,6 +34,10 @@ export const toast = {
     const id = `${message} ${detail}`
     manager.add({ id, title, description, type: "error", priority: "high", data: { sticker } })
   },
+  /** Something they asked for is done, and nothing on the page shows it. */
+  done: (title: string, { sticker, detail }: ToastAbout = {}) => {
+    manager.add({ id: `${title} ${detail}`, title, description: detail, data: { sticker } })
+  },
   /** Something the person may want done, with the button that does it. */
   offer: (title: string, label: string, onClick: () => void, { sticker, detail }: ToastAbout = {}) => {
     const id = `${title} ${detail}`

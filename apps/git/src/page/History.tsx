@@ -1,16 +1,19 @@
-import { Button, fileSticker, Input, Spinner, Sticker, useIsMobile } from "@veynode/ui"
-import { ChevronDownIcon, XIcon } from "lucide-react"
+import { Button, fileSticker, Input, Spinner, Sticker, Toggle, useIsMobile } from "@veynode/ui"
+import { ChevronDownIcon, UserPenIcon, XIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import type { GitCommit, GitStatus } from "../git"
-import { BranchDialog, type From } from "./BranchDialog"
+import { Blame } from "./Blame"
 import { BranchPicker } from "./BranchPicker"
 import { CommitPage } from "./CommitPage"
-import { branchDeeds, commitDeeds, nameOf } from "./deeds"
-import { graphOf, type GraphRow } from "./graph"
+import { ComparePage } from "./ComparePage"
+import { branchDeeds, commitDeeds, type Means, nameOf } from "./deeds"
+import { ancestorsOf, graphOf, type GraphRow } from "./graph"
 import { Graph, graphWidth } from "./GraphCell"
 import { MoreMenu } from "./MoreMenu"
+import { useNaming } from "./NameDialog"
 import { Refs } from "./Refs"
+import { useReset } from "./ResetDialog"
 import { Row, Rows, useRowHeight } from "./Rows"
 import { change, type Given, type LogOf, useView } from "./store"
 import { useHistory } from "./use-history"
@@ -26,31 +29,32 @@ type HistoryProps = { status: GitStatus; onAdd: ((files: Given[]) => void) | und
 
 /** The commits of all branches or of one, with the graph beside them. One that is pressed opens over them. */
 export function History({ status, onAdd }: HistoryProps) {
-  const { log: chosen, opened } = useView()
+  const { log: chosen, opened: pressed } = useView()
   const [typed, setTyped] = useState("")
   const [query, setQuery] = useState("")
   useEffect(() => {
     const timer = setTimeout(() => setQuery(typed.trim()), typed ? TYPING_MS : 0)
     return () => clearTimeout(timer)
   }, [typed])
-  const [from, setFrom] = useState<From>()
-  const [naming, setNaming] = useState(false)
-  const name = (what: From) => {
-    setFrom(what)
-    setNaming(true)
-  }
-
   const { branch, commit, refs } = status
+  const [naming, onName] = useNaming()
+  const [resetting, onReset] = useReset(branch)
+
   const of = isGone(chosen.ref, status) ? { ...chosen, ref: null } : chosen
+  const opened = pressed && isGone(pressed, status) ? undefined : pressed
   const found = of.path === undefined && query ? query : undefined
   const { log, version, busy, error, more } = useHistory({ ...of, query: found }, `${refs} ${commit} ${branch}`)
   const commits = log?.commits
   // Of some of the commits only, a graph would show lines that are not there.
   const whole = found === undefined && of.path === undefined && !busy
   const graph = useMemo(() => (whole && commits ? graphOf(commits) : undefined), [whole, commits])
+  const own = useMemo(() => (whole && commits ? ancestorsOf(commit, commits) : undefined), [whole, commits, commit])
+  const isOwn = (hash: string) => (of.ref !== null && isHere(of.ref, status)) || own?.has(hash) === true
+  const means = { status, onName, onReset, isOwn }
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <BranchDialog from={from} open={naming} onOpenChange={setNaming} />
+      {naming}
+      {resetting}
       {/* What lies under an open commit is not there for the keyboard. */}
       <div className="flex min-h-0 flex-1 flex-col" inert={opened !== undefined}>
         <div className="flex flex-none items-center gap-2 px-3 pb-2 text-sm">
@@ -69,11 +73,19 @@ export function History({ status, onAdd }: HistoryProps) {
               onChange={(e) => setTyped(e.target.value)}
             />
           ) : (
-            <OfFile path={of.path} />
+            <OfFile path={of.path} of={of} />
           )}
-          <BranchActions status={status} of={of} onBranch={name} />
+          <BranchActions means={means} status={status} of={of} />
         </div>
-        {!commits ? (
+        {of.path !== undefined && of.blame ? (
+          <Blame
+            key={JSON.stringify(of)}
+            path={of.path}
+            of={isHere(of.ref, status) ? undefined : of.ref!}
+            status={status}
+            onAdd={onAdd}
+          />
+        ) : !commits ? (
           <p className="m-auto px-4 pb-(--inset-bottom) text-center text-sm text-muted-foreground">
             {error ?? <Spinner />}
           </p>
@@ -85,26 +97,34 @@ export function History({ status, onAdd }: HistoryProps) {
           <Commits
             commits={commits}
             graph={graph}
-            branch={branch}
-            last={commit}
+            status={status}
             // Another list starts at its top.
             key={JSON.stringify(of)}
             onEnd={log.more ? more : undefined}
             version={version}
-            onBranch={name}
+            means={means}
           />
         )}
       </div>
-      {opened !== undefined && (
+      {opened?.startsWith("refs/") && (
+        <ComparePage
+          key={opened}
+          branch={opened}
+          status={status}
+          onAdd={onAdd}
+          means={means}
+          onClose={() => change({ opened: undefined })}
+        />
+      )}
+      {opened !== undefined && !opened.startsWith("refs/") && (
         <CommitPage
           key={opened}
           hash={opened}
           known={commits?.find(({ hash }) => hash === opened)}
-          branch={branch}
-          isLast={opened === commit}
+          status={status}
           path={of.path}
           onAdd={onAdd}
-          onBranch={name}
+          means={means}
           onClose={() => change({ opened: undefined })}
         />
       )}
@@ -117,6 +137,10 @@ const isGone = (ref: string | null, { branches, remoteBranches, otherBranches }:
   const [, kind, name = ""] = /^refs\/(heads|remotes)\/(.+)$/.exec(ref ?? "") ?? []
   return kind !== undefined && otherBranches === 0 && !(kind === "heads" ? branches : remoteBranches).includes(name)
 }
+
+/** It is of what is checked out. The history of all branches has no lines of its own: they are those here. */
+const isHere = (ref: string | null, { branch }: GitStatus) =>
+  ref === null || ref === HERE.id || ref === `refs/heads/${branch}`
 
 /** Which branch the history is of. */
 function OfBranch({ status, of }: { status: GitStatus; of: LogOf }) {
@@ -136,8 +160,8 @@ function OfBranch({ status, of }: { status: GitStatus; of: LogOf }) {
   )
 }
 
-/** The file whose history it is, until that is put away. */
-function OfFile({ path }: { path: string }) {
+/** The file whose history it is, until that is put away: its commits, or its lines with theirs. */
+function OfFile({ path, of }: { path: string; of: LogOf }) {
   return (
     <div className="flex min-w-0 flex-1 items-center gap-1.5 pl-1">
       <Sticker kind={fileSticker(path)} size={20} />
@@ -147,42 +171,46 @@ function OfFile({ path }: { path: string }) {
       <Button variant="ghost" size="icon-sm" aria-label="Show all files" onClick={() => change({ log: { ref: null } })}>
         <XIcon />
       </Button>
+      <Toggle
+        size="sm"
+        className="ml-auto"
+        aria-label="Blame"
+        title="Blame"
+        pressed={of.blame === true}
+        onPressedChange={(blame) => change({ log: { ...of, blame } })}
+      >
+        <UserPenIcon />
+      </Toggle>
     </div>
   )
 }
 
 /** What can be done with the branch one looks at, while it is not the one that is checked out. */
-function BranchActions({ status, of, onBranch }: { status: GitStatus; of: LogOf; onBranch: (from: From) => void }) {
+function BranchActions({ status, of, means }: { status: GitStatus; of: LogOf; means: Omit<Means, "run"> }) {
   const [busy, run] = useRun()
-  const { branch } = status
   const { ref } = of
-  if (ref === null || ref === HERE.id || ref === `refs/heads/${branch}`) return null
-  return <MoreMenu title={nameOf(ref)} busy={busy} deeds={branchDeeds(ref, { branch, run, onBranch })} />
+  if (ref === null || isHere(ref, status)) return null
+  return <MoreMenu title={nameOf(ref)} busy={busy} deeds={branchDeeds(ref, { ...means, run })} />
 }
 
 type CommitsProps = {
   commits: GitCommit[]
   graph: GraphRow[] | undefined
-  branch: string | null
-  /** The last commit. */
-  last: string | null
+  status: GitStatus
   /** The person is close to the last one, and there are more. */
   onEnd: (() => void) | undefined
   /** The commits were read again: what was asked for at their end is not coming any more. */
   version: string | undefined
-  onBranch: (from: From) => void
+  means: Omit<Means, "run">
 }
 
-function Commits({ commits, graph, branch, last, onEnd, version, onBranch }: CommitsProps) {
+function Commits({ commits, graph, status, onEnd, version, means }: CommitsProps) {
   const phone = useIsMobile()
   const height = useRowHeight()
   const [, run] = useRun()
   const width = graph && graphWidth(graph)
   return (
-    <Rows
-      items={commits}
-      deedsOf={(commit) => commitDeeds(commit, { branch, run, onBranch, isLast: commit.hash === last })}
-    >
+    <Rows items={commits} deedsOf={(commit) => commitDeeds(commit, { ...means, run })}>
       {commits.map((commit, i) => (
         <Row
           key={commit.hash}
@@ -196,7 +224,7 @@ function Commits({ commits, graph, branch, last, onEnd, version, onBranch }: Com
           title={
             <>
               <span className="min-w-0 truncate max-md:text-base">{commit.subject}</span>
-              <Refs commit={commit} branch={branch} most={phone ? 1 : 2} />
+              <Refs commit={commit} branch={status.branch} most={phone ? 1 : 2} />
             </>
           }
           detail={`${commit.author} · ${whenOf(commit.at)}`}

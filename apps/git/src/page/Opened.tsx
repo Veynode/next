@@ -1,28 +1,14 @@
 import { Button, Selectable, Spinner } from "@veynode/ui"
 import { ArrowLeftIcon } from "lucide-react"
-import { type ReactNode, useEffect, useEffectEvent, useState } from "react"
+import { type ReactNode, useEffect, useEffectEvent } from "react"
 
-import type { GitCommitDetail } from "../git"
+import type { GitChanges } from "../git"
 import { Counts } from "./Bar"
 import { ChangedFile } from "./ChangedFile"
 import { type Deed, MoreMenu } from "./MoreMenu"
 import { areSmall } from "./open-files"
 import { readSelection } from "./selection"
-import { ask, type Given } from "./store"
-
-/** All there is to say of a commit, or of a stash. Undefined until it is here. */
-export function useDetail(commit: string, stash = false): GitCommitDetail | Error | undefined {
-  const [detail, setDetail] = useState<GitCommitDetail | Error>()
-  useEffect(() => {
-    let here = true
-    const keep = (is: GitCommitDetail | Error) => here && setDetail(is)
-    ask<GitCommitDetail>("show", { commit, stash }).then(keep, keep)
-    return () => {
-      here = false
-    }
-  }, [commit, stash])
-  return detail
-}
+import type { Given } from "./store"
 
 type OpenedProps = {
   /** What it is, in a word. */
@@ -31,8 +17,9 @@ type OpenedProps = {
   title: string
   label: string | undefined
   back: string
-  side: `commit:${string}` | `stash:${string}`
-  detail: GitCommitDetail | Error | undefined
+  side: `${"commit" | "stash" | "compare"}:${string}`
+  /** Undefined until it is here. */
+  detail: { changes: GitChanges } | Error | undefined
   deeds: Deed[]
   busy: boolean
   /** The file it was opened for. It is the one that is open. */
@@ -43,7 +30,7 @@ type OpenedProps = {
   children: ReactNode
 }
 
-/** A commit or a stash over the list it is in: what it says, and what it changed. */
+/** A commit, a stash or another branch over the list it is in: what it says, and what it changed. */
 export function Opened(props: OpenedProps) {
   const { name, title, label, back, side, detail, deeds, busy, path, onAdd, onClose, children } = props
   const close = useEffectEvent(onClose)
@@ -80,7 +67,7 @@ export function Opened(props: OpenedProps) {
         {detail instanceof Error && <p className="px-3 text-sm text-muted-foreground">{detail.message}</p>}
         {changes?.files.map((file) => (
           <ChangedFile
-            key={file.path}
+            key={`${side}-${file.path}`}
             scope={side}
             file={file}
             defaultOpen={path === undefined ? areSmall(changes) : file.path === path}

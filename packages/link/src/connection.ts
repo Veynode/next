@@ -90,7 +90,7 @@ export class Connection {
     private readonly wire: Wire,
     private readonly me: About,
     private readonly on: Events,
-    started: boolean,
+    private readonly started: boolean,
   ) {
     // The two sides never pick the same number.
     this.#nextStream = started ? 1 : 2;
@@ -192,6 +192,11 @@ export class Connection {
     }
     const stream = this.#streams.get(id);
     switch (kind) {
+      case Kind.ping:
+        // A browser lets the timers of a tab out of sight run once a minute, which is too seldom for the other side. It
+        // still hears at once. Only one side answers, or it would never end.
+        if (this.started) this.#send(Kind.ping, 0, nothing);
+        return;
       case Kind.open:
         if (stream || id % 2 === this.#nextStream % 2) throw new Error("This stream is not theirs to open");
         return this.on.stream(this.#stream(id), decoder.decode(payload));

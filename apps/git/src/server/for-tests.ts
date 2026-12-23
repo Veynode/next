@@ -18,6 +18,9 @@ export const open = async () => (await Repository.of(top))!;
 export const brief = ({ files }: GitChanges) =>
   files.map(({ path, kind, lines }) => `${kind} ${path} ${lines ? `+${lines.added} -${lines.deleted}` : "?"}`);
 
+/** For a repository of another kind. */
+export const setTop = (folder: string) => void (top = folder);
+
 /** A new one for each test of a file. */
 export function eachInItsOwn(): void {
   beforeEach(async () => {

@@ -53,7 +53,8 @@ const oneFile: Plugin = {
         '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
         `<meta name="color-scheme" content="light dark"><script>${theme}</script>`;
       // In a script these would end it, or start a comment. Both stand in texts only, where a backslash changes nothing.
-      const inline = script.replaceAll(/<(?=\/script|!--)/gi, "\\x3c");
+      // And of a zero byte, which the minifier writes as it is, HTML would make another character.
+      const inline = script.replaceAll(/<(?=\/script|!--)/gi, "\\x3c").replaceAll("\0", "\\x00");
       this.emitFile({
         type: "asset",
         fileName: "page.html",

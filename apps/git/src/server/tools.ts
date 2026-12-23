@@ -2,7 +2,7 @@ import { type CallToolResult, McpServer, ResourceTemplate } from "@modelcontextp
 import { isAbsolute } from "node:path";
 import { z } from "zod";
 
-import type { Changes, Where } from "../git";
+import { type Changes, type Moved, NO_GIT, NO_REPOSITORY, type Where } from "../git";
 import type { Folders } from "./folders";
 import type { Repository } from "./repository";
 
@@ -21,6 +21,7 @@ const path = z
   .refine((one) => !one.startsWith("/") && !one.split("/").includes(".."), "Not a path in the repository");
 /** Git would take one that starts with a dash for an option. */
 const branch = z.string().regex(/^[^-]/, "Not a branch's name");
+const tag = z.string().regex(/^[^-]/, "Not a tag's name");
 
 /** A commit's whole name, and that of a branch in full. */
 const HASH = "[\\da-f]{40}|[\\da-f]{64}";
@@ -30,10 +31,14 @@ const ref = z.string().regex(/^refs\/(heads|remotes)\/\S+$/, "Not a branch's nam
 const side = z.union([
   z.enum(["uncommitted", "wholeBranch"]),
   z.templateLiteral([z.enum(["commit", "stash"]), ":", hash]),
+  z.templateLiteral(["compare:", hash, "..", hash]),
 ]);
 const line = z.number().int().min(0);
 const lines = z.tuple([line, line]);
-const part = z.object({ path, version: z.string(), blocks: z.array(z.object({ old: lines, new: lines })).min(1) });
+const block = z.object({ old: lines, new: lines });
+const part = z.object({ path, version: z.string(), blocks: z.array(block).min(1) });
+const on = z.string().nullable().optional().describe("The branch it is meant for, null for none");
+const stays = z.boolean().optional().describe("With its conflicts, for the person to resolve them");
 
 /** For the page. An agent has Git itself. */
 const forPage = { ui: { visibility: ["app"] } };
@@ -41,8 +46,8 @@ const answer = (text: string, told: object): CallToolResult => ({
   content: [{ type: "text", text }],
   structuredContent: { ...told },
 });
-const count = ({ status }: Changes) =>
-  status ? `${status.uncommitted.total} files are not committed` : "This folder is not in a Git repository";
+const count = ({ status, hasGit }: Changes) =>
+  status ? `${status.uncommitted.total} files are not committed` : hasGit === false ? NO_GIT : NO_REPOSITORY;
 
 /** Git's tools and its page. `read`: a file the build has put beside the program, read each time it is asked for. */
 export function gitServer(folders: Folders, read: (file: string) => Promise<string>): McpServer {
@@ -105,7 +110,7 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
       inputSchema: z.object({
         ...where,
         ref: z.union([z.literal("HEAD"), ref]).nullable(),
-        without: z.union([z.literal("HEAD"), ref]).optional(),
+        without: z.union([z.literal("HEAD"), ref, hash]).optional(),
         path: path.optional(),
         query: z.string().trim().min(1).optional(),
         skip: z.number().int().min(0),
@@ -135,22 +140,60 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
     },
   );
 
+  server.registerTool(
+    "compare",
+    {
+      description: "What another branch has that the one checked out has not",
+      inputSchema: z.object({ ...where, ref }),
+      annotations: { readOnlyHint: true },
+      _meta: forPage,
+    },
+    async ({ ref: other, ...at }) => {
+      const compared = await (await folders.repository(at)).compare(other);
+      return answer(`${compared.ahead} commits`, compared);
+    },
+  );
+
+  server.registerTool(
+    "blame",
+    {
+      description: "A file with the commit each line is from, as it is now or in a branch",
+      inputSchema: z.object({ ...where, path, ref: ref.optional() }),
+      annotations: { readOnlyHint: true },
+      _meta: forPage,
+    },
+    async ({ path: file, ref: branch, ...at }) =>
+      answer(file, await (await folders.repository(at)).blame(file, branch)),
+  );
+
+  server.registerTool(
+    "conflict",
+    {
+      description: "The two versions of a file that Git could not merge",
+      inputSchema: z.object({ ...where, path }),
+      annotations: { readOnlyHint: true },
+      _meta: forPage,
+    },
+    async ({ path: file, ...at }) => answer(file, await (await folders.repository(at)).conflict(file)),
+  );
+
   /** A tool that changes something, and answers how the repository is after it. */
   const change = <Input extends z.ZodRawShape>(
     name: string,
     description: string,
     input: Input,
-    work: (repository: Repository, input: z.infer<z.ZodObject<Input>>) => Promise<unknown>,
+    work: (repository: Repository, input: z.infer<z.ZodObject<Input>>) => Promise<Moved | void>,
   ) =>
     server.registerTool(
       name,
       { description, inputSchema: z.object({ ...where, ...input }), _meta: forPage },
       async (given) => {
         const { folder, alone } = given as Where;
-        const changes = await folders.use({ folder, alone }, (repository) =>
-          work(repository, given as z.infer<z.ZodObject<Input>>),
-        );
-        return answer(count(changes), changes);
+        let moved: Moved | undefined;
+        const changes = await folders.use({ folder, alone }, async (repository) => {
+          moved = (await work(repository, given as z.infer<z.ZodObject<Input>>)) ?? undefined;
+        });
+        return answer(count(changes), { ...changes, ...(moved && { moved }) } satisfies Changes);
       },
     );
 
@@ -167,9 +210,9 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
   );
   change(
     "stash",
-    "Puts these files aside, and takes them back to the last commit; without `paths` everything",
-    { message: z.string().trim(), paths: z.array(path).min(1).nullable() },
-    (repository, { message, paths }) => repository.stash(message, paths),
+    "Puts these files aside, and of `parts` some changes, and takes them back to the last commit; without `paths` everything",
+    { message: z.string().trim(), paths: z.array(path).nullable(), parts: z.array(part).optional() },
+    (repository, { message, paths, parts }) => repository.stash(message, paths, parts),
   );
   change(
     "unstash",
@@ -202,20 +245,55 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
   change(
     "merge",
     "Merges a branch into this one, or does nothing if there are conflicts",
-    { ref },
-    (repository, given) => repository.merge(given.ref),
+    { ref, stays },
+    (repository, given) => repository.merge(given.ref, given.stays),
   );
   change(
     "cherry_pick",
     "Makes a commit's change here too, or does nothing if there are conflicts",
-    { commit: hash },
-    (repository, { commit }) => repository.cherryPick(commit),
+    { commit: hash, stays },
+    (repository, given) => repository.cherryPick(given.commit, given.stays),
   );
   change(
     "revert",
     "Takes a commit back with a new one, or does nothing if there are conflicts",
-    { commit: hash },
-    (repository, { commit }) => repository.revert(commit),
+    { commit: hash, stays },
+    (repository, given) => repository.revert(given.commit, given.stays),
+  );
+  change(
+    "rebase",
+    "Makes the commits of this branch again on another one, or does nothing if there are conflicts",
+    { ref, stays, on },
+    async (repository, given) =>
+      given.stays ? repository.rebaseByHand(given.ref, given.on) : repository.rebase(given.ref, given.on),
+  );
+  change(
+    "go_on",
+    "Goes on with a merge, a rebase or the like that waits here, or takes it back",
+    { how: z.enum(["continue", "abort"]), sure: z.boolean().optional().describe("Also if other changes are lost") },
+    (repository, { how, sure }) => repository.goOn(how, sure),
+  );
+  change(
+    "resolve",
+    "Ends the conflict of a file: with one side, or with ours but for these lines of theirs",
+    {
+      path,
+      version: z.string(),
+      take: z.union([z.enum(["ours", "theirs", "ourPlaces", "theirPlaces"]), z.array(block)]),
+    },
+    (repository, given) => repository.resolve(given.path, given.version, given.take),
+  );
+  change(
+    "edit_commit",
+    "Takes a commit out of this branch, or gives it another message, also as one with the commit before it",
+    { commit: hash, how: z.enum(["drop", "reword", "squash"]), message: z.string().trim(), on },
+    (repository, given) => repository.edit(given.commit, given.how, given.message, given.on),
+  );
+  change(
+    "reset",
+    "Has this branch, which ends at `from`, end at another commit or where another branch does. `keeps`: the files stay as they are",
+    { from: hash, to: z.union([hash, ref]), keeps: z.boolean(), on },
+    (repository, { from, to, keeps, on: seen }) => repository.reset(from, to, keeps, seen),
   );
   change(
     "delete_branch",
@@ -223,6 +301,19 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
     { branch },
     (repository, { branch: gone }) => repository.deleteBranch(gone),
   );
+  change(
+    "rename_branch",
+    "Gives a branch on this computer another name",
+    { branch, to: branch },
+    (repository, { branch: from, to }) => repository.renameBranch(from, to),
+  );
+  change("tag", "Gives a commit a tag", { tag, commit: hash }, (repository, given) =>
+    repository.tag(given.tag, given.commit),
+  );
+  change("delete_tag", "Deletes a tag on this computer", { tag }, (repository, given) =>
+    repository.deleteTag(given.tag),
+  );
+  change("push_tag", "Pushes a tag", { tag }, (repository, given) => repository.pushTag(given.tag));
   change(
     "discard",
     "Takes a file back to the last commit. One that is not in it is deleted",

@@ -1,5 +1,6 @@
 import { expect, jest, test } from "bun:test"
 import {
+  ASKED_AGAIN_PROTOCOL,
   defaultConfig,
   type NodeMessage,
   OLDEST_PROTOCOL,
@@ -147,6 +148,57 @@ test("what was taken away stays away without a connection, and the next one is t
     sockets[2]!.hello(PROTOCOL_VERSION, [])
     await done
     expect(sockets[2]!.sent).toEqual([])
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+test("a prompt whose answer was lost is asked for again with the next connection, under the same id", async () => {
+  jest.useFakeTimers()
+  try {
+    const { store, sockets } = setup()
+    store.subscribe(() => {})
+    const pass = async (ms: number) => {
+      for (let left = ms; left > 0; left -= 500) {
+        await settled()
+        jest.advanceTimersByTime(500)
+      }
+      await settled()
+    }
+    const ended: string[] = []
+    const send = (text: string) =>
+      void store.prompt("s", [{ type: "text", text }]).then(
+        () => ended.push(`${text} arrived`),
+        () => ended.push(`${text} did not`),
+      )
+    const last = () => sockets.at(-1)!
+    const lose = () => last().onclose?.({ code: 1006 })
+    last().hello()
+    send("one")
+    const [first] = last().sent
+    lose()
+    await pass(3000)
+    last().hello()
+    await settled()
+    expect(last().sent).toMatchObject([{ method: "session/prompt", params: (first as { params: object }).params }])
+    last().say({ id: last().sent[0]!.id, result: null })
+    await settled()
+    expect(ended).toEqual(["one arrived"])
+    // Nobody comes back.
+    send("two")
+    lose()
+    await pass(5000)
+    expect(ended).toHaveLength(1)
+    await pass(6000)
+    expect(ended).toEqual(["one arrived", "two did not"])
+    // A node that would write it down twice.
+    last().hello(ASKED_AGAIN_PROTOCOL - 1)
+    send("three")
+    lose()
+    await pass(3000)
+    last().hello(ASKED_AGAIN_PROTOCOL - 1)
+    await settled()
+    expect([ended.at(-1), last().sent]).toEqual(["three did not", []])
   } finally {
     jest.useRealTimers()
   }

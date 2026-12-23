@@ -1,9 +1,9 @@
-import type { GitCommit } from "../git"
-import type { From } from "./BranchDialog"
-import { commitDeeds, shortOf } from "./deeds"
-import { Opened, useDetail } from "./Opened"
+import type { GitCommit, GitCommitDetail, GitStatus } from "../git"
+import { commitDeeds, type Means, shortOf } from "./deeds"
+import { Opened } from "./Opened"
 import { Refs } from "./Refs"
 import type { Given } from "./store"
+import { useAsked } from "./use-asked"
 import { useRun } from "./use-run"
 import { momentOf } from "./when"
 
@@ -11,19 +11,17 @@ type CommitPageProps = {
   hash: string
   /** What the list says of it, until all of it is here. */
   known: GitCommit | undefined
-  branch: string | null
-  /** It is the one the folder is at. */
-  isLast: boolean
+  status: GitStatus
   /** The file whose history this is. */
   path: string | undefined
   onAdd: ((files: Given[]) => void) | undefined
-  onBranch: (from: From) => void
+  means: Omit<Means, "run">
   onClose: () => void
 }
 
 /** One commit over the history. */
-export function CommitPage({ hash, known, branch, isLast, path, onAdd, onBranch, onClose }: CommitPageProps) {
-  const detail = useDetail(hash)
+export function CommitPage({ hash, known, status, path, onAdd, means, onClose }: CommitPageProps) {
+  const detail = useAsked<GitCommitDetail>("show", { commit: hash })
   const [busy, run] = useRun()
   const whole = detail instanceof Error ? undefined : detail
   const commit = known ?? whole
@@ -35,7 +33,7 @@ export function CommitPage({ hash, known, branch, isLast, path, onAdd, onBranch,
       back="Back to the history"
       side={`commit:${hash}`}
       detail={detail}
-      deeds={commit ? commitDeeds(commit, { branch, run, onBranch, isLast }) : []}
+      deeds={commit ? commitDeeds(commit, { ...means, run }) : []}
       busy={busy}
       path={path}
       onAdd={onAdd}
@@ -49,7 +47,7 @@ export function CommitPage({ hash, known, branch, isLast, path, onAdd, onBranch,
             <span title={whole?.email}>{commit.author}</span>
             <span aria-hidden>·</span>
             {momentOf(commit.at)}
-            <Refs commit={commit} branch={branch} />
+            <Refs commit={commit} branch={status.branch} />
           </p>
         </header>
       )}

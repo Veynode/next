@@ -104,6 +104,10 @@ export type Setting = readonly [id: string, value: string | boolean];
  * prompt starts it again.
  */
 const IDLE_MS = 30 * 60_000;
+/** Of the ids of prompts. */
+const MOST_HEARD = 50;
+/** A phone that was put away comes back within this, mostly. The files in it are some MB. */
+const KEEP_TAKEN_MS = 10 * 60_000;
 /** How long an agent has to stop its turn when told to. */
 const CANCEL_MS = 10_000;
 /** How long a command has to ask for the secret it was started for. */
@@ -128,6 +132,10 @@ export class AgentSession extends BaseSession {
   /** Takes back the key its agent has for Veynode's own server. */
   #closeEntry: (() => void) | undefined;
   #queue: Waiting[] = [];
+  /** The ids that pages gave the last prompts. One whose answer was lost is asked again. */
+  #heard: string[] = [];
+  /** What was taken back last, for a page that did not get it. */
+  readonly #taken = new Map<string, PromptContent[]>();
   /** The tools it runs now, without those of its subagents. */
   readonly #tools = new Set<string>();
   #steering: Promise<void> | undefined;
@@ -274,12 +282,14 @@ export class AgentSession extends BaseSession {
   }
 
   /** Sends a prompt now. While the agent works it waits, for `#steer` or the end of the turn. */
-  prompt(content: PromptContent[]): void {
+  prompt(content: PromptContent[], id?: string): void {
+    if (id !== undefined && this.#heard.includes(id)) return;
     // First: if a file cannot be kept or is not there, nothing was sent.
     const kept = content.map((block) => {
       if (block.type === "path") return linkTo(resolve(this.session.cwd, block.path));
       return block.type === "file" ? this.store.keepFile(this.session.id, block) : block;
     });
+    if (id !== undefined) this.#heard = [...this.#heard.slice(1 - MOST_HEARD), id];
     if (this.#draft) {
       this.#draft = false;
       this.record.session = { ...this.session, createdAt: Date.now() };
@@ -299,14 +309,16 @@ export class AgentSession extends BaseSession {
   }
 
   /** Takes a prompt back, as it was sent. Null when it does not wait any more. */
-  unqueue(promptId: string): PromptContent[] | null {
+  unqueue(promptId: string, again = false): PromptContent[] | null {
     const prompt = this.#queue.find(({ id }) => id === promptId);
-    if (!prompt) return null;
+    if (!prompt) return (again && this.#taken.get(promptId)) || null;
     const content = prompt.content.flatMap((block): PromptContent[] => {
       if (block.type === "resource_link") return [this.store.takeFile(this.session.id, block)];
       return block.type === "text" || block.type === "image" ? [block] : [];
     });
     this.#setQueue(this.#queue.filter((one) => one !== prompt));
+    this.#taken.set(promptId, content);
+    setTimeout(() => this.#taken.delete(promptId), KEEP_TAKEN_MS).unref();
     return content;
   }
 

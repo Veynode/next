@@ -1,8 +1,9 @@
-import type { GitStash, GitStatus } from "../git"
+import type { GitCommitDetail, GitStash, GitStatus } from "../git"
 import { stashDeeds } from "./deeds"
-import { Opened, useDetail } from "./Opened"
+import { Opened } from "./Opened"
 import { Row, Rows } from "./Rows"
 import { change, type Given, useView } from "./store"
+import { useAsked } from "./use-asked"
 import { useRun } from "./use-run"
 import { momentOf, whenOf } from "./when"
 
@@ -36,7 +37,7 @@ export function Stashes({ status: { stashes }, onAdd }: StashesProps) {
 }
 
 function StashPage({ stash, onAdd }: { stash: GitStash; onAdd: StashesProps["onAdd"] }) {
-  const detail = useDetail(stash.hash, true)
+  const detail = useAsked<GitCommitDetail>("show", { commit: stash.hash, stash: true })
   const [busy, run] = useRun()
   return (
     <Opened

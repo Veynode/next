@@ -11,6 +11,7 @@ import type {
   GitSide,
   GitStatus,
   GitText,
+  Moved,
   Where,
 } from "../git"
 import { chooseFile, partOf, stillLeft, takesAll } from "./blocks"
@@ -22,7 +23,10 @@ export type Scope = GitSide | "chat"
 /** What the page shows. */
 export type Tab = GitScope | "chat" | "history" | "stashes"
 /** What the history is of. */
-export type LogOf = Pick<GitLogOf, "ref" | "path">
+export type LogOf = Pick<GitLogOf, "ref" | "path"> & {
+  /** The file's lines instead, each with its commit. */
+  blame?: boolean | undefined
+}
 
 /** A file the agent changed in the conversation. `version`: another one has other texts. */
 export type ChatFile = { path: string; isNew: boolean; added: number; deleted: number; version: string }
@@ -35,11 +39,12 @@ export type Given = { path: string; text?: string; lines?: readonly [number, num
 export type View = {
   /** Null: the folder is in no repository. Undefined: nobody has said yet. */
   status: GitStatus | null | undefined
+  hasGit: boolean
   /** Why there is no status. */
   error: string | undefined
   scope: Tab
   log: LogOf
-  /** The commit that is open, by its name. */
+  /** The commit that is open, by its name, or in full the branch that this one is compared with. */
   opened: string | undefined
   /** The stash that is open, by its name. */
   stash: string | undefined
@@ -61,6 +66,7 @@ const AGAIN_MS = 3000
 
 let view: View = {
   status: undefined,
+  hasGit: true,
   error: undefined,
   scope: "uncommitted",
   log: { ref: null },
@@ -155,8 +161,11 @@ export function counted(path: string, version: string, counts: Pick<ChatFile, "a
 }
 
 /** Has a tool change something, and shows how the repository is after that. */
-export const act = async (tool: string, args: Record<string, unknown> = {}): Promise<void> =>
-  hear(await ask<Changes>(tool, args))
+export async function act(tool: string, args: Record<string, unknown> = {}): Promise<Moved | undefined> {
+  const changes = await ask<Changes>(tool, args)
+  hear(changes)
+  return changes.moved
+}
 
 /** The message has done its work. What was written before the last commit was opened again is back. */
 const committed = (): Partial<View> => ({ message: view.amend?.draft ?? "", amend: undefined })
@@ -188,6 +197,13 @@ async function chosenParts(files: GitFile[]) {
   }
 }
 
+/** What is still there of files that went in part stays out as a whole. */
+function leaveRest(parts: GitPart[]): void {
+  const partly = parts.map(({ path }) => path)
+  const leftBlocks = new Map([...view.leftBlocks].filter(([path]) => !partly.includes(path)))
+  change({ left: new Set([...view.left, ...partly]), leftBlocks })
+}
+
 /** Commits what is chosen, and then the message has done its work. */
 export async function commit(): Promise<void> {
   const { message, status, amend } = view
@@ -202,10 +218,7 @@ export async function commit(): Promise<void> {
     await act("commit", { message, paths, parts, amend: amend?.commit } satisfies GitCommitOf)
     // Not what was written meanwhile.
     show(view.message === message ? committed() : { amend: undefined })
-    // What is not committed of these files stays out as a whole.
-    const partly = parts.map(({ path }) => path)
-    show({ left: new Set([...view.left, ...partly]) })
-    show({ leftBlocks: new Map([...view.leftBlocks].filter(([path]) => !partly.includes(path))) })
+    leaveRest(parts)
   } finally {
     committing = false
     sent = undefined
@@ -215,13 +228,14 @@ export async function commit(): Promise<void> {
 
 /** Puts the chosen files aside, under the message if there is one. */
 export async function stash(): Promise<void> {
-  const { message, status, leftBlocks } = view
+  const { message, status } = view
   if (!status) return
   const files = chosen(status.uncommitted)
-  const partly = files?.find(({ path }) => leftBlocks.has(path))
-  if (partly) throw new Error(`Only whole files can be stashed. Choose all of ${partly.path}, or nothing of it`)
-  await act("stash", { message: message.trim(), paths: files?.map(({ path }) => path) ?? null })
+  const { paths, parts } = files ? await chosenParts(files) : { paths: null, parts: [] }
+  if (paths?.length === 0 && parts.length === 0) throw new Error("Nothing is chosen to stash")
+  await act("stash", { message: message.trim(), paths, parts })
   if (view.message === message) change({ message: "" })
+  leaveRest(parts)
 }
 
 /** The next commit takes the place of the last one, and starts with what that says; or it does not any more. */
@@ -237,7 +251,7 @@ function hear(changes: Changes): void {
   state = changes.state
   const { status } = changes
   const { left, leftBlocks } = stillLeft(view, view.status, status)
-  show({ status, error: undefined })
+  show({ status, hasGit: changes.hasGit !== false, error: undefined })
   // The page that sent it is gone, and the commit was made.
   if (sent && !committing && status && status.commit !== sent.head) {
     const done = view.message === sent.message

@@ -1,4 +1,4 @@
-import { copyFile, open, readFile, rename, rm, stat, utimes } from "node:fs/promises";
+import { copyFile, lstat, open, rename, rm, stat, utimes } from "node:fs/promises";
 
 /** Git at work somewhere else is mostly done in less. */
 const WAIT_MS = 3000;
@@ -50,10 +50,23 @@ async function take(lock: string): Promise<boolean> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
   }
-  // One of this program's that was ended with force: Git would refuse everything from then on.
-  const said = await readFile(lock, "utf8").catch(() => "");
-  if (said.startsWith(MARK) && !isRunning(Number(said.slice(MARK.length)))) await rm(lock, { force: true });
+  await freeFromDead(lock);
   return false;
+}
+
+/** Takes away the lock of one of these programs that was ended with force: Git would refuse everything from then on. */
+export async function freeFromDead(lock: string): Promise<void> {
+  const file = await open(lock).catch(() => undefined);
+  if (!file) return;
+  try {
+    const said = await file.readFile("utf8");
+    if (!said.startsWith(MARK) || isRunning(Number(said.slice(MARK.length)))) return;
+    // Another program may have done this meanwhile, and taken it.
+    const [read, there] = await Promise.all([file.stat(), lstat(lock).catch(() => undefined)]);
+    if (there?.ino === read.ino) await rm(lock, { force: true });
+  } finally {
+    await file.close();
+  }
 }
 
 function isRunning(pid: number): boolean {
