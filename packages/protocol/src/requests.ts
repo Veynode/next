@@ -129,6 +129,8 @@ const requestSchemas = {
   /** Takes a waiting prompt back. */
   "session/unqueue": z.object({ sessionId, promptId: z.string() }),
   "session/cancel": z.object({ sessionId }),
+  /** After an `error` in the log that says its `failure`: asks for the same again, or to go on with what was begun. */
+  "session/retry": z.object({ sessionId }),
   /** Ends one of `SessionState.tasks`. */
   "session/stop_task": z.object({ sessionId, taskId: z.string() }),
   "session/answer": z.object({ sessionId, requestId: z.string(), answer }),

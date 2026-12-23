@@ -20,9 +20,9 @@ export function SettingsPage() {
             const { title, icon: Icon } = parts[part]
             return (
               <div key={part} role="listitem">
-                <Item size="sm" className="min-h-14" render={<Link to={navigator.href(settingsPages[part])} />}>
-                  <ItemMedia className="w-7">
-                    <Icon className="size-5" />
+                <Item size="sm" render={<Link to={navigator.href(settingsPages[part])} />}>
+                  <ItemMedia variant="icon">
+                    <Icon />
                   </ItemMedia>
                   <ItemContent>
                     <ItemTitle>{title}</ItemTitle>
@@ -45,7 +45,7 @@ export function SettingsPartPage({ part }: { part: SettingsPart }) {
     <Page
       action={
         // Above the rows' "…".
-        <div className="mr-[15px] flex empty:hidden">
+        <div className="mr-4 flex empty:hidden">
           <PartAction part={part} />
         </div>
       }

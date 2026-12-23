@@ -18,7 +18,8 @@ import { version } from "../../package.json";
 import { endGroup } from "../programs";
 import { type AgentProgram, checkAgent, environment } from "./agents";
 import { CLAUDE_MESSAGE, type ClaudeContext, type ClaudeMessage } from "./claude-context";
-import { TASKS_CAPABILITY, tasksOf, withoutTaskUpdates } from "./claude-tasks";
+import { TASKS, tasksOf, withoutTaskUpdates } from "./claude-tasks";
+import { FAILURES } from "./failures";
 
 /** What the agent says and asks while it works. */
 export type AgentHandlers = {
@@ -150,7 +151,11 @@ export async function connectAgent(
         elicitation: { form: {} },
         session: { compaction: {}, configOptions: { boolean: {} }, notices: {} },
         // Not in ACP, but what the adapters agreed on: a command's output comes with its tool call.
-        _meta: { terminal_output: true, terminal_output_delta: true, ...TASKS_CAPABILITY },
+        _meta: {
+          terminal_output: true,
+          terminal_output_delta: true,
+          jetbrains: { air: { version: 1, capabilities: [TASKS, FAILURES] } },
+        },
       },
     });
     if (protocolVersion !== PROTOCOL_VERSION)

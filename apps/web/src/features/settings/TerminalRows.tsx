@@ -48,10 +48,10 @@ export function TerminalRows() {
   const set = (change: Partial<TerminalConfig>) => mutate({ terminal: change })
   return (
     <Rows>
-      <Row icon={<SquareTerminalIcon className="size-5" />} name="Terminal theme">
+      <Row icon={<SquareTerminalIcon />} name="Terminal theme">
         <Choice label="Terminal theme" value={theme} options={TERMINAL_THEMES} onChoose={(theme) => set({ theme })} />
       </Row>
-      <Row icon={<TypeIcon className="size-5" />} name="Terminal font">
+      <Row icon={<TypeIcon />} name="Terminal font">
         <Choice
           label="Terminal font"
           value={fontFamily}
@@ -59,7 +59,7 @@ export function TerminalRows() {
           onChoose={(fontFamily) => set({ fontFamily })}
         />
       </Row>
-      <Row icon={<ALargeSmallIcon className="size-5" />} name="Terminal text size">
+      <Row icon={<ALargeSmallIcon />} name="Terminal text size">
         <Choice
           label="Terminal text size"
           value={fontSize}
@@ -67,9 +67,7 @@ export function TerminalRows() {
           onChoose={(fontSize) => set({ fontSize })}
         />
       </Row>
-      {problem && (
-        <Row icon={<FileCogIcon className="size-5" />} name="config.json" problem="Has a mistake" reason={problem} />
-      )}
+      {problem && <Row icon={<FileCogIcon />} name="config.json" problem="Has a mistake" reason={problem} />}
     </Rows>
   )
 }

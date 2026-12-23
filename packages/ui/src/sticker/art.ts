@@ -27,6 +27,12 @@ export type StickerColor = keyof typeof paints
 
 /** Below this a sticker is drawn flat: no outline, shadow or tilt. */
 export const STICKER_MIN_SIZE = 24
+/**
+ * `size="row"`, in a row of a list. A sticker has air and an outline around its drawing, which is then about as large as
+ * what has none, such as an agent's mark.
+ */
+export const ROW_STICKER = 38
+export const ROW_MARK = 28
 const BEZEL = "#2b2f39"
 
 const pill = (x: number, y: number, w = 9, extra = "") =>
@@ -257,6 +263,40 @@ export const drawings = {
     art: ([body, shade, , ink]) =>
       `<path d="${GEAR}" fill="${body}"/><circle cx="32" cy="32" r="14" fill="${shade}"/><circle cx="32" cy="32" r="7.5" fill="${ink}"/>`,
   },
+  /** It is there again later: a limit. */
+  hourglass: {
+    tilt: 8,
+    sil: "M17 7h30a4 4 0 0 1 0 8h-1v3c0 7-5 10-9 14c4 4 9 7 9 14v3h1a4 4 0 0 1 0 8H17a4 4 0 0 1 0-8h1v-3c0-7 5-10 9-14c-4-4-9-7-9-14v-3h-1a4 4 0 0 1 0-8Z",
+    art: ([m, s, l]) =>
+      `<path d="M18 11h28v7c0 7-5 10-9 14c4 4 9 7 9 14v7H18v-7c0-7 5-10 9-14c-4-4-9-7-9-14Z" fill="${l}"/>` +
+      `<path d="M21.5 21h21c-1.5 4.5-6 7-8.5 10.5v8c4 2 9 4 9.5 9.5h-23c.5-5.5 5.5-7.5 9.5-9.5v-8c-2.5-3.5-7-6-8.5-10.5Z" fill="${s}"/>` +
+      `<rect x="13" y="7" width="38" height="8" rx="4" fill="${m}"/><rect x="13" y="49" width="38" height="8" rx="4" fill="${m}"/>${pill(18, 9.5)}`,
+  },
+  /** No connection. */
+  plug: {
+    tilt: 14,
+    sil: "M22 9.5a3.5 3.5 0 0 1 7 0V19h6V9.5a3.5 3.5 0 0 1 7 0V19h3a5 5 0 0 1 5 5v8a18 18 0 0 1-13 17.3V58H27v-8.7A18 18 0 0 1 14 32v-8a5 5 0 0 1 5-5h3Z",
+    art: ([m, s, l, ink]) =>
+      `<path d="M22 24V9.5a3.5 3.5 0 0 1 7 0V24Z M35 24V9.5a3.5 3.5 0 0 1 7 0V24Z" fill="${l}"/>` +
+      `<path d="M27 44h10v16H27Z" fill="${s}"/>` +
+      `<path d="M19 19h26a5 5 0 0 1 5 5v8a18 18 0 0 1-36 0v-8a5 5 0 0 1 5-5Z" fill="${m}"/>` +
+      `<path d="M14.6 37h34.8a18 18 0 0 1-34.8 0Z" fill="${s}"/>${pill(19, 23)}` +
+      `<path d="M34 26l-6 7h8l-6 7" fill="none" stroke="${ink}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`,
+  },
+  /** A sign-in. */
+  key: {
+    tilt: 32,
+    sil: "M32 5a15 15 0 0 1 5 29.2V40h6a2.5 2.5 0 0 1 2.5 2.5v3A2.5 2.5 0 0 1 43 48h-6v2h3a2.5 2.5 0 0 1 2.5 2.5v3A2.5 2.5 0 0 1 40 58H30a3 3 0 0 1-3-3V34.2A15 15 0 0 1 32 5Z",
+    art: ([m, s, , ink]) =>
+      `<path d="M32 5a15 15 0 0 1 5 29.2V40h6a2.5 2.5 0 0 1 2.5 2.5v3A2.5 2.5 0 0 1 43 48h-6v2h3a2.5 2.5 0 0 1 2.5 2.5v3A2.5 2.5 0 0 1 40 58H30a3 3 0 0 1-3-3V34.2A15 15 0 0 1 32 5Z" fill="${m}"/><path d="M33 34h16v26H33Z" fill="${s}"/><circle cx="32" cy="18" r="5.5" fill="${ink}"/>${pill(24, 10, 8, 'transform="rotate(-30 28 11)"')}`,
+  },
+  /** It was refused. */
+  stop: {
+    tilt: -5,
+    sil: "M23.5 8h17a5 5 0 0 1 3.5 1.5L54.5 20a5 5 0 0 1 1.5 3.5v17a5 5 0 0 1-1.5 3.5L44 54.5a5 5 0 0 1-3.5 1.5h-17a5 5 0 0 1-3.5-1.5L9.5 44A5 5 0 0 1 8 40.5v-17A5 5 0 0 1 9.5 20L20 9.5A5 5 0 0 1 23.5 8Z",
+    art: ([m, s, , ink]) =>
+      `<path d="M23.5 8h17a5 5 0 0 1 3.5 1.5L54.5 20a5 5 0 0 1 1.5 3.5v17a5 5 0 0 1-1.5 3.5L44 54.5a5 5 0 0 1-3.5 1.5h-17a5 5 0 0 1-3.5-1.5L9.5 44A5 5 0 0 1 8 40.5v-17A5 5 0 0 1 9.5 20L20 9.5A5 5 0 0 1 23.5 8Z" fill="${m}"/><path d="M4 43h56v18H4Z" fill="${s}"/><rect x="18" y="27.5" width="28" height="8" rx="4" fill="${ink}"/>`,
+  },
 } satisfies Record<string, Drawing>
 
 export type StickerKind = keyof typeof drawings
@@ -290,6 +330,10 @@ export const defaultColor: Record<StickerKind, StickerColor> = {
   cards: "pink",
   home: "steel",
   info: "steel",
+  hourglass: "yellow",
+  plug: "steel",
+  key: "yellow",
+  stop: "orange",
   git: "orange",
   gear: "slate",
   newChat: "sage",

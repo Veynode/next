@@ -3,7 +3,10 @@ import { Sticker, StickerSvg } from "./Sticker"
 
 const SIZE = 40
 
-/** What a toast is about, with a red mark if it went wrong. `Toaster` takes it as its `picture`. */
+/**
+ * What a toast is about, or a card that says the same in its place, with a red mark if it went wrong. `Toaster` takes
+ * it as its `picture`.
+ */
 export function ToastSticker({ sticker, failed }: { sticker: StickerKind | undefined; failed: boolean }) {
   if (!sticker && !failed) return null
   return (

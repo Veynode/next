@@ -22,19 +22,12 @@ function Agents({ place }: { place: Place }) {
         : agents.map(({ id, name }) => (
             <Row
               key={id}
-              icon={<AgentIcon agent={id} size={24} />}
+              icon={<AgentIcon agent={id} size="row" />}
               name={name}
               value={!error && <Spinner className="size-3.5" />}
             />
           ))}
-      {error && (
-        <Row
-          icon={<TriangleAlertIcon className="size-5" />}
-          name="Agents"
-          problem="Not checked"
-          reason={error.message}
-        />
-      )}
+      {error && <Row icon={<TriangleAlertIcon />} name="Agents" problem="Not checked" reason={error.message} />}
     </Rows>
   )
 }
@@ -42,7 +35,7 @@ function Agents({ place }: { place: Place }) {
 function AgentRow({ id, name, version, installed, signedIn, signIn }: AgentInfo) {
   return (
     <Row
-      icon={<AgentIcon agent={id} size={24} />}
+      icon={<AgentIcon agent={id} size="row" />}
       name={name}
       value={installed ? version : "Not installed"}
       problem={signedIn === false && "Not signed in"}

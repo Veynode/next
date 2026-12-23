@@ -36,7 +36,7 @@ function ComputerRow({ place }: { place: Place }) {
   const online = view.status === "online"
   return (
     <Row
-      icon={<ComputerIcon place={place} size={28} />}
+      icon={<ComputerIcon place={place} size="row" />}
       name={name}
       detail={isHere ? "This computer" : online ? "Connected" : "Not connected"}
     >

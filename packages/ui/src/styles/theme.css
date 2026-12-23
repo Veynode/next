@@ -217,8 +217,8 @@
   --raised: #242428;
   --hairline: rgb(255 255 255 / 0.1);
   --faint: #7c7c83;
-  --emboss-light: rgb(255 255 255 / 0.07);
-  --emboss-dark: rgb(0 0 0 / 0.5);
+  --emboss-light: rgb(255 255 255 / 0.06);
+  --emboss-dark: rgb(0 0 0 / 0.32);
   --engrave: 0 -1px 0 rgb(0 0 0 / 0.7);
   --done: #2fd08a;
   --done-tint: #1a3931;

@@ -25,9 +25,9 @@ export function Appearance() {
         <Rows>
           {themes.map(({ theme, name, icon: Icon }) => (
             <div key={theme} role="listitem">
-              <Item size="sm" className="min-h-14" render={<label />}>
-                <ItemMedia className="w-7">
-                  <Icon className="size-5" />
+              <Item size="sm" render={<label />}>
+                <ItemMedia variant="icon">
+                  <Icon />
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>{name}</ItemTitle>
@@ -41,7 +41,7 @@ export function Appearance() {
         </Rows>
       </RadioGroup>
       <Rows>
-        <Row icon={<PaletteIcon className="size-5" />} name="Color">
+        <Row icon={<PaletteIcon />} name="Color">
           <RadioGroup
             aria-label="Color"
             className="flex w-auto gap-2.5"

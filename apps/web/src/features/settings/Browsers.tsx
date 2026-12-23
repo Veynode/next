@@ -18,7 +18,7 @@ export function Browsers() {
       <h3 className="truncate px-3 text-sm font-medium max-md:text-base">{title}</h3>
       <Rows>
         {known.map(({ id, name, online }) => (
-          <Row key={id} icon={<GlobeIcon className="size-5" />} name={name} detail={online && "Connected"}>
+          <Row key={id} icon={<GlobeIcon />} name={name} detail={online && "Connected"}>
             <RowActions of={name}>
               <DropdownMenuItem variant="destructive" onClick={() => remove.mutate({ id })}>
                 Remove

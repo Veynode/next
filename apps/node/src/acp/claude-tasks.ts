@@ -6,7 +6,7 @@ import type { BackgroundTask } from "@veynode/protocol";
  * ACP. The list comes as Claude Code's own message, whole after every change. Only with the capability can a task be
  * stopped; the adapter then also tells of each task in updates that the SDK takes for broken ones.
  */
-export const TASKS_CAPABILITY = { jetbrains: { air: { version: 1, capabilities: ["asyncTasks"] } } };
+export const TASKS = "asyncTasks";
 export const TASKS_WANTED = {
   claudeCode: { emitRawSDKMessages: [{ type: "system", subtype: "background_tasks_changed" }] },
 };

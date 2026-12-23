@@ -113,6 +113,8 @@ export type SessionState = {
   tasks: BackgroundTask[];
   /** What Apps want the agent to know. It goes with the next prompt. */
   notes: AppNote[];
+  /** The agent does not get through to its model, and tries again by itself. Older nodes do not say so. */
+  retrying?: "connection" | "service" | null | undefined;
   /** Only of a session that is a terminal. It is opened as one in a tab is, with this id. */
   terminal?: MainTerminal;
   bench: Bench;
@@ -200,8 +202,11 @@ export type Earlier = {
 };
 
 export type SessionEntry =
-  /** `apps`: whose notes went with it, by title. `waited`: it was in the queue before. */
-  | { type: "prompt"; content: ContentBlock[]; apps?: string[]; waited?: true }
+  /**
+   * `apps`: whose notes went with it, by title. `waited`: it was in the queue before. `again`: the turn that failed goes
+   * on (`session/retry`), and the person wrote nothing.
+   */
+  | { type: "prompt"; content: ContentBlock[]; apps?: string[]; waited?: true; again?: true }
   | { type: "update"; update: SessionUpdate }
   | { type: "permission"; requestId: string; toolCall: ToolCallUpdate; options: PermissionOption[] }
   | {
@@ -223,7 +228,36 @@ export type SessionEntry =
   | { type: "app"; app: AppCall }
   | { type: "app_result"; appId: string; result: AppResult | null }
   | { type: "turn_end"; stopReason: StopReason }
-  | { type: "error"; message: string };
+  /** The turn failed. `message` says it to whoever does not know `failure`, which older nodes do not have. */
+  | { type: "error"; message: string; failure?: Failure };
+
+/** Why a turn ended before its work was done. */
+export type Failure = {
+  /**
+   * `limit`: what the account may use is used up. `busy`: too much was asked at once. `service`: the model's side has a
+   * problem. `connection`: nothing gets there. `full`: the chat has no room left. `request`: this is not accepted, however
+   * often it is asked. `stopped`: the agent's program ended. `restarted`: the node did.
+   */
+  kind:
+    | "limit"
+    | "busy"
+    | "service"
+    | "connection"
+    | "sign_in"
+    | "full"
+    | "request"
+    | "stopped"
+    | "restarted"
+    | "other";
+  /** What the agent is called. */
+  agent: string;
+  /** What it says of it itself. */
+  words?: string | undefined;
+  /** What the person can do about it. */
+  advice?: string | undefined;
+  /** When there is more of what is used up. */
+  resetsAt?: number | undefined;
+};
 
 /**
  * Whether a step goes on after the turn it began in: what an App in the conversation does, and the question whether an

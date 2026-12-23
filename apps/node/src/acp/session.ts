@@ -17,6 +17,7 @@ import type {
   BackgroundTask,
   ContentBlock,
   ContextReport,
+  Failure,
   McpServerConfig,
   PromptContent,
   PermissionOption,
@@ -45,6 +46,7 @@ import type { IdleAgents } from "./idle-agents";
 import { type Around, BaseSession } from "./base-session";
 import { STOP_TASK, TASKS_WANTED } from "./claude-tasks";
 import type { AgentConnection } from "./connection";
+import { failureIn, failureOf, onceMore, retryIn, sentenceOf } from "./failures";
 import { handoff } from "./handoff";
 import {
   BYPASS,
@@ -109,7 +111,6 @@ const PUT_MS = 30_000;
 const TITLE_LENGTH = 80;
 /** Not in ACP, but what the adapters agreed on. It answers how that went: `injected` when the turn has the prompt. */
 const STEER = "_session/steering";
-const AUTH_REQUIRED = -32000;
 const NOT_FOUND = -32002;
 
 /**
@@ -156,6 +157,7 @@ export class AgentSession extends BaseSession {
   /** By its name, what takes back the question about a server the agent wants. */
   readonly #offered = new Map<string, AbortController>();
   #cancelled = false;
+  #retrying: SessionState["retrying"] = null;
   #idle: Timer | undefined;
   #overdue: Timer | undefined;
 
@@ -180,8 +182,7 @@ export class AgentSession extends BaseSession {
     // The node stopped in the middle of a turn, or while something was asked. That cannot be answered any more.
     if (record.session.status !== "idle") {
       const wasAsked = this.#closeQuestions();
-      if (wasAsked || this.events.isInTurn)
-        this.log({ type: "error", message: "Veynode was restarted while the agent worked. Send a message to go on." });
+      if (wasAsked || this.events.isInTurn) this.#logFailure({ kind: "restarted", agent: program.name });
       this.#setStatus("idle");
     }
   }
@@ -197,6 +198,7 @@ export class AgentSession extends BaseSession {
       starting: this.#starting,
       tasks: this.#tasks,
       notes: this.apps.notes,
+      retrying: this.#retrying,
       bench: this.bench.state,
     };
   }
@@ -285,6 +287,15 @@ export class AgentSession extends BaseSession {
     }
     if (this.#working) this.#setQueue([...this.#queue, { id: crypto.randomUUID(), content: kept }]);
     else this.#work = this.#workOn(kept);
+  }
+
+  /** Asks once more for what the turn that failed last did not get done. */
+  retry(): void {
+    // Another page was faster.
+    if (this.#working) return;
+    const content = onceMore(this.events);
+    if (!content) throw new Error("There is nothing to try again");
+    this.#work = this.#workOn(content, "again");
   }
 
   /** Takes a prompt back, as it was sent. Null when it does not wait any more. */
@@ -402,12 +413,12 @@ export class AgentSession extends BaseSession {
     this.#disconnect(this.#working && this.#cancelled ? "hangs" : undefined);
   }
 
-  async #workOn(content: ContentBlock[]): Promise<void> {
+  async #workOn(content: ContentBlock[], how?: "again"): Promise<void> {
     this.#working = true;
     this.#stayAwake();
     this.#use();
     try {
-      await this.#turn([content]);
+      await this.#turn([content], how);
       for (;;) {
         // It may bring back what the turn did not take any more.
         await this.#steering;
@@ -416,7 +427,7 @@ export class AgentSession extends BaseSession {
         this.#setQueue(this.#queue.slice(next.length));
         await this.#turn(
           next.map((prompt) => prompt.content),
-          true,
+          "waited",
         );
       }
     } finally {
@@ -476,7 +487,7 @@ export class AgentSession extends BaseSession {
     this.#setQueue([...back, ...now.filter((prompt) => !before.includes(prompt))]);
   }
 
-  async #turn(prompts: ContentBlock[][], waited = false): Promise<void> {
+  async #turn(prompts: ContentBlock[][], how?: "waited" | "again"): Promise<void> {
     this.#cancelled = false;
     this.#tools.clear();
     const content = prompts.flat();
@@ -491,9 +502,10 @@ export class AgentSession extends BaseSession {
     for (const [i, prompt] of prompts.entries())
       this.log({
         type: "prompt",
-        content: prompt,
+        // It is in the log already.
+        content: how === "again" ? [] : prompt,
         ...(titles.length > 0 && i === prompts.length - 1 && { apps: titles }),
-        ...(waited && { waited }),
+        ...(how && { [how]: true }),
       });
     let connection: AgentConnection | undefined;
     try {
@@ -501,7 +513,7 @@ export class AgentSession extends BaseSession {
       const prompt = [...content, ...blocks];
       // Before them, or it does once more what was asked last in there.
       if (missed) prompt.splice(content[0]?.type === "text" && content[0].text.startsWith("/") ? 1 : 0, 0, missed);
-      const { stopReason } = await this.#withSession(async (current) => {
+      const { stopReason, _meta } = await this.#withSession(async (current) => {
         connection = current;
         const sessionId = this.#agentSessionId;
         if (!sessionId) throw new Error(`${this.#program.name} did not open a session`);
@@ -527,13 +539,16 @@ export class AgentSession extends BaseSession {
         }
         return result;
       });
-      this.log({ type: "turn_end", stopReason });
+      const failure = this.#cancelled ? undefined : failureIn(_meta, this.#program.name, this.#retrying);
+      if (failure) this.#logFailure(failure);
+      else this.log({ type: "turn_end", stopReason });
     } catch (error) {
       if (this.#cancelled) this.log({ type: "turn_end", stopReason: "cancelled" });
-      else this.log({ type: "error", message: await this.#explain(error, connection) });
+      else this.#logFailure(await this.#explain(error, connection));
       if (hasDied(error)) this.#disconnect();
     } finally {
       clearTimeout(this.#overdue);
+      this.#setRetrying(null);
       this.#dropQuestions("agent");
       this.#setStatus(this.#asked.size > 0 ? "waiting" : "idle");
     }
@@ -553,19 +568,20 @@ export class AgentSession extends BaseSession {
     return handoff(events, (file) => this.store.keepFile(this.session.id, file).uri);
   }
 
-  async #explain(error: unknown, connection: AgentConnection | undefined): Promise<string> {
-    const { name, signIn } = this.#program;
-    if (error instanceof RequestError && error.code === AUTH_REQUIRED)
-      return `${name} is not signed in. ${signIn} Then send the message again.`;
+  /** Why the turn failed. A text is our own, and says it all: such as that the agent is not installed. */
+  async #explain(error: unknown, connection: AgentConnection | undefined): Promise<Failure | string> {
+    const { name: agent } = this.#program;
     // The error only says that the connection is gone.
-    if (connection?.lost()) {
-      const words = await connection.lastWords();
-      return words ? `${name} stopped: ${words}` : `${name} stopped unexpectedly.`;
-    }
-    if (hasDied(error)) return `${name} stopped unexpectedly. Send a message to go on.`;
-    if (error instanceof RequestError && error.data && typeof error.data === "object" && "details" in error.data)
-      return String(error.data.details);
-    return error instanceof Error ? error.message : String(error);
+    if (connection?.lost()) return { kind: "stopped", agent, words: (await connection.lastWords()) || undefined };
+    if (hasDied(error)) return { kind: "stopped", agent };
+    return failureOf(error, agent) ?? (error instanceof Error ? error.message : String(error));
+  }
+
+  #logFailure(why: Failure | string): void {
+    const { name: agent, signIn: advice } = this.#program;
+    if (typeof why === "string") return this.log({ type: "error", message: why, failure: { kind: "other", agent } });
+    const failure = why.kind === "sign_in" ? { ...why, advice } : why;
+    this.log({ type: "error", message: sentenceOf(failure), failure });
   }
 
   /**
@@ -783,6 +799,7 @@ export class AgentSession extends BaseSession {
     if (change?.usage) return this.#setUsage(change.usage);
     if (change) return this.#setState(change);
     if (update.sessionUpdate === "session_info_update") {
+      this.#hearFailure(update);
       // A side chat would be called what its parent is.
       // One that came later knows only a part of what it is about.
       if (update.title && !this.#parent && !this.record.renamed && !this.record.earlier)
@@ -791,6 +808,8 @@ export class AgentSession extends BaseSession {
     }
     // Our own prompts, said back.
     if (this.#loading || update.sessionUpdate === "user_message_chunk") return;
+    // It got through.
+    this.#setRetrying(null);
     const news = withoutRepeats(update);
     if (news) this.log({ type: "update", update: news });
     this.#hearTool(update);
@@ -1055,6 +1074,24 @@ export class AgentSession extends BaseSession {
     const known = this.#window?.model === model ? this.#window : undefined;
     this.#window = { model, size: Math.min(size, known?.size ?? size) };
     this.#setState({ usage: { used, size: this.#window.size } });
+  }
+
+  /** What an agent says of its way to the model, beside its turn. How a turn failed comes with its end. */
+  #hearFailure(update: SessionUpdate): void {
+    // Of before.
+    if (this.#loading) return;
+    if (this.#working) return this.#setRetrying(retryIn(update) ?? this.#retrying);
+    const failure = failureIn(update._meta, this.#program.name);
+    // It worked by itself, as after a task in the background. That its program ended while it rested is nothing to tell,
+    // nor what is known already.
+    if (!failure || failure.kind === "connection" || this.events.hasFailed) return;
+    this.#logFailure(failure);
+  }
+
+  #setRetrying(retrying: SessionState["retrying"]): void {
+    if (retrying === this.#retrying) return;
+    this.#retrying = retrying;
+    this.listener.onState(this.session.id, { retrying });
   }
 
   #setStarting(starting: boolean): void {

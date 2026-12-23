@@ -30,6 +30,8 @@ export type Row = {
   joins: string | undefined
   /** It is news to a reader who is further up. */
   news: boolean
+  /** The turn failed with this, and nothing came after it. */
+  fails?: boolean | undefined
   /** Its App runs here, and is so high. */
   appHeight?: number | undefined
 }
@@ -126,6 +128,7 @@ export function rowsOf(timeline: Timeline): Row[] {
   for (const item of items) {
     // The question is drawn in the place of the call that asks it.
     if (item.kind === "tool" && asked.has(item.id)) continue
+    if (item.kind === "notice" && item.past) continue
     // However deep subagents go, their work is one list under the first.
     let root = item
     for (let up = item.parent; up !== undefined; up = root.parent) {
@@ -180,12 +183,16 @@ export function rowsOf(timeline: Timeline): Row[] {
       row.running = true
   const last = all.at(-1)
   if (last) last.live = running
+  if (last?.item.kind === "notice" && last.item.about !== undefined && !running && !timeline.cut) last.fails = true
   if (last?.steps && isStill(timeline, last)) last.still = timeline.at
   return all
 }
 
 const MINUTE = 60_000
 let made: { at: number; timeOf: (at: number) => string } | undefined
+
+/** "15:40", or "Dec 24, 09:00" on another day. */
+export const timeOf = (at: number) => clock()(at)
 
 /** Formatters are slow to make, and an answer is drawn many times a second. They are not for good, as people travel. */
 function clock(): (at: number) => string {

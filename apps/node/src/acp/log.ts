@@ -102,6 +102,12 @@ export class Log {
     return last !== undefined && this.is(last, "prompt");
   }
 
+  /** The last turn failed, and none came after it. */
+  get hasFailed(): boolean {
+    const last = this.last(["prompt", "turn_end", "error"]);
+    return last !== undefined && this.is(last, "error");
+  }
+
   /** The questions, permissions, takeovers and secrets that nobody has answered. */
   get open(): Asked[] {
     return [...this.#file.read([...this.#open.values()])] as Asked[];

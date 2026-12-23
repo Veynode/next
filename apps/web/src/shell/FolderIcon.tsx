@@ -3,7 +3,7 @@ import { Sticker } from "@veynode/ui"
 import type { Place } from "../data/nodes"
 import { lookOf } from "./look"
 
-type FolderIconProps = { place: Place; path: string | undefined; size: number; flat?: boolean }
+type FolderIconProps = { place: Place; path: string | undefined; size: number | "row"; flat?: boolean }
 
 /**
  * A folder's icon: the one it was given on its computer, or the usual one. Without a folder it is a loose page. `flat`

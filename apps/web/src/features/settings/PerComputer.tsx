@@ -53,13 +53,9 @@ function Away({ place: { view } }: { place: Place }) {
   return (
     <Rows>
       {view.status === "connecting" ? (
-        <Row icon={<Spinner className="size-4" />} name="Connecting" />
+        <Row icon={<Spinner />} name="Connecting" />
       ) : (
-        <Row
-          icon={<UnplugIcon className="size-5" />}
-          name="Not connected"
-          {...(view.status === "outdated" && OTHER_VERSION)}
-        />
+        <Row icon={<UnplugIcon />} name="Not connected" {...(view.status === "outdated" && OTHER_VERSION)} />
       )}
     </Rows>
   )

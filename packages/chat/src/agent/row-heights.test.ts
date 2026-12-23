@@ -10,7 +10,7 @@ const by: Parameters<typeof agentRowHeight>[2] = {
   answer: (text) => (text === "<b>" ? undefined : text.length),
   thought: 20,
   info: (title, detail = "") => title.length + detail.length,
-  error: () => 1,
+  failed: () => 1,
   plan: (entries) => entries.length,
   line: 21,
   opens: 22,

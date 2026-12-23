@@ -184,6 +184,126 @@ html[data-stack-tight] [data-slot="chat-room"] {
   pointer-events: none;
 }
 
+/* The work is not done. A card as a toast is one: the sticker of the thing it is about, what happened, what helps. The
+   ways on are its foot, each as wide as the others. */
+[data-slot="failure"] {
+  --ground: var(--surface);
+  width: 100%;
+  max-width: 28rem;
+  overflow: hidden;
+  border-radius: var(--corner-card);
+  background: var(--ground);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+
+  [data-slot="failure-words"] {
+    /* Under the words of its head: 12 + 40 + 12. */
+    padding: 0 16px 12px 64px;
+  }
+}
+[data-slot="failure-head"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px 12px 12px;
+}
+[data-slot="failure-title"] {
+  font-weight: 600;
+}
+[data-slot="failure-detail"],
+[data-slot="failure-words"] {
+  color: var(--muted-foreground);
+}
+[data-slot="failure-words"] {
+  white-space: pre-wrap;
+}
+/* Under a head of one line, which is as high as its sticker, they are as near as under one of two. They come to it as
+   they unroll. */
+[data-slot="failure-head"]:not(:has([data-slot="failure-detail"]))
+  + [data-slot="collapsible-content"]:not([data-starting-style], [data-ending-style]) {
+  margin-top: -6px;
+}
+[data-slot="failure-foot"] {
+  display: flex;
+  border-top: 1px solid var(--hairline);
+}
+/* Parts of the card, not buttons on it: they fill its foot, and do not go down by themselves. */
+[data-slot="failure"] [data-slot="failure-foot"] > [data-slot="button"][data-wide] {
+  flex: 1;
+  border: 0;
+  border-radius: 0;
+  color: var(--muted-foreground);
+  font-weight: 600;
+  translate: none;
+
+  /* The card's own corners, which the ring of the keyboard follows. */
+  &:first-child {
+    border-end-start-radius: var(--corner-card);
+  }
+  &:last-child {
+    border-end-end-radius: var(--corner-card);
+  }
+  & + & {
+    border-inline-start: 1px solid var(--hairline);
+  }
+  &[data-way-on] {
+    color: var(--link);
+  }
+  /* That it is open shows above it. A finger leaves a hover behind, so that counts only for a pointer. */
+  &[aria-expanded="true"] {
+    background: none;
+    @media (hover: hover) {
+      &:hover {
+        background: var(--muted);
+      }
+    }
+  }
+}
+/* A failure after which the talk went on: one quiet line, as a step of the work has. */
+[data-slot="failed"] {
+  width: 100%;
+  max-width: 42rem;
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+
+  [data-slot="failure-words"] {
+    padding: 4px 0 0 24px;
+  }
+}
+[data-slot="failed-line"] {
+  display: flex;
+  gap: 8px;
+
+  > svg {
+    flex: none;
+    /* Beside the first line of the words. */
+    width: 16px;
+    height: 20px;
+  }
+}
+/* Its arrow never begins a line of its own. The words have the same room without one: their height is worked out. */
+[data-slot="failed-title"] {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  text-align: start;
+
+  > span {
+    min-width: 0;
+  }
+  > span:only-child {
+    padding-inline-end: 20px;
+  }
+  > svg {
+    flex: none;
+    width: 16px;
+    height: 20px;
+  }
+}
+
 /* A request to take over: the approval card's surface, one step heavier (it asks for hands). */
 [data-slot="takeover"] {
   display: flex;
