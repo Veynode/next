@@ -195,7 +195,8 @@ export class WebPages {
 
   /** Opens the window with the web app, or brings it to the front. */
   async openWindow(): Promise<void> {
-    if (!hasDesktop()) throw new Error("This computer has no desktop to open a window on");
+    if (!hasDesktop())
+      throw new Error("Veynode was started without a desktop. In a terminal on the desktop, run: vn restart");
     if (this.#own.program === undefined) throw new Error("Veynode's browser is not installed yet");
     const { process } = await this.#browser(OWN_ENGINE);
     this.#hasWindow = true;

@@ -129,6 +129,8 @@ export const COMMANDS = {
     const left = new AccountStore(here.home).now();
     const programs = join(here.root, "program");
     const isFromScript = existsSync(programs) && process.execPath.startsWith(realpathSync(programs) + sep);
+    // What `vn desktop` and the web pages run in.
+    const browser = join(here.root, "electron");
     const remove = isFromScript
       ? `rm -r ${quoted(programs)} ${quoted(join(homedir(), ".local/bin/vn"))}`
       : "npm uninstall -g @veynode/cli";
@@ -136,6 +138,7 @@ export const COMMANDS = {
       "Veynode has stopped, and does not start by itself any more",
       ...(left ? [`${left.email}'s account still lists this computer: remove it there, in Settings`] : []),
       `To remove it: ${remove}`,
+      ...(existsSync(browser) ? [`And the browser it got: rm -r ${quoted(browser)}`] : []),
       `Your chats stay in ${here.home}`,
     ].join("\n");
   },
