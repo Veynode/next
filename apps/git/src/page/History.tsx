@@ -3,13 +3,13 @@ import { ChevronDownIcon, XIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import type { GitCommit, GitStatus } from "../git"
-import { BranchDialog, type From } from "./BranchDialog"
 import { BranchPicker } from "./BranchPicker"
 import { CommitPage } from "./CommitPage"
 import { branchDeeds, commitDeeds, nameOf } from "./deeds"
 import { graphOf, type GraphRow } from "./graph"
 import { Graph, graphWidth } from "./GraphCell"
 import { MoreMenu } from "./MoreMenu"
+import { type Naming, useNaming } from "./NameDialog"
 import { Refs } from "./Refs"
 import { Row, Rows, useRowHeight } from "./Rows"
 import { change, type Given, type LogOf, useView } from "./store"
@@ -33,12 +33,7 @@ export function History({ status, onAdd }: HistoryProps) {
     const timer = setTimeout(() => setQuery(typed.trim()), typed ? TYPING_MS : 0)
     return () => clearTimeout(timer)
   }, [typed])
-  const [from, setFrom] = useState<From>()
-  const [naming, setNaming] = useState(false)
-  const name = (what: From) => {
-    setFrom(what)
-    setNaming(true)
-  }
+  const [naming, askName] = useNaming()
 
   const { branch, commit, refs } = status
   const of = isGone(chosen.ref, status) ? { ...chosen, ref: null } : chosen
@@ -50,7 +45,7 @@ export function History({ status, onAdd }: HistoryProps) {
   const graph = useMemo(() => (whole && commits ? graphOf(commits) : undefined), [whole, commits])
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <BranchDialog from={from} open={naming} onOpenChange={setNaming} />
+      {naming}
       {/* What lies under an open commit is not there for the keyboard. */}
       <div className="flex min-h-0 flex-1 flex-col" inert={opened !== undefined}>
         <div className="flex flex-none items-center gap-2 px-3 pb-2 text-sm">
@@ -71,7 +66,7 @@ export function History({ status, onAdd }: HistoryProps) {
           ) : (
             <OfFile path={of.path} />
           )}
-          <BranchActions status={status} of={of} onBranch={name} />
+          <BranchActions status={status} of={of} onName={askName} />
         </div>
         {!commits ? (
           <p className="m-auto px-4 pb-(--inset-bottom) text-center text-sm text-muted-foreground">
@@ -85,13 +80,12 @@ export function History({ status, onAdd }: HistoryProps) {
           <Commits
             commits={commits}
             graph={graph}
-            branch={branch}
-            last={commit}
+            status={status}
             // Another list starts at its top.
             key={JSON.stringify(of)}
             onEnd={log.more ? more : undefined}
             version={version}
-            onBranch={name}
+            onName={askName}
           />
         )}
       </div>
@@ -100,11 +94,10 @@ export function History({ status, onAdd }: HistoryProps) {
           key={opened}
           hash={opened}
           known={commits?.find(({ hash }) => hash === opened)}
-          branch={branch}
-          isLast={opened === commit}
+          status={status}
           path={of.path}
           onAdd={onAdd}
-          onBranch={name}
+          onName={askName}
           onClose={() => change({ opened: undefined })}
         />
       )}
@@ -152,37 +145,31 @@ function OfFile({ path }: { path: string }) {
 }
 
 /** What can be done with the branch one looks at, while it is not the one that is checked out. */
-function BranchActions({ status, of, onBranch }: { status: GitStatus; of: LogOf; onBranch: (from: From) => void }) {
+function BranchActions({ status, of, onName }: { status: GitStatus; of: LogOf; onName: (naming: Naming) => void }) {
   const [busy, run] = useRun()
-  const { branch } = status
   const { ref } = of
-  if (ref === null || ref === HERE.id || ref === `refs/heads/${branch}`) return null
-  return <MoreMenu title={nameOf(ref)} busy={busy} deeds={branchDeeds(ref, { branch, run, onBranch })} />
+  if (ref === null || ref === HERE.id || ref === `refs/heads/${status.branch}`) return null
+  return <MoreMenu title={nameOf(ref)} busy={busy} deeds={branchDeeds(ref, { status, run, onName })} />
 }
 
 type CommitsProps = {
   commits: GitCommit[]
   graph: GraphRow[] | undefined
-  branch: string | null
-  /** The last commit. */
-  last: string | null
+  status: GitStatus
   /** The person is close to the last one, and there are more. */
   onEnd: (() => void) | undefined
   /** The commits were read again: what was asked for at their end is not coming any more. */
   version: string | undefined
-  onBranch: (from: From) => void
+  onName: (naming: Naming) => void
 }
 
-function Commits({ commits, graph, branch, last, onEnd, version, onBranch }: CommitsProps) {
+function Commits({ commits, graph, status, onEnd, version, onName }: CommitsProps) {
   const phone = useIsMobile()
   const height = useRowHeight()
   const [, run] = useRun()
   const width = graph && graphWidth(graph)
   return (
-    <Rows
-      items={commits}
-      deedsOf={(commit) => commitDeeds(commit, { branch, run, onBranch, isLast: commit.hash === last })}
-    >
+    <Rows items={commits} deedsOf={(commit) => commitDeeds(commit, { status, run, onName })}>
       {commits.map((commit, i) => (
         <Row
           key={commit.hash}
@@ -196,7 +183,7 @@ function Commits({ commits, graph, branch, last, onEnd, version, onBranch }: Com
           title={
             <>
               <span className="min-w-0 truncate max-md:text-base">{commit.subject}</span>
-              <Refs commit={commit} branch={branch} most={phone ? 1 : 2} />
+              <Refs commit={commit} branch={status.branch} most={phone ? 1 : 2} />
             </>
           }
           detail={`${commit.author} · ${whenOf(commit.at)}`}

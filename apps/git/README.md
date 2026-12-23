@@ -13,11 +13,13 @@ Git as an MCP App: a server on standard input and output, and the page its tool 
 
 **The history** is read some commits at a time (`use-history.ts`), and again when `refs` in the status is another one. Its graph (`graph.ts`) needs a commit before its parents, so Git is asked for that order. It is left out of what was searched and of one file's history: those have only some of the commits.
 
-**A commit** has the chosen files as they are now, whatever else is staged: the page does not show what is, and leaves it as it is. Of a file it can also have only some changes. The page says which lines those are and in which version of the file, the server puts the file together. Every commit is made from an index of its own (`#withIndex`), while the folder's is locked as Git locks it: an agent that commits at the same moment is told to wait, and neither takes back what the other did. A change that stays out is known by its lines (`page/blocks.ts`), so it stays out while an agent writes elsewhere in the file. Amend names the commit it replaces, for there may be a newer one by then.
+**A commit** has the chosen files as they are now, whatever else is staged: the page does not show what is, and leaves it as it is. Of a file it can also have only some changes, or only some lines of one. The page says which lines those are and in which version of the file, the server puts the file together. Every commit is made from an index of its own (`#withIndex`), while the folder's is locked as Git locks it: an agent that commits at the same moment is told to wait, and neither takes back what the other did. A change that stays out is known by its lines (`page/blocks.ts`), so it stays out while an agent writes elsewhere in the file. Amend names the commit it replaces, for there may be a newer one by then.
 
 **A force push** is what Push offers when the remote has commits that are not here, as after an amend of one that was pushed. The page lists those first. Git is asked for `--force-with-lease` and `--force-if-includes` (Git 2.30): with the first alone, a fetch would be enough to push over what somebody else has made.
 
 **A stash** has the chosen files, new ones too. Git by itself would put along whatever else is staged, so this has an index of its own as well.
+
+**A branch with another name** stops following the remote's of its old one: Git would refuse every push to that. The remote keeps it, and gets the new one with the next push.
 
 **All or nothing.** A merge, a cherry-pick or a revert that meets a conflict is taken back at once, and the folder is as it was: this page cannot resolve one, an agent can. None is begun when it would go over a file that Git ignores: Git does that without a word. A stash is first merged without the folder (`git merge-tree`, Git 2.38), and only brought back when that and the files here leave room for all of it. A branch is only deleted when its commits are in another one.
 

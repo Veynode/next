@@ -1,6 +1,6 @@
-import type { GitCommit } from "../git"
-import type { From } from "./BranchDialog"
+import type { GitCommit, GitStatus } from "../git"
 import { commitDeeds, shortOf } from "./deeds"
+import type { Naming } from "./NameDialog"
 import { Opened, useDetail } from "./Opened"
 import { Refs } from "./Refs"
 import type { Given } from "./store"
@@ -11,18 +11,16 @@ type CommitPageProps = {
   hash: string
   /** What the list says of it, until all of it is here. */
   known: GitCommit | undefined
-  branch: string | null
-  /** It is the one the folder is at. */
-  isLast: boolean
+  status: GitStatus
   /** The file whose history this is. */
   path: string | undefined
   onAdd: ((files: Given[]) => void) | undefined
-  onBranch: (from: From) => void
+  onName: (naming: Naming) => void
   onClose: () => void
 }
 
 /** One commit over the history. */
-export function CommitPage({ hash, known, branch, isLast, path, onAdd, onBranch, onClose }: CommitPageProps) {
+export function CommitPage({ hash, known, status, path, onAdd, onName, onClose }: CommitPageProps) {
   const detail = useDetail(hash)
   const [busy, run] = useRun()
   const whole = detail instanceof Error ? undefined : detail
@@ -35,7 +33,7 @@ export function CommitPage({ hash, known, branch, isLast, path, onAdd, onBranch,
       back="Back to the history"
       side={`commit:${hash}`}
       detail={detail}
-      deeds={commit ? commitDeeds(commit, { branch, run, onBranch, isLast }) : []}
+      deeds={commit ? commitDeeds(commit, { status, run, onName }) : []}
       busy={busy}
       path={path}
       onAdd={onAdd}
@@ -49,7 +47,7 @@ export function CommitPage({ hash, known, branch, isLast, path, onAdd, onBranch,
             <span title={whole?.email}>{commit.author}</span>
             <span aria-hidden>·</span>
             {momentOf(commit.at)}
-            <Refs commit={commit} branch={branch} />
+            <Refs commit={commit} branch={status.branch} />
           </p>
         </header>
       )}

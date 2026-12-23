@@ -21,6 +21,7 @@ const path = z
   .refine((one) => !one.startsWith("/") && !one.split("/").includes(".."), "Not a path in the repository");
 /** Git would take one that starts with a dash for an option. */
 const branch = z.string().regex(/^[^-]/, "Not a branch's name");
+const tag = z.string().regex(/^[^-]/, "Not a tag's name");
 
 /** A commit's whole name, and that of a branch in full. */
 const HASH = "[\\da-f]{40}|[\\da-f]{64}";
@@ -223,6 +224,19 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
     { branch },
     (repository, { branch: gone }) => repository.deleteBranch(gone),
   );
+  change(
+    "rename_branch",
+    "Gives a branch on this computer another name",
+    { branch, to: branch },
+    (repository, { branch: from, to }) => repository.renameBranch(from, to),
+  );
+  change("tag", "Gives a commit a tag", { tag, commit: hash }, (repository, given) =>
+    repository.tag(given.tag, given.commit),
+  );
+  change("delete_tag", "Deletes a tag on this computer", { tag }, (repository, given) =>
+    repository.deleteTag(given.tag),
+  );
+  change("push_tag", "Pushes a tag", { tag }, (repository, given) => repository.pushTag(given.tag));
   change(
     "discard",
     "Takes a file back to the last commit. One that is not in it is deleted",

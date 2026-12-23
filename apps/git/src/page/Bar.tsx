@@ -3,10 +3,10 @@ import { ArrowUpIcon, ChevronDownIcon, GitBranchIcon } from "lucide-react"
 import { useState } from "react"
 
 import type { GitStatus } from "../git"
-import { BranchDialog } from "./BranchDialog"
 import { BranchPicker } from "./BranchPicker"
-import { switchTo } from "./deeds"
+import { newBranch, renameBranch, switchTo } from "./deeds"
 import { ForceDialog } from "./ForceDialog"
+import { useNaming } from "./NameDialog"
 import { act, change, type Tab } from "./store"
 
 const names: Record<Tab, string> = {
@@ -73,7 +73,7 @@ export function Bar({ status, scope, lines, withChat }: BarProps) {
 }
 
 function BranchControl({ status }: { status: GitStatus }) {
-  const [naming, setNaming] = useState(false)
+  const [naming, askName] = useNaming()
   const [forcing, setForcing] = useState(false)
   /** What Git is at. One thing at a time: each changes what the next would start from. */
   const [busy, setBusy] = useState<"push" | "other">()
@@ -87,7 +87,7 @@ function BranchControl({ status }: { status: GitStatus }) {
   const commits = `${ahead} ${ahead === 1 ? "commit" : "commits"}`
   return (
     <div className="ml-auto flex min-w-0 items-center rounded-sm bg-secondary max-md:rounded-lg">
-      <BranchDialog open={naming} onOpenChange={setNaming} />
+      {naming}
       <ForceDialog
         status={status}
         open={forcing && replaces}
@@ -109,7 +109,8 @@ function BranchControl({ status }: { status: GitStatus }) {
         value={branch === null ? undefined : `refs/heads/${branch}`}
         onChoose={(ref) => run("other", switchTo(ref))}
         more={[
-          { name: "New branch", onClick: () => setNaming(true) },
+          { name: "New branch", onClick: () => askName(newBranch()) },
+          ...(branch ? [{ name: "Rename", onClick: () => askName(renameBranch(branch)) }] : []),
           ...(hasRemote ? [{ name: "Fetch", onClick: () => run("other", act("fetch")) }] : []),
           ...(hasRemote && branch
             ? [

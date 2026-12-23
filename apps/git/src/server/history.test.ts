@@ -222,3 +222,39 @@ test("a branch is only deleted when its commits are somewhere else", async () =>
   await expect(repository.deleteBranch("side")).rejects.toThrow("not fully merged");
   expect((await repository.status()).branches.toSorted()).toEqual(["main", "side"]);
 });
+
+test("a branch gets another name, and is pushed by that", async () => {
+  await firstCommit();
+  await withRemote();
+  const repository = await open();
+  await repository.push();
+  await repository.renameBranch("main", "Trunk");
+  // On most disks of a Mac both are one file.
+  await repository.renameBranch("Trunk", "trunk");
+  expect(await repository.status()).toMatchObject({ branch: "trunk", branches: ["trunk"], upstream: null });
+  await repository.push();
+  expect(await repository.status()).toMatchObject({
+    upstream: "origin/trunk",
+    remoteBranches: ["main", "trunk"].map((name) => `origin/${name}`),
+  });
+  await repository.switchTo("other", true);
+  await expect(repository.renameBranch("other", "trunk")).rejects.toThrow("already exists");
+  expect((await repository.status()).branches.toSorted()).toEqual(["other", "trunk"]);
+});
+
+test("a commit gets a tag, which is pushed and deleted by itself", async () => {
+  await firstCommit();
+  await withRemote();
+  await run("config", "tag.gpgSign", "true");
+  const repository = await open();
+  const commit = await run("rev-parse", "HEAD");
+  const before = (await repository.status()).refs;
+  await repository.tag("v1", commit);
+  expect((await repository.status()).refs).not.toBe(before);
+  expect((await repository.log({ ref: null }, 0, 1)).commits[0]!.refs).toContain("refs/tags/v1");
+  await expect(repository.tag("v1", commit)).rejects.toThrow("already exists");
+  await repository.pushTag("v1");
+  await repository.deleteTag("v1");
+  expect(await run("ls-remote", "origin")).toBe(`${commit}\trefs/tags/v1`);
+  expect((await repository.log({ ref: null }, 0, 1)).commits[0]!.refs).not.toContain("refs/tags/v1");
+});

@@ -289,13 +289,20 @@ export class Repository {
 
   push(): Promise<void> {
     return this.#change(async () => {
-      const [{ branch, distance }, remotes] = await Promise.all([this.#head(), this.#lines(["remote"])]);
-      const remote = remotes.includes("origin") ? "origin" : remotes[0];
-      if (!branch || !remote) throw new Error("There is nowhere to push this to");
+      const [{ branch, distance }, remote] = await Promise.all([this.#head(), this.#remote()]);
+      if (!branch) throw new Error("There is no branch to push");
       // In full: a name that starts with a plus would be an order to overwrite. `simple`: never to a branch of another name, whatever the person's settings say.
       const where = distance ? [] : ["--set-upstream", remote, `refs/heads/${branch}:refs/heads/${branch}`];
       await this.#git(["-c", "push.default=simple", "push", ...where], { timeout: LONG_MS });
     });
+  }
+
+  /** The one that gets what has not been anywhere yet. */
+  async #remote(): Promise<string> {
+    const remotes = await this.#lines(["remote"]);
+    const remote = remotes.includes("origin") ? "origin" : remotes[0];
+    if (!remote) throw new Error("There is nowhere to push this to");
+    return remote;
   }
 
   /** Pushes in place of what the remote has, as after an amend. Not if commits would go that were never here. */
@@ -352,6 +359,36 @@ export class Repository {
   /** Only one whose commits are all somewhere else: Git refuses any other. */
   deleteBranch(branch: string): Promise<void> {
     return this.#change(() => this.#git(["branch", "--delete", "--", branch]));
+  }
+
+  /** The remote keeps the old name. */
+  renameBranch(from: string, to: string): Promise<void> {
+    return this.#change(async () => {
+      const names = await this.#lines(["for-each-ref", "--format=%(refname)", "refs/heads"]);
+      // Where the disk does not tell them apart, Git takes the branch itself for another one of that name.
+      const isItself = from.toLowerCase() === to.toLowerCase() && !names.includes(`refs/heads/${to}`);
+      await this.#git(["branch", isItself ? "-M" : "-m", "--", from, to]);
+      const follows = await this.#line(["for-each-ref", "--format=%(upstream:remoteref)", `refs/heads/${to}`]);
+      // Git would refuse each push, for the names are not the same any more. So it is pushed as a new one.
+      if (follows === `refs/heads/${from}`) await this.#git(["branch", "--unset-upstream", "--", to]);
+    });
+  }
+
+  /** A name alone, also for who has Git sign: that is for tags with a message. */
+  tag(name: string, hash: string): Promise<void> {
+    return this.#change(() => this.#git(["tag", "--no-sign", "--", name, hash]));
+  }
+
+  /** Here. A remote that has it keeps it. */
+  deleteTag(name: string): Promise<void> {
+    return this.#change(() => this.#git(["tag", "--delete", "--", name]));
+  }
+
+  pushTag(name: string): Promise<void> {
+    return this.#change(async () => {
+      const tag = `refs/tags/${name}`;
+      await this.#git(["push", await this.#remote(), `${tag}:${tag}`], { timeout: LONG_MS });
+    });
   }
 
   /** Brings the commits of a branch, given in full, into the one that is checked out. */
