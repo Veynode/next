@@ -8,6 +8,7 @@ import { type Place, placeKey, showsDesktop } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
+import { usePinnedDesktop } from "../../shell/pinned-desktops"
 import { Row, RowActions, Rows } from "./Rows"
 
 /** The computer the page comes from and the ones it knows: whether each is there, and the way to its screen. */
@@ -26,6 +27,7 @@ function ComputerRow({ place }: { place: Place }) {
   const { id, isHere, name, view } = place
   const navigator = useAppNavigator()
   const remove = useMutation(nodeMutation("computer/remove"))
+  const pin = usePinnedDesktop(placeKey(place))
   const online = view.status === "online"
   return (
     <Row
@@ -36,6 +38,7 @@ function ComputerRow({ place }: { place: Place }) {
       {online && showsDesktop(place) && <Control name={name} computerId={placeKey(place)} />}
       {(online || id !== undefined) && (
         <RowActions of={name}>
+          {showsDesktop(place) && <DropdownMenuItem onClick={pin.toggle}>{pin.label}</DropdownMenuItem>}
           {online && (
             <>
               <DropdownMenuItem onClick={() => navigator.openOverlay("computer-name", { param: placeKey(place) })}>
