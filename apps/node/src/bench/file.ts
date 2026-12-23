@@ -1,10 +1,12 @@
-import type { FileContent } from "@veynode/protocol";
+import type { FileContent, Size } from "@veynode/protocol";
 import { realpath, stat } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 
+import { shownOf } from "./picture-copy";
+
 /** Of a longer text a page gets the beginning. */
 const MOST_TEXT = 1024 * 1024;
-const MOST_PICTURE = 16 * 1024 * 1024;
+export const MOST_PICTURE = 16 * 1024 * 1024;
 
 /** The version of a file that is not there. */
 const MISSING = "missing";
@@ -21,8 +23,8 @@ const PICTURES: Record<string, string> = {
   ".webp": "image/webp",
 };
 
-/** What is in a file now. Null: it is still the `known` version. */
-export async function readFile(path: string, known?: string): Promise<FileContent | null> {
+/** What is in a file now. Null: it is still the `known` version. `within`: of a picture a copy will do (`shownOf`). */
+export async function readFile(path: string, known?: string, within?: Size): Promise<FileContent | null> {
   const about = await stat(path).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined;
     throw error;
@@ -37,7 +39,11 @@ export async function readFile(path: string, known?: string): Promise<FileConten
   const mimeType = PICTURES[extname(path).toLowerCase()];
   if (mimeType !== undefined) {
     if (size > MOST_PICTURE) return { kind: "other", version, why: "size" };
-    return { kind: "picture", version, mimeType, data: Buffer.from(await file.bytes()).toString("base64") };
+    const bytes = Buffer.from(await file.bytes());
+    const picture = within ? await shownOf(mimeType, bytes, within) : { mimeType, bytes };
+    if (typeof picture === "string") return { kind: "other", version, why: picture };
+    const { bytes: data, ...rest } = picture;
+    return { kind: "picture", version, ...rest, data: data.toString("base64") };
   }
   const bytes = await file.slice(0, MOST_TEXT).bytes();
   if (bytes.includes(0)) return { kind: "other", version, why: "format" };

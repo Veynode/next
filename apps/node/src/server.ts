@@ -246,7 +246,8 @@ export function serve(options: ServerOptions) {
   });
 
   const live = new LiveLog(
-    (sessionId, entries) => toOpen(sessionId, { event: "log", sessionId, entries: withoutPictures(entries) }),
+    (sessionId, entries) =>
+      toOpen(sessionId, { event: "log", sessionId, entries: withoutPictures(entries, sessions.get(sessionId)) }),
     (sessionId) => sessions.find(sessionId)?.events,
   );
   const sessions = new Sessions(
@@ -345,19 +346,24 @@ export function serve(options: ServerOptions) {
       live.flush(params.sessionId);
       data.open.add(params.sessionId);
       const { events, earlier } = logAfter(session.events, params);
-      return { state: withoutPicturesIn(session.state), events: withoutPictures(events), earlier };
+      return { state: withoutPicturesIn(session.state), events: withoutPictures(events, session), earlier };
     },
     "session/earlier": (params) => {
-      const { events, earlier } = logBefore(sessions.get(params.sessionId).events, params.before);
-      return { events: withoutPictures(events), earlier };
+      const session = sessions.get(params.sessionId);
+      const { events, earlier } = logBefore(session.events, params.before);
+      return { events: withoutPictures(events, session), earlier };
     },
     "session/later": ({ sessionId, from }) => {
       // It is up to date with this answer: what it has in it does not come once more.
       live.flush(sessionId);
-      const { events, later } = logFrom(sessions.get(sessionId).events, from);
-      return { events: withoutPictures(events), later };
+      const session = sessions.get(sessionId);
+      const { events, later } = logFrom(session.events, from);
+      return { events: withoutPictures(events, session), later };
     },
-    "session/pick": (params) => withoutPictures(pick(sessions.get(params.sessionId).events, params)),
+    "session/pick": (params) => {
+      const session = sessions.get(params.sessionId);
+      return withoutPictures(pick(session.events, params), session);
+    },
     "session/picture": async ({ sessionId, name, channel, ...which }, socket) => {
       const { events, state } = sessions.get(sessionId);
       const { part, ...picture } = await partOf(pictureIn(events, state.queue, name), which);
@@ -630,9 +636,9 @@ export function serve(options: ServerOptions) {
     "account/remove_passkey": (params) => done(account.removePasskey(params)),
     "account/sign_out": () => done(account.signOut()),
     "account/delete": (params) => account.delete(params),
-    "file/read": (params, socket) =>
+    "file/read": ({ sessionId, ...file }, socket) =>
       news(
-        () => sessions.get(params.sessionId).readFile(params.path, params.known),
+        () => sessions.get(sessionId).readFile(file),
         () => sockets.has(socket),
       ),
     "file/list": (params, socket) =>

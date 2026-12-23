@@ -27,13 +27,21 @@ export const contextQuery = ({ id: sessionId, agent }: Session) =>
     enabled: false,
   })
 
+/** As sharp as a screen needs it for a picture in an answer, which is as wide as the text and as high as it is. */
+const COPY = { width: 1440, height: 8000 }
+
 /** A file on the disk of the chat's computer. Asked again, it is sent once it has changed. */
-export const fileQuery = (sessionId: string, path: string) =>
+export const fileQuery = (sessionId: string, path: string, which: "copy" | "whole" = "whole") =>
   queryOptions({
-    queryKey: ["file", sessionId, path],
+    queryKey: ["file", sessionId, path, which],
     queryFn: async ({ client, queryKey }): Promise<FileContent> => {
       const before = client.getQueryData<FileContent>(queryKey)
-      const now = await nodes.of(sessionId).node.request("file/read", { sessionId, path, known: before?.version })
+      const now = await nodes.of(sessionId).node.request("file/read", {
+        sessionId,
+        path,
+        known: before?.version,
+        ...(which === "copy" && { within: COPY }),
+      })
       return now ?? before!
     },
   })

@@ -77,7 +77,9 @@ const slide = (from: string, easing: string): Keyframe[] => [{ translate: from, 
 export function lift(row: Element, words: Element, inFrame: boolean) {
   const content = row.querySelector('[data-slot="message-content"]')
   // Without words the last picture is what rises from there.
-  const said = content?.querySelector('[data-slot="bubble"]') ?? content?.lastElementChild
+  const last = content?.lastElementChild
+  const picture = last?.matches('[data-slot="sent-pictures"]') ? last.lastElementChild : last
+  const said = content?.querySelector('[data-slot="bubble"]') ?? picture
   if (!content || !said || still()) return
   const b = said.getBoundingClientRect()
   const w = words.getBoundingClientRect()

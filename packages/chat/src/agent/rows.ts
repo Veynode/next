@@ -1,5 +1,5 @@
 import { runs, type Step, textOf } from "./steps"
-import { type Timeline, type TimelineItem, waits } from "./timeline"
+import { type ImageItem, type Timeline, type TimelineItem, waits } from "./timeline"
 
 /** A prompt this long after the one before has its time above it. */
 const PAUSE = 60 * 60 * 1000
@@ -15,6 +15,8 @@ export type Row = {
   item: TimelineItem
   /** Of several steps in a row, which are one line: all of them. `item` is the first. */
   steps: Step[] | undefined
+  /** Of several pictures of the agent in a row, which stand side by side: all of them. `item` is the first. */
+  pictures?: ImageItem[] | undefined
   /** What a subagent did, under the call that started it. */
   nested: TimelineItem[]
   time: string | undefined
@@ -28,10 +30,12 @@ export type Row = {
   above: number
   /** The sides on which its bubble meets another one: "above", "below" or both. */
   joins: string | undefined
-  /** It is news to a reader who is further up. */
-  news: boolean
+  /** It is news to a reader who is further up, or so many are. */
+  news: boolean | number
   /** The turn failed with this, and nothing came after it. */
   fails?: boolean | undefined
+  /** Of one with pictures: how sharp the screen is that they are drawn for (see use-density.ts). */
+  density?: number | undefined
   /** Its App runs here, and is so high. */
   appHeight?: number | undefined
 }
@@ -48,11 +52,11 @@ const isNews = (item: TimelineItem) =>
 
 const NONE: TimelineItem[] = []
 
-/** The last list of what is in a call: the same one again while nothing in it changed. */
+/** The last list of what is in a call, or beside a picture: the same one again while nothing in it changed. */
 const lists = new WeakMap<TimelineItem, TimelineItem[]>()
-function listOf(call: TimelineItem, now: TimelineItem[]): TimelineItem[] {
+function listOf<T extends TimelineItem>(call: TimelineItem, now: T[]): T[] {
   const last = lists.get(call)
-  if (last?.length === now.length && last.every((item, i) => item === now[i])) return last
+  if (last?.length === now.length && last.every((item, i) => item === now[i])) return last as T[]
   lists.set(call, now)
   return now
 }
@@ -89,7 +93,7 @@ function folded(rows: Row[]): Row[] {
         ...first,
         steps: runOf(run.map(({ step }) => step)),
         nested: NONE,
-        news: run.some(({ row }) => row.news),
+        news: run.some(({ row }) => row.news !== false),
       })
     else all.push(...run.map(({ row }) => row))
     run = []
@@ -142,6 +146,12 @@ export function rowsOf(timeline: Timeline): Row[] {
       else nested.set(root.id, [item])
       continue
     }
+    const last = rows.at(-1)
+    if (item.kind === "image" && last?.item.kind === "image") {
+      last.pictures = [...(last.pictures ?? [last.item]), item]
+      last.news = last.pictures.length
+      continue
+    }
     const row: Row = {
       id: item.id,
       item,
@@ -154,7 +164,6 @@ export function rowsOf(timeline: Timeline): Row[] {
       joins: undefined,
       news: isNews(item),
     }
-    const last = rows.at(-1)
     if (item.kind === "prompt") {
       if (item.at - before > PAUSE) row.time = timeOf(item.at)
       before = item.at
@@ -171,6 +180,7 @@ export function rowsOf(timeline: Timeline): Row[] {
   for (const row of rows) {
     const list = nested.get(row.id)
     if (list) row.nested = listOf(row.item, list)
+    if (row.pictures) row.pictures = listOf(row.item, row.pictures)
   }
   const all = folded(rows)
   if (running)

@@ -1,5 +1,82 @@
-/* @veynode/ui: the picture viewer. How it moves is in primitives/picture-stage.ts, which sets --picture-ground and
+/* @veynode/ui: a picture's room, and the picture viewer. How that moves is in primitives/picture-stage.ts, which sets --picture-ground and
    --picture-bars, how much there is of the black and of the bars. Imported by styles/index.css. */
+/* The room a picture has in a talk, before it is there and whether it comes or not: that of the empty canvas in it. */
+[data-slot="picture-room"] {
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  background: var(--surface);
+
+  > canvas {
+    display: block;
+    max-width: 100%;
+    height: auto;
+  }
+  > :is(img, [data-slot="skeleton"]) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  > img {
+    object-fit: contain;
+  }
+}
+/* Without a room: a line on a panel of its own. */
+[data-slot="picture-broken"] {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: var(--corner-notice);
+  background: var(--surface);
+
+  > span {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px 8px 12px;
+
+    > span {
+      display: grid;
+      min-width: 0;
+    }
+  }
+  [data-slot="picture-room"] > & {
+    container-type: size;
+    position: absolute;
+    inset: 0;
+    width: auto;
+    border-radius: inherit;
+
+    > span {
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+      height: 100%;
+      padding: 8px 12px;
+      text-align: center;
+
+      > span {
+        max-width: 100%;
+      }
+      /* No space for words. */
+      @container (width < 128px) or (height < 88px) {
+        padding: 0;
+
+        > span {
+          display: none;
+        }
+        > svg {
+          max-width: 60%;
+          max-height: 60%;
+        }
+      }
+    }
+  }
+}
+
 [data-slot="picture-viewer"] {
   position: fixed;
   z-index: var(--layer-picture); /* over a dialog, under a toast */

@@ -25,7 +25,7 @@ export type ListRow = {
   /** The sides on which its bubble meets another one of the same speaker: "above", "below" or both. */
   joins: string | undefined
   /** It is news to a reader who is further up: what is said or asked, not each step of the work. */
-  news: boolean
+  news: boolean | number
 }
 
 /**

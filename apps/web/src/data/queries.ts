@@ -39,10 +39,14 @@ export function createQueryClient(onFail: (error: Error) => void): QueryClient {
   letGoOfPictures(client)
   let online: unknown[] = []
   nodes.subscribe(() => {
-    const now = nodes.view().places.filter(({ id, view }) => id !== undefined && view.status === "online")
-    const isBack = now.some((place) => !online.includes(place.node))
+    const now = nodes.view().places.filter(({ view }) => view.status === "online")
+    const back = now.filter((place) => !online.includes(place.node))
     online = now.map((place) => place.node)
-    if (isBack) void client.refetchQueries({ type: "active", stale: true })
+    if (back.length === 0) return
+    // When it is this computer, the client itself asks again.
+    if (back.some(({ id }) => id !== undefined)) void client.refetchQueries({ type: "active", stale: true })
+    // What failed without a connection is no answer. Nobody looks at these now, and who does next asks again.
+    client.removeQueries({ predicate: (query) => query.state.status === "error" && query.getObserversCount() === 0 })
   })
   return client
 }

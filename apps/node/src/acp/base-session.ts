@@ -5,6 +5,7 @@ import type {
   FileContent,
   FileListing,
   FoundFiles,
+  Params,
   PermissionOption,
   Session,
   SessionEntry,
@@ -14,6 +15,7 @@ import type {
 import { resolve } from "node:path";
 
 import { Bench } from "../bench";
+import { isElsewhere } from "../bench/elsewhere";
 import { isInside, readFile } from "../bench/file";
 import { findFiles, listFiles } from "../bench/files";
 import { Hidden } from "../bench/hidden";
@@ -163,15 +165,16 @@ export abstract class BaseSession {
   }
 
   /** What is in a file of its folder, or in one elsewhere that its agent wrote or linked to. No other is read for a page. */
-  async readFile(path: string, known?: string): Promise<FileContent | null> {
+  async readFile({ path, known, within }: Omit<Params<"file/read">, "sessionId">): Promise<FileContent | null> {
     const { cwd } = this.session;
     const at = resolve(cwd, path);
+    if (within && isElsewhere(at)) throw new Error("This is on another computer");
     if (!(await isInside(at, cwd)) && !this.#given.has(at)) {
       if (!linkedTo(this.events, cwd, at) && !wrote(this.events, cwd, at))
         throw new Error("This file is outside the chat's folder");
       this.#given.add(at);
     }
-    return readFile(at, known);
+    return readFile(at, known, within);
   }
 
   /** Looks at what is in some folders of its folder. */

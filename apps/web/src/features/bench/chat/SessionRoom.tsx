@@ -3,6 +3,7 @@ import {
   AgentComposer,
   AppIconContext,
   ChatRoom,
+  type DrawLinkedPicture,
   type DrawPicture,
   type OnSecret,
   putBack,
@@ -35,6 +36,7 @@ import { tell } from "../../../shell/tell"
 import { contextQuery, wholeQuery } from "../queries"
 import { useBringTab, useOpenTab } from "../use-tabs"
 import { AppInTalkContext, useAppInTalk } from "./app-in-talk"
+import { LinkedPicture } from "./LinkedPicture"
 import { NamedPicture } from "./NamedPicture"
 import { useOpenPicture } from "./PictureOverlay"
 import { Talk } from "./Talk"
@@ -81,7 +83,11 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
   )
   const openPicture = useOpenPicture(sessionId)
   const drawPicture = useCallback<DrawPicture>(
-    (named, img) => <NamedPicture {...img} chat={sessionId} named={named} />,
+    (named, room) => <NamedPicture {...room} chat={sessionId} named={named} />,
+    [sessionId],
+  )
+  const drawLinked = useCallback<DrawLinkedPicture>(
+    (picture) => <LinkedPicture {...picture} chat={sessionId} />,
     [sessionId],
   )
   const drawAppIcon = useCallback(
@@ -197,6 +203,7 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
                 }}
                 readWhole={readWhole}
                 drawPicture={drawPicture}
+                drawLinked={drawLinked}
                 {...readingPlace(sessionId, () => there.readEnd(sessionId))}
                 onNearEndChange={onNearEndChange}
               />

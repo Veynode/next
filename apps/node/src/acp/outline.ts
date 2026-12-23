@@ -62,14 +62,16 @@ export function wrote(log: Log, cwd: string, path: string): boolean {
 
 /** Whether the agent has linked to this file in what it said. A link may have come in pieces. */
 export function linkedTo(log: Log, cwd: string, path: string): boolean {
-  let said = "";
-  for (const event of log.only(["words"]))
-    if (event.type === "update" && event.update.sessionUpdate === "agent_message_chunk")
-      if (event.update.content.type === "text") said += event.update.content.text;
-  return linksIn(said).some((href) => {
+  /** By who said it: a subagent may say something while the agent does. */
+  const said = new Map<string | undefined, string>();
+  for (const { update } of log.only(["words"]) as Generator<Extract<SessionEvent, { type: "update" }>>)
+    if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text")
+      said.set(parentOf(update), (said.get(parentOf(update)) ?? "") + update.content.text);
+  const isIt = (href: string) => {
     const file = linkedFile(href);
     return file !== undefined && resolve(cwd, file) === path;
-  });
+  };
+  return [...said.values()].some((text) => linksIn(text).some(isIt));
 }
 
 /**
@@ -248,5 +250,11 @@ function printedIn({ _meta }: ToolCallUpdate): { whole: string | undefined; more
   };
 }
 
-export const record = (value: unknown): Record<string, unknown> =>
+const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
+
+/** The call a subagent does this for (as `parentOf` of the chat's `timeline.ts`). */
+export function parentOf({ _meta }: { _meta?: { [key: string]: unknown } | null | undefined }): string | undefined {
+  const id = record(_meta?.claudeCode).parentToolUseId;
+  return typeof id === "string" ? id : undefined;
+}

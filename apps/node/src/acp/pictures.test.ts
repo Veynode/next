@@ -1,6 +1,16 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { deflateSync } from "node:zlib";
-import { type ContentBlock, namedPictureOf, pictureName, pictureSize, type SessionEvent } from "@veynode/protocol";
+import {
+  type ContentBlock,
+  linkedSizesOf,
+  namedPictureOf,
+  pictureName,
+  pictureSize,
+  type SessionEvent,
+} from "@veynode/protocol";
 
 import { Log } from "./log";
 import { partOf, pictureIn, withoutPictures, withoutPicturesIn } from "./pictures";
@@ -38,7 +48,8 @@ const events: SessionEvent[] = [
 ];
 
 test("a page gets the large pictures by their names, and each one with its name", async () => {
-  const [prompt, said] = withoutPictures(events);
+  const log = new Log("/nowhere/events.jsonl");
+  const [prompt, said] = withoutPictures(events, { events: log, session: { cwd: "/nowhere" } });
   if (prompt?.type !== "prompt" || said?.type !== "update") throw new Error("Other entries");
   expect(prompt.content[0]).toBe(text);
   expect(prompt.content[2]).toBe(small);
@@ -47,7 +58,6 @@ test("a page gets the large pictures by their names, and each one with its name"
   expect(said.update).toMatchObject({ content: prompt.content[1]! });
   expect(JSON.stringify(withoutPicturesIn({ queue: [{ id: "b", content: [large] }] })).length).toBeLessThan(500);
 
-  const log = new Log("/nowhere/events.jsonl");
   expect(pictureIn(log, [{ id: "b", content: [large] }], named.name)).toBe(large);
   for (const event of events) log.add(event);
   expect(pictureIn(log, [], named.name)).toBe(large);
@@ -55,6 +65,58 @@ test("a page gets the large pictures by their names, and each one with its name"
   log.add({ seq: 3, at: 0, type: "prompt", content: [other] });
   expect(pictureIn(log, [], pictureName(other.data))).toBe(other);
   expect(() => pictureIn(log, [], "another")).toThrow("not in the chat");
+});
+
+test("with an answer comes how large the pictures are that it shows from the disk", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "veynode-sizes-"));
+  try {
+    writeFileSync(join(cwd, "my shot (1).png"), Buffer.from(png(40, 30), "base64"));
+    const log = new Log(join(cwd, "events.jsonl"));
+    let seq = 0;
+    const say = (words: string): SessionEvent => {
+      const content = { type: "text" as const, text: words };
+      const event = { seq: ++seq, at: 0, type: "update", update: { sessionUpdate: "agent_message_chunk", content } };
+      log.add(event as SessionEvent);
+      return event as SessionEvent;
+    };
+    const sizes = (...said: SessionEvent[]) =>
+      withoutPictures(said, { events: log, session: { cwd } }).map((event) =>
+        event.type === "update" && event.update.sessionUpdate === "agent_message_chunk"
+          ? linkedSizesOf(event.update.content)
+          : undefined,
+      );
+    const size = { width: 40, height: 30 };
+    expect(sizes(say("![a](<my shot (1).png>) ![b](gone.jpg) [c](https://a.b/c.png) ![d](/net/a.b/c.png)"))).toEqual([
+      { "my shot (1).png": size, "gone.jpg": { why: "missing" } },
+    ]);
+    // It comes a few letters at a time, and a page may have the first of them already.
+    const pieces = ["\n\n![a]", "(<my sh", "ot (1).p", "ng>) and", " more :)"].map(say);
+    expect(sizes(...pieces)).toEqual([undefined, undefined, undefined, { "my shot (1).png": size }, undefined]);
+    // Something else may be told between them, and it may come in many.
+    const other = (update: object) =>
+      log.add({ seq: ++seq, at: 0, type: "update", update: { ...update } } as unknown as SessionEvent);
+    other({ sessionUpdate: "tool_call", toolCallId: "t" });
+    say("![a](<my sh");
+    other({ sessionUpdate: "tool_call_update", toolCallId: "t" });
+    const _meta = { claudeCode: { parentToolUseId: "t" } };
+    const aside = (text: string) =>
+      other({ sessionUpdate: "agent_message_chunk", content: { type: "text", text }, _meta });
+    aside("mine](");
+    expect(sizes(say("ot (1).png>)"))).toEqual([{ "my shot (1).png": size }]);
+    const name = `${"long".repeat(50)}.png`;
+    expect(sizes(...[..."\n![a](", ...name, ")"].map(say)).at(-1)).toEqual({ [name]: { why: "missing" } });
+    const titled = ["\n\n![a](", "gone.jpg", ' "My', " shot", '")'].map(say);
+    expect(sizes(...titled).at(-1)).toEqual({ "gone.jpg": { why: "missing" } });
+    // What was said before a text began is not read for it: it may be the whole chat, and the node waits.
+    const read = spyOn(log, "at");
+    other({ sessionUpdate: "tool_call", toolCallId: "u" });
+    const next = say("It is (b).");
+    aside(" (c)");
+    expect(sizes(next, say(" So (d)."))).toEqual([undefined, undefined]);
+    expect(read).toHaveBeenCalledTimes(2);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });
 
 test("a picture comes in parts, and a copy whole and no larger than asked", async () => {

@@ -11,7 +11,14 @@ export { AgentTranscript, type AgentTranscriptProps } from "./agent/AgentTranscr
 export { type OnSecret, SecretContext } from "./agent/SecretCard"
 export { type Takeovers, TakeoversContext } from "./agent/TakeoverStep"
 export { modelNameOf, SettingButton } from "./agent/choices"
-export { type DrawPicture, isUnsent, picturesOf, unsentPicturesOf } from "./agent/pictures"
+export {
+  type DrawLinkedPicture,
+  type DrawPicture,
+  isUnsent,
+  type LinkedPicture,
+  picturesOf,
+  unsentPicturesOf,
+} from "./agent/pictures"
 export { TakeoverBar } from "./parts/TakeoverBar"
 export { AppCard, AppIconContext, AppsContext } from "./apps/AppCard"
 export { AppSlot } from "./apps/AppSlot"

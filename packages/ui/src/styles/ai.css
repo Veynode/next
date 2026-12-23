@@ -312,6 +312,36 @@
 [data-slot="response"] > div > a {
   display: block;
 }
+/* One that is drawn has a line of its own. It is as large as it is, up to the width of the text. */
+[data-slot="response-picture"] {
+  display: block;
+
+  > :is(a, button) {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    color: inherit;
+    text-decoration: none;
+  }
+  [data-slot="picture-room"] {
+    border: 1px solid var(--border);
+    border-radius: var(--corner-small);
+  }
+  /* By itself it is a paragraph. */
+  [data-slot="response"] > div > & {
+    margin-block: 12px;
+  }
+  /* The mark of an item stands on the first line in it, and that of a block is at its foot. */
+  li & {
+    display: inline-block;
+    width: 100%;
+    vertical-align: top;
+  }
+}
+/* A table is as wide as what is in it, and a picture makes itself small. */
+[data-slot="response-table"] td:has([data-slot="response-picture"]) {
+  min-width: 96px;
+}
 /* So that a line with code in it is as high as the others, and its end is one where it goes on in the
    next line: what the heights of answers are worked out by. */
 [data-slot="response"] [data-streamdown="inline-code"] {

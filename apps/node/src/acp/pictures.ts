@@ -1,29 +1,96 @@
 import {
   type ContentBlock,
+  linkedPicture,
+  type LinkedSizes,
+  linksIn,
   type Params,
   type PicturePart,
   pictureName,
   type SessionEvent,
   type SessionState,
-  type Size,
+  withLinkedSizes,
   withoutPicture,
 } from "@veynode/protocol";
+import { resolve } from "node:path";
 
+import { isElsewhere } from "../bench/elsewhere";
+import { copyOf } from "../bench/picture-copy";
+import { sizeOnDisk } from "../bench/picture-size";
 import type { Log } from "./log";
+import { parentOf } from "./outline";
 
 type Image = Extract<ContentBlock, { type: "image" }>;
 
 /** So many bytes go at once: on a slow line what else is asked meanwhile gets its turn between two of them. */
 const PART = 256 * 1024;
 
-/** Entries of a log with the larger pictures by their names, as a page gets them. */
-export const withoutPictures = (events: SessionEvent[]): SessionEvent[] =>
+/** So many pictures of one answer are looked at. */
+const MOST_SIZES = 200;
+/** So far back a link may have begun: in entries of the log, and in letters. */
+const MOST_ENTRIES = 512;
+const MOST_LETTERS = 4096;
+
+/** Of the session whose log the entries are from. */
+type From = { events: Log; session: { cwd: string } };
+
+/**
+ * Entries of a log as a page gets them: the larger pictures by their names, and with the words of an answer how large the
+ * pictures are that it shows from the disk.
+ */
+export const withoutPictures = (events: SessionEvent[], from: From): SessionEvent[] =>
   events.map((event) => {
     if (event.type === "prompt") return { ...event, content: event.content.map(withoutPicture) };
     if (event.type !== "update" || event.update.sessionUpdate !== "agent_message_chunk") return event;
-    const content = withoutPicture(event.update.content);
+    const sizes = sizesIn(event, from);
+    const content = sizes ? withLinkedSizes(event.update.content, sizes) : withoutPicture(event.update.content);
     return content === event.update.content ? event : { ...event, update: { ...event.update, content } };
   });
+
+function sizesIn(event: SessionEvent, { events: log, session }: From): LinkedSizes | undefined {
+  const words = wordsOf(event);
+  const text = words.includes(")") ? openLink(log, event) + words : words;
+  if (!text.includes("](")) return undefined;
+  const paths = new Set(linksIn(text).flatMap((address) => linkedPicture(address) ?? []));
+  const sizes: LinkedSizes = {};
+  for (const path of [...paths].slice(0, MOST_SIZES)) {
+    const at = resolve(session.cwd, path);
+    if (!isElsewhere(at)) sizes[path] = sizeOnDisk(at);
+  }
+  return Object.keys(sizes).length > 0 ? sizes : undefined;
+}
+
+const wordsOf = (event: SessionEvent): string =>
+  event.type === "update" &&
+  event.update.sessionUpdate === "agent_message_chunk" &&
+  event.update.content.type === "text"
+    ? event.update.content.text
+    : "";
+
+/** The end of what is no whole link yet: `](`, some of the address, and then some of the title. */
+const OPEN_LINK =
+  /\](?:\((?:<[^<>\n]*|(?:<[^<>\n]*>|(?:[^\s()<>]|\([^\s()]*\))*)(?:\([^\s()]*|[ \t]+(?:"[^"\n]*"?|'[^'\n]*'?)?)?))?$/;
+
+/**
+ * An answer comes in pieces: the link that is still open in those before this one, as far as they have it. What a call
+ * tells or a subagent says may be between them, as it does not end the text on the page.
+ */
+function openLink(log: Log, event: SessionEvent): string {
+  const end = log.indexOf(event.seq);
+  const by = speakerOf(event);
+  // Each entry is read from the disk, and all of the node waits: not one before this text is.
+  if (log.is(end, "opens")) return "";
+  let before = "";
+  for (let i = end - 1; i >= Math.max(0, end - MOST_ENTRIES); i--) {
+    if (!log.is(i, "words")) continue;
+    const piece = log.at(i);
+    if (speakerOf(piece) !== by) continue;
+    before = wordsOf(piece) + before;
+    if (log.is(i, "opens") || before.includes("\n") || before.includes("](") || before.length > MOST_LETTERS) break;
+  }
+  return OPEN_LINK.exec(before.slice(-MOST_LETTERS))?.[0] ?? "";
+}
+
+const speakerOf = (event: SessionEvent) => (event.type === "update" ? parentOf(event.update) : undefined);
 
 /** The same for the prompts that wait. */
 export const withoutPicturesIn = <T extends Partial<SessionState>>(state: T): T =>
@@ -46,38 +113,14 @@ export function pictureIn(log: Log, queue: SessionState["queue"], name: string):
   return picture;
 }
 
-type Part = { mimeType: string; part: Buffer };
-
 /** The next part of it, and how much there is of all of it. */
 export async function partOf(
   { mimeType, data }: Image,
   { within, from }: Pick<Params<"session/picture">, "within" | "from">,
-): Promise<PicturePart & Part> {
+): Promise<PicturePart & { part: Buffer }> {
   const picture = Buffer.from(data, "base64");
   // A copy comes whole: who asks for more has got the beginning of the picture itself.
   const copy = within && from === 0 ? await copyOf(mimeType, picture, within) : undefined;
-  if (copy) return { ...copy, bytes: copy.part.length };
+  if (copy) return { mimeType: copy.mimeType, part: copy.bytes, bytes: copy.bytes.length };
   return { mimeType, part: picture.subarray(from, from + PART), bytes: picture.length };
-}
-
-/** A copy that is no larger than this. None if it would weigh more or stand still, or if nobody can read the picture. */
-async function copyOf(mimeType: string, picture: Buffer, { width, height }: Size): Promise<Part | undefined> {
-  if (moves(picture)) return undefined;
-  // What is no photo has small print and may be transparent.
-  const type = mimeType === "image/jpeg" ? "jpeg" : "webp";
-  const quality = type === "jpeg" ? 80 : 90;
-  const image = new Bun.Image(picture).resize(width, height, { fit: "inside", withoutEnlargement: true });
-  const part = await image[type]({ quality })
-    .buffer()
-    .catch(() => picture);
-  return part.length < picture.length ? { mimeType: `image/${type}`, part } : undefined;
-}
-
-/** A copy would stand still. */
-function moves(bytes: Buffer): boolean {
-  const has = (name: string, at: number) => bytes.toString("latin1", at, at + name.length) === name;
-  if (has("GIF8", 0)) return true;
-  if (has("WEBPVP8X", 8)) return (bytes[20]! & 2) !== 0;
-  const animation = has("PNG", 1) ? bytes.indexOf("acTL") : -1;
-  return animation > 0 && animation < bytes.indexOf("IDAT");
 }

@@ -10,7 +10,7 @@ import { readTakeover } from "../parts/takeover-height"
 import { TakeoverCard } from "../parts/TakeoverCard"
 import { AgentRow, NONE } from "./AgentRow"
 import { labelOf } from "./option-label"
-import { drawnSize } from "./picture-size"
+import { madeHeight, sentHeight, sizeAt } from "./picture-size"
 import { answeredOf, askedOf } from "./QuestionCard"
 import type { Field } from "./question-fields"
 import {
@@ -67,7 +67,7 @@ const sum = (heights: (number | undefined)[]) =>
   heights.reduce<number | undefined>((all, one) => (all === undefined || one === undefined ? undefined : all + one), 0)
 
 const RAN = { command: WORDS, output: WORDS }
-const prompt: Sample<(item: PromptItem, time: boolean) => number | undefined> = {
+const prompt: Sample<(item: PromptItem, time: boolean, density?: number) => number | undefined> = {
   node: row(
     {
       kind: "prompt",
@@ -102,9 +102,9 @@ const prompt: Sample<(item: PromptItem, time: boolean) => number | undefined> = 
         short ? more : 0,
       ])
     }
-    return (item, time) => {
+    return (item, time, density) => {
       const parts = [
-        ...item.images.map((image) => pictureHeight(image, width)),
+        ...(item.images.length > 0 ? [sentHeight(sizesOf(item.images, density), width)] : []),
         ...item.files.map((one) => (one.ran ? ranHeight(one.ran) : file)),
         ...(item.text
           ? [sum([around, text.height(item.short ?? item.text), item.short === undefined ? 0 : more])]
@@ -313,10 +313,7 @@ export const agentSamples = {
   appFrame: heightSample(<InlineAppFrame app={SAMPLE_APP} />),
 }
 
-const pictureHeight = (picture: Picture, most: number) => {
-  const { width, height } = drawnSize(picture)
-  return width > most ? (height * most) / width : height
-}
+const sizesOf = (pictures: Picture[], density = 1) => pictures.map((picture) => sizeAt(picture, density))
 
 export const agentRowHeight = (
   row: Row,
@@ -342,7 +339,7 @@ function answerHeight(item: TextItem, heightOf: HeightOf): number | undefined {
 }
 
 function heightInside(
-  { item, steps, nested, time, live, running, fails, appHeight }: Row,
+  { item, steps, pictures, nested, time, live, running, fails, density, appHeight }: Row,
   width: number,
   by: Readings<typeof agentSamples>,
   apps: boolean,
@@ -350,11 +347,17 @@ function heightInside(
   if (steps) return by.opens
   switch (item.kind) {
     case "prompt":
-      return by.prompt(item, time !== undefined)
+      return by.prompt(item, time !== undefined, density)
     case "text":
       return live ? undefined : answerHeight(item, by.answer)
     case "image":
-      return pictureHeight(item.image, width)
+      return madeHeight(
+        sizesOf(
+          (pictures ?? [item]).map(({ image }) => image),
+          density,
+        ),
+        width,
+      )
     case "thought":
       return running && item.endedAt === undefined ? undefined : by.thought
     case "plan":

@@ -1,6 +1,6 @@
 import { cjk } from "@streamdown/cjk"
 import { cn } from "cn"
-import { type ComponentProps, memo } from "react"
+import { type ComponentProps, createContext, memo, type ReactNode, use } from "react"
 import { type ControlsConfig, Streamdown } from "streamdown/core"
 
 import { codeHighlighter } from "../diff/highlight"
@@ -19,15 +19,36 @@ const controls: ControlsConfig = {
 }
 
 /**
- * Tables are our own. A picture in an answer is a link to it. Its address is text a model wrote, and may have been made to
- * write: loading it at once would tell that address whatever is in it, without a click.
+ * Draws a picture in an answer, given its address and its name. Undefined for one that is only a link, as all on the web
+ * are: the address is text a model wrote, and may have been made to write, and loading it at once would tell that address
+ * whatever is in it, without a click. Keep it the same function.
  */
+export type DrawLinked = (address: string, name: string) => ReactNode | undefined
+
+export const DrawLinkedContext = createContext<DrawLinked | null>(null)
+
+function Linked({ src, alt }: ComponentProps<"img">) {
+  const draw = use(DrawLinkedContext)
+  const address = typeof src === "string" ? src : undefined
+  const name = alt || pictureName
+  const drawn = address === undefined ? undefined : draw?.(address, name)
+  if (drawn === undefined)
+    return (
+      <a href={address} target="_blank" rel="noreferrer">
+        {name}
+      </a>
+    )
+  // What a copy has in its place: see response-table.tsx.
+  return (
+    <span data-slot="response-picture" data-address={address} data-name={name}>
+      {drawn}
+    </span>
+  )
+}
+
+/** Tables are our own, and so is what a picture is. */
 const components = {
-  img: ({ src, alt }: ComponentProps<"img">) => (
-    <a href={typeof src === "string" ? src : undefined} target="_blank" rel="noreferrer">
-      {alt || pictureName}
-    </a>
-  ),
+  img: Linked,
   table: ({ children }: ComponentProps<"table">) => <ResponseTable>{children}</ResponseTable>,
 }
 

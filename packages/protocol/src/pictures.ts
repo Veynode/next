@@ -24,9 +24,28 @@ export function pictureName(data: string): string {
   return [data.length.toString(36), data.slice(middle, middle + 16), data.slice(-40)].join("-");
 }
 
+type Meta = { picture?: NamedPicture; sizes?: LinkedSizes } | undefined;
+
 /** What it is called when it is not here. */
 export const namedPictureOf = (block: ContentBlock): NamedPicture | undefined =>
-  (block._meta?.veynode as { picture?: NamedPicture } | undefined)?.picture;
+  (block._meta?.veynode as Meta)?.picture;
+
+/** Why there is nothing to see of a picture on the disk: it is not there, is none, or is too large to be drawn. */
+export type NoPicture = "missing" | "format" | "size";
+
+/**
+ * How large the pictures are that an answer shows from the disk, by their paths (`linkedPicture`). It comes with the
+ * words, so that a page has the room for each before the picture. Null: only reading all of it would tell. One that is
+ * not in here is not to be asked for without a press.
+ */
+export type LinkedSizes = { [path: string]: Size | { why: NoPicture } | null };
+
+export const linkedSizesOf = (block: ContentBlock): LinkedSizes | undefined => (block._meta?.veynode as Meta)?.sizes;
+
+export const withLinkedSizes = <T extends ContentBlock>(block: T, sizes: LinkedSizes): T => ({
+  ...block,
+  _meta: { ...block._meta, veynode: { ...(block._meta?.veynode as Meta), sizes } },
+});
 
 /** A larger picture by its name. Any other block stays as it is. */
 export function withoutPicture(block: ContentBlock): ContentBlock {
@@ -39,18 +58,23 @@ export function withoutPicture(block: ContentBlock): ContentBlock {
  * How large a picture is, from its first bytes: PNG, JPEG, GIF and WebP. Undefined for others and for one that is
  * broken. The browser knows only once it has read the whole picture, which is after it is drawn.
  */
-export function pictureSize(base64: string): Size | undefined {
+export const pictureSize = (base64: string): Size | undefined =>
+  sizeIn((i) => {
+    const at = Math.floor(i / 3) * 4;
+    return atob(base64.slice(at, at + 4)).charCodeAt(i % 3);
+  });
+
+/** Throws, or is NaN, where there is none. */
+type Bytes = (index: number) => number;
+
+/** The same of one that is somewhere else, such as on the disk. Few of its bytes are asked for. */
+export function sizeIn(byte: Bytes): Size | undefined {
   try {
-    return read((i) => {
-      const at = Math.floor(i / 3) * 4;
-      return atob(base64.slice(at, at + 4)).charCodeAt(i % 3);
-    });
+    return read(byte);
   } catch {
     return undefined;
   }
 }
-
-type Bytes = (index: number) => number;
 
 function read(byte: Bytes): Size | undefined {
   const big = (i: number) => byte(i) * 256 + byte(i + 1);
@@ -67,10 +91,13 @@ function read(byte: Bytes): Size | undefined {
     if (name(12) === "VP8X") return size(1 + little(24) + byte(26) * 65536, 1 + little(27) + byte(29) * 65536);
   }
   if (big(0) !== 0xffd8) return undefined;
-  let turned = false;
+  let turned: boolean | undefined;
   for (let i = 2; byte(i) === 0xff; i += 2 + big(i + 2)) {
+    // There may be more of them before it.
+    while (byte(i + 1) === 0xff) i++;
     const marker = byte(i + 1);
-    if (marker === 0xe1 && name(i + 4) === "Exif") turned = isTurned(byte, i + 10);
+    // Only the first says so. A file made for it has thousands, and each would take a while.
+    if (marker === 0xe1 && turned === undefined && name(i + 4) === "Exif") turned = isTurned(byte, i + 10);
     // A frame header (SOF), which has the size. C4, C8 and CC are something else.
     if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker))
       return turned ? size(big(i + 5), big(i + 7)) : size(big(i + 7), big(i + 5));
@@ -78,12 +105,16 @@ function read(byte: Bytes): Size | undefined {
   return undefined;
 }
 
+/** What a camera says of a photo is some dozens of them. */
+const MOST_ENTRIES = 1000;
+
 /** Whether a photo lies on its side in the file. Browsers turn it. */
 function isTurned(byte: Bytes, start: number): boolean {
   const small = byte(start) === 0x49;
   const two = (i: number) => (small ? byte(i) + byte(i + 1) * 256 : byte(i) * 256 + byte(i + 1));
   const four = (i: number) => (small ? two(i) + two(i + 2) * 65536 : two(i) * 65536 + two(i + 2));
   const entries = start + four(start + 4);
-  for (let n = 0, i = entries + 2; n < two(entries); n++, i += 12) if (two(i) === 0x0112) return two(i + 8) >= 5;
+  const count = Math.min(two(entries), MOST_ENTRIES);
+  for (let n = 0, i = entries + 2; n < count; n++, i += 12) if (two(i) === 0x0112) return two(i + 8) >= 5;
   return false;
 }

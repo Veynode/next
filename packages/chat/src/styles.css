@@ -138,6 +138,99 @@ html[data-stack-tight] [data-slot="chat-room"] {
 [data-slot="bubble"] [data-slot="copy-button"] {
   display: none;
 }
+/* Pictures in the talk: see picture-size.ts, which has the same numbers and says how high they are. */
+[data-slot="sent-pictures"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+[data-slot="picture-tile"] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--corner-small);
+  background: var(--surface);
+  outline: none;
+
+  /* On the picture: beside it, it would take from its size. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--border);
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  > [data-slot="picture-room"] {
+    min-width: 0;
+  }
+  /* The words for one that does not come have the whole tile. */
+  > [data-slot="picture-room"]:has(> [data-slot="picture-broken"]) {
+    position: static;
+  }
+  [data-slot="sent-pictures"] > & {
+    min-width: 120px;
+    min-height: 120px;
+    max-width: min(100%, 480px);
+
+    canvas {
+      max-height: 320px;
+    }
+  }
+  [data-slot="sent-pictures"][data-several] > & {
+    min-width: 80px;
+    max-width: min(100%, 288px);
+
+    canvas {
+      max-height: 120px;
+    }
+  }
+}
+[data-slot="made-pictures"] {
+  container-type: inline-size;
+
+  > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  [data-slot="picture-tile"] {
+    height: var(--tile-height);
+    min-width: 48px;
+    max-width: 100%;
+  }
+  canvas {
+    max-height: var(--tile-height);
+  }
+  /* Tiles, each with the beginning of its picture. */
+  > [data-grid] {
+    display: grid;
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+    max-width: calc(var(--columns) * 200px + (var(--columns) - 1) * 12px);
+
+    [data-slot="picture-tile"] {
+      aspect-ratio: 4 / 3;
+      height: auto;
+    }
+    [data-slot="picture-room"] {
+      position: absolute;
+      inset: 0;
+      width: auto;
+    }
+    canvas {
+      display: none;
+    }
+    img {
+      object-fit: cover;
+      object-position: left top;
+    }
+  }
+}
 /* A text that went with a message. It opens in its own panel, as wide as a bubble gets. */
 [data-slot="sent-text"] {
   overflow: hidden;

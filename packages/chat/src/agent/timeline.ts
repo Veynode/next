@@ -2,6 +2,7 @@ import type {
   ContentBlock,
   Earlier,
   LaterPart,
+  LinkedSizes,
   LogPart,
   NamedPicture,
   PermissionOption,
@@ -15,7 +16,15 @@ import type {
   ToolCallUpdate,
   ToolKind,
 } from "@veynode/protocol"
-import { beginningOf, createdDiff, isLong, namedPictureOf, outlivesTurn, withoutLong } from "@veynode/protocol"
+import {
+  beginningOf,
+  createdDiff,
+  isLong,
+  linkedSizesOf,
+  namedPictureOf,
+  outlivesTurn,
+  withoutLong,
+} from "@veynode/protocol"
 import type { StickerKind } from "@veynode/ui"
 
 import type { ChatApp } from "../apps/bridge"
@@ -63,8 +72,14 @@ export type PromptItem = Base & {
   /** It waited under the talk before the agent read it: it does not come from the composer. */
   waited?: boolean | undefined
 }
-export type TextItem = Base & { kind: "text"; messageId: string | null; text: string }
-type ImageItem = Base & { kind: "image"; image: Picture }
+export type TextItem = Base & {
+  kind: "text"
+  messageId: string | null
+  text: string
+  /** Of the pictures it shows from the disk. */
+  sizes?: LinkedSizes | undefined
+}
+export type ImageItem = Base & { kind: "image"; image: Picture }
 export type ThoughtItem = Base & { kind: "thought"; text: string; startedAt: number; endedAt?: number | undefined }
 export type PlanItem = Base & { kind: "plan"; entries: PlanEntry[] }
 export type NoticeItem = Base & {
@@ -546,9 +561,14 @@ function update(timeline: Growing, said: SessionUpdate, base: { id: string; seq:
       if (!text) return
       const last = lastOf(timeline, parent)
       // The same message goes on, unless something came between its parts.
+      const sizes = linkedSizesOf(content)
       if (last?.kind === "text" && (!messageId || !last.messageId || last.messageId === messageId))
-        return replace(timeline, last, { ...last, text: last.text + text })
-      return push(timeline, { ...base, parent, kind: "text", messageId, text }, at)
+        return replace(timeline, last, {
+          ...last,
+          text: last.text + text,
+          sizes: sizes && last.sizes ? { ...last.sizes, ...sizes } : (sizes ?? last.sizes),
+        })
+      return push(timeline, { ...base, parent, kind: "text", messageId, text, sizes }, at)
     }
     case "agent_thought_chunk": {
       const text = textOf(said.content)

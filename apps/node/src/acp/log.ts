@@ -7,7 +7,7 @@ import {
 } from "@veynode/protocol";
 
 import { LogFile } from "../store/log-file";
-import { callIn, record } from "./outline";
+import { callIn, parentOf } from "./outline";
 
 /** What is known of an entry without reading it again. The first are the types there are. */
 const IS = {
@@ -32,6 +32,8 @@ const IS = {
   /** What a call that makes or changes a file says of it (`changedIn` of `outline.ts`). */
   file: 1 << 16,
   secret: 1 << 17,
+  /** Who says it, the agent or a subagent, begins a text with it. */
+  opens: 1 << 18,
 } satisfies { [T in SessionEvent["type"]]: number } & Record<string, number>;
 type What = keyof typeof IS;
 type Asked = Extract<SessionEvent, { type: "permission" | "question" | "takeover" | "secret" }>;
@@ -64,6 +66,8 @@ export class Log {
   #shown: { at: number; event: WeakRef<SessionEvent> } | undefined;
   /** What was said or done last. What a subagent did is under its call. */
   #last: "words" | "prompt" | "other" | undefined;
+  /** The subagents, by their calls, that go on with a text if they say more. */
+  readonly #saying = new Set<string>();
   /** The text that the last entry is a piece of. */
   #text: string | undefined;
   #agent: string | undefined;
@@ -313,6 +317,7 @@ export class Log {
     const parent = parentOf(call);
     if (parent !== undefined) this.#isAbout(i, parent);
     const isNew = this.#begin(i, id, parent === undefined);
+    if (isNew && parent !== undefined) this.#saying.delete(parent);
     this.#calls[i] = this.#begun.get(id)!;
     if (status === "completed" || status === "failed") this.#running.delete(id);
     else if (status || isNew) this.#running.add(id);
@@ -333,10 +338,19 @@ export class Log {
     if (isWords) this.#mark(i, "words");
     if (sessionUpdate === "agent_message_chunk" && content.type === "image") this.#takePicture(i, content.data);
     const parent = parentOf(update);
-    if (parent !== undefined) this.#isAbout(i, parent);
-    else if (sessionUpdate === "agent_thought_chunk" || content.type === "image") this.#last = "other";
+    if (parent !== undefined) {
+      this.#isAbout(i, parent);
+      if (!isWords) this.#saying.delete(parent);
+      else if (content.text && !this.#saying.has(parent)) {
+        this.#mark(i, "opens");
+        this.#saying.add(parent);
+      }
+    } else if (sessionUpdate === "agent_thought_chunk" || content.type === "image") this.#last = "other";
     else if (!isWords || content.text) {
-      if (isWords && this.#last !== "words") this.#mark(i, "start");
+      if (isWords && this.#last !== "words") {
+        this.#mark(i, "start");
+        this.#mark(i, "opens");
+      }
       this.#last = "words";
     }
   }
@@ -368,9 +382,3 @@ export class Log {
 }
 
 const bitsOf = (what: What[]): number => what.reduce((bits, one) => bits | IS[one], 0);
-
-/** The call a subagent does this for (as `parentOf` of the chat's `timeline.ts`). */
-function parentOf({ _meta }: { _meta?: { [key: string]: unknown } | null | undefined }): string | undefined {
-  const id = record(_meta?.claudeCode).parentToolUseId;
-  return typeof id === "string" ? id : undefined;
-}

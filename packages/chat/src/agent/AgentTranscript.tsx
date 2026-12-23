@@ -9,7 +9,7 @@ import { type Said, Spoken } from "../transcript/Spoken"
 import { AgentRow } from "./AgentRow"
 import { RETRYING } from "./failures"
 import { detailOf, type OnRetry, RetryContext } from "./NoticeLine"
-import { type DrawPicture, DrawPictureContext } from "./pictures"
+import { type DrawLinkedPicture, DrawLinkedPictureContext, type DrawPicture, DrawPictureContext } from "./pictures"
 import { agentRowHeight, agentSamples } from "./row-heights"
 import { isStill, rowsOf } from "./rows"
 import { type Timeline, type TimelineItem, waits } from "./timeline"
@@ -18,6 +18,7 @@ import { useQuiet } from "./use-quiet"
 import { WaitingPrompts, type WaitingPromptsProps } from "./WaitingPrompts"
 import { ThinkingContext, thinkingWord } from "./thinking"
 import { type ReadWhole, WholeContext } from "./whole"
+import { useDensity } from "./use-density"
 
 export type AgentTranscriptProps = ReadingPlace & {
   timeline: Timeline
@@ -56,6 +57,8 @@ export type AgentTranscriptProps = ReadingPlace & {
   readWhole?: ReadWhole | undefined
   /** Draws a picture that the node only named (see `pictures.ts` of the protocol). Keep it the same function. */
   drawPicture?: DrawPicture | undefined
+  /** Draws a picture that an answer shows from the disk. Without it that is a link. Keep it the same function. */
+  drawLinked?: DrawLinkedPicture | undefined
 }
 
 /**
@@ -78,17 +81,19 @@ export function AgentTranscript({
   onPicture,
   readWhole,
   drawPicture,
+  drawLinked,
   ...place
 }: AgentTranscriptProps) {
   const { cut } = timeline
   const [first] = useState(timeline.seq)
   const opened = Math.max(first, history)
   const all = useMemo(() => rowsOf(timeline), [timeline])
-  const rows = inline
-    ? all.map((row) =>
-        row.item.kind === "tool" && row.item.app?.id === inline.id ? { ...row, appHeight: inline.height } : row,
-      )
-    : all
+  const density = useDensity()
+  const rows = all.map((row) => {
+    const { item } = row
+    if (item.kind === "image" || (item.kind === "prompt" && item.images.length > 0)) return { ...row, density }
+    return inline && item.kind === "tool" && item.app?.id === inline.id ? { ...row, appHeight: inline.height } : row
+  })
   const end = rows.at(-1)
   // A line of steps says it itself.
   const still = isStill(timeline, end) && end?.still === undefined
@@ -99,7 +104,7 @@ export function AgentTranscript({
   const failed = timeline.items.findLast((item) => item.kind === "prompt" || (item.kind === "notice" && item.past))
 
   const apps = use(AppsContext) !== null
-  const prompt = rows.findLast(({ item }) => item.kind === "prompt")?.item
+  const prompt = all.findLast(({ item }) => item.kind === "prompt")?.item
   const word = retrying ? RETRYING[retrying] : thinkingWord(prompt?.kind === "prompt" ? prompt.at : 0)
   // One that waited has come already.
   const sent = prompt?.kind === "prompt" && prompt.seq > opened && !prompt.waited ? prompt.id : undefined
@@ -120,61 +125,64 @@ export function AgentTranscript({
       <RetryContext value={onRetry ?? null}>
         <WholeContext value={readWhole ?? null}>
           <DrawPictureContext value={drawPicture ?? null}>
-            <MessageList
-              rows={rows}
-              samples={agentSamples}
-              height={(row, width, by) => agentRowHeight(row, width, by, apps)}
-              arrivals={arrivals}
-              still={timeline.seq <= opened}
-              holdsRoom={failed?.kind === "notice" ? failed.id : undefined}
-              onEarlier={timeline.earlier && onEarlier}
-              onLater={cut && onLater}
-              onToEnd={cut && onToEnd}
-              earlierComes={earlierComes}
-              asks={rows.find(({ item, nested }) => waits(item) || nested.some(waits))?.id ?? cut?.find(waits)?.id}
-              quoting={quoting}
-              {...place}
-              // It has its line also when it says nothing, so the talk stays where it is as it comes and goes. A row that
-              // begins with a thought takes its place, just as high, and the line comes back with the next row.
-              after={
-                end && (
-                  <>
-                    {(still || end.item.kind !== "thought") && (
-                      <div className="mt-3 h-5">
-                        {still && (
-                          // Each prompt has its own: it comes anew after the one that is sent while the agent works.
-                          <Thinking
-                            key={end.item.kind === "prompt" ? end.item.id : undefined}
-                            last={end.item}
-                            at={timeline.at}
-                            again={again}
-                            arrives={end.item.kind === "prompt" && end.item.seq > opened && !again}
-                          />
-                        )}
-                      </div>
-                    )}
-                    {waiting && waiting.queue.length > 0 && <WaitingPrompts {...waiting} />}
-                  </>
-                )
-              }
-            >
-              {({ item, steps, still, fails, nested, time, live, running }) => (
-                <AgentRow
-                  item={item}
-                  steps={steps}
-                  still={still}
-                  fails={fails}
-                  nested={nested}
-                  time={time}
-                  live={live}
-                  running={running}
-                  cwd={cwd}
-                  onAnswer={onAnswer}
-                  onPicture={onPicture}
-                />
-              )}
-            </MessageList>
-            <Heard timeline={timeline} opened={opened} />
+            <DrawLinkedPictureContext value={drawLinked ?? null}>
+              <MessageList
+                rows={rows}
+                samples={agentSamples}
+                height={(row, width, by) => agentRowHeight(row, width, by, apps)}
+                arrivals={arrivals}
+                still={timeline.seq <= opened}
+                holdsRoom={failed?.kind === "notice" ? failed.id : undefined}
+                onEarlier={timeline.earlier && onEarlier}
+                onLater={cut && onLater}
+                onToEnd={cut && onToEnd}
+                earlierComes={earlierComes}
+                asks={rows.find(({ item, nested }) => waits(item) || nested.some(waits))?.id ?? cut?.find(waits)?.id}
+                quoting={quoting}
+                {...place}
+                // It has its line also when it says nothing, so the talk stays where it is as it comes and goes. A row that
+                // begins with a thought takes its place, just as high, and the line comes back with the next row.
+                after={
+                  end && (
+                    <>
+                      {(still || end.item.kind !== "thought") && (
+                        <div className="mt-3 h-lh text-sm">
+                          {still && (
+                            // Each prompt has its own: it comes anew after the one that is sent while the agent works.
+                            <Thinking
+                              key={end.item.kind === "prompt" ? end.item.id : undefined}
+                              last={end.item}
+                              at={timeline.at}
+                              again={again}
+                              arrives={end.item.kind === "prompt" && end.item.seq > opened && !again}
+                            />
+                          )}
+                        </div>
+                      )}
+                      {waiting && waiting.queue.length > 0 && <WaitingPrompts {...waiting} />}
+                    </>
+                  )
+                }
+              >
+                {({ item, steps, still, fails, pictures, nested, time, live, running }) => (
+                  <AgentRow
+                    item={item}
+                    steps={steps}
+                    still={still}
+                    fails={fails}
+                    pictures={pictures}
+                    nested={nested}
+                    time={time}
+                    live={live}
+                    running={running}
+                    cwd={cwd}
+                    onAnswer={onAnswer}
+                    onPicture={onPicture}
+                  />
+                )}
+              </MessageList>
+              <Heard timeline={timeline} opened={opened} />
+            </DrawLinkedPictureContext>
           </DrawPictureContext>
         </WholeContext>
       </RetryContext>

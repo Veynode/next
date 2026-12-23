@@ -87,7 +87,17 @@ test("a file counts as linked to where the agent says so, also in pieces, and no
   const events = log(
     { type: "prompt", content: [{ type: "text", text: "[a](/tmp/a.png)" }] },
     says("[b](/tmp/b.png)", "agent_thought_chunk"),
+    call({ toolCallId: "t" }, "tool_call"),
     says("Here: [c](/tm"),
+    // What a subagent says meanwhile is a text of its own.
+    {
+      type: "update",
+      update: {
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "[e](/tmp" },
+        _meta: { claudeCode: { parentToolUseId: "t" } },
+      },
+    },
     says("p/c.png) and [d](../d.ts:12)"),
   );
   const files = ["/tmp/a.png", "/tmp/b.png", "/tmp/c.png", "/d.ts", "/tmp/e.png"];

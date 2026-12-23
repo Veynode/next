@@ -3,11 +3,20 @@ import { extractTableDataFromElement, tableDataToMarkdown } from "streamdown/cor
 
 import { CopyButton } from "./copy-button"
 
-/** The table with its formulas as they are written. What draws one says it three times: to see, to read out, and in TeX. */
+/**
+ * The table with its formulas as they are written, and with the links to its pictures. What draws a formula says it three
+ * times: to see, to read out, and in TeX.
+ */
 function written(table: HTMLTableElement): HTMLTableElement {
   const copy = table.cloneNode(true) as HTMLTableElement
   for (const formula of copy.querySelectorAll(".katex"))
     formula.replaceWith(`$${formula.querySelector("annotation")?.textContent ?? ""}$`)
+  for (const picture of copy.querySelectorAll<HTMLElement>("[data-slot=response-picture]")) {
+    const link = document.createElement("a")
+    link.setAttribute("href", picture.dataset.address ?? "")
+    link.textContent = picture.dataset.name ?? ""
+    picture.replaceWith(link)
+  }
   return copy
 }
 

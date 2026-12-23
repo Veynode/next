@@ -13,6 +13,15 @@ export function linkedFile(href: string): string | undefined {
   }
 }
 
+/**
+ * The same for a picture that a page may draw without a press. Not of an SVG: a few lines of one can keep a browser busy
+ * for good, and so the chat could not be opened again.
+ */
+export function linkedPicture(address: string): string | undefined {
+  const path = linkedFile(address);
+  return path !== undefined && /\.(avif|gif|jpe?g|png|webp)$/i.test(path) ? path : undefined;
+}
+
 /** Where the links in a Markdown text lead, as they are written. */
 export const linksIn = (text: string): string[] =>
   [...text.matchAll(/\]\(\s*(?:<([^<>\n]*)>|((?:[^\s()]|\([^\s()]*\))+))/g)].map(

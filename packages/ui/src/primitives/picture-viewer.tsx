@@ -37,7 +37,7 @@ export type PictureViewerProps = {
   /** Another one is shown. */
   onTurn?: ((id: string) => void) | undefined
   /** The picture on the page: this one comes from there and goes back to it. */
-  thumbOf: (id: string) => HTMLElement | null | undefined
+  thumbOf: (id: string) => HTMLImageElement | null | undefined
   /** In place of a picture that is not there. */
   empty?: ReactNode
   /** The person closes it. It is already on its way then. */

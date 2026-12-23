@@ -88,6 +88,21 @@ test("a row of steps is the same until one of them changes", () => {
   expect(read([items[0]!, tool("b")])[0]!.steps).not.toBe(before)
 })
 
+test("pictures that the agent shows one after the other are one row, and the same one until there are more", () => {
+  const picture = (id: string) => item(id, { kind: "image", image: { data: "", mimeType: "image/png" } })
+  const items = [prompt("p"), picture("a"), picture("b"), item("t"), picture("c")]
+  const [, both, , one] = read(items)
+  expect([both?.id, both?.pictures?.map(({ id }) => id), one?.id, one?.pictures]).toEqual([
+    "a",
+    ["a", "b"],
+    "c",
+    undefined,
+  ])
+  expect(both?.news).toBe(2)
+  expect(read([...items, item("u")])[1]?.pictures).toBe(both!.pictures!)
+  expect(read([...items, picture("d")])[3]?.pictures?.map(({ id }) => id)).toEqual(["c", "d"])
+})
+
 test("a prompt after a pause has its time", () => {
   const rows = read([prompt("1", 0), prompt("2", HOUR), prompt("3", 2 * HOUR + 1)])
   expect(rows.map(({ time }) => time !== undefined)).toEqual([true, false, true])

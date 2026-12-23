@@ -1,9 +1,10 @@
-type Row = { id: string; news: boolean }
+/** `news`: it is, or so many things in it are. */
+type Row = { id: string; news: boolean | number }
 
-/** What a reader had before them: how many rows that are news, from the first one there was. */
+/** What a reader had before them: how many news, from the first one there was. */
 export type Seen = { from: string; news: number }
 
-const countIn = (rows: Row[]) => rows.filter(({ news }) => news).length
+const countIn = (rows: Row[]) => rows.reduce((sum, { news }) => sum + Number(news), 0)
 
 export const seenIn = (rows: Row[]): Seen | undefined => rows[0] && { from: rows[0].id, news: countIn(rows) }
 

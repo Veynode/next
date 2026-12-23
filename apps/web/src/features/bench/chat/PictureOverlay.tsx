@@ -63,7 +63,9 @@ function Viewer({ chat, id, pictures, empty, close, closing, onGone }: Shown & P
       empty={empty}
       onTurn={(to) => navigator.openOverlay("picture", { param: `${chat}:${to}`, replace: true })}
       thumbOf={(of) =>
-        document.querySelector<HTMLElement>(`[data-chat="${CSS.escape(chat)}"] [data-picture="${CSS.escape(of)}"] img`)
+        document.querySelector<HTMLImageElement>(
+          `[data-chat="${CSS.escape(chat)}"] [data-picture="${CSS.escape(of)}"] img`,
+        )
       }
       onClose={close}
       closing={closing}

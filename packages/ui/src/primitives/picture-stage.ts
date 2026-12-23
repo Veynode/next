@@ -39,6 +39,8 @@ const BARS_PX = 50
 const PACE = { turn: 0.016, zoom: 0.018, bounce: 0.012, fly: 0.02 }
 /** Px in a ms: slower than the one nobody sees that it moves, slower than the other it stops. */
 const SEEN = 0.05
+/** What is around a picture is this much larger by its borders, in px. */
+const BORDERS = 3
 const STILL = 0.02
 /** For so long a wheel that turned to another picture does nothing more. */
 const WHEEL_REST_MS = 160
@@ -101,8 +103,8 @@ class Track implements Moving {
   }
 }
 
-/** Where a picture is on the page, from the middle of the stage. */
-type Spot = Point & Size & { radius: number }
+/** Where a picture is on the page, from the middle of the stage. `part`: which of it is seen there, 0 to 1. */
+type Spot = Point & Size & { radius: number; part: Point }
 
 /**
  * What the fingers do now. `wait`: not known yet. `turn`: the row of pictures goes along. `pull`: up or down, off the
@@ -117,7 +119,7 @@ export type StageOptions = {
   /** Has an `<img data-id>` for each picture near the one that is shown. */
   stage: HTMLElement
   /** The picture on the page that this one comes from and goes back to. */
-  thumbOf: (id: string) => HTMLElement | null | undefined
+  thumbOf: (id: string) => HTMLImageElement | null | undefined
   onTurn: (id: string) => void
   onCloser: (closer: boolean) => void
   /** It has begun to leave, by a finger or a key. */
@@ -356,8 +358,14 @@ export class PictureStage {
     if (!thumb || !box || box.width === 0 || box.height === 0) return undefined
     if (box.bottom <= 0 || box.right <= 0 || box.top >= innerHeight || box.left >= innerWidth) return undefined
     const { x, y } = this.#pointOf({ clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 })
-    const radius = Number.parseFloat(getComputedStyle(thumb).borderTopLeftRadius) || 0
-    return { x, y, width: box.width, height: box.height, radius }
+    const { objectFit, objectPosition } = getComputedStyle(thumb)
+    const [left = 0.5, top = 0.5] = objectPosition.split(" ").map((one) => Number.parseFloat(one) / 100)
+    const spot = { x, y, width: box.width, height: box.height, radius: cornerOf(thumb, box), part: { x: left, y: top } }
+    const { naturalWidth, naturalHeight } = thumb
+    if (objectFit !== "contain" || naturalWidth === 0 || naturalHeight === 0) return spot
+    // All of it is seen, with a border of nothing where its place has another shape.
+    const scale = Math.min(box.width / naturalWidth, box.height / naturalHeight)
+    return { ...spot, width: naturalWidth * scale, height: naturalHeight * scale }
   }
 
   /** What is on the stage is not on the page as well. */
@@ -680,17 +688,30 @@ export class PictureStage {
     img.style.opacity = ""
     if (away > 0 && spot) {
       const there = Math.max(spot.width / fit.width, spot.height / fit.height)
-      const cut = { x: (fit.width - spot.width / there) / 2, y: (fit.height - spot.height / there) / 2 }
-      img.style.clipPath = `inset(${cut.y * away}px ${cut.x * away}px round ${(spot.radius / there) * away}px)`
+      const cut = { x: fit.width - spot.width / there, y: fit.height - spot.height / there }
+      const [left, top] = [cut.x * spot.part.x, cut.y * spot.part.y]
+      const sides = [top, cut.x - left, cut.y - top, left].map((side) => `${side * away}px`)
+      img.style.clipPath = `inset(${sides.join(" ")} round ${(spot.radius / there) * away}px)`
       scale = mix(scale, there, away)
-      x = mix(x, spot.x, away)
-      y = mix(y, spot.y, away)
+      x = mix(x, spot.x - (left - cut.x / 2) * there, away)
+      y = mix(y, spot.y - (top - cut.y / 2) * there, away)
     } else if (away > 0 && this.#pull.at === 0) {
       scale *= 1 - away * 0.1
       img.style.opacity = String(1 - away)
     }
     img.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`
   }
+}
+
+/** The corners a picture has on the page: its own, or those of what is just as large around it and cuts it. */
+function cornerOf(thumb: Element, { width, height }: Size): number {
+  let radius = 0
+  for (let around: Element | null = thumb; around; around = around.parentElement) {
+    const box = around.getBoundingClientRect()
+    if (box.width > width + BORDERS || box.height > height + BORDERS) break
+    radius = Math.max(radius, Number.parseFloat(getComputedStyle(around).borderTopLeftRadius) || 0)
+  }
+  return radius
 }
 
 /** Safari's own. */

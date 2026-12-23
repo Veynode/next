@@ -57,6 +57,8 @@ const appId = z.string().min(1);
 
 const instead = z.string().optional();
 const pixels = z.number().int().min(1).max(4000);
+/** A picture of a whole page is many times as high as it is wide. */
+const within = z.object({ width: pixels, height: z.number().int().min(1).max(8000) }).optional();
 const channel = z.number().int().min(0).max(0xffffffff);
 /** How much of a terminal fits where a page shows it. */
 const grid = { cols: z.number().int().min(2).max(1000), rows: z.number().int().min(1).max(500) };
@@ -129,7 +131,7 @@ const requestSchemas = {
   "session/picture": z.object({
     sessionId,
     name: z.string().min(1).max(200),
-    within: z.object({ width: pixels, height: pixels }).optional(),
+    within,
     from: z.number().int().min(0),
     channel,
   }),
@@ -356,9 +358,16 @@ const requestSchemas = {
   "account/delete": z.object({ password }),
   /**
    * A file as it is on that computer now: one in the session's folder, or one its agent wrote elsewhere. `known`: the
-   * version the page has. The answer then waits until there is another, or for a while.
+   * version the page has. The answer then waits until there is another, or for a while. `within`: for one that is
+   * shown without a press: a copy no larger than that, in px, if that is less to send. Of one that moves and is much to
+   * send it stands still, and one that is too large, or that the node cannot read, is `other`.
    */
-  "file/read": z.object({ sessionId, path: z.string().min(1), known: z.string().optional() }),
+  "file/read": z.object({
+    sessionId,
+    path: z.string().min(1),
+    known: z.string().optional(),
+    within,
+  }),
   /**
    * What is in some folders of the session's folder now. They are named from there, with `/`; empty: that folder itself.
    * `known`: the version the page has of these, as above.

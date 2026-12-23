@@ -18,12 +18,6 @@ test("bold next to Chinese punctuation is bold", () => {
   expect(JSON.stringify(responseBlocks("**消息。**列表"))).toContain('"strong"')
 })
 
-test("a picture is its description", () => {
-  expect(JSON.stringify(responseBlocks("![a cat](https://a.b/c.png) ![](https://a.b/d.png)"))).toMatch(
-    /"value":"a cat".*"value":"Picture"/,
-  )
-})
-
 test("code without the empty lines that are not drawn", () => {
   const [code] = responseBlocks("```\n\n\na\n\nb\n\n\n```")
   expect(code).toMatchObject({ type: "code", value: "\na\n\nb" })

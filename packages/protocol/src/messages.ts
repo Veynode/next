@@ -3,6 +3,7 @@ import type { AppPage, AppResult, McpServerInfo, OwnApps } from "./apps";
 import type { ComputerUse, ComputerUseStatus } from "./computer-use";
 import type { Computer } from "./computers";
 import type { Config } from "./config";
+import type { Size } from "./pictures";
 import type { ChosenIcon, Method, PromptContent } from "./requests";
 import type {
   Agent,
@@ -122,8 +123,8 @@ export type FileContent =
   | { kind: "missing"; version: string }
   /** `cut`: this is only the beginning of it. */
   | { kind: "text"; version: string; text: string; cut: boolean }
-  /** `data`: in base64. */
-  | { kind: "picture"; version: string; mimeType: string; data: string }
+  /** `data`: in base64. `of`: so large, in px, is the picture itself, where a copy would do. */
+  | { kind: "picture"; version: string; mimeType: string; data: string; of?: Size | undefined }
   /** What a page cannot show: neither text nor a picture, or a picture that is too large. */
   | { kind: "other"; version: string; why: "format" | "size" };
 

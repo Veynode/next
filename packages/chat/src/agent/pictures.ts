@@ -1,6 +1,6 @@
-import type { NamedPicture, Size } from "@veynode/protocol"
-import type { ViewerPicture } from "@veynode/ui"
-import { type ComponentProps, createContext, type ReactNode } from "react"
+import type { LinkedSizes, NamedPicture, Size } from "@veynode/protocol"
+import type { RoomPictureProps, ViewerPicture } from "@veynode/ui"
+import { createContext, type ReactNode } from "react"
 
 import type { Attachment } from "./attachments"
 import { ownSize } from "./picture-size"
@@ -13,10 +13,18 @@ const UNSENT = "unsent"
 export const unsentId = (index: number) => pictureId(UNSENT, index)
 export const isUnsent = (id: string) => id.startsWith(`${UNSENT}.`)
 
-/** Draws a picture that is not here, with all that the `img` has besides its `src`. */
-export type DrawPicture = (picture: NamedPicture, img: ComponentProps<"img">) => ReactNode
+/** Draws a picture that is not here, with all that a `RoomPicture` has besides its `src`. */
+export type DrawPicture = (picture: NamedPicture, room: RoomPictureProps) => ReactNode
 
 export const DrawPictureContext = createContext<DrawPicture | null>(null)
+
+/** A picture that an answer shows from the disk, and what the node said of it with the words. */
+export type LinkedPicture = { path: string; address: string; name: string; told: LinkedSizes[string] }
+
+/** Draws one. It is on a line of its own, with the room for `told` (see `response-picture` in ai.css). */
+export type DrawLinkedPicture = (picture: LinkedPicture) => ReactNode
+
+export const DrawLinkedPictureContext = createContext<DrawLinkedPicture | null>(null)
 
 type Shown = Partial<Size> & { src?: string | undefined }
 /** A picture stays the same object, and its address is as long as the picture: written once. */
