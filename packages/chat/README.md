@@ -31,7 +31,7 @@ What went wrong is said where it happened, by these rules (`agent/failures.ts`, 
 - **The last one is a card** (`FailureCard`), as a toast is one: the sticker of the thing it is about, the words, and its ways on as its foot, `Details` and `Try again`, each as wide as the other. There is no foot when there is nothing to press.
 - **One after which the talk went on is a quiet line** (`NoticeLine`) with a grey symbol of the same thing: a chat never fills with old alarms. What the person did themselves, as to stop it, is only that line's words.
 - **No red text.** The sticker has the colour. It has a red mark when something broke, and none when the work waits: a limit, a sign-in, a refusal, the end of what the model writes at once.
-- **`Try again` (`onRetry`) is there unless the same would only fail again.** The card goes then, and the agent works in its place: no second bubble, no old failure above an answer.
+- **`Try again` (`onRetry`) is there unless the same would only fail again.** The card goes then, and the agent works in its place: no second bubble, no old failure above an answer. The talk above stays where it is (`holdsRoom` of `MessageList`): what comes fills the room the card had, and what is left of that goes with the next message.
 - **What the agent still tries is no failure.** While it does not get through to its model, the line for thinking says so (`retrying`): "Reconnecting…".
 
 ## The list of messages (`transcript/MessageList.tsx`)

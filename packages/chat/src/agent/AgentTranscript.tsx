@@ -95,6 +95,8 @@ export function AgentTranscript({
   // It was asked to go on, and nothing came of that yet.
   const newest = timeline.items.at(-1)
   const again = newest?.kind === "notice" && newest.past === true
+  /** The failure after which it was, until the next prompt: its card went for what comes now. */
+  const failed = timeline.items.findLast((item) => item.kind === "prompt" || (item.kind === "notice" && item.past))
 
   const apps = use(AppsContext) !== null
   const prompt = rows.findLast(({ item }) => item.kind === "prompt")?.item
@@ -124,6 +126,7 @@ export function AgentTranscript({
               height={(row, width, by) => agentRowHeight(row, width, by, apps)}
               arrivals={arrivals}
               still={timeline.seq <= opened}
+              holdsRoom={failed?.kind === "notice" ? failed.id : undefined}
               onEarlier={timeline.earlier && onEarlier}
               onLater={cut && onLater}
               onToEnd={cut && onToEnd}

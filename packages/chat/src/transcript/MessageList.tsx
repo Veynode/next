@@ -11,6 +11,7 @@ import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect
 
 import { type Kept, KeptContext } from "../parts/kept"
 import { useChatRoom } from "../room/context"
+import { HeldRoom } from "./HeldRoom"
 import { grow, lift, useGlide } from "./use-glide"
 import { type Seen, seenIn, newsSince } from "./news"
 import { ScrollToEnd } from "./ScrollToEnd"
@@ -71,6 +72,11 @@ export type MessageListProps<T extends ListRow, S extends Samples> = ReadingPlac
   /** What came at the end does not glide in: it is the past. */
   still?: boolean | undefined
   /**
+   * What was last goes, and something else comes in its place: the talk stays as high as it was until that has filled
+   * the room. It is an id for each time it happens, and undefined once the talk goes on after that.
+   */
+  holdsRoom?: string | undefined
+  /**
    * There is more before the first row. It is called early enough for a fling, and again when the reader `isClose` to
    * that.
    */
@@ -103,6 +109,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
   height,
   arrivals,
   still = false,
+  holdsRoom,
   onEarlier,
   earlierComes = true,
   onLater,
@@ -217,6 +224,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
             >
               {onEarlier && earlierComes && earlierThan === first && <Spinner className="size-4" />}
             </div>
+            <HeldRoom content={content} ruler={start} by={holdsRoom} still={still} />
             <VirtualList
               ref={list}
               items={rows.map((row) => ({ ...row, touched: touched.has(row.id) }))}
