@@ -41,6 +41,8 @@ export type Session = {
   status: SessionStatus;
   /** Only while it is `waiting`. */
   asking?: Asking | undefined;
+  /** What its agent said last, or why that failed: the beginning, in plain words. Nothing while nobody has said a word. */
+  said?: string | undefined;
   /** What it asked the person to do by hand, until they say how it went. Its turns may go on meanwhile. */
   takeover?: (Takeover & { requestId: string }) | undefined;
   createdAt: number;

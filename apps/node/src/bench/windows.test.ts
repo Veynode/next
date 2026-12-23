@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { listWindows, pictureOfWindow, smallPicture } from "./windows";
+import { listWindows, pictureOfScreen, pictureOfWindow, smallPicture } from "./windows";
 
 /** A PNG of one pixel. */
 const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -41,6 +41,34 @@ test("windows that can be seen are listed, the one in front first, and a picture
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test.skipIf(process.platform !== "darwin")(
+  "the screen is left alone while macOS would ask for the permission",
+  async () => {
+    const home = mkdtempSync(join(tmpdir(), "veynode-screen-"));
+    const hands = join(home, "hands");
+    const allow = (state: string) =>
+      writeFileSync(
+        hands,
+        `#!${process.execPath}
+      const [command, , path] = process.argv.slice(2);
+      if (command === "screenshot") await Bun.write(path, Buffer.from("${PIXEL}", "base64"));
+      if (command === "screenshot") await Bun.write(${JSON.stringify(join(home, "taken"))}, "");
+      console.log(JSON.stringify({ ok: true, data: { screen_recording: { state: "${state}" } } }));
+      `,
+        { mode: 0o755 },
+      );
+    try {
+      allow("denied");
+      await expect(pictureOfScreen([hands], 800)).rejects.toThrow("No picture could be taken");
+      expect(existsSync(join(home, "taken"))).toBe(false);
+      allow("granted");
+      expect((await pictureOfScreen([hands], 800)).data.length).toBeGreaterThan(20);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  },
+);
 
 test.skipIf(process.platform !== "darwin")("a picture gets smaller, and a small one not larger", async () => {
   const home = mkdtempSync(join(tmpdir(), "veynode-picture-"));

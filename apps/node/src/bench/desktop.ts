@@ -6,11 +6,13 @@ import { join } from "node:path";
 import { listDisplays } from "./displays";
 import { type PhonePrograms, PhoneWindow } from "./phone-window";
 import type { Watching } from "./terminal";
-import { listWindows, pictureOfWindow } from "./windows";
+import { listWindows, pictureOfScreen, pictureOfWindow } from "./windows";
 
 /** An engine nobody watches this long is stopped, and the computer stops recording its screen. */
 const IDLE_MS = 30_000;
 const START_MS = 8_000;
+/** Pages that ask for a picture of the screen within this get the same one. */
+const SAME_MS = 5_000;
 const PROGRAM = process.platform === "win32" ? "relay-engine.exe" : "relay-engine";
 
 type Engine = { port: number; token: string };
@@ -62,6 +64,8 @@ export class Desktop {
   #display: string | undefined;
   /** Those whose engine was ended for another display. */
   readonly #turned = new WeakSet<WebSocket>();
+  /** The last picture of the screen, by its size. */
+  #picture: { at: number; most: number; taken: Promise<DesktopPicture> } | undefined;
   #engine: Promise<Engine> | undefined;
   #process: Bun.Subprocess | undefined;
   #idle: Timer | undefined;
@@ -112,6 +116,14 @@ export class Desktop {
 
   capture(window: string): Promise<DesktopPicture> {
     return pictureOfWindow(this.#eyes(), window);
+  }
+
+  /** The main display, small: for a page that only says which computers there are. */
+  async picture(most: number): Promise<DesktopPicture> {
+    const now = Date.now();
+    if (this.#picture?.most !== most || now - this.#picture.at > SAME_MS)
+      this.#picture = { at: now, most, taken: pictureOfScreen(this.#eyes(), most) };
+    return this.#picture.taken;
   }
 
   /** `opened` fails when there is nothing to see. `sound`: the form in which it comes, if it is to come. */

@@ -1,0 +1,392 @@
+/* Overview: the computers side by side, and under them the chats. Where there is room those have three columns of cards;
+   else they are one list. Every card, and every row, is as high as the others whatever is in it, and each part has its
+   place: when a chat starts to ask, or was answered, nothing moves. */
+[data-slot="overview"] {
+  --asks: #fff5e6;
+  container-type: inline-size;
+  .dark & {
+    --asks: color-mix(in srgb, #ff9f1a 11%, var(--surface));
+  }
+
+  > div {
+    width: 100%;
+    max-width: calc(48rem + 2rem);
+    margin: 0 auto;
+    padding: 28px 16px calc(40px + var(--stack-inset-bottom, 0px));
+    font-size: 14px;
+    line-height: 20px;
+
+    > h2 {
+      margin-bottom: 16px;
+      padding: 0 12px;
+      font-size: 24px;
+      line-height: 32px;
+      font-weight: 600;
+    }
+  }
+}
+
+/* The computers. What is in the picture is that computer's, so it has no line around it. */
+[data-slot="overview-computers"] {
+  display: flex;
+  gap: 12px;
+  margin: 0 -16px 28px;
+  padding: 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+[data-slot="overview-computer"] {
+  position: relative;
+  display: grid;
+  flex: none;
+  grid-template: "screen screen" auto "name terminal" 20px "status terminal" 16px / minmax(0, 1fr) auto;
+  width: 244px;
+
+  [data-part="screen"] {
+    display: grid;
+    grid-area: screen;
+    aspect-ratio: 16 / 10;
+    margin-bottom: 8px;
+    place-items: center;
+    overflow: hidden;
+    border-radius: var(--corner-notice);
+    background: var(--surface);
+
+    /* Inside, or the row that scrolls would cut it off. */
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+    > img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+  a[data-part="screen"] {
+    @media (hover: hover) {
+      &:hover {
+        background: var(--surface-2);
+      }
+    }
+  }
+  [data-part="name"],
+  [data-part="status"] {
+    overflow: hidden;
+    padding-left: 4px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  [data-part="name"] {
+    grid-area: name;
+    font-weight: 500;
+  }
+  [data-part="status"] {
+    grid-area: status;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    line-height: 16px;
+  }
+  [data-part="terminal"] {
+    grid-area: terminal;
+    align-self: center;
+    color: var(--muted-foreground);
+    > svg {
+      width: 20px;
+      height: 20px;
+    }
+  }
+  &[data-away] {
+    [data-part="screen"] > *,
+    [data-part="name"] {
+      opacity: 0.5;
+    }
+  }
+}
+
+/* One list, in a card as those of @veynode/ui: lit from above, and between two rows the same two lines. */
+[data-slot="overview-chats"] {
+  overflow: hidden;
+  border-radius: var(--corner-card);
+  background: var(--surface);
+
+  h2,
+  p {
+    display: none;
+  }
+}
+[data-slot="overview-chat"] {
+  position: relative;
+  display: grid;
+  grid-template: "icon title title end" 20px "icon where words end" 20px / 38px fit-content(50%) minmax(0, 1fr) auto;
+  align-content: center;
+  height: 60px;
+  padding: 0 16px;
+  background: var(--surface);
+  transition: background-color var(--dur-tint) var(--ease-out);
+
+  &::before {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 1px;
+    background: var(--emboss-dark);
+    box-shadow: 0 1px 0 var(--emboss-light);
+    pointer-events: none;
+    content: "";
+  }
+  section:not(:has(li) ~ section) > ul > &:first-child::before {
+    content: none;
+  }
+
+  &[data-status="waiting"] {
+    background: var(--asks);
+    [data-part="state"] {
+      display: none;
+    }
+    [data-part="words"] {
+      color: var(--foreground);
+    }
+  }
+  /* The shade lies on the ground, whichever it has. */
+  @media (hover: hover) {
+    &:hover {
+      background-image: linear-gradient(rgb(from var(--foreground) r g b / 0.03) 0 100%);
+    }
+  }
+
+  [data-part="icon"] {
+    grid-area: icon;
+    align-self: center;
+  }
+  [data-part="title"] {
+    grid-area: title;
+    overflow: hidden;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    /* All of the card is pressed, and has the ring. */
+    outline: none;
+    &::after {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      content: "";
+    }
+    &:focus-visible::after {
+      outline: 2px solid var(--ring);
+      outline-offset: -2px;
+    }
+  }
+  [data-part="state"] {
+    display: flex;
+    grid-area: end;
+    align-items: center;
+    gap: 6px;
+    height: 20px;
+    margin-left: 12px;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  [data-part="where"],
+  [data-part="words"] {
+    overflow: hidden;
+    color: var(--muted-foreground);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  [data-part="where"] {
+    grid-area: where;
+    &:not(:empty) + [data-part="words"]:not(:empty)::before {
+      padding: 0 6px;
+      color: var(--muted-foreground);
+      content: "·";
+    }
+  }
+  [data-part="words"] {
+    grid-area: words;
+    &[data-command] {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-variant-ligatures: none;
+      white-space: pre;
+    }
+  }
+  [data-part="answers"] {
+    position: relative;
+    display: flex;
+    grid-area: end;
+    align-self: center;
+    gap: 8px;
+    margin-left: 12px;
+    > * {
+      min-width: 64px;
+      --control: 32px;
+    }
+  }
+  [data-part="answered"] {
+    display: none;
+  }
+}
+
+/* A phone. */
+@media (width < 48rem) {
+  [data-slot="overview"] > div {
+    padding-top: 16px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+  [data-slot="overview-computers"] {
+    margin-bottom: 24px;
+  }
+  [data-slot="overview-computer"] {
+    grid-template-rows: auto 24px 20px;
+    [data-part="status"] {
+      font-size: 14px;
+      line-height: 20px;
+    }
+  }
+  [data-slot="overview-chat"] {
+    grid-template-rows: 24px 20px;
+    height: 72px;
+    [data-part="state"],
+    [data-part="where"],
+    [data-part="words"] {
+      font-size: 14px;
+      line-height: 20px;
+    }
+    [data-part="state"] {
+      height: 24px;
+    }
+    [data-part="answers"] > * {
+      min-width: 76px;
+      --control: 36px;
+    }
+  }
+}
+
+/* Room for three columns: the page is as broad as they are (`broad` of shell/Page.tsx). */
+@container (width >= 56rem) {
+  [data-slot="overview"] > div {
+    max-width: calc(70rem + 2rem);
+    padding-top: 20px;
+    > h2 {
+      display: none;
+    }
+  }
+  [data-slot="overview-computers"] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+    margin-inline: 0;
+    padding: 0;
+    overflow: visible;
+  }
+  [data-slot="overview-computer"] {
+    width: auto;
+  }
+  [data-slot="overview-chats"] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+    overflow: visible;
+    border-radius: 0;
+    background: none;
+
+    h2 {
+      display: block;
+      margin-bottom: 10px;
+      padding: 0 4px;
+      font-weight: 600;
+    }
+    /* In place of the first card, and as high. */
+    p {
+      display: grid;
+      height: 136px;
+      place-items: center;
+      border: 1px dashed color-mix(in srgb, var(--foreground) 9%, transparent);
+      border-radius: var(--corner-panel);
+      color: var(--muted-foreground);
+      > svg {
+        width: 20px;
+        height: 20px;
+      }
+    }
+    ul {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+  }
+  [data-slot="overview-chat"] {
+    grid-template: "icon title end" 24px "words words words" 40px "where where where" 24px / 30px minmax(0, 1fr) auto;
+    align-content: space-between;
+    height: 136px;
+    padding: 12px;
+    border-radius: var(--corner-panel);
+
+    &::before {
+      content: none !important;
+    }
+    [data-part="icon"] > * {
+      width: 22px !important;
+      height: 22px !important;
+    }
+    [data-part="title"] {
+      align-self: center;
+    }
+    [data-part="state"],
+    &[data-status="waiting"] [data-part="state"] {
+      display: flex;
+      height: 24px;
+    }
+    [data-part="words"] {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow-wrap: anywhere;
+      white-space: normal;
+      &[data-command] {
+        white-space: pre-wrap;
+      }
+      &::before {
+        content: none !important;
+      }
+    }
+    [data-part="where"] {
+      align-self: center;
+      font-size: 12px;
+    }
+    /* Over the foot, whose height they do not change. Of the card, not of a part of its grid. */
+    [data-part="answers"],
+    [data-part="answered"] {
+      position: absolute;
+      grid-area: auto;
+    }
+    [data-part="answers"] {
+      right: 8px;
+      bottom: 8px;
+    }
+    [data-part="answered"] {
+      right: 12px;
+      bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      height: 24px;
+      color: var(--muted-foreground);
+      font-size: 12px;
+      pointer-events: none;
+      > svg {
+        width: 14px;
+        height: 14px;
+      }
+    }
+    /* Two buttons, or what was answered, are beside it. */
+    &:has([data-part="answers"]) [data-part="where"] {
+      padding-right: 148px;
+    }
+    &:has([data-part="answered"]) [data-part="where"] {
+      padding-right: 80px;
+    }
+  }
+}

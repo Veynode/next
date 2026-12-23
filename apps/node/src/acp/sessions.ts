@@ -14,6 +14,10 @@ import { TerminalSession } from "./terminal-session";
 /** `onRemoved`: also for the side chats that went with a session, or with their tab. */
 type Listener = Omit<SessionListener, "onSideGone"> & { onRemoved: (sessionId: string) => void };
 
+/** So many chats a page shows with what was said in them, and so long apart their logs are read, which may be long. */
+const SHOWN = 8;
+const APART_MS = 250;
+
 /** All sessions of this computer. */
 export class Sessions {
   readonly #programs: AgentProgram[];
@@ -64,6 +68,13 @@ export class Sessions {
     // The shells of one that was left out are not known here.
     if (store.ids().every((id) => this.#sessions.has(id)))
       terminals.keep([...this.#sessions.values()].flatMap((session) => session.terminals.ids));
+    // Those from before a chat said what was said in it last.
+    const silent = [...this.#sessions.values()]
+      .filter((one) => one instanceof AgentSession)
+      .sort((a, b) => b.session.updatedAt - a.session.updatedAt)
+      .slice(0, SHOWN)
+      .filter(({ session }) => session.said === undefined);
+    for (const [i, session] of silent.entries()) setTimeout(() => session.tellWords(), (i + 1) * APART_MS).unref();
   }
 
   #add(program: AgentProgram, record: SessionRecord, draft?: { wanted: Setting[] }): AgentSession {
@@ -198,6 +209,7 @@ export class Sessions {
         status: "idle",
         asking: undefined,
         takeover: undefined,
+        said: undefined,
         createdAt: now,
         updatedAt: now,
       },

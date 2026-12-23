@@ -48,6 +48,7 @@ import { STOP_TASK, TASKS_WANTED } from "./claude-tasks";
 import type { AgentConnection } from "./connection";
 import { failureIn, failureOf, onceMore, retryIn, sentenceOf } from "./failures";
 import { handoff } from "./handoff";
+import { lastWords } from "./last-words";
 import {
   BYPASS,
   configOf,
@@ -507,6 +508,8 @@ export class AgentSession extends BaseSession {
         ...(titles.length > 0 && i === prompts.length - 1 && { apps: titles }),
         ...(how && { [how]: true }),
       });
+    // Not any more why the turn before it failed.
+    this.tellWords();
     let connection: AgentConnection | undefined;
     try {
       // Behind the person's words: a command of the agent's is only one at the start.
@@ -812,6 +815,8 @@ export class AgentSession extends BaseSession {
     this.#setRetrying(null);
     const news = withoutRepeats(update);
     if (news) this.log({ type: "update", update: news });
+    // What it said is whole once it does something.
+    if (update.sessionUpdate === "tool_call" && !isOfSubagent(update)) this.tellWords();
     this.#hearTool(update);
   }
 
@@ -1049,8 +1054,15 @@ export class AgentSession extends BaseSession {
     const [requestId, open] = [...this.#asked].find(([, { takeover }]) => takeover) ?? [];
     const takeover = requestId !== undefined && open?.takeover ? { ...open.takeover, requestId } : undefined;
     const now = this.session;
-    if (now.status !== status) this.setSession({ status, asking, takeover, updatedAt: Date.now() });
+    if (now.status !== status)
+      this.setSession({ status, asking, takeover, said: lastWords(this.events), updatedAt: Date.now() });
     else if (now.asking !== asking || now.takeover?.requestId !== requestId) this.setSession({ asking, takeover });
+  }
+
+  /** Says in the lists what its agent said last, if that is not there yet. */
+  tellWords(): void {
+    const said = lastWords(this.events);
+    if (said !== this.session.said) this.setSession({ said });
   }
 
   /** `bypassed`: whether the person has just chosen that mode, or another one. */

@@ -61,6 +61,7 @@ export type Results = {
   "desktop/fit": null;
   "desktop/windows": DesktopWindow[];
   "desktop/capture": DesktopPicture;
+  "desktop/picture": DesktopPicture;
   "channel/ack": null;
   "channel/close": null;
   "app/open": AppPage;

@@ -447,6 +447,7 @@ export function serve(options: ServerOptions) {
       if (!data.channels.has(params.channel)) throw new Error("The desktop is not open any more");
       return await desktop.capture(params.window);
     },
+    "desktop/picture": ({ most }) => desktop.picture(most),
     "channel/ack": (params, { data }) => {
       data.channels.get(params.channel)?.ack(params.bytes);
       return null;

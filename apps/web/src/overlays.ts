@@ -6,6 +6,7 @@ import { RenameDialog } from "./features/agents/RenameDialog"
 import { SessionDialog } from "./features/agents/SessionActions"
 import { TerminalIconDialog } from "./features/agents/TerminalIconDialog"
 import { PinnedDesktopDialog } from "./features/chats/PinnedDesktopDialog"
+import { AnswerDialog } from "./features/overview/AnswerDialog"
 import { later, WaitingDialog } from "./shell/later"
 
 const WAITING = createElement(WaitingDialog)
@@ -13,6 +14,7 @@ const WAITING_PAGES = createElement(WaitingDialog, { pages: true })
 
 /** The overlays there are, by their name in the address. Each draws its own `DialogTitle`. */
 export const overlays = {
+  answer: { view: AnswerDialog },
   chat: { view: SessionDialog },
   computer: { view: later(async () => (await import("./features/settings/ComputerDialog")).ComputerDialog, WAITING) },
   "computer-icon": {

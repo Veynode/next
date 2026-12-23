@@ -78,7 +78,7 @@ function commandOf(toolCall: ToolCallUpdate, events: SessionEvent[]): string | u
   return /^\S*\/(?:ba|z)?sh -lc '([^']+)'$/.exec(command)?.[1] ?? command;
 }
 
-function cut(text: string): string {
+export function cut(text: string): string {
   const lines = text.trim().split("\n");
   const short = lines.slice(0, MOST_LINES).join("\n");
   if (short.length > LONGEST) return `${short.slice(0, LONGEST).trimEnd()}…`;
