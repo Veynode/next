@@ -60,7 +60,7 @@ Content must be able to scroll to the screen edges and pass under the notch, the
 
 Whatever touches a screen edge uses these variables to keep clear of it:
 
-- Title bar: `position: sticky; top: 0`, `padding-top: var(--stack-inset-top)`, with a translucent, blurred background, so content scrolls under it.
+- Title bar: `position: sticky; top: 0`, `padding-top: var(--stack-inset-top)`, with a ground of its own or a fade, so content scrolls under it. Not blurred: a phone works that out anew for each picture while something moves under it.
 - `PageScroll`: ends with a built-in spacer of height `--stack-inset-bottom`, so the last line can scroll above the home indicator. Turn it off with `bottomInset={false}`.
 - Tab bar: give it to `StackView` with `tabBar={<Tabs />} tabBarHeight="44px"`. It belongs to the root page: on a push it moves away with the root page and is covered by the new page, on a return it slides back with it, and it does not remount when you switch tabs. Only root pages reserve the extra `tabBarHeight`. The keyboard covers the tab bar instead of pushing it up, and the root page reserves nothing for it while the keyboard is up. Style it with `position: absolute; bottom: 0` and keep its content clear with `--stack-inset-bottom`, so the background reaches the very bottom of the screen. Do not show and hide it yourself outside the stack based on `stack.length === 1`: it would suddenly disappear or appear on the first frame of the transition.
 - Anything else that floats over the page: pass `safeArea={{ bottom: "44px" }}`. A string is added to the device value, and the page's spacer then includes it. `false` means this edge is not kept clear.
