@@ -108,9 +108,13 @@ export async function runNode({ dev, nth, port, origins, root, home, script }: O
       home,
       () => findEngine(home, compiled ? beside("screen-relay") : undefined),
       holder,
-      agentDesktopProgram !== undefined && existsSync(frontWindow)
-        ? { front: frontWindow, hands: [...(holder === undefined ? [] : [holder]), agentDesktopProgram] }
-        : undefined,
+      // Under Wayland no program gets a picture of a single window.
+      agentDesktopProgram === undefined || (process.platform === "linux" && process.env.WAYLAND_DISPLAY)
+        ? undefined
+        : {
+            hands: [...(holder === undefined ? [] : [holder]), agentDesktopProgram],
+            ...(existsSync(frontWindow) && { front: frontWindow }),
+          },
     ),
     agentDesktop: agentDesktopProgram,
     holder: holder === undefined ? undefined : { program: holder, guide: join(brought, "permission-guide") },

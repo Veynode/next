@@ -122,7 +122,7 @@ export function BenchPage(fromAbove: FromAbove) {
     >
       {!phone && (
         // Only where the bench covers the session, and at the place of the session's own, which is there to press beside it.
-        <div className="absolute top-[var(--stack-inset-top,0px)] right-2 z-10 flex h-14 items-center @min-[720px]:hidden">
+        <div className="absolute top-[var(--stack-inset-top,0px)] right-2 z-10 flex h-(--title-bar) items-center @min-[720px]:hidden">
           <BenchToggle sessionId={sessionId} />
         </div>
       )}

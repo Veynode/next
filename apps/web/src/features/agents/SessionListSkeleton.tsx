@@ -8,7 +8,7 @@ import {
   Skeleton,
 } from "@veynode/ui"
 
-import { CHAT_ICON, FOLDER_CHATS, FOLDER_ICON, FOLDER_ROW } from "./list-look"
+import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
 
 /** The folders and the chats in them: how long their names are, in % of what a row has room for. */
 const FOLDERS = [
@@ -29,16 +29,16 @@ export function SessionListSkeleton() {
         {FOLDERS.map(({ name, chats }) => (
           <SidebarMenuItem key={name} render={<div />}>
             <div className={FOLDER_ROW}>
-              <span className={FOLDER_ICON}>
+              <span className={ROW_ICON}>
                 <Skeleton className="h-4 w-5 rounded-[5px] max-md:h-5 max-md:w-6" />
               </span>
               <Skeleton className="h-3 rounded-full" style={{ width: `${name}%` }} />
             </div>
-            <SidebarMenuSub className={FOLDER_CHATS} render={<div />}>
+            <SidebarMenuSub className={`-mt-px -mb-1 ${FOLDER_CHATS}`} render={<div />}>
               {chats.map((title) => (
-                <SidebarMenuSubItem key={title} render={<div />}>
+                <SidebarMenuSubItem key={title} className={CHAT_ROW} render={<div />}>
                   <SidebarMenuSubButton render={<div />}>
-                    <span className={CHAT_ICON}>
+                    <span className={ROW_ICON}>
                       <Skeleton className="size-4 rounded-full max-md:size-5" />
                     </span>
                     <Skeleton className="h-3 rounded-full" style={{ width: `${title}%` }} />

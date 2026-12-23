@@ -80,7 +80,7 @@
   --corner-card: 22px; /* cards, the composer */
   --corner-dialog: 24px;
   --corner-drawer: 40px; /* a dialog on a phone, 16px from the corners of the screen: those are 39 to 62px on an iPhone */
-  --corner-sheet: 26px;
+  --corner-sheet: 9px; /* the page on a wide screen: as far from the corner of a Mac's window (17px) as from its edges (8px) */
   --corner-round: 999px;
   /* Shadows. What lies on a page has none. */
   --shadow-small:
@@ -219,7 +219,7 @@
   --faint: #7c7c83;
   --emboss-light: rgb(255 255 255 / 0.06);
   --emboss-dark: rgb(0 0 0 / 0.32);
-  --engrave: 0 -1px 0 rgb(0 0 0 / 0.7);
+  --engrave: none; /* on the dark paper it does not show, on anything lighter it is a smear */
   --done: #2fd08a;
   --done-tint: #1a3931;
   --failed: #ff6d72;

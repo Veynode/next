@@ -7,12 +7,10 @@ import {
   ChevronLeft,
   CircleQuestionMarkIcon,
   CommandIcon,
-  MicIcon,
-  MicOffIcon,
+  MaximizeIcon,
+  MinimizeIcon,
   MonitorIcon,
   SmartphoneIcon,
-  Volume2Icon,
-  VolumeXIcon,
 } from "lucide-react"
 import {
   type CSSProperties,
@@ -30,13 +28,16 @@ import { computerUser, useStopComputerUse } from "../../shell/computer-use"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, TitleBar } from "../../shell/Page"
+import { FullScreenBar } from "./FullScreenBar"
 import { cssOf, Pointer, type Shape, shapeOf } from "./Pointer"
 import { permissionsQuery } from "./queries"
 import { type DesktopScreen, openScreen } from "./screen"
 import { ScrollStick } from "./ScrollStick"
-import { openDesktopAtom, type OpenDesktop } from "./shortcuts"
+import { SoundPanel } from "./SoundPanel"
+import { type ChatBeside, openDesktopAtom, type OpenDesktop } from "./shortcuts"
 import { TouchKeys } from "./TouchKeys"
 import { TouchPad } from "./TouchPad"
+import { useFullScreen } from "./use-full-screen"
 import { useHands } from "./use-hands"
 import { useSound } from "./use-sound"
 import { useView } from "./use-view"
@@ -63,7 +64,7 @@ const areKeysFree = () => {
 }
 
 /** Buttons on one ground. One that is on has its own. */
-const GROUP = "flex w-fit rounded-lg bg-muted *:not-aria-pressed:bg-transparent"
+const GROUP = "flex w-fit rounded-lg bg-muted [&>:not([aria-pressed=true],[data-on])]:bg-transparent"
 
 const onVisible = (tell: () => void) => {
   document.addEventListener("visibilitychange", tell)
@@ -89,7 +90,11 @@ export function Desktop({
 }: {
   place: Place
   /** It is in a tab beside a chat, which has a title and the way back already. */
-  beside?: { agentWorks: boolean }
+  beside?: {
+    agentWorks: boolean
+    /** What takes a picture of the screen along with the next words. A terminal has nobody to tell. */
+    chat: Pick<ChatBeside, "id" | "show"> | undefined
+  }
   /** Between the title and the screen, which a keyboard does not cover. */
   notice?: ReactNode
   onBack: (() => void) | undefined
@@ -141,8 +146,10 @@ export function Desktop({
   const agentUses = computerUser(place)?.isBlocked === false
   const { stop, isStopping } = useStopComputerUse(place)
   const navigator = useAppNavigator()
-  const { sound, microphone, onSound } = useSound({ screen, there: audio, active })
+  const { onSound, ...sounds } = useSound({ screen, there: audio, active })
   const hear = useEffectEvent(onSound)
+
+  const full = useFullScreen(isOpen && shown && error === undefined)
 
   // The engine needs the same permissions, and only says that it could not start.
   const { data: use } = useQuery({ ...permissionsQuery(place), enabled: error !== undefined && online })
@@ -236,17 +243,38 @@ export function Desktop({
   // The shortcuts are a dialog over this page, which only knows what is open.
   const setOpenDesktop = useSetAtom(openDesktopAtom)
   const pressThere = useEffectEvent(press)
+  const chatId = beside?.chat?.id
+  const showChat = useEffectEvent(() => beside?.chat?.show())
+  const hasWindows = facts?.windows === true
   useEffect(() => {
     if (!active) return
+    const opened = () => {
+      if (!screen.current) throw new Error("No desktop is open")
+      return screen.current
+    }
     const own: OpenDesktop = {
       name,
       system,
       press: (codes) => pressThere(codes),
-      clipboard: (text) => screen.current?.clipboard(text) ?? Promise.reject(new Error("No desktop is open")),
+      clipboard: async (text) => await opened().clipboard(text),
+      chat:
+        chatId === undefined
+          ? undefined
+          : {
+              id: chatId,
+              show: () => showChat(),
+              picture: async () => {
+                const picture = await opened().copy()
+                if (!picture) throw new Error("There is no picture yet")
+                return picture
+              },
+              windows: hasWindows ? async () => await opened().windows() : undefined,
+              capture: async (window) => await opened().capture(window),
+            },
     }
     setOpenDesktop(own)
     return () => setOpenDesktop((now) => (now === own ? undefined : now))
-  }, [active, name, system, setOpenDesktop])
+  }, [active, name, system, chatId, hasWindows, setOpenDesktop])
 
   const bar = (children?: ReactNode) => (
     <>
@@ -329,8 +357,7 @@ export function Desktop({
   const { displays = [], display: shownDisplay } = facts ?? {}
   const tools = active && (
     <>
-      {sound && tool("Sound", sound.on ? <Volume2Icon /> : <VolumeXIcon />, sound.toggle, sound.on)}
-      {microphone && tool("Microphone", microphone.on ? <MicIcon /> : <MicOffIcon />, microphone.toggle, microphone.on)}
+      <SoundPanel {...sounds} name={name} field={field} inBar={full.on} />
       {displays.length > 1 && !alone && (
         <Picker
           title="Displays"
@@ -357,6 +384,15 @@ export function Desktop({
     </>
   )
   const shortcuts = active && tool("Shortcuts", <CommandIcon />, () => navigator.openOverlay("desktop-shortcuts"))
+  const toggleFull = () => {
+    full.toggle()
+    // Where the keys went may be gone with the chat.
+    if (active) field.current?.focus({ preventScroll: true })
+  }
+  // Only with a mouse: a phone gives the picture all it has already.
+  const fullScreen =
+    shown &&
+    tool(full.on ? "Leave full screen" : "Full screen", full.on ? <MinimizeIcon /> : <MaximizeIcon />, toggleFull)
   const news = !online
     ? "Not connected"
     : taken
@@ -375,23 +411,37 @@ export function Desktop({
       // A tap on the picture is for the computer, which has the keyboard.
       data-stack-keep-keyboard=""
       // On a phone on its side the rest of the app makes room: see app.css.
-      data-remote-screen=""
-      className="relative flex min-h-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)] sideways:bg-black sideways:pb-0"
+      data-remote-screen={full.on ? "full" : ""}
+      className={`relative flex min-h-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)] sideways:bg-black sideways:pb-0 ${
+        full.on ? "bg-black" : ""
+      }`}
     >
       <div className="sideways:hidden">
-        {bar(
+        {full.on ? (
           <>
-            <div className="mr-2 flex gap-1.5 pointer-coarse:hidden">
+            {notice}
+            <FullScreenBar>
               {tools}
               {shortcuts}
-            </div>
-            {shape("mr-2 max-md:mr-1")}
-          </>,
+              {fullScreen}
+            </FullScreenBar>
+          </>
+        ) : (
+          bar(
+            <>
+              <div className="mr-2 flex gap-1.5 pointer-coarse:hidden">
+                {tools}
+                {shortcuts}
+                {fullScreen}
+              </div>
+              {shape("mr-2 max-md:mr-1")}
+            </>,
+          )
         )}
       </div>
       <div
         ref={frame}
-        className={`relative mx-3 my-2 min-h-0 flex-1 overflow-clip [-webkit-touch-callout:none] select-none pointer-coarse:m-0 ${
+        className={`relative min-h-0 flex-1 overflow-clip [-webkit-touch-callout:none] select-none pointer-coarse:m-0 ${full.on ? "" : "mx-3 my-2"} ${
           // The buttons on both sides would cover the window.
           alone
             ? "sideways:mr-[calc(var(--stack-inset-right,0px)+72px)] sideways:ml-[calc(var(--stack-inset-left,0px)+64px)]"
@@ -425,7 +475,9 @@ export function Desktop({
       <Notice
         className={
           news
-            ? "mx-3 my-2 sideways:absolute sideways:bottom-1 sideways:left-1/2 sideways:-translate-x-1/2 sideways:shadow-lg"
+            ? `mx-3 my-2 sideways:absolute sideways:bottom-1 sideways:left-1/2 sideways:-translate-x-1/2 sideways:shadow-lg ${
+                full.on ? "absolute bottom-1 left-1/2 -translate-x-1/2 shadow-lg" : ""
+              }`
             : "sr-only"
         }
       >

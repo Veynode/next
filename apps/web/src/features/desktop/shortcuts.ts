@@ -1,21 +1,30 @@
-import type { DesktopSystem } from "@veynode/protocol"
+import type { DesktopPicture, DesktopSystem, DesktopWindow } from "@veynode/protocol"
 import { atom } from "jotai"
 
 import { savedAtom } from "../../shell/use-saved"
 import { codeOf } from "./wire"
 
-/** As the person reads the keys of each system, which is also what is pressed: see `codesOf`. */
+/** As the person reads the keys of each system, which is also what is pressed: see `pressKeys`. */
 export type Shortcut = { name: string } & Partial<Record<DesktopSystem, string>>
 
 const NAMES: Partial<Record<string, string>> = {
   ...{ "⌘": "MetaLeft", "⇧": "ShiftLeft", "⌃": "ControlLeft", "⌥": "AltLeft" },
-  ...{ Ctrl: "ControlLeft", Shift: "ShiftLeft", Alt: "AltLeft" },
+  ...{ Ctrl: "ControlLeft", Shift: "ShiftLeft", Alt: "AltLeft", Super: "MetaLeft", Print: "PrintScreen" },
   ...{ "←": "ArrowLeft", "→": "ArrowRight", "↑": "ArrowUp", "↓": "ArrowDown", "⌫": "Backspace", Esc: "Escape" },
 }
 /** The keys of "⇧⌘Z" or "Ctrl+Shift+Z", in the order they go down. */
 export function codesOf(keys: string): string[] {
   const parts = keys.includes("+") ? keys.split("+") : (keys.match(/[⌘⇧⌃⌥]|[^⌘⇧⌃⌥]+/gu) ?? [])
   return parts.map((part) => NAMES[part] ?? codeOf(part) ?? part)
+}
+
+/** So long a system takes until it listens to what comes after a shortcut. */
+const STEP_MS = 400
+/** Presses a shortcut. After a space is what comes once the first is there, as in "⇧⌘4 Space". */
+export function pressKeys(keys: string, press: (codes: readonly string[]) => void): void {
+  for (const [i, step] of keys.split(" ").entries())
+    if (i === 0) press(codesOf(step))
+    else setTimeout(() => press(codesOf(step)), i * STEP_MS)
 }
 
 export const PASTE = { mac: "⌘V", linux: "Ctrl+V" }
@@ -26,11 +35,14 @@ export const SHORTCUTS: { title: string; shortcuts: Shortcut[] }[] = [
     shortcuts: [
       { name: "Copy", mac: "⌘C", linux: "Ctrl+C" },
       { name: "Paste", ...PASTE },
+      { name: "Paste plain", mac: "⌥⇧⌘V", linux: "Ctrl+Shift+V" },
       { name: "Cut", mac: "⌘X", linux: "Ctrl+X" },
       { name: "Undo", mac: "⌘Z", linux: "Ctrl+Z" },
       { name: "Redo", mac: "⇧⌘Z", linux: "Ctrl+Shift+Z" },
       { name: "Select all", mac: "⌘A", linux: "Ctrl+A" },
       { name: "Find", mac: "⌘F", linux: "Ctrl+F" },
+      { name: "Find next", mac: "⌘G", linux: "Ctrl+G" },
+      { name: "Open", mac: "⌘O", linux: "Ctrl+O" },
       { name: "Save", mac: "⌘S", linux: "Ctrl+S" },
       { name: "Print", mac: "⌘P", linux: "Ctrl+P" },
       { name: "Delete word", mac: "⌥⌫", linux: "Ctrl+⌫" },
@@ -40,9 +52,12 @@ export const SHORTCUTS: { title: string; shortcuts: Shortcut[] }[] = [
     title: "Windows and tabs",
     shortcuts: [
       { name: "Switch app", mac: "⌘Tab", linux: "Alt+Tab" },
+      { name: "Switch window", mac: "⌘`", linux: "Alt+`" },
       { name: "New window", mac: "⌘N", linux: "Ctrl+N" },
       { name: "Close window", mac: "⌘W", linux: "Ctrl+W" },
+      { name: "Full screen", mac: "⌃⌘F", linux: "F11" },
       { name: "Minimize", mac: "⌘M" },
+      { name: "Hide app", mac: "⌘H" },
       { name: "Quit app", mac: "⌘Q", linux: "Alt+F4" },
       { name: "New tab", mac: "⌘T", linux: "Ctrl+T" },
       { name: "Next tab", mac: "⌃Tab", linux: "Ctrl+Tab" },
@@ -52,6 +67,10 @@ export const SHORTCUTS: { title: string; shortcuts: Shortcut[] }[] = [
       { name: "Reload", mac: "⌘R", linux: "F5" },
       { name: "Back", mac: "⌘←", linux: "Alt+←" },
       { name: "Forward", mac: "⌘→", linux: "Alt+→" },
+      { name: "Zoom in", mac: "⌘=", linux: "Ctrl+=" },
+      { name: "Zoom out", mac: "⌘-", linux: "Ctrl+-" },
+      { name: "Actual size", mac: "⌘0", linux: "Ctrl+0" },
+      { name: "App settings", mac: "⌘," },
     ],
   },
   {
@@ -70,14 +89,30 @@ export const SHORTCUTS: { title: string; shortcuts: Shortcut[] }[] = [
     ],
   },
   {
+    // Those stay on that computer. "Add to Context" is for the chat.
+    title: "Screenshots there",
+    shortcuts: [
+      { name: "Save screen", mac: "⇧⌘3", linux: "Shift+Print" },
+      { name: "Save area", mac: "⇧⌘4" },
+      { name: "Save window", mac: "⇧⌘4 Space", linux: "Alt+Print" },
+      { name: "Copy screen", mac: "⌃⇧⌘3" },
+      { name: "Copy area", mac: "⌃⇧⌘4" },
+      { name: "Copy window", mac: "⌃⇧⌘4 Space" },
+      { name: "Screenshot", mac: "⇧⌘5", linux: "Print" },
+    ],
+  },
+  {
     title: "System",
     shortcuts: [
-      { name: "Search", mac: "⌘Space" },
+      { name: "Search", mac: "⌘Space", linux: "Super" },
       { name: "All windows", mac: "⌃↑" },
-      { name: "Show desktop", mac: "F11" },
-      { name: "Screenshot", mac: "⇧⌘5" },
+      { name: "App windows", mac: "⌃↓" },
+      { name: "Space left", mac: "⌃←" },
+      { name: "Space right", mac: "⌃→" },
+      { name: "Show desktop", mac: "F11", linux: "Super+D" },
+      { name: "Emoji", mac: "⌃⌘Space" },
       { name: "Force quit", mac: "⌥⌘Esc" },
-      { name: "Lock screen", mac: "⌃⌘Q" },
+      { name: "Lock screen", mac: "⌃⌘Q", linux: "Super+L" },
     ],
   },
 ]
@@ -100,6 +135,18 @@ export const recentShortcutsAtom = atom(
     set(recentAtom, [name, ...get(recentAtom).filter((other) => other !== name)].slice(0, RECENT)),
 )
 
+/** The chat beside a desktop, and what of the desktop can go into it. */
+export type ChatBeside = {
+  id: string
+  /** Goes to its composer, where the desktop hides it. */
+  show: () => void
+  /** Of all that is shown now. */
+  picture: () => Promise<Blob>
+  /** Undefined: that computer takes no pictures of single windows. */
+  windows: (() => Promise<DesktopWindow[]>) | undefined
+  capture: (window: string) => Promise<DesktopPicture>
+}
+
 /** The desktop that the person controls on the page, for the dialogs over it. */
 export type OpenDesktop = {
   name: string
@@ -108,5 +155,6 @@ export type OpenDesktop = {
   press: (codes: readonly string[]) => void
   /** Puts this into its clipboard, or gives the text that is there. */
   clipboard: (text?: string) => Promise<string>
+  chat: ChatBeside | undefined
 }
 export const openDesktopAtom = atom<OpenDesktop | undefined>(undefined)

@@ -4,7 +4,7 @@ import { useAtomValue } from "jotai"
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CornerDownLeft, Delete, KeyboardIcon } from "lucide-react"
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react"
 
-import { codesOf, recentShortcutsAtom } from "./shortcuts"
+import { pressKeys, recentShortcutsAtom } from "./shortcuts"
 
 type Key = { code: string; name: string; label: ReactNode; holds?: true }
 
@@ -100,7 +100,7 @@ export function TouchKeys({ system, held, onHold, onPress, onKeyboard }: TouchKe
               key={name}
               className="px-3 sideways:hidden"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onPress(codesOf(keys))}
+              onClick={() => pressKeys(keys, onPress)}
             >
               {name}
             </Keycap>

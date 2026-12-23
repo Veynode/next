@@ -229,6 +229,10 @@ const requestSchemas = {
     channel,
     size: z.object({ width: z.number().min(100).max(4000), height: z.number().min(100).max(4000) }).nullable(),
   }),
+  /** The windows on the screen there, the one in front first, for who shows that screen. */
+  "desktop/windows": z.object({ channel }),
+  /** A picture of one of them by itself, also where others cover it. */
+  "desktop/capture": z.object({ channel, window: z.string().min(1).max(200) }),
   /** So many bytes more are dealt with. The node sends only a little ahead of this. */
   "channel/ack": z.object({ channel, bytes: z.number().int().min(1) }),
   "channel/close": z.object({ channel }),

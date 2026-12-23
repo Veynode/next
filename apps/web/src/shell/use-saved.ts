@@ -14,6 +14,9 @@ type Preference =
   | "accent"
   | "script"
   | "desktop-sound"
+  | "desktop-volume"
+  | "desktop-speaker"
+  | "desktop-microphone"
   | "desktop-shortcuts"
   | "desktop-zoom-hint"
 
@@ -57,7 +60,7 @@ export function savedAtom<T>(preference: Preference, read: (saved: unknown) => T
 
 /** What was saved if it is of the same kind, and else this. */
 export const orElse =
-  <T extends number | boolean>(initial: T) =>
+  <T extends number | boolean | string>(initial: T) =>
   (saved: unknown): T =>
     typeof saved === typeof initial ? (saved as T) : initial
 

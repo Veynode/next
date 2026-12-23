@@ -25,11 +25,36 @@ function sayUse(type: "playback" | "play-and-record"): void {
   if (session) session.type = type
 }
 
-let output: AudioContext | undefined
+let output: { context: AudioContext; gain: GainNode } | undefined
+/** How loud it is, from 0 to 1, and the id of what it is played on: "" is the one of the system. */
+const tuned = { volume: 1, speaker: "" }
+
+type WithSpeaker = { setSinkId?: (id: string) => Promise<void> }
+/** Not every browser lets a page choose what it is played on. */
+export const canChooseSpeaker = () =>
+  "AudioContext" in globalThis && typeof (AudioContext.prototype as WithSpeaker).setSinkId === "function"
+/** One that is gone or not allowed changes nothing. */
+const playOn = (context: AudioContext) => void (context as WithSpeaker).setSinkId?.(tuned.speaker).catch(() => {})
+
+export function tuneSound(volume: number, speaker: string): void {
+  const isOther = speaker !== tuned.speaker
+  Object.assign(tuned, { volume, speaker })
+  if (!output) return
+  // At once it would crackle.
+  output.gain.gain.setTargetAtTime(volume, output.context.currentTime, 0.015)
+  if (isOther) playOn(output.context)
+}
+
 /** A browser lets a page be heard once the person has pressed something: call this while they do. */
-export function wakeSound(): AudioContext {
-  output ??= new AudioContext({ latencyHint: "interactive", sampleRate: RATE })
-  output.resume().catch(() => {})
+export function wakeSound(): { context: AudioContext; gain: GainNode } {
+  if (!output) {
+    const context = new AudioContext({ latencyHint: "interactive", sampleRate: RATE })
+    const gain = new GainNode(context, { gain: tuned.volume })
+    gain.connect(context.destination)
+    output = { context, gain }
+    if (tuned.speaker) playOn(context)
+  }
+  output.context.resume().catch(() => {})
   return output
 }
 
@@ -50,7 +75,7 @@ export type Player = { play: (sound: Sound) => void; close: () => void }
 /** Plays what another computer plays, until it is closed. */
 export function openPlayer(): Player {
   sayUse("playback")
-  const context = wakeSound()
+  const { context, gain } = wakeSound()
   let node: AudioWorkletNode | undefined
   let decoder: AudioDecoder | undefined
   let closed = false
@@ -60,7 +85,7 @@ export function openPlayer(): Player {
     () => {
       if (closed) return
       node = new AudioWorkletNode(context, "sound", { numberOfInputs: 0, outputChannelCount: [2] })
-      node.connect(context.destination)
+      node.connect(gain)
     },
     () => {},
   )
@@ -96,11 +121,48 @@ export function openPlayer(): Player {
   }
 }
 
-/** Hears the person until what it resolves to is called. Fails when they do not allow it. */
-export async function openMicrophone(hear: (pcm: Uint8Array) => void, ended: () => void): Promise<() => void> {
+export type AudioDevice = { kind: MediaDeviceKind; id: string; name: string }
+
+/** What there is to hear with and to speak into. A browser tells nothing of them before it lets the page listen. */
+export async function listAudioDevices(): Promise<AudioDevice[]> {
+  const all = (await navigator.mediaDevices?.enumerateDevices()) ?? []
+  return (
+    all
+      // Chrome has two more, which are one of the others: that is what "" is for.
+      .filter(({ deviceId }) => !["", "default", "communications"].includes(deviceId))
+      .map(({ kind, deviceId, label }) => ({ kind, id: deviceId, name: label }))
+  )
+}
+
+/** Asks the person to let the page listen, only for the names. */
+export async function askForAudioDevices(): Promise<void> {
+  sayUse("play-and-record")
+  try {
+    const heard = await navigator.mediaDevices.getUserMedia({ audio: true })
+    for (const track of heard.getTracks()) track.stop()
+  } finally {
+    sayUse("playback")
+  }
+}
+
+/**
+ * Hears the person until what it resolves to is called. Fails when they do not allow it. `device`: the id of the
+ * microphone. It is another one when that is gone.
+ */
+export async function openMicrophone(
+  device: string,
+  hear: (pcm: Uint8Array) => void,
+  ended: () => void,
+): Promise<() => void> {
   sayUse("play-and-record")
   const heard = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    audio: {
+      channelCount: 1,
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      ...(device && { deviceId: device }),
+    },
   })
   // At the rate of the microphone: not every browser brings two together.
   const context = new AudioContext({ latencyHint: "interactive" })

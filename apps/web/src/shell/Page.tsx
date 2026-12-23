@@ -67,7 +67,7 @@ export function TitleBar({ title, icon, onBack, wide = false, over = false, onTi
       // Beside the keyboard on a phone on its side there is room for the words, and for nothing else.
       className={`flex-none px-4 pt-[var(--stack-inset-top,0px)] in-data-stack-tight:not-focus-within:hidden ${over ? "" : "bg-background"} ${over || title === undefined ? "" : "border-b"}`}
     >
-      <div className={`mx-auto flex h-14 w-full ${wide ? "" : "max-w-3xl"} items-center gap-2`}>
+      <div className={`mx-auto flex h-(--title-bar) w-full ${wide ? "" : "max-w-3xl"} items-center gap-2`}>
         {phone && onBack && (
           // Its arrow stands at the column's edge.
           <div className="-ml-2 flex flex-none">
