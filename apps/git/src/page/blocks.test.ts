@@ -1,8 +1,8 @@
 import { fileDiff } from "@veynode/ui"
 import { expect, test } from "bun:test"
 
-import type { GitFile } from "../git"
-import { blocksOf, choose, chooseFile, partOf } from "./blocks"
+import type { GitFile, GitStatus } from "../git"
+import { blocksOf, choose, chooseFile, partOf, stillLeft, takesAll } from "./blocks"
 
 const oldText = "1\n2\n3\n4\n5\n"
 const newText = "0\n1\ntwo\n3\n4\n"
@@ -30,14 +30,17 @@ test("each change says which lines it takes the place of", () => {
 test("a change stays out while the file changes elsewhere, also when another one is the same", () => {
   const twice = blocksOf(fileDiff("a\nb\n", "x\na\nx\nb\n").lines)
   const { leftBlocks } = choose(none, "a", twice, 1, false)
-  const part = partOf(file, { oldText: "a\nb\n", newText: "x\na\nx\nb\nnew\n" }, leftBlocks.get("a")!)
-  expect(part).toEqual({
-    path: "a",
-    version: "v",
-    blocks: [
-      { old: [0, 0], new: [0, 1] },
-      { old: [2, 2], new: [4, 5] },
-    ],
+  const now = partOf(file, { oldText: "a\nb\n", newText: "x\na\nx\nb\nnew\n" }, leftBlocks.get("a")!)
+  expect(now).toEqual({
+    part: {
+      path: "a",
+      version: "v",
+      blocks: [
+        { old: [0, 0], new: [0, 1] },
+        { old: [2, 2], new: [4, 5] },
+      ],
+    },
+    gone: [],
   })
 })
 
@@ -50,7 +53,25 @@ test("a file of which every change is left out is left out, and one of which non
   now = choose(now, "a", blocks, 1, true)
   expect(now.leftBlocks.get("a")).toEqual([blocks[0]!.key, blocks[2]!.key])
   expect(chooseFile(now, "a", true)).toEqual(none)
-  // Those that were left out are not there any more, or only those are.
-  expect(partOf(file, { oldText: "a\n", newText: "b\n" }, [blocks[0]!.key])).toBe("all")
-  expect(partOf(file, { oldText: "1\n", newText: "0\n1\n" }, [blocks[0]!.key])).toBeUndefined()
+})
+
+test("a change that was left out and is another one now is told of, not taken along", () => {
+  const { key } = blocks[0]!
+  expect(partOf(file, { oldText: "1\n", newText: "0\n1\n" }, [key])).toEqual({ part: undefined, gone: [] })
+  expect(partOf(file, { oldText: "1\n", newText: "zero\n1\n" }, [key]).gone).toEqual([key])
+})
+
+test("what is left out stays out while it is away or not listed, until there is another commit", () => {
+  const status = (commit: string, files: string[], total = files.length) => {
+    const uncommitted = { files: files.map((path) => ({ ...file, path })), total, added: 0, deleted: 0 }
+    return { commit, uncommitted } as GitStatus
+  }
+  const out = { left: new Set(["z"]), leftBlocks: new Map([["b", ["+x\n"]]]) }
+  const before = status("1", ["b", "z"])
+  // An agent has stashed them; or a build has made more than are listed.
+  expect(stillLeft(out, before, status("1", []))).toEqual(out)
+  expect(stillLeft(out, before, status("2", ["a"], 400))).toEqual(out)
+  expect(takesAll(out, status("2", ["a"], 400).uncommitted)).toBe(false)
+  expect(stillLeft(out, before, status("2", ["a"]))).toEqual(none)
+  expect(takesAll(out, status("1", ["a"]).uncommitted)).toBe(true)
 })

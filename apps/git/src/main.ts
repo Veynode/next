@@ -10,5 +10,7 @@ const folders = new Folders();
 const read = (file: string) => Bun.file(new URL(file, import.meta.url)).text();
 serveStdio(() => gitServer(folders, read));
 
-// Its client is gone, and it with it.
-process.stdin.on("end", () => process.exit(0));
+// Its client is gone, and it with it. First it ends what it is changing: half of a commit would stay behind.
+const end = () => void folders.settled().then(() => process.exit(0));
+process.stdin.on("end", end);
+process.on("SIGTERM", end);

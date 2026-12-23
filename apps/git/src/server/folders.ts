@@ -98,6 +98,11 @@ export class Folders {
     return repository;
   }
 
+  /** Nothing is being changed any more. */
+  async settled(): Promise<void> {
+    await Promise.all([...this.#followed.values()].map(({ repository }) => repository.settled));
+  }
+
   close(): void {
     for (const { watch, idle } of this.#followed.values()) {
       clearTimeout(idle);

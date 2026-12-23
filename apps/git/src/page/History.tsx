@@ -43,7 +43,7 @@ export function History({ status, onAdd }: HistoryProps) {
   const { branch, commit, refs } = status
   const of = isGone(chosen.ref, status) ? { ...chosen, ref: null } : chosen
   const found = of.path === undefined && query ? query : undefined
-  const { log, busy, error, more } = useHistory({ ...of, query: found }, `${refs} ${commit} ${branch}`)
+  const { log, version, busy, error, more } = useHistory({ ...of, query: found }, `${refs} ${commit} ${branch}`)
   const commits = log?.commits
   // Of some of the commits only, a graph would show lines that are not there.
   const whole = found === undefined && of.path === undefined && !busy
@@ -90,6 +90,7 @@ export function History({ status, onAdd }: HistoryProps) {
             // Another list starts at its top.
             key={JSON.stringify(of)}
             onEnd={log.more ? more : undefined}
+            version={version}
             onBranch={name}
           />
         )}
@@ -167,10 +168,12 @@ type CommitsProps = {
   last: string | null
   /** The person is close to the last one, and there are more. */
   onEnd: (() => void) | undefined
+  /** The commits were read again: what was asked for at their end is not coming any more. */
+  version: string | undefined
   onBranch: (from: From) => void
 }
 
-function Commits({ commits, graph, branch, last, onEnd, onBranch }: CommitsProps) {
+function Commits({ commits, graph, branch, last, onEnd, version, onBranch }: CommitsProps) {
   const phone = useIsMobile()
   const height = useRowHeight()
   const [, run] = useRun()
@@ -201,7 +204,7 @@ function Commits({ commits, graph, branch, last, onEnd, onBranch }: CommitsProps
         />
       ))}
       {/* A new one after each time: it may still be in view. */}
-      {onEnd && <End key={commits.length} onSeen={onEnd} />}
+      {onEnd && <End key={`${commits.length} ${version}`} onSeen={onEnd} />}
     </Rows>
   )
 }

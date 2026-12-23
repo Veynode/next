@@ -42,10 +42,10 @@ export function useHistory({ ref, path, query }: GitLogOf, version: string) {
     }
   }, [of, version, current, most, times])
 
-  const adding = useRef(false)
+  const adding = useRef<Loaded>(undefined)
   const more = () => {
-    if (!current || !loaded.more || adding.current) return
-    adding.current = true
+    if (!current || !loaded.more || adding.current === loaded) return
+    adding.current = loaded
     const { commits } = loaded
     ask<GitLog>("log", { ...(JSON.parse(of) as GitLogOf), skip: commits.length, most: PAGE })
       .then(
@@ -55,9 +55,9 @@ export function useHistory({ ref, path, query }: GitLogOf, version: string) {
         () => undefined,
       )
       .finally(() => {
-        adding.current = false
+        if (adding.current === loaded) adding.current = undefined
       })
   }
   /** What was found before stays until there is something else. */
-  return { log: loaded, busy: !same, error: failed?.error, more }
+  return { log: loaded, version: loaded?.version, busy: !same, error: failed?.error, more }
 }

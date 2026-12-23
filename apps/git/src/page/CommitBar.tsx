@@ -2,6 +2,7 @@ import { Button, Checkbox, enterSends, Spinner, Textarea, toast } from "@veynode
 import { useLayoutEffect, useRef } from "react"
 
 import type { GitStatus } from "../git"
+import { takesAll } from "./blocks"
 import { amendLast, change, commit, stash, useView } from "./store"
 import { useRun } from "./use-run"
 
@@ -11,7 +12,7 @@ export function CommitBar({ status }: { status: GitStatus }) {
   const [busy, run] = useRun()
   const { files, total } = status.uncommitted
   const chosen = files.filter(({ path }) => !left.has(path)).length
-  const all = chosen === files.length && leftBlocks.size === 0
+  const all = takesAll({ left, leftBlocks }, status.uncommitted)
   const conflict = files.some(({ kind }) => kind === "conflict")
   // Of a list that was cut, all of it means the rest too.
   const count = all ? total : chosen

@@ -32,13 +32,15 @@ export async function readLog(run: Run, of: GitLogOf, skip: number, most: number
   // One more than asked for says whether there are more.
   // A rebase makes many in one second: by their time alone a parent could come before its child, and the graph would
   // have no line between them.
-  if (!query) return cut(await log(skip, most + 1, ...(path === undefined ? ["--date-order"] : [])), most);
+  if (!query && path === undefined) return cut(await log(skip, most + 1, "--date-order"), most);
+  // What Git skips of a file's are commits of any file.
+  if (!query) return cut((await log(0, skip + most + 1)).slice(skip), most);
 
   // Git finds what has both, and here one of them is enough. So each is asked for from its start.
   const words = (where: string) =>
     log(0, skip + most + 1, "--regexp-ignore-case", "--fixed-strings", `--${where}=${query}`);
   const [named, said, by] = await Promise.all([
-    /^[\da-f]{4,64}$/i.test(query) ? has(query).then((hash) => (hash ? readOne(run, hash) : undefined)) : undefined,
+    /^[\da-f]{4,64}$/i.test(query) ? byName(run, query, ref, without) : undefined,
     words("grep"),
     words("author"),
   ]);
@@ -50,6 +52,19 @@ export async function readLog(run: Run, of: GitLogOf, skip: number, most: number
 /** A commit by any of its names. Undefined when there is none, or several begin like this. */
 const find = async (run: Run, name: string): Promise<string | undefined> =>
   (await run(["rev-parse", "--verify", "--quiet", `${name}^{commit}`]).catch(() => undefined))?.toString().trim();
+
+/** The commit whose name begins so, if it is in this history. A branch may be called like that too. */
+async function byName(run: Run, begin: string, ref: string | null, without: string | undefined) {
+  const hash = await find(run, begin);
+  if (!hash?.startsWith(begin.toLowerCase())) return undefined;
+  const isIn = (of: string) =>
+    run(["merge-base", "--is-ancestor", hash, of]).then(
+      () => true,
+      () => false,
+    );
+  if ((ref !== null && !(await isIn(ref))) || (without !== undefined && (await isIn(without)))) return undefined;
+  return readOne(run, hash);
+}
 
 const readOne = async (run: Run, hash: string) =>
   readCommits(await run([...LOG, `--format=${FIELDS.join("%x00")}`, "--max-count=1", hash, "--"]))[0];

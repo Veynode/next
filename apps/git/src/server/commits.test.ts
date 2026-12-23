@@ -1,0 +1,262 @@
+import { expect, test } from "bun:test";
+import type { GitPart } from "../git";
+import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { git } from "./command";
+import { eachInItsOwn, brief, firstCommit, open, put, read, run, top } from "./for-tests";
+
+eachInItsOwn();
+
+test("a commit has the chosen files as they are now, and leaves what else is staged", async () => {
+  await firstCommit();
+  put("a.txt", "one\n");
+  put("src/b.txt", "staged\n");
+  await run("add", "src/b.txt");
+  put("*.txt", "a name that is also a pattern\n");
+  rmSync(join(top, "gone.txt"));
+  const repository = await open();
+  await repository.commit({
+    message: "-m is no option\n\n# nor is this a comment",
+    paths: ["a.txt", "*.txt", "gone.txt"],
+  });
+  expect((await run("show", "--no-renames", "--name-status", "--format=")).split("\n")).toEqual([
+    "A\t*.txt",
+    "M\ta.txt",
+    "D\tgone.txt",
+  ]);
+  expect(await run("log", "-1", "--format=%s")).toBe("-m is no option");
+  expect(await run("diff", "--cached", "--name-only")).toBe("src/b.txt");
+  await repository.commit({ message: "The rest", paths: null });
+  expect((await repository.status()).uncommitted.total).toBe(0);
+  await expect(repository.commit({ message: "Nothing", paths: null })).rejects.toThrow("nothing to commit");
+});
+
+/** `a.txt` with a change at its start and one at its end, and what else a commit can meet. */
+async function twoChanges() {
+  put("a.txt", "1\n2\n3\n4\n5\n");
+  put("src/b.txt", "b\n");
+  put("gone.txt", "x\n");
+  chmodSync(join(top, "a.txt"), 0o755);
+  await run("add", "--all");
+  await run("commit", "--quiet", "--message=first");
+  put("a.txt", "one\n2\n3\n4\nfive\n");
+  put("src/b.txt", "staged\n");
+  await run("add", "src/b.txt");
+  put("new.txt", "n\n");
+  rmSync(join(top, "gone.txt"));
+  const repository = await open();
+  const { files } = (await repository.status()).uncommitted;
+  const { version } = files.find(({ path }) => path === "a.txt")!;
+  const first: GitPart = { path: "a.txt", version, blocks: [{ old: [0, 1], new: [0, 1] }] };
+  return { repository, first };
+}
+
+test("a commit can have some of the changes in a file, and leaves the others", async () => {
+  const { repository, first } = await twoChanges();
+  await repository.commit({ message: "Some", paths: ["new.txt", "gone.txt"], parts: [first] });
+  expect((await run("show", "--no-renames", "--name-status", "--format=")).split("\n")).toEqual([
+    "M\ta.txt",
+    "D\tgone.txt",
+    "A\tnew.txt",
+  ]);
+  expect(await run("show", "HEAD:a.txt")).toBe("one\n2\n3\n4\n5");
+  expect(await run("ls-tree", "--format=%(objectmode)", "HEAD", "a.txt")).toBe("100755");
+  expect(read("a.txt")).toBe("one\n2\n3\n4\nfive\n");
+  // Not trimmed: the first column says what is staged.
+  expect((await git(top, ["status", "--porcelain"])).toString()).toBe(" M a.txt\nM  src/b.txt\n");
+  expect(await run("show", ":src/b.txt")).toBe("staged");
+});
+
+test("changes of a file that is another one by now are not committed, nor what a hook refuses", async () => {
+  const { repository, first } = await twoChanges();
+  const before = await run("status", "--porcelain");
+  put(".git/hooks/pre-commit", "#!/bin/sh\ngit show :a.txt >seen\nexit 1\n");
+  chmodSync(join(top, ".git/hooks/pre-commit"), 0o755);
+  await expect(repository.commit({ message: "Some", paths: [], parts: [first] })).rejects.toThrow();
+  // It is asked about what would be committed.
+  expect(read("seen")).toBe("one\n2\n3\n4\n5\n");
+  rmSync(join(top, "seen"));
+  expect(await run("status", "--porcelain")).toBe(before);
+  rmSync(join(top, ".git/hooks/pre-commit"));
+  put("a.txt", "zero\none\n2\n3\n4\nfive\n");
+  await expect(repository.commit({ message: "Some", paths: [], parts: [first] })).rejects.toThrow("changed meanwhile");
+  expect(await run("log", "--format=%s")).toBe("first");
+});
+
+test("what is committed is what is listed: a file taken out of Git, one with a folder in its place, another spelling", async () => {
+  await firstCommit();
+  put(".env", "SECRET=old\n");
+  put("lib", "a file\n");
+  put("Read.md", "r\n");
+  await run("add", "--all");
+  await run("commit", "--quiet", "--message=second");
+  put(".env", "SECRET=new\n");
+  put(".gitignore", ".env\n");
+  await run("rm", "--quiet", "--cached", ".env", "lib");
+  rmSync(join(top, "lib"));
+  mkdirSync(join(top, "lib"));
+  put("lib/one.txt", "1\n");
+  await run("mv", "Read.md", "read.md");
+  // Another repository is not one of the files here.
+  mkdirSync(join(top, "other"));
+  await git(join(top, "other"), ["init", "--quiet"]);
+  put("other/o.txt", "o\n");
+  const repository = await open();
+  await expect(repository.discard("lib")).rejects.toThrow("is a folder now");
+  const listed = [".env", ".gitignore", "Read.md", "lib", "lib/one.txt", "read.md"];
+  expect((await repository.status()).uncommitted.files.map(({ path }) => path)).toEqual(listed);
+  await repository.commit({ message: "Chosen", paths: [".env", "Read.md", "read.md", "lib"] });
+  const said = () => run("show", "--no-renames", "--name-status", "--format=");
+  expect((await said()).split("\n")).toEqual(["D\t.env", "D\tRead.md", "D\tlib", "A\tread.md"]);
+  await repository.commit({ message: "The rest", paths: null });
+  expect((await said()).split("\n")).toEqual(["A\t.gitignore", "A\tlib/one.txt"]);
+  expect(read(".env")).toBe("SECRET=new\n");
+});
+
+test("some of the changes in a file leave the ends of its other lines as they are", async () => {
+  put("a.txt", "1\r\n2\r\n3\r\n");
+  await run("add", "--all");
+  await run("commit", "--quiet", "--message=first");
+  await run("config", "core.autocrlf", "input");
+  put("a.txt", "one\r\n2\r\nthree\r\n");
+  const repository = await open();
+  const { version } = (await repository.status()).uncommitted.files[0]!;
+  const parts: GitPart[] = [{ path: "a.txt", version, blocks: [{ old: [0, 1], new: [0, 1] }] }];
+  await repository.commit({ message: "Some", paths: [], parts });
+  expect((await git(top, ["show", "HEAD:a.txt"])).toString()).toBe("one\r\n2\r\n3\r\n");
+});
+
+test("nobody else stages or commits while a commit is made, and one waits for who is at it", async () => {
+  const { repository } = await twoChanges();
+  const lock = join(top, ".git/index.lock");
+  put(".git/hooks/pre-commit", "#!/bin/sh\nunset GIT_INDEX_FILE\ngit add new.txt 2>refused\ntrue\n");
+  chmodSync(join(top, ".git/hooks/pre-commit"), 0o755);
+  writeFileSync(lock, "");
+  const committed = repository.commit({ message: "Some", paths: ["gone.txt"] });
+  await Bun.sleep(0);
+  expect(await run("log", "--format=%s")).toBe("first");
+  rmSync(lock);
+  await committed;
+  expect(read("refused")).toContain("index.lock");
+  expect(existsSync(lock)).toBe(false);
+  expect(await run("diff", "--cached", "--name-only")).toBe("src/b.txt");
+  // One of a program like this that was ended with force. No process has this number.
+  writeFileSync(lock, "veynode 99999999");
+  await repository.commit({ message: "More", paths: ["new.txt"] });
+  expect(await run("log", "--format=%s")).toBe("More\nSome\nfirst");
+});
+
+test("the last commit gets another message, or more in it, unless there is a newer one", async () => {
+  const { repository, first } = await twoChanges();
+  const head = () => run("rev-parse", "HEAD");
+  const amend = await head();
+  await repository.commit({ message: "Better\n\nWith a reason", paths: [], amend });
+  expect(await repository.status()).toMatchObject({ message: "Better\n\nWith a reason", uncommitted: { total: 4 } });
+  expect(await run("diff", "--cached", "--name-only")).toBe("src/b.txt");
+  expect(await run("show", "HEAD:a.txt")).toBe("1\n2\n3\n4\n5");
+  await expect(repository.commit({ message: "Old", paths: [], amend })).rejects.toThrow("newer commit");
+  await repository.commit({ message: "More", paths: ["new.txt"], amend: await head() });
+  const { version } = (await repository.status()).uncommitted.files.find(({ path }) => path === "a.txt")!;
+  await repository.commit({ message: "Most", paths: [], parts: [{ ...first, version }], amend: await head() });
+  expect(await run("log", "--format=%s")).toBe("Most");
+  expect(await run("show", "HEAD:a.txt")).toBe("one\n2\n3\n4\n5");
+  expect(brief((await repository.status()).uncommitted)).toEqual([
+    "changed a.txt +1 -1",
+    "deleted gone.txt +0 -1",
+    "changed src/b.txt +1 -1",
+  ]);
+});
+
+test("chosen files are put aside without what else is staged, and come back", async () => {
+  const { repository } = await twoChanges();
+  const before = brief((await repository.status()).uncommitted);
+  await repository.stash("For later", ["a.txt", "new.txt", "gone.txt"]);
+  const after = await repository.status();
+  expect(brief(after.uncommitted)).toEqual(["changed src/b.txt +1 -1"]);
+  expect(await run("diff", "--cached", "--name-only")).toBe("src/b.txt");
+  expect(after.stashes).toMatchObject([{ message: "For later", branch: "main" }]);
+  const { hash } = after.stashes[0]!;
+  expect(brief((await repository.stashDetail(hash)).changes)).toEqual([
+    "changed a.txt +2 -2",
+    "deleted gone.txt +0 -1",
+    "new new.txt +1 -0",
+  ]);
+  expect(await repository.text(`stash:${hash}`, "new.txt")).toEqual({ oldText: null, newText: "n\n" });
+  expect(await repository.text(`stash:${hash}`, "gone.txt")).toEqual({ oldText: "x\n", newText: null });
+  await repository.unstash(hash, false);
+  const back = await repository.status();
+  expect(brief(back.uncommitted)).toEqual(before);
+  expect(back.stashes).toHaveLength(1);
+  await repository.stash("", null);
+  const { uncommitted, stashes } = await repository.status();
+  expect(uncommitted.total).toBe(0);
+  expect(stashes.map(({ message }) => message)).toEqual([null, "For later"]);
+  await repository.dropStash(hash);
+  await repository.unstash(stashes[0]!.hash, true);
+  expect(await repository.status()).toMatchObject({ stashes: [], uncommitted: { total: 4 } });
+  await expect(repository.unstash(hash, true)).rejects.toThrow("gone");
+  await expect(repository.stash("", ["README"])).rejects.toThrow("Nothing was stashed");
+});
+
+test("a stash that does not fit changes nothing, and is kept", async () => {
+  const { repository } = await twoChanges();
+  await repository.stash("", null);
+  const { hash } = (await repository.status()).stashes[0]!;
+  const refused = async (why: string) => {
+    const before = await run("status", "--porcelain");
+    await expect(repository.unstash(hash, true)).rejects.toThrow(why);
+    expect(await run("status", "--porcelain")).toBe(before);
+    expect((await repository.status()).stashes).toHaveLength(1);
+  };
+  put("a.txt", "mine\n");
+  await refused("1 file changed here too");
+  await run("restore", "a.txt");
+  // Git would bring the others back, and then say that this one is there.
+  put("new.txt", "mine\n");
+  await refused("1 file changed here too");
+  rmSync(join(top, "new.txt"));
+  put("a.txt", "eins\n2\n3\n4\n5\n");
+  await repository.commit({ message: "Another start", paths: ["a.txt"] });
+  await refused("Conflicts in 1 file. Nothing was changed");
+  // On another branch, which has not what it was made on.
+  await run("switch", "--quiet", "--orphan", "other");
+  mkdirSync(join(top, "src"), { recursive: true });
+  put("a.txt", "1\n2\n3\n4\n5\n");
+  put("src/b.txt", "b\n");
+  put("gone.txt", "x\n");
+  await repository.commit({ message: "Elsewhere", paths: null });
+  await repository.unstash(hash, true);
+  expect(read("a.txt")).toBe("one\n2\n3\n4\nfive\n");
+});
+
+test("discarding takes a file back to the last commit, and deletes one that is not in it", async () => {
+  await firstCommit();
+  const repository = await open();
+  put("a.txt", "changed\n");
+  await run("add", "a.txt");
+  put("a.txt", "changed again\n");
+  put("staged.txt", "s\n");
+  await run("add", "staged.txt");
+  put("loose.txt", "l\n");
+  put("src/b.txt", "kept\n");
+  rmSync(join(top, "gone.txt"));
+  for (const path of ["a.txt", "staged.txt", "loose.txt", "gone.txt"]) await repository.discard(path);
+  expect([read("a.txt"), read("gone.txt")]).toEqual(["one\ntwo\n", "x\n"]);
+  expect([existsSync(join(top, "staged.txt")), existsSync(join(top, "loose.txt"))]).toEqual([false, false]);
+  expect(brief((await repository.status()).uncommitted)).toEqual(["changed src/b.txt +1 -1"]);
+});
+
+test("files in conflict are marked, and are not committed by accident", async () => {
+  await firstCommit();
+  const repository = await open();
+  await repository.switchTo("theirs", true);
+  put("a.txt", "theirs\n");
+  await repository.commit({ message: "Theirs", paths: null });
+  await repository.switchTo("main", false);
+  put("a.txt", "ours\n");
+  await repository.commit({ message: "Ours", paths: null });
+  await run("merge", "theirs").catch(() => {});
+  expect((await repository.status()).uncommitted.files).toMatchObject([{ path: "a.txt", kind: "conflict" }]);
+  await expect(repository.commit({ message: "Merge", paths: null })).rejects.toThrow("conflicts");
+});

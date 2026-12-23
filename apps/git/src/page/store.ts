@@ -13,7 +13,7 @@ import type {
   GitText,
   Where,
 } from "../git"
-import { partOf } from "./blocks"
+import { chooseFile, partOf, stillLeft, takesAll } from "./blocks"
 import { call, connect, request } from "./host"
 import { holdFieldsAt } from "./keyboard"
 
@@ -162,18 +162,24 @@ export const act = async (tool: string, args: Record<string, unknown> = {}): Pro
 const committed = (): Partial<View> => ({ message: view.amend?.draft ?? "", amend: undefined })
 
 /** The files that are not left out. Null: all there are, which may be more than are listed. */
-function chosen({ files, total }: GitChanges): GitFile[] | null {
-  const { left, leftBlocks } = view
-  if (left.size === 0 && leftBlocks.size === 0 && total > files.length) return null
-  return files.filter(({ path }) => !left.has(path))
+function chosen(changes: GitChanges): GitFile[] | null {
+  const { files, total } = changes
+  return files.length < total && takesAll(view, changes) ? null : files.filter(({ path }) => !view.left.has(path))
 }
 
 /** Where the changes are that go in is looked up now: a file may be another one than when they were chosen. */
 async function chosenParts(files: GitFile[]) {
   const parts = await Promise.all(
     files.map(async (file) => {
-      const out = view.leftBlocks.get(file.path)
-      return out ? partOf(file, await ask<GitText>("text", { scope: "uncommitted", path: file.path }), out) : "all"
+      const { path } = file
+      const out = view.leftBlocks.get(path)
+      if (!out) return "all"
+      const { part, gone } = partOf(file, await ask<GitText>("text", { scope: "uncommitted", path }), out)
+      if (gone.length === 0) return part
+      // It may only be written in another way now, and then it goes in: the person has to see that first.
+      const still = out.filter((key) => !gone.includes(key))
+      change(chooseFile(view, path, true, still))
+      throw new Error(`A change that you left out of ${path} is another one now. Look at what goes in`)
     }),
   )
   return {
@@ -230,9 +236,7 @@ function hear(changes: Changes): void {
   if (changes.state === state && view.error === undefined) return
   state = changes.state
   const { status } = changes
-  const listed = new Set(status?.uncommitted.files.map(({ path }) => path))
-  const left = new Set([...view.left].filter((path) => listed.has(path)))
-  const leftBlocks = new Map([...view.leftBlocks].filter(([path]) => listed.has(path)))
+  const { left, leftBlocks } = stillLeft(view, view.status, status)
   show({ status, error: undefined })
   // The page that sent it is gone, and the commit was made.
   if (sent && !committing && status && status.commit !== sent.head) {
