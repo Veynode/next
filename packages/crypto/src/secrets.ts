@@ -1,0 +1,132 @@
+import { argon2idAsync } from "@noble/hashes/argon2.js";
+
+import { type Bytes, bytesOf, concat, createIdentity, fromBase64Url, hashOf, toBase64Url } from "./keys";
+
+/*
+ * What a person's password, recovery code, login code and passkey do. The account has one root key, which vouches for its
+ * devices, and the gateway has only copies of it that these open. All of this is as in the Veynode before, to the
+ * letter: the accounts are the same, and another salt, cost or word here would open none of them.
+ */
+
+const { subtle } = globalThis.crypto;
+
+/** Part of the keys that come of it: never change it. About half a second on a laptop, and 64 MiB. */
+const COST = { m: 65_536, t: 3, p: 1, dkLen: 64, asyncTick: 50 };
+const ROOT = bytesOf("veynode-root-wrap-2");
+const CODE = bytesOf("veynode-code-seal-1");
+const NAME = bytesOf("veynode-node-name-1");
+
+/** `authKey` is what the gateway gets as the password. `wrapKey` opens the root key, and the gateway never gets it. */
+export type PasswordKeys = { authKey: string; wrapKey: string };
+
+const usages: KeyUsage[] = ["encrypt", "decrypt"];
+const materialOf = (secret: Bytes) => subtle.importKey("raw", secret, "HKDF", false, ["deriveKey", "deriveBits"]);
+const wayOf = (salt: Bytes, info: string) => ({ name: "HKDF", hash: "SHA-256", salt, info: bytesOf(info) });
+/** A key that can be used and kept, and not read. */
+const keyFrom = async (secret: Bytes, salt: Bytes, info: string): Promise<CryptoKey> =>
+  subtle.deriveKey(wayOf(salt, info), await materialOf(secret), { name: "AES-GCM", length: 256 }, false, usages);
+
+export async function keysOfPassword(email: string, password: string): Promise<PasswordKeys> {
+  const salt = await hashOf(bytesOf(`veynode-account-salt-1\n${email.trim().toLowerCase()}`));
+  const stretched = concat(await argon2idAsync(password.normalize("NFKC"), salt, COST));
+  const material = await materialOf(stretched);
+  const part = async (info: string) =>
+    toBase64Url(new Uint8Array(await subtle.deriveBits(wayOf(salt, info), material, 256)));
+  return { authKey: await part("veynode-auth-1"), wrapKey: await part("veynode-wrap-1") };
+}
+/** As a browser keeps it: no script there can read it, only use it. */
+export const importWrapKey = (wrapKey: string): Promise<CryptoKey> =>
+  subtle.importKey("raw", fromBase64Url(wrapKey), "AES-GCM", false, usages);
+
+export const PASSWORD_LENGTH = { least: 12, most: 128 };
+
+/** The gateway never sees the password, so this is the only place that looks at it. */
+export function passwordProblem(password: string, email: string): string | undefined {
+  const { least, most } = PASSWORD_LENGTH;
+  const { length } = [...password.normalize("NFKC")];
+  if (length < least) return `The password needs at least ${least} characters`;
+  if (length > most) return `The password can have ${most} characters at most`;
+  const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const [name = ""] = email.trim().split("@");
+  if (name.length >= 4 && plain(password).includes(plain(name))) return "The password should not have your email in it";
+  return undefined;
+}
+
+async function seal(key: CryptoKey, plain: Bytes, context?: Bytes): Promise<string> {
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const way = { name: "AES-GCM", iv, ...(context && { additionalData: context }) };
+  return toBase64Url(concat(iv, new Uint8Array(await subtle.encrypt(way, key, plain))));
+}
+
+/** Undefined when this key is not the one. */
+async function open(key: CryptoKey, sealed: string, context?: Bytes): Promise<Bytes | undefined> {
+  try {
+    const bytes = fromBase64Url(sealed);
+    const way = { name: "AES-GCM", iv: bytes.slice(0, 12), ...(context && { additionalData: context }) };
+    return new Uint8Array(await subtle.decrypt(way, key, bytes.slice(12)));
+  } catch {
+    return undefined;
+  }
+}
+
+/** The key that vouches for the devices of an account. */
+export const createRoot = createIdentity as () => Promise<{ publicKey: string; privateKey: string }>;
+
+export const wrapRoot = (root: string, key: CryptoKey): Promise<string> => seal(key, fromBase64Url(root), ROOT);
+export async function unwrapRoot(wrapped: string, key: CryptoKey): Promise<string | undefined> {
+  const root = await open(key, wrapped, ROOT);
+  return root && toBase64Url(root);
+}
+
+const random = (length: number, letters: string): string =>
+  // Both alphabets have 32 letters, so each is as likely as the others.
+  Array.from(globalThis.crypto.getRandomValues(new Uint8Array(length)), (byte) => letters[byte & 31]).join("");
+
+/** Without the letters that look like others: it is read off paper. */
+const RECOVERY_LETTERS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+export const createRecoveryCode = (): string => random(24, RECOVERY_LETTERS).replace(/(.{4})(?!$)/g, "$1-");
+/** The key that a recovery code opens the root key's second copy with. Undefined for what is no such code. */
+export async function keyOfRecoveryCode(code: string, account: string): Promise<CryptoKey | undefined> {
+  const plain = code.toUpperCase().replace(/[\s-]/g, "").replaceAll("O", "0").replace(/[IL]/g, "1");
+  if (!/^[0-9A-HJKMNP-TV-Z]{24}$/.test(plain)) return undefined;
+  return await keyFrom(bytesOf(plain), bytesOf(`veynode-recovery-1\n${account}`), "veynode-recovery-wrap-1");
+}
+
+/** A login code is `code.secret`. The gateway knows the first half, and the root key sealed with the second. */
+export const createLoginSecret = (): string => random(32, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567");
+const keyOfLoginSecret = (secret: string) => keyFrom(bytesOf(secret.toUpperCase()), CODE, "veynode-code-seal-key");
+export const sealForLogin = async (root: string, secret: string): Promise<string> =>
+  // Its letters, not its bytes, unlike the other copies.
+  await seal(await keyOfLoginSecret(secret), bytesOf(root), CODE);
+export async function openForLogin(sealed: string, secret: string): Promise<string | undefined> {
+  const root = await open(await keyOfLoginSecret(secret), sealed, CODE);
+  return root && new TextDecoder().decode(root);
+}
+
+/** The key that the names of the devices are sealed with, so that the gateway does not read them. */
+export const keyOfNames = (root: string): Promise<CryptoKey> =>
+  keyFrom(fromBase64Url(root), NAME, "veynode-node-name-key");
+export const sealName = (name: string, key: CryptoKey): Promise<string> => seal(key, bytesOf(name.slice(0, 100)));
+export async function openName(sealed: string, key: CryptoKey): Promise<string | undefined> {
+  const name = await open(key, sealed);
+  return name && new TextDecoder().decode(name);
+}
+
+/** What a passkey is asked for besides showing that it is there. It answers with 32 bytes that are the same each time. */
+export const PASSKEY_INPUT = bytesOf("veynode-passkey-1");
+/** `id` finds the root key's copy for this passkey, and `key` opens it. Nobody without the passkey can know either. */
+export async function keysOfPasskey(secret: Bytes): Promise<{ id: string; key: CryptoKey }> {
+  const id = await subtle.deriveBits(wayOf(PASSKEY_INPUT, "veynode-passkey-id"), await materialOf(secret), 256);
+  return { id: toBase64Url(new Uint8Array(id)), key: await keyFrom(secret, PASSKEY_INPUT, "veynode-passkey-key") };
+}
+/** The keys of the password, for whoever has opened the root key with a passkey: they sign in without typing it. */
+const keyOfSignIn = (root: string) => keyFrom(fromBase64Url(root), PASSKEY_INPUT, "veynode-passkey-sign-in");
+export const sealSignIn = async (root: string, keys: PasswordKeys & { email: string }): Promise<string> =>
+  await seal(await keyOfSignIn(root), bytesOf(JSON.stringify(keys)));
+export async function openSignIn(
+  root: string,
+  sealed: string,
+): Promise<(PasswordKeys & { email: string }) | undefined> {
+  const keys = await open(await keyOfSignIn(root), sealed);
+  return keys && (JSON.parse(new TextDecoder().decode(keys)) as PasswordKeys & { email: string });
+}

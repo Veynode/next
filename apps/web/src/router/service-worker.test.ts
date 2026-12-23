@@ -28,6 +28,7 @@ const caches = {
 }
 
 let online = true
+let isGateway = false
 const asked: string[] = []
 const listeners: Record<string, (event: object) => void> = {}
 
@@ -51,6 +52,7 @@ beforeAll(async () => {
   Object.assign(globalThis, {
     BUILD: "new",
     FILES: ["assets/index-new.js"],
+    GATEWAY_FILES: ["assets/gate-new.js"],
     caches,
     self: {
       location: { origin: HERE, href: `${BASE}sw.js` },
@@ -61,7 +63,8 @@ beforeAll(async () => {
     fetch: async (request: Request | string) => {
       if (!online) throw new TypeError("There is no network")
       asked.push(new URL(urlOf(request)).pathname)
-      return new Response(`from the host: ${new URL(urlOf(request)).pathname}`)
+      const mark = isGateway ? '<meta name="veynode-gateway">' : ""
+      return new Response(`${mark}from the host: ${new URL(urlOf(request)).pathname}`)
     },
   })
   await import("./service-worker")
@@ -70,6 +73,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   builds.clear()
   online = true
+  isGateway = false
   for (const build of ["oldest", "old"]) {
     const cache = await caches.open(`veynode-app-${build}`)
     await cache.put("404.html", new Response(`document of ${build}`))
@@ -101,4 +105,12 @@ test("a page of the build before still gets its files, and older ones are gone",
 test("a file that is not kept from the start is asked for once, and only the app's own caches are read", async () => {
   for (const _ of [1, 2]) expect(await ask("assets/python.js", "cors")).toBe("from the host: /next/assets/python.js")
   expect(asked).toEqual(["/next/assets/python.js"])
+})
+
+test("what only a gateway's page needs is kept only for one", async () => {
+  const keepsGate = async () => (await (await caches.open("veynode-app-new")).match("assets/gate-new.js")) !== undefined
+  expect(await keepsGate()).toBe(false)
+  isGateway = true
+  await tell("install")
+  expect(await keepsGate()).toBe(true)
 })

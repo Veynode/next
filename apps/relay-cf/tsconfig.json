@@ -10,5 +10,9 @@
   "include": ["src"],
   // They need the types of Bun: the tsconfig.json at the root has them.
   "exclude": ["src/**/*.test.ts"],
-  "references": [{ "path": "../../packages/crypto" }, { "path": "../../packages/protocol" }]
+  "references": [
+    { "path": "../../packages/crypto" },
+    { "path": "../../packages/protocol" },
+    { "path": "../../packages/relay" }
+  ]
 }

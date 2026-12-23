@@ -7,6 +7,7 @@ const { subtle } = globalThis.crypto;
 const encoder = new TextEncoder();
 
 export const bytesOf = (text: string): Bytes => encoder.encode(text);
+export const hashOf = async (bytes: Bytes): Promise<Bytes> => new Uint8Array(await subtle.digest("SHA-256", bytes));
 
 export function toBase64Url(bytes: Uint8Array): string {
   let binary = "";
@@ -79,15 +80,4 @@ export async function agree(privateKey: CryptoKey, publicKey: string): Promise<B
   // A point that gives the same secret with every key.
   if (secret.every((byte) => byte === 0)) throw new Error("A weak key");
   return secret;
-}
-
-const hmacKey = (secret: Bytes) =>
-  subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
-
-/** Shows that one knows the secret, for this message only. */
-export const prove = async (secret: Bytes, message: Bytes): Promise<string> =>
-  toBase64Url(new Uint8Array(await subtle.sign("HMAC", await hmacKey(secret), message)));
-
-export async function proves(secret: Bytes, proof: string, message: Bytes): Promise<boolean> {
-  return await subtle.verify("HMAC", await hmacKey(secret), fromBase64Url(proof), message);
 }

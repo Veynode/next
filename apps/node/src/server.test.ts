@@ -34,7 +34,6 @@ import { TerminalClient } from "./bench/terminal-client";
 import { McpConfigStore } from "./mcp/config";
 import { serve } from "./server";
 import { AccountStore } from "./store/account-store";
-import { ComputerStore } from "./store/computer-store";
 import { ConfigStore } from "./store/config";
 import { FolderIconStore } from "./store/folder-icons";
 import { runningNode } from "./store/link-key";
@@ -267,8 +266,8 @@ const start = (port = 0, key = "") =>
       sleep.push("held off");
       return () => void sleep.push("let go");
     },
-    computers: new ComputerStore(join(home, "data")),
-    account: new AccountStore(join(home, "data"), "http://127.0.0.1:1"),
+    account: new AccountStore(join(home, "data")),
+    gateway: "http://127.0.0.1:1",
     config: new ConfigStore(join(home, "data")),
     peers: { port: 0 },
   });
@@ -389,7 +388,7 @@ test("without the key a page hears nothing, and nothing it says is done", async 
   expect(new ConfigStore(join(home, "data")).get().name).toBeUndefined();
   expect(await connect("/link?key=secret")).toBe("hello");
   // The second `vn` knows its own by that, and is told nothing by another's.
-  expect(await runningNode(node.port!, ORIGIN, "secret")).toBe(version);
+  expect(await runningNode(node.port!, ORIGIN, "secret")).toEqual({ version, pid: process.pid });
   expect(await runningNode(node.port!, ORIGIN, "of another account")).toBeUndefined();
 });
 

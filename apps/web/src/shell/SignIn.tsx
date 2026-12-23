@@ -1,74 +1,343 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Button, Input, Spinner } from "@veynode/ui"
-import { useId, useState } from "react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { readGateway } from "@veynode/link"
+import type { SignedInAs } from "@veynode/protocol"
+import { Button, Input, Spinner, toast } from "@veynode/ui"
+import { useAtom } from "jotai"
+import { type ComponentProps, type ReactNode, useState } from "react"
 
-import { nodeMutation } from "../data/queries"
-import { accountQuery } from "./account"
-import { CodeForm } from "./CodeForm"
+import { HOSTED } from "../data/hosted"
+import { node } from "../data/node"
+import { accountQuery, newRecoveryCode } from "./account"
+import { Heading } from "./Heading"
+import { Labeled, PasswordField } from "./Labeled"
+import { later } from "./later"
+import { RecoveryCode } from "./RecoveryCode"
 import { useShake } from "./use-shake"
 
-/** The way into the person's account: their email, then the code that is mailed there. The first time makes one. */
-export function SignIn() {
-  const [email, setEmail] = useState("")
-  /** Asked for again, it stays while the next code is sent, or cannot be. */
-  const [sentTo, setSentTo] = useState<string>()
+/** While somebody waits here, it is soon seen that they opened the link, which may be on another device. */
+const LOOK_MS = 10_000
+
+const PasskeyButton = HOSTED && later(async () => (await import("./PasskeyButton")).PasskeyButton, null)
+
+/**
+ * `up`: makes an account. `verify`: its address has to be confirmed, with a link in a mail. `forgot`: asks for a link to
+ * choose a new password, and `mailed` says that there is one. `reset`: the person came with that. `lost`: the new
+ * password does not open the account's key. `over`: whether they want a new key.
+ */
+type Step = "in" | "up" | "verify" | "forgot" | "mailed" | "reset" | "lost" | "over"
+
+/** What the fields say, by their names. */
+type Written = { email?: string; password?: string; gateway?: string; code?: string }
+
+/** Empty, it is the usual one. */
+const at = ({ gateway }: Written) => (gateway?.trim() ? { gateway: readGateway(gateway.trim()) } : {})
+const signIn = async ({ email = "", password = "", ...rest }: Written) =>
+  await node.request("account/sign_in", { email, password, ...at(rest) })
+
+type SignInProps = {
+  /** The account is there, or the person does not want the new password. */
+  onDone: () => void
+  /** Of the mailed link that led here: first the person chooses a new password. */
+  token?: string | undefined
+}
+
+/** The way into the person's account, from the first field to the end, for a computer and for a browser alike. */
+export function SignIn({ onDone, token }: SignInProps) {
   const queries = useQueryClient()
-  const sending = useMutation({ ...nodeMutation("account/code"), onSuccess: (_, to) => setSentTo(to.email) })
+  const [step, setStep] = useState<Step>(token === undefined ? "in" : "reset")
+  /** It goes along to the next step. */
+  const [written, setWritten] = useState<Written>({})
+  const write = (more: Written) => setWritten((was) => ({ ...was, ...more }))
+  const [hasGateway, setHasGateway] = useState(false)
+  const [recoveryCode, setRecoveryCode] = useAtom(newRecoveryCode)
+
+  const ending = useMutation({ mutationFn: () => queries.invalidateQueries(accountQuery), onSuccess: onDone })
+  const goOn = (said: SignedInAs) => {
+    if (said.state === "taken") {
+      toast.error("This email has an account already. Sign in to it")
+      setStep("in")
+    } else if (said.state !== "in") setStep(said.state === "verify" ? "verify" : "lost")
+    else if (said.recoveryCode !== undefined) setRecoveryCode(said.recoveryCode)
+    else ending.mutate()
+  }
   const entering = useMutation({
-    ...nodeMutation("account/sign_in"),
-    onSuccess: () => queries.invalidateQueries(accountQuery),
+    mutationFn: async (enter: () => Promise<SignedInAs>) => await enter(),
+    onSuccess: goOn,
   })
-  const id = useId()
-  const field = useShake(sending.error)
-  const send = () => sending.mutate({ email: email.trim() })
-  return (
-    <div className="mx-auto flex w-full max-w-sm flex-col gap-4 py-4">
-      {sentTo !== undefined ? (
-        <CodeForm
-          email={sentTo}
-          action="Sign in"
-          busy={entering.isPending || sending.isPending}
-          error={entering.error}
-          onCode={(code) => entering.mutate({ email: sentTo, code })}
-          onResend={send}
-          onAnother={() => {
-            sending.reset()
-            entering.reset()
-            setSentTo(undefined)
-          }}
+  const asking = useMutation({
+    mutationFn: async ({ email = "", ...rest }: Written) =>
+      await node.request("account/forgot", { email, ...at(rest) }),
+    onSuccess: () => setStep("mailed"),
+  })
+  const field = useShake(entering.error ?? asking.error)
+
+  const formOf = (action: string, enter: (written: Written) => Promise<SignedInAs>) => ({
+    action,
+    busy: entering.isPending,
+    onSend: (next: Written) => {
+      write(next)
+      entering.mutate(() => enter(next))
+    },
+  })
+  const email = (ref?: typeof field) => (
+    <Labeled label="Email">
+      {(id) => (
+        <Input
+          ref={ref}
+          id={id}
+          type="email"
+          name="email"
+          autoComplete="username"
+          autoCapitalize="none"
+          required
+          defaultValue={written.email}
+          onChange={(e) => write({ email: e.target.value })}
         />
-      ) : (
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (email.trim() && !sending.isPending) send()
-          }}
-        >
-          <div data-field="" className="flex flex-col gap-1.5">
-            <label htmlFor={id} className="text-sm text-muted-foreground">
-              Email
-            </label>
-            <Input
-              ref={field}
-              id={id}
-              type="email"
-              autoComplete="email"
-              autoCapitalize="none"
-              enterKeyHint="next"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </div>
-          <Button type="submit" size="lg" disabled={!email.trim() || sending.isPending}>
-            {sending.isPending && <Spinner />}
-            Continue
-          </Button>
-          <p className="text-sm text-muted-foreground">
-            We email you a code. An account lists your devices. Each computer asks you before a browser may control it.
-          </p>
-        </form>
       )}
+    </Labeled>
+  )
+  const newPassword = (label: string) => (
+    <div className="flex flex-col gap-1.5">
+      <PasswordField ref={field} label={label} autoComplete="new-password" required minLength={12} />
+      <p className="text-sm text-muted-foreground">
+        At least 12 characters, and not your email. It also encrypts your data, so nobody can look it up for you.
+      </p>
     </div>
   )
+  const gateway = hasGateway && (
+    <Labeled label="Gateway">
+      {(id) => (
+        <Input
+          id={id}
+          name="gateway"
+          inputMode="url"
+          placeholder="https://gateway.example.com"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          defaultValue={written.gateway}
+          onChange={(e) => write({ gateway: e.target.value })}
+        />
+      )}
+    </Labeled>
+  )
+  const back = <Quiet onClick={() => (token === undefined ? setStep("in") : onDone())}>Back to sign in</Quiet>
+
+  if (recoveryCode !== undefined)
+    return (
+      <Column key="code">
+        <Heading title="Save your recovery code" />
+        <RecoveryCode
+          code={recoveryCode}
+          onSaved={() => {
+            setRecoveryCode(undefined)
+            ending.mutate()
+          }}
+        />
+      </Column>
+    )
+  if (ending.isPending) return <Spinner className="mx-auto" />
+  switch (step) {
+    case "in":
+      return (
+        <Column key={step} isFirst>
+          <Heading title="Sign in to Veynode" />
+          <Form {...formOf("Sign in", signIn)}>
+            {email()}
+            <PasswordField ref={field} autoComplete="current-password" required />
+            {gateway}
+          </Form>
+          {PasskeyButton && <PasskeyButton disabled={entering.isPending} onSignedIn={goOn} />}
+          <Others>
+            <Quiet onClick={() => setStep("up")}>Create an account</Quiet>
+            <Quiet onClick={() => setStep("forgot")}>Forgot password?</Quiet>
+            {/* This page is from its own. */}
+            {!HOSTED && !hasGateway && <Quiet onClick={() => setHasGateway(true)}>Use another gateway</Quiet>}
+          </Others>
+        </Column>
+      )
+    case "up":
+      return (
+        <Column key={step}>
+          <Heading title="Create an account" />
+          <Form
+            {...formOf(
+              "Create account",
+              async ({ email = "", password = "", ...rest }) =>
+                await node.request("account/sign_up", { email, password, ...at(rest) }),
+            )}
+          >
+            {email()}
+            {newPassword("Password")}
+            {gateway}
+          </Form>
+          <Others>{back}</Others>
+        </Column>
+      )
+    case "verify":
+      return <Verify written={written} onSignedIn={goOn} back={back} />
+    case "forgot":
+      return (
+        <Column key={step}>
+          <Heading title="Forgot your password?">We email you a link to choose a new one.</Heading>
+          <Form
+            action="Send the link"
+            busy={asking.isPending}
+            onSend={(next) => {
+              write(next)
+              asking.mutate(next)
+            }}
+          >
+            {email(field)}
+            {gateway}
+          </Form>
+          <Others>{back}</Others>
+        </Column>
+      )
+    case "mailed":
+      return (
+        <Column key={step}>
+          <Heading title="Check your email">
+            If {written.email} has an account, it got a link to choose a new password, which works for an hour.
+          </Heading>
+          <Others>{back}</Others>
+        </Column>
+      )
+    case "reset":
+      return (
+        <Column key={step}>
+          <Heading title="Choose a new password" />
+          <Form
+            {...formOf(
+              "Save",
+              async ({ email = "", password = "" }) =>
+                await node.request("account/reset", { token: token ?? "", email, password }),
+            )}
+          >
+            {email()}
+            {newPassword("New password")}
+          </Form>
+          <Others>
+            <Quiet onClick={() => setStep("forgot")}>Send me a new link</Quiet>
+            {back}
+          </Others>
+        </Column>
+      )
+    case "lost":
+      return (
+        <Column key={step}>
+          <Heading title="Enter your recovery code">
+            Your data is still encrypted with your old password. The code from when you made your account opens it.
+          </Heading>
+          <Form {...formOf("Continue", async ({ code = "" }) => await node.request("account/recover", { code }))}>
+            <Labeled label="Recovery code">
+              {(id) => (
+                <Input
+                  ref={field}
+                  id={id}
+                  name="code"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="font-mono"
+                  required
+                />
+              )}
+            </Labeled>
+          </Form>
+          <Others>
+            <Quiet onClick={() => setStep("over")}>I have no code</Quiet>
+            {back}
+          </Others>
+        </Column>
+      )
+    case "over":
+      return (
+        <Column key={step}>
+          <Heading title="Start over?">
+            Your account gets a new key. Every other device is signed out and has to sign in again. Your chats stay on
+            your computers.
+          </Heading>
+          <Form destructive {...formOf("Start over", async () => await node.request("account/start_over", {}))} />
+          <Others>
+            <Quiet onClick={() => setStep("lost")}>Back</Quiet>
+          </Others>
+        </Column>
+      )
+  }
 }
+
+type VerifyProps = { written: Written; onSignedIn: (said: SignedInAs) => void; back: ReactNode }
+
+/** Waits for the person to open the link that was mailed. Signing in mails another one, as long as nobody did. */
+function Verify({ written, onSignedIn, back }: VerifyProps) {
+  useQuery({
+    queryKey: ["account-verified"],
+    queryFn: async () => {
+      const said = await node.request("account/verified", {})
+      if (said) onSignedIn(said)
+      return said !== null
+    },
+    refetchInterval: ({ state }) => (state.data ? false : LOOK_MS),
+    refetchOnWindowFocus: true,
+    gcTime: 0,
+  })
+  const again = useMutation({ mutationFn: signIn, onSuccess: onSignedIn })
+  return (
+    <Column>
+      <Heading title="Check your email">
+        Open the link that was sent to {written.email}. This page then goes on by itself.
+      </Heading>
+      <Spinner className="mx-auto" />
+      <Others>
+        <Quiet disabled={again.isPending} onClick={() => again.mutate(written)}>
+          {again.isSuccess ? "Sent again" : "Send it again"}
+        </Quiet>
+        {back}
+      </Others>
+    </Column>
+  )
+}
+
+type FormProps = {
+  action: string
+  destructive?: boolean
+  busy: boolean
+  onSend: (written: Written) => void
+  children?: ReactNode
+}
+
+/** It is read when it is sent: what a password manager has filled in, a page may not hear of before. */
+const Form = ({ action, destructive = false, busy, onSend, children }: FormProps) => (
+  <form
+    className="flex flex-col gap-4"
+    onSubmit={(e) => {
+      e.preventDefault()
+      if (!busy) onSend(Object.fromEntries(new FormData(e.currentTarget)) as Written)
+    }}
+  >
+    {children}
+    <Button type="submit" size="lg" variant={destructive ? "destructive" : "default"} disabled={busy}>
+      {busy && <Spinner />}
+      {action}
+    </Button>
+  </form>
+)
+
+/**
+ * Each step has a `key`, so that nothing of the one before is left in its fields. `data-unfinished`: all but the first
+ * would be lost if the page was loaded again (router/keep-app.ts).
+ */
+const Column = ({ isFirst = false, children }: { isFirst?: boolean; children: ReactNode }) => (
+  <div data-unfinished={isFirst ? undefined : ""} className="mx-auto flex w-full max-w-sm flex-col gap-4 py-4">
+    {children}
+  </div>
+)
+/** The other ways on. */
+const Others = ({ children }: { children: ReactNode }) => (
+  <div className="flex flex-wrap justify-center gap-x-1">{children}</div>
+)
+const Quiet = (props: ComponentProps<typeof Button>) => (
+  <Button variant="ghost" className="text-muted-foreground" {...props} />
+)

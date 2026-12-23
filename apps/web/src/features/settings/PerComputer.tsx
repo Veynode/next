@@ -5,7 +5,7 @@ import type { ReactNode } from "react"
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { ComputerIcon } from "../../shell/ComputerIcon"
-import { Row, Rows } from "./Rows"
+import { Row, Rows, Section } from "./Rows"
 
 /** For the row of a computer whose Veynode this page cannot speak with. */
 export const OTHER_VERSION = {
@@ -31,18 +31,15 @@ export function PerComputer({ children, action }: PerComputerProps) {
         const { isHere, name, view } = place
         const online = view.status === "online"
         return (
-          <section key={placeKey(place)} aria-label={name} className="flex flex-col gap-1.5">
-            <div className="flex h-8 items-center gap-2.5 px-3 max-md:h-10">
-              <ComputerIcon place={place} size={20} />
-              <h3 className="min-w-0 truncate text-sm font-medium max-md:text-base">{name}</h3>
-              {isHere && <span className="flex-none text-xs text-muted-foreground max-md:text-sm">This computer</span>}
-              {online && action && (
-                // Above the rows' "…".
-                <div className="-mr-[5px] ml-auto flex flex-none max-md:-mr-[9px]">{action(place)}</div>
-              )}
-            </div>
+          <Section
+            key={placeKey(place)}
+            icon={<ComputerIcon place={place} size={20} />}
+            name={name}
+            note={isHere && "This computer"}
+            action={online && action?.(place)}
+          >
             {online ? children(place) : <Away place={place} />}
-          </section>
+          </Section>
         )
       })}
     </div>

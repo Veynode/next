@@ -4,9 +4,9 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   // What it passes on is encrypted, and gets no smaller.
-  "compatibility_flags": ["nodejs_compat", "no_web_socket_compression"],
-  // The computers ask at the first address, and the web app at the second, which is under its own. The rest of this zone
-  // serves something else: leave it alone.
+  "compatibility_flags": ["no_web_socket_compression"],
+  // Programs up to 0.2.0-beta.3 ask at the first address, everything else at the second. The rest of this zone serves
+  // something else: leave it alone.
   "routes": [
     { "pattern": "beta.veynode.com", "custom_domain": true },
     { "pattern": "veynode.com/next/api/*", "zone_name": "veynode.com" },
@@ -14,17 +14,18 @@
   "workers_dev": false,
   "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
   "exports": { "Hub": { "type": "durable-object", "storage": "sqlite" } },
-  "vars": { "ORIGIN": "https://beta.veynode.com" },
-  // Secrets, set with `wrangler secret put`: AUTH_SECRET signs the sessions, MAIL_FROM is the address codes come from.
+  // The Veynode before, which has the accounts: `apps/gateway` in its repository.
+  "services": [{ "binding": "ACCOUNTS", "service": "veynode-cloud-gateway" }],
+  // Once a day it looks for accounts that were deleted there.
+  "triggers": { "crons": ["23 4 * * *"] },
   "d1_databases": [
     {
-      "binding": "ACCOUNTS",
+      "binding": "DEVICES",
       "database_name": "veynode-beta-accounts",
       "database_id": "4773ba9d-a228-48f4-9b98-08f97371ce54",
       "migrations_dir": "migrations",
     },
   ],
-  "send_email": [{ "name": "EMAIL" }],
   // Not a line for each message that is passed on, and nothing of an address, which has the keys of devices.
   "observability": { "redact_query_string": true, "logs": { "enabled": true, "invocation_logs": false } },
 }

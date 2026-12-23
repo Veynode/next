@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "sideEffects": false,
-  "description": "What one computer says to another: an encrypted connection with many streams in it, and the invitations to one.",
+  "description": "What a device says to its gateway, and to another device: an encrypted connection with many streams in it.",
   "exports": {
     ".": "./src/index.ts"
   },

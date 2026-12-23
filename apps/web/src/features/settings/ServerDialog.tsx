@@ -13,10 +13,11 @@ import {
   shake,
   toast,
 } from "@veynode/ui"
-import { type ComponentProps, type ReactNode, useId, useRef, useState } from "react"
+import { type ComponentProps, useRef, useState } from "react"
 
 import { useNode, useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
+import { Labeled } from "../../shell/Labeled"
 import { useServerSignIn } from "../../shell/server-sign-in"
 import { useShake } from "../../shell/use-shake"
 import { pairsOf } from "./pairs"
@@ -171,17 +172,5 @@ export const ServerClientDialog: OverlayComponent = ({ overlay, close }) => {
         </Button>
       </form>
     </>
-  )
-}
-
-function Labeled({ label, children }: { label: string; children: (id: string) => ReactNode }) {
-  const id = useId()
-  return (
-    <div data-field="" className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm text-muted-foreground">
-        {label}
-      </label>
-      {children(id)}
-    </div>
   )
 }

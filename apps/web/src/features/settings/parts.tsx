@@ -18,7 +18,7 @@ import { AccountView } from "./AccountView"
 import { AgentList } from "./AgentList"
 import { Appearance } from "./Appearance"
 import { AppList } from "./AppList"
-import { AddComputer, ComputerList } from "./ComputerList"
+import { ComputerList, OpenAddComputer } from "./ComputerList"
 import { ComputerUse } from "./ComputerUse"
 import { AddServer, ServerList } from "./ServerList"
 import { WebBrowser } from "./WebBrowser"
@@ -37,7 +37,7 @@ type Part = {
 export const parts: Record<SettingsPart, Part> = {
   appearance: { title: "Appearance", icon: SunMoonIcon, View: Appearance, of: "browser" },
   account: { title: "Account", icon: UserIcon, View: AccountView },
-  computers: { title: "Computers", icon: LaptopIcon, View: ComputerList, Action: AddComputer },
+  computers: { title: "Computers", icon: LaptopIcon, View: ComputerList, Action: OpenAddComputer },
   agents: { title: "Agents", icon: BotIcon, View: AgentList },
   "computer-use": { title: "Computer use", icon: MousePointerClickIcon, View: ComputerUse },
   web: { title: "Browser", icon: GlobeIcon, View: WebBrowser },

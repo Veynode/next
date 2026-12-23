@@ -28,7 +28,8 @@ export function createQueryClient(onFail: (error: Error) => void): QueryClient {
     return () => window.removeEventListener("focus", listener)
   })
   const client = new QueryClient({
-    mutationCache: new MutationCache({ onError: (error) => onFail(error) }),
+    // An `AbortError` is the person's own no.
+    mutationCache: new MutationCache({ onError: (error) => void (error.name !== "AbortError" && onFail(error)) }),
     defaultOptions: {
       // The node's no is its answer.
       queries: { retry: false, refetchOnWindowFocus: false },

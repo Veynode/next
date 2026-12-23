@@ -37,7 +37,7 @@
     },
     "apps/node": {
       "name": "@veynode/node",
-      "version": "0.2.0-beta.3",
+      "version": "0.2.0-beta.4",
       "dependencies": {
         "@agentclientprotocol/claude-agent-acp": "0.119.0",
         "@agentclientprotocol/codex-acp": "2.16.1",
@@ -46,6 +46,7 @@
         "@veynode/crypto": "workspace:*",
         "@veynode/link": "workspace:*",
         "@veynode/protocol": "workspace:*",
+        "@veynode/relay": "workspace:*",
         "agent-desktop": "1.4.1",
         "zod": "^4.6.7",
       },
@@ -57,13 +58,12 @@
       "name": "@veynode/relay-cf",
       "version": "0.0.0",
       "dependencies": {
-        "@veynode/crypto": "workspace:*",
         "@veynode/protocol": "workspace:*",
-        "better-auth": "1.7.31",
-        "zod": "^4.6.7",
+        "@veynode/relay": "workspace:*",
       },
       "devDependencies": {
         "@cloudflare/workers-types": "latest",
+        "@veynode/crypto": "workspace:*",
         "wrangler": "latest",
       },
     },
@@ -123,6 +123,8 @@
       "name": "@veynode/crypto",
       "version": "0.0.0",
       "dependencies": {
+        "@noble/hashes": "2.5.1",
+        "@veynode/protocol": "workspace:*",
         "zod": "^4.6.7",
       },
     },
@@ -176,6 +178,16 @@
       "version": "0.0.0",
       "dependencies": {
         "@agentclientprotocol/sdk": "2.15.0",
+        "zod": "^4.6.7",
+      },
+    },
+    "packages/relay": {
+      "name": "@veynode/relay",
+      "version": "0.0.0",
+      "dependencies": {
+        "@veynode/crypto": "workspace:*",
+        "@veynode/protocol": "workspace:*",
+        "better-auth": "1.7.31",
         "zod": "^4.6.7",
       },
     },
@@ -953,6 +965,8 @@
     "@veynode/node": ["@veynode/node@workspace:apps/node"],
 
     "@veynode/protocol": ["@veynode/protocol@workspace:packages/protocol"],
+
+    "@veynode/relay": ["@veynode/relay@workspace:packages/relay"],
 
     "@veynode/relay-cf": ["@veynode/relay-cf@workspace:apps/relay-cf"],
 

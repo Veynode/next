@@ -1,0 +1,187 @@
+import { isCertified, isSigned, verify } from "@veynode/crypto";
+import {
+  type Certificate,
+  type deviceRequests,
+  type Directory,
+  type OpenedPasskey,
+  type RelayAsk,
+  relayWords,
+  type Removals,
+} from "@veynode/protocol";
+import type { z } from "zod";
+
+import type { Database } from "./database";
+import { Refusal } from "./refusal";
+
+type Body<Path extends keyof typeof deviceRequests> = z.infer<(typeof deviceRequests)[Path]>;
+/** Who asks: which account, by which session, and the public half of the account's root key now. */
+export type Member = { account: string; session: string; root: string };
+
+const DAY_MS = 86_400_000;
+/** A session that nobody uses ends by then. */
+const LIVES_MS = 31 * DAY_MS;
+/** A device says each day that it is signed in still. Without that it is not connected any more. */
+const SAID_MS = 25 * 3_600_000;
+/** What a device signed for the relay is good for so long: its clock may be wrong, and alone it opens no computer. */
+const PROOF_MS = DAY_MS;
+const MOST_DEVICES = 200;
+const MOST_PASSKEYS = 20;
+
+/**
+ * Which devices an account has. The gateway only keeps the list: each device has a certificate of the account's root key,
+ * which was never here, and the devices look at those themselves.
+ */
+export class Devices {
+  constructor(
+    private readonly db: Database,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  /** `sessions`: asks for those that the account has now. True when the others have to hear of it. */
+  async register(
+    { account, session, root }: Member,
+    { certificate, name }: Body<"/api/devices">,
+    sessions: () => Promise<string[] | null>,
+  ): Promise<boolean> {
+    // Another root key: the person started over, and nothing of before counts.
+    const wiped = await this.db.run("DELETE FROM directory WHERE account = ? AND root <> ?", account, root);
+    await this.db.run("INSERT INTO directory (account, root) VALUES (?, ?) ON CONFLICT DO NOTHING", account, root);
+    const { id } = certificate.claims;
+    const isRemoved = (await this.#removals(account))?.claims.ids.includes(id);
+    if (isRemoved || !(await isCertified({ account, root }, certificate, this.now())))
+      throw new Refusal(403, "This device does not belong to the account any more. Sign in again");
+    // A device goes with its session, as when the password was changed. Not one that came since they were asked for.
+    const asked = this.now();
+    const live = await sessions();
+    const out =
+      live !== null &&
+      (await this.db.run(
+        "DELETE FROM member WHERE account = ? AND seen < ? AND session NOT IN (SELECT value FROM json_each(?))",
+        ...[account, asked, JSON.stringify(live)],
+      )) > 0;
+    const [known] = await this.db.all<{ name: string; certificate: string }>(
+      "SELECT name, certificate FROM member WHERE account = ? AND id = ?",
+      ...[account, id],
+    );
+    const [all] = await this.db.all<{ count: number }>(
+      "SELECT count(*) AS count FROM member WHERE account = ?",
+      account,
+    );
+    if (!known && all!.count >= MOST_DEVICES) throw new Refusal(429, "The account has too many devices");
+    const saved = JSON.stringify(certificate);
+    await this.db.run(
+      `INSERT INTO member (account, id, certificate, name, session, seen) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT DO UPDATE SET certificate = excluded.certificate, name = excluded.name, session = excluded.session,
+       seen = excluded.seen`,
+      ...[account, id, saved, name, session, this.now()],
+    );
+    return out || wiped > 0 || known?.name !== name || known.certificate !== saved;
+  }
+
+  async remove({ account, root }: Member, removals: Removals): Promise<void> {
+    if (!(await isSigned({ account, root }, removals))) throw new Refusal(403, "This device may not remove others");
+    const { serial, ids } = removals.claims;
+    const changed = await this.db.run(
+      "UPDATE directory SET removals = ?, serial = ? WHERE account = ? AND root = ? AND serial < ?",
+      ...[JSON.stringify(removals), serial, account, root, serial],
+    );
+    // Two removed one at the same time, and each knows only of its own.
+    if (changed === 0) throw new Refusal(409, "The devices changed meanwhile. Try again");
+    await this.db.run(
+      "DELETE FROM member WHERE account = ? AND id IN (SELECT value FROM json_each(?))",
+      ...[account, JSON.stringify(ids)],
+    );
+  }
+
+  async leave({ account, session }: Member, { id }: Body<"/api/devices/leave">): Promise<void> {
+    await this.db.run("DELETE FROM member WHERE account = ? AND id = ? AND session = ?", account, id, session);
+  }
+
+  async list(account: string, online: string[]): Promise<Directory> {
+    const removals = await this.#removals(account);
+    const members = await this.db.all<{ certificate: string; name: string; session: string; seen: number }>(
+      "SELECT certificate, name, session, seen FROM member WHERE account = ? ORDER BY seen DESC",
+      account,
+    );
+    const passkeys = await this.db.all<Directory["passkeys"][number]>(
+      "SELECT credential, name, made FROM passkey WHERE account = ? ORDER BY made",
+      account,
+    );
+    const devices = members.map((member) => {
+      const certificate = JSON.parse(member.certificate) as Certificate;
+      return { ...member, certificate, online: online.includes(certificate.claims.id) };
+    });
+    // One may have come back while it was removed.
+    const isIn = ({ certificate }: (typeof devices)[number]) =>
+      !removals?.claims.ids.includes(certificate.claims.id) && certificate.claims.until > this.now();
+    return { devices: devices.filter(isIn), removals: removals ?? null, passkeys };
+  }
+
+  /** Whether a device of that account asks this of the relay itself, and was signed in when it last said so. */
+  async admits(ask: RelayAsk, at: number, proof: string): Promise<boolean> {
+    if (!(Math.abs(this.now() - at) < PROOF_MS)) return false;
+    if (!(await verify(ask.from, proof, new TextEncoder().encode(relayWords(ask, at))))) return false;
+    const found = await this.db.all(
+      "SELECT 1 FROM member WHERE account = ? AND id = ? AND seen > ?",
+      ...[ask.account, ask.from, this.now() - SAID_MS],
+    );
+    return found.length > 0 && !(await this.#removals(ask.account))?.claims.ids.includes(ask.from);
+  }
+
+  async addPasskey({ account }: Member, { id, credential, name, root, signIn }: Body<"/api/passkeys/add">) {
+    const [all] = await this.db.all<{ count: number }>(
+      "SELECT count(*) AS count FROM passkey WHERE account = ?",
+      account,
+    );
+    if (all!.count >= MOST_PASSKEYS) throw new Refusal(429, `An account can have ${MOST_PASSKEYS} passkeys`);
+    await this.db.run(
+      "INSERT INTO passkey (id, account, credential, name, root, made) VALUES (?, ?, ?, ?, ?, ?)",
+      ...[id, account, credential, name, root, this.now()],
+    );
+    await this.setSignIn({ account }, { signIn });
+  }
+
+  async setSignIn({ account }: Pick<Member, "account">, { signIn }: Body<"/api/passkeys/sign-in">): Promise<void> {
+    await this.db.run("UPDATE directory SET sign_in = ? WHERE account = ?", signIn, account);
+  }
+
+  async removePasskey({ account }: Member, { credential }: Body<"/api/passkeys/remove">): Promise<void> {
+    await this.db.run("DELETE FROM passkey WHERE account = ? AND credential = ?", account, credential);
+  }
+
+  /**
+   * Nobody can know this id without the passkey, so no device is ever told it: one that was removed has the root key,
+   * which opens what signs in.
+   */
+  async openPasskey({ account, id }: Body<"/api/passkeys/open">): Promise<OpenedPasskey> {
+    const [found] = await this.db.all<OpenedPasskey>(
+      `SELECT passkey.root, sign_in AS signIn FROM passkey JOIN directory USING (account)
+       WHERE passkey.account = ? AND id = ? AND sign_in IS NOT NULL`,
+      ...[account, id],
+    );
+    if (!found) throw new Refusal(404, "This passkey is not of an account here. Sign in with your password");
+    return found;
+  }
+
+  async forget(account: string): Promise<void> {
+    await this.db.run("DELETE FROM directory WHERE account = ?", account);
+  }
+
+  /** Some accounts of which no device was here for long. They may have been deleted where they are. */
+  async quiet(most: number): Promise<string[]> {
+    const found = await this.db.all<{ account: string }>(
+      `SELECT account FROM directory WHERE NOT EXISTS
+         (SELECT 1 FROM member WHERE account = directory.account AND seen > ?) ORDER BY random() LIMIT ?`,
+      ...[this.now() - LIVES_MS, most],
+    );
+    return found.map(({ account }) => account);
+  }
+
+  async #removals(account: string): Promise<Removals | undefined> {
+    const [found] = await this.db.all<{ removals: string | null }>(
+      "SELECT removals FROM directory WHERE account = ?",
+      account,
+    );
+    return found?.removals ? (JSON.parse(found.removals) as Removals) : undefined;
+  }
+}

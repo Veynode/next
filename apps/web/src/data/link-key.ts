@@ -18,7 +18,7 @@ export function openWith(key: string): void {
 
 /** Takes it out of the address. To be called before the stack reads that. */
 export function takeKey(): void {
-  // A page from veynode.com asks no node for itself.
+  // A gateway's page asks no node for itself.
   if (HOSTED) return
   // Put into the address bar of a page that is open, it does not load that anew.
   addEventListener("popstate", () => {

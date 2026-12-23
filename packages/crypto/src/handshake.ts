@@ -1,24 +1,13 @@
 import { z } from "zod";
 
-import {
-  agree,
-  type Bytes,
-  bytesOf,
-  concat,
-  createEphemeral,
-  type Identity,
-  prove,
-  proves,
-  sign,
-  verify,
-} from "./keys";
+import { agree, type Bytes, bytesOf, concat, createEphemeral, type Identity, sign, verify } from "./keys";
 
 const { subtle } = globalThis.crypto;
 
 const key = z.string().regex(/^[\w-]{43}$/);
 const signature = z.string().regex(/^[\w-]{86}$/);
-/** `to`: the computer it is for, so that it is worth nothing at another one. `proof`: of an invitation. */
-const hello = z.strictObject({ from: key, to: key, ephemeral: key, proof: key.optional(), signature });
+/** `to`: the computer it is for, so that it is worth nothing at another one. */
+const hello = z.strictObject({ from: key, to: key, ephemeral: key, signature });
 const reply = z.strictObject({ ephemeral: key, signature });
 export type Hello = z.infer<typeof hello>;
 export type Reply = z.infer<typeof reply>;
@@ -29,22 +18,19 @@ export type Session = {
   open(frame: Uint8Array): Promise<Bytes>;
 };
 
-// Every field is base64url or empty, so the lines cannot run into one another.
-const keysOf = ({ from, to, ephemeral }: Pick<Hello, "from" | "to" | "ephemeral">) =>
-  ["veynode-hello-1", from, to, ephemeral].join("\n");
-const helloOf = (said: Omit<Hello, "signature">) => bytesOf(`${keysOf(said)}\n${said.proof ?? ""}`);
-const replyOf = (said: Hello, ephemeral: string) =>
-  bytesOf(["veynode-reply-1", keysOf(said), said.proof ?? "", said.signature, ephemeral].join("\n"));
+// Every field is base64url, so the lines cannot run into one another.
+const helloOf = ({ from, to, ephemeral }: Omit<Hello, "signature">) =>
+  bytesOf(["veynode-hello-2", from, to, ephemeral].join("\n"));
+const replyOf = ({ from, to, ephemeral, signature }: Hello, answer: string) =>
+  bytesOf(["veynode-reply-2", from, to, ephemeral, signature, answer].join("\n"));
 
-/** Begins with the computer `to`, which alone can answer. `invitation`: the secret it gave, when it does not know us. */
+/** Begins with the computer `to`, which alone can answer. */
 export async function startHandshake(
   { publicKey, privateKey }: Identity,
   to: string,
-  invitation?: Uint8Array,
 ): Promise<{ hello: Hello; finish: (reply: unknown) => Promise<Session> }> {
   const { publicKey: ephemeral, privateKey: own } = await createEphemeral();
-  const keys = { from: publicKey, to, ephemeral };
-  const said = { ...keys, ...(invitation && { proof: await prove(concat(invitation), bytesOf(keysOf(keys))) }) };
+  const said = { from: publicKey, to, ephemeral };
   const sent: Hello = { ...said, signature: await sign(privateKey, helloOf(said)) };
   return {
     hello: sent,
@@ -57,22 +43,16 @@ export async function startHandshake(
   };
 }
 
-/**
- * Answers a first message. `admits` says whether its sender may come in: `knows` tells whether it has the secret of an
- * invitation. That it is there now shows only the first frame that opens.
- */
+/** Answers a first message. `admits`: whether its sender may come in. That it is there now shows only the first frame. */
 export async function answerHandshake(
   { publicKey, privateKey }: Identity,
   message: unknown,
-  admits: (from: string, knows: (invitation: Uint8Array) => Promise<boolean>) => boolean | Promise<boolean>,
+  admits: (from: string) => boolean,
 ): Promise<{ from: string; reply: Reply; session: Session }> {
   const said = hello.parse(message);
   if (said.to !== publicKey) throw new Error("This is for another computer");
   if (!(await verify(said.from, said.signature, helloOf(said)))) throw new Error("The signature is wrong");
-  const { proof } = said;
-  const knows = async (invitation: Uint8Array) =>
-    proof !== undefined && (await proves(concat(invitation), proof, bytesOf(keysOf(said))));
-  if (!(await admits(said.from, knows))) throw new Error("This computer is not known here");
+  if (!admits(said.from)) throw new Error("This computer is not known here");
   const { publicKey: ephemeral, privateKey: own } = await createEphemeral();
   const transcript = replyOf(said, ephemeral);
   return {
@@ -112,6 +92,3 @@ function ivOf(count: number): Bytes {
   new DataView(iv.buffer).setBigUint64(4, BigInt(count));
   return iv;
 }
-
-/** A secret nobody can guess, for one invitation. */
-export const createSecret = (): Bytes => globalThis.crypto.getRandomValues(new Uint8Array(16));

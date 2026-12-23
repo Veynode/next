@@ -7,6 +7,9 @@
 # that @veynode/cli names for it. It goes to ~/.veynode/program/<version>, with a link to it at ~/.local/bin/vn.
 # Nothing else is changed, and nothing needs root. Run it again to update.
 #
+# With VEYNODE_LOGIN_CODE='…' before that sh it goes on with `vn login`, which starts Veynode and puts this computer into
+# the account that the code is of. The web app shows this line, with a code, where you add a computer.
+#
 # VEYNODE_VERSION: another version than the latest. VEYNODE_REGISTRY: a mirror of npm's registry.
 set -eu
 
@@ -86,18 +89,27 @@ main() {
   mkdir -p "$bin"
   ln -sf "$now" "$bin/vn"
   echo "Installed Veynode $version"
-  if curl -s -o /dev/null --noproxy '*' --max-time 3 http://127.0.0.1:11421/; then
-    # One that runs starts its terminals and agents from its own folder, whichever that is.
-    echo "Veynode is running. For this version, end it with Ctrl+C and start it again"
+  vn=$bin/vn
+  if [ "$(command -v vn)" = "$vn" ]; then
+    vn=vn
   else
-    for old in "$programs"/*; do [ "$old/veynode" = "$now" ] || rm -rf "$old"; done
-  fi
-  if [ "$(command -v vn)" = "$bin/vn" ]; then
-    echo "Start it with: vn"
-  else
-    echo "Start it with: $bin/vn"
     echo "For the command vn, put this into your shell's profile: export PATH=\"$bin:\$PATH\""
   fi
+  if curl -s -o /dev/null --noproxy '*' --max-time 3 http://127.0.0.1:11421/; then
+    # One that runs starts its terminals and agents from its own folder, whichever that is.
+    [ "$before" = "$now" ] || echo "Veynode is running. This version starts with: $vn restart (where it runs in a terminal: Ctrl+C there, then $vn)"
+  else
+    for old in "$programs"/*; do [ "$old/veynode" = "$now" ] || rm -rf "$old"; done
+    [ -n "${VEYNODE_LOGIN_CODE:-}" ] || echo "Start it with: $vn"
+  fi
+  [ -n "${VEYNODE_LOGIN_CODE:-}" ] || return 0
+  # This script itself may be what comes in here. Nobody is asked where there is no terminal.
+  # Not /dev/tty: on a Mac that gives the program nothing of what is typed. Nor its name: after `su` it is another's.
+  if [ -t 2 ]; then exec 3<&2; else exec 3</dev/null; fi
+  "$bin/vn" login <&3 || {
+    echo "Veynode is installed. To try again to sign in, paste the line once more" >&2
+    exit 1
+  }
 }
 
 main

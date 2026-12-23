@@ -8,8 +8,9 @@ const LOOK_MS = 60_000
 /** What a page has that would not be there after it is loaded again. */
 const wouldLose = () =>
   wouldLoseUnsent() ||
-  // An MCP App that was used, also one out of sight, and a dialog, which may have words in it.
-  document.querySelector("iframe:not([data-unused]), webview, [role=dialog], [role=alertdialog]") !== null
+  // An MCP App that was used, also one out of sight, a dialog, which may have words in it, and who is about to sign in.
+  document.querySelector("iframe:not([data-unused]), webview, [role=dialog], [role=alertdialog], [data-unfinished]") !==
+    null
 
 /** Keeps the app on this device (service-worker.ts), and the page at the newest build. */
 export function keepApp(): void {

@@ -1,0 +1,17 @@
+{
+  "name": "@veynode/relay",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "description": "The gateway that the devices of an account meet at: the accounts, the list of devices and the relay.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@veynode/crypto": "workspace:*",
+    "@veynode/protocol": "workspace:*",
+    "better-auth": "1.7.31",
+    "zod": "^4.6.7"
+  }
+}

@@ -1,6 +1,5 @@
-import type { Identity } from "@veynode/crypto";
-import { relayPath } from "@veynode/link";
-import { RELAY_PING, RELAY_PING_MS, RELAY_PONG, RelayEnd, relayNews } from "@veynode/protocol";
+import { relayPath, type SignedIn } from "@veynode/link";
+import { type Directory, RELAY_PING, RELAY_PING_MS, RELAY_PONG, RelayEnd, relayNews } from "@veynode/protocol";
 
 const FIRST_RETRY_MS = 1000;
 const LAST_RETRY_MS = 30_000;
@@ -10,39 +9,47 @@ const LOOK_MS = 5000;
 const ANSWER_MS = 10_000;
 
 export type RelayLineOptions = {
-  /** The account service, whose relay it is. */
-  service: string;
-  identity: () => Promise<Identity>;
   /** A device of the account calls: this is the socket to it. The relay knows only which one, and may say anything. */
   onCall: (socket: WebSocket) => void;
-  /** Who is signed in to the account now. */
-  onDevices: (devices: string[]) => void;
-  /** The relay does not know this computer as one of an account: it is signed out, or its clock is wrong. */
-  onSignedOut: () => void;
+  /** Which devices the account has now, says the gateway. */
+  onDirectory: (directory: Directory) => void;
+  /** The line is back after a while, or the relay does not know this computer: the gateway has to be told that it is there. */
+  confirm: () => void;
+  /** Whether this computer hears of the others, when that has changed. */
+  onUp: (isUp: boolean) => void;
 };
 
 /** The line to the relay, by which this computer hears that a device of the person's account calls it from anywhere. */
 export class RelayLine {
-  #isWanted = false;
+  /** Undefined: signed out, and it keeps none. */
+  #signedIn: SignedIn | undefined;
   /** Ends the line there is. */
   #end: (() => void) | undefined;
   #retry: Timer | undefined;
   #wait = FIRST_RETRY_MS;
+  #isUp = true;
 
   constructor(private readonly options: RelayLineOptions) {}
 
-  keep(wanted: boolean): void {
-    if (wanted === this.#isWanted) return;
-    this.#isWanted = wanted;
+  /** Another sign-in has other keys, and a line of its own. */
+  keep(signedIn: SignedIn | undefined): void {
+    if (signedIn?.identity.publicKey === this.#signedIn?.identity.publicKey) return;
+    this.#signedIn = signedIn;
     clearTimeout(this.#retry);
     this.#wait = FIRST_RETRY_MS;
-    if (wanted) void this.#open();
-    else this.#end?.();
+    this.#end?.();
+    if (signedIn) void this.#open(signedIn);
   }
 
-  async #open(): Promise<void> {
-    const socket = await this.#ask({});
-    if (!this.#isWanted || this.#end) return socket.close();
+  #say(isUp: boolean): void {
+    if (isUp === this.#isUp) return;
+    this.#isUp = isUp;
+    this.options.onUp(isUp);
+  }
+
+  async #open(signedIn: SignedIn): Promise<void> {
+    const socket = await ask(signedIn);
+    if (this.#signedIn !== signedIn) return socket.close();
     const pulse = new Pulse(performance.now(), Date.now());
     const end = () => {
       this.#end = undefined;
@@ -53,12 +60,13 @@ export class RelayLine {
     const lost = (code?: number) => {
       if (this.#end !== end) return;
       end();
-      if (code === RelayEnd.signedOut) this.options.onSignedOut();
-      if (!this.#isWanted) return;
+      this.#say(false);
+      // It was signed out from another device, or was off for a day.
+      if (code === RelayEnd.signedOut) this.options.confirm();
       // The other one that has this line is on the same data, and would lose it again and again.
-      if (code === RelayEnd.replaced || code === RelayEnd.signedOut) this.#wait = LAST_RETRY_MS;
+      if (code === RelayEnd.replaced) this.#wait = LAST_RETRY_MS;
       // All lines are lost at once when the relay starts anew, and do not come back at once.
-      this.#retry = setTimeout(() => void this.#open(), this.#wait * (0.75 + Math.random() / 2));
+      this.#retry = setTimeout(() => void this.#open(signedIn), this.#wait * (0.75 + Math.random() / 2));
       this.#wait = Math.min(this.#wait * 2, LAST_RETRY_MS);
     };
     const beat = setInterval(() => {
@@ -68,22 +76,27 @@ export class RelayLine {
     }, LOOK_MS);
     socket.onclose = ({ code }) => lost(code);
     socket.onmessage = ({ data }: MessageEvent<string>) => {
+      // What still came for the account before is not for the one now.
+      if (this.#end !== end) return;
       pulse.heard(performance.now());
       if (data === RELAY_PONG) return;
       const news = readNews(data);
       if (!news) return;
+      if (this.#wait > FIRST_RETRY_MS) this.options.confirm();
       this.#wait = FIRST_RETRY_MS;
-      if ("call" in news) void this.#ask({ answer: news.call }).then(this.options.onCall);
-      else this.options.onDevices(news.devices);
+      this.#say(true);
+      if ("call" in news) void ask(signedIn, news.call).then(this.options.onCall);
+      else this.options.onDirectory(news.directory);
     };
   }
+}
 
-  async #ask(what: { answer?: string }): Promise<WebSocket> {
-    const { service, identity } = this.options;
-    const socket = new WebSocket(service.replace(/^http/, "ws") + (await relayPath(service, await identity(), what)));
-    socket.binaryType = "arraybuffer";
-    return socket;
-  }
+/** `answer`: the call that it takes. */
+async function ask({ gateway, account, identity }: SignedIn, answer?: string): Promise<WebSocket> {
+  const path = await relayPath(identity, { account, ...(answer !== undefined && { answer }) });
+  const socket = new WebSocket(gateway.replace(/^http/, "ws") + path);
+  socket.binaryType = "arraybuffer";
+  return socket;
 }
 
 /**

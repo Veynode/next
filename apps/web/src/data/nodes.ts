@@ -34,7 +34,7 @@ export const placeKey = ({ id }: Place): string => id ?? OWN
 export const isOwnHost = (host: string): boolean => /^(localhost|127(\.\d+){3}|\[::1\])$/.test(host)
 
 type View = {
-  /** This one first, then the others it knows. A page from veynode.com has only these, or none. */
+  /** This one first, then the others it knows. A gateway's page has only these, or none. */
   places: Place[]
   /** The chats of all of them, the newest first. */
   sessions: Session[]

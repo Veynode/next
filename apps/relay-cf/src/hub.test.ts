@@ -1,7 +1,8 @@
-import { createIdentity, type Identity, sign } from "@veynode/crypto";
+import { certify, createIdentity, createRoot, type Identity, sign, signRemovals } from "@veynode/crypto";
 import {
-  type Account,
-  deviceWords,
+  type Certificate,
+  type DeviceKind,
+  type Directory,
   RELAY_PING,
   RELAY_PONG,
   RelayEnd,
@@ -13,6 +14,20 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+const roots = { ann: await createRoot(), bob: await createRoot() };
+type Account = keyof typeof roots;
+/** What the Worker asks of the accounts. A token is here the name of its account. */
+const accounts = Bun.serve({
+  port: 0,
+  fetch: (request) => {
+    const account = request.headers.get("authorization")?.slice("Bearer ".length) as Account;
+    const { pathname } = new URL(request.url);
+    if (pathname === "/mesh/v1/anchor") return Response.json({ rootPublicKey: roots[account].publicKey });
+    const session = { id: "session" };
+    return Response.json(pathname === "/api/auth/list-sessions" ? [session] : { session, user: { id: account } });
+  },
+});
+
 /** The Worker as it is deployed, in the runtime of Cloudflare, with a database of its own. */
 const folder = mkdtempSync(join(tmpdir(), "veynode-hub-"));
 const wrangler = (...args: string[]) =>
@@ -23,72 +38,62 @@ const wrangler = (...args: string[]) =>
     stderr: "pipe",
   });
 let worker: ReturnType<typeof wrangler>;
-let service: string;
-let said = "";
-let told = () => {};
-/** What the Worker prints next that is like this. */
-async function untilSaid(what: RegExp): Promise<string> {
-  for (;;) {
-    const found = what.exec(said);
-    if (found) {
-      said = said.slice(found.index + found[0].length);
-      return found[1] ?? "";
-    }
-    if (worker.exitCode !== null) throw new Error(`The Worker ended: ${await worker.stderr.text()}`);
-    await new Promise<void>((resolve) => (told = resolve));
-  }
-}
+let gateway: string;
 
 beforeAll(async () => {
-  await wrangler("d1", "migrations", "apply", "ACCOUNTS", "--local").exited;
+  await wrangler("d1", "migrations", "apply", "DEVICES", "--local").exited;
   const free = Bun.serve({ port: 0, fetch: () => new Response() });
   const { port } = free;
   await free.stop(true);
-  service = `http://127.0.0.1:${port}`;
-  const vars = [`ORIGIN:${service}`, "AUTH_SECRET:only-for-this-test-and-of-32-letters"].flatMap((one) => [
-    "--var",
-    one,
-  ]);
-  worker = wrangler("dev", "--port", String(port), ...vars);
-  void worker.exited.then(() => told());
-  void (async () => {
-    const letters = new TextDecoder();
-    for await (const part of worker.stdout) {
-      said += letters.decode(part, { stream: true });
-      told();
-    }
-  })();
-  await untilSaid(/Ready on/);
+  gateway = `http://127.0.0.1:${port}/next`;
+  worker = wrangler("dev", "--port", String(port), "--var", `ACCOUNTS_URL:http://127.0.0.1:${accounts.port}`);
+  await new Promise<void>((resolve, reject) => {
+    void worker.exited.then(async () => reject(new Error(`The Worker ended: ${await worker.stderr.text()}`)));
+    void (async () => {
+      let said = "";
+      const letters = new TextDecoder();
+      for await (const part of worker.stdout) {
+        said += letters.decode(part, { stream: true });
+        if (said.includes("Ready on")) resolve();
+      }
+    })();
+  });
 }, 20_000);
 
 afterAll(async () => {
   worker.kill();
   await worker.exited;
+  await accounts.stop(true);
   rmSync(folder, { recursive: true, force: true });
 });
 
-const ask = async (path: string, body?: object, token?: string) =>
-  await fetch(service + path, {
-    method: body ? "POST" : "GET",
-    headers: token ? { authorization: `Bearer ${token}` } : {},
-    ...(body && { body: JSON.stringify(body) }),
+const post = async (path: string, body: object, account?: Account) =>
+  await fetch(gateway + path, {
+    method: "POST",
+    headers: account ? { authorization: `Bearer ${account}` } : {},
+    body: JSON.stringify(body),
   });
 
-async function signIn(email: string, name: string, kind?: "browser"): Promise<Identity & { token: string }> {
-  await ask("/api/code", { email });
-  const code = await untilSaid(/The code for \S+ is (\d{6})/);
+type Device = Identity & { account: Account; certificate: Certificate };
+async function device(account: Account, kind: DeviceKind): Promise<Device> {
   const identity = await createIdentity();
-  const proof = await sign(identity.privateKey, new TextEncoder().encode(deviceWords(service, email, code)));
-  const answer = await ask("/api/sign-in", { email, code, device: { id: identity.publicKey, name, kind }, proof });
-  return { ...identity, ...((await answer.json()) as { token: string }) };
+  const certificate = await certify(roots[account].privateKey, { account, id: identity.publicKey, kind });
+  return { ...identity, account, certificate };
 }
+/** Says that it is there, and hears of the others: whether each is online. */
+async function hello({ account, certificate }: Device): Promise<Record<string, boolean>> {
+  const answer = await post("/api/devices", { certificate, name: "its-sealed-name-" }, account);
+  return onlineIn((await answer.json()) as Directory);
+}
+const onlineIn = ({ devices }: Directory) =>
+  Object.fromEntries(devices.map(({ certificate, online }) => [certificate.claims.id, online]));
 
 /** A socket, and a wait for what it hears next: a message, or the code it was closed with. */
-async function open(device: Identity, what: Omit<RelayAsk, "from"> = {}, signer = device) {
-  const whole = { from: device.publicKey, ...what };
+async function open({ account, publicKey, privateKey }: Device, what: Partial<RelayAsk> = {}) {
+  const whole = { account, from: publicKey, ...what };
   const at = Date.now();
-  const proof = await sign(signer.privateKey, new TextEncoder().encode(relayWords(service, whole, at)));
-  const socket = new WebSocket(`${service}/api/relay?${new URLSearchParams({ ...whole, at: String(at), proof })}`);
+  const proof = await sign(privateKey, new Uint8Array(new TextEncoder().encode(relayWords(whole, at))));
+  const socket = new WebSocket(`${gateway}/api/relay?${new URLSearchParams({ ...whole, at: String(at), proof })}`);
   socket.binaryType = "arraybuffer";
   const heard: (string | ArrayBuffer | number)[] = [];
   let told = () => {};
@@ -103,7 +108,7 @@ async function open(device: Identity, what: Omit<RelayAsk, "from"> = {}, signer 
     return heard.shift()!;
   };
   /** On a line: the next news of this kind. */
-  const news = async (kind: "call" | "devices") => {
+  const news = async (kind: "call" | "directory") => {
     for (;;) {
       const one = JSON.parse((await next()) as string);
       if (kind in one) return one[kind];
@@ -120,29 +125,28 @@ async function open(device: Identity, what: Omit<RelayAsk, "from"> = {}, signer 
 }
 
 test("a device reaches a computer of its account, and nobody else does", async () => {
-  const mac = await signIn("ann@example.com", "Mac");
-  const phone = await signIn("ann@example.com", "Phone", "browser");
-  const stranger = await signIn("bob@example.com", "Stranger");
-  const devices = async () => ((await (await ask("/api/account", undefined, phone.token)).json()) as Account).devices;
+  const [mac, phone] = [await device("ann", "computer"), await device("ann", "browser")];
+  const stranger = await device("bob", "computer");
+  await hello(mac);
+  await hello(stranger);
+  const to = mac.publicKey;
 
   // It is off.
-  expect(await (await open(phone, { to: mac.publicKey })).end()).toBe(RelayEnd.off);
-  expect(await devices()).toMatchObject([
-    { name: "Phone", kind: "browser", relay: false, online: false },
-    { name: "Mac", kind: "computer", relay: false, online: false },
-  ]);
+  expect(await hello(phone)).toEqual({ [mac.publicKey]: false, [phone.publicKey]: false });
+  expect(await (await open(phone, { to })).end()).toBe(RelayEnd.off);
 
   const line = await open(mac);
-  expect((await line.news("devices")).toSorted()).toEqual([mac.publicKey, phone.publicKey].toSorted());
+  expect(onlineIn(await line.news("directory"))).toEqual({ [mac.publicKey]: true, [phone.publicKey]: false });
   line.socket.send(RELAY_PING);
   expect(await line.next()).toBe(RELAY_PONG);
-  expect((await devices()).find(({ id }) => id === mac.publicKey)).toMatchObject({ relay: true, online: true });
+  expect(await hello(phone)).toMatchObject({ [mac.publicKey]: true });
 
-  // Of another account, or with a key that is not its own.
-  expect(await (await open(stranger, { to: mac.publicKey })).end()).toBe(RelayEnd.off);
-  expect(await (await open(phone, { to: mac.publicKey }, stranger)).end()).toBe(RelayEnd.signedOut);
+  // Of another account, also if it says that it is of this one, or with a key that is not its own.
+  expect(await (await open(stranger, { to })).end()).toBe(RelayEnd.off);
+  expect(await (await open(stranger, { to, account: "ann" })).end()).toBe(RelayEnd.signedOut);
+  expect(await (await open(stranger, { to, account: "ann", from: phone.publicKey })).end()).toBe(RelayEnd.signedOut);
 
-  const calling = open(phone, { to: mac.publicKey });
+  const calling = open(phone, { to });
   const call = await line.news("call");
   // Only the computer that was called may answer.
   expect(await (await open(phone, { answer: call })).end()).toBe(RelayEnd.over);
@@ -161,13 +165,33 @@ test("a device reaches a computer of its account, and nobody else does", async (
 
   // Another line of the same computer takes the place of the first.
   const newer = await open(mac);
-  await newer.news("devices");
+  await newer.news("directory");
   expect(await line.end()).toBe(RelayEnd.replaced);
 
   // Removed from the account: its call ends, and the computer hears who is left.
-  await ask("/api/device/remove", { id: phone.publicKey }, mac.token);
+  const claims = { account: "ann", serial: 1, ids: [phone.publicKey] };
+  const removals = await signRemovals(roots.ann.privateKey, claims);
+  expect((await post("/api/devices/remove", removals, "ann")).status).toBe(200);
   expect(await here.end()).toBe(RelayEnd.signedOut);
   expect(await there.end()).toBe(RelayEnd.over);
-  expect(await newer.news("devices")).toEqual([mac.publicKey]);
-  expect(await (await open(phone, { to: mac.publicKey })).end()).toBe(RelayEnd.signedOut);
+  expect(await newer.news("directory")).toMatchObject({ devices: [{ certificate: mac.certificate }], removals });
+  expect(await (await open(phone, { to })).end()).toBe(RelayEnd.signedOut);
+
+  // A computer goes, and the others hear it.
+  const mini = await device("ann", "computer");
+  await hello(mini);
+  const other = await open(mini);
+  expect(onlineIn(await other.news("directory"))).toMatchObject({ [mac.publicKey]: true });
+  newer.socket.close();
+  expect(onlineIn(await other.news("directory"))).toMatchObject({ [mac.publicKey]: false });
 }, 20_000);
+
+test("a program from before is told to update, and that it is signed out, so that it stops asking", async () => {
+  const old = { from: "k".repeat(43), at: Date.now().toString(), proof: "p".repeat(86) };
+  const socket = new WebSocket(`${gateway.replace("/next", "")}/api/relay?${new URLSearchParams(old)}`);
+  expect(await new Promise((resolve) => (socket.onclose = ({ code }) => resolve(code)))).toBe(RelayEnd.signedOut);
+  expect((await fetch(`${gateway}/api/account`, { headers: { authorization: "Bearer ann" } })).status).toBe(401);
+  const signIn = await post("/api/sign-in", {});
+  expect(signIn.status).toBe(410);
+  expect(await signIn.json()).toEqual({ error: expect.stringContaining("npm install -g @veynode/cli") });
+});

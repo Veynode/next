@@ -19,11 +19,11 @@ const PART = 16 * 1024;
 const TELL = 256 * 1024;
 const TELL_MS = 50;
 
-/** Where to open a socket for this, under the address of that account service. It is good for this one thing. */
-export async function relayPath(service: string, { publicKey, privateKey }: Identity, ask: Omit<RelayAsk, "from">) {
+/** Where to open a socket for this, under the address of the gateway. It is good for this one thing. */
+export async function relayPath({ publicKey, privateKey }: Identity, ask: Omit<RelayAsk, "from">): Promise<string> {
   const at = Date.now();
   const whole = { from: publicKey, ...ask };
-  const proof = await sign(privateKey, new TextEncoder().encode(relayWords(service, whole, at)));
+  const proof = await sign(privateKey, new TextEncoder().encode(relayWords(whole, at)));
   const query = new URLSearchParams({ ...whole, at: String(at), proof });
   return `${RELAY}?${query}`;
 }

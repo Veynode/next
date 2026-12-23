@@ -10,5 +10,5 @@
   "include": ["src"],
   // They need the types of Bun: the tsconfig.json at the root has them.
   "exclude": ["src/**/*.test.ts"],
-  "references": []
+  "references": [{ "path": "../protocol" }]
 }

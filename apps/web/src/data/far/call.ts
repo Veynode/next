@@ -1,7 +1,7 @@
 import { Connection, relayed, relayPath, type Stream, type Wire } from "@veynode/link"
-import { RelayEnd, WEB_SERVICE } from "@veynode/protocol"
+import { RelayEnd } from "@veynode/protocol"
 
-import { account, SERVICE_AT } from "./account"
+import { account, GATEWAY_AT } from "./account"
 import { browserName } from "./browser-name"
 import { kept } from "./kept"
 
@@ -32,7 +32,7 @@ export function call(computerId: string, on: Call): () => void {
     removeEventListener("visibilitychange", look, true)
     connection?.close()
     socket?.close()
-    // Also when this device's clock is wrong. So the account says whether it is.
+    // Or this browser did not say for a day that it is there. Asked, the account says which, and the next call goes through.
     if (code === RelayEnd.signedOut) account.read().catch(() => {})
     on.closed(code)
   }
@@ -45,17 +45,18 @@ export function call(computerId: string, on: Call): () => void {
   const late = setTimeout(end, PATIENCE_MS)
 
   const begin = async () => {
-    const identity = await kept.identity()
-    const path = await relayPath(WEB_SERVICE, identity, { to: computerId })
+    const { signedIn } = kept.now()
+    if (!signedIn) return end()
+    const path = await relayPath(signedIn.identity, { account: signedIn.account, to: computerId })
     if (isOver) return
-    socket = new WebSocket(SERVICE_AT.replace(/^http/, "ws") + path)
+    socket = new WebSocket(GATEWAY_AT.replace(/^http/, "ws") + path)
     socket.binaryType = "arraybuffer"
     const { wire, hear } = relayed(socket as Wire)
     socket.onopen = () => {
       clearTimeout(late)
       connection = Connection.start(
         wire,
-        identity,
+        signedIn.identity,
         computerId,
         { name: browserName(navigator), addresses: [] },
         {
@@ -64,7 +65,6 @@ export function call(computerId: string, on: Call): () => void {
             return true
           },
           stream: (stream) => (on.aside ? on.aside(stream) : stream.close()),
-          forgotten: () => kept.forget(computerId),
           closed: end,
         },
       )
@@ -76,7 +76,7 @@ export function call(computerId: string, on: Call): () => void {
     }
     socket.onclose = (event) => {
       code = event.code
-      // What came before that is still heard, such as that this browser is not known there any more.
+      // What came before that is still heard.
       if (connection) connection.ended()
       else end()
     }

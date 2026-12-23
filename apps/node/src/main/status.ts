@@ -1,0 +1,37 @@
+import { AccountStore } from "../store/account-store";
+import { find, type Here, logOf, notRunning, older, startsByItself } from "./background";
+import { ownGateway } from "./own-gateway";
+
+/** Whether Veynode runs, and with what. The account is what this computer knows, so nobody else is asked. */
+export async function status(here: Here, isJson: boolean): Promise<{ text: string; isRunning: boolean }> {
+  const { origin, home } = here;
+  const running = await find(here);
+  const now = new AccountStore(home).now();
+  const own = ownGateway(home);
+  const log = logOf(home);
+  const byItself = startsByItself(here);
+  const isRunning = running !== undefined;
+  if (isJson) {
+    const said = {
+      running: isRunning,
+      ...running,
+      page: origin,
+      account: now ? { email: now.email, gateway: now.gateway } : null,
+      gateway: own ? { url: own.url, port: own.port } : null,
+      ...{ data: home, log, startsByItself: byItself },
+    };
+    return { text: JSON.stringify(said, null, 2), isRunning };
+  }
+  const lines = [
+    ...(running ? [["Page", `${origin} (vn open)`]] : []),
+    ["Account", now ? `${now.email} at ${now.gateway}` : "not in an account (vn login)"],
+    ...(own ? [["Gateway", `${own.url}, which runs here on port ${own.port}`]] : []),
+    ["Data", home],
+    ["Log", log],
+    ["Start", byItself ? "by itself when you log in" : "by hand, with vn"],
+  ];
+  const first = running
+    ? `Veynode ${running.version} runs${running.pid === undefined ? "" : ` (pid ${running.pid})`}${older(running)}`
+    : await notRunning(here);
+  return { text: [first, ...lines.map(([name, is]) => `  ${name!.padEnd(9)}${is}`)].join("\n"), isRunning };
+}

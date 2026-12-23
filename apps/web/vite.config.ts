@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { copyFile, readdir, readFile, writeFile } from "node:fs/promises"
-import { basename, join } from "node:path"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackStart } from "@tanstack/react-start/plugin/vite"
@@ -51,68 +51,55 @@ const firstScript: Plugin = {
   },
 }
 
-/**
- * What only the app of veynode.com loads is behind `HOSTED`. Rolldown takes such a branch out of the app that a node
- * serves, but has made its chunks before that.
- */
-const usedChunks: Plugin = {
-  name: "veynode:used-chunks",
-  apply: "build",
-  generateBundle(_, bundle) {
-    if (this.environment.name !== "client") return
-    const used = new Set<string>()
-    const use = (name: string) => {
-      const chunk = bundle[name]
-      if (chunk?.type !== "chunk" || used.has(name)) return
-      used.add(name)
-      chunk.imports.forEach(use)
-      for (const later of chunk.dynamicImports) if (chunk.code.includes(basename(later))) use(later)
-    }
-    const chunks = Object.values(bundle).filter((file) => file.type === "chunk")
-    for (const { isEntry, fileName } of chunks) if (isEntry) use(fileName)
-    for (const { fileName } of chunks) if (!used.has(fileName)) delete bundle[fileName]
-  },
-}
-
 const WORKER = new URL("./src/router/service-worker.ts", import.meta.url)
+/** What is behind `HOSTED`: a computer's page never loads it (src/data/hosted.ts). */
+const ONLY_GATEWAY = /\/src\/(data\/far|features\/gate)\//
 /**
  * Writes the service worker, with the files it keeps from the start: the first script, what that loads by itself right
  * after (shell/later.tsx), and what those need. Not what few chats need: the grammars of the languages, or formulas.
+ * What only a gateway's page needs is a list of its own, as the same build is a computer's page too.
  */
 const serviceWorker: Plugin = {
   name: "veynode:service-worker",
   apply: "build",
   async generateBundle(_, bundle) {
     if (this.environment.name !== "client") return
+    const isHosted = this.environment.config.base !== "/"
     const files = new Set(Object.keys(bundle).filter((name) => name.endsWith(".css")))
-    const add = (name: string) => {
+    const gatewayFiles = new Set<string>()
+    const addTo = (list: Set<string>, name: string) => {
       const chunk = bundle[name]
-      if (chunk?.type !== "chunk" || files.has(name)) return
-      files.add(name)
-      chunk.imports.forEach(add)
-      if (chunk.isEntry) chunk.dynamicImports.forEach(add)
+      if (chunk?.type !== "chunk" || files.has(name) || list.has(name)) return
+      if (list === files && !isHosted && ONLY_GATEWAY.test(chunk.facadeModuleId ?? "")) return
+      list.add(name)
+      chunk.imports.forEach((other) => addTo(list, other))
+      if (chunk.isEntry) chunk.dynamicImports.forEach((other) => addTo(list, other))
     }
+    const chunks = Object.values(bundle).filter((file) => file.type === "chunk")
     // The terminal's too: a page that is open while Veynode is updated finds its own only here.
-    for (const chunk of Object.values(bundle))
-      if (chunk.type === "chunk" && (chunk.isEntry || chunk.name === "screen")) add(chunk.fileName)
-    for (const chunk of Object.values(bundle))
-      if (chunk.type === "chunk" && !files.has(chunk.fileName))
-        chunk.viteMetadata?.importedCss.forEach((name) => files.delete(name))
+    for (const chunk of chunks) if (chunk.isEntry || chunk.name === "screen") addTo(files, chunk.fileName)
+    // Also the button for a passkey: whoever is signed out on a page of the build before finds it only here.
+    for (const { isEntry, name, dynamicImports } of chunks)
+      if (isEntry || name === "SignIn") dynamicImports.forEach((name) => addTo(isHosted ? files : gatewayFiles, name))
+    for (const chunk of chunks)
+      if (!files.has(chunk.fileName)) chunk.viteMetadata?.importedCss.forEach((name) => files.delete(name))
     const FILES = [...files].toSorted()
+    const GATEWAY_FILES = [...gatewayFiles].toSorted()
     const { code } = await transformWithOxc(await readFile(WORKER, "utf8"), WORKER.pathname)
     const BUILD = createHash("sha256")
       // The policy too: the document is kept with the one it came with.
-      .update(JSON.stringify([FILES, code, policyOf([])]))
+      .update(JSON.stringify([FILES, GATEWAY_FILES, code, policyOf([])]))
       .digest("hex")
       .slice(0, 12)
-    const source = `const BUILD = ${JSON.stringify(BUILD)}\nconst FILES = ${JSON.stringify(FILES)}\n${code}`
+    const given = Object.entries({ BUILD, FILES, GATEWAY_FILES })
+    const source = [...given.map(([name, value]) => `const ${name} = ${JSON.stringify(value)}`), code].join("\n")
     this.emitFile({ type: "asset", fileName: "sw.js", source })
   },
 }
 
 /**
- * What a page of veynode.com/next/ may load, and nothing else: it has the way into the person's computers. The scripts in
- * the pages themselves are named by their hashes. A worker has the policy its own file came with, so all files get this.
+ * What a gateway's page may load, and nothing else: it has the way into the person's computers. The scripts in the pages
+ * themselves are named by their hashes. A worker has the policy its own file came with, so all files get this.
  */
 const policyOf = (scripts: Iterable<string>) =>
   [
@@ -128,7 +115,7 @@ const policyOf = (scripts: Iterable<string>) =>
     // Also the relay: Chrome and Safari 16 take 'self' for wss too. A picture that is saved is read from where it is.
     "connect-src 'self' data: blob:",
     "worker-src 'self'",
-    // An MCP App, in the page that apps/relay-cf has for it, which has rules of its own.
+    // An MCP App, in the page that the gateway has for it, which has rules of its own.
     "frame-src 'self'",
     "manifest-src 'self'",
     "base-uri 'none'",
@@ -139,17 +126,19 @@ const policyOf = (scripts: Iterable<string>) =>
 /** Cloudflare leaves out a longer line of `_headers`, and then nothing holds the page to its policy. */
 const MOST_OF_A_LINE = 2000
 
-/** What veynode.com/next/ has besides the app: install.sh, and the headers of all its files. */
-const hosted: Plugin = {
-  name: "veynode:hosted",
+/**
+ * Writes that policy: for veynode.com/next/ into `_headers`, beside install.sh, which is there too. And else into
+ * `gateway-policy`, for a gateway of one's own: it sends the same files as a computer (apps/node/src/server/web.ts).
+ */
+const policy: Plugin = {
+  name: "veynode:policy",
   enforce: "post",
-  apply: ({ base }, { command }) => command === "build" && base === "/next/",
+  apply: "build",
   buildApp: {
     // Start writes the pages in this step too, and its plugin comes before.
     order: "post",
-    async handler({ environments }) {
+    async handler({ config, environments }) {
       const out = environments.client!.config.build.outDir
-      await copyFile("hosted/install.sh", join(out, "install.sh"))
       const scripts = new Set<string>()
       // Start's own script has the page's route in it, so it is another one in each.
       for (const file of await readdir(out, { recursive: true })) {
@@ -157,10 +146,11 @@ const hosted: Plugin = {
         for (const [, script] of (await readFile(join(out, file), "utf8")).matchAll(/<script\b[^>]*>(.*?)<\/script>/gs))
           if (script) scripts.add(`'sha256-${createHash("sha256").update(script).digest("base64")}'`)
       }
-      const policy = `  Content-Security-Policy: ${policyOf(scripts)}`
-      if (policy.length > MOST_OF_A_LINE)
+      if (config.base === "/") return await writeFile(join(out, "gateway-policy"), policyOf(scripts))
+      const line = `  Content-Security-Policy: ${policyOf(scripts)}`
+      if (line.length > MOST_OF_A_LINE)
         this.error(
-          `The policy has ${policy.length} characters, more than Cloudflare takes. Each page the build writes adds 53: ` +
+          `The policy has ${line.length} characters, more than Cloudflare takes. Each page the build writes adds 53: ` +
             "leave some out with prerender.filter, and the host sends 404.html for them.",
         )
       const others = [
@@ -168,7 +158,8 @@ const hosted: Plugin = {
         "Referrer-Policy: no-referrer",
         "Strict-Transport-Security: max-age=31536000",
       ]
-      await writeFile(join(out, "_headers"), ["/next/*", policy, ...others.map((line) => `  ${line}`), ""].join("\n"))
+      await writeFile(join(out, "_headers"), ["/next/*", line, ...others.map((one) => `  ${one}`), ""].join("\n"))
+      await copyFile("hosted/install.sh", join(out, "install.sh"))
     },
   },
 }
@@ -208,9 +199,8 @@ export default defineConfig({
     reloadOnRouteChange,
     oneVite,
     firstScript,
-    usedChunks,
     serviceWorker,
-    hosted,
+    policy,
   ],
   resolve: {
     alias: [
@@ -228,8 +218,8 @@ export default defineConfig({
     // The node of `bun run dev:node`. It checks which page asks, so the browser's Origin goes through as it is.
     proxy: {
       "/link": { target: `ws://127.0.0.1:${11422 + 100 * nth}`, ws: true },
-      // With `--base /next/`: the accounts and the relay, which are under the same address there. See apps/relay-cf.
-      "/next/api": { target: "http://127.0.0.1:11480", ws: true },
+      // With `--base /next/`: a gateway, see README.md. One of one's own is not in a folder.
+      "/next/api": { target: "http://127.0.0.1:11480", ws: true, rewrite: (path) => path.slice("/next".length) },
     },
   },
 })

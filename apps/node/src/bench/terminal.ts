@@ -1,8 +1,7 @@
 import type { TerminalOutput } from "@veynode/protocol";
 import type { Subprocess } from "bun";
-import { existsSync, readFileSync } from "node:fs";
-import { userInfo } from "node:os";
 
+import { shell } from "../programs";
 import { Hidden } from "./hidden";
 import { plainText } from "./plain-text";
 import { Tail } from "./tail";
@@ -308,15 +307,6 @@ export class Terminal {
 
 /** Where a terminal's positions start. It is later for each, also after the node has restarted. */
 const clock = () => Date.now() * 4096;
-
-/** Bun takes the shell from the environment only, and says "unknown" when a service has none there. */
-function shell(): string {
-  if (process.env.SHELL) return process.env.SHELL;
-  const { uid } = userInfo();
-  const users = existsSync("/etc/passwd") ? readFileSync("/etc/passwd", "utf8").split("\n") : [];
-  const own = users.map((line) => line.split(":")).find((fields) => fields[2] === String(uid))?.[6];
-  return [own, "/bin/zsh", "/bin/bash"].find((file) => file && existsSync(file)) ?? "/bin/sh";
-}
 
 const environment = () => ({
   // A service has none, and then programs do not print letters outside ASCII.

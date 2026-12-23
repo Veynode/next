@@ -1,48 +1,51 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { LonePage } from "@veynode/navigation/react"
 import { Button, Spinner, Sticker } from "@veynode/ui"
+import { useAtom, useAtomValue } from "jotai"
 import type { ReactNode } from "react"
 
+import { mailedLink } from "../../data/mailed-link"
 import { nodeMutation } from "../../data/queries"
-import { accountQuery } from "../../shell/account"
+import { accountQuery, newRecoveryCode } from "../../shell/account"
+import { AddComputer } from "../../shell/AddComputer"
+import { Heading } from "../../shell/Heading"
 import { Logo } from "../../shell/Logo"
 import { Lost, LostButton } from "../../shell/Lost"
 import { SignIn } from "../../shell/SignIn"
-import { ComputerChoice } from "./ComputerChoice"
 
-/** In the app of veynode.com, in place of all its pages while there is no computer to show: the way to the first one. */
+/** On a gateway's page, in place of all others: what a mailed link was for, or the way to the first computer. */
 export function Gate() {
-  const { data: account, error, refetch } = useQuery(accountQuery)
+  const [link, setLink] = useAtom(mailedLink)
   return (
     <LonePage role="main" className="bg-background">
       <div className="h-full overflow-y-auto overscroll-contain">
         {/* The keyboard takes its room from the end, so that what is in the middle stays in the middle. */}
         <div className="mx-auto flex min-h-full w-full max-w-md flex-col items-center justify-center gap-6 px-4 pt-[calc(var(--stack-inset-top,0px)+24px)] pb-[calc(var(--stack-inset-bottom,0px)+var(--stack-keyboard,0px)+24px)]">
-          {account ? (
-            <>
-              <Sticker kind="laptop" size={88} />
-              <ComputerChoice Title={Title} />
-              <Leave email={account.email} />
-            </>
-          ) : account === null ? (
-            <>
-              <Logo size={88} />
-              <Title>Sign in to Veynode</Title>
-              {isIphoneTab() && (
-                <p className="text-center text-sm text-balance text-muted-foreground">
-                  Put this page on your home screen first: there it needs a sign-in of its own.
-                </p>
-              )}
-              <SignIn />
-            </>
-          ) : error ? (
-            <Lost mood="inactive" title="Not connected" detail={error.message}>
-              <LostButton onClick={() => void refetch()}>Try again</LostButton>
-            </Lost>
+          {!isSecureContext ? (
+            <Lost
+              mood="failed"
+              title="This address needs https"
+              detail="Without it a browser cannot encrypt what goes to your computers."
+            />
+          ) : !link ? (
+            <Account />
           ) : (
-            <div data-slot="waiting-page">
-              <Spinner />
-            </div>
+            <Entry>
+              {link.is === "reset" ? (
+                <SignIn token={link.token} onDone={() => setLink(undefined)} />
+              ) : (
+                <>
+                  {link.is === "verified" ? (
+                    <Heading title="Your email is verified">Go on where you signed up.</Heading>
+                  ) : (
+                    <Heading title="This link is not good any more">Sign in, or ask for a new one there.</Heading>
+                  )}
+                  <Button variant="outline" size="lg" onClick={() => setLink(undefined)}>
+                    Open Veynode here
+                  </Button>
+                </>
+              )}
+            </Entry>
           )}
         </div>
       </div>
@@ -50,8 +53,49 @@ export function Gate() {
   )
 }
 
-const Title = ({ children }: { children: ReactNode }) => (
-  <h1 className="text-center text-xl font-semibold text-balance wrap-anywhere">{children}</h1>
+function Account() {
+  // What was known before may be the reason to be here: another device has signed this one out.
+  const { data: account, error, isFetchedAfterMount, refetch } = useQuery(accountQuery)
+  // A new account may be known here before the person has its code.
+  const isNew = useAtomValue(newRecoveryCode) !== undefined
+  if (error && !isNew)
+    return (
+      <Lost mood="inactive" title="Not connected" detail={error.message}>
+        <LostButton onClick={() => void refetch()}>Try again</LostButton>
+      </Lost>
+    )
+  if (!isNew && (!isFetchedAfterMount || account === undefined))
+    return (
+      <div data-slot="waiting-page">
+        <Spinner />
+      </div>
+    )
+  if (isNew || !account)
+    return (
+      <Entry>
+        {isIphoneTab() && (
+          <p className="text-center text-sm text-balance text-muted-foreground">
+            Put this page on your home screen first: there it needs a sign-in of its own.
+          </p>
+        )}
+        <SignIn onDone={() => {}} />
+      </Entry>
+    )
+  return (
+    <>
+      <Sticker kind="laptop" size={88} />
+      <Heading title="Add your computer" />
+      <AddComputer />
+      <Leave email={account.email} />
+    </>
+  )
+}
+
+const Entry = ({ children }: { children: ReactNode }) => (
+  <>
+    <Logo size={88} />
+    {children}
+  </>
 )
 
 /** Who is in the wrong account gets out of it here: there is no Settings yet. */

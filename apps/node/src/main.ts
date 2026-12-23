@@ -1,19 +1,41 @@
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { version } from "../package.json";
-import { linkKey, runningNode } from "./store/link-key";
+import { type Command, readCommand, Usage } from "./main/arguments";
+import type { Here } from "./main/background";
+import { linkKey } from "./store/link-key";
 
-const HELP = `vn                 starts Veynode on this computer, until Ctrl+C
-vn desktop         the same in a window of its own, for which it gets Electron the first time
-vn login           signs this computer in, so that your browsers can ask to control it from anywhere
-vn allow <number>  lets the browser in that shows this number
-vn join <code>     connects this computer to the one that made the code
-vn --version       says which version this is`;
+const HELP = `Usage: vn <command>
 
-const [command, ...words] = process.argv.slice(2).filter((word) => word !== "--dev");
-/** A number may be typed as it is shown, with a space in it. */
-const word = words.join("");
+  start       Start Veynode, as vn alone does; from then on it starts by itself
+  stop        Stop it; the terminals in it go on
+  restart     Stop it and start it again, in the version that is installed
+  status      Whether it runs, its address and account (--json)
+  logs [-f]   What it wrote last; -f follows
+  open        Open its page
+  desktop     Open it in a window of its own, for which it gets Electron the first time
+  login       Put this computer in your account
+  logout      Take it out of your account (-y: do not ask)
+  uninstall   Take it out of your account, stop it for good, and say how to remove it (-y: do not ask)
+  version     Which version this is
+
+vn login [code]        with a login code from the web app, else with email and password
+  --email A            sign in with this email
+  --name N             what this computer is called in the account
+  --server URL         the address of your own gateway
+  -y, --yes            do not ask whose account it is
+  --no-open            do not open the page afterwards
+
+vn start
+  --foreground         run it in this terminal, until Ctrl+C
+  --gateway            run a gateway of your own here too, from now on; --no-gateway ends it
+  --gateway-port N     its port, else 11480
+  --gateway-url URL    where others reach it: an https address that leads to that port
+
+It ends with 0 when it is done, 1 when that failed, 2 when the command is wrong, and 3 when status finds it not running.`;
+
 /** In development the page comes from Vite, and an installed node may be running beside this one. */
 const dev = process.argv.includes("--dev");
 /** `VEYNODE_DEV=1`, `2` and so on: more of them side by side, one for each checkout, with ports and data of their own. */
@@ -23,56 +45,78 @@ const origins = (dev ? [5330 + nth] : [port]).flatMap((at) => [`http://127.0.0.1
 const root = process.env.VEYNODE_HOME ?? join(homedir(), ".veynode");
 /** A folder of its own in there: the Veynode before this one keeps its data beside it, and knows the same variable. */
 const home = join(root, dev ? `node-dev${nth || ""}` : "node");
+const script = import.meta.path;
 
 // What is on this computer is not asked through a proxy, which a shell may name for everything else.
 const direct = process.env.no_proxy || process.env.NO_PROXY || "";
 if (!/^\*$|127\.0\.0\.1/.test(direct))
   process.env.NO_PROXY = process.env.no_proxy = [direct, "127.0.0.1,localhost"].filter(Boolean).join();
 
-function end(text: string, code: number): never {
-  console[code === 0 ? "log" : "error"](text);
-  process.exit(code);
+/** Not for every command: this makes the folder. */
+const findHere = (): Here => ({
+  ...{ port, origin: origins[0]!, root, home, isFirst: !existsSync(home) },
+  // Vite passes its page on to phones too, which could not know it.
+  key: dev ? "" : linkKey(home),
+  isUsual: process.env.VEYNODE_HOME === undefined && !dev,
+  program: [process.execPath, ...(Bun.isStandaloneExecutable ? [] : [script, ...(dev ? ["--dev"] : [])])],
+});
+
+async function run(here: Here, isBackground: boolean): Promise<void> {
+  const { runNode } = await import("./main/node");
+  await runNode({ ...here, dev, nth, origins, script, isBackground });
 }
 
-// Each loads only what it needs: what runs the terminals lives for days, and is a quarter of the size of the node.
-if (command === "terminals") {
-  // The node starts it. `word`: where the two meet.
-  const { hostTerminals } = await import("./bench/terminal-host");
-  hostTerminals(words[0]!);
-} else if (command === "login" || (word !== "" && (command === "allow" || command === "join"))) {
-  const { askNode, login } = await import("./main/ask-node");
-  const done = async () => {
-    const ask = await askNode(port, origins[0]!, dev ? "" : linkKey(home));
-    if (command === "login") return await login(ask);
-    if (command === "join") return `Added ${(await ask("computer/join", { code: word })).name}`;
-    await ask("browser/answer", { number: word, allow: true });
-    return "It may control this computer now";
-  };
-  await done().then(
-    (text) => end(text, 0),
-    (error: Error) => end(error.message, 1),
-  );
-} else if (command === undefined || command === "desktop") {
-  const isWindow = command === "desktop";
-  const isThere = isWindow && (await runningNode(port, origins[0]!, dev ? "" : linkKey(home))) !== undefined;
-  if (!isThere) {
-    const { runNode } = await import("./main/node");
-    const options = { dev, nth, port, origins, root, home, script: import.meta.path, isWindow };
-    await runNode(options).catch((error: Error) =>
-      end(`Veynode cannot start: ${dev ? Bun.inspect(error) : error.message}`, 1),
-    );
+/**
+ * Answers with what to say, or with nothing while it goes on. Each loads only what it needs: the one that runs the
+ * terminals lives for days, and is a quarter of the size of the node.
+ */
+async function answer({ name, words, options }: Command): Promise<string | undefined> {
+  switch (name) {
+    case "version":
+      return version;
+    case "help":
+      return HELP;
+    case "start": {
+      const here = findHere();
+      const said = await (await import("./main/commands")).start(here, options);
+      if (said === undefined) await run(here, false);
+      return said;
+    }
+    case "desktop": {
+      const here = findHere();
+      return await (await import("./main/commands")).desktop(here, () => run(here, false));
+    }
+    // Three that are not for a person. What the system starts, or `vn start` where that cannot:
+    case "run": {
+      const here = findHere();
+      const { cutLog, logOf, sayWhen, shellEnvironment } = await import("./main/background");
+      cutLog(logOf(home));
+      sayWhen();
+      Object.assign(process.env, await shellEnvironment(here.program));
+      return void (await run(here, true));
+    }
+    // What the shell that started it has set. It is between two marks, as that may say something too.
+    case "environment":
+      return void process.stdout.write(`${words[0]}${JSON.stringify(process.env)}${words[0]}`);
+    // `words[0]`: where they and the node meet.
+    case "terminals":
+      return (await import("./bench/terminal-host")).hostTerminals(words[0]!) as undefined;
+    default:
+      return await (await import("./main/commands")).COMMANDS[name](findHere(), { words, options });
   }
-  if (isWindow) {
-    const [{ askNode }, { openDesktop }] = await Promise.all([import("./main/ask-node"), import("./main/desktop")]);
-    await askNode(port, origins[0]!, dev ? "" : linkKey(home))
-      .then(openDesktop)
-      .then(() => isThere && process.exit(0))
-      // The node that has just started here goes on without a window.
-      .catch((error: Error) => (isThere ? end(error.message, 1) : console.error(error.message)));
+}
+
+try {
+  const said = await answer(readCommand(process.argv.slice(2).filter((word) => word !== "--dev")));
+  if (said !== undefined) {
+    console.log(said);
+    process.exit();
   }
-} else if (/^(-v|--version|version)$/.test(command)) end(version, 0);
-else if (/^(-h|--help|help)$/.test(command)) end(HELP, 0);
-else end(command === "join" || command === "allow" ? HELP : `There is no "vn ${command}"\n\n${HELP}`, 2);
-// It has started. From here on an error that nobody caught is about one thing, and does not end all the others: they
-// are the agents and the shells of this computer.
-for (const event of ["uncaughtException", "unhandledRejection"]) process.on(event, (error) => console.error(error));
+  // It goes on running. One stray error must not end the agents and terminals of everybody else.
+  for (const event of ["uncaughtException", "unhandledRejection"])
+    process.on(event, (error: unknown) => console.error(error));
+} catch (error) {
+  const isUsage = error instanceof Usage;
+  console.error(isUsage ? `${error.message}\nSee: vn help` : error instanceof Error ? error.message : error);
+  process.exit(isUsage ? 2 : 1);
+}

@@ -89,12 +89,12 @@ export class TerminalClient {
   /** Closes the terminal, also one that this node has not shown. */
   end(terminal: string): void {
     this.#onEnded.delete(terminal);
-    this.#ifThere({ do: "end", terminal });
+    void this.#ifThere({ do: "end", terminal });
   }
 
   /** Ends all but these: their tabs went while no node was there to say so. */
-  keep(terminals: string[]): void {
-    this.#ifThere({ do: "keep", terminals });
+  async keep(terminals: string[]): Promise<void> {
+    await this.#ifThere({ do: "keep", terminals });
   }
 
   /** The node stops. The terminals go on. */
@@ -113,8 +113,8 @@ export class TerminalClient {
   }
 
   /** No host is started only to be told that something is over. */
-  #ifThere(request: HostRequest): void {
-    if (this.#connecting || existsSync(this.#path)) this.#ask(request).catch(() => {});
+  async #ifThere(request: HostRequest): Promise<void> {
+    if (this.#connecting || existsSync(this.#path)) await this.#ask(request).catch(() => {});
   }
 
   #tell(request: HostRequest): void {

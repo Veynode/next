@@ -30,8 +30,9 @@ ACP connects one client to one agent. Veynode adds what several pages looking at
 - **Sessions from elsewhere.** `history/list` has those an agent knows and Veynode does not, and `history/import` makes one a session here, with its log.
 - **Web pages.** `bench/open` with `web` opens a tab for one, and `web/open` puts it on a channel: commands and events of the Chrome DevTools Protocol, and its pictures (`src/web.ts`). One device has it at a time. `here` says that the page of the web app shows it by itself, as the window of `vn desktop` does; the channel then only says who has it. `web_engines` has the browsers of the computer.
 - **MCP servers and Apps.** The node is the client of the servers the person added, and gives their tools to every agent. A tool that brings an App puts `app` into the log, with the id of the agent's call, and `app_result` when it is done (`src/apps.ts`). The App's page and what it asks for go through `app/*`; the node decides what it may do. `src/sandbox.ts` is the page an App runs in, with the rules it cannot take away, for whoever serves it. An App that comes with Veynode has its name as its id (`OWN_APPS`) and is opened with `bench/open`; Git is one, and has no messages of its own here.
-- **Other computers.** `computer/*` and the event `computers` are for pages on the computer itself. A page that shows another computer speaks to that one's node with the same messages, through its own (`/link?computer=<id>`).
-- **Browsers from anywhere.** The web app at veynode.com/next/ speaks to each node with the same messages too, encrypted, through the relay. `browser/*` and the event `browsers` are again for pages on the computer itself: which one asks, by the number both show, and which were let in. `src/account.ts` and `src/relay.ts` are what the service in `apps/relay-cf` takes and says.
+- **The account.** A person's devices meet at a gateway, at veynode.com/next or one of their own. `account/*` signs a computer in and out, adds and removes devices, and is only for pages on the computer itself. The password goes no further than that computer. `src/account.ts` and `src/relay.ts` are what a gateway takes and says: they are for devices, and no page sends them to a node.
+- **Other computers.** The event `computers` has those of the account, again only for pages on the computer itself. A page that shows another computer speaks to that one's node with the same messages, through its own (`/link?computer=<id>`). What it says before there is a way goes with it then; without one the socket closes with 1013.
+- **Browsers from anywhere.** The web app of a gateway speaks to each node with the same messages too, encrypted, through the relay. It is a device of the account like a computer, so it has the account itself and asks no node for it.
 - **What fills the context.** ACP only says how full it is. `session/context` asks for the parts; the answer is null for an agent that does not tell.
 
 ## Messages
@@ -42,7 +43,7 @@ JSON over one WebSocket, `/link`, and binary messages for terminals and the desk
 | --- | --- |
 | browser → node | `{ id, method, params }`, checked by `parseRequest` (`src/requests.ts`) |
 | node → browser, an answer | `{ id, result }` or `{ id, error }` |
-| node → browser, news | `hello`, `session`, `session_removed`, `folder_icons`, `servers`, `own_apps`, `config`, `computers`, `browsers`, `computer_use`, `desktop_closed`, `state`, `log` (`src/messages.ts`) |
+| node → browser, news | `hello`, `session`, `session_removed`, `folder_icons`, `servers`, `own_apps`, `config`, `computers`, `computer_use`, `desktop_closed`, `state`, `log` (`src/messages.ts`) |
 | both ways, on a channel | `[u32 channel][payload]` (`src/channels.ts`): what a terminal prints, and what is typed; the desktop's messages, both ways |
 
 The page picks a channel's number when it opens it, and says with `channel/ack` how much it has dealt with. The node sends only a little ahead of that: a slow page skips to what is printed now.

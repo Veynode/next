@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { accountCode, accountEmail } from "./account";
+import { accountEmail } from "./account";
 import { OWN_APPS } from "./apps";
 import { LONGEST_COPY } from "./channels";
 import { COMPUTER_PERMISSIONS } from "./computer-use";
@@ -34,6 +34,15 @@ const answer = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("handed_back"), done: z.boolean(), note: z.string().max(2000).optional() }),
 ]);
 export type Answer = z.infer<typeof answer>;
+
+const password = z.string().min(1).max(1000);
+/** The code after `vn login`, alone or with all of the line around it. */
+const loginCode = z.string().trim().min(1).max(2000);
+/** Where the account is, when that is not veynode.com: the address of a gateway of one's own. */
+const gateway = z
+  .url({ protocol: /^https?$/ })
+  .max(500)
+  .optional();
 
 const chosenIcon = z.object({ kind: z.string().max(32), color: z.string().max(32).optional() });
 /**
@@ -316,24 +325,33 @@ const requestSchemas = {
   "server/connect": z.object({ name: serverName }),
   /** The logo of the service behind its address, as a data URL. Null: it has none. */
   "server/logo": z.object({ name: serverName }),
-  /** A code that lets one other computer in, for ten minutes. Until then this one takes connections from outside. */
-  "computer/invite": z.object({}),
-  /** Uses the code of another computer: from then on the two know each other. */
-  "computer/join": z.object({ code: z.string().trim().min(1).max(4000) }),
-  /** Forgets it. It is told, and forgets this one too. */
-  "computer/remove": z.object({ id: z.string() }),
-  /** Whether the browser that asks may control this computer. `number`: the one the person saw, as another may ask by now. */
-  "browser/answer": z.object({ number: z.string().max(20), allow: z.boolean() }),
-  "browser/remove": z.object({ id: z.string() }),
-  /** The account this computer is signed in to, or null. The account service is asked each time. */
+  /** The account this computer is signed in to, or null. */
   "account/read": z.object({}),
-  /** Mails a code to sign in with, or to delete the account with. */
-  "account/code": z.object({ email: accountEmail }),
-  "account/sign_in": z.object({ email: accountEmail, code: accountCode }),
-  "account/sign_out": z.object({}),
-  /** Signs another device out. */
+  /** Makes an account. After `verify` the person opens the link in a mail, and `account/verified` asks if they did. */
+  "account/sign_up": z.object({ email: accountEmail, password, gateway }),
+  "account/sign_in": z.object({ email: accountEmail, password, gateway }),
+  /** Signs in who has opened that link by now. Null: not yet. */
+  "account/verified": z.object({}),
+  /** Opens the root key after `key-lost`, or makes a new one: then each other device has to sign in again. */
+  "account/recover": z.object({ code: z.string().max(100) }),
+  "account/start_over": z.object({}),
+  /** Mails a link to choose a new password, on a page of the gateway. `token`: what is in it. */
+  "account/forgot": z.object({ email: accountEmail, gateway }),
+  "account/reset": z.object({ token: z.string().max(200), email: accountEmail, password }),
+  /** A code that signs one more computer in, for ten minutes. `code`: all that follows `vn login`. */
+  "account/login_code": z.object({}),
+  /** Whose account a login code is of, and then signing in with it. */
+  "account/peek": z.object({ code: loginCode, gateway }),
+  "account/join": z.object({ code: loginCode, gateway }),
+  /** `others`: sign the other browsers out. */
+  "account/change_password": z.object({ current: password, password, others: z.boolean() }),
+  /** Takes the place of the last one. */
+  "account/recovery_code": z.object({}),
   "account/remove_device": z.object({ id: z.string() }),
-  "account/delete": z.object({ code: accountCode }),
+  /** One is added only by a page of the gateway: a passkey belongs to an address. */
+  "account/remove_passkey": z.object({ id: z.string() }),
+  "account/sign_out": z.object({}),
+  "account/delete": z.object({ password }),
   /**
    * A file as it is on that computer now: one in the session's folder, or one its agent wrote elsewhere. `known`: the
    * version the page has. The answer then waits until there is another, or for a while.

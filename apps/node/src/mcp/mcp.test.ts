@@ -9,7 +9,6 @@ import { WebPages } from "../bench/web/pages";
 import { TerminalClient } from "../bench/terminal-client";
 import { serve } from "../server";
 import { AccountStore } from "../store/account-store";
-import { ComputerStore } from "../store/computer-store";
 import { ConfigStore } from "../store/config";
 import { FolderIconStore } from "../store/folder-icons";
 import { OwnAppStore } from "../store/own-apps";
@@ -118,8 +117,8 @@ const start = (kind = "new") =>
     terminals: new TerminalClient(join(home, "data"), []),
     desktop: new Desktop(join(home, "data")),
     web: new WebPages({ home: join(home, "data"), own: join(home, "electron"), program: "", page: "" }),
-    computers: new ComputerStore(join(home, "data")),
-    account: new AccountStore(join(home, "data"), "http://127.0.0.1:1"),
+    account: new AccountStore(join(home, "data")),
+    gateway: "http://127.0.0.1:1",
     config: new ConfigStore(join(home, "data")),
     peers: { port: 0 },
     mcpServers: new McpConfigStore(join(home, "data")),
