@@ -33,8 +33,6 @@ type TitleBarProps = {
   title: string | undefined
   /** Before the title: whose page it is. */
   icon?: ReactNode
-  /** After the title, quieter. While the title is changed it makes room. */
-  detail?: ReactNode
   onBack: (() => void) | undefined
   /** The page has no column: what is in it goes from edge to edge. */
   wide?: boolean
@@ -57,18 +55,11 @@ export function BackButton({ onClick }: { onClick: () => void }) {
   )
 }
 
-/** One line over the page's column, with the way back on a phone. A rule parts it from what scrolls below it. */
-export function TitleBar({
-  title,
-  icon,
-  detail,
-  onBack,
-  wide = false,
-  over = false,
-  onTitle,
-  field,
-  children,
-}: TitleBarProps) {
+/**
+ * One line over the page's column, with the way back on a phone. A rule parts it from what scrolls below it. The title
+ * has it to itself: where a talk works, its folder and its computer, is in its Details.
+ */
+export function TitleBar({ title, icon, onBack, wide = false, over = false, onTitle, field, children }: TitleBarProps) {
   const phone = useMode() === "stack"
   return (
     <header
@@ -104,9 +95,6 @@ export function TitleBar({
                 title
               )}
             </h1>
-            {detail && !field && (
-              <div className="max-w-60 flex-none truncate text-sm text-muted-foreground max-md:max-w-24">{detail}</div>
-            )}
           </div>
         )}
         {children && (

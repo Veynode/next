@@ -28,7 +28,7 @@ export function SessionPage() {
   useKeepBench(benchOpen)
   const sessionId = entry.params.sessionId ?? ""
   const { sessions } = useNodes()
-  const { id: computer, name: computerName, node } = usePlace(sessionId)
+  const { node } = usePlace(sessionId)
   const { rename } = useSessionActions()
   const navigator = useAppNavigator()
   const phone = useMode() === "stack"
@@ -58,8 +58,6 @@ export function SessionPage() {
           over={!isTerminal}
           title={session.title}
           icon={<SessionIcon session={session} size={16} />}
-          // Its folder is in the list and in Details. Only another computer has to be said here.
-          detail={computer && computerName}
           onBack={backTo && goBack}
           onTitle={() => (phone ? rename(session) : setRenaming(true))}
           field={
