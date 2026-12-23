@@ -7,12 +7,13 @@ import { Blame } from "./Blame"
 import { BranchPicker } from "./BranchPicker"
 import { CommitPage } from "./CommitPage"
 import { ComparePage } from "./ComparePage"
-import { branchDeeds, commitDeeds, nameOf } from "./deeds"
-import { graphOf, type GraphRow } from "./graph"
+import { branchDeeds, commitDeeds, type Means, nameOf } from "./deeds"
+import { ancestorsOf, graphOf, type GraphRow } from "./graph"
 import { Graph, graphWidth } from "./GraphCell"
 import { MoreMenu } from "./MoreMenu"
-import { type Naming, useNaming } from "./NameDialog"
+import { useNaming } from "./NameDialog"
 import { Refs } from "./Refs"
+import { useReset } from "./ResetDialog"
 import { Row, Rows, useRowHeight } from "./Rows"
 import { change, type Given, type LogOf, useView } from "./store"
 import { useHistory } from "./use-history"
@@ -35,9 +36,10 @@ export function History({ status, onAdd }: HistoryProps) {
     const timer = setTimeout(() => setQuery(typed.trim()), typed ? TYPING_MS : 0)
     return () => clearTimeout(timer)
   }, [typed])
-  const [naming, askName] = useNaming()
-
   const { branch, commit, refs } = status
+  const [naming, onName] = useNaming()
+  const [resetting, onReset] = useReset(branch)
+
   const of = isGone(chosen.ref, status) ? { ...chosen, ref: null } : chosen
   const opened = pressed && isGone(pressed, status) ? undefined : pressed
   const found = of.path === undefined && query ? query : undefined
@@ -46,9 +48,13 @@ export function History({ status, onAdd }: HistoryProps) {
   // Of some of the commits only, a graph would show lines that are not there.
   const whole = found === undefined && of.path === undefined && !busy
   const graph = useMemo(() => (whole && commits ? graphOf(commits) : undefined), [whole, commits])
+  const own = useMemo(() => (whole && commits ? ancestorsOf(commit, commits) : undefined), [whole, commits, commit])
+  const isOwn = (hash: string) => (of.ref !== null && isHere(of.ref, status)) || own?.has(hash) === true
+  const means = { status, onName, onReset, isOwn }
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       {naming}
+      {resetting}
       {/* What lies under an open commit is not there for the keyboard. */}
       <div className="flex min-h-0 flex-1 flex-col" inert={opened !== undefined}>
         <div className="flex flex-none items-center gap-2 px-3 pb-2 text-sm">
@@ -69,7 +75,7 @@ export function History({ status, onAdd }: HistoryProps) {
           ) : (
             <OfFile path={of.path} of={of} />
           )}
-          <BranchActions status={status} of={of} onName={askName} />
+          <BranchActions means={means} status={status} of={of} />
         </div>
         {of.path !== undefined && of.blame ? (
           <Blame
@@ -96,7 +102,7 @@ export function History({ status, onAdd }: HistoryProps) {
             key={JSON.stringify(of)}
             onEnd={log.more ? more : undefined}
             version={version}
-            onName={askName}
+            means={means}
           />
         )}
       </div>
@@ -106,7 +112,7 @@ export function History({ status, onAdd }: HistoryProps) {
           branch={opened}
           status={status}
           onAdd={onAdd}
-          onName={askName}
+          means={means}
           onClose={() => change({ opened: undefined })}
         />
       )}
@@ -118,7 +124,7 @@ export function History({ status, onAdd }: HistoryProps) {
           status={status}
           path={of.path}
           onAdd={onAdd}
-          onName={askName}
+          means={means}
           onClose={() => change({ opened: undefined })}
         />
       )}
@@ -180,11 +186,11 @@ function OfFile({ path, of }: { path: string; of: LogOf }) {
 }
 
 /** What can be done with the branch one looks at, while it is not the one that is checked out. */
-function BranchActions({ status, of, onName }: { status: GitStatus; of: LogOf; onName: (naming: Naming) => void }) {
+function BranchActions({ status, of, means }: { status: GitStatus; of: LogOf; means: Omit<Means, "run"> }) {
   const [busy, run] = useRun()
   const { ref } = of
   if (ref === null || isHere(ref, status)) return null
-  return <MoreMenu title={nameOf(ref)} busy={busy} deeds={branchDeeds(ref, { status, run, onName })} />
+  return <MoreMenu title={nameOf(ref)} busy={busy} deeds={branchDeeds(ref, { ...means, run })} />
 }
 
 type CommitsProps = {
@@ -195,16 +201,16 @@ type CommitsProps = {
   onEnd: (() => void) | undefined
   /** The commits were read again: what was asked for at their end is not coming any more. */
   version: string | undefined
-  onName: (naming: Naming) => void
+  means: Omit<Means, "run">
 }
 
-function Commits({ commits, graph, status, onEnd, version, onName }: CommitsProps) {
+function Commits({ commits, graph, status, onEnd, version, means }: CommitsProps) {
   const phone = useIsMobile()
   const height = useRowHeight()
   const [, run] = useRun()
   const width = graph && graphWidth(graph)
   return (
-    <Rows items={commits} deedsOf={(commit) => commitDeeds(commit, { status, run, onName })}>
+    <Rows items={commits} deedsOf={(commit) => commitDeeds(commit, { ...means, run })}>
       {commits.map((commit, i) => (
         <Row
           key={commit.hash}

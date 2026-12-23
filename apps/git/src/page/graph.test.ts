@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { graphOf } from "./graph"
+import { ancestorsOf, graphOf } from "./graph"
 
 /** `c: a b` is a commit with its parents. Each row as `into|past|out` of the dot's lane. */
 const draw = (...commits: string[]) =>
@@ -43,4 +43,15 @@ test("a line keeps its color down to where it ends", () => {
   expect(rows[0]!.out.map(({ color }) => color)).toEqual([0, 1])
   expect(rows[1]!.dot.color).toBe(1)
   expect(rows[2]!.past).toEqual([{ lane: 1, color: 1 }])
+})
+
+test("what a branch has is known from its last commit", () => {
+  const commits = [
+    { hash: "s2", parents: ["s1"] },
+    { hash: "m", parents: ["b", "c"] },
+    { hash: "s1", parents: ["b"] },
+    { hash: "c", parents: ["a"] },
+    { hash: "b", parents: ["a"] },
+  ]
+  expect([...ancestorsOf("m", commits)].toSorted()).toEqual(["a", "b", "c", "m"])
 })

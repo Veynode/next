@@ -1,4 +1,4 @@
-import type { GitBlame, GitCommit, GitLog, GitLogOf } from "../git";
+import type { GitBlame, GitCommit, GitCommitDetail, GitLog, GitLogOf } from "../git";
 
 type Run = (args: string[]) => Promise<Buffer>;
 
@@ -70,14 +70,14 @@ const readOne = async (run: Run, hash: string) =>
   readCommits(await run([...LOG, `--format=${FIELDS.join("%x00")}`, "--max-count=1", hash, "--"]))[0];
 
 /** A commit with all of its message. */
-export async function readCommit(run: Run, hash: string): Promise<GitCommit & { email: string; body: string }> {
+export async function readCommit(run: Run, hash: string): Promise<Omit<GitCommitDetail, "changes">> {
   const [commit, said] = await Promise.all([
     readOne(run, hash),
-    run([...LOG, "--format=%ae%x00%b", "--max-count=1", hash, "--"]),
+    run([...LOG, "--format=%ae%x00%b%x00%B", "--max-count=1", hash, "--"]),
   ]);
   if (!commit) throw new Error("This commit is not here");
-  const [email = "", body = ""] = said.toString().split("\0");
-  return { ...commit, email, body: body.trim() };
+  const [email = "", body = "", message = ""] = said.toString().split("\0");
+  return { ...commit, email, body: body.trim(), message: message.trim() };
 }
 
 const cut = (commits: GitCommit[], most: number): GitLog => ({

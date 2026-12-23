@@ -14,6 +14,13 @@ export type GraphRow = {
   out: GraphLine[]
 }
 
+/** Those of these commits that the one called `head` comes from, and that one. They come newest first. */
+export function ancestorsOf(head: string | null, commits: Pick<GitCommit, "hash" | "parents">[]): Set<string> {
+  const known = new Set(head === null ? [] : [head])
+  for (const { hash, parents } of commits) if (known.has(hash)) for (const parent of parents) known.add(parent)
+  return known
+}
+
 /** Draws which commit comes from which. They come newest first; a parent that came before its child has no line. */
 export function graphOf(commits: Pick<GitCommit, "hash" | "parents">[]): GraphRow[] {
   /** Each line that is open below the last row, with the commit it leads to. */

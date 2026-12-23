@@ -1,6 +1,5 @@
 import type { GitCommit, GitCommitDetail, GitStatus } from "../git"
-import { commitDeeds, shortOf } from "./deeds"
-import type { Naming } from "./NameDialog"
+import { commitDeeds, type Means, shortOf } from "./deeds"
 import { Opened } from "./Opened"
 import { Refs } from "./Refs"
 import type { Given } from "./store"
@@ -16,12 +15,12 @@ type CommitPageProps = {
   /** The file whose history this is. */
   path: string | undefined
   onAdd: ((files: Given[]) => void) | undefined
-  onName: (naming: Naming) => void
+  means: Omit<Means, "run">
   onClose: () => void
 }
 
 /** One commit over the history. */
-export function CommitPage({ hash, known, status, path, onAdd, onName, onClose }: CommitPageProps) {
+export function CommitPage({ hash, known, status, path, onAdd, means, onClose }: CommitPageProps) {
   const detail = useAsked<GitCommitDetail>("show", { commit: hash })
   const [busy, run] = useRun()
   const whole = detail instanceof Error ? undefined : detail
@@ -34,7 +33,7 @@ export function CommitPage({ hash, known, status, path, onAdd, onName, onClose }
       back="Back to the history"
       side={`commit:${hash}`}
       detail={detail}
-      deeds={commit ? commitDeeds(commit, { status, run, onName }) : []}
+      deeds={commit ? commitDeeds(commit, { ...means, run }) : []}
       busy={busy}
       path={path}
       onAdd={onAdd}

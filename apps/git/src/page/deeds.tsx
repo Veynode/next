@@ -2,28 +2,36 @@ import { toast } from "@veynode/ui"
 import {
   CherryIcon,
   CopyIcon,
+  FoldVerticalIcon,
   GitBranchPlusIcon,
   GitCompareIcon,
   GitMergeIcon,
+  GitPullRequestArrowIcon,
   ArrowRightLeftIcon,
   PackageOpenIcon,
   PencilIcon,
+  RotateCcwIcon,
   TagIcon,
   Trash2Icon,
   Undo2Icon,
   UploadIcon,
 } from "lucide-react"
 
-import type { GitCommit, GitStash, GitStatus } from "../git"
+import type { GitCommit, GitCommitDetail, GitStash, GitStatus } from "../git"
 import type { Deed } from "./MoreMenu"
 import type { Naming } from "./NameDialog"
-import { act, amendLast, change, read } from "./store"
+import type { Goal } from "./ResetDialog"
+import { act, amendLast, ask, change, read } from "./store"
 
-type Means = {
+export type Means = {
   status: Pick<GitStatus, "branch" | "commit" | "hasRemote">
-  run: (request: Promise<void>) => void
+  run: (request: Promise<unknown>) => void
   /** Asks for a name. */
   onName: (naming: Naming) => void
+  /** Asks what becomes of the files. */
+  onReset: (goal: Goal) => void
+  /** It is known that the branch here has this commit. */
+  isOwn: (hash: string) => boolean
 }
 
 /** How a commit's name is written. */
@@ -31,6 +39,15 @@ export const shortOf = (hash: string): string => hash.slice(0, 8)
 
 /** A branch's name without what kind it is. */
 export const nameOf = (ref: string): string => ref.replace(/^refs\/(heads|remotes)\//, "")
+
+/** Moves the branch to other commits, and offers to take that back. `keeps`: the files stay as they are. */
+async function move(said: string, tool: string, args: Record<string, unknown>, keeps = false): Promise<void> {
+  const moved = await act(tool, args)
+  if (!moved || moved.from === moved.to) return
+  const back = { from: moved.to, to: moved.from, keeps }
+  const undo = () => void act("reset", back).catch((error: Error) => toast.error(error.message))
+  toast.undo(said, undo, () => {})
+}
 
 /** `from`: a commit or a branch, for Git and for the person. What is not committed comes along. */
 export const newBranch = (from?: { ref: string; name: string }): Naming => ({
@@ -58,8 +75,29 @@ const newTag = (commit: string): Naming => ({
   onName: (tag) => act("tag", { tag, commit }),
 })
 
+/** The commit gets another message. `before`: it becomes one with the commit that is called so. */
+async function newMessage(hash: string, before?: string): Promise<Naming> {
+  const all = [...(before === undefined ? [] : [before]), hash]
+  const commits = await Promise.all(all.map((commit) => ask<GitCommitDetail>("show", { commit })))
+  const how = before === undefined ? "reword" : "squash"
+  return {
+    title: before === undefined ? "Edit message" : "Squash into one commit",
+    at: before === undefined ? `Of ${shortOf(hash)}` : `${shortOf(before)} and ${shortOf(hash)}`,
+    name: commits.map(({ message }) => message).join("\n\n"),
+    text: true,
+    // Two messages may do as they are.
+    ...(before !== undefined && { asIs: true }),
+    verb: before === undefined ? "Save" : "Squash",
+    onName: async (message) => {
+      const said = before === undefined ? "Changed the message" : "Squashed two commits"
+      await move(said, "edit_commit", { commit: hash, how, message })
+      change({ opened: undefined })
+    },
+  }
+}
+
 /** Goes to a branch, given in full. */
-export const switchTo = (ref: string): Promise<void> =>
+export const switchTo = (ref: string): Promise<unknown> =>
   ref.startsWith("refs/heads/")
     ? act("switch", { branch: nameOf(ref), create: false })
     : act("switch_remote", { branch: nameOf(ref) })
@@ -67,8 +105,11 @@ export const switchTo = (ref: string): Promise<void> =>
 /** What can be done with a commit, and with the tags it has. */
 export function commitDeeds(
   { hash, parents, refs }: Pick<GitCommit, "hash" | "parents" | "refs">,
-  { status: { branch, commit, hasRemote }, run, onName }: Means,
+  { status: { branch, commit, hasRemote }, run, onName, onReset, isOwn }: Means,
 ): Deed[] {
+  const [parent] = parents
+  const isMerge = parents.length > 1
+  const own = branch !== null && isOwn(hash)
   const tags = refs.filter((ref) => ref.startsWith("refs/tags/")).map((ref) => ref.slice("refs/tags/".length))
   // A page that did not come over HTTPS has no clipboard.
   const copy = () => void (async () => navigator.clipboard.writeText(hash))().catch(() => toast.error("Could not copy"))
@@ -85,8 +126,8 @@ export function commitDeeds(
       onClick: () => onName(newBranch({ ref: hash, name: shortOf(hash) })),
     },
     { name: "New tag here", icon: <TagIcon />, onClick: () => onName(newTag(hash)) },
-    // Of a merge Git would have to be told which side counts.
-    ...(parents.length > 1
+    // The branch here has its own already. Of a merge Git would have to be told which side counts.
+    ...(isMerge || own
       ? []
       : [
           {
@@ -94,8 +135,44 @@ export function commitDeeds(
             icon: <CherryIcon />,
             onClick: () => run(act("cherry_pick", { commit: hash })),
           },
-          { name: "Revert", icon: <Undo2Icon />, onClick: () => run(act("revert", { commit: hash })) },
         ]),
+    ...(isMerge ? [] : [{ name: "Revert", icon: <Undo2Icon />, onClick: () => run(act("revert", { commit: hash })) }]),
+    ...(own && !isMerge && hash !== commit
+      ? [{ name: "Edit message", icon: <PencilIcon />, onClick: () => run(newMessage(hash).then(onName)) }]
+      : []),
+    ...(own && !isMerge && parent !== undefined
+      ? [
+          {
+            name: "Squash into the one before",
+            icon: <FoldVerticalIcon />,
+            onClick: () => run(newMessage(hash, parent).then(onName)),
+          },
+        ]
+      : []),
+    ...(branch !== null && hash !== commit
+      ? [
+          {
+            name: `Reset ${branch} to here`,
+            icon: <RotateCcwIcon />,
+            onClick: () => onReset(resetTo(branch, hash, shortOf(hash), { commit, run })),
+          },
+        ]
+      : []),
+    ...(own && !isMerge
+      ? [
+          {
+            name: "Drop",
+            icon: <Trash2Icon />,
+            sure: "Drop this commit",
+            onClick: () =>
+              run(
+                move("Dropped a commit", "edit_commit", { commit: hash, how: "drop", message: "" }).then(() =>
+                  change({ opened: undefined }),
+                ),
+              ),
+          },
+        ]
+      : []),
     ...tags.flatMap((tag) => [
       ...(hasRemote
         ? [
@@ -117,8 +194,23 @@ export function commitDeeds(
   ]
 }
 
+const resetTo = (
+  branch: string,
+  to: string,
+  name: string,
+  { commit, run }: { commit: string | null; run: Means["run"] },
+): Goal => ({
+  to,
+  name,
+  onReset: (keeps) => run(move(`Reset ${branch} to ${name}`, "reset", { from: commit, to, keeps }, keeps)),
+})
+
 /** What can be done with a branch, given in full, that is not checked out. `isOpen`: it is compared already. */
-export function branchDeeds(ref: string, { status: { branch }, run, onName }: Means, isOpen = false): Deed[] {
+export function branchDeeds(
+  ref: string,
+  { status: { branch, commit }, run, onName, onReset }: Means,
+  isOpen = false,
+): Deed[] {
   const name = nameOf(ref)
   return [
     { name: "Switch to it", icon: <ArrowRightLeftIcon />, onClick: () => run(switchTo(ref)) },
@@ -129,6 +221,16 @@ export function branchDeeds(ref: string, { status: { branch }, run, onName }: Me
             ? []
             : [{ name: `Compare with ${branch}`, icon: <GitCompareIcon />, onClick: () => change({ opened: ref }) }]),
           { name: `Merge into ${branch}`, icon: <GitMergeIcon />, onClick: () => run(act("merge", { ref })) },
+          {
+            name: `Rebase ${branch} onto it`,
+            icon: <GitPullRequestArrowIcon />,
+            onClick: () => run(move(`Rebased ${branch} onto ${name}`, "rebase", { ref })),
+          },
+          {
+            name: `Reset ${branch} to it`,
+            icon: <RotateCcwIcon />,
+            onClick: () => onReset(resetTo(branch, ref, name, { commit, run })),
+          },
         ]
       : []),
     ...(ref.startsWith("refs/heads/")

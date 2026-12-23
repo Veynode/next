@@ -24,6 +24,8 @@ export type GitStatus = {
   behind: number;
   /** What was put aside, the last first. The list ends at some length. */
   stashes: GitStash[];
+  /** It is the branch that others start from. */
+  isMain: boolean;
   /** Against the last commit. */
   uncommitted: GitChanges;
   /** Against where the branch left the main one, with what is not committed. Null on the main branch. */
@@ -105,7 +107,7 @@ export type GitCommit = {
 export type GitLogOf = {
   /** `HEAD` or a branch in full, such as `refs/remotes/origin/main`. Null: all branches. */
   ref: string | null;
-  /** Not the commits that this has too, named as above. */
+  /** Not the commits that this has too, named as above or a commit. */
   without?: string | undefined;
   /** Only the commits that changed this file, under the names it had. */
   path?: string | undefined;
@@ -116,8 +118,8 @@ export type GitLogOf = {
 /** The newest first. `more`: there are older ones. */
 export type GitLog = { commits: GitCommit[]; more: boolean };
 
-/** One commit. `body`: its message after the first line. `changes`: against the first of its parents. */
-export type GitCommitDetail = GitCommit & { email: string; body: string; changes: GitChanges };
+/** One commit. `message`: all of it, `body`: after the first line. `changes`: against the first of its parents. */
+export type GitCommitDetail = GitCommit & { email: string; message: string; body: string; changes: GitChanges };
 
 /** A branch against the one that is checked out: `ahead` commits that only it has, `behind` that only this one has. */
 export type GitComparison = {
@@ -147,5 +149,8 @@ export type Where = {
   alone?: boolean | undefined;
 };
 
+/** A tool has the branch end at another commit than before. */
+export type Moved = { from: string; to: string };
+
 /** What the tools answer. `state` names this status; null: the folder is in no repository. */
-export type Changes = { state: string; status: GitStatus | null };
+export type Changes = { state: string; status: GitStatus | null; moved?: Moved };

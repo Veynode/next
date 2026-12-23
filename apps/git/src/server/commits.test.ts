@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { GitPart } from "../git";
-import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { git } from "./command";
@@ -210,11 +210,11 @@ test("a stash that does not fit changes nothing, and is kept", async () => {
     expect((await repository.status()).stashes).toHaveLength(1);
   };
   put("a.txt", "mine\n");
-  await refused("1 file changed here too");
+  await refused("Conflicts in 1 file");
   await run("restore", "a.txt");
   // Git would bring the others back, and then say that this one is there.
   put("new.txt", "mine\n");
-  await refused("1 file changed here too");
+  await refused("1 file would be overwritten");
   rmSync(join(top, "new.txt"));
   put("a.txt", "eins\n2\n3\n4\n5\n");
   await repository.commit({ message: "Another start", paths: ["a.txt"] });
@@ -259,4 +259,33 @@ test("files in conflict are marked, and are not committed by accident", async ()
   await run("merge", "theirs").catch(() => {});
   expect((await repository.status()).uncommitted.files).toMatchObject([{ path: "a.txt", kind: "conflict" }]);
   await expect(repository.commit({ message: "Merge", paths: null })).rejects.toThrow("conflicts");
+});
+
+test("some of the changes in a file are put aside, and come back beside the others", async () => {
+  const { repository, first } = await twoChanges();
+  const before = brief((await repository.status()).uncommitted);
+  await repository.stash("Some", ["new.txt", "gone.txt"], [first]);
+  const { uncommitted, stashes } = await repository.status();
+  expect(brief(uncommitted)).toEqual(["changed a.txt +1 -1", "changed src/b.txt +1 -1"]);
+  expect([read("a.txt"), read("gone.txt"), existsSync(join(top, "new.txt"))]).toEqual([
+    "1\n2\n3\n4\nfive\n",
+    "x\n",
+    false,
+  ]);
+  expect(stashes).toMatchObject([{ message: "Some", branch: "main" }]);
+  const { hash } = stashes[0]!;
+  expect(brief((await repository.stashDetail(hash)).changes)).toEqual([
+    "changed a.txt +1 -1",
+    "deleted gone.txt +0 -1",
+    "new new.txt +1 -0",
+  ]);
+  // Git can read it like its own.
+  expect(await run("stash", "list", "--format=%gs")).toBe("On main: Some");
+  await repository.unstash(hash, true);
+  expect(brief((await repository.status()).uncommitted)).toEqual(before);
+  expect(read("a.txt")).toBe("one\n2\n3\n4\nfive\n");
+  expect(statSync(join(top, "a.txt")).mode & 0o111).toBe(0o111);
+
+  await expect(repository.stash("Late", [], [first])).rejects.toThrow("a.txt has changed meanwhile");
+  expect((await repository.status()).stashes).toEqual([]);
 });

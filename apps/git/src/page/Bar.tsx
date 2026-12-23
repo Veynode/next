@@ -80,7 +80,7 @@ function BranchControl({ status }: { status: GitStatus }) {
   const { branch, hasRemote, upstream, ahead, behind } = status
   // A plain push would be refused. One to a branch of another name is Git's to refuse.
   const replaces = ahead > 0 && behind > 0 && upstream?.endsWith(`/${branch}`) === true
-  const run = (what: typeof busy, request: Promise<void>) => {
+  const run = (what: typeof busy, request: Promise<unknown>) => {
     setBusy(what)
     void request.catch((error: Error) => toast.error(error.message)).finally(() => setBusy(undefined))
   }

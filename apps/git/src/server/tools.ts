@@ -2,7 +2,7 @@ import { type CallToolResult, McpServer, ResourceTemplate } from "@modelcontextp
 import { isAbsolute } from "node:path";
 import { z } from "zod";
 
-import type { Changes, Where } from "../git";
+import type { Changes, Moved, Where } from "../git";
 import type { Folders } from "./folders";
 import type { Repository } from "./repository";
 
@@ -107,7 +107,7 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
       inputSchema: z.object({
         ...where,
         ref: z.union([z.literal("HEAD"), ref]).nullable(),
-        without: z.union([z.literal("HEAD"), ref]).optional(),
+        without: z.union([z.literal("HEAD"), ref, hash]).optional(),
         path: path.optional(),
         query: z.string().trim().min(1).optional(),
         skip: z.number().int().min(0),
@@ -168,17 +168,18 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
     name: string,
     description: string,
     input: Input,
-    work: (repository: Repository, input: z.infer<z.ZodObject<Input>>) => Promise<unknown>,
+    work: (repository: Repository, input: z.infer<z.ZodObject<Input>>) => Promise<Moved | void>,
   ) =>
     server.registerTool(
       name,
       { description, inputSchema: z.object({ ...where, ...input }), _meta: forPage },
       async (given) => {
         const { folder, alone } = given as Where;
-        const changes = await folders.use({ folder, alone }, (repository) =>
-          work(repository, given as z.infer<z.ZodObject<Input>>),
-        );
-        return answer(count(changes), changes);
+        let moved: Moved | undefined;
+        const changes = await folders.use({ folder, alone }, async (repository) => {
+          moved = (await work(repository, given as z.infer<z.ZodObject<Input>>)) ?? undefined;
+        });
+        return answer(count(changes), { ...changes, ...(moved && { moved }) } satisfies Changes);
       },
     );
 
@@ -195,9 +196,9 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
   );
   change(
     "stash",
-    "Puts these files aside, and takes them back to the last commit; without `paths` everything",
-    { message: z.string().trim(), paths: z.array(path).min(1).nullable() },
-    (repository, { message, paths }) => repository.stash(message, paths),
+    "Puts these files aside, and of `parts` some changes, and takes them back to the last commit; without `paths` everything",
+    { message: z.string().trim(), paths: z.array(path).nullable(), parts: z.array(part).optional() },
+    (repository, { message, paths, parts }) => repository.stash(message, paths, parts),
   );
   change(
     "unstash",
@@ -244,6 +245,24 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
     "Takes a commit back with a new one, or does nothing if there are conflicts",
     { commit: hash },
     (repository, { commit }) => repository.revert(commit),
+  );
+  change(
+    "rebase",
+    "Makes the commits of this branch again on another one, or does nothing if there are conflicts",
+    { ref },
+    (repository, given) => repository.rebase(given.ref),
+  );
+  change(
+    "edit_commit",
+    "Takes a commit out of this branch, or gives it another message, also as one with the commit before it",
+    { commit: hash, how: z.enum(["drop", "reword", "squash"]), message: z.string().trim() },
+    (repository, { commit, how, message }) => repository.edit(commit, how, message),
+  );
+  change(
+    "reset",
+    "Has this branch, which ends at `from`, end at another commit or where another branch does. `keeps`: the files stay as they are",
+    { from: hash, to: z.union([hash, ref]), keeps: z.boolean() },
+    (repository, { from, to, keeps }) => repository.reset(from, to, keeps),
   );
   change(
     "delete_branch",
