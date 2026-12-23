@@ -363,8 +363,11 @@ export function serve(options: ServerOptions) {
       data.open.delete(params.sessionId);
       return null;
     },
-    "session/prompt": (params) => {
-      sessions.withAgent(params.sessionId).prompt(params.prompt, params.id);
+    "session/prompt": ({ sessionId, prompt, id, first }, { data }) => {
+      const session = sessions.withAgent(sessionId);
+      if (first && !(id && session.hasHeard(id)) && !drafts.claim(sessionId, data.draft?.id))
+        throw new Error("This chat was begun from somewhere else");
+      session.prompt(prompt, id);
       return null;
     },
     "session/unqueue": (params) => sessions.withAgent(params.sessionId).unqueue(params.promptId, params.again),

@@ -39,6 +39,8 @@ export type SessionRecord = AgentRecord & {
   earlier?: Record<string, AgentRecord>;
   /** Not there until the person changes them. */
   bench?: BenchTab[];
+  /** The id that a page gave the last prompt the agent began with. */
+  lastPrompt?: string;
 };
 
 type SentFile = Extract<PromptContent, { type: "file" }>;

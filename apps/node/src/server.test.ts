@@ -473,6 +473,34 @@ test("a prompt that is sent again after a lost connection is there once", async 
   await ask("session/cancel", { sessionId });
 });
 
+test("also when the node was started again before", async () => {
+  const { ask, entry } = await browser();
+  const { id: sessionId } = await ask("session/create", { agent: "fake", cwd: home, config: {} });
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/prompt", { sessionId, prompt: text("hi"), id: "1", first: true });
+  await entry("turn_end");
+  await node.stop();
+  node = start();
+  const again = await browser();
+  await again.ask("session/prompt", { sessionId, prompt: text("hi"), id: "1", first: true });
+  const { events } = await again.ask("session/open", { sessionId, after: 0 });
+  expect(events.filter(({ type }) => type === "prompt")).toHaveLength(1);
+});
+
+test("a first prompt that is sent again does not get into the chat another page is about to start", async () => {
+  const params = { agent: "fake", cwd: home, config: {} };
+  const phone = await browser();
+  const { id: sessionId } = await phone.ask("session/create", params);
+  phone.close();
+  const mac = await browser();
+  // The node hears of a connection that went a moment later.
+  let onMac = "";
+  while (onMac !== sessionId) onMac = (await mac.ask("session/create", params)).id;
+  const again = { sessionId, prompt: text("from the phone"), id: "1", first: true as const };
+  await expect((await browser()).ask("session/prompt", again)).rejects.toThrow("somewhere else");
+  await mac.ask("session/prompt", { ...again, prompt: text("from the mac"), id: "2" });
+});
+
 test("a file that is sent by its path stays where it is, also when the prompt is taken back", async () => {
   const { ask, begin, until } = await browser();
   const sessionId = await begin("wait");

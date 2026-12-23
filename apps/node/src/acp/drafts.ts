@@ -37,6 +37,15 @@ export class Drafts {
     return this.sessions.isDraft(left.id) ? this.sessions.get(left.id).session : undefined;
   }
 
+  /** Nobody else holds it. The one who asks has it from now on. */
+  claim(id: string, held: string | undefined): boolean {
+    if (!this.sessions.isDraft(id)) return false;
+    const key = [...this.#left].find(([, left]) => left.id === id)?.[0];
+    if (key === undefined) return id === held;
+    clearTimeout(this.#left.get(key)?.timer);
+    return this.#left.delete(key);
+  }
+
   close(): void {
     for (const key of this.#left.keys()) this.#drop(key);
   }
