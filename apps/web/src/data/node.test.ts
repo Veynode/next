@@ -204,6 +204,46 @@ test("a prompt whose answer was lost is asked for again with the next connection
   }
 })
 
+test("a first prompt that never arrived goes into a chat of its own when somebody else has that one", async () => {
+  const { store, sockets } = setup()
+  jest.useFakeTimers()
+  try {
+    store.subscribe(() => {})
+    sockets[0]!.hello()
+    const begun = store.begin("claude", "/w", [{ type: "text", text: "hi" }])
+    sockets[0]!.say({ id: sockets[0]!.sent[0]!.id, result: { ...session, id: "old" } })
+    await settled()
+    expect(sockets[0]!.sent.at(-1)).toMatchObject({
+      method: "session/prompt",
+      params: { sessionId: "old", first: true },
+    })
+    sockets[0]!.onclose?.({ code: 1006 })
+    while (sockets.length === 1) {
+      jest.advanceTimersByTime(500)
+      await settled()
+    }
+    const back = sockets[1]!
+    back.hello()
+    const seen = new Set<number>()
+    const prompts: unknown[] = []
+    for (let i = 0; i < 10; i++) {
+      for (const { id, method, params } of back.sent.filter((one) => !seen.has(one.id))) {
+        seen.add(id)
+        if (method === "session/prompt") prompts.push(params.sessionId)
+        if (method === "session/create") back.say({ id, result: { ...session, id: "new" } })
+        else if (params.sessionId === "old") back.say({ id, error: "This chat was begun from somewhere else" })
+        else if (method === "session/prompt") back.say({ id, result: null })
+        else if (method === "session/open") back.say({ id, result: { state, events: [] } })
+      }
+      await settled()
+    }
+    expect(prompts).toEqual(["old", "new"])
+    expect(await begun).toBe("new")
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
 test("a node of another version is listened to if one of the two still speaks the other's", () => {
   const statusWith = (protocol: number, oldest: number) => {
     const { store, sockets } = setup()

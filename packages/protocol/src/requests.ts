@@ -126,7 +126,13 @@ const requestSchemas = {
   /** No more new entries, please. */
   "session/leave": z.object({ sessionId }),
   /** `id`: made by the page. Asked again with the same, after a connection that went before the answer, it is sent once. */
-  "session/prompt": z.object({ sessionId, prompt, id: z.string().min(1).max(100).optional() }),
+  "session/prompt": z.object({
+    sessionId,
+    prompt,
+    id: z.string().min(1).max(100).optional(),
+    /** Only into a session that still waits for its first, and for nobody else's. */
+    first: z.literal(true).optional(),
+  }),
   /** Takes a waiting prompt back. `again`: also one that was taken a moment ago, whose answer did not come. */
   "session/unqueue": z.object({ sessionId, promptId: z.string(), again: z.literal(true).optional() }),
   "session/cancel": z.object({ sessionId }),

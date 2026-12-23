@@ -275,6 +275,7 @@ export class NodeStore {
   /** What goes on with the next connection. */
   #waiting: (() => void)[] = []
   #isOver = false
+  readonly #unqueuing = new Set<string>()
   #listeners = new Set<Listener>()
   /** The one left last is the last. */
   #opened = new Map<string, Opened>()
@@ -367,8 +368,19 @@ export class NodeStore {
 
   /** Sends the first prompt. The session is read when this is done, so its page has it from its first moment. */
   async begin(agent: string, cwd: string | undefined, prompt: PromptContent[]): Promise<string> {
-    const sessionId = await this.draft(agent, cwd)
-    await this.#send(sessionId, prompt)
+    let sessionId = await this.draft(agent, cwd)
+    const id = madeId()
+    const send = () => this.request("session/prompt", { sessionId, prompt, id, first: true })
+    await this.#surely(async (again) => {
+      try {
+        return await send()
+      } catch (error) {
+        if (!again || error instanceof Disconnected) throw error
+        // It never got there, and somebody else has that session by now, or it is gone.
+        sessionId = await this.draft(agent, cwd)
+        return await send()
+      }
+    }, AWAY_MS)
     this.#draft = undefined
     this.#chosen.delete(agent)
     await this.#open(sessionId, this.#entry(sessionId))
@@ -529,8 +541,14 @@ export class NodeStore {
   }
 
   /** Takes a prompt that waits back. It is nowhere else then, so its answer is waited for however long it takes. */
-  unqueue = (sessionId: string, promptId: string): Promise<PromptContent[] | null> =>
-    this.#surely((again) => this.request("session/unqueue", { sessionId, promptId, ...(again && { again }) }))
+  unqueue(sessionId: string, promptId: string): Promise<PromptContent[] | null> {
+    // Who asks for it a second time meanwhile would get it twice.
+    if (this.#unqueuing.has(promptId)) return Promise.resolve(null)
+    this.#unqueuing.add(promptId)
+    return this.#surely((again) =>
+      this.request("session/unqueue", { sessionId, promptId, ...(again && { again }) }),
+    ).finally(() => this.#unqueuing.delete(promptId))
+  }
 
   /**
    * Asks for what a node does once, however often it is asked: when the connection goes before the answer, nobody knows
@@ -542,7 +560,8 @@ export class NodeStore {
       try {
         return await ask(tried > 1)
       } catch (error) {
-        if (!(error instanceof Disconnected) || !wasOnline || this.#isOver || tried === MOST_TRIES) throw error
+        if (!(error instanceof Disconnected) || !wasOnline || this.#isOver) throw error
+        if (most !== undefined && tried === MOST_TRIES) throw error
         const isBack = new Promise<true>((resolve) => this.#waiting.push(() => resolve(true)))
         const isThere = most === undefined ? await isBack : await Promise.race([isBack, awake(most)])
         // An older one would do it twice.

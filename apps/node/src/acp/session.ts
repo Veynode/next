@@ -283,7 +283,7 @@ export class AgentSession extends BaseSession {
 
   /** Sends a prompt now. While the agent works it waits, for `#steer` or the end of the turn. */
   prompt(content: PromptContent[], id?: string): void {
-    if (id !== undefined && this.#heard.includes(id)) return;
+    if (id !== undefined && this.hasHeard(id)) return;
     // First: if a file cannot be kept or is not there, nothing was sent.
     const kept = content.map((block) => {
       if (block.type === "path") return linkTo(resolve(this.session.cwd, block.path));
@@ -296,7 +296,18 @@ export class AgentSession extends BaseSession {
       this.save();
     }
     if (this.#working) this.#setQueue([...this.#queue, { id: crypto.randomUUID(), content: kept }]);
-    else this.#work = this.#workOn(kept);
+    else {
+      // Also for a node that is started again before the page has its answer. One that waits is gone then.
+      if (id !== undefined) {
+        this.record.lastPrompt = id;
+        this.save();
+      }
+      this.#work = this.#workOn(kept);
+    }
+  }
+
+  hasHeard(promptId: string): boolean {
+    return this.#heard.includes(promptId) || this.record.lastPrompt === promptId;
   }
 
   /** Asks once more for what the turn that failed last did not get done. */
