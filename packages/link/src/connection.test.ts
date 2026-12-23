@@ -1,5 +1,5 @@
 import { createIdentity, createSecret } from "@veynode/crypto";
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, spyOn, test } from "bun:test";
 
 import { Connection, type Events, MOST_AT_ONCE, type Stream, type Wire } from "./connection";
 import { readInvite, writeInvite } from "./invite";
@@ -140,6 +140,27 @@ test("a connection that ends takes its streams with it, and one that forgets say
   await a.until("forgotten");
   await b.until("stream closed");
   expect(one.open("late").send("lost")).toBeUndefined();
+});
+
+test("a tab whose timers hardly run stays connected", async () => {
+  const pings: (() => void)[] = [];
+  const timers = spyOn(globalThis, "setInterval").mockImplementation(((ping: () => void) => pings.push(ping)) as never);
+  try {
+    const { a, b, seen } = connect();
+    await Promise.all([a.until("ready Server"), b.until("ready Laptop")]);
+    // The computer that was called has its session first, and only its timer runs.
+    const [ofServer] = pings;
+    for (let at = 1; at <= 6; at++) {
+      setSystemTime(Date.now() + 15_000);
+      const before = seen.length;
+      ofServer!();
+      while (seen.length < before + 2) await new Promise((resolve) => setTimeout(resolve));
+    }
+    expect([...a.said, ...b.said].filter((what) => what.startsWith("closed"))).toEqual([]);
+  } finally {
+    timers.mockRestore();
+    setSystemTime();
+  }
 });
 
 test("a code brings the key, the secret and the addresses, and nothing else is one", () => {
