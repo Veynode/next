@@ -10,6 +10,7 @@ type ForceDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   onForce: () => void
+  onPull: () => void
 }
 
 /** Before what is here takes the place of what the remote has: which commits go there. */
@@ -26,9 +27,14 @@ export function ForceDialog({ open, onOpenChange, ...props }: ForceDialogProps) 
 function Force({
   status: { branch, upstream, behind, isMain },
   onForce,
+  onPull,
   onClose,
-}: Pick<ForceDialogProps, "status" | "onForce"> & { onClose: () => void }) {
+}: Pick<ForceDialogProps, "status" | "onForce" | "onPull"> & { onClose: () => void }) {
   const [sure, setSure] = useState(!isMain)
+  const close = (then: () => void) => () => {
+    onClose()
+    then()
+  }
   return (
     <>
       <DialogHeader className="pr-10">
@@ -44,17 +50,15 @@ function Force({
           Replace {branch} for everyone
         </label>
       )}
-      <Button
-        variant="destructive"
-        size="lg"
-        disabled={!sure}
-        onClick={() => {
-          onClose()
-          onForce()
-        }}
-      >
-        Force push
-      </Button>
+      <div className="flex flex-col gap-2">
+        <Button variant="destructive" size="lg" disabled={!sure} onClick={close(onForce)}>
+          Force push
+        </Button>
+        {/* They may be somebody else's, and not what was here before it was made again. */}
+        <Button variant="secondary" size="lg" onClick={close(onPull)}>
+          Pull instead
+        </Button>
+      </div>
     </>
   )
 }

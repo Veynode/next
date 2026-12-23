@@ -25,7 +25,7 @@ export const PICTURE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/web
 /** What the node takes in one message is more than this by the third that base64 adds. */
 export const MOST_BYTES = 40 * 1000 * 1000
 
-export const isPicture = ({ type }: Blob): boolean => PICTURE_TYPES.includes(type)
+const isPicture = ({ type }: Blob): boolean => PICTURE_TYPES.includes(type)
 
 /** Usually one. A long screenshot goes in several. */
 export async function attach(file: File): Promise<Attachment[]> {

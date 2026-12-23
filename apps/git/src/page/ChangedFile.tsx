@@ -130,6 +130,14 @@ function FileText({ text, beside, ...file }: FileTextProps) {
   if (text instanceof Error) return <Note beside={beside}>{text.message}</Note>
   // It became so a moment ago.
   if ("omitted" in text) return <Note beside={beside}>{reasons[text.omitted]}</Note>
+  // Each line reads as before.
+  if (
+    file.model.kind === "unchanged" &&
+    text.oldText !== null &&
+    text.newText !== null &&
+    text.oldText !== text.newText
+  )
+    return <Note beside={beside}>Only the ends of its lines have changed</Note>
   return <TextDiff {...file} {...text} />
 }
 

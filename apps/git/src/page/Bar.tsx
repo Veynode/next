@@ -100,6 +100,7 @@ function BranchControl({ status }: { status: GitStatus }) {
         open={forcing && replaces}
         onOpenChange={setForcing}
         onForce={() => run("push", act("force_push"))}
+        onPull={() => run("other", pull())}
       />
       <PullDialog
         status={status}
