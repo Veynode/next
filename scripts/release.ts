@@ -147,6 +147,12 @@ async function tryIt(): Promise<void> {
   console.log(`${version} works on ${process.platform}-${process.arch}`);
 }
 
+/** What npm says a package's content is. Empty while it does not show the package. */
+const shownAs = async (kind?: string) =>
+  (await $`npm view ${nameOf(kind)}@${version} dist.integrity --prefer-online`.nothrow().quiet()).stdout
+    .toString()
+    .trim();
+
 async function publish(): Promise<void> {
   // npm tells everybody where the files were that it was given, so it gets them from a folder that is nobody's.
   const work = mkdtempSync(join(tmpdir(), "veynode-publish-"));
@@ -155,10 +161,11 @@ async function publish(): Promise<void> {
     // The one that names the others, with their sums, is last. A run that broke off goes on where it was, but only with
     // the same files: each build is another one, as Apple's time is in its signatures.
     for (const kind of [...Object.keys(KINDS), undefined]) {
-      const name = `${nameOf(kind)}@${version}`;
-      const there = (await $`npm view ${name} dist.integrity`.nothrow().quiet()).stdout.toString().trim();
+      // npm takes minutes to show a package, and until then installs the last one without its program and says nothing.
+      if (kind === undefined) for (const one of Object.keys(KINDS)) while (!(await shownAs(one))) await Bun.sleep(5000);
+      const there = await shownAs(kind);
       if (there === (await integrityOf(archive(kind)))) continue;
-      if (there) throw new Error(`npm has another ${name}: release a higher version`);
+      if (there) throw new Error(`npm has another ${nameOf(kind)}@${version}: release a higher version`);
       const file = join(work, basename(archive(kind)));
       cpSync(archive(kind), file);
       // With this terminal, in which npm asks for the second factor.
