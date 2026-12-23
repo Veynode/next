@@ -1,4 +1,4 @@
-import type { GitCommit, GitLog, GitLogOf } from "../git";
+import type { GitBlame, GitCommit, GitLog, GitLogOf } from "../git";
 
 type Run = (args: string[]) => Promise<Buffer>;
 
@@ -104,4 +104,36 @@ function readCommits(said: Buffer): GitCommit[] {
     });
   }
   return commits;
+}
+
+/** Which commit each line of a file is from. `ref`: undefined for the file as it is now. */
+export async function readBlame(run: Run, path: string, ref: string | undefined): Promise<GitBlame> {
+  // Who has only moved a line further in has not written it.
+  const said = await run(["blame", "--porcelain", "-w", ...(ref === undefined ? [] : [ref]), "--", path]);
+  const lines: string[] = [];
+  const commits: { hash: string; author: string; at: number; subject: string }[] = [];
+  const runs: { commit: number | null; count: number }[] = [];
+  /** The place of each commit. What is not committed has a hash of zeros. */
+  const places = new Map<string, number | null>();
+  let commit: number | null = null;
+  for (const line of said.toString().split("\n")) {
+    if (line.startsWith("\t")) {
+      lines.push(line.slice(1).replace(/\r$/, ""));
+      const last = runs.at(-1);
+      if (last?.commit === commit) last.count++;
+      else runs.push({ commit, count: 1 });
+      continue;
+    }
+    const [name = "", ...rest] = line.split(" ");
+    const value = rest.join(" ");
+    const about = commit === null ? undefined : commits[commit];
+    if (/^[\da-f]{40,}$/.test(name)) {
+      if (!places.has(name))
+        places.set(name, /^0+$/.test(name) ? null : commits.push({ hash: name, author: "", at: 0, subject: "" }) - 1);
+      commit = places.get(name)!;
+    } else if (about && name === "author") about.author = value;
+    else if (about && name === "committer-time") about.at = Number(value) * 1000;
+    else if (about && name === "summary") about.subject = value;
+  }
+  return { lines, commits, runs };
 }

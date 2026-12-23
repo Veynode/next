@@ -20,7 +20,12 @@ type Picks = {
   onPick?: ((at: number, on: boolean, line?: number) => void) | undefined
 }
 
+/** What is to be said of a line, by its place in the model's lines. It stands before the line, in place of the old number. */
+type Note = ((place: number) => ReactNode) | undefined
+
 export type DiffViewProps = Picks & {
+  /** The same function for the same text. */
+  note?: Note
   /** The text before; null or empty for a new file. */
   oldText?: string | null | undefined
   /** The text after; null for a deleted file. */
@@ -56,9 +61,10 @@ type RowProps = {
   box?: ReactNode
   /** Chooses it by itself, or leaves it. */
   onPick?: ((on: boolean) => void) | undefined
+  note: ReactNode
 }
 
-function Row({ line, sides, off, some, box, onPick }: RowProps) {
+function Row({ line, sides, off, some, box, onPick, note }: RowProps) {
   return (
     <div data-slot="diff-line" data-kind={line.kind} data-off={off || undefined} data-some={some || undefined}>
       {box !== undefined && <span data-slot="diff-pick">{box}</span>}
@@ -74,7 +80,11 @@ function Row({ line, sides, off, some, box, onPick }: RowProps) {
           onClick={() => onPick(off)}
         />
       )}
-      <span data-slot="diff-no">{line.oldNo ?? ""}</span>
+      {note === undefined ? (
+        <span data-slot="diff-no">{line.oldNo ?? ""}</span>
+      ) : (
+        <span data-slot="diff-note">{note}</span>
+      )}
       <span data-slot="diff-no">{line.newNo ?? ""}</span>
       <span data-slot="diff-sign" aria-hidden>
         {line.kind === "add" ? "+" : line.kind === "del" ? "−" : ""}
@@ -87,9 +97,15 @@ function Row({ line, sides, off, some, box, onPick }: RowProps) {
   )
 }
 
-type LinesProps = Picks & { lines: DiffLine[]; from: number; to: number; sides?: HighlightedSides | undefined }
+type LinesProps = Picks & {
+  lines: DiffLine[]
+  from: number
+  to: number
+  sides?: HighlightedSides | undefined
+  note: Note
+}
 
-const Lines = memo(function Lines({ lines, from, to, sides, picks, onPick }: LinesProps) {
+const Lines = memo(function Lines({ lines, from, to, sides, picks, onPick, note }: LinesProps) {
   const own = lines.slice(from, to)
   const kind = own[0]?.kind
   const row = (line: DiffLine, i: number) => {
@@ -113,6 +129,7 @@ const Lines = memo(function Lines({ lines, from, to, sides, picks, onPick }: Lin
         some={pick !== undefined && pick.off.length > 0}
         box={picks && (box || null)}
         onPick={pick && pick.to - pick.from > 1 ? (on) => onPick?.(at, on, place) : undefined}
+        note={note?.(place)}
       />
     )
   }
@@ -144,7 +161,7 @@ function Fold({ count, onOpen }: { count: number; onOpen: () => void }) {
  * chosen or left, by its box or line by line at its numbers, and what is left is pale.
  */
 export function DiffView(props: DiffViewProps) {
-  const { oldText, newText, model, sides, unfolded, onUnfoldedChange, picks, onPick, ref } = props
+  const { oldText, newText, model, sides, unfolded, onUnfoldedChange, picks, onPick, note, ref } = props
   const diff = useMemo(() => model ?? fileDiff(oldText, newText), [model, oldText, newText])
   const [own, setOwn] = useState<ReadonlySet<number>>(() => new Set())
   const open = unfolded ?? own
@@ -158,7 +175,16 @@ export function DiffView(props: DiffViewProps) {
   const show = (from: number, to: number) => {
     for (const [start, end] of stretchesOf(from, to))
       parts.push(
-        <Lines key={start} lines={diff.lines} from={start} to={end} sides={sides} picks={picks} onPick={onPick} />,
+        <Lines
+          key={start}
+          lines={diff.lines}
+          from={start}
+          to={end}
+          sides={sides}
+          picks={picks}
+          onPick={onPick}
+          note={note}
+        />,
       )
   }
   let end = 0
@@ -180,7 +206,12 @@ export function DiffView(props: DiffViewProps) {
   const digits = String(Math.max(last?.oldNo ?? 0, last?.newNo ?? 0)).length
   return (
     <div ref={ref} data-slot="diff" role="table" aria-label="Changes">
-      <div data-slot="diff-scroll" data-picks={picks && ""} style={{ "--digits": digits } as CSSProperties}>
+      <div
+        data-slot="diff-scroll"
+        data-picks={picks && ""}
+        data-notes={note && ""}
+        style={{ "--digits": digits } as CSSProperties}
+      >
         {parts}
       </div>
     </div>

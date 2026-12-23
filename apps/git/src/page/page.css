@@ -75,3 +75,51 @@ body {
     max-width: 112px;
   }
 }
+
+/* Whose a line is. The newer it is in its file, the more color is on its edge. */
+[data-slot="blame-file"] [data-notes] {
+  --note: 152px;
+}
+[data-slot="blame"] {
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+  padding-left: 10px;
+  color: var(--muted-foreground);
+  font: var(--text-xs) / 20px var(--font-sans);
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+  /* What is not committed, as in a diff. */
+  box-shadow: inset 3px 0 var(--done);
+}
+button[data-slot="blame"] {
+  box-shadow: inset 3px 0 color-mix(in srgb, var(--info) calc(100% - 85% * var(--age)), transparent);
+}
+[data-slot="blame-author"] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (hover: hover) {
+  button[data-slot="blame"]:hover {
+    background: var(--accent);
+    color: var(--foreground);
+  }
+}
+/* All of it is one person's: that is said once, in each commit. */
+[data-alone] {
+  & [data-notes] {
+    --note: 66px;
+  }
+  & [data-slot="blame-author"] {
+    display: none;
+  }
+}
+@media (width < 440px) {
+  [data-slot="blame-file"] [data-notes] {
+    --note: 66px;
+  }
+  [data-slot="blame-author"] {
+    display: none;
+  }
+}

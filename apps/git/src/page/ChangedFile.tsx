@@ -22,7 +22,7 @@ import { useText } from "./use-text"
 /** Drawing more changed lines than this takes too long. */
 export const MOST_LINES = 3000
 
-const reasons: Record<GitOmitted, string> = { binary: "Not text", large: "Too large" }
+export const reasons: Record<GitOmitted, string> = { binary: "Not text", large: "Too large" }
 
 type ChangedFileProps = {
   scope: GitSide

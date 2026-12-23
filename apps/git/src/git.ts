@@ -32,8 +32,11 @@ export type GitStatus = {
 
 export type GitScope = "uncommitted" | "wholeBranch";
 
-/** What a file is compared in: one of the above, a commit with the one before it, or a stash with what it was made on. */
-export type GitSide = GitScope | `commit:${string}` | `stash:${string}`;
+/**
+ * What a file is compared in: one of the above, a commit with the one before it, a stash with what it was made on, or two
+ * commits, `compare:<hash>..<hash>`.
+ */
+export type GitSide = GitScope | `${"commit" | "stash" | "compare"}:${string}`;
 
 /** `files` ends at some length; the numbers count all of them. */
 export type GitChanges = { files: GitFile[]; total: number; added: number; deleted: number };
@@ -115,6 +118,27 @@ export type GitLog = { commits: GitCommit[]; more: boolean };
 
 /** One commit. `body`: its message after the first line. `changes`: against the first of its parents. */
 export type GitCommitDetail = GitCommit & { email: string; body: string; changes: GitChanges };
+
+/** A branch against the one that is checked out: `ahead` commits that only it has, `behind` that only this one has. */
+export type GitComparison = {
+  ahead: number;
+  behind: number;
+  /** The commit where both were the same, or Git's name for nothing, and the branch's last one. */
+  base: string;
+  tip: string;
+  /** From `base` to `tip`. */
+  changes: GitChanges;
+};
+
+/** A file, and which commit each of its lines is from. */
+export type GitBlame =
+  | {
+      lines: string[];
+      commits: Pick<GitCommit, "hash" | "author" | "at" | "subject">[];
+      /** Lines that follow each other: their commit's place in the list, or null when they are not committed. */
+      runs: { commit: number | null; count: number }[];
+    }
+  | { omitted: GitOmitted };
 
 /** Where a tool works. The host says so when it opens the App. */
 export type Where = {

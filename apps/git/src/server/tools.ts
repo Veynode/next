@@ -31,6 +31,7 @@ const ref = z.string().regex(/^refs\/(heads|remotes)\/\S+$/, "Not a branch's nam
 const side = z.union([
   z.enum(["uncommitted", "wholeBranch"]),
   z.templateLiteral([z.enum(["commit", "stash"]), ":", hash]),
+  z.templateLiteral(["compare:", hash, "..", hash]),
 ]);
 const line = z.number().int().min(0);
 const lines = z.tuple([line, line]);
@@ -134,6 +135,32 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
       const detail = await (stash ? repository.stashDetail(commit) : repository.commitDetail(commit));
       return answer(detail.subject, detail);
     },
+  );
+
+  server.registerTool(
+    "compare",
+    {
+      description: "What another branch has that the one checked out has not",
+      inputSchema: z.object({ ...where, ref }),
+      annotations: { readOnlyHint: true },
+      _meta: forPage,
+    },
+    async ({ ref: other, ...at }) => {
+      const compared = await (await folders.repository(at)).compare(other);
+      return answer(`${compared.ahead} commits`, compared);
+    },
+  );
+
+  server.registerTool(
+    "blame",
+    {
+      description: "A file with the commit each line is from, as it is now or in a branch",
+      inputSchema: z.object({ ...where, path, ref: ref.optional() }),
+      annotations: { readOnlyHint: true },
+      _meta: forPage,
+    },
+    async ({ path: file, ref: branch, ...at }) =>
+      answer(file, await (await folders.repository(at)).blame(file, branch)),
   );
 
   /** A tool that changes something, and answers how the repository is after it. */

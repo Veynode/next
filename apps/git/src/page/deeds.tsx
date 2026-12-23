@@ -3,6 +3,7 @@ import {
   CherryIcon,
   CopyIcon,
   GitBranchPlusIcon,
+  GitCompareIcon,
   GitMergeIcon,
   ArrowRightLeftIcon,
   PackageOpenIcon,
@@ -116,14 +117,19 @@ export function commitDeeds(
   ]
 }
 
-/** What can be done with a branch, given in full, that is not checked out. */
-export function branchDeeds(ref: string, { status: { branch }, run, onName }: Means): Deed[] {
+/** What can be done with a branch, given in full, that is not checked out. `isOpen`: it is compared already. */
+export function branchDeeds(ref: string, { status: { branch }, run, onName }: Means, isOpen = false): Deed[] {
   const name = nameOf(ref)
   return [
     { name: "Switch to it", icon: <ArrowRightLeftIcon />, onClick: () => run(switchTo(ref)) },
     { name: "New branch from it", icon: <GitBranchPlusIcon />, onClick: () => onName(newBranch({ ref, name })) },
     ...(branch
-      ? [{ name: `Merge into ${branch}`, icon: <GitMergeIcon />, onClick: () => run(act("merge", { ref })) }]
+      ? [
+          ...(isOpen
+            ? []
+            : [{ name: `Compare with ${branch}`, icon: <GitCompareIcon />, onClick: () => change({ opened: ref }) }]),
+          { name: `Merge into ${branch}`, icon: <GitMergeIcon />, onClick: () => run(act("merge", { ref })) },
+        ]
       : []),
     ...(ref.startsWith("refs/heads/")
       ? [

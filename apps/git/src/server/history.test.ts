@@ -258,3 +258,41 @@ test("a commit gets a tag, which is pushed and deleted by itself", async () => {
   expect(await run("ls-remote", "origin")).toBe(`${commit}\trefs/tags/v1`);
   expect((await repository.log({ ref: null }, 0, 1)).commits[0]!.refs).not.toContain("refs/tags/v1");
 });
+
+test("another branch is compared from where both were the same", async () => {
+  const repository = await twoSides();
+  const compared = await repository.compare("refs/heads/side");
+  expect(compared).toMatchObject({ ahead: 2, behind: 1 });
+  expect(brief(compared.changes)).toEqual(["changed a.txt +1 -2", "new c.txt +1 -0"]);
+  expect(await repository.text(`compare:${compared.base}..${compared.tip}`, "a.txt")).toEqual({
+    oldText: "one\ntwo\n",
+    newText: "side\n",
+  });
+  // One that has nothing in common with this.
+  await run("switch", "--quiet", "--orphan", "alone");
+  put("alone.txt", "x\n");
+  await repository.commit({ message: "Alone", paths: null });
+  expect(await repository.compare("refs/heads/main")).toMatchObject({ ahead: 2, behind: 1, changes: { total: 3 } });
+  await expect(repository.compare("refs/heads/none")).rejects.toThrow("This branch is gone");
+});
+
+test("each line of a file says its commit, also under another name and further in", async () => {
+  await firstCommit();
+  const repository = await open();
+  await run("mv", "a.txt", "b.txt");
+  await repository.commit({ message: "Moved", paths: null });
+  put("b.txt", "one\r\n  two\r\n\tthree\r\n");
+  await repository.commit({ message: "Second\n\nauthor nobody", paths: null });
+  put("b.txt", "zero\none\n  two\n\tthree\nlast");
+  const blame = await repository.blame("b.txt");
+  if (!("lines" in blame)) throw new Error("It has lines");
+  expect(blame.lines).toEqual(["zero", "one", "  two", "\tthree", "last"]);
+  const said = ({ commits, runs }: typeof blame) =>
+    runs.map(({ commit, count }) => `${count} ${commit === null ? "now" : commits[commit]!.subject}`);
+  expect(said(blame)).toEqual(["1 now", "2 first", "1 Second", "1 now"]);
+  expect(blame.commits.every(({ author, at }) => author === "Veynode" && at > 0)).toBe(true);
+  const committed = await repository.blame("b.txt", "refs/heads/main");
+  expect("lines" in committed && said(committed)).toEqual(["2 first", "1 Second"]);
+  put("b.txt", Buffer.from([1, 0, 2]));
+  expect(await repository.blame("b.txt")).toEqual({ omitted: "binary" });
+});

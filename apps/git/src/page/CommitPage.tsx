@@ -1,9 +1,10 @@
-import type { GitCommit, GitStatus } from "../git"
+import type { GitCommit, GitCommitDetail, GitStatus } from "../git"
 import { commitDeeds, shortOf } from "./deeds"
 import type { Naming } from "./NameDialog"
-import { Opened, useDetail } from "./Opened"
+import { Opened } from "./Opened"
 import { Refs } from "./Refs"
 import type { Given } from "./store"
+import { useAsked } from "./use-asked"
 import { useRun } from "./use-run"
 import { momentOf } from "./when"
 
@@ -21,7 +22,7 @@ type CommitPageProps = {
 
 /** One commit over the history. */
 export function CommitPage({ hash, known, status, path, onAdd, onName, onClose }: CommitPageProps) {
-  const detail = useDetail(hash)
+  const detail = useAsked<GitCommitDetail>("show", { commit: hash })
   const [busy, run] = useRun()
   const whole = detail instanceof Error ? undefined : detail
   const commit = known ?? whole

@@ -22,7 +22,10 @@ export type Scope = GitSide | "chat"
 /** What the page shows. */
 export type Tab = GitScope | "chat" | "history" | "stashes"
 /** What the history is of. */
-export type LogOf = Pick<GitLogOf, "ref" | "path">
+export type LogOf = Pick<GitLogOf, "ref" | "path"> & {
+  /** The file's lines instead, each with its commit. */
+  blame?: boolean | undefined
+}
 
 /** A file the agent changed in the conversation. `version`: another one has other texts. */
 export type ChatFile = { path: string; isNew: boolean; added: number; deleted: number; version: string }
@@ -39,7 +42,7 @@ export type View = {
   error: string | undefined
   scope: Tab
   log: LogOf
-  /** The commit that is open, by its name. */
+  /** The commit that is open, by its name, or in full the branch that this one is compared with. */
   opened: string | undefined
   /** The stash that is open, by its name. */
   stash: string | undefined

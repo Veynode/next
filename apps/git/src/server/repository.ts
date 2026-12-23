@@ -1,7 +1,9 @@
 import type {
+  GitBlame,
   GitChanges,
   GitCommitDetail,
   GitCommitOf,
+  GitComparison,
   GitFile,
   GitLog,
   GitLogOf,
@@ -20,7 +22,7 @@ import { dirname, join, resolve } from "node:path";
 
 import { withBlocks } from "./blocks";
 import { git, GitError } from "./command";
-import { readCommit, readLog } from "./history";
+import { readBlame, readCommit, readLog } from "./history";
 import { copyIndex, holdIndex } from "./index-lock";
 import { readStashes } from "./stashes";
 
@@ -162,6 +164,26 @@ export class Repository {
     return { ...stash, changes };
   }
 
+  /** What a branch, given in full, has that this one has not. */
+  async compare(ref: string): Promise<GitComparison> {
+    const tip = await this.#line(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).catch(() => undefined);
+    if (tip === undefined) throw new Error("This branch is gone");
+    const [counts, base] = await Promise.all([
+      this.#line(["rev-list", "--left-right", "--count", `HEAD...${tip}`]),
+      this.#line(["merge-base", "HEAD", tip]).catch(() => this.#nothing()),
+    ]);
+    const [behind = 0, ahead = 0] = counts.split("\t").map(Number);
+    return { ahead, behind, base, tip, changes: await this.#changes(base, { commit: tip }) };
+  }
+
+  /** `ref`: a branch in full. Undefined: the file as it is now. */
+  async blame(path: string, ref?: string): Promise<GitBlame> {
+    const file = await (ref === undefined ? readWorking(join(this.#top, path)) : this.#blob(`${ref}:${path}`));
+    if (file === "large") return { omitted: "large" };
+    if (file && isBinary(file)) return { omitted: "binary" };
+    return readBlame((args) => this.#git(args, { timeout: LONG_MS }), path, ref);
+  }
+
   async text(side: GitSide, path: string): Promise<GitText> {
     const [before, after] = await this.#sides(side, path);
     if (before === "large" || after === "large") return { omitted: "large" };
@@ -173,7 +195,8 @@ export class Repository {
 
   async #sides(side: GitSide, path: string) {
     if (side !== "uncommitted" && side !== "wholeBranch") {
-      const [kind, commit] = side.split(":");
+      const [kind, commit = ""] = side.split(":");
+      if (kind === "compare") return Promise.all(commit.split("..").map((one) => this.#blob(`${one}:${path}`)));
       const now = this.#blob(`${commit}:${path}`);
       return Promise.all([
         this.#blob(`${commit}^1:${path}`),

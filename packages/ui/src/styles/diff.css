@@ -203,6 +203,23 @@
     }
   }
 }
+/* Something said before each line of a file. It has one number, and no signs. */
+[data-slot="diff-scroll"][data-notes] {
+  --note: 88px;
+  --sign: 4px;
+  & > [data-far] {
+    padding-left: calc(var(--note) + var(--no) + 4 * var(--gap));
+  }
+  & [data-slot="diff-line"] {
+    grid-template-columns: var(--note) var(--no) var(--sign) 1fr;
+    padding-left: 0;
+  }
+}
+[data-slot="diff-note"] {
+  display: grid;
+  min-width: 0;
+  user-select: none;
+}
 /* The room at the top and the bottom is in the line, so that its tint reaches the border. */
 [data-slot="diff-scroll"] > [data-far]:first-child,
 [data-slot="diff-scroll"] > :first-child > [data-slot="diff-line"]:first-child {
