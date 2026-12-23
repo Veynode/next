@@ -20,7 +20,6 @@ const keyOf = ({ key }: Block, line: number) => `${line}${key}`
 /** The changes in a diff, one after the other. */
 export function blocksOf(lines: DiffLine[]): Block[] {
   const blocks: Block[] = []
-  const times = new Map<string, number>()
   let [old, now] = [0, 0]
   for (let i = 0; i < lines.length;) {
     if (lines[i]!.kind === "context") {
@@ -48,12 +47,13 @@ export function blocksOf(lines: DiffLine[]): Block[] {
       }
       text += `${kind === "del" ? "-" : "+"}${line}\n`
     }
-    // The same change may be there twice.
-    const time = times.get(text) ?? 0
-    times.set(text, time + 1)
-    const key = time === 0 ? text : `${text}${time}`
-    blocks.push({ from, to: i, old: [oldFrom, old], new: [newFrom, now], lines: single, key })
+    blocks.push({ from, to: i, old: [oldFrom, old], new: [newFrom, now], lines: single, key: text })
   }
+  // The same change may be there twice. With another one of them nobody can tell which is which: then none is known.
+  const same = new Map<string, Block[]>()
+  for (const block of blocks) same.set(block.key, [...(same.get(block.key) ?? []), block])
+  for (const [text, all] of same)
+    if (all.length > 1) for (const [i, block] of all.entries()) block.key = `${text}${i + 1}/${all.length}`
   return blocks
 }
 

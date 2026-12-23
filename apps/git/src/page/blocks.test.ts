@@ -42,6 +42,9 @@ test("a change stays out while the file changes elsewhere, also when another one
     },
     gone: [],
   })
+  // With one more of them nobody can tell which was left out.
+  const more = { oldText: "a\nb\n", newText: "x\na\nx\nb\nx\n" }
+  expect(partOf(file, more, leftBlocks.get("a")!).gone).toEqual([...leftBlocks.get("a")!])
 })
 
 test("a file of which every change is left out is left out, and one of which none is goes in as a whole", () => {

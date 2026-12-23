@@ -336,3 +336,34 @@ test("a stash that cannot be made to its end has everything, and takes nothing a
     "new\n",
   ]);
 });
+
+test("hooks can use patterns, and what one adds to a commit is not taken back by the next", async () => {
+  await firstCommit();
+  put("b.js", "debugger\n");
+  await run("add", "b.js");
+  const hook = join(top, ".git/hooks/pre-commit");
+  writeFileSync(hook, '#!/bin/sh\ntest -z "$(git diff --cached --name-only -- "*.js")" || exit 1\n', { mode: 0o755 });
+  const repository = await open();
+  await expect(repository.commit({ message: "With it", paths: ["b.js"] })).rejects.toThrow();
+  writeFileSync(hook, "#!/bin/sh\necho made > made.txt\ngit add made.txt\n", { mode: 0o755 });
+  put("a.txt", "one\n");
+  await repository.commit({ message: "And what is made of it", paths: ["a.txt"] });
+  expect(await run("show", "--name-only", "--format=")).toBe("a.txt\nmade.txt");
+  expect(await run("status", "--porcelain")).toBe("A  b.js");
+});
+
+test("a commit that an agent makes at the same moment is not taken back", async () => {
+  await firstCommit();
+  // Git asks for this when it has read the folder's index, and before it looks for the last commit.
+  const hook = join(top, ".git/hooks/pre-commit");
+  writeFileSync(
+    hook,
+    '#!/bin/sh\nrm "$0"\nunset GIT_INDEX_FILE\ngit update-ref HEAD $(git commit-tree -p HEAD -m Theirs HEAD^{tree})\n',
+    { mode: 0o755 },
+  );
+  put("a.txt", "one\n");
+  const repository = await open();
+  await expect(repository.commit({ message: "Mine", paths: ["a.txt"] })).rejects.toThrow("a newer commit by now");
+  expect(await run("log", "--format=%s")).toBe("Theirs\nfirst");
+  expect(brief((await repository.status()).uncommitted)).toEqual(["changed a.txt +0 -1"]);
+});

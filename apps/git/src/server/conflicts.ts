@@ -12,11 +12,28 @@ export const REBASING = ["rebase-merge", "rebase-apply"];
 /** Of several commits to bring here or take back, some are still to come. */
 export const SEQUENCE = "sequencer";
 
+/** How many signs a mark of Git's has, if a file's attributes do not say another number. */
+export const MARK_SIZE = 7;
+
+type Versions = {
+  ours: Buffer;
+  theirs: Buffer;
+  /** What Git calls them. Null when there is no mark in it, or not all that belong together. */
+  names: [ours: string, theirs: string] | null;
+  /** How long the marks are. Others may be in them, where files with conflicts of their own were merged. */
+  lengths: Set<number>;
+  /** One of the marks may as well be a line of the file: a heading can be underlined like that. */
+  unsure: boolean;
+};
+
 /**
  * The two versions of a file that Git could not merge, from its marks: each is all of the file, with its own lines where
- * they differ. `names`: what Git calls them. Null when there is no mark in it, or not all that belong together.
+ * they differ. `size`: how long a mark is at least.
  */
-export function versionsOf(file: Buffer): { ours: Buffer; theirs: Buffer; names: [string, string] | null } {
+export function versionsOf(file: Buffer, size = MARK_SIZE): Versions {
+  const isMark = new RegExp(`^(<{${size},}|\\|{${size},}|={${size},}|>{${size},})(?: ([^\\r\\n]*))?\\r?\\n?$`);
+  const lengths = new Set<number>();
+  let unsure = false;
   const starts = startsOf(file);
   const [ours, theirs]: [Buffer[], Buffer[]] = [[], []];
   let names: [string, string] | null = null;
@@ -24,10 +41,11 @@ export function versionsOf(file: Buffer): { ours: Buffer; theirs: Buffer; names:
   let within: { length: number; part: "ours" | "base" | "theirs" } | undefined;
   for (const [i, start] of starts.slice(0, -1).entries()) {
     const line = file.subarray(start, starts[i + 1]);
-    const [, mark = "", name = ""] = /^(<{7,}|\|{7,}|={7,}|>{7,})(?: ([^\r\n]*))?\r?\n?$/.exec(line.toString()) ?? [];
+    const [, mark = "", name = ""] = isMark.exec(line.toString()) ?? [];
     const isNext = (sign: string) => within?.length === mark.length && mark.startsWith(sign);
     if (!within && mark.startsWith("<")) {
       within = { length: mark.length, part: "ours" };
+      lengths.add(mark.length);
       names ??= [name, ""];
     } else if (within?.part === "ours" && isNext("|")) within.part = "base";
     else if (within && within.part !== "theirs" && isNext("=")) within.part = "theirs";
@@ -35,12 +53,27 @@ export function versionsOf(file: Buffer): { ours: Buffer; theirs: Buffer; names:
       within = undefined;
       names![1] ||= name;
     } else {
+      if (within?.part === "theirs" && isNext("=")) unsure = true;
       if (within?.part !== "theirs" && within?.part !== "base") ours.push(line);
       if (!within || within.part === "theirs") theirs.push(line);
     }
   }
-  if (within || !names) return { ours: file, theirs: file, names: null };
-  return { ours: Buffer.concat(ours), theirs: Buffer.concat(theirs), names };
+  if (within || !names) return { ours: file, theirs: file, names: null, lengths, unsure };
+  return { ours: Buffer.concat(ours), theirs: Buffer.concat(theirs), names, lengths, unsure };
+}
+
+/** A version has lines of its own that look like the marks around a conflict, as in a text about them. */
+export const hasMarks = (version: Buffer, lengths: Set<number>): boolean =>
+  [...version.toString("latin1").matchAll(/^(<+|\|+|>+)(?= |\r?$)/gm)].some(([, mark = ""]) =>
+    lengths.has(mark.length),
+  );
+
+/** The next step of a rebase that was begun in a terminal has the person write a message. */
+export async function asksForMessage(folder: string): Promise<boolean> {
+  const read = async (name: string) =>
+    (await readFile(join(folder, REBASING[0]!, name), "utf8").catch(() => "")).trim().split("\n");
+  const [done, todo] = await Promise.all([read("done"), read("git-rebase-todo")]);
+  return [...done.slice(-1), ...todo].some((line) => /^r(eword)? /.test(line));
 }
 
 /** What waits for the person in Git's folder, and what the two sides of its conflicts are. */

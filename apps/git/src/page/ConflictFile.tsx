@@ -11,7 +11,7 @@ import {
 } from "@veynode/ui"
 import { useCallback, useMemo, useState } from "react"
 
-import type { GitBlock, GitConflict, GitFile } from "../git"
+import type { GitConflict, GitFile, GitTake } from "../git"
 import { type Block, blocksOf, type Side, sidesOf } from "./blocks"
 import { Note, Reading } from "./ChangedFile"
 import { FileMenu } from "./FileActions"
@@ -21,7 +21,6 @@ import { useText } from "./use-text"
 
 /** What the two sides are called. */
 type Names = readonly [ours: string, theirs: string]
-type Take = Exclude<Side, "both"> | GitBlock[]
 type ConflictFileProps = {
   file: GitFile
   /** What they are for the person. Undefined where only the marks in the file say it. */
@@ -35,7 +34,7 @@ export function ConflictFile({ file, sides, defaultOpen }: ConflictFileProps) {
   const read = useCallback(() => ask<GitConflict>("conflict", { path }), [path])
   const { text, open, busy, toggle } = useText(read, version, defaultOpen)
   const [sending, run] = useRun()
-  const resolve = (take: Take) =>
+  const resolve = (take: GitTake) =>
     run(act("resolve", { path, version: (text as GitConflict | undefined)?.version ?? version, take }))
   return (
     <Collapsible data-slot="file-diff" aria-busy={busy} open={open} onOpenChange={toggle}>
@@ -50,54 +49,71 @@ export function ConflictFile({ file, sides, defaultOpen }: ConflictFileProps) {
         ) : "there" in text ? (
           <WholeFile {...text.there} names={sides ?? ["ours", "theirs"]} sending={sending} onTake={resolve} />
         ) : (
-          <Places path={path} {...text} names={sides ?? text.names ?? ["", ""]} sending={sending} onTake={resolve} />
+          <Places
+            path={path}
+            ours={text.ours}
+            theirs={text.theirs}
+            isMarked={text.names !== null}
+            names={sides ?? text.names ?? ["", ""]}
+            sending={sending}
+            onTake={resolve}
+          />
         )}
       </CollapsibleContent>
     </Collapsible>
   )
 }
 
-type TakeProps = { names: Names; sending: boolean; onTake: (take: Take) => void }
+type TakeProps = { names: Names; sending: boolean; onTake: (take: GitTake) => void }
 
-/** There is no text to choose from: it is one side or the other. */
-function WholeFile({ ours, theirs, names, sending, onTake }: TakeProps & { ours: boolean; theirs: boolean }) {
+/** There are no places to choose in: it is one side or the other. */
+function WholeFile({ ours, theirs, names, ...rest }: TakeProps & { ours: boolean; theirs: boolean }) {
   const [our, their] = names
-  const take = (side: Exclude<Side, "both">, name: string) => (
-    <Button variant="secondary" size="sm" disabled={sending} onClick={() => onTake(side)}>
-      <span className="truncate">{name}</span>
-    </Button>
+  if (ours && theirs)
+    return (
+      <Either {...rest} note="Both have changed it, and it can only be taken as a whole.">
+        {[
+          ["ours", `Use ${our}`],
+          ["theirs", `Use ${their}`],
+        ]}
+      </Either>
+    )
+  const [gone, changed] = ours ? [their, our] : [our, their]
+  return (
+    <Either
+      {...rest}
+      note={ours || theirs ? `Deleted in ${gone}, changed in ${changed}.` : "Both have deleted or moved it."}
+    >
+      {[
+        ...(ours || theirs ? [[ours ? "ours" : "theirs", "Keep the file"] as const] : []),
+        [ours ? "theirs" : "ours", "Delete the file"],
+      ]}
+    </Either>
   )
-  const gone = ours ? their : our
+}
+
+type EitherProps = Omit<TakeProps, "names"> & { note: string; children: (readonly [take: GitTake, name: string])[] }
+
+/** What there is to say of a file, and a button for each way to end its conflict. */
+function Either({ note, sending, onTake, children }: EitherProps) {
   return (
     <>
-      <Note>
-        {ours && theirs
-          ? "Both have changed it, and it is not text."
-          : ours || theirs
-            ? `Deleted in ${gone}, changed in ${ours ? our : their}.`
-            : "Both have deleted or moved it."}
-      </Note>
+      <Note>{note}</Note>
       <div className="flex gap-2 px-3 pb-3 pl-[38px]">
-        {ours && theirs ? (
-          <>
-            {take("ours", `Use ${our}`)}
-            {take("theirs", `Use ${their}`)}
-          </>
-        ) : (
-          <>
-            {(ours || theirs) && take(ours ? "ours" : "theirs", "Keep the file")}
-            {take(ours ? "theirs" : "ours", "Delete the file")}
-          </>
-        )}
+        {children.map(([take, name]) => (
+          <Button key={name} variant="secondary" size="sm" disabled={sending} onClick={() => onTake(take)}>
+            <span className="truncate">{name}</span>
+          </Button>
+        ))}
       </div>
     </>
   )
 }
 
-type PlacesProps = TakeProps & { path: string; ours: string; theirs: string }
+type PlacesProps = TakeProps & { path: string; ours: string; theirs: string; isMarked: boolean }
 
 /** The file with both versions of each place where they differ, and which of them it is to be. */
-function Places({ path, ours, theirs, names, sending, onTake }: PlacesProps) {
+function Places({ path, ours, theirs, isMarked, names, sending, onTake }: PlacesProps) {
   const model = useMemo(() => fileDiff(ours, theirs), [ours, theirs])
   const blocks = useMemo(() => blocksOf(model.lines), [model])
   const colors = useHighlightedSides(path, ours, theirs)
@@ -106,6 +122,15 @@ function Places({ path, ours, theirs, names, sending, onTake }: PlacesProps) {
     setChosen((before) => new Map([...before, ...of.map(({ key }) => [key, side] as const)]))
   const left = blocks.filter(({ key }) => !chosen.has(key)).length
 
+  if (blocks.length === 0 && isMarked)
+    return (
+      <Either note="They differ only in the ends of lines, or in letters of an old encoding." {...{ sending, onTake }}>
+        {[
+          ["ourPlaces", `Use ${names[0]}`],
+          ["theirPlaces", `Use ${names[1]}`],
+        ]}
+      </Either>
+    )
   if (blocks.length === 0)
     return (
       <div className="flex items-center gap-3 pr-3 pb-2">
@@ -154,7 +179,7 @@ function Places({ path, ours, theirs, names, sending, onTake }: PlacesProps) {
                 <span className="truncate">All {names[i]}</span>
               </Button>
             ))}
-          <Button size="sm" disabled={sending || left > 0} onClick={() => onTake(sidesOf(blocks, chosen))}>
+          <Button size="sm" disabled={sending || left > 0} onClick={() => onTake(takeOf(blocks, chosen))}>
             {sending && <Spinner />}
             Resolve
           </Button>
@@ -165,6 +190,13 @@ function Places({ path, ours, theirs, names, sending, onTake }: PlacesProps) {
 }
 
 type SidesProps = { names: Names; side: Side | undefined; onSide: (side: Side) => void }
+
+/** One side everywhere is that also where nobody sees that they differ, as in the ends of lines. */
+function takeOf(blocks: Block[], chosen: ReadonlyMap<string, Side>): GitTake {
+  const [side, ...others] = new Set(blocks.map(({ key }) => chosen.get(key)))
+  if (others.length === 0 && side !== "both") return side === "ours" ? "ourPlaces" : "theirPlaces"
+  return sidesOf(blocks, chosen)
+}
 
 /** Which version one place of the file is to have. */
 function Sides({ names: [ours, theirs], side, onSide }: SidesProps) {

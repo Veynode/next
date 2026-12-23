@@ -27,18 +27,36 @@ export const filesOf = (count: number) => `${count} ${count === 1 ? "file" : "fi
  * nothing before.
  */
 export async function mergedTree(run: Run, tree: string, base: string | undefined, theirs: string, at = "") {
+  const [name, ...files] = await merge(run, await commitOf(run, tree, base), theirs);
+  if (files.length > 0) throw new Error(`${CONFLICTS}${filesOf(files.length)}${at}. Nothing was changed`);
+  return name!;
+}
+
+/**
+ * The files here once the changes between two commits or trees are made to the last commit, with those that are in
+ * conflict. Git may put one into another folder than it is in there.
+ */
+export async function treeAfter(run: Run, from: string, to: string): Promise<string> {
+  const base = await commitOf(run, `${from}^{tree}`);
+  const [ours, theirs] = await Promise.all(["HEAD", to].map((one) => commitOf(run, `${one}^{tree}`, base)));
+  return (await merge(run, ours!, theirs!))[0]!;
+}
+
+/** Git merges commits, so for it a folder is one. */
+const commitOf = (run: Run, tree: string, parent?: string) =>
+  line(run, ["commit-tree", tree, ...(parent ? ["-p", parent] : []), "-m", "now"], { env: NOBODY });
+
+/** Git's name for what comes out, and then the files in conflict. */
+async function merge(run: Run, ours: string, theirs: string): Promise<string[]> {
+  const how = ["--write-tree", "--name-only", "--no-messages", "-z", "--allow-unrelated-histories"];
   try {
-    // Git merges commits, so what is here is one for it, made on the base.
-    const ours = await line(run, ["commit-tree", tree, ...(base ? ["-p", base] : []), "-m", "now"], { env: NOBODY });
-    const how = ["--write-tree", "--name-only", "--no-messages", "-z", "--allow-unrelated-histories"];
-    return (await run(["merge-tree", ...how, ours, theirs])).toString().split("\0")[0]!;
+    return (await run(["merge-tree", ...how, ours, theirs])).toString().split("\0").filter(Boolean);
   } catch (error) {
     const { code, output } = error as GitError;
     if (code === 129) throw new Error("Git is too old for this. It takes 2.38 or a newer one");
-    // First the name of what came out, then the files.
-    const files = output?.split("\0").filter(Boolean).slice(1) ?? [];
-    if (code !== 1 || files.length === 0) throw error;
-    throw new Error(`${CONFLICTS}${filesOf(files.length)}${at}. Nothing was changed`);
+    const said = output?.split("\0").filter(Boolean) ?? [];
+    if (code !== 1 || said.length < 2) throw error;
+    return said;
   }
 }
 

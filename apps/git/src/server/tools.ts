@@ -270,13 +270,17 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
   change(
     "go_on",
     "Goes on with a merge, a rebase or the like that waits here, or takes it back",
-    { how: z.enum(["continue", "abort"]) },
-    (repository, { how }) => repository.goOn(how),
+    { how: z.enum(["continue", "abort"]), sure: z.boolean().optional().describe("Also if other changes are lost") },
+    (repository, { how, sure }) => repository.goOn(how, sure),
   );
   change(
     "resolve",
     "Ends the conflict of a file: with one side, or with ours but for these lines of theirs",
-    { path, version: z.string(), take: z.union([z.enum(["ours", "theirs"]), z.array(block)]) },
+    {
+      path,
+      version: z.string(),
+      take: z.union([z.enum(["ours", "theirs", "ourPlaces", "theirPlaces"]), z.array(block)]),
+    },
     (repository, given) => repository.resolve(given.path, given.version, given.take),
   );
   change(

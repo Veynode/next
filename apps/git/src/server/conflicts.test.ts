@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { versionsOf } from "./conflicts";
@@ -136,6 +136,7 @@ test("a rebase goes from one conflict to the next, and leaves out what comes to 
 
 test("a commit brought here that comes to nothing is left out", async () => {
   const { repository, side, ours } = await apart();
+  put("beside.txt", "Git would say that this could be committed\n");
   await repository.cherryPick(side, true);
   expect((await repository.status()).underWay).toEqual({
     what: "cherry-pick",
@@ -147,4 +148,84 @@ test("a commit brought here that comes to nothing is left out", async () => {
   await repository.goOn("continue");
   expect(await run("rev-parse", "HEAD")).toBe(ours);
   expect((await repository.status()).underWay).toBeNull();
+});
+
+/** `main` and `side` have both changed a file, and are merged with what is in conflict. */
+async function merged(before: string, ours: string, theirs: string) {
+  put("a.txt", before);
+  await add("First");
+  await run("switch", "--quiet", "--create=side");
+  put("a.txt", theirs);
+  await add("Theirs");
+  await run("switch", "--quiet", "main");
+  put("a.txt", ours);
+  await add("Ours");
+  const repository = await open();
+  await repository.merge("refs/heads/side", true);
+  return { repository, file: await repository.conflict("a.txt") };
+}
+
+test("where a line of the file looks like a mark, only all of it can be taken", async () => {
+  const ours = "Install\n=======\nour way\n";
+  const { repository, file } = await merged("text\n", ours, "their way\n");
+  expect(file).toMatchObject({ names: null, there: { ours: true, theirs: true } });
+  await repository.resolve("a.txt", file.version, "ours");
+  expect(read("a.txt")).toBe(ours);
+});
+
+test("a file that Git is not to merge is not taken for one without a conflict", async () => {
+  put(".gitattributes", "a.txt -merge\n");
+  const { repository, file } = await merged("1\n", "ours\n", "theirs\n");
+  expect(file).toMatchObject({ names: null, there: { ours: true, theirs: true } });
+  await repository.resolve("a.txt", file.version, "theirs");
+  expect(read("a.txt")).toBe("theirs\n");
+});
+
+test("one side everywhere is that also in the ends of its lines", async () => {
+  const { repository, file } = await merged("1\n2\n", "1\nours\n", "1\r\ntheirs\r\n");
+  await repository.resolve("a.txt", file.version, "theirPlaces");
+  expect(read("a.txt")).toBe("1\r\ntheirs\r\n");
+});
+
+test("a conflict in one of the versions is the next one to resolve", async () => {
+  const { repository, file } = await merged("1\n", "ours\n", "theirs\n");
+  put("a.txt", "<<<<<<< HEAD\n<<<<<<<< a\none\n========\ntwo\n>>>>>>>> b\n=======\ntheirs\n>>>>>>> side\n");
+  await expect(repository.resolve("a.txt", file.version, "ourPlaces")).rejects.toThrow("changed meanwhile");
+  await repository.resolve("a.txt", (await repository.conflict("a.txt")).version, "ourPlaces");
+  const next = await repository.conflict("a.txt");
+  expect(next).toMatchObject({ ours: "one\n", theirs: "two\n", names: ["a", "b"] });
+  await repository.resolve("a.txt", next.version, "theirPlaces");
+  expect([read("a.txt"), (await repository.status()).conflicts]).toEqual(["two\n", 0]);
+});
+
+test("what somebody else has changed while a rebase waits is only lost to who is sure", async () => {
+  const { repository } = await apart();
+  put("other.txt", "1\n");
+  await add("Another file");
+  await run("switch", "--quiet", "side");
+  await repository.rebaseByHand("main");
+  put("other.txt", "an agent's\n");
+  await expect(repository.goOn("abort")).rejects.toThrow("This would also take back other.txt");
+  for (const path of ["a.txt", "gone.txt"])
+    await repository.resolve(path, (await repository.conflict(path)).version, "theirs");
+  await expect(repository.goOn("continue")).rejects.toThrow("nothing else is changed here, such as other.txt");
+  await repository.goOn("abort", true);
+  expect(await repository.status()).toMatchObject({ branch: "side", underWay: null, uncommitted: { total: 0 } });
+});
+
+test("a file that Git ignores is not lost where a merge puts one from another folder", async () => {
+  mkdirSync(join(top, "old"));
+  for (const name of "abc") put(`old/${name}`, `${name}\n`);
+  put(".gitignore", "secret.env\n");
+  await add("First");
+  await run("switch", "--quiet", "--create=side");
+  put("old/secret.env", "theirs\n");
+  await run("add", "--force", "old/secret.env");
+  await add("With a file more");
+  await run("switch", "--quiet", "main");
+  await run("mv", "old", "new");
+  await add("Another folder");
+  put("new/secret.env", "mine\n");
+  await expect((await open()).merge("refs/heads/side", true)).rejects.toThrow("1 file here would be overwritten");
+  expect(read("new/secret.env")).toBe("mine\n");
 });

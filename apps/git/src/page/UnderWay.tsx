@@ -1,7 +1,7 @@
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Spinner } from "@veynode/ui"
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Spinner, toast } from "@veynode/ui"
 import { useState } from "react"
 
-import type { GitUnderWay } from "../git"
+import { type GitUnderWay, TAKES_ALONG } from "../git"
 import { act } from "./store"
 import { useRun } from "./use-run"
 
@@ -17,6 +17,13 @@ export function UnderWay({ conflicts, ...sides }: GitUnderWay & { conflicts: num
   const [busy, run] = useRun()
   const [asked, setAsked] = useState(false)
   const { what, says } = names[sides.what]
+  const abort = (sure: boolean) =>
+    run(
+      act("go_on", { how: "abort", sure }).catch((error: Error) => {
+        if (!error.message.startsWith(TAKES_ALONG)) throw error
+        toast.offer(error.message, "Abort anyway", () => abort(true))
+      }),
+    )
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-(--surface) py-2 pr-2 pl-4 text-sm">
       <div className="min-w-40 flex-1">
@@ -47,7 +54,7 @@ export function UnderWay({ conflicts, ...sides }: GitUnderWay & { conflicts: num
             size="lg"
             onClick={() => {
               setAsked(false)
-              run(act("go_on", { how: "abort" }))
+              abort(false)
             }}
           >
             Abort {what}

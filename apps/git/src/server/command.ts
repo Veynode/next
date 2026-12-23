@@ -21,6 +21,9 @@ const LONGEST_MESSAGE = 400;
 /** Set while Git runs one of its hooks. They would turn every command to that repository. */
 const PINS = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY"];
 
+/** They run hooks, whose own commands would take each pattern for the name of a file. None of them is given paths. */
+const WITH_HOOKS = ["commit", "merge", "cherry-pick", "revert", "rebase", "push", "switch"];
+
 /** Runs Git with these arguments, never through a shell. Nobody is there to answer it: it fails instead of asking. */
 export async function git(
   cwd: string,
@@ -29,7 +32,8 @@ export async function git(
 ): Promise<Buffer> {
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !PINS.includes(name)));
   // Paths are paths, not patterns; and looking must not write to the index, which is watched.
-  const child = Bun.spawn(["git", "--literal-pathspecs", "--no-optional-locks", ...args], {
+  const literal = WITH_HOOKS.includes(args[0] ?? "") ? [] : ["--literal-pathspecs"];
+  const child = Bun.spawn(["git", ...literal, "--no-optional-locks", ...args], {
     cwd,
     env: { ...inherited, GIT_TERMINAL_PROMPT: "0", GIT_EDITOR: "true", ...env },
     stdin: input === undefined ? "ignore" : Buffer.from(input),
