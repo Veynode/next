@@ -94,7 +94,7 @@ async function desktop(): Promise<Record<string, string>> {
  * Where a program still is after an update. install.sh leads its link to the new version and deletes the old one; npm puts
  * the new one in the old one's place.
  */
-function lasting(program: string): string {
+export function lasting(program: string): string {
   try {
     return realpathSync(LINK) === realpathSync(program) ? LINK : program;
   } catch {

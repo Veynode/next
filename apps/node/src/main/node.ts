@@ -20,6 +20,7 @@ import { SessionStore } from "../store/session-store";
 import { type Here, pageOf, portIsTaken } from "./background";
 import { placeHolder } from "./holder";
 import { ownGateway, portTaken, usualGateway } from "./own-gateway";
+import { lasting } from "./service";
 
 type Options = Here & {
   dev: boolean;
@@ -95,6 +96,9 @@ export async function runNode(here: Options): Promise<void> {
   // `--asset` of the build puts it into the program, so that the page is always the one of this version.
   const client = compiled ? join(import.meta.dir, "client") : undefined;
 
+  /** Whoever starts the window from the Dock has not set it. */
+  const inFolder = process.env.VEYNODE_HOME === undefined ? [] : ["/usr/bin/env", `VEYNODE_HOME=${root}`];
+
   const options: ServerOptions = {
     port,
     origins,
@@ -123,7 +127,7 @@ export async function runNode(here: Options): Promise<void> {
       home,
       own: join(root, "electron"),
       program: built("window"),
-      command: compiled ? [process.execPath, "desktop"] : undefined,
+      command: compiled ? [...inFolder, lasting(process.execPath), "desktop"] : undefined,
       page: pageOf(here),
     }),
     agentDesktop: agentDesktopProgram,

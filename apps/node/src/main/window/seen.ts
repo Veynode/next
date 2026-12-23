@@ -95,7 +95,10 @@ export async function openWindow(url: string, onClosed: () => void): Promise<voi
     onClosed();
   });
   if (IS_MAC) await app.dock?.show();
-  await page.loadURL(url);
+  await page.loadURL(url).catch(({ code }: { code?: string }) => {
+    // What Electron says has the whole address, with the key in it, and this may end up in the log.
+    throw new Error(`The page of the window did not load (${code})`);
+  });
 }
 
 /** A page of a tab, in the app's own window. */
