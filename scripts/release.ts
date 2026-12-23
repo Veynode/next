@@ -51,7 +51,12 @@ async function make(): Promise<void> {
       if (existsSync(join(NODE, "dist", part)))
         cpSync(join(NODE, "dist", part), join(folder, part), { recursive: true });
     const [os, cpu] = kind.split("-");
-    if (os === "darwin") cpSync(join(ROOT, "LICENSE-GPL"), join(folder, "LICENSE-GPL"));
+    if (os === "darwin") {
+      cpSync(join(ROOT, "LICENSE-GPL"), join(folder, "LICENSE-GPL"));
+      const signature = (await $`codesign -dvv ${join(folder, "veynode")}`.quiet()).stderr;
+      if (signature.includes("Authority=") && !signature.includes("Authority=Developer ID Application"))
+        throw new Error("It is signed with a certificate that has its owner's mail address in it");
+    }
     await Bun.write(join(folder, "THIRD_PARTY_NOTICES.txt"), others);
     await pack(folder, kind, {
       description: `Veynode for ${kind}. Install ${NAME}, which brings it`,
@@ -146,10 +151,6 @@ async function publish(): Promise<void> {
   // npm tells everybody where the files were that it was given, so it gets them from a folder that is nobody's.
   const work = mkdtempSync(join(tmpdir(), "veynode-publish-"));
   try {
-    await $`tar xzf ${archive("darwin-arm64")} -C ${work} package/veynode`;
-    const signature = await $`codesign -dvv ${join(work, "package/veynode")}`.nothrow().quiet();
-    if (signature.stderr.includes("Authority=") && !signature.stderr.includes("Authority=Developer ID Application"))
-      throw new Error("The Mac's is signed with a certificate that has its owner's mail address in it");
     const tag = version.includes("-") ? "next" : "latest";
     // The one that names the others, with their sums, is last. A run that broke off goes on where it was, but only with
     // the same files: each build is another one, as Apple's time is in its signatures.

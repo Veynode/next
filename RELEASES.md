@@ -6,7 +6,7 @@ A version is the one in `apps/node/package.json`, and a tag with that name:
 git tag v0.2.0 && git push origin v0.2.0
 ```
 
-[release.yml](.github/workflows/release.yml) then packs it for every kind of computer with [scripts/release.ts](scripts/release.ts), installs and starts it on each, and publishes it to npm. `1.0.0` is what everybody gets from then on; `1.0.0-beta.1` only comes with `npm install -g @veynode/cli@next`. npm is the only place it is kept: `install.sh` gets it from there too. When a run breaks off, run only its failed jobs again: each build is another one, and npm does not take a second one of a version.
+[release.yml](.github/workflows/release.yml) then packs it for every kind of computer with [scripts/release.ts](scripts/release.ts), installs and starts it on each, and publishes it to npm. `1.0.0` is what everybody gets from then on; `1.0.0-beta.1` only comes with `npm install -g @veynode/cli@next`. npm is the only place it is kept: `install.sh` gets it from there too. When a run breaks off, as it does when GitHub has no Mac free for `make` within 15 minutes, run only its failed jobs again: each build is another one, and npm does not take a second one of a version.
 
 Started by hand, on any branch, the workflow does the same but publishes nothing. On a Mac with Apple silicon, `bun scripts/release.ts make` and `try` do so too.
 
