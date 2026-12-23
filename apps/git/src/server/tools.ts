@@ -2,7 +2,7 @@ import { type CallToolResult, McpServer, ResourceTemplate } from "@modelcontextp
 import { isAbsolute } from "node:path";
 import { z } from "zod";
 
-import type { Changes, Moved, Where } from "../git";
+import { type Changes, type Moved, NO_GIT, NO_REPOSITORY, type Where } from "../git";
 import type { Folders } from "./folders";
 import type { Repository } from "./repository";
 
@@ -45,8 +45,8 @@ const answer = (text: string, told: object): CallToolResult => ({
   content: [{ type: "text", text }],
   structuredContent: { ...told },
 });
-const count = ({ status }: Changes) =>
-  status ? `${status.uncommitted.total} files are not committed` : "This folder is not in a Git repository";
+const count = ({ status, hasGit }: Changes) =>
+  status ? `${status.uncommitted.total} files are not committed` : hasGit === false ? NO_GIT : NO_REPOSITORY;
 
 /** Git's tools and its page. `read`: a file the build has put beside the program, read each time it is asked for. */
 export function gitServer(folders: Folders, read: (file: string) => Promise<string>): McpServer {

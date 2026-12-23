@@ -171,5 +171,11 @@ export type Where = {
 /** A tool has the branch end at another commit than before. */
 export type Moved = { from: string; to: string };
 
-/** What the tools answer. `state` names this status; null: the folder is in no repository. */
-export type Changes = { state: string; status: GitStatus | null; moved?: Moved };
+/** Said where there is no status. */
+export const NO_REPOSITORY = "This folder is not in a Git repository";
+export const NO_GIT = "Git is not installed on this computer";
+
+/**
+ * What the tools answer. `state` names this status; null: the folder is in no repository, or this computer has no Git.
+ */
+export type Changes = { state: string; status: GitStatus | null; hasGit?: false; moved?: Moved };

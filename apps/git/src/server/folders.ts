@@ -1,4 +1,4 @@
-import type { Changes, Where } from "../git";
+import { type Changes, NO_GIT, NO_REPOSITORY, type Where } from "../git";
 import { existsSync } from "node:fs";
 
 import { Repository } from "./repository";
@@ -12,6 +12,10 @@ const IDLE_MS = 60_000;
 const FIND_MS = 2000;
 
 const NONE: Changes = { state: "none", status: null };
+const WITHOUT_GIT: Changes = { state: "without", status: null, hasGit: false };
+/** What there is to say where no repository is found. Git may be installed at any time. */
+const nothing = () => (Bun.which("git") ? NONE : WITHOUT_GIT);
+const sayNothing = () => new Error(nothing().hasGit === false ? NO_GIT : NO_REPOSITORY);
 
 type Followed = {
   repository: Repository;
@@ -47,7 +51,7 @@ export class Folders {
         return NONE;
       }
       if (!followed) {
-        if (known !== NONE.state || Date.now() >= until) return NONE;
+        if (known !== nothing().state || Date.now() >= until) return nothing();
         await Bun.sleep(Math.min(FIND_MS, until - Date.now()));
         continue;
       }
@@ -74,7 +78,7 @@ export class Folders {
   /** Does something in a repository, and says how it is after that. */
   async use(where: Where, work: (repository: Repository) => Promise<unknown>): Promise<Changes> {
     const followed = await this.#follow(where);
-    if (!followed) throw new Error("This folder is not in a Git repository");
+    if (!followed) throw sayNothing();
     followed.working++;
     clearTimeout(followed.idle);
     try {
@@ -94,7 +98,7 @@ export class Folders {
   /** For a question that changes nothing. */
   async repository(where: Where): Promise<Repository> {
     const repository = this.#followed.get(keyOf(where))?.repository ?? (await find(where));
-    if (!repository) throw new Error("This folder is not in a Git repository");
+    if (!repository) throw sayNothing();
     return repository;
   }
 

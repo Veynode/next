@@ -39,6 +39,7 @@ export type Given = { path: string; text?: string; lines?: readonly [number, num
 export type View = {
   /** Null: the folder is in no repository. Undefined: nobody has said yet. */
   status: GitStatus | null | undefined
+  hasGit: boolean
   /** Why there is no status. */
   error: string | undefined
   scope: Tab
@@ -65,6 +66,7 @@ const AGAIN_MS = 3000
 
 let view: View = {
   status: undefined,
+  hasGit: true,
   error: undefined,
   scope: "uncommitted",
   log: { ref: null },
@@ -249,7 +251,7 @@ function hear(changes: Changes): void {
   state = changes.state
   const { status } = changes
   const { left, leftBlocks } = stillLeft(view, view.status, status)
-  show({ status, error: undefined })
+  show({ status, hasGit: changes.hasGit !== false, error: undefined })
   // The page that sent it is gone, and the commit was made.
   if (sent && !committing && status && status.commit !== sent.head) {
     const done = view.message === sent.message

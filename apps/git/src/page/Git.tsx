@@ -1,5 +1,6 @@
 import { Selectable, Spinner, toast } from "@veynode/ui"
 
+import { NO_GIT, NO_REPOSITORY } from "../git"
 import { Bar } from "./Bar"
 import { ChangedFile } from "./ChangedFile"
 import { ChatFile } from "./ChatFile"
@@ -20,7 +21,7 @@ const add = (files: Given[]) => void addToContext(files).catch((error: Error) =>
 
 /** What has changed in the folder: against the last commit, on the whole branch, as the conversation tells it, or ever. */
 export function Git() {
-  const { status, error, scope: chosen, left, leftBlocks, amend, edits: told, takesFiles } = useView()
+  const { status, hasGit, error, scope: chosen, left, leftBlocks, amend, edits: told, takesFiles } = useView()
   const outside = status === null
   // A choice that is gone, such as the whole branch once it is the main one, is not kept to.
   const gone =
@@ -43,7 +44,7 @@ export function Git() {
     ) : (
       <Empty title={error} />
     )
-  if (outside && told === undefined) return <Empty title="This folder is not in a Git repository" />
+  if (outside && told === undefined) return <Empty title={hasGit ? NO_REPOSITORY : NO_GIT} />
 
   const onAdd = takesFiles ? add : undefined
   if ((scope === "history" || scope === "stashes") && status) {
