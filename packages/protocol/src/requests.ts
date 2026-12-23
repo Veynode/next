@@ -254,6 +254,8 @@ const requestSchemas = {
   "desktop/windows": z.object({ channel }),
   /** A picture of one of them by itself, also where others cover it. */
   "desktop/capture": z.object({ channel, window: z.string().min(1).max(200) }),
+  /** What the main display shows now, for who does not show that screen. `most`: its longer side, in px. */
+  "desktop/picture": z.object({ most: pixels }),
   /**
    * The page of a tab, on a channel (`WEB`). A tab has one page, and it is where it was opened last: whoever had it
    * before hears `web_closed`. `here`: that page of the web app has it itself, as the window of `vn desktop` can. Then

@@ -16,6 +16,8 @@ type Window = {
   bounds?: { width: number; height: number };
 };
 
+type Permissions = { screen_recording?: { state: string } };
+
 const ANSWER_MS = 10_000;
 /** What is lower or narrower is a strip that an app draws over its window, and not one itself. */
 const LEAST_SIDE = 60;
@@ -55,25 +57,40 @@ export async function listWindows(hands: string[]): Promise<DesktopWindow[]> {
 }
 
 /** One window by itself, also where others cover it. */
-export async function pictureOfWindow(hands: string[], id: string): Promise<DesktopPicture> {
+export const pictureOfWindow = (hands: string[], id: string): Promise<DesktopPicture> =>
+  take(hands, `--window-id=${id}`, MOST_PIXELS, "No picture could be taken of this window");
+
+/** All that the main display shows. Without the permission macOS would ask the person at that computer for it. */
+export async function pictureOfScreen(hands: string[], most: number): Promise<DesktopPicture> {
+  const failed = "No picture could be taken of the screen";
+  if (process.platform === "darwin") {
+    const { screen_recording } = (await ask(hands, ["permissions"], failed)) as Permissions;
+    if (screen_recording?.state !== "granted") throw new Error(failed);
+  }
+  return take(hands, "--screen=0", most, failed);
+}
+
+async function take(hands: string[], what: string, most: number, failed: string): Promise<DesktopPicture> {
   const folder = mkdtempSync(join(tmpdir(), "veynode-window-"));
   try {
-    const path = join(folder, "window.png");
-    await ask(hands, ["screenshot", `--window-id=${id}`, path], "No picture could be taken of this window");
-    return await smallPicture(path, MOST_PIXELS);
+    const path = join(folder, "picture.png");
+    await ask(hands, ["screenshot", what, path], failed);
+    return await smallPicture(path, most);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
 }
 
-/** A PNG, smaller where the system can do that: a picture stays in the conversation for good. */
+/** A PNG made smaller: a picture stays in the conversation for good. */
 export async function smallPicture(path: string, most: number): Promise<DesktopPicture> {
   const small = path.replace(/png$/, "jpg");
   // A PNG has its size at the same place always. By itself sips would make a small picture larger.
   const png = readFileSync(path);
   const side = Math.min(most, Math.max(png.readUInt32BE(16), png.readUInt32BE(20)));
   const how = ["-s", "format", "jpeg", "-s", "formatOptions", "70", "-Z", String(side)];
+  // sips leaves the see-through corners of a window white, Bun makes them black. Elsewhere windows have none.
   if (process.platform === "darwin") await answerOf(["/usr/bin/sips", ...how, path, "--out", small], process.env);
+  else await new Bun.Image(path).resize(side, side, { fit: "inside" }).jpeg({ quality: 70 }).write(small);
   const [file, mimeType] = existsSync(small) ? [small, "image/jpeg"] : [path, "image/png"];
   return { data: readFileSync(file).toString("base64"), mimeType };
 }

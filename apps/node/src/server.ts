@@ -545,6 +545,7 @@ export function serve(options: ServerOptions) {
       await pages.openWindow();
       return null;
     },
+    "desktop/picture": ({ most }) => desktop.picture(most),
     "channel/ack": (params, { data }) => {
       data.channels.get(params.channel)?.ack(params.bytes);
       return null;

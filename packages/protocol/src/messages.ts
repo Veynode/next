@@ -62,6 +62,7 @@ export type Results = {
   "desktop/fit": null;
   "desktop/windows": DesktopWindow[];
   "desktop/capture": DesktopPicture;
+  "desktop/picture": DesktopPicture;
   /** The name of the browser it is in. A page that is new there is empty, and has yet to go to its address. */
   "web/open": { engine: string };
   "web/moved": null;

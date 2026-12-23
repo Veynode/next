@@ -20,8 +20,8 @@ import { useBenchTabs } from "./use-tabs"
 
 const SIDES: Side[] = ["left", "right", "top", "bottom"]
 
-/** A computer with an older Veynode knows no tab with its screen. */
-const DESKTOP_SINCE = 24
+/** A computer with an older Veynode knows no tab with its screen. The 24 of 0.2.0-beta.4 is such a one. */
+const DESKTOP_SINCE = 25
 
 /** The one in the bench's upper right corner. */
 const inCorner = (layout: Layout): number =>
