@@ -19,7 +19,7 @@ import {
 } from "@veynode/ui"
 import { type ReactElement, useRef } from "react"
 
-import { Choices, nameOf, type OnConfigure, type Select, Setting, settingOf, SubTrigger } from "./choices"
+import { Choices, nameOf, type OnConfigure, PERMISSIONS, type Select, settingOf, SubTrigger } from "./choices"
 import { commandIn, skillsOf } from "./commands"
 import { ChoiceRows, PageRow, SearchedRows, SettingRows, Sheet } from "./SettingSheet"
 
@@ -32,8 +32,6 @@ const SOURCES: Record<Source, { name: string; sticker: StickerKind }> = {
   files: { name: "Files", sticker: "doc" },
   folder: { name: "Folder", sticker: "folder" },
 }
-/** What an agent calls its mode: how much it does without asking. */
-const PERMISSIONS = "Permissions"
 /** More than these are searched. */
 const SEEN_AT_ONCE = 6
 
@@ -56,8 +54,9 @@ export type AddMenuProps = {
 }
 
 /**
- * What goes with the words: pictures and files, the mode the agent works in, and one of its skills. An agent that does
- * not mark them has its commands. In a menu, on a phone in a sheet.
+ * What goes with the words: pictures and files, and one of the agent's skills. An agent that does not mark them has its
+ * commands. In a menu, on a phone in a sheet, which also has the mode the agent works in: there is no room under the
+ * composer (`ConfigBar`).
  */
 export function AddMenu(props: AddMenuProps) {
   const { button, hasFolder, onSource, config, onConfigure, commands, starting, text, onCommand, editor } = props
@@ -77,8 +76,6 @@ export function AddMenu(props: AddMenuProps) {
       if (source === "folder") toWords.current = false
       onSource(source)
     },
-    mode: settingOf(config, "mode"),
-    onConfigure,
     waits: starting && offered.length === 0,
     title: kind === "skill" ? "Skills" : "Commands",
     search: { label: `Search ${kind}s`, empty: `No ${kind} has these words` },
@@ -102,15 +99,14 @@ export function AddMenu(props: AddMenuProps) {
     },
     backTo: () => (toWords.current ? editor() : undefined),
   }
-  return phone ? <AddSheet {...shared} /> : <AddDropdown {...shared} />
+  if (!phone) return <AddDropdown {...shared} />
+  return <AddSheet {...shared} mode={settingOf(config, "mode")} onConfigure={onConfigure} />
 }
 
 type SharedProps = {
   button: ReactElement
   sources: Source[]
   onSource: (source: Source) => void
-  mode: Select | undefined
-  onConfigure: OnConfigure
   waits: boolean
   title: string
   search: { label: string; empty: string }
@@ -122,7 +118,7 @@ type SharedProps = {
 }
 
 function AddDropdown(props: SharedProps) {
-  const { button, sources, onSource, mode, onConfigure, waits, title, search, searched, rows, onOpen, backTo } = props
+  const { button, sources, onSource, waits, title, search, searched, rows, onOpen, backTo } = props
   const trigger = <SubTrigger icon={<Sticker kind="cards" size={20} />} name={title} />
   const width = "w-80 max-w-(--available-width)"
   return (
@@ -140,15 +136,7 @@ function AddDropdown(props: SharedProps) {
             {SOURCES[source].name}
           </DropdownMenuItem>
         ))}
-        {(mode || waits || rows.choices.length > 0) && <DropdownMenuSeparator />}
-        {mode && (
-          <DropdownMenuSub>
-            <SubTrigger icon={<Sticker kind="gear" size={20} />} name={PERMISSIONS} value={nameOf(mode)} />
-            <DropdownMenuSubContent className="w-72 max-w-(--available-width)">
-              <Setting option={mode} onConfigure={onConfigure} />
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-        )}
+        {(waits || rows.choices.length > 0) && <DropdownMenuSeparator />}
         {waits ? (
           <div className="grid h-9 place-items-center">
             <Spinner />
@@ -182,7 +170,7 @@ function AddDropdown(props: SharedProps) {
 }
 
 /** The same for a finger. */
-function AddSheet(props: SharedProps) {
+function AddSheet(props: SharedProps & { mode: Select | undefined; onConfigure: OnConfigure }) {
   const { button, sources, onSource, mode, onConfigure, waits, title, search, searched, rows, onOpen, backTo } = props
   return (
     <Sheet

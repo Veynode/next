@@ -23,6 +23,9 @@ export const choicesOf = (option: Select): SessionConfigSelectOption[] =>
 export const nameOf = (option: Select) =>
   choicesOf(option).find(({ value }) => value === option.currentValue)?.name ?? option.currentValue
 
+/** What an agent calls its mode: how much it does without asking. */
+export const PERMISSIONS = "Permissions"
+
 /** The setting that is the agent's "mode", "model" or "thought_level". */
 export const settingOf = (config: SessionConfigOption[], category: string): Select | undefined =>
   config.find((option): option is Select => option.type === "select" && option.category === category)
@@ -77,7 +80,7 @@ export function Choices({
   onChoose,
 }: {
   /** What to know before choosing. */
-  label?: string
+  label?: string | undefined
   value: string
   choices: Choice[]
   /** Only a line of what there is to know about each. */
@@ -106,10 +109,13 @@ export function Choices({
   )
 }
 
+type SettingProps = { label?: string; option: Select; onConfigure: OnConfigure }
+
 /** All there is to choose for one setting, for inside a menu. */
-export function Setting({ option, onConfigure }: { option: Select; onConfigure: OnConfigure }) {
+export function Setting({ label, option, onConfigure }: SettingProps) {
   return (
     <Choices
+      label={label}
       value={option.currentValue}
       choices={choicesOf(option)}
       onChoose={(value) => onConfigure(option.id, value)}

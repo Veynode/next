@@ -8,12 +8,14 @@ import {
   Skeleton,
   useIsMobile,
 } from "@veynode/ui"
-import { SlidersHorizontalIcon } from "lucide-react"
+import { ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import {
   nameOf,
   type OnConfigure,
+  PERMISSIONS,
+  type Select,
   Setting,
   settingOf,
   SettingTrigger,
@@ -33,8 +35,8 @@ export type ConfigBarProps = {
 }
 
 /**
- * Under the composer: the agent's settings, as the agent offers them, and how full its context is. The mode is not
- * here, but behind the + (`AddMenu`). On a phone the buttons are only words, without arrows, or they would not fit.
+ * Under the composer: the agent's settings, as the agent offers them, and how full its context is. On a phone the mode
+ * is behind the + (`AddMenu`), and the buttons are only words, without arrows, or they would not fit.
  */
 export function ConfigBar({ state, onConfigure, context, end }: ConfigBarProps) {
   const phone = useIsMobile()
@@ -51,8 +53,14 @@ export function ConfigBar({ state, onConfigure, context, end }: ConfigBarProps) 
   const rest = config.filter((option) => !placed.has(option))
   return (
     <div data-slot="config-bar" aria-busy={starting}>
-      {/* Where the model will be, until the agent says what it can be set to. */}
-      {starting && config.length === 0 && <Skeleton className="mx-2 h-3 w-24" />}
+      {/* Where the buttons will be, until the agent says what it can be set to. */}
+      {starting && config.length === 0 && (
+        <>
+          {!phone && <Skeleton className="mx-2 h-3 w-10" />}
+          <Skeleton className="mx-2 h-3 w-24" />
+        </>
+      )}
+      {mode && !phone && <ModeMenu mode={mode} onConfigure={onConfigure} />}
       {model && <ModelMenu model={model} effort={effort} switches={switches} others={rest} onConfigure={onConfigure} />}
       {rest.length > 0 && !(phone && model) && <RestMenu options={rest} onConfigure={onConfigure} />}
       {(usage || end) && (
@@ -62,6 +70,20 @@ export function ConfigBar({ state, onConfigure, context, end }: ConfigBarProps) 
         </span>
       )}
     </div>
+  )
+}
+
+function ModeMenu({ mode, onConfigure }: { mode: Select; onConfigure: OnConfigure }) {
+  return (
+    <DropdownMenu>
+      <SettingTrigger label={`${PERMISSIONS}: ${nameOf(mode)}`}>
+        <span className="truncate">{nameOf(mode)}</span>
+        <ChevronDownIcon />
+      </SettingTrigger>
+      <DropdownMenuContent side="top" className="w-72">
+        <Setting label={PERMISSIONS} option={mode} onConfigure={onConfigure} />
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

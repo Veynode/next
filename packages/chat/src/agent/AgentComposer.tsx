@@ -55,7 +55,7 @@ export type AgentComposerProps = {
 const notKnown = { details: null }
 const ASIDE: AvailableCommand = { name: "btw", description: "Ask in a side chat, without disturbing the work" }
 
-/** The composer of an agent's session: files, the mode and skills behind the +, its commands after a slash, its settings. */
+/** The composer of an agent's session: files and skills behind the +, its commands after a slash, its settings. */
 export function AgentComposer({
   agent,
   state,
