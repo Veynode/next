@@ -40,16 +40,19 @@ export const shortOf = (hash: string): string => hash.slice(0, 8)
 /** A branch's name without what kind it is. */
 export const nameOf = (ref: string): string => ref.replace(/^refs\/(heads|remotes)\//, "")
 
-/** Moves the branch to other commits, and offers to take that back. `keeps`: the files stay as they are. */
+/**
+ * Moves the branch `on` to other commits, and offers to take that back. An agent may have gone to another one meanwhile.
+ * `keeps`: the files stay as they are.
+ */
 async function move(
   said: string,
   tool: string,
-  args: Record<string, unknown>,
+  args: { on: string | null; [name: string]: unknown },
   keeps = false,
 ): Promise<Moved | undefined> {
   const moved = await act(tool, args)
   if (!moved || moved.from === moved.to) return
-  const back = { from: moved.to, to: moved.from, keeps }
+  const back = { from: moved.to, to: moved.from, keeps, on: args.on }
   const undo = () => void act("reset", back).catch((error: Error) => toast.error(error.message))
   toast.undo(said, undo, () => {})
   return moved
@@ -75,7 +78,7 @@ async function bring(tool: string, args: Record<string, unknown>, doing = act(to
 /** The branch here gets the commits of another one, given in full. */
 export const mergeHere = (ref: string): Promise<void> => bring("merge", { ref })
 export const rebaseOnto = (ref: string, { branch }: Pick<GitStatus, "branch">): Promise<void> =>
-  bring("rebase", { ref }, move(`Rebased ${branch} onto ${nameOf(ref)}`, "rebase", { ref }))
+  bring("rebase", { ref, on: branch }, move(`Rebased ${branch} onto ${nameOf(ref)}`, "rebase", { ref, on: branch }))
 
 /** `from`: a commit or a branch, for Git and for the person. What is not committed comes along. */
 export const newBranch = (from?: { ref: string; name: string }): Naming => ({
@@ -104,7 +107,7 @@ const newTag = (commit: string): Naming => ({
 })
 
 /** The commit gets another message. `before`: it becomes one with the commit that is called so. */
-async function newMessage(hash: string, before?: string): Promise<Naming> {
+async function newMessage(on: string | null, hash: string, before?: string): Promise<Naming> {
   const all = [...(before === undefined ? [] : [before]), hash]
   const commits = await Promise.all(all.map((commit) => ask<GitCommitDetail>("show", { commit })))
   const how = before === undefined ? "reword" : "squash"
@@ -118,7 +121,7 @@ async function newMessage(hash: string, before?: string): Promise<Naming> {
     verb: before === undefined ? "Save" : "Squash",
     onName: async (message) => {
       const said = before === undefined ? "Changed the message" : "Squashed two commits"
-      await move(said, "edit_commit", { commit: hash, how, message })
+      await move(said, "edit_commit", { commit: hash, how, message, on })
       change({ opened: undefined })
     },
   }
@@ -168,14 +171,14 @@ export function commitDeeds(
       ? []
       : [{ name: "Revert", icon: <Undo2Icon />, onClick: () => run(bring("revert", { commit: hash })) }]),
     ...(own && !isMerge && hash !== commit
-      ? [{ name: "Edit message", icon: <PencilIcon />, onClick: () => run(newMessage(hash).then(onName)) }]
+      ? [{ name: "Edit message", icon: <PencilIcon />, onClick: () => run(newMessage(branch, hash).then(onName)) }]
       : []),
     ...(own && !isMerge && parent !== undefined
       ? [
           {
             name: "Squash into the one before",
             icon: <FoldVerticalIcon />,
-            onClick: () => run(newMessage(hash, parent).then(onName)),
+            onClick: () => run(newMessage(branch, hash, parent).then(onName)),
           },
         ]
       : []),
@@ -196,8 +199,8 @@ export function commitDeeds(
             sure: "Drop this commit",
             onClick: () =>
               run(
-                move("Dropped a commit", "edit_commit", { commit: hash, how: "drop", message: "" }).then(() =>
-                  change({ opened: undefined }),
+                move("Dropped a commit", "edit_commit", { commit: hash, how: "drop", message: "", on: branch }).then(
+                  () => change({ opened: undefined }),
                 ),
               ),
           },
@@ -232,7 +235,7 @@ const resetTo = (
 ): Goal => ({
   to,
   name,
-  onReset: (keeps) => run(move(`Reset ${branch} to ${name}`, "reset", { from: commit, to, keeps }, keeps)),
+  onReset: (keeps) => run(move(`Reset ${branch} to ${name}`, "reset", { from: commit, to, keeps, on: branch }, keeps)),
 })
 
 /** What can be done with a branch, given in full, that is not checked out. `isOpen`: it is compared already. */

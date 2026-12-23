@@ -37,6 +37,7 @@ const line = z.number().int().min(0);
 const lines = z.tuple([line, line]);
 const block = z.object({ old: lines, new: lines });
 const part = z.object({ path, version: z.string(), blocks: z.array(block).min(1) });
+const on = z.string().nullable().optional().describe("The branch it is meant for, null for none");
 const stays = z.boolean().optional().describe("With its conflicts, for the person to resolve them");
 
 /** For the page. An agent has Git itself. */
@@ -262,8 +263,9 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
   change(
     "rebase",
     "Makes the commits of this branch again on another one, or does nothing if there are conflicts",
-    { ref, stays },
-    async (repository, given) => (given.stays ? repository.rebaseByHand(given.ref) : repository.rebase(given.ref)),
+    { ref, stays, on },
+    async (repository, given) =>
+      given.stays ? repository.rebaseByHand(given.ref, given.on) : repository.rebase(given.ref, given.on),
   );
   change(
     "go_on",
@@ -280,14 +282,14 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
   change(
     "edit_commit",
     "Takes a commit out of this branch, or gives it another message, also as one with the commit before it",
-    { commit: hash, how: z.enum(["drop", "reword", "squash"]), message: z.string().trim() },
-    (repository, { commit, how, message }) => repository.edit(commit, how, message),
+    { commit: hash, how: z.enum(["drop", "reword", "squash"]), message: z.string().trim(), on },
+    (repository, given) => repository.edit(given.commit, given.how, given.message, given.on),
   );
   change(
     "reset",
     "Has this branch, which ends at `from`, end at another commit or where another branch does. `keeps`: the files stay as they are",
-    { from: hash, to: z.union([hash, ref]), keeps: z.boolean() },
-    (repository, { from, to, keeps }) => repository.reset(from, to, keeps),
+    { from: hash, to: z.union([hash, ref]), keeps: z.boolean(), on },
+    (repository, { from, to, keeps, on: seen }) => repository.reset(from, to, keeps, seen),
   );
   change(
     "delete_branch",

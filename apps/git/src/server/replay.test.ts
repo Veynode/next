@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { git } from "./command";
-import { brief, eachInItsOwn, open, put, read, run, top } from "./for-tests";
+import { brief, eachInItsOwn, home, open, put, read, run, top } from "./for-tests";
+import { Repository } from "./repository";
 
 eachInItsOwn();
 
@@ -148,4 +149,120 @@ test("a commit that a hook or somebody else makes meanwhile is not lost", async 
   rmSync(hook);
   expect(await everything()).toBe(before);
   expect(existsSync(join(top, ".git/index.lock"))).toBe(false);
+});
+
+test("nothing goes over what Git ignores or is told of: another repository's files, another spelling, a new file", async () => {
+  await run("config", "core.ignorecase", "true");
+  const first = await commit("first", { "a.txt": "a\n", "names.txt": "names\n", cache: "a file\n" });
+  await run("rm", "--quiet", "names.txt", "cache");
+  const second = await commit("second", { ".gitignore": "/Names.txt\n/lib\n" });
+  const repository = await open();
+  const goesBack = () => repository.reset(second, first, false);
+
+  put("Names.txt", "mine");
+  await expect(goesBack()).rejects.toThrow("1 file here would be overwritten");
+  expect(read("Names.txt")).toBe("mine");
+  rmSync(join(top, "Names.txt"));
+
+  // The commit has a file where the folder of a new one is.
+  mkdirSync(join(top, "cache"));
+  put("cache/new.txt", "mine");
+  await run("add", "cache/new.txt");
+  await expect(goesBack()).rejects.toThrow("Commit or stash what you changed in 1 file first");
+  expect(read("cache/new.txt")).toBe("mine");
+  await run("rm", "--quiet", "-r", "--force", "cache");
+
+  mkdirSync(join(top, "lib"));
+  put("lib/x.c", "theirs\n");
+  await run("add", "--force", "lib/x.c");
+  const third = await commit("third", { "a.txt": "A\n" });
+  await run("rm", "--quiet", "-r", "lib");
+  const fourth = await commit("fourth", { "a.txt": "a\n" });
+  mkdirSync(join(top, "lib"));
+  await git(join(top, "lib"), ["init", "--quiet"]);
+  put("lib/x.c", "mine");
+  await expect(repository.reset(fourth, third, false)).rejects.toThrow("1 file here would be overwritten");
+  expect(read("lib/x.c")).toBe("mine");
+});
+
+test("when a file cannot be written, those before it are as they were", async () => {
+  await run("config", "filter.broken.clean", "cat");
+  await run("config", "filter.broken.smudge", "false");
+  await run("config", "filter.broken.required", "true");
+  const first = await commit("first", { "a.txt": "a\n", "z.txt": "z\n", "only.txt": "o\n" });
+  await run("rm", "--quiet", "only.txt");
+  const second = await commit("second", { "a.txt": "A\n", "z.txt": "Z\n" });
+  await run("config", "core.attributesFile", join(home, "attributes"));
+  writeFileSync(join(home, "attributes"), "only.txt filter=broken\n");
+  put("mine.txt", "mine");
+  const before = await everything();
+  const repository = await open();
+  await expect(repository.reset(second, first, false)).rejects.toThrow("Nothing was changed");
+  expect(await everything()).toBe(before);
+  expect(existsSync(join(top, "only.txt"))).toBe(false);
+  writeFileSync(join(home, "attributes"), "");
+  await repository.reset(second, first, false);
+  expect(read("only.txt") + read("mine.txt")).toBe("o\nmine");
+});
+
+test("only the branch that the person saw is moved", async () => {
+  const { repository, last } = await twoBranches();
+  await run("switch", "--quiet", "--create", "agent");
+  await expect(repository.rebase("refs/heads/main", "work")).rejects.toThrow("on another branch by now");
+  await expect(repository.reset(last, "HEAD~", true, "work")).rejects.toThrow("on another branch by now");
+  expect(await run("rev-parse", "agent", "work")).toBe(`${last}\n${last}`);
+});
+
+test("a submodule stays where it is, and is in the way of nothing", async () => {
+  const first = await commit("first", { "a.txt": "a\n" });
+  mkdirSync(join(top, "lib"));
+  await git(join(top, "lib"), ["init", "--quiet"]);
+  await git(join(top, "lib"), ["commit", "--quiet", "--allow-empty", "--message=one"]);
+  await run("add", "lib");
+  const second = await commit("with a submodule", { "a.txt": "A\n" });
+  await git(join(top, "lib"), ["commit", "--quiet", "--allow-empty", "--message=two"]);
+  await run("add", "lib");
+  const third = await commit("a newer one", { "a.txt": "b\n" });
+  const repository = await open();
+  for (const [from, to] of [
+    [third, second],
+    [second, first],
+    [first, third],
+  ] as const) {
+    await repository.reset(from, to, false);
+    expect(await run("rev-parse", "HEAD")).toBe(to);
+  }
+  expect(await run("status", "--porcelain")).toBe("");
+});
+
+test("a commit made again keeps old letters, and one without a change stays one", async () => {
+  await commit("first", { "a.txt": "a\n" });
+  await run("switch", "--quiet", "--create", "work");
+  await run("commit", "--quiet", "--allow-empty", "--message=empty");
+  // As it was before Git: no word of what the bytes are.
+  const tree = await run("rev-parse", "HEAD^{tree}");
+  const old = Buffer.from(
+    `tree ${tree}\nparent ${await run("rev-parse", "HEAD")}\nauthor J\xfcrgen <j@example.com> 1700000000 +0100\n` +
+      "committer J <j@example.com> 1700000000 +0100\n\nGr\xfc\xdfe\n",
+    "latin1",
+  );
+  const hash = (await git(top, ["hash-object", "-t", "commit", "-w", "--stdin"], { input: old })).toString().trim();
+  await run("reset", "--quiet", "--hard", hash);
+  await run("switch", "--quiet", "main");
+  await run("commit", "--quiet", "--allow-empty", "--message=empty, elsewhere");
+  await run("switch", "--quiet", "work");
+  await (await open()).rebase("refs/heads/main");
+  expect(await run("log", "--format=%an: %s")).toBe(
+    "Jürgen: Grüße\nVeynode: empty\nVeynode: empty, elsewhere\nVeynode: first",
+  );
+});
+
+test("the oldest commit of a clone without the others is not made again", async () => {
+  await commit("first", { "a.txt": "a\n" });
+  await commit("second", { "a.txt": "b\n" });
+  await git(home, ["clone", "--quiet", "--depth=1", `file://${top}`, "shallow"]);
+  const repository = (await Repository.of(join(home, "shallow")))!;
+  const hash = await run("rev-parse", "HEAD");
+  await expect(repository.edit(hash, "reword", "Another")).rejects.toThrow("are not here");
+  await expect(repository.commit({ message: "Another", paths: [], amend: hash })).rejects.toThrow("are not here");
 });

@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } fro
 import { join } from "node:path";
 
 import { git } from "./command";
-import { eachInItsOwn, brief, firstCommit, open, put, read, run, top } from "./for-tests";
+import { eachInItsOwn, brief, firstCommit, home, open, put, read, run, top } from "./for-tests";
 
 eachInItsOwn();
 
@@ -288,4 +288,51 @@ test("some of the changes in a file are put aside, and come back beside the othe
 
   await expect(repository.stash("Late", [], [first])).rejects.toThrow("a.txt has changed meanwhile");
   expect((await repository.status()).stashes).toEqual([]);
+});
+
+test("lines that Git could not bring back beside the others are not put aside", async () => {
+  const { repository, first } = await twoChanges();
+  put("a.txt", "one\ntwo\n3\n4\nfive\n");
+  const { files } = (await repository.status()).uncommitted;
+  const { version } = files.find(({ path }) => path === "a.txt")!;
+  const part = { ...first, version, blocks: [{ old: [0, 1], new: [0, 1] }] } as typeof first;
+  await expect(repository.stash("One of two", ["new.txt"], [part])).rejects.toThrow("next to changes that stay");
+  expect([read("a.txt"), read("new.txt")]).toEqual(["one\ntwo\n3\n4\nfive\n", "n\n"]);
+  expect((await repository.status()).stashes).toEqual([]);
+});
+
+test("a stash that cannot be made to its end has everything, and takes nothing away", async () => {
+  await run("config", "filter.big.clean", "sed 's/^REAL/PTR/'");
+  await run("config", "filter.big.smudge", `test ! -e '${join(home, "offline")}' && sed 's/^PTR/REAL/'`);
+  await run("config", "filter.big.required", "true");
+  put(".gitattributes", "*.big filter=big\n");
+  put("m.big", "REAL 1\n2\n3\nREAL 4\n");
+  put("n.big", "REAL\n");
+  put("a.txt", "a\n");
+  await run("add", "--all");
+  await run("commit", "--quiet", "--message=first");
+  put("m.big", "REAL one\n2\n3\nREAL four\n");
+  put("n.big", "REAL, mine\n");
+  put("a.txt", "mine\n");
+  put("z.txt", "new\n");
+  const repository = await open();
+  const partOf = async () => {
+    const { files } = (await repository.status()).uncommitted;
+    const { version } = files.find(({ path }) => path === "m.big")!;
+    return { path: "m.big", version, blocks: [{ old: [0, 1], new: [0, 1] }] } as GitPart;
+  };
+  // The lines that come back are as they are here, not as Git keeps them.
+  await repository.stash("Some", [], [await partOf()]);
+  expect(read("m.big")).toBe("REAL 1\n2\n3\nREAL four\n");
+  await repository.unstash((await repository.status()).stashes[0]!.hash, true);
+
+  const part = await partOf();
+  writeFileSync(join(home, "offline"), "");
+  await expect(repository.stash("Whole", ["a.txt", "n.big", "z.txt"], [part])).rejects.toThrow();
+  expect([read("a.txt"), read("m.big"), read("n.big"), read("z.txt")]).toEqual([
+    "mine\n",
+    "REAL one\n2\n3\nREAL four\n",
+    "REAL, mine\n",
+    "new\n",
+  ]);
 });

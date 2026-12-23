@@ -1,10 +1,13 @@
 import { CONFLICTS } from "../git";
 import type { git, GitError } from "./command";
 
-type Run = (args: string[], options?: Parameters<typeof git>[2]) => Promise<Buffer>;
+export type Run = (args: string[], options?: Parameters<typeof git>[2]) => Promise<Buffer>;
 
-/** A commit that is made again. `message`: another one than it had. `into`: together with the one before it. */
-export type Step = { hash: string; message?: string | undefined; into?: boolean };
+/**
+ * A commit that is made again. `message`: another one than it had. `into`: together with the one before it. `isThere`:
+ * the branch it goes on has the same change.
+ */
+export type Step = { hash: string; message?: string | undefined; into?: boolean; isThere?: boolean };
 
 type Commit = { hash: string; parents: string[]; tree: string; by: Record<string, string>; message: string };
 
@@ -57,7 +60,7 @@ export async function replay(run: Run, onto: string | undefined, steps: Step[]):
   };
 
   let last = onto === undefined ? undefined : known.get(onto)!;
-  for (const { hash, message, into } of steps) {
+  for (const { hash, message, into, isThere } of steps) {
     const commit = known.get(hash)!;
     if (commit.parents.length > 1) throw new Error("There is a merge among these commits. Nothing was changed");
     const [parent] = commit.parents;
@@ -66,6 +69,8 @@ export async function replay(run: Run, onto: string | undefined, steps: Step[]):
       continue;
     }
     const before = parent === undefined ? nothing : known.get(parent)!.tree;
+    // One without a change is the same as any other of these, and stays.
+    if (isThere && commit.tree !== before) continue;
     const now = last?.tree ?? nothing;
     const at = ` at “${commit.message.split("\n")[0]}”`;
     const tree = before === now ? commit.tree : await mergedTree(run, now, parent, hash, at);
@@ -80,7 +85,11 @@ async function readAll(run: Run, names: string[]): Promise<Map<string, Commit>> 
   const fields = ["%H", "%P", "%T", "%an", "%ae", "%ad", "%B"];
   const how = ["-z", "--no-walk=unsorted", "--no-show-signature", "--encoding=UTF-8", "--date=raw", "--stdin"];
   const said = await run(["log", ...how, `--format=${fields.join("%x00")}`], { input: names.join("\n") });
-  const parts = said.toString().split("\0");
+  // Git takes the bytes of an old commit as they are, if that does not say what they are in.
+  const parts = said
+    .toString("latin1")
+    .split("\0")
+    .map((field) => textOf(Buffer.from(field, "latin1")));
   const commits = new Map<string, Commit>();
   for (let i = 0; i + fields.length <= parts.length; i += fields.length) {
     const [hash = "", parents = "", tree = "", name = "", email = "", at = "", message = ""] = parts.slice(i);
@@ -88,6 +97,12 @@ async function readAll(run: Run, names: string[]): Promise<Map<string, Commit>> 
     commits.set(hash, { hash, parents: parents.split(" ").filter(Boolean), tree, by, message: message.trimEnd() });
   }
   return commits;
+}
+
+/** UTF-8, or else what Git takes it for: Latin-1. */
+function textOf(bytes: Buffer): string {
+  const text = bytes.toString();
+  return Buffer.from(text).equals(bytes) ? text : bytes.toString("latin1");
 }
 
 const line = async (...[run, ...given]: [Run, ...Parameters<Run>]) => (await run(...given)).toString().trim();

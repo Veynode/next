@@ -27,9 +27,10 @@ import { dirname, join, resolve } from "node:path";
 import { withBlocks } from "./blocks";
 import { git, GitError } from "./command";
 import { HEADS, readUnderWay, REBASING, SEQUENCE, versionsOf } from "./conflicts";
+import { asOnDisk, bring, canBring, inTheWay, meeting, rewrite } from "./files";
 import { readBlame, readCommit, readLog } from "./history";
 import { copyIndex, holdIndex } from "./index-lock";
-import { filesOf, mergedTree, replay, type Step } from "./replay";
+import { filesOf, mergedTree, replay, type Run, type Step } from "./replay";
 import { readStashes } from "./stashes";
 
 /** A list longer than this is cut: nobody reads it, and it is sent with every change. */
@@ -45,6 +46,7 @@ const BINARY_BYTES = 8000;
 const MOST_KNOWN = 20_000;
 /** For what a hook or the network has a part in. */
 const LONG_MS = 5 * 60_000;
+const OTHER_BRANCH = "This folder is on another branch by now. Nothing was changed";
 
 type Head = {
   /** Null before the first commit. */
@@ -220,6 +222,7 @@ export class Repository {
       this.#withIndex(async ({ commit, untracked }, env, folder) => {
         // Or it would be another one that is replaced: an agent makes some too.
         if (amend !== undefined && amend !== commit) throw new Error("There is a newer commit by now");
+        if (amend !== undefined) await this.#refuseCutOff([amend]);
         if (parts.length > 0 && !commit) throw new Error("A new file can only be committed as a whole");
         // Git would not know that this is not all of a merge.
         if (parts.length > 0) this.#refuseUnderWay();
@@ -233,7 +236,7 @@ export class Repository {
         if (commit) await this.#stageParts(commit, parts, env, folder);
         const how = ["commit", `--message=${message}`, ...(amend === undefined ? [] : ["--amend"])];
         await this.#git(how, { env, timeout: LONG_MS });
-        return [...all, ...parts.map(({ path }) => path)];
+        return { unstaged: [...all, ...parts.map(({ path }) => path)] };
       }),
     );
   }
@@ -259,7 +262,7 @@ export class Repository {
         // Git would put along whatever else is staged. `--all`: also one that is ignored, but was added.
         await this.#git([...how, "--all", ...FROM_INPUT], { env, input: paths.join("\0"), timeout: LONG_MS });
         if ((await last()) === before) throw new Error("These files are as in the last commit. Nothing was stashed");
-        return paths;
+        return { unstaged: paths };
       });
     });
   }
@@ -269,29 +272,28 @@ export class Repository {
     return this.#change(async () => {
       this.#refuseUnderWay();
       await this.#stashAt(hash);
-      const [base = "", , fresh] = await this.#lines(["rev-parse", `${hash}^@`]);
+      const [base = "", , untrackedThen] = await this.#lines(["rev-parse", `${hash}^@`]);
       const [touched, added, others] = await Promise.all([
         this.#names(["diff", "--name-only", "--no-renames", base, hash, "--"]),
         this.#names(["diff", "--name-only", "--no-renames", "--diff-filter=A", base, hash, "--"]),
-        fresh === undefined ? [] : this.#names(["ls-tree", "-r", "--name-only", fresh]),
+        untrackedThen === undefined ? [] : this.#names(["ls-tree", "-r", "--name-only", untrackedThen]),
       ]);
       // Git finds these only when some of the files are back already, or writes over them.
-      let inTheWay = 0;
-      for (const path of [...added, ...others]) if (await this.#at(path)) inTheWay++;
-      if (inTheWay > 0) throw new Error(`${filesOf(inTheWay)} would be overwritten. Nothing was brought back`);
+      const fresh = [...added, ...others];
+      const there = new Set(await inTheWay(this.#run, this.#top, fresh));
+      for (const path of fresh) if ((await this.#at(path))?.isDirectory() === false) there.add(path);
+      if (there.size > 0) throw new Error(`${filesOf(there.size)} would be overwritten. Nothing was brought back`);
       await this.#withIndex(async ({ commit, untracked }, env, folder) => {
         // `git stash apply` takes no file that was changed here too, which one has that was put aside in part.
         await this.#stage(commit ?? (await this.#nothing()), touched, untracked, env);
         const now = await this.#line(["write-tree"], { env });
-        const merged = await mergedTree((...asked) => this.#git(...asked), now, base, hash);
-        const then = fresh === undefined ? merged : await this.#together(merged, fresh, join(folder, "then"));
-        // All of it, or nothing when a file is another one than a moment ago.
-        await this.#git(["read-tree", "-m", "-u", now, then], { env, timeout: LONG_MS });
-        return [];
+        const merged = await mergedTree(this.#run, now, base, hash);
+        const then =
+          untrackedThen === undefined ? merged : await this.#together(merged, untrackedThen, join(folder, "then"));
+        await bring(this.#run, this.#top, now, then, env, folder);
+        // Or nobody would see those that Git ignores.
+        return { added };
       });
-      // Or nobody would see those that Git ignores.
-      if (added.length > 0)
-        await this.#git(["update-index", "-z", "--add", "--remove", "--stdin"], { input: added.join("\0") });
       if (drop) await this.#dropStash(hash);
     });
   }
@@ -302,29 +304,46 @@ export class Repository {
       if (!commit) throw new Error("There is no commit yet to go back to");
       const partly = parts.map(({ path }) => path);
       const last = await this.#line(["log", "--max-count=1", "--no-show-signature", "--format=%h %s", commit, "--"]);
-      const [on, was] = [branch ?? "(no branch)", ["read-tree", "-i", "-m"]];
+      const on = branch ?? "(no branch)";
+      const rests = await Promise.all(parts.map((part) => this.#restOf(commit, part)));
       await this.#stage(commit, paths, untracked, env);
       const whole = await this.#line(["write-tree"], { env });
-      const rests = await this.#stageParts(commit, parts, env, folder);
+      await this.#stageParts(commit, parts, env, folder);
       const tree = await this.#line(["write-tree"], { env });
       const make = (what: string, called: string, ...others: string[]) =>
         this.#line(["commit-tree", what, ...[commit, ...others].flatMap((one) => ["-p", one]), "-m", called]);
       const name = message ? `On ${on}: ${message}` : `WIP on ${on}: ${last}`;
       const stash = await make(tree, name, await make(`${commit}^{tree}`, `index on ${on}: ${last}`));
+      // For Git two changes meet when no line is between them. Then it could not bring this one back beside the other.
+      const beside = { GIT_INDEX_FILE: join(folder, "beside") };
+      await this.#git(["read-tree", commit], { env: beside });
+      await this.#stageFiles(
+        parts.map(({ path }, i) => ({ path, bytes: rests[i]!, mode: 0o644 })),
+        beside,
+        join(folder, "rests"),
+      );
+      await mergedTree(this.#run, await this.#line(["write-tree"], { env: beside }), commit, stash).catch(
+        (error: Error) => {
+          if (!error.message.startsWith(CONFLICTS)) throw error;
+          throw new Error(
+            "These lines are next to changes that stay. Take those too, or Git could not bring them back",
+          );
+        },
+      );
+      await this.#git(["read-tree", "-i", "-m", whole], { env });
+      await canBring(this.#run, whole, commit, env);
       await this.#git(["stash", "store", "--quiet", `--message=${name}`, stash]);
       try {
-        await this.#git([...was, whole], { env });
-        // It changes nothing when one of them is another file than a moment ago.
-        await this.#git(["read-tree", "-m", "-u", whole, commit], { env, timeout: LONG_MS });
+        await bring(this.#run, this.#top, whole, commit, env, folder);
+        for (const [i, { path, version }] of parts.entries()) {
+          if (versionOf(commit, await this.#at(path)) !== version) throw new Error(`${path} has changed meanwhile`);
+          await rewrite(join(this.#top, path), rests[i]!);
+        }
       } catch (error) {
-        await this.#dropStash(stash);
-        throw error;
+        // It is the only place that has all of it, if files could not be written back.
+        throw new Error(`${(error as Error).message}. The stash was made, and has all that you chose`);
       }
-      for (const { path, version } of parts)
-        if (versionOf(commit, await this.#at(path)) !== version)
-          throw new Error(`${path} has changed meanwhile, and stays as it is. The stash has your choice too`);
-      for (const [i, rest] of rests.entries()) await writeFile(join(this.#top, partly[i]!), rest);
-      return [...paths, ...partly];
+      return { unstaged: [...paths, ...partly] };
     });
   }
 
@@ -470,22 +489,25 @@ export class Repository {
   }
 
   /** Makes the commits of this branch again, on another branch that is given in full. */
-  rebase(ref: string): Promise<Moved> {
-    return this.#rewrite(async (head) => {
+  rebase(ref: string, on?: string | null): Promise<Moved> {
+    return this.#rewrite(on, async (head) => {
       const onto = await this.#line(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
       if ((await this.#line(["merge-base", "HEAD", onto]).catch(() => "")) === onto)
         throw new Error("This branch has all of that one already");
       // As Git does it: without merges, and without what the other branch has too under another name.
-      const how = ["--reverse", "--topo-order", "--no-merges", "--cherry-pick", "--right-only"];
+      const how = ["--reverse", "--topo-order", "--no-merges", "--cherry-mark", "--right-only"];
       const own = await this.#lines(["rev-list", ...how, `${onto}...${head}`]);
-      return { onto, steps: own.map((hash) => ({ hash })) };
+      const steps = own.map((said) => ({ hash: said.slice(1), isThere: said.startsWith("=") }));
+      await this.#refuseCutOff(steps.map(({ hash }) => hash));
+      return { onto, steps };
     });
   }
 
   /** The same by Git itself, which goes on from one conflict to the next as they are resolved. */
-  rebaseByHand(ref: string): Promise<void> {
+  rebaseByHand(ref: string, on?: string | null): Promise<void> {
     return this.#change(async () => {
       this.#refuseUnderWay();
+      if (on !== undefined && on !== (await this.#head()).branch) throw new Error(OTHER_BRANCH);
       await this.#refuseToOverwrite("HEAD", ref);
       await this.#untilConflict(["rebase", "--merge", "--no-autostash", ref]);
     });
@@ -572,8 +594,8 @@ export class Repository {
   }
 
   /** Takes a commit out of this branch, or gives it another message: alone, or as one with the commit before it. */
-  edit(hash: string, how: "drop" | "reword" | "squash", message: string): Promise<Moved> {
-    return this.#rewrite(async (head) => {
+  edit(hash: string, how: "drop" | "reword" | "squash", message: string, on?: string | null): Promise<Moved> {
+    return this.#rewrite(on, async (head) => {
       const isHere = this.#git(["merge-base", "--is-ancestor", hash, head]);
       await isHere.catch(() => Promise.reject(new Error("This commit is not on this branch")));
       const later = await this.#lines(["rev-list", "--parents", "--reverse", "--topo-order", `${hash}..${head}`]);
@@ -582,6 +604,7 @@ export class Repository {
       const parentOf = (name: string) =>
         this.#line(["rev-parse", "--verify", "--quiet", `${name}^`]).catch(() => undefined);
       const parent = await parentOf(hash);
+      await this.#refuseCutOff(how === "squash" && parent ? [hash, parent] : [hash]);
       const after = later.map((line) => ({ hash: line.split(" ")[0]! }));
       if (how === "drop") return { onto: parent, steps: after };
       if (how === "reword") return { onto: parent, steps: [{ hash, message }, ...after] };
@@ -594,55 +617,61 @@ export class Repository {
   /**
    * Has this branch end at another commit, or where another one does that is given in full. `from`: where it ends now, as
    * the person saw it. `keeps`: the files stay as they are, and what was in the commits between is not committed any
-   * more. What is not committed now always stays.
+   * more. What is not committed now always stays. `on`, here and above: the branch that the person saw, null for none.
    */
-  reset(from: string, to: string, keeps: boolean): Promise<Moved> {
-    return this.#moving(async (commit) => {
+  reset(from: string, to: string, keeps: boolean, on?: string | null): Promise<Moved> {
+    return this.#moving(on, async (commit, branch) => {
       if (commit !== from) throw new Error("There is a newer commit by now. Nothing was changed");
       const goal = await this.#line(["rev-parse", "--verify", "--quiet", `${to}^{commit}`]);
-      await this.#moveTo(from, goal, !keeps, "reset");
+      await this.#moveTo(from, goal, branch, !keeps, "reset");
       return goal;
     });
   }
 
   /** `how`: which commits to make again, given the last one. Nothing is changed before all of them are made. */
-  #rewrite(how: (head: string) => Promise<{ onto: string | undefined; steps: Step[] }>): Promise<Moved> {
-    return this.#moving(async (commit) => {
+  #rewrite(
+    on: string | null | undefined,
+    how: (head: string) => Promise<{ onto: string | undefined; steps: Step[] }>,
+  ): Promise<Moved> {
+    return this.#moving(on, async (commit, branch) => {
       const { onto, steps } = await how(commit);
-      const run = (args: string[], options?: Parameters<typeof git>[2]) =>
-        this.#git(args, { timeout: LONG_MS, ...options });
-      const last = await replay(run, onto, steps);
+      const last = await replay((args, options) => this.#git(args, { timeout: LONG_MS, ...options }), onto, steps);
       if (last === undefined) throw new Error("It is the only commit");
-      await this.#moveTo(commit, last, true, "rebase");
+      await this.#moveTo(commit, last, branch, true, "rebase");
       return last;
     });
   }
 
-  /** `work` is given the last commit, and says which one that is after it. */
-  async #moving(work: (from: string) => Promise<string>): Promise<Moved> {
+  /** `work` is given the last commit and the branch, and says which commit is the last after it. */
+  async #moving(
+    on: string | null | undefined,
+    work: (from: string, branch: string | null) => Promise<string>,
+  ): Promise<Moved> {
     const moved = { from: "", to: "" };
     await this.#change(async () => {
       this.#refuseUnderWay();
-      const { commit, conflicts } = await this.#head();
+      const { commit, branch, conflicts } = await this.#head();
       if (!commit) throw new Error("There is no commit yet");
       if (conflicts.size > 0) throw new Error("There are conflicts to resolve first");
+      if (on !== undefined && on !== branch) throw new Error(OTHER_BRANCH);
       moved.from = commit;
-      moved.to = await work(commit);
+      moved.to = await work(commit, branch);
     });
     return moved;
   }
 
   /** `files`: brings them there too, but for what is not committed. If that is in the way, nothing is changed. */
-  async #moveTo(from: string, to: string, files: boolean, why: string): Promise<void> {
+  async #moveTo(from: string, to: string, branch: string | null, files: boolean, why: string): Promise<void> {
     if (files) {
-      const [between, mine] = await Promise.all([
+      const [between, mine, named] = await Promise.all([
         this.#names(["diff", "--name-only", "--no-renames", from, to, "--"]),
-        this.#names(["diff", "--name-only", "--no-renames", "HEAD", "--"]),
+        // Git leaves the files of a submodule alone, so they are never at the commit that a branch has gone to.
+        this.#names(["diff", "--name-only", "--no-renames", "--ignore-submodules=all", "HEAD", "--"]),
+        asOnDisk(this.#run),
         this.#refuseToOverwrite(from, to),
       ]);
-      const moved = new Set(between);
-      const inTheWay = mine.filter((path) => moved.has(path)).length;
-      if (inTheWay > 0) throw new Error(`Commit or stash what you changed in ${filesOf(inTheWay)} first`);
+      const { length } = meeting(mine, between, named);
+      if (length > 0) throw new Error(`Commit or stash what you changed in ${filesOf(length)} first`);
     }
     const index = join(this.#folder, "index");
     await holdIndex(index, async (replace) => {
@@ -650,15 +679,19 @@ export class Repository {
       try {
         const env = { GIT_INDEX_FILE: join(folder, "index") };
         if (existsSync(index)) await copyIndex(index, env.GIT_INDEX_FILE);
-        const go = (...how: string[]) => this.#git(["read-tree", ...how], { env, timeout: LONG_MS });
-        await (files ? go("-m", "-u", from, to) : go("--reset", "-i", to));
-        // Only if nobody has made a commit meanwhile.
-        const moved = this.#git(["update-ref", "-m", `${why}: moving to ${to}`, "HEAD", to, from]);
-        await moved.catch(async (error: Error) => {
-          if (files) await go("-m", "-u", to, from);
+        const go = (here: string, there: string) => bring(this.#run, this.#top, here, there, env, folder);
+        await (files ? go(from, to) : this.#git(["read-tree", "--reset", "-i", to], { env, timeout: LONG_MS }));
+        try {
+          // A new branch at the same commit needs no lock.
+          const on = await this.#line(["symbolic-ref", "--quiet", "HEAD"]).catch(() => "");
+          if (on !== (branch === null ? "" : `refs/heads/${branch}`)) throw new Error(OTHER_BRANCH);
+          // Only if nobody has made a commit meanwhile.
+          await this.#git(["update-ref", "-m", `${why}: moving to ${to}`, "HEAD", to, from]);
+        } catch (error) {
+          if (files) await go(to, from);
           if ((await this.#line(["rev-parse", "HEAD"])) === from) throw error;
           throw new Error("There is a newer commit by now. Nothing was changed");
-        });
+        }
         // It fails when a file is another one than in the index, which is as it should be.
         await this.#git(["update-index", "-q", "--refresh"], { env, timeout: LONG_MS }).catch(() => undefined);
         await replace(env.GIT_INDEX_FILE);
@@ -684,6 +717,9 @@ export class Repository {
   #git(args: string[], options?: Parameters<typeof git>[2]): Promise<Buffer> {
     return git(this.#top, args, options);
   }
+
+  /** The same, for others to use. */
+  readonly #run: Run = (args, options) => this.#git(args, options);
 
   async #line(args: string[], options?: Parameters<typeof git>[2]): Promise<string> {
     return (await this.#git(args, options)).toString().trim();
@@ -735,10 +771,16 @@ export class Repository {
 
   /**
    * Has Git work with another index than the folder's: one that is as the last commit, in a `folder` that goes again.
-   * Nobody else can stage or commit until that is done. Then nothing of the files that `work` names is staged in the
-   * folder's either; when it fails, that stays as it was.
+   * Nobody else can stage or commit until that is done. Then the folder's knows of the files that `work` names: that
+   * nothing of them is staged, or that they are new. When it fails, that stays as it was.
    */
-  #withIndex(work: (head: Head, env: Record<string, string>, folder: string) => Promise<string[]>): Promise<void> {
+  #withIndex(
+    work: (
+      head: Head,
+      env: Record<string, string>,
+      folder: string,
+    ) => Promise<{ unstaged?: string[]; added?: string[] }>,
+  ): Promise<void> {
     const index = join(this.#folder, "index");
     return holdIndex(index, async (replace) => {
       const head = await this.#head();
@@ -750,14 +792,14 @@ export class Repository {
         // With what it knows of the files that did not change, or Git would read all of them.
         if (existsSync(index)) await copyIndex(index, own);
         await this.#git(head.commit ? ["read-tree", "-i", "-m", "HEAD"] : ["read-tree", "--empty"], { env });
-        const paths = await work(head, env, folder);
-        // Without one Git would take all there are.
-        if (paths.length === 0) return;
+        const { unstaged = [], added = [] } = await work(head, env, folder);
+        if (unstaged.length + added.length === 0) return;
         if (existsSync(index)) await copyIndex(index, after);
-        await this.#git(["reset", "--quiet", ...FROM_INPUT], {
-          env: { GIT_INDEX_FILE: after },
-          input: paths.join("\0"),
-        });
+        const tell = (args: string[], paths: string[]) =>
+          this.#git(args, { env: { GIT_INDEX_FILE: after }, input: paths.join("\0") });
+        // Without a path Git would take all there are.
+        if (unstaged.length > 0) await tell(["reset", "--quiet", ...FROM_INPUT], unstaged);
+        if (added.length > 0) await tell(["update-index", "-z", "--add", "--remove", "--stdin"], added);
         await replace(after);
       } finally {
         await rm(folder, { recursive: true, force: true });
@@ -795,26 +837,46 @@ export class Repository {
     return all;
   }
 
-  /**
-   * Files with only some of their changes. They are written to another folder, for Git to read them as it does all. What
-   * they are here without those changes is the answer.
-   */
-  async #stageParts(commit: string, parts: GitPart[], env: Record<string, string>, folder: string): Promise<Buffer[]> {
-    if (parts.length === 0) return [];
-    const top = join(folder, "files");
-    const rests: Buffer[] = [];
-    for (const part of parts) {
-      const { bytes, rest, mode } = await this.#partly(commit, part);
-      rests.push(rest);
-      const path = join(top, part.path);
-      await mkdir(dirname(path), { recursive: true });
-      await writeFile(path, bytes, { mode });
+  /** Files with only some of their changes. */
+  async #stageParts(commit: string, parts: GitPart[], env: Record<string, string>, folder: string): Promise<void> {
+    const files = [];
+    for (const part of parts) files.push({ path: part.path, ...(await this.#partly(commit, part)) });
+    await this.#stageFiles(files, env, join(folder, "files"));
+  }
+
+  /** Files that are not so here. They are written to another folder, `top`, for Git to read them as it does all. */
+  async #stageFiles(
+    files: { path: string; bytes: Buffer; mode: number }[],
+    env: Record<string, string>,
+    top: string,
+  ): Promise<void> {
+    if (files.length === 0) return;
+    for (const { path, bytes, mode } of files) {
+      await mkdir(dirname(join(top, path)), { recursive: true });
+      await writeFile(join(top, path), bytes, { mode });
     }
     await git(top, ["update-index", "-z", "--stdin"], {
       env: { ...env, GIT_DIR: this.#folder, GIT_WORK_TREE: top },
-      input: parts.map(({ path }) => path).join("\0"),
+      input: files.map(({ path }) => path).join("\0"),
     });
-    return rests;
+  }
+
+  /** What stays of a file here without these changes: other lines as Git writes them here, not as it keeps them. */
+  async #restOf(commit: string, { path, blocks }: GitPart): Promise<Buffer> {
+    const name = `${commit}:${path}`;
+    const [kept, before, after] = await Promise.all([
+      this.#blob(name),
+      this.#git(["cat-file", "--filters", name], { timeout: LONG_MS }),
+      readWorking(join(this.#top, path)),
+    ]);
+    const lines = (text: Buffer) => text.toString("latin1").split("\n").length;
+    if (!Buffer.isBuffer(kept) || !Buffer.isBuffer(after) || lines(kept) !== lines(before))
+      throw new Error(`${path} can only be taken as a whole`);
+    return withBlocks(
+      after,
+      before,
+      blocks.map((block) => ({ old: block.new, new: block.old })),
+    );
   }
 
   async #partly(commit: string, { path, version, blocks }: GitPart) {
@@ -829,12 +891,7 @@ export class Repository {
     const [mode = ""] = listed.toString().split(" ");
     if (!Buffer.isBuffer(before) || !Buffer.isBuffer(after) || !mode.startsWith("100") || !at?.isFile())
       throw new Error(`${path} can only be taken as a whole`);
-    const back = blocks.map((block) => ({ old: block.new, new: block.old }));
-    return {
-      bytes: withBlocks(before, after, blocks),
-      rest: withBlocks(after, before, back),
-      mode: Number.parseInt(mode.slice(3), 8),
-    };
+    return { bytes: withBlocks(before, after, blocks), mode: Number.parseInt(mode.slice(3), 8) };
   }
 
   #messageOf(commit: string): Promise<string> {
@@ -870,7 +927,7 @@ export class Repository {
   /** All but the last are only in its log. */
   async #stashes(): Promise<GitStash[]> {
     const on = await Promise.all(["refs/stash", "logs/refs/stash", "packed-refs"].map((name) => this.#writtenAt(name)));
-    return this.#once("stashes", on.join(), () => readStashes((args) => this.#git(args)));
+    return this.#once("stashes", on.join(), () => readStashes(this.#run));
   }
 
   #isUnderWay(name: string): boolean {
@@ -892,7 +949,7 @@ export class Repository {
   }
 
   async #underWay(branch: string | null) {
-    return this.#waits() ? readUnderWay((args) => this.#git(args), this.#folder, branch) : null;
+    return this.#waits() ? readUnderWay(this.#run, this.#folder, branch) : null;
   }
 
   /** Git's name for what was there before a commit. */
@@ -902,17 +959,22 @@ export class Repository {
 
   /** Git would write over a file that it ignores, and delete it when all is taken back. */
   async #refuseToOverwrite(from: string, to: string): Promise<void> {
-    const [brought, notHere] = await Promise.all([
-      this.#names(["diff", "--name-only", "--no-renames", "--diff-filter=d", from, to, "--"]),
-      this.#names(["diff", "--name-only", "--no-renames", "--diff-filter=A", "HEAD", to, "--"]),
-    ]);
-    const isNew = new Set(notHere);
-    const there: string[] = [];
-    for (const path of brought) if (isNew.has(path) && (await this.#at(path))) there.push(path);
-    if (there.length === 0) return;
-    // Without those that Git knows by a name this disk takes for the same. No command takes more names than this.
-    const mine = await this.#names(["ls-files", "--others", "--", ...there.slice(0, 1000)]);
-    if (mine.length > 0) throw new Error(`${filesOf(mine.length)} here would be overwritten. Nothing was changed`);
+    // `:100644 160000 … A` and then a path, for each.
+    const said = await this.#names(["diff", "--raw", "--no-renames", "--diff-filter=d", from, to, "--"]);
+    const brought: string[] = [];
+    for (let i = 0; i + 1 < said.length; i += 2)
+      // The files of a submodule are its own, and stay.
+      if (said[i]!.split(" ")[1] !== SUBMODULE) brought.push(said[i + 1]!);
+    const { length } = await inTheWay(this.#run, this.#top, brought);
+    if (length > 0) throw new Error(`${filesOf(length)} here would be overwritten. Nothing was changed`);
+  }
+
+  /** In a clone with only the newest commits the oldest looks like the first of all. Made again it would be that. */
+  async #refuseCutOff(commits: string[]): Promise<void> {
+    const cut = (await readFile(join(this.#common, "shallow"), "utf8").catch(() => "")).split("\n");
+    const found = commits.find((hash) => cut.includes(hash));
+    if (found)
+      throw new Error(`The commits before ${found.slice(0, 8)} are not here. Git gets them with fetch --unshallow`);
   }
 
   /**
