@@ -7,7 +7,7 @@ type Change = (now: Unsent) => Unsent
 
 /**
  * What was written and not sent, by chat. A page goes when the person goes back or the window changes
- * between phone and wide; this stays until the browser's page is closed or loaded again.
+ * between phone and wide; this stays. `kept-unsent.ts` brings it back in a page that is loaded again.
  */
 const keptAtom = atom<ReadonlyMap<string, Unsent>>(new Map())
 const store = getDefaultStore()
@@ -16,8 +16,11 @@ const store = getDefaultStore()
 export const unsent = {
   of: (chat: string): Unsent => store.get(keptAtom).get(chat) ?? nothingUnsent,
 
-  /** Whether there is any in a chat, which the page would lose when it is loaded again. */
-  isAny: (): boolean => store.get(keptAtom).size > 0,
+  /** Of every chat that has some. */
+  all: (): ReadonlyMap<string, Unsent> => store.get(keptAtom),
+
+  /** Until the returned function is called. */
+  follow: (onChange: () => void): (() => void) => store.sub(keptAtom, onChange),
 
   change(chat: string, change: Change): void {
     const now = unsent.of(chat)
@@ -52,6 +55,7 @@ export const unsent = {
   },
 
   drop: (chat: string): void => unsent.change(chat, () => nothingUnsent),
+  clear: (): void => store.set(keptAtom, new Map()),
 }
 
 /** The chat that is not started yet. A session's id is never this. */

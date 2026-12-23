@@ -3,6 +3,7 @@ import type { Computer, Session } from "@veynode/protocol"
 import { type KeptChats, keptChats } from "./kept-chats"
 import { onlyTalksOf } from "./kept-talks"
 import type { NodeStore, NodeView } from "./node"
+import { unsent } from "./unsent"
 
 /** A computer whose chats the pages show. */
 export type Place = {
@@ -94,6 +95,8 @@ export class Nodes {
       const ids = computers.map(({ id }) => id)
       keptChats.only(ids)
       void onlyTalksOf([OWN, ...ids])
+      // Whoever uses this browser next has nothing to do with what was written to computers that are gone.
+      if (ids.length === 0 && !this.#isOpenHere) unsent.clear()
     }
     for (const [id, { node, leave }] of this.#others) {
       if (computers.some((one) => one.id === id)) continue
