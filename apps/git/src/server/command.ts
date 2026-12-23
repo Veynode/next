@@ -26,6 +26,8 @@ const WITH_HOOKS = ["commit", "merge", "cherry-pick", "revert", "rebase", "push"
 
 /** Something that a hook has left running may hold on to what Git writes to. Git itself says no more by then. */
 const LAST_WORDS_MS = 200;
+/** So many times, for what a hook has left running may go on to write for ever. */
+const MOST_WORDS = 10;
 
 type Child = Bun.Subprocess<"ignore" | Buffer, "pipe", "pipe">;
 /** Those at work with an index of ours, which nobody would make the folder's if this program ended first. */
@@ -83,7 +85,7 @@ async function hear(stream: ReadableStream<Uint8Array>, exited: Promise<unknown>
   })();
   all.catch(() => undefined);
   await Promise.race([all, exited]);
-  for (let count = -1; count !== parts.length;) {
+  for (let count = -1, times = 0; count !== parts.length && times < MOST_WORDS; times++) {
     count = parts.length;
     const { promise: silence, resolve } = Promise.withResolvers<void>();
     const timer = setTimeout(resolve, LAST_WORDS_MS);

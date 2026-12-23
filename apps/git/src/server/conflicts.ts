@@ -89,12 +89,11 @@ export const hasMarks = (version: Buffer, lengths: Set<number>): boolean =>
     lengths.has(mark.length),
   );
 
-/** The commit that a branch was at before its rebase. */
-export async function readRebased(folder: string): Promise<string> {
-  const said = await Promise.all(
-    REBASING.map((where) => readFile(join(folder, where, "orig-head"), "utf8").catch(() => "")),
-  );
-  return said.join("").trim();
+/** The commit that a rebase began at, or the first of several that are brought here. */
+export async function readStart(folder: string): Promise<string | undefined> {
+  const names = [...REBASING.map((where) => join(where, "orig-head")), join(SEQUENCE, "head")];
+  const said = await Promise.all(names.map((name) => readFile(join(folder, name), "utf8").catch(() => "")));
+  return said.map((one) => one.trim()).find(Boolean);
 }
 
 /** The next step of a rebase that was begun in a terminal has the person write a message. */

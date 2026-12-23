@@ -373,6 +373,16 @@ test("a hook that makes a commit of its own after one, or puts more into it, tak
   expect(await run("log", "--format=%s")).toBe("Better\nMine\nfirst");
   expect(await run("show", "--name-only", "--format=")).toBe("a.txt\nlog.txt");
   expect(await run("status", "--porcelain")).toBe("");
+  // On another branch, and back.
+  await run("branch", "pages");
+  const page = `${log}; git commit --quiet --message=Page`;
+  writeFileSync(hook, `#!/bin/sh\nrm "$0"\ngit switch --quiet pages; ${page}; git switch --quiet main\n`, {
+    mode: 0o755,
+  });
+  const last = await run("rev-parse", "HEAD");
+  await repository.commit({ message: "Best", paths: [], amend: last });
+  expect(await run("log", "--format=%s")).toBe("Best\nMine\nfirst");
+  expect(await run("log", "-1", "--format=%s", "pages")).toBe("Page");
 });
 
 test("nobody waits for what a hook leaves running", async () => {
@@ -420,6 +430,14 @@ test("what a sparse checkout leaves out comes back from a stash, and is committe
   await run("reset", "--quiet", "--soft", "HEAD^");
   await repository.commit({ message: "Again", paths: ["src/b.txt"] });
   expect(await run("show", "HEAD:src/b.txt")).toBe("B");
+  // One that is gone in a stash is gone here too, though there is none in this folder anyway.
+  await run("sparse-checkout", "disable");
+  await run("clean", "--quiet", "--force", "-d");
+  rmSync(join(top, "src/b.txt"));
+  await run("stash", "push", "--quiet");
+  await run("sparse-checkout", "set", "--no-cone", "/*.txt");
+  await repository.unstash((await repository.status()).stashes[0]!.hash, true);
+  expect(await run("status", "--porcelain")).toBe("D src/b.txt");
 });
 
 test("a commit that an agent makes at the same moment is not taken back", async () => {
