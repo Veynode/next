@@ -8,6 +8,7 @@ import {
 import type { StickerKind } from "@veynode/ui"
 
 import { detailOf, stickerOf } from "./prompt-text"
+import { PICTURE_BYTES, smaller } from "./smaller"
 
 /** What goes with a prompt besides its words. A text is what was selected in a terminal, a file or the chat. */
 export type Attachment = {
@@ -21,16 +22,18 @@ export type Attachment = {
 
 /** The pictures the models look at. */
 export const PICTURE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"]
-/** They take no more in one picture. A larger one goes as a file, like everything that is not a picture. */
-const PICTURE_BYTES = 5 * 1000 * 1000
 /** What the node takes in one message is more than this by the third that base64 adds. */
 export const MOST_BYTES = 40 * 1000 * 1000
 
+export const isPicture = ({ type }: Blob): boolean => PICTURE_TYPES.includes(type)
+
 export async function attach(file: File): Promise<Attachment> {
-  const { name, size, type } = file
+  const { name } = file
+  const sent = await smaller(file)
+  const { size, type } = sent
   // Fails for a folder that was dropped or pasted: it cannot be read.
-  const data = new Uint8Array(await file.arrayBuffer()).toBase64()
-  const picture = PICTURE_TYPES.includes(type) && size <= PICTURE_BYTES
+  const data = new Uint8Array(await sent.arrayBuffer()).toBase64()
+  const picture = isPicture(sent) && size <= PICTURE_BYTES
   return {
     name,
     size,

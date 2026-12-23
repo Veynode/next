@@ -7,7 +7,7 @@ import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } 
 import { Composer } from "../composer/Composer"
 import { AddMenu, type Source } from "./AddMenu"
 import { AttachedFile } from "./AttachedFile"
-import { attach, MOST_BYTES, PICTURE_TYPES, sizeOf } from "./attachments"
+import { attach, isPicture, MOST_BYTES, PICTURE_TYPES, sizeOf } from "./attachments"
 import type { OnConfigure } from "./choices"
 import { withCommand } from "./commands"
 import { ConfigBar, type ConfigBarProps } from "./ConfigBar"
@@ -88,16 +88,23 @@ export function AgentComposer({
   const asideIn = (words: string) => (onAside ? askedAside(words) : undefined)
 
   const add = async (files: File[]) => {
-    // Before they are read: one may be larger than the memory.
-    if ([...attached, ...files].reduce((sum, { size }) => sum + size, 0) > MOST_BYTES)
-      return void toast.error("Too much for one message", {
+    const tooMuch = () =>
+      void toast.error("Too much for one message", {
         sticker: "doc",
         detail: `It takes up to ${sizeOf(MOST_BYTES)} of files`,
       })
-    const read = await Promise.allSettled(files.map(attach))
-    const added = read.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []))
-    if (added.length < files.length) toast.error("A file could not be read", { sticker: "doc" })
-    if (added.length > 0) change((now) => ({ ...now, attached: [...now.attached, ...added] }))
+    let bytes = attached.reduce((sum, { size }) => sum + size, 0)
+    // Before they are read: one may be larger than the memory. How much a photo is, is known once it was made smaller.
+    if (files.reduce((sum, file) => sum + (isPicture(file) ? 0 : file.size), bytes) > MOST_BYTES) return tooMuch()
+    let isBroken = false
+    // One by one, as a phone has no room for ten photos at once, and each is there as soon as it can be.
+    for (const file of files) {
+      const added = await attach(file).catch(() => undefined)
+      if (!added) isBroken = true
+      else if ((bytes += added.size) > MOST_BYTES) return tooMuch()
+      else change((now) => ({ ...now, attached: [...now.attached, added] }))
+    }
+    if (isBroken) toast.error("A file could not be read", { sticker: "doc" })
   }
 
   /** Within the press, or the browser does not open what the system has for it. */
