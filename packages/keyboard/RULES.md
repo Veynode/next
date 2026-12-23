@@ -30,7 +30,7 @@ Read this before you write a field, an overlay or a bottom bar, or change this p
 | Android, `resizes-content` | The layout itself shrinks and `dvh` follows [3], in one step; the browser scrolls to the field; right with the emoji keyboard and the autofill bar too (measured, Pixel 6) | Preferred; the lift is 0 |
 | Anything that ignores the tag | `visualViewport` shrinks | Make room ourselves |
 
-Conclusion: **the system makes the room on Android, we do on iOS.** Leave `interactive-widget` out of the HTML, because iOS reads it too; the controller adds it everywhere else. Write only `width=device-width, initial-scale=1, viewport-fit=cover`. Do not add `maximum-scale=1` or `user-scalable=no`: Safari ignores them. Only `touch-action` keeps a page from being zoomed.
+Conclusion: **the system makes the room on Android, we do on iOS.** Leave `interactive-widget` out of the HTML, because iOS reads it too; the controller adds it everywhere else. Write only `width=device-width, initial-scale=1, viewport-fit=cover`. An app that is not to be zoomed adds `maximum-scale=1, user-scalable=no`; Safari only takes from it that it does not zoom to a field with letters under 16 px, and needs a script against the rest: `preventDefault()` on `gesturestart` for two fingers, and on the second `touchend` for a double tap.
 
 ## 3. Where the field is decides what to do
 

@@ -1,17 +1,16 @@
 /**
- * Keeps two fingers from zooming the page: a script for the head of ours, and for each App, on which they would zoom the
- * page around it. What has a zoom of its own, such as a picture, has `touch-action: none`.
+ * Keeps an iPhone from zooming the page, where Safari does not listen to `user-scalable=no` in the viewport tag, as
+ * others do: a script for the head of ours, and for each App, as an App hears of its fingers alone.
  *
- * iOS listens to nothing but `touch-action` (27.3), and on every element, as whatever scrolls starts anew with all. The
- * rule is the first layer, so any other counts more. A page that is zoomed all the same, as Safari does when it was so
- * before it was loaded again, goes without: else it could never be zoomed out. And Safari takes two fingers that may not
- * zoom for a tap, and would press what is under them.
+ * Two fingers: on `document`, as on `window` alone Safari may not ask (iOS 27.3). Two taps: it zooms where they press
+ * nothing, whatever `touch-action` says, so the second one is taken when the first on the same spot was no click. Safari
+ * has a page zoomed again that was so before it was loaded, and such a one can be zoomed out.
  */
-export const NO_ZOOM = `{const style=document.createElement("style")
-style.textContent="@layer{*{touch-action:pan-x pan-y}}"
-document.head.prepend(style)
-visualViewport.addEventListener("resize",()=>{
-style.disabled=visualViewport.width<document.documentElement.clientWidth-1})
-let fingers=0
-addEventListener("touchstart",(event)=>{fingers=event.touches.length},{capture:true,passive:true})
-addEventListener("touchend",(event)=>{if(fingers>1&&event.cancelable)event.preventDefault()},{capture:true,passive:false})}`;
+export const NO_ZOOM = `if(navigator.maxTouchPoints>0){
+const stay=(event)=>{if(visualViewport.scale<=1&&event.cancelable)event.preventDefault()}
+document.addEventListener("gesturestart",stay)
+let first={}
+addEventListener("click",()=>{first={}},true)
+document.addEventListener("touchend",(event)=>{
+if(event.target===first.target&&event.timeStamp-first.timeStamp<500)stay(event)
+first=event},{passive:false})}`;

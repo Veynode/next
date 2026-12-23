@@ -34,7 +34,11 @@ export const Route = createRootRoute({
   head: ({ matches }) => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
+      // Nobody zooms it with two fingers, nor does iOS for a field with small letters. For the first see `NO_ZOOM` too.
+      {
+        name: "viewport",
+        content: "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover",
+      },
       { title: titleOf(matches.at(-1)?.staticData.page?.title, matches.at(-1)?.params) },
       // On an iPhone's home screen. The page is drawn under the status bar, whose words are black or white by what is
       // there (iOS 27.3). iOS keeps the style from when the page was put there. `--stack-window` in app.css goes with it.
