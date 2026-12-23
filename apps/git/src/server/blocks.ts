@@ -24,7 +24,7 @@ export function withBlocks(before: Buffer, after: Buffer, blocks: GitBlock[]): B
 }
 
 /** Where each line starts, and then where the text ends. */
-function startsOf(text: Buffer): number[] {
+export function startsOf(text: Buffer): number[] {
   const starts = [0];
   for (let at = text.indexOf(10); at !== -1; at = text.indexOf(10, at + 1)) starts.push(at + 1);
   if (starts.at(-1) !== text.length) starts.push(text.length);

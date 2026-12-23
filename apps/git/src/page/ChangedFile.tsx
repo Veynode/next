@@ -78,14 +78,9 @@ export function ChangedFile({ scope, file, defaultOpen, chosen, leftBlocks }: Ch
           additions={lines?.added ?? 0}
           deletions={lines?.deleted ?? 0}
         />
-        {omitted && (
-          <span className="flex-none pr-3 text-sm text-muted-foreground">
-            {kind === "conflict" ? "In conflict" : reasons[omitted]}
-          </span>
-        )}
+        {omitted && <span className="flex-none pr-3 text-sm text-muted-foreground">{reasons[omitted]}</span>}
       </FileMenu>
       <CollapsibleContent data-slot="file-diff-content">
-        {kind === "conflict" && <Note beside={beside}>In conflict. Resolve it before you commit.</Note>}
         <FileText
           path={path}
           place={placeOf(path, scope)}

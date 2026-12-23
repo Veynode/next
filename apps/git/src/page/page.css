@@ -123,3 +123,45 @@ button[data-slot="blame"] {
     display: none;
   }
 }
+
+/* The versions of one place in a file, each in the color of its lines. */
+[data-slot="conflict-sides"] {
+  display: flex;
+  gap: 6px;
+  padding: 8px 8px 6px;
+  & button {
+    max-width: 200px;
+    height: 24px;
+    overflow: hidden;
+    padding: 0 10px;
+    border-radius: var(--corner-round);
+    background: var(--secondary);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    line-height: 24px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: default;
+    transition: background var(--dur-tint) var(--ease-out);
+  }
+  & [data-side="ours"] {
+    background: var(--info-tint);
+    color: var(--info);
+  }
+  & [data-side="theirs"] {
+    background: var(--waiting-tint);
+    color: var(--waiting);
+  }
+  & [aria-checked="true"] {
+    background: var(--foreground);
+    color: var(--background);
+  }
+}
+@media (width < 440px) {
+  [data-slot="conflict-sides"] button {
+    max-width: 128px;
+    height: 32px;
+    padding: 0 14px;
+    line-height: 32px;
+  }
+}

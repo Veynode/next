@@ -2,7 +2,7 @@ import { fileDiff } from "@veynode/ui"
 import { expect, test } from "bun:test"
 
 import type { GitFile, GitStatus } from "../git"
-import { blocksOf, choose, chooseFile, partOf, stillLeft, takesAll } from "./blocks"
+import { blocksOf, choose, chooseFile, partOf, type Side, sidesOf, stillLeft, takesAll } from "./blocks"
 
 const oldText = "1\n2\n3\n4\n5\n"
 const newText = "0\n1\ntwo\n3\n4\n"
@@ -98,4 +98,13 @@ test("what is left out stays out while it is away or not listed, until there is 
   expect(takesAll(out, status("2", ["a"], 400).uncommitted)).toBe(false)
   expect(stillLeft(out, before, status("2", ["a"]))).toEqual(none)
   expect(takesAll(out, status("1", ["a"]).uncommitted)).toBe(true)
+})
+
+test("a side is taken at each place where two versions differ, and of both ours is first", () => {
+  const places = blocksOf(fileDiff("a\nours\nb\nmine\nc\n", "a\ntheirs\nb\nyours\nc\nmore\n").lines)
+  const chosen: Side[] = ["both", "ours", "theirs"]
+  expect(sidesOf(places, new Map(places.map(({ key }, i) => [key, chosen[i]!])))).toEqual([
+    { old: [2, 2], new: [1, 2] },
+    { old: [5, 5], new: [5, 6] },
+  ])
 })

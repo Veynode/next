@@ -1,9 +1,11 @@
 import type {
   GitBlame,
+  GitBlock,
   GitChanges,
   GitCommitDetail,
   GitCommitOf,
   GitComparison,
+  GitConflict,
   GitFile,
   GitLog,
   GitLogOf,
@@ -16,6 +18,7 @@ import type {
   GitText,
   Moved,
 } from "../git";
+import { CONFLICTS } from "../git";
 import { existsSync, type Stats } from "node:fs";
 import { lstat, mkdir, mkdtemp, readFile, readlink, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -23,6 +26,7 @@ import { dirname, join, resolve } from "node:path";
 
 import { withBlocks } from "./blocks";
 import { git, GitError } from "./command";
+import { HEADS, readUnderWay, REBASING, SEQUENCE, versionsOf } from "./conflicts";
 import { readBlame, readCommit, readLog } from "./history";
 import { copyIndex, holdIndex } from "./index-lock";
 import { filesOf, mergedTree, replay, type Step } from "./replay";
@@ -30,6 +34,8 @@ import { readStashes } from "./stashes";
 
 /** A list longer than this is cut: nobody reads it, and it is sent with every change. */
 const MOST_FILES = 300;
+/** What Git calls the kind of a submodule. */
+const SUBMODULE = "160000";
 const MOST_BRANCHES = 200;
 /** A text larger than this is not shown, and its lines are not counted. */
 const MOST_BYTES = 1024 * 1024;
@@ -55,12 +61,6 @@ type Refs = Pick<GitStatus, "branches" | "remoteBranches" | "otherBranches" | "r
   /** The branch others start from: the remote's, or one with a usual name. */
   main: { ref: string; name: string; commit: string } | undefined;
 };
-
-/** What is in Git's folder while one of these commands waits for the person. */
-const UNDER_WAY = { merge: "MERGE_HEAD", "cherry-pick": "CHERRY_PICK_HEAD", revert: "REVERT_HEAD" };
-const REBASING = ["rebase-merge", "rebase-apply"];
-/** Of several commits to bring here or take back, some are still to come. */
-const SEQUENCE = "sequencer";
 
 /** One repository on this computer. */
 export class Repository {
@@ -129,16 +129,18 @@ export class Repository {
         : null;
     this.#bases = { uncommitted: base, ...(left && { wholeBranch: left }) };
     const uncommitted = this.#changes(base, head);
-    const [changes, wholeBranch, distance, message] = await Promise.all([
+    const [changes, wholeBranch, distance, message, underWay] = await Promise.all([
       uncommitted,
       // Nothing is committed on it yet.
       left === base ? uncommitted : left ? this.#changes(left, head) : null,
       head.distance ?? this.#unpushed(head, hasRemote, refs.refs),
       commit ? this.#messageOf(commit) : "",
+      this.#underWay(branch),
     ]);
     const isMain = branch !== null && branch === main?.name;
     const now = { commit, message, branch, ...refs, hasRemote, upstream, ...distance, stashes, isMain };
-    return { top: this.#top, ...now, uncommitted: changes, wholeBranch };
+    const conflicts = head.conflicts.size;
+    return { top: this.#top, ...now, underWay, conflicts, uncommitted: changes, wholeBranch };
   }
 
   log(of: GitLogOf, skip: number, most: number): Promise<GitLog> {
@@ -435,9 +437,9 @@ export class Repository {
   }
 
   /** Brings the commits of a branch, given in full, into the one that is checked out. */
-  merge(ref: string): Promise<void> {
+  merge(ref: string, stays = false): Promise<void> {
     const [, kind, name] = /^refs\/(heads|remotes)\/(.+)$/.exec(ref) ?? [];
-    return this.#apply("merge", async () => {
+    return this.#apply("merge", stays, async () => {
       const [{ branch }, { main }, from] = await Promise.all([
         this.#head(),
         this.#readRefs(),
@@ -451,13 +453,13 @@ export class Repository {
   }
 
   /** Makes the change of a commit from elsewhere here too. */
-  cherryPick(hash: string): Promise<void> {
-    return this.#apply("cherry-pick", async () => ({ from: await this.#before(hash), to: hash, args: [hash] }));
+  cherryPick(hash: string, stays = false): Promise<void> {
+    return this.#apply("cherry-pick", stays, async () => ({ from: await this.#before(hash), to: hash, args: [hash] }));
   }
 
   /** A new commit that takes back this one. */
-  revert(hash: string): Promise<void> {
-    return this.#apply("revert", async () => ({
+  revert(hash: string, stays = false): Promise<void> {
+    return this.#apply("revert", stays, async () => ({
       from: hash,
       to: await this.#before(hash),
       args: ["--no-edit", hash],
@@ -475,6 +477,95 @@ export class Repository {
       const own = await this.#lines(["rev-list", ...how, `${onto}...${head}`]);
       return { onto, steps: own.map((hash) => ({ hash })) };
     });
+  }
+
+  /** The same by Git itself, which goes on from one conflict to the next as they are resolved. */
+  rebaseByHand(ref: string): Promise<void> {
+    return this.#change(async () => {
+      this.#refuseUnderWay();
+      await this.#refuseToOverwrite("HEAD", ref);
+      await this.#untilConflict(["rebase", "--merge", "--no-autostash", ref]);
+    });
+  }
+
+  /** Goes on with what waits here, once nothing is in conflict; or takes all of it back. */
+  goOn(how: "continue" | "abort"): Promise<void> {
+    return this.#change(async () => {
+      const { branch, conflicts } = await this.#head();
+      const { what } = (await this.#underWay(branch)) ?? {};
+      if (!what) throw new Error("Nothing waits here any more");
+      if (how === "abort") return void (await this.#git([what, "--abort"], { timeout: LONG_MS }));
+      if (conflicts.size > 0) throw new Error("There are conflicts to resolve first");
+      try {
+        await this.#untilConflict([what, "--continue"]);
+      } catch (error) {
+        // What was resolved is as it was before: then there is no commit to make of it.
+        if (!/is now empty|nothing to commit/.test((error as GitError).output || (error as Error).message)) throw error;
+        await this.#untilConflict([what, "--skip"]);
+      }
+    });
+  }
+
+  /** That it stops at a conflict is no failure. */
+  async #untilConflict(args: string[]): Promise<void> {
+    try {
+      await this.#git(args, { timeout: LONG_MS, env: { LC_ALL: "C" } });
+    } catch (error) {
+      if ((await this.#head()).conflicts.size === 0) throw error;
+    }
+  }
+
+  /** What there is to choose from in a file that Git could not merge. */
+  async conflict(path: string): Promise<GitConflict> {
+    const [{ commit }, stages, file, at] = await Promise.all([
+      this.#head(),
+      this.#stagesOf(path),
+      readWorking(join(this.#top, path)),
+      this.#at(path),
+    ]);
+    if (stages.size === 0) throw new Error(`${path} is not in conflict any more`);
+    const version = versionOf(commit ?? (await this.#nothing()), at);
+    const there = { ours: stages.has(2), theirs: stages.has(3) };
+    const isText = there.ours && there.theirs && at?.isFile() && Buffer.isBuffer(file) && !isBinary(file);
+    if (!isText) return { version, names: null, there };
+    const { ours, theirs, names } = versionsOf(file);
+    return { version, names, ours: ours.toString(), theirs: theirs.toString() };
+  }
+
+  /**
+   * Ends a file's conflict. `take`: with all of one side, which may be that there is no file; or with ours, where these
+   * lines of theirs have taken the place of ours. `version`: that of the file they were chosen in.
+   */
+  resolve(path: string, version: string, take: "ours" | "theirs" | GitBlock[]): Promise<void> {
+    return this.#change(async () => {
+      const [{ commit }, stages, at] = await Promise.all([this.#head(), this.#stagesOf(path), this.#at(path)]);
+      if (stages.size === 0) throw new Error(`${path} is not in conflict any more`);
+      if (versionOf(commit ?? (await this.#nothing()), at) !== version)
+        throw new Error(`${path} has changed meanwhile`);
+      if ([...stages.values()].includes(SUBMODULE))
+        throw new Error(`${path} is another repository. Choose its commit in a terminal`);
+      if (typeof take === "string") {
+        if (!stages.has(take === "ours" ? 2 : 3)) {
+          await this.#git(["rm", "--quiet", "--force", "--", path]);
+          return;
+        }
+        await this.#git(["checkout", `--${take}`, "--", path]);
+      } else {
+        const file = await readWorking(join(this.#top, path));
+        if (!Buffer.isBuffer(file)) throw new Error(`${path} can only be taken as a whole`);
+        const { ours, theirs, names } = versionsOf(file);
+        if (names) await writeFile(join(this.#top, path), withBlocks(ours, theirs, take));
+      }
+      await this.#git(["update-index", "-z", "--add", "--remove", "--stdin"], { input: path });
+    });
+  }
+
+  /** Which versions Git has of a file in conflict, and what each is: 1 what both began with, 2 ours, 3 theirs. */
+  async #stagesOf(path: string): Promise<Map<number, string>> {
+    const listed = await this.#names(["ls-files", "--unmerged", "--", path]);
+    // A folder of that name has files in conflict, not itself.
+    const own = listed.filter((line) => line.slice(line.indexOf("\t") + 1) === path);
+    return new Map(own.map((line) => [Number(line[line.indexOf("\t") - 1]), line.slice(0, line.indexOf(" "))]));
   }
 
   /** Takes a commit out of this branch, or gives it another message: alone, or as one with the commit before it. */
@@ -785,13 +876,20 @@ export class Repository {
 
   /** The next commit ends a merge, or something like it. */
   #ending(): boolean {
-    return Object.values(UNDER_WAY).some((name) => this.#isUnderWay(name));
+    return Object.values(HEADS).some((name) => this.#isUnderWay(name));
   }
 
   /** It is the person's, and must not be taken back or ended with something else. */
   #refuseUnderWay(): void {
-    if (this.#ending() || [...REBASING, SEQUENCE].some((name) => this.#isUnderWay(name)))
-      throw new Error("A merge or a rebase is not finished in this folder");
+    if (this.#waits()) throw new Error("A merge or a rebase is not finished in this folder");
+  }
+
+  #waits(): boolean {
+    return this.#ending() || [...REBASING, SEQUENCE].some((name) => this.#isUnderWay(name));
+  }
+
+  async #underWay(branch: string | null) {
+    return this.#waits() ? readUnderWay((args) => this.#git(args), this.#folder, branch) : null;
   }
 
   /** Git's name for what was there before a commit. */
@@ -815,11 +913,12 @@ export class Repository {
   }
 
   /**
-   * All of it or nothing: what stops in the middle, at a conflict above all, is taken back. `from` and `to`: what is
-   * brought here is the difference between them.
+   * All of it or nothing: what stops in the middle, at a conflict above all, is taken back, unless it `stays` for the
+   * person to resolve that. `from` and `to`: what is brought here is the difference between them.
    */
   #apply(
-    command: keyof typeof UNDER_WAY,
+    command: keyof typeof HEADS,
+    stays: boolean,
     how: () => Promise<{ from: string; to: string; args: string[] }>,
   ): Promise<void> {
     return this.#change(async () => {
@@ -829,13 +928,14 @@ export class Repository {
       try {
         await this.#git([command, ...args], { timeout: LONG_MS });
       } catch (error) {
-        if (!this.#isUnderWay(UNDER_WAY[command])) throw error;
+        if (!this.#isUnderWay(HEADS[command])) throw error;
         const { size } = (await this.#head()).conflicts;
+        if (stays && size > 0) return;
         await this.#git([command, "--abort"]);
         if (size === 0 && command === "cherry-pick" && /is now empty/.test((error as Error).message))
           throw new Error("This branch has the change already");
         if (size === 0) throw error;
-        throw new Error(`Conflicts in ${filesOf(size)}. Nothing was changed`);
+        throw new Error(`${CONFLICTS}${filesOf(size)}. Nothing was changed`);
       }
     });
   }
@@ -943,9 +1043,11 @@ export class Repository {
       "--",
     ]);
     const { files, before, after } = readDiff(said.toString());
-    for (const [path, file] of files) if (conflicts.has(path)) file.kind = "conflict";
+    for (const path of conflicts) files.set(path, { lines: null, ...files.get(path), path, kind: "conflict" });
     for (const path of untracked) files.set(path, { path, kind: "new", lines: null });
-    const listed = [...files.values()].sort((a, b) => (a.path < b.path ? -1 : 1));
+    // What waits for the person is first.
+    const rank = ({ kind }: Listed) => (kind === "conflict" ? 0 : 1);
+    const listed = [...files.values()].sort((a, b) => rank(a) - rank(b) || (a.path < b.path ? -1 : 1));
     const fresh = new Set(untracked);
     const large = await this.#largeOf([...before.values(), ...after.values()]);
     const isLarge = ({ path }: Listed) => [before, after].some((names) => large.has(names.get(path) ?? ""));

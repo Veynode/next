@@ -26,11 +26,30 @@ export type GitStatus = {
   stashes: GitStash[];
   /** It is the branch that others start from. */
   isMain: boolean;
+  /** What was begun here and waits for the person, mostly for its conflicts. */
+  underWay: GitUnderWay | null;
+  /** How many files are in conflict. */
+  conflicts: number;
   /** Against the last commit. */
   uncommitted: GitChanges;
   /** Against where the branch left the main one, with what is not committed. Null on the main branch. */
   wholeBranch: GitChanges | null;
 };
+
+/** `ours` and `theirs`: what its two sides are called. Of a rebase `ours` is what it goes onto. */
+export type GitUnderWay = { what: "merge" | "rebase" | "cherry-pick" | "revert"; ours: string; theirs: string };
+
+/** How a refusal begins that there would be conflicts. The same can then be asked for with them. */
+export const CONFLICTS = "Conflicts in ";
+
+/**
+ * A file that Git could not merge. `names`: what its marks call the two sides. Its two versions, which are the same but
+ * for the conflicts; or, where there is no text to choose from, which of the two there are.
+ */
+export type GitConflict = { version: string; names: [ours: string, theirs: string] | null } & (
+  | { ours: string; theirs: string }
+  | { there: { ours: boolean; theirs: boolean } }
+);
 
 export type GitScope = "uncommitted" | "wholeBranch";
 

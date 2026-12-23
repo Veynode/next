@@ -17,7 +17,7 @@ import {
   UploadIcon,
 } from "lucide-react"
 
-import type { GitCommit, GitCommitDetail, GitStash, GitStatus } from "../git"
+import { CONFLICTS, type GitCommit, type GitCommitDetail, type GitStash, type GitStatus, type Moved } from "../git"
 import type { Deed } from "./MoreMenu"
 import type { Naming } from "./NameDialog"
 import type { Goal } from "./ResetDialog"
@@ -41,12 +41,35 @@ export const shortOf = (hash: string): string => hash.slice(0, 8)
 export const nameOf = (ref: string): string => ref.replace(/^refs\/(heads|remotes)\//, "")
 
 /** Moves the branch to other commits, and offers to take that back. `keeps`: the files stay as they are. */
-async function move(said: string, tool: string, args: Record<string, unknown>, keeps = false): Promise<void> {
+async function move(
+  said: string,
+  tool: string,
+  args: Record<string, unknown>,
+  keeps = false,
+): Promise<Moved | undefined> {
   const moved = await act(tool, args)
   if (!moved || moved.from === moved.to) return
   const back = { from: moved.to, to: moved.from, keeps }
   const undo = () => void act("reset", back).catch((error: Error) => toast.error(error.message))
   toast.undo(said, undo, () => {})
+  return moved
+}
+
+/** What comes from elsewhere may not fit here. Then nothing has changed, and the person can have it with its conflicts. */
+async function bring(tool: string, args: Record<string, unknown>, doing = act(tool, args)): Promise<void> {
+  try {
+    await doing
+  } catch (error) {
+    const { message } = error as Error
+    if (!message.startsWith(CONFLICTS)) throw error
+    const resolve = async () => {
+      await act(tool, { ...args, stays: true })
+      change({ scope: "uncommitted", opened: undefined })
+    }
+    const onClick = () => void resolve().catch((failed: Error) => toast.error(failed.message))
+    const [title = "", detail] = message.split(". ")
+    toast.offer(title, "Resolve", onClick, { detail })
+  }
 }
 
 /** `from`: a commit or a branch, for Git and for the person. What is not committed comes along. */
@@ -133,10 +156,12 @@ export function commitDeeds(
           {
             name: branch ? `Cherry-pick to ${branch}` : "Cherry-pick",
             icon: <CherryIcon />,
-            onClick: () => run(act("cherry_pick", { commit: hash })),
+            onClick: () => run(bring("cherry_pick", { commit: hash })),
           },
         ]),
-    ...(isMerge ? [] : [{ name: "Revert", icon: <Undo2Icon />, onClick: () => run(act("revert", { commit: hash })) }]),
+    ...(isMerge
+      ? []
+      : [{ name: "Revert", icon: <Undo2Icon />, onClick: () => run(bring("revert", { commit: hash })) }]),
     ...(own && !isMerge && hash !== commit
       ? [{ name: "Edit message", icon: <PencilIcon />, onClick: () => run(newMessage(hash).then(onName)) }]
       : []),
@@ -220,11 +245,11 @@ export function branchDeeds(
           ...(isOpen
             ? []
             : [{ name: `Compare with ${branch}`, icon: <GitCompareIcon />, onClick: () => change({ opened: ref }) }]),
-          { name: `Merge into ${branch}`, icon: <GitMergeIcon />, onClick: () => run(act("merge", { ref })) },
+          { name: `Merge into ${branch}`, icon: <GitMergeIcon />, onClick: () => run(bring("merge", { ref })) },
           {
             name: `Rebase ${branch} onto it`,
             icon: <GitPullRequestArrowIcon />,
-            onClick: () => run(move(`Rebased ${branch} onto ${name}`, "rebase", { ref })),
+            onClick: () => run(bring("rebase", { ref }, move(`Rebased ${branch} onto ${name}`, "rebase", { ref }))),
           },
           {
             name: `Reset ${branch} to it`,

@@ -35,7 +35,9 @@ const side = z.union([
 ]);
 const line = z.number().int().min(0);
 const lines = z.tuple([line, line]);
-const part = z.object({ path, version: z.string(), blocks: z.array(z.object({ old: lines, new: lines })).min(1) });
+const block = z.object({ old: lines, new: lines });
+const part = z.object({ path, version: z.string(), blocks: z.array(block).min(1) });
+const stays = z.boolean().optional().describe("With its conflicts, for the person to resolve them");
 
 /** For the page. An agent has Git itself. */
 const forPage = { ui: { visibility: ["app"] } };
@@ -163,6 +165,17 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
       answer(file, await (await folders.repository(at)).blame(file, branch)),
   );
 
+  server.registerTool(
+    "conflict",
+    {
+      description: "The two versions of a file that Git could not merge",
+      inputSchema: z.object({ ...where, path }),
+      annotations: { readOnlyHint: true },
+      _meta: forPage,
+    },
+    async ({ path: file, ...at }) => answer(file, await (await folders.repository(at)).conflict(file)),
+  );
+
   /** A tool that changes something, and answers how the repository is after it. */
   const change = <Input extends z.ZodRawShape>(
     name: string,
@@ -231,26 +244,38 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
   change(
     "merge",
     "Merges a branch into this one, or does nothing if there are conflicts",
-    { ref },
-    (repository, given) => repository.merge(given.ref),
+    { ref, stays },
+    (repository, given) => repository.merge(given.ref, given.stays),
   );
   change(
     "cherry_pick",
     "Makes a commit's change here too, or does nothing if there are conflicts",
-    { commit: hash },
-    (repository, { commit }) => repository.cherryPick(commit),
+    { commit: hash, stays },
+    (repository, given) => repository.cherryPick(given.commit, given.stays),
   );
   change(
     "revert",
     "Takes a commit back with a new one, or does nothing if there are conflicts",
-    { commit: hash },
-    (repository, { commit }) => repository.revert(commit),
+    { commit: hash, stays },
+    (repository, given) => repository.revert(given.commit, given.stays),
   );
   change(
     "rebase",
     "Makes the commits of this branch again on another one, or does nothing if there are conflicts",
-    { ref },
-    (repository, given) => repository.rebase(given.ref),
+    { ref, stays },
+    async (repository, given) => (given.stays ? repository.rebaseByHand(given.ref) : repository.rebase(given.ref)),
+  );
+  change(
+    "go_on",
+    "Goes on with a merge, a rebase or the like that waits here, or takes it back",
+    { how: z.enum(["continue", "abort"]) },
+    (repository, { how }) => repository.goOn(how),
+  );
+  change(
+    "resolve",
+    "Ends the conflict of a file: with one side, or with ours but for these lines of theirs",
+    { path, version: z.string(), take: z.union([z.enum(["ours", "theirs"]), z.array(block)]) },
+    (repository, given) => repository.resolve(given.path, given.version, given.take),
   );
   change(
     "edit_commit",

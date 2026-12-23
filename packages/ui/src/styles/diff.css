@@ -81,6 +81,10 @@
   background: var(--failed-tint);
   color: var(--failed);
 }
+[data-slot="file-diff-kind"][data-conflict] {
+  background: var(--waiting-tint);
+  color: var(--waiting);
+}
 [data-slot="file-diff-counts"] {
   display: flex;
   flex: none;
@@ -218,6 +222,27 @@
 [data-slot="diff-note"] {
   display: grid;
   min-width: 0;
+  user-select: none;
+}
+/* Two versions of which neither is the newer one: each has a color of its own, and no sign. */
+[data-slot="diff-scroll"][data-versus] {
+  --diff-del: color-mix(in srgb, var(--info-tint) 55%, var(--background));
+  --diff-del-mark: color-mix(in srgb, var(--info) 24%, var(--background));
+  --diff-add: color-mix(in srgb, var(--waiting-tint) 65%, var(--background));
+  --diff-add-mark: color-mix(in srgb, var(--waiting) 20%, var(--background));
+  --failed: var(--info);
+  --done: var(--waiting);
+  --sign: 4px;
+  & [data-slot="diff-sign"] {
+    visibility: hidden;
+  }
+}
+/* What stands over each change stays in view when its lines are scrolled. */
+[data-slot="diff-over"] {
+  position: sticky;
+  left: 0;
+  width: fit-content;
+  font-family: var(--font-sans);
   user-select: none;
 }
 /* The room at the top and the bottom is in the line, so that its tint reaches the border. */

@@ -25,8 +25,8 @@ export type FileDiffProps = {
 
 export type FileDiffHeaderProps = {
   path: string
-  /** Says New or Deleted. */
-  kind?: "new" | "deleted" | undefined
+  /** Says New, Deleted or Conflict. */
+  kind?: "new" | "deleted" | "conflict" | undefined
   additions: number
   deletions: number
   /** -1: the Tab key goes past it. */
@@ -49,6 +49,11 @@ export function FileDiffHeader({ path, kind, additions, deletions, tabIndex }: F
       {kind === "deleted" && (
         <span data-slot="file-diff-kind" data-deleted="">
           Deleted
+        </span>
+      )}
+      {kind === "conflict" && (
+        <span data-slot="file-diff-kind" data-conflict="">
+          Conflict
         </span>
       )}
       <span data-slot="file-diff-counts">

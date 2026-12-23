@@ -1,3 +1,4 @@
+import { CONFLICTS } from "../git";
 import type { git, GitError } from "./command";
 
 type Run = (args: string[], options?: Parameters<typeof git>[2]) => Promise<Buffer>;
@@ -34,7 +35,7 @@ export async function mergedTree(run: Run, tree: string, base: string | undefine
     // First the name of what came out, then the files.
     const files = output?.split("\0").filter(Boolean).slice(1) ?? [];
     if (code !== 1 || files.length === 0) throw error;
-    throw new Error(`Conflicts in ${filesOf(files.length)}${at}. Nothing was changed`);
+    throw new Error(`${CONFLICTS}${filesOf(files.length)}${at}. Nothing was changed`);
   }
 }
 

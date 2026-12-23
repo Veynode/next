@@ -13,8 +13,11 @@ import { LineText } from "./LineText"
  */
 export type DiffPick = { from: number; to: number; on: boolean; off: readonly number[] }
 
+/** Two versions of a text of which neither is the newer one: what the old and the new one are called. */
+type Versus = readonly [string, string]
+
 type Picks = {
-  /** Has a box beside the first line of each. In their order. */
+  /** Has a box beside the first line of each, or what stands `over` it. In their order. */
   picks?: readonly DiffPick[] | undefined
   /** `at`: which of the picks. `line`: the place of the one line it is about. */
   onPick?: ((at: number, on: boolean, line?: number) => void) | undefined
@@ -24,6 +27,9 @@ type Picks = {
 type Note = ((place: number) => ReactNode) | undefined
 
 export type DiffViewProps = Picks & {
+  /** What stands over each of the picks instead of a box, to choose with. */
+  over?: ((at: number) => ReactNode) | undefined
+  versus?: Versus | undefined
   /** The same function for the same text. */
   note?: Note
   /** The text before; null or empty for a new file. */
@@ -62,9 +68,10 @@ type RowProps = {
   /** Chooses it by itself, or leaves it. */
   onPick?: ((on: boolean) => void) | undefined
   note: ReactNode
+  versus: Versus | undefined
 }
 
-function Row({ line, sides, off, some, box, onPick, note }: RowProps) {
+function Row({ line, sides, off, some, box, onPick, note, versus: [old, now] = ["Removed", "Added"] }: RowProps) {
   return (
     <div data-slot="diff-line" data-kind={line.kind} data-off={off || undefined} data-some={some || undefined}>
       {box !== undefined && <span data-slot="diff-pick">{box}</span>}
@@ -75,7 +82,7 @@ function Row({ line, sides, off, some, box, onPick, note }: RowProps) {
           // The box before the change is there for the keyboard: one stop for each line would be too many.
           tabIndex={-1}
           aria-pressed={!off}
-          aria-label={`${line.kind === "add" ? "Added" : "Removed"} line ${line.newNo ?? line.oldNo}`}
+          aria-label={`${line.kind === "add" ? now : old} line ${line.newNo ?? line.oldNo}`}
           title={off ? "Take this line too" : "Leave this line out"}
           onClick={() => onPick(off)}
         />
@@ -90,7 +97,7 @@ function Row({ line, sides, off, some, box, onPick, note }: RowProps) {
         {line.kind === "add" ? "+" : line.kind === "del" ? "−" : ""}
       </span>
       <span data-slot="diff-text">
-        <span className="sr-only">{line.kind === "add" ? "Added: " : line.kind === "del" ? "Removed: " : ""}</span>
+        <span className="sr-only">{line.kind === "context" ? "" : `${line.kind === "add" ? now : old}: `}</span>
         <Text line={line} sides={sides} />
       </span>
     </div>
@@ -103,20 +110,21 @@ type LinesProps = Picks & {
   to: number
   sides?: HighlightedSides | undefined
   note: Note
+  versus: Versus | undefined
 }
 
-const Lines = memo(function Lines({ lines, from, to, sides, picks, onPick, note }: LinesProps) {
+const Lines = memo(function Lines({ lines, from, to, sides, picks, onPick, note, versus }: LinesProps) {
   const own = lines.slice(from, to)
   const kind = own[0]?.kind
   const row = (line: DiffLine, i: number) => {
     const place = from + i
     const at = line.kind === "context" || !picks ? -1 : picks.findIndex((pick) => place < pick.to)
     const pick = picks?.[at]
-    const box = pick && pick.from === place && (
+    const box = onPick && pick && pick.from === place && (
       <Checkbox
         checked={pick.on && pick.off.length === 0}
         indeterminate={pick.off.length > 0}
-        onCheckedChange={(on) => onPick?.(at, on)}
+        onCheckedChange={(on) => onPick(at, on)}
         aria-label={`Change ${at + 1}`}
       />
     )
@@ -127,9 +135,10 @@ const Lines = memo(function Lines({ lines, from, to, sides, picks, onPick, note 
         sides={sides}
         off={pick !== undefined && (!pick.on || pick.off.includes(place))}
         some={pick !== undefined && pick.off.length > 0}
-        box={picks && (box || null)}
-        onPick={pick && pick.to - pick.from > 1 ? (on) => onPick?.(at, on, place) : undefined}
+        box={onPick && picks && (box || null)}
+        onPick={onPick && pick && pick.to - pick.from > 1 ? (on) => onPick(at, on, place) : undefined}
         note={note?.(place)}
+        versus={versus}
       />
     )
   }
@@ -158,10 +167,10 @@ function Fold({ count, onOpen }: { count: number; onOpen: () => void }) {
  * A file's changes, line by line: two columns of line numbers, a sign, the line; the characters
  * that changed inside a replaced line marked, in the file's syntax colours when they have loaded. Unchanged stretches are folded; each fold opens on
  * its own. Long lines scroll sideways rather than wrap, so the columns stay in line. With `picks` each change can be
- * chosen or left, by its box or line by line at its numbers, and what is left is pale.
+ * chosen or left, by its box or line by line at its numbers, or with what is `over` it, and what is left is pale.
  */
 export function DiffView(props: DiffViewProps) {
-  const { oldText, newText, model, sides, unfolded, onUnfoldedChange, picks, onPick, note, ref } = props
+  const { oldText, newText, model, sides, unfolded, onUnfoldedChange, picks, onPick, over, versus, note, ref } = props
   const diff = useMemo(() => model ?? fileDiff(oldText, newText), [model, oldText, newText])
   const [own, setOwn] = useState<ReadonlySet<number>>(() => new Set())
   const open = unfolded ?? own
@@ -173,6 +182,20 @@ export function DiffView(props: DiffViewProps) {
 
   const parts: ReactNode[] = []
   const show = (from: number, to: number) => {
+    const at = over ? (picks ?? []).findIndex((pick) => pick.from >= from && pick.from < to) : -1
+    if (at !== -1) {
+      const { from: place, to: next } = picks![at]!
+      showLines(from, place)
+      parts.push(
+        <div key={`over${at}`} data-slot="diff-over">
+          {over!(at)}
+        </div>,
+      )
+      showLines(place, next)
+      show(next, to)
+    } else showLines(from, to)
+  }
+  const showLines = (from: number, to: number) => {
     for (const [start, end] of stretchesOf(from, to))
       parts.push(
         <Lines
@@ -184,6 +207,7 @@ export function DiffView(props: DiffViewProps) {
           picks={picks}
           onPick={onPick}
           note={note}
+          versus={versus}
         />,
       )
   }
@@ -208,7 +232,8 @@ export function DiffView(props: DiffViewProps) {
     <div ref={ref} data-slot="diff" role="table" aria-label="Changes">
       <div
         data-slot="diff-scroll"
-        data-picks={picks && ""}
+        data-picks={picks && onPick && ""}
+        data-versus={versus && ""}
         data-notes={note && ""}
         style={{ "--digits": digits } as CSSProperties}
       >

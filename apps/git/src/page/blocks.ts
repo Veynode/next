@@ -82,6 +82,16 @@ export function choose({ left, leftBlocks }: Left, path: string, blocks: Block[]
   return chooseFile({ left, leftBlocks }, path, !nothing, out)
 }
 
+/** What becomes of a place where two versions differ. */
+export type Side = "ours" | "theirs" | "both"
+
+/** Where the lines of theirs go in a file that is ours but for them. Of both ours are first. */
+export const sidesOf = (blocks: Block[], sides: ReadonlyMap<string, Side>): GitBlock[] =>
+  blocks.flatMap(({ key, old: [from, to], new: theirs }): GitBlock[] => {
+    const side = sides.get(key)
+    return side === "theirs" || side === "both" ? [{ old: [side === "both" ? to : from, to], new: theirs }] : []
+  })
+
 /** All of a file goes into the commit, or nothing of it; or `out` stays out. */
 export function chooseFile({ left, leftBlocks }: Left, path: string, into: boolean, out: string[] = []): Left {
   const [files, blocks] = [new Set(left), new Map(leftBlocks)]
