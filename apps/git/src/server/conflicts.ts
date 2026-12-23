@@ -24,6 +24,8 @@ type Versions = {
   lengths: Set<number>;
   /** One of the marks may as well be a line of the file: a heading can be underlined like that. */
   unsure: boolean;
+  /** There is a conflict at the end. Git ends the last line of each version there, also where the file does not. */
+  atEnd: boolean;
 };
 
 /**
@@ -39,9 +41,11 @@ export function versionsOf(file: Buffer, size = MARK_SIZE): Versions {
   let names: [string, string] | null = null;
   /** The marks are as long as the first of them. Undefined between two conflicts. */
   let within: { length: number; part: "ours" | "base" | "theirs" } | undefined;
+  let atEnd = false;
   for (const [i, start] of starts.slice(0, -1).entries()) {
     const line = file.subarray(start, starts[i + 1]);
     const [, mark = "", name = ""] = isMark.exec(line.toString()) ?? [];
+    atEnd = false;
     const isNext = (sign: string) => within?.length === mark.length && mark.startsWith(sign);
     if (!within && mark.startsWith("<")) {
       within = { length: mark.length, part: "ours" };
@@ -51,6 +55,7 @@ export function versionsOf(file: Buffer, size = MARK_SIZE): Versions {
     else if (within && within.part !== "theirs" && isNext("=")) within.part = "theirs";
     else if (within?.part === "theirs" && isNext(">")) {
       within = undefined;
+      atEnd = true;
       names![1] ||= name;
     } else {
       if (within?.part === "theirs" && isNext("=")) unsure = true;
@@ -58,8 +63,23 @@ export function versionsOf(file: Buffer, size = MARK_SIZE): Versions {
       if (!within || within.part === "theirs") theirs.push(line);
     }
   }
-  if (within || !names) return { ours: file, theirs: file, names: null, lengths, unsure };
-  return { ours: Buffer.concat(ours), theirs: Buffer.concat(theirs), names, lengths, unsure };
+  if (within || !names) return { ours: file, theirs: file, names: null, lengths, unsure, atEnd };
+  return { ours: Buffer.concat(ours), theirs: Buffer.concat(theirs), names, lengths, unsure, atEnd };
+}
+
+/** With its end, if it has one. */
+const lastLine = (text: Buffer) => text.subarray(text.subarray(0, -1).lastIndexOf(10) + 1);
+
+/**
+ * What was chosen in a file with a conflict at its end, without the end of the last line that is only there because of
+ * Git's mark. `sides`: a version, as it is between the marks, and how Git has it.
+ */
+export function asItEnded(chosen: Buffer, sides: { version: Buffer; blob: Buffer }[]): Buffer {
+  const last = lastLine(chosen);
+  const words = last.subarray(0, last.at(-1) !== 10 ? last.length : last.at(-2) === 13 ? -2 : -1);
+  const from = sides.filter(({ version }) => lastLine(version).equals(last));
+  if (from.length === 0 || from.some(({ blob }) => !lastLine(blob).equals(words))) return chosen;
+  return chosen.subarray(0, chosen.length - last.length + words.length);
 }
 
 /** A version has lines of its own that look like the marks around a conflict, as in a text about them. */

@@ -26,7 +26,17 @@ import { dirname, join, resolve } from "node:path";
 
 import { withBlocks } from "./blocks";
 import { git, GitError } from "./command";
-import { asksForMessage, hasMarks, HEADS, MARK_SIZE, readUnderWay, REBASING, SEQUENCE, versionsOf } from "./conflicts";
+import {
+  asItEnded,
+  asksForMessage,
+  hasMarks,
+  HEADS,
+  MARK_SIZE,
+  readUnderWay,
+  REBASING,
+  SEQUENCE,
+  versionsOf,
+} from "./conflicts";
 import { asOnDisk, bring, canBring, inTheWay, meeting, rewrite } from "./files";
 import { readBlame, readCommit, readLog } from "./history";
 import { copyIndex, holdIndex } from "./index-lock";
@@ -547,8 +557,15 @@ export class Repository {
       const { what } = (await this.#underWay(branch)) ?? {};
       if (!what) throw new Error("Nothing waits here any more");
       if (how === "abort") {
-        const others = sure ? [] : await this.#othersThan(what, conflicts);
+        const since = what === "rebase" ? [] : await this.#changedSince(conflicts);
+        const others = sure ? [] : [...new Set([...(await this.#othersThan(what, conflicts)), ...since])];
         if (others.length > 0) throw new Error(`${TAKES_ALONG}${listOf(others)}`);
+        // Git leaves everything as it is because of these, unless they are staged.
+        if (since.length > 0)
+          await this.#git(["update-index", "-z", "--add", "--remove", "--stdin"], {
+            input: since.join("\0"),
+            timeout: LONG_MS,
+          });
         return void (await this.#git([what, "--abort"], { timeout: LONG_MS }));
       }
       if (conflicts.size > 0) throw new Error("There are conflicts to resolve first");
@@ -581,6 +598,16 @@ export class Repository {
   #headOf(what: keyof typeof HEADS | "rebase"): Promise<string | undefined> {
     const name = what === "rebase" ? "REBASE_HEAD" : HEADS[what];
     return this.#line(["rev-parse", "--verify", "--quiet", name]).catch(() => undefined);
+  }
+
+  /** What is staged, as a file is once it is resolved, and has changed again since. */
+  async #changedSince(conflicts: Set<string>): Promise<string[]> {
+    const how = ["--name-only", "--no-renames", "--ignore-submodules=all"];
+    const [staged, changed] = await Promise.all([
+      this.#names(["diff", ...how, "--cached", "HEAD", "--"]),
+      this.#names(["diff", ...how, "--"]),
+    ]);
+    return changed.filter((path) => staged.includes(path) && !conflicts.has(path));
   }
 
   /** What Git would take back with it that is not of it: somebody has changed that while it waits. */
@@ -654,9 +681,18 @@ export class Repository {
         const file = await readWorking(join(this.#top, path));
         await refuseLate();
         if (!Buffer.isBuffer(file)) throw new Error(`${path} can only be taken as a whole`);
-        const { ours, theirs, names } = versionsOf(file, size);
+        const { ours, theirs, names, atEnd } = versionsOf(file, size);
         if (!names) return stage();
-        const chosen = take === "ourPlaces" ? ours : take === "theirPlaces" ? theirs : withBlocks(ours, theirs, take);
+        const taken = take === "ourPlaces" ? ours : take === "theirPlaces" ? theirs : withBlocks(ours, theirs, take);
+        const sides = [
+          { version: ours, from: take === "theirPlaces" ? undefined : stages.get(2) },
+          { version: theirs, from: take === "ourPlaces" ? undefined : stages.get(3) },
+        ].flatMap(({ version, from }) => (from && atEnd ? [{ version, name: from.name }] : []));
+        const blobs = await Promise.all(sides.map(({ name }) => this.#git(["cat-file", "blob", name])));
+        const chosen = asItEnded(
+          taken,
+          sides.map(({ version }, i) => ({ version, blob: blobs[i]! })),
+        );
         await rewrite(join(this.#top, path), chosen);
         // There were conflicts in one of the versions: they are next.
         if (versionsOf(chosen, size).names) return;

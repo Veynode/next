@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
+import type { GitTake } from "../git";
 import { versionsOf } from "./conflicts";
 import { brief, eachInItsOwn, open, put, read, run, top } from "./for-tests";
 
@@ -213,6 +214,18 @@ test("what somebody else has changed while a rebase waits is only lost to who is
   expect(await repository.status()).toMatchObject({ branch: "side", underWay: null, uncommitted: { total: 0 } });
 });
 
+test("a merge can still be taken back when a file has changed since it was resolved", async () => {
+  const { repository, ours } = await apart();
+  await repository.merge("refs/heads/side", true);
+  await repository.resolve("a.txt", (await repository.conflict("a.txt")).version, "theirs");
+  put("a.txt", "an agent's\n");
+  await expect(repository.goOn("abort")).rejects.toThrow("This would also take back a.txt");
+  expect(read("a.txt")).toBe("an agent's\n");
+  await repository.goOn("abort", true);
+  expect([await run("rev-parse", "HEAD"), read("a.txt")]).toEqual([ours, numbered("our first", "our last")]);
+  expect(await repository.status()).toMatchObject({ underWay: null, uncommitted: { total: 0 } });
+});
+
 test("a file that Git ignores is not lost where a merge puts one from another folder", async () => {
   mkdirSync(join(top, "old"));
   for (const name of "abc") put(`old/${name}`, `${name}\n`);
@@ -228,4 +241,27 @@ test("a file that Git ignores is not lost where a merge puts one from another fo
   put("new/secret.env", "mine\n");
   await expect((await open()).merge("refs/heads/side", true)).rejects.toThrow("1 file here would be overwritten");
   expect(read("new/secret.env")).toBe("mine\n");
+});
+
+test("a file whose last line has no end has none after a conflict there either", async () => {
+  put("a.txt", "one\n");
+  await run("add", ".");
+  await run("commit", "-qm", "Base");
+  await run("switch", "-qc", "side");
+  put("a.txt", "theirs\n");
+  await run("commit", "-qam", "Theirs");
+  await run("switch", "-q", "main");
+  put("a.txt", "ours");
+  await run("commit", "-qam", "Ours");
+  const repository = await open();
+  await repository.merge("refs/heads/side", true);
+  const taken = async (take: GitTake) => {
+    await run("checkout", "-q", "--merge", "--", "a.txt");
+    await repository.resolve("a.txt", (await repository.conflict("a.txt")).version, take);
+    return read("a.txt");
+  };
+  expect(await taken("ourPlaces")).toBe("ours");
+  expect(await taken("theirPlaces")).toBe("theirs\n");
+  // Both: theirs come after ours, and the last of them has its end.
+  expect(await taken([{ old: [1, 1], new: [0, 1] }])).toBe("ours\ntheirs\n");
 });
