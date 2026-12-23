@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import type { GitPart } from "../git";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { git } from "./command";
-import { eachInItsOwn, brief, firstCommit, home, open, put, read, run, top, withRemote } from "./for-tests";
+import { eachInItsOwn, brief, firstCommit, home, open, put, read, run, setTop, top, withRemote } from "./for-tests";
 import { Repository } from "./repository";
 
 eachInItsOwn();
@@ -140,6 +140,56 @@ test("a commit is brought here or taken back, and one that conflicts leaves ever
   await repository.revert(await run("rev-parse", "HEAD"));
   expect(existsSync(join(top, "c.txt"))).toBe(false);
   expect(await run("log", "-1", "--format=%s")).toBe('Revert "Add c"');
+});
+
+test("one that cannot be written to its end leaves everything as it was", async () => {
+  await firstCommit();
+  await run("switch", "--quiet", "--create=side");
+  put("a.txt", "side\n");
+  put("gone.txt", "side\n");
+  put("new.txt", "new\n");
+  await run("add", "--all");
+  await run("commit", "--quiet", "--message=Side");
+  const side = await run("rev-parse", "HEAD");
+  await run("switch", "--quiet", "main");
+  for (const [name, does] of Object.entries({ clean: "cat", smudge: "false", required: "true" }))
+    await run("config", `filter.broken.${name}`, does);
+  await run("config", "core.attributesFile", join(home, "attributes"));
+  writeFileSync(join(home, "attributes"), "new.txt filter=broken\n");
+  put("src/b.txt", "mine\n");
+  const repository = await open();
+  for (const work of [() => repository.merge("refs/heads/side"), () => repository.cherryPick(side)]) {
+    await expect(work()).rejects.toThrow("Nothing was changed");
+    expect(await run("status", "--porcelain")).toBe("M src/b.txt");
+  }
+});
+
+test("a commit brought here is taken back also where Git keeps its branches in the newer way", async () => {
+  // Before 2.45 it has none.
+  if (await run("init", "--quiet", "--ref-format=reftable", "newer").catch(() => "none")) return;
+  const work = top;
+  try {
+    setTop(join(work, "newer"));
+    put("a.txt", "a\n");
+    await run("add", "--all");
+    await run("commit", "--quiet", "--message=first");
+    await run("switch", "--quiet", "--create=side");
+    put("a.txt", "side\n");
+    await run("commit", "--quiet", "--all", "--message=Side");
+    const side = await run("rev-parse", "HEAD");
+    await run("switch", "--quiet", "main");
+    put("a.txt", "main\n");
+    await run("commit", "--quiet", "--all", "--message=Main");
+    const repository = await open();
+    await expect(repository.cherryPick(side)).rejects.toThrow("Conflicts in 1 file. Nothing was changed");
+    expect(await run("status", "--porcelain")).toBe("");
+    await repository.cherryPick(side, true);
+    expect((await repository.status()).underWay).toMatchObject({ what: "cherry-pick" });
+    await repository.goOn("abort");
+    expect(read("a.txt")).toBe("main\n");
+  } finally {
+    setTop(work);
+  }
 });
 
 test("nothing that is brought here goes over a file that Git ignores", async () => {

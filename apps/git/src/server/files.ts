@@ -68,19 +68,30 @@ export async function inTheWay(run: Run, top: string, paths: string[]): Promise<
   return found;
 }
 
+/** `everywhere`: also to the folders that a sparse checkout leaves out. */
+const readTree = (everywhere: boolean) => ["read-tree", "-m", "-u", ...(everywhere ? ["--no-sparse-checkout"] : [])];
+
 /** Whether `bring` would do it. It fails when a file is another one than in the index, and changes nothing. */
-export async function canBring(run: Run, from: string, to: string, env: Env): Promise<void> {
-  await run(["read-tree", "-m", "-u", "--dry-run", from, to], { env, timeout: LONG_MS });
+export async function canBring(run: Run, from: string, to: string, env: Env, everywhere = false): Promise<void> {
+  await run([...readTree(everywhere), "--dry-run", from, to], { env, timeout: LONG_MS });
 }
 
 /**
  * Takes the files from one tree to another, all of them or none. `env`: for an index that is as `from`, and then as
  * `to`. `folder`: for files of its own.
  */
-export async function bring(run: Run, top: string, from: string, to: string, env: Env, folder: string): Promise<void> {
-  await canBring(run, from, to, env);
+export async function bring(
+  run: Run,
+  top: string,
+  from: string,
+  to: string,
+  env: Env,
+  folder: string,
+  everywhere = false,
+): Promise<void> {
+  await canBring(run, from, to, env, everywhere);
   try {
-    await run(["read-tree", "-m", "-u", from, to], { env, timeout: LONG_MS });
+    await run([...readTree(everywhere), from, to], { env, timeout: LONG_MS });
   } catch (error) {
     // Git stops at a file it cannot write, and leaves those before it.
     const { message } = error as Error;
@@ -92,7 +103,16 @@ export async function bring(run: Run, top: string, from: string, to: string, env
   }
 }
 
-async function takeBack(run: Run, top: string, from: string, to: string, env: Env, folder: string): Promise<void> {
+/** Those that are as in `to` by now are to be as in `from` again, but for `mine`: they were like that before. */
+export async function takeBack(
+  run: Run,
+  top: string,
+  from: string,
+  to: string,
+  env: Env,
+  folder: string,
+  mine: ReadonlySet<string> = new Set(),
+): Promise<void> {
   const goal = { GIT_INDEX_FILE: join(folder, "goal") };
   await run(["read-tree", to], { env: goal });
   const asked = ["diff", "--name-only", "--no-renames", "-z"];
@@ -103,7 +123,7 @@ async function takeBack(run: Run, top: string, from: string, to: string, env: En
     run([...asked, "--diff-filter=d"], { env: goal, timeout: LONG_MS }).then(namesIn),
   ]);
   const [isOther, isFresh] = [new Set(others), new Set(fresh)];
-  const written = between.filter((path) => !isOther.has(path));
+  const written = between.filter((path) => !isOther.has(path) && !mine.has(path));
   // It is not there when a file is in the place of its folder.
   for (const path of written) if (isFresh.has(path)) await rm(join(top, path), { force: true }).catch(() => undefined);
   const before = written.filter((path) => !isFresh.has(path));

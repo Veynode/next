@@ -1,4 +1,5 @@
 import type { GitUnderWay } from "../git";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -88,12 +89,30 @@ export const hasMarks = (version: Buffer, lengths: Set<number>): boolean =>
     lengths.has(mark.length),
   );
 
+/** The commit that a branch was at before its rebase. */
+export async function readRebased(folder: string): Promise<string> {
+  const said = await Promise.all(
+    REBASING.map((where) => readFile(join(folder, where, "orig-head"), "utf8").catch(() => "")),
+  );
+  return said.join("").trim();
+}
+
 /** The next step of a rebase that was begun in a terminal has the person write a message. */
 export async function asksForMessage(folder: string): Promise<boolean> {
   const read = async (name: string) =>
     (await readFile(join(folder, REBASING[0]!, name), "utf8").catch(() => "")).trim().split("\n");
   const [done, todo] = await Promise.all([read("done"), read("git-rebase-todo")]);
   return [...done.slice(-1), ...todo].some((line) => /^r(eword)? /.test(line));
+}
+
+/** The commit that one of `HEADS` names, or nothing. With its newer way to keep branches, Git keeps two of them there. */
+export async function readHead(run: Run, folder: string, name: string): Promise<string> {
+  const said = (await readFile(join(folder, name), "utf8").catch(() => "")).trim();
+  if (said || !existsSync(join(folder, "reftable"))) return said;
+  return run(["rev-parse", "--verify", "--quiet", name]).then(
+    (named) => named.toString().trim(),
+    () => "",
+  );
 }
 
 /** What waits for the person in Git's folder, and what the two sides of its conflicts are. */
@@ -108,7 +127,7 @@ export async function readUnderWay(run: Run, folder: string, branch: string | nu
     const from = (await read(`${where}/head-name`)).replace(/^refs\/heads\//, "");
     return { what: "rebase", ours: names.toString().trim() || shortOf(onto), theirs: from || "HEAD" };
   }
-  const [merged, picked, reverted] = await Promise.all(Object.values(HEADS).map(read));
+  const [merged, picked, reverted] = await Promise.all(Object.values(HEADS).map((name) => readHead(run, folder, name)));
   if (merged) {
     const [, name] = /^Merge [a-z- ]+ '([^']+)'/.exec(await read("MERGE_MSG")) ?? [];
     return { what: "merge", ours: here, theirs: name ?? shortOf(merged) };

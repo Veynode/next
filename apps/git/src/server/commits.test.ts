@@ -3,8 +3,8 @@ import type { GitPart } from "../git";
 import { chmodSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { git } from "./command";
-import { eachInItsOwn, brief, firstCommit, home, open, put, read, run, top } from "./for-tests";
+import { endOurs, git } from "./command";
+import { eachInItsOwn, brief, firstCommit, home, open, put, read, run, top, withRemote } from "./for-tests";
 
 eachInItsOwn();
 
@@ -350,6 +350,76 @@ test("hooks can use patterns, and what one adds to a commit is not taken back by
   await repository.commit({ message: "And what is made of it", paths: ["a.txt"] });
   expect(await run("show", "--name-only", "--format=")).toBe("a.txt\nmade.txt");
   expect(await run("status", "--porcelain")).toBe("A  b.js");
+  await withRemote();
+  writeFileSync(join(top, ".git/hooks/pre-push"), '#!/bin/sh\ngit ls-files -- "*.txt" > ../seen\n', { mode: 0o755 });
+  await repository.push();
+  expect(read("../seen")).toContain("a.txt");
+});
+
+test("a hook that makes a commit of its own after one, or puts more into it, takes nothing back", async () => {
+  await firstCommit();
+  const hook = join(top, ".git/hooks/post-commit");
+  const log = "date >> log.txt; git add log.txt";
+  writeFileSync(hook, `#!/bin/sh\nrm "$0"\n${log}; git commit --quiet --message=Log\n`, { mode: 0o755 });
+  const repository = await open();
+  put("a.txt", "one\n");
+  await repository.commit({ message: "Mine", paths: ["a.txt"] });
+  expect(await run("log", "--format=%s")).toBe("Log\nMine\nfirst");
+  expect(await run("status", "--porcelain")).toBe("");
+  writeFileSync(hook, `#!/bin/sh\nrm "$0"\n${log}; git commit --quiet --amend --no-edit\n`, { mode: 0o755 });
+  put("a.txt", "two\n");
+  const amend = await run("rev-parse", "HEAD");
+  await repository.commit({ message: "Better", paths: ["a.txt"], amend });
+  expect(await run("log", "--format=%s")).toBe("Better\nMine\nfirst");
+  expect(await run("show", "--name-only", "--format=")).toBe("a.txt\nlog.txt");
+  expect(await run("status", "--porcelain")).toBe("");
+});
+
+test("nobody waits for what a hook leaves running", async () => {
+  await firstCommit();
+  // It goes on until the test has seen that it was not waited for.
+  const hook = "#!/bin/sh\n(while [ ! -e ../seen ]; do sleep 0.1; done; echo over > ../over) &\n";
+  writeFileSync(join(top, ".git/hooks/post-commit"), hook, { mode: 0o755 });
+  put("a.txt", "one\n");
+  await (await open()).commit({ message: "Mine", paths: null });
+  expect(existsSync(join(home, "over"))).toBe(false);
+  writeFileSync(join(home, "seen"), "");
+  while (!existsSync(join(home, "over"))) await Bun.sleep(20);
+});
+
+test("a commit whose hook takes too long when the program ends is not made, and the folder is free", async () => {
+  await firstCommit();
+  writeFileSync(join(top, ".git/hooks/pre-commit"), "#!/bin/sh\ntouch ../begun\nexec sleep 30\n", { mode: 0o755 });
+  put("a.txt", "one\n");
+  const repository = await open();
+  const made = repository.commit({ message: "Mine", paths: null }).catch((error: Error) => error.message);
+  while (!existsSync(join(home, "begun"))) await Bun.sleep(20);
+  endOurs();
+  expect(await made).toContain("was stopped");
+  expect([await run("log", "--format=%s"), existsSync(join(top, ".git/index.lock"))]).toEqual(["first", false]);
+  // One that was ended with force left its lock.
+  const { pid, exited } = Bun.spawn(["true"]);
+  await exited;
+  writeFileSync(join(top, ".git/index.lock"), `veynode ${pid}`);
+  await repository.status();
+  await run("add", "a.txt");
+});
+
+test("what a sparse checkout leaves out comes back from a stash, and is committed as it is staged", async () => {
+  await firstCommit();
+  put("src/b.txt", "B\n");
+  await run("commit", "--quiet", "--all", "--message=second");
+  await run("sparse-checkout", "set", "--no-cone", "/*.txt");
+  mkdirSync(join(top, "src"), { recursive: true });
+  put("src/new.txt", "new\n");
+  const repository = await open();
+  await repository.stash("", null);
+  expect(existsSync(join(top, "src/new.txt"))).toBe(false);
+  await repository.unstash((await repository.status()).stashes[0]!.hash, true);
+  expect(read("src/new.txt")).toBe("new\n");
+  await run("reset", "--quiet", "--soft", "HEAD^");
+  await repository.commit({ message: "Again", paths: ["src/b.txt"] });
+  expect(await run("show", "HEAD:src/b.txt")).toBe("B");
 });
 
 test("a commit that an agent makes at the same moment is not taken back", async () => {

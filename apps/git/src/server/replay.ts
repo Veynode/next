@@ -36,10 +36,11 @@ export async function mergedTree(run: Run, tree: string, base: string | undefine
  * The files here once the changes between two commits or trees are made to the last commit, with those that are in
  * conflict. Git may put one into another folder than it is in there.
  */
-export async function treeAfter(run: Run, from: string, to: string): Promise<string> {
+export async function treeAfter(run: Run, from: string, to: string): Promise<{ tree: string; conflicts: string[] }> {
   const base = await commitOf(run, `${from}^{tree}`);
   const [ours, theirs] = await Promise.all(["HEAD", to].map((one) => commitOf(run, `${one}^{tree}`, base)));
-  return (await merge(run, ours!, theirs!))[0]!;
+  const [tree, ...conflicts] = await merge(run, ours!, theirs!);
+  return { tree: tree!, conflicts };
 }
 
 /** Git merges commits, so for it a folder is one. */
