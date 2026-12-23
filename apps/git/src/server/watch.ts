@@ -5,6 +5,8 @@ import type { Repository } from "./repository";
 
 /** A build writes many files: they are looked at together. */
 const SETTLE_MS = 300;
+/** While more is written all the time, it is looked at this often. */
+const BETWEEN_MS = 1000;
 /** Between two looks, at least this many times what one takes. */
 const REST = 4;
 /** Where folders cannot be watched as a whole. */
@@ -26,6 +28,7 @@ export class RepositoryWatch {
   #timer: Timer | undefined;
   #looking: Promise<GitStatus> | undefined;
   #took = 0;
+  #lookedAt = -Infinity;
   #last = "";
   #over = false;
 
@@ -55,6 +58,7 @@ export class RepositoryWatch {
     // One that is under way may have missed the last change.
     await this.#looking?.catch(() => undefined);
     const from = performance.now();
+    this.#lookedAt = from;
     this.#looking ??= this.#repository.status().finally(() => {
       this.#looking = undefined;
       this.#took = performance.now() - from;
@@ -83,7 +87,7 @@ export class RepositoryWatch {
         // In the middle of a command it may fail. What the command does last brings another look.
         this.look().catch(() => undefined);
       },
-      Math.max(SETTLE_MS, this.#took * REST),
+      Math.max(SETTLE_MS, this.#took * REST, this.#lookedAt + BETWEEN_MS - performance.now()),
     );
   }
 

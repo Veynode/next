@@ -9,6 +9,7 @@ import type {
   GitPart,
   GitScope,
   GitSide,
+  GitStash,
   GitStatus,
   GitText,
 } from "../git";
@@ -30,6 +31,8 @@ const MOST_BRANCHES = 200;
 const MOST_BYTES = 1024 * 1024;
 /** Where Git looks for a zero byte, too. */
 const BINARY_BYTES = 8000;
+/** Of so many files it is remembered whether they are. */
+const MOST_KNOWN = 20_000;
 /** For what a hook or the network has a part in. */
 const LONG_MS = 5 * 60_000;
 
@@ -44,7 +47,10 @@ type Head = {
   conflicts: Set<string>;
 };
 
-type Refs = Pick<GitStatus, "branches" | "remoteBranches" | "otherBranches" | "refs">;
+type Refs = Pick<GitStatus, "branches" | "remoteBranches" | "otherBranches" | "refs"> & {
+  /** The branch others start from: the remote's, or one with a usual name. */
+  main: { ref: string; name: string; commit: string } | undefined;
+};
 
 /** What is in Git's folder while one of these commands waits for the person. */
 const UNDER_WAY = { merge: "MERGE_HEAD", "cherry-pick": "CHERRY_PICK_HEAD", revert: "REVERT_HEAD" };
@@ -60,10 +66,10 @@ export class Repository {
   readonly #common: string;
   /** What the files were last compared with. */
   #bases: Partial<Record<GitScope, string>> = {};
-  /** As they were the last time. They are read again only when one of them is another. */
-  #refs: Refs | undefined;
-  /** What the last commit says, until there is another. */
-  #said: { commit: string; message: string } | undefined;
+  /** What was asked last, by what it is about, with what the answer depends on: until that is another it holds. */
+  readonly #known = new Map<string, { on: string; answer: Promise<unknown> }>();
+  /** Files as Git keeps them, by their names there: whether one is too large never changes. */
+  readonly #isLarge = new Map<string, boolean>();
   /** The last thing that changes something: two at once would fail at Git's lock. */
   #last: Promise<unknown> = Promise.resolve();
 
@@ -101,29 +107,33 @@ export class Repository {
     return [this.#top, ...[this.#folder, this.#common].filter((folder) => !folder.startsWith(`${this.#top}/`))];
   }
 
+  /** An agent may write all the time, and this is asked again after each time: only what may be another is read. */
   async status(): Promise<GitStatus> {
-    const [head, refs, remotes, main, stashes] = await Promise.all([
+    const [head, { main, ...refs }, hasRemote, stashes] = await Promise.all([
       this.#head(),
       this.#readRefs(),
-      this.#lines(["remote"]),
-      this.#main(),
-      readStashes((args) => this.#git(args)),
+      this.#hasRemote(),
+      this.#stashes(),
     ]);
     const { commit, branch, upstream } = head;
     const base = commit ?? (await this.#nothing());
     const left =
       commit && main && branch !== main.name
-        ? await this.#line(["merge-base", commit, main.ref]).catch(() => null)
+        ? await this.#once("left", `${commit} ${main.commit}`, () =>
+            this.#line(["merge-base", commit, main.commit]).catch(() => null),
+          )
         : null;
     this.#bases = { uncommitted: base, ...(left && { wholeBranch: left }) };
-    const [uncommitted, wholeBranch, distance, message] = await Promise.all([
-      this.#changes(base, head),
-      left ? this.#changes(left, head) : null,
-      head.distance ?? this.#unpushed(head, remotes.length > 0),
+    const uncommitted = this.#changes(base, head);
+    const [changes, wholeBranch, distance, message] = await Promise.all([
+      uncommitted,
+      // Nothing is committed on it yet.
+      left === base ? uncommitted : left ? this.#changes(left, head) : null,
+      head.distance ?? this.#unpushed(head, hasRemote, refs.refs),
       commit ? this.#messageOf(commit) : "",
     ]);
-    const now = { commit, message, branch, ...refs, hasRemote: remotes.length > 0, upstream, ...distance, stashes };
-    return { top: this.#top, ...now, uncommitted, wholeBranch };
+    const now = { commit, message, branch, ...refs, hasRemote, upstream, ...distance, stashes };
+    return { top: this.#top, ...now, uncommitted: changes, wholeBranch };
   }
 
   log(of: GitLogOf, skip: number, most: number): Promise<GitLog> {
@@ -348,9 +358,9 @@ export class Repository {
   merge(ref: string): Promise<void> {
     const [, kind, name] = /^refs\/(heads|remotes)\/(.+)$/.exec(ref) ?? [];
     return this.#apply("merge", async () => {
-      const [{ branch }, main, from] = await Promise.all([
+      const [{ branch }, { main }, from] = await Promise.all([
         this.#head(),
-        this.#main(),
+        this.#readRefs(),
         this.#line(["merge-base", "HEAD", ref]).catch(() => this.#nothing()),
       ]);
       // As Git says it for a short name, which could also be a tag's.
@@ -502,12 +512,40 @@ export class Repository {
     return { bytes: withBlocks(before, after, blocks), mode: Number.parseInt(mode.slice(3), 8) };
   }
 
-  async #messageOf(commit: string): Promise<string> {
-    if (this.#said?.commit !== commit) {
-      const all = ["log", "--max-count=1", "--no-show-signature", "--encoding=UTF-8", "--format=%B", commit, "--"];
-      this.#said = { commit, message: await this.#line(all) };
-    }
-    return this.#said.message;
+  #messageOf(commit: string): Promise<string> {
+    return this.#once("message", commit, () =>
+      this.#line(["log", "--max-count=1", "--no-show-signature", "--encoding=UTF-8", "--format=%B", commit, "--"]),
+    );
+  }
+
+  /** `on`: all that the answer depends on. What failed is asked again. */
+  #once<T>(what: string, on: string, ask: () => Promise<T>): Promise<T> {
+    const known = this.#known.get(what);
+    if (known?.on === on) return known.answer as Promise<T>;
+    const answer = ask();
+    this.#known.set(what, { on, answer });
+    answer.catch(() => this.#known.get(what)?.answer === answer && this.#known.delete(what));
+    return answer;
+  }
+
+  /** Another one when a file of Git's own has been written. */
+  async #writtenAt(name: string): Promise<string> {
+    const at = await lstat(join(this.#common, name)).catch(() => undefined);
+    return at ? `${at.mtimeMs} ${at.size}` : "";
+  }
+
+  async #hasRemote(): Promise<boolean> {
+    return this.#once(
+      "remote",
+      await this.#writtenAt("config"),
+      async () => (await this.#lines(["remote"])).length > 0,
+    );
+  }
+
+  /** All but the last are only in its log. */
+  async #stashes(): Promise<GitStash[]> {
+    const on = await Promise.all(["refs/stash", "logs/refs/stash", "packed-refs"].map((name) => this.#writtenAt(name)));
+    return this.#once("stashes", on.join(), () => readStashes((args) => this.#git(args)));
   }
 
   #isUnderWay(name: string): boolean {
@@ -573,30 +611,44 @@ export class Repository {
 
   async #readRefs(): Promise<Refs> {
     const all = ["refs/heads", "refs/remotes", "refs/tags"];
-    const said = await this.#line(["for-each-ref", "--format=%(objectname) %(refname)", ...all]);
-    const refs = Bun.hash(said).toString(36);
-    if (this.#refs?.refs === refs) return this.#refs;
-    const [branches, remoteBranches] = await Promise.all(
-      ["refs/heads", "refs/remotes"].map(async (where) =>
-        (
-          await this.#lines([
-            "for-each-ref",
-            `--count=${MOST_BRANCHES + 1}`,
-            "--sort=-committerdate",
-            "--format=%(refname)",
-            where,
-          ])
-        )
-          // What a remote calls its main branch is another name for that.
-          .filter((name) => !/^refs\/remotes\/[^/]+\/HEAD$/.test(name))
-          .map((name) => name.slice(where.length + 1))
-          .slice(0, MOST_BRANCHES),
-      ),
-    );
-    const count = said.split("\n").filter((line) => / refs\/(heads|remotes\/(?!.*\/HEAD$))/.test(line)).length;
-    const otherBranches = count - branches!.length - remoteBranches!.length;
-    this.#refs = { branches: branches!, remoteBranches: remoteBranches!, otherBranches, refs };
-    return this.#refs;
+    const said = await this.#lines(["for-each-ref", "--format=%(objectname) %(refname) %(symref)", ...all]);
+    const refs = Bun.hash(said.join("\n")).toString(36);
+    return this.#once("refs", refs, async () => {
+      // What a remote calls its main branch is another name for that.
+      const [commits, others] = [new Map<string, string>(), new Map<string, string>()];
+      for (const line of said) {
+        const [commit = "", name = "", real] = line.split(" ");
+        if (/^refs\/remotes\/[^/]+\/HEAD$/.test(name)) others.set(name, real ?? "");
+        else commits.set(name, commit);
+      }
+      const [branches = [], remoteBranches = []] = await Promise.all(
+        ["refs/heads/", "refs/remotes/"].map(async (where) =>
+          (
+            await this.#lines([
+              "for-each-ref",
+              `--count=${MOST_BRANCHES + 1}`,
+              "--sort=-committerdate",
+              "--format=%(refname)",
+              where,
+            ])
+          )
+            .filter((name) => !others.has(name))
+            .map((name) => name.slice(where.length))
+            .slice(0, MOST_BRANCHES),
+        ),
+      );
+      const count = [...commits.keys()].filter((name) => !name.startsWith("refs/tags/")).length;
+      const ref = [others.get("refs/remotes/origin/HEAD") ?? "", "refs/heads/main", "refs/heads/master"].find((name) =>
+        commits.has(name),
+      );
+      const main = ref && {
+        ref,
+        name: ref.replace(/^refs\/(heads|remotes\/origin)\//, ""),
+        commit: commits.get(ref)!,
+      };
+      const otherBranches = count - branches.length - remoteBranches.length;
+      return { branches, remoteBranches, otherBranches, refs, main: main || undefined };
+    });
   }
 
   /** Git's name for a folder with nothing in it. */
@@ -635,20 +687,11 @@ export class Repository {
     return head;
   }
 
-  /** The branch others start from: the remote's, or one with a usual name. */
-  async #main(): Promise<{ ref: string; name: string } | undefined> {
-    const remote = await this.#line(["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]).catch(() => "");
-    for (const ref of [remote, "refs/heads/main", "refs/heads/master"].filter(Boolean)) {
-      const there = await this.#git(["rev-parse", "--verify", "--quiet", ref]).catch(() => undefined);
-      if (there) return { ref, name: ref.replace(/^refs\/(heads|remotes\/origin)\//, "") };
-    }
-    return undefined;
-  }
-
   /** A branch that follows none yet: its commits that no branch of a remote has. */
-  async #unpushed({ commit, branch }: Head, hasRemote: boolean): Promise<{ ahead: number; behind: number }> {
+  async #unpushed({ commit, branch }: Head, hasRemote: boolean, refs: string) {
     if (!commit || !branch || !hasRemote) return { ahead: 0, behind: 0 };
-    return { ahead: Number(await this.#line(["rev-list", "--count", commit, "--not", "--remotes"])), behind: 0 };
+    const count = () => this.#line(["rev-list", "--count", commit, "--not", "--remotes"]);
+    return { ahead: Number(await this.#once("unpushed", `${commit} ${refs}`, count)), behind: 0 };
   }
 
   /** `to`: a commit, or the files as they are now. */
@@ -702,16 +745,19 @@ export class Repository {
 
   /** Those of these files, by Git's names for them, that are too large to show. */
   async #largeOf(names: string[]): Promise<Set<string>> {
-    if (names.length === 0) return new Set();
-    const said = await this.#git(["cat-file", "--batch-check=%(objectname) %(objectsize)"], {
-      input: names.join("\n"),
-    });
-    const sizes = said
-      .toString()
-      .split("\n")
-      .map((line) => line.split(" "));
-    // The commit of a submodule is not here, and has no size.
-    return new Set(sizes.flatMap(([name = "", size]) => (Number(size) > MOST_BYTES ? [name] : [])));
+    const unknown = names.filter((name) => !this.#isLarge.has(name));
+    if (unknown.length > 0) {
+      const said = await this.#git(["cat-file", "--batch-check=%(objectname) %(objectsize)"], {
+        input: unknown.join("\n"),
+      });
+      if (this.#isLarge.size > MOST_KNOWN) this.#isLarge.clear();
+      // The commit of a submodule is not here, and has no size.
+      for (const line of said.toString().split("\n")) {
+        const [name = "", size] = line.split(" ");
+        this.#isLarge.set(name, Number(size) > MOST_BYTES);
+      }
+    }
+    return new Set(names.filter((name) => this.#isLarge.get(name)));
   }
 
   /** Null when there is none. */
