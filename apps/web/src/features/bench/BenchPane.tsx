@@ -3,7 +3,7 @@ import { Button } from "@veynode/ui"
 import { PlusIcon } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 
-import { contentOf, TabIcon, titleOf } from "./kinds"
+import { contentOf, type FromAbove, TabIcon, titleOf } from "./kinds"
 import { TabStrip } from "./TabStrip"
 import { useGit } from "./use-git"
 
@@ -13,6 +13,7 @@ export function BenchPane({
   session,
   tabs,
   front,
+  fromAbove,
   back,
   corner,
   notice,
@@ -25,6 +26,7 @@ export function BenchPane({
   session: Session
   tabs: BenchTab[]
   front: BenchTab | undefined
+  fromAbove: FromAbove
   /** Before the tabs, on a phone. */
   back: ReactNode
   /** At the end of the tabs, or the room that is kept free there. */
@@ -74,7 +76,7 @@ export function BenchPane({
       <div data-content="" className="flex min-h-0 flex-1 flex-col">
         {front && front.kind !== "blank" ? (
           <div role="tabpanel" aria-label={titleOf(front)} className="flex min-h-0 flex-1 flex-col">
-            {contentOf(front, session)}
+            {contentOf(front, session, fromAbove)}
           </div>
         ) : (
           empty

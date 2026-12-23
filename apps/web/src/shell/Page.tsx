@@ -33,11 +33,11 @@ type TitleBarProps = {
   title: string | undefined
   /** Before the title: whose page it is. */
   icon?: ReactNode
-  /** After the title, quieter. While the title is changed it makes room. */
-  detail?: ReactNode
   onBack: (() => void) | undefined
   /** The page has no column: what is in it goes from edge to edge. */
   wide?: boolean
+  /** It lies over a talk, which fades out under it: it has no ground and no line. */
+  over?: boolean
   /** The title is pressed: to change it. */
   onTitle?: (() => void) | undefined
   /** In place of the title while it is changed: its field. */
@@ -55,13 +55,17 @@ export function BackButton({ onClick }: { onClick: () => void }) {
   )
 }
 
-/** One line over the page's column, with the way back on a phone. A rule parts it from what scrolls under it. */
-export function TitleBar({ title, icon, detail, onBack, wide = false, onTitle, field, children }: TitleBarProps) {
+/**
+ * One line over the page's column, with the way back on a phone. A rule parts it from what scrolls below it. The title
+ * has it to itself: where a talk works, its folder and its computer, is in its Details.
+ */
+export function TitleBar({ title, icon, onBack, wide = false, over = false, onTitle, field, children }: TitleBarProps) {
   const phone = useMode() === "stack"
   return (
     <header
+      data-over-talk={over ? "" : undefined}
       // Beside the keyboard on a phone on its side there is room for the words, and for nothing else.
-      className={`flex-none bg-background px-4 pt-[var(--stack-inset-top,0px)] in-data-stack-tight:not-focus-within:hidden ${title === undefined ? "" : "border-b"}`}
+      className={`flex-none px-4 pt-[var(--stack-inset-top,0px)] in-data-stack-tight:not-focus-within:hidden ${over ? "" : "bg-background"} ${over || title === undefined ? "" : "border-b"}`}
     >
       <div className={`mx-auto flex h-14 w-full ${wide ? "" : "max-w-3xl"} items-center gap-2`}>
         {phone && onBack && (
@@ -91,9 +95,6 @@ export function TitleBar({ title, icon, detail, onBack, wide = false, onTitle, f
                 title
               )}
             </h1>
-            {detail && !field && (
-              <div className="max-w-60 flex-none truncate text-sm text-muted-foreground max-md:max-w-24">{detail}</div>
-            )}
           </div>
         )}
         {children && (

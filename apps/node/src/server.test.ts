@@ -1144,17 +1144,19 @@ test("the bench is the same on every page, and is there after a restart", async 
   const sessionId = await one.begin("hello");
   const { state } = await other.ask("session/open", { sessionId, after: 0 });
   expect(state.bench).toEqual({ tabs: [], canReopen: false });
+  await one.ask("bench/open", { sessionId, kind: "desktop" });
   await one.ask("bench/open", { sessionId, kind: "own", app: "git" });
   await one.ask("bench/close", { sessionId, tabIds: ["git"] });
   const told = await other.until((m) =>
     "event" in m && m.event === "state" && m.state.bench?.canReopen ? m.state.bench : undefined,
   );
-  expect(told).toEqual({ tabs: [], canReopen: true });
+  const tabs = [{ id: "desktop", kind: "desktop" as const }];
+  expect(told).toEqual({ tabs, canReopen: true });
   await node.stop();
   node = start();
   const later = await browser();
   const { bench } = (await later.ask("session/open", { sessionId, after: 0 })).state;
-  expect(bench).toEqual({ tabs: [], canReopen: false });
+  expect(bench).toEqual({ tabs, canReopen: false });
   expect(await later.ask("bench/open", { sessionId, kind: "own", app: "git" })).toBe("git");
 });
 
