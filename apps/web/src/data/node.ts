@@ -30,6 +30,7 @@ import {
   type Session,
   type SessionEvent,
   type SessionState,
+  ASKED_AGAIN_PROTOCOL,
 } from "@veynode/protocol"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 
@@ -239,6 +240,18 @@ function inBounds(sessionId: string, opened: Opened, timeline: Timeline): Timeli
   return items.length > end ? cutAfter(timeline, end) : timeline
 }
 
+/** How long a prompt waits for a new connection, before the person has its words back. */
+const AWAY_MS = 10_000
+/** One that is what the connection breaks at would come again and again. */
+const MOST_TRIES = 3
+/** So many ms in which the page runs. One that the phone has stopped would find all of it over when it goes on. */
+async function awake(ms: number): Promise<false> {
+  for (let left = ms; left > 0; left -= 500) await new Promise((resolve) => setTimeout(resolve, 500))
+  return false
+}
+/** `randomUUID` is only there over HTTPS. */
+const madeId = () => crypto.getRandomValues(new Uint32Array(4)).join("-")
+
 /** A session that waits for its first prompt. */
 type Draft = { agent: string; cwd: string | undefined; id: Promise<string> }
 
@@ -261,6 +274,7 @@ export class NodeStore {
   #leaving = new Map<string, () => Promise<void>>()
   /** What goes on with the next connection. */
   #waiting: (() => void)[] = []
+  #isOver = false
   #listeners = new Set<Listener>()
   /** The one left last is the last. */
   #opened = new Map<string, Opened>()
@@ -325,6 +339,7 @@ export class NodeStore {
 
   /** Its computer is not known any more: nothing of it goes on. */
   end(): void {
+    this.#isOver = true
     this.#link.stop()
     for (const sessionId of this.#opened.keys()) this.#keepTabs(sessionId, EMPTY_STATE)
     this.#opened.clear()
@@ -353,7 +368,7 @@ export class NodeStore {
   /** Sends the first prompt. The session is read when this is done, so its page has it from its first moment. */
   async begin(agent: string, cwd: string | undefined, prompt: PromptContent[]): Promise<string> {
     const sessionId = await this.draft(agent, cwd)
-    await this.request("session/prompt", { sessionId, prompt })
+    await this.#send(sessionId, prompt)
     this.#draft = undefined
     this.#chosen.delete(agent)
     await this.#open(sessionId, this.#entry(sessionId))
@@ -501,10 +516,38 @@ export class NodeStore {
     opened.goingToEnd++
     const end = this.toEnd(sessionId)
     try {
-      await this.request("session/prompt", { sessionId, prompt })
+      await this.#send(sessionId, prompt)
     } finally {
       await end
       opened.goingToEnd--
+    }
+  }
+
+  #send(sessionId: string, prompt: PromptContent[]): Promise<null> {
+    const id = madeId()
+    return this.#surely(() => this.request("session/prompt", { sessionId, prompt, id }), AWAY_MS)
+  }
+
+  /** Takes a prompt that waits back. It is nowhere else then, so its answer is waited for however long it takes. */
+  unqueue = (sessionId: string, promptId: string): Promise<PromptContent[] | null> =>
+    this.#surely((again) => this.request("session/unqueue", { sessionId, promptId, ...(again && { again }) }))
+
+  /**
+   * Asks for what a node does once, however often it is asked: when the connection goes before the answer, nobody knows
+   * whether it arrived. Without a new one within `most` ms it fails, and so it does where there was none to begin with.
+   */
+  async #surely<T>(ask: (again: boolean) => Promise<T>, most?: number): Promise<T> {
+    for (let tried = 1; ; tried++) {
+      const wasOnline = this.#link.status === "online"
+      try {
+        return await ask(tried > 1)
+      } catch (error) {
+        if (!(error instanceof Disconnected) || !wasOnline || this.#isOver || tried === MOST_TRIES) throw error
+        const isBack = new Promise<true>((resolve) => this.#waiting.push(() => resolve(true)))
+        const isThere = most === undefined ? await isBack : await Promise.race([isBack, awake(most)])
+        // An older one would do it twice.
+        if (!isThere || this.#known.protocol < ASKED_AGAIN_PROTOCOL) throw error
+      }
     }
   }
 
@@ -785,9 +828,6 @@ export class NodeStore {
         judgeKey(true)
         // It went with the connection it was made on.
         this.#draft = undefined
-        // Those that were deleted while nobody here heard of it.
-        for (const { id } of [...this.#known.sessions, ...this.#known.sides])
-          if (!event.sessions.some((session) => session.id === id)) unsent.drop(id)
         this.#show({
           status: "online",
           protocol: event.protocol,

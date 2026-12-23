@@ -457,6 +457,17 @@ test("a waiting prompt is taken back as it was sent, with its file and its pictu
   expect(await ask("session/unqueue", { sessionId, promptId })).toEqual(prompt);
   expect(kept()).toEqual([sessionId]);
   expect(await ask("session/unqueue", { sessionId, promptId })).toBeNull();
+  // The connection went before the answer.
+  expect(await ask("session/unqueue", { sessionId, promptId, again: true })).toEqual(prompt);
+  await ask("session/cancel", { sessionId });
+});
+
+test("a prompt that is sent again after a lost connection is there once", async () => {
+  const { ask, begin } = await browser();
+  const sessionId = await begin("wait");
+  for (const id of ["1", "1", "2", "1"]) await ask("session/prompt", { sessionId, prompt: text(id), id });
+  const { state } = await ask("session/open", { sessionId, after: 0 });
+  expect(state.queue.map(({ content }) => content)).toEqual([text("1"), text("2")]);
   await ask("session/cancel", { sessionId });
 });
 

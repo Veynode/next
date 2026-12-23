@@ -2,6 +2,8 @@
 export const PROTOCOL_VERSION = 27;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 18;
+/** Since this one, `session/prompt` and `session/unqueue` can be asked again when nobody knows whether they arrived. */
+export const ASKED_AGAIN_PROTOCOL = 27;
 /** The code a node closes a socket with whose page did not say its key: it hears and says nothing. */
 export const LOCKED = 4001;
 

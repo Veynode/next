@@ -50,7 +50,6 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
   const loaded = useOfSession(sessionId, (view) => view.loaded)
   // That it worked is in the session itself, which the node sends.
   const stop = useMutation(nodeMutation("session/cancel", there))
-  const unqueue = useMutation(nodeMutation("session/unqueue", there))
   const configure = useMutation(nodeMutation("session/configure", there))
   const note = useMutation(nodeMutation("app/note", there))
   const changeAgent = useMutation(nodeMutation("session/agent", there))
@@ -89,9 +88,8 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
     (server: string, size: number) => <SessionAppIcon sessionId={sessionId} server={server} size={size} />,
     [sessionId],
   )
-  const { mutateAsync: takeOne } = unqueue
   const takeBack = async () => {
-    const taken = await Promise.allSettled(state.queue.map(({ id: promptId }) => takeOne({ sessionId, promptId })))
+    const taken = await Promise.allSettled(state.queue.map(({ id: promptId }) => there.unqueue(sessionId, promptId)))
     // The agent has read the others meanwhile.
     const prompts = taken.flatMap((one) => (one.status === "fulfilled" && one.value ? [one.value] : []))
     if (prompts.length > 0) unsent.change(sessionId, (now) => putBack(now, prompts))
