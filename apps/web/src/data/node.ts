@@ -49,6 +49,8 @@ import { unsent } from "./unsent"
 /** What the node says of itself, for the lists. */
 export type NodeView = {
   status: LinkStatus
+  /** The version it speaks, which may be an older one. 0 until it said so. */
+  protocol: number
   agents: Agent[]
   /** The newest first, without the side chats. */
   sessions: Session[]
@@ -94,6 +96,7 @@ const EMPTY_STATE: SessionState = {
 }
 const nothingYet: NodeView = {
   status: "connecting",
+  protocol: 0,
   agents: [],
   sessions: [],
   sides: [],
@@ -784,6 +787,7 @@ export class NodeStore {
         this.#draft = undefined
         this.#show({
           status: "online",
+          protocol: event.protocol,
           agents: event.agents,
           ...inLists(event.sessions),
           folderIcons: event.folderIcons,

@@ -104,6 +104,19 @@ html:has(:is([role="tab"], [role="separator"]):active) iframe {
       box-shadow: none;
     }
   }
+  /* Also in a tab: then the chat beside it goes, and the tabs. */
+  [data-sheet]:has([data-pane] [data-remote-screen]) {
+    > :not(:has([data-remote-screen])) {
+      display: none;
+    }
+    > div,
+    > div > div:has([data-remote-screen]) {
+      width: 100%;
+    }
+  }
+  [data-pane]:has([data-remote-screen]) > header {
+    display: none;
+  }
 }
 
 /* Starting a chat (features/agents/start-transition.ts): the composer moves from the middle of the page to

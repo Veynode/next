@@ -1,6 +1,6 @@
 import { type BenchTab, type McpServerInfo, OWN_APPS, type OwnApp, type OwnApps, type Session } from "@veynode/protocol"
 import { fileSticker, Sticker, type StickerKind } from "@veynode/ui"
-import type { ReactNode } from "react"
+import type { ComponentType, ReactNode } from "react"
 
 import { SessionAppIcon } from "../../shell/AppIcon"
 import { AppTab, OwnTab } from "./AppTab"
@@ -16,6 +16,9 @@ const ownApps: Record<OwnApp, { title: string; detail: string; sticker: StickerK
   git: { title: "Git", detail: "Changes, commits and branches", sticker: "git" },
 }
 
+/** What a feature over the bench draws in it. The bench may not import that: the page gets it from its route. */
+export type FromAbove = { Desktop: ComponentType<{ session: Session }> }
+
 type Tab<K extends BenchTab["kind"]> = Extract<BenchTab, { kind: K }>
 
 /** What a tab of each kind is called, and what is in it. */
@@ -23,7 +26,7 @@ const table: {
   [K in BenchTab["kind"]]: {
     title: (tab: Tab<K>) => string
     sticker: (tab: Tab<K>) => StickerKind | undefined
-    content: (tab: Tab<K>, session: Session) => ReactNode
+    content: (tab: Tab<K>, session: Session, fromAbove: FromAbove) => ReactNode
   }
 } = {
   // What it can become is the page's to say.
@@ -43,6 +46,11 @@ const table: {
     title: () => "Files",
     sticker: () => "folder",
     content: (_, session) => <FilesTab key={session.id} session={session} />,
+  },
+  desktop: {
+    title: () => "Desktop",
+    sticker: () => "monitor",
+    content: (_, session, { Desktop }) => <Desktop key={session.id} session={session} />,
   },
   own: {
     title: ({ app }) => ownApps[app].title,
@@ -75,7 +83,7 @@ const table: {
 }
 
 export type Offer = {
-  what: { kind: "terminal" | "chat" | "details" | "files" } | { kind: "own"; app: OwnApp }
+  what: { kind: "terminal" | "chat" | "details" | "files" | "desktop" } | { kind: "own"; app: OwnApp }
   title: string
   detail: string
   sticker: StickerKind
@@ -90,11 +98,19 @@ const sideChat: Offer = {
   sticker: "newChat",
 }
 
-/** What a blank page can become. A side chat needs an agent. */
-export const offered = (installed: OwnApps, hasAgent: boolean): Offer[] => [
+const desktop: Offer = {
+  what: { kind: "desktop" },
+  title: "Desktop",
+  detail: "The screen of the same computer",
+  sticker: "monitor",
+}
+
+/** What a blank page can become. A side chat needs an agent, and a desktop one that can be shown here. */
+export const offered = (installed: OwnApps, hasAgent: boolean, hasDesktop: boolean): Offer[] => [
   { what: { kind: "details" }, title: "Details", detail: "Folder, tasks and outputs", sticker: "info" },
   { what: { kind: "files" }, title: "Files", detail: "What is in the folder", sticker: "folder" },
   { what: { kind: "terminal" }, title: "Terminal", detail: "A shell in the same folder", sticker: "terminal" },
+  ...(hasDesktop ? [desktop] : []),
   ...(hasAgent ? [sideChat] : []),
   ...OWN_APPS.filter((app) => installed[app]).map((app) => ({ what: { kind: "own" as const, app }, ...ownApps[app] })),
 ]
@@ -112,7 +128,8 @@ export const offeredApps = (servers: McpServerInfo[], hasAgent: boolean): AppOff
 
 const rowOf = <K extends BenchTab["kind"]>(tab: Tab<K>) => table[tab.kind as K]
 export const titleOf = (tab: BenchTab): string => rowOf(tab).title(tab as never)
-export const contentOf = (tab: BenchTab, session: Session): ReactNode => rowOf(tab).content(tab as never, session)
+export const contentOf = (tab: BenchTab, session: Session, fromAbove: FromAbove): ReactNode =>
+  rowOf(tab).content(tab as never, session, fromAbove)
 
 /** A tab's icon. A blank one has none. */
 export function TabIcon({ sessionId, tab, size }: { sessionId: string; tab: BenchTab; size: number }) {

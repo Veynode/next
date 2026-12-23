@@ -54,7 +54,7 @@ A chat can have thousands of rows. They are a `VirtualList` (`@veynode/virtual-l
 
 | Component | What it is |
 | --- | --- |
-| `ChatRoom` | The room: the chat passes behind the floating input and fades out above it; passes the input's height to the chat (`--composer-inset`) |
+| `ChatRoom` | The room: the chat passes behind the floating input and fades out above it; passes the input's height to the chat (`--composer-inset`). Under a title bar that lies over it, it fades out in the same way: the page says how high that is (`--title-inset`), and the bar has `data-over-talk` and no ground of its own |
 | `Transcript` | The chat with a Bot: opens at its end, time separators, past messages do not animate. `renderApp` draws the card of an App, never the App itself: it is also drawn out of sight, and taken away when it is scrolled out of view |
 | `MessageView` | One message: what it thought, the bubble, what it did, what it is working on, what it asks you, in this order |
 | `Composer` | `Composer` of `@veynode/ui` in a chat: tells it whether the keyboard is on the screen (there Enter is a new line), and gives `ChatRoom` its field, which a sent bubble rises from |

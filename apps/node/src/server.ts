@@ -33,7 +33,6 @@ import { hasDesktop } from "./bench/displays";
 import { news } from "./bench/news";
 import type { Watching } from "./bench/terminal";
 import type { TerminalClient } from "./bench/terminal-client";
-import { Uploads } from "./bench/uploads";
 import { listFolders } from "./folders";
 import { Computer } from "./mcp/computer";
 import { openPermission, type PermissionHolder } from "./mcp/computer-permissions";
@@ -57,7 +56,6 @@ import type { SessionStore } from "./store/session-store";
 type Browser = {
   open: Set<string>;
   channels: Map<number, Watching>;
-  uploads: Uploads;
   draft?: Draft;
   /** It is not on this computer, but on another one, whose node serves the sandbox to it at this port. 0: none does. */
   remote?: { port: number };
@@ -202,7 +200,7 @@ export function serve(options: ServerOptions) {
       if (!origins.includes(request.headers.get("origin") ?? "")) return new Response("Forbidden", { status: 403 });
       const to = url.searchParams.get("computer");
       const isLocked = key !== "" && url.searchParams.get("key") !== key;
-      const data: Local = { open: new Set(), channels: new Map(), uploads: new Uploads(), isLocked };
+      const data: Local = { open: new Set(), channels: new Map(), isLocked };
       if (to !== null) data.to = to;
       if (bun.upgrade(request, { data })) return undefined;
       // It is a WebSocket. Only `runningNode` asks like this.
@@ -422,7 +420,7 @@ export function serve(options: ServerOptions) {
         servers.own(app);
         return bench.open({ id: app, kind: "own", app }, instead);
       }
-      if (params.kind === "details" || params.kind === "files")
+      if (params.kind === "details" || params.kind === "files" || params.kind === "desktop")
         return bench.open({ id: params.kind, kind: params.kind }, params.instead);
       if (params.kind === "file") return sessions.get(params.sessionId).openFile(params.path);
       if (params.kind === "terminal") return terminals.add(params.instead);
@@ -479,16 +477,6 @@ export function serve(options: ServerOptions) {
       data.channels.get(channel)?.leave();
       data.channels.set(channel, watching);
       return { ...(await opened), system: process.platform === "darwin" ? "mac" : "linux" };
-    },
-    "upload/start": (params, { data }) => data.uploads.start(params.name, params.size),
-    "upload/part": async (params, { data }) => {
-      await data.uploads.part(params.id, params.data);
-      return null;
-    },
-    "upload/end": (params, { data }) => data.uploads.end(params.id),
-    "upload/cancel": async (params, { data }) => {
-      await data.uploads.cancel(params.id);
-      return null;
     },
     "desktop/clipboard": async (params, { data }) => {
       const watching = data.channels.get(params.channel);
@@ -669,13 +657,12 @@ export function serve(options: ServerOptions) {
     sockets.delete(socket);
     for (const channel of socket.data.channels.values()) channel.leave();
     drafts.leave(socket.data.draft);
-    void socket.data.uploads.leave().catch(() => {});
   }
 
   /** A browser that is not on this computer. `why`: the port of its own node, if it has one. */
   function serveRemote(stream: Stream, why: string, aside?: Socket["aside"]): void {
     const socket: Socket = {
-      data: { open: new Set(), channels: new Map(), uploads: new Uploads(), remote: { port: Number(why) } },
+      data: { open: new Set(), channels: new Map(), remote: { port: Number(why) } },
       send: stream.send,
       aside,
       close: () => {

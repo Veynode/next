@@ -3,6 +3,7 @@ import { Button, Notice, Spinner } from "@veynode/ui"
 import { useEffect, useRef } from "react"
 
 import { useOfSession, usePlace } from "../../data/node"
+import { showsDesktop } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { NoChat, NotConnected } from "../../shell/NotConnected"
 import { BackButton, Empty } from "../../shell/Page"
@@ -11,7 +12,7 @@ import { appAskIn } from "./app-ask"
 import { BenchPane } from "./BenchPane"
 import { BenchToggle } from "./BenchToggle"
 import { BlankPage } from "./BlankPage"
-import { offered, offeredApps, TabIcon, titleOf } from "./kinds"
+import { type FromAbove, offered, offeredApps, TabIcon, titleOf } from "./kinds"
 import { Panes } from "./Panes"
 import { countOf, isSplit, type Layout, MOST_PANES, panesOf, paneWith, type Side, splitOff, stacked } from "./split"
 import { useCarry } from "./use-carry"
@@ -19,12 +20,15 @@ import { useBenchTabs } from "./use-tabs"
 
 const SIDES: Side[] = ["left", "right", "top", "bottom"]
 
+/** A computer with an older Veynode knows no tab with its screen. */
+const DESKTOP_SINCE = 24
+
 /** The one in the bench's upper right corner. */
 const inCorner = (layout: Layout): number =>
   isSplit(layout) ? inCorner(layout.parts[layout.across ? 1 : 0]) : layout.id
 
 /** Beside a session: its tabs, which the node keeps, in one pane or in several. */
-export function BenchPage() {
+export function BenchPage(fromAbove: FromAbove) {
   const { entry, backTo, goBack } = usePage()
   const sessionId = entry.params.sessionId ?? ""
   const phone = useMode() === "stack"
@@ -42,7 +46,8 @@ export function BenchPage() {
   )
   const session = sessions.find(({ id }) => id === sessionId)
   const hasAgent = session?.agent !== undefined
-  const offers = offered(ownApps, hasAgent)
+  const hasDesktop = showsDesktop(place) && place.view.protocol >= DESKTOP_SINCE
+  const offers = offered(ownApps, hasAgent, hasDesktop)
   const apps = offeredApps(servers, hasAgent)
 
   const section = useRef<HTMLElement>(null)
@@ -101,11 +106,12 @@ export function BenchPage() {
     ]
   }
   // What it waits for is what the person is at. An App in front asks for itself, whoever else waits.
+  const takeover = session?.takeover
   const isAtIt =
     frontAsks ||
-    (session?.takeover?.terminal !== undefined &&
-      session.takeover.terminal.tabId === front?.id &&
-      session.takeover.requestId === session.asking?.requestId)
+    (takeover !== undefined &&
+      takeover.requestId === session?.asking?.requestId &&
+      (takeover.terminal ? takeover.terminal.tabId === front?.id : front?.kind === "desktop"))
 
   return (
     <section
@@ -147,6 +153,7 @@ export function BenchPage() {
                   session={session}
                   tabs={pane.tabs}
                   front={pane.front}
+                  fromAbove={fromAbove}
                   back={nth === 0 && back}
                   corner={
                     // The bench's own button is there.

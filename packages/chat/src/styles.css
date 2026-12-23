@@ -1,5 +1,5 @@
 /*
- * @veynode/chat styles: the fade behind the composer, and an agent's session.
+ * @veynode/chat styles: the fades at the ends of a talk, and an agent's session.
  * Import after @veynode/ui's:  @import "@veynode/chat/styles.css";
  */
 @source "./";
@@ -42,6 +42,30 @@ html[data-stack-tight] [data-slot="chat-room"] {
 /* With the agent's settings under the composer, the end is that line further down. */
 [data-slot="chat-compose"]:has([data-slot="config-bar"]) [data-slot="composer-frame"]::before {
   bottom: calc(var(--config-bar-closer) - 46px - var(--stack-inset-bottom, 0px));
+}
+
+/* So do the words under a title bar that lies over the talk: they go from just below it, and are gone behind its title.
+   The bar has no ground and no line of its own. It is no blurred glass, which a phone would work out anew for each
+   picture while the talk scrolls. The fade is the bar's, so it goes when the bar does, on a phone lying down with the
+   keyboard up. */
+[data-over-talk] {
+  position: relative;
+  isolation: isolate;
+}
+[data-over-talk]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 -22px;
+  background: linear-gradient(
+    to top,
+    transparent 0,
+    color-mix(in srgb, var(--background) 24%, transparent) 12px,
+    color-mix(in srgb, var(--background) 62%, transparent) 26px,
+    color-mix(in srgb, var(--background) 90%, transparent) 40px,
+    var(--background) 52px
+  );
+  pointer-events: none;
 }
 
 /* What glides is one picture, and Safari makes a new one of all of it each time its size changes: with every line of an

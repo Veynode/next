@@ -57,12 +57,6 @@ export type Results = {
   "terminal/restart": null;
   /** Null from a node that does not know it. */
   "desktop/open": DesktopShown | null;
-  /** Its id. */
-  "upload/start": string;
-  "upload/part": null;
-  /** What it is called there, and the folder it is in. */
-  "upload/end": { name: string; folder: string };
-  "upload/cancel": null;
   "desktop/clipboard": string;
   "desktop/fit": null;
   "channel/ack": null;

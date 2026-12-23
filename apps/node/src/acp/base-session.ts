@@ -87,8 +87,7 @@ export abstract class BaseSession {
     const tabs = (record.bench ?? [])
       // As Git's tab was kept before it was an App.
       .map((tab): BenchTab => ((tab.kind as string) === "changes" ? { id: "git", kind: "own", app: "git" } : tab))
-      // The screen had a tab before it had a page.
-      .filter((tab) => (tab.kind as string) !== "desktop" && (tab.kind !== "own" || ownApps.has(tab.app)))
+      .filter((tab) => tab.kind !== "own" || ownApps.has(tab.app))
       // Whoever runs it says so if its shell does not start.
       .map((tab) => (tab.kind === "terminal" ? { ...tab, ended: false } : tab));
     this.bench = new Bench(
