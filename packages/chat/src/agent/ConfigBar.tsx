@@ -12,6 +12,7 @@ import { ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import {
+  modeNameOf,
   nameOf,
   type OnConfigure,
   PERMISSIONS,
@@ -76,8 +77,8 @@ export function ConfigBar({ state, onConfigure, context, end }: ConfigBarProps) 
 function ModeMenu({ mode, onConfigure }: { mode: Select; onConfigure: OnConfigure }) {
   return (
     <DropdownMenu>
-      <SettingTrigger label={`${PERMISSIONS}: ${nameOf(mode)}`}>
-        <span className="truncate">{nameOf(mode)}</span>
+      <SettingTrigger label={`${PERMISSIONS}: ${modeNameOf(mode)}`}>
+        <span className="truncate">{modeNameOf(mode)}</span>
         <ChevronDownIcon />
       </SettingTrigger>
       <DropdownMenuContent side="top" className="w-72">

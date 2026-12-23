@@ -19,7 +19,7 @@ import {
 } from "@veynode/ui"
 import { type ReactElement, useRef } from "react"
 
-import { Choices, nameOf, type OnConfigure, PERMISSIONS, type Select, settingOf, SubTrigger } from "./choices"
+import { Choices, modeNameOf, type OnConfigure, PERMISSIONS, type Select, settingOf, SubTrigger } from "./choices"
 import { commandIn, skillsOf } from "./commands"
 import { ChoiceRows, PageRow, SearchedRows, SettingRows, Sheet } from "./SettingSheet"
 
@@ -218,7 +218,7 @@ function AddSheet(props: SharedProps & { mode: Select | undefined; onConfigure: 
             {mode && (
               <div className="flex-none">
                 <Actions>
-                  <PageRow name={PERMISSIONS} value={nameOf(mode)} onClick={() => go("mode")} />
+                  <PageRow name={PERMISSIONS} value={modeNameOf(mode)} onClick={() => go("mode")} />
                 </Actions>
               </div>
             )}

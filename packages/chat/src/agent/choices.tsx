@@ -26,6 +26,9 @@ export const nameOf = (option: Select) =>
 /** What an agent calls its mode: how much it does without asking. */
 export const PERMISSIONS = "Permissions"
 
+/** The mode that is chosen, beside that word: "Bypass permissions" does not say it again. */
+export const modeNameOf = (mode: Select) => nameOf(mode).replace(/ permissions$/i, "")
+
 /** The setting that is the agent's "mode", "model" or "thought_level". */
 export const settingOf = (config: SessionConfigOption[], category: string): Select | undefined =>
   config.find((option): option is Select => option.type === "select" && option.category === category)
