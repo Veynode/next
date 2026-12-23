@@ -8,6 +8,10 @@ import type { Env } from "./index";
 const MOST_BYTES = 2 * 1024 * 1024;
 /** What may wait here for an end that takes it slowly. The ends keep to less themselves (`relayed` in packages/link). */
 const MOST_WAITING = 4 * 1024 * 1024;
+/** And for all ends together: the memory that holds it is 128 MB. */
+const MOST_IN_ALL = 48 * 1024 * 1024;
+/** With less than this waiting for it, an end is not the slow one. */
+const A_LITTLE = MOST_WAITING / 16;
 /** Each page that is open calls each computer. */
 const MOST_CALLS = 64;
 /** Of one device, so that it leaves room for the others. */
@@ -134,11 +138,17 @@ export class Hub extends DurableObject<Env> {
     const other = this.#otherEnd(socket);
     const size = typeof message === "string" ? message.length : message.byteLength;
     if (!other || size > MOST_BYTES) return this.#end(socket, RelayEnd.over);
-    if (other.bufferedAmount > MOST_WAITING) {
+    if (this.#isSlow(other)) {
       other.close(RelayEnd.slow);
       return socket.close(RelayEnd.slow);
     }
     other.send(message);
+  }
+
+  #isSlow({ bufferedAmount }: WebSocket): boolean {
+    if (bufferedAmount < A_LITTLE) return false;
+    if (bufferedAmount > MOST_WAITING) return true;
+    return this.ctx.getWebSockets().reduce((all, socket) => all + socket.bufferedAmount, 0) > MOST_IN_ALL;
   }
 
   override webSocketClose(socket: WebSocket): void {
