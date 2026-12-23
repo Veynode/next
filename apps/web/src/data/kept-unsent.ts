@@ -36,7 +36,7 @@ const MOST_MS = 30 * 24 * 60 * 60 * 1000
 /** Apart from the files, which may be some MB, and stay as they are while the person writes. */
 export const wordsKey = (chat: string) => `words ${chat}`
 export const filesKey = (chat: string) => `files ${chat}`
-export const goingKey = (tab: string, chat: string) => `going ${tab} ${chat}`
+const goingKey = (tab: string, chat: string) => `going ${tab} ${chat}`
 /** Those of an older version have none. */
 export const idOf = (words: unknown): string | undefined => {
   const { id, at } = (words ?? {}) as Partial<Words>

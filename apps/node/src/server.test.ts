@@ -498,8 +498,6 @@ test("a first prompt that is sent again does not get into the chat another page 
   await expect((await browser()).ask("session/prompt", again)).rejects.toThrow("somewhere else");
   await mac.ask("session/prompt", { ...again, prompt: text("from the mac"), id: "2" });
 });
-  expect((await back.ask("session/open", { sessionId: left, after: 0 })).events.length).toBeGreaterThan(0);
-});
 
 test("a file that is sent by its path stays where it is, also when the prompt is taken back", async () => {
   const { ask, begin, until } = await browser();
