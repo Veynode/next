@@ -59,6 +59,8 @@ export type Results = {
   "desktop/open": DesktopShown | null;
   "desktop/clipboard": string;
   "desktop/fit": null;
+  "desktop/windows": DesktopWindow[];
+  "desktop/capture": DesktopPicture;
   "channel/ack": null;
   "channel/close": null;
   "app/open": AppPage;
@@ -132,14 +134,19 @@ export type DesktopSystem = "mac" | "linux";
 export type ScreenDisplay = { id: string; name: string };
 /**
  * `fits`: `desktop/fit` works there. `displays`: those to choose from, the main one first, and none where all are shown
- * as one. `display`: the one that is shown.
+ * as one. `display`: the one that is shown. `windows`: `desktop/windows` and `desktop/capture` work there.
  */
 export type DesktopShown = {
   fits: boolean;
+  windows?: boolean;
   system?: DesktopSystem;
   displays?: ScreenDisplay[];
   display?: string | undefined;
 };
+/** A window there, for a picture of it. */
+export type DesktopWindow = { id: string; app: string; title: string };
+/** `data` is base64. */
+export type DesktopPicture = { data: string; mimeType: string };
 /** Where a window is, by its number, and the menus that are open over it. */
 export type ScreenWindow = { window: number; at: ScreenPart; menu?: ScreenPart | undefined };
 

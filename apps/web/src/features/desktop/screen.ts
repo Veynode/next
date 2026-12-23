@@ -1,4 +1,4 @@
-import type { DesktopShown, ScreenWindow } from "@veynode/protocol"
+import type { DesktopPicture, DesktopShown, DesktopWindow, ScreenWindow } from "@veynode/protocol"
 
 import type { DesktopStore } from "../../data/desktop"
 import { painterOn } from "./painter"
@@ -26,6 +26,11 @@ export type DesktopScreen = {
   speak: (pcm: Uint8Array) => void
   /** Puts this into its clipboard, or gives the text that is there. */
   clipboard: (text?: string) => Promise<string>
+  /** What is on it now. */
+  copy: () => Promise<Blob | undefined>
+  windows: () => Promise<DesktopWindow[]>
+  /** One of its windows by itself. */
+  capture: (window: string) => Promise<DesktopPicture>
   close: () => void
 }
 
@@ -161,6 +166,9 @@ export function openScreen(
     },
     speak: (pcm) => void (control && audio !== undefined && !over && link.send(speechOf(audio, ++spoken, pcm))),
     clipboard: link.clipboard,
+    copy: painter.copy,
+    windows: link.windows,
+    capture: link.capture,
     close: () => void (over || stop()),
   }
 }

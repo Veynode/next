@@ -1,15 +1,16 @@
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { LONGEST_COPY } from "@veynode/protocol"
-import { Button, DialogHeader, DialogTitle, Keycap, toast } from "@veynode/ui"
+import { DialogHeader, DialogTitle, Keycap } from "@veynode/ui"
 import { useAtomValue, useSetAtom } from "jotai"
-import { type ReactNode, useState } from "react"
 
+import { Choice, Group, useWork } from "./Choice"
+import { ContextChoices } from "./ContextChoices"
 import {
-  codesOf,
   MORE_KEYS,
   openDesktopAtom,
   type OpenDesktop,
   PASTE,
+  pressKeys,
   recentShortcutsAtom,
   SHORTCUTS,
 } from "./shortcuts"
@@ -30,14 +31,11 @@ export const ShortcutsDialog: OverlayComponent = ({ close }) => {
 }
 
 function Shortcuts({ desktop, close }: { desktop: OpenDesktop; close: () => void }) {
-  const { system, press } = desktop
+  const { system, press, chat } = desktop
   const remember = useSetAtom(recentShortcutsAtom)
-  const run = (codes: readonly string[]) => {
-    press(codes)
-    close()
-  }
   return (
     <div className="flex flex-col gap-5">
+      {chat && <ContextChoices desktop={desktop} chat={chat} close={close} />}
       <Clipboard desktop={desktop} close={close} />
       {SHORTCUTS.map(({ title, shortcuts }) => {
         const own = shortcuts.flatMap((shortcut) => {
@@ -54,7 +52,8 @@ function Shortcuts({ desktop, close }: { desktop: OpenDesktop; close: () => void
                 hint={keys}
                 onClick={() => {
                   remember(shortcut)
-                  run(codesOf(keys))
+                  pressKeys(keys, press)
+                  close()
                 }}
               />
             ))}
@@ -65,7 +64,14 @@ function Shortcuts({ desktop, close }: { desktop: OpenDesktop; close: () => void
         <h3 className="mb-2 text-xs text-muted-foreground">Keys</h3>
         <div className="grid grid-cols-6 gap-2 pb-[3px]">
           {MORE_KEYS.map((code) => (
-            <Keycap key={code} className="min-w-0 px-0" onClick={() => run([code])}>
+            <Keycap
+              key={code}
+              className="min-w-0 px-0"
+              onClick={() => {
+                press([code])
+                close()
+              }}
+            >
               {SHORT[code] ?? code}
             </Keycap>
           ))}
@@ -77,22 +83,14 @@ function Shortcuts({ desktop, close }: { desktop: OpenDesktop; close: () => void
 
 /** Between the clipboard of this device and the one of that computer. */
 function Clipboard({ desktop, close }: { desktop: OpenDesktop; close: () => void }) {
-  const [busy, setBusy] = useState(false)
   // Asked for in the press itself: a browser gives and takes the clipboard only then.
-  const act = (work: () => Promise<unknown>) => {
-    setBusy(true)
-    work().then(close, (error: Error) => {
-      setBusy(false)
-      // The browser's own words are for programmers.
-      toast.error(error instanceof DOMException ? "This browser does not let Veynode use the clipboard" : error.message)
-    })
-  }
+  const { busy, act } = useWork(close)
   const paste = async () => {
     const text = await navigator.clipboard.readText()
     if (!text) throw new Error("There is no text to paste")
     if (text.length > LONGEST_COPY) throw new Error("This text is too long to paste")
     await desktop.clipboard(text)
-    desktop.press(codesOf(PASTE[desktop.system]))
+    pressKeys(PASTE[desktop.system], desktop.press)
   }
   const copy = () => {
     const text = desktop.clipboard().then((copied) => {
@@ -103,35 +101,9 @@ function Clipboard({ desktop, close }: { desktop: OpenDesktop; close: () => void
     return Promise.all([text, navigator.clipboard.write([new ClipboardItem({ "text/plain": text })])])
   }
   return (
-    <Group title="Clipboard" wide>
+    <Group title="Clipboard" className="grid-cols-2">
       <Choice name="Paste from here" hint="What this device copied" disabled={busy} onClick={() => act(paste)} />
       <Choice name="Copy to here" hint={`What ${desktop.name} copied`} disabled={busy} onClick={() => act(copy)} />
     </Group>
-  )
-}
-
-function Group({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
-  return (
-    <section>
-      <h3 className="mb-2 text-xs text-muted-foreground">{title}</h3>
-      <div className={`grid grid-cols-2 gap-1.5 ${wide ? "" : "sm:grid-cols-3"}`}>{children}</div>
-    </section>
-  )
-}
-
-type ChoiceProps = { name: string; hint: string; disabled?: boolean; onClick: () => void }
-
-function Choice({ name, hint, disabled, onClick }: ChoiceProps) {
-  return (
-    <Button
-      data-wide
-      variant="secondary"
-      className="h-auto min-w-0 flex-col items-start gap-0 px-3 py-1.5"
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <span className="max-w-full truncate">{name}</span>
-      <span className="max-w-full truncate text-xs font-normal text-muted-foreground">{hint}</span>
-    </Button>
   )
 }
