@@ -1,22 +1,25 @@
+import { TraceSpark } from "@veynode/ui"
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@veynode/ui/markdown"
 
 import type { ChatThought } from "../model"
+import { Elapsed, spent } from "./Elapsed"
 import { isAgent, SpeakerMark, type ChatSpeaker } from "./SpeakerMark"
 
 /**
- * "Thought for 4 seconds", opens to what it thought. Streaming shows "Thinking…". A Bot has its thinking face
- * before it; an agent has nothing: a thought is no object, and a tool's sticker would say that it runs one.
+ * "Thought for 4s", opens to what it thought. A Bot has its thinking face before it. An agent has a star there and the
+ * word of its turn while it still thinks, and then nothing: a tool's sticker would say that it ran one.
  */
 export function ThinkingLine({
   thought,
   bot,
-  streaming,
+  still,
   open,
   onOpenChange,
 }: {
   thought: ChatThought
   bot: ChatSpeaker
-  streaming?: boolean | undefined
+  /** It still thinks: what is said of that, and since when. */
+  still?: { word: string; since: number } | undefined
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
@@ -30,11 +33,13 @@ export function ThinkingLine({
       {/* The Tab key goes past what only folds, here and in tool steps and diffs, to what can be answered. */}
       <ReasoningTrigger
         tabIndex={-1}
-        isStreaming={streaming}
-        duration={thought.seconds}
+        isStreaming={still !== undefined}
+        words={still?.word ?? `Thought for ${spent(thought.seconds)}`}
         className="whitespace-nowrap"
-        icon={!isAgent(bot) && <SpeakerMark speaker={bot} mood="thinking" size={18} />}
-      />
+        icon={isAgent(bot) ? still && <TraceSpark /> : <SpeakerMark speaker={bot} mood="thinking" size={18} />}
+      >
+        {still && <Elapsed since={still.since} />}
+      </ReasoningTrigger>
       <ReasoningContent>{thought.text}</ReasoningContent>
     </Reasoning>
   )

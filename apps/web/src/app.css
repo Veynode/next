@@ -40,7 +40,8 @@
    long as something works would have the phone draw it 60 times a second. */
 [data-stack-page]:not([data-stack-top]) {
   :is([data-slot="skeleton"], .bot-face, .bot-face *),
-  :is([data-slot="shimmer"], [data-slot="trace-title"])::after {
+  [data-slot="trace-spark"] > svg,
+  [data-slot="trace-title"]::after {
     animation-play-state: paused;
   }
   /* Paused it keeps a picture of its own, and so does all that is drawn after it. */

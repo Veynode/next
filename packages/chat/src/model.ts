@@ -8,7 +8,7 @@ import type { StickerKind, ToolState } from "@veynode/ui"
 /** One line of what a Bot did, under its message ("Read 23 files in the Expenses folder"). */
 export type ChatStep = { sticker: StickerKind; text: string }
 
-/** What the Bot thought before it answered, folded into "Thought for N seconds". */
+/** What the Bot thought before it answered, folded into "Thought for 4s". */
 export type ChatThought = { seconds: number; text: string }
 
 /** A piece of work in progress or done, with its own state badge. */

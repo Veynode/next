@@ -1,8 +1,8 @@
-import { ease } from "./tokens"
+import { duration, ease } from "./tokens"
 
 /*
- * Two old gestures of the Mac, for a moment and not for a state: a style that hangs on "it waits" or "it is refused"
- * would play again each time what it is on is drawn or shown again.
+ * For a moment and not for a state: a style that hangs on "it waits" or "it is refused" would play again each time what
+ * it is on is drawn or shown again. The first two are old gestures of the Mac.
  */
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -40,5 +40,14 @@ export function shake(field: Element): void {
       easing: bezier(ease.out),
     },
     440,
+  )
+}
+
+/** Words that took the place of others rise into it. */
+export function rise(words: Element): void {
+  if (still()) return
+  words.animate(
+    { translate: ["0 6px", "0"], opacity: [0, 1] },
+    { duration: duration.pop * 1000, easing: bezier(ease.out) },
   )
 }

@@ -1,4 +1,4 @@
-import { type Step, textOf } from "./steps"
+import { runs, type Step, textOf } from "./steps"
 import { type Timeline, type TimelineItem, waits } from "./timeline"
 
 /** A prompt this long after the one before has its time above it. */
@@ -22,6 +22,8 @@ export type Row = {
   live: boolean
   /** The turn it is in goes on. */
   running: boolean
+  /** So does this line of steps, though none of them runs: when the last thing came. */
+  still?: number | undefined
   /** The space before it, in px. */
   above: number
   /** The sides on which its bubble meets another one: "above", "below" or both. */
@@ -61,16 +63,16 @@ function stepIn({ item, nested }: Row): Step | undefined {
 }
 
 /** The last steps that began with an item: the same ones again while nothing in them changed. */
-const runs = new WeakMap<TimelineItem, Step[]>()
+const lines = new WeakMap<TimelineItem, Step[]>()
 function runOf(now: Step[]): Step[] {
   const first = now[0]!.item
-  const last = runs.get(first)
+  const last = lines.get(first)
   if (
     last?.length === now.length &&
     last.every((step, i) => step.item === now[i]!.item && step.nested === now[i]!.nested)
   )
     return last
-  runs.set(first, now)
+  lines.set(first, now)
   return now
 }
 
@@ -102,8 +104,19 @@ function folded(rows: Row[]): Row[] {
   return all
 }
 
+/** The agent does nothing until it is answered. What the person does by hand, or is asked to give, is beside its work. */
+const holdsUp = (item: TimelineItem) => item.kind !== "takeover" && item.kind !== "secret" && waits(item)
+
+/** Whether an item shows by itself that work goes on. */
+const busy = (item: TimelineItem | undefined) => (item?.kind === "tool" || item?.kind === "thought") && runs({ item })
+
+/** The agent works, and nothing says so: nothing that it does runs, and it does not wait for an answer. */
+export const isStill = ({ running, items, cut }: Timeline, end: Row | undefined): boolean =>
+  running && !(end?.steps?.some(runs) ?? busy(end?.item)) && ![...items, ...(cut ?? [])].some(holdsUp)
+
 /** The rows of a session: its own items, with those of its subagents under the calls that started them. */
-export function rowsOf({ items, running, earlier }: Timeline): Row[] {
+export function rowsOf(timeline: Timeline): Row[] {
+  const { items, running, earlier } = timeline
   const byId = new Map(items.map((item) => [item.id, item]))
   const asked = new Set(items.flatMap((item) => (item.kind === "question" && item.toolCallId ? [item.toolCallId] : [])))
   const nested = new Map<string, TimelineItem[]>()
@@ -167,6 +180,7 @@ export function rowsOf({ items, running, earlier }: Timeline): Row[] {
       row.running = true
   const last = all.at(-1)
   if (last) last.live = running
+  if (last?.steps && isStill(timeline, last)) last.still = timeline.at
   return all
 }
 

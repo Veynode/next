@@ -69,6 +69,18 @@ test("the steps between two messages are one row, what waits for the person is n
   ])
 })
 
+test("a line of steps goes on between two of them, but not while the person is asked", () => {
+  const stillOf = (items: TimelineItem[], running = true) =>
+    rowsOf({ seq: 1, at: 7, running, items } as Timeline).at(-1)!.still
+  const steps = [tool("a"), tool("b")]
+  expect(stillOf(steps)).toBe(7)
+  expect(stillOf(steps, false)).toBeUndefined()
+  expect(stillOf([...steps, tool("c", { status: "running" })])).toBeUndefined()
+  expect(stillOf([tool("q", { ask: { requestId: "r", options: [] } }), ...steps])).toBeUndefined()
+  // What is under a single step, or under words, is not in their row.
+  expect(stillOf([tool("a")])).toBeUndefined()
+})
+
 test("a row of steps is the same until one of them changes", () => {
   const items = [tool("a"), tool("b")]
   const before = read(items)[0]!.steps

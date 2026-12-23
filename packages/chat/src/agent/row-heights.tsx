@@ -49,7 +49,16 @@ const row = (item: Shown<TimelineItem>, time?: string) => (
   />
 )
 const tool = (content: ToolItem["content"], more?: Partial<ToolItem>) =>
-  row({ kind: "tool", title: "Sample", toolKind: "read", status: "completed", content, locations: [], ...more })
+  row({
+    kind: "tool",
+    title: "Sample",
+    toolKind: "read",
+    status: "completed",
+    startedAt: 0,
+    content,
+    locations: [],
+    ...more,
+  })
 const words = (text: string): ToolItem["content"] => [{ type: "content", content: { type: "text", text } }]
 
 const find = (el: Element, slot: string) => el.querySelector(`[data-slot="${slot}"]`)!

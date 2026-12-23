@@ -23,6 +23,7 @@ function Chat({ count }: { count: number }) {
   const area = useRef<HTMLDivElement>(null);
   const position = useRef<VirtualListPosition>(undefined);
   const [left, setLeft] = useState(false);
+  const followed = useRef(0);
   /** Of rows put in the middle: below all others. */
   const nextId = useRef(1);
 
@@ -60,6 +61,11 @@ function Chat({ count }: { count: number }) {
           foot: () => setFoot((is) => !is),
           end: () => list.current!.scrollToEnd(),
           leave: () => setLeft((is) => !is),
+          followed: () => {
+            const px = followed.current;
+            followed.current = 0;
+            return px;
+          },
         },
         400,
         Number(query.get("seed") ?? 1),
@@ -97,6 +103,7 @@ function Chat({ count }: { count: number }) {
             height={(m, _, by) => (m.card ? undefined : by.bubble(m.text))}
             anchor="end"
             onAtEndChange={setAtEnd}
+            onFollow={(px) => (followed.current += px)}
             defaultPosition={position.current}
             onPositionChange={(now) => (position.current = now)}
           >

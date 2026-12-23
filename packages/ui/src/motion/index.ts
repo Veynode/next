@@ -7,4 +7,5 @@ export { AnimatePresence, motion, Reorder, useDragControls, useReducedMotion } f
 export { MotionProvider } from "./MotionProvider"
 export { hop, shake } from "./signals"
 export { duration, ease, transitions } from "./tokens"
+export { useRise } from "./use-rise"
 export type { DragControls } from "motion/react"

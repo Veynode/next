@@ -13,12 +13,15 @@ export interface Moves {
   readonly end: () => void;
   /** Takes the list away, or brings it back to where the reader was. */
   readonly leave: () => void;
+  /** How far `onFollow` said that the rows went up, since it was asked last. */
+  readonly followed: () => number;
 }
 
 /**
  * The package's test in a real browser: scrolls and changes the list at random, the same way for the
  * same seed, and looks at every frame. Nothing may be blank, overlap or leave a gap, the reader's row
- * stays where it is through every change, and a reader at the end stays there.
+ * stays where it is through every change, and a reader at the end stays there. What is said of the way there
+ * is how far it was: it is drawn as a glide.
  */
 export async function walk(area: HTMLElement, moves: Moves, steps = 400, seed = 1): Promise<string> {
   const next = random(seed);
@@ -147,5 +150,15 @@ export async function walk(area: HTMLElement, moves: Moves, steps = 400, seed = 
   moves.end();
   await frames();
   if (toEnd() > 1) wrong.push(`shown again: ${Math.round(toEnd())}px from the end`);
+  // Rows that come one by one, some of which have to be drawn to know how high they are.
+  for (let i = 0; i < 50; i++) {
+    const { el, box } = rows().at(-1)!;
+    moves.followed();
+    moves.add();
+    await frames();
+    const went = box.top - el.getBoundingClientRect().top;
+    const said = moves.followed();
+    if (Math.abs(went - said) > 1) wrong.push(`one more: went ${Math.round(went)}px, said ${Math.round(said)}px`);
+  }
   return wrong.length === 0 ? `${done} steps, nothing wrong` : `${done} steps: ${wrong.join("; ")}`;
 }

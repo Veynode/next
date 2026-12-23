@@ -21,7 +21,9 @@ A picture that the node only named (`Picture.named`) is drawn with `drawPicture`
 
 A press on a picture says so in `onPicture`, with an id that `picturesOf` (sent) and `unsentPicturesOf` (still in the composer) also give, with all that `PictureViewer` of `@veynode/ui` needs. `[data-picture]` in the `[data-chat]` of the `ChatRoom` is where it is on the page.
 
-Put both in a `ChatRoom`. "Working…" has a line of its own at the end, also when it is empty, so nothing moves when a turn ends.
+Put both in a `ChatRoom`.
+
+What an agent does now is said once, in one line, under a light: the step that runs, or when there is nothing else to say a word for thinking, "Pondering…", and after 5 seconds how long already (`Elapsed`). The word is one for the whole turn (`agent/thinking.ts`), and a star that changes its shape is before it (`TraceSpark`). A `StepRun` has the star for as long as more may come, also before what runs, so its words stay where they are; a single step has none, as it would lose it a moment later. What came last is left to be read for a second first (`use-quiet.ts`), and a prompt that is sent comes to rest first. Between the steps of a `StepRun` it is said in that line; under a prompt, an answer or a single step it has a place of its own at the end, just where the next row would be. That place is there also when it is empty, so nothing moves as it comes and goes, or when a turn ends. Only a row that begins with a thought takes it, as it is just as high: the word and its star stay where they are when the agent begins to think. It comes back with the next row, when the talk goes up anyway.
 
 ## The list of messages (`transcript/MessageList.tsx`)
 
@@ -47,7 +49,7 @@ A chat can have thousands of rows. They are a `VirtualList` (`@veynode/virtual-l
 | `Transcript` | The chat with a Bot: opens at its end, time separators, past messages do not animate. `renderApp` draws the card of an App, never the App itself: it is also drawn out of sight, and taken away when it is scrolled out of view |
 | `MessageView` | One message: what it thought, the bubble, what it did, what it is working on, what it asks you, in this order |
 | `Composer` | `Composer` of `@veynode/ui` in a chat: tells it whether the keyboard is on the screen (there Enter is a new line), and gives `ChatRoom` its field, which a sent bubble rises from |
-| `ThinkingLine` | "Thought for 4 seconds", with a Bot's thinking face; an agent has no icon there |
+| `ThinkingLine` | "Pondering…", then "Thought for 4s", with a Bot's thinking face; an agent has a star there while it thinks |
 | `SpeakerMark` | Who is speaking: a Bot has a face and speaks in bubbles; an Agent is a tool, so it has a sticker and speaks in body text |
 | `StepTrace` | What it did, one flat sticker per line |
 | `WorkStep` | What it is working on, with a state mark (Working / Done / Waiting for you…) |

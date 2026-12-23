@@ -51,6 +51,43 @@ function TraceIcon({ className, ...props }: React.ComponentProps<"span">) {
   )
 }
 
+/** The shapes the star goes through: how many rays, how far they reach, how thick they are, and their turn in degrees. */
+const STARS = [
+  [1, 0, 3, 0],
+  [4, 3.2, 1.8, 0],
+  [8, 4.8, 1.5, 0],
+  [6, 5.8, 1.8, 0],
+  [6, 6.6, 1.9, 30],
+  [6, 6.4, 2.7, 30],
+] as const
+const SIZE = 16
+
+/** Before what an agent thinks: a star that grows out of a dot and goes back into it, for as long as its line runs. */
+function TraceSpark() {
+  return (
+    <span
+      data-slot="trace-spark"
+      aria-hidden="true"
+      // All of them are at the same shape, so a line that takes the place of another one goes on with it.
+      ref={(el) => el?.firstElementChild?.getAnimations().forEach((turns) => (turns.startTime = 0))}
+    >
+      <svg viewBox={`0 0 ${STARS.length * SIZE} ${SIZE}`} stroke="currentColor" strokeLinecap="round">
+        {STARS.map(([rays, reach, width, turn], i) => (
+          <path
+            key={i}
+            strokeWidth={width}
+            d={Array.from({ length: rays }, (_, ray) => {
+              const angle = ((ray / rays) * 360 + turn - 90) * (Math.PI / 180)
+              const to = [Math.cos(angle) * reach, Math.sin(angle) * reach].map((n) => n.toFixed(2))
+              return `M${(i + 0.5) * SIZE} ${SIZE / 2}l${to.join(" ")}`
+            }).join("")}
+          />
+        ))}
+      </svg>
+    </span>
+  )
+}
+
 function TraceTitle({ className, ...props }: React.ComponentProps<"span">) {
   return <span data-slot="trace-title" className={cn("min-w-0 truncate", className)} {...props} />
 }
@@ -119,6 +156,7 @@ export {
   Trace,
   TraceIcon,
   TraceLine,
+  TraceSpark,
   TraceTitle,
   TraceDescription,
   TraceCollapsible,

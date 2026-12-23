@@ -123,13 +123,14 @@ export function summaryOf(steps: Step[], cwd: string): { did: string; failed: st
   }
 }
 
-export const runs = ({ item }: Step) => (item.kind === "tool" ? item.status === "running" : item.endedAt === undefined)
+export const runs = ({ item }: Pick<Step, "item">) =>
+  item.kind === "tool" ? item.status === "running" : item.endedAt === undefined
 
-/** What it is at, or was last. */
-export function nowOf(steps: Step[], cwd: string): string {
+/** What it is at, and since when, or what it was at last. Without words it thinks. */
+export function nowOf(steps: Step[], cwd: string): { words: string | undefined; since: number | undefined } {
   const last = steps.at(-1)
-  if (last?.item.kind === "thought" && runs(last)) return "Thinking…"
-  const calls = steps.filter(({ item }) => item.kind === "tool")
-  const { item } = calls.findLast(runs) ?? calls.at(-1) ?? {}
-  return item?.kind === "tool" ? shorten(item.title, cwd) : ""
+  if (last?.item.kind === "thought" && runs(last)) return { words: undefined, since: last.item.startedAt }
+  const calls = steps.flatMap((step) => (step.item.kind === "tool" ? [{ item: step.item, busy: runs(step) }] : []))
+  const { item, busy } = calls.findLast((call) => call.busy) ?? calls.at(-1) ?? {}
+  return { words: item ? shorten(item.title, cwd) : "", since: busy ? item?.startedAt : undefined }
 }

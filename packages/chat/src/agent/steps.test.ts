@@ -52,9 +52,9 @@ test("the line says what was done, how often, and what was not", () => {
 test("while it works, the line is what runs, or ran last", () => {
   const [done, busy] = [step("read", { title: "Read" }), step("execute", { title: "ls", status: "running" })]
   const thought = (endedAt?: number) => ({ item: { kind: "thought", endedAt }, nested: [] }) as unknown as Step
-  expect(nowOf([busy, done], "")).toBe("ls")
-  expect(nowOf([done, thought(1)], "")).toBe("Read")
-  expect(nowOf([done, thought()], "")).toBe("Thinking…")
+  expect(nowOf([busy, done], "").words).toBe("ls")
+  expect(nowOf([done, thought(1)], "")).toEqual({ words: "Read", since: undefined })
+  expect(nowOf([done, thought()], "").words).toBeUndefined()
 })
 
 test("a file whose texts are left out has the same counts as with them", () => {

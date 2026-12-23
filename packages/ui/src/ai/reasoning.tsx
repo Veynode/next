@@ -1,6 +1,8 @@
 "use client"
 
+import { useRise } from "../motion"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../primitives/collapsible"
+import { TraceLine, TraceTitle } from "../primitives/trace"
 import { cn } from "cn"
 import { cjk } from "@streamdown/cjk"
 import { ChevronDownIcon } from "lucide-react"
@@ -15,34 +17,36 @@ export const Reasoning = ({ className, ...props }: ReasoningProps) => (
   <Collapsible data-slot="reasoning" className={cn("not-prose", className)} {...props} />
 )
 
-export type ReasoningTriggerProps = Omit<ComponentProps<typeof CollapsibleTrigger>, "children"> & {
+export type ReasoningTriggerProps = ComponentProps<typeof CollapsibleTrigger> & {
+  /** It still thinks: there is a light over the words. */
   isStreaming?: boolean | undefined
-  /** How many seconds it thought. */
-  duration: number
-  /** Who is thinking, before the words. */
+  words: string
+  /** Who is thinking, before the words. `children` come after them. */
   icon?: ReactNode
 }
 
-export const ReasoningTrigger = memo(({ className, isStreaming, duration, icon, ...props }: ReasoningTriggerProps) => (
-  <CollapsibleTrigger
-    data-slot="reasoning-trigger"
-    className={cn(
-      "flex w-fit items-center gap-2 text-muted-foreground text-sm transition-colors outline-none hover:text-foreground",
-      className,
-    )}
-    {...props}
-  >
-    {icon}
-    {isStreaming ? (
-      <p data-slot="shimmer">Thinking…</p>
-    ) : (
-      <p>
-        Thought for {duration} {duration === 1 ? "second" : "seconds"}
-      </p>
-    )}
-    <ChevronDownIcon data-chevron className="size-4" />
-  </CollapsibleTrigger>
-))
+export const ReasoningTrigger = memo(
+  ({ className, isStreaming, words, icon, children, ...props }: ReasoningTriggerProps) => {
+    const title = useRise(words)
+    return (
+      <CollapsibleTrigger
+        data-slot="reasoning-trigger"
+        className={cn(
+          "flex w-fit items-center gap-1 text-muted-foreground text-sm transition-colors outline-none hover:text-foreground",
+          className,
+        )}
+        {...props}
+      >
+        <TraceLine {...(isStreaming && { status: "running" as const })}>
+          {icon}
+          <TraceTitle ref={title}>{words}</TraceTitle>
+          {children}
+        </TraceLine>
+        <ChevronDownIcon data-chevron className="size-4" />
+      </CollapsibleTrigger>
+    )
+  },
+)
 
 export type ReasoningContentProps = ComponentProps<typeof CollapsibleContent> & {
   children: string

@@ -4,7 +4,7 @@ import { type MouseEvent, type RefObject, type TransitionEvent, useEffect, useRe
 /** What opens or closes a panel under it. Not what opens a menu. */
 const LINE = "[aria-expanded]:not([aria-haspopup])"
 const AIR = 12
-/** Less than this below the panel is only the list's own end: a line, and "Working…". */
+/** Less than this below the panel is only the list's own end: a line, which may say that the agent thinks. */
 const TAIL = 80
 /** A panel is open after this, also when it says nothing of it. */
 const LONGEST = 600

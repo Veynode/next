@@ -5,24 +5,17 @@
    surfaces, 1px, the radius table, and the motion verbs (glide for content that opens, tint
    for the rest). */
 
-/* shimmer = the design language's "slide to unlock" sweep (states: Thinking / Working). The words stand still, and a
-   veil in the colour of the page goes over them: with a gap in it that shows them lighter in the dark, and none but in
-   its middle in the light. Only its transform moves, which costs next to nothing. A background or a mask that moves
-   has the page painted 60 times a second for as long as an agent works. */
-[data-slot="shimmer"],
+/* shimmer = the design language's "slide to unlock" sweep: the words of what goes on now, as Thinking or a step that
+   runs. They stand still in the page's full ink under a veil in the page's colour, which makes them as quiet as the
+   lines around them; where its gap goes over them they come out. So they can be read at every moment. Only its transform
+   moves, which costs next to nothing. A background or a mask that moves has the page painted 60 times a second for as
+   long as an agent works. */
 [data-slot="trace-line"][data-status="running"] > [data-slot="trace-title"] {
-  --rest: 0%;
-  --middle: 100%;
-  --half: 20px;
-  --angle: 100deg;
+  --veil: color-mix(in srgb, var(--background) 42%, transparent);
+  --half: calc(3ch + 40px);
   position: relative;
   overflow: hidden;
-
-  @variant dark {
-    --rest: 41%;
-    --middle: 0%;
-    -webkit-text-fill-color: white;
-  }
+  -webkit-text-fill-color: var(--foreground);
 
   &::after {
     content: "";
@@ -31,37 +24,41 @@
     left: 0;
     width: calc(200% + 2 * var(--half));
     pointer-events: none;
-    --veil-rest: color-mix(in srgb, var(--background) var(--rest), transparent);
-    --veil-middle: color-mix(in srgb, var(--background) var(--middle), transparent);
     background: linear-gradient(
-      var(--angle),
-      var(--veil-rest) calc(50% - var(--half)),
-      var(--veil-middle) 50%,
-      var(--veil-rest) calc(50% + var(--half))
+      110deg,
+      var(--veil) calc(50% - var(--half)),
+      transparent 50%,
+      var(--veil) calc(50% + var(--half))
     );
-    animation: shimmer 2.4s linear infinite;
-  }
-}
-[data-slot="shimmer"] {
-  display: inline-block;
-  overflow: visible;
-  contain: paint; /* it cuts too, and leaves the baseline of the line where it is */
-  color: var(--muted-foreground);
-}
-[data-slot="trace-line"][data-status="running"] > [data-slot="trace-title"] {
-  --half: calc(3ch + 40px);
-  --angle: 110deg;
-
-  &:not(.dark *) {
-    --middle: 80%; /* its words never go all the way */
-  }
-  &::after {
-    animation-duration: 2s;
+    animation: shimmer 2s linear infinite;
   }
 }
 @keyframes shimmer {
   from {
     transform: translateX(calc(-50% - var(--half)));
+  }
+}
+
+/* The star before what an agent thinks. Its shapes lie side by side, and one of them is seen. They follow one another in
+   steps, as the letters of a terminal would; here too only the transform moves. */
+[data-slot="trace-spark"] {
+  flex: none;
+  width: 16px;
+  overflow: hidden;
+  color: var(--link);
+
+  > svg {
+    display: block;
+    width: 600%;
+    transform: translateX(calc(-100% * 5 / 6));
+  }
+  [data-status="running"] > & > svg {
+    animation: spark 0.72s steps(6, jump-none) infinite alternate;
+  }
+}
+@keyframes spark {
+  from {
+    transform: none;
   }
 }
 

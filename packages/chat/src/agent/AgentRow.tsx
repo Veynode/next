@@ -17,6 +17,7 @@ import { SentTextPart } from "./SentTextPart"
 import { ShowMore } from "./ShowMore"
 import { StepRun } from "./StepRun"
 import { TakeoverStep } from "./TakeoverStep"
+import { ThinkingContext } from "./thinking"
 import { type Picture, type PromptItem, type ThoughtItem, type TimelineItem, waits } from "./timeline"
 import { ToolStep } from "./ToolStep"
 import type { OnAnswer } from "./types"
@@ -26,6 +27,7 @@ export const NONE: TimelineItem[] = []
 
 export type AgentRowProps = Pick<Row, "item" | "nested" | "live" | "running"> & {
   steps?: Row["steps"]
+  still?: Row["still"]
   time?: string | undefined
   cwd: string
   onAnswer: OnAnswer
@@ -35,10 +37,10 @@ export type AgentRowProps = Pick<Row, "item" | "nested" | "live" | "running"> & 
 
 /** One thing in an agent's session. How high it is, is worked out in row-heights.tsx: what changes here may change there. */
 export const AgentRow = memo((props: AgentRowProps) => {
-  const { item, steps, nested, time, live, running, cwd, onAnswer, onPicture } = props
+  const { item, steps, still, nested, time, live, running, cwd, onAnswer, onPicture } = props
   if (steps)
     return (
-      <StepRun id={item.id} steps={steps} live={live} cwd={cwd}>
+      <StepRun id={item.id} steps={steps} live={live} still={still} cwd={cwd}>
         {(step) => (
           <AgentRow {...step} live={false} running={running} cwd={cwd} onAnswer={onAnswer} onPicture={onPicture} />
         )}
@@ -104,12 +106,13 @@ AgentRow.displayName = "AgentRow"
 
 function Thought({ item, streaming }: { item: ThoughtItem; streaming: boolean }) {
   const [open, setOpen] = useKept(`${item.id} open`, false)
+  const word = use(ThinkingContext)
   const seconds = Math.max(1, Math.round(((item.endedAt ?? item.startedAt) - item.startedAt) / 1000))
   return (
     <ThinkingLine
       bot={AGENT}
       thought={{ seconds, text: item.text }}
-      streaming={streaming}
+      still={streaming ? { word, since: item.startedAt } : undefined}
       open={open}
       onOpenChange={setOpen}
     />

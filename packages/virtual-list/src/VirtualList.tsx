@@ -689,8 +689,9 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   };
   /** The same as it is painted: what the engine has to correct while the reader scrolls, it keeps back until later. */
   const yPainted = (index: number): number => {
+    const y = yOf(index); // before the end is read, which it may move
     const keptBack = (v.measurementsCache.at(-1)?.end ?? 0) - v.getTotalSize();
-    return yOf(index) - keptBack;
+    return y - keptBack;
   };
   const marked = (): void => {
     const index = v.range?.startIndex;

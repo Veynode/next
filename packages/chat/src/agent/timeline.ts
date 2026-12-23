@@ -97,6 +97,8 @@ export type ToolItem = Base & {
    * and in_progress are both `running`: agents do not keep them apart.
    */
   status: "running" | "completed" | "failed" | "stopped" | "unknown"
+  /** When it began, or was allowed to. */
+  startedAt: number
   content: ToolCallContent[]
   locations: ToolCallLocation[]
   /** The command it runs, when it runs one. */
@@ -432,6 +434,7 @@ function add(timeline: Growing, event: SessionEvent): void {
         const chosen = answer.kind === "option" && item.ask.options.find((o) => o.optionId === answer.optionId)
         return {
           ...item,
+          startedAt: event.at,
           // An agent says itself how its call ended. The App may be gone, or the node was.
           ...(!chosen && item.outlives && { status: "stopped" as const }),
           ask: {
@@ -586,6 +589,7 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
     title: "Tool",
     toolKind: "other",
     status: "running",
+    startedAt: at,
     content: [],
     locations: [],
   }

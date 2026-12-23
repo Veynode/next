@@ -65,10 +65,14 @@ html[data-stack-tight] [data-slot="chat-room"] {
   border-radius: 0;
   padding: 0;
 }
-[data-working="text"] {
-  animation: chat-still-working var(--dur-glide) var(--ease-out);
+[data-later] {
+  animation: chat-later var(--dur-glide) var(--ease-out) backwards;
 }
-@keyframes chat-still-working {
+/* When the sent message is in its place, and the talk above it too (transcript/use-glide.ts). */
+[data-later="sent"] {
+  animation-delay: var(--dur-travel);
+}
+@keyframes chat-later {
   from {
     opacity: 0;
   }

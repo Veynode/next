@@ -7,12 +7,14 @@ import {
   TraceDescription,
   TraceLine,
   TraceTitle,
+  useRise,
 } from "@veynode/ui"
 import { MessageResponse } from "@veynode/ui/markdown"
 import type { ToolKind } from "@veynode/protocol"
 import { type ReactNode, use } from "react"
 
 import { AppsContext } from "../apps/AppCard"
+import { Elapsed } from "../parts/Elapsed"
 import { useKept } from "../parts/kept"
 import { FileChange } from "./FileChange"
 import { PermissionCard } from "./PermissionCard"
@@ -69,9 +71,12 @@ export function ToolStep({ item, cwd, onAnswer, children, waiting = false }: Too
       {children}
     </>
   )
+  const title = shorten(item.title, cwd)
+  const words = useRise(title)
   const line = (
     <TraceLine {...statusOf(item, asks)}>
-      <TraceTitle>{shorten(item.title, cwd)}</TraceTitle>
+      <TraceTitle ref={words}>{title}</TraceTitle>
+      {item.status === "running" && !asks && <Elapsed since={item.startedAt} />}
       {outcome(item) && <TraceDescription>{outcome(item)}</TraceDescription>}
       {/* Without motion there is no light over the words. */}
       {item.status === "running" && !asks && (

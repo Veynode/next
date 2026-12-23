@@ -128,7 +128,7 @@ const samples = {
 
 ## Testing
 
-Scrolling needs a real layout, so it is tested in the browser: **Check** in the demo scrolls, changes, hides, leaves and opens a chat 400 times at random and looks at every painted frame for blank parts, gaps, a reader's row that moved, and an end that was left. Then it hides the list on its own. `?seed=2` walks another way, `?count=5000` is a longer chat. Run it in Chromium after a change to how the list scrolls or measures; in Safari and in the iOS simulator before a release and after an update of `@tanstack/virtual-core`.
+Scrolling needs a real layout, so it is tested in the browser: **Check** in the demo scrolls, changes, hides, leaves and opens a chat 400 times at random and looks at every painted frame for blank parts, gaps, a reader's row that moved, an end that was left, and an `onFollow` that said something else than what happened. Then it hides the list on its own. `?seed=2` walks another way, `?count=5000` is a longer chat. Run it in Chromium after a change to how the list scrolls or measures; in Safari and in the iOS simulator before a release and after an update of `@tanstack/virtual-core`.
 
 ## How it works
 
