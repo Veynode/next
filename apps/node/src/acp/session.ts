@@ -44,7 +44,7 @@ import { askingOf, isOwnTool, kindOf } from "./asking";
 import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
 import { type Around, BaseSession } from "./base-session";
-import { STOP_TASK, TASKS_WANTED } from "./claude-tasks";
+import { STOP_TASK, TASKS_WANTED, type Unlisted } from "./claude-tasks";
 import type { AgentConnection } from "./connection";
 import { failureIn, failureOf, onceMore, retryIn, sentenceOf } from "./failures";
 import { handoff } from "./handoff";
@@ -142,8 +142,8 @@ export class AgentSession extends BaseSession {
   #steering: Promise<void> | undefined;
   #starting = false;
   #tasks: BackgroundTask[] = [];
-  /** How many more its agent has: nobody sees them, but it is not to end meanwhile. */
-  #unlisted = 0;
+  /** What more its agent has: it is not to end meanwhile. */
+  #unlisted: Unlisted = NONE;
   #draft: boolean;
   /** Settings to make once the agent is there. */
   #wanted: Setting[];
@@ -188,6 +188,8 @@ export class AgentSession extends BaseSession {
     this.#draft = draft !== undefined;
     this.#wanted = draft?.wanted ?? [];
     this.#window = windowOf(record.state);
+    // They go with the next prompt, or when the person says so.
+    if (!draft) this.#queue = this.store.readQueue(record.session.id);
     // The node stopped in the middle of a turn, or while something was asked. That cannot be answered any more.
     if (record.session.status !== "idle") {
       const wasAsked = this.#closeQuestions();
@@ -251,7 +253,7 @@ export class AgentSession extends BaseSession {
     if (program.id === id) return;
     if (this.#parent) throw new Error("A side chat keeps its agent");
     if (this.#draft) throw new Error("This chat has not begun yet");
-    if (this.#working) throw new Error(`${name} is still at work. Stop it first, or wait until it is done.`);
+    if (this.#works) throw new Error(`${name} is still at work. Stop it first, or wait until it is done.`);
     if (this.#tasks.length > 0)
       throw new Error(`${name} still has something running in the background. Stop it first.`);
     this.#disconnect();
@@ -274,7 +276,8 @@ export class AgentSession extends BaseSession {
   /** The MCP servers are others now. An agent learns of its servers only when it opens a session. */
   serversChanged(): void {
     if (!this.#connection) return;
-    if (this.#working) {
+    // It learns of them once it rests.
+    if (this.#isBusy) {
       this.#outdated = true;
       return;
     }
@@ -296,8 +299,11 @@ export class AgentSession extends BaseSession {
       this.record.session = { ...this.session, createdAt: Date.now() };
       this.save();
     }
-    if (this.#working) this.#setQueue([...this.#queue, { id: crypto.randomUUID(), content: kept }]);
-    else {
+    // After what waits since before the node was started again, in the same turn.
+    if (this.#working || this.#queue.length > 0) {
+      this.#setQueue([...this.#queue, { id: id ?? crypto.randomUUID(), content: kept }]);
+      if (!this.#working) this.#work = this.#workOn();
+    } else {
       // Also for a node that is started again before the page has its answer. One that waits is gone then.
       if (id !== undefined) {
         this.record.lastPrompt = id;
@@ -308,7 +314,8 @@ export class AgentSession extends BaseSession {
   }
 
   hasHeard(promptId: string): boolean {
-    return this.#heard.includes(promptId) || this.record.lastPrompt === promptId;
+    const isInQueue = this.#queue.some(({ id }) => id === promptId);
+    return isInQueue || this.#heard.includes(promptId) || this.record.lastPrompt === promptId;
   }
 
   /** Asks once more for what the turn that failed last did not get done. */
@@ -334,14 +341,19 @@ export class AgentSession extends BaseSession {
     return content;
   }
 
-  /** Stops the turn that is running. */
+  /** Stops the turn that is running. What waits is next then. */
   async cancel(): Promise<void> {
-    if (!this.#working) return this.#dropQuestions("app", "takeover", "secret", "server");
-    if (this.#cancelled) return;
+    if (!this.#works) {
+      this.#dropQuestions("agent", "app", "takeover", "secret", "server");
+      if (this.#queue.length > 0) this.#work = this.#workOn();
+      return;
+    }
+    if (this.#working && this.#cancelled) return;
     this.#cancelled = true;
     this.#computer.stop(this.session.id);
     this.#dropQuestions("agent", "takeover", "secret", "server");
     // One that does not listen is ended, and the turn with it.
+    clearTimeout(this.#overdue);
     this.#overdue = setTimeout(() => this.#disconnect("hangs"), CANCEL_MS);
     const connection = await this.#connection?.catch(() => undefined);
     const sessionId = this.#agentSessionId;
@@ -386,10 +398,13 @@ export class AgentSession extends BaseSession {
     const isThere = () => this.#tasks.some(({ id }) => id === taskId);
     const connection = await this.#connection;
     if (!connection || !isThere()) return;
-    const { stopped } = await connection.agent.request<{ stopped: boolean }>(STOP_TASK, {
-      sessionId: this.#agentSessionId,
-      asyncTaskId: taskId,
-    });
+    const { stopped } = await connection.agent
+      .request<{ stopped: boolean }>(STOP_TASK, { sessionId: this.#agentSessionId, asyncTaskId: taskId })
+      .catch((error: unknown) => {
+        // With its last task an agent may end before it answers.
+        if (isThere()) throw error;
+        return { stopped: true };
+      });
     if (!stopped && isThere()) throw new Error("This task cannot be stopped from here");
   }
 
@@ -437,12 +452,27 @@ export class AgentSession extends BaseSession {
     this.#disconnect(this.#working && this.#cancelled ? "hangs" : undefined);
   }
 
-  async #workOn(content: ContentBlock[], how?: "again"): Promise<void> {
+  /** Whether the agent works: on what the person asked, or on something it began itself. */
+  get #works(): boolean {
+    return this.#working || this.#unlisted.turns > 0;
+  }
+
+  /** Not any more once that turn is over: what the agent asks later, by itself, is something else. */
+  get #isStopping(): boolean {
+    return this.#cancelled && this.#works;
+  }
+
+  get #isBusy(): boolean {
+    return this.#working || this.#tasks.length > 0 || this.#unlisted.count > 0;
+  }
+
+  /** `content`: before what waits. */
+  async #workOn(content?: ContentBlock[], how?: "again"): Promise<void> {
     this.#working = true;
     this.#stayAwake();
     this.#use();
     try {
-      await this.#turn([content], how);
+      if (content) await this.#turn([content], how);
       for (;;) {
         // It may bring back what the turn did not take any more.
         await this.#steering;
@@ -458,15 +488,14 @@ export class AgentSession extends BaseSession {
       this.#working = false;
       this.#stayAwake();
       this.#computer.release(this.session.id);
-      if (this.#outdated) this.#disconnect();
-      else this.#restWhenIdle();
+      this.#restWhenIdle();
     }
   }
 
   /** The computer does not fall asleep while the agent works, but may while it only waits for the person. */
   #stayAwake(): void {
     const waits = [...this.#asked.values()].some(({ by }) => by === "agent");
-    this.#awake.set(this.session.id, this.#working && !waits && !this.over);
+    this.#awake.set(this.session.id, this.#works && !waits && !this.over);
   }
 
   /** What the next turn is about: all that waits, up to a command. That has a turn of its own. */
@@ -491,8 +520,11 @@ export class AgentSession extends BaseSession {
     const before = this.#queue;
     const prompts = before.filter((prompt) => !this.#isCommand(prompt));
     if (prompts.length === 0) return;
-    // From here on nobody can take them back.
-    this.#setQueue(before.filter((prompt) => !prompts.includes(prompt)));
+    // From here on nobody can take them back. They are kept until the agent has them: rather twice than lost.
+    this.#setQueue(
+      before.filter((prompt) => !prompts.includes(prompt)),
+      before,
+    );
     const taken = await Promise.all(
       prompts.map(({ content }) => {
         const request = { sessionId, prompt: content, _meta: { steering: { idleBehavior: "promptRequired" } } };
@@ -504,7 +536,7 @@ export class AgentSession extends BaseSession {
     );
     if (this.over) return;
     for (const [i, { content }] of prompts.entries()) if (taken[i]) this.log({ type: "prompt", content, waited: true });
-    if (taken.every(Boolean)) return;
+    if (taken.every(Boolean)) return this.#keepQueue();
     // The turn is ending. They wait for the next one, where they were.
     const now = this.#queue;
     const back = before.filter((prompt) => now.includes(prompt) || taken[prompts.indexOf(prompt)] === false);
@@ -513,6 +545,7 @@ export class AgentSession extends BaseSession {
 
   async #turn(prompts: ContentBlock[][], how?: "waited" | "again"): Promise<void> {
     this.#cancelled = false;
+    clearTimeout(this.#overdue);
     this.#tools.clear();
     const content = prompts.flat();
     this.setSession({
@@ -522,7 +555,14 @@ export class AgentSession extends BaseSession {
       updatedAt: Date.now(),
     });
     const { titles, blocks } = this.apps.takeNotes();
-    const missed = this.#missed();
+    let missed: ContentBlock | undefined;
+    let failed: { error: unknown } | undefined;
+    try {
+      missed = this.#missed();
+    } catch (error) {
+      // Its files could not be written. What the person wrote is in the log all the same.
+      failed = { error };
+    }
     for (const [i, prompt] of prompts.entries())
       this.log({
         type: "prompt",
@@ -535,6 +575,7 @@ export class AgentSession extends BaseSession {
     this.tellWords();
     let connection: AgentConnection | undefined;
     try {
+      if (failed) throw failed.error;
       // Behind the person's words: a command of the agent's is only one at the start.
       const prompt = [...content, ...blocks];
       // Before them, or it does once more what was asked last in there.
@@ -576,7 +617,7 @@ export class AgentSession extends BaseSession {
       clearTimeout(this.#overdue);
       this.#setRetrying(null);
       this.#dropQuestions("agent");
-      this.#setStatus(this.#asked.size > 0 ? "waiting" : "idle");
+      this.#setStatus(this.#asked.size > 0 ? "waiting" : this.#unlisted.turns > 0 ? "running" : "idle");
     }
   }
 
@@ -658,10 +699,7 @@ export class AgentSession extends BaseSession {
       onTasks: (sessionId, tasks) => {
         if (!this.#agentSessionId || sessionId === this.#agentSessionId) this.#setTasks(tasks);
       },
-      onUnlisted: (count) => {
-        this.#unlisted = count;
-        this.#restWhenIdle();
-      },
+      onUnlisted: (now) => this.#setUnlisted(now),
       onPermission: (request) => this.#askPermission(request),
       onQuestion: (request) => this.#askQuestion(request),
       onExit: () => {
@@ -671,7 +709,8 @@ export class AgentSession extends BaseSession {
             if (current !== mine) return;
             this.#use();
             this.#connection = undefined;
-            this.#unlisted = 0;
+            this.#dropQuestions("agent");
+            this.#setUnlisted(NONE);
             this.#setTasks([]);
           },
           () => undefined,
@@ -865,7 +904,7 @@ export class AgentSession extends BaseSession {
     const asksItself = () => ASKING_TOOLS.some((name) => isOwnTool(name, toolCall, before));
     // Which of two ways of it is the person's to say.
     const isAllowed = this.#isBypassed && !another;
-    if (once && !this.#parent && !this.#cancelled && (isAllowed || asksItself()))
+    if (once && !this.#parent && !this.#isStopping && (isAllowed || asksItself()))
       return { outcome: { outcome: "selected", optionId: once.optionId } };
     const answer = await this.#ask((requestId) => ({ type: "permission", requestId, toolCall, options }));
     return {
@@ -945,7 +984,9 @@ export class AgentSession extends BaseSession {
     if (!chosen) return;
     const went = chosen === "add" ? await this.#addServer(name, config) : `I do not want the MCP server ${name}`;
     await this.#work;
-    if (!this.#cancelled && !this.over) this.prompt([{ type: "text", text: went }]);
+    if (this.#cancelled || this.over) return;
+    const tools = this.#outdated ? "You get its tools once nothing of yours runs in the background" : HAS_TOOLS;
+    this.prompt([{ type: "text", text: went.replace(HAS_TOOLS, tools) }]);
   }
 
   async #addServer(name: string, config: McpServerConfig): Promise<string> {
@@ -957,7 +998,7 @@ export class AgentSession extends BaseSession {
     const added = `I added the MCP server ${name}`;
     const server = this.servers.get(name);
     return server.tools().then(
-      () => `${added}. You have its tools now`,
+      () => `${added}. ${HAS_TOOLS}`,
       () =>
         server.info.status === "sign_in"
           ? `${added}. It wants me to sign in first, in Settings`
@@ -971,7 +1012,7 @@ export class AgentSession extends BaseSession {
     signal?: AbortSignal,
     put?: Asked["put"],
   ): Promise<Given> {
-    if (this.#cancelled && by !== "app") return Promise.resolve({ kind: "cancelled" });
+    if (this.#isStopping && by !== "app") return Promise.resolve({ kind: "cancelled" });
     const requestId = crypto.randomUUID();
     const entry = question(requestId);
     const before = entry.type === "permission" ? this.events.about(entry.toolCall.toolCallId) : [];
@@ -982,7 +1023,7 @@ export class AgentSession extends BaseSession {
         this.#asked.delete(requestId);
         this.#stayAwake();
         this.log({ type: "answer", requestId, answer });
-        this.#setStatus(this.#asked.size > 0 ? "waiting" : this.#working ? "running" : "idle");
+        this.#setStatus(this.#asked.size > 0 ? "waiting" : this.#works ? "running" : "idle");
         resolve(answer);
       };
       const takeover = entry.type === "takeover" ? entry.takeover : undefined;
@@ -1049,8 +1090,10 @@ export class AgentSession extends BaseSession {
   #disconnect(why?: "hangs"): void {
     this.#use();
     this.#connection = undefined;
+    this.#outdated = false;
     this.#agentSessionId = undefined;
-    this.#unlisted = 0;
+    this.#dropQuestions("agent");
+    this.#setUnlisted(NONE);
     this.#closeEntry?.();
     this.#closeEntry = undefined;
     this.apps.agentEnded();
@@ -1067,7 +1110,8 @@ export class AgentSession extends BaseSession {
 
   #restWhenIdle(): void {
     this.#use();
-    if (!this.#connection || this.#working || this.#tasks.length > 0 || this.#unlisted > 0) return;
+    if (!this.#connection || this.#isBusy) return;
+    if (this.#outdated) return this.#disconnect();
     this.#idle = setTimeout(() => this.#rest(), IDLE_MS);
     this.#others.add(this.session.id, () => this.#rest());
   }
@@ -1141,16 +1185,43 @@ export class AgentSession extends BaseSession {
     this.#restWhenIdle();
   }
 
+  #setUnlisted(now: Unlisted): void {
+    const did = this.#unlisted.turns > 0;
+    this.#unlisted = now;
+    const does = now.turns > 0;
+    if (did !== does) {
+      if (!this.#working) {
+        clearTimeout(this.#overdue);
+        // Stop was said to what is over now, or to a turn before this one.
+        this.#cancelled = false;
+        if (this.#asked.size === 0) this.#setStatus(does ? "running" : "idle");
+      }
+      this.#stayAwake();
+    }
+    this.#restWhenIdle();
+  }
+
   /** What waits, as pages get it: a secret that the person wrote into it themselves is not for all of them. */
   get #shownQueue(): Waiting[] {
     return this.#beside.hidden.clean(this.#queue);
   }
 
-  #setQueue(queue: Waiting[]): void {
+  /** `kept`: what is to be there when the node is started again. */
+  #setQueue(queue: Waiting[], kept?: Waiting[]): void {
     this.#queue = queue;
+    this.#keepQueue(kept);
     this.listener.onState(this.session.id, { queue: this.#shownQueue });
   }
+
+  #keepQueue(queue: Waiting[] = this.#queue): void {
+    if (this.over) return;
+    // As in the log: no secret gets on the disk.
+    this.store.saveQueue(this.session.id, this.#beside.hidden.clean(queue));
+  }
 }
+
+const HAS_TOOLS = "You have its tools now";
+const NONE: Unlisted = { count: 0, turns: 0 };
 
 /** The context its agent said it has, as it was kept. */
 const windowOf = (state: SessionRecord["state"]) =>

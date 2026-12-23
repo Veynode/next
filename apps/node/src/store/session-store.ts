@@ -1,18 +1,10 @@
 import type { AppCsp, BenchTab, ContentBlock, PromptContent, Session, SessionState } from "@veynode/protocol";
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { readJson, replaceFile } from "./json-file";
 
 /** An App's page as its server gives it. */
 export type AppView = { html: string; csp?: AppCsp | undefined; mayCopy?: boolean | undefined };
@@ -125,10 +117,7 @@ export class SessionStore {
     const { id } = record.session;
     const file = join(this.#folder, id, "session.json");
     try {
-      mkdirSync(join(this.#folder, id), { recursive: true, mode: 0o700 });
-      // Written beside it first, so that a crash leaves the old one or the new one.
-      writeFileSync(`${file}.new`, JSON.stringify({ ...record, version: VERSION }));
-      renameSync(`${file}.new`, file);
+      replaceFile(file, JSON.stringify({ ...record, version: VERSION }));
       this.#unwritten.delete(id);
       return true;
     } catch (error) {
@@ -136,6 +125,22 @@ export class SessionStore {
       this.#unwritten.add(id);
       return false;
     }
+  }
+
+  /** The prompts that wait for the agent, so that they are there when the node was started again. */
+  saveQueue(id: string, queue: SessionState["queue"]): void {
+    const file = join(this.#folder, id, "queue.json");
+    try {
+      if (queue.length > 0) replaceFile(file, JSON.stringify(queue));
+      else rmSync(file, { force: true });
+    } catch (error) {
+      console.warn(`What waits in session ${id} cannot be written:`, error);
+    }
+  }
+
+  readQueue(id: string): SessionState["queue"] {
+    const queue = readJson<SessionState["queue"]>(join(this.#folder, id, "queue.json"));
+    return Array.isArray(queue) ? queue : [];
   }
 
   isSaved(id: string): boolean {
