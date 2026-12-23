@@ -27,6 +27,8 @@ Git as an MCP App: a server on standard input and output, and the page its tool 
 
 **Conflicts.** What would end in one is taken back, and the page then offers to have it with its conflicts. That is left to Git itself, with its files in `.git`: a terminal and an agent know what waits here as well, and the page also shows what was begun by one of them. `conflicts.ts` reads the two versions of a file from Git's marks in it, not from the index, so that what somebody has already resolved by hand stays. The page draws them as a diff of one against the other, and sends what the person chose as the lines of theirs that take the place of ours.
 
+**A pull** by itself only goes forward. With new commits on both sides the page asks whether it is to be a rebase or a merge: neither is a choice to make for somebody.
+
 **All or nothing.** A merge, a cherry-pick or a revert that meets a conflict is taken back at once, and the folder is as it was, unless the person has asked for the conflicts. None is begun when it would go over a file that Git ignores: Git does that without a word. A stash is merged without the folder first as well (Git 2.38), and is only brought back when all of it fits. A branch is only deleted when its commits are in another one.
 
 **One file.** The sandbox lets a page load nothing, so `vite.config.ts` puts scripts and styles into one HTML of 1 MB. The languages that color the diffs would be 2 MB more: they are files beside the server, and the page reads one (`ui://git/language/<name>`) when it shows the first file in it. A dialog is in the page's own panel and covers no more than that.

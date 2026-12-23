@@ -72,6 +72,11 @@ async function bring(tool: string, args: Record<string, unknown>, doing = act(to
   }
 }
 
+/** The branch here gets the commits of another one, given in full. */
+export const mergeHere = (ref: string): Promise<void> => bring("merge", { ref })
+export const rebaseOnto = (ref: string, { branch }: Pick<GitStatus, "branch">): Promise<void> =>
+  bring("rebase", { ref }, move(`Rebased ${branch} onto ${nameOf(ref)}`, "rebase", { ref }))
+
 /** `from`: a commit or a branch, for Git and for the person. What is not committed comes along. */
 export const newBranch = (from?: { ref: string; name: string }): Naming => ({
   title: "New branch",
@@ -245,11 +250,11 @@ export function branchDeeds(
           ...(isOpen
             ? []
             : [{ name: `Compare with ${branch}`, icon: <GitCompareIcon />, onClick: () => change({ opened: ref }) }]),
-          { name: `Merge into ${branch}`, icon: <GitMergeIcon />, onClick: () => run(bring("merge", { ref })) },
+          { name: `Merge into ${branch}`, icon: <GitMergeIcon />, onClick: () => run(mergeHere(ref)) },
           {
             name: `Rebase ${branch} onto it`,
             icon: <GitPullRequestArrowIcon />,
-            onClick: () => run(bring("rebase", { ref }, move(`Rebased ${branch} onto ${name}`, "rebase", { ref }))),
+            onClick: () => run(rebaseOnto(ref, { branch })),
           },
           {
             name: `Reset ${branch} to it`,

@@ -42,6 +42,9 @@ export type GitUnderWay = { what: "merge" | "rebase" | "cherry-pick" | "revert";
 /** How a refusal begins that there would be conflicts. The same can then be asked for with them. */
 export const CONFLICTS = "Conflicts in ";
 
+/** How a refusal to pull ends when there are commits on both sides. The person then says how they come together. */
+export const BOTH_NEW = "both have new commits";
+
 /**
  * A file that Git could not merge. `names`: what its marks call the two sides. Its two versions, which are the same but
  * for the conflicts; or, where there is no text to choose from, which of the two there are.

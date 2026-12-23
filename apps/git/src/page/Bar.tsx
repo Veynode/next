@@ -2,11 +2,12 @@ import { Button, Picker, Spinner, toast } from "@veynode/ui"
 import { ArrowUpIcon, ChevronDownIcon, GitBranchIcon } from "lucide-react"
 import { useState } from "react"
 
-import type { GitStatus } from "../git"
+import { BOTH_NEW, type GitStatus } from "../git"
 import { BranchPicker } from "./BranchPicker"
 import { newBranch, renameBranch, switchTo } from "./deeds"
 import { ForceDialog } from "./ForceDialog"
 import { useNaming } from "./NameDialog"
+import { PullDialog } from "./PullDialog"
 import { act, change, type Tab } from "./store"
 
 const names: Record<Tab, string> = {
@@ -75,6 +76,7 @@ export function Bar({ status, scope, lines, withChat }: BarProps) {
 function BranchControl({ status }: { status: GitStatus }) {
   const [naming, askName] = useNaming()
   const [forcing, setForcing] = useState(false)
+  const [pulling, setPulling] = useState(false)
   /** What Git is at. One thing at a time: each changes what the next would start from. */
   const [busy, setBusy] = useState<"push" | "other">()
   const { branch, hasRemote, upstream, ahead, behind } = status
@@ -84,6 +86,11 @@ function BranchControl({ status }: { status: GitStatus }) {
     setBusy(what)
     void request.catch((error: Error) => toast.error(error.message)).finally(() => setBusy(undefined))
   }
+  const pull = () =>
+    act("pull").catch((error: Error) => {
+      if (!error.message.endsWith(BOTH_NEW)) throw error
+      setPulling(true)
+    })
   const commits = `${ahead} ${ahead === 1 ? "commit" : "commits"}`
   return (
     <div className="ml-auto flex min-w-0 items-center rounded-sm bg-secondary max-md:rounded-lg">
@@ -93,6 +100,12 @@ function BranchControl({ status }: { status: GitStatus }) {
         open={forcing && replaces}
         onOpenChange={setForcing}
         onForce={() => run("push", act("force_push"))}
+      />
+      <PullDialog
+        status={status}
+        open={pulling && ahead > 0 && behind > 0}
+        onOpenChange={setPulling}
+        run={(request) => run("other", request)}
       />
       <BranchPicker
         title="Branch"
@@ -117,7 +130,7 @@ function BranchControl({ status }: { status: GitStatus }) {
                 {
                   name: "Pull",
                   end: behind > 0 && <span className="text-muted-foreground tabular-nums">{behind}</span>,
-                  onClick: () => run("other", act("pull")),
+                  onClick: () => run("other", pull()),
                 },
               ]
             : []),

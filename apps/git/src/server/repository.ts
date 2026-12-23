@@ -18,7 +18,7 @@ import type {
   GitText,
   Moved,
 } from "../git";
-import { CONFLICTS } from "../git";
+import { BOTH_NEW, CONFLICTS } from "../git";
 import { existsSync, type Stats } from "node:fs";
 import { lstat, mkdir, mkdtemp, readFile, readlink, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -372,6 +372,9 @@ export class Repository {
   pull(): Promise<void> {
     return this.#change(async () => {
       await this.#git(["fetch"], { timeout: LONG_MS });
+      const { branch, upstream, distance } = await this.#head();
+      if (distance && distance.ahead > 0 && distance.behind > 0)
+        throw new Error(`${branch} and ${upstream} ${BOTH_NEW}`);
       await this.#git(["merge", "--ff-only", "--no-overwrite-ignore", "@{upstream}"], { timeout: LONG_MS });
     });
   }
