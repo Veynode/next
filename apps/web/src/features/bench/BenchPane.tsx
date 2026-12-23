@@ -50,7 +50,7 @@ export function BenchPane({
       onFocusCapture={onUse}
     >
       <header className="flex-none border-b pt-[var(--stack-inset-top,0px)] in-data-stack-tight:not-focus-within:hidden">
-        <div className="flex h-14 items-center gap-1 pr-2 pl-3 max-md:gap-0 max-md:pl-2">
+        <div className="flex h-(--title-bar) items-center gap-1 pr-2 pl-3 max-md:gap-0 max-md:pl-2">
           {back}
           <TabStrip
             {...strip}

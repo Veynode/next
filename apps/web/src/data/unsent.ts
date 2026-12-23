@@ -1,4 +1,4 @@
-import { attachPath, attachSelection, nothingUnsent, type Unsent } from "@veynode/chat/log"
+import { attach, attachPath, attachSelection, nothingUnsent, type Unsent } from "@veynode/chat/log"
 import type { SentSelection } from "@veynode/protocol"
 import { atom, getDefaultStore, useAtomValueRawSync } from "jotai"
 import { useCallback, useMemo } from "react"
@@ -52,6 +52,12 @@ export const unsent = {
       const isThere = now.attached.some(({ content }) => content.type === "path" && content.path === path)
       return now.starting || isThere ? now : { ...now, attached: [...now.attached, attachPath(path)] }
     })
+  },
+
+  /** What was made here, such as a picture of a screen, goes along with the next words. */
+  async addMade(chat: string, file: File): Promise<void> {
+    const made = await attach(file)
+    unsent.change(chat, (now) => (now.starting ? now : { ...now, attached: [...now.attached, made] }))
   },
 
   drop: (chat: string): void => unsent.change(chat, () => nothingUnsent),

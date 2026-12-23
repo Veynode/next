@@ -52,11 +52,12 @@ The design system: shadcn components, AI Elements, stickers and Bot faces, token
 
 A page says which part it takes and where that goes. It never says how high a control is, how round, how dark its shadow or how long its move: those are one of the steps here, and a step that is missing is added here first.
 
+- **The rows of the sidebar stand in three columns**, whatever they lead to and however deep they are: the middles of the icons, the beginnings of the words, and the marks at the end. All are 32px high, 2px apart, and as wide as the sidebar allows, on a phone 44 to 52px. What belongs together is set off by the space after it: no indent, which takes the room of the words, and no line.
 - **A control is as high as its size.** `--control` in `styles/components.css`: xs 24, sm 28, default 32, lg 36, a field 36; on a phone each is 8px higher. The corner follows from it, half of it less 6px, so a field and a button beside each other have the same; a tab of a strip, as a browser's, is one too (`data-slot="tab"`). Where a place needs another height, it is `[--control:28px]`; a height or a corner in a class does nothing. A button that is a row, or has several lines, gets `data-wide` and is as high as its words. A finger hits 44px in any case.
 - **A select in a row has no ground**: its words are grey, as what other rows say at their end, and its arrow ends where the row does. The ground comes when it is used.
 - **One of several is chosen with `Picker`**: a menu at its button, on a phone a dialog. `Select` is for a row of settings, where the values are a word or two, and is a menu everywhere.
 - **A row of a menu or a select** is 36px, on a phone 44px with larger words.
-- **Corners** `--corner-*`, by what has them: `rounded-sm` 8 a line of words, `rounded-md` 10 what lies in a panel, `rounded-lg` 14 a notice, `rounded-xl` 16 a panel, `rounded-2xl` 22 a card, `rounded-3xl` 24 a dialog, `rounded-4xl` 26 a sheet; `--corner-drawer` 40 a dialog on a phone.
+- **Corners** `--corner-*`, by what has them: `rounded-sm` 8 a line of words, `rounded-md` 10 what lies in a panel, and a row of the sidebar, `rounded-lg` 14 a notice, `rounded-xl` 16 a panel, `rounded-2xl` 22 a card, `rounded-3xl` 24 a dialog, `rounded-4xl` 9 a sheet; `--corner-drawer` 40 a dialog on a phone.
 - **Shadows** `--shadow-*`, only for what lies over the page: `shadow-sm` a thing as small as a finger, or what slides in its own line and would be cut off with more, `shadow-md` the composer, `shadow-lg` what opens or is carried, `shadow-xl` a dialog.
 - **Words** are 12, 14, 16, 17 or 24px: `text-xs`, `sm`, `base`, `lg`, `2xl`.
 - **Layers** `--layer-*`: page, divider, carried, overlay, picture, toast, splash.

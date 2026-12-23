@@ -1,4 +1,4 @@
-import type { DesktopShown, ScreenWindow } from "@veynode/protocol";
+import type { DesktopPicture, DesktopShown, DesktopWindow, ScreenWindow } from "@veynode/protocol";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { listDisplays } from "./displays";
 import { type PhonePrograms, PhoneWindow } from "./phone-window";
 import type { Watching } from "./terminal";
+import { listWindows, pictureOfWindow } from "./windows";
 
 /** An engine nobody watches this long is stopped, and the computer stops recording its screen. */
 const IDLE_MS = 30_000;
@@ -53,6 +54,8 @@ export class Desktop {
   /** Those that control it, by what they were given for it. */
   readonly #controls = new Map<Watching, (window: ScreenWindow | null) => void>();
   readonly #phone: PhoneWindow | undefined;
+  /** How agent-desktop is started, where it can take pictures of windows. */
+  readonly #looker: string[] | undefined;
   /** The program that knows the displays. */
   readonly #front: string | undefined;
   /** The one the engine shows, where there are some to choose from. */
@@ -63,13 +66,18 @@ export class Desktop {
   #process: Bun.Subprocess | undefined;
   #idle: Timer | undefined;
 
-  /** `holder`: the program with the permissions of macOS, which starts the engine. `phone`: where windows can be moved. */
-  constructor(home: string, find = () => findEngine(home), holder?: string, phone?: PhonePrograms) {
+  /**
+   * `holder`: the program with the permissions of macOS, which starts the engine. `programs`: with `hands` there are
+   * pictures of single windows, and with `front` too a phone can have one in its shape.
+   */
+  constructor(home: string, find = () => findEngine(home), holder?: string, programs?: Partial<PhonePrograms>) {
     this.#home = home;
     this.#find = find;
     this.#holder = holder === undefined ? [] : [holder];
-    this.#front = phone?.front;
-    if (phone) this.#phone = new PhoneWindow(phone);
+    const { front, hands } = programs ?? {};
+    this.#front = front;
+    this.#looker = hands;
+    if (front !== undefined && hands) this.#phone = new PhoneWindow({ front, hands });
   }
 
   /** Whether somebody has taken over the screen from a page. */
@@ -97,6 +105,15 @@ export class Desktop {
     return text ?? ((await answer.json()) as { text: string }).text;
   }
 
+  /** The windows on the screen, for a picture of one. */
+  windows(): Promise<DesktopWindow[]> {
+    return listWindows(this.#eyes());
+  }
+
+  capture(window: string): Promise<DesktopPicture> {
+    return pictureOfWindow(this.#eyes(), window);
+  }
+
   /** `opened` fails when there is nothing to see. `sound`: the form in which it comes, if it is to come. */
   watch(
     control: boolean,
@@ -120,7 +137,7 @@ export class Desktop {
       const { port, token } = await (this.#engine ??= Promise.resolve().then(() => this.#start()));
       // A phone's window is on the main one.
       const fits = this.#phone !== undefined && this.#display === main?.id;
-      const shown = { fits, displays, display: this.#display };
+      const shown = { fits, displays, display: this.#display, windows: this.#looker !== undefined };
       if (left) {
         this.#rest();
         return shown;
@@ -171,6 +188,11 @@ export class Desktop {
   async stop(): Promise<void> {
     this.#stopEngine();
     await this.#phone?.end();
+  }
+
+  #eyes(): string[] {
+    if (!this.#looker) throw new Error("The computer cannot show its windows one by one");
+    return this.#looker;
   }
 
   /** It has not the control any more. */

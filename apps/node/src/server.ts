@@ -488,6 +488,14 @@ export function serve(options: ServerOptions) {
       if (watching) await desktop.fit(watching, params.size);
       return null;
     },
+    "desktop/windows": async (params, { data }) => {
+      if (!data.channels.has(params.channel)) throw new Error("The desktop is not open any more");
+      return await desktop.windows();
+    },
+    "desktop/capture": async (params, { data }) => {
+      if (!data.channels.has(params.channel)) throw new Error("The desktop is not open any more");
+      return await desktop.capture(params.window);
+    },
     "channel/ack": (params, { data }) => {
       data.channels.get(params.channel)?.ack(params.bytes);
       return null;

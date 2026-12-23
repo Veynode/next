@@ -1,6 +1,8 @@
 export type Painter = {
   /** Draws it, and closes it when it is not needed any more. */
   paint: (picture: VideoFrame) => void
+  /** What it has drawn last, as a JPEG. */
+  copy: () => Promise<Blob | undefined>
   close: () => void
 }
 
@@ -80,6 +82,13 @@ export function painterOn(canvas: HTMLCanvasElement): Painter {
       last?.close()
       last = picture
       draw()
+    },
+    copy: async () => {
+      if (!last) return undefined
+      // Not from the canvas itself: WebGL keeps nothing there after a frame.
+      const copy = new OffscreenCanvas(last.displayWidth, last.displayHeight)
+      copy.getContext("2d")?.drawImage(last, 0, 0)
+      return await copy.convertToBlob({ type: "image/jpeg", quality: 0.9 })
     },
     close: () => {
       canvas.removeEventListener("webglcontextrestored", restored)

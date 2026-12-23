@@ -1,8 +1,9 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 
+import { smallPicture } from "../bench/windows";
 import type { Computer, ComputerUser, Need } from "./computer";
 import type { SecretTarget } from "./secret";
 import { define, type OwnTool } from "./tool";
@@ -118,7 +119,7 @@ export function computerTools(computer: Computer, user: ComputerUser): OwnTool[]
         try {
           const path = join(folder, "window.png");
           await look("screenshot", { app, window_id: window, output_path: path });
-          return [{ type: "image", ...pictureOf(path) }];
+          return [{ type: "image", ...(await smallPicture(path, MOST_PIXELS)) }];
         } finally {
           rmSync(folder, { recursive: true, force: true });
         }
@@ -301,28 +302,3 @@ const short = (text: string): string =>
   text.length <= MOST_TEXT
     ? text
     : `${text.slice(0, MOST_TEXT)}\n(Cut off here. Use computer_find, or computer_look with \`inside\`)`;
-
-/** Smaller, where the system can do that: a picture stays in the conversation for good. */
-function pictureOf(path: string): { data: string; mimeType: string } {
-  const small = path.replace(/png$/, "jpg");
-  if (process.platform === "darwin")
-    Bun.spawnSync(
-      [
-        "/usr/bin/sips",
-        "-s",
-        "format",
-        "jpeg",
-        "-s",
-        "formatOptions",
-        "70",
-        "-Z",
-        String(MOST_PIXELS),
-        path,
-        "--out",
-        small,
-      ],
-      { stdout: "ignore", stderr: "ignore" },
-    );
-  const [file, mimeType] = existsSync(small) ? [small, "image/jpeg"] : [path, "image/png"];
-  return { data: readFileSync(file).toString("base64"), mimeType };
-}

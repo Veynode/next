@@ -36,6 +36,9 @@ export class DesktopStore {
       fit: (size: { width: number; height: number } | null) => this.request("desktop/fit", { channel, size }),
       /** Puts this into its clipboard, or gives the text that is there. */
       clipboard: (text?: string) => this.request("desktop/clipboard", { channel, text }),
+      windows: () => this.request("desktop/windows", { channel }),
+      /** A picture of one of its windows. */
+      capture: (window: string) => this.request("desktop/capture", { channel, window }),
       close: () => {
         this.#viewers.delete(channel)
         this.request("channel/close", { channel }).catch(() => {})
