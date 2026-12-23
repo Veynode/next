@@ -4,6 +4,10 @@ import { RELAY_PING, RELAY_PING_MS, RELAY_PONG, RelayEnd, relayNews } from "@vey
 
 const FIRST_RETRY_MS = 1000;
 const LAST_RETRY_MS = 30_000;
+/** So often it looks whether the line is still there. A computer that slept finds out here that it is not. */
+const LOOK_MS = 5000;
+/** An answer to a ping takes no longer. */
+const ANSWER_MS = 10_000;
 
 export type RelayLineOptions = {
   /** The account service, whose relay it is. */
@@ -57,11 +61,11 @@ export class RelayLine {
       this.#retry = setTimeout(() => void this.#open(), this.#wait * (0.75 + Math.random() / 2));
       this.#wait = Math.min(this.#wait * 2, LAST_RETRY_MS);
     };
-    // A computer that slept finds out here that its line is gone.
     const beat = setInterval(() => {
-      if (Date.now() - heard > 2.5 * RELAY_PING_MS) lost();
-      else if (socket.readyState === WebSocket.OPEN) socket.send(RELAY_PING);
-    }, RELAY_PING_MS);
+      const quiet = Date.now() - heard;
+      if (quiet > RELAY_PING_MS + ANSWER_MS) lost();
+      else if (quiet >= RELAY_PING_MS && socket.readyState === WebSocket.OPEN) socket.send(RELAY_PING);
+    }, LOOK_MS);
     socket.onclose = ({ code }) => lost(code);
     socket.onmessage = ({ data }: MessageEvent<string>) => {
       heard = Date.now();

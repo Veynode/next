@@ -1,4 +1,4 @@
-import { Connection, relayed, relayPath, type Wire } from "@veynode/link"
+import { Connection, relayed, relayPath, type Stream, type Wire } from "@veynode/link"
 import { RelayEnd, WEB_SERVICE } from "@veynode/protocol"
 
 import { account, SERVICE_AT } from "./account"
@@ -12,6 +12,8 @@ const QUIET_MS = 30_000
 
 type Call = {
   ready: (connection: Connection) => void
+  /** The computer has something long to say. */
+  aside?: (stream: Stream) => void
   /** Once, also when it could not begin, or was ended here. `code`: `RelayEnd`, if the relay closed it. */
   closed: (code?: number) => void
 }
@@ -61,8 +63,7 @@ export function call(computerId: string, on: Call): () => void {
             on.ready(connection!)
             return true
           },
-          // It has nothing to ask of a page.
-          stream: (stream) => stream.close(),
+          stream: (stream) => (on.aside ? on.aside(stream) : stream.close()),
           forgotten: () => kept.forget(computerId),
           closed: end,
         },

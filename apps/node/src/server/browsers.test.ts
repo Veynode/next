@@ -109,7 +109,7 @@ test("a browser is let in by the number that both show, also when its connection
     asking: { name: "Safari Jon iPhone which shows", number: number! },
   });
   first.connection.close();
-  expect(() => mac.browsers.answer("another", true)).toThrow("does not ask any more");
+  expect(() => mac.browsers.answer("another", true)).toThrow("No browser asks");
   mac.browsers.answer(number!, true);
   expect(await (await connect(mac, me)).asks(asking, /allowed/)).toEqual([number!, "allowed"]);
 

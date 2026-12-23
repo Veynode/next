@@ -68,6 +68,8 @@ type Socket = {
   /** `packs`: it is worth packing on its way to a browser. */
   send(message: string | Uint8Array, packs?: boolean): unknown;
   close(code?: number, reason?: string): void;
+  /** Sends something long, which the rest may overtake. Only where the way is slow. */
+  aside?: ((message: string) => void) | undefined;
 };
 /**
  * `to`: the computer a browser here wants to see. What it says then goes there as it is. `isLocked`: it did not say the
@@ -114,6 +116,10 @@ export type ServerOptions = {
  * And a sign-in to an MCP server comes back to an address that only a browser on this computer reaches.
  */
 const ONLY_HERE = /^(computer|browser|account)\/|^server\/sign_in$/;
+
+/** What comes just before or after the answer to one of these belongs to it. */
+const IN_ORDER = /^session\/(open|later|picture)$/;
+const LONG = 32 * 1024;
 
 /** Each MCP server's Apps run on a host name of their own, which leads to this computer: so their origin is not Veynode's. */
 const APP_HOST = /^app-[0-9a-f]{16}\.localhost$/;
@@ -644,7 +650,9 @@ export function serve(options: ServerOptions) {
     try {
       const request = parseRequest(message);
       id = request.id;
-      send(socket, { id, result: await answer(request.method, request.params, socket) });
+      const said = JSON.stringify({ id, result: await answer(request.method, request.params, socket) });
+      if (socket.aside && said.length > LONG && !IN_ORDER.test(request.method)) socket.aside(said);
+      else socket.send(said);
     } catch (error) {
       if (error instanceof InvalidRequest) id = error.id;
       // Nobody to answer to.
@@ -661,10 +669,11 @@ export function serve(options: ServerOptions) {
   }
 
   /** A browser that is not on this computer. `why`: the port of its own node, if it has one. */
-  function serveRemote(stream: Stream, why: string): void {
+  function serveRemote(stream: Stream, why: string, aside?: Socket["aside"]): void {
     const socket: Socket = {
       data: { open: new Set(), channels: new Map(), uploads: new Uploads(), remote: { port: Number(why) } },
       send: stream.send,
+      aside,
       close: () => {
         stream.close();
         end(socket);

@@ -4,7 +4,14 @@ import { z } from "zod";
 import { ADDRESS } from "./invite";
 
 /** What a connection needs of a socket. The one who has the socket hands on what comes, to `hear` and `ended`. */
-export type Wire = { send(data: string | Uint8Array): void; close(): void };
+export type Wire = {
+  send(data: string | Uint8Array): void;
+  close(): void;
+  /** How much of a message this long goes in one frame, where a long frame would hold up the others. */
+  part?: (bytes: number) => number;
+  /** A promise when it takes no more now, until it does. */
+  room?: () => Promise<void> | undefined;
+};
 
 const about = z.object({
   name: z.string().min(1).max(100),
@@ -40,8 +47,12 @@ const PART = 0x80;
 const PART_BYTES = 1024 * 1024;
 /** No frame is longer, so a wire can refuse what is: a stranger too could send it. */
 export const MOST_AT_ONCE = 2 * PART_BYTES;
+/** What a stream sends before it is the next one's turn. */
+const TURN_BYTES = 16 * 1024;
 /** Of one message, all its parts together. */
 const MOST_BYTES = 256 * 1024 * 1024;
+/** What may wait here for a computer that takes it slowly. With more it will not catch up. */
+const MOST_WAITING = MOST_BYTES + 4 * PART_BYTES;
 
 const HANDSHAKE_MS = 10_000;
 /** Until there is a session the other side is a stranger, and has nothing long to say. */
@@ -59,14 +70,18 @@ export class Connection {
   #handshake: ((message: unknown) => Promise<void>) | undefined;
   readonly #streams = new Map<number, Stream>();
   /** What has come of a message that is not whole yet, by stream. */
-  readonly #parts = new Map<number, Uint8Array[]>();
+  readonly #parts = new Map<number, { bytes: number; all: Uint8Array[] }>();
+  /** The frames that were not sent yet, by stream, the next one first. */
+  readonly #waiting = new Map<number, Uint8Array[]>();
+  #waits = 0;
+  #isSending = false;
   #nextStream: number;
   #key = "";
   #ready = false;
   #closed = false;
   #heardAt = Date.now();
   /** Frames are sealed, sent and opened one after another. */
-  #sending = Promise.resolve();
+  #sealing = Promise.resolve();
   #hearing = Promise.resolve();
   readonly #late: ReturnType<typeof setTimeout>;
   #ping: ReturnType<typeof setInterval> | undefined;
@@ -139,8 +154,9 @@ export class Connection {
 
   /** Tells the other computer that it is not known here any more, and closes. */
   forget(): void {
-    this.#send(Kind.forget, 0, nothing);
-    void this.#sending.then(() => this.close());
+    // Before all that waits, and also when it takes nothing: it has to go.
+    if (this.#session) void this.#seal(this.#session, frameOf(Kind.forget, 0, nothing)).then(() => this.close());
+    else this.close();
   }
 
   close(): void {
@@ -165,7 +181,7 @@ export class Connection {
     if (kind & PART) return this.#keep(id, part);
     const before = this.#parts.get(id);
     this.#parts.delete(id);
-    const payload = before ? concat(...before, part) : part;
+    const payload = before ? concat(...before.all, part) : part;
     if (!this.#ready) {
       if (kind !== Kind.about) throw new Error("It did not say who it is");
       const said = about.parse(JSON.parse(decoder.decode(payload)));
@@ -196,9 +212,11 @@ export class Connection {
   #keep(id: number, part: Uint8Array): void {
     // One that was closed here a moment ago.
     if (!this.#streams.has(id)) return;
-    const parts = this.#parts.get(id) ?? [];
+    const parts = this.#parts.get(id) ?? { bytes: 0, all: [] };
     this.#parts.set(id, parts);
-    if ((parts.push(part) + 1) * PART_BYTES > MOST_BYTES) throw new Error("It sent too much at once");
+    parts.all.push(part);
+    parts.bytes += part.length;
+    if (parts.bytes > MOST_BYTES) throw new Error("It sent too much at once");
   }
 
   #stream(id: number): Stream {
@@ -224,25 +242,47 @@ export class Connection {
   #send(kind: number, id: number, payload: Uint8Array): void {
     const session = this.#session;
     if (!session || this.#closed) return;
+    const part = this.wire.part?.(payload.length) ?? PART_BYTES;
+    const frames = this.#waiting.get(id) ?? [];
+    this.#waiting.set(id, frames);
     // A chat with many pictures is one message. The other side would hear nothing else until all of it is there.
     let at = 0;
-    for (; payload.length - at > PART_BYTES; at += PART_BYTES)
-      this.#seal(session, kind | PART, id, payload.subarray(at, at + PART_BYTES));
-    this.#seal(session, kind, id, payload.subarray(at));
+    for (; payload.length - at > part; at += part)
+      frames.push(frameOf(kind | PART, id, payload.subarray(at, at + part)));
+    frames.push(frameOf(kind, id, payload.subarray(at)));
+    this.#waits += payload.length;
+    if (this.#waits > MOST_WAITING) this.#end(new Error("The other computer is too slow"));
+    else if (!this.#isSending) void this.#sendAll(session);
   }
 
-  #seal(session: Session, kind: number, id: number, payload: Uint8Array): void {
-    // Copied now: a program may use its buffer again.
-    const frame = new Uint8Array(HEAD + payload.length);
-    frame[0] = kind;
-    new DataView(frame.buffer).setUint32(1, id);
-    frame.set(payload, HEAD);
-    this.#sending = this.#sending
+  /** The streams take turns: so what is typed in one does not wait for a file in another. */
+  async #sendAll(session: Session): Promise<void> {
+    this.#isSending = true;
+    // One with more to say is put back at the end, where this comes to it again.
+    for (const [id, frames] of this.#waiting) {
+      // One long frame, or the short ones together.
+      let left = TURN_BYTES;
+      do {
+        await this.wire.room?.();
+        if (this.#closed) return;
+        const frame = frames.shift()!;
+        left -= frame.length;
+        this.#waits -= frame.length - HEAD;
+        await this.#seal(session, frame);
+      } while (frames[0] && frames[0].length <= left);
+      this.#waiting.delete(id);
+      if (frames.length > 0) this.#waiting.set(id, frames);
+    }
+    this.#isSending = false;
+  }
+
+  #seal(session: Session, frame: Uint8Array): Promise<void> {
+    return (this.#sealing = this.#sealing
       .then(async () => {
         const sealed = await session.seal(frame);
         if (!this.#closed) this.wire.send(sealed);
       })
-      .catch(() => this.#end(new Error("The connection was lost")));
+      .catch(() => this.#end(new Error("The connection was lost"))));
   }
 
   #end(reason: Error): void {
@@ -254,7 +294,17 @@ export class Connection {
     const streams = [...this.#streams.values()];
     this.#streams.clear();
     this.#parts.clear();
+    this.#waiting.clear();
     for (const stream of streams) stream.onClose();
     this.on.closed(reason);
   }
+}
+
+/** Copied: a program may use its buffer again. */
+function frameOf(kind: number, id: number, payload: Uint8Array): Uint8Array {
+  const frame = new Uint8Array(HEAD + payload.length);
+  frame[0] = kind;
+  new DataView(frame.buffer).setUint32(1, id);
+  frame.set(payload, HEAD);
+  return frame;
 }

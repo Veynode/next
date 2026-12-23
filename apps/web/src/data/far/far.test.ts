@@ -389,8 +389,11 @@ test("an asking whose connection is lost goes on with the same number", async ()
   await until(() => mac.calls.size === 0)
   const callsAgain = async () => {
     const before = called
-    // The end of the last call is told in microtasks. Only then it waits for the next.
     await new Promise((resolve) => setImmediate(resolve))
+    // What is left of the last call.
+    jest.advanceTimersByTime(100)
+    // How long it may take in all, and until it calls again: that begins once all that had come is decrypted.
+    await until(() => jest.getTimerCount() === 2)
     // Once: keys take real time, in which a clock that goes on would end the asking.
     jest.advanceTimersByTime(1000)
     await until(() => called > before)

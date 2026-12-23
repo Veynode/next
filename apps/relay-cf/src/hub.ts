@@ -8,10 +8,10 @@ import type { Env } from "./index";
 const MOST_BYTES = 2 * 1024 * 1024;
 /** What may wait here for an end that takes it slowly. The ends keep to less themselves (`relayed` in packages/link). */
 const MOST_WAITING = 4 * 1024 * 1024;
-const MOST_CALLS = 32;
+/** Each page that is open calls each computer. */
+const MOST_CALLS = 64;
 /** Of one device, so that it leaves room for the others. */
-const MOST_OF_ONE = 16;
-const MOST_RINGING = 4;
+const MOST_OF_ONE = 48;
 const ANSWER_MS = 10_000;
 
 type Ringing = { from: string; to: string; answered: (there: boolean) => void };
@@ -35,17 +35,17 @@ export class Hub extends DurableObject<Env> {
     const { account = "", from = "", to, answer } = Object.fromEntries(new URL(request.url).searchParams);
     const response = to ? await this.#call(from, to) : answer ? this.#answer(from, answer) : this.#line(from);
     // Only now, so that a device which was signed out in between is found too.
-    this.ctx.waitUntil(this.changed(account));
+    this.ctx.waitUntil(this.changed(account, !to && !answer));
     return response;
   }
 
-  /** Somebody signed in or out: the computers hear who is left, and the others go. */
-  async changed(account: string): Promise<void> {
+  /** Somebody signed in or out: the computers hear who is left, if they need to, and the others go. */
+  async changed(account: string, tells = true): Promise<void> {
     const devices = await devicesOf(this.env.ACCOUNTS, account);
     for (const socket of this.ctx.getWebSockets()) {
       const [kind, device] = this.#tagsOf(socket);
       if (!devices.includes(device)) this.#end(socket, RelayEnd.signedOut);
-      else if (kind.startsWith("line:") && isOpen(socket)) tell(socket, { devices });
+      else if (tells && kind.startsWith("line:") && isOpen(socket)) tell(socket, { devices });
     }
   }
 
@@ -66,15 +66,24 @@ export class Hub extends DurableObject<Env> {
   async #call(from: string, to: string): Promise<Response> {
     const line = this.ctx.getWebSockets(`line:${to}`).find((socket) => this.#isThere(socket));
     if (!line) return refuse(RelayEnd.off);
-    const calls = this.ctx.getWebSockets().filter((socket) => this.#tagsOf(socket)[0].startsWith("call:")).length / 2;
-    const own = [...this.#ringing.values()].filter((one) => one.from === from).length;
-    if (own >= MOST_RINGING || own + this.ctx.getWebSockets(`of:${from}`).length >= MOST_OF_ONE)
-      return refuse(RelayEnd.busy);
-    if (calls + this.#ringing.size >= MOST_CALLS) return refuse(RelayEnd.busy);
+    // Without those whose network went: they may be here for long after they were closed.
+    const open = this.ctx
+      .getWebSockets()
+      .filter(isOpen)
+      .map((socket) => this.#tagsOf(socket));
+    const calls = new Set(open.flatMap(([kind]) => (kind.startsWith("call:") ? [kind] : [])));
+    const ringing = [...this.#ringing.values()];
+    const own = [...open.map(([, device]) => device), ...ringing.map((one) => one.from)].filter((one) => one === from);
+    if (own.length >= MOST_OF_ONE || calls.size + ringing.length >= MOST_CALLS) return refuse(RelayEnd.busy);
     const call = crypto.randomUUID();
-    const there = await new Promise<boolean>((answered) => {
+    const there = await new Promise<boolean>((resolve) => {
+      const late = setTimeout(resolve, ANSWER_MS, false);
+      const answered = (there: boolean) => {
+        // It would keep this in memory.
+        clearTimeout(late);
+        resolve(there);
+      };
       this.#ringing.set(call, { from, to, answered });
-      setTimeout(answered, ANSWER_MS, false);
       tell(line, { call });
     });
     this.#ringing.delete(call);

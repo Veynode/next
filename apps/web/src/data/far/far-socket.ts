@@ -11,6 +11,7 @@ export function playFar(socket: PageSocket, computerId: string): void {
       stream.onClose = () => end()
       socket.send = (data) => stream.send(data)
     },
+    aside: (stream) => (stream.onMessage = (data) => socket.hear(data)),
     closed: (code) => socket.lose(code),
   })
   socket.close = end

@@ -7,6 +7,7 @@ import {
   OLDEST_PROTOCOL,
   PROTOCOL_VERSION,
   readFrame,
+  RelayEnd,
   type Results,
 } from "@veynode/protocol"
 
@@ -23,6 +24,8 @@ export class Disconnected extends Error {
 
 const FIRST_RETRY_MS = 500
 const LAST_RETRY_MS = 10_000
+/** The relay is there, and says that the computer is off. */
+const LAST_RETRY_OFF_MS = 30_000
 
 /** What it needs of a WebSocket. */
 export type LinkSocket = Pick<WebSocket, "binaryType" | "onmessage" | "onclose"> & {
@@ -85,7 +88,7 @@ export class Link {
       this.#lose(code === LOCKED ? "locked" : "offline")
       if (this.away) return
       this.#again = setTimeout(() => this.start(), this.#retry)
-      this.#retry = Math.min(this.#retry * 2, LAST_RETRY_MS)
+      this.#retry = Math.min(this.#retry * 2, code === RelayEnd.off ? LAST_RETRY_OFF_MS : LAST_RETRY_MS)
     }
   }
 

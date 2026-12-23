@@ -29,7 +29,8 @@ export type BrowsersOptions = {
   /** What this computer is called now. */
   name: () => string;
   /** A page in a browser that was let in. */
-  serve: (page: Stream, why: string) => void;
+  /** `aside` tells the page something that is long, and does not hold up the rest. */
+  serve: (page: Stream, why: string, aside: (message: string) => void) => void;
   onChange: () => void;
 };
 
@@ -69,7 +70,7 @@ export class Browsers {
 
   answer(number: string, allow: boolean): void {
     const asking = this.#asking;
-    if (!asking || asking.number !== number || asking.said) throw new Error("This browser does not ask any more");
+    if (!asking || asking.number !== number || asking.said) throw new Error("No browser asks with this number");
     asking.said = allow ? "allowed" : "refused";
     const { store, onChange } = this.options;
     const { id, name } = asking;
@@ -152,7 +153,7 @@ export class Browsers {
         },
         stream: (stream, why) => {
           if (why === ASK) return this.#hearAsking(stream, from, called, identity.publicKey);
-          if (this.#live.get(from)?.has(connection)) return serve(stream, why);
+          if (this.#live.get(from)?.has(connection)) return serve(stream, why, aside);
           connection.forget();
         },
         forgotten: () => this.remove(from),
@@ -167,6 +168,11 @@ export class Browsers {
       },
       (id) => isKnown(id) || this.#strangers.size <= MOST_STRANGERS,
     );
+    const aside = (message: string) => {
+      const own = connection.open("");
+      own.send(message);
+      own.close();
+    };
     this.#strangers.add(connection);
     const late = setTimeout(() => connection.close(), ASKING_MS);
     return connection;
