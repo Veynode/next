@@ -32,7 +32,10 @@ export function withFormulas(text: string, streaming = false): Formulas {
     const formula = formulaAt(text, at, streaming)
     if (formula === "open") return { text: out + text.slice(from, at), some: true }
     if (formula) {
-      out += `${text.slice(from, at)}$$ ${formula.displayed ? DISPLAYED : ""}${formula.tex} $$`
+      out += text.slice(from, at)
+      // Dollars that touch those of the one before would be one sign with them.
+      if (out.endsWith("$")) out += "\u200B"
+      out += `$$ ${formula.displayed ? DISPLAYED : ""}${formula.tex} $$`
       from = at = formula.end
       some = true
     } else if (text.startsWith("$$", at)) {
@@ -127,11 +130,15 @@ function formulaAt(text: string, at: number, streaming: boolean): Formula | "ope
 const TEX = /^\\[A-Za-z]|\^|_\{|\\[A-Za-z]+\{/
 const ONLY_LEAD = new RegExp(`^${LEAD}$`)
 
+/** What is between the name of a variable and the next one. Chinese has no blank there. */
+const BETWEEN = /[-/:=.,;"'@+\p{Script_Extensions=Han}，；：]/u
+const VARIABLE = /^(?:[A-Z][A-Z0-9_]+|\{\w+\})$/
+
 /** Whether one dollar ends a formula here: not before the number of a price, or the name of a second variable. */
 function closes(text: string, start: number, at: number, streaming: boolean): boolean {
   const after = text.slice(at + 1, at + 3)
   const isPrice = /\d/.test(text[start]!)
-  const isPath = /[/:=.,;"'@+-]/.test(text[at - 1]!)
+  const isPath = BETWEEN.test(text[at - 1]!) || VARIABLE.test(text.slice(start, at))
   // It is not known yet what comes.
   if (streaming && !after.trim()) return TEX.test(text.slice(start, at)) || !(isPrice || isPath)
   return !/^\d/.test(after) && !(isPrice && /^\s\d/.test(after)) && !(isPath && /^[A-Za-z_{(]/.test(after))
@@ -140,7 +147,9 @@ function closes(text: string, start: number, at: number, streaming: boolean): bo
 /** TeX does not mind where its lines end, but for a comment. Those of a quote have its mark in them. */
 function oneLine(tex: string, line: string): string {
   const inQuote = /^[ \t]*>/.test(line)
-  return tex
+  // In a row of a table a bar would end the cell, and is written `\|` for that.
+  const inRow = /^[ \t>]*\|/.test(line)
+  return (inRow ? tex.replaceAll(/\\?\|/g, "\\vert ") : tex)
     .split("\n")
     .map((one, i) => (inQuote && i > 0 ? one.replace(/^[ \t]*(?:>[ \t]?)+/, "") : one).replace(/(?<!\\)%.*/, ""))
     .join(" ")

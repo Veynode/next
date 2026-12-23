@@ -17,6 +17,8 @@ test("every way to write a formula becomes the same one", () => {
   expect(written("H$_2$O, the $n$th, $\\text{a $b$ c}$, $\\$5$")).toBe(
     "H$$ _2 $$O, the $$ n $$th, $$ \\text{a $b$ c} $$, $$ \\$5 $$",
   )
+  expect(written("$a$$b$ and 速度$v$是")).toBe("$$ a $$\u200B$$ b $$ and 速度$$ v $$是")
+  expect(written("| $P(A|B)$ | $P(A\\|B)$ |")).toBe("| $$ P(A\\vert B) $$ | $$ P(A\\vert B) $$ |")
 })
 
 test("prices and shell variables stay text", () => {
@@ -30,6 +32,8 @@ test("prices and shell variables stay text", () => {
     "US$20. Set `$HOME` or $HOME",
     "Set $HOME and $PATH, or $HOME/$USER, ${A}/${B}, $HOME:$PATH.",
     "Only $HOME",
+    "环境变量$HOME和$PATH都要设置，$HOME、$PATH",
+    "$FOO$BAR or ${FOO}${BAR}",
   ]
   same(texts)
   same(texts, true)

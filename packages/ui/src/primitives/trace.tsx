@@ -69,7 +69,12 @@ function TraceSpark() {
       data-slot="trace-spark"
       aria-hidden="true"
       // All of them are at the same shape, so a line that takes the place of another one goes on with it.
-      ref={(el) => el?.firstElementChild?.getAnimations().forEach((turns) => (turns.startTime = 0))}
+      // Not one that is paused, under another page: it would run, and no style could pause it again.
+      ref={(el) =>
+        el?.firstElementChild?.getAnimations().forEach((turns) => {
+          if (turns.playState !== "paused") turns.startTime = 0
+        })
+      }
     >
       <svg viewBox={`0 0 ${STARS.length * SIZE} ${SIZE}`} stroke="currentColor" strokeLinecap="round">
         {STARS.map(([rays, reach, width, turn], i) => (
