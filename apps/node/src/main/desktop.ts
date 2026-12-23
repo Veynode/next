@@ -4,7 +4,7 @@ import type { AskNode } from "./ask-node";
 export async function openDesktop(ask: AskNode): Promise<void> {
   const isTerminal = process.stdout.isTTY === true;
   let told = false;
-  await ask("web/install", {}, (message) => {
+  await ask("window/open", {}, (message) => {
     if (message.event !== "web_engines" || message.webEngines.own.coming === undefined) return;
     const { coming, bytes } = message.webEngines.own;
     const what = `Getting Electron, which the window needs once (${Math.round(bytes / 1e6)} MB)`;
@@ -12,5 +12,4 @@ export async function openDesktop(ask: AskNode): Promise<void> {
     else if (!told) console.log(what);
     told = true;
   }).finally(() => told && isTerminal && process.stdout.write("\n"));
-  await ask("window/open", {});
 }

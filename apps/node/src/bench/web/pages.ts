@@ -197,7 +197,7 @@ export class WebPages {
   async openWindow(): Promise<void> {
     if (!hasDesktop())
       throw new Error("Veynode was started without a desktop. In a terminal on the desktop, run: vn restart");
-    if (this.#own.program === undefined) throw new Error("Veynode's browser is not installed yet");
+    await this.install();
     const { process } = await this.#browser(OWN_ENGINE);
     this.#hasWindow = true;
     this.#keep(OWN_ENGINE);

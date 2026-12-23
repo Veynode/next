@@ -131,6 +131,7 @@ export const COMMANDS = {
     const isFromScript = existsSync(programs) && process.execPath.startsWith(realpathSync(programs) + sep);
     // What `vn desktop` and the web pages run in.
     const browser = join(here.root, "electron");
+    const signIns = join(here.home, "web");
     const remove = isFromScript
       ? `rm -r ${quoted(programs)} ${quoted(join(homedir(), ".local/bin/vn"))}`
       : "npm uninstall -g @veynode/cli";
@@ -139,6 +140,7 @@ export const COMMANDS = {
       ...(left ? [`${left.email}'s account still lists this computer: remove it there, in Settings`] : []),
       `To remove it: ${remove}`,
       ...(existsSync(browser) ? [`And the browser it got: rm -r ${quoted(browser)}`] : []),
+      ...(existsSync(signIns) ? [`And where web pages signed you in: rm -r ${quoted(signIns)}`] : []),
       `Your chats stay in ${here.home}`,
     ].join("\n");
   },

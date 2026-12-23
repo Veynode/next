@@ -382,9 +382,12 @@ const envelope = z.object({ id: z.number().int(), method: z.string(), params: z.
 /** Reads a message from a browser. Whatever is not a request of this version throws, with the id if it had one. */
 export function parseRequest(text: string): Request {
   const { id, method, params } = envelope.parse(JSON.parse(text));
-  // The page is of a newer version, and shows the person what is said here.
+  // The page is of a newer version, or of one that asked for it in another way. It shows the person what is said here.
   if (!Object.hasOwn(requestSchemas, method))
-    throw new InvalidRequest(id, `Veynode on that computer is older and cannot do this yet (${method})`);
+    throw new InvalidRequest(
+      id,
+      `Veynode on that computer is of another version than this page, and cannot do this (${method})`,
+    );
   const parsed = requestSchemas[method as Method].safeParse(params);
   if (!parsed.success) throw new InvalidRequest(id, `Invalid params for ${method}: ${z.prettifyError(parsed.error)}`);
   return { id, method, params: parsed.data } as Request;
