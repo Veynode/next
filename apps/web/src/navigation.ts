@@ -40,8 +40,9 @@ export function createAppNavigator(
   router: AnyRouter,
   {
     history = router.history,
+    base = "/",
     overlays = {},
-  }: { history?: RouterHistory; overlays?: Record<string, OverlayConfig> } = {},
+  }: { history?: RouterHistory; base?: string; overlays?: Record<string, OverlayConfig> } = {},
 ): AppNavigator {
   const pages: Record<string, RouteConfig> = {}
   for (const route of Object.values<AnyRouter["routeTree"]>(router.routesById)) {
@@ -49,7 +50,9 @@ export function createAppNavigator(
     if (page)
       pages[route.fullPath] = { ...page, path: route.fullPath.replaceAll("$", ":"), view: route.options.component }
   }
-  const navigator = createNavigator(defineRoutes(pages, { overlays }), { history: routerHistory(history) })
+  const navigator = createNavigator(defineRoutes(pages, { overlays }), {
+    history: routerHistory(history, base.slice(0, -1)),
+  })
   return navigator as unknown as AppNavigator
 }
 

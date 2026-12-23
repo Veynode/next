@@ -1,9 +1,10 @@
 import { createRouter } from "@tanstack/react-router"
 
+import { BASE } from "./data/hosted"
 import { routeTree } from "./routeTree.gen"
 
 export function getRouter() {
-  return createRouter({ routeTree, parseSearch, stringifySearch })
+  return createRouter({ basepath: BASE, routeTree, parseSearch, stringifySearch })
 }
 
 /** Plain search parameters, not the router's JSON ones: the stack lists open sheets as `?sheet=a&sheet=b`. */

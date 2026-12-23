@@ -74,7 +74,7 @@ const serviceWorker: Plugin = {
     for (const chunk of Object.values(bundle))
       if (chunk.type === "chunk" && !files.has(chunk.fileName))
         chunk.viteMetadata?.importedCss.forEach((name) => files.delete(name))
-    const FILES = Array.from(files, (name) => `/${name}`).toSorted()
+    const FILES = [...files].toSorted()
     const { code } = await transformWithOxc(await readFile(WORKER, "utf8"), WORKER.pathname)
     const BUILD = createHash("sha256")
       .update(JSON.stringify([FILES, code]))

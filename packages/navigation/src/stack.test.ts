@@ -134,6 +134,15 @@ describe("navigator", () => {
     expect(nav.getState().canGoBack).toBe(false);
   });
 
+  test("what comes before the app's addresses on its host is in the browser's only", () => {
+    const history = createMemoryHistory({ initialEntries: ["/app/agents/s/7"] });
+    const nav = createNavigator(routes, { history: routerHistory(history, "/app") });
+    expect(nav.getState().stack.map((e) => e.name)).toEqual(["agents", "session"]);
+    nav.to("session", { sessionId: "9" });
+    expect(history.location.pathname).toBe("/app/agents/s/9");
+    expect(nav.createHref("/settings")).toBe("/app/settings");
+  });
+
   test("to() builds typed URLs and pushes", () => {
     const { nav, urls } = setup();
     nav.to("session", { sessionId: "9" });

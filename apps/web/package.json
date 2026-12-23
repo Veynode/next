@@ -34,6 +34,7 @@
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
-    "deploy": "wrangler deploy"
+    "build:hosted": "VEYNODE_WEB_OUT=dist/next vite build --base /next/ && cp hosted/* dist/next/client/",
+    "deploy": "bun run build:hosted && wrangler deploy"
   }
 }

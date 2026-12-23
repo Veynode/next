@@ -2,7 +2,7 @@
  * The service worker: keeps the app on the device, so that it opens at once and without a network. It answers only for
  * what the build made. What the node, the relay and the account service say goes past it.
  *
- * The build writes it as `/sw.js` with these two in front (vite.config.ts), so with every build it is another worker
+ * The build writes it as `sw.js` with these two in front (vite.config.ts), so with every build it is another worker
  * with files of its own. That one takes over at once: a page that is open goes on with its own files, which are kept
  * until the build after that, and keep-app.ts loads it anew when it is a good moment.
  */
@@ -27,7 +27,9 @@ interface WorkerScope {
 const worker = self as unknown as WorkerScope
 
 /** The one that starts at every address. */
-const DOCUMENT = "/404.html"
+const DOCUMENT = "404.html"
+/** Where the app is on its host. */
+const BASE = new URL("./", worker.location.href).pathname
 const PREFIX = "veynode-app-"
 const CACHE = PREFIX + BUILD
 
@@ -72,7 +74,8 @@ worker.addEventListener("fetch", (event) => {
   const { request } = event
   const { origin, pathname } = new URL(request.url)
   if (request.method !== "GET" || origin !== worker.location.origin) return
-  if (pathname.startsWith("/assets/")) event.respondWith(file(event))
+  if (pathname.startsWith(`${BASE}assets/`)) event.respondWith(file(event))
   // An address of the app has no file extension.
-  else if (request.mode === "navigate" && !/^\/api\/|\.\w+$/.test(pathname)) event.respondWith(page(request))
+  else if (request.mode === "navigate" && !pathname.startsWith(`${BASE}api/`) && !/\.\w+$/.test(pathname))
+    event.respondWith(page(request))
 })

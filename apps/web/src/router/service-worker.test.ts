@@ -1,7 +1,8 @@
 import { beforeAll, beforeEach, expect, test } from "bun:test"
 
 const HERE = "https://veynode.test"
-const urlOf = (request: Request | string) => new URL(typeof request === "string" ? request : request.url, HERE).href
+const BASE = `${HERE}/next/`
+const urlOf = (request: Request | string) => new URL(typeof request === "string" ? request : request.url, BASE).href
 
 class FakeCache {
   readonly kept = new Map<string, Response>()
@@ -44,15 +45,15 @@ async function tell(type: string, event: object = {}): Promise<Response | undefi
   return response
 }
 const ask = async (path: string, mode: "navigate" | "cors" = "navigate") =>
-  (await tell("fetch", { request: { method: "GET", url: `${HERE}${path}`, mode } }))?.text()
+  (await tell("fetch", { request: { method: "GET", url: new URL(path, BASE).href, mode } }))?.text()
 
 beforeAll(async () => {
   Object.assign(globalThis, {
     BUILD: "new",
-    FILES: ["/assets/index-new.js"],
+    FILES: ["assets/index-new.js"],
     caches,
     self: {
-      location: { origin: HERE },
+      location: { origin: HERE, href: `${BASE}sw.js` },
       clients: { claim: async () => {} },
       skipWaiting: async () => {},
       addEventListener: (type: string, listener: (event: object) => void) => (listeners[type] = listener),
@@ -71,8 +72,8 @@ beforeEach(async () => {
   online = true
   for (const build of ["oldest", "old"]) {
     const cache = await caches.open(`veynode-app-${build}`)
-    await cache.put("/404.html", new Response(`document of ${build}`))
-    await cache.put(`/assets/index-${build}.js`, new Response(`script of ${build}`))
+    await cache.put("404.html", new Response(`document of ${build}`))
+    await cache.put(`assets/index-${build}.js`, new Response(`script of ${build}`))
   }
   await caches.open("of-something-else")
   await tell("install")
@@ -82,22 +83,23 @@ beforeEach(async () => {
 
 test("without a network every address of the app has the document of this build", async () => {
   online = false
-  for (const path of ["/", "/s/a-chat", "/settings/agents"]) expect(await ask(path)).toBe("from the host: /404.html")
-  expect(await ask("/assets/index-new.js", "cors")).toBe("from the host: /assets/index-new.js")
+  for (const path of ["./", "s/a-chat", "settings/agents"])
+    expect(await ask(path)).toBe("from the host: /next/404.html")
+  expect(await ask("assets/index-new.js", "cors")).toBe("from the host: /next/assets/index-new.js")
 })
 
 test("what is not of the build goes past it", async () => {
-  for (const path of ["/api/account", "/icon-512.png", "/sw.js"]) expect(await ask(path)).toBeUndefined()
-  expect(await ask("/api/account", "cors")).toBeUndefined()
+  for (const path of ["api/account", "icon-512.png", "sw.js", "install.sh"]) expect(await ask(path)).toBeUndefined()
+  expect(await ask("api/account", "cors")).toBeUndefined()
 })
 
 test("a page of the build before still gets its files, and older ones are gone", async () => {
-  expect(await ask("/assets/index-old.js", "cors")).toBe("script of old")
+  expect(await ask("assets/index-old.js", "cors")).toBe("script of old")
   expect([...builds.keys()]).toEqual(["veynode-app-old", "of-something-else", "veynode-app-new"])
 })
 
 test("a file that is not kept from the start is asked for once", async () => {
-  await ask("/assets/python.js", "cors")
-  await ask("/assets/python.js", "cors")
-  expect(asked).toEqual(["/assets/python.js"])
+  await ask("assets/python.js", "cors")
+  await ask("assets/python.js", "cors")
+  expect(asked).toEqual(["/next/assets/python.js"])
 })

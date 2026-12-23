@@ -1,5 +1,7 @@
 import { atom, getDefaultStore } from "jotai"
 
+import { HOSTED } from "../data/hosted"
+
 type Preference =
   | "sidebar-width"
   | "sidebar-open"
@@ -15,8 +17,8 @@ type Preference =
   | "desktop-shortcuts"
   | "desktop-zoom-hint"
 
-/** Where a preference is in `localStorage`. */
-export const savedKey = (preference: Preference) => `veynode-${preference}`
+/** Where a preference is in `localStorage`. At veynode.com the website and the Veynode before this one have names there too. */
+export const savedKey = (preference: Preference) => `veynode-${HOSTED ? "next-" : ""}${preference}`
 
 /**
  * A preference of this browser, such as the sidebar's width: an atom that is still there next time. `read` makes it of

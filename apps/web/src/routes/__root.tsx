@@ -12,6 +12,7 @@ import { StackProvider } from "@veynode/navigation/react"
 import { MOBILE_BREAKPOINT, MotionProvider, toast, Toaster, ToastSticker } from "@veynode/ui"
 
 import appCss from "../app.css?url"
+import { BASE } from "../data/hosted"
 import { nodes, useNodes } from "../data/node"
 import { createQueryClient } from "../data/queries"
 import { createAppNavigator, NOT_FOUND } from "../navigation"
@@ -39,9 +40,9 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "manifest", href: "/manifest.webmanifest" },
-      { rel: "icon", href: "/favicon.ico", sizes: "32x32" },
-      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+      { rel: "manifest", href: `${BASE}manifest.webmanifest` },
+      { rel: "icon", href: `${BASE}favicon.ico`, sizes: "32x32" },
+      { rel: "apple-touch-icon", href: `${BASE}apple-touch-icon.png` },
     ],
   }),
   shellComponent: Document,
@@ -91,7 +92,7 @@ function App() {
 
 function Live() {
   const router = useRouter()
-  const [navigator] = useState(() => createAppNavigator(router, { overlays }))
+  const [navigator] = useState(() => createAppNavigator(router, { base: BASE, overlays }))
   const [queries] = useState(() => createQueryClient(tell))
   // A session may get another title while its page is open.
   const { places } = useNodes()

@@ -154,7 +154,7 @@ What a page, an overlay or a menu has to do is in [RULES.md](RULES.md). This is 
 - Keep component state across the width breakpoint (rotating a phone, resizing the window): the two layouts are two trees, so pages remount. Scroll position is restored; state such as an unsent draft belongs in a store keyed by id.
 - Keep pages mounted across tabs: after a tab switch, the pages of the previous tab unmount. State to keep belongs in a store keyed by id.
 - Drag to close a sheet: a sheet closes with the backdrop, a button, Esc or back.
-- A history of its own: `routerHistory()` takes one of `@tanstack/history`, also that of a TanStack Router. Such a router scrolls the window to its start with every page and dialog; turn that off after it is made, with `router.update({ ...router.options, scrollRestoration: () => false })`: the stack keeps the places itself, and under Safari's bars the window does not rest at its start. `createBrowserHistory()` needs a browser; on a server and in tests, `createMemoryHistory({ initialEntries: [url] })`.
+- A history of its own: `routerHistory()` takes one of `@tanstack/history`, also that of a TanStack Router. Its second argument is what comes before the app's addresses on the host, such as `/app`. Such a router scrolls the window to its start with every page and dialog; turn that off after it is made, with `router.update({ ...router.options, scrollRestoration: () => false })`: the stack keeps the places itself, and under Safari's bars the window does not rest at its start. `createBrowserHistory()` needs a browser; on a server and in tests, `createMemoryHistory({ initialEntries: [url] })`.
 
 ## Why it is a package
 

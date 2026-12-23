@@ -1,5 +1,6 @@
 import { getDefaultStore } from "jotai"
 
+import { BASE } from "../data/hosted"
 import { node } from "../data/node"
 import { unsent } from "../data/unsent"
 import { uploadsAtom } from "../features/desktop/uploads"
@@ -47,7 +48,7 @@ export function keepApp(): void {
   })
 
   // Only then: the page itself comes first.
-  const register = () => void serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => {})
+  const register = () => void serviceWorker.register(`${BASE}sw.js`, { updateViaCache: "none" }).catch(() => {})
   if (document.readyState === "complete") register()
   else window.addEventListener("load", register, { once: true })
 }

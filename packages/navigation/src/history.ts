@@ -37,8 +37,11 @@ export interface HistoryAdapter {
 
 const KEY = "__veynodeStack";
 
-/** Such a history as the stack's. It may be a router's own: both then always see the same page. */
-export function routerHistory(history: RouterHistory): HistoryAdapter {
+/**
+ * Such a history as the stack's. It may be a router's own: both then always see the same page. `base`: what comes before
+ * the app's addresses on its host, such as `/app`, which the stack knows nothing of.
+ */
+export function routerHistory(history: RouterHistory, base = ""): HistoryAdapter {
   const stateOf = () => (history.location.state as { [KEY]?: HistoryState })[KEY] ?? null;
   let last = stateOf();
   let own = false;
@@ -51,9 +54,9 @@ export function routerHistory(history: RouterHistory): HistoryAdapter {
     own = false;
   };
   return {
-    read: () => ({ url: history.location.pathname + history.location.search, state: stateOf() }),
-    push: (url, state) => write("push", url, state),
-    replace: (url, state) => write("replace", url, state),
+    read: () => ({ url: history.location.pathname.slice(base.length) + history.location.search, state: stateOf() }),
+    push: (url, state) => write("push", base + url, state),
+    replace: (url, state) => write("replace", base + url, state),
     back: () => {
       // The router writes to the browser a moment late; a back must not overtake that.
       history.flush();
@@ -78,6 +81,6 @@ export function routerHistory(history: RouterHistory): HistoryAdapter {
         unsubscribe();
       };
     },
-    createHref: (url) => history.createHref(url),
+    createHref: (url) => history.createHref(base + url),
   };
 }
