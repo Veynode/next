@@ -21,6 +21,7 @@ import {
   type Mention,
   type PromptContent,
   type Session,
+  STOPS_SHELL_PROTOCOL,
   STORE_PROTOCOL,
   tabOfTakeover,
 } from "@veynode/protocol"
@@ -57,9 +58,6 @@ import { SideChatNotice } from "./SideChatNotice"
 import { useIsAway } from "./use-away"
 import { useMentions } from "./use-mentions"
 import { useRowParts } from "./use-row-parts"
-
-/** The first version that ends a command of the person's when they press Stop. */
-const STOPS_SHELL_SINCE = 51
 
 /** The talk of a session, and where the person writes. */
 export function SessionRoom({ session, action }: { session: Session; action?: ReactNode }) {
@@ -201,7 +199,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                 onAfresh={startAfresh}
                 // An older node does not know it, and its agent gets the words. 0: it has not said yet which it is.
                 onShell={protocol > 0 && protocol < COMPOSER_PROTOCOL ? undefined : runShell}
-                stopsShell={protocol >= STOPS_SHELL_SINCE}
+                stopsShell={protocol >= STOPS_SHELL_PROTOCOL}
                 onRecall={() => there.request("session/prompts", { sessionId })}
                 place={place}
                 beside={beside}
