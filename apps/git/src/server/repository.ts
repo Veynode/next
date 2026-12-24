@@ -18,7 +18,7 @@ import type {
   GitText,
   Moved,
 } from "../git";
-import { BOTH_NEW, CONFLICTS, LEAVES, TAKES_ALONG } from "../git";
+import { BOTH_NEW, CONFLICTS, FOLLOWS, LEAVES, TAKES_ALONG } from "../git";
 import { existsSync, type Stats } from "node:fs";
 import { lstat, mkdir, mkdtemp, readFile, readlink, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -432,15 +432,20 @@ export class Repository {
     return this.#change(() => this.#dropStash(hash));
   }
 
-  push(on?: string | null): Promise<void> {
+  /** `asOwn`: to one of its own name, which it follows from then on, whatever it follows now. */
+  push(on?: string | null, asOwn = false): Promise<void> {
     return this.#change(async () => {
-      const { branch, distance } = await this.#head();
+      const { branch, upstream, distance } = await this.#head();
       refuseOther(on, branch);
-      const remote = await this.#remote();
       if (!branch) throw new Error("There is no branch to push");
+      const follows = await this.#line(["for-each-ref", "--format=%(upstream:remotename)", `refs/heads/${branch}`]);
+      const remote = asOwn && follows && follows !== "." ? follows : await this.#remote();
       // In full: a name that starts with a plus would be an order to overwrite. `simple`: never to a branch of another name, whatever the person's settings say.
-      const where = distance ? [] : ["--set-upstream", remote, `refs/heads/${branch}:refs/heads/${branch}`];
-      await this.#git(["-c", "push.default=simple", "push", ...where], { timeout: LONG_MS });
+      const where = distance && !asOwn ? [] : ["--set-upstream", remote, `refs/heads/${branch}:refs/heads/${branch}`];
+      const how = ["-c", "push.default=simple", "push", ...where];
+      await this.#git(how, { timeout: LONG_MS, env: { LC_ALL: "C" } }).catch((error: Error) => {
+        throw /^The upstream branch .* does not match/.test(error.message) ? new Error(`${FOLLOWS}${upstream}`) : error;
+      });
     });
   }
 
@@ -498,7 +503,7 @@ export class Repository {
    */
   switchTo(branch: string, create: boolean, from?: string, sure = false): Promise<void> {
     const how = create
-      ? ["--create", branch, ...(from === undefined ? [] : ["--no-track", from])]
+      ? ["--create", branch, "--no-track", ...(from === undefined ? [] : [from])]
       : ["--no-guess", branch];
     return this.#change(async () => {
       if (!sure && !(create && from === undefined)) await this.#refuseToLeave(from);

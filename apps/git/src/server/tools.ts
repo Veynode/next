@@ -223,7 +223,12 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
     (repository, { stash, drop }) => repository.unstash(stash, drop),
   );
   change("drop_stash", "Deletes a stash", { stash: hash }, (repository, { stash }) => repository.dropStash(stash));
-  change("push", "Pushes the branch", { on }, (repository, given) => repository.push(given.on));
+  change(
+    "push",
+    "Pushes the branch, but not to one of another name. `asOwn`: to one of its own, which it follows then",
+    { on, asOwn: z.boolean().optional() },
+    (repository, given) => repository.push(given.on, given.asOwn),
+  );
   change(
     "force_push",
     "Pushes the branch in place of what the remote has, unless that has commits that were never here",

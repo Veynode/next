@@ -19,6 +19,7 @@ import {
 
 import {
   CONFLICTS,
+  FOLLOWS,
   LEAVES,
   type GitCommit,
   type GitCommitDetail,
@@ -153,6 +154,18 @@ export const switchTo = (ref: string): Promise<void> =>
   ref.startsWith("refs/heads/")
     ? go("switch", { branch: nameOf(ref), create: false })
     : go("switch_remote", { branch: nameOf(ref) })
+
+/** One made from `origin/main` may follow that. It is never pushed there, but can get one of its own name. */
+export async function push(on: string | null): Promise<void> {
+  try {
+    await act("push", { on })
+  } catch (error) {
+    const { message } = error as Error
+    if (!message.startsWith(FOLLOWS)) throw error
+    const pushOwn = () => void act("push", { on, asOwn: true }).catch((failed: Error) => toast.error(failed.message))
+    toast.offer(message, "Push as its own", pushOwn, { detail: `${on} gets a branch of its name there` })
+  }
+}
 
 /** What can be done with a commit, and with the tags it has. */
 export function commitDeeds(

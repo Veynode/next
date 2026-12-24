@@ -161,7 +161,7 @@ test("a commit that is pushed can be replaced there too, but not one that was ne
   expect(await there()).toBe("Theirs\nBetter\n");
 });
 
-test("a branch that follows one of another name is not pushed to that", async () => {
+test("a branch that follows one of another name is not pushed to that, but to one of its own when asked", async () => {
   await firstCommit();
   await withRemote();
   const repository = await open();
@@ -169,9 +169,15 @@ test("a branch that follows one of another name is not pushed to that", async ()
   await run("switch", "--quiet", "--create", "feature", "--track", "origin/main");
   put("a.txt", "f\n");
   await repository.commit({ message: "Feature", paths: null });
-  await expect(repository.push()).rejects.toThrow("upstream branch");
+  await expect(repository.push()).rejects.toThrow("This branch follows another one, origin/main");
   await expect(repository.forcePush()).rejects.toThrow("none of its name");
+  await repository.push("feature", true);
+  expect(await repository.status()).toMatchObject({ upstream: "origin/feature", ahead: 0, behind: 0 });
   expect(await run("rev-parse", "origin/main")).toBe(await run("rev-parse", "main"));
+  // One made here follows none, also where Git is told to have it follow the one it starts from.
+  await run("config", "branch.autoSetupMerge", "always");
+  await repository.switchTo("another", true);
+  expect((await repository.status()).upstream).toBeNull();
 });
 
 test("a branch whose name starts with a plus does not overwrite the one without it", async () => {

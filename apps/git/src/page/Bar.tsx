@@ -4,7 +4,7 @@ import { useState } from "react"
 
 import { BOTH_NEW, type GitStatus } from "../git"
 import { BranchPicker } from "./BranchPicker"
-import { newBranch, renameBranch, switchTo } from "./deeds"
+import { newBranch, push, renameBranch, switchTo } from "./deeds"
 import { ForceDialog } from "./ForceDialog"
 import { useNaming } from "./NameDialog"
 import { PullDialog } from "./PullDialog"
@@ -152,7 +152,7 @@ function BranchControl({ status }: { status: GitStatus }) {
             title={`Push ${commits}`}
             aria-label={`Push ${commits}`}
             disabled={busy !== undefined}
-            onClick={() => (replaces ? setForcing(true) : run("push", act("push", { on: branch })))}
+            onClick={() => (replaces ? setForcing(true) : run("push", push(branch)))}
           >
             {busy === "push" ? <Spinner /> : <ArrowUpIcon className="text-muted-foreground" />}
             {/* A phone keeps the room for the branch's name. */}
