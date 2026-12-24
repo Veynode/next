@@ -15,8 +15,11 @@ export const isOfSite = (host: string, site: string): boolean => host === site |
 
 /** The browsers of a computer that can show a page. */
 export type WebEngines = {
-  /** Those the person has installed. */
-  found: { id: string; name: string }[];
+  /**
+   * Those the person has installed. `onlyYours`: Veynode shows pages in it as the person has it open, but starts none for
+   * itself, as that might open a window.
+   */
+  found: { id: string; name: string; onlyYours?: boolean | undefined }[];
   /** Veynode's own. `coming`: how much of it is here, from 0 to 1. `bytes`: how large it is to get. */
   own: { isInstalled: boolean; coming?: number | undefined; bytes: number };
   /** How it stands with the person's own, when that is chosen. Undefined: nobody has wanted a page of it yet. */
@@ -42,8 +45,8 @@ export const yoursOf = (
  * not chosen (`yoursOf`) is started for Veynode alone, without a window and with nothing of the person's.
  */
 export function engineOf(engines: WebEngines, { engine }: Pick<WebConfig, "engine">): string | undefined {
-  const there = [...(engines.own.isInstalled ? [OWN_ENGINE] : []), ...engines.found.map(({ id }) => id)];
-  return there.includes(engine) ? engine : there[0];
+  if (yoursOf(engines, { engine })) return engine;
+  return engines.own.isInstalled ? OWN_ENGINE : engines.found.find(({ onlyYours }) => !onlyYours)?.id;
 }
 
 /**

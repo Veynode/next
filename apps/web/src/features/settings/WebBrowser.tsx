@@ -7,6 +7,7 @@ import {
   LINK_PAGE,
   OWN_ENGINE,
   type WebEngines,
+  type WebLink,
 } from "@veynode/protocol"
 import {
   Button,
@@ -129,12 +130,17 @@ function YourBrowser({ place, name }: { place: Place; name: string }) {
   const connect = useMutation(nodeMutation("web/link", place.node))
   const { link } = place.view.webEngines ?? {}
   const where = place.isHere ? "this computer" : place.name
+  const details: { [state in WebLink | "none"]?: string } = {
+    none: "Not connected yet",
+    asks: `Allow it in ${name}`,
+    on: "Connected",
+  }
   return (
     <Row
       icon={<LinkIcon />}
-      name={`Your ${name}`}
-      detail={link === "on" ? "Connected" : link === "asks" ? `Allow it in ${name} on ${where}` : undefined}
-      problem={link === "off" ? "Not reachable" : link === "refused" && "Not allowed"}
+      name="Connection"
+      detail={details[link ?? "none"]}
+      problem={link === "off" ? "Off" : link === "refused" && "Refused"}
       reason={
         link === "off"
           ? `Open ${name} on ${where}. If it is open, go to ${LINK_PAGE} in it and switch on “Allow remote debugging for this browser instance”.`

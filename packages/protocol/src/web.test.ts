@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { addressOf, withoutSecrets } from "./web";
+import { addressOf, AUTO_ENGINE, engineOf, OWN_ENGINE, withoutSecrets } from "./web";
 
 test("what is an address is not looked for on the web", () => {
   const addresses = {
@@ -25,6 +25,19 @@ test("what is an address is not looked for on the web", () => {
     "mailto:ann@example.com",
   ])
     expect(addressOf(words)).toStartWith("https://www.google.com/search?q=");
+});
+
+test("a browser that Veynode may not start by itself shows pages only when it is chosen", () => {
+  const own = { isInstalled: false, bytes: 0 };
+  const [arc, brave] = [
+    { id: "arc", name: "Arc", onlyYours: true },
+    { id: "brave", name: "Brave" },
+  ];
+  const auto = { engine: AUTO_ENGINE };
+  expect(engineOf({ found: [arc], own }, auto)).toBeUndefined();
+  expect(engineOf({ found: [arc, brave], own }, auto)).toBe("brave");
+  expect(engineOf({ found: [arc, brave], own }, { engine: "arc" })).toBe("arc");
+  expect(engineOf({ found: [arc, brave], own: { ...own, isInstalled: true } }, auto)).toBe(OWN_ENGINE);
 });
 
 test("an address is told without what signs somebody in", () => {

@@ -75,7 +75,10 @@ beforeEach(async () => {
     },
   });
   await Bun.write(join(folder, "DevToolsActivePort"), `${browser.port}\n/devtools/browser/1`);
-  const found = () => [{ id: "brave", name: "Brave", program: "", folder }];
+  const found = () => [
+    { id: "brave", name: "Brave", program: "", folder },
+    { id: "arc", name: "Arc", program: "", folder: join(folder, "arc") },
+  ];
   pages = new WebPages({ home: folder, own: join(folder, "own"), program: "", page: "", found });
   pages.begin(
     () => web,
@@ -130,6 +133,10 @@ test("it says why there is no connection", async () => {
   await browser.stop(true);
   await expect(watch().opened).rejects.toThrow("Brave cannot be reached");
   expect(pages.engines.link).toBe("off");
+  // That is not said of the next one.
+  web = { ...web, engine: "arc" };
+  await pages.configChanged();
+  expect(pages.engines.link).toBeUndefined();
 });
 
 test("nothing is done to the browser itself, nor to the tabs that are the person's", async () => {

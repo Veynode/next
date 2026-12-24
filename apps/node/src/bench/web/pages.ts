@@ -147,6 +147,8 @@ export class WebPages {
   /** How it stands with the person's own browser, and what gives up on it while it asks them. */
   #link: WebLink | undefined;
   #linking: AbortController | undefined;
+  /** The last browser of the person that was to be connected. */
+  #linkedTo: string | undefined;
   #hasTab: (tabId: string) => boolean = () => true;
   #config: () => WebConfig = () => ({ engine: "", closedToAgents: [] });
   #onChange: () => void = () => {};
@@ -168,7 +170,7 @@ export class WebPages {
   }
 
   get engines(): WebEngines {
-    const found = this.#found().map(({ id, name }) => ({ id, name }));
+    const found = this.#found().map(({ id, name, onlyYours }) => ({ id, name, onlyYours }));
     const link = yoursOf({ found }, this.#config()) && this.#link;
     return { found, own: this.#own.told, ...(link && { link }) };
   }
@@ -184,7 +186,10 @@ export class WebPages {
   async configChanged(): Promise<void> {
     const { found } = this.engines;
     const yours = yoursOf({ found }, this.#config());
-    await this.#unlink(yours && YOURS + yours.id);
+    const id = yours && YOURS + yours.id;
+    // How it stood with the one before says nothing of this one.
+    if (id !== this.#linkedTo) this.#tellLink(undefined);
+    await this.#unlink(id);
   }
 
   async #unlink(but?: string): Promise<void> {
@@ -921,6 +926,7 @@ export class WebPages {
     const found = this.#found().find((one) => YOURS + one.id === id);
     if (!found) throw new Error("This browser is not installed any more");
     const { signal } = (this.#linking = new AbortController());
+    this.#linkedTo = id;
     let running: Running | undefined;
     const on = {
       asks: () => this.#tellLink("asks"),

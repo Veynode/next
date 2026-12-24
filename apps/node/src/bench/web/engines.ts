@@ -6,13 +6,20 @@ import { find } from "../../programs";
 
 /**
  * `apps`: the bundles on a Mac. `programs`: elsewhere, by name or by place. `folders`: where it keeps what is the
- * person's, on a Mac and elsewhere.
+ * person's, on a Mac and elsewhere. `onlyYours`: see `WebEngines`.
  */
-type Known = { id: string; name: string; apps: string[]; programs: string[]; folders: [mac: string, other: string] };
+type Known = {
+  id: string;
+  name: string;
+  apps: string[];
+  programs: string[];
+  folders: [mac: string, other: string];
+  onlyYours?: true;
+};
 /** `folder`: with what is the person's. Nothing there is Veynode's to read but how to reach the browser: see yours.ts. */
-export type FoundBrowser = { id: string; name: string; program: string; folder: string };
+export type FoundBrowser = { id: string; name: string; program: string; folder: string; onlyYours?: true | undefined };
 
-/** Those that speak the DevTools protocol without a window, the most usual first. */
+/** Those that speak the DevTools protocol, the most usual first. */
 const KNOWN: Known[] = [
   {
     ...{ id: "chrome", name: "Chrome", apps: ["Google Chrome"] },
@@ -43,6 +50,18 @@ const KNOWN: Known[] = [
     ...{ id: "chrome-canary", name: "Chrome Canary", apps: ["Google Chrome Canary"] },
     ...{ programs: ["google-chrome-canary"], folders: ["Google/Chrome Canary", "google-chrome-canary"] },
   },
+  {
+    ...{ id: "arc", name: "Arc", apps: ["Arc"], programs: [], folders: ["Arc/User Data", "arc"] },
+    onlyYours: true,
+  },
+  {
+    ...{ id: "vivaldi", name: "Vivaldi", apps: ["Vivaldi"], programs: ["vivaldi-stable", "vivaldi"] },
+    ...{ folders: ["Vivaldi", "vivaldi"], onlyYours: true },
+  },
+  {
+    ...{ id: "opera", name: "Opera", apps: ["Opera"], programs: ["opera"] },
+    ...{ folders: ["com.operasoftware.Opera", "opera"], onlyYours: true },
+  },
 ];
 
 /** The browsers the person has installed that can show a page to Veynode. */
@@ -51,7 +70,7 @@ export function foundBrowsers(): FoundBrowser[] {
   const kept = isMac
     ? join(homedir(), "Library", "Application Support")
     : process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
-  return KNOWN.flatMap(({ id, name, apps, programs, folders: [mac, other] }) => {
+  return KNOWN.flatMap(({ id, name, apps, programs, folders: [mac, other], onlyYours }) => {
     const program = isMac
       ? ["/Applications", join(homedir(), "Applications")]
           .flatMap((folder) => apps.map((app) => join(folder, `${app}.app/Contents/MacOS/${app}`)))
@@ -59,7 +78,7 @@ export function foundBrowsers(): FoundBrowser[] {
       : programs
           .map((one) => (one.startsWith("/") ? existsSync(one) && one : find(one)))
           .find((one) => one && !isSnap(one));
-    return program ? [{ id, name, program, folder: join(kept, isMac ? mac : other) }] : [];
+    return program ? [{ id, name, program, folder: join(kept, isMac ? mac : other), onlyYours }] : [];
   });
 }
 
