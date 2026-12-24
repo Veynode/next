@@ -141,8 +141,8 @@
     [role="switch"],
     [role="checkbox"],
     [role="radio"],
-    [data-slot="input"]:not([data-bare]),
-    [data-slot="textarea"],
+    [data-slot="input"][data-by-tab]:not([data-bare]),
+    [data-slot="textarea"][data-by-tab],
     [data-slot="toast"]
   ):where(:not([role^="menuitem"], [role="option"])):focus-visible {
   outline: 2px solid var(--ring);

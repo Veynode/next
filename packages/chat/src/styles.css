@@ -1125,7 +1125,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   border-radius: var(--corner-card);
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--border);
-  &:has(input:focus-visible) {
+  &:has(input[data-by-tab]:focus-visible) {
     outline: 2px solid var(--ring);
     outline-offset: -1px;
   }
