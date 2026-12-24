@@ -34,10 +34,14 @@ const answers = {
   "Emulation.setDeviceMetricsOverride": (sessionId) => void (isPressed && say({ method: "Test.sized", params: {}, sessionId })),
   "Test.hang": () => void (hangs = true),
   "Page.getFrameTree": () => ({ frameTree: { frame: { id: "f", url, loaderId: "l" } } }),
+  // Who listens later hears of it too.
+  "Page.setLifecycleEventsEnabled": (sessionId) => {
+    for (const name of url === "about:blank" ? [] : ["load", "networkIdle"])
+      say({ method: "Page.lifecycleEvent", params: { loaderId: "l", name }, sessionId });
+  },
   "Page.navigate": (sessionId, params) => {
     url = params.url;
-    for (const name of ["load", "networkIdle"])
-      say({ method: "Page.lifecycleEvent", params: { loaderId: "l", name }, sessionId });
+    answers["Page.setLifecycleEventsEnabled"](sessionId);
     return { loaderId: "l" };
   },
   "Runtime.evaluate": () => ({ result: { value: 0 } }),
