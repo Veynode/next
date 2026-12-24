@@ -586,7 +586,7 @@ test("what only the person can do is there after the turn, and how it went is th
   const { id: sessionId } = await ask("session/create", { agent: "fake", config: {} });
   await ask("session/open", { sessionId, after: 0 });
   const takeover = { task: "Sign in to the shop", reason: "It is your account", until: "Orders are shown" };
-  const handOver = () => turn(sessionId, `call hand_over ${JSON.stringify({ ...takeover, place: "desktop" })}`);
+  const handOver = () => turn(sessionId, `call hand_over ${JSON.stringify(takeover)}`);
   const until = (status: string) =>
     find((message) =>
       "event" in message && message.event === "session" && message.session.status === status
@@ -629,14 +629,8 @@ test("a command does not run for ever when its terminal cannot say that it is ov
   const { ask, entry, heard, turn } = await browser();
   const { id: sessionId } = await ask("session/create", { agent: "fake", config: {} });
   await ask("session/open", { sessionId, after: 0 });
-  const said = {
-    task: "Start the server",
-    reason: "It is yours",
-    until: "It listens",
-    place: "terminal",
-    command: "bun run dev",
-  };
-  await turn(sessionId, `call hand_over ${JSON.stringify(said)}`);
+  const said = { task: "Start the server", command: "bun run dev" };
+  await turn(sessionId, `call offer_command ${JSON.stringify(said)}`);
   const { requestId } = await entry("takeover");
   await ask("session/run", { sessionId, requestId });
   await ask("session/open", { sessionId, after: 0 });

@@ -252,7 +252,7 @@ async function answer(line: Line, method: string, params: Fields, sessionId?: st
     case "Target.activateTarget":
       return {};
     case "Target.createTarget":
-      throw new Error("open_tab opens another page");
+      throw new Error("open_page opens another page");
     default:
       throw new Error(`${method} is not for the page of a tab`);
   }

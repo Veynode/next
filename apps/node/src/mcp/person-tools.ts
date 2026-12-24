@@ -19,6 +19,7 @@ import { z } from "zod";
 import type { WebPages } from "../bench/web/pages";
 import type { ConfigStore } from "../store/config";
 import type { Ask, Consent } from "./consent";
+import { plainError, plainTarget } from "./plain-target";
 import type { McpServers } from "./servers";
 import { define, type OwnTool, words } from "./tool";
 
@@ -70,6 +71,7 @@ export type House = {
 };
 
 /** Each is a question to the person itself. */
+export const DELETE_CHATS = "delete_chats";
 export const INSTALL_AGENT = "install_agent";
 export const SEND_LATER = "send_later";
 export const SCHEDULE = "schedule_task";
@@ -83,11 +85,10 @@ const MOST_MINUTES = 366 * 24 * 60;
 /** An agent gives up a call after a minute, in which the person is asked too. */
 const INSTALL_MS = 50_000;
 
-export const HOUSE_INSTRUCTIONS = `You can also look after Veynode itself, when the person asks for it: list_chats and \
-change_chats for their chats (archive, rename, delete), read_chat for what was said in one, \
-send_later for what is to be done once in this chat, schedule_task for what is to be done again and again (also to change or delete such a task), read_settings and change_settings for its settings, and \
-install_agent for other coding agents. Do it for them instead of saying where to click. What only they can do stands in \
-read_settings.`;
+export const HOUSE_INSTRUCTIONS = `You can look after Veynode itself when the person asks for it, instead of saying \
+where to click: their chats (list_chats, read_chat, rename_chat, archive_chats, delete_chats), its settings \
+(read_settings, change_settings), more coding agents (install_agent), what is to be done later in this chat \
+(send_later), and what again and again (schedule_task).`;
 
 const ONLY_THEIRS =
   "Only the person: the account, its devices and " +
@@ -98,7 +99,9 @@ const ONLY_THEIRS =
 export function houseTools(house: House, own: string): OwnTool[] {
   return [
     listChats(house, own),
-    changeChats(house, own),
+    renameChat(house),
+    archiveChats(house),
+    deleteChats(house, own),
     sendLater(house),
     scheduleTask(house),
     readSettings(house),
@@ -151,61 +154,93 @@ function listChats(house: House, own: string): OwnTool {
   });
 }
 
-function changeChats(house: House, own: string): OwnTool {
+const ids = z.array(z.string()).min(1).describe("Their ids, from list_chats");
+
+/** Those with these ids. One that is not there, and nothing is changed. */
+function chatsOf(house: House, wanted: string[]): Session[] {
+  const all = new Map(inList(house).map((chat) => [chat.id, chat]));
+  return [...new Set(wanted)].map((id) => {
+    const chat = all.get(id);
+    if (!chat) throw new Error(`There is no chat ${id}. list_chats has those there are. Nothing was changed`);
+    return chat;
+  });
+}
+
+/** One that fails leaves the others. For how many it was done, and why not for the rest. */
+function forEach(chats: Session[], does: (chat: Session) => void): string {
+  const failed: string[] = [];
+  for (const chat of chats)
+    try {
+      does(chat);
+    } catch (error) {
+      failed.push(`“${chat.title}” (${chat.id}): ${(error as Error).message}`);
+    }
+  if (failed.length === chats.length) throw new Error(failed.join("\n"));
+  return [`Done for ${chats.length - failed.length} of ${chats.length}`, ...failed].join("\n");
+}
+
+function renameChat(house: House): OwnTool {
+  return define({
+    name: "rename_chat",
+    title: "Rename a chat",
+    description: "Gives a chat another title in the person's list.",
+    reads: false,
+    input: z.object({ chat: z.string().describe("Its id, from list_chats"), title: words(200) }),
+    run: ({ chat, title }) => forEach(chatsOf(house, [chat]), ({ id }) => house.chats.rename(id, title)),
+  });
+}
+
+function archiveChats(house: House): OwnTool {
+  return define({
+    name: "archive_chats",
+    title: "Archive chats",
+    description:
+      "Archives chats, or takes them back from there. Nothing is lost by it, and a chat comes back by itself when " +
+      "something happens in it. One that works or waits for the person cannot be archived, and so not this one; neither " +
+      "can a terminal.",
+    reads: false,
+    input: z.object({
+      chats: ids.max(MOST_CHATS),
+      archived: z.boolean().default(true).describe("false: takes them back"),
+    }),
+    run: ({ chats, archived }) =>
+      forEach(chatsOf(house, chats), ({ id, agent }) => {
+        if (agent === undefined) throw new Error("A terminal cannot be archived");
+        house.chats.archive(id, archived);
+      }),
+  });
+}
+
+function deleteChats(house: House, own: string): OwnTool {
   const { chats, consent, ask } = house;
   return define({
-    name: "change_chats",
-    title: "Change chats",
+    name: DELETE_CHATS,
+    title: "Delete chats",
     description:
-      "Archives chats, takes them back from there, renames one, or deletes them, which asks the person and leaves what their agents keep themselves. Prefer to archive: nothing is lost " +
-      "by it, and a chat comes back by itself when something happens in it. One that works or waits for the person " +
-      "cannot be archived, and so not this one; neither can a terminal.",
+      "Deletes chats, after the person said yes. What their agents keep themselves stays. Prefer archive_chats, by which " +
+      "nothing is lost.",
     reads: false,
     destroys: true,
     input: z.object({
-      do: z.enum(["archive", "unarchive", "rename", "delete"]),
-      chats: z.array(z.string()).min(1).max(MOST_CHATS).describe("Their ids, from list_chats"),
-      title: words(200).optional().describe("For rename: the new one"),
+      chats: ids.max(MOST_DELETED, `Delete up to ${MOST_DELETED} at once, so that the person can read which`),
     }),
-    run: async ({ do: what, chats: ids, title }) => {
-      const all = new Map(inList(house).map((chat) => [chat.id, chat]));
-      const asked = [...new Set(ids)].map((id) => {
-        const chat = all.get(id);
-        if (!chat) throw new Error(`There is no chat ${id}. list_chats has those there are. Nothing was changed`);
-        return chat;
+    run: async ({ chats: wanted }) => {
+      const asked = chatsOf(house, wanted);
+      for (const chat of asked) mustBeIdle(chat, own);
+      await consent.get(ask, {
+        id: `delete ${asked
+          .map(({ id }) => id)
+          .toSorted()
+          .join(" ")}`,
+        title: asked.length === 1 ? "Delete a chat" : `Delete ${asked.length} chats`,
+        text: `${asked.map((chat) => `“${chat.title || "Untitled"}”`).join(", ")}. Veynode forgets them, and anything running in them stops. Their agents may keep their own copies.`,
+        once: "always",
       });
-      if (what === "rename" && (title === undefined || asked.length > 1))
-        throw new Error("Give one chat, and its new `title`");
-      if (what === "delete") {
-        if (asked.length > MOST_DELETED)
-          throw new Error(`Delete up to ${MOST_DELETED} at once, so that the person can read which`);
-        for (const chat of asked) mustBeIdle(chat, own);
-        await consent.get(ask, {
-          id: `delete ${asked
-            .map(({ id }) => id)
-            .toSorted()
-            .join(" ")}`,
-          title: asked.length === 1 ? "Delete a chat" : `Delete ${asked.length} chats`,
-          text: `${asked.map((chat) => `“${chat.title || "Untitled"}”`).join(", ")}. Veynode forgets them, and anything running in them stops. Their agents may keep their own copies.`,
-          once: "always",
-        });
-      }
-      const failed: string[] = [];
-      for (const chat of asked)
-        try {
-          if (what === "rename") chats.rename(chat.id, title!);
-          else if (what === "delete") {
-            // The person may have gone on in it before they answered.
-            mustBeIdle(chats.list().find(({ id }) => id === chat.id) ?? chat, own);
-            chats.remove(chat.id);
-          } else if (chat.agent === undefined) throw new Error("A terminal cannot be archived");
-          else chats.archive(chat.id, what === "archive");
-        } catch (error) {
-          failed.push(`“${chat.title}” (${chat.id}): ${(error as Error).message}`);
-        }
-      const done = `Done for ${asked.length - failed.length} of ${asked.length}`;
-      if (failed.length === asked.length) throw new Error(failed.join("\n"));
-      return [done, ...failed].join("\n");
+      return forEach(asked, (chat) => {
+        // The person may have gone on in it before they answered.
+        mustBeIdle(chats.list().find(({ id }) => id === chat.id) ?? chat, own);
+        chats.remove(chat.id);
+      });
     },
   });
 }
@@ -414,7 +449,8 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
   return define({
     name: "read_settings",
     title: "Read the settings",
-    description: "Veynode's settings on this computer, its MCP servers and agents, and what each can be set to.",
+    description:
+      "Veynode's settings on this computer, its MCP servers and agents, what each can be set to, and what only the person can do.",
     reads: true,
     input: z.object({}),
     run: () => {
@@ -427,11 +463,10 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
           ...(own.isInstalled ? [{ id: "electron", is: "Veynode's own browser" }] : []),
           ...found.map((one) => ({ id: YOURS_ENGINE + one.id, is: `${one.name}, with the person's own sign-ins` })),
         ],
-        servers: servers.list().map((server) => ({
-          ...{ name: server.name, target: server.target, on: !server.switchedOff },
-          ...{ status: server.status, error: server.error },
+        servers: servers.list().map(({ name: called, target, switchedOff, status, error }) => ({
+          ...{ name: called, target: plainTarget(target), on: !switchedOff, status },
+          error: error && plainError(error, target),
         })),
-        appearance: `Of each device by itself. theme: ${THEMES.join(", ")}. color: ${ACCENTS.join(", ")}`,
         agents: agents.installed().map(({ id, name: called }) => ({ id, name: called })),
         not_here: ONLY_THEIRS,
       });
@@ -537,7 +572,7 @@ function installAgent({ agents, consent, ask }: House): OwnTool {
       const known = builtIn.find(isIt);
       if (known?.isHere) return `${known.name} is here already`;
       if (known?.install)
-        return `The person installs ${known.name} themself, with the command of its maker. Give it to them with hand_over, place terminal: ${known.install}`;
+        return `The person installs ${known.name} themself, with the command of its maker. Give it to them with offer_command: ${known.install}`;
       const store = await agents.store();
       const one = store.find(isIt);
       if (!one) {

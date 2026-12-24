@@ -6,6 +6,7 @@ import { type House, houseTools } from "./person-tools";
 import { runTool } from "./tool";
 
 const DAY = 24 * 3600_000;
+const DIED = "node /dice.js --token S3CRET is not there";
 
 function setup(answer = "once", shownOn = 1) {
   const chat = (id: string, days: number, more: Partial<Session> = {}): Session => ({
@@ -61,7 +62,12 @@ function setup(answer = "once", shownOn = 1) {
       },
     },
     servers: {
-      list: () => [{ name: "dice", target: "node /dice.js", pairs: [], status: "off", switchedOff: true }],
+      list: () => [
+        {
+          ...{ name: "dice", target: "node /dice.js --token S3CRET", pairs: [], switchedOff: true },
+          ...{ status: "failed", error: DIED },
+        },
+      ],
       switch: (name, on) => void did.push(`switch ${name} ${on}`),
     },
     agents: {
@@ -112,22 +118,29 @@ test("lists the chats nobody used for long, without side chats and archived ones
 
 test("archives without a question, and says which it could not", async () => {
   const { call, did, asked } = setup();
-  const { text } = await call("change_chats", { do: "archive", chats: ["old", "busy"] });
+  const { text } = await call("archive_chats", { chats: ["old", "busy"] });
   expect(text).toStartWith("Done for 1 of 2\n“Chat busy”");
   expect([did, asked]).toEqual([["archive old"], []]);
 });
 
 test("deletes only what the person has read the titles of, and never its own chat", async () => {
   const yes = setup();
-  expect((await yes.call("change_chats", { do: "delete", chats: ["old", "own"] })).isError).toBe(true);
+  expect((await yes.call("delete_chats", { chats: ["old", "own"] })).isError).toBe(true);
   expect(yes.asked).toEqual([]);
-  await yes.call("change_chats", { do: "delete", chats: ["old", "new"] });
+  await yes.call("delete_chats", { chats: ["old", "new"] });
   expect(yes.asked[0]).toContain("“Chat old”, “Chat new”");
   expect(yes.did).toEqual(["remove old", "remove new"]);
 
   const no = setup("no");
-  expect((await no.call("change_chats", { do: "delete", chats: ["old"] })).isError).toBe(true);
+  expect((await no.call("delete_chats", { chats: ["old"] })).isError).toBe(true);
   expect(no.did).toEqual([]);
+});
+
+test("the settings do not say what signs a server in", async () => {
+  const { text } = await setup().call("read_settings");
+  expect((JSON.parse(text) as { servers: object[] }).servers).toMatchObject([
+    { target: "node /dice.js --token (hidden)", error: "node /dice.js --token (hidden) is not there" },
+  ]);
 });
 
 test("asks only for a setting that lets agents do more", async () => {

@@ -144,7 +144,7 @@ An agent in Veynode sees the tabs beside its chat and can use them. You see wher
 
 | Say | What it uses |
 | --- | --- |
-| "Build the page, try it, and show me how it looks" | `open_tab` `use_page` `read_console` `screenshot_page` |
+| "Build the page, try it, and show me how it looks" | `open_page` `use_page` `read_console` `screenshot_page` |
 | "Why is this request so slow?" | `agent_browser`: network, performance, React |
 | "The dev server says something odd, have a look" | `read_terminal` |
 | "Let Codex review this while you go on" | `start_chat` `send_to_chat` |
@@ -152,7 +152,7 @@ An agent in Veynode sees the tabs beside its chat and can use them. You see wher
 | "Deploy it", and it needs a token | `ask_secret`: you type it into a card, and the agent never sees it |
 | "Go on with the tests at 9" | `send_later` |
 | "Write me an App that shows our build times" | `add_server`: an MCP server, for all agents on this computer |
-| "Archive the old chats" | `list_chats` `change_chats` |
+| "Archive the old chats" | `list_chats` `archive_chats` |
 
 More agents come from the public registry of [ACP](https://agentclientprotocol.com), in the Marketplace. One that is not there needs a small bridge, which an agent can write and add with `add_agent`.
 

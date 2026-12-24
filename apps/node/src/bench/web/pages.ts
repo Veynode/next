@@ -645,7 +645,7 @@ export class WebPages {
       if (!(error instanceof Hangs)) throw error;
       // It has ended, so the next one to look gets a new one.
       if (!this.isOpen(tabId)) return;
-      throw new Error(`${error.message}. It cannot be loaded anew either: close_tab and open_tab bring another one`);
+      throw new Error(`${error.message}. It cannot be loaded anew either: close_tab and open_page bring another one`);
     });
   }
 

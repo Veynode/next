@@ -1,7 +1,7 @@
 import { type BenchTab, isLocalAddress } from "@veynode/protocol";
 
 import type { Bench } from "../bench";
-import type { Look } from "../bench/web/look";
+import type { PageLook } from "../bench/web/look";
 import type { WebPages } from "../bench/web/pages";
 import type { Ask, Consent, Need } from "./consent";
 
@@ -68,7 +68,7 @@ export function gateOf(
     call.allowed.add(site);
   };
   /** Where the page is, once that is allowed. It goes on while the person thinks about it. */
-  const enter = async (look: Look) => {
+  const enter = async (look: PageLook) => {
     let there = await look.where();
     while (!isFree(there.url)) {
       await allow(there.url);

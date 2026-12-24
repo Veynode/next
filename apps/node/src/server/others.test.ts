@@ -44,6 +44,11 @@ const hello = (more: object = {}) =>
     ...{ event: "hello", protocol: PROTOCOL_VERSION, oldest: OLDEST_PROTOCOL },
     ...{ hasScreen: true, config: { computerUse: true }, ...more },
   });
+const click = () =>
+  mini().run({
+    ...{ sessionId: "a", at: "Mini", tool: "computer_click", args: {}, allowed: [] },
+    pointer: { name: "Agent" },
+  });
 /** What waits goes on up to the next thing that has to come from outside. */
 const settled = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
@@ -72,24 +77,23 @@ test("a computer says itself whether agents may use its apps, and why not", asyn
 });
 
 test("a line rests when nobody asks anything over it, but not while something is on its way", async () => {
-  const release = () => mini().ask("computer_use/release", { sessionId: "a", stopped: false });
-  const doing = [release(), release()];
+  const doing = [click(), click()];
   hello();
   await settled();
   const [first, second] = ways[0]!.heard;
-  say({ id: first!.id, result: null });
-  expect(await doing[0]).toBeNull();
+  say({ id: first!.id, result: { content: [] } });
+  expect(await doing[0]).toMatchObject({ content: [] });
   jest.advanceTimersByTime(600_000);
   expect(ways[0]!.isClosed).toBe(false);
-  say({ id: second!.id, result: null });
-  expect(await doing[1]).toBeNull();
+  say({ id: second!.id, result: { content: [] } });
+  expect(await doing[1]).toMatchObject({ content: [] });
   // Longer than an unused screen stays with the one who had it.
   jest.advanceTimersByTime(60_000);
   expect(ways[0]!.isClosed).toBe(false);
   jest.advanceTimersByTime(60_000);
   expect(ways[0]!.isClosed).toBe(true);
   // It has nothing of an agent here any more, and is not called for that. One whose line broke may not know.
-  const tell = () => mini().tell("computer_use/release", { sessionId: "a", stopped: true });
+  const tell = () => mini().release({ sessionId: "a", stopped: true });
   tell();
   expect(ways).toHaveLength(1);
   void mini().look();
@@ -99,7 +103,7 @@ test("a line rests when nobody asks anything over it, but not while something is
 });
 
 test("who waits for a computer that goes away hears that nobody knows whether it was done", async () => {
-  const doing = mini().ask("computer_use/release", { sessionId: "a", stopped: false });
+  const doing = click();
   hello();
   await settled();
   say({ event: "computer_use_stopped", sessionId: "a" });
