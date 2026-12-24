@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
-import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle, Spinner } from "@veynode/ui"
+import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle } from "@veynode/ui"
 
 import { accountQuery } from "../../shell/account"
 import { PasswordField } from "../../shell/Labeled"
@@ -41,8 +41,7 @@ export const DeleteAccountDialog: OverlayComponent = ({ close }) => {
       <Whose email={email} />
       <PasswordField ref={field} autoComplete="current-password" enterKeyHint="done" required />
       <DialogAnswers>
-        <Button type="submit" variant="destructive" size="lg" disabled={deleting.isPending}>
-          {deleting.isPending && <Spinner />}
+        <Button type="submit" variant="destructive" size="lg" busy={deleting.isPending}>
           Delete
         </Button>
       </DialogAnswers>

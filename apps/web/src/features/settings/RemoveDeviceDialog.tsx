@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
-import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle, Spinner } from "@veynode/ui"
+import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle } from "@veynode/ui"
 import { useState } from "react"
 
 import { useNodes } from "../../data/node"
@@ -34,8 +34,7 @@ export const RemoveDeviceDialog: OverlayComponent = ({ overlay, close }) => {
         </DialogDescription>
       </DialogHeader>
       <DialogAnswers>
-        <Button variant="destructive" size="lg" disabled={removing.isPending} onClick={() => removing.mutate({ id })}>
-          {removing.isPending && <Spinner />}
+        <Button variant="destructive" size="lg" busy={removing.isPending} onClick={() => removing.mutate({ id })}>
           Remove
         </Button>
       </DialogAnswers>

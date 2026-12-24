@@ -6,7 +6,6 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
-  Spinner,
   Textarea,
   toast,
 } from "@veynode/ui"
@@ -109,8 +108,7 @@ function Name({
             }}
           />
         )}
-        <Button type="submit" size="lg" disabled={!isReady}>
-          {busy && <Spinner />}
+        <Button type="submit" size="lg" busy={busy} disabled={!isReady}>
           {verb}
         </Button>
       </form>

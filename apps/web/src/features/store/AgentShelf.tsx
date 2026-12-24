@@ -139,10 +139,9 @@ function ListedLine({ place, isOnly, agent }: Omit<ShelfProps, "query"> & { agen
           variant="outline"
           className="relative"
           aria-label={`${installed ? "Update" : "Install"} ${name}`}
-          disabled={isInstalling}
+          busy={isInstalling}
           onClick={install}
         >
-          {isInstalling && <Spinner />}
           {installed ? "Update" : "Install"}
         </Button>
       )}

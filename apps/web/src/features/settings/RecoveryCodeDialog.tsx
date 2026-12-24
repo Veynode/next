@@ -1,5 +1,5 @@
 import type { OverlayComponent } from "@veynode/navigation/react"
-import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle, Spinner } from "@veynode/ui"
+import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle } from "@veynode/ui"
 import { useSetAtom } from "jotai"
 
 import { newRecoveryCode } from "../../shell/account"
@@ -22,8 +22,7 @@ export const RecoveryCodeDialog: OverlayComponent = ({ close }) => {
         </DialogDescription>
       </DialogHeader>
       <DialogAnswers>
-        <Button size="lg" disabled={making.isPending} onClick={() => making.mutate({})}>
-          {making.isPending && <Spinner />}
+        <Button size="lg" busy={making.isPending} onClick={() => making.mutate({})}>
           Make one
         </Button>
       </DialogAnswers>

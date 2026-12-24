@@ -1,17 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import type { Params } from "@veynode/protocol"
-import {
-  Button,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  Input,
-  Spinner,
-  Textarea,
-  shake,
-  toast,
-} from "@veynode/ui"
+import { Button, DialogDescription, DialogHeader, DialogTitle, Input, Textarea, shake, toast } from "@veynode/ui"
 import { useRef, useState } from "react"
 
 import { useNodes } from "../../data/node"
@@ -112,8 +102,7 @@ function AgentForm({ place, close }: { place: Place; close: () => void }) {
           />
         )}
       </Labeled>
-      <Button type="submit" size="lg" disabled={!isWhole || adding.isPending}>
-        {adding.isPending && <Spinner />}
+      <Button type="submit" size="lg" busy={adding.isPending} disabled={!isWhole}>
         Add
       </Button>
     </form>

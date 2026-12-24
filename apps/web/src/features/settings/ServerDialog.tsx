@@ -8,7 +8,6 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
-  Spinner,
   Textarea,
   shake,
   toast,
@@ -148,8 +147,7 @@ function ServerForm({ node, server, onDone }: ServerFormProps) {
           />
         )}
       </Labeled>
-      <Button type="submit" size="lg" disabled={!name.trim() || !target.trim() || busy}>
-        {busy && <Spinner />}
+      <Button type="submit" size="lg" busy={busy} disabled={!name.trim() || !target.trim()}>
         {server ? "Save" : "Add"}
       </Button>
     </form>
@@ -199,8 +197,7 @@ export const ServerClientDialog: OverlayComponent = ({ overlay, close }) => {
             />
           )}
         </Labeled>
-        <Button type="submit" size="lg" disabled={!id.trim() || isPending}>
-          {isPending && <Spinner />}
+        <Button type="submit" size="lg" busy={isPending} disabled={!id.trim()}>
           Sign in
         </Button>
       </form>
