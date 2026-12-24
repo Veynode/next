@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import type { Bench } from "../bench";
 import { type Dialog, type Hand, keyOf, type Place, type Thing } from "../bench/web/act";
-import { Hangs, type Look } from "../bench/web/look";
+import { Hangs, type PageLook } from "../bench/web/look";
 import { elementOf } from "../bench/web/page-text";
 import { POINTER_COLOR } from "./computer";
 import type { Need } from "./consent";
@@ -158,7 +158,7 @@ class Use {
     return await web.act(this.#tab, this.#url, who, (look, hand) => this.#on(look, hand, before));
   }
 
-  async #on(look: Look, hand: Hand, told: string[] | undefined): Promise<string> {
+  async #on(look: PageLook, hand: Hand, told: string[] | undefined): Promise<string> {
     await look.settled();
     const { url } = await this.#gate.enter(look);
     await hand.begin();
@@ -209,7 +209,7 @@ class Use {
   /** Whether a frame from there is told with the page at this address. */
   #tells = (page: string) => (url: string) => isOwn(url) || this.#gate.isFree(url) || siteOf(url) === siteOf(page);
 
-  async #step(step: Step, look: Look, hand: Hand): Promise<void> {
+  async #step(step: Step, look: PageLook, hand: Hand): Promise<void> {
     // Not that of the step before.
     hand.may = () => Promise.resolve();
     this.#goOn();
@@ -307,7 +307,7 @@ class Use {
 
   /** What has come of it: where the page is, what it wants, what went wrong in it, and what is on it that was not. */
   async #news(
-    look: Look,
+    look: PageLook,
     hand: Hand,
     { url, before, errors }: { url: string; before: string[]; errors: number },
   ): Promise<string[]> {
