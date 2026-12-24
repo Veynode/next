@@ -75,9 +75,6 @@
   &:has(> :nth-child(3)) {
     --room: 356px;
   }
-  /* These are of words of this size, also over a chat, where others are larger. */
-  --text-sm: 14px;
-  --text-sm--line-height: 20px;
   position: absolute;
   z-index: var(--layer-page);
   top: var(--top);

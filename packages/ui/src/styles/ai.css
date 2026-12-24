@@ -200,23 +200,14 @@
   color: var(--muted-foreground);
 }
 
-/* A chat is read, and for long, so its words are larger than those around it, in two sizes: 17px for what is said and
-   15px for the rest, such as steps and tables. On a phone they are 18 and 16px, and what is under the composer goes with
-   them. Code stays at 14px, which its font makes as large. */
+/* What is said in a chat is 15px, and on a phone 16px. The rest, such as steps, tables and code, is 14px on both. */
 [data-slot="transcript"] {
-  --text-base: 17px;
-  --text-base--line-height: 26px;
-  --text-sm: 15px;
-  --text-sm--line-height: 22px;
+  --text-base: 15px;
+  --text-base--line-height: 24px;
   /* A question's fields. */
   --field-text: var(--text-base);
-}
-:is([data-slot="transcript"], [data-slot="chat-compose"]) {
   @variant max-md {
-    --text-base: 18px;
-    --text-base--line-height: 28px;
-    --text-sm: 16px;
-    --text-sm--line-height: 24px;
+    --text-base: 16px;
   }
 }
 

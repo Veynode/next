@@ -14,7 +14,7 @@
   --breakpoint-xl: 1280px;
   --breakpoint-2xl: 1536px;
   /* The sizes of words: `xs` 12, `sm` 14 (the usual one), `base` 16, `lg` 17 (a list on a phone), `2xl` 24. No other,
-     but in a chat `base` is 17 and `sm` 15, on a phone 18 and 16 (`transcript` in ai.css). */
+     but in a chat `base` is 15 on a wide screen (`transcript` in ai.css). */
   --text-lg: 17px;
   --text-lg--line-height: 1.5;
   /* What a class with `transition` in it takes: motion.css has the names. */
