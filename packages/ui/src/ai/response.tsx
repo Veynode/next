@@ -1,6 +1,6 @@
 import { cjk } from "@streamdown/cjk"
 import { cn } from "cn"
-import { type ComponentProps, createContext, memo, type ReactNode, use } from "react"
+import { type ComponentProps, createContext, memo, type ReactNode, use, useRef } from "react"
 import { type ControlsConfig, Streamdown } from "streamdown/core"
 
 import { codeHighlighter } from "../diff/highlight"
@@ -11,6 +11,7 @@ import { rehypePlugins } from "./raw-html"
 import { pictureName, remarkPlugins, remarkPluginsWithPaths } from "./response-blocks"
 import { ResponseCell, ResponseHead, ResponseTable } from "./response-table"
 import { useMath } from "./use-math"
+import { usePaced } from "./use-paced"
 import { useWideFormulas } from "./wide-formulas"
 
 const plain = { cjk, code: codeHighlighter }
@@ -79,12 +80,14 @@ function withoutHalfTable(text: string): string {
 /** AI Elements' MessageResponse: an answer in Markdown, with our colours for code and no diagrams. */
 export const MessageResponse = memo(
   ({ children, streaming = false, paths = false, className }: MessageResponseProps) => {
-    const written = withFormulas(children, streaming)
+    const response = useRef<HTMLDivElement>(null)
+    const paced = usePaced(children, streaming, response)
+    const written = withFormulas(paced, streaming)
     const math = useMath(written.some)
     const plugins = math ? { ...plain, math } : plain
-    const response = useWideFormulas(math !== undefined)
+    useWideFormulas(response, math !== undefined)
     // Without what draws them, formulas are as they were written.
-    const text = math ? written.text : children
+    const text = math ? written.text : paced
     const soFar = streaming ? withoutHalfTable(text) : text
     return (
       <div ref={response} data-slot="response" className={cn("min-w-0", className)}>
