@@ -67,9 +67,13 @@ test("nobody's no is taken for a yes", async () => {
 });
 
 test("without a code a page hands one over, but not to a computer that is in an account already", async () => {
-  const free = fake({ "account/peek": { email: "ada@example.com" } }, []);
+  const free = fake({ "account/peek": { email: "ada@example.com" } }, ["y"]);
   expect(await free.login({ name: "Mini" })).toContain("in ada@example.com's account");
   expect(free.asked).toEqual(["account/read", `page ${GATEWAY}`, "account/peek", "config/set", "account/join"]);
+  // Anybody who saw the address of the page can hand over a code of an account of their own.
+  const theirs = fake({ "account/peek": { email: "eve@example.com" } }, [""]);
+  expect(await theirs.login({ name: "Mini" })).toContain("Nothing was changed");
+  expect(theirs.asked).toEqual(["account/read", `page ${GATEWAY}`, "account/peek"]);
   const taken = fake({ "account/read": { email: "bob@example.com", gateway: GATEWAY } }, []);
   expect(await taken.login({})).toContain("bob@example.com's account already");
   expect(taken.asked).toEqual(["account/read"]);

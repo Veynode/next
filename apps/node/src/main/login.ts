@@ -79,9 +79,11 @@ export async function login(
   }
   if (now) await ask("account/sign_out", {});
 
-  // On the page they said yes already.
   const handed = code ?? (await onPage(gateway, wish.name));
   const email = next ?? (await whose(handed));
+  // Whoever saw the address of the page can hand over a code too, of an account of their own.
+  if (next === undefined && !yes && !isYes(await person!.ask(`Add this computer to ${email}'s account? [y/N] `)))
+    throw new Error(NOTHING);
   await setName();
   await ask("account/join", { code: handed, gateway });
   return `This computer is in ${email}'s account. Reach it at ${gateway}`;
