@@ -34,6 +34,7 @@ import { AgentBrowser, type AgentBrowserProgram, type Reached } from "./agent-br
 import { OwnBrowser } from "./electron";
 import { type FoundBrowser, foundBrowsers } from "./engines";
 import { CRASHED, Hangs, Look, type PageSize } from "./look";
+import { Names, plainName } from "./names";
 import { loadRecorder, RecordedCast, recorderSwitches } from "./recorder";
 import { NotLinked, YourBrowser } from "./yours";
 
@@ -53,8 +54,8 @@ type Running = {
   opening: number;
   /** Whether it makes a video of a page. */
   films: boolean;
-  /** How one without a window is to call itself, for `Emulation.setUserAgentOverride`. */
-  agent?: Fields | undefined;
+  /** What it calls itself, where it would say that it has no window. */
+  names?: Names;
 };
 /** What an agent that looks at a page has to know of it: why it answers nothing now, and what it asks if that is why. */
 type State = { stopped?: string | undefined; dialog?: Dialog | undefined };
@@ -139,10 +140,6 @@ const NOT_OF_YOURS = /^(Storage|Fetch|CacheStorage)\.|^Network\.(\w*Cookies?|cle
 const NO_LOGIN = "net::ERR_INVALID_AUTH_CREDENTIALS";
 /** Has it ask us instead, for pages and what is in their frames. */
 const LOGINS = { handleAuthRequests: true, patterns: [{ urlPattern: "*", resourceType: "Document" }] };
-
-/** All that a site can ask a browser about itself. */
-const AGENT_DATA = `navigator.userAgentData.getHighEntropyValues(
-  ["architecture", "bitness", "formFactors", "fullVersionList", "model", "platformVersion", "wow64"])`;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -744,7 +741,7 @@ export class WebPages {
     this.#pages.set(sessionId, { tab, page });
     // In the person's own browser it is as large as their window, until somebody watches it from elsewhere.
     if (isYours(engine) && !size) await browser.process.send("Page.enable", {}, sessionId);
-    else page.size = await shape(browser.process, sessionId, size ?? USUAL);
+    else page.size = await shape(browser, sessionId, size ?? USUAL);
     return page;
   }
 
@@ -782,8 +779,7 @@ export class WebPages {
       // One that is all at once on a phone may lose its sign-in, or have the person confirm it.
       if (method === "Emulation.setUserAgentOverride") return {};
     }
-    // Empty: its own.
-    if (method === "Emulation.setUserAgentOverride" && params.userAgent === "") params = page.browser.agent ?? params;
+    if (method === "Emulation.setUserAgentOverride") return await nameIt(page.browser, page.sessionId, params);
     if (method === "Emulation.setDeviceMetricsOverride") page.size = params;
     // Who only moves over it does nothing there.
     if (method.startsWith("Input.") && !(params.type === "mouseMoved" && !params.buttons)) tab.usedAt = Date.now();
@@ -843,6 +839,7 @@ export class WebPages {
   #hear(browser: Running, event: BrowserEvent): void {
     const { process } = browser;
     const { method, params, sessionId } = event;
+    if (browser.names?.hear(event)) return;
     if (sessionId !== undefined) this.#looks.get(sessionId)?.hear(event);
     for (const { page } of this.#pages.values()) if (page.browser === browser && page.cast?.hear(event)) return;
     if (sessionId === undefined) {
@@ -1170,7 +1167,10 @@ export class WebPages {
     }
     await process.send("Target.setDiscoverTargets", { discover: true });
     await process.send("Browser.setDownloadBehavior", { behavior: "deny" });
-    running.agent = await plainAgent(running).catch(() => undefined);
+    const targetId = await openIn(running, { url: "about:blank", newWindow: true });
+    const plain = await plainName(process, targetId).catch(() => undefined);
+    void process.send(...closing(targetId)).catch(() => {});
+    if (plain) await (running.names = new Names(process, plain)).begin();
     return running;
   }
 
@@ -1191,30 +1191,13 @@ async function openIn(browser: Running, how: Fields): Promise<string> {
   }
 }
 
-/** What a browser says of itself without that it has no window: some sites turn that away. The rest stays as it is. */
-async function plainAgent(browser: Running): Promise<Fields | undefined> {
-  const { process } = browser;
-  const { userAgent } = await process.send("Browser.getVersion");
-  const targetId = await openIn(browser, { url: "about:blank", newWindow: true });
-  try {
-    const { sessionId } = (await process.send("Target.attachToTarget", { targetId, flatten: true })) as {
-      sessionId: string;
-    };
-    // An empty page is not told the rest. Without that a site would see none of it, which no browser does.
-    await process.send("Page.navigate", { url: "chrome://version" }, sessionId);
-    const read = { expression: AGENT_DATA, awaitPromise: true, returnByValue: true };
-    const { result } = (await process.send("Runtime.evaluate", read, sessionId)) as { result: { value?: Fields } };
-    const userAgentMetadata = result.value;
-    return userAgentMetadata && { userAgent: String(userAgent).replace("Headless", ""), userAgentMetadata };
-  } finally {
-    void process.send(...closing(targetId)).catch(() => {});
-  }
-}
-
-async function attach({ id, process, agent }: Running, targetId: string): Promise<string> {
-  const { sessionId } = (await process.send("Target.attachToTarget", { targetId, flatten: true })) as {
-    sessionId: string;
-  };
+async function attach({ id, process, names }: Running, targetId: string): Promise<string> {
+  const first = names?.take(targetId);
+  const { sessionId } = (
+    first === undefined
+      ? await process.send("Target.attachToTarget", { targetId, flatten: true })
+      : { sessionId: first }
+  ) as { sessionId: string };
   // In the background it draws nothing else, as nobody would see it there.
   if (isYours(id)) await process.send("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId);
   // Veynode's own does this by itself.
@@ -1222,20 +1205,24 @@ async function attach({ id, process, agent }: Running, targetId: string): Promis
     await process.send("Security.enable", {}, sessionId);
     await process.send("Security.setOverrideCertificateErrors", { override: true }, sessionId);
     // Nobody waits for it here: a page that hangs does not take it.
-    if (agent) void process.send("Emulation.setUserAgentOverride", agent, sessionId).catch(() => {});
+    if (first === undefined) names?.give(sessionId).catch(() => {});
   }
   return sessionId;
 }
+
+const nameIt = ({ names, process }: Running, sessionId: string, name: Fields): Promise<Fields> =>
+  names?.give(sessionId, name) ?? process.send("Emulation.setUserAgentOverride", name, sessionId);
 
 /**
  * Gives a new page the form that the app has for a phone, or for a window: without one it is tiny in a browser without
  * windows. The size it has then.
  */
 async function shape(
-  process: BrowserLink,
+  browser: Running,
   sessionId: string,
   { width, height, mobile, isDark }: PageSize,
 ): Promise<Fields> {
+  const { process } = browser;
   const send = (method: string, params: Fields = {}) => process.send(method, params, sessionId);
   // So that somebody hears what it asks: nobody answers that, and it would wait for ever.
   await send("Page.enable");
@@ -1249,7 +1236,7 @@ async function shape(
   const { product } = await process.send("Browser.getVersion");
   const [, version = ""] = /\/(\d+)/.exec(product as string) ?? [];
   await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-  await send("Emulation.setUserAgentOverride", { ...phoneAgent(version, width) });
+  await nameIt(browser, sessionId, { ...phoneAgent(version, width) });
   return size;
 }
 
