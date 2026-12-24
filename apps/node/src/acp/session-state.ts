@@ -102,6 +102,9 @@ export const ONLY_ANSWERS = {
   },
 };
 
+/** Why an agent has no side chats. */
+export const readsNever = (agent: string) => new Error(`${agent} has no mode that only reads, which a side chat needs`);
+
 /** The setting that keeps it to reading. Undefined for an agent that has none. */
 export function onlyReading(config: SessionConfigOption[]): { id: string; value: string; isSet: boolean } | undefined {
   const mode = config.find(({ category }) => category === "mode");

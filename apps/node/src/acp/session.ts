@@ -78,6 +78,7 @@ import {
   modelOf,
   ONLY_ANSWERS,
   onlyReading,
+  readsNever,
   sameModel,
   type Setting,
   stateChange,
@@ -1196,7 +1197,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** Without this a side chat does not start: it must not get in the way of the work. */
   async #onlyRead(agent: AgentConnection["agent"]): Promise<void> {
     const mode = onlyReading(this.record.state.config);
-    if (!mode) throw new Error(`${this.#program.name} has no mode that only reads, which a side chat needs`);
+    if (!mode) throw readsNever(this.#program.name);
     if (!mode.isSet) await this.#setConfig(agent, mode.id, mode.value);
   }
 

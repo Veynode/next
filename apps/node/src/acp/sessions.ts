@@ -12,7 +12,7 @@ import type { Told } from "./history";
 import type { KnownAgents } from "./known-agents";
 import { Letters } from "./letters";
 import { AgentSession, type Offer } from "./session";
-import type { Setting } from "./session-state";
+import { onlyReading, readsNever, type Setting } from "./session-state";
 import { TerminalSession } from "./terminal-session";
 
 /** `onRemoved`: also for the side chats that went with a session, or with their tab. */
@@ -324,6 +324,8 @@ export class Sessions {
     const { session: parent, state, bench } = this.withAgent(parentId);
     const program = this.#agents.find(parent.agent ?? "");
     if (!program || parent.parentSessionId !== undefined) throw new Error("A side chat has none of its own");
+    // Else it would fail with the first question. Until the agent has started nobody knows.
+    if (state.config.length > 0 && !onlyReading(state.config)) throw readsNever(program.name);
     const now = Date.now();
     const id = crypto.randomUUID();
     const record: SessionRecord = {
