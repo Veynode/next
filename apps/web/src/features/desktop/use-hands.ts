@@ -1,6 +1,7 @@
 import type { DesktopSystem } from "@veynode/protocol"
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react"
 
+import { fingerEnds } from "../../shell/finger-ends"
 import { fillField, softKeyOf } from "../../shell/soft-keyboard"
 import { glide } from "./glide"
 import { isModifier, LostKeys, Modifiers } from "./lost-keys"
@@ -213,23 +214,19 @@ export function useHands({
     }
     /** All that points at the trackpad is a finger. */
     const isFinger = (e: PointerEvent) => e.pointerType === "touch" || e.currentTarget === pad
-    /** Those that are down, with the surface each is on. */
-    const there = new Map<number, { surface: HTMLElement; type: string }>()
-    /** Its end may be told more than once: see `surfaces` below. */
-    const leave = (id: number, lost: boolean) => {
-      if (!there.delete(id) || leaveButton(id)) return
-      fingers.up(id, lost)
+    const surfaces = pad ? [el, pad] : [el]
+    const ends = fingerEnds(surfaces, (id, cancelled) => {
+      if (leaveButton(id)) return
+      fingers.up(id, cancelled)
       rolls.leave()
-    }
+    })
     /** Of the mouse. When several were down, the end is told of the last one only. */
     let clicked: number | undefined
     const down = (e: PointerEvent) => {
       if (!(e.currentTarget instanceof HTMLElement) || !(e.target instanceof Element)) return
       e.currentTarget.setPointerCapture(e.pointerId)
       if (isFinger(e)) {
-        // It is the only one of its kind, so nobody has told that those before it have left.
-        if (e.isPrimary) for (const [id, { type }] of there) if (type === e.pointerType) leave(id, true)
-        there.set(e.pointerId, { surface: e.currentTarget, type: e.pointerType })
+        ends.down(e)
         rolls.stop()
         movedAt = e.timeStamp
         const zone = e.target.closest<HTMLElement>("[data-button]")
@@ -280,26 +277,11 @@ export function useHands({
       scroll(x, y, 1)
     }
     const menu = (e: Event) => e.preventDefault()
-    // A phone does not always tell the surface that a finger has left. Whoever hears of it first ends it.
-    const ended = (e: PointerEvent) => leave(e.pointerId, e.type === "pointercancel")
-    const released = (e: PointerEvent) => void (e.target === e.currentTarget && leave(e.pointerId, true))
-    const touchEnded = (e: TouchEvent) => {
-      const surface = e.currentTarget as HTMLElement
-      if ([...e.touches].some(({ target }) => surface.contains(target as Node))) return
-      for (const [id, one] of there)
-        if (one.surface === surface && one.type === "touch") leave(id, e.type === "touchcancel")
-    }
-    document.addEventListener("pointerup", ended, true)
-    document.addEventListener("pointercancel", ended, true)
-    const surfaces = pad ? [el, pad] : [el]
     for (const surface of surfaces) {
       surface.addEventListener("pointerdown", down)
       surface.addEventListener("pointermove", move)
       surface.addEventListener("pointerup", up)
       surface.addEventListener("pointercancel", up)
-      surface.addEventListener("lostpointercapture", released)
-      surface.addEventListener("touchend", touchEnded)
-      surface.addEventListener("touchcancel", touchEnded)
       surface.addEventListener("contextmenu", menu)
     }
     el.addEventListener("wheel", wheel, { passive: false })
@@ -307,16 +289,12 @@ export function useHands({
       rolls.stop()
       fingers.end()
       for (const id of [...onButtons.keys()]) leaveButton(id)
-      document.removeEventListener("pointerup", ended, true)
-      document.removeEventListener("pointercancel", ended, true)
+      ends.end()
       for (const surface of surfaces) {
         surface.removeEventListener("pointerdown", down)
         surface.removeEventListener("pointermove", move)
         surface.removeEventListener("pointerup", up)
         surface.removeEventListener("pointercancel", up)
-        surface.removeEventListener("lostpointercapture", released)
-        surface.removeEventListener("touchend", touchEnded)
-        surface.removeEventListener("touchcancel", touchEnded)
         surface.removeEventListener("contextmenu", menu)
       }
       el.removeEventListener("wheel", wheel)

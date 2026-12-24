@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useEffectEvent, useState } from "react"
 
+import { fingerEnds } from "../../../shell/finger-ends"
 import { fillField } from "../../../shell/soft-keyboard"
 import { fingersOn, type Point } from "./fingers"
 import { modifiersOf, pressOf, softPressOf } from "./keys"
@@ -71,6 +72,11 @@ export function useRemoteInput({
         type,
         touchPoints: type === "touchEnd" || type === "touchCancel" ? [] : fingers.points(),
       })
+    const ends = fingerEnds([el], (id, cancelled) => {
+      settle()
+      fingers.lift(id)
+      touch(cancelled ? "touchCancel" : fingers.points().length > 0 ? "touchMove" : "touchEnd")
+    })
     /** Whether the finger is on something to write in, as soon as the page has said so. */
     let willWrite = false
     let byFinger = false
@@ -82,6 +88,7 @@ export function useRemoteInput({
       byFinger = e.pointerType === "touch"
       if (isFinger(e)) {
         setTouched(e.pointerType === "touch")
+        ends.down(e)
         fingers.put(e.pointerId, at(e))
         willWrite = false
         page.touched()
@@ -111,12 +118,9 @@ export function useRemoteInput({
       later(() => mouse("mouseMoved", e, { button: e.buttons & 1 ? "left" : e.buttons & 2 ? "right" : "none" }))
     }
     const up = (e: PointerEvent) => {
+      if (isFinger(e)) return
       settle()
-      if (fingers.lift(e.pointerId))
-        return touch(
-          e.type === "pointercancel" ? "touchCancel" : fingers.points().length > 0 ? "touchMove" : "touchEnd",
-        )
-      if (!isFinger(e)) mouse("mouseReleased", e, { button: BUTTONS[e.button] ?? "left", clickCount: last.times })
+      mouse("mouseReleased", e, { button: BUTTONS[e.button] ?? "left", clickCount: last.times })
     }
     // In the tap itself, or iOS shows no keyboard. Once it is there, the fields for a sign-in can take it over.
     const click = () => {
@@ -146,6 +150,7 @@ export function useRemoteInput({
     el.addEventListener("contextmenu", menu)
     return () => {
       cancelAnimationFrame(moving)
+      ends.end()
       if (fingers.points().length > 0) page.tell("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] })
       el.removeEventListener("pointerdown", down)
       el.removeEventListener("pointermove", move)
