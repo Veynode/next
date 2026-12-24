@@ -15,6 +15,7 @@ import { AgentIcon } from "../../../shell/AgentIcon"
 import { AppIcon } from "../../../shell/AppIcon"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { FolderIcon } from "../../../shell/FolderIcon"
+import { Problem } from "../../../shell/Problem"
 import { useServerSignIn } from "../../../shell/server-sign-in"
 import { editingCalls, outputsOf } from "../chat-edits"
 import { splitPath } from "../paths"
@@ -176,8 +177,9 @@ function Server({ place, server }: ServerProps) {
   const connect = useMutation(nodeMutation("server/connect", place.node))
   const { signIn, isPending } = useServerSignIn()
   return (
-    <Row icon={<AppIcon place={place} server={name} size={20} />} name={name} title={error ?? target}>
+    <Row icon={<AppIcon place={place} server={name} size={20} />} name={name} title={target}>
       {status === "connecting" && <Spinner className="size-3.5 max-md:size-5" />}
+      {status === "failed" && <Problem reason={error}>Not working</Problem>}
       {status === "failed" && (
         <Button
           variant="ghost"
