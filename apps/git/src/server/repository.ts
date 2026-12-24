@@ -54,6 +54,11 @@ const MOST_BRANCHES = 200;
 const MOST_NAMED = 300;
 /** All their names together: Windows takes 32,767 characters for a whole command. */
 const LONGEST_NAMES = 20_000;
+/** Whether Git ignores them it is asked of so many names at once, and so many times: with more a look may be quicker. */
+const MOST_ASKED = 50;
+const MOST_TIMES = 3;
+/** After a change to one of these Git may ignore other files than before. It may well ignore itself. */
+const SAYS_WHAT_IS_IGNORED = /(^|\/)\.git[^/]*$/;
 /** A text larger than this is not shown, and its lines are not counted. */
 const MOST_BYTES = 1024 * 1024;
 /** Where Git looks for a zero byte, too. */
@@ -146,6 +151,28 @@ export class Repository {
   /** What to watch to know of every change. */
   get folders(): string[] {
     return [this.#top, ...[this.#folder, this.#common].filter((folder) => !folder.startsWith(`${this.#top}/`))];
+  }
+
+  /**
+   * Git ignores all of these, so a change to them changes nothing here. False also when that would take long to find
+   * out. What it has in a commit it does not ignore, nor a folder with such a file.
+   */
+  async ignores(paths: string[]): Promise<boolean> {
+    let left = paths;
+    for (let times = 0; times < MOST_TIMES && left.length > 0; times++) {
+      const asked = outermost(left, MOST_ASKED);
+      // It does not take the option that all others get. That none is ignored is an error for it.
+      const how = ["--no-literal-pathspecs", "check-ignore", "-z", "--stdin"];
+      const said = await this.#git(how, { input: [...asked].join("\0") }).catch(() => "");
+      const ignored = new Set(said.toString().split("\0").filter(Boolean));
+      const folders = [...ignored].map((name) => `${name}/`);
+      const isSeen = (path: string) =>
+        (!ignored.has(path) || SAYS_WHAT_IS_IGNORED.test(path)) && !folders.some((folder) => path.startsWith(folder));
+      const seen = left.filter(isSeen);
+      if (seen.length === left.length || seen.some((path) => asked.has(path))) return false;
+      left = seen;
+    }
+    return left.length === 0;
   }
 
   /** An agent may write all the time, and this is asked again after each time: only what may be another is read. */
@@ -1654,6 +1681,21 @@ const isRemembered = (error: unknown) =>
 /** `on`: the branch that the person saw, null for none. An agent may have gone to another one since. */
 function refuseOther(on: string | null | undefined, branch: string | null): void {
   if (on !== undefined && on !== branch) throw new Error(OTHER_BRANCH);
+}
+
+/** These paths and the folders they are in, those furthest out first, up to so many. */
+function outermost(paths: string[], most: number): Set<string> {
+  const found = new Set<string>();
+  for (let depth = 1, isAll = false; !isAll; depth++) {
+    isAll = true;
+    for (const path of paths) {
+      const name = path.split("/", depth).join("/");
+      found.add(name);
+      if (found.size === most) return found;
+      if (name !== path) isAll = false;
+    }
+  }
+  return found;
 }
 
 const listOf = ([first, ...others]: string[]) => `${first}${others.length > 0 ? ` and ${others.length} more` : ""}`;

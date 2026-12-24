@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { GitStatus } from "../git";
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { explain, git } from "./command";
@@ -256,6 +256,30 @@ test("a change to a file or by a Git command is seen, and looking changes nothin
   } finally {
     watch.stop();
   }
+});
+
+test("what Git ignores is told from what it may show", async () => {
+  put(".gitignore", "dist\n*.log\n");
+  put("kept.log", "in a commit all the same\n");
+  mkdirSync(join(top, "dist"));
+  put("dist/kept.txt", "this too\n");
+  await run("add", "--force", "--all");
+  await firstCommit();
+  const repository = await open();
+  const inside = Array.from({ length: 1000 }, (_, i) => `apps/web/dist/${i % 100}/${i}.js`);
+  mkdirSync(join(top, "apps/web/dist"), { recursive: true });
+  expect(await repository.ignores(["dev.log", "dist/new.txt"])).toBe(true);
+  expect(await repository.ignores(inside)).toBe(true);
+  // With as many further out as are asked about at once.
+  mkdirSync(join(top, "apps/dist"));
+  expect(await repository.ignores([...inside.map((path) => path.replace("web/", "")), ...inside])).toBe(true);
+  for (const path of ["a.txt", "new.txt", "kept.log", "dist/kept.txt", "apps/web/new.ts"])
+    expect(await repository.ignores([path, ...inside])).toBe(false);
+  // It ignores itself, and with it goes what was seen before.
+  mkdirSync(join(top, "own"));
+  put("own/.gitignore", "*\n");
+  expect(await repository.ignores(["own/new.txt"])).toBe(true);
+  expect(await repository.ignores(["own/.gitignore"])).toBe(false);
 });
 
 test("a second worktree is watched where its branch is kept", async () => {
