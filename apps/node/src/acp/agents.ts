@@ -7,6 +7,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { answerOf, find, searchPath } from "../programs";
+import { antigravityQuota } from "./antigravity-quota";
+import type { Bridge } from "./bridge";
 import { type ClaudeContext, readClaudeContext } from "./claude-context";
 import { claudeSdk, type Published } from "./claude-sdk";
 
@@ -50,6 +52,8 @@ export type AgentProgram = Agent & {
   keepModel?: (model: string) => void;
   /** Whether this computer has it. Without this it always does. */
   installed?: () => boolean;
+  /** What it can do and does not say over ACP. */
+  bridge?: Bridge;
   /** What is in a session's context. */
   readContext?: (
     agent: ClientContext,
@@ -137,6 +141,8 @@ export function codexUsesOpenAi(): boolean {
 
 export const isInTerminal = ({ cli }: AgentProgram): boolean => cli !== undefined && find(cli) !== null;
 
+const agyVersion = () => versionOf(find("agy") ?? "agy");
+
 /** `root`: Veynode's folder. */
 export const agentsIn = (root: string): AgentProgram[] => [
   {
@@ -189,7 +195,8 @@ export const agentsIn = (root: string): AgentProgram[] => [
     bypassIn: "auto",
     signIn: "Run `agy login` in a terminal.",
     install: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
-    version: async () => versionOf(find("agy") ?? "agy"),
+    version: agyVersion,
+    bridge: { quota: antigravityQuota({ path: () => find("agy"), version: agyVersion, env: environment }) },
     installed: () => find("agy") !== null,
   },
 ];

@@ -35,6 +35,7 @@ import { tell } from "../../../shell/tell"
 import { contextQuery } from "../queries"
 import { useOpenFile } from "../use-open-file"
 import { useBringTab, useOpenTab } from "../use-tabs"
+import { useQuota } from "../use-quota"
 import { shownItemAtom, useTaskActions } from "../use-tasks"
 import { AppInTalkContext, useAppInTalk } from "./app-in-talk"
 import { useOpenSteps } from "./StepsOverlay"
@@ -55,6 +56,7 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
   const configure = useMutation(nodeMutation("session/configure", there))
   const note = useMutation(nodeMutation("app/note", there))
   const context = useQuery(contextQuery(session))
+  const quota = useQuota(session, false)
   const onNearEndChange = useCallback((near: boolean) => there.seesEnd(sessionId, near), [there, sessionId])
   const parts = useRowParts(session)
   // Not a mutation: react-query keeps what those are given.
@@ -154,7 +156,12 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
               context={{
                 details: context.data,
                 failed: context.isPaused || (context.isError && !context.isFetching),
-                onOpen: () => void context.refetch(),
+                // Nothing is said of them when they cannot be read: the context is what was asked for.
+                limits: quota.limits,
+                onOpen: () => {
+                  void context.refetch()
+                  void quota.read()
+                },
               }}
               onPicture={parts.onPicture}
             />

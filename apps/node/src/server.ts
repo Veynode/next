@@ -569,6 +569,9 @@ export function serve(options: ServerOptions) {
       // Awaited here: Bun takes one that fails at once for an error nobody handles.
       return await sessions.withAgent(params.sessionId).context();
     },
+    "session/quota": async (params) => {
+      return await sessions.withAgent(params.sessionId).quota(params.wake);
+    },
     "session/remove": (params) => {
       sessions.remove(params.sessionId);
       return null;

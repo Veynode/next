@@ -1,4 +1,4 @@
-import type { ContextReport, SessionConfigOption, SessionState } from "@veynode/protocol"
+import type { ContextReport, QuotaLimit, SessionConfigOption, SessionState } from "@veynode/protocol"
 import {
   Context,
   DropdownMenu,
@@ -26,12 +26,19 @@ import {
 } from "./choices"
 import { ModelMenu } from "./ModelMenu"
 import { pagesOf, SettingSheet, SeveralRows } from "./SettingSheet"
+import { limitInWords } from "./usage"
 
 export type ConfigBarProps = {
   state: SessionState
   onConfigure: OnConfigure
   /** What fills the context, null when the agent does not say. `onOpen`: the person wants to see it. */
-  context: { details: ContextReport | null | undefined; failed?: boolean; onOpen?: () => void }
+  context: {
+    details: ContextReport | null | undefined
+    failed?: boolean
+    /** What is left of the agent's account, null when it does not say. */
+    limits?: QuotaLimit[] | null | undefined
+    onOpen?: () => void
+  }
   end?: ReactNode
 }
 
@@ -39,7 +46,7 @@ export type ConfigBarProps = {
  * Under the composer: the agent's settings, as the agent offers them, and how full its context is. On a phone the mode
  * is behind the + (`AddMenu`), and the buttons are only words, without arrows, or they would not fit.
  */
-export function ConfigBar({ state, onConfigure, context, end }: ConfigBarProps) {
+export function ConfigBar({ state, onConfigure, context: { limits, ...context }, end }: ConfigBarProps) {
   const phone = useIsMobile()
   const { config, usage, starting } = state
   const mode = settingOf(config, "mode")
@@ -67,7 +74,9 @@ export function ConfigBar({ state, onConfigure, context, end }: ConfigBarProps) 
       {(usage || end) && (
         <span className="ml-auto flex min-w-0 items-center gap-0.5">
           {end}
-          {usage && <Context used={usage.used} size={usage.size} {...context} />}
+          {usage && (
+            <Context used={usage.used} size={usage.size} limits={limits && limits.map(limitInWords)} {...context} />
+          )}
         </span>
       )}
     </div>

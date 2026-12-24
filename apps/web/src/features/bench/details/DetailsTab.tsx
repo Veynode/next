@@ -1,7 +1,8 @@
 import { useMutation } from "@tanstack/react-query"
-import { modelNameOf, TaskRow, tasksOf } from "@veynode/chat"
-import type { McpServerInfo, Session } from "@veynode/protocol"
-import { Button, fileSticker, Spinner, Sticker, type StickerKind } from "@veynode/ui"
+import { contextInWords, limitInWords, modelNameOf, TaskRow, tasksOf } from "@veynode/chat"
+import { usePage } from "@veynode/navigation/react"
+import type { McpServerInfo, Session, SessionState } from "@veynode/protocol"
+import { Button, fileSticker, Spinner, Sticker, type StickerKind, UsageLines } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useSetAtom } from "jotai"
 import { type ReactNode, useMemo, useRef, useState } from "react"
@@ -19,6 +20,7 @@ import { editingCalls, outputsOf } from "../chat-edits"
 import { splitPath } from "../paths"
 import { useAll } from "../use-all"
 import { useGit } from "../use-git"
+import { useQuota } from "../use-quota"
 import { useBenchTabs } from "../use-tabs"
 import { useTalk } from "../use-talk"
 import { shownItemAtom, useTaskActions } from "../use-tasks"
@@ -70,6 +72,7 @@ export function DetailsTab({ session }: { session: Session }) {
           />
         )}
       </Section>
+      {session.agent !== undefined && <Usage session={session} context={state.usage} />}
       {tasks.length > 0 && (
         <LongSection title="Background tasks" most={MOST_TASKS} items={tasks} keyOf={(task) => task.id} row="task">
           {(task) => (
@@ -132,6 +135,34 @@ export function DetailsTab({ session }: { session: Session }) {
         </Section>
       )}
     </div>
+  )
+}
+
+/** How full its context is, and what is left of the account its agent runs on. */
+function Usage({ session, context }: { session: Session; context: SessionState["usage"] }) {
+  const { limits, asleep, isFetching, read } = useQuota(session, usePage().active)
+  const lines = [...(context ? [contextInWords(context)] : []), ...(limits ?? []).map(limitInWords)]
+  if (lines.length === 0 && !asleep) return null
+  return (
+    <Section title="Usage">
+      <div className="py-1 max-md:*:text-base">
+        <UsageLines lines={lines} />
+      </div>
+      {asleep && (
+        <div className="flex h-8 items-center justify-between text-sm max-md:h-12 max-md:text-base">
+          Plan usage
+          <Button
+            variant="ghost"
+            size="sm"
+            className={`-mr-3 text-muted-foreground ${buttonLook}`}
+            disabled={isFetching}
+            onClick={() => void read()}
+          >
+            {isFetching ? <Spinner className="size-3.5" /> : "Check"}
+          </Button>
+        </div>
+      )}
+    </Section>
   )
 }
 

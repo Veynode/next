@@ -47,19 +47,21 @@ export async function responsibleProgram(): Promise<string | undefined> {
 
 /**
  * What a program prints when it is asked something, and how it ends. Undefined when it cannot be started, or has not
- * answered after `ms`: then it is ended.
+ * answered after `ms`: then it is ended. `alone`: what it started and left behind is ended too.
  */
 export async function answerOf(
   command: string[],
   env: Record<string, string | undefined>,
   ms = 10_000,
-  how: { cwd?: string; argv0?: string } = {},
+  { alone, ...how }: { cwd?: string; argv0?: string; alone?: boolean } = {},
 ): Promise<{ text: string; code: number } | undefined> {
   let timer: Timer | undefined;
   try {
     // `detached`: it leads a group of its own, so that what it started can be ended with it.
     const options = { cwd: homedir(), ...how, env, detached: true } as const;
     const child = Bun.spawn(command, { ...options, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    // At once: it may hold the output open.
+    if (alone) void child.exited.then(() => endGroup(child));
     const answer = Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
     // Not only its own end: one it started may hold the output open.
     const late = new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), ms)));

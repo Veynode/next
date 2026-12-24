@@ -33,6 +33,18 @@ type ContextPart = {
 }
 type ContextDetails = { used: number; size: number; parts: ContextPart[] }
 
+type Limit = {
+  name: string
+  /** Under its name, such as when it resets. */
+  detail?: string | undefined
+  /** How much of it is used, of 100. */
+  percent?: number | undefined
+  /** What is said at the end of the line. */
+  value: string
+  /** Nothing is left of it. */
+  reached?: boolean | undefined
+}
+
 export type ContextProps = {
   used: number
   size: number
@@ -40,6 +52,8 @@ export type ContextProps = {
   details: ContextDetails | null | undefined
   /** It could not be read. */
   failed?: boolean | undefined
+  /** Of the account, under that. Null or none: nothing is said of them. Undefined: they were not read yet. */
+  limits?: Limit[] | null | undefined
   /** Each time it is opened: what is in it is to be read again. */
   onOpen?: (() => void) | undefined
 }
@@ -48,7 +62,7 @@ export type ContextProps = {
  * AI Elements' Context: a ring that fills as the conversation takes up the model's context, and what fills it on a
  * click: beside the ring, or on a phone in a dialog.
  */
-export function Context({ used, size, details, failed = false, onOpen }: ContextProps) {
+export function Context({ used, size, details, failed = false, limits, onOpen }: ContextProps) {
   const phone = useIsMobile()
   const now = details ?? { used, size }
   const label = `${Math.round(part(used, size) * 100)}% of the context used`
@@ -80,6 +94,7 @@ export function Context({ used, size, details, failed = false, onOpen }: Context
       ) : (
         details !== null && <Parts details={details} />
       )}
+      <Limits limits={limits} />
     </>
   )
   if (phone)
@@ -173,6 +188,50 @@ function Parts({ details }: { details: ContextDetails | undefined }) {
     </>
   )
 }
+
+function Limits({ limits }: { limits: Limit[] | null | undefined }) {
+  if (limits?.length === 0 || limits === null) return null
+  return (
+    <section aria-label="Plan usage" aria-busy={!limits} className="mt-3 border-t border-border/50 pt-3">
+      <p className="mb-2 font-medium">Plan usage</p>
+      {limits ? (
+        <UsageLines lines={limits} />
+      ) : (
+        <div className="flex flex-col gap-3 pt-1">
+          <Skeleton className="h-3 w-40" />
+          <Skeleton className="h-3 w-28" />
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** How much of each is used: its name, a bar where there is a limit, and a quiet line under that. */
+export const UsageLines = ({ lines }: { lines: Limit[] }) => (
+  <ul className="flex flex-col gap-3 text-sm">
+    {lines.map(({ name, detail, percent: used, value, reached }) => (
+      <li key={name}>
+        <div className="flex justify-between gap-3">
+          <span className="min-w-0 truncate" title={name}>
+            {name}
+          </span>
+          <span className={`flex-none tabular-nums ${reached ? "text-destructive" : "text-muted-foreground"}`}>
+            {value}
+          </span>
+        </div>
+        {used !== undefined && (
+          <div aria-hidden="true" className="mt-1.5 h-1.5 overflow-hidden rounded-full" style={{ background: FREE }}>
+            <div
+              className="h-full rounded-full"
+              style={{ width: `${part(used, 100) * 100}%`, background: reached ? "var(--destructive)" : COLORS[0] }}
+            />
+          </div>
+        )}
+        {detail && <p className="mt-1 text-xs text-muted-foreground tabular-nums max-md:text-sm">{detail}</p>}
+      </li>
+    ))}
+  </ul>
+)
 
 function Part({ part: { name, tokens, items, color }, size }: { part: ContextPart & { color: string }; size: number }) {
   const [open, setOpen] = useState(false)

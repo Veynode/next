@@ -18,6 +18,7 @@ import type { BackgroundTask } from "@veynode/protocol";
 import { version } from "../../package.json";
 import { ended, endGroup } from "../programs";
 import { type AgentProgram, checkAgent, environment } from "./agents";
+import { bridged } from "./bridge";
 import { CLAUDE_MESSAGE, type ClaudeContext, type ClaudeMessage } from "./claude-context";
 import { TASKS, tasksOf, type Unlisted, withoutTaskUpdates } from "./claude-tasks";
 import type { ClaudeTaskNews } from "./claude-workflow";
@@ -111,7 +112,7 @@ export async function connectAgent(
   });
   const contexts = new Map<string, ClaudeContext>();
   const provider = new McpOverAcpProvider();
-  const { writable, readable } = ndJsonStream(input, child.stdout);
+  const { writable, readable } = bridged(ndJsonStream(input, child.stdout), program.bridge ?? {});
   const connection = client({ name: "veynode" })
     .onNotification(methods.client.session.update, ({ params }) => handlers.onUpdate(params.sessionId, params.update))
     .onNotification(CLAUDE_MESSAGE, { parse: (params) => params as ClaudeMessage }, ({ params }) => {

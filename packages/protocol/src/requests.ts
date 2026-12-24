@@ -220,6 +220,11 @@ const requestSchemas = {
   /** What fills the context now. The agent works it out, so this takes a second. */
   "session/context": z.object({ sessionId }),
   /**
+   * What is left of the account its agent runs on. The agent asks its maker, so this takes a second. `wake`: it is
+   * started for that when it does not run.
+   */
+  "session/quota": z.object({ sessionId, wake: z.boolean() }),
+  /**
    * The sessions an agent has that Veynode does not, the last used first, as many as `limit`. `query`: words in the title
    * or the folder. The first time the agent has to start, so this takes a second.
    */

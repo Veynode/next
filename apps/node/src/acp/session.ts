@@ -22,6 +22,7 @@ import type {
   McpServerConfig,
   PromptContent,
   PermissionOption,
+  QuotaLimit,
   SecretAsk,
   SessionConfigOption,
   SessionEntry,
@@ -59,6 +60,7 @@ import { handoff } from "./handoff";
 import { lastWords } from "./last-words";
 import { Later } from "./later";
 import { OwnCalls } from "./own-calls";
+import { readQuota } from "./quota";
 import {
   BYPASS,
   configOf,
@@ -528,6 +530,17 @@ export class AgentSession extends BaseSession {
     const report = await this.#reading;
     this.#setUsage(report);
     return report;
+  }
+
+  /** What is left of the account its agent runs on, or null when the agent does not say. */
+  async quota(wake: boolean): Promise<QuotaLimit[] | "asleep" | null> {
+    // A page that only shows it asks again and again: that is no use of the agent, which could never rest then.
+    if (!wake) return this.#connection ? readQuota(await this.#connection) : "asleep";
+    try {
+      return await this.#connect().then(readQuota);
+    } finally {
+      this.#restWhenIdle();
+    }
   }
 
   override end(): void {

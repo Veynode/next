@@ -283,6 +283,19 @@ export type ContextPart = {
   items: { name: string; tokens: number }[];
 };
 
+/** One limit of the account an agent runs on, such as that of a week. It has a percentage or an amount. */
+export type QuotaLimit = {
+  /** In the agent's words. */
+  name: string;
+  /** How much of it is used. It can be above 100. */
+  percent?: number;
+  /** `unit`: a currency, such as "USD", or another word, such as "credits". */
+  amount?: { value: number; is: "left" | "used"; unit?: string };
+  resetsAt?: number;
+  /** Nothing is left of it. */
+  reached?: true;
+};
+
 /**
  * One entry of a session's log, which is its history: whoever has the entries up to `seq` asks only for
  * those after it. ACP's updates are in it unchanged. The rest is what ACP says in requests and responses,

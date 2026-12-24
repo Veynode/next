@@ -16,6 +16,7 @@ import type {
   LaterPart,
   LogPart,
   PastSession,
+  QuotaLimit,
   Session,
   SessionEvent,
   SessionState,
@@ -59,6 +60,8 @@ export type Results = {
   "session/icon": null;
   /** Null when the agent does not tell more than `SessionState.usage`. */
   "session/context": ContextReport | null;
+  /** Null when the agent does not tell. Empty when no limit is known, as with an API key. "asleep": it does not run. */
+  "session/quota": QuotaLimit[] | "asleep" | null;
   /** `reading`: the agent has not told all of them yet. Asked again, it goes on. */
   "history/list": { sessions: PastSession[]; more: boolean; reading: boolean };
   "history/import": Session;
