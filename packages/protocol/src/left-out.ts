@@ -99,16 +99,17 @@ export function metaOf(meta: ToolCallUpdate["_meta"]): CallMeta {
 }
 
 /**
- * What a page gets of an update of a call that has ended. `kind`, `title`: the call's by now. Its title is often the
- * command, which is then not said twice.
+ * What a page gets of an update of a call that has ended. `kind`, `title`: the call's by now. `commands`: all it was said
+ * to run. Its title is often the command, which is then not said twice. When the agent corrected the command all of them
+ * stay: a page holds on to the last one it was told.
  */
 export function toldCall(
   { toolCallId, status, locations, content, rawInput, _meta, ...said }: ToolCallUpdate,
-  { kind, title }: { kind: ToolKind | undefined; title: string | undefined },
+  { kind, title, commands }: { kind: ToolKind | undefined; title: string | undefined; commands: ReadonlySet<string> },
 ): ToolCallUpdate {
   const { command, ...others } = inputOf(rawInput);
-  const input =
-    kind === "execute" && command === title ? others : { ...(command !== undefined && { command }), ...others };
+  const isTitle = kind === "execute" && [...commands].every((one) => one === title);
+  const input = isTitle ? others : { ...(command !== undefined && { command }), ...others };
   const meta = metaOf(_meta);
   return {
     toolCallId,

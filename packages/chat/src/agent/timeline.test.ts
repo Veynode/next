@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import {
   type Failure,
+  inputOf,
   type SecretAsk,
   type SessionEntry,
   type SessionEvent,
@@ -160,7 +161,8 @@ test("a call that has ended is drawn the same from what a page is told of it", (
   const drawn = (kind: ToolKind, title: string, whole: ToolCallUpdate[]) => {
     const itemOf = (calls: ToolCallUpdate[]) =>
       read(...calls.map((said) => update({ sessionUpdate: "tool_call_update", ...said }))).items[0]
-    const told = whole.map((said) => toldCall(said, { kind, title }))
+    const commands = new Set(whole.flatMap(({ rawInput }) => inputOf(rawInput).command ?? []))
+    const told = whole.map((said) => toldCall(said, { kind, title, commands }))
     expect(JSON.stringify(told).length).toBeLessThan(JSON.stringify(whole).length)
     const [all, short] = [itemOf(whole), itemOf(told)]
     if (all?.kind !== "tool" || short?.kind !== "tool") throw new Error("It is no step")
@@ -182,6 +184,12 @@ test("a call that has ended is drawn the same from what a page is told of it", (
     { toolCallId: "t", status: "completed", _meta: { terminal_exit: { exit_code: 0, signal: null } } },
   ])
   expect(step).toMatchObject({ parent: "agent", purpose: "Run the tests", output: "1 pass", exitCode: 0 })
+  // The agent corrected it while the call was prepared.
+  drawn("execute", "ls -la", [
+    { toolCallId: "c", kind: "execute", title: "ls", rawInput: { command: "ls", timeout: 1000 } },
+    { toolCallId: "c", title: "ls -la", rawInput: { command: "ls -la", timeout: 1000 } },
+    { toolCallId: "c", status: "completed" },
+  ])
   const rawInput = { command: "tail -f log", description: "Errors in the log", persistent: true }
   drawn("other", "Monitor", [{ toolCallId: "m", kind: "other", title: "Monitor", rawInput, status: "completed" }])
 })

@@ -83,6 +83,8 @@ test("a command that is the title of its call by the end is said once, and the s
     { type: "permission", requestId: "r", toolCall: { toolCallId: "t", title: "bun test", rawInput }, options: [] },
     call({ toolCallId: "t", status: "completed" }),
     call({ toolCallId: "o", kind: "execute", title: "Tests", status: "completed", rawInput }, "tool_call"),
+    call({ toolCallId: "c", kind: "execute", title: "ls", rawInput: { command: "ls" } }, "tool_call"),
+    call({ toolCallId: "c", title: "ls -la", status: "completed", rawInput: { command: "ls -la" } }),
     {
       type: "update",
       update: {
@@ -93,12 +95,14 @@ test("a command that is the title of its call by the end is said once, and the s
       },
     },
   );
-  const [first, asked, , other, summed] = outline(events, 0);
+  const [first, asked, , other, wrong, corrected, summed] = outline(events, 0);
   const { description } = rawInput;
   expect(first).toMatchObject({ update: { rawInput: { description } } });
   expect(asked).toMatchObject({ toolCall: { rawInput: { description } } });
   expect(JSON.stringify([first, asked])).not.toContain("command");
   expect(other).toMatchObject({ update: { rawInput } });
+  // Without the second one a page would stay with the first.
+  expect([wrong, corrected]).toEqual(events.slice(4, 6));
   expect(summed).toMatchObject({ update: { compactionId: "c", status: "completed" } });
   expect(sizeOf([summed!])).toBeLessThan(200);
 });

@@ -29,6 +29,7 @@ type Call = {
   outlivesTurn: boolean;
   kind: ToolKind | undefined;
   title: string | undefined;
+  commands: Set<string>;
   completed: boolean;
   path: string | undefined;
   written: string | undefined;
@@ -194,6 +195,7 @@ function callsOf(events: SessionEvent[]): Map<string, Call> {
         outlivesTurn: false,
         kind: undefined,
         title: undefined,
+        commands: new Set(),
         completed: false,
         path: undefined,
         written: undefined,
@@ -210,7 +212,9 @@ function callsOf(events: SessionEvent[]): Map<string, Call> {
     call.title = said.title || call.title;
     call.outlivesTurn ||= outlivesTurn(said);
     if (said.locations) call.path = said.locations[0]?.path;
-    call.written = inputOf(said.rawInput).content ?? call.written;
+    const { command, content: written } = inputOf(said.rawInput);
+    if (command !== undefined) call.commands.add(command);
+    call.written = written ?? call.written;
     call.content = said.content ?? call.content;
     if (said.status) {
       call.completed = said.status === "completed";
