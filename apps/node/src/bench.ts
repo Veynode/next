@@ -5,6 +5,9 @@ const REOPEN_MS = 60_000;
 
 type Closed = { tab: BenchTab; at: number; timer: Timer };
 
+/** With the port: two dev servers are two sites. */
+const siteOf = (url: string): string => (URL.canParse(url) ? new URL(url).host : "");
+
 /** The tabs beside a session. */
 export class Bench {
   #tabs: BenchTab[];
@@ -47,6 +50,24 @@ export class Bench {
     const address = url && addressOf(url);
     const there = this.#tabs.find((tab) => tab.kind === "web" && address !== "" && tab.url === address);
     return this.open(there ?? { id: `web-${crypto.randomUUID()}`, kind: "web", url: address }, instead);
+  }
+
+  /** The page of a tab is at another address now. Its icon stays while that is the same site. */
+  moveWeb(id: string, url: string, title: string): void {
+    this.change(id, (tab) => {
+      if (tab.kind !== "web") return tab;
+      const { icon, ...rest } = tab;
+      return { ...rest, url, title, ...(icon !== undefined && siteOf(url) === siteOf(tab.url) && { icon }) };
+    });
+  }
+
+  /** Null: the page has none. */
+  setIcon(id: string, icon: string | null): void {
+    const tab = this.all.find((one) => one.id === id);
+    // Each device that shows the page anew says it once more.
+    if (tab?.kind !== "web" || (tab.icon ?? null) === icon) return;
+    const { icon: _, ...rest } = tab;
+    this.change(id, () => ({ ...rest, ...(icon !== null && { icon }) }));
   }
 
   close(ids: string[]): void {

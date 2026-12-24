@@ -475,3 +475,80 @@ export function selected(): string {
   if (typeof value === "string" && typeof from === "number") return value.slice(from, to ?? undefined)
   return (at?.ownerDocument ?? document).getSelection()?.toString() ?? ""
 }
+
+/** A `<link rel="icon">` as it stands there. */
+export type Named = { href: string; type: string; sizes: string; media: string }
+
+/** What a page names as its icons, as JSON, as soon as that is something else than `known`. */
+export async function iconsOf(known: string | undefined): Promise<string> {
+  if (document.readyState === "loading")
+    await new Promise((done) => document.addEventListener("DOMContentLoaded", done, { once: true }))
+  const read = () => {
+    const links = [...document.querySelectorAll<HTMLLinkElement>('link[rel~="icon" i][href]')]
+    const icons = links.map(({ href, type, sizes, media }) => ({ href, type, sizes: String(sizes), media }))
+    return JSON.stringify({ at: document.URL.replace(/[?#].*/s, ""), icons })
+  }
+  const now = read()
+  if (now !== known) return now
+  return await new Promise((done) => {
+    const observer = new MutationObserver(() => {
+      const now = read()
+      if (now === known) return
+      observer.disconnect()
+      done(now)
+    })
+    observer.observe(document.head ?? document, {
+      ...{ childList: true, subtree: true, attributes: true, attributeFilter: ["href", "rel", "media"] },
+    })
+  })
+}
+
+/**
+ * Draws an icon, given as a data URL, as a small PNG. It is shown on white paper, so one that is itself nearly white
+ * gets dark paper here. Null: it is no picture, or there is nothing on it.
+ */
+export async function drawIcon(file: string): Promise<string | null> {
+  const [LARGEST, MOST] = [64, 2048]
+  const [, type = "", isBase64, data = ""] = /^data:([^;,]*)(?:;(?!base64)[^;,]*)*(;base64)?,(.*)$/s.exec(file) ?? []
+  const bytes = isBase64 ? atob(data) : unescape(encodeURIComponent(decodeURIComponent(data)))
+  /** What the page allows itself does not hold this one back, but it cannot read a drawing. */
+  const bitmap = () => createImageBitmap(new Blob([Uint8Array.from(bytes, (one) => one.charCodeAt(0))], { type }))
+  const drawing = () =>
+    new Promise<HTMLImageElement>((done, fail) => {
+      const image = new Image(LARGEST, LARGEST)
+      image.onload = () => done(image)
+      image.onerror = () => fail(new Error("This is no picture"))
+      image.src = `data:${type};base64,${btoa(bytes)}`
+    })
+  try {
+    const picture = type === "image/svg+xml" ? await drawing() : await bitmap()
+    const isDrawing = picture instanceof HTMLImageElement
+    const [width, height] = isDrawing ? [picture.naturalWidth, picture.naturalHeight] : [picture.width, picture.height]
+    if (Math.max(width, height) > MOST) return null
+    // A small one stays as it is: it would only be larger to send.
+    const side = isDrawing ? LARGEST : Math.min(LARGEST, Math.max(width, height))
+    const scale = side / Math.max(width, height, 1)
+    const [w, h] = width && height ? [width * scale, height * scale] : [side, side]
+    const canvas = document.createElement("canvas")
+    canvas.width = canvas.height = side
+    const pen = canvas.getContext("2d", { willReadFrequently: true })!
+    pen.imageSmoothingQuality = "high"
+    pen.drawImage(picture, (side - w) / 2, (side - h) / 2, w, h)
+    const { data: px } = pen.getImageData(0, 0, side, side)
+    let [solid, light] = [0, 0]
+    for (let at = 0; at < px.length; at += 4) {
+      solid += px[at + 3]!
+      light += px[at + 3]! * (0.2126 * px[at]! + 0.7152 * px[at + 1]! + 0.0722 * px[at + 2]!)
+    }
+    if (solid === 0) return null
+    // All of it is covered, or it can be seen on white.
+    if (solid / (side * side * 255) < 0.95 && light / solid > 200) {
+      pen.globalCompositeOperation = "destination-over"
+      pen.fillStyle = "#23262e"
+      pen.fillRect(0, 0, side, side)
+    }
+    return canvas.toDataURL("image/png")
+  } catch {
+    return null
+  }
+}

@@ -201,8 +201,11 @@ export type BenchTab =
   | { id: string; kind: "desktop" }
   /** `path`: from the root of that computer. `brought`: from a session that may read it, so this one may too. */
   | { id: string; kind: "file"; path: string; brought?: true }
-  /** A web page in a browser of the session's computer. `url`: empty until the person says one. `title`: the page's own. */
-  | { id: string; kind: "web"; url: string; title?: string | undefined }
+  /**
+   * A web page in a browser of the session's computer. `url`: empty until the person says one. `title` and `icon`: the
+   * page's own, the icon as a small PNG in a data URL.
+   */
+  | { id: string; kind: "web"; url: string; title?: string | undefined; icon?: string | undefined }
   /** One of the Apps that come with Veynode. Its id is its name. */
   | { id: string; kind: "own"; app: OwnApp }
   | { id: string; kind: "app"; appId: string; title: string; server: string }

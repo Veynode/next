@@ -83,6 +83,8 @@ const terminalConfig = z.object({
 const site = z.string().min(1).max(300);
 const webConfig = z.object({ engine: z.string().min(1).max(40), closedToAgents: z.array(site).max(1000) });
 const webAddress = z.string().max(4000);
+/** So long the icon of a page may be: each device gets those of all tabs with them. */
+export const MOST_ICON = 24_000;
 const computerName = z.string().trim().min(1).max(100);
 /** What the person sets, in Settings or by hand in `config.json`. A new one is a line here, in `Config` and in its default. */
 export const settings = z.object({
@@ -268,6 +270,15 @@ const requestSchemas = {
   }),
   /** Where the page of a tab is now, by who shows it. */
   "web/moved": z.object({ sessionId, tabId: z.string(), url: webAddress, title: z.string().max(500) }),
+  /** The icon that this page has now, by who shows it. Null: it has none. Until this comes a page of another site has none. */
+  "web/icon": z.object({
+    ...{ sessionId, tabId: z.string() },
+    icon: z
+      .string()
+      .max(MOST_ICON)
+      .regex(/^data:image\/png;base64,[\w+/]+=*$/)
+      .nullable(),
+  }),
   /** Gets Veynode's own browser onto that computer. The answer comes when it is there, and `web_engines` till then. */
   "web/install": z.object({}),
   "web/uninstall": z.object({}),

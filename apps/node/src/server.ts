@@ -567,7 +567,11 @@ export function serve(options: ServerOptions) {
       return await opened;
     },
     "web/moved": ({ sessionId, tabId, url, title }) => {
-      sessions.get(sessionId).bench.change(tabId, (tab) => (tab.kind === "web" ? { ...tab, url, title } : tab));
+      sessions.get(sessionId).bench.moveWeb(tabId, url, title);
+      return null;
+    },
+    "web/icon": ({ sessionId, tabId, icon }) => {
+      sessions.get(sessionId).bench.setIcon(tabId, icon);
       return null;
     },
     "web/install": async () => {

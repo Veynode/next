@@ -72,6 +72,7 @@ export type Results = {
   /** `popups`: see `WebPopup`. Without it a page has none there, and what it wants to open gets a tab. `isYours`: see `yoursOf`. */
   "web/open": { engine: string; popups?: boolean; isYours?: boolean };
   "web/moved": null;
+  "web/icon": null;
   "web/install": null;
   "web/uninstall": null;
   "web/clear": null;

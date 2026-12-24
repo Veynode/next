@@ -1,5 +1,5 @@
 import { type BenchTab, isLocalAddress, type OwnApp } from "@veynode/protocol"
-import { fileSticker, Sticker, type StickerKind } from "@veynode/ui"
+import { AppSticker, fileSticker, Sticker, type StickerKind } from "@veynode/ui"
 
 import { nodes, usePlace } from "../../data/node"
 import type { Place } from "../../data/nodes"
@@ -56,6 +56,8 @@ export function titleOf(sessionId: string, tab: BenchTab): string {
 export function TabIcon({ sessionId, tab, size }: { sessionId: string; tab: BenchTab; size: number }) {
   if (tab.kind === "app") return <SessionAppIcon sessionId={sessionId} server={tab.server} size={size} />
   if (tab.kind === "desktop") return <DesktopIcon sessionId={sessionId} size={size} />
+  // The page's own as soon as it is known, in the place of the globe.
+  if (tab.kind === "web" && tab.icon) return <AppSticker name="" logo={tab.icon} size={size} flat={false} />
   const kind = lookOf(tab).sticker(tab as never)
   return kind && <Sticker kind={kind} size={size} flat={false} />
 }

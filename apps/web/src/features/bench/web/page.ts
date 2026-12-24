@@ -15,6 +15,7 @@ import { type ConsoleLine, cut, lineOf, MOST_TEXT, print, type RemoteValue } fro
 import { toast } from "@veynode/ui"
 
 import type { NodeStore } from "../../../data/node"
+import { followIcon } from "./icon"
 import { type Foot, footOf, goTo, isField, selected, settle, type SignIn, TELL, type Told, watch } from "./in-page"
 import { pressOf, softPressOf } from "./keys"
 import { sightOf } from "./pick"
@@ -206,6 +207,7 @@ export class LivePage {
     const { send } = wire
     const { frameTree } = await send<{ frameTree: { frame: Frame } }>("Page.getFrameTree")
     this.#mainFrame = frameTree.frame.id
+    this.#document = frameTree.frame.loaderId
     const prepared: Promise<unknown>[] = [
       send("Page.enable"),
       send("Runtime.enable"),
@@ -596,8 +598,9 @@ export class LivePage {
             canGoForward: currentIndex < entries.length - 1,
           })
           const told = `${url}\n${now.title}`
-          // A small window is no tab, which would have an address.
-          if (now.url === EMPTY || told === this.#told || tabOf(this.#tabId) !== this.#tabId) return
+          // A small window is no tab, which would have an address and an icon.
+          if (now.url === EMPTY || tabOf(this.#tabId) !== this.#tabId) return
+          if (told === this.#told) return this.#followIcon()
           this.#told = told
           const params = {
             sessionId: this.#sessionId,
@@ -606,10 +609,32 @@ export class LivePage {
             title: now.title.slice(0, 500),
           }
           this.#node.request("web/moved", params).catch(() => {})
+          this.#followIcon()
         },
         () => {},
       )
     }, ms)
+  }
+
+  /** Which page it is, as the browser calls it. Undefined: its own, which says why there is none. */
+  #document: string | undefined
+  /** The one whose icon is followed. */
+  #followed: string | undefined
+  /** Tells the node of the icon too, and only once that knows which page it is of. */
+  #followIcon(): void {
+    const document = this.#document
+    if (document === undefined || document === this.#followed) return
+    this.#followed = document
+    const isIt = () => !this.#over && document === this.#document
+    followIcon(
+      (method, params) => (isIt() ? this.ask(method, params) : Promise.reject(new Error("It is another page now"))),
+      this.#mainFrame,
+      (icon) => {
+        if (!isIt()) return
+        const params = { sessionId: this.#sessionId, tabId: this.#tabId, icon }
+        this.#node.request("web/icon", params).catch(() => {})
+      },
+    ).catch(() => {})
   }
 
   #hear(method: string, params: never): void {
@@ -623,6 +648,7 @@ export class LivePage {
     "Page.frameNavigated": ({ frame }: { frame: Frame }) => {
       if (frame.parentId !== undefined) return
       this.#mainFrame = frame.id
+      this.#document = frame.unreachableUrl === undefined ? frame.loaderId : undefined
       this.#isLeftAlone = false
       const { lines, loads, problem } = this.#view
       this.#show({

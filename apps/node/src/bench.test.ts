@@ -50,6 +50,19 @@ test("Git is there once, and opened again it is not also the closed one", () => 
   expect(bench.state).toEqual({ tabs: [{ id: "git", kind: "own", app: "git" }], canReopen: false });
 });
 
+test("a page keeps its icon while it stays on its site, and says the same one only once", () => {
+  const said: (string | undefined)[] = [];
+  const bench = new Bench([{ id: "w", kind: "web", url: "http://localhost:3000/a" }], ([tab]) =>
+    said.push(tab?.kind === "web" ? tab.icon : "gone"),
+  );
+  bench.setIcon("w", "icon");
+  bench.setIcon("w", "icon");
+  bench.moveWeb("w", "http://localhost:3000/b", "B");
+  expect(said).toEqual(["icon", "icon"]);
+  bench.moveWeb("w", "http://localhost:3001/", "Another");
+  expect(bench.state.tabs).toEqual([{ id: "w", kind: "web", url: "http://localhost:3001/", title: "Another" }]);
+});
+
 test("a closed tab is gone after a minute, unless it came back", () => {
   jest.useFakeTimers();
   try {
