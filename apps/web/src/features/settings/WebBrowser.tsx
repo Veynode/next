@@ -1,5 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { AUTO_ENGINE, engineOf, isLocalAddress, isOfSite, OWN_ENGINE, type WebEngines } from "@veynode/protocol"
+import {
+  AUTO_ENGINE,
+  engineOf,
+  isLocalAddress,
+  isOfSite,
+  LINK_PAGE,
+  OWN_ENGINE,
+  type WebEngines,
+} from "@veynode/protocol"
 import {
   Button,
   DropdownMenuItem,
@@ -11,10 +19,10 @@ import {
   SelectValue,
   useMediaQuery,
 } from "@veynode/ui"
-import { AppWindowIcon, CookieIcon, DownloadIcon, GlobeIcon } from "lucide-react"
+import { AppWindowIcon, CookieIcon, DownloadIcon, GlobeIcon, LinkIcon } from "lucide-react"
 import { useState } from "react"
 
-import type { Place } from "../../data/nodes"
+import { type Place, YOURS_SINCE, yoursAt } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { windowBridge } from "../../data/web"
 import { PerComputer } from "./PerComputer"
@@ -56,11 +64,19 @@ function Browser({ place }: { place: Place }) {
     )
   const { own, found } = webEngines
   const { engine } = config.web
-  const auto = nameOf(webEngines, engineOf(webEngines, { engine: AUTO_ENGINE }))
+  const automatic = engineOf(webEngines, { engine: AUTO_ENGINE })
+  const auto = nameOf(webEngines, automatic)
+  const yours = yoursAt(place)
+  // An earlier version starts one of its own of that kind.
+  const isTheirs = view.protocol >= YOURS_SINCE
   const choices = [
-    { id: AUTO_ENGINE, name: `Automatic (${auto})` },
+    // Where Veynode has none of its own yet, it starts one that is installed, without what the person has in theirs.
+    {
+      id: AUTO_ENGINE,
+      name: `Automatic (${isTheirs && found.some(({ id }) => id === automatic) ? "empty " : ""}${auto})`,
+    },
     ...(own.isInstalled ? [{ id: OWN_ENGINE, name: "Veynode" }] : []),
-    ...found,
+    ...found.map(({ id, name }) => ({ id, name: isTheirs ? `Your ${name}` : name })),
   ]
   // One that was chosen and is not there any more.
   const isThere = choices.some(({ id }) => id === engine)
@@ -69,6 +85,7 @@ function Browser({ place }: { place: Place }) {
       <Row
         icon={<GlobeIcon />}
         name="Shows web pages"
+        detail={yours && "With your sign-ins there"}
         problem={!isThere && "Not there"}
         reason="It is not on this computer any more. Another one shows the pages until then."
       >
@@ -93,6 +110,7 @@ function Browser({ place }: { place: Place }) {
           <span className="text-muted-foreground">None</span>
         )}
       </Row>
+      {yours && <YourBrowser place={place} name={yours.name} />}
       <OwnBrowser place={place} own={own} />
       {isHere && own.isInstalled && hasDesktop !== false && !windowBridge() && (
         <Row icon={<AppWindowIcon />} name="Veynode in a window" detail="Or type vn desktop">
@@ -103,6 +121,35 @@ function Browser({ place }: { place: Place }) {
       )}
       <ClearData place={place} />
     </Rows>
+  )
+}
+
+/** The connection with the person's own browser, which asks them for it. */
+function YourBrowser({ place, name }: { place: Place; name: string }) {
+  const connect = useMutation(nodeMutation("web/link", place.node))
+  const { link } = place.view.webEngines ?? {}
+  const where = place.isHere ? "this computer" : place.name
+  return (
+    <Row
+      icon={<LinkIcon />}
+      name={`Your ${name}`}
+      detail={link === "on" ? "Connected" : link === "asks" ? `Allow it in ${name} on ${where}` : undefined}
+      problem={link === "off" ? "Not reachable" : link === "refused" && "Not allowed"}
+      reason={
+        link === "off"
+          ? `Open ${name} on ${where}. If it is open, go to ${LINK_PAGE} in it and switch on “Allow remote debugging for this browser instance”.`
+          : `${name} asked whether Veynode may connect, and nobody allowed it.`
+      }
+    >
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={connect.isPending || link === "asks"}
+        onClick={() => connect.mutate({ on: link !== "on" })}
+      >
+        {link === "on" ? "Disconnect" : "Connect"}
+      </Button>
+    </Row>
   )
 }
 
@@ -145,8 +192,11 @@ function ClearData({ place }: { place: Place }) {
     onSuccess: () => queries.setQueryData(sitesQuery(place).queryKey, { sites: [] }),
     onSettled: () => setAsks(false),
   })
+  const yours = yoursAt(place)
+  // The person's own browser is theirs to clear.
+  const detail = yours ? `Not those of your ${yours.name}` : phone ? undefined : "Signs you out of every site"
   return (
-    <Row icon={<CookieIcon />} name="Cookies and site data" detail={phone ? undefined : "Signs you out of every site"}>
+    <Row icon={<CookieIcon />} name="Cookies and site data" detail={detail}>
       <Button
         size="sm"
         variant={asks ? "destructive" : "outline"}
@@ -166,8 +216,9 @@ function Sites({ place }: { place: Place }) {
   // One that the person keeps from agents stays here without a sign-in too, or they could not take that back.
   const all = [...new Set([...(data?.sites ?? []), ...(place.view.config.web.closedToAgents ?? [])])].sort()
   if (!data || all.length === 0) return null
+  const yours = yoursAt(place)
   return (
-    <Section name="Sites" note="They may know who you are">
+    <Section name="Sites" note={yours ? "In Veynode's browser" : "They may know who you are"}>
       <Rows>
         {all.map((site) => (
           <Site key={site} place={place} site={site} hasSomething={data.sites.includes(site)} />

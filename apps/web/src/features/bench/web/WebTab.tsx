@@ -13,7 +13,7 @@ import {
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { usePlace } from "../../../data/node"
-import type { Place } from "../../../data/nodes"
+import { type Place, yoursAt } from "../../../data/nodes"
 import { unsent } from "../../../data/unsent"
 import { windowBridge } from "../../../data/web"
 import { Divider } from "../../../shell/Divider"
@@ -37,6 +37,7 @@ import { Picking } from "./Picking"
 import { FIT, nameOfSize, SIZES, sizesAtom } from "./sizes"
 import { Stage } from "./Stage"
 import { showsPages, useLivePage, usePageView } from "./use-page"
+import { YoursAsks, YoursOff } from "./YourBrowser"
 
 type Tab = Extract<BenchTab, { kind: "web" }>
 
@@ -48,7 +49,8 @@ const USUAL_SHARE = 0.4
 export function WebTab({ session, tab }: { session: Session; tab: Tab }) {
   const place = usePlace(session.id)
   const { webEngines, config, status } = place.view
-  const isHere = showsPages(place.isHere)
+  // The person's own is another program, also for the window on that computer.
+  const isHere = !yoursAt(place) && showsPages(place.isHere)
   if (status !== "online" && !isHere) return <NotConnected place={place} />
   if (!isHere && !webEngines) return <Instead title={`Update Veynode on ${place.name} to see web pages`} />
   if (!isHere && webEngines && engineOf(webEngines, config.web) === undefined) return <NoBrowser place={place} />
@@ -61,7 +63,12 @@ function Browser({ session, tab, place, isHere }: { session: Session; tab: Tab; 
   const [attempt, setAttempt] = useState(0)
   const page = useLivePage(place.node, session.id, tab, { isHere, isSeen: active, attempt })
   const view = usePageView(page)
+  const yours = yoursAt(place)
+  const { link } = place.view.webEngines ?? {}
   if (!page || !view) return null
+  if (yours && view.status === "opening" && link === "asks") return <YoursAsks place={place} yours={yours.name} />
+  if (yours && view.status === "ended" && link === "off")
+    return <YoursOff place={place} yours={yours.name} onRetry={() => setAttempt(attempt + 1)} />
   if (view.status === "taken" || view.status === "ended")
     return (
       <Instead
@@ -101,6 +108,7 @@ function Shown({
 }) {
   const view = usePageView(page)
   const { url, isLoading, canGoBack, canGoForward, lines, loads, problem } = view
+  const yours = yoursAt(place)
   const open = useOpenTab(session.id)
   const talk = useTalk()
   const phone = useMode() === "stack"
@@ -167,12 +175,14 @@ function Shown({
     setSizes((sizes) => ({ ...sizes, [tab.id]: chosen }))
   }
   const more = [
+    ...(phone && yours && !isEmpty ? [{ name: "Reload", onClick: () => page.reload() }] : []),
     ...(phone && canGoForward ? [{ name: "Forward", onClick: () => void page.step(1) }] : []),
     ...(phone ? [{ name: "Console and network", onClick: () => setPart(part ? undefined : "console") }] : []),
     ...(hasAgent && !isEmpty ? [{ name: "Add a picture to Context", onClick: () => void picture().catch(tell) }] : []),
     { name: dark ? "Show in light" : "Show in dark", onClick: () => setDark(!dark) },
     { name: "Reload without cache", onClick: () => page.reload(true) },
-    { name: "Clear this site's data", onClick: () => void page.clearSite().catch(tell) },
+    // That would sign them out where they are signed in for everything else.
+    ...(yours ? [] : [{ name: "Clear this site's data", onClick: () => void page.clearSite().catch(tell) }]),
     // On another device `localhost` is that device.
     ...(/^https?:/.test(url) && (place.isHere || !isLocalAddress(url))
       ? [{ name: OUTSIDE, onClick: () => openOutside(url) }]
@@ -212,6 +222,7 @@ function Shown({
         <AddressBar
           ref={address}
           url={url}
+          yours={yours?.name}
           isLoading={isLoading}
           onGo={(written) => {
             page.go(written)

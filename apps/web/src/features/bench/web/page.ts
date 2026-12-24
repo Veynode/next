@@ -673,9 +673,13 @@ export class LivePage {
       if (!this.#isHere || type !== "beforeunload") this.#show({ asks: { kind: "dialog", type, message, value } })
     },
     "Page.javascriptDialogClosed": () => this.#show({ asks: undefined }),
-    "Page.fileChooserOpened": () => toast.error("Files can be chosen only in Veynode's own window on that computer"),
+    "Page.fileChooserOpened": () => {
+      const { isYours, engine } = this.#opened ?? {}
+      toast.error(`Files can be chosen only in ${isYours ? engine : "Veynode's own window"} on that computer`)
+    },
     "Page.downloadWillBegin": () => {
-      if (!this.#isHere) toast.error("Downloads work only in Veynode's own window on that computer")
+      if (this.#opened?.isYours) toast.done("The file is in the downloads of that computer")
+      else if (!this.#isHere) toast.error("Downloads work only in Veynode's own window on that computer")
     },
     "Runtime.bindingCalled": (called: { name: string; payload: string; executionContextId: number }) => {
       if (called.name !== TELL) return

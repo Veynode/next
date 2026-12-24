@@ -1,4 +1,4 @@
-import { Button, Input } from "@veynode/ui"
+import { Badge, Button, Input } from "@veynode/ui"
 import { RotateCwIcon, XIcon } from "lucide-react"
 import { type Ref, useState } from "react"
 
@@ -8,6 +8,7 @@ const shortOf = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "").replace
 export function AddressBar({
   ref,
   url,
+  yours,
   isLoading,
   onGo,
   onReload,
@@ -15,6 +16,8 @@ export function AddressBar({
 }: {
   ref: Ref<HTMLInputElement>
   url: string
+  /** The person's own browser, when the page is in that: they are to see it all the time. */
+  yours: string | undefined
   isLoading: boolean
   onGo: (written: string) => void
   onReload: () => void
@@ -44,7 +47,7 @@ export function AddressBar({
         aria-label="Address"
         placeholder="Address, or a port such as 3000"
         data-quiet=""
-        className="pr-8 [--control:28px] md:text-xs max-md:pr-10 max-md:[--control:36px]"
+        className={`${yours ? "pr-28 max-md:pr-24" : "pr-8 max-md:pr-10"} [--control:28px] md:text-xs max-md:[--control:36px]`}
         value={written ?? shortOf(url)}
         onFocus={(e) => {
           setWritten(url)
@@ -58,12 +61,21 @@ export function AddressBar({
           if (e.key === "Escape") e.currentTarget.blur()
         }}
       />
+      {yours && (
+        <Badge
+          variant="secondary"
+          className="pointer-events-none absolute top-1/2 right-8 max-w-20 -translate-y-1/2 truncate max-md:right-2"
+        >
+          Your {yours}
+        </Badge>
+      )}
       {url !== "" && (
         <Button
           type="button"
           variant="ghost"
           size="icon-xs"
-          className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground"
+          // On a phone the address needs its place, and the menu has it.
+          className={`absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground ${yours ? "max-md:hidden" : ""}`}
           aria-label={isLoading ? "Stop" : "Reload"}
           title={isLoading ? "Stop" : "Reload"}
           onClick={isLoading ? onStop : onReload}

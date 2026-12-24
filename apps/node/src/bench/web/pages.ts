@@ -730,7 +730,7 @@ export class WebPages {
     if (!tab || !page) return;
     if (isYours(browser.id)) {
       // With the cookies in them, which nobody here asks for.
-      if (/ExtraInfo$/.test(method)) return;
+      if (method.endsWith("ExtraInfo")) return;
       if (method === "Inspector.targetCrashed") return this.#ended(browser, page.targetId, CRASHED);
       if (method === "Page.windowOpen") void this.#opened(browser, tab, page, params.windowFeatures as string[]);
       if (method === "Page.frameRequestedNavigation" && params.disposition === "newTab")
