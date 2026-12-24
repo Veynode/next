@@ -16,12 +16,17 @@
 
 /* The chats of a folder on a phone, whose list is the overview as well: a card on the paper, and in each row what its
    agent said last, or the button for what it waits for. A row is as high whatever its chat does, and each part has its
-   place: when a chat starts to ask, or was answered, nothing moves. */
-@media (width < 48rem) {
+   place: when a chat starts to ask, or was answered, nothing moves. This file comes with its component and does not know
+   `max-md`, which is this width. */
+@media (width < 768px) {
   [data-chat-rows] {
     margin-inline: 8px;
     border-radius: var(--corner-card);
     background: var(--raised);
+    /* Lit from above, as a card of @veynode/ui. */
+    box-shadow:
+      inset 0 1px 0 var(--emboss-light),
+      0 1px 0 var(--emboss-dark);
     /* It does not cut off what is over its edges, as a row that is dragged is: so the rows at its ends have its corners. */
     > :first-child > [data-slot="sidebar-menu-sub-button"],
     [aria-posinset="1"] [data-slot="sidebar-menu-sub-button"] {
@@ -37,13 +42,14 @@
   [data-chat-row] {
     padding: 0;
 
-    /* Between two rows are the lines of a card of @veynode/ui. */
+    /* Between two rows are its two lines. */
     &::before {
       position: absolute;
       z-index: 1;
       inset: 0 0 auto;
       height: 1px;
       background: var(--emboss-dark);
+      box-shadow: 0 1px 0 var(--emboss-light);
       pointer-events: none;
       content: "";
     }

@@ -106,13 +106,13 @@ export function ChatRow({ icon, title, detail, path, disabled, onClick }: RowPro
     <Button
       data-wide
       variant="ghost"
-      className="h-11 w-full justify-start gap-2.5 px-3 text-left"
+      className="h-11 w-full justify-start gap-2.5 px-3 text-left max-md:text-base"
       disabled={disabled}
       onClick={onClick}
     >
       {icon}
       <span className="min-w-0 flex-1 truncate">{title}</span>
-      <span className="max-w-[45%] flex-none truncate font-normal text-muted-foreground" title={path}>
+      <span className="max-w-[45%] flex-none truncate font-normal text-muted-foreground max-md:text-sm" title={path}>
         {detail}
       </span>
     </Button>

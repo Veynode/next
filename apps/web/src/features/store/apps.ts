@@ -86,6 +86,14 @@ export const serverOf = (app: StoreApp, place: Place): McpServerInfo | undefined
       : target.split(/\s+/).some((word) => word.replace(/(?<=.)@[^/@]*$/, "") === app.npm),
   )
 
+/** How that is, in a word or two. */
+export function stateOf({ status, switchedOff }: McpServerInfo) {
+  if (switchedOff) return "Switched off"
+  if (status === "failed") return "Not working"
+  // The first time it may have to be downloaded.
+  return status === "connecting" ? "Starting" : "Installed"
+}
+
 /** Those with all the words the person looks for. */
 export function foundApps(find: string): StoreApp[] {
   const words = find.toLowerCase().split(/\s+/)

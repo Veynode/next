@@ -58,7 +58,7 @@ export function Row({ hash, mark, title, detail, onClick }: RowProps) {
       {mark}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-center gap-1.5">{title}</span>
-        <span className="truncate text-xs text-muted-foreground">{detail}</span>
+        <span className="truncate text-xs text-muted-foreground max-md:text-sm">{detail}</span>
       </span>
     </Button>
   )

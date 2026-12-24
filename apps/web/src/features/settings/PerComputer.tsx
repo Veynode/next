@@ -1,9 +1,10 @@
-import { Spinner } from "@veynode/ui"
-import { UnplugIcon } from "lucide-react"
+import { Button, Spinner } from "@veynode/ui"
+import { PlusIcon, UnplugIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
+import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { Row, Rows, Section } from "./Rows"
 
@@ -43,6 +44,22 @@ export function PerComputer({ children, action }: PerComputerProps) {
         )
       })}
     </div>
+  )
+}
+
+/** As its `action`: adds one of the person's own there. */
+export function AddTo({ place, overlay, label }: { place: Place; overlay: "add-agent" | "server"; label: string }) {
+  const navigator = useAppNavigator()
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={label}
+      title={label}
+      onClick={() => navigator.openOverlay(overlay, { param: placeKey(place) })}
+    >
+      <PlusIcon />
+    </Button>
   )
 }
 

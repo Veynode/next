@@ -53,6 +53,7 @@ export function SignIn({ onDone, token }: SignInProps) {
 
   const ending = useMutation({ mutationFn: () => queries.invalidateQueries(accountQuery), onSuccess: onDone })
   const goOn = (said: SignedInAs) => {
+    toast.clearErrors()
     if (said.state === "taken") {
       toast.error("This email has an account already. Sign in to it")
       setStep("in")

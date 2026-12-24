@@ -20,7 +20,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  useMediaQuery,
+  useIsMobile,
 } from "@veynode/ui"
 import { AppWindowIcon, CookieIcon, DownloadIcon, GlobeIcon, LinkIcon } from "lucide-react"
 import { useState } from "react"
@@ -72,12 +72,10 @@ function Browser({ place }: { place: Place }) {
   const yours = yoursAt(place)
   // An earlier version starts one of its own of that kind.
   const isTheirs = view.protocol >= YOURS_PROTOCOL
+  // Where Veynode has none of its own yet, it starts one that is installed, without what the person has in theirs.
+  const isEmpty = isTheirs && found.some(({ id }) => id === automatic)
   const choices = [
-    // Where Veynode has none of its own yet, it starts one that is installed, without what the person has in theirs.
-    {
-      id: AUTO_ENGINE,
-      name: `Automatic (${isTheirs && found.some(({ id }) => id === automatic) ? "empty " : ""}${auto})`,
-    },
+    { id: AUTO_ENGINE, name: `Automatic (${isEmpty ? "empty " : ""}${auto})` },
     ...(own.isInstalled ? [{ id: OWN_ENGINE, name: "Veynode" }] : []),
     ...found.map(({ id, name }) => (isTheirs ? { id: YOURS_ENGINE + id, name: `Your ${name}` } : { id, name })),
     // As it was chosen in an earlier version.
@@ -87,23 +85,29 @@ function Browser({ place }: { place: Place }) {
   ]
   // One that was chosen and is not there any more.
   const isThere = choices.some(({ id }) => id === engine)
+  const chosen = isThere ? engine : AUTO_ENGINE
   return (
     <Rows>
       <Row
         icon={<GlobeIcon />}
-        name="Shows web pages"
-        detail={yours && "With your sign-ins there"}
+        name="Web pages"
+        detail={
+          yours ? "With your sign-ins there" : chosen === AUTO_ENGINE && automatic && (isEmpty ? `Empty ${auto}` : auto)
+        }
         problem={!isThere && "Not there"}
         reason="It is not on this computer any more. Another one shows the pages until then."
       >
         {found.length > 0 || own.isInstalled ? (
-          <Select
-            value={isThere ? engine : AUTO_ENGINE}
-            items={choices.map(({ id, name }) => ({ value: id, label: name }))}
-            onValueChange={(engine) => engine && set.mutate({ web: { engine } })}
-          >
-            <SelectTrigger aria-label="Shows web pages">
-              <SelectValue />
+          <Select value={chosen} onValueChange={(engine) => engine && set.mutate({ web: { engine } })}>
+            <SelectTrigger aria-label="Shows web pages" className="max-w-44">
+              {/* Which one that is stands under the row's name: a phone has no room for both here. */}
+              <SelectValue>
+                {(value: string) => (
+                  <span className="truncate">
+                    {value === AUTO_ENGINE ? "Automatic" : choices.find(({ id }) => id === value)?.name}
+                  </span>
+                )}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent align="end" className="w-auto max-w-(--available-width) min-w-(--anchor-width)">
               {choices.map(({ id, name }) => (
@@ -195,26 +199,34 @@ function OwnBrowser({ place, own }: { place: Place; own: WebEngines["own"] }) {
   )
 }
 
+/** The second press of a double click is no answer. */
+const TWICE_MS = 600
+
 function ClearData({ place }: { place: Place }) {
-  const [asks, setAsks] = useState(false)
-  const phone = useMediaQuery("(max-width: 767px)")
+  /** Since when it asks whether it should. */
+  const [asked, setAsked] = useState<number>()
+  const asks = asked !== undefined
+  const phone = useIsMobile()
   const queries = useQueryClient()
   const clear = useMutation({
     ...nodeMutation("web/clear", place.node),
     onSuccess: () => queries.setQueryData(sitesQuery(place).queryKey, { sites: [] }),
-    onSettled: () => setAsks(false),
+    onSettled: () => setAsked(undefined),
   })
   const yours = yoursAt(place)
   // The person's own browser is theirs to clear.
-  const detail = yours ? `Not those of your ${yours.name}` : phone ? undefined : "Signs you out of every site"
+  const detail = yours ? `Not those of your ${yours.name}` : phone && !asks ? undefined : "Signs you out of every site"
   return (
     <Row icon={<CookieIcon />} name="Cookies and site data" detail={detail}>
       <Button
         size="sm"
         variant={asks ? "destructive" : "outline"}
         disabled={clear.isPending || clear.isSuccess}
-        onBlur={() => setAsks(false)}
-        onClick={() => (asks ? clear.mutate({}) : setAsks(true))}
+        onBlur={() => setAsked(undefined)}
+        onClick={({ timeStamp: now }) => {
+          if (!asks) setAsked(now)
+          else if (now - asked >= TWICE_MS) clear.mutate({})
+        }}
       >
         {clear.isSuccess ? "Cleared" : asks ? "Clear all" : "Clear"}
       </Button>

@@ -31,8 +31,10 @@ export function later<P extends object>(load: () => Promise<ComponentType<P>>, w
   loads.push(start)
   return function Later(props: P) {
     const [, set] = useState(0)
+    const isThere = Part !== undefined
     useEffect(() => {
-      if (Part) return
+      // As it was drawn: the code may have come since, for another one that waits.
+      if (isThere) return
       let current = true
       const get = failed ? newPage() : start()
       get.then(
@@ -49,7 +51,7 @@ export function later<P extends object>(load: () => Promise<ComponentType<P>>, w
       return () => {
         current = false
       }
-    }, [])
+    }, [isThere])
     return Part ? <Part {...props} /> : waiting
   }
 }

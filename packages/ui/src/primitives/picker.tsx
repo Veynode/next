@@ -67,15 +67,13 @@ export function Picker(props: PickerProps) {
       </Dialog>
     )
   }
-  // A tablet, or a phone on its side, has the menu too.
-  const row = "pointer-coarse:min-h-11"
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={button}>{children}</DropdownMenuTrigger>
       <DropdownMenuContent side={side} align={align} className={className}>
         <DropdownMenuRadioGroup value={value} onValueChange={(id: string) => onChoose(id)}>
           {choices.map(({ id, name, icon, disabled }) => (
-            <DropdownMenuRadioItem key={id} value={id} disabled={disabled} closeOnClick className={row}>
+            <DropdownMenuRadioItem key={id} value={id} disabled={disabled} closeOnClick>
               {icon}
               <span className="truncate" title={name}>
                 {name}
@@ -85,7 +83,7 @@ export function Picker(props: PickerProps) {
         </DropdownMenuRadioGroup>
         {choices.length > 0 && more.length > 0 && <DropdownMenuSeparator />}
         {more.map(({ name, end, onClick }) => (
-          <DropdownMenuItem key={name} onClick={onClick} className={row}>
+          <DropdownMenuItem key={name} onClick={onClick}>
             {name}
             {end && <span className="ml-auto">{end}</span>}
           </DropdownMenuItem>

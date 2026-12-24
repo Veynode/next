@@ -27,14 +27,14 @@ export type Deed = { name: string; icon: ReactNode; sure?: string; onClick: () =
 export function DeedItems({ deeds }: { deeds: Deed[] }) {
   return deeds.map(({ name, sure, onClick }) =>
     sure === undefined ? (
-      <DropdownMenuItem key={name} onClick={onClick} className="pointer-coarse:min-h-11">
+      <DropdownMenuItem key={name} onClick={onClick}>
         <span className="truncate">{name}</span>
       </DropdownMenuItem>
     ) : (
       <DropdownMenuSub key={name}>
-        <DropdownMenuSubTrigger className="pointer-coarse:min-h-11">{name}</DropdownMenuSubTrigger>
+        <DropdownMenuSubTrigger>{name}</DropdownMenuSubTrigger>
         <DropdownMenuSubContent>
-          <DropdownMenuItem variant="destructive" onClick={onClick} className="pointer-coarse:min-h-11">
+          <DropdownMenuItem variant="destructive" onClick={onClick}>
             {sure}
           </DropdownMenuItem>
         </DropdownMenuSubContent>

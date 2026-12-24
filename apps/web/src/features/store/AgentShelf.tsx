@@ -1,8 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import type { AgentInfo, StoreAgent } from "@veynode/protocol"
 import { Button, ROW_MARK, Spinner, Terminal } from "@veynode/ui"
-import { PlusIcon } from "lucide-react"
-import type { ReactNode } from "react"
 
 import { useNodes } from "../../data/node"
 import { placeKey } from "../../data/nodes"
@@ -15,14 +13,15 @@ import { agentsQuery } from "../agents/queries"
 import { KnownAgentButton } from "./KnownAgentButton"
 import { isKnown, makerOf } from "./known-agents"
 import { hasStore, storeQuery } from "./queries"
+import { Line, OwnLine } from "./parts"
 import { useInstallAgent } from "./use-install-agent"
 
 /** The agents Veynode knows by itself, then those of the public registry of ACP. */
 export function AgentShelf({ query }: { query: string }) {
   const { places } = useNodes()
-  const there = places.filter(hasStore)
-  const [first] = there
-  const older = places.find(({ view }) => view.status === "online")
+  const there = places.filter(({ view }) => view.status === "online")
+  const first = there.find(hasStore)
+  const [older] = there
   if (!first) return older ? <TooOld name={older.name} /> : <NotConnected />
   return <Shelf key={placeKey(first)} place={first} isOnly={there.length === 1} query={query} />
 }
@@ -44,6 +43,7 @@ const TooOld = ({ name }: { name: string }) => (
 type ShelfProps = { place: Parameters<typeof storeQuery>[0]; isOnly: boolean; query: string }
 
 function Shelf({ place, isOnly, query }: ShelfProps) {
+  const navigator = useAppNavigator()
   const { data, error } = useQuery(storeQuery(place))
   const { data: agents, isPending } = useQuery(agentsQuery(place))
   // The others can take seconds the first time. They come under these, so nothing moves.
@@ -59,20 +59,23 @@ function Shelf({ place, isOnly, query }: ShelfProps) {
   const isLoading = !data && !error
   const listed = (data ?? []).filter(({ name, by }) => isFound(name, by))
   return (
-    <ul className="grid content-start gap-x-8 md:grid-cols-2">
+    <ul className="grid grid-cols-1 content-start gap-x-8 md:grid-cols-2">
       {/* It is also what is left when no other is found. */}
       {(words.length === 0 || (!isLoading && known.length + listed.length === 0)) && (
-        <li>
-          <OwnLine place={place} />
+        <li className="relative border-b">
+          <OwnLine
+            detail="Any program that speaks ACP"
+            onOpen={() => navigator.openOverlay("add-agent", { param: placeKey(place) })}
+          />
         </li>
       )}
       {known.map((agent) => (
-        <li key={agent.id}>
+        <li key={agent.id} className="relative border-b">
           <KnownLine place={place} isOnly={isOnly} agent={agent} />
         </li>
       ))}
       {listed.map((agent) => (
-        <li key={agent.id}>
+        <li key={agent.id} className="relative border-b">
           <ListedLine place={place} isOnly={isOnly} agent={agent} />
         </li>
       ))}
@@ -87,43 +90,6 @@ function Shelf({ place, isOnly, query }: ShelfProps) {
         </li>
       )}
     </ul>
-  )
-}
-
-type LineProps = { icon: ReactNode; name: string; detail: string; onOpen: () => void; children?: ReactNode }
-
-/** A press anywhere on it opens it. `children`: what stands at its end, over that. */
-const Line = ({ icon, name, detail, onOpen, children }: LineProps) => (
-  <div className="relative flex h-15 items-center gap-3 border-b max-md:h-16">
-    {icon}
-    <div className="min-w-0 flex-1 text-sm max-md:text-base">
-      {/* As large as the line. */}
-      <button
-        type="button"
-        className="block max-w-full truncate font-medium after:absolute after:inset-0"
-        onClick={onOpen}
-      >
-        {name}
-      </button>
-      <span className="block truncate text-muted-foreground max-md:text-sm">{detail}</span>
-    </div>
-    {children}
-  </div>
-)
-
-function OwnLine({ place }: { place: ShelfProps["place"] }) {
-  const navigator = useAppNavigator()
-  return (
-    <Line
-      icon={
-        <span className="grid shrink-0 place-items-center" style={{ width: ROW_MARK, height: ROW_MARK }}>
-          <PlusIcon className="size-5" />
-        </span>
-      }
-      name="Add your own"
-      detail="Any program that speaks ACP"
-      onOpen={() => navigator.openOverlay("add-agent", { param: placeKey(place) })}
-    />
   )
 }
 

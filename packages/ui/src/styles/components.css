@@ -188,6 +188,10 @@
   @variant max-md {
     font-size: var(--text-base);
   }
+  /* A tablet, or a phone on its side, has the menu too. */
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
 }
 [role^="menuitem"][data-slot^="dropdown-menu-"] {
   gap: 10px;
