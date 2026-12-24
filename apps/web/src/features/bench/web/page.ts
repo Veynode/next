@@ -3,6 +3,7 @@ import {
   isLocalAddress,
   isSmallWindow,
   LENT,
+  MOST_ADDRESS,
   phoneAgent,
   tabOf,
   WEB,
@@ -83,6 +84,8 @@ export type PageView = {
   canGoForward: boolean
   /** Why there is no page at the address, as Chromium calls it. */
   problem?: string | undefined
+  /** It is on its way to another address than that of `problem`, which says nothing of this one. */
+  isLeaving: boolean
   lines: readonly Line[]
   loads: readonly Load[]
   /** What the page asks, where a browser would open a window of its own for it. */
@@ -99,8 +102,8 @@ export type PageView = {
   ground?: string | undefined
   /** It plays something, whether that is heard or not. */
   isAudible: boolean
-  /** The person can write where the focus is. */
-  inField: boolean
+  /** The person can write where the focus is, or maybe: then it is in a frame of another site. */
+  inField: boolean | "maybe"
   cursor: string
 }
 
@@ -193,7 +196,7 @@ export class LivePage {
     this.#view = {
       ...{ status: "opening", url: tab.url, title: tab.title ?? "", isLoading: tab.url !== "" },
       ...{ canGoBack: false, canGoForward: false, lines: [], loads: [], uses: [], popups: [] },
-      ...{ isAudible: false, inField: false, cursor: "default" },
+      ...{ isAudible: false, inField: false, isLeaving: false, cursor: "default" },
     }
   }
 
@@ -277,8 +280,9 @@ export class LivePage {
     if (this.#shape) await this.#apply()
     if (this.#over) return
     this.#show({ status: "open", why: undefined })
-    // A new one is empty, and whoever shows it leads it to its address.
-    if (frameTree.frame.url === EMPTY && this.#view.url) await this.#navigate(this.#view.url)
+    // A new one is empty, and whoever shows it leads it to its address. So they do where it only says why there is none.
+    const isNone = frameTree.frame.url === EMPTY || frameTree.frame.unreachableUrl !== undefined
+    if (isNone && this.#view.url) await this.#navigate(this.#view.url)
     else {
       this.#look()
       // One that goes on from before has told already that it was there.
@@ -325,14 +329,18 @@ export class LivePage {
 
   go(written: string): void {
     const url = addressOf(written)
-    this.#show({ url })
-    void this.#navigate(url).catch((error: Error) => this.#show({ problem: error.message, isLoading: false }))
+    const { url: before, problem, isLeaving } = this.#view
+    this.#show({ url, isLeaving: problem !== undefined && (isLeaving || url !== before) })
+    void this.#navigate(url).catch((error: Error) => this.#fail(error.message))
   }
   async #navigate(url: string): Promise<void> {
     this.#show({ isLoading: true })
     const { errorText } = await this.ask<{ errorText?: string }>("Page.navigate", { url })
     // Another one has taken its place, or it is a file to keep.
-    if (errorText && errorText !== "net::ERR_ABORTED") this.#show({ problem: errorText, isLoading: false })
+    if (errorText && errorText !== "net::ERR_ABORTED") this.#fail(errorText)
+  }
+  #fail(problem: string): void {
+    this.#show({ problem, isLeaving: false, isLoading: false })
   }
   reload(afresh = false): void {
     if (this.#view.problem !== undefined) return this.go(this.#view.url)
@@ -526,13 +534,13 @@ export class LivePage {
     this.#end("ended", why)
   }
 
-  /** `watched`: its picture is to come here, in this form. */
-  shape(shape: Shape, watched?: WebShow["form"]): void {
+  /** `watched`: its picture is to come here, in this form. Resolves when the page has this shape. */
+  async shape(shape: Shape, watched?: WebShow["form"]): Promise<void> {
     this.#shape = shape
     this.#form = watched
     this.#isWatched = watched !== undefined
     this.#devices.watch(this.#isWatched)
-    if (this.#isReady) void this.#apply().catch(() => {})
+    if (this.#isReady) await this.#apply().catch(() => {})
   }
   #form: WebShow["form"] | undefined
   #isWatched = false
@@ -706,12 +714,14 @@ export class LivePage {
           const told = `${url}\n${now.title}`
           // A small window is no tab, which would have an address and an icon.
           if (now.url === EMPTY || tabOf(this.#tabId) !== this.#tabId) return
+          const kept = keptOf(url)
+          if (kept === undefined) return
           if (told === this.#told) return this.#followIcon()
           this.#told = told
           const params = {
             sessionId: this.#sessionId,
             tabId: this.#tabId,
-            url: url.slice(0, 4000),
+            url: kept,
             title: now.title.slice(0, 500),
           }
           this.#node.request("web/moved", params).catch(() => {})
@@ -756,11 +766,11 @@ export class LivePage {
       this.#mainFrame = frame.id
       this.#document = frame.unreachableUrl === undefined ? frame.loaderId : undefined
       this.#isLeftAlone = false
-      const { lines, loads, problem } = this.#view
+      const { lines, loads } = this.#view
       this.#show({
         lines: lines.filter(({ id }) => id > this.#lastOfOld),
         loads: loads.filter(({ id }) => id === frame.loaderId),
-        problem: frame.unreachableUrl === undefined ? undefined : problem,
+        ...(frame.unreachableUrl === undefined && { problem: undefined, isLeaving: false }),
         ...{ inField: false, cursor: "default", asks: undefined, signIn: undefined },
       })
       this.#look()
@@ -773,7 +783,7 @@ export class LivePage {
     },
     "Page.frameStoppedLoading": ({ frameId }: { frameId: string }) => {
       if (frameId !== this.#mainFrame) return
-      this.#show({ isLoading: false })
+      this.#show({ isLoading: false, isLeaving: false })
       this.#look()
     },
     "Page.domContentEventFired": () => {
@@ -833,7 +843,7 @@ export class LivePage {
       if (called.name !== TELL) return
       const told = JSON.parse(called.payload) as Told
       if ("cursor" in told) return this.#show({ cursor: told.cursor })
-      if ("field" in told) return this.#show({ inField: told.field })
+      if ("field" in told) return this.#show({ inField: told.isApart ? "maybe" : told.field })
       if ("zoom" in told) return void (this.zoom = told.zoom || 1)
       if ("signIn" in told) {
         this.#pressedIn = told.signIn
@@ -892,8 +902,7 @@ export class LivePage {
         took: this.#tookOf(ended),
         ...((!ended.canceled || !isAnswered) && { problem: ended.canceled ? "Cancelled" : ended.errorText }),
       })
-      if (ended.requestId === this.#documentId && !ended.canceled)
-        this.#show({ problem: ended.errorText, isLoading: false })
+      if (ended.requestId === this.#documentId && !ended.canceled) this.#fail(ended.errorText)
     },
   }
 
@@ -934,9 +943,17 @@ export class LivePage {
   }
 }
 
+/** What a tab keeps of an address. One that is too long is the same page as it begins, without what it was told to show. */
+export function keptOf(url: string): string | undefined {
+  const [address] = url.split("#", 1)
+  return [url, address!, address!.split("?", 1)[0]!].find(({ length }) => length <= MOST_ADDRESS)
+}
+
+export const hostOf = (url: string): string => (URL.canParse(url) ? new URL(url).host : url)
+
 /** In words, where there are some that help. `computer`: where the address was looked for. */
 export function problemOf(problem: string, url: string, computer: string): string {
-  const host = URL.canParse(url) ? new URL(url).host : url
+  const host = hostOf(url)
   if (/CONNECTION_(REFUSED|RESET|CLOSED)|EMPTY_RESPONSE|ADDRESS_UNREACHABLE/.test(problem))
     return isLocalAddress(url) ? `Nothing answers at ${host} on ${computer}` : `${host} does not answer`
   if (/BLOCKED_BY_CLIENT/.test(problem) && url.startsWith("file:")) return "Veynode's browser opens no files"
@@ -944,6 +961,7 @@ export function problemOf(problem: string, url: string, computer: string): strin
   if (/INTERNET_DISCONNECTED/.test(problem)) return `${computer} is not connected to the internet`
   if (/TIMED_OUT/.test(problem)) return `${host} took too long to answer`
   if (/CERT_/.test(problem)) return `${host} cannot show that it is who it says`
+  if (/INVALID_AUTH_CREDENTIALS/.test(problem)) return `${host} wants a name and a password`
   return problem.replace(/^net::/, "")
 }
 

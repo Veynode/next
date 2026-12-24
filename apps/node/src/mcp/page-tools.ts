@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Bench } from "../bench";
 import type { Look, PageSize } from "../bench/web/look";
 import { browserTool } from "./browser-tool";
-import { begin, type Call, gateOf, isOwn, type PageUser, siteOf, webTabOf } from "./page-gate";
+import { begin, type Call, gateOf, inTurns, isOwn, type PageUser, siteOf, webTabOf } from "./page-gate";
 import { define, type OwnTool } from "./tool";
 import { type Read, usePageTool } from "./use-page";
 
@@ -42,6 +42,7 @@ export function pageTools(bench: Bench, user: PageUser): OwnTool[] {
   const { web } = user;
   /** By tab: what the agent has read of its page last. */
   const read = new Map<string, Read>();
+  const inTurn = inTurns();
   /** `size`: not in the tab, but in a page of its own. */
   const see = <T>(id: string, does: (seen: Seen) => Promise<T>, size?: PageSize, call = begin()): Promise<T> => {
     const { url } = webTabOf(bench, id, user.isTaken);
@@ -129,8 +130,8 @@ export function pageTools(bench: Bench, user: PageUser): OwnTool[] {
           ].join("\n");
         }),
     }),
-    usePageTool(bench, user, read),
-    ...(web.agentBrowser ? [browserTool(bench, user, web.agentBrowser)] : []),
+    usePageTool(bench, user, read, inTurn),
+    ...(web.agentBrowser ? [browserTool(bench, user, web.agentBrowser, inTurn)] : []),
   ];
 }
 

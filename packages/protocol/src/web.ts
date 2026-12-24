@@ -179,6 +179,9 @@ export type PageIcon = { png: string; ink?: "dark" | "light" | undefined };
 /** So long it may be: each device gets those of all tabs with them. */
 export const MOST_ICON = 24_000;
 
+/** So long the address of a tab may be. */
+export const MOST_ADDRESS = 4000;
+
 /** An address on the computer itself, which another one does not reach. */
 export const isLocalAddress = (url: string): boolean =>
   URL.canParse(url) && /^(localhost|.+\.localhost|127(\.\d+){3}|0\.0\.0\.0|\[::1?\])$/.test(new URL(url).hostname);

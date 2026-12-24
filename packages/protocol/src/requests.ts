@@ -6,7 +6,7 @@ import { LONGEST_COPY } from "./channels";
 import { COMPUTER_PERMISSIONS } from "./computer-use";
 import { type Config, TERMINAL_THEMES } from "./config";
 import type { PushAddress } from "./notices";
-import { MOST_ICON, siteIn } from "./web";
+import { MOST_ADDRESS, MOST_ICON, siteIn } from "./web";
 
 const sessionId = z.string().min(1);
 
@@ -100,7 +100,7 @@ const site = z
   .overwrite((text) => siteIn(text) ?? "")
   .min(1, "A site is a name only, as bank.example");
 const webConfig = z.object({ engine: z.string().min(1).max(40), closedToAgents: z.array(site).max(1000) });
-const webAddress = z.string().max(4000);
+const webAddress = z.string().max(MOST_ADDRESS);
 const computerName = z.string().trim().min(1).max(100);
 /** What the person sets, in Settings or by hand in `config.json`. A new one is a line here, in `Config` and in its default. */
 export const settings = z.object({

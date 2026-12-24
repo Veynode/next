@@ -73,6 +73,7 @@ const web = {
   act: (_id: string, _url: string, _who: object, does: (look: Look, hand: Hand) => Promise<unknown>) =>
     does(look, hand),
   asks: () => Promise.resolve(undefined),
+  agentBrowser: { run: () => Promise.resolve(`command ${did.push("ran")}`) },
 } as unknown as WebPages;
 
 function tools() {
@@ -123,6 +124,22 @@ test("a step that is not allowed says which one it is, and those behind it are n
   expect(text).toStartWith("Step 2 (click e2) failed: The person did not allow this");
   expect(text).toContain("Step 1 is done. Step 3 is not");
   expect(did).toEqual(["pressed Look around"]);
+});
+
+test("only one tool at a time does something in a tab", async () => {
+  url = "http://localhost:5173/";
+  const call = tools();
+  await call("read_page");
+  const { promise, resolve } = Promise.withResolvers<void>();
+  settled = promise;
+  const first = call("use_page", { steps: [{ do: "click", on: "e1" }] });
+  await new Promise(setImmediate);
+  settled = Promise.resolve();
+  const second = call("agent_browser", { args: ["click", "@e1"] });
+  await new Promise(setImmediate);
+  resolve();
+  await Promise.all([first, second]);
+  expect(did).toEqual(["pressed Look around", "ran"]);
 });
 
 test("once the person has stopped the agent, a call that waited for another one does nothing", async () => {

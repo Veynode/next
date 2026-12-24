@@ -1,4 +1,5 @@
 import type { WebPointer } from "@veynode/protocol";
+import { editingOf, MODIFIERS } from "@veynode/protocol/keys";
 
 import type { BrowserEvent, Fields } from "./cdp";
 import type { Look } from "./look";
@@ -213,7 +214,8 @@ const KEYS: Record<string, number> = {
   ...{ ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Insert: 45, Delete: 46 },
   ...Object.fromEntries(Array.from({ length: 12 }, (_, at) => [`F${at + 1}`, 112 + at])),
 };
-const MODIFIERS: Record<string, number> = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
+/** The browser of a page is on this computer. */
+const IS_MAC = process.platform === "darwin";
 
 export type Key = { key: string; code: string; keyCode: number; modifiers: number };
 
@@ -221,7 +223,7 @@ export type Key = { key: string; code: string; keyCode: number; modifiers: numbe
 export function keyOf(written: string): Key {
   const parts = written.split(/\+(?=.)/);
   const last = parts.pop()!;
-  const held = parts.map((one) => MODIFIERS[one]);
+  const held = parts.map((one) => (MODIFIERS as Record<string, number>)[one]);
   const isLetter = /^[a-z\d]$/i.test(last);
   // A line break is Enter, by a name that nobody asks about.
   if (held.includes(undefined) || (KEYS[last] === undefined && !/^\P{C}$/u.test(last)))
@@ -229,7 +231,7 @@ export function keyOf(written: string): Key {
       `There is no key ${JSON.stringify(written)}. Such as: Enter, Escape, Tab, ArrowDown, Shift+Tab, Meta+A`,
     );
   const modifiers = held.reduce<number>((all, one) => all | one!, 0);
-  if (modifiers & (MODIFIERS.Meta! | MODIFIERS.Control!) && /^[cvx]$/i.test(last))
+  if (modifiers & (MODIFIERS.Meta | MODIFIERS.Control) && /^[cvx]$/i.test(last))
     throw new Error("The clipboard is the person's. To write something there is type");
   const code = !isLetter ? (KEYS[last] ? last : "") : /\d/.test(last) ? `Digit${last}` : `Key${last.toUpperCase()}`;
   const keyCode = KEYS[last] ?? (isLetter ? last.toUpperCase().charCodeAt(0) : 0);
@@ -649,12 +651,12 @@ export class Hand {
   }
 
   async press({ key, code, keyCode, modifiers }: Key): Promise<void> {
-    const isShortcut = (modifiers & (MODIFIERS.Meta! | MODIFIERS.Control!)) !== 0;
+    const isShortcut = (modifiers & (MODIFIERS.Meta | MODIFIERS.Control)) !== 0;
     const text = isShortcut ? "" : key === "Enter" ? "\r" : [...key].length === 1 ? key : "";
-    const letter = isShortcut ? key.toLowerCase() : "";
-    // On a Mac the system says what these do, and it is not asked here.
-    const command =
-      letter === "a" ? "selectAll" : letter === "z" ? (modifiers & MODIFIERS.Shift! ? "redo" : "undo") : undefined;
+    // An agent does not always know which system the page is on: for these two either key will do.
+    const isEither = isShortcut && /^[az]$/i.test(key);
+    const main = IS_MAC ? MODIFIERS.Meta : MODIFIERS.Control;
+    const command = editingOf(key, isEither ? main | (modifiers & MODIFIERS.Shift) : modifiers, IS_MAC);
     const how = { key, code, modifiers, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode };
     const down = {
       ...{ type: text ? "keyDown" : "rawKeyDown", ...how },

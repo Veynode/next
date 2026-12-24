@@ -8,7 +8,18 @@ import { Hangs, type Look } from "../bench/web/look";
 import { elementOf } from "../bench/web/page-text";
 import { POINTER_COLOR } from "./computer";
 import type { Need } from "./consent";
-import { begin, type Call, gateOf, isOwn, leftOf, nameOf, type PageUser, siteOf, webTabOf } from "./page-gate";
+import {
+  begin,
+  type Call,
+  gateOf,
+  type InTurn,
+  isOwn,
+  leftOf,
+  nameOf,
+  type PageUser,
+  siteOf,
+  webTabOf,
+} from "./page-gate";
 import { define, type OwnTool } from "./tool";
 
 /** What the agent has read of a page last. Its marks are good only there. */
@@ -90,9 +101,7 @@ export function asksForKey(key: string, thing: Thing | undefined): boolean {
 }
 
 /** The tool by which an agent does something in the page of a tab, where the person sees it. */
-export function usePageTool(bench: Bench, user: PageUser, read: Map<string, Read>): OwnTool {
-  /** One after another: two at once would press in what the other one has just opened. */
-  const turns = new Map<string, Promise<unknown>>();
+export function usePageTool(bench: Bench, user: PageUser, read: Map<string, Read>, inTurn: InTurn): OwnTool {
   return define({
     name: "use_page",
     title: "Use a web page",
@@ -109,12 +118,7 @@ export function usePageTool(bench: Bench, user: PageUser, read: Map<string, Read
     run: ({ tab, steps }) => {
       // Its time goes by from now on, and when the person stops the agent this one is not done either.
       const use = new Use(bench, user, read, tab, steps);
-      const turn = (turns.get(tab) ?? Promise.resolve()).then(() => use.run());
-      turns.set(
-        tab,
-        turn.catch(() => {}),
-      );
-      return turn;
+      return inTurn(tab, () => use.run());
     },
   });
 }
