@@ -26,7 +26,9 @@ export async function onceFree<T>(act: () => Promise<T>, windows = process.platf
 
 /** For a file, where whoever writes it cannot wait. */
 export function onceFreeSync<T>(act: () => T, windows = process.platform === "win32"): T {
-  for (const until = Date.now() + HELD_SYNC_MS; ; Bun.sleepSync(LOOK_SYNC_MS))
+  // Not Bun's: the window runs on Electron.
+  const sleep = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOOK_SYNC_MS);
+  for (const until = Date.now() + HELD_SYNC_MS; ; sleep())
     try {
       return act();
     } catch (error) {

@@ -222,9 +222,7 @@ export class SessionStore {
   keepView(id: string, view: AppView): string {
     const text = JSON.stringify(view);
     const name = createHash("sha256").update(text).digest("hex").slice(0, 32);
-    const folder = join(this.#folder, id, "views");
-    mkdirSync(folder, { recursive: true, mode: 0o700 });
-    writeFileSync(join(folder, `${name}.json`), text, { mode: 0o600 });
+    replaceFile(join(this.#folder, id, "views", `${name}.json`), text);
     return name;
   }
 
