@@ -46,18 +46,25 @@ test("folders are listed as they are, again only when something changed, and non
   expect((await listFiles(work, asked, first?.version)())?.folders[1]?.entries).toHaveLength(2);
 });
 
-test("what Git ignores is marked, also beside a repository inside this one and behind a link", async () => {
+test("what Git ignores is marked, in a large folder, beside a repository inside this one and behind a link", async () => {
   init(work);
+  mkdirSync(join(work, "many"));
+  for (let i = 0; i < 500; i++) writeFileSync(join(work, "many", `${i}.ts`), "");
+  write("many/a.log", "many/in-git.log");
   write("dist/a.js", "packages/ui/b.ts", "node_modules/x/c.js", "inner/tmp/d.ts", "inner/e.ts", "a.log", "in-git.log");
   init(join(work, "inner"));
   writeFileSync(join(work, ".gitignore"), "dist\nnode_modules\n*.log\n");
-  Bun.spawnSync(["git", "add", "-f", "in-git.log"], { cwd: work });
+  Bun.spawnSync(["git", "add", "-f", "in-git.log", "many/in-git.log"], { cwd: work });
   writeFileSync(join(work, "inner", ".gitignore"), "tmp\n");
   symlinkSync(join(work, "packages", "ui"), join(work, "node_modules", "ui"));
-  const listing = await listFiles(work, ["", "inner", "node_modules/ui"])();
-  const ignored = listing?.folders.map(({ entries }) => entries.filter((one) => one.ignored).map(({ name }) => name));
-  expect(ignored).toEqual([["dist", "node_modules", "a.log"], ["tmp"], []]);
+  const list = (...folders: string[]) => listFiles(work, folders)();
+  const ignoredOf = (listing: Awaited<ReturnType<typeof list>>) =>
+    listing?.folders.map(({ entries }) => entries.filter((one) => one.ignored).map(({ name }) => name));
+  const listing = await list("", "inner", "node_modules/ui");
+  expect(ignoredOf(listing)).toEqual([["dist", "node_modules", "a.log"], ["tmp"], []]);
   expect(listing?.folders[0]?.entries.some(({ name }) => name === ".git")).toBeFalse();
+  // Of so many Git is asked in another way.
+  expect(ignoredOf(await list("many"))).toEqual([["a.log"]]);
 });
 
 test("files are found by the words of their path, those of a name first", async () => {

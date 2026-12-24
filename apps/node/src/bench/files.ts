@@ -71,6 +71,9 @@ async function folderIn(root: string, path: string): Promise<Listed | undefined>
   }
 }
 
+/** From so many on, Git is asked twice: for fewer to start it once more takes longer than that saves. */
+const MANY_PATHS = 500;
+
 /** Those that Git ignores. Each repository is asked for its own: one inside another refuses to speak of it. */
 async function ignoredOf(folders: Listed[]): Promise<Set<string>> {
   const asked = new Map<string, string[]>();
@@ -81,11 +84,14 @@ async function ignoredOf(folders: Listed[]): Promise<Set<string>> {
   }
   const said = await Promise.all(
     [...asked].map(async ([top, paths]) => {
-      // By the rules alone first: with the index Git goes through all of that for each path.
-      const matching = await git(top, ["check-ignore", "--no-index", "-z", "--stdin"], paths.join("\0"));
-      if (!matching?.length) return [];
+      // With the index Git goes through all of that for each path, so of many only those that match the rules are asked.
+      const some =
+        paths.length < MANY_PATHS
+          ? paths
+          : await git(top, ["check-ignore", "--no-index", "-z", "--stdin"], paths.join("\0"));
+      if (!some?.length) return [];
       // What is in the index is not ignored, whatever the rules say.
-      return (await git(top, ["check-ignore", "-z", "--stdin"], matching.join("\0"))) ?? [];
+      return (await git(top, ["check-ignore", "-z", "--stdin"], some.join("\0"))) ?? [];
     }),
   );
   return new Set(said.flat());
