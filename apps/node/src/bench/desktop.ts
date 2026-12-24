@@ -18,6 +18,8 @@ const START_MS = 8_000;
 const AWAY_MS = 15_000;
 /** Pages that ask for a picture of the screen within this get the same one. */
 const SAME_MS = 5_000;
+/** So many pages an engine shows the screen to. */
+const MOST_PAGES = 4;
 const PROGRAM = process.platform === "win32" ? "relay-engine.exe" : "relay-engine";
 /**
  * The engine's connection ends here, and the line to the page only begins. On Linux it would measure the one, take it for
@@ -197,7 +199,8 @@ export class Desktop {
             this.#away = { watching, timer: setTimeout(() => this.#endWait(), AWAY_MS) };
           else this.#controls.delete(watching);
           this.#rest();
-          reject(new Error("The screen cannot be shown: too many pages show it already"));
+          const isFull = this.#sockets.size >= MOST_PAGES;
+          reject(new Error(`The screen cannot be shown${isFull ? ": too many pages show it already" : ""}`));
           // One that never opened has its error as the answer.
           if (shown && !left) page.closed(isTaken);
         };

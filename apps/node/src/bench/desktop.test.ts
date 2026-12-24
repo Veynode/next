@@ -202,3 +202,32 @@ test("a page whose stream has ended by itself has the control until it comes bac
   await expect(open().opened).rejects.toThrow("ends there");
   rmSync(home, { recursive: true, force: true });
 });
+
+test("a stream that does not open is only put down to other pages when there are as many as the engine takes", async () => {
+  const home = mkdtempSync(join(tmpdir(), "veynode-desktop-"));
+  const engine = join(home, "engine");
+  writeFileSync(
+    engine,
+    `#!${process.execPath}
+    let open = 0;
+    Bun.serve({
+      hostname: "127.0.0.1",
+      port: Number(process.argv[process.argv.indexOf("--port") + 1]),
+      fetch: (request, server) =>
+        request.url.includes("audio") || open === 4 || !server.upgrade(request) ? new Response("", { status: 503 }) : undefined,
+      websocket: { open: () => void open++, message() {} },
+    });`,
+    { mode: 0o755 },
+  );
+  const desktop = new Desktop(home, () => engine);
+  const open = (sound?: "pcm") => desktop.watch(false, { send: () => {}, closed: () => {} }, { sound }).opened;
+  try {
+    // An engine that only fails.
+    await expect(open("pcm")).rejects.toThrow(/cannot be shown$/);
+    for (let i = 0; i < 4; i++) await open();
+    await expect(open()).rejects.toThrow("too many pages");
+  } finally {
+    desktop.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
