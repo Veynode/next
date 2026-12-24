@@ -118,6 +118,13 @@ export class KnownAgents {
     });
   }
 
+  /** Those Veynode knows by itself, which the registry here leaves out. `install`: the command that gets it. */
+  builtIn(): { id: string; name: string; isHere: boolean; install: string | undefined }[] {
+    return this.#own.map(({ id, name, installed, install: line }) => {
+      return { id, name, isHere: installed?.() !== false, install: line };
+    });
+  }
+
   /** Those the person removed, with what their chats show of them. */
   removed(): Agent[] {
     return Object.entries(this.#store.all()).flatMap(([id, { gone, name, icon }]) =>

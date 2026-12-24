@@ -26,6 +26,9 @@ type Offered = {
   canInstall: boolean;
 };
 
+/** An agent that Veynode knows by itself. `install`: the command that gets it. */
+type BuiltIn = { id: string; name: string; isHere: boolean; install?: string | undefined };
+
 /** What there is in Veynode on this computer that the person sets and tidies up, and an agent can for them. */
 export type House = {
   chats: {
@@ -42,6 +45,7 @@ export type House = {
   servers: Pick<McpServers, "list" | "switch">;
   agents: {
     installed(): { id: string; name: string }[];
+    builtIn(): BuiltIn[];
     store(): Promise<Offered[]>;
     install(id: string): Promise<void>;
   };
@@ -384,17 +388,26 @@ function installAgent({ agents, consent, ask }: House): OwnTool {
     title: "Install an agent",
     description:
       "Gets a coding agent from the public registry of ACP, or its newer version, after the person said yes. They can then " +
-      "have chats with it. With words that are no agent's name it says which there are.",
+      "have chats with it. Some come by a command of their maker's, which it then says. With words that are no agent's " +
+      "name it says which there are.",
     reads: false,
     input: z.object({ agent: words(100).describe("Its name or id, or words to look for: gemini") }),
     run: async ({ agent }) => {
       const until = Date.now() + INSTALL_MS;
       const text = agent.toLowerCase();
+      const isIt = ({ id, name }: { id: string; name: string }) =>
+        id.toLowerCase() === text || name.toLowerCase() === text;
+      const builtIn = agents.builtIn();
+      const known = builtIn.find(isIt);
+      if (known?.isHere) return `${known.name} is here already`;
+      if (known?.install)
+        return `The person installs ${known.name} themself, with the command of its maker. Give it to them with hand_over, place terminal: ${known.install}`;
       const store = await agents.store();
-      const one = store.find(({ id, name }) => id.toLowerCase() === text || name.toLowerCase() === text);
+      const one = store.find(isIt);
       if (!one) {
-        const near = store.filter(({ id, name, by }) => `${id} ${name} ${by}`.toLowerCase().includes(text));
-        const said = (near.length > 0 ? near.slice(0, MOST_FOUND) : store).map(({ id, name }) => `${name} (${id})`);
+        const all = [...builtIn.map((agent) => ({ ...agent, by: "" })), ...store];
+        const near = all.filter(({ id, name, by }) => `${id} ${name} ${by}`.toLowerCase().includes(text));
+        const said = (near.length > 0 ? near.slice(0, MOST_FOUND) : all).map(({ id, name }) => `${name} (${id})`);
         return `${near.length > 0 ? "Which of these" : "None is called that. There are"}: ${said.join(", ")}`;
       }
       const { id, name, by, version, installed, canInstall } = one;
