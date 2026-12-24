@@ -19,6 +19,10 @@ const START_MS = 8_000;
 const AWAY_MS = 15_000;
 /** Pages that ask for a picture of the screen within this get the same one. */
 const SAME_MS = 5_000;
+/** Of screen-relay, which may sign in another way in the next one. */
+const VERSION = "0.2.0";
+/** So many pages an engine shows the screen to. */
+const MOST_PAGES = 4;
 const PROGRAM = isWindows ? "relay-engine.exe" : "relay-engine";
 /**
  * The engine's connection ends here, and the line to the page only begins. On Linux it would measure the one, take it for
@@ -41,11 +45,14 @@ const TAKEN = 4001;
 
 /**
  * The engine the person put into Veynode's folder, the one that came with Veynode (`own`: the folder it is in), or the
- * one `screen-relay install` has built.
+ * one `screen-relay install` has built, of the version Veynode can speak with.
  */
 export function findEngine(home: string, own?: string): string | undefined {
   const built = join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "screen-relay", "engine");
-  const versions = existsSync(built) ? readdirSync(built).sort(Bun.semver.order).reverse() : [];
+  const versions = (existsSync(built) ? readdirSync(built) : [])
+    .filter((version) => Bun.semver.satisfies(version, `~${VERSION}`))
+    .sort(Bun.semver.order)
+    .reverse();
   return [
     join(home, "screen-relay"),
     ...(own === undefined ? [] : [own]),
@@ -132,15 +139,21 @@ export class Desktop {
 
   /**
    * `opened` fails when there is nothing to see. `sound`: the form in which it comes, if it is to come. `after`: what the
-   * same page had before, which has ended. Then it does not take the control from another one.
+   * same page had before, which has ended. Then it does not take the control from another one, and neither does one to
+   * which the control `comesBack` without the person asking for it.
    */
   watch(
     control: boolean,
     page: Page,
-    how: { sound?: "opus" | "pcm" | undefined; display?: string | undefined; after?: Watching | undefined } = {},
+    how: {
+      sound?: "opus" | "pcm" | undefined;
+      display?: string | undefined;
+      after?: Watching | undefined;
+      comesBack?: boolean | undefined;
+    } = {},
   ): { watching: Watching; opened: Promise<DesktopShown> } {
-    const { sound, display, after } = how;
-    const isTooLate = control && after !== undefined && this.#last !== undefined && this.#last !== after;
+    const { sound, display, after, comesBack = false } = how;
+    const isTooLate = control && (after !== undefined || comesBack) && this.#last !== undefined && this.#last !== after;
     let socket: WebSocket | undefined;
     let left = false;
     const open = async (): Promise<DesktopShown> => {
@@ -149,6 +162,7 @@ export class Desktop {
         throw new Error("Another page has the control");
       }
       const displays = await listDisplays(this.#displays);
+      if (left) return { displays, display: this.#display };
       const [main] = displays;
       const wanted = displays.find(({ id }) => id === display)?.id;
       // Who only watches sees what is shown, and does not change it for the one that controls it.
@@ -191,7 +205,8 @@ export class Desktop {
             this.#away = { watching, timer: setTimeout(() => this.#endWait(), AWAY_MS) };
           else this.#controls.delete(watching);
           this.#rest();
-          reject(new Error("The screen cannot be shown: too many pages show it already"));
+          const isFull = this.#sockets.size >= MOST_PAGES;
+          reject(new Error(`The screen cannot be shown${isFull ? ": too many pages show it already" : ""}`));
           // One that never opened has its error as the answer.
           if (shown && !left) page.closed(isTaken);
         };
@@ -269,7 +284,7 @@ export class Desktop {
       const program = this.#find();
       if (!program)
         throw new Error(
-          "Remote desktop needs screen-relay. Run there: npm install -g screen-relay && screen-relay install",
+          `Remote desktop needs screen-relay. Run there: npm install -g screen-relay@${VERSION} && screen-relay install`,
         );
       const token = crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "");
       const folder = join(this.#home, "desktop");

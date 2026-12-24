@@ -8,7 +8,7 @@ import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useRef, 
 
 import type { Place } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
-import { computerUser, useStopComputerUse } from "../../shell/computer-use"
+import { computerUseQuery, computerUser, useStopComputerUse } from "../../shell/computer-use"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { areKeysFree } from "../../shell/keys-free"
 import { NotConnected } from "../../shell/NotConnected"
@@ -16,7 +16,6 @@ import { Empty, TitleBar } from "../../shell/Page"
 import { useIsVisible } from "../../shell/use-visible"
 import { FullScreenBar } from "./FullScreenBar"
 import { cssOf, Pointer, type Shape, shapeOf } from "./Pointer"
-import { permissionsQuery } from "./queries"
 import { type DesktopScreen, openScreen } from "./screen"
 import { ScrollStick } from "./ScrollStick"
 import { SoundPanel } from "./SoundPanel"
@@ -81,6 +80,10 @@ export function Desktop({
   if (insists && !agentWorks) setInsists(false)
   const yields = agentWorks && !insists
   const control = isSeen && !taken && !yields
+  /** It only watched, and gets the control once the agent is done, until the person asks for it or looks at it anew. */
+  const [waits, setWaits] = useState(false)
+  if (yields !== waits && (yields || !isSeen)) setWaits(yields)
+  const comesBack = control && waits
   const [display, setDisplay] = useState(() => chosen.get(place.id))
   /** What the computer has said of itself. */
   const [facts, setFacts] = useState<DesktopShown>()
@@ -107,7 +110,20 @@ export function Desktop({
   const full = useFullScreen(isOpen && shown && error === undefined)
 
   // The engine needs the same permissions, and only says that it could not start.
-  const { data: use } = useQuery({ ...permissionsQuery(place), enabled: error !== undefined && online })
+  const { data: use } = useQuery({ ...computerUseQuery(place), enabled: error !== undefined && online })
+  // The engine speaks of a terminal then, but it is Veynode that needs it.
+  const isForbidden = use?.program !== undefined && use.missing.includes("screen_recording")
+  const [wasForbidden, setWasForbidden] = useState(false)
+  const tryAgain = () => {
+    setError(undefined)
+    setShown(false)
+    setAttempt(attempt + 1)
+  }
+  if (error !== undefined && isForbidden !== wasForbidden) {
+    setWasForbidden(isForbidden)
+    // The person has given the permission, and nothing else was in the way.
+    if (wasForbidden) tryAgain()
+  }
 
   useEffect(() => {
     // Unseen it would go on in both computers. The last picture stays until the next one.
@@ -116,7 +132,7 @@ export function Desktop({
     const one = openScreen(
       there.desktop,
       picture,
-      { control, display },
+      { control, comesBack, display },
       {
         shown: () => {
           setShown(true)
@@ -146,7 +162,7 @@ export function Desktop({
       setStream("opening")
       one.close()
     }
-  }, [there, online, isSeen, control, display, attempt])
+  }, [there, online, isSeen, control, comesBack, display, attempt])
 
   const isTab = beside !== undefined
   /** The person has asked for the screen. In a tab the control also comes back by itself, while they do something else. */
@@ -166,7 +182,7 @@ export function Desktop({
     field,
     active,
     stream,
-    swipes: system === "mac",
+    system,
     send: (input) => screen.current?.send(input),
     onPoint: view.point,
     onZoom: view.zoom,
@@ -245,17 +261,10 @@ export function Desktop({
     return (
       <>
         {bar()}
-        <Empty title={error}>
+        <Empty title={isForbidden ? "macOS does not let Veynode show this screen yet" : error}>
           {/* Only the person at that computer can give them. */}
           {use && use.missing.length > 0 && <p>On {name}, open Settings, Computer use, and allow what is missing.</p>}
-          <Button
-            variant="outline"
-            onClick={() => {
-              setError(undefined)
-              setShown(false)
-              setAttempt(attempt + 1)
-            }}
-          >
+          <Button variant="outline" onClick={tryAgain}>
             Try again
           </Button>
         </Empty>
@@ -402,6 +411,7 @@ export function Desktop({
             onClick={() => {
               isAsked.current = true
               setTaken(false)
+              setWaits(false)
               setInsists(true)
             }}
           >

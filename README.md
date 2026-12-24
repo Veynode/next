@@ -271,7 +271,7 @@ The first time, `vn desktop` gets Electron (121 MB, 271 MB on the disk), which a
 <summary><b>The screen of a Linux computer</b></summary>
 <br>
 
-It needs X11 and one more program: run `npm install -g screen-relay && screen-relay install` there.
+It needs X11 and one more program: run `npm install -g screen-relay@0.2.0 && screen-relay install` there.
 
 </details>
 

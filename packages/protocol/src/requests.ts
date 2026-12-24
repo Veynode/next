@@ -324,6 +324,11 @@ const requestSchemas = {
   "desktop/open": z.object({
     channel,
     control: z.boolean(),
+    /**
+     * The person has not asked for the control: it comes back to the page after it only watched, as while an agent worked.
+     * Then too it stays with a page that has it.
+     */
+    comesBack: z.boolean().optional(),
     /** How this page can play what that computer plays. Without it no sound comes. */
     sound: z.enum(["opus", "pcm"]).optional(),
     /** Which of its displays, for who controls it. Without it the one that is shown already, or else the main one. */

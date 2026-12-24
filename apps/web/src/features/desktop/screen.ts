@@ -36,11 +36,12 @@ type Handlers = {
 
 /**
  * Draws the screen of a node's computer, or this display of it. With `control` it takes what the person does there.
+ * `comesBack`: it does so by itself, and not in place of another page.
  */
 export function openScreen(
   desktop: DesktopStore,
   canvas: HTMLCanvasElement,
-  { control, display }: { control: boolean; display: string | undefined },
+  { control, comesBack, display }: { control: boolean; comesBack: boolean; display: string | undefined },
   on: Handlers,
 ): DesktopScreen {
   let over = false
@@ -71,7 +72,7 @@ export function openScreen(
   const mask = () => void (audio !== undefined && !over && link.send(maskOf(audio, listens)))
 
   const link = desktop.open(
-    { control, sound: soundForm(), display },
+    { control, comesBack, sound: soundForm(), display },
     {
       opened: on.opened,
       paused: () => {

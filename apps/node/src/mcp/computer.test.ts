@@ -300,6 +300,25 @@ test("Stop ends what runs", async () => {
   expect(await running).toEqual({ text: "The person stopped this", isError: true });
 });
 
+test("the screen stays an agent's while something of it still runs, however long ago the last one ended", async () => {
+  jest.useFakeTimers();
+  try {
+    await click("a");
+    const running = click("a", "@s1:e9");
+    // It is on its way once the one after it is answered.
+    await click("a");
+    jest.advanceTimersByTime(60_000);
+    expect(computer.using).toEqual({ sessionId: "a" });
+    computer.stop("a");
+    expect(await running).toEqual({ text: "The person stopped this", isError: true });
+    await click("a");
+    jest.advanceTimersByTime(60_000);
+    expect(computer.using).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 test("without macOS's permission nobody is asked, and the agent is told what to do", async () => {
   writeFileSync(join(folder, "denied-accessibility"), "");
   expect((await click("a")).text).toContain("Accessibility is missing");

@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Desktop } from "./desktop";
+import { Desktop, findEngine } from "./desktop";
 
 test("an engine that was missing is looked for again, and says itself why it does not start", async () => {
   const home = mkdtempSync(join(tmpdir(), "veynode-desktop-"));
@@ -58,6 +58,37 @@ test("who controls the desktop chooses the display, and who only watches does no
     // One that did not choose leaves it as it is, and so does one that is not there any more.
     expect(await open(true)).toMatchObject({ display: "2" });
     expect(await open(true, "3")).toMatchObject({ display: "2" });
+  } finally {
+    desktop.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a page that has gone while the displays are listed changes nothing for the others", async () => {
+  const home = mkdtempSync(join(tmpdir(), "veynode-desktop-"));
+  const program = (name: string, code: string) => {
+    writeFileSync(join(home, name), `#!${process.execPath}\n${code}`, { mode: 0o755 });
+    return join(home, name);
+  };
+  const displays = program("displays", 'console.log(\'[{"id":"1","name":"Main"},{"id":"2","name":"Other"}]\')');
+  const engine = program(
+    "engine",
+    `Bun.serve({
+      hostname: "127.0.0.1",
+      port: Number(process.argv[process.argv.indexOf("--port") + 1]),
+      fetch: (request, server) => (server.upgrade(request) ? undefined : new Response("")),
+      websocket: { message() {} },
+    });`,
+  );
+  const desktop = new Desktop(home, () => engine, undefined, { displays, hands: [] });
+  let ended = false;
+  try {
+    await desktop.watch(true, { send: () => {}, closed: () => (ended = true) }, { display: "1" }).opened;
+    const short = desktop.watch(true, { send: () => {}, closed: () => {} }, { display: "2" });
+    short.watching.leave();
+    expect(await short.opened).toMatchObject({ display: "1" });
+    expect(ended).toBe(false);
+    expect(desktop.isControlled).toBe(true);
   } finally {
     desktop.stop();
     rmSync(home, { recursive: true, force: true });
@@ -122,9 +153,9 @@ test("a page whose stream has ended by itself has the control until it comes bac
   );
   const desktop = new Desktop(home, () => engine);
   type Shown = ReturnType<Desktop["watch"]> & { closed: Promise<boolean> };
-  const open = (after?: Shown): Shown => {
+  const open = (after?: Shown, comesBack = false): Shown => {
     const { promise: closed, resolve } = Promise.withResolvers<boolean>();
-    const watched = desktop.watch(true, { send: () => {}, closed: resolve }, { after: after?.watching });
+    const watched = desktop.watch(true, { send: () => {}, closed: resolve }, { after: after?.watching, comesBack });
     // As the server does with what was on the channel.
     after?.watching.leave();
     return { ...watched, closed };
@@ -154,13 +185,71 @@ test("a page whose stream has ended by itself has the control until it comes bac
     await other.opened;
     third.watching.leave();
     expect(desktop.isControlled).toBe(true);
+    // One that only watched, until the agent beside it was done.
+    const watcher = open(undefined, true);
+    await expect(watcher.opened).rejects.toThrow("has the control");
+    expect(await watcher.closed).toBe(true);
+    watcher.watching.leave();
     await end(other);
     other.watching.leave();
     expect(desktop.isControlled).toBe(false);
+    await open(undefined, true).opened;
+    expect(desktop.isControlled).toBe(true);
   } finally {
     desktop.stop();
   }
   // Else one that was asked for just before would go on after the node.
   await expect(open().opened).rejects.toThrow("ends there");
   rmSync(home, { recursive: true, force: true });
+});
+
+test("a stream that does not open is only put down to other pages when there are as many as the engine takes", async () => {
+  const home = mkdtempSync(join(tmpdir(), "veynode-desktop-"));
+  const engine = join(home, "engine");
+  writeFileSync(
+    engine,
+    `#!${process.execPath}
+    let open = 0;
+    Bun.serve({
+      hostname: "127.0.0.1",
+      port: Number(process.argv[process.argv.indexOf("--port") + 1]),
+      fetch: (request, server) =>
+        request.url.includes("audio") || open === 4 || !server.upgrade(request) ? new Response("", { status: 503 }) : undefined,
+      websocket: { open: () => void open++, message() {} },
+    });`,
+    { mode: 0o755 },
+  );
+  const desktop = new Desktop(home, () => engine);
+  const open = (sound?: "pcm") => desktop.watch(false, { send: () => {}, closed: () => {} }, { sound }).opened;
+  try {
+    // An engine that only fails.
+    await expect(open("pcm")).rejects.toThrow(/cannot be shown$/);
+    for (let i = 0; i < 4; i++) await open();
+    await expect(open()).rejects.toThrow("too many pages");
+  } finally {
+    desktop.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("an engine of screen-relay that Veynode cannot speak with is not taken, however new it is", () => {
+  const home = mkdtempSync(join(tmpdir(), "veynode-desktop-"));
+  const before = process.env.XDG_DATA_HOME;
+  process.env.XDG_DATA_HOME = home;
+  const install = (version: string) => {
+    const folder = join(home, "screen-relay", "engine", version);
+    mkdirSync(folder, { recursive: true });
+    for (const name of ["relay-engine", "relay-engine.exe"]) writeFileSync(join(folder, name), "");
+    return folder;
+  };
+  try {
+    install("0.3.0");
+    expect(findEngine(join(home, "own"))).toBeUndefined();
+    const known = install("0.2.0");
+    expect(findEngine(join(home, "own"))).toStartWith(known);
+  } finally {
+    if (before === undefined) delete process.env.XDG_DATA_HOME;
+    else process.env.XDG_DATA_HOME = before;
+    rmSync(home, { recursive: true, force: true });
+  }
 });

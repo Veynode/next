@@ -1,14 +1,11 @@
+import type { DesktopSystem } from "@veynode/protocol"
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { glide } from "./glide"
 import { isModifier, LostKeys, Modifiers } from "./lost-keys"
 import { reachOf, trackpad, type Way } from "./trackpad"
-import { codeOf, type Input, KEYS, type Place } from "./wire"
+import { codeOf, type Input, KEYS, keyThere, LINE_PX, MOST_NOTCHES, notchesOf, type Place, tellsOf } from "./wire"
 
-/** So many px of a wheel are one notch. */
-const NOTCH_PX = 100
-/** The same for fingers, which hold what they scroll: a notch moves that by one line, which is so high on the page. */
-const LINE_PX = 8
 /** A finger on a button of the trackpad moves the pointer when it has gone so far. */
 const STILL_PX = 6
 /** Some soft keyboards tell nothing of a delete in an empty field. */
@@ -20,6 +17,7 @@ const pressed: Record<number, number> = { 0: 1, 1: 2, 2: 3 }
  * those of the app, and the space on the other side, which they pull in.
  */
 const SWIPES: Record<Way, string> = { up: "ArrowUp", down: "ArrowDown", left: "ArrowRight", right: "ArrowLeft" }
+const isMac = () => /Mac|iP(hone|ad|od)/.test(navigator.userAgent)
 const between = (value: number) => Math.max(0, Math.min(1, value))
 
 /** Where the picture is in the canvas's box, which it does not fill. */
@@ -35,7 +33,7 @@ export type Stream = "opening" | "live" | "paused"
 
 /**
  * The person's mouse, fingers and keys on the picture of a screen. A mouse points where it is. Fingers use the picture
- * as a trackpad, and `pad` where there is one. `swipes`: three of them do what they do on a Mac's, and do not drag.
+ * as a trackpad, and `pad` where there is one. On a Mac three of them do what they do on its own, and do not drag.
  * `onPoint`: where the pointer is now. `onDrag`: a finger holds the button, or lets it go. What it returns is for what
  * is on the page: `hold` keeps a key down until the next key or click, which it is for, `press` presses some together,
  * and `roll` scrolls by px, as a finger does. `stream`: only a live one tells the computer.
@@ -46,7 +44,7 @@ export function useHands({
   field,
   active,
   stream,
-  swipes,
+  system,
   send,
   onPoint,
   onZoom,
@@ -57,7 +55,7 @@ export function useHands({
   field: RefObject<HTMLTextAreaElement | null>
   active: boolean
   stream: Stream
-  swipes: boolean
+  system: DesktopSystem
   send: (input: Input) => void
   onPoint: (at: Place) => void
   onZoom: (by: number) => void
@@ -120,7 +118,10 @@ export function useHands({
       rest.current[axis] += by / notch
       const notches = Math.trunc(rest.current[axis])
       rest.current[axis] -= notches
-      if (notches) send({ type: "wheel", sideways: axis === "x", notches, at: at.current })
+      for (let left = Math.abs(notches); left > 0; left -= MOST_NOTCHES) {
+        const some = Math.sign(notches) * Math.min(left, MOST_NOTCHES)
+        send({ type: "wheel", sideways: axis === "x", notches: some, at: at.current })
+      }
     }
   }
   const roll = (x: number, y: number) => scrollBy(x, y, LINE_PX)
@@ -137,7 +138,7 @@ export function useHands({
   const counts = useEffectEvent(() => lost.counts(live))
   /** Before a key or a click that goes together with them. */
   const tellModifiers = useEffectEvent((e: KeyboardEvent | MouseEvent) => {
-    if (live) for (const code of modifiers.missing(e)) key(code, true)
+    if (live) for (const code of modifiers.missing(e)) key(keyThere(code, isMac(), system), true)
   })
   const zoom = useEffectEvent(onZoom)
   const drag = useEffectEvent(onDrag)
@@ -197,7 +198,7 @@ export function useHands({
         button(down, 1)
         drag(down)
       },
-      swipe: swipes ? (way: Way) => tellSwipe(way) : undefined,
+      swipe: system === "mac" ? (way: Way) => tellSwipe(way) : undefined,
     }
     const fingers = trackpad(onTrackpad)
     /** Fingers on the buttons of the trackpad, which hold them while another one moves, or they do. */
@@ -221,6 +222,8 @@ export function useHands({
       fingers.up(id, lost)
       rolls.leave()
     }
+    /** Of the mouse. When several were down, the end is told of the last one only. */
+    let clicked: number | undefined
     const down = (e: PointerEvent) => {
       if (!(e.currentTarget instanceof HTMLElement) || !(e.target instanceof Element)) return
       e.currentTarget.setPointerCapture(e.pointerId)
@@ -245,8 +248,11 @@ export function useHands({
       e.preventDefault()
       field.current?.focus({ preventScroll: true })
       follow(e)
+      // The computer knows no others, such as the one that goes back.
+      clicked = pressed[e.button]
+      if (clicked === undefined) return
       tellModifiers(e)
-      button(true, pressed[e.button] ?? 1)
+      button(true, clicked)
     }
     const move = (e: PointerEvent) => {
       movesAt = e.timeStamp
@@ -264,13 +270,15 @@ export function useHands({
     const up = (e: PointerEvent) => {
       if (isFinger(e)) return
       follow(e)
-      button(false, pressed[e.button] ?? 1)
+      if (clicked === undefined) return
+      button(false, clicked)
+      clicked = undefined
     }
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
       tellModifiers(e)
-      const unit = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : NOTCH_PX
-      scroll(e.deltaX * unit, e.deltaY * unit, NOTCH_PX)
+      const { x, y } = notchesOf(e, system)
+      scroll(x, y, 1)
     }
     const menu = (e: Event) => e.preventDefault()
     // A phone does not always tell the surface that a finger has left. Whoever hears of it first ends it.
@@ -314,7 +322,7 @@ export function useHands({
       }
       el.removeEventListener("wheel", wheel)
     }
-  }, [active, swipes, canvas, pad, field])
+  }, [active, system, canvas, pad, field])
 
   useEffect(() => {
     const el = field.current
@@ -344,9 +352,10 @@ export function useHands({
     }
     const key = (e: KeyboardEvent) => {
       const down = e.type === "keydown"
+      const known = KEYS[keyThere(e.code, isMac(), system)]
       // The keys of an input method make a word, which comes when it is done.
       if (e.isComposing || e.keyCode === 229) {
-        if (!down && modifiers.change(e.code, false, false)) tell({ type: "key", down, key: KEYS[e.code]! })
+        if (!down && modifiers.change(e.code, false, false)) tell({ type: "key", down, key: known! })
         return e.isComposing ? composes() : void counts()
       }
       // A Mac says "down" when Caps Lock goes on and "up" when it goes off, so what counts is the state.
@@ -357,15 +366,15 @@ export function useHands({
         if (locked !== capsLock.current) tellKeys(["CapsLock"])
         capsLock.current = locked
       }
-      const known = KEYS[e.code]
       if (known === undefined) return
       e.preventDefault()
       e.stopPropagation()
       if (e.code === "CapsLock") return
       if (goesWithOthers ? !modifiers.change(e.code, down, isHeard) : !isHeard) return
       if (down && !goesWithOthers) tellModifiers(e)
-      tell({ type: "key", down, key: known })
-      // A Mac does not say when a key is let go while Command is held.
+      const tells = down && !goesWithOthers ? tellsOf(e, isMac(), system) : [down]
+      for (const down of tells) tell({ type: "key", down, key: known })
+      // Nor does a Mac say it of a key that was down before Command.
       if (!down && e.key === "Meta") releaseAll()
       else if (!down) used()
     }
@@ -403,6 +412,6 @@ export function useHands({
       el.removeEventListener("blur", blur)
       blur()
     }
-  }, [active, field, lost, modifiers])
+  }, [active, system, field, lost, modifiers])
   return { held, hold, press, roll }
 }

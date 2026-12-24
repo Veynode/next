@@ -106,6 +106,8 @@ export class Computer {
   /** The session that could not, and what it needs. The person is shown the way until it is there. */
   #blocked: { sessionId: string; missing: ComputerPermission[] } | undefined;
   #idle: Timer | undefined;
+  /** How many calls the programs work at. */
+  #running = 0;
   #isPointerOn = false;
   /** Ends when what was last asked of the pointer is done. */
   #pointing = Promise.resolve();
@@ -157,8 +159,11 @@ export class Computer {
     await granted.get(useOf(at));
     if (needs) await granted.get(needs);
     const { signal } = await this.#take(user, granted, acts);
+    // They may be about to end, for this session has done nothing for a while.
+    clearTimeout(this.#idle);
     if (acts) await this.#showPointer(user);
     const programs = await this.#start();
+    this.#running++;
     const late = AbortSignal.timeout(ms);
     try {
       const { content } = await (real ? programs.hand : programs.background).call(`desktop_${command}`, args, {
@@ -176,6 +181,7 @@ export class Computer {
         });
       throw error;
     } finally {
+      this.#running--;
       this.#restLater();
     }
   }
@@ -350,6 +356,8 @@ export class Computer {
   #restLater(): void {
     clearTimeout(this.#idle);
     this.#idle = setTimeout(() => {
+      // It begins anew when that is done.
+      if (this.#running > 0) return;
       // Something the agent does in the background may have come after its turn.
       if (this.#using) this.#letGo();
       void this.#end();
