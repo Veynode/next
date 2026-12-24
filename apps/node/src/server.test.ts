@@ -1442,6 +1442,15 @@ test("a file has one tab, and only those of the chat's folder are read", async (
   expect(listing?.folders).toEqual([{ path: "src", entries: [{ name: "a.ts" }] }]);
 });
 
+test("a file that is opened from an empty tab takes its place", async () => {
+  const { ask, begin } = await browser();
+  const sessionId = await begin("hello");
+  const instead = await ask("bench/open", { sessionId, kind: "blank" });
+  const tabId = await ask("bench/open", { sessionId, kind: "file", path: "a.ts", instead });
+  const { bench } = (await ask("session/open", { sessionId, after: 0 })).state;
+  expect(bench.tabs.map(({ id }) => id)).toEqual([tabId]);
+});
+
 test("a terminal goes on without a page and without the node, until its session is removed", async () => {
   const shell = process.env.SHELL;
   process.env.SHELL = "/bin/sh";

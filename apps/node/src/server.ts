@@ -47,7 +47,7 @@ import { McpServers, type OwnPrograms } from "./mcp/servers";
 import { isWindows, responsibleProgram, toAllow } from "./programs";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { Notices } from "./server/notices";
-import { isPushService, MOST_PUSHED, push } from "./server/push";
+import { isPushService, MOST_PUSHED, pushTo } from "./server/push";
 import { Others } from "./server/others";
 import { RelayLine } from "./server/relay-line";
 import { type Updater, Updates } from "./server/updates";
@@ -143,14 +143,9 @@ const DUE_MS = 15 * 60_000;
 /** They take long, and nothing else says that they go on. */
 const INSTALLS = /^(agent\/(install|add)|web\/install)$/;
 
-/** What Global can open by itself. An App only by its entry: the others are of a conversation. */
-const ALONE: ReadonlySet<Params<"bench/open">["kind"]> = new Set(["entry", "web", "terminal", "desktop"]);
-
 /** What comes just before or after the answer to one of these belongs to it. */
 const IN_ORDER = /^session\/(open|later|picture)$/;
 const LONG = 32 * 1024;
-/** This long after a push service could not be reached it is asked once more. */
-const PUSH_AGAIN_MS = 30_000;
 
 /** Each MCP server's Apps run on a host name of their own, which leads to this computer: so their origin is not Veynode's. */
 const APP_HOST = /^app-[0-9a-f]{16}\.localhost$/;
@@ -330,15 +325,6 @@ export function serve(options: ServerOptions) {
     (sessionId) => sessions.find(sessionId)?.events,
   );
   // Before the sessions: they may say something as soon as they are read.
-  const pushTo = async (browser: PushBrowser, text: string, topic: string, isAgain = false): Promise<void> => {
-    const { endpoint } = browser.push;
-    const status = await push(browser.push, text, topic).catch((error: unknown) => String(error));
-    if (status === 404 || status === 410) return pushes.keep((one) => one.push.endpoint !== endpoint);
-    if (typeof status === "number" && status < 300) return;
-    console.warn(`${new URL(endpoint).hostname} did not take a notice: ${status}`);
-    if (!isAgain && (typeof status === "string" || status === 429 || status >= 500))
-      setTimeout(() => void pushTo(browser, text, topic, true), PUSH_AGAIN_MS).unref();
-  };
   const notices = new Notices({
     pages: () => [...sockets].map(({ data }) => data),
     find: (sessionId) => sessions.find(sessionId)?.session,
@@ -356,7 +342,7 @@ export function serve(options: ServerOptions) {
       const text = JSON.stringify(notice);
       if (Buffer.byteLength(text) > MOST_PUSHED) return;
       for (const browser of pushes.all())
-        if (mayHear(browser) && (browser.done || !isDone)) void pushTo(browser, text, notice.sessionId);
+        if (mayHear(browser) && (browser.done || !isDone)) void pushTo(pushes, browser, text, notice.sessionId);
     },
   });
 
@@ -651,31 +637,7 @@ export function serve(options: ServerOptions) {
       const { agent, id } = params;
       return sessions.of(agent, id) ?? sessions.add(agent, await history.read(agent, id));
     },
-    "bench/open": (params) => {
-      const session = sessions.get(params.sessionId);
-      const { bench, apps, terminals } = session;
-      if (session === sessions.global && !ALONE.has(params.kind)) throw new Error("This needs a chat");
-      if (params.kind === "blank") return bench.open({ id: `blank-${crypto.randomUUID()}`, kind: "blank" });
-      if (params.kind === "own") {
-        const { app, instead } = params;
-        servers.own(app);
-        return bench.open({ id: app, kind: "own", app }, instead);
-      }
-      if (params.kind === "details" || params.kind === "files" || params.kind === "desktop")
-        return bench.open({ id: params.kind, kind: params.kind }, params.instead);
-      if (params.kind === "screen") {
-        const { of, name } = params;
-        return bench.open({ id: `screen-${of}`, kind: "screen", of, name });
-      }
-      if (params.kind === "file") return session.openFile(params.path, params.instead);
-      if (params.kind === "terminal") return terminals.add(params.instead);
-      if (params.kind === "chat") return sessions.openSide(params.sessionId, params);
-      const show = (appId: string, instead?: string) =>
-        bench.open({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }, instead);
-      if (params.kind === "app") return show(params.appId);
-      if (params.kind === "web") return bench.openWeb(params.url, params.instead);
-      return apps.open(params.server, params.tool).then((appId) => show(appId, params.instead));
-    },
+    "bench/open": (params) => sessions.openTab(params),
     "bench/close": (params) => {
       sessions.get(params.sessionId).bench.close(params.tabIds);
       return null;

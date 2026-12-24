@@ -13,6 +13,7 @@ import { type Computer, type Device, RelayEnd } from "@veynode/protocol";
 import { hostname, networkInterfaces } from "node:os";
 
 import type { AccountStore } from "../store/account-store";
+import { nearWire } from "./near-wire";
 
 /** For all addresses in the local network together. Away from home nobody is there, or somebody else. */
 const NEAR_MS = 900;
@@ -198,27 +199,33 @@ export class Devices {
       if (to) stream.onMessage = (data) => to.onMessage(data);
       else stream.close();
     };
-    const near = store.addresses(id).map((address) => this.#dial(id, now, `ws://${address}/peer`, aside));
-    const found = await first(near, NEAR_MS);
+    const tryNear = (addresses: string[]) =>
+      first(
+        addresses.map((address) => this.#dial(id, now, `ws://${address}/peer`, aside)),
+        NEAR_MS,
+      );
+    const tried = store.addresses(id);
+    const found = await tryNear(tried);
     if (found) return found;
     const path = await relayPath(now.identity, { account: now.account, to: id });
     const far = await first([this.#dial(id, now, now.gateway.replace(/^http/, "ws") + path, aside, relayed)], FAR_MS);
     if (!far) throw new Error("The other computer cannot be reached");
-    return far;
+    // It has just said where it is, which may be in the same room.
+    const near = await tryNear(store.addresses(id).filter((address) => !tried.includes(address)));
+    // Not at once: that computer may not have heard yet that this is it, and would take it for gone in between.
+    if (near) setTimeout(() => far.close(), NEAR_MS);
+    return near ?? far;
   }
 
   /** `over`: for a socket that does not lead there straight. */
-  #dial(
-    id: string,
-    { identity }: SignedIn,
-    url: string,
-    stream: Events["stream"],
-    over: typeof relayed = (socket) => ({ wire: socket, hear: (data) => data }),
-  ): Try {
+  #dial(id: string, { identity }: SignedIn, url: string, stream: Events["stream"], over?: typeof relayed): Try {
     const { promise: ready, resolve, reject } = Promise.withResolvers<Connection>();
     const socket = new WebSocket(url);
     socket.binaryType = "arraybuffer";
-    const { wire, hear } = over(socket as Wire);
+    const { wire, hear } = over?.(socket as Wire) ?? {
+      wire: nearWire(socket as Wire, () => socket.bufferedAmount),
+      hear: (data: string | Uint8Array) => data,
+    };
     let connection: Connection | undefined;
     socket.onopen = () => {
       const on = this.#events(identity.publicKey, () => connection!, { stream, ready: resolve, closed: reject });
@@ -361,10 +368,11 @@ export class Devices {
         backpressureLimit: MAX_WAITING_BYTES,
         closeOnBackpressureLimit: true,
         open: (socket) => {
-          const wire = {
+          const bare = {
             send: (data: string | Uint8Array) => void socket.send(data),
             close: () => socket.close(),
           };
+          const wire = nearWire(bare, () => socket.getBufferedAmount());
           socket.data.connection = this.#answer(wire, this.#strangers.near);
           if (!socket.data.connection) socket.close();
         },
@@ -388,12 +396,15 @@ async function first(tries: Try[], ms: number): Promise<Connection | undefined> 
 /** Copied: a socket may use its buffer again, and a frame waits for its turn. */
 const plain = (data: string | ArrayBuffer | Uint8Array) => (typeof data === "string" ? data : new Uint8Array(data));
 
-/** Its name in the local network first: that stays when its number changes. */
-function addressesHere(port: number): string[] {
-  const numbers = Object.values(networkInterfaces())
+/** This computer's numbers in the networks it is in. */
+export const numbersHere = (): string[] =>
+  Object.values(networkInterfaces())
     .flatMap((one) => one ?? [])
     .filter(({ family, internal, address }) => family === "IPv4" && !internal && !address.startsWith("169.254."))
     .map(({ address }) => address);
+
+/** Its name in the local network first: that stays when its number changes. */
+function addressesHere(port: number): string[] {
   const names = hostname().endsWith(".local") ? [hostname()] : [];
-  return [...names, ...numbers].slice(0, 8).map((host) => `${host}:${port}`);
+  return [...names, ...numbersHere()].slice(0, 8).map((host) => `${host}:${port}`);
 }

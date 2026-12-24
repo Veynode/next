@@ -1,6 +1,8 @@
 import type { PushAddress } from "@veynode/protocol";
 import { createCipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
 
+import type { PushBrowser, PushStore } from "../store/push-store";
+
 /**
  * The push services of the browsers there are. This computer asks no other address: who says one is a page, and could
  * have it ask something in the network here.
@@ -23,6 +25,8 @@ const KEPT_S = 4 * 3600;
 /** Apple takes a signature for at most a day. */
 const SIGNED_S = 12 * 3600;
 const TIMEOUT_MS = 15_000;
+/** This long after a push service could not be reached it is asked once more. */
+const AGAIN_MS = 30_000;
 
 const bytes = (text: string) => Buffer.from(text, "base64url");
 const info = (text: string) => Buffer.from(`${text}\0`);
@@ -81,7 +85,7 @@ async function signed({ endpoint, publicKey, privateKey }: PushAddress): Promise
  * Hands a text to the browser's push service, and gives its status: 404 and 410 say that the browser is not there any
  * more. `topic`: what waits there for a phone that is off is replaced by a newer one of the same.
  */
-export async function push(address: PushAddress, text: string, topic: string): Promise<number> {
+async function push(address: PushAddress, text: string, topic: string): Promise<number> {
   const response = await fetch(address.endpoint, {
     method: "POST",
     headers: {
@@ -98,4 +102,21 @@ export async function push(address: PushAddress, text: string, topic: string): P
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   return response.status;
+}
+
+/** Tells one of `pushes`, which is forgotten when it is not there any more. `isAgain`: the service was asked before. */
+export async function pushTo(
+  pushes: PushStore,
+  browser: PushBrowser,
+  text: string,
+  topic: string,
+  isAgain = false,
+): Promise<void> {
+  const { endpoint } = browser.push;
+  const status = await push(browser.push, text, topic).catch((error: unknown) => String(error));
+  if (status === 404 || status === 410) return pushes.keep((one) => one.push.endpoint !== endpoint);
+  if (typeof status === "number" && status < 300) return;
+  console.warn(`${new URL(endpoint).hostname} did not take a notice: ${status}`);
+  if (!isAgain && (typeof status === "string" || status === 429 || status >= 500))
+    setTimeout(() => void pushTo(pushes, browser, text, topic, true), AGAIN_MS).unref();
 }

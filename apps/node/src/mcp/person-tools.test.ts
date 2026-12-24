@@ -65,6 +65,10 @@ function setup(answer = "once", shownOn = 1) {
     },
     agents: {
       installed: () => [{ id: "claude", name: "Claude Code" }],
+      builtIn: () => [
+        { id: "claude", name: "Claude Code", isHere: true, install: "get claude" },
+        { id: "codex", name: "Codex", isHere: false, install: "get codex" },
+      ],
       store: () =>
         Promise.resolve([{ id: "gemini", name: "Gemini CLI", by: "Google", version: "2", canInstall: true }]),
       install: (id) => {
@@ -126,6 +130,25 @@ test("asks only for a setting that lets agents do more", async () => {
     expect((await call("change_settings", { ...more, terminal: { fontSize: 16 } })).isError).toBe(true);
     expect([asked.length, did]).toEqual([1, []]);
   }
+});
+
+test("does not say that it changed a setting it does not know", async () => {
+  for (const wrong of [{ autoUpdates: false }, { terminal: { size: 16 } }, { web: { home: "x" } }]) {
+    const { call, did } = setup();
+    expect((await call("change_settings", wrong)).isError).toBe(true);
+    expect(did).toEqual([]);
+  }
+});
+
+test("an agent that Veynode knows by itself is here, or has a command for the person to run", async () => {
+  const { call, asked } = setup();
+  expect((await call("install_agent", { agent: "claude code" })).text).toBe("Claude Code is here already");
+  expect((await call("install_agent", { agent: "codex" })).text).toContain("get codex");
+  expect((await call("install_agent", { agent: "cod" })).text).toBe(
+    "Which of these: Claude Code (claude), Codex (codex)",
+  );
+  expect((await call("install_agent", { agent: "what" })).text).toContain("Codex (codex), Gemini CLI (gemini)");
+  expect(asked).toEqual([]);
 });
 
 test("installs an agent once, after the person said yes", async () => {

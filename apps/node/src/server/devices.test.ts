@@ -109,7 +109,11 @@ async function account() {
     );
     return one;
   };
-  return { add, called: () => called };
+  /** Until nothing goes through the relay any more. */
+  const quiet = async () => {
+    while (relay.pendingWebSockets > 0) await Bun.sleep(1);
+  };
+  return { add, called: () => called, quiet };
 }
 /** What these computers hear of the account. */
 const tell = (computers: One[], members: One[]) =>
@@ -129,8 +133,8 @@ function page(from: One, to: One, words: string) {
   return { closed, first: Promise.race([answer, closed]) };
 }
 
-test("two computers find each other through the relay, and from then on in the local network", async () => {
-  const { add, called } = await account();
+test("two computers find each other through the relay, and are in the local network from then on", async () => {
+  const { add, called, quiet } = await account();
   const [mac, mini] = [await add("Mac"), await add("Mini")];
   await tell([mac, mini], [mac, mini]);
   // Where it was before it moved.
@@ -141,6 +145,10 @@ test("two computers find each other through the relay, and from then on in the l
     "Mini aside",
     "Mini to 7: hi",
   ]);
+  expect(called()).toBe(1);
+  // Those that are open too.
+  await quiet();
+  expect(await page(mac, mini, "more").first).toBe("Mini to 7: more");
   expect(called()).toBe(1);
   expect(await page(mini, mac, "back").first).toBe("Mac to 7: back");
   expect(called()).toBe(1);

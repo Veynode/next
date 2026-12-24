@@ -1,9 +1,11 @@
 import { relayPath, type SignedIn } from "@veynode/link";
 import { type Directory, RELAY_PING, RELAY_PING_MS, RELAY_PONG, RelayEnd, relayNews } from "@veynode/protocol";
 
+import { numbersHere } from "./devices";
+
 const FIRST_RETRY_MS = 1000;
 const LAST_RETRY_MS = 30_000;
-/** So often it looks whether the line is still there. A computer that slept finds out here that it is not. */
+/** So often it looks whether the line is still there. A computer that slept or moved finds out here that it is not. */
 const LOOK_MS = 5000;
 /** An answer to a ping takes no longer. */
 const ANSWER_MS = 10_000;
@@ -50,7 +52,7 @@ export class RelayLine {
   async #open(signedIn: SignedIn): Promise<void> {
     const socket = await ask(signedIn);
     if (this.#signedIn !== signedIn) return socket.close();
-    const pulse = new Pulse(performance.now(), Date.now());
+    const pulse = new Pulse(performance.now(), Date.now(), numbersHere());
     const end = () => {
       this.#end = undefined;
       clearInterval(beat);
@@ -70,7 +72,7 @@ export class RelayLine {
       this.#wait = Math.min(this.#wait * 2, LAST_RETRY_MS);
     };
     const beat = setInterval(() => {
-      const next = pulse.look(performance.now(), Date.now());
+      const next = pulse.look(performance.now(), Date.now(), numbersHere());
       if (next === "lost") lost();
       else if (next === "ping" && socket.readyState === WebSocket.OPEN) socket.send(RELAY_PING);
     }, LOOK_MS);
@@ -102,24 +104,28 @@ async function ask({ gateway, account, identity }: SignedIn, answer?: string): P
 /**
  * What to do about a line that may be gone. The relay goes by the pings alone, so they go out whatever else is heard.
  * `now` is a clock that nobody sets, but it stands still while the computer sleeps: `time` is the one that does not.
+ * `here`: the computer's addresses. The line went out by one of them.
  */
 export class Pulse {
   #heard: number;
   #pinged: number;
   #looked: number;
+  #here: string[];
 
-  constructor(now: number, time: number) {
-    [this.#heard, this.#pinged, this.#looked] = [now, now, time];
+  constructor(now: number, time: number, here: string[] = []) {
+    [this.#heard, this.#pinged, this.#looked, this.#here] = [now, now, time, here];
   }
 
   heard(now: number): void {
     this.#heard = now;
   }
 
-  look(now: number, time: number): "ping" | "lost" | undefined {
+  look(now: number, time: number, here: string[] = []): "ping" | "lost" | undefined {
     const slept = time - this.#looked > RELAY_PING_MS;
-    this.#looked = time;
-    if (slept || now - this.#heard > RELAY_PING_MS + ANSWER_MS) return "lost";
+    // One that came beside them, as with a VPN, changes nothing for the line.
+    const moved = this.#here.some((address) => !here.includes(address));
+    [this.#looked, this.#here] = [time, here];
+    if (slept || moved || now - this.#heard > RELAY_PING_MS + ANSWER_MS) return "lost";
     if (now - this.#pinged < RELAY_PING_MS) return undefined;
     this.#pinged = now;
     return "ping";

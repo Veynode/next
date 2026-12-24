@@ -153,6 +153,9 @@ export const COMMANDS = {
     // What `vn desktop` and the web pages run in.
     const browser = join(here.root, "electron");
     const signIns = join(here.home, "web");
+    // What macOS lets see and control this computer, and what the agents and updates needed.
+    const holder = join(here.root, "computer-use");
+    const others = [holder, join(here.root, "claude-agent-sdk"), join(here.root, "update")].filter(existsSync);
     const remove = isFromScript
       ? gone(programs, ...(isWindows ? [] : [join(homedir(), ".local/bin/vn")]))
       : `${isWindows ? "npm.cmd" : "npm"} uninstall -g @veynode/cli`;
@@ -162,6 +165,12 @@ export const COMMANDS = {
       `To remove it: ${remove}`,
       ...(existsSync(browser) ? [`And the browser it got: ${gone(browser)}`] : []),
       ...(existsSync(signIns) ? [`And where web pages signed you in: ${gone(signIns)}`] : []),
+      ...(others.length > 0 ? [`And what else it got: ${gone(...others)}`] : []),
+      ...(existsSync(holder)
+        ? [
+            "And if macOS allowed it to see and control this computer: remove Veynode Computer Use in System Settings, Privacy & Security, from Accessibility and Screen Recording",
+          ]
+        : []),
       `Your chats stay in ${here.home}`,
     ].join("\n");
   },
