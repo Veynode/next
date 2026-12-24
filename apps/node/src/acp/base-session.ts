@@ -38,7 +38,8 @@ import type { IdleAgents } from "./idle-agents";
 import type { Letters } from "./letters";
 import type { KnownAgents } from "./known-agents";
 import { Log } from "./log";
-import { linkedTo, sent, wrote } from "./outline";
+import { isNamed, isWhereItWorked, namedIn, whereIs } from "./named-files";
+import { sent, wrote } from "./outline";
 
 /** What is known of a log that nobody asked for in this long is let go of. To read through one of 30 MB takes some 50 ms. */
 const FORGET_MS = 30 * 60_000;
@@ -241,7 +242,10 @@ export abstract class BaseSession {
     if ((await isInside(path, cwd)) || this.#given.has(path) || this.isBrought(path)) return true;
     const { events, state } = this;
     const waiting = [...state.queue, ...(state.later ?? [])];
-    if (!sent(events, waiting, path) && !linkedTo(events, cwd, path) && !wrote(events, cwd, path)) return false;
+    if (!sent(events, waiting, path) && !wrote(events, cwd, path)) {
+      const names = namedIn(events);
+      if (!isNamed(names, cwd, path) && !isWhereItWorked(events, names, cwd, path)) return false;
+    }
     this.#given.add(path);
     return true;
   }
@@ -273,6 +277,11 @@ export abstract class BaseSession {
   /** Looks at what is in some folders of its folder. */
   listFiles(folders: string[], known?: string): () => Promise<FileListing | null> {
     return listFiles(this.session.cwd, folders, known);
+  }
+
+  /** Where a file is that its agent named: see `whereIs`. */
+  async whereIs(path: string): Promise<string | null> {
+    return (await whereIs(this.events, this.session.cwd, path)) ?? null;
   }
 
   findFiles(text: string): Promise<FoundFiles> {

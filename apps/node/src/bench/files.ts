@@ -92,7 +92,7 @@ export async function isIgnored(path: string): Promise<boolean> {
 }
 
 /** The top of the repository a folder is in. Without one Git is not started: on a new Mac it would offer to install itself. */
-function repositoryOf(folder: string): string | undefined {
+export function repositoryOf(folder: string): string | undefined {
   if (existsSync(join(folder, ".git"))) return folder;
   const parent = dirname(folder);
   return parent === folder ? undefined : repositoryOf(parent);

@@ -888,6 +888,7 @@ export function serve(options: ServerOptions) {
     "file/list": (params, socket) =>
       news(sessions.get(params.sessionId).listFiles(params.folders, params.known), () => sockets.has(socket)),
     "file/find": (params) => sessions.get(params.sessionId).findFiles(params.text),
+    "file/where": (params) => sessions.get(params.sessionId).whereIs(params.path),
     "folder/list": (params) => listFolders(params.path),
     "folder/create": (params) => createFolder(params.path, params.name),
     "folder/icon": (params) => {

@@ -1,7 +1,6 @@
 import {
   beginningOf,
   type ContentBlock,
-  filesIn,
   isLong,
   outlivesTurn,
   patchIn,
@@ -14,7 +13,6 @@ import {
   withoutLong,
   writtenDiff,
 } from "@veynode/protocol";
-import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -74,17 +72,6 @@ export function sent(log: Log, waiting: SessionState["queue"], path: string): bo
   for (const prompt of log.only(["prompt"]) as Generator<Extract<SessionEvent, { type: "prompt" }>>)
     if (isIn(prompt)) return true;
   return false;
-}
-
-/** Whether the agent has linked to this file in what it said, or has its path in backticks. Either may have come in pieces. */
-export function linkedTo(log: Log, cwd: string, path: string): boolean {
-  /** By who said it: a subagent may say something while the agent does. */
-  const said = new Map<string | undefined, string>();
-  for (const { update } of log.only(["words"]) as Generator<Extract<SessionEvent, { type: "update" }>>)
-    if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text")
-      said.set(parentOf(update), (said.get(parentOf(update)) ?? "") + update.content.text);
-  const isIt = (file: string) => resolve(cwd, file.replace(/^~(?=\/)/, homedir())) === path;
-  return [...said.values()].some((text) => filesIn(text).some(isIt));
 }
 
 /**

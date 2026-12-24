@@ -145,6 +145,7 @@ export type Results = {
   "file/part": null;
   "file/list": FileListing | null;
   "file/find": FoundFiles;
+  "file/where": string | null;
   "folder/list": Folder;
   "folder/create": Folder;
   "folder/icon": null;

@@ -4,7 +4,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { Log } from "./log";
-import { callOf, joined, linkedTo, outline, outlineOf, wrote } from "./outline";
+import { isNamed, namedIn } from "./named-files";
+import { callOf, joined, outline, outlineOf, wrote } from "./outline";
 
 const LONG = "a line of a file\n".repeat(200);
 const log = (...entries: SessionEntry[]): SessionEvent[] =>
@@ -17,6 +18,7 @@ const logOf = (events: SessionEvent[]): Log => {
 };
 const call = (said: ToolCallUpdate, sessionUpdate: "tool_call" | "tool_call_update" = "tool_call_update") =>
   ({ type: "update", update: { sessionUpdate, ...said } as SessionUpdate }) satisfies SessionEntry;
+const linkedTo = (log: Log, cwd: string, path: string) => isNamed(namedIn(log), cwd, path);
 const text = (words: string) => [{ type: "content" as const, content: { type: "text" as const, text: words } }];
 const printed = (data: string) => ({ _meta: { terminal_output_delta: { data } } });
 const end: SessionEntry = { type: "turn_end", stopReason: "end_turn" };

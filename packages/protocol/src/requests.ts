@@ -500,6 +500,11 @@ const requestSchemas = {
   "file/list": z.object({ sessionId, folders: z.array(z.string()).min(1), known: z.string().optional() }),
   /** The files in the session's folder with all of these words in their path, the best first. Not those Git ignores. */
   "file/find": z.object({ sessionId, text: z.string().trim().min(1) }),
+  /**
+   * Where a file is that the agent named, from the root on: it may have written its name alone, or a path from another
+   * folder it works in. Null: nowhere.
+   */
+  "file/where": z.object({ sessionId, path: z.string().min(1).max(4000) }),
   /** The folders in a folder; without a path, in the home folder. */
   "folder/list": z.object({ path: z.string().optional() }),
   /** Makes an empty folder in the folder `path`, and answers with it. An error says why it did not. */
