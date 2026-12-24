@@ -38,6 +38,15 @@ export function useSessionLink(): (sessionId: string) => string {
   )
 }
 
+/** Goes up from the page of a session that leaves the list, if it is open. */
+export function useLeaveSession(): (sessionId: string) => void {
+  const navigator = useAppNavigator()
+  return (sessionId) => {
+    const page = navigator.getState().stack.find((entry) => isSession(entry) && entry.params.sessionId === sessionId)
+    if (page) navigator.up({ from: page })
+  }
+}
+
 /** Keeps whether the bench is open, for the next session that is opened from a page without one. */
 export function useKeepBench(open: boolean): void {
   const room = useRoom()

@@ -17,7 +17,7 @@ import {
 } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useAtom } from "jotai"
-import { ChevronDownIcon } from "lucide-react"
+import { ArchiveIcon, ChevronDownIcon } from "lucide-react"
 import { type KeyboardEvent, memo, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { useNodes } from "../../data/node"
@@ -39,6 +39,7 @@ import { SessionIcon } from "./SessionIcon"
 import { useSessionLink } from "./session-link"
 import { StatusMark } from "./StatusMark"
 import { TitleField } from "./TitleField"
+import { isArchived } from "./use-archive"
 import { useHop } from "./use-hop"
 import { useLift } from "./use-lift"
 import { whenOf } from "./when"
@@ -125,6 +126,7 @@ export function SessionList() {
   const placeOf = new Map(places.flatMap((place) => place.view.sessions.map(({ id }) => [id, place] as const)))
   const byKey = new Map<string, Folder>()
   for (const session of sessions) {
+    if (isArchived(session)) continue
     const place = placeOf.get(session.id)!
     const key = `${place.id ?? ""} ${keyOf(session)}`
     const folder = byKey.get(key)
@@ -201,8 +203,28 @@ export function SessionList() {
           />
         ))}
       </SidebarMenu>
+      <ArchivedRow count={sessions.filter(isArchived).length} />
       <FirstTalk />
     </SidebarGroup>
+  )
+}
+
+/** The way to the chats that were put away, under all others. */
+function ArchivedRow({ count }: { count: number }) {
+  const navigator = useAppNavigator()
+  if (count === 0) return null
+  return (
+    <button
+      type="button"
+      className={`${FOLDER_ROW} text-muted-foreground outline-hidden ring-sidebar-ring hover:bg-sidebar-hover focus-visible:ring-2`}
+      onClick={() => navigator.openOverlay("archived")}
+    >
+      <span className={ROW_ICON}>
+        <ArchiveIcon className="size-4" />
+      </span>
+      <span className="flex-1 text-left">Archived</span>
+      <span className="tabular-nums">{count}</span>
+    </button>
   )
 }
 

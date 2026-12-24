@@ -26,7 +26,9 @@ export function OverviewPage() {
   const { status } = useNode()
   const { places } = useNodes()
   // What a chat does now, nobody knows without its node.
-  const sessions = places.flatMap(({ view }) => (view.status === "online" ? view.sessions : []))
+  const sessions = places
+    .flatMap(({ view }) => (view.status === "online" ? view.sessions : []))
+    .filter(({ archivedAt }) => archivedAt === undefined)
   const isSettled = useSettled(places.some(({ view }) => view.status === "connecting"))
   const [waiting, working, finished] = useColumns(sessions, isSettled)
   const apps = useApps(places, isSettled)

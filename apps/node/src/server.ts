@@ -561,6 +561,10 @@ export function serve(options: ServerOptions) {
       sessions.get(params.sessionId).rename(params.title);
       return null;
     },
+    "session/archive": (params) => {
+      sessions.withAgent(params.sessionId).archive(params.archived);
+      return null;
+    },
     "session/icon": (params) => {
       sessions.get(params.sessionId).setIcon(params.icon);
       return null;

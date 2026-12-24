@@ -15,7 +15,7 @@ import {
   PageRow,
   toast,
 } from "@veynode/ui"
-import { BotIcon, CopyIcon, PaletteIcon, PencilIcon, Trash2Icon } from "lucide-react"
+import { ArchiveIcon, ArchiveRestoreIcon, BotIcon, CopyIcon, PaletteIcon, PencilIcon, Trash2Icon } from "lucide-react"
 
 import { useAppNavigator } from "../../navigation"
 import { AgentIcon } from "../../shell/AgentIcon"
@@ -23,11 +23,14 @@ import { useSessionOf } from "../../shell/use-session-of"
 import { useWhere } from "./folder-name"
 import { SessionIcon } from "./SessionIcon"
 import { useAgentChoice } from "./use-agent-choice"
+import { useArchive } from "./use-archive"
 
 const RENAME = "Rename"
 const AGENT = "Agent"
 const ICON = "Change icon"
 const COPY = "Copy folder path"
+const ARCHIVE = "Archive"
+const UNARCHIVE = "Unarchive"
 const DELETE = "Delete"
 
 /**
@@ -54,6 +57,7 @@ export function useSessionActions({ replace = false } = {}) {
 export function SessionMenuItems({ session, onRename }: { session: Session; onRename: () => void }) {
   const { changeIcon, copyPath, remove } = useSessionActions()
   const choice = useAgentChoice(session)
+  const archive = useArchive(session)
   return (
     <>
       <DropdownMenuItem onClick={onRename}>{RENAME}</DropdownMenuItem>
@@ -76,6 +80,11 @@ export function SessionMenuItems({ session, onRename }: { session: Session; onRe
       )}
       {session.agent === undefined && <DropdownMenuItem onClick={() => changeIcon(session)}>{ICON}</DropdownMenuItem>}
       <DropdownMenuItem onClick={() => copyPath(session)}>{COPY}</DropdownMenuItem>
+      {archive && (
+        <DropdownMenuItem disabled={archive.isBusy} onClick={archive.change}>
+          {archive.isArchived ? UNARCHIVE : ARCHIVE}
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem variant="destructive" onClick={() => remove(session)}>
         {DELETE}
       </DropdownMenuItem>
@@ -88,6 +97,7 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
   const { session, missing } = useSessionOf(overlay)
   const { rename, changeAgent, changeIcon, copyPath, remove } = useSessionActions({ replace: true })
   const choice = useAgentChoice(session)
+  const archive = useArchive(session)
   const where = useWhere()
   if (!session)
     return (
@@ -121,6 +131,17 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
               close()
             }}
           />
+          {archive && (
+            <Action
+              icon={archive.isArchived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+              name={archive.isArchived ? UNARCHIVE : ARCHIVE}
+              disabled={archive.isBusy}
+              onClick={() => {
+                close()
+                archive.change()
+              }}
+            />
+          )}
         </Actions>
         <Actions destructive>
           <Action icon={<Trash2Icon />} name={DELETE} onClick={() => remove(session)} />

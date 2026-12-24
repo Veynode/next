@@ -2,14 +2,14 @@ import type { OverlayComponent } from "@veynode/navigation/react"
 import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle } from "@veynode/ui"
 
 import { nodes } from "../../data/node"
-import { isSession, useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
 import { takeAway } from "../../shell/take-away"
 import { useSessionOf } from "../../shell/use-session-of"
+import { useLeaveSession } from "./session-link"
 
 /** Asks before a session is deleted. */
 export const DeleteDialog: OverlayComponent = ({ overlay, close }) => {
-  const navigator = useAppNavigator()
+  const leave = useLeaveSession()
   const { session, missing } = useSessionOf(overlay)
   if (!session)
     return (
@@ -22,8 +22,7 @@ export const DeleteDialog: OverlayComponent = ({ overlay, close }) => {
     const { node: there } = nodes.of(id)
     if (!connected(there)) return
     close()
-    const page = navigator.getState().stack.find((entry) => isSession(entry) && entry.params.sessionId === id)
-    if (page) navigator.up({ from: page })
+    leave(id)
     takeAway("session", id, title, there)
   }
   return (

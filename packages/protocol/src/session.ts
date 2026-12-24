@@ -76,6 +76,8 @@ export type Session = {
   takeover?: (Takeover & { requestId: string }) | undefined;
   createdAt: number;
   updatedAt: number;
+  /** Since when the person has it put away: it is among the archived ones, until something happens in it again. */
+  archivedAt?: number | undefined;
   /** A side chat of that session: it is in a tab there, and in no list. */
   parentSessionId?: string;
 };

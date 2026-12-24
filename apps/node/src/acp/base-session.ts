@@ -67,6 +67,8 @@ export type Around = {
   listener: SessionListener;
 };
 
+const isBusy = ({ status, takeover }: Session): boolean => status !== "idle" || takeover !== undefined;
+
 /** What a session has whether an agent works in it or it is a terminal: its line in the list, its log and its bench. */
 export abstract class BaseSession {
   protected readonly store: SessionStore;
@@ -178,6 +180,15 @@ export abstract class BaseSession {
     this.setSession({ title });
   }
 
+  /** Puts it away, or takes it back. */
+  archive(archived: boolean): void {
+    if (this.draft || this.session.parentSessionId !== undefined)
+      throw new Error("Only a chat of the list can be archived");
+    if (archived && isBusy(this.session)) throw new Error("This chat is still working or waits for you");
+    if (archived !== (this.session.archivedAt !== undefined))
+      this.setSession({ archivedAt: archived ? Date.now() : undefined });
+  }
+
   setIcon(icon: ChosenIcon | null): void {
     this.setSession({ icon: icon ?? undefined });
   }
@@ -281,6 +292,8 @@ export abstract class BaseSession {
 
   protected setSession(change: Partial<Session>): void {
     this.record.session = { ...this.session, ...change };
+    // Nobody would see there what it does, or that it waits.
+    if (isBusy(this.session)) this.record.session.archivedAt = undefined;
     if (this.draft || this.over) return;
     this.save();
     this.listener.onSession(this.session);

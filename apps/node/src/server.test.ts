@@ -907,6 +907,24 @@ test("a session is called what its agent says, until the person renames it", asy
   expect(await title()).toBe("Mine");
 });
 
+test("an archived chat stays so until something happens in it, and one that works cannot be archived", async () => {
+  const before = await browser();
+  const sessionId = await before.begin("hello");
+  await before.ask("session/open", { sessionId, after: 0 });
+  await before.entry("turn_end");
+  await before.until((m) => ("event" in m && m.event === "session" && m.session.status === "idle" ? true : undefined));
+  await before.ask("session/archive", { sessionId, archived: true });
+  await node.stop();
+  node = start();
+  const { ask, hello } = await browser();
+  expect(hello.sessions[0]?.archivedAt).toBeNumber();
+  await ask("session/prompt", { sessionId, prompt: text("wait") });
+  const [session] = (await browser()).hello.sessions;
+  expect(session).toMatchObject({ id: sessionId, status: "running" });
+  expect(session?.archivedAt).toBeUndefined();
+  await expect(ask("session/archive", { sessionId, archived: true })).rejects.toThrow("still working");
+});
+
 test("only a folder that exists can be worked in, and the folder list shows the ones there are", async () => {
   const { ask } = await browser();
   const cwd = join(home, "nowhere");

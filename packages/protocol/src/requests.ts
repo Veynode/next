@@ -221,6 +221,11 @@ const requestSchemas = {
   "session/agent": z.object({ sessionId, agent: z.string() }),
   /** From then on it keeps this title, whatever its agent would call it. */
   "session/rename": z.object({ sessionId, title: z.string().trim().min(1).max(200) }),
+  /**
+   * Puts a chat away, or takes it back. Nothing in it is lost or stopped, but one that works or waits for the person
+   * cannot be put away, and one that begins to is back by itself.
+   */
+  "session/archive": z.object({ sessionId, archived: z.boolean() }),
   /** Null: the usual one again. */
   "session/icon": z.object({ sessionId, icon: chosenIcon.nullable() }),
   /** What fills the context now. The agent works it out, so this takes a second. */

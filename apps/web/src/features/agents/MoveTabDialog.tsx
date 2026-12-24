@@ -14,7 +14,9 @@ export const MoveTabDialog: OverlayComponent = ({ overlay, close }) => {
   const { sessionId, tabId } = tabIn(overlay.param)
   const { sessions } = usePlace(sessionId).view
   const send = useSendTab()
-  const chats = sessions.filter(({ id }) => id !== sessionId).toSorted((a, b) => b.updatedAt - a.updatedAt)
+  const chats = sessions
+    .filter(({ id, archivedAt }) => id !== sessionId && archivedAt === undefined)
+    .toSorted((a, b) => b.updatedAt - a.updatedAt)
   return (
     <>
       <DialogHeader className="pr-10">
