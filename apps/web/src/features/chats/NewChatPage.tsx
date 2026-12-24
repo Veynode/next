@@ -37,7 +37,20 @@ export function NewChatPage() {
   // A computer without an agent still has a terminal. It has a name as soon as it was heard of.
   const isThere = name !== "" && status !== "outdated" && places.some(({ view }) => view.name !== "")
   const waitsFor = places.find(({ view }) => view.status === "connecting") ?? places[0]
-  return <Page untitled>{isThere ? <Start /> : <NotConnected place={waitsFor} main />}</Page>
+  const asked = useAsked()
+  return <Page untitled>{isThere ? <Start key={asked} /> : <NotConnected place={waitsFor} main />}</Page>
+}
+
+/** The last chat the store led here for. It can be open over this very page, which then begins anew. */
+function useAsked(): string {
+  const { active } = usePage()
+  const { search } = useStackState()
+  // While another page is over this one the address is that one's.
+  const wanted = active ? wantedIn(search) : undefined
+  const now = wanted && `${wanted.agent} ${wanted.on}`
+  const [asked, setAsked] = useState(now ?? "")
+  if (now && now !== asked) setAsked(now)
+  return asked
 }
 
 /** On which computer, where there are several. The words that are written stay when it is another one. */
