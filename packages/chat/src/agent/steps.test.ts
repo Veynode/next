@@ -79,6 +79,7 @@ test("one call says itself what it was, and one about a file only its name, not 
 
 test("the folder of the file that a line is about can be cut, and nothing else of the line", () => {
   expect(aroundFolder("Read src/a/b.ts (1 - 50)", "src/a/b.ts")).toEqual(["Read ", "src/a/", "b.ts (1 - 50)"])
+  expect(aroundFolder("Read src\\a\\b.ts", "src\\a\\b.ts")).toEqual(["Read ", "src\\a\\", "b.ts"])
   expect(aroundFolder("Read b.ts", "b.ts")).toBeUndefined()
   expect(aroundFolder("Look around", "src/a/b.ts")).toBeUndefined()
 })
