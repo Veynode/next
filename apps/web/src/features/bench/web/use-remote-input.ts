@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useEffectEvent, useState } from "react"
 
+import { fingersOn, type Point } from "./fingers"
 import { modifiersOf, pressOf, softPressOf } from "./keys"
 import type { LivePage } from "./page"
 import { usePageView } from "./use-page"
@@ -10,8 +11,6 @@ const CLICKS_PX = 4
 /** Some soft keyboards tell nothing of a delete in an empty field. */
 const FILLED = "  "
 const LINE_PX = 40
-
-type Point = { x: number; y: number }
 
 /**
  * The person's pointer, fingers and keys on the picture of a page. `offersKeys`: they pressed a field with a finger, and
@@ -67,12 +66,11 @@ export function useRemoteInput({
     }
 
     let last = { x: 0, y: 0, at: 0, times: 0 }
-    const fingers = new Map<number, Point>()
+    const fingers = fingersOn()
     const touch = (type: string) =>
       page.tell("Input.dispatchTouchEvent", {
         type,
-        touchPoints:
-          type === "touchEnd" || type === "touchCancel" ? [] : [...fingers].map(([id, point]) => ({ id, ...point })),
+        touchPoints: type === "touchEnd" || type === "touchCancel" ? [] : fingers.points(),
       })
     /** Whether the finger is on something to write in, as soon as the page has said so. */
     let willWrite = false
@@ -83,7 +81,7 @@ export function useRemoteInput({
       settle()
       if (isFinger(e)) {
         setTouched(e.pointerType === "touch")
-        fingers.set(e.pointerId, at(e))
+        fingers.put(e.pointerId, at(e))
         willWrite = false
         if (e.pointerType === "touch")
           void page.isFieldAt(at(e)).then(
@@ -105,15 +103,17 @@ export function useRemoteInput({
     const move = (e: PointerEvent) => {
       if (isFinger(e)) {
         if (!fingers.has(e.pointerId)) return
-        fingers.set(e.pointerId, at(e))
+        fingers.put(e.pointerId, at(e))
         return later(() => touch("touchMove"))
       }
       later(() => mouse("mouseMoved", e, { button: e.buttons & 1 ? "left" : e.buttons & 2 ? "right" : "none" }))
     }
     const up = (e: PointerEvent) => {
       settle()
-      if (fingers.delete(e.pointerId))
-        return touch(e.type === "pointercancel" ? "touchCancel" : fingers.size > 0 ? "touchMove" : "touchEnd")
+      if (fingers.lift(e.pointerId))
+        return touch(
+          e.type === "pointercancel" ? "touchCancel" : fingers.points().length > 0 ? "touchMove" : "touchEnd",
+        )
       if (!isFinger(e)) mouse("mouseReleased", e, { button: BUTTONS[e.button] ?? "left", clickCount: last.times })
     }
     // In the tap itself, or iOS shows no keyboard.
@@ -143,7 +143,7 @@ export function useRemoteInput({
     el.addEventListener("contextmenu", menu)
     return () => {
       cancelAnimationFrame(moving)
-      if (fingers.size > 0) page.tell("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] })
+      if (fingers.points().length > 0) page.tell("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] })
       el.removeEventListener("pointerdown", down)
       el.removeEventListener("pointermove", move)
       el.removeEventListener("pointerup", up)
