@@ -100,6 +100,10 @@ export class OwnBrowser {
     return [program, `--veynode=${this.#window}`, ...(hasDesktop() ? [] : alone)];
   }
 
+  get isInstalling(): boolean {
+    return this.#coming !== undefined;
+  }
+
   /** Whoever asks meanwhile waits for the same one. */
   install(): Promise<void> {
     if (this.#isCurrent) return Promise.resolve();

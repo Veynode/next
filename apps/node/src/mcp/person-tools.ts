@@ -47,6 +47,7 @@ export type House = {
     installed(): { id: string; name: string }[];
     builtIn(): BuiltIn[];
     store(): Promise<Offered[]>;
+    isInstalling(id: string): boolean;
     install(id: string): Promise<void>;
   };
   web: Pick<WebPages, "engines">;
@@ -379,8 +380,6 @@ function widened(
 }
 
 function installAgent({ agents, consent, ask }: House): OwnTool {
-  /** Those that are on their way: whoever asks again waits for the same. */
-  const coming = new Map<string, Promise<void>>();
   return define({
     name: INSTALL_AGENT,
     title: "Install an agent",
@@ -411,21 +410,19 @@ function installAgent({ agents, consent, ask }: House): OwnTool {
       const { id, name, by, version, installed, canInstall } = one;
       if (installed === version) return `${name} ${version} is here already`;
       if (!canInstall) throw new Error(`${name} has nothing to install for this computer`);
-      if (!coming.has(id)) {
+      if (!agents.isInstalling(id))
         await consent.get(ask, {
           id: `install ${id} ${version}`,
           title: `${installed ? "Update" : "Install"} ${name}`,
           text: `${name} ${version}${by && ` by ${by}`}, from the public registry of agents. It runs on this computer as you.`,
           once: "always",
         });
-        const doing = agents.install(id).finally(() => coming.delete(id));
-        // Nobody may be waiting for it any more.
-        doing.catch(() => {});
-        coming.set(id, doing);
-      }
+      const doing = agents.install(id);
+      // Nobody may be waiting for it any more.
+      doing.catch(() => {});
       const late = Promise.withResolvers<"late">();
       const timer = setTimeout(() => late.resolve("late"), Math.max(until - Date.now(), 0));
-      const how = await Promise.race([coming.get(id), late.promise]).finally(() => clearTimeout(timer));
+      const how = await Promise.race([doing, late.promise]).finally(() => clearTimeout(timer));
       if (how === "late") return `${name} is still on its way. Call this again to wait for it`;
       return `${name} is installed. The person chooses it in a new chat; if it wants a sign-in, that is in Settings, Agents`;
     },

@@ -55,7 +55,11 @@ const add = () => agents.add({ name: "Mine", command, env: {} });
 const only = async () => (await agents.list())[0]!;
 
 test("an agent of one's own is there from then on, and is signed in to in the browser", async () => {
-  expect(await add()).toBe(false);
+  const adding = add();
+  // No update of Veynode by itself meanwhile.
+  expect(agents.isInstalling()).toBe(true);
+  expect(await adding).toBe(false);
+  expect(agents.isInstalling()).toBe(false);
   expect(new KnownAgents([], home).installed()).toMatchObject([{ name: "Mine" }]);
   const { id, signedIn } = await only();
   expect(signedIn).toBe(false);

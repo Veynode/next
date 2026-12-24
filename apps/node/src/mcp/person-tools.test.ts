@@ -71,8 +71,9 @@ function setup(answer = "once", shownOn = 1) {
       ],
       store: () =>
         Promise.resolve([{ id: "gemini", name: "Gemini CLI", by: "Google", version: "2", canInstall: true }]),
+      isInstalling: (id) => did.includes(`install ${id}`),
       install: (id) => {
-        did.push(`install ${id}`);
+        if (!did.includes(`install ${id}`)) did.push(`install ${id}`);
         return installing.promise;
       },
     },
@@ -88,7 +89,7 @@ function setup(answer = "once", shownOn = 1) {
     const { content, isError = false } = await runTool(tools, name, args);
     return { text: content[0]?.type === "text" ? content[0].text : "", isError };
   };
-  return { call, did, asked, waiting, installing, config: () => config };
+  return { call, did, asked, waiting, installing, agents: house.agents, config: () => config };
 }
 
 test("lists the chats nobody used for long, without side chats and archived ones", async () => {
@@ -161,6 +162,15 @@ test("installs an agent once, after the person said yes", async () => {
   installing.resolve();
   expect((await Promise.all([first, second])).map(({ isError }) => isError)).toEqual([false, false]);
   expect([asked.length, did]).toEqual([1, ["install gemini"]]);
+});
+
+test("an agent that the person is installing already is waited for without a question", async () => {
+  const { call, asked, agents, installing } = setup();
+  void agents.install("gemini");
+  const waits = call("install_agent", { agent: "gemini" });
+  installing.resolve();
+  expect((await waits).text).toStartWith("Gemini CLI is installed");
+  expect(asked).toEqual([]);
 });
 
 test("a message for later waits for a time to come, in the time of this computer", async () => {

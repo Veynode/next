@@ -140,8 +140,6 @@ const CONFIRM_MS = 12 * 3600_000;
 
 /** No update by itself this shortly before a prompt that the person chose a time for. */
 const DUE_MS = 15 * 60_000;
-/** They take long, and nothing else says that they go on. */
-const INSTALLS = /^(agent\/(install|add)|web\/install)$/;
 
 /** What comes just before or after the answer to one of these belongs to it. */
 const IN_ORDER = /^session\/(open|later|picture)$/;
@@ -442,8 +440,6 @@ export function serve(options: ServerOptions) {
     (tabId) => sessions.hasWebTab(tabId),
   );
 
-  /** Agents or a browser that are being installed. */
-  let installing = 0;
   const updates =
     options.updater &&
     new Updates({
@@ -455,7 +451,8 @@ export function serve(options: ServerOptions) {
         pages.hasWindow ||
         desktop.isControlled ||
         computer.using !== null ||
-        installing > 0 ||
+        agents.isInstalling() ||
+        pages.isInstalling ||
         sessions.isDueWithin(DUE_MS),
       tell: (update) => toAll({ event: "update", update }),
     });
@@ -896,13 +893,7 @@ export function serve(options: ServerOptions) {
   async function answer<M extends Method>(method: M, params: Params<M>, socket: Socket): Promise<Results[M]> {
     if (socket.data.remote && ONLY_HERE.test(method))
       throw new Error("Only Veynode on that computer itself can do this");
-    if (!INSTALLS.test(method)) return await answers[method](params, socket);
-    installing += 1;
-    try {
-      return await answers[method](params, socket);
-    } finally {
-      installing -= 1;
-    }
+    return await answers[method](params, socket);
   }
 
   function begin(socket: Socket): void {

@@ -83,7 +83,8 @@ export class KnownAgents {
   /** Has nothing else in it. */
   readonly #folder: string;
   readonly #programs = new Map<string, AgentProgram>();
-  readonly #installing = new Map<string, Promise<void>>();
+  /** Those that are on their way, or are tried for the first time. */
+  readonly #installing = new Map<string, Promise<unknown>>();
   readonly #ways = new Map<string, AuthMethod[]>();
   /** Ends the sign-in in the browser that somebody waits for. */
   readonly #signingIn = new Map<string, AbortController>();
@@ -180,11 +181,20 @@ export class KnownAgents {
     return download ? await sizeOf(download) : null;
   }
 
+  /** This one, or without an `id` any. */
+  isInstalling(id?: string): boolean {
+    return id === undefined ? this.#installing.size > 0 : this.#installing.has(id);
+  }
+
   /** It is there when it is over, and has been started once. */
-  install(id: string): Promise<void> {
-    const doing = this.#installing.get(id) ?? this.#install(id).finally(() => this.#installing.delete(id));
-    this.#installing.set(id, doing);
-    return doing;
+  async install(id: string): Promise<void> {
+    await (this.#installing.get(id) ?? this.#during(id, this.#install(id)));
+  }
+
+  #during<T>(id: string, doing: Promise<T>): Promise<T> {
+    const known = doing.finally(() => this.#installing.delete(id));
+    this.#installing.set(id, known);
+    return known;
   }
 
   async #install(id: string): Promise<void> {
@@ -216,7 +226,8 @@ export class KnownAgents {
   /** Whether somebody is signed in to it. It fails when it does not start. */
   async add({ name, command, env }: Params<"agent/add">): Promise<boolean> {
     this.mustBeFree(name);
-    return await this.#keep(ownId(name), { name, program: { command, env } });
+    const id = ownId(name);
+    return await this.#during(id, this.#keep(id, { name, program: { command, env } }));
   }
 
   /** Starts one the person added once more, after its code was changed. */

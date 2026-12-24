@@ -247,6 +247,11 @@ export class WebPages {
     return page ? isYours(engine) : yoursOf(this.engines, this.#config()) !== undefined;
   }
 
+  /** Also when nobody has asked for it: a new version comes by itself. */
+  get isInstalling(): boolean {
+    return this.#own.isInstalling;
+  }
+
   /** One of an earlier version does, too: the new one comes while it runs. */
   async install(): Promise<void> {
     if (this.#own.program === undefined) await this.#own.install();
