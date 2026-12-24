@@ -33,8 +33,11 @@ async function addPackage(at: string, name: string, version: string): Promise<vo
     ...(npm() !== NPM && { npm_config_registry: `${npm()}/` }),
   };
   const said = await answerOf(command, env, INSTALL_MS, { cwd: at, argv0: "bun" });
-  if (said?.code !== 0)
-    throw new Error(`npm's ${name} could not be installed: ${said?.text.trim().slice(-500) ?? "it took too long"}`);
+  if (said?.code === 0) return;
+  let why = said?.text.trim().slice(-500) ?? "it took too long";
+  // What it said may be that all went well.
+  if (said && said.code === undefined) why = "it did not tell how it ended. Try it again";
+  throw new Error(`npm's ${name} could not be installed: ${why}`);
 }
 
 type Package = { bin?: string | Record<string, string>; engines?: { node?: string } };
