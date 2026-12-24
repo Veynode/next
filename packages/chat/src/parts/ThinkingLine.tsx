@@ -1,8 +1,6 @@
 import { TraceSpark } from "@veynode/ui"
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@veynode/ui/markdown"
 
-import type { ReactNode } from "react"
-
 import type { ChatThought } from "../model"
 import { Elapsed, spent } from "./Elapsed"
 import { useLineTab } from "./in-dialog"
@@ -18,7 +16,6 @@ export function ThinkingLine({
   thought,
   bot,
   still,
-  beside,
   open,
   onOpenChange,
   dialog,
@@ -27,8 +24,6 @@ export function ThinkingLine({
   bot: ChatSpeaker
   /** It still thinks: what is said of that, and since when. */
   still?: { word: string; since: number } | undefined
-  /** After it, in the same line. */
-  beside?: ReactNode
   open: boolean
   onOpenChange: (open: boolean) => void
   /** What it thought comes in a dialog, and not under the line. */
@@ -48,12 +43,11 @@ export function ThinkingLine({
           dialog={dialog}
           isStreaming={still !== undefined}
           words={still?.word ?? thoughtFor(thought.seconds)}
-          className={beside ? "whitespace-nowrap" : "w-full whitespace-nowrap"}
+          className="w-full whitespace-nowrap"
           icon={isAgent(bot) ? still && <TraceSpark /> : <SpeakerMark speaker={bot} mood="thinking" size={18} />}
         >
           {still && <Elapsed since={still.since} />}
         </ReasoningTrigger>
-        {beside}
       </div>
       <ReasoningContent>{thought.text}</ReasoningContent>
     </Reasoning>

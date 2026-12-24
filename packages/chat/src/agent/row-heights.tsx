@@ -319,7 +319,7 @@ export const agentSamples = {
     draw: (text) => row({ kind: "text", messageId: null, text }),
     parse: responseBlocksWithPaths,
   }),
-  turnEnd: heightSample(<TurnEnd row="" words={[]} />),
+  turnEnd: heightSample(<TurnEnd words={[]} />),
   thought: heightSample(row({ kind: "thought", text: "Sample", startedAt: 0, endedAt: 1 })),
   info,
   failed,

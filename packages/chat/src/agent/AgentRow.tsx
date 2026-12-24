@@ -33,7 +33,6 @@ import {
 import { ToolStep } from "./ToolStep"
 import { ShiningContext } from "./ultracode"
 import type { OnAnswer } from "./types"
-import { useBeside } from "./use-background"
 import { WorkflowCard } from "./WorkflowCard"
 
 const AGENT = { sticker: "terminal" } as const
@@ -147,7 +146,6 @@ function Thought({ item, streaming, onSteps }: ThoughtProps) {
       bot={AGENT}
       thought={{ seconds: secondsOf(item), text: item.text }}
       still={streaming ? { word, since: item.startedAt } : undefined}
-      beside={useBeside(item.id, streaming)}
       open={open && !onSteps}
       onOpenChange={onSteps ? () => onSteps(item.id) : setOpen}
       dialog={onSteps !== undefined}

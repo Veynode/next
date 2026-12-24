@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   AgentComposer,
   AppIconContext,
+  BackgroundShelf,
   ChatRoom,
   MentionIconContext,
   type OnSecret,
@@ -23,7 +24,7 @@ import {
   tabOfTakeover,
 } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
-import { useAtomValue } from "jotai"
+import { useAtom } from "jotai"
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { useOfSession, usePlace, useSession } from "../../../data/node"
@@ -79,7 +80,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   )
   const queries = useQueryClient()
   const { onStop: onStopTask, onSee: onSeeTasks } = useTaskActions(sessionId)
-  const shows = useAtomValue(shownItemAtom)
+  const [shows, show] = useAtom(shownItemAtom)
   const drawAppIcon = useCallback(
     (server: string, size: number) => <SessionAppIcon sessionId={sessionId} server={server} size={size} />,
     [sessionId],
@@ -151,6 +152,15 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                 <TakeoverNotice session={session} className="mx-auto mb-2 w-full max-w-3xl" />
               )}
               <ComputersInUse sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
+              <BackgroundShelf
+                tasks={loaded ? state.tasks : undefined}
+                endedTasks={loaded ? state.endedTasks : undefined}
+                works={session.status !== "idle"}
+                agentIcon={<AgentIcon agent={agentId} />}
+                onStop={onStopTask}
+                onSee={onSeeTasks}
+                onWorkflow={(id) => show({ sessionId, id })}
+              />
               <Writing
                 chat={sessionId}
                 agent={agent.name}
@@ -207,10 +217,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                   }}
                   shining={wordsThatShine(state.config)}
                   tasks={state.tasks}
-                  endedTasks={state.endedTasks}
                   onStopTask={onStopTask}
-                  onSeeTasks={onSeeTasks}
-                  agentIcon={<AgentIcon agent={agentId} />}
                   shows={shows?.sessionId === sessionId ? shows : undefined}
                   onSteps={openSteps}
                   onFile={openFile}
@@ -251,7 +258,6 @@ function Writing({ chat, place, beside, isSide, ...composer }: WritingProps) {
 function SessionTalk({
   sessionId,
   tasks,
-  endedTasks,
   ...talk
 }: { sessionId: string } & Omit<
   ComponentProps<typeof Talk>,
@@ -270,7 +276,6 @@ function SessionTalk({
         readable={readable}
         timeline={shown}
         tasks={loaded ? tasks : undefined}
-        endedTasks={loaded ? endedTasks : undefined}
         history={loaded ? history : Number.POSITIVE_INFINITY}
         onEarlier={(around, isClose) => void node.readEarlier(sessionId, around, isClose)}
         onLater={(around) => void node.readLater(sessionId, around)}

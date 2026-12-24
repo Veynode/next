@@ -18,7 +18,6 @@ import { FileChange } from "./FileChange"
 import type { Row } from "./rows"
 import { editIn, filesOf, linesOf, nowOf, runs, shorten, type Step, type StepLine, summaryOf } from "./steps"
 import { ThinkingContext } from "./thinking"
-import { BesideContext, useBeside } from "./use-background"
 import { useQuiet } from "./use-quiet"
 
 /**
@@ -52,7 +51,6 @@ export function StepRun({
   const files = useMemo(() => (live && !open ? [] : filesOf(steps)), [live, open, steps])
   const running = steps.some(runs)
   const { words, since, failed } = useRunWords({ steps, live, still, cwd })
-  const beside = useBeside(id, live)
   // The same words move as well when the star before them goes.
   const title = useRise(`${live} ${words}`)
   return (
@@ -60,12 +58,7 @@ export function StepRun({
       <Trace>
         <TraceCollapsible open={open} onOpenChange={onSteps ? () => onSteps(id) : setOpen}>
           <div data-fold-row="" className="flex min-w-0 items-center gap-1.5">
-            <TraceCollapsibleTrigger
-              tabIndex={-1}
-              dialog={onSteps !== undefined}
-              // As wide as its words with something beside it, or that would stand at the end of the line.
-              {...(beside && { className: "w-auto" })}
-            >
+            <TraceCollapsibleTrigger tabIndex={-1} dialog={onSteps !== undefined}>
               <TraceLine {...((running || still !== undefined) && { status: "running" as const })}>
                 {live && <TraceSpark />}
                 <TraceTitle ref={title}>{words}</TraceTitle>
@@ -77,18 +70,14 @@ export function StepRun({
                 {running && <TraceDescription className="hidden motion-reduce:inline">Running</TraceDescription>}
               </TraceLine>
             </TraceCollapsibleTrigger>
-            {beside}
           </div>
           <TraceCollapsibleContent>
             {open && (
-              // The first step begins with the same item, and what is said beside that is said above.
-              <BesideContext value={null}>
-                <div data-slot="step-card">
-                  {linesOf(steps).map((line) => (
-                    <Line key={line.step?.item.id ?? line.path} line={line} cwd={cwd} draw={children} />
-                  ))}
-                </div>
-              </BesideContext>
+              <div data-slot="step-card">
+                {linesOf(steps).map((line) => (
+                  <Line key={line.step?.item.id ?? line.path} line={line} cwd={cwd} draw={children} />
+                ))}
+              </div>
             )}
           </TraceCollapsibleContent>
         </TraceCollapsible>

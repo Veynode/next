@@ -527,18 +527,31 @@ html[data-stack-tight] [data-slot="chat-room"] {
     color: var(--failed);
   }
 }
-/* What goes on in the background, in the line under the talk, and what helps when no answer comes: as high with these words as without. Its ground reaches out
-   of the column, so that the words stand in it. */
-:is([data-slot="background"], [data-slot="way-on"]) {
-  position: relative;
+/* What goes on in the background, on the upper edge of the composer: it begins where that edge is straight. The room of
+   the talk follows its height, so it rises with it. */
+[data-slot="background-shelf"] {
+  width: calc(100% - 48px);
+  max-width: calc(48rem - 48px);
+  height: 0;
+  margin-inline: auto;
+  overflow: clip;
+  border-radius: 14px 14px 0 0;
+  background: var(--muted);
+  @media (prefers-reduced-motion: no-preference) {
+    transition: height var(--dur-glide) var(--ease-out);
+  }
+
+  &[data-shown] {
+    height: 32px;
+  }
+}
+[data-slot="background"] {
   display: flex;
-  flex: none;
   align-items: center;
   gap: 8px;
-  height: 28px;
-  margin: -4px -8px;
-  padding: 0 8px;
-  border-radius: 14px;
+  width: 100%;
+  height: 32px;
+  padding: 0 14px;
   color: var(--muted-foreground);
   font-size: var(--text-sm);
   line-height: 20px;
@@ -546,16 +559,11 @@ html[data-stack-tight] [data-slot="chat-room"] {
   white-space: nowrap;
   cursor: default;
 
-  :not(&) + & {
-    margin-inline-start: 0;
-  }
-  &[aria-expanded="true"] {
-    background: var(--muted);
+  &:is([aria-expanded="true"], :focus-visible) {
     color: var(--foreground);
   }
   @media (hover: hover) {
     &:hover {
-      background: var(--muted);
       color: var(--foreground);
     }
   }
@@ -566,6 +574,36 @@ html[data-stack-tight] [data-slot="chat-room"] {
     border-radius: 50%;
     background: var(--failed);
   }
+}
+/* The talk fades out over it, and not beside it. */
+[data-slot="chat-compose"]:has([data-slot="background-shelf"][data-shown]) [data-slot="composer-frame"]::before {
+  top: -36px;
+}
+/* What helps when no answer comes, in the line under the talk: as high with these words as without. It is there to be
+   pressed, and among quiet words it has to look so. Its ground reaches out of the column, so that the words stand in it. */
+[data-slot="way-on"] {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  margin: -4px -4px -4px 0;
+  padding: 0 8px;
+  border-radius: 14px;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: default;
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--muted);
+    }
+  }
   /* For a finger. */
   @media (pointer: coarse) {
     &::after {
@@ -574,12 +612,6 @@ html[data-stack-tight] [data-slot="chat-room"] {
       content: "";
     }
   }
-}
-/* It is there to be pressed, and among quiet words it has to look so. */
-[data-slot="way-on"] {
-  margin-inline: 0 -4px;
-  color: var(--foreground);
-  font-weight: 500;
 }
 /* A task: its sticker, what it is, how it stands. What stands at the end has one middle, a word or a mark. Among other
    rows it has their columns: `--task-icon`, `--task-gap` and `--task-end`. */
@@ -1357,6 +1389,9 @@ html[data-stack-tight]
 }
 /* Without a room, where a chat begins, the line stays: that is when one chooses. Only here it has no place. */
 html[data-stack-tight] [data-slot="config-bar"]:not([data-slot="chat-room"] *) {
+  display: none;
+}
+html[data-stack-tight] [data-slot="background-shelf"] {
   display: none;
 }
 html[data-stack-tight] [data-slot="transcript-viewport"] {

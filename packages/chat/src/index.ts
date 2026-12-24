@@ -15,6 +15,7 @@ export { AgentTranscript, type AgentTranscriptProps } from "./agent/AgentTranscr
 export type { RowParts } from "./agent/RowContexts"
 export { StepsDialog } from "./agent/StepsDialog"
 export { tasksOf } from "./agent/background"
+export { BackgroundShelf } from "./agent/BackgroundShelf"
 export { contextInWords, limitInWords } from "./agent/usage"
 export { TaskRow } from "./agent/TaskRow"
 export { type OnSecret, SecretContext } from "./agent/SecretCard"

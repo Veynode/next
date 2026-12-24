@@ -5,7 +5,7 @@ import { BackgroundTasks } from "./background-tasks";
 const task = (id: string) => ({ id, title: id, kind: "command" as const, canStop: true, startedAt: 1 });
 const left = ({ ended }: BackgroundTasks) => ended.map(({ id, how }) => `${id} ${how}`);
 
-test("what is over stays until the person's next words, and what failed until they have looked at it", () => {
+test("what is over stays until the person's next words, also what failed", () => {
   const background = new BackgroundTasks();
   background.set(["runs", "ends", "breaks", "goes"].map(task), 1);
   background.ends("ends", "completed");
@@ -15,13 +15,12 @@ test("what is over stays until the person's next words, and what failed until th
   background.set([task("runs")], 3);
   expect(left(background)).toEqual(["ends completed", "breaks failed", "goes stopped"]);
   expect(background.ended[0]).toMatchObject({ endedAt: 2, canStop: false });
-  expect(background.goOn()).toBe(true);
-  expect(left(background)).toEqual(["breaks failed"]);
-  expect(background.goOn()).toBe(false);
   expect(background.see()).toBe(true);
   expect(background.see()).toBe(false);
-  expect(left(background)).toEqual(["breaks failed"]);
+  expect(left(background)).toEqual(["ends completed", "breaks failed", "goes stopped"]);
   expect(background.goOn()).toBe(true);
+  expect(left(background)).toEqual([]);
+  expect(background.goOn()).toBe(false);
   expect(background.running).toHaveLength(1);
 });
 

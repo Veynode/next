@@ -49,10 +49,6 @@ export const countOf = (tasks: Task[]) => ({
   failed: tasks.filter(({ how }) => how === "failed").length,
 })
 
-/** What the chat says of them in a few words, fewer after what the agent is at. */
-export const wordsOf = (running: number, failed: number, isBrief: boolean): string =>
-  running > 0
-    ? `${running} ${isBrief ? "" : "running "}in background`
-    : failed > 0
-      ? `${failed} failed in background`
-      : "Done"
+/** What the chat says of them in a few words. */
+export const wordsOf = (running: number, failed: number): string =>
+  running > 0 ? `${running} running in background` : failed > 0 ? `${failed} failed in background` : "Done"

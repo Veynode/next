@@ -6,7 +6,6 @@ import { Elapsed } from "../parts/Elapsed"
 import type { OnRetry } from "./NoticeLine"
 import { airUnder, type Row } from "./rows"
 import { ThinkingContext } from "./thinking"
-import type { DrawWords } from "./use-background"
 import { useIsPast } from "./use-is-past"
 import { useQuiet } from "./use-quiet"
 
@@ -24,22 +23,20 @@ type LastLineProps = {
   arrives: boolean
   /** Nothing came yet of what was asked: what the person can do when that takes long. Undefined once something did. */
   unanswered: { onChangeModel?: (() => void) | undefined; onAnew?: OnRetry | undefined } | undefined
-  /** What goes on in the background, also when the turn is over. */
-  beside: DrawWords
 }
 
 /**
- * The line under the last row: that the agent thinks, and what goes on in the background. What came last shows by itself
- * for a while that the agent works, except what the person said or did.
+ * The line under the last row: that the agent thinks. What came last shows by itself for a while that the agent works,
+ * except what the person said or did.
  *
  * It has its room also when it says nothing, just where the next row will be, so the talk stays where it is as the words
- * come and go. Two rows have that room in them, and say themselves what goes on in the background (`BesideContext`). One
+ * come and go. Two rows have that room in them. One
  * that begins with a thought is as high, and the line comes back with the next row. The end of an answer (`TurnEnd`) is
  * lower by a little, which stays free under it: nothing moves when a turn ends.
  *
  * When a model does not answer for long, it says so instead, and has the ways on.
  */
-export function LastLine({ end, at, again, arrives, unanswered, beside }: LastLineProps) {
+export function LastLine({ end, at, again, arrives, unanswered }: LastLineProps) {
   const { item } = end
   const word = use(ThinkingContext)
   const quiet = useQuiet(item, at)
@@ -85,7 +82,6 @@ export function LastLine({ end, at, again, arrives, unanswered, beside }: LastLi
           Try again
         </button>
       )}
-      {beside(since === undefined ? "line" : "thinking")}
     </div>
   )
 }

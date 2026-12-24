@@ -22,12 +22,11 @@ test("a task keeps its place when it ends", () => {
 
 test("what the chat says of them all", () => {
   const some = [task("a", 1), ended("b", 2, "failed"), ended("c", 3, "completed")]
-  const words = (tasks: Task[], isBrief = false) => {
+  const words = (tasks: Task[]) => {
     const { running, failed } = countOf(tasks)
-    return wordsOf(running, failed, isBrief)
+    return wordsOf(running, failed)
   }
   expect(words(some)).toBe("1 running in background")
-  expect(words(some, true)).toBe("1 in background")
   expect(words(some.slice(1))).toBe("1 failed in background")
   expect(words(some.slice(2))).toBe("Done")
 })

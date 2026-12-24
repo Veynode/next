@@ -9,7 +9,7 @@ export const endOf = (status: string): EndedTask["how"] =>
 
 /**
  * What an agent does in the background. What is over stays until the person says something again, so that they see how it
- * went; one that failed stays until they have looked at it, too.
+ * went.
  */
 export class BackgroundTasks {
   running: BackgroundTask[] = [];
@@ -45,9 +45,8 @@ export class BackgroundTasks {
 
   /** The person says something. Whether some of them went. */
   goOn(): boolean {
-    const stay = this.ended.filter(({ how, seen }) => how === "failed" && !seen);
-    const went = stay.length < this.ended.length;
-    this.ended = stay;
+    const went = this.ended.length > 0;
+    this.ended = [];
     return went;
   }
 }
