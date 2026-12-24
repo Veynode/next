@@ -52,6 +52,9 @@ export function createAppNavigator(
   }
   const navigator = createNavigator(defineRoutes(pages, { overlays }), {
     history: routerHistory(history, base.slice(0, -1)),
+    // Up to 0.2.0-beta.6 a phone had what it opened from Overview at an address under that.
+    redirect: ({ path, search, notFound }) =>
+      notFound && path.startsWith("/overview/") ? path.slice(HOME.length) + (search && `?${search}`) : undefined,
   })
   return navigator as unknown as AppNavigator
 }

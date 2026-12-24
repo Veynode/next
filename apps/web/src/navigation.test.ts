@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test"
-import { createMemoryHistory } from "@tanstack/react-router"
+import { type AnyRouter, createMemoryHistory } from "@tanstack/react-router"
 import { createNavigator, defineRoutes, routerHistory } from "@veynode/navigation"
+
+import { createAppNavigator } from "./navigation"
 
 function setup(url: string) {
   const history = createMemoryHistory({ initialEntries: [url] })
@@ -39,4 +41,14 @@ test("a redirect by the router keeps the place in the history", () => {
   navigator.to("info", { id: "1" })
   history.replace("/a/2")
   expect(navigator.getState().index).toBe(1)
+})
+
+test("what a phone had open under Overview is found at its address of now", () => {
+  const paths = ["/", "/overview", "/overview/computers/$computerId", "/s/$sessionId", "/s/$sessionId/bench"]
+  const routes = paths.map((fullPath) => [fullPath, { fullPath, options: { staticData: { page: {} } } }])
+  const router = { routesById: Object.fromEntries(routes) } as AnyRouter
+  const at = (url: string) =>
+    createAppNavigator(router, { history: createMemoryHistory({ initialEntries: [url] }) }).getState().url
+  expect(at("/overview/s/1/bench?sheet=a")).toBe("/s/1/bench?sheet=a")
+  expect(at("/overview/computers/2")).toBe("/overview/computers/2")
 })

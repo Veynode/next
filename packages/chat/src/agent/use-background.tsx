@@ -34,6 +34,8 @@ export function useBackground({
   const { running, failed } = countOf(tasks)
   const isDone = useJustDone(running, failed === 0 && tasks.some(({ how }) => how === "completed"))
   const open = asked && tasks.length > 0
+  // It closed as nothing is left in it. The next task is not to open it.
+  if (asked && !open) setOpen(false)
   // An agent that works again when they are done says so itself.
   const isSaid = running > 0 || failed > 0 || (isDone && !works) || open
 

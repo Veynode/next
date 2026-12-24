@@ -16,10 +16,10 @@ export function useFit() {
   const nothingOpen = wide && page?.route.slot === "list"
   // What is under one of its parts, such as another computer's screen, is a page there too.
   const settings = page?.name === "/settings" || Object.values<string | undefined>(settingsPages).includes(page?.name)
-  // Not under another dialog: what is typed in that would be lost.
+  // Neither this nor `overview` under another dialog: what is typed in that would be lost.
   const asDialog = wide && settings && overlays.length === 0
   const asPage = !wide && overlays.length === 1 && overlays[0]?.id === "settings"
-  const overview = !wide && stack.some(({ name }) => name === "/overview") ? page : undefined
+  const overview = !wide && overlays.length === 0 && stack.some(({ name }) => name === "/overview") ? page : undefined
   const part = asDialog
     ? Object.keys(settingsPages).find((name) => isSettingsPart(name) && settingsPages[name] === page?.name)
     : overlays[0]?.param
