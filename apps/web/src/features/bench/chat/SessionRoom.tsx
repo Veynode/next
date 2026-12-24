@@ -27,6 +27,7 @@ import { toast } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
+import { Disconnected } from "../../../data/link"
 import { useOfSession, usePlace, useSession } from "../../../data/node"
 import { type Place, placeKey } from "../../../data/nodes"
 import { keepSent } from "../../../data/pictures"
@@ -128,6 +129,18 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
       tell(error as Error)
     }
   }
+  const runShell = async (command: string) => {
+    try {
+      await there.request("session/shell", { sessionId, command })
+    } catch (error) {
+      if (!(error instanceof Disconnected) || status !== "online") throw error
+      // It has most likely arrived, and goes on without this page. Back in the composer it would be run twice.
+      toast.error("The connection was lost", {
+        sticker: "laptop",
+        detail: `This may still run, and its output then comes to the chat: ${command}`,
+      })
+    }
+  }
   const openTab = useOpenTab(beside)
   const openFile = useOpenFile(session, session.parentSessionId)
   const openSteps = useOpenSteps(sessionId)
@@ -172,7 +185,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                 }}
                 onAside={isSide ? undefined : askAside}
                 onAfresh={startAfresh}
-                onShell={(command) => there.request("session/shell", { sessionId, command })}
+                onShell={runShell}
                 onRecall={() => there.request("session/prompts", { sessionId })}
                 place={place}
                 beside={beside}
