@@ -19,6 +19,8 @@ import { BROWSER_INSTRUCTIONS } from "./browser-tool";
 import { COMPUTER_INSTRUCTIONS } from "./computer-tools";
 import { madeBy, type PageUser, siteOf, webTabOf } from "./page-gate";
 import { PAGE_INSTRUCTIONS, pageTools, reloadPage } from "./page-tools";
+import { type Office, OFFICE_INSTRUCTIONS, officeTools, SEND_TO_CHAT, START_CHAT } from "./letter-tools";
+import { type House, HOUSE_INSTRUCTIONS, houseTools, INSTALL_AGENT, SEND_LATER } from "./person-tools";
 import { ASK_SECRET, askSecretTool, type SecretPlaces } from "./secret";
 import { isFor } from "./server";
 import { type McpServers, VEYNODE } from "./servers";
@@ -55,6 +57,10 @@ type Beside = {
    * command is only started once more. What to tell the agent that asks.
    */
   offerAgent?: (name: string, command: string) => Promise<string>;
+  /** Veynode itself, for the agent to look after. `own`: the chat it is in. */
+  house?: { all: House; own: string };
+  /** The other chats, for it to give work to. */
+  office?: Office;
   /** Those for the apps of this computer, when the agent may have them. */
   computer?: OwnTool[];
 };
@@ -63,7 +69,16 @@ const HAND_OVER = "hand_over";
 const ADD_SERVER = "add_server";
 const ADD_AGENT = "add_agent";
 /** Each is a question to the person itself: nothing happens until they say so. */
-export const ASKING_TOOLS = [HAND_OVER, ASK_SECRET, ADD_SERVER, ADD_AGENT];
+export const ASKING_TOOLS = [
+  HAND_OVER,
+  ASK_SECRET,
+  ADD_SERVER,
+  ADD_AGENT,
+  INSTALL_AGENT,
+  START_CHAT,
+  SEND_TO_CHAT,
+  SEND_LATER,
+];
 
 const LINES = 200;
 const MOST_LINES = 2000;
@@ -87,7 +102,7 @@ speaks ACP (Agent Client Protocol), and call add_agent.`;
 /** Veynode's own server, by which an agent knows where it works and has the tabs beside its session. */
 export function veynodeServer(beside: Beside): OwnServer {
   const { bench, terminals, servers, pages, onlyReads, hidden, readChat, computer = [] } = beside;
-  const { handOver, askSecret, offerServer, offerAgent } = beside;
+  const { handOver, askSecret, offerServer, offerAgent, house, office } = beside;
   /** A tab as the agent gets to know it, by the names `open_tab` has. */
   const told = (tab: BenchTab): { id: string; kind: string; title?: string } => {
     const { id } = tab;
@@ -205,6 +220,8 @@ export function veynodeServer(beside: Beside): OwnServer {
       : []),
     ...(offerServer ? [addServerTool(servers, offerServer)] : []),
     ...(offerAgent ? [addAgentTool(offerAgent)] : []),
+    ...(house ? houseTools(house.all, house.own) : []),
+    ...(office ? officeTools(office) : []),
     ...computer,
   ];
   const about = [
@@ -213,6 +230,8 @@ export function veynodeServer(beside: Beside): OwnServer {
     ...(pages.web.agentBrowser && !onlyReads ? [BROWSER_INSTRUCTIONS] : []),
     ...(handOver ? [HANDING_OVER] : []),
     ...(offerServer ? [ADDING] : []),
+    ...(house ? [HOUSE_INSTRUCTIONS] : []),
+    ...(office ? [OFFICE_INSTRUCTIONS] : []),
     ...(computer.length > 0 ? [COMPUTER_INSTRUCTIONS] : []),
   ];
   return {

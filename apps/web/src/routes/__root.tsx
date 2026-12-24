@@ -29,7 +29,7 @@ import { later, loadTheRest } from "../shell/later"
 import { Shell } from "../shell/Shell"
 import { readScript, Splash } from "../shell/Splash"
 import { tell } from "../shell/tell"
-import { followTheme, readTheme } from "../shell/theme"
+import { followTheme, readTheme, setAppearance } from "../shell/theme"
 
 export const Route = createRootRoute({
   head: ({ matches }) => ({
@@ -127,6 +127,7 @@ function Live() {
     for (const { node } of places) {
       node.apps.onLink = (url, sessionId) => askWhere({ url, sessionId })
       node.apps.onFail = (message) => toast.error(message)
+      node.onAppearance = setAppearance
     }
   }, [places, askWhere])
   useAppMicrophones(navigator)

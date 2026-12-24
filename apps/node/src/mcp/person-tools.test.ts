@@ -1,0 +1,165 @@
+import { type Config, defaultConfig, type LaterPrompt, type Session } from "@veynode/protocol";
+import { expect, test } from "bun:test";
+
+import { Consent } from "./consent";
+import { type House, houseTools } from "./person-tools";
+import { runTool } from "./tool";
+
+const DAY = 24 * 3600_000;
+
+function setup(answer = "once", shownOn = 1) {
+  const chat = (id: string, days: number, more: Partial<Session> = {}): Session => ({
+    ...{ id, agent: "claude", cwd: "/shop", title: `Chat ${id}`, status: "idle", createdAt: 0 },
+    ...{ updatedAt: Date.now() - days * DAY, ...more },
+  });
+  let chats = [
+    chat("own", 0, { status: "running" }),
+    chat("old", 40),
+    chat("new", 1),
+    chat("busy", 50, { status: "running" }),
+    chat("side", 60, { parentSessionId: "old" }),
+    chat("away", 70, { archivedAt: 1 }),
+  ];
+  let config: Config = {
+    ...defaultConfig,
+    computerUse: false,
+    web: { engine: "auto", closedToAgents: ["bank.example"] },
+  };
+  const [did, asked]: [string[], string[]] = [[], []];
+  const waiting: LaterPrompt[] = [];
+  const installing = Promise.withResolvers<void>();
+  const house: House = {
+    chats: {
+      list: () => chats,
+      archive: (id, archived) => {
+        if (id === "busy") throw new Error("still working");
+        did.push(`${archived ? "archive" : "unarchive"} ${id}`);
+      },
+      rename: (id, title) => void did.push(`rename ${id} ${title}`),
+      remove: (id) => {
+        did.push(`remove ${id}`);
+        chats = chats.filter((one) => one.id !== id);
+      },
+    },
+    later: {
+      all: () => waiting,
+      add: (text, at) => void waiting.push({ id: "w1", content: [{ type: "text", text }], at }),
+      take: () => waiting.pop() !== undefined,
+    },
+    appear: () => shownOn,
+    config: {
+      get: () => config,
+      set: ({ web, terminal, computerUse }) => {
+        did.push("set");
+        config = {
+          ...config,
+          ...(computerUse !== undefined && { computerUse }),
+          web: { ...config.web, ...web },
+          terminal: { ...config.terminal, ...terminal },
+        } as Config;
+      },
+    },
+    servers: {
+      list: () => [{ name: "dice", target: "node /dice.js", status: "off", switchedOff: true }],
+      switch: (name, on) => void did.push(`switch ${name} ${on}`),
+    },
+    agents: {
+      installed: () => [{ id: "claude", name: "Claude Code" }],
+      store: () =>
+        Promise.resolve([{ id: "gemini", name: "Gemini CLI", by: "Google", version: "2", canInstall: true }]),
+      install: (id) => {
+        did.push(`install ${id}`);
+        return installing.promise;
+      },
+    },
+    web: { engines: { found: [], own: { isInstalled: false } } } as unknown as House["web"],
+    consent: new Consent(),
+    ask: (title, text) => {
+      asked.push(`${title}: ${text}`);
+      return Promise.resolve(answer);
+    },
+  };
+  const tools = houseTools(house, "own");
+  const call = async (name: string, args = {}) => {
+    const { content, isError = false } = await runTool(tools, name, args);
+    return { text: content[0]?.type === "text" ? content[0].text : "", isError };
+  };
+  return { call, did, asked, waiting, installing, config: () => config };
+}
+
+test("lists the chats nobody used for long, without side chats and archived ones", async () => {
+  const { call } = setup();
+  const { text } = await call("list_chats", { unused_days: 30, words: "shop CLAUDE" });
+  expect((JSON.parse(text) as { chats: { id: string }[] }).chats.map(({ id }) => id)).toEqual(["old", "busy"]);
+});
+
+test("archives without a question, and says which it could not", async () => {
+  const { call, did, asked } = setup();
+  const { text } = await call("change_chats", { do: "archive", chats: ["old", "busy"] });
+  expect(text).toStartWith("Done for 1 of 2\n“Chat busy”");
+  expect([did, asked]).toEqual([["archive old"], []]);
+});
+
+test("deletes only what the person has read the titles of, and never its own chat", async () => {
+  const yes = setup();
+  expect((await yes.call("change_chats", { do: "delete", chats: ["old", "own"] })).isError).toBe(true);
+  expect(yes.asked).toEqual([]);
+  await yes.call("change_chats", { do: "delete", chats: ["old", "new"] });
+  expect(yes.asked[0]).toContain("“Chat old”, “Chat new”");
+  expect(yes.did).toEqual(["remove old", "remove new"]);
+
+  const no = setup("no");
+  expect((await no.call("change_chats", { do: "delete", chats: ["old"] })).isError).toBe(true);
+  expect(no.did).toEqual([]);
+});
+
+test("asks only for a setting that lets agents do more", async () => {
+  const free = setup("no");
+  await free.call("change_settings", {
+    terminal: { fontSize: 16 },
+    web: { closedToAgents: ["bank.example", "mail.example"] },
+  });
+  expect([free.asked, free.config().terminal.fontSize]).toEqual([[], 16]);
+
+  for (const more of [{ computerUse: true }, { web: { closedToAgents: [] } }, { servers: { dice: true } }]) {
+    const { call, asked, did } = setup("no");
+    expect((await call("change_settings", { ...more, terminal: { fontSize: 16 } })).isError).toBe(true);
+    expect([asked.length, did]).toEqual([1, []]);
+  }
+});
+
+test("installs an agent once, after the person said yes", async () => {
+  const { call, asked, did, installing } = setup();
+  expect((await call("install_agent", { agent: "google" })).text).toContain("Gemini CLI (gemini)");
+  const first = call("install_agent", { agent: "Gemini CLI" });
+  while (did.length === 0) await Promise.resolve();
+  const second = call("install_agent", { agent: "gemini" });
+  installing.resolve();
+  expect((await Promise.all([first, second])).map(({ isError }) => isError)).toEqual([false, false]);
+  expect([asked.length, did]).toEqual([1, ["install gemini"]]);
+});
+
+test("a message for later waits for a time to come, in the time of this computer", async () => {
+  const { call, waiting, asked } = setup();
+  for (const wrong of [
+    { at: "2020-01-01T09:00" },
+    { at: "2099-01-01" },
+    { at: "tomorrow" },
+    {},
+    { at: "x", in_minutes: 5 },
+  ])
+    expect((await call("send_later", { message: "Go on", ...wrong })).isError).toBe(true);
+  expect([asked, waiting]).toEqual([[], []]);
+
+  const day = new Date(Date.now() + 2 * DAY);
+  const at = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}T09:00`;
+  await call("send_later", { message: "Go on", at });
+  expect(waiting[0]?.at).toBe(day.setHours(9, 0, 0, 0));
+  await call("send_later", { cancel: "w1" });
+  expect([waiting.length, asked.length]).toEqual([0, 2]);
+});
+
+test("says when no device was there to look different", async () => {
+  expect((await setup("once", 0).call("change_settings", { appearance: { theme: "dark" } })).isError).toBe(true);
+  expect((await setup().call("change_settings", { appearance: { theme: "dark" } })).text).toBe("Changed");
+});

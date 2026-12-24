@@ -13,6 +13,7 @@ import {
 import {
   type Agent,
   type AgentInfo,
+  type Appearance,
   type BenchTab,
   type Computer,
   type ComputerUse,
@@ -285,6 +286,8 @@ export class NodeStore {
   )
   /** Hears what `notices/set` asked for on this connection. */
   onNotice: (notice: Notice) => void = () => {}
+  /** An agent changes how this page looks, for the person. */
+  onAppearance: (appearance: Appearance) => void = () => {}
   readonly parts = new Parts((method, params) => this.request(method, params))
   /** What the node said last, and what the page shows of it: all but what is leaving. */
   #known = nothingYet
@@ -989,6 +992,8 @@ export class NodeStore {
         return this.#show({ computerUse: event.using })
       case "notice":
         return this.onNotice(event.notice)
+      case "appearance":
+        return this.onAppearance(event.appearance)
       case "folder_icons":
         return this.#show({ folderIcons: event.folderIcons })
       case "state": {

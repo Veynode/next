@@ -2,7 +2,7 @@ import type { MyAccount, SignedInAs } from "./account";
 import type { AppPage, AppResult, McpServerInfo, OwnApps } from "./apps";
 import type { ComputerUse, ComputerUseStatus, ScreenAnswer } from "./computer-use";
 import type { Computer } from "./computers";
-import type { Config } from "./config";
+import type { Appearance, Config } from "./config";
 import type { Notice } from "./notices";
 import type { Size } from "./pictures";
 import type { ChosenIcon, Method, PromptContent } from "./requests";
@@ -251,6 +251,8 @@ export type NodeMessage =
   | { event: "servers"; servers: McpServerInfo[] }
   | { event: "own_apps"; ownApps: OwnApps }
   | { event: "config"; config: Config }
+  /** The agent of a chat that this page has open changes how the page looks, as the person asked it to. */
+  | { event: "appearance"; appearance: Appearance }
   | { event: "computers"; computers: Computer[] }
   /** An agent began to use this computer's apps, or is done with it. */
   | { event: "computer_use"; using: ComputerUse | null }

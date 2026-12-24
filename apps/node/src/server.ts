@@ -345,8 +345,22 @@ export function serve(options: ServerOptions) {
   const sessions = new Sessions(
     {
       agents,
-      ...{ store, servers, ownApps, terminals: options.terminals, screens, entry, awake, idle: new IdleAgents() },
+      ...{
+        store,
+        servers,
+        ownApps,
+        config,
+        terminals: options.terminals,
+        screens,
+        entry,
+        awake,
+        idle: new IdleAgents(),
+      },
       ...{ web: options.web, isVeynode },
+      appear: (sessionId, appearance) => {
+        toOpen(sessionId, { event: "appearance", appearance });
+        return [...sockets].filter(isOpen(sessionId)).length;
+      },
       isTaken: (tabId) => sessions.list().some(({ takeover }) => takeover && tabOfTakeover(takeover) === tabId),
     },
     {

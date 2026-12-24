@@ -50,6 +50,10 @@ export type SessionRecord = AgentRecord & {
   bench?: BenchTab[];
   /** It keeps the tabs of Global, the row Tabs in the sidebar, and is in no list. There is one. */
   isSidebar?: true;
+  /** The chats whose agents and its own may write to each other. */
+  linked?: string[];
+  /** Those that wait to hear when it is done. */
+  askers?: string[] | undefined;
   /** The id that a page gave the last prompt the agent began with. */
   lastPrompt?: string;
 };

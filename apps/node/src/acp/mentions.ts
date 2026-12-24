@@ -7,6 +7,7 @@ import {
   type Mention,
   mentionOf,
   mentionPattern,
+  readLetter,
   readSelection,
   type Session,
   withMentions,
@@ -33,7 +34,8 @@ export type Mentioned = {
 };
 
 /** What a page, a file or a command says is not the person's word: it names nothing. */
-const isTheirs = (text: string) => !text.startsWith("<bash-input>") && readSelection(text) === undefined;
+const isTheirs = (text: string) =>
+  !text.startsWith("<bash-input>") && readSelection(text) === undefined && readLetter(text) === undefined;
 
 const NOTHING: Mentioned = { blocks: [], chats: [], mentions: [] };
 

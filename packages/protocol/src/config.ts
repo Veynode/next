@@ -11,6 +11,14 @@ export type TerminalConfig = {
   fontSize: number;
 };
 
+/** How the page itself looks, in one browser. The first is the usual one. Their colours are the page's to know. */
+export const THEMES = ["system", "light", "dark"] as const;
+export const ACCENTS = ["blue", "teal", "green", "yellow", "orange", "pink", "purple"] as const;
+export type Appearance = {
+  theme?: (typeof THEMES)[number] | undefined;
+  color?: (typeof ACCENTS)[number] | undefined;
+};
+
 /** What the person set in `config.json`, in Settings or by hand. */
 export type Config = {
   terminal: TerminalConfig;

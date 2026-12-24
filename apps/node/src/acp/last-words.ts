@@ -13,9 +13,28 @@ export function lastWords(events: Log): string | undefined {
     const [event] = events.only(["error"], events.last(["error"]));
     if (event?.type === "error") return cut(event.message.replace(/\s+/g, " "));
   }
+  for (const { text } of messagesBack(events, ENOUGH)) {
+    const words = plain(text);
+    if (words) return cut(words);
+  }
+  return undefined;
+}
+
+/** The whole of what the agent said last since it was asked, but no longer than `most`. */
+export function lastMessage(events: Log, most: number): string | undefined {
+  const asked = events.last(["prompt"]) ?? -1;
+  for (const { at, text } of messagesBack(events, most)) {
+    if (at < asked) return undefined;
+    if (text.trim()) return text.length > most ? `${text.slice(0, most)}…` : text;
+  }
+  return undefined;
+}
+
+/** What the agent itself said, the last first. `at`: where it began. Of a long one there is more than `enough`. */
+function* messagesBack(events: Log, enough: number): Generator<{ at: number; text: string }> {
   for (let end = events.length; ;) {
     const at = events.last(["words"], end);
-    if (at === undefined) return undefined;
+    if (at === undefined) return;
     end = at;
     // What a subagent said is about the call that it works for.
     const isOwn = (i: number) => events.reachOf(i) === Infinity;
@@ -25,10 +44,9 @@ export function lastWords(events: Log): string | undefined {
     for (const event of events.entries(end, at + 1)) {
       if (event.type === "update" && event.update.sessionUpdate === "agent_message_chunk")
         text += event.update.content.type === "text" ? event.update.content.text : "";
-      if (text.length > ENOUGH) break;
+      if (text.length > enough) break;
     }
-    const words = plain(text);
-    if (words) return cut(words);
+    yield { at: end, text };
   }
 }
 

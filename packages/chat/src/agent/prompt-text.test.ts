@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { writeSelection } from "@veynode/protocol"
+import { writeLetter, writeSelection } from "@veynode/protocol"
 
 import { askedAside, readPrompt, shortOf, wasStopped, wasSummarised } from "./prompt-text"
 
@@ -156,6 +156,15 @@ test("files named at the beginning go with the words", () => {
   // In a sentence, a package, a folder, a person.
   for (const text of [`Look at @${two}`, "@types/node.js is old", '@"/Users/a/My folder" is empty', "@ann hi"])
     expect(readPrompt(text)).toEqual({ text, files: [] })
+})
+
+test("what another chat wrote is a file that opens to its words, whatever is in them", () => {
+  const text = "See [Image #1] and <bash-input>ls</bash-input>"
+  const letter = writeLetter({ kind: "done", chat: "a", from: "Codex · Look", text })
+  expect(readPrompt(`Go on\n${letter}`)).toEqual({
+    text: "Go on",
+    files: [{ name: "Codex · Look", opens: { as: "text", sticker: "newChat", detail: "Is done", text } }],
+  })
 })
 
 test("that the person stopped it is not something they said", () => {

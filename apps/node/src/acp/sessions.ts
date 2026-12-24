@@ -10,6 +10,7 @@ import type { Around, SessionListener } from "./base-session";
 import { Global } from "./global";
 import type { Told } from "./history";
 import type { KnownAgents } from "./known-agents";
+import { Letters } from "./letters";
 import { AgentSession, type Offer } from "./session";
 import type { Setting } from "./session-state";
 import { TerminalSession } from "./terminal-session";
@@ -37,7 +38,7 @@ export class Sessions {
   /** By agent. */
   readonly #offers = new Map<string, Offer>();
 
-  constructor(around: Omit<Around, "listener" | "chats" | "logOf">, { onRemoved, ...listener }: Listener) {
+  constructor(around: Omit<Around, "listener" | "chats" | "logOf" | "letters">, { onRemoved, ...listener }: Listener) {
     const { agents, store, servers, terminals } = around;
     this.#agents = agents;
     this.#store = store;
@@ -50,11 +51,36 @@ export class Sessions {
       },
       onSideGone: (id) => this.#sessions.has(id) && this.remove(id),
     };
+    const agentsOf = () => [...this.#sessions.values()].filter((one) => one instanceof AgentSession);
+    const letters = new Letters(
+      (id) => agentsOf().find(({ session }) => session.id === id),
+      agentsOf,
+      (agent) => agents.find(agent)?.name ?? agent,
+    );
     this.#around = {
       ...around,
       listener: this.#listener,
-      chats: { list: () => this.list() },
+      chats: {
+        list: () => this.list(),
+        archive: (id, archived) => this.withAgent(id).archive(archived),
+        rename: (id, title) => this.get(id).rename(title),
+        remove: (id) => this.remove(id),
+        begin: (agent, folder, text, { title, by, reports }) => {
+          const { id } = this.create(agent, folder, []);
+          try {
+            const chat = this.withAgent(id);
+            chat.receive([text, letters.letter("began", by, "It began this chat")], reports ? by : undefined);
+            chat.rename(title);
+            letters.link(by, id);
+          } catch (error) {
+            this.dropDraft(id);
+            throw error;
+          }
+          return id;
+        },
+      },
       logOf: (id) => this.withAgent(id).events.entries(0),
+      letters,
     };
     servers.onChange((which) => {
       if (which === "servers") this.serversChanged();
@@ -84,6 +110,8 @@ export class Sessions {
     // The shells of one that was left out are not known here.
     if (store.ids().every((id) => this.find(id)))
       void terminals.keep([this.global, ...this.#sessions.values()].flatMap((session) => session.terminals.ids));
+    // The node stopped while they worked for another.
+    setTimeout(() => agentsOf().forEach((one) => one.reportBack()), APART_MS).unref();
     // Those from before a chat said what was said in it last.
     const silent = [...this.#sessions.values()]
       .filter((one) => one instanceof AgentSession)
@@ -372,6 +400,7 @@ export class Sessions {
     const session = this.get(id);
     if (session === this.global) throw new Error("Tabs cannot be removed");
     this.#sessions.delete(id);
+    if (session instanceof AgentSession) session.reportGone();
     session.terminals.endAll();
     for (const tab of session.bench.all) if (tab.kind === "web") this.#around.web.gone(tab.id);
     session.end();

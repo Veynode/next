@@ -1,4 +1,12 @@
-import { nameOfSelection, type PageSelection, readSelection, type SentSelection } from "@veynode/protocol"
+import {
+  LETTER,
+  type Letter,
+  nameOfSelection,
+  type PageSelection,
+  readLetter,
+  readSelection,
+  type SentSelection,
+} from "@veynode/protocol"
 import type { StickerKind } from "@veynode/ui"
 
 import type { Ran, SentFile } from "./timeline"
@@ -78,6 +86,15 @@ const FILE = /^\s*@(?:"([^"\n]+\.\w{1,8})"|([/~][^\s"]*\.\w{1,8}))(?=\s|$)/
  */
 const DROPPED =
   /^\s*(~?\/(?:[^\s/\\]|\\ )+\/(?:(?:[^\s\\]|\\ )*\.\w{1,8}|(?:\S*\/)?(?:Simulator )?(?:Screen ?shot|Screen Recording|CleanShot|\u622a\u5c4f|\u5f55\u5c4f)[^\n/]*?\.(?:png|jpe?g|mov|mp4)))(?=\s|$)/i
+
+const OF_LETTER: Record<Letter["kind"], string> = {
+  began: "Began this chat",
+  message: "Message from another chat",
+  done: "Is done",
+  failed: "Did not get through",
+  stopped: "Was stopped",
+  waiting: "Waits for you",
+}
 
 /** Without the empty lines around it. */
 const bare = (text: string) => text.replace(/^(?:[ \t]*\n)+|\s+$/g, "")
@@ -201,7 +218,15 @@ export function readPrompt(all: string, hasPictures = false): { text: string; fi
     })
 
   // These first: what is in them is not looked through.
-  let text = take(all, PASTED, (_, _id, inside = "") => pasted(bare(inside)))
+  let text = take(all, LETTER, (whole) => {
+    const letter = readLetter(whole.trimEnd())
+    if (!letter) return whole
+    return {
+      name: letter.from,
+      opens: { as: "text", sticker: "newChat", detail: OF_LETTER[letter.kind], text: letter.text },
+    }
+  })
+  text = take(text, PASTED, (_, _id, inside = "") => pasted(bare(inside)))
   text = take(text, SELECTED, (whole) => {
     const selection = readSelection(whole.trimEnd())
     if (!selection) return whole

@@ -1,6 +1,7 @@
 import type { ToolCallUpdate } from "@agentclientprotocol/sdk";
 import {
   type Answer,
+  type Appearance,
   type BenchTab,
   canMove,
   type ChosenIcon,
@@ -24,14 +25,17 @@ import { Hidden } from "../bench/hidden";
 import type { TerminalClient } from "../bench/terminal-client";
 import { Terminals } from "../bench/terminals";
 import type { WebPages } from "../bench/web/pages";
+import type { House } from "../mcp/person-tools";
 import type { McpEntry } from "../mcp/entry";
 import type { Screens } from "../mcp/screens";
 import type { McpServers } from "../mcp/servers";
 import { SessionApps } from "../mcp/session-apps";
+import type { ConfigStore } from "../store/config";
 import type { OwnAppStore } from "../store/own-apps";
 import type { SessionRecord, SessionStore } from "../store/session-store";
 import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
+import type { Letters } from "./letters";
 import type { KnownAgents } from "./known-agents";
 import { Log } from "./log";
 import { linkedTo, sent, wrote } from "./outline";
@@ -54,8 +58,19 @@ export type Around = {
   store: SessionStore;
   servers: McpServers;
   ownApps: OwnAppStore;
-  /** The other chats, for the person to name to an agent. */
-  chats: { list: () => Session[] };
+  config: ConfigStore;
+  /** All sessions, for the agent that tidies them up. */
+  chats: House["chats"] & {
+    begin: (
+      agent: string,
+      folder: string,
+      text: string,
+      how: { title: string; by: string; reports: boolean },
+    ) => string;
+  };
+  letters: Letters;
+  /** Changes how the pages look that have this session open. How many there are. */
+  appear: (sessionId: string, appearance: Appearance) => number;
   /** The log of another chat, for an agent whose person named it. */
   logOf: (id: string) => Iterable<SessionEvent>;
   terminals: TerminalClient;

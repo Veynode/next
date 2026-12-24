@@ -1,20 +1,27 @@
+import { ACCENTS, type Appearance, THEMES } from "@veynode/protocol"
 import { useMediaQuery } from "@veynode/ui"
 import { getDefaultStore, useAtomValue } from "jotai"
 
 import { windowBridge } from "../data/web"
 import { oneOf, savedAtom, savedKey } from "./use-saved"
 
-const themes = ["system", "light", "dark"] as const
-export type Theme = (typeof themes)[number]
-export const themeAtom = savedAtom<Theme>("theme", oneOf(themes), true)
+export type Theme = (typeof THEMES)[number]
+export const themeAtom = savedAtom<Theme>("theme", oneOf(THEMES), true)
 
 /** Their colours are in theme.css of @veynode/ui. */
-export const accents = ["blue", "teal", "green", "yellow", "orange", "pink", "purple"] as const
+export const accents = ACCENTS
 export type Accent = (typeof accents)[number]
 export const accentAtom = savedAtom<Accent>("accent", oneOf(accents), true)
 
 /** `--paper-color` in paper.css of @veynode/ui, for what the system draws around the page of an installed app. */
 export const PAPER = { light: "#f2f2f3", dark: "#0c0c0e" }
+
+/** What an agent chose for the person. Its computer may know others than this page. */
+export function setAppearance({ theme, color }: Appearance): void {
+  const store = getDefaultStore()
+  if (theme && THEMES.includes(theme)) store.set(themeAtom, theme)
+  if (color && accents.includes(color)) store.set(accentAtom, color)
+}
 
 const SYSTEM_DARK = "(prefers-color-scheme: dark)"
 

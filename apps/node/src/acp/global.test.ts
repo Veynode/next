@@ -10,6 +10,7 @@ import type { Screens } from "../mcp/screens";
 import { McpConfigStore } from "../mcp/config";
 import { McpEntry } from "../mcp/entry";
 import { McpServers } from "../mcp/servers";
+import { ConfigStore } from "../store/config";
 import { OwnAppStore } from "../store/own-apps";
 import { SessionStore } from "../store/session-store";
 import { Awake } from "./awake";
@@ -51,11 +52,13 @@ function start(): void {
       store: new SessionStore(join(home, "data")),
       servers,
       ownApps: new OwnAppStore(home),
+      config: new ConfigStore(home),
       terminals: new TerminalClient(home, []),
       screens: {} as Screens,
       web: {} as WebPages,
       isVeynode: () => false,
       isTaken: () => false,
+      appear: () => 0,
       entry: new McpEntry(),
       awake: new Awake(() => () => {}),
       idle: new IdleAgents(),
