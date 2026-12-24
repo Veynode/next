@@ -1,22 +1,24 @@
 import { useQueryClient } from "@tanstack/react-query"
 import type { DrawLinkedPicture, DrawPicture, RowParts } from "@veynode/chat"
-import type { ToolItem } from "@veynode/chat/log"
-import type { Answer, Session } from "@veynode/protocol"
+import type { ShownItem, ToolItem } from "@veynode/chat/log"
+import { type Answer, mediaType, type Session } from "@veynode/protocol"
 import { useCallback, useMemo } from "react"
 
 import { Disconnected } from "../../../data/link"
 import { useOfSession, usePlace } from "../../../data/node"
 import { placeKey } from "../../../data/nodes"
+import { useMode } from "@veynode/navigation/react"
 import { useAppNavigator } from "../../../navigation"
 import { tell } from "../../../shell/tell"
 import { useOpenMedia } from "../file/FileMedia"
 import { wholeQuery } from "../queries"
+import { useOpenTab } from "../use-tabs"
 import { LinkedPicture } from "./LinkedPicture"
 import { NamedPicture } from "./NamedPicture"
 import { useOpenPicture } from "./PictureOverlay"
 
 /** What the rows of a session need of this page, in its talk and in the dialog of a line of steps. */
-export function useRowParts({ id: sessionId, cwd, agent }: Session): RowParts {
+export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Session): RowParts {
   const navigator = useAppNavigator()
   const place = usePlace(sessionId)
   const { node: there, view } = place
@@ -65,6 +67,18 @@ export function useRowParts({ id: sessionId, cwd, agent }: Session): RowParts {
     (picture) => <LinkedPicture {...picture} chat={sessionId} />,
     [sessionId],
   )
+  const onMedia = useOpenMedia(sessionId)
+  const phone = useMode() === "stack"
+  // What a side chat shows is beside the same chat, whose page may not read all of its files.
+  const openTab = useOpenTab(parentSessionId ?? sessionId)
+  const onShown = useCallback(
+    ({ path, url }: ShownItem) => {
+      if (path === undefined) openTab({ kind: "web", url })
+      else if (mediaType(path) !== undefined && (phone || parentSessionId !== undefined)) onMedia(path)
+      else openTab({ kind: "file", path })
+    },
+    [openTab, onMedia, phone, parentSessionId],
+  )
   return {
     cwd,
     retrying,
@@ -73,7 +87,8 @@ export function useRowParts({ id: sessionId, cwd, agent }: Session): RowParts {
     onSignIn: status === "online" ? signIn : undefined,
     goOn: status === "online" ? goOn : undefined,
     onPicture: useOpenPicture(sessionId),
-    onMedia: useOpenMedia(sessionId),
+    onMedia,
+    onShown,
     readWhole,
     drawPicture,
     drawLinked,

@@ -2,6 +2,7 @@ import type { CallToolResult, Tool } from "@modelcontextprotocol/client";
 import { type ContentBlock, stepPicture, type ToolCallContent, type ToolCallUpdate } from "@veynode/protocol";
 
 import { VEYNODE } from "../mcp/servers";
+import { SHOW_RESULT } from "../mcp/show-tool";
 import type { OwnServer } from "../mcp/veynode";
 import { parentOf } from "./outline";
 
@@ -18,7 +19,7 @@ export class OwnCalls {
   readonly #calls = new Map<string, { tool: Tool; about: string | undefined }>();
   /** What came of them, until the agent says so too. */
   readonly #gave = new Map<string, { content: CallToolResult["content"]; show: boolean }>();
-  /** The pictures that the agent shows the person, until they are in the chat. */
+  /** The pictures and files that the agent shows the person, until they are in the chat. */
   #shown: ContentBlock[] = [];
 
   /** The server for a new process of the agent, which hears nothing of the calls before. */
@@ -31,6 +32,13 @@ export class OwnCalls {
       ...own,
       call: async (name, args, toolCallId) => {
         const result = await own.call(name, args);
+        if (name === SHOW_RESULT) {
+          // The agent knows what it shows: a picture would only fill its context.
+          const { content, ...rest } = result;
+          for (const block of content)
+            this.#shown.push(...(block.type === "resource_link" ? linkOf(block) : pictureOf(block)));
+          return { ...rest, content: content.filter(({ type }) => type === "text") };
+        }
         if (toolCallId !== undefined) this.#gave.set(toolCallId, { content: result.content, show: args.show === true });
         return result;
       },
@@ -66,7 +74,7 @@ export class OwnCalls {
     return { ...mine, content, rawOutput: undefined };
   }
 
-  /** The pictures of the calls told so far that stand in the chat by themselves, once. */
+  /** What the agent shows that stand in the chat by themselves, once. */
   takeShown(): ContentBlock[] {
     const shown = this.#shown;
     this.#shown = [];
@@ -91,6 +99,10 @@ type Block = CallToolResult["content"][number];
 
 const pictureOf = (block: Block) =>
   block.type === "image" ? [{ type: "image" as const, data: block.data, mimeType: block.mimeType }] : [];
+
+const linkOf = ({ uri, name, title, size }: Extract<Block, { type: "resource_link" }>) => [
+  { type: "resource_link" as const, uri, name, ...(title && { title }), ...(size !== undefined && { size }) },
+];
 
 function partOf(block: Block): ToolCallContent[] {
   if (block.type === "image") return pictureOf(block).map(stepPicture);

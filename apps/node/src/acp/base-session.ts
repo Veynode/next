@@ -41,7 +41,7 @@ import type { Letters } from "./letters";
 import type { KnownAgents } from "./known-agents";
 import { Log } from "./log";
 import { isNamed, isWhereItWorked, namedIn, whereIs } from "./named-files";
-import { sent, wrote } from "./outline";
+import { sent, wrote, showed } from "./outline";
 import type { Scheduled } from "./scheduled";
 
 /** What is known of a log that nobody asked for in this long is let go of. To read through one of 30 MB takes some 50 ms. */
@@ -235,7 +235,7 @@ export abstract class BaseSession {
   }
 
   /**
-   * One in its folder, or one elsewhere that its agent wrote, linked to or named (`filesIn`), that the person sent, or that was brought
+   * One in its folder, or one elsewhere that its agent wrote, showed, linked to or named (`filesIn`), that the person sent, or that was brought
    * here. No other is read for a page.
    */
   async mayRead(path: string): Promise<boolean> {
@@ -243,7 +243,7 @@ export abstract class BaseSession {
     if ((await isInside(path, cwd)) || this.#given.has(path) || this.isBrought(path)) return true;
     const { events, state } = this;
     const waiting = [...state.queue, ...(state.later ?? [])];
-    if (!sent(events, waiting, path) && !wrote(events, cwd, path)) {
+    if (!sent(events, waiting, path) && !wrote(events, cwd, path) && !showed(events, path)) {
       const names = namedIn(events);
       if (!isNamed(names, cwd, path) && !isWhereItWorked(events, names, cwd, path)) return false;
     }

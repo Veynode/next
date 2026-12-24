@@ -116,7 +116,7 @@ test("an agent opens and closes tabs, but not the person's side chats", async ()
 test("a side chat's agent only looks", async () => {
   const { bench, server, call } = setup({ onlyReads: true });
   expect(server.tools.map(({ name }) => name)).toEqual([
-    ...["list_tabs", "read_terminal", "read_chat", "read_page", "screenshot_page", "read_console"],
+    ...["list_tabs", "read_terminal", "read_chat", "read_page", "screenshot_page", "read_console", "show_result"],
   ]);
   expect(await call("close_tab", { tab: "t1" })).toMatchObject({ isError: true });
   expect(bench.state.tabs).toHaveLength(2);

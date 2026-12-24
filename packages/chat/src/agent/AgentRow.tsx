@@ -16,6 +16,7 @@ import { QuestionCard } from "./QuestionCard"
 import type { Row } from "./rows"
 import { SecretCard } from "./SecretCard"
 import { SentCommand } from "./SentCommand"
+import { ShownCard } from "./ShownCard"
 import { SentTextPart } from "./SentTextPart"
 import { ShowMore } from "./ShowMore"
 import { StepRun } from "./StepRun"
@@ -84,6 +85,8 @@ export const AgentRow = memo((props: AgentRowProps) => {
           onOpen={onPicture}
         />
       )
+    case "shown":
+      return <ShownCard item={item} />
     case "thought":
       return <Thought item={item} streaming={running && item.endedAt === undefined} onSteps={onSteps} />
     case "plan":

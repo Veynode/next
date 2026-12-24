@@ -63,6 +63,15 @@ export function wrote(log: Log, cwd: string, path: string): boolean {
   return false;
 }
 
+/** Whether the agent has shown this file in the conversation. */
+export function showed(log: Log, path: string): boolean {
+  const uri = pathToFileURL(path).href;
+  for (const { update } of log.only(["shown"]) as Generator<Extract<SessionEvent, { type: "update" }>>)
+    if ("content" in update && !Array.isArray(update.content) && update.content?.type === "resource_link")
+      if (update.content.uri === uri) return true;
+  return false;
+}
+
 /** Whether the person sent this file with a prompt, or with one that waits. */
 export function sent(log: Log, waiting: SessionState["queue"], path: string): boolean {
   const uri = pathToFileURL(path).href;

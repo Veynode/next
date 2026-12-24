@@ -91,6 +91,15 @@ export type TextItem = Base & {
   turnEndedAt?: number | undefined
 }
 export type ImageItem = Base & { kind: "image"; image: Picture }
+/** What the agent made for the person to see. It has either a `path` or a `url`. */
+export type ShownItem = Base & {
+  kind: "shown"
+  name: string
+  title?: string | undefined
+  size?: number | undefined
+  path?: string | undefined
+  url?: string | undefined
+}
 export type ThoughtItem = Base & { kind: "thought"; text: string; startedAt: number; endedAt?: number | undefined }
 export type PlanItem = Base & { kind: "plan"; entries: PlanEntry[] }
 export type NoticeItem = Base & {
@@ -218,6 +227,7 @@ export type TimelineItem =
   | PromptItem
   | TextItem
   | ImageItem
+  | ShownItem
   | ThoughtItem
   | PlanItem
   | NoticeItem
@@ -609,6 +619,13 @@ function update(timeline: Growing, said: SessionUpdate, base: { id: string; seq:
       const { content, messageId = null } = said
       if (content.type === "image")
         return push(timeline, { ...base, parent, kind: "image", image: pictureOf(content) }, at)
+      if (content.type === "resource_link") {
+        const { uri, name } = content
+        const path = pathOf(uri)
+        const shown = { name, title: content.title ?? undefined, size: content.size ?? undefined }
+        const place = path === undefined ? { url: uri } : { path }
+        return push(timeline, { ...base, parent, kind: "shown", ...shown, ...place }, at)
+      }
       const text = textOf(content)
       if (!text) return
       const last = lastOf(timeline, parent)
