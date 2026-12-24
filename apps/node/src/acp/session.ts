@@ -375,7 +375,14 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** Its agent was removed, or its code was changed: then it starts anew once it rests. */
   agentChanged(): void {
     if (this.#program.installed?.() !== false) return this.serversChanged();
-    this.cancel().catch(() => {});
+    // Nor is what it waits for to wake it.
+    this.#letters.forget(this.session.id);
+    if (this.#works) this.cancel().catch(() => {});
+    else {
+      // Not `cancel`: at rest that sends what waits, which is the person's to say.
+      this.#screens.stop(this.session.id);
+      this.#dropQuestions("agent", "app", "takeover", "secret", "server");
+    }
     this.#disconnect();
   }
 

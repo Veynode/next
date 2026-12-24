@@ -1345,6 +1345,24 @@ test("an agent whose code was changed starts anew in its chats, and one that was
   expect(await entry("error")).toMatchObject({ message: expect.stringContaining("Mine is not installed") });
 });
 
+test("what waits in a chat at rest is not sent when its agent is removed", async () => {
+  const { ask, entry } = await browser();
+  await ask("agent/add", { name: "Mine", command: program.command().join(" "), env: {} });
+  const { id } = agents.installed().find(({ name }) => name === "Mine")!;
+  const { id: sessionId } = await ask("session/create", { agent: id, cwd: home, config: {} });
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/prompt", { sessionId, prompt: text("wait") });
+  await entry("prompt");
+  await ask("session/prompt", { sessionId, prompt: text("later") });
+  await node.stop();
+  node = start();
+  const again = await browser();
+  await again.ask("agent/remove", { id });
+  const { events, state } = await again.ask("session/open", { sessionId, after: 0 });
+  expect(state.queue.map(({ content }) => content)).toEqual([text("later")]);
+  expect(events.filter(({ type }) => type === "prompt")).toHaveLength(1);
+});
+
 test("an agent keeps its chat while it works, or while something of it runs in the background", async () => {
   const { ask, begin, entry } = await browser();
   const working = await begin("wait");
