@@ -30,6 +30,11 @@ body {
   flex-direction: column;
 }
 
+/* What Git or a hook says has lines, such as the names of files. */
+[data-slot="toast-words"] {
+  white-space: pre-line;
+}
+
 /* The history. Its lines have a color each, in turn: only to follow them by, so none of them means anything. */
 :root {
   --lane-0: oklch(0.62 0.17 255);

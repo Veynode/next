@@ -68,7 +68,7 @@ export async function git(
   if (child.signalCode) throw new GitError(`git ${command} took too long and was stopped`);
   if (code !== 0)
     throw new GitError(
-      explain(errors.toString() || output.toString()) || `git ${command} failed`,
+      explain(errors.toString(), output.toString()) || `git ${command} failed`,
       code,
       output.toString(),
     );
@@ -97,15 +97,33 @@ async function hear(stream: ReadableStream<Uint8Array>, exited: Promise<unknown>
   return Buffer.concat(parts);
 }
 
-/** The lines that say what went wrong, without the advice for a terminal. */
-export function explain(said: string): string {
-  const lines = said
-    .split(/[\r\n]+/)
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("hint:"));
-  const errors = lines.filter((line) => /^(error|fatal|!)/.test(line));
-  return (errors.length > 0 ? errors : lines.slice(-5))
+/** Of what is said to the person in a terminal. */
+const ADVICE =
+  /^(hint:|Aborting$|To \S+$|Please (commit|move or remove) |Please make sure you have the correct access|and the repository exists\.$|If you are sure you want to delete it)/;
+/** What failed, but not why: a hook, the remote or SSH has said that before. */
+const VAGUE =
+  /^(error: (failed to push some refs|could not fetch )|fatal: Could not read from remote|! \[remote rejected\]|.* exited with code \d)/;
+
+/** The lines that say what went wrong, without the advice for a terminal. `output`: a hook may have said it there. */
+export function explain(said: string, output = ""): string {
+  const [lines, others] = [said, output].map((text) =>
+    text
+      .split(/[\r\n]+/)
+      .map((line) => line.replace(/^remote:/, "").trim())
+      .filter((line) => line && !ADVICE.test(line)),
+  ) as [string[], string[]];
+  if (lines.length === 0) return cut(others.slice(-5));
+  const isError = (line: string) => /^(error|fatal|!)/.test(line);
+  const first = lines.findIndex(isError);
+  if (first === -1) return cut(lines.slice(-5));
+  const isVague = lines.filter(isError).every((line) => VAGUE.test(line));
+  const reason = isVague ? (first > 0 ? lines.slice(0, first) : others).slice(-5) : [];
+  // What follows an error belongs to it, such as the names of files.
+  return cut([...reason, ...lines.slice(first)]);
+}
+
+const cut = (lines: string[]) =>
+  lines
     .map((line) => line.replace(/^(error|fatal): /, ""))
     .join("\n")
     .slice(0, LONGEST_MESSAGE);
-}

@@ -235,6 +235,33 @@ test("what Git says is cut to what went wrong", () => {
   expect(
     explain("To example.com\n ! [rejected] main -> main (fetch first)\nerror: failed to push\nhint: pull first\n"),
   ).toBe("! [rejected] main -> main (fetch first)\nfailed to push");
+  expect(
+    explain(
+      "error: Your local changes to the following files would be overwritten by checkout:\n\ta.txt\n\tb.txt\n" +
+        "Please commit your changes or stash them before you switch branches.\nAborting\n",
+    ),
+  ).toBe("Your local changes to the following files would be overwritten by checkout:\na.txt\nb.txt");
+  // These lines alone say nothing of the reason.
+  const failed = "error: failed to push some refs to 'example.com'\n";
+  expect(explain(`$ lint\nsrc/a.ts:3 no-unused-vars\nerror: script "lint" exited with code 1\n`)).toBe(
+    '$ lint\nsrc/a.ts:3 no-unused-vars\nscript "lint" exited with code 1',
+  );
+  expect(
+    explain(
+      `remote: \nremote: A secret in a.txt        \nTo example.com\n ! [remote rejected] main -> main (hook declined)\n${failed}`,
+    ),
+  ).toBe(
+    "A secret in a.txt\n! [remote rejected] main -> main (hook declined)\nfailed to push some refs to 'example.com'",
+  );
+  expect(
+    explain(
+      "ssh: connect to host example.com port 22: Connection refused\nfatal: Could not read from remote repository.\n\n" +
+        "Please make sure you have the correct access rights\nand the repository exists.\n",
+    ),
+  ).toBe("ssh: connect to host example.com port 22: Connection refused\nCould not read from remote repository.");
+  expect(explain(failed, "2 of 10 tests failed\n")).toBe(
+    "2 of 10 tests failed\nfailed to push some refs to 'example.com'",
+  );
   expect(explain("On branch main\nnothing to commit, working tree clean\n")).toBe(
     "On branch main\nnothing to commit, working tree clean",
   );
