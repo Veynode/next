@@ -11,6 +11,7 @@ import {
   type SessionEntry,
 } from "@veynode/protocol";
 import {
+  appendFileSync,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -272,6 +273,7 @@ let program: AgentProgram;
 let engineFile: string | undefined;
 /** What was done about this computer's sleep. */
 let sleep: ("held off" | "let go")[];
+let agents: KnownAgents;
 let node: ReturnType<typeof serve>;
 const sockets: WebSocket[] = [];
 
@@ -281,7 +283,7 @@ const start = (port = 0, key = "", onStop?: () => void) =>
     key,
     ...(onStop && { onStop }),
     origins: [ORIGIN],
-    agents: new KnownAgents([program, { ...program, id: "other", name: "Other" }], join(home, "data")),
+    agents: (agents = new KnownAgents([program, { ...program, id: "other", name: "Other" }], join(home, "data"))),
     store: new SessionStore(join(home, "data")),
     folderIcons: new FolderIconStore(join(home, "data")),
     pushes: new PushStore(join(home, "data")),
@@ -904,6 +906,19 @@ test("sessions are still there after a restart and go on", async () => {
   expect(await entry("update")).toMatchObject({ update: { content: { text: "You said two" } } });
 });
 
+test("an App whose tool ran when the node stopped has no result any more", async () => {
+  const sessionId = await (await browser()).begin("wait");
+  await written("prompted");
+  await node.stop();
+  const app = { id: "slow", server: "prices", tool: "show", title: "Slow", input: {}, view: "v" };
+  const file = join(home, "data", "sessions", sessionId, "events.jsonl");
+  const seq = readFileSync(file, "utf8").trim().split("\n").length + 1;
+  appendFileSync(file, `${JSON.stringify({ seq, at: 1, type: "app", app })}\n`);
+  node = start();
+  const { events } = await (await browser()).ask("session/open", { sessionId, after: 0 });
+  expect(events.slice(1)).toMatchObject([{ type: "app" }, { type: "app_result", result: null }, { type: "error" }]);
+});
+
 test("a session is called what its agent says, until the person renames it", async () => {
   const before = await browser();
   const sessionId = await before.begin("title");
@@ -1204,6 +1219,45 @@ test("a side chat goes with its session, and with a tab that cannot come back", 
   expect((await browser()).hello.sessions).toMatchObject([{ id: second }]);
 });
 
+test("side chats that ask or work go with their session, and so do their agents", async () => {
+  const { ask, begin, entry, until } = await browser();
+  const parent = await begin("one");
+  await ask("session/open", { sessionId: parent, after: 0 });
+  await entry("turn_end");
+  for (const words of ["ask", "wait"])
+    await ask("bench/open", { sessionId: parent, kind: "chat", prompt: text(words) });
+  const sides = (await browser()).hello.sessions.flatMap(({ id, parentSessionId }) => (parentSessionId ? [id] : []));
+  for (const sessionId of sides) await ask("session/open", { sessionId, after: 0 });
+  await entry("permission");
+  await eventually(() => readFileSync(join(home, "prompted"), "utf8").includes("wait"));
+  await ask("session/remove", { sessionId: parent });
+  for (const id of sides)
+    await until((m) => ("event" in m && m.event === "session_removed" && m.sessionId === id ? true : undefined));
+  await eventually(() => !pids().some(runs));
+  expect(readdirSync(join(home, "data", "sessions"))).toHaveLength(1);
+});
+
+test("a side chat that worked when the node stopped is there again, also when it is read before its session", async () => {
+  const { ask, begin, entry } = await browser();
+  const parent = await begin("one");
+  await ask("session/open", { sessionId: parent, after: 0 });
+  await entry("turn_end");
+  await ask("bench/open", { sessionId: parent, kind: "chat", prompt: text("wait") });
+  await eventually(() => readFileSync(join(home, "prompted"), "utf8").includes("wait"));
+  await node.stop();
+  const { all } = SessionStore.prototype;
+  const order = spyOn(SessionStore.prototype, "all").mockImplementation(function (this: SessionStore) {
+    return all.call(this).toSorted((a) => (a.session.parentSessionId ? -1 : 1));
+  });
+  node = start();
+  order.mockRestore();
+  const { sessions } = (await browser()).hello;
+  expect(sessions.map(({ parentSessionId, status }) => [parentSessionId, status])).toEqual([
+    [parent, "idle"],
+    [undefined, "idle"],
+  ]);
+});
+
 test("a side chat waits on the disk for its session, when that cannot be read", async () => {
   const { ask, begin } = await browser();
   const sessionId = await begin("one");
@@ -1284,6 +1338,44 @@ test("another agent goes on with a chat, and each hears once what it has not see
   expect(back).toMatch(/know by it\.\n\nPerson:\nsecond\n.*You said third\n<\/veynode_context>, fourth$/s);
   const { events } = await after.ask("session/open", { sessionId, after: 0 });
   expect(events.flatMap((one) => (one.type === "agent" ? [one.name] : []))).toEqual(["Other", "Fake"]);
+});
+
+test("an agent whose code was changed starts anew in its chats, and one that was removed ends in them", async () => {
+  const { ask, entry } = await browser();
+  await ask("agent/add", { name: "Mine", command: program.command().join(" "), env: {} });
+  const { id } = agents.installed().find(({ name }) => name === "Mine")!;
+  const { id: sessionId } = await ask("session/create", { agent: id, cwd: home, config: {} });
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/prompt", { sessionId, prompt: text("one") });
+  await entry("turn_end");
+  const before = pids().filter(runs);
+  await agents.again("Mine");
+  await eventually(() => !before.some(runs));
+  await ask("session/prompt", { sessionId, prompt: text("wait") });
+  await eventually(() => readFileSync(join(home, "prompted"), "utf8").includes("wait"));
+  await ask("agent/remove", { id });
+  expect(await entry("turn_end", 2)).toMatchObject({ stopReason: "cancelled" });
+  await eventually(() => !pids().some(runs));
+  await ask("session/prompt", { sessionId, prompt: text("two") });
+  expect(await entry("error")).toMatchObject({ message: expect.stringContaining("Mine is not installed") });
+});
+
+test("what waits in a chat at rest is not sent when its agent is removed", async () => {
+  const { ask, entry } = await browser();
+  await ask("agent/add", { name: "Mine", command: program.command().join(" "), env: {} });
+  const { id } = agents.installed().find(({ name }) => name === "Mine")!;
+  const { id: sessionId } = await ask("session/create", { agent: id, cwd: home, config: {} });
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/prompt", { sessionId, prompt: text("wait") });
+  await entry("prompt");
+  await ask("session/prompt", { sessionId, prompt: text("later") });
+  await node.stop();
+  node = start();
+  const again = await browser();
+  await again.ask("agent/remove", { id });
+  const { events, state } = await again.ask("session/open", { sessionId, after: 0 });
+  expect(state.queue.map(({ content }) => content)).toEqual([text("later")]);
+  expect(events.filter(({ type }) => type === "prompt")).toHaveLength(1);
 });
 
 test("an agent keeps its chat while it works, or while something of it runs in the background", async () => {

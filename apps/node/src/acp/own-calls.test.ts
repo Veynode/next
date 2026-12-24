@@ -62,6 +62,15 @@ test("a picture that the agent shows is in the chat by itself, once, and not in 
   expect(calls.takeShown()).toEqual([]);
 });
 
+test("a picture that an agent shows is in the chat also when nothing says which of its calls it is of", async () => {
+  const calls = new OwnCalls();
+  const { call } = calls.of(own);
+  await call("screenshot_page", { show: false });
+  expect(calls.takeShown()).toEqual([]);
+  await call("screenshot_page", { show: true });
+  expect(calls.takeShown()).toEqual([image]);
+});
+
 test("with Codex it is no command, and its picture is not there twice", async () => {
   const calls = new OwnCalls();
   const { call } = calls.of(own);

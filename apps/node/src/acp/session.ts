@@ -65,7 +65,7 @@ import { handoff, LEFT_OUT, transcriptOf } from "./handoff";
 import { lastMessage, lastWords } from "./last-words";
 import type { Correspondent } from "./letters";
 import { Later } from "./later";
-import { markMentions, type Mentionable, mentionedIn } from "./mentions";
+import { markMentions, type Mentionable, mentionedIn, withAgentsWords } from "./mentions";
 import { OwnCalls } from "./own-calls";
 import { readQuota } from "./quota";
 import {
@@ -86,6 +86,7 @@ import {
   withoutRepeats,
 } from "./session-state";
 
+type Beside = Pick<BaseSession, "bench" | "terminals" | "hidden">;
 /** What a side chat needs of the session it belongs to. */
 export type Parent = {
   /** Its id in the side chat's agent, once that has it for good. */
@@ -94,8 +95,8 @@ export type Parent = {
   missed: () => Iterable<SessionEvent> | undefined;
   /** Where the files sent to it are. */
   files: string;
-  /** Its tabs, which are those beside the side chat too. */
-  beside: () => Pick<BaseSession, "bench" | "terminals" | "hidden">;
+  /** Its tabs, which are those beside the side chat too. Not there before it is read from disk, or once it is removed. */
+  beside: () => Beside | undefined;
 };
 
 /**
@@ -107,7 +108,7 @@ type Asked = {
   give: (answer: Given) => void;
   by: By;
   asking: Asking;
-  takeover?: (Takeover & { runs?: true }) | undefined;
+  takeover?: (Takeover & { runs?: true | undefined }) | undefined;
   /** Puts a secret in its place. It is gone once the person gave one. */
   put?: ((secret: string) => Promise<void>) | undefined;
 };
@@ -269,6 +270,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     // The node stopped in the middle of a turn, or while something was asked. That cannot be answered any more.
     if (record.session.status !== "idle") {
       const wasAsked = this.#closeQuestions();
+      this.apps.endComing();
       if (wasAsked || this.events.isInTurn) this.#logFailure({ kind: "restarted", agent: program.name });
       this.#setStatus("idle");
     }
@@ -368,6 +370,20 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#outdated = true;
     if (!this.#isBusy) this.#restWhenIdle();
     if (this.#draft) this.prepare();
+  }
+
+  /** Its agent was removed, or its code was changed: then it starts anew once it rests. */
+  agentChanged(): void {
+    if (this.#program.installed?.() !== false) return this.serversChanged();
+    // Nor is what it waits for to wake it.
+    this.#letters.forget(this.session.id);
+    if (this.#works) this.cancel().catch(() => {});
+    else {
+      // Not `cancel`: at rest that sends what waits, which is the person's to say.
+      this.#screens.stop(this.session.id);
+      this.#dropQuestions("agent", "app", "takeover", "secret", "server");
+    }
+    this.#disconnect();
   }
 
   /** Sends a prompt now. While the agent works it waits, for `#steer` or the end of the turn. */
@@ -651,13 +667,17 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.terminals.run(terminal.tabId);
     asked.takeover = { ...asked.takeover, runs: true };
     this.#setStatus(this.session.status);
-    this.terminals
+    void this.terminals
       .isOver(terminal.tabId, () => this.#asked.get(requestId) === asked)
-      .then(
-        (isOver) => isOver && asked.give({ kind: "handed_back", done: true, ended: true }),
-        // Its tab was closed. The person can still say how it went.
-        () => {},
-      );
+      // Its tab was closed.
+      .catch(() => false)
+      .then((isOver) => {
+        if (isOver) return asked.give({ kind: "handed_back", done: true, ended: true });
+        if (this.#asked.get(requestId) !== asked) return;
+        // Nobody knows when it ends. The person can still say how it went.
+        asked.takeover = { ...asked.takeover!, runs: undefined };
+        this.#setStatus(this.session.status);
+      });
   }
 
   /** Puts a secret where the question says, once. An error says why it is not there. */
@@ -755,7 +775,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /** The session its tabs are of. */
-  get #beside(): ReturnType<Parent["beside"]> {
+  get #beside(): Beside {
     return this.#parent?.beside() ?? this;
   }
 
@@ -1318,7 +1338,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     void this.#ask((requestId) => ({ type: "takeover", requestId, takeover }), "takeover").then((answer) => {
       const isDone = answer.kind === "handed_back" && answer.done;
       if (takeover.terminal && !isDone) this.terminals.takeBack(takeover.terminal.tabId);
-      if (answer.kind !== "cancelled") this.prompt([{ type: "text", text: handedBack(takeover, answer) }]);
+      if (answer.kind !== "cancelled") this.prompt(handedBack(takeover, answer));
     });
   }
 
@@ -1343,7 +1363,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     };
     void this.#ask((requestId) => ({ type: "secret", requestId, secret }), "secret", undefined, put).then((answer) => {
       stopped.abort();
-      if (answer.kind !== "cancelled") this.prompt([{ type: "text", text: secretGiven(secret, answer, went) }]);
+      if (answer.kind !== "cancelled") this.prompt([withAgentsWords(secretGiven(secret, answer, went))]);
     });
   }
 
@@ -1372,7 +1392,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     await this.#work;
     if (this.#cancelled || this.over) return;
     const tools = this.#outdated ? "You get its tools once nothing of yours runs in the background" : HAS_TOOLS;
-    this.prompt([{ type: "text", text: went.replace(HAS_TOOLS, tools) }]);
+    this.prompt([withAgentsWords(went.replace(HAS_TOOLS, tools))]);
   }
 
   async #offerAgent(name: string, command: string): Promise<string> {
@@ -1398,7 +1418,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (!chosen) return;
     const went = chosen === "add" ? await this.#addAgent(name, command) : `I do not want the agent ${name}`;
     await this.#work;
-    if (!this.#cancelled && !this.over) this.prompt([{ type: "text", text: went }]);
+    if (!this.#cancelled && !this.over) this.prompt([withAgentsWords(went)]);
   }
 
   #addAgent(name: string, command: string): Promise<string> {
@@ -1781,12 +1801,13 @@ function asCode(text: string): string {
   return `${ticks} ${text} ${ticks}`;
 }
 
-/** What the person says when they give it back, as they would write it. */
-function handedBack({ task }: Takeover, answer: Given): string {
-  if (answer.kind !== "handed_back") return `Find another way, please: ${task}`;
-  if ("ended" in answer) return `The command has ended: ${task}\n\nLook in the terminal how it went`;
+/** What the person says when they give it back, as they would write it. Only their note is in their own words. */
+function handedBack({ task }: Takeover, answer: Given): PromptContent[] {
+  if (answer.kind !== "handed_back") return [withAgentsWords(`Find another way, please: ${task}`)];
+  if ("ended" in answer) return [withAgentsWords(`The command has ended: ${task}\n\nLook in the terminal how it went`)];
   const note = answer.note?.trim();
-  return `${answer.done ? "Done" : "I could not do it"}: ${task}${note ? `\n\n${note}` : ""}`;
+  const went = `${answer.done ? "Done" : "I could not do it"}: ${task}`;
+  return note ? [withAgentsWords(`${went}\n`), { type: "text", text: note }] : [withAgentsWords(went)];
 }
 
 /** What the person says of a secret they were asked for, without it. */

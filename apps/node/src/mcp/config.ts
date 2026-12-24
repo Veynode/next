@@ -2,7 +2,7 @@ import type { AppEntry, McpServerConfig } from "@veynode/protocol";
 import { join } from "node:path";
 
 import { isWindows } from "../programs";
-import { readJson, replaceFile } from "../store/json-file";
+import { leaveOut, readJson, replaceFile } from "../store/json-file";
 import type { KeptSignIn } from "./sign-in";
 
 export type KeptServer = McpServerConfig & {
@@ -26,7 +26,11 @@ export class McpConfigStore {
 
   constructor(home: string) {
     this.#file = join(home, "mcp-servers.json");
-    this.#configs = readJson<Configs>(this.#file) ?? {};
+    const kept = Object.entries(readJson<Record<string, unknown>>(this.#file) ?? {});
+    const usable = kept.map(([name, server]) => [name, usableOf(server)] as const);
+    this.#configs = Object.fromEntries(usable.flatMap(([name, server]) => (server ? [[name, server]] : [])));
+    const others = usable.flatMap(([name, server]) => (server ? [] : [name]));
+    if (others.length > 0) leaveOut(this.#file, others.join(", "), this.#configs);
   }
 
   all(): Configs {
@@ -46,6 +50,17 @@ export class McpConfigStore {
     replaceFile(this.#file, JSON.stringify(configs));
     this.#configs = configs;
   }
+}
+
+/** What was kept of a server, or undefined when somebody wrote something else there by hand. */
+function usableOf(kept: unknown): KeptServer | undefined {
+  if (kept === null || typeof kept !== "object") return undefined;
+  if ("url" in kept) {
+    const { url, headers } = kept as { url: unknown; headers?: Record<string, string> | null };
+    return typeof url === "string" ? { ...kept, url, headers: headers ?? {} } : undefined;
+  }
+  const { command, env } = kept as { command?: unknown; env?: Record<string, string> | null };
+  return typeof command === "string" ? { ...kept, command, env: env ?? {} } : undefined;
 }
 
 /**

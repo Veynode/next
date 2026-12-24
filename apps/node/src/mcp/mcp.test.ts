@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import type { Method, NodeMessage, Params, Results, SessionEntry, SessionEvent } from "@veynode/protocol";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,6 +8,7 @@ import { KnownAgents } from "../acp/known-agents";
 import { Desktop } from "../bench/desktop";
 import { WebPages } from "../bench/web/pages";
 import { TerminalClient } from "../bench/terminal-client";
+import { Terminals } from "../bench/terminals";
 import { serve } from "../server";
 import { AccountStore } from "../store/account-store";
 import { ConfigStore } from "../store/config";
@@ -235,6 +236,14 @@ async function withApp() {
   await page.entry("app_result");
   return { ...page, sessionId, app, appId: app.id };
 }
+
+test("an App that comes when its chat was deleted leaves nothing on the disk", async () => {
+  const { ask, sessionId } = await withApp();
+  const opening = refusal(ask("bench/open", { sessionId, kind: "entry", server: "prices", tool: "overview" }));
+  await ask("session/remove", { sessionId });
+  expect(await opening).toContain("does not exist");
+  expect(existsSync(join(home, "data", "sessions", sessionId))).toBe(false);
+});
 
 test("a server is tried when it is added, and what is secret stays on the node", async () => {
   const { ask, find } = await browser();
@@ -589,8 +598,9 @@ test("what only the person can do is there after the turn, and how it went is th
     requestId,
     answer: { kind: "handed_back", done: false, note: "It wants a code" },
   });
-  const text = "I could not do it: Sign in to the shop\n\nIt wants a code";
-  await entry("prompt", ({ content }) => content[0]?.type === "text" && content[0].text === text);
+  // Apart: only the second is the person's own.
+  const texts = ["I could not do it: Sign in to the shop\n", "It wants a code"];
+  await entry("prompt", ({ content }) => content.map((one) => one.type === "text" && one.text).join() === texts.join());
   await entry("turn_end");
   expect((await until("idle")).takeover).toBeUndefined();
 
@@ -603,6 +613,29 @@ test("what only the person can do is there after the turn, and how it went is th
   const { events } = await ask("session/open", { sessionId, after: 0 });
   expect(events.filter(({ type }) => type === "prompt")).toHaveLength(4);
   expect(events.at(-1)).toMatchObject({ type: "answer", answer: { kind: "cancelled" } });
+});
+
+test("a command does not run for ever when its terminal cannot say that it is over", async () => {
+  // As one from an older Veynode.
+  const isOver = spyOn(Terminals.prototype, "isOver").mockResolvedValue(false);
+  const { ask, entry, heard, turn } = await browser();
+  const { id: sessionId } = await ask("session/create", { agent: "fake", config: {} });
+  await ask("session/open", { sessionId, after: 0 });
+  const said = {
+    task: "Start the server",
+    reason: "It is yours",
+    until: "It listens",
+    place: "terminal",
+    command: "bun run dev",
+  };
+  await turn(sessionId, `call hand_over ${JSON.stringify(said)}`);
+  const { requestId } = await entry("takeover");
+  await ask("session/run", { sessionId, requestId });
+  await ask("session/open", { sessionId, after: 0 });
+  isOver.mockRestore();
+  const runs = heard.flatMap((one) => ("event" in one && one.event === "session" ? [one.session.takeover] : []));
+  expect(runs.slice(-2)).toMatchObject([{ requestId, runs: true }, { requestId }]);
+  expect(runs.at(-1)).not.toHaveProperty("runs");
 });
 
 test("a secret goes to its place once, and nobody else gets to see it", async () => {

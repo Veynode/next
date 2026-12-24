@@ -31,7 +31,10 @@ export class OwnCalls {
       ...own,
       call: async (name, args, toolCallId) => {
         const result = await own.call(name, args);
-        if (toolCallId !== undefined) this.#gave.set(toolCallId, { content: result.content, show: args.show === true });
+        const show = args.show === true;
+        if (toolCallId !== undefined) this.#gave.set(toolCallId, { content: result.content, show });
+        // Over HTTP nothing says which of the agent's calls it is, nor whether that is a subagent's.
+        else if (show) this.#shown.push(...result.content.flatMap(pictureOf));
         return result;
       },
     };

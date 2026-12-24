@@ -155,6 +155,15 @@ export class SessionApps {
     this.#session.onNotes(this.notes);
   }
 
+  /** The node was started again: what their tools still had to show does not come any more. */
+  endComing(): void {
+    const without = new Set<string>();
+    for (const event of this.#session.events("app", "app_result"))
+      if (event.type === "app") without.add(event.app.id);
+      else if (event.type === "app_result") without.delete(event.appId);
+    for (const appId of without) this.#session.log({ type: "app_result", appId, result: null });
+  }
+
   /** The agent has ended, and with it what a server kept for it. */
   agentEnded(): void {
     for (const server of this.#servers.all()) server.letGo(this);

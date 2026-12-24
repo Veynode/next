@@ -1,5 +1,6 @@
 import {
   closeSync,
+  copyFileSync,
   existsSync,
   fsyncSync,
   mkdirSync,
@@ -21,11 +22,21 @@ export function readJson<T>(file: string): T | undefined {
   try {
     return JSON.parse(readFileSync(file, "utf8")) as T;
   } catch (error) {
-    const aside = `${file}.broken-${Date.now()}`;
+    const aside = asideOf(file);
     renameSync(file, aside);
     console.warn(`${file} cannot be read and is now called ${basename(aside)}:`, error);
     return undefined;
   }
+}
+
+const asideOf = (file: string): string => `${file}.broken-${Date.now()}`;
+
+/** Leaves something out of a file for good. All that was in it is still there under another name. */
+export function leaveOut(file: string, what: string, rest: unknown): void {
+  const aside = asideOf(file);
+  copyFileSync(file, aside);
+  replaceFile(file, JSON.stringify(rest));
+  console.warn(`${what} in ${file} cannot be used and is left out. ${basename(aside)} still has it`);
 }
 
 /** Only the person's account reads it: these files have keys in them. */
