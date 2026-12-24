@@ -74,7 +74,7 @@ test("where it is not to do so by itself, it only says that there is one", async
   await pass(60 * MINUTE);
   expect(did).toEqual([]);
   expect(updates.now.next).toBe("1.1.0");
-  expect(updates.change(false)).toEqual([]);
+  expect(await updates.change(false)).toEqual([]);
   await pass(1);
   expect(did).toEqual(["get 1.1.0", "change 1.1.0"]);
 });
@@ -84,16 +84,38 @@ test("it asks before it breaks into a chat, also into one that began while it wa
   await pass(2 * MINUTE);
   const chat = { sessionId: "s", title: "Fix it" };
   working = [chat];
-  expect(updates.change(false)).toEqual([chat]);
+  expect(await updates.change(false)).toEqual([chat]);
   expect(did).toEqual([]);
   working = [];
-  updates.change(false);
+  void updates.change(false);
   working = [chat];
   await pass(1);
   expect(did).toEqual(["get 1.1.0"]);
   expect(updates.now.stage).toBe("ready");
-  expect(updates.change(true)).toEqual([]);
+  expect(await updates.change(true)).toEqual([]);
   expect(did).toEqual(["get 1.1.0", "change 1.1.0"]);
+});
+
+test("one that has not looked yet does so when it is told to update, and two who tell it start one update", async () => {
+  let looked = 0;
+  updater.newest = async () => {
+    looked++;
+    return "1.1.0";
+  };
+  expect(await Promise.all([updates.change(false), updates.change(false)])).toEqual([[], []]);
+  await pass(1);
+  expect(looked).toBe(1);
+  expect(did).toEqual(["get 1.1.0", "change 1.1.0"]);
+});
+
+test("told to update, it says why it cannot", async () => {
+  updater.newest = async () => undefined;
+  await expect(updates.change(true)).rejects.toThrow("There is no newer version");
+  updater.newest = async () => {
+    throw new Error("the answer was 503");
+  };
+  await expect(updates.change(true)).rejects.toThrow("Nobody could be asked for a newer version: the answer was 503");
+  expect(did).toEqual([]);
 });
 
 test("a version that did not start is not tried again by itself, but the one after it is", async () => {

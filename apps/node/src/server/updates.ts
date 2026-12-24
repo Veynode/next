@@ -74,7 +74,12 @@ export class Updates {
   }
 
   /** Changes to the newer version now, or answers with the chats that this would break into. */
-  change(anyway: boolean): Interrupted {
+  async change(anyway: boolean): Promise<Interrupted> {
+    // Else the person would hear that there is none because nobody has looked yet.
+    if (this.#now.next === undefined)
+      await this.check().catch((error: Error) => {
+        throw new Error(`Nobody could be asked for a newer version: ${error.message}`);
+      });
     const { next, stage, byHand } = this.#now;
     if (next === undefined) throw new Error("There is no newer version");
     if (byHand) throw new Error("This computer cannot update itself");
