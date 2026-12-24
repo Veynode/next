@@ -22,6 +22,35 @@ export type SecretPlaces = {
   field?: ((ref: string) => Promise<SecretTarget>) | undefined;
 };
 
+const input = z.object({
+  what: plainLine(100).describe("What it is, in a few words: Password of the test database"),
+  reason: plainLine(300).describe(
+    "What for, in up to eight words: To run the migration. The card itself says where it goes",
+  ),
+  tab: z.string().optional().describe("A terminal tab where something waits for it now, from list_tabs"),
+  command: plainLine(1000)
+    .optional()
+    .describe(
+      "One line that asks for it without showing it, such as sudo or ssh. It is started in a new terminal once they " +
+        "have given it. Put all in it that needs the password: it is not remembered for your own commands",
+    ),
+  ref: z
+    .string()
+    .optional()
+    .describe(
+      "A field on the screen of this computer that hides what is in it, from computer_look. It takes the place of what " +
+        "is there",
+    ),
+  file: plainLine(500)
+    .optional()
+    .describe("A file of settings in your folder that Git ignores, such as .env. Do not read it afterwards"),
+  variable: z
+    .string()
+    .regex(/^[A-Za-z_][A-Za-z0-9_]{0,99}$/)
+    .optional()
+    .describe("The name it gets in that file: DATABASE_PASSWORD"),
+});
+
 /** The agent says where a secret goes and never gets it: neither the secret nor something that stands for it. */
 export function askSecretTool(
   places: SecretPlaces,
@@ -33,37 +62,11 @@ export function askSecretTool(
     description:
       "Asks the person for a password, a key or a token that you need and do not get to see. They write it into a card in " +
       "the conversation, which says where it goes, and Veynode puts it there, once. Say one place: `tab`, `command`, " +
-      "`ref`, or `file` with `variable`. It does not wait for them. End your turn after it: their next message says " +
+      `${places.field ? "`ref`, " : ""}or \`file\` with \`variable\`. It does not wait for them. End your turn after it: their next message says ` +
       "whether it is there.",
     reads: false,
-    input: z.object({
-      what: plainLine(100).describe("What it is, in a few words: Password of the test database"),
-      reason: plainLine(300).describe(
-        "What for, in up to eight words: To run the migration. The card itself says where it goes",
-      ),
-      tab: z.string().optional().describe("A terminal tab where something waits for it now, from list_tabs"),
-      command: plainLine(1000)
-        .optional()
-        .describe(
-          "One line that asks for it without showing it, such as sudo or ssh. It is started in a new terminal once they " +
-            "have given it. Put all in it that needs the password: it is not remembered for your own commands",
-        ),
-      ref: z
-        .string()
-        .optional()
-        .describe(
-          "A field on the screen of this computer that hides what is in it, from computer_look. It takes the place of what " +
-            "is there",
-        ),
-      file: plainLine(500)
-        .optional()
-        .describe("A file of settings in your folder that Git ignores, such as .env. Do not read it afterwards"),
-      variable: z
-        .string()
-        .regex(/^[A-Za-z_][A-Za-z0-9_]{0,99}$/)
-        .optional()
-        .describe("The name it gets in that file: DATABASE_PASSWORD"),
-    }),
+    // What can never be is not offered.
+    input: places.field ? input : input.omit({ ref: true }),
     run: async ({ what, reason, ...where }) => {
       ask({ what, reason }, await targetOf(where, places));
       const asked = "The person is asked now. End your turn: you go on by yourself when they have answered";
@@ -77,13 +80,12 @@ type Where = Partial<Record<"tab" | "command" | "ref" | "file" | "variable", str
 
 function targetOf({ tab, command, ref, file, variable }: Where, places: SecretPlaces): Promise<SecretTarget> {
   if ([tab, command, ref, file].filter((one) => one !== undefined).length !== 1)
-    throw new Error("Say one place: tab, command, ref, or file with variable");
+    throw new Error(`Say one place: tab, command, ${places.field ? "ref, " : ""}or file with variable`);
   if ((file === undefined) !== (variable === undefined)) throw new Error("A file needs the variable, and only a file");
   if (tab !== undefined) return waitingIn(tab, places);
   if (command !== undefined) return startedWith(command, places);
   if (file !== undefined) return writtenTo(file, variable!, places);
-  if (!places.field) throw new Error("You cannot use the screen of this computer. Say another place");
-  return places.field(ref!);
+  return places.field!(ref!);
 }
 
 async function waitingIn(tabId: string, { terminals, titleOf }: SecretPlaces): Promise<SecretTarget> {
