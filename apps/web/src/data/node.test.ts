@@ -691,28 +691,32 @@ test("they stay also when the reader leaves and comes back, when their list is g
   place.onAtEndChange?.(true)
 })
 
-test("a reader further up reads on in a session of a node that has no parts", async () => {
+test("a part that could not be read is asked for again, and nothing else is", async () => {
   const { store, sockets } = setup()
   store.subscribeSession("s", () => {})
   const [socket] = sockets
   const place = readingPlace("s")
   socket!.hello()
+  socket!.say({ id: 1, result: { state, events: texts(9001, 1000), earlier: earlier(9001) } })
+  await settled()
   place.onAtEndChange?.(false)
-  place.onPositionChange?.({ key: "100", top: 0, seen: undefined })
-  socket!.say({ id: 1, result: { state, events: texts(1, 1000) } })
+  const rows = seeing("100")
+  void store.readEarlier("s", rows)
+  socket!.say({ id: 2, error: "The log could not be read" })
   await settled()
-  socket!.say({ event: "log", sessionId: "s", entries: texts(1001, 8000) })
-  await drawn()
-  expect(seqsOf(store).at(-1)).toBe(5000)
-  void store.readLater("s", seeing("100"))
-  socket!.say({ id: 2, error: "Unknown method" })
+  void store.readEarlier("s", rows)
+  expect(socket!.sent.at(-1)).toMatchObject({ id: 3, method: "session/earlier", params: { before: 9001 } })
+  socket!.say({ id: 3, result: { events: texts(1, 9000) } })
   await settled()
-  expect(socket!.sent.at(-1)).toMatchObject({ method: "session/open", params: { after: 0 } })
-  socket!.say({ id: 3, result: { state, events: texts(1, 9000) } })
-  await drawn()
-  // It is not let go again, or the reader would never get past that place.
-  expect(seqsOf(store).at(-1)).toBe(9000)
-  place.onPositionChange?.(undefined)
+  const from = seqsOf(store).at(-1)! + 1
+  void store.readLater("s", rows)
+  socket!.say({ id: 4, error: "The log could not be read" })
+  await settled()
+  void store.readLater("s", rows)
+  expect(socket!.sent.slice(3)).toMatchObject([
+    { method: "session/later", params: { from } },
+    { method: "session/later", params: { from } },
+  ])
   place.onAtEndChange?.(true)
 })
 

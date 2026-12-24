@@ -492,8 +492,9 @@ export class NodeStore {
       // Or it would be read again without that, and then ask for it again.
       if (isShort && !isFurtherUp(sessionId)) opened.most = Math.max(opened.most, 2 * timeline.items.length)
       this.#drawNow()
-    } catch {
-      // The connection went. It is asked for with the next one.
+    } catch (error) {
+      // When the connection went it is asked for with the next one, and else when the reader goes on.
+      if (!(error instanceof Disconnected)) opened.wantsEarlier = false
     }
   }
 
@@ -535,11 +536,7 @@ export class NodeStore {
       this.#drawNow()
     } catch (error) {
       // As above.
-      if (error instanceof Disconnected) return
-      opened.wantsLater = false
-      // A node of an older version gives only all of it. So nothing of that is let go while they read it.
-      opened.most = Infinity
-      if (opened.listeners.size > 0) await this.#open(sessionId, opened, true)
+      if (!(error instanceof Disconnected)) opened.wantsLater = false
     }
   }
 
