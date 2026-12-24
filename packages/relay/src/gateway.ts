@@ -105,7 +105,7 @@ export class Gateway {
       case "/api/devices/leave":
         await devices.leave(member, read(deviceRequests[what]));
         await changed();
-        break;
+        return null;
       case "/api/devices/end":
         await devices.remove(member, read(deviceRequests[what]), (sessions) =>
           accounts.end(request, member.account, sessions, ip),
@@ -115,7 +115,7 @@ export class Gateway {
         break;
       case "/api/login/hand":
         await devices.handLogin(read(deviceRequests[what]));
-        break;
+        return null;
       case "/api/passkeys/add":
         await devices.addPasskey(member, read(deviceRequests[what]));
         break;

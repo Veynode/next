@@ -3,7 +3,7 @@ import { Refusal } from "./refusal";
 
 /** What of a request the other gateway has to see, and what of its answer who asked. No cookie either way. */
 const THERE = ["authorization", "content-type", "accept-language", "user-agent"];
-const BACK = ["content-type", "set-auth-token", "x-retry-after"];
+const BACK = ["content-type", "set-auth-token"];
 
 /** Where the links in its mails lead: to a page of the web app here. */
 const LINKS: Record<string, [name: string, page: string]> = {

@@ -240,7 +240,7 @@ export class AccountClient {
   /** Lets in the computer that asks with this key, where `vn login` waits: see `askOnPage`. */
   async letIn(key: string): Promise<void> {
     const { code } = await this.loginCode();
-    await this.#tell(this.#signedIn().ask, "/api/login/hand", { to: key, sealed: await sealHanded(code, key) });
+    await this.#signedIn().ask.post("/api/login/hand", { to: key, sealed: await sealHanded(code, key) });
   }
 
   async peek({ code, gateway }: Params<"account/peek">): Promise<{ email: string }> {
