@@ -306,10 +306,14 @@ export function serve(options: ServerOptions) {
     },
   });
 
-  /** On whatever name of this computer: an App's leads to a port of these too. The gateway has the app as well. */
+  /**
+   * On whatever name of this computer: an App's leads to a port of these too. The gateway has the app as well, and that
+   * of the account may be another one than the usual one.
+   */
   const isVeynode = (url: string) => {
     const { port, host } = new URL(url);
-    return [`http://localhost:${server.port}`, ...origins, options.gateway].some((own) =>
+    const gateway = options.account.now()?.gateway ?? options.gateway;
+    return [`http://localhost:${server.port}`, ...origins, options.gateway, gateway].some((own) =>
       isLocalAddress(own) ? new URL(own).port === port : URL.canParse(own) && new URL(own).host === host,
     );
   };
