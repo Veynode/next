@@ -16,7 +16,7 @@ import { ComputerPicker } from "../agents/ComputerPicker"
 import { FolderPicker } from "../agents/FolderPicker"
 import { NotConnected } from "../../shell/NotConnected"
 import { tell } from "../../shell/tell"
-import { agentsQuery } from "../agents/queries"
+import { installedAgentsQuery } from "../agents/queries"
 import { PastChatsButton } from "../agents/PastChatsButton"
 import { useSessionLink } from "../agents/session-link"
 import { likeIn, wantedIn } from "../../shell/new-chat"
@@ -122,7 +122,7 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
   if (!hasWritten && (written[0].text !== "" || written[0].attached.length > 0)) setHasWritten(true)
   const kind = chosen ?? (last && last.agent === undefined && !hadNone && !hasWritten ? "terminal" : "chat")
   // The person may come back from a terminal where one was installed.
-  useQuery({ ...agentsQuery(place), enabled: usePage().active })
+  useQuery({ ...installedAgentsQuery(place), enabled: usePage().active })
   // Who has just signed in to an agent wants to chat with it.
   const [agentId, setAgentId] = useState(() => {
     const recent = sessions.find(({ agent, signsInTo }) => agent !== undefined || signsInTo !== undefined)

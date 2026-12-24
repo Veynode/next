@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -63,6 +63,22 @@ test("an agent of one's own is there from then on, and is signed in to in the br
   await expect(agents.signIn(id, "yes", () => {})).rejects.toThrow("nobody is signed in");
   expect(await agents.signIn(id, "browser", () => {})).toBeNull();
   expect((await only()).signedIn).toBeUndefined();
+});
+
+test("which agents there are is known without starting any", async () => {
+  const version = mock(() => Promise.resolve("1.0"));
+  agents.close();
+  agents = new KnownAgents([{ id: "own", name: "Own", command: () => ["own"], signIn: "", version }], home);
+  await add();
+  const [own, added] = await agents.list();
+  expect(own).toMatchObject({ id: "own", installed: true, version: "1.0" });
+  // It was signed in to since: whoever starts it sees that.
+  writeFileSync(join(home, "signed-in"), "");
+  expect(await agents.list(true)).toMatchObject([
+    { id: "own", installed: true },
+    { id: added!.id, installed: true, signedIn: false },
+  ]);
+  expect(version).toHaveBeenCalledTimes(1);
 });
 
 test("a sign-in in a terminal gets the agent's own command, and its variables", async () => {

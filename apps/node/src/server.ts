@@ -484,7 +484,8 @@ export function serve(options: ServerOptions) {
 
   /** What this computer answers, by request. A request without a row, or with another one's answer, is a type error. */
   const answers: { [M in Method]: (params: Params<M>, socket: Socket) => Results[M] | Promise<Results[M]> } = {
-    "agent/list": async () => {
+    "agent/list": async ({ quick }) => {
+      if (quick) return await agents.list(true);
       // Whoever asks meanwhile gets the same answer.
       listing ??= agents.list().finally(() => (listing = undefined));
       return await listing;
