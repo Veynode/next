@@ -3,6 +3,7 @@ import { wouldLoseUnsent } from "../data/kept-unsent"
 import { pageIsOld, setPageOld } from "../data/new-page"
 import { node, nodes } from "../data/node"
 import { tooOld } from "../data/nodes"
+import { theRest } from "../shell/later"
 
 /** An app on a phone is not loaded for days, only looked at again: so often it asks then whether there is a new build. */
 const LOOK_MS = 60_000
@@ -66,8 +67,6 @@ export function keepApp(): void {
     wasTooOld = isTooOld
   })
 
-  // Only then: the page itself comes first.
-  const register = () => void serviceWorker.register(`${BASE}sw.js`, { updateViaCache: "none" }).catch(() => {})
-  if (document.readyState === "complete") register()
-  else window.addEventListener("load", register, { once: true })
+  // Only then: the page itself comes first, and the worker finds the files, which it keeps too, in the browser.
+  void theRest.then(() => serviceWorker.register(`${BASE}sw.js`, { updateViaCache: "none" })).catch(() => {})
 }

@@ -75,8 +75,9 @@ function setup(isOpenHere = true) {
       ;(sockets[id] ??= []).push(socket)
       return socket as unknown as WebSocket
     }, kept)
-  const nodes = new Nodes(store(""), store, () => isOpenHere)
-  return { nodes, sockets }
+  const own = store("")
+  const nodes = new Nodes(own, store, () => isOpenHere)
+  return { own, nodes, sockets }
 }
 const mini = (online: boolean): Computer => ({ id: "mini", name: "Mac mini", online })
 
@@ -100,6 +101,16 @@ test("a computer that is too old goes by the name the person gave it", () => {
   const hello = { event: "hello", protocol: 1, oldest: 1, name: "mini.local" } as unknown as NodeMessage
   sockets.mini![0]!.say(hello)
   expect(nodes.view().places[1]).toMatchObject({ name: "Mac mini", view: { status: "outdated" } })
+})
+
+test("what this computer said before the first page listened is shown", () => {
+  const { own, nodes, sockets } = setup()
+  // The splash asks it first.
+  own.subscribe(() => {})
+  sockets[""]![0]!.hello("Laptop", [session("a", 1)], [mini(true)])
+  nodes.subscribe(() => {})
+  expect(nodes.view().sessions.map(({ id }) => id)).toEqual(["a"])
+  expect(nodes.view().places.map(({ view }) => view.status)).toEqual(["online", "connecting"])
 })
 
 test("the person sits at the computer the page comes from only if the page is open there", () => {
