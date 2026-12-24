@@ -58,6 +58,8 @@ const BINARY_BYTES = 8000;
 const MOST_KNOWN = 20_000;
 /** For what a hook or the network has a part in. */
 const LONG_MS = 5 * 60_000;
+/** What Git says is read here. Not `LC_ALL=C`: a hook would take each text for ASCII then, and fail at an é. */
+const IN_ENGLISH = { LANGUAGE: "en" };
 /** Or Git puts aside what is not committed, and keeps it when it stops midway. An older one does not know the option. */
 const NO_AUTOSTASH = ["-c", "merge.autoStash=false"];
 const LFS_POINTER = "version https://git-lfs.github.com/spec/";
@@ -447,7 +449,7 @@ export class Repository {
       // In full: a name that starts with a plus would be an order to overwrite. `simple`: never to a branch of another name, whatever the person's settings say.
       const where = distance && !asOwn ? [] : ["--set-upstream", remote, `refs/heads/${branch}:refs/heads/${branch}`];
       const how = ["-c", "push.default=simple", "push", ...where];
-      await this.#git(how, { timeout: LONG_MS, env: { LC_ALL: "C" } }).catch((error: Error) => {
+      await this.#git(how, { timeout: LONG_MS, env: IN_ENGLISH }).catch((error: Error) => {
         throw /^The upstream branch .* does not match/.test(error.message) ? new Error(`${FOLLOWS}${upstream}`) : error;
       });
     });
@@ -473,7 +475,7 @@ export class Repository {
       // The first alone only asks that nobody has pushed since the last fetch, and would replace what that brought.
       const unless = ["--force-with-lease", "--force-if-includes"];
       try {
-        await this.#git(["push", ...unless, remote, `${there}:${there}`], { timeout: LONG_MS, env: { LC_ALL: "C" } });
+        await this.#git(["push", ...unless, remote, `${there}:${there}`], { timeout: LONG_MS, env: IN_ENGLISH });
       } catch (error) {
         if (!/\((stale info|remote ref updated since checkout)\)/.test((error as Error).message)) throw error;
         throw new Error(`${remote}/${branch} has commits that were never here. Nothing was pushed`);

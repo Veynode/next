@@ -181,6 +181,16 @@ test("a branch that follows one of another name is not pushed to that, but to on
   expect((await repository.status()).upstream).toBeNull();
 });
 
+test("a hook of a push runs in the locale of the person", async () => {
+  await firstCommit();
+  await withRemote();
+  const hook = `#!/bin/sh\n[ "$LC_ALL" = "${process.env.LC_ALL ?? ""}" ]\n`;
+  writeFileSync(join(top, ".git/hooks/pre-push"), hook, { mode: 0o755 });
+  const repository = await open();
+  await repository.push();
+  await repository.forcePush();
+});
+
 test("a branch whose name starts with a plus does not overwrite the one without it", async () => {
   await firstCommit();
   await withRemote();
