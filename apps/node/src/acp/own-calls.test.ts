@@ -10,7 +10,11 @@ const tool = (name: string, title: string) => ({ name, title, inputSchema: { typ
 const own: OwnServer = {
   name: "veynode",
   instructions: "",
-  tools: [tool("open_tab", "Open a tab"), tool("screenshot_page", "Take a picture of a web page")],
+  tools: [
+    tool("open_tab", "Open a tab"),
+    tool("screenshot_page", "Take a picture of a web page"),
+    tool("show_result", "Show a result"),
+  ],
   call: async () => ({ content: [image, text] }),
 };
 const picture = { type: "content", content: image, _meta: { veynode: { shown: true } } };
@@ -50,7 +54,11 @@ test("what the agent shows is in the chat once, and the agent gets only the word
   const link = { type: "resource_link" as const, uri: "file:///a.mp4", name: "a.mp4" };
   const calls = new OwnCalls();
   const { call } = calls.of({ ...own, call: async () => ({ content: [link, image, text] }) });
-  expect(await call("show_result", {})).toEqual({ content: [text] });
+  expect(await call("show_result", {}, "a")).toEqual({ content: [text] });
+  // Codex says nothing of it that the step could show.
+  const said: ToolCallUpdate = { toolCallId: "a", title: "veynode: show_result", status: "completed" };
+  const ended = calls.told(said);
+  expect(ended.content).toEqual([words] as never);
   expect(calls.takeShown()).toEqual([link, image]);
   expect(calls.takeShown()).toEqual([]);
 });

@@ -16,7 +16,7 @@ const LEAST_MS = 10_000;
 const MOST_PIXELS = 1400;
 
 export const BROWSER_INSTRUCTIONS = `agent_browser has all the commands of the program agent-browser for the page of a tab: \
-network requests, scripts, performance, React, recordings, files. Take read_page and use_page for what they do, and this \
+network requests, scripts, performance, React, files. Take read_page and use_page for what they do, and this \
 for the rest. Read ["skills", "get", "core"] once before you use it. Do not start agent-browser in a shell for a page in \
 a tab: it would open another browser.`;
 
@@ -63,7 +63,7 @@ export function browserTool(bench: Bench, user: PageUser, browser: AgentBrowser)
     title: "Use agent-browser",
     description:
       "Runs a command of agent-browser with the web page of a tab, such as network requests, eval, vitals, react tree, " +
-      'record start, set viewport, upload. ["skills", "get", "core"] says how to use it. The person sees the page.',
+      'set viewport, upload. ["skills", "get", "core"] says how to use it. The person sees the page.',
     reads: false,
     destroys: true,
     input: z.object({

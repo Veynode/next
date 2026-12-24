@@ -29,7 +29,7 @@ const step = z.discriminatedUnion("do", [
     do: z.literal("type"),
     on: on.optional().describe("The field. Without it: where the cursor is"),
     text: z.string().max(20_000).describe("For a date: 2026-12-24. It does not send the form: Enter does"),
-    clear: z.boolean().optional().describe("Instead of what is there, and not behind it"),
+    clear: z.boolean().optional().describe("Instead of what is there. Without it: behind that, also after Meta+A"),
   }),
   z.object({ do: z.literal("key"), key: z.string().max(40).describe("Enter, Escape, Tab, ArrowDown, Meta+A") }),
   z.object({ do: z.literal("choose"), on, option: z.string().describe("Of a combobox with its options behind it") }),

@@ -2,6 +2,7 @@ import type { CallToolResult, Tool } from "@modelcontextprotocol/client";
 import { type ContentBlock, stepPicture, type ToolCallContent, type ToolCallUpdate } from "@veynode/protocol";
 
 import { VEYNODE } from "../mcp/servers";
+import { RECORD_PAGE } from "../mcp/film-tool";
 import { SHOW_RESULT } from "../mcp/show-tool";
 import type { OwnServer } from "../mcp/veynode";
 import { parentOf } from "./outline";
@@ -32,12 +33,14 @@ export class OwnCalls {
       ...own,
       call: async (name, args, toolCallId) => {
         const result = await own.call(name, args);
-        if (name === SHOW_RESULT) {
+        if (name === SHOW_RESULT || name === RECORD_PAGE) {
           // The agent knows what it shows: a picture would only fill its context.
           const { content, ...rest } = result;
           for (const block of content)
             this.#shown.push(...(block.type === "resource_link" ? linkOf(block) : pictureOf(block)));
-          return { ...rest, content: content.filter(({ type }) => type === "text") };
+          const said = content.filter(({ type }) => type === "text");
+          if (toolCallId !== undefined) this.#gave.set(toolCallId, { content: said, show: false });
+          return { ...rest, content: said };
         }
         if (toolCallId !== undefined) this.#gave.set(toolCallId, { content: result.content, show: args.show === true });
         return result;

@@ -28,6 +28,8 @@ import { removeFolder } from "../../store/held";
 import { hasDesktop } from "../displays";
 import type { Watching } from "../terminal";
 import { type Dialog, Hand, type Held } from "./act";
+import { develop, Film, type Filmed, type FilmRights } from "./film";
+import { type FilmMaker, filmPage } from "./film-page";
 import { type Cast, OwnCast, PictureCast, type SendPicture, VideoCast } from "./casts";
 import { type BrowserEvent, type BrowserLink, BrowserProcess, type Fields } from "./cdp";
 import { AgentBrowser, type AgentBrowserProgram, type Reached } from "./agent-browser";
@@ -95,6 +97,8 @@ type Tab = {
   isActedOn?: boolean;
   /** It is only for a look of an agent, and nobody sees it. */
   isApart?: boolean;
+  /** An agent makes a video of it now. */
+  film?: Film | undefined;
   /** Where its hand was last. */
   hand?: Held["last"];
   /** It is a small window that the page of this tab has opened. */
@@ -443,7 +447,8 @@ export class WebPages {
     const show: Held["show"] = (pointer) => {
       const said = { method: "Veynode.pointer", params: { ...pointer, ...who } satisfies WebPointer };
       tab.viewer?.send(WEB.text, encoder.encode(JSON.stringify(said)));
-      return tab.viewer !== undefined;
+      tab.film?.point(pointer);
+      return tab.viewer !== undefined || tab.film !== undefined;
     };
     let isBegun = false;
     tab.isActedOn = true;
@@ -502,6 +507,7 @@ export class WebPages {
       const at = { x: Number(x), y: Number(y), by: "mouse" as const, isDown: type === "mousePressed", ms: 0 };
       const said = { method: "Veynode.pointer", params: { ...at, ...who } satisfies WebPointer };
       tab.viewer?.send(WEB.text, encoder.encode(JSON.stringify(said)));
+      tab.film?.point(at);
     };
     return {
       targetId,
@@ -526,6 +532,46 @@ export class WebPages {
         own.clear();
       },
     };
+  }
+
+  /** Begins to film the page of a tab that is open, for its agent. One at a time. `rights`: what may be in it. */
+  async film(tabId: string, url: string, rights: FilmRights): Promise<Film> {
+    const tab = this.#tabs.get(tabId);
+    if (!tab) throw new Error(GONE);
+    const [{ process }, targetId, state] = await this.#placeOf(tab);
+    const { sessionId } = (await process.send("Target.attachToTarget", { targetId, flatten: true })) as {
+      sessionId: string;
+    };
+    const film: Film = new Film(new Look(process, sessionId, () => state.stopped), rights, () => {
+      if (tab.film === film) tab.film = undefined;
+      this.#looks.delete(sessionId);
+      void process.send("Target.detachFromTarget", { sessionId }).catch(() => {});
+    });
+    this.#looks.set(sessionId, film);
+    await tab.film?.end();
+    tab.film = film;
+    try {
+      await film.begin(url);
+    } catch (error) {
+      await film.end();
+      throw error;
+    }
+    return film;
+  }
+
+  /** Makes a video file of what was filmed. `who`: whose hand is in it. */
+  async develop(tabId: string, { shots, end }: Filmed, who: FilmMaker): Promise<Uint8Array> {
+    const headers = { "Content-Type": "text/html; charset=utf-8" };
+    // Only a page from an address has what makes videos, and Veynode's own browser opens no file.
+    const server = Bun.serve({
+      ...{ hostname: "127.0.0.1", port: 0 },
+      fetch: () => new Response(`<!doctype html>\n<script>(${String(filmPage)})()</script>\n`, { headers }),
+    });
+    try {
+      return await this.lookApart(tabId, server.url.href, USUAL, (look) => develop(look, shots, end, who));
+    } finally {
+      await server.stop(true);
+    }
   }
 
   /** What the page of a tab asks with `alert` and the like, and waits for. */

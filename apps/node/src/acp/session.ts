@@ -258,6 +258,10 @@ export class AgentSession extends BaseSession implements Correspondent {
       ...{ web: around.web, isVeynode: around.isVeynode, isTaken: around.isTaken },
       ...{ consent: new Consent(), pointer: program, cwd: record.session.cwd },
       ask: (title, text, options) => this.#askInStep({ title }, text, options),
+      keep: (name, data) => {
+        const file = { type: "file" as const, name, data: Buffer.from(data).toString("base64") };
+        return this.store.keepFile(record.session.id, file).uri;
+      },
     };
     this.#entry = around.entry;
     this.#awake = around.awake;

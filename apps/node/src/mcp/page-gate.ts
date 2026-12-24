@@ -11,9 +11,11 @@ export type PageUser = {
     WebPages,
     "isOpen" | "isClosed" | "isYours" | "look" | "lookApart" | "reload" | "act" | "asks" | "answer" | "reach"
   > &
-    Partial<Pick<WebPages, "agentBrowser">>;
+    Partial<Pick<WebPages, "agentBrowser" | "film" | "develop">>;
   /** The folder of the session, where files go that an agent has made of a page. */
   cwd: string;
+  /** Keeps a file with the chat, such as a video of a page, and says its address. */
+  keep?: (name: string, data: Uint8Array) => string;
   /** Of Veynode's own, where the other chats are. */
   isVeynode: (url: string) => boolean;
   consent: Consent;
@@ -76,7 +78,20 @@ export function gateOf(
     }
     return there;
   };
-  return { isOurs, isFree, allow, enter };
+  /** Whether the agent may see all that is on the page now, without a question. */
+  const isSeen = async (look: Look): Promise<boolean> => {
+    const isYours = web.isYours(tab);
+    const has = (url: string) => {
+      if (isFree(url)) return true;
+      const site = siteOf(url);
+      const needs = [reading(site, isYours), using(site, isYours), controlling(site, isYours)];
+      return !web.isClosed(new URL(madeBy(url)).hostname) && needs.some(({ id }) => consent.has(id));
+    };
+    const { url } = await look.where();
+    const frames = has(url) ? await look.frames() : [];
+    return has(url) && frames.every((one) => isOwn(one) || has(one) || siteOf(one) === siteOf(url));
+  };
+  return { isOurs, isFree, allow, enter, isSeen };
 }
 
 /** A page can make another one by itself, which is as much its own: `blob:https://example.com/…`. */

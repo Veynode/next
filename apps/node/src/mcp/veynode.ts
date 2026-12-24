@@ -21,6 +21,7 @@ import { madeBy, type PageUser, siteOf, webTabOf } from "./page-gate";
 import { PAGE_INSTRUCTIONS, pageTools, reloadPage } from "./page-tools";
 import { type Office, OFFICE_INSTRUCTIONS, officeTools, SEND_TO_CHAT, START_CHAT } from "./letter-tools";
 import { type House, HOUSE_INSTRUCTIONS, houseTools, INSTALL_AGENT, SCHEDULE, SEND_LATER } from "./person-tools";
+import { FILM_INSTRUCTIONS } from "./film-tool";
 import { SHOW_INSTRUCTIONS, showTool } from "./show-tool";
 import { ASK_SECRET, askSecretTool, type SecretPlaces } from "./secret";
 import { isFor } from "./server";
@@ -232,6 +233,7 @@ export function veynodeServer(beside: Beside): OwnServer {
     INSTRUCTIONS,
     PAGE_INSTRUCTIONS,
     SHOW_INSTRUCTIONS,
+    ...(pages.web.film && !onlyReads ? [FILM_INSTRUCTIONS] : []),
     ...(pages.web.agentBrowser && !onlyReads ? [BROWSER_INSTRUCTIONS] : []),
     ...(handOver ? [HANDING_OVER] : []),
     ...(offerServer ? [ADDING] : []),
