@@ -106,6 +106,3 @@ export const deviceRequests = {
 /** Null: nobody has let the computer in yet. */
 export type HandedLogin = { sealed: string } | null;
 export type OpenedPasskey = { root: string; signIn: string };
-
-/** The gateway for whoever has none of their own. */
-export const GATEWAY = "https://veynode.com/next";

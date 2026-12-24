@@ -26,6 +26,7 @@ export * from "./channels";
 export * from "./computer-use";
 export * from "./computers";
 export * from "./config";
+export * from "./gateway";
 export * from "./left-out";
 export * from "./letters";
 export * from "./links";

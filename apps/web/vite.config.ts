@@ -34,7 +34,7 @@ const oneVite: Plugin = {
 }
 
 /** Every page waits for the first script, and one import too many brings a whole chat into it unseen. */
-const FIRST_SCRIPT_KB = 1150
+const FIRST_SCRIPT_KB = 1100
 const firstScript: Plugin = {
   name: "veynode:first-script",
   apply: "build",
