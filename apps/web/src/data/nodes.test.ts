@@ -93,6 +93,15 @@ test("the chats of all computers are in one list, and each is asked of its own",
   expect(nodes.of("a").id).toBeUndefined()
 })
 
+test("a computer that is too old goes by the name the person gave it", () => {
+  const { nodes, sockets } = setup()
+  nodes.subscribe(() => {})
+  sockets[""]![0]!.hello("Laptop", [], [mini(true)])
+  const hello = { event: "hello", protocol: 1, oldest: 1, name: "mini.local" } as unknown as NodeMessage
+  sockets.mini![0]!.say(hello)
+  expect(nodes.view().places[1]).toMatchObject({ name: "Mac mini", view: { status: "outdated" } })
+})
+
 test("the person sits at the computer the page comes from only if the page is open there", () => {
   for (const isOpenHere of [true, false]) {
     const { nodes, sockets } = setup(isOpenHere)

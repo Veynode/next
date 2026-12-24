@@ -60,7 +60,15 @@ function Computer({ place }: { place: Place }) {
       )}
       <span data-part="name">{name}</span>
       <span data-part="status">
-        {coming ? "Connecting" : !online ? "Not connected" : isHere ? "This computer" : "Connected"}
+        {coming
+          ? "Connecting"
+          : view.status === "outdated"
+            ? "Other version"
+            : !online
+              ? "Not connected"
+              : isHere
+                ? "This computer"
+                : "Connected"}
       </span>
     </li>
   )

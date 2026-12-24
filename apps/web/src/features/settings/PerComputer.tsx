@@ -7,12 +7,7 @@ import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { Row, Rows, Section } from "./Rows"
-
-/** For the row of a computer whose Veynode this page cannot speak with. */
-export const OTHER_VERSION = {
-  problem: "Other version",
-  reason: "This page and Veynode there are different versions. Update Veynode, then reload.",
-}
+import { otherVersion } from "./updates"
 
 type PerComputerProps = {
   /** What one of them has. It is connected. */
@@ -63,13 +58,13 @@ export function AddTo({ place, overlay, label }: { place: Place; overlay: "add-a
   )
 }
 
-function Away({ place: { view } }: { place: Place }) {
+function Away({ place }: { place: Place }) {
   return (
     <Rows>
-      {view.status === "connecting" ? (
+      {place.view.status === "connecting" ? (
         <Row icon={<Spinner />} name="Connecting" />
       ) : (
-        <Row icon={<UnplugIcon />} name="Not connected" {...(view.status === "outdated" && OTHER_VERSION)} />
+        <Row icon={<UnplugIcon />} name="Not connected" {...otherVersion(place)} />
       )}
     </Rows>
   )

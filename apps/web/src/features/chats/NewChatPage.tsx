@@ -35,7 +35,8 @@ export function NewChatPage() {
   const { status, name } = useNode()
   const { places } = useNodes()
   // A computer without an agent still has a terminal. It has a name as soon as it was heard of.
-  const isThere = name !== "" && status !== "outdated" && places.some(({ view }) => view.name !== "")
+  const isThere =
+    name !== "" && status !== "outdated" && places.some(({ view }) => view.name !== "" && view.status !== "outdated")
   const waitsFor = places.find(({ view }) => view.status === "connecting") ?? places[0]
   const asked = useAsked()
   return <Page untitled>{isThere ? <Start key={asked} /> : <NotConnected place={waitsFor} main />}</Page>

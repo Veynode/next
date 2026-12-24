@@ -1,9 +1,11 @@
-import { Spinner } from "@veynode/ui"
+import { Button, Spinner } from "@veynode/ui"
 
-import { useNode, useOwnName } from "../data/node"
-import type { Place } from "../data/nodes"
+import { loadAnew } from "../data/new-page"
+import { useNode, useNodes, useOwnName } from "../data/node"
+import { type Place, tooOld } from "../data/nodes"
+import { useAppNavigator } from "../navigation"
 import { later } from "./later"
-import { HomeButton, Lost } from "./Lost"
+import { HomeButton, Lost, LostButton } from "./Lost"
 import { Empty } from "./Page"
 import { useWhyMissing } from "./use-session-of"
 
@@ -24,7 +26,7 @@ export const StartVeynode = later(
 )
 
 type NotConnectedProps = {
-  /** Whose node it is. Without a word it is that of the computer the page comes from. */
+  /** Whose node it is. Without a word it is that of the computer the page comes from, or of one that is too old. */
   place?: Place | undefined
   /** It is what the person came for, not something beside it: there is room to say how Veynode is started. */
   main?: boolean
@@ -32,13 +34,18 @@ type NotConnectedProps = {
 
 /** In place of what only a computer's node can tell. */
 export function NotConnected({ place, main = false }: NotConnectedProps) {
-  const own = useNode().status
+  const navigator = useAppNavigator()
+  const { places } = useNodes()
+  const ownView = useNode()
+  const own = ownView.status
   const ownName = useOwnName().name
   const neverStarted = useNeverStarted()
   // Without the node of the one the page comes from there is no way to another one's.
-  const other = own === "online" && place?.id !== undefined ? place : undefined
+  const which = place ?? places.find(({ view }) => view.status === "outdated")
+  const other = own === "online" && which?.id !== undefined ? which : undefined
   const name = other?.name ?? ownName
-  const status = other?.view.status ?? own
+  const view = other?.view ?? ownView
+  const { status } = view
   if (main && neverStarted) return <StartVeynode />
   if (status === "connecting")
     return (
@@ -46,16 +53,35 @@ export function NotConnected({ place, main = false }: NotConnectedProps) {
         <Spinner />
       </div>
     )
+  const old = tooOld(view)
   const [title, detail] =
-    status === "outdated"
-      ? [`This page and Veynode on ${name} are different versions`, "Update Veynode, then reload."]
-      : status === "locked"
-        ? ["This browser does not know Veynode's key yet", "Run vn in a terminal, and open the address it prints."]
-        : [
-            `Veynode is not running on ${name}${other ? ", or it cannot be reached" : ""}`,
-            "This page connects as soon as it is.",
+    old === "computer"
+      ? [`Veynode on ${name} is too old for this page`, "This page connects as soon as it is updated."]
+      : old === "page"
+        ? [
+            `This page is too old for Veynode on ${name}`,
+            "Reload it. If it stays as it is, update the computer or the gateway it comes from.",
           ]
-  return main ? <Lost mood="inactive" title={title} detail={detail} /> : <Empty title={`${title}. ${detail}`} />
+        : status === "locked"
+          ? ["This browser does not know Veynode's key yet", "Run vn in a terminal, and open the address it prints."]
+          : [
+              `Veynode is not running on ${name}${other ? ", or it cannot be reached" : ""}`,
+              "This page connects as soon as it is.",
+            ]
+  const [label, act] = old === "page" ? ["Reload", loadAnew] : ["Update", () => navigator.openOverlay("update")]
+  return main ? (
+    <Lost mood="inactive" title={title} detail={detail}>
+      {old && <LostButton onClick={act}>{label}</LostButton>}
+    </Lost>
+  ) : (
+    <Empty title={`${title}. ${detail}`}>
+      {old && (
+        <Button size="sm" variant="outline" onClick={act}>
+          {label}
+        </Button>
+      )}
+    </Empty>
+  )
 }
 
 /** In place of a chat that is in no list. */

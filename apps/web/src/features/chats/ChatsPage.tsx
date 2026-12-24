@@ -3,7 +3,7 @@ import { motion, SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu, Stick
 
 import { usePageIsOld } from "../../data/new-page"
 import { useNode, useNodes } from "../../data/node"
-import { hasUpdate } from "../../data/nodes"
+import { hasUpdate, tooOld } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { computerUser } from "../../shell/computer-use"
 import { later } from "../../shell/later"
@@ -43,6 +43,7 @@ export function ChatsPage() {
     status === "connecting" || (status === "online" && places.some(({ view }) => view.status === "connecting"))
   // The chats are in the list as they were last. That one computer of several is away, Overview and its chats say.
   const offline = places.every(({ view }) => view.status !== "online" && view.status !== "connecting")
+  const away = places.some(({ view }) => tooOld(view) === "page") ? "This page is too old" : "Not connected"
   return (
     <>
       {/* The first row sits level with the title of the page beside it. */}
@@ -78,7 +79,7 @@ export function ChatsPage() {
           <SessionListSkeleton />
         ) : (
           <p className="grid flex-1 place-items-center text-sm whitespace-nowrap text-muted-foreground group-data-[collapsible=icon]:hidden">
-            {offline ? "Not connected" : "No chats yet"}
+            {offline ? away : "No chats yet"}
           </p>
         )}
       </Content>
@@ -89,7 +90,7 @@ export function ChatsPage() {
           role="status"
           className="flex-none px-4 pb-[calc(12px+var(--stack-inset-bottom,0px))] text-sm text-muted-foreground group-data-[collapsible=icon]:hidden"
         >
-          Not connected
+          {away}
         </SidebarFooter>
       )}
     </>

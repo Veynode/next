@@ -8,8 +8,8 @@ import { type Place, placeKey } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { computerUseQuery } from "../../shell/computer-use"
-import { OTHER_VERSION } from "./PerComputer"
 import { Row, Rows } from "./Rows"
+import { otherVersion } from "./updates"
 
 const PERMISSIONS = {
   accessibility: { name: "Accessibility", icon: AccessibilityIcon },
@@ -68,11 +68,13 @@ function ComputerRow({ place }: { place: Place }) {
 
 /** In two words, and why. */
 function whatIsWrong(
-  { view }: Place,
+  place: Place,
   status: ComputerUseStatus | undefined,
   error: Error | null,
 ): [problem: string, reason: string] | [] {
-  if (view.status === "outdated") return [OTHER_VERSION.problem, OTHER_VERSION.reason]
+  const { view } = place
+  const other = otherVersion(place)
+  if (other) return [other.problem, other.reason]
   if (view.status !== "online") return []
   if (error) return ["Not checked", error.message]
   if (!status) return []
