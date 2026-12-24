@@ -37,7 +37,8 @@ export function noticeOf(message: string, failure: Failure | undefined): Omit<No
   return {
     tone: WAITS.has(kind) ? "waiting" : "error",
     about: kind,
-    title: kind !== "other" ? TITLES[kind](agent) : words ? `${agent} could not go on` : message,
+    // A newer node may know more kinds, and one that nobody can draw would take the whole chat with it.
+    title: kind !== "other" ? (TITLES[kind]?.(agent) ?? message) : words ? `${agent} could not go on` : message,
     // A command in it.
     detail: kind === "full" ? "Start a new chat to go on" : (reason ?? advice?.replace(/`([^`]*)`/g, "“$1”")),
     words: reason ? undefined : words,
