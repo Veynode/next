@@ -16,23 +16,28 @@ const leastOf = (columns: number) => columns * (LEAST + 1) - 1
 export const LEAST_HEIGHT = 160
 export const LEAST_WIDTH = LEAST
 
-/** How many panes of a bench there is room for in the sheet around this, side by side and one above the other. */
-export function useRoom(inside: RefObject<HTMLElement | null>): { columns: number; rows: number } {
-  const [columns, setColumns] = useState(1)
-  const [rows, setRows] = useState(1)
+type Room = { columns: number; rows: number }
+
+/**
+ * How many panes of a bench there is room for in the sheet around this, side by side and one above the other. Undefined
+ * until it was measured, which is before anything is seen: panes drawn by a guess would glide from there to their place.
+ */
+export function useRoom(inside: RefObject<HTMLElement | null>): Room | undefined {
+  const [room, setRoom] = useState<Room>()
   useLayoutEffect(() => {
     const sheet = inside.current?.closest<HTMLElement>("[data-sheet]")
-    if (!sheet) return
+    if (!sheet) return setRoom({ columns: 1, rows: 1 })
     const read = () => {
-      setColumns(Math.max(1, Math.floor((sheet.clientWidth - LEAST) / (LEAST + 1))))
-      setRows(Math.max(1, Math.floor((sheet.clientHeight + 1) / (LEAST_HEIGHT + 1))))
+      const columns = Math.max(1, Math.floor((sheet.clientWidth - LEAST) / (LEAST + 1)))
+      const rows = Math.max(1, Math.floor((sheet.clientHeight + 1) / (LEAST_HEIGHT + 1)))
+      setRoom((now) => (now?.columns === columns && now.rows === rows ? now : { columns, rows }))
     }
     read()
     const observer = new ResizeObserver(read)
     observer.observe(sheet)
     return () => observer.disconnect()
   }, [inside])
-  return { columns, rows }
+  return room
 }
 
 /**
