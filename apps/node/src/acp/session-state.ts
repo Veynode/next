@@ -16,6 +16,14 @@ export function sameModel(config: SessionConfigOption[], last: string | undefine
   return values.some(({ value }) => value === last) ? [model.id, last] : undefined;
 }
 
+/** The models an agent offers in its settings. */
+export function modelsIn(config: SessionConfigOption[]): { id: string; name: string }[] {
+  const model = config.find(({ category }) => category === "model");
+  if (model?.type !== "select") return [];
+  const all = model.options.flatMap((option) => ("options" in option ? option.options : [option]));
+  return all.map(({ value, name }) => ({ id: value, name }));
+}
+
 /** The settings with the models of `offered`, unless the one that is chosen is not among them. */
 export function withModels(config: SessionConfigOption[], offered: SessionConfigOption | undefined) {
   if (offered?.type !== "select") return config;

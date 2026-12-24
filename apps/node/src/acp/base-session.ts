@@ -25,6 +25,7 @@ import { Hidden } from "../bench/hidden";
 import type { TerminalClient } from "../bench/terminal-client";
 import { Terminals } from "../bench/terminals";
 import type { WebPages } from "../bench/web/pages";
+import type { Work } from "../mcp/letter-tools";
 import type { House } from "../mcp/person-tools";
 import type { McpEntry } from "../mcp/entry";
 import type { Screens } from "../mcp/screens";
@@ -64,12 +65,8 @@ export type Around = {
   config: ConfigStore;
   /** All sessions, for the agent that tidies them up. */
   chats: House["chats"] & {
-    begin: (
-      agent: string,
-      folder: string,
-      text: string,
-      how: { title: string; by: string; reports: boolean },
-    ) => string;
+    begin: (agent: string, folder: string, text: string, how: Work & { by: string }) => string;
+    models: (agent: string) => { id: string; name: string }[];
   };
   letters: Letters;
   /** What agents do at set times. */

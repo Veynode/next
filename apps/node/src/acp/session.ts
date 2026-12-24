@@ -43,7 +43,7 @@ import type { OwnUser } from "../mcp/computer";
 import { Consent } from "../mcp/consent";
 import type { McpEntry } from "../mcp/entry";
 import { offer } from "../mcp/offer";
-import type { Office } from "../mcp/letter-tools";
+import { modelNamed, type Office, type Work } from "../mcp/letter-tools";
 import type { House } from "../mcp/person-tools";
 import type { PageUser } from "../mcp/page-gate";
 import type { Screens } from "../mcp/screens";
@@ -80,6 +80,7 @@ import {
   isOfSubagent,
   MODE,
   modelOf,
+  modelsIn,
   ONLY_ANSWERS,
   ONLY_TELLS,
   onlyReading,
@@ -120,6 +121,8 @@ type Asked = {
 /** A prompt that waits. */
 type Waiting = SessionState["queue"][number];
 
+/** How a chat begins that an agent gives to another one. The person can change both later. */
+export type Start = Pick<Work, "model" | "changes">;
 /** What an agent last offered in any of its sessions. */
 export type Offer = { models?: SessionConfigOption };
 
@@ -205,6 +208,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   #draft: boolean;
   /** Settings to make once the agent is there. */
   #wanted: Setting[];
+  #toBegin: Start | undefined;
   /** The context it has with its model, the least the agent said. */
   #window: { model: ReturnType<typeof modelOf>; size: number } | undefined;
   #reading: Promise<ContextReport> | undefined;
@@ -237,7 +241,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     around: Around,
     record: SessionRecord,
     offer: Offer,
-    { draft, parent }: { draft?: { wanted: Setting[] }; parent?: Parent | undefined } = {},
+    { draft, parent }: { draft?: { wanted: Setting[]; start?: Start | undefined }; parent?: Parent | undefined } = {},
   ) {
     super(around, record);
     this.#program = program;
@@ -260,6 +264,8 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#others = around.idle;
     this.#draft = draft !== undefined;
     this.#wanted = draft?.wanted ?? [];
+    this.#toBegin = draft?.start;
+    if (this.#toBegin?.changes === "never") record.onlyTells = true;
     this.#window = windowOf(record.state);
     // They go with the next prompt, or when the person says so.
     if (!draft) this.#queue = this.store.readQueue(record.session.id);
@@ -382,7 +388,11 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (id !== undefined && this.hasHeard(id)) return;
     // First: if a file cannot be kept or is not there, nothing was sent.
     const kept = this.#kept(content);
-    if (!content.some(isLetter)) this.#letters.personWrote(this.session.id);
+    if (!content.some(isLetter)) {
+      this.#letters.personWrote(this.session.id);
+      // It is theirs now, also when it could not begin as the other agent wanted.
+      this.#toBegin = undefined;
+    }
     this.#later.stay();
     if (this.#background.goOn()) this.#tellTasks();
     if (id !== undefined) this.#heard = [...this.#heard.slice(1 - MOST_HEARD), id];
@@ -412,7 +422,8 @@ export class AgentSession extends BaseSession implements Correspondent {
       own,
       list: () => chats.list(),
       agents: () => this.#agents.installed(),
-      begin: (agent, folder, text, title, reports) => chats.begin(agent, folder, text, { title, by: own, reports }),
+      begin: (agent, folder, text, work) => chats.begin(agent, folder, text, { ...work, by: own }),
+      models: (agent) => chats.models(agent),
       working: () => letters.workingFor(own),
       isLinked: (id) => letters.areLinked(own, id),
       link: (id) => letters.link(own, id),
@@ -707,8 +718,12 @@ export class AgentSession extends BaseSession implements Correspondent {
   async configure(configId: string, value: string | boolean): Promise<void> {
     if (this.#parent && configId === onlyReading(this.record.state.config)?.id)
       throw new Error("A side chat only reads");
+    this.#toBegin = undefined;
     try {
       await this.#withSession(({ agent }) => this.#setConfig(agent, configId, value));
+      // From now on a plan is a plan.
+      if (this.record.state.config.some(({ id, category }) => id === configId && category === "mode"))
+        this.record.onlyTells = undefined;
       const model = this.record.state.config.find(({ id, category }) => id === configId && category === "model");
       if (model && typeof value === "string") this.#program.keepModel?.(value);
     } finally {
@@ -1182,7 +1197,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       _meta: {
         claudeCode: {
           ...TASKS_WANTED.claudeCode,
-          ...(this.#parent ? ONLY_ANSWERS : this.#task?.changes === "never" && ONLY_TELLS),
+          ...(this.#parent ? ONLY_ANSWERS : (this.#task?.changes === "never" || this.record.onlyTells) && ONLY_TELLS),
         },
       },
       // Without this it asks each time before it reads a file that was sent to it.
@@ -1233,9 +1248,24 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#wanted = [];
     if (this.#parent) await this.#onlyRead(agent);
     else if (this.#task) await this.#keepTo(agent, this.#task.changes);
+    else if (this.#toBegin) {
+      const { model: name, changes } = this.#toBegin;
+      if (changes) await this.#keepTo(agent, changes);
+      // After the mode: Claude Code takes another model than Haiku when it is to plan.
+      if (name !== undefined) await this.#useModel(agent, name);
+      this.#toBegin = undefined;
+    }
   }
 
-  /** The mode for what a scheduled task may do. Without one that keeps to it, it does not run. */
+  /** The model another agent named. It does not begin with one that nobody chose. */
+  async #useModel(agent: AgentConnection["agent"], name: string): Promise<void> {
+    const { config } = this.record.state;
+    const setting = config.find(({ category }) => category === "model");
+    const { id } = modelNamed(name, modelsIn(config), this.#program.name);
+    if (setting && setting.currentValue !== id) await this.#setConfig(agent, setting.id, id);
+  }
+
+  /** The mode for what a scheduled task or a chat that an agent began may do. Without one that keeps to it, it does not run. */
   async #keepTo(agent: AgentConnection["agent"], changes: ScheduledTask["changes"]): Promise<void> {
     const { name } = this.#program;
     const { config } = this.record.state;
@@ -1243,9 +1273,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (changes === "never" && !reading) throw new Error(`${name} has no mode that only reads. Choose another agent`);
     const asking = askingFirst(config);
     if (changes === "ask" && asking === null)
-      throw new Error(
-        `${name} has no mode in which it asks first. Let the task change things, or choose another agent`,
-      );
+      throw new Error(`${name} has no mode in which it asks first. Allow it to change things, or choose another agent`);
     const wanted =
       changes === "never"
         ? ([reading!.id, reading!.value] as const)
