@@ -21,7 +21,7 @@ import {
   YOURS_ENGINE,
   yoursOf,
 } from "@veynode/protocol";
-import { plainText } from "@veynode/protocol/printed";
+import { beginning, plainText } from "@veynode/protocol/printed";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -1305,7 +1305,7 @@ function answerLogin(page: Page, answer: WebLoginAnswer): Promise<Fields> {
 function ask(state: State, { method, params }: BrowserEvent): void {
   if (method === "Page.javascriptDialogOpening") {
     const { type, message, url } = params as { type: string; message: string; url: string };
-    const words = plainText(message.replace(/\s+/g, " ").slice(0, 200));
+    const words = plainText(beginning(message.replace(/\s+/g, " "), 200));
     // Nobody has asked the person yet whether an agent may see what is on another site.
     const what = isLocalAddress(url) && words ? `${type}: ${words}` : type;
     state.stopped = `The page asks the person something (${what}), and waits for that`;
