@@ -24,8 +24,8 @@ export const UpdateDialog: OverlayComponent = () => {
   const shown = places.filter((place) => seen.includes(placeKey(place)))
   const waits = shown.some(
     ({ view: { status, update, config } }) =>
-      // One that is too old does not say how it is set.
-      status === "online" && update?.next && !update.byHand && config.autoUpdate,
+      // One that is too old does not say how it is set, and one that did not start is not tried again.
+      status === "online" && update?.next && !update.byHand && !update.failed?.isBack && config.autoUpdate,
   )
   return (
     <>
@@ -35,7 +35,8 @@ export const UpdateDialog: OverlayComponent = () => {
         </DialogTitle>
         {waits && (
           <DialogDescription>
-            Or leave it: it updates by itself once nobody has used it for ten minutes.
+            Or leave it: it waits until nobody and no agent has used that computer for ten minutes, and then updates by
+            itself. Update now does not wait.
           </DialogDescription>
         )}
       </DialogHeader>
