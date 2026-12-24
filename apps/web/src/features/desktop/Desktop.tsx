@@ -81,6 +81,10 @@ export function Desktop({
   if (insists && !agentWorks) setInsists(false)
   const yields = agentWorks && !insists
   const control = isSeen && !taken && !yields
+  /** It only watched, and gets the control once the agent is done, until the person asks for it or looks at it anew. */
+  const [waits, setWaits] = useState(false)
+  if (yields !== waits && (yields || !isSeen)) setWaits(yields)
+  const comesBack = control && waits
   const [display, setDisplay] = useState(() => chosen.get(place.id))
   /** What the computer has said of itself. */
   const [facts, setFacts] = useState<DesktopShown>()
@@ -116,7 +120,7 @@ export function Desktop({
     const one = openScreen(
       there.desktop,
       picture,
-      { control, display },
+      { control, comesBack, display },
       {
         shown: () => {
           setShown(true)
@@ -146,7 +150,7 @@ export function Desktop({
       setStream("opening")
       one.close()
     }
-  }, [there, online, isSeen, control, display, attempt])
+  }, [there, online, isSeen, control, comesBack, display, attempt])
 
   const isTab = beside !== undefined
   /** The person has asked for the screen. In a tab the control also comes back by itself, while they do something else. */
@@ -402,6 +406,7 @@ export function Desktop({
             onClick={() => {
               isAsked.current = true
               setTaken(false)
+              setWaits(false)
               setInsists(true)
             }}
           >

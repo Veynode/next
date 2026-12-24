@@ -122,9 +122,9 @@ test("a page whose stream has ended by itself has the control until it comes bac
   );
   const desktop = new Desktop(home, () => engine);
   type Shown = ReturnType<Desktop["watch"]> & { closed: Promise<boolean> };
-  const open = (after?: Shown): Shown => {
+  const open = (after?: Shown, comesBack = false): Shown => {
     const { promise: closed, resolve } = Promise.withResolvers<boolean>();
-    const watched = desktop.watch(true, { send: () => {}, closed: resolve }, { after: after?.watching });
+    const watched = desktop.watch(true, { send: () => {}, closed: resolve }, { after: after?.watching, comesBack });
     // As the server does with what was on the channel.
     after?.watching.leave();
     return { ...watched, closed };
@@ -154,9 +154,16 @@ test("a page whose stream has ended by itself has the control until it comes bac
     await other.opened;
     third.watching.leave();
     expect(desktop.isControlled).toBe(true);
+    // One that only watched, until the agent beside it was done.
+    const watcher = open(undefined, true);
+    await expect(watcher.opened).rejects.toThrow("has the control");
+    expect(await watcher.closed).toBe(true);
+    watcher.watching.leave();
     await end(other);
     other.watching.leave();
     expect(desktop.isControlled).toBe(false);
+    await open(undefined, true).opened;
+    expect(desktop.isControlled).toBe(true);
   } finally {
     desktop.stop();
   }

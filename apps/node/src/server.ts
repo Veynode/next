@@ -701,14 +701,14 @@ export function serve(options: ServerOptions) {
     },
     "desktop/open": async (params, socket) => {
       const { data } = socket;
-      const { channel, control, sound, display } = params;
+      const { channel, control, comesBack, sound, display } = params;
       const { watching, opened } = desktop.watch(
         control,
         {
           send: (message) => void socket.send(packFrame(channel, message)),
           closed: (taken) => send(socket, { event: "desktop_closed", channel, taken }),
         },
-        { sound, display, after: data.channels.get(channel) },
+        { sound, display, comesBack, after: data.channels.get(channel) },
       );
       data.channels.get(channel)?.leave();
       data.channels.set(channel, watching);

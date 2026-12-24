@@ -131,15 +131,21 @@ export class Desktop {
 
   /**
    * `opened` fails when there is nothing to see. `sound`: the form in which it comes, if it is to come. `after`: what the
-   * same page had before, which has ended. Then it does not take the control from another one.
+   * same page had before, which has ended. Then it does not take the control from another one, and neither does one to
+   * which the control `comesBack` without the person asking for it.
    */
   watch(
     control: boolean,
     page: Page,
-    how: { sound?: "opus" | "pcm" | undefined; display?: string | undefined; after?: Watching | undefined } = {},
+    how: {
+      sound?: "opus" | "pcm" | undefined;
+      display?: string | undefined;
+      after?: Watching | undefined;
+      comesBack?: boolean | undefined;
+    } = {},
   ): { watching: Watching; opened: Promise<DesktopShown> } {
-    const { sound, display, after } = how;
-    const isTooLate = control && after !== undefined && this.#last !== undefined && this.#last !== after;
+    const { sound, display, after, comesBack = false } = how;
+    const isTooLate = control && (after !== undefined || comesBack) && this.#last !== undefined && this.#last !== after;
     let socket: WebSocket | undefined;
     let left = false;
     const open = async (): Promise<DesktopShown> => {
