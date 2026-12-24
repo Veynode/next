@@ -17,7 +17,7 @@ import { plainText } from "../bench/plain-text";
 import type { Terminals } from "../bench/terminals";
 import { BROWSER_INSTRUCTIONS } from "./browser-tool";
 import { COMPUTER_INSTRUCTIONS } from "./computer-tools";
-import { madeBy, type PageUser, siteOf, webTabOf } from "./page-gate";
+import { madeBy, type PageUser, siteOf } from "./page-gate";
 import { plainError, plainTarget } from "./plain-target";
 import { PAGE_INSTRUCTIONS, pageTools, reloadPage } from "./page-tools";
 import { type Office, OFFICE_INSTRUCTIONS, officeTools, SEND_TO_CHAT, START_CHAT } from "./letter-tools";
@@ -68,11 +68,13 @@ type Beside = {
 };
 
 const HAND_OVER = "hand_over";
+const OFFER_COMMAND = "offer_command";
 const ADD_SERVER = "add_server";
 const ADD_AGENT = "add_agent";
 /** Each is a question to the person itself: nothing happens until they say so. */
 export const ASKING_TOOLS = [
   HAND_OVER,
+  OFFER_COMMAND,
   ASK_SECRET,
   ADD_SERVER,
   ADD_AGENT,
@@ -95,8 +97,8 @@ these terminals. Open or close a tab only when the person asks for it or it clea
 const HANDING_OVER = `When something needs a password, a key or a token of the person's, call ask_secret, also instead of a \
 command of yours that would ask for one, such as sudo: they write it into a card, and it goes to its place without you \
 seeing it. What they have to do themselves, such as a sign-in with several steps or on a web page, a passkey or a \
-captcha, is for hand_over. So is a command that the person wants to run themselves, or that should go on in a terminal of \
-theirs, such as their dev server: with \`command\` they see it in the conversation and press Run. Run all others yourself. Never ask for a secret in the conversation or in a question: what they answer there is kept in its log.`;
+captcha, is for hand_over. A command that the person wants to run themselves, or that should go on in a terminal of \
+theirs, such as their dev server, is for offer_command: they see it in the conversation and press Run. Run all others yourself. Never ask for a secret in the conversation or in a question: what they answer there is kept in its log.`;
 
 const ADDING = `When the person wants an App or a tool of their own in Veynode, write an MCP server for it, try it, and call \
 add_server. When they want a coding agent in Veynode that Settings, Agents does not offer, write a bridge for it that \
@@ -219,7 +221,7 @@ export function veynodeServer(beside: Beside): OwnServer {
 
   const tools = [
     ...own,
-    ...(handOver ? [handOverTool(beside, handOver)] : []),
+    ...(handOver ? [handOverTool(beside, handOver), offerCommandTool(beside, handOver)] : []),
     ...(askSecret
       ? [askSecretTool({ ...askSecret, terminals, titleOf: (id) => titleOf(tabOf(bench, id)) }, askSecret.show)]
       : []),
@@ -248,49 +250,59 @@ export function veynodeServer(beside: Beside): OwnServer {
   };
 }
 
-function handOverTool({ bench, terminals }: Beside, handOver: NonNullable<Beside["handOver"]>): OwnTool {
+type HandOver = NonNullable<Beside["handOver"]>;
+
+/** Strict, as an agent may remember it from when it also took a command. */
+function handOverTool({ bench }: Beside, handOver: HandOver): OwnTool {
+  const tab = z.string();
+  const where = "The id of the tab where it is, a web page or a terminal";
   return define({
     name: HAND_OVER,
     title: "Ask the person to do it by hand",
     description:
-      "Asks the person to do what only they can: sign in, use a passkey, enter a code, answer a prompt of the system. " +
-      "Or to run a command in a terminal of theirs: they see it in the conversation, with a button that runs it. " +
-      "For a password or a key alone there is ask_secret. It does not wait for them. End your turn after it: their next message says how it went, or that the command has ended, and then you " +
-      "check it yourself before you go on.",
+      "Asks the person to do what only they can: sign in, use a passkey, enter a code, answer a prompt of the system. For " +
+      "a password or a key alone there is ask_secret, for a command offer_command. It does not wait for them. End your " +
+      "turn after it: their next message says how it went, and then you check it yourself before you go on.",
     reads: false,
-    input: z.object({
-      place: z
-        .enum(["terminal", "web", "desktop"])
-        .describe(
-          "terminal: a new one beside the conversation. web: a page in a web tab, also for a sign-in there. desktop: the " +
-            "screen of this computer, for an app",
-        ),
-      tab: z.string().optional().describe("For web: the id of that tab, where the page is that they need"),
-      task: words(200).describe("What to do, short, as the person reads it: Enter your password to install nginx"),
+    input: z.strictObject({
+      task: words(200).describe("What to do, short, as the person reads it: Sign in to the shop"),
       reason: words(500).describe("Why you cannot do it"),
-      until: words(300).describe("What is so when it is done: The command ended without an error"),
-      command: plainLine(2000)
-        .optional()
-        .describe(
-          "For a terminal: one line, for the person to read and start, there or with Run in the conversation. Put all in it " +
-            "that needs the password: sudo remembers it in that terminal only, not for your own commands",
-        ),
+      until: words(300).describe("What is so when it is done: Your orders are shown"),
+      tab: hasDesktop()
+        ? tab.optional().describe(`${where}. Without it: the screen of this computer, for an app`)
+        : tab.describe(where),
     }),
-    run: ({ place, command, tab: tabId, ...said }) => {
-      if (place === "web") {
-        if (command !== undefined) throw new Error("A command needs a terminal");
-        const { id, url } = webTabOf(bench, tabId ?? "");
-        handOver({ ...said, web: { tabId: id, site: siteOf(url) } });
-        return "The person sees it now, with that page, and it is theirs until they are done. End your turn";
-      }
-      if (place === "desktop") {
-        if (command !== undefined) throw new Error("A command needs a terminal");
-        if (!hasDesktop()) throw new Error("This computer has no desktop. Ask for it in a terminal");
-        handOver(said);
-        return "The person sees it now. End your turn";
-      }
+    run: ({ tab: id, ...said }) => {
+      const tab = id === undefined ? undefined : tabOf(bench, id);
+      if (tab?.kind === "web") handOver({ ...said, web: { tabId: tab.id, site: siteOf(tab.url) } });
+      else if (tab?.kind === "terminal") handOver({ ...said, terminal: { tabId: tab.id, title: titleOf(tab) } });
+      else if (tab) throw new Error("Only a web page or a terminal can be handed over");
+      else handOver(said);
+      return `The person sees it now${tab?.kind === "web" ? ", with that page, and it is theirs until they are done" : ""}. End your turn`;
+    },
+  });
+}
+
+function offerCommandTool({ bench, terminals }: Beside, handOver: HandOver): OwnTool {
+  return define({
+    name: OFFER_COMMAND,
+    title: "Offer a command to run",
+    description:
+      "Shows the person a command in the conversation, with a button that runs it in a new terminal of theirs. For one " +
+      "that they want to run themselves, that asks them for something, or that goes on, such as a dev server. It does not " +
+      "wait for them. End your turn after it: their next message says that it has ended, or how it went.",
+    reads: false,
+    input: z.strictObject({
+      command: plainLine(2000).describe(
+        "One line. Put all in it that needs the password: sudo remembers it in that terminal only, not for your own commands",
+      ),
+      task: words(200).describe("What it does, short, as the person reads it: Install nginx"),
+      reason: words(500).optional().describe("Why they should run it, where that is not plain"),
+    }),
+    run: ({ command, task, reason = "" }) => {
       const tab = tabOf(bench, terminals.add(undefined, command));
-      handOver({ ...said, terminal: { tabId: tab.id, title: titleOf(tab), command } });
+      const terminal = { tabId: tab.id, title: titleOf(tab), command };
+      handOver({ task, reason, until: "The command has ended", terminal });
       return `The person sees it now, with the terminal ${tab.id}. End your turn. Once they are done, read_terminal has what it printed`;
     },
   });

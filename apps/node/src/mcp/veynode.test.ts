@@ -124,25 +124,32 @@ test("a side chat's agent only looks", async () => {
   expect(bench.state.tabs).toHaveLength(2);
 });
 
-test("the person gets a terminal with a command that is one line they can read", async () => {
+test("the person is offered a command that is one line they can read", async () => {
   const { bench, call, typed, handed } = setup();
-  const said = { task: "Enter your password", reason: "It is yours", until: "It is installed" };
-  const terminal = { ...said, place: "terminal" };
   const hidden = [0x0a, 0x0d, 0x202e, 0x200b, 0x2028].map((code) => `sudo ls${String.fromCodePoint(code)}ls`);
   for (const command of [...hidden, "  "])
-    expect(await call("hand_over", { ...terminal, command })).toMatchObject({ isError: true });
-  expect(await call("hand_over", { ...said, place: "desktop", command: "sudo ls" })).toMatchObject({ isError: true });
+    expect(await call("offer_command", { task: "List", command })).toMatchObject({ isError: true });
   expect([bench.state.tabs.length, handed]).toEqual([2, []]);
-  await call("hand_over", { ...terminal, command: "sudo brew services start nginx" });
-  await call("hand_over", { ...said, place: "desktop" });
+  await call("offer_command", { task: "Start nginx", command: "sudo brew services start nginx" });
   expect(typed).toEqual(["sudo brew services start nginx"]);
+  const terminal = { tabId: "t2", title: "Terminal", command: "sudo brew services start nginx" };
+  expect(handed).toMatchObject([{ task: "Start nginx", terminal }]);
+});
+
+test("the person does by hand what is on the screen, in a page or in a terminal, and nothing is left out in silence", async () => {
+  const { bench, call, handed } = setup();
+  const said = { task: "Enter your password", reason: "It is yours", until: "It is installed" };
+  // As it was before there was offer_command.
+  const { text, isError } = await call("hand_over", { ...said, place: "terminal", command: "sudo ls" });
+  expect([isError, text]).toEqual([true, expect.stringContaining("command")]);
+  expect(await call("hand_over", { ...said, tab: "c1" })).toMatchObject({ isError: true });
+  expect(handed).toEqual([]);
   // The person reads where a page is, and that is not the agent's to say.
   const page = bench.open({ id: "w1", kind: "web", url: "https://shop.example/login?next=/", title: "bank.example" });
-  expect(await call("hand_over", { ...said, place: "web", tab: "t1" })).toMatchObject({ isError: true });
-  await call("hand_over", { ...said, place: "web", tab: page });
+  for (const tab of [undefined, "t1", page]) await call("hand_over", { ...said, tab });
   expect(handed).toEqual([
-    { ...said, terminal: { tabId: "t2", title: "Terminal", command: "sudo brew services start nginx" } },
     said,
+    { ...said, terminal: { tabId: "t1", title: "Terminal" } },
     { ...said, web: { tabId: "w1", site: "shop.example" } },
   ]);
 });

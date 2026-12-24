@@ -538,7 +538,7 @@ function installAgent({ agents, consent, ask }: House): OwnTool {
       const known = builtIn.find(isIt);
       if (known?.isHere) return `${known.name} is here already`;
       if (known?.install)
-        return `The person installs ${known.name} themself, with the command of its maker. Give it to them with hand_over, place terminal: ${known.install}`;
+        return `The person installs ${known.name} themself, with the command of its maker. Give it to them with offer_command: ${known.install}`;
       const store = await agents.store();
       const one = store.find(isIt);
       if (!one) {
