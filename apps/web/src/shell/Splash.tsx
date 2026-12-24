@@ -6,8 +6,11 @@ import { isWaiting } from "./later"
 import { Logo } from "./Logo"
 import { savedAtom, savedKey } from "./use-saved"
 
-/** The app's script, as the document names it. The name is another one with every build. */
-const SCRIPT = 'link[rel="modulepreload"]'
+/**
+ * The app's script, as the document names it. The name is another one with every build, which that of the packages beside
+ * it is not (vite.config.ts).
+ */
+const SCRIPT = 'link[rel="modulepreload"][href*="/index-"]'
 
 /** The script that last started here, which the browser therefore has. */
 const scriptAtom = savedAtom("script", (saved) => (typeof saved === "string" ? saved : ""))
