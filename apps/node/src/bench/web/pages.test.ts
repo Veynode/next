@@ -183,7 +183,7 @@ test.if(published() !== undefined)("a page that hangs is there for who comes bac
   await opened;
   watching.type(command("Test.hang"));
   watching.leave();
-  expect(await open().opened).toEqual({ engine: "Veynode", popups: true });
+  expect(await open().opened).toEqual({ engine: "Veynode", isYours: false });
 });
 
 test.if(published() !== undefined)("a browser starts once the one before has ended", async () => {
@@ -317,7 +317,7 @@ test("a small window is shown in such a browser too, and any other is closed", a
   const found = () => [{ id: "old", name: "Old", program, folder }];
   pages = new WebPages({ home: join(folder, "home"), own: join(folder, "none"), program: "", page: "", found });
   const { watching, opened, said } = heard("Veynode.popup");
-  expect(await opened).toEqual({ engine: "Old", popups: true });
+  expect(await opened).toEqual({ engine: "Old", isYours: false });
   watching.type(command("Test.window", { targetId: "tab1", features: ["toolbar"] }));
   while (!readFileSync(join(folder, "log"), "utf8").includes("closed tab1")) await new Promise(setImmediate);
   watching.type(command("Test.window", { targetId: "small", features: ["width=300", "height=400"] }));

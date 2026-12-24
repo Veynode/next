@@ -16,7 +16,7 @@ type Heard = {
   moved: (sessionId: string) => void
 }
 /** The rest is that of `web/open`. */
-export type Opened = { wire: Wire; engine: string; popups?: boolean; isYours?: boolean }
+export type Opened = { wire: Wire; engine: string; isYours: boolean }
 
 type Said = { id?: number; result?: never; error?: { message: string }; method: string; params: object }
 const decoder = new TextDecoder()

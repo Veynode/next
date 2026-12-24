@@ -123,7 +123,7 @@ test("the person is asked in their browser, and a page is one more tab there", a
   const { opened } = watch();
   while (pages.engines.link !== "asks") await new Promise(setImmediate);
   answer.resolve(true);
-  expect(await opened).toEqual({ engine: "Brave", popups: true, isYours: true });
+  expect(await opened).toEqual({ engine: "Brave", isYours: true });
   expect(links).toEqual(["asks", "on"]);
   expect(targets).toHaveLength(2);
 });

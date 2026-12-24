@@ -752,19 +752,18 @@ export function serve(options: ServerOptions) {
       return await desktop.capture(params.window);
     },
     "web/open": async (params, socket) => {
-      const { channel, tabId, here, page } = params;
+      const { channel, tabId, here } = params;
       if (!sessions.get(params.sessionId).bench.all.some(({ id, kind }) => id === tabOf(tabId) && kind === "web"))
         throw new Error("This tab is closed");
-      // On another computer it is one of a window there.
-      const id = socket.data.remote ? undefined : page;
       const { watching, opened } = pages.open(
         tabId,
-        here,
+        here !== undefined,
         {
           send: (kind, payload) => void socket.send(packFrame(channel, Buffer.concat([Buffer.of(kind), payload]))),
           closed: (taken, why) => send(socket, { event: "web_closed", channel, taken, why }),
         },
-        id,
+        // On another computer it is one of a window there.
+        socket.data.remote ? undefined : here,
       );
       socket.data.channels.get(channel)?.leave();
       socket.data.channels.set(channel, watching);
