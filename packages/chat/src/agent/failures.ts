@@ -2,7 +2,7 @@ import type { Failure, SessionState } from "@veynode/protocol"
 
 import type { NoticeItem } from "./timeline"
 
-/** Why a turn failed. By this it has its sticker. `unknown`: a node from before there were kinds says it. */
+/** Why a turn failed. By this it has its sticker. `unknown`: it is in a log from before there were kinds. */
 export type Trouble = Failure["kind"] | "refusal" | "length" | "unknown"
 
 /** The words for each kind: the same thing is called the same everywhere, whatever an agent calls it. One line each. */

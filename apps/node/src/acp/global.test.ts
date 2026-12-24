@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import type { SessionEntry, SessionEvent } from "@veynode/protocol";
+import { defaultConfig, type SessionEntry, type SessionEvent } from "@veynode/protocol";
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +11,6 @@ import { McpConfigStore } from "../mcp/config";
 import { McpEntry } from "../mcp/entry";
 import { McpServers } from "../mcp/servers";
 import { ConfigStore } from "../store/config";
-import { OwnAppStore } from "../store/own-apps";
 import { SessionStore } from "../store/session-store";
 import { Awake } from "./awake";
 import type { BaseSession } from "./base-session";
@@ -46,13 +45,12 @@ let sessions: Sessions;
 let logged: SessionEvent[];
 
 function start(): void {
-  servers = new McpServers(new McpConfigStore(home), new OwnAppStore(home), { git: [] });
+  servers = new McpServers(new McpConfigStore(home), { get: () => defaultConfig }, { git: [] });
   sessions = new Sessions(
     {
       agents: new KnownAgents([], home),
       store: new SessionStore(join(home, "data")),
       servers,
-      ownApps: new OwnAppStore(home),
       config: new ConfigStore(home),
       terminals: new TerminalClient(home, []),
       screens: {} as Screens,
@@ -99,7 +97,7 @@ test("an App goes to a chat with what it showed and what its agent is to know, a
   const { global } = sessions;
   const { appId, tabId } = await openBoard();
   const beside = chat();
-  global.apps.note(appId, "Three are open");
+  global.apps.note(appId, "Three are open", true);
   await sessions.sendTab(idOf(global), tabId, idOf(beside));
   expect([global.bench.all, global.apps.notes]).toEqual([[], []]);
   expect(beside.bench.all).toMatchObject([{ id: tabId, kind: "app", appId, title: "board" }]);

@@ -61,7 +61,7 @@ function setup(answer = "once", shownOn = 1) {
       },
     },
     servers: {
-      list: () => [{ name: "dice", target: "node /dice.js", status: "off", switchedOff: true }],
+      list: () => [{ name: "dice", target: "node /dice.js", pairs: [], status: "off", switchedOff: true }],
       switch: (name, on) => void did.push(`switch ${name} ${on}`),
     },
     agents: {

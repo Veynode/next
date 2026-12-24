@@ -34,6 +34,17 @@ test("a setting that is not right is left out and named, and the others hold", (
   expect(readConfig("{}")).toEqual(defaultConfig);
 });
 
+test("who switched Git off before it was a setting has it off until they say otherwise", () => {
+  const old = join(home, "own-apps.json");
+  writeFileSync(old, '{"git":false}');
+  expect(open().get()).toEqual({ ...defaultConfig, git: false });
+  writeFileSync(file(), '{"computerUse":false}');
+  expect(open().get()).toEqual({ ...defaultConfig, computerUse: false, git: false });
+  store!.set({ git: true });
+  expect(open().get().git).toBe(true);
+  expect(readFileSync(old, "utf8")).toBe('{"git":false}');
+});
+
 test("a site that is none is left out of those kept from agents and named, and the others stay closed", () => {
   const closedToAgents = ["https://Bank.example/login", "my bank", 7, "*.mail.example"];
   const { web, problem } = readConfig(JSON.stringify({ web: { closedToAgents } }));

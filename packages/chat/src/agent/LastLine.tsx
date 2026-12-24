@@ -22,7 +22,7 @@ type LastLineProps = {
   /** The last row is a prompt that is still on its way to its place: that comes to rest first. */
   arrives: boolean
   /** Nothing came yet of what was asked: what the person can do when that takes long. Undefined once something did. */
-  unanswered: { onChangeModel?: (() => void) | undefined; onAnew?: OnRetry | undefined } | undefined
+  unanswered: { onChangeModel?: (() => void) | undefined; onRetry?: OnRetry | undefined } | undefined
 }
 
 /**
@@ -69,14 +69,14 @@ export function LastLine({ end, at, again, arrives, unanswered }: LastLineProps)
           Change model
         </button>
       )}
-      {isLate && unanswered?.onAnew && (
+      {isLate && unanswered?.onRetry && (
         <button
           type="button"
           data-slot="way-on"
           disabled={asking}
           onClick={() => {
             setAsking(true)
-            void unanswered.onAnew?.().finally(() => setAsking(false))
+            void unanswered.onRetry?.().finally(() => setAsking(false))
           }}
         >
           Try again

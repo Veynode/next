@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query"
-import { EDIT_SERVER_PROTOCOL, type McpServerInfo } from "@veynode/protocol"
+import type { McpServerInfo } from "@veynode/protocol"
 import { Button, DropdownMenuItem, Spinner, Sticker, Switch } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { PlusIcon } from "lucide-react"
@@ -48,14 +48,14 @@ export function OpenApps() {
 
 /** It cannot be removed, as nobody could add it again: its program is a part of Veynode. */
 function Git({ place }: { place: Place }) {
-  const set = useMutation(nodeMutation("own_app/set", place.node))
+  const set = useMutation(nodeMutation("config/set", place.node))
   return (
     <Row icon={<Sticker kind="git" size="row" />} name="Git">
       <Switch
         aria-label="Use Git"
-        checked={place.view.ownApps.git}
+        checked={place.view.config.git}
         disabled={set.isPending}
-        onCheckedChange={(installed) => set.mutate({ app: "git", installed })}
+        onCheckedChange={(git) => set.mutate({ git })}
       />
       <NoRowActions />
     </Row>
@@ -107,13 +107,9 @@ function Server({ place, server }: { place: Place; server: McpServerInfo }) {
         onCheckedChange={(on) => set.mutate({ name, on })}
       />
       <RowActions of={name}>
-        {place.view.protocol >= EDIT_SERVER_PROTOCOL && (
-          <DropdownMenuItem
-            onClick={() => navigator.openOverlay("server-edit", { param: `${placeKey(place)} ${name}` })}
-          >
-            Edit
-          </DropdownMenuItem>
-        )}
+        <DropdownMenuItem onClick={() => navigator.openOverlay("server-edit", { param: `${placeKey(place)} ${name}` })}>
+          Edit
+        </DropdownMenuItem>
         {!switchedOff && <DropdownMenuItem onClick={() => connect.mutate({ name })}>Connect again</DropdownMenuItem>}
         {mayListen !== undefined && (
           <DropdownMenuItem onClick={() => setMicrophones({ ...microphones, [key]: !mayListen })}>

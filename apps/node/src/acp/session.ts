@@ -102,6 +102,7 @@ import {
   withBypass,
   withModels,
   withoutRepeats,
+  type State,
 } from "./session-state";
 
 type Beside = Pick<BaseSession, "bench" | "terminals" | "hidden">;
@@ -313,7 +314,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     }
   }
 
-  get state(): SessionState {
+  get state(): State {
     const { state } = this.record;
     // Its own list is of when its agent last ran. The agent may have been updated since.
     const config = this.#agentSessionId ? state.config : withModels(state.config, this.#offer.models);

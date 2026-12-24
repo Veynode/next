@@ -109,6 +109,7 @@ export const settings = z.object({
   computerUse: z.boolean(),
   autoUpdate: z.boolean(),
   web: webConfig,
+  git: z.boolean(),
   icon: chosenIcon.optional(),
   name: computerName.optional(),
 }) satisfies z.ZodType<Omit<Config, "problem">>;
@@ -128,14 +129,18 @@ const pushAddress = z.object({
 const requestSchemas = {
   /**
    * Every agent there could be on this computer, and how it is now. Each is asked, so this takes a second. `quick`: only
-   * which there are, without their versions and sign-ins. A node from before that says them all the same.
+   * which there are, without their versions and sign-ins.
    */
   "agent/list": z.object({ quick: z.boolean().optional() }),
   /** The agents there are to install, from the public registry of ACP. */
   "agent/store": z.object({}),
   /** How large one of them is, in bytes. Null when nobody says. */
   "agent/size": z.object({ id: z.string() }),
-  /** Gets one of them, or its newer version, and tries whether it starts. The answer comes when it is there. */
+  /**
+   * Gets one of them, or its newer version, and tries whether it starts: null, when it is there. One that Veynode knows
+   * by itself is not among them: the answer is a session that is a terminal, where what installs it stands behind the
+   * prompt, for the person to start.
+   */
   "agent/install": z.object({ id: z.string() }),
   /** A program of the person's own that speaks ACP on its standard input and output. It is kept if it starts. */
   "agent/add": z.object({ name: agentName, command: z.string().trim().min(1).max(4000), env: pairs }),
@@ -155,11 +160,11 @@ const requestSchemas = {
    */
   "session/create": z.object({ agent: z.string(), cwd: z.string().optional(), config: z.record(z.string(), setting) }),
   /**
-   * The log after `after` (0: all of it), and from then on every new entry. The tool calls that have ended are without
-   * their long texts (`left-out.ts`), and say so with `_meta.veynode.more`. The larger pictures are there by their names
-   * (`pictures.ts`).
-   * `part`: of a long log the last part is enough, with the entry `from` and all after it. What comes before that is left
-   * out, and the answer says so with `earlier`.
+   * The log after `after`, which is what the page has (0: nothing), and from then on every new entry. Of a long log only
+   * the last part comes, and the answer says with `earlier` that there is more before it. The tool calls that have ended
+   * are without their long texts (`left-out.ts`), and say so with `_meta.veynode.more`. The larger pictures are there by
+   * their names (`pictures.ts`).
+   * `from`: where the reader is, further up. The part then begins no later than with that entry.
    * `at`: when the entry `after` was. A log without one of then was put back to a day before, and went on: all of it is
    * new.
    */
@@ -167,7 +172,7 @@ const requestSchemas = {
     sessionId,
     after: z.number().int().min(0),
     at: z.number().optional(),
-    part: z.object({ from: z.number().int().optional() }).optional(),
+    from: z.number().int().optional(),
   }),
   /** The part of the log before an entry that began one: the `seq` of its `earlier`. */
   "session/earlier": z.object({ sessionId, before: z.number().int() }),
@@ -194,7 +199,7 @@ const requestSchemas = {
   "session/prompt": z.object({
     sessionId,
     prompt,
-    id: z.string().min(1).max(100).optional(),
+    id: z.string().min(1).max(100),
     /** Only into a session that still waits for its first, and for nobody else's. */
     first: z.literal(true).optional(),
   }),
@@ -302,14 +307,9 @@ const requestSchemas = {
   "bench/send": z.object({ sessionId, tabId: z.string(), to: sessionId }),
   /**
    * A session that is a terminal, in the list from the start. `agent`: its own program is started in it. Without `cwd`
-   * it is in the home folder. `install`: what installs that agent stands behind the prompt instead, for the person to
-   * start.
+   * it is in the home folder.
    */
-  "terminal/create": z.object({
-    agent: z.string().optional(),
-    cwd: z.string().optional(),
-    install: z.boolean().optional(),
-  }),
+  "terminal/create": z.object({ agent: z.string().optional(), cwd: z.string().optional() }),
   /**
    * What the terminal in a tab prints, on a channel with a number this page has not used on this connection. `after`:
    * the position up to which it has it (0: nothing). The shell starts when its terminal is opened first, this large.
@@ -340,22 +340,19 @@ const requestSchemas = {
   }),
   /** The clipboard of that computer, for the page that controls it: puts this there, or gives the text it has. */
   "desktop/clipboard": z.object({ channel, text: z.string().max(LONGEST_COPY).optional() }),
-  /** The windows on the screen there, the one in front first, for who shows that screen. */
-  "desktop/windows": z.object({ channel }),
+  /** The windows on the screen there, the one in front first. */
+  "desktop/windows": z.object({}),
   /** A picture of one of them by itself, also where others cover it. */
-  "desktop/capture": z.object({ channel, window: z.string().min(1).max(200) }),
-  /** What the main display shows now, for who does not show that screen. `most`: its longer side, in px. */
-  "desktop/picture": z.object({ most: pixels }),
+  "desktop/capture": z.object({ window: z.string().min(1).max(200) }),
+  /** What the main display shows now, small, for who does not show that screen. */
+  "desktop/picture": z.object({}),
   /**
    * The page of a tab, on a channel (`WEB`). A tab has one page, and it is where it was opened last: whoever had it
    * before hears `web_closed`. `here`: that page of the web app has it itself, as the window of `vn desktop` can. Then
-   * the channel is only for that. `page`: which one it is there, as `WindowBridge` counts them, so that an agent can
-   * look at it too.
+   * the channel is only for that. It is which one it is there, as `WindowBridge` counts them, so that an agent can look
+   * at it too.
    */
-  "web/open": z.object({
-    ...{ sessionId, tabId: z.string(), channel, here: z.boolean() },
-    page: z.number().int().optional(),
-  }),
+  "web/open": z.object({ sessionId, tabId: z.string(), channel, here: z.number().int().optional() }),
   /** Where the page of a tab is now, by who shows it. */
   "web/moved": z.object({ sessionId, tabId: z.string(), url: webAddress, title: z.string().max(500) }),
   /** The icon that this page has now, by who shows it. Null: it has none. Until this comes a page of another site has none. */
@@ -411,7 +408,8 @@ const requestSchemas = {
   /**
    * What the agent gets to know with the next prompt, in place of what this App said before. Null: nothing. Not
    * `pressed`: nobody has pressed anything in this copy of the App since it loaded, so what the person did in another one
-   * stays. Older pages do not say it.
+   * stays. Without `pressed` it is not the App that says it: the person took the note away in the composer, and the App
+   * goes on as before.
    */
   "app/note": z.object({
     sessionId,
@@ -419,9 +417,10 @@ const requestSchemas = {
     text: z.string().max(100_000).nullable(),
     pressed: z.boolean().optional(),
   }),
-  /** Installs an App that comes with Veynode, or uninstalls it: then its tab goes from every session. */
-  "own_app/set": z.object({ app: z.enum(OWN_APPS), installed: z.boolean() }),
-  /** Goes into `config.json`. What is not named stays. `icon`, `name`: null for the usual one. */
+  /**
+   * Goes into `config.json`. What is not named stays. `icon`, `name`: null for the usual one. Without `git` its tab goes
+   * from every session.
+   */
   "config/set": settings
     .extend({
       terminal: terminalConfig.partial(),
@@ -481,9 +480,8 @@ const requestSchemas = {
   /** Opens the root key after `key-lost`, or makes a new one: then each other device has to sign in again. */
   "account/recover": z.object({ code: z.string().max(100) }),
   "account/start_over": z.object({}),
-  /** Mails a link to choose a new password, on a page of the gateway. `token`: what is in it. */
+  /** Mails a link to choose a new password, on a page of the gateway, which asks no computer for it. */
   "account/forgot": z.object({ email: accountEmail, gateway }),
-  "account/reset": z.object({ token: z.string().max(200), email: accountEmail, password }),
   /** A code that signs one more computer in, for ten minutes. `code`: all that follows `vn login`. */
   "account/login_code": z.object({}),
   /** Whose account a login code is of, and then signing in with it. */
@@ -509,8 +507,6 @@ const requestSchemas = {
     path: z.string().min(1),
     known: z.string().optional(),
     within,
-    /** The page can play a video or a sound. One that does not say so hears that there is nothing to show. */
-    media: z.boolean().optional(),
   }),
   /** The next part of such a file, on `channel`, just before the answer. An error once it is not that `version`. */
   "file/part": z.object({

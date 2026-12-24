@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query"
-import { type Results, SITES_PROTOCOL } from "@veynode/protocol"
+import type { Results } from "@veynode/protocol"
 
 import { HOSTED } from "../../data/hosted"
 import type { Place } from "../../data/nodes"
@@ -20,5 +20,4 @@ export const sitesQuery = (place: Place) =>
   queryOptions({
     queryKey: ["web-sites", place.id],
     queryFn: (): Promise<Results["web/sites"]> => place.node.request("web/sites", {}),
-    enabled: place.view.protocol >= SITES_PROTOCOL,
   })

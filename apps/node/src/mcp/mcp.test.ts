@@ -14,7 +14,6 @@ import { AccountStore } from "../store/account-store";
 import { ConfigStore } from "../store/config";
 import { FolderIconStore } from "../store/folder-icons";
 import { ScheduledStore } from "../store/scheduled-store";
-import { OwnAppStore } from "../store/own-apps";
 import { PushStore } from "../store/push-store";
 import { SessionStore } from "../store/session-store";
 import { McpConfigStore } from "./config";
@@ -127,7 +126,6 @@ const start = (kind = "new") =>
     folderIcons: new FolderIconStore(join(home, "data")),
     scheduled: new ScheduledStore(join(home, "data")),
     pushes: new PushStore(join(home, "data")),
-    ownApps: new OwnAppStore(join(home, "data")),
     ownPrograms: { git: [process.execPath, join(home, "server.cjs")] },
     terminals: new TerminalClient(join(home, "data"), []),
     desktop: new Desktop(join(home, "data")),
@@ -200,7 +198,7 @@ async function browser() {
   /** A turn, and what the agent said in it. */
   const turn = async (sessionId: string, text: string): Promise<unknown> => {
     forget();
-    await ask("session/prompt", { sessionId, prompt: [{ type: "text", text }] });
+    await ask("session/prompt", { sessionId, id: crypto.randomUUID(), prompt: [{ type: "text", text }] });
     await entry("turn_end");
     const said = await entry("update", ({ update }) => update.sessionUpdate === "agent_message_chunk");
     const { update } = said;
@@ -340,7 +338,7 @@ test("an App calls only its own tools, and the person is asked before one that c
   expect(heard.some((message) => "event" in message && message.event === "log")).toBe(false);
   expect(text(await call("save"))).toBe('save {"a":1}!');
   expect((await entry("update")).update).toMatchObject({ sessionUpdate: "tool_call", title: "Price preview: save" });
-  await ask("app/note", { sessionId, appId, text: null });
+  await ask("app/note", { sessionId, appId, text: null, pressed: true });
 
   forget();
   const declined = call("apply").catch((error: Error) => error.message);
@@ -357,7 +355,7 @@ test("an App calls only its own tools, and the person is asked before one that c
   // The same again waits for the same answer.
   const again = call("apply", false);
   // A turn that ends meanwhile does not take the question away.
-  await ask("session/prompt", { sessionId, prompt: [{ type: "text", text: "servers" }] });
+  await ask("session/prompt", { sessionId, id: crypto.randomUUID(), prompt: [{ type: "text", text: "servers" }] });
   await entry("turn_end");
   await ask("session/answer", {
     sessionId,
@@ -369,12 +367,12 @@ test("an App calls only its own tools, and the person is asked before one that c
   // What it goes on doing by itself does not fill the conversation.
   forget();
   expect(text(await call("apply", false))).toBe('apply {"a":1}!');
-  await ask("app/note", { sessionId, appId, text: null });
+  await ask("app/note", { sessionId, appId, text: null, pressed: true });
   expect(heard.some((message) => "event" in message && message.event === "log")).toBe(false);
   expect(text(await call("apply"))).toBe('apply {"a":1}!');
 
   // The agent hears of it once.
-  await ask("app/note", { sessionId, appId, text: "20% is chosen" });
+  await ask("app/note", { sessionId, appId, text: "20% is chosen", pressed: true });
   const [words, note] = (await turn(sessionId, "prompt")) as string[];
   expect(words).toBe("prompt");
   expect(note).toStartWith('<app name="Price preview" server="prices">\n20% is chosen\n');
@@ -398,6 +396,15 @@ test("an App that is only opened on another device does not talk over what the p
   // Now the person takes it back.
   await note("nothing is chosen", true);
   expect(await heard()).toContain("nothing is chosen");
+});
+
+test("an App whose note the person took away can still tell the agent something by itself", async () => {
+  const { ask, turn, sessionId, appId } = await withApp();
+  await ask("app/note", { sessionId, appId, text: "3 games are on", pressed: false });
+  await ask("app/note", { sessionId, appId, text: null });
+  expect(await turn(sessionId, "prompt")).toEqual(["prompt"]);
+  await ask("app/note", { sessionId, appId, text: "4 games are on", pressed: false });
+  expect(((await turn(sessionId, "prompt")) as string[]).at(-1)).toContain("4 games are on");
 });
 
 test("what the person does live in an App goes to its server, and into neither the log nor the next prompt", async () => {
@@ -533,7 +540,7 @@ test("a question of an App goes with its tab, and what is always allowed is stil
 });
 
 test("an App of Veynode's own needs no question, works only in the chat's folder, and is no agent's", async () => {
-  const { ask, heard, find, turn } = await browser();
+  const { ask, heard, turn } = await browser();
   const { id: sessionId, cwd } = await ask("session/create", { agent: "fake", config: {} });
   await ask("session/open", { sessionId, after: 0 });
   expect(await ask("bench/open", { sessionId, kind: "own", app: "git" })).toBe("git");
@@ -555,8 +562,7 @@ test("an App of Veynode's own needs no question, works only in the chat's folder
   expect(heard.some((message) => "event" in message && message.event === "log")).toBe(false);
   expect(await turn(sessionId, "servers")).toMatchObject([{ name: "prices" }, { name: "git" }, { name: "veynode" }]);
 
-  await ask("own_app/set", { app: "git", installed: false });
-  await find((message) => ("event" in message && message.event === "own_apps" ? true : undefined));
+  await ask("config/set", { git: false });
   expect(await refusal(call("look", true))).toContain("switched off");
   expect(await refusal(ask("app/open", { sessionId, appId: "git" }))).toContain("switched off");
 });
@@ -670,7 +676,7 @@ test("a secret goes to its place once, and nobody else gets to see it", async ()
   // An agent that has read the file. The second prompt waits for the first, which every page is told.
   const read = `prompt ${JSON.stringify({ secret })}`;
   const first = turn(sessionId, read);
-  await ask("session/prompt", { sessionId, prompt: [{ type: "text", text: read }] });
+  await ask("session/prompt", { sessionId, id: crypto.randomUUID(), prompt: [{ type: "text", text: read }] });
   expect(JSON.stringify(await first)).toContain("[hidden]");
 
   // What it says when it does not work.
@@ -706,7 +712,7 @@ test("a server an agent asks for is there once the person says so, and it goes o
     forget();
     const server = `"${process.execPath}" "${join(home, file)}"`;
     const text = `add ${go} ${JSON.stringify({ name, server })}`;
-    return ask("session/prompt", { sessionId, prompt: [{ type: "text", text }] });
+    return ask("session/prompt", { sessionId, id: crypto.randomUUID(), prompt: [{ type: "text", text }] });
   };
   const answer = async (optionId: string) => {
     const { requestId, toolCall } = await entry("permission");

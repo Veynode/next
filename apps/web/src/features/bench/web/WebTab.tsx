@@ -55,7 +55,6 @@ export function WebTab({ session, tab }: { session: Session; tab: Tab }) {
   // The person's own is another program, also for the window on that computer.
   const isHere = !yoursAt(place) && showsPages(place.isHere)
   if (status !== "online" && !isHere) return <NotConnected place={place} />
-  if (!isHere && !webEngines) return <Instead title={`Update Veynode on ${place.name} to see web pages`} />
   if (!isHere && webEngines && engineOf(webEngines, config.web) === undefined) return <NoBrowser place={place} />
   // Another browser has another page.
   return <Browser key={isHere ? "here" : config.web.engine} session={session} tab={tab} place={place} isHere={isHere} />

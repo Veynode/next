@@ -42,7 +42,6 @@ import { ConfigStore } from "./store/config";
 import { FolderIconStore } from "./store/folder-icons";
 import { ScheduledStore } from "./store/scheduled-store";
 import { runningNode } from "./store/link-key";
-import { OwnAppStore } from "./store/own-apps";
 import { PushStore } from "./store/push-store";
 import { fileName, SessionStore } from "./store/session-store";
 
@@ -323,7 +322,6 @@ const start = (port = 0, key = "", onStop?: () => void) =>
     scheduled: new ScheduledStore(join(home, "data")),
     pushes: new PushStore(join(home, "data")),
     mcpServers: new McpConfigStore(join(home, "data")),
-    ownApps: new OwnAppStore(join(home, "data")),
     ownPrograms: { git: ["not-started"] },
     terminals: new TerminalClient(join(home, "data"), [
       process.execPath,
@@ -358,6 +356,9 @@ afterEach(async () => {
 });
 
 /** A browser: it asks, and it can wait for what the node sends. */
+/** The page gives each prompt an id. Here only those have one of their own that are sent twice. */
+type Asked<M extends Method> = M extends "session/prompt" ? Omit<Params<M>, "id"> & { id?: string } : Params<M>;
+
 async function browser() {
   const socket = new WebSocket(`ws://127.0.0.1:${node.port}/link`, {
     headers: { origin: ORIGIN },
@@ -384,8 +385,9 @@ async function browser() {
     }
   }
   let last = 0;
-  async function ask<M extends Method>(method: M, params: Params<M>): Promise<Results[M]> {
+  async function ask<M extends Method>(method: M, asked: Asked<M>): Promise<Results[M]> {
     const id = ++last;
+    const params = method === "session/prompt" ? { id: crypto.randomUUID(), ...asked } : asked;
     socket.send(JSON.stringify({ id, method, params }));
     const reply = await until((m) => ("id" in m && m.id === id ? m : undefined));
     if ("error" in reply) throw new Error(reply.error);
@@ -567,7 +569,7 @@ test("a file that was sent is read only in its own chat, also while its prompt w
   const link = waiting?.content[1];
   if (link?.type !== "resource_link") throw new Error("It is no file");
   const path = fileURLToPath(link.uri);
-  expect(await ask("file/read", { sessionId, path, media: true })).toMatchObject({ kind: "media", bytes: 1 });
+  expect(await ask("file/read", { sessionId, path })).toMatchObject({ kind: "media", bytes: 1 });
   const other = await create();
   await expect(ask("file/read", { sessionId: other, path })).rejects.toThrow("outside the chat's folder");
   await ask("session/cancel", { sessionId });
@@ -1159,7 +1161,7 @@ test("what the person did in an App goes along again when nothing came of the pr
   node = start();
   const { ask, entry } = await browser();
   await ask("session/open", { sessionId, after: 0 });
-  await ask("app/note", { sessionId, appId: "a", text: "Rome" });
+  await ask("app/note", { sessionId, appId: "a", text: "Rome", pressed: true });
   await ask("session/prompt", { sessionId, prompt: text("limit") });
   await entry("error");
   await ask("session/retry", { sessionId });
@@ -2015,7 +2017,7 @@ test("a session can be a terminal that starts an agent's own program once, and i
     expect({ agent, title }).toEqual({ agent: undefined, title: "Fake" });
     const got = join(home, "got");
     program.install = `echo one >> '${got}'`;
-    const toInstall = await page.ask("terminal/create", { agent: "fake", install: true });
+    const toInstall = (await page.ask("agent/install", { id: "fake" }))!;
     expect(toInstall.title).toBe("Install Fake");
     const { terminal } = (await page.ask("session/open", { sessionId: toInstall.id, after: 0 })).state;
     const itsGrid = { channel: 2, after: 0, cols: 200, rows: 30 };
@@ -2053,26 +2055,26 @@ test("a session can be a terminal that starts an agent's own program once, and i
   }
 });
 
-test("Git can be uninstalled, which takes its tab from every session, and installed again", async () => {
+test("Git can be switched off, which takes its tab from every session, and on again", async () => {
   const [one, other] = [await browser(), await browser()];
-  expect(one.hello.ownApps).toEqual({ git: true });
+  expect(one.hello.config.git).toBe(true);
   const [open, closed] = [await one.begin("hello"), await one.begin("hello")];
   for (const sessionId of [open, closed]) await one.ask("bench/open", { sessionId, kind: "own", app: "git" });
   await one.ask("bench/close", { sessionId: closed, tabIds: ["git"] });
-  await one.ask("own_app/set", { app: "git", installed: false });
-  const told = await other.until((m) => ("event" in m && m.event === "own_apps" ? m : undefined));
-  expect(told.ownApps).toEqual({ git: false });
+  await one.ask("config/set", { git: false });
+  const told = await other.until((m) => ("event" in m && m.event === "config" ? m : undefined));
+  expect(told.config.git).toBe(false);
   const benchOf = async (page: typeof one, sessionId: string) =>
     (await page.ask("session/open", { sessionId, after: 0 })).state.bench;
   for (const sessionId of [open, closed]) expect(await benchOf(one, sessionId)).toEqual({ tabs: [], canReopen: false });
   await node.stop();
   node = start();
   const later = await browser();
-  expect(later.hello.ownApps).toEqual({ git: false });
+  expect(later.hello.config.git).toBe(false);
   const fresh = await later.begin("hello");
   expect((await benchOf(later, fresh)).tabs).toEqual([]);
   await expect(later.ask("bench/open", { sessionId: fresh, kind: "own", app: "git" })).rejects.toThrow("switched off");
-  await later.ask("own_app/set", { app: "git", installed: true });
+  await later.ask("config/set", { git: true });
   expect(await later.ask("bench/open", { sessionId: fresh, kind: "own", app: "git" })).toBe("git");
 });
 

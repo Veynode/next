@@ -49,7 +49,7 @@ export function showTool(folder: string): OwnTool {
       if (isElsewhere(path)) throw new Error("This is on another computer. Copy it here first");
       if (/\.x?html?$/i.test(path))
         throw new Error("The person would see its code. Serve it at localhost and give the url");
-      const found = (await readFile(path, undefined, { media: true }))!;
+      const found = (await readFile(path))!;
       if (found.kind === "missing") throw new Error(`There is no file ${path}`);
       if (found.kind === "other")
         throw new Error(

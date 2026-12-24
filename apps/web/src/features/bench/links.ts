@@ -19,7 +19,7 @@ export function useWaysOut(sessionId: string, url: string | undefined) {
 }
 
 const waysOut = (hasWeb: boolean, isHere: boolean, url = "") => ({
-  /** Not of a computer with an older Veynode. */
+  /** Not before its computer has said what shows web pages there. */
   inside: hasWeb,
   /** On another device `localhost` is that device. */
   outside: isHere || !isLocalAddress(url),

@@ -9,10 +9,10 @@ test("a request comes out with its params", () => {
     { type: "text" as const, text: "Fix the test" },
     { type: "file" as const, name: "notes.pdf", data: "AA==" },
   ];
-  expect(parseRequest(request("session/prompt", { sessionId: "a", prompt }))).toEqual({
+  expect(parseRequest(request("session/prompt", { sessionId: "a", id: "p", prompt }))).toEqual({
     id: 7,
     method: "session/prompt",
-    params: { sessionId: "a", prompt },
+    params: { sessionId: "a", id: "p", prompt },
   });
 });
 
@@ -20,8 +20,12 @@ test("what the version does not know is refused, with the id to answer to", () =
   for (const text of [
     request("session/explode", {}),
     request("toString", {}),
-    request("session/prompt", { sessionId: "a", prompt: [] }),
-    request("session/prompt", { sessionId: "a", prompt: [{ type: "resource_link", uri: "file:///etc/passwd" }] }),
+    request("session/prompt", { sessionId: "a", id: "p", prompt: [] }),
+    request("session/prompt", {
+      sessionId: "a",
+      id: "p",
+      prompt: [{ type: "resource_link", uri: "file:///etc/passwd" }],
+    }),
     request("session/answer", { sessionId: "a", requestId: "r", answer: { kind: "cancelled" } }),
   ]) {
     let error: unknown;

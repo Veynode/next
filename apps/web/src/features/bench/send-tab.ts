@@ -1,4 +1,4 @@
-import { type BenchTab, canMove, SCREEN_PROTOCOL } from "@veynode/protocol"
+import { type BenchTab, canMove } from "@veynode/protocol"
 
 import { nodes } from "../../data/node"
 
@@ -16,17 +16,16 @@ export const globalOf = (sessionId: string, tab: BenchTab): string | undefined =
 /** Whether a tab can go to that session. */
 export function canTake(from: string, tab: BenchTab, to: string): boolean {
   const { node, view } = nodes.of(from)
-  // An older Veynode takes no tab anywhere.
+  // It has not said yet what there is.
   if (!canMove(tab) || from === to || !view.global) return false
   const there = nodes.of(to)
   // One that nobody knows is looked for on the first computer.
   if (!there.node.has(to)) return false
   const screen = screenIn(from, tab)
-  const { global, status, protocol } = there.view
+  const { global, status } = there.view
   if (to === global?.session.id && screen !== undefined && screen !== to) return false
   if (there.node === node) return true
-  if (screen === undefined || status !== "online") return false
-  return global?.session.id === screen || protocol >= SCREEN_PROTOCOL
+  return screen !== undefined && status === "online"
 }
 
 /** Takes a tab to another session. What it gives is its id there. */

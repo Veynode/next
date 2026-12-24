@@ -74,8 +74,8 @@ export class DesktopStore {
       void this.request("desktop/open", { channel, ...how, display }).then(
         (there) => {
           if (!this.#open.has(channel)) return
-          display = there?.display ?? display
-          viewer.opened(there ?? {})
+          display = there.display ?? display
+          viewer.opened(there)
         },
         (error: Error) => {
           // With the next connection the page opens it anew.
@@ -99,9 +99,9 @@ export class DesktopStore {
       shown: () => void (since = performance.now()),
       /** Puts this into its clipboard, or gives the text that is there. */
       clipboard: (text?: string) => this.request("desktop/clipboard", { channel, text }),
-      windows: () => this.request("desktop/windows", { channel }),
+      windows: () => this.request("desktop/windows", {}),
       /** A picture of one of its windows. */
-      capture: (window: string) => this.request("desktop/capture", { channel, window }),
+      capture: (window: string) => this.request("desktop/capture", { window }),
       close,
     }
   }

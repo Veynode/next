@@ -13,7 +13,6 @@ import {
   type Session,
   type SessionEntry,
   type SessionEvent,
-  type SessionState,
 } from "@veynode/protocol";
 import { resolve } from "node:path";
 
@@ -33,7 +32,6 @@ import type { McpServers } from "../mcp/servers";
 import { SessionApps } from "../mcp/session-apps";
 import { plainPath } from "../programs";
 import type { ConfigStore } from "../store/config";
-import type { OwnAppStore } from "../store/own-apps";
 import type { SessionRecord, SessionStore } from "../store/session-store";
 import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
@@ -43,6 +41,7 @@ import { Log } from "./log";
 import { isNamed, isWhereItWorked, namedIn, whereIs } from "./named-files";
 import { sent, wrote, showed } from "./outline";
 import type { Scheduled } from "./scheduled";
+import type { State } from "./session-state";
 
 /** What is known of a log that nobody asked for in this long is let go of. To read through one of 30 MB takes some 50 ms. */
 const FORGET_MS = 30 * 60_000;
@@ -50,7 +49,7 @@ const FORGET_MS = 30 * 60_000;
 /** Who hears what happens in a session. */
 export type SessionListener = {
   onSession: (session: Session) => void;
-  onState: (sessionId: string, state: Partial<SessionState>) => void;
+  onState: (sessionId: string, state: Partial<State>) => void;
   onEvent: (sessionId: string, event: SessionEvent) => void;
   /** The tab with this side chat cannot come back any more. */
   onSideGone: (sessionId: string) => void;
@@ -61,7 +60,6 @@ export type Around = {
   agents: KnownAgents;
   store: SessionStore;
   servers: McpServers;
-  ownApps: OwnAppStore;
   config: ConfigStore;
   /** All sessions, for the agent that tidies them up. */
   chats: House["chats"] & {
@@ -114,7 +112,7 @@ export abstract class BaseSession {
 
   /** `main`: the terminal it is, and what is typed into that first. */
   constructor(
-    { store, servers, ownApps, terminals, web, listener }: Around,
+    { store, servers, config, terminals, web, listener }: Around,
     record: SessionRecord,
     main?: { id: string; first: string | undefined },
   ) {
@@ -126,7 +124,7 @@ export abstract class BaseSession {
     const tabs = (record.bench ?? [])
       // As Git's tab was kept before it was an App.
       .map((tab): BenchTab => ((tab.kind as string) === "changes" ? { id: "git", kind: "own", app: "git" } : tab))
-      .filter((tab) => tab.kind !== "own" || ownApps.has(tab.app))
+      .filter((tab) => tab.kind !== "own" || config.get()[tab.app])
       // Whoever runs it says so if its shell does not start.
       .map((tab) => (tab.kind === "terminal" ? { ...tab, ended: false } : tab));
     this.bench = new Bench(
@@ -164,7 +162,7 @@ export abstract class BaseSession {
     this.apps.keep(tabs);
   }
 
-  abstract get state(): SessionState;
+  abstract get state(): State;
 
   /** Asks the person: the option they chose, or undefined when nobody answered until `signal`. */
   protected abstract askForApp(
@@ -235,11 +233,11 @@ export abstract class BaseSession {
   }
 
   /** What is in a file, if it may be read here. */
-  async readFile({ path, known, ...how }: Omit<Params<"file/read">, "sessionId">): Promise<FileContent | null> {
+  async readFile({ path, known, within }: Omit<Params<"file/read">, "sessionId">): Promise<FileContent | null> {
     const at = resolve(this.session.cwd, path);
-    if (how.within && isElsewhere(at)) throw new Error("This is on another computer");
+    if (within && isElsewhere(at)) throw new Error("This is on another computer");
     if (!(await this.mayRead(at))) throw new Error("This file is outside the chat's folder");
-    return readFile(at, known, how);
+    return readFile(at, known, within);
   }
 
   async readPart({ path, version, from }: Pick<Params<"file/part">, "path" | "version" | "from">): Promise<Uint8Array> {

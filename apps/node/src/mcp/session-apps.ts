@@ -242,7 +242,7 @@ export class SessionApps {
     return server.read(uri);
   }
 
-  /** `pressed`: undefined from a page that does not know. */
+  /** See `app/note` in the protocol. */
   note(appId: string, text: string | null, pressed?: boolean): void {
     const { title, server } = this.#app(appId);
     if (pressed) this.#pressed.add(appId);

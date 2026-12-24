@@ -1,4 +1,4 @@
-import { type Computer, OLDEST_PROTOCOL, type Session, YOURS_PROTOCOL, yoursOf } from "@veynode/protocol"
+import { type Computer, OLDEST_PROTOCOL, type Session, yoursOf } from "@veynode/protocol"
 
 import { type KeptChats, keptChats } from "./kept-chats"
 import { onlyTalksOf } from "./kept-talks"
@@ -47,7 +47,7 @@ export const showsDesktop = ({ isHere, view }: Place): boolean => !isHere && vie
 
 /** The person's own browser on that computer, when they chose it to show the pages of the tabs. */
 export const yoursAt = ({ view }: Place): { id: string; name: string } | undefined =>
-  view.webEngines && view.protocol >= YOURS_PROTOCOL ? yoursOf(view.webEngines, view.config.web) : undefined
+  view.webEngines ? yoursOf(view.webEngines, view.config.web) : undefined
 
 /** Which of the two is too old for the other: the page, or Veynode there. Undefined while they understand each other. */
 export const tooOld = ({ status, protocol }: NodeView): "page" | "computer" | undefined =>

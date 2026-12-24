@@ -40,7 +40,7 @@ export function useRecall(load: (() => Promise<string[]>) | undefined, put: (wor
         browsing.current = { all, at: all.length - 1, draft: value }
         put(all.at(-1)!)
       })
-      // There is no connection, which the page says itself, or an older node.
+      // There is no connection, which the page says itself.
       .catch(() => {})
       .finally(() => (loading.current = false))
   }

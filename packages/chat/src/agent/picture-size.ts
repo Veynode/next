@@ -99,9 +99,9 @@ export function madeHeight(sizes: (Size | undefined)[], room: number): number {
 
 /**
  * What a picture in the talk is drawn from: as sharp as any screen, also in a tile that only its beginning fills. No
- * higher than a computer with an older Veynode takes.
+ * higher than a computer takes.
  */
 export function copySize({ width = 0, height = 0 }: Partial<Size>): Size {
   const wide = Math.min(width, 3 * TILE)
-  return { width: 1440, height: between(3 * MOST_HEIGHT, Math.ceil((height * wide) / (width || 1)), 4000) }
+  return { width: 1440, height: between(3 * MOST_HEIGHT, Math.ceil((height * wide) / (width || 1)), 8000) }
 }

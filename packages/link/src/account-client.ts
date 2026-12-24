@@ -223,7 +223,8 @@ export class AccountClient {
     await this.#ask(gateway).post("/api/auth/request-password-reset", { email });
   }
 
-  async reset({ token, email, password }: Params<"account/reset">): Promise<SignedInAs> {
+  /** `token`: what is in the link that was mailed. */
+  async reset({ token, email, password }: { token: string; email: string; password: string }): Promise<SignedInAs> {
     const problem = passwordProblem(password, email);
     if (problem) throw new Error(problem);
     const { ask, keys } = await this.#begin(email, password);

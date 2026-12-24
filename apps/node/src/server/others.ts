@@ -164,9 +164,7 @@ class Line {
     switch (message.event) {
       case "hello": {
         const { hasScreen, config } = message;
-        // One that says nothing of its screen is from before agents could use that of another computer.
-        const isOther = !speaksWith(message) || hasScreen === undefined;
-        if (isOther) this.#never = "has another version of Veynode, and one of the two has to be updated";
+        if (!speaksWith(message)) this.#never = "has another version of Veynode, and one of the two has to be updated";
         else if (!hasScreen) this.#never = "has no apps that agents can use";
         this.#hear({ event: "config", config });
         return this.#ready.resolve();

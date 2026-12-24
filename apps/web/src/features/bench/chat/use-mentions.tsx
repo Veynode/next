@@ -1,14 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import type { AgentComposer } from "@veynode/chat"
-import {
-  type BenchTab,
-  chatMentionOf,
-  COMPOSER_PROTOCOL,
-  computerMentionOf,
-  DESKTOP_MENTION,
-  mentionOf,
-  OTHERS_PROTOCOL,
-} from "@veynode/protocol"
+import { type BenchTab, chatMentionOf, computerMentionOf, DESKTOP_MENTION, mentionOf } from "@veynode/protocol"
 import { Sticker } from "@veynode/ui"
 import { type ComponentProps, useMemo, useState } from "react"
 
@@ -81,8 +73,8 @@ export function useMentions(
     })
   for (const other of isSide ? [] : places) {
     const name = computerMentionOf(other.name)
-    const { status, protocol, hasDesktop, config: its } = other.view
-    const isReady = status === "online" && protocol >= OTHERS_PROTOCOL && hasDesktop !== false && its.computerUse
+    const { status, hasDesktop, config: its } = other.view
+    const isReady = status === "online" && hasDesktop !== false && its.computerUse
     if (!name || other.id === place.id || !isReady || offered.some((one) => one.name === name)) continue
     offered.push({ name, detail: "Another computer", icon: <ComputerIcon place={other} size={SIZE} /> })
   }
@@ -98,7 +90,7 @@ export function useMentions(
     }
     return [...all.values()]
   }, [sessions, sessionId])
-  // An older node does not tell the agent what a name is. The path of a file says it by itself.
-  const isTold = view.protocol >= COMPOSER_PROTOCOL
-  return { offered: isTold ? offered : [], chats: isTold ? chats : [], paths, onSearch: setWords }
+  // Until it was heard of nobody knows which there are.
+  const isKnown = view.understood
+  return { offered: isKnown ? offered : [], chats: isKnown ? chats : [], paths, onSearch: setWords }
 }

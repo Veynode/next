@@ -1,5 +1,5 @@
 import type { OverlayComponent } from "@veynode/navigation/react"
-import { EDIT_SERVER_PROTOCOL, type McpServerInfo } from "@veynode/protocol"
+import type { McpServerInfo } from "@veynode/protocol"
 import { Button, DialogSubject } from "@veynode/ui"
 
 import { useNodes } from "../../data/node"
@@ -107,16 +107,14 @@ function Manage({ place, server: { name } }: { place: Place; server: McpServerIn
   const navigator = useAppNavigator()
   return (
     <>
-      {place.view.protocol >= EDIT_SERVER_PROTOCOL && (
-        <Button
-          size="sm"
-          variant="outline"
-          aria-label={`Edit on ${place.name}`}
-          onClick={() => navigator.openOverlay("server-edit", { param: `${placeKey(place)} ${name}` })}
-        >
-          Edit
-        </Button>
-      )}
+      <Button
+        size="sm"
+        variant="outline"
+        aria-label={`Edit on ${place.name}`}
+        onClick={() => navigator.openOverlay("server-edit", { param: `${placeKey(place)} ${name}` })}
+      >
+        Edit
+      </Button>
       <Button
         size="sm"
         variant="outline"

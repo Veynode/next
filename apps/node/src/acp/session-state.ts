@@ -1,5 +1,15 @@
 import type { SessionModeState, SessionUpdate, ToolCallUpdate } from "@agentclientprotocol/sdk";
-import type { SessionConfigOption, SessionState } from "@veynode/protocol";
+import {
+  type AvailableCommand,
+  type Command,
+  type ContentBlock,
+  type SessionConfigOption,
+  type SessionState,
+  withoutPicture,
+} from "@veynode/protocol";
+
+/** How a session is, with the commands as its agent says them. A page gets it as `toldState` has it. */
+export type State = Omit<SessionState, "commands"> & { commands: AvailableCommand[] };
 
 /** One setting of an agent, and what it is set to. */
 export type Setting = readonly [id: string, value: string | boolean];
@@ -156,7 +166,7 @@ export function onlyReading(config: SessionConfigOption[]): { id: string; value:
  * The updates that say how the session is now, as a change to its state. The others are its history:
  * for them this is undefined.
  */
-export function stateChange(update: SessionUpdate, now: SessionState): Partial<SessionState> | undefined {
+export function stateChange(update: SessionUpdate, now: State): Partial<State> | undefined {
   switch (update.sessionUpdate) {
     case "available_commands_update":
       return { commands: update.availableCommands };
@@ -196,4 +206,34 @@ export function withoutRepeats(update: SessionUpdate): SessionUpdate | undefined
   const trimmed = { ...update, _meta: { ...update._meta, claudeCode: rest } };
   const said = Object.keys(trimmed).filter((key) => !["sessionUpdate", "toolCallId", "_meta"].includes(key));
   return said.length > 0 || Object.keys(trimmed._meta).length > 1 ? trimmed : undefined;
+}
+
+/** A page shows one line of it, and looks for words in all of it. */
+const MOST_DESCRIPTION = 400;
+
+/** What a page gets of it: the larger pictures of the prompts that wait by their names, and of a command what it shows. */
+export function toldState(state: State): SessionState;
+export function toldState(state: Partial<State>): Partial<SessionState>;
+export function toldState({ commands, queue, later, ...state }: Partial<State>): Partial<SessionState> {
+  return {
+    ...state,
+    ...(commands && { commands: commands.map(toldCommand) }),
+    ...(queue && { queue: queue.map(withoutItsPictures) }),
+    ...(later && { later: later.map(withoutItsPictures) }),
+  };
+}
+
+const withoutItsPictures = <T extends { content: ContentBlock[] }>(prompt: T): T => ({
+  ...prompt,
+  content: prompt.content.map(withoutPicture),
+});
+
+/**
+ * An agent has its skills among its commands. Claude Code and Codex mark them, each in its way, for whoever knows the
+ * extension of ACP that the node asks for. The others do not say.
+ */
+function toldCommand({ name, description, _meta }: AvailableCommand): Command {
+  const { air } = (_meta?.jetbrains ?? {}) as { air?: { kind?: unknown; skillPath?: unknown } };
+  const isSkill = air?.kind === "skill" || air?.skillPath !== undefined;
+  return { name, description: description.slice(0, MOST_DESCRIPTION), ...(isSkill && { isSkill }) };
 }

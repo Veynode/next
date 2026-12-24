@@ -3,16 +3,12 @@ import { Spinner, Switch } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { BellIcon, CircleCheckIcon } from "lucide-react"
 
-import { useNodes } from "../../data/node"
-import { placeKey } from "../../data/nodes"
-import { ComputerIcon } from "../../shell/ComputerIcon"
-import { allowNotices, endNotices, knowsNotices, noNotices, noticesAtom } from "../../shell/notices"
+import { allowNotices, endNotices, noNotices, noticesAtom } from "../../shell/notices"
 import { Row, Rows } from "./Rows"
 
 /** What this browser tells the person of while they do not look at Veynode. */
 export function Notifications() {
   const [wanted, setWanted] = useAtom(noticesAtom)
-  const { places } = useNodes()
   const turn = useMutation({
     networkMode: "always",
     mutationFn: async (on: boolean) => {
@@ -23,7 +19,6 @@ export function Notifications() {
   })
   const [problem, reason] = noNotices() ?? []
   const isOn = wanted !== "off" && !problem
-  const older = places.filter((place) => place.view.status === "online" && !knowsNotices(place))
   return (
     <div className="flex flex-col gap-4">
       <Rows>
@@ -57,19 +52,6 @@ export function Notifications() {
       <p className="px-3 text-sm text-muted-foreground">
         While you use Veynode on any device, no notification comes. What it says is encrypted on its way here.
       </p>
-      {isOn && older.length > 0 && (
-        <Rows>
-          {older.map((place) => (
-            <Row
-              key={placeKey(place)}
-              icon={<ComputerIcon place={place} size="row" />}
-              name={place.name}
-              problem="Older version"
-              reason="Update Veynode there to hear of its chats."
-            />
-          ))}
-        </Rows>
-      )}
     </div>
   )
 }

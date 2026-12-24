@@ -10,11 +10,11 @@ export function useInstall({ node, view }: Place) {
   const navigator = useAppNavigator()
   const linkTo = useSessionLink()
   const { mutate, isPending } = useMutation({
-    ...nodeMutation("terminal/create", node),
-    onSuccess: ({ id }) => navigator.navigate(linkTo(id)),
+    ...nodeMutation("agent/install", node),
+    onSuccess: (terminal) => terminal && navigator.navigate(linkTo(terminal.id)),
   })
   return {
-    install: (agent: string) => mutate({ agent, install: true }),
+    install: (agent: string) => mutate({ id: agent }),
     canInstall: view.status === "online" && !isPending,
   }
 }

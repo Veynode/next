@@ -809,7 +809,7 @@ export class LivePage {
       userGesture: boolean
     }) => {
       // It has opened by itself: in the app's own window as another one there, and elsewhere as `Veynode.popup` tells.
-      if ((this.#isHere || this.#opened?.popups) && isSmallWindow(windowFeatures)) return
+      if (isSmallWindow(windowFeatures)) return
       if (userGesture) this.onWindow?.(url)
     },
     // A link that was pressed with the middle button, or with the key for that. A script can do as if, without end.

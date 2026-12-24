@@ -6,7 +6,7 @@ import {
   QueryClient,
   queryOptions,
 } from "@tanstack/react-query"
-import { type Method, type Params, PICTURE_PROTOCOL } from "@veynode/protocol"
+import type { Method, Params } from "@veynode/protocol"
 
 import { node, nodes, type NodeStore } from "./node"
 import { type Place, showsDesktop } from "./nodes"
@@ -68,8 +68,6 @@ export const nodeMutation = <M extends Method>(
   ...[to = node]: M extends OfChat ? [to: NodeStore] : [to?: NodeStore]
 ) => mutationOptions({ mutationFn: (params: Params<M>) => to.request(method, params) })
 
-/** Sharp enough for a card on any screen, and less than 100 KB. */
-const PIXELS = 800
 /** That computer takes a picture each time, so not more often than one can look. */
 const EVERY_MS = 60_000
 
@@ -80,8 +78,8 @@ const EVERY_MS = 60_000
 export const screenQuery = (place: Place, isSeen: boolean) =>
   queryOptions({
     queryKey: ["screen", place.id],
-    queryFn: () => place.node.request("desktop/picture", { most: PIXELS }),
-    enabled: isSeen && place.view.status === "online" && showsDesktop(place) && place.view.protocol >= PICTURE_PROTOCOL,
+    queryFn: () => place.node.request("desktop/picture", {}),
+    enabled: isSeen && place.view.status === "online" && showsDesktop(place),
     refetchInterval: EVERY_MS,
     staleTime: EVERY_MS / 2,
   })

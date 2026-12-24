@@ -53,11 +53,11 @@ test("of a picture a smaller copy will do, which is the same version", async () 
   bmp.writeUInt16LE(24, 28);
   writeFileSync(path, await new Bun.Image(Buffer.concat([bmp, noise])).png().buffer());
   const whole = (await readFile(path)) as Picture;
-  const copy = (await readFile(path, undefined, { within: { width: 50, height: 50 } })) as Picture;
+  const copy = (await readFile(path, undefined, { width: 50, height: 50 })) as Picture;
   expect(pictureSize(whole.data)).toEqual({ width: 200, height: 100 });
   expect(pictureSize(copy.data)).toEqual({ width: 50, height: 25 });
   expect(copy).toMatchObject({ version: whole.version, of: { width: 200, height: 100 } });
-  expect(await readFile(path, undefined, { within: { width: 500, height: 500 } })).toMatchObject({ kind: "picture" });
+  expect(await readFile(path, undefined, { width: 500, height: 500 })).toMatchObject({ kind: "picture" });
 });
 
 test("a picture that moves is sent as it is, or stands still if that is much", async () => {
@@ -65,9 +65,9 @@ test("a picture that moves is sent as it is, or stands still if that is much", a
   const gif = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
   const within = { width: 50, height: 50 };
   writeFileSync(path, gif);
-  expect(await readFile(path, undefined, { within })).toMatchObject({ mimeType: "image/gif" });
+  expect(await readFile(path, undefined, within)).toMatchObject({ mimeType: "image/gif" });
   writeFileSync(path, Buffer.concat([gif, Buffer.alloc(1024 * 1024)]));
-  expect(await readFile(path, undefined, { within })).toMatchObject({ mimeType: "image/webp" });
+  expect(await readFile(path, undefined, within)).toMatchObject({ mimeType: "image/webp" });
 });
 
 test("a picture that no copy is smaller than is sent as it is", async () => {
@@ -90,7 +90,7 @@ test("a picture that no copy is smaller than is sent as it is", async () => {
   const jpeg = await new Bun.Image(pixels).jpeg({ quality: 70 }).buffer();
   expect(jpeg.length).toBeGreaterThan(1024 * 1024);
   writeFileSync(path, jpeg);
-  const read = await readFile(path, undefined, { within: { width: 1440, height: 8000 } });
+  const read = await readFile(path, undefined, { width: 1440, height: 8000 });
   expect(read).toMatchObject({ kind: "picture", of: { width: side, height: side } });
 });
 
@@ -100,15 +100,15 @@ test("a picture that is much to draw, or that is none, is only for who asks for 
   const gif = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
   const png = Buffer.from(await new Bun.Image(gif).png().buffer());
   writeFileSync(path, png);
-  expect(await readFile(path, undefined, { within })).toMatchObject({ kind: "picture" });
+  expect(await readFile(path, undefined, within)).toMatchObject({ kind: "picture" });
   png.writeUInt32BE(10_000, 16);
   png.writeUInt32BE(10_000, 20);
   png.writeUInt32BE(Bun.hash.crc32(png.subarray(12, 29)), 29);
   writeFileSync(path, png);
-  expect(await readFile(path, undefined, { within })).toMatchObject({ kind: "other", why: "size" });
+  expect(await readFile(path, undefined, within)).toMatchObject({ kind: "other", why: "size" });
   expect(await readFile(path)).toMatchObject({ kind: "picture" });
   writeFileSync(path, "version https://git-lfs.github.com/spec/v1");
-  expect(await readFile(path, undefined, { within })).toMatchObject({ kind: "other" });
+  expect(await readFile(path, undefined, within)).toMatchObject({ kind: "other" });
 });
 
 test("a link out of the folder does not lead into it", async () => {
@@ -123,12 +123,11 @@ test("a link out of the folder does not lead into it", async () => {
     expect(await isInside(path, work)).toBeFalse();
 });
 
-test("a video is told as one to who can play it, and comes in parts until it changes", async () => {
+test("a video is told as one, and comes in parts until it changes", async () => {
   const path = join(home, "a.mov");
   const all = Buffer.alloc(1024 * 1024 + 5, "ab");
   writeFileSync(path, all);
-  expect(await readFile(path)).toMatchObject({ kind: "text" });
-  const file = await readFile(path, undefined, { media: true });
+  const file = await readFile(path);
   if (file?.kind !== "media") throw new Error("It is no video");
   expect(file).toMatchObject({ mimeType: "video/quicktime", bytes: all.length });
   const first = await readPart(path, file.version, 0);

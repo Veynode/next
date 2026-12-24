@@ -32,7 +32,8 @@ import type { KnownAgents } from "./acp/known-agents";
 import { LiveLog } from "./acp/live-log";
 import { callOf } from "./acp/outline";
 import { logAfter, logBefore, logFrom, pick } from "./acp/parts";
-import { partOf, pictureIn, withoutPictures, withoutPicturesIn } from "./acp/pictures";
+import { toldState } from "./acp/session-state";
+import { partOf, pictureIn, withoutPictures } from "./acp/pictures";
 import { lastMessage } from "./acp/last-words";
 import { isNothing, Scheduled } from "./acp/scheduled";
 import { Sessions } from "./acp/sessions";
@@ -62,7 +63,6 @@ import type { AccountStore } from "./store/account-store";
 import type { ConfigStore } from "./store/config";
 import type { FolderIconStore } from "./store/folder-icons";
 import { answerTo } from "./store/link-key";
-import type { OwnAppStore } from "./store/own-apps";
 import type { PushBrowser, PushStore } from "./store/push-store";
 import type { ScheduledStore } from "./store/scheduled-store";
 import type { SessionStore } from "./store/session-store";
@@ -74,7 +74,7 @@ type Browser = {
   draft?: Draft;
   /** It is not on this computer, but on another one, whose node serves the sandbox to it at this port. 0: none does. */
   remote?: { port: number; device: string };
-  /** The icons it was told, if it keeps them. */
+  /** The icons it was told, on another computer. */
   icons?: ToldIcons | undefined;
   /** It wants to hear of the chats on this connection: see `notices/set`. */
   notices?: { done: boolean } | undefined;
@@ -116,7 +116,6 @@ export type ServerOptions = {
   pushes: PushStore;
   scheduled: ScheduledStore;
   mcpServers: McpConfigStore;
-  ownApps: OwnAppStore;
   ownPrograms: OwnPrograms;
   terminals: TerminalClient;
   desktop: Desktop;
@@ -178,7 +177,6 @@ export function serve(options: ServerOptions) {
     folderIcons,
     pushes,
     mcpServers,
-    ownApps,
     ownPrograms,
     desktop,
     config,
@@ -192,7 +190,7 @@ export function serve(options: ServerOptions) {
 
   const benchFor = ({ data: { icons } }: Socket, bench: Bench) => (icons ? leaveOutIcons(bench, icons) : bench);
 
-  const servers = new McpServers(mcpServers, ownApps, ownPrograms);
+  const servers = new McpServers(mcpServers, config, ownPrograms);
   servers.onChange(() => toAll({ event: "servers", servers: servers.list() }));
 
   agents.onChange(() => toAll({ event: "agents", agents: agents.installed(), removedAgents: agents.removed() }));
@@ -382,7 +380,6 @@ export function serve(options: ServerOptions) {
       ...{
         store,
         servers,
-        ownApps,
         config,
         terminals: options.terminals,
         screens,
@@ -406,7 +403,7 @@ export function serve(options: ServerOptions) {
       onState: (sessionId, state) => {
         live.flush(sessionId);
         const { bench } = state;
-        const told = withoutPicturesIn(state);
+        const told = toldState(state);
         for (const socket of [...sockets].filter(isOpen(sessionId))) {
           const now = bench ? { ...told, bench: benchFor(socket, bench) } : told;
           send(socket, { event: "state", sessionId, state: now });
@@ -500,7 +497,13 @@ export function serve(options: ServerOptions) {
   };
 
   let called = name();
+  let { git } = config.get();
   config.onChange(() => {
+    if (git && !config.get().git) {
+      sessions.dropTab("git");
+      servers.endOwn("git");
+    }
+    ({ git } = config.get());
     toAll({ event: "config", config: config.get() });
     void pages.configChanged();
     // The other devices hear it from the gateway.
@@ -527,7 +530,12 @@ export function serve(options: ServerOptions) {
     },
     "agent/store": () => agents.store(),
     "agent/size": ({ id }) => agents.size(id),
-    "agent/install": ({ id }) => done(agents.install(id)),
+    "agent/install": async ({ id }) => {
+      const line = agents.find(id)?.install;
+      if (line !== undefined) return sessions.install(id, line);
+      await agents.install(id);
+      return null;
+    },
     "agent/add": async (params) => {
       await agents.add(params);
       return null;
@@ -553,7 +561,7 @@ export function serve(options: ServerOptions) {
       live.flush(params.sessionId);
       data.open.add(params.sessionId);
       const { events, earlier } = logAfter(session.written, params);
-      return { state: withoutPicturesIn(session.state), events: withoutPictures(events, session), earlier };
+      return { state: toldState(session.state), events: withoutPictures(events, session), earlier };
     },
     "session/earlier": (params) => {
       const session = sessions.get(params.sessionId);
@@ -590,7 +598,7 @@ export function serve(options: ServerOptions) {
     },
     "session/prompt": ({ sessionId, prompt, id, first }, { data }) => {
       const session = sessions.withAgent(sessionId);
-      if (first && !(id && session.hasHeard(id)) && !drafts.claim(sessionId, data.draft?.id))
+      if (first && !session.hasHeard(id) && !drafts.claim(sessionId, data.draft?.id))
         throw new Error("This chat was begun from somewhere else");
       session.adopt();
       session.prompt(prompt, id);
@@ -693,7 +701,7 @@ export function serve(options: ServerOptions) {
     },
     "bench/send": (params) => sessions.sendTab(params.sessionId, params.tabId, params.to),
     "bench/reopen": (params) => sessions.get(params.sessionId).bench.reopen(),
-    "terminal/create": (params) => sessions.createTerminal(params.agent, params.cwd, params.install),
+    "terminal/create": (params) => sessions.createTerminal(params.agent, params.cwd),
     "terminal/open": async (params, socket) => {
       const { data } = socket;
       const { channel, after, cols, rows } = params;
@@ -736,28 +744,21 @@ export function serve(options: ServerOptions) {
       if (!watching) throw new Error("The desktop is not open any more");
       return await desktop.clipboard(watching, params.text);
     },
-    "desktop/windows": async (params, { data }) => {
-      if (!data.channels.has(params.channel)) throw new Error("The desktop is not open any more");
-      return await desktop.windows();
-    },
-    "desktop/capture": async (params, { data }) => {
-      if (!data.channels.has(params.channel)) throw new Error("The desktop is not open any more");
-      return await desktop.capture(params.window);
-    },
+    "desktop/windows": () => desktop.windows(),
+    "desktop/capture": ({ window }) => desktop.capture(window),
     "web/open": async (params, socket) => {
-      const { channel, tabId, here, page } = params;
+      const { channel, tabId, here } = params;
       if (!sessions.get(params.sessionId).bench.all.some(({ id, kind }) => id === tabOf(tabId) && kind === "web"))
         throw new Error("This tab is closed");
-      // On another computer it is one of a window there.
-      const id = socket.data.remote ? undefined : page;
       const { watching, opened } = pages.open(
         tabId,
-        here,
+        here !== undefined,
         {
           send: (kind, payload) => void socket.send(packFrame(channel, Buffer.concat([Buffer.of(kind), payload]))),
           closed: (taken, why) => send(socket, { event: "web_closed", channel, taken, why }),
         },
-        id,
+        // On another computer it is one of a window there.
+        socket.data.remote ? undefined : here,
       );
       socket.data.channels.get(channel)?.leave();
       socket.data.channels.set(channel, watching);
@@ -796,7 +797,7 @@ export function serve(options: ServerOptions) {
       await pages.openWindow();
       return null;
     },
-    "desktop/picture": ({ most }) => desktop.picture(most),
+    "desktop/picture": () => desktop.picture(),
     "channel/ack": (params, { data }) => {
       data.channels.get(params.channel)?.ack(params.bytes);
       return null;
@@ -817,15 +818,6 @@ export function serve(options: ServerOptions) {
     "app/read": (params) => sessions.get(params.sessionId).apps.read(params.appId, params.uri),
     "app/note": (params) => {
       sessions.get(params.sessionId).apps.note(params.appId, params.text, params.pressed);
-      return null;
-    },
-    "own_app/set": (params) => {
-      ownApps.set(params.app, params.installed);
-      if (!params.installed) {
-        sessions.dropTab(params.app);
-        servers.endOwn(params.app);
-      }
-      toAll({ event: "own_apps", ownApps: ownApps.all() });
       return null;
     },
     "config/set": (params) => {
@@ -883,7 +875,6 @@ export function serve(options: ServerOptions) {
     "account/recover": (params) => account.recover(params),
     "account/start_over": () => account.startOver(),
     "account/forgot": (params) => done(account.forgot(params)),
-    "account/reset": (params) => account.reset(params),
     "account/login_code": () => account.loginCode(),
     "account/peek": (params) => account.peek(params),
     "account/join": (params) => done(account.join(params)),
@@ -974,7 +965,6 @@ export function serve(options: ServerOptions) {
       global: { session: sessions.global.session, bench: benchFor(socket, sessions.global.bench.state) },
       folderIcons: folderIcons.all(),
       servers: servers.list(),
-      ownApps: ownApps.all(),
       config: config.get(),
       computerUse: computer.using,
       hasScreen: computer.isThere,
@@ -1022,13 +1012,9 @@ export function serve(options: ServerOptions) {
     notices.look();
   }
 
-  function serveRemote(
-    stream: Stream,
-    { keepsIcons, ...remote }: NonNullable<Browser["remote"]> & { keepsIcons: boolean },
-    aside: (message: string) => void,
-  ): void {
+  function serveRemote(stream: Stream, remote: NonNullable<Browser["remote"]>, aside: (message: string) => void): void {
     const socket: Socket = {
-      data: { open: new Set(), channels: new Map(), remote, icons: keepsIcons ? new Map() : undefined },
+      data: { open: new Set(), channels: new Map(), remote, icons: new Map() },
       send: stream.send,
       aside,
       close: () => {

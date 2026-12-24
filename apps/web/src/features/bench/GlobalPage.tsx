@@ -8,7 +8,7 @@ import { nodes, useNodes, usePlace } from "../../data/node"
 import { isPlaceHeld, showsDesktop } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { NotConnected } from "../../shell/NotConnected"
-import { BackButton, Empty } from "../../shell/Page"
+import { BackButton } from "../../shell/Page"
 import { BlankPage } from "./BlankPage"
 import { carry, land, putBack } from "./carry"
 import { contentOf, type FromAbove, offeredAlone } from "./kinds"
@@ -108,10 +108,9 @@ function useOpeningGlobalTab() {
 function Blank() {
   const { places } = useNodes()
   const { open, opening } = useOpeningGlobalTab()
-  const online = places.filter(isPlaceHeld)
-  const those = online.flatMap((place) =>
-    place.view.global ? [{ place, sessionId: place.view.global.session.id }] : [],
-  )
+  const those = places
+    .filter(isPlaceHeld)
+    .flatMap((place) => (place.view.global ? [{ place, sessionId: place.view.global.session.id }] : []))
   if (those.length > 0)
     return (
       <BlankPage
@@ -129,7 +128,5 @@ function Blank() {
         onOpen={open}
       />
     )
-  if (online.length === 0) return <NotConnected main />
-  if (places.some(({ view }) => view.status === "connecting")) return <Waiting />
-  return <Empty title={`Update Veynode on ${online[0]!.name} to open something here`} />
+  return <NotConnected main />
 }

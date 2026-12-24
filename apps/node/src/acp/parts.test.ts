@@ -67,7 +67,7 @@ const turns = Array.from({ length: 500 }, (_, i) => [prompt(`${i}`), ...done(`t$
 const long = log(...turns);
 
 test("a page gets the end of a long log, then what is before it, and nothing twice", () => {
-  const { events, earlier } = logAfter(long, { after: 0, part: {} });
+  const { events, earlier } = logAfter(long, { after: 0 });
   expect(events.at(-1)?.seq).toBe(2000);
   expect(earlier).toEqual({ seq: 1401, at: 14010, running: false, promptAt: 13970 });
   const before = logBefore(long, 1401);
@@ -130,17 +130,16 @@ test("a part has more in it where little is said between a lot that is done", ()
 
 test("a page that has some of it gets what is new, unless that is more than a part", () => {
   const seqs = ({ events, earlier }: ReturnType<typeof logAfter>) => [events[0]?.seq, earlier?.seq];
-  expect(seqs(logAfter(long, { after: 1990, part: {} }))).toEqual([1991, undefined]);
-  expect(seqs(logAfter(long, { after: 1400, part: {} }))).toEqual([1401, undefined]);
-  expect(seqs(logAfter(long, { after: 900, part: {} }))).toEqual([1401, 1401]);
-  // One whose reader is further up keeps what they see, and one of another version gets all.
-  expect(seqs(logAfter(long, { after: 0, part: { from: 501 } }))).toEqual([501, 501]);
-  expect(seqs(logAfter(long, { after: 0 }))).toEqual([1, undefined]);
+  expect(seqs(logAfter(long, { after: 1990 }))).toEqual([1991, undefined]);
+  expect(seqs(logAfter(long, { after: 1400 }))).toEqual([1401, undefined]);
+  expect(seqs(logAfter(long, { after: 900 }))).toEqual([1401, 1401]);
+  // One whose reader is further up keeps what they see.
+  expect(seqs(logAfter(long, { after: 0, from: 501 }))).toEqual([501, 501]);
   // It has what this log never had: it was put back to a day before.
-  expect(seqs(logAfter(long, { after: 5000, part: {} }))).toEqual([1401, 1401]);
+  expect(seqs(logAfter(long, { after: 5000 }))).toEqual([1401, 1401]);
   // It was, and went on past the end that the page knows, which was at another time.
-  expect(seqs(logAfter(long, { after: 1990, at: 19900, part: {} }))).toEqual([1991, undefined]);
-  expect(seqs(logAfter(long, { after: 1990, at: 19905, part: {} }))).toEqual([1401, 1401]);
+  expect(seqs(logAfter(long, { after: 1990, at: 19900 }))).toEqual([1991, undefined]);
+  expect(seqs(logAfter(long, { after: 1990, at: 19905 }))).toEqual([1401, 1401]);
 });
 
 test("of what a page does not have it can ask for the files that changed, the pictures and the Apps", () => {

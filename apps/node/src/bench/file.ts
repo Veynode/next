@@ -30,15 +30,8 @@ const PICTURES: Record<string, string> = {
 
 const versionOf = ({ mtimeMs, size, ino }: Stats) => [mtimeMs, size, ino].join("-");
 
-/**
- * What is in a file now. Null: it is still the `known` version. `within`: of a picture a copy will do (`shownOf`).
- * `media`: a video or a sound is told as one.
- */
-export async function readFile(
-  path: string,
-  known?: string,
-  { within, media }: { within?: Size | undefined; media?: boolean | undefined } = {},
-): Promise<FileContent | null> {
+/** What is in a file now. Null: it is still the `known` version. `within`: of a picture a copy will do (`shownOf`). */
+export async function readFile(path: string, known?: string, within?: Size): Promise<FileContent | null> {
   const about = await stat(path).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined;
     throw error;
@@ -61,7 +54,7 @@ export async function readFile(
     const { bytes: data, ...rest } = picture;
     return { kind: "picture", version, ...rest, data: data.toString("base64") };
   }
-  const played = media ? mediaType(path) : undefined;
+  const played = mediaType(path);
   if (played !== undefined && size > 0)
     return size > MOST_MEDIA
       ? { kind: "other", version, why: "size" }

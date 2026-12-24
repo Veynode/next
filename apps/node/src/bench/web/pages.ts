@@ -336,7 +336,7 @@ export class WebPages {
     const isShown = () => tab.viewer === viewer;
     // One after another: who comes and goes fast, or while an agent looks, would get a page of their own.
     const opened = here
-      ? Promise.resolve({ engine: this.#nameOf(OWN_ENGINE) })
+      ? Promise.resolve(this.#shownIn(OWN_ENGINE))
       : (tab.showing ?? Promise.resolve()).then(() => {
           if (this.#tabs.get(tabId) !== tab) throw new Error("This tab is closed");
           return this.#show(tab);
@@ -734,7 +734,7 @@ export class WebPages {
   }
 
   #shownIn(engine: string): Opened {
-    return { engine: this.#nameOf(engine), popups: true, ...(isYours(engine) && { isYours: true }) };
+    return { engine: this.#nameOf(engine), isYours: isYours(engine) };
   }
 
   /** The page of a tab for who watches it now: the one there is, or a new one. */

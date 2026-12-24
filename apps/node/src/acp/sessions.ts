@@ -346,24 +346,23 @@ export class Sessions {
   }
 
   /** A session that is a terminal. `agent`: the one whose own program is started in it. */
-  createTerminal(agent: string | undefined, folder: string | undefined, isToInstall = false): Session {
+  createTerminal(agent: string | undefined, folder: string | undefined): Session {
     const program = agent === undefined ? undefined : this.#programOf(agent);
-    if (isToInstall && !program?.install) throw new Error("Nothing here knows how to install that");
-    if (program && !isToInstall && !isInTerminal(program))
-      throw new Error(`${program.name} is not installed for the terminal`);
-    // What installs something is started by the person, who sees it first.
-    const first = isToInstall ? program?.install : program?.cli && `${lineOf(program.cli)}\r`;
-    return this.#typeInTerminal(
-      program ? `${isToInstall ? "Install " : ""}${program.name}` : "Terminal",
-      first,
-      folder,
-    );
+    if (program && !isInTerminal(program)) throw new Error(`${program.name} is not installed for the terminal`);
+    return this.#typeInTerminal(program?.name ?? "Terminal", program?.cli && `${lineOf(program.cli)}\r`, folder);
+  }
+
+  /** `line` installs the agent. The person starts it, who sees it first. */
+  install(agent: string, line: string): Session {
+    return this.#typeInTerminal(`Install ${this.#nameOf(agent)}`, line);
   }
 
   signIn(agent: string, line: string): Session {
-    return this.#typeInTerminal(`Sign in to ${this.#around.agents.find(agent)?.name ?? agent}`, line, undefined, {
-      signsInTo: agent,
-    });
+    return this.#typeInTerminal(`Sign in to ${this.#nameOf(agent)}`, line, undefined, { signsInTo: agent });
+  }
+
+  #nameOf(agent: string): string {
+    return this.#around.agents.find(agent)?.name ?? agent;
   }
 
   /** A session that is a terminal, with a line typed into it. */
