@@ -45,6 +45,7 @@ import { openPermission, type PermissionHolder } from "./mcp/computer-permission
 import type { McpConfigStore } from "./mcp/config";
 import { McpEntry } from "./mcp/entry";
 import { ForOthers } from "./mcp/for-others";
+import { Marketplace } from "./mcp/marketplace";
 import { Screens } from "./mcp/screens";
 import { McpServers, type OwnPrograms } from "./mcp/servers";
 import { isWindows, responsibleProgram, toAllow } from "./programs";
@@ -193,6 +194,7 @@ export function serve(options: ServerOptions) {
     [...sockets].filter(isOpen(sessionId)).forEach((socket) => send(socket, message));
 
   const servers = new McpServers(mcpServers, ownApps, ownPrograms);
+  const marketplace = new Marketplace();
   servers.onChange(() => toAll({ event: "servers", servers: servers.list() }));
 
   agents.onChange(() => toAll({ event: "agents", agents: agents.installed(), removedAgents: agents.removed() }));
@@ -892,6 +894,8 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "server/sign_in": (params) => servers.signIn(params),
+    "store/apps": () => marketplace.apps(),
+    "store/picture": ({ id }) => marketplace.picture(id),
     "server/logo": ({ name }) => servers.logo(name),
     "server/stay": ({ name }) => {
       servers.get(name).stay();

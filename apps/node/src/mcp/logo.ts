@@ -69,8 +69,16 @@ async function iconsIn(page: Response): Promise<Icon[]> {
 }
 
 async function read(url: URL, get: Get, signal = AbortSignal.timeout(PATIENCE_MS)): Promise<string | null> {
-  if (url.protocol !== "https:" && url.protocol !== "data:") return null;
-  const answer = await get(url.href, { signal });
+  return url.protocol === "https:" || url.protocol === "data:" ? await pictureAt(url.href, get, signal) : null;
+}
+
+/** What is at an address, as a data URL. Null: it is no picture, or a very large one. */
+export async function pictureAt(
+  address: string,
+  get: Get = fetch,
+  signal = AbortSignal.timeout(PATIENCE_MS),
+): Promise<string | null> {
+  const answer = await get(address, { signal });
   const type = answer.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
   if (!answer.ok || !/^image\/[\w.+-]+$/.test(type)) return null;
   const bytes = await answer.bytes();

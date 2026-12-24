@@ -39,6 +39,27 @@ export type McpServerInfo = {
   needsClient?: string | undefined;
 };
 
+/** An MCP App that the Marketplace has. */
+export type StoreApp = {
+  id: string;
+  /** Also what its server is called, once it is there. */
+  name: string;
+  by: string;
+  /** What it is for, in a few words. */
+  what: string;
+  website: string;
+  license?: string | undefined;
+  /** What the computer has to have for it, or the person. */
+  needs?: string | undefined;
+  /** As a data URL. */
+  icon?: string | undefined;
+  /** It has one, 1014 by 660: `store/picture`. */
+  hasPicture: boolean;
+} & (
+  | { /** The npm package, which runs on the computer. */ npm: string; args: string[]; url?: never }
+  | { /** Where its service is. */ url: string; npm?: never }
+);
+
 /** One call of a tool that brings an App. Its page is asked for with `app/open`. */
 export type AppCall = {
   id: string;

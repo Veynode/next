@@ -1,7 +1,9 @@
 import { useIsMutating, useMutation } from "@tanstack/react-query"
 
+import type { StoreApp } from "@veynode/protocol"
+
 import { type Place, placeKey } from "../../data/nodes"
-import { configOf, type StoreApp } from "./apps"
+import { configOf } from "./apps"
 
 /** Adds the server of an App to that computer. The node tells when it is there, and how it is. */
 export function useInstallApp(app: StoreApp, place: Place) {

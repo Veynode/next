@@ -1,5 +1,5 @@
 import type { MyAccount, SignedInAs } from "./account";
-import type { AppPage, AppResult, McpServerInfo, OwnApps } from "./apps";
+import type { AppPage, AppResult, McpServerInfo, OwnApps, StoreApp } from "./apps";
 import type { ComputerUse, ComputerUseStatus, ScreenAnswer } from "./computer-use";
 import type { Computer } from "./computers";
 import type { Appearance, Config } from "./config";
@@ -115,6 +115,8 @@ export type Results = {
   "computer_use/stop": null;
   "computer_use/run": ScreenAnswer;
   "computer_use/release": null;
+  "store/apps": StoreApp[];
+  "store/picture": string | null;
   "server/add": null;
   "server/edit": null;
   "server/remove": null;

@@ -1,28 +1,34 @@
 import type { OverlayComponent } from "@veynode/navigation/react"
-import { EDIT_SERVER_PROTOCOL, type McpServerInfo } from "@veynode/protocol"
+import { useQuery } from "@tanstack/react-query"
+import { EDIT_SERVER_PROTOCOL, type McpServerInfo, type StoreApp } from "@veynode/protocol"
 import { Button, DialogSubject, Spinner } from "@veynode/ui"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
+import { canSignIn, useServerSignIn } from "../../shell/server-sign-in"
 import { takeAway } from "../../shell/take-away"
-import { apps, serverOf, type StoreApp } from "./apps"
-import { StoreAppIcon } from "./AppShelf"
+import { serverOf } from "./apps"
+import { StoreAppIcon, StoreAppPicture } from "./AppShelf"
+import { appsQuery } from "./queries"
 import { useInstallApp } from "./use-install-app"
 
 /** One App of the Marketplace, `overlay.param`, and the computers it can be on. */
 export const StoreAppDialog: OverlayComponent = ({ overlay }) => {
   const there = useNodes().places.filter(({ view }) => view.status === "online")
-  const app = apps.find(({ id }) => id === overlay.param)
+  const { data, error, isLoading } = useQuery(appsQuery(there))
+  const app = data?.find(({ id }) => id === overlay.param)
+  if (isLoading) return <DialogSubject icon={null} name={<Spinner />} />
+  if (error) return <DialogSubject icon={null} name={error.message} />
   if (!app || there.length === 0)
     return <DialogSubject icon={null} name={app ? "Not connected" : "This App is not in the Marketplace any more"} />
-  const { name, by, what, picture, website, license, needs } = app
+  const { name, by, what, hasPicture, website, license, needs } = app
   const isProgram = app.npm !== undefined
   return (
     <>
       <DialogSubject icon={<StoreAppIcon app={app} there={there} size={40} />} name={name} place={by} />
-      {picture && <img src={picture} alt="" width={1014} height={660} className="h-auto w-full rounded-lg border" />}
+      {hasPicture && <StoreAppPicture app={app} there={there} className="aspect-[1014/660]" />}
       <p className="text-sm max-md:text-base">{what}</p>
       <div className="flex flex-col gap-2">
         {there.map((place) => (
@@ -101,15 +107,23 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
 
 function stateOf({ status, error, switchedOff }: McpServerInfo): string {
   if (switchedOff) return "Switched off in Settings, MCP servers"
+  if (status === "sign_in") return "Not signed in"
   if (status === "failed") return `Not working: ${error}`
   // The first time it may have to be downloaded.
   return status === "connecting" ? "Starting" : "Installed"
 }
 
-function Manage({ place, server: { name } }: { place: Place; server: McpServerInfo }) {
+function Manage({ place, server }: { place: Place; server: McpServerInfo }) {
   const navigator = useAppNavigator()
+  const { signIn, isPending } = useServerSignIn(place)
+  const { name, status, switchedOff } = server
   return (
     <>
+      {status === "sign_in" && !switchedOff && canSignIn(place) && (
+        <Button size="sm" disabled={isPending} onClick={() => signIn(server)}>
+          Sign in
+        </Button>
+      )}
       {place.view.protocol >= EDIT_SERVER_PROTOCOL && (
         <Button
           size="sm"

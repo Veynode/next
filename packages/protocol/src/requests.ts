@@ -428,6 +428,10 @@ const requestSchemas = {
   }),
   /** The turn of that agent is over, and another one may. `stopped`: the person ended it, so what still runs is given up. */
   "computer_use/release": z.object({ sessionId, stopped: z.boolean() }),
+  /** The MCP Apps there are to install, from the list of the Marketplace. */
+  "store/apps": z.object({}),
+  /** What one of them looks like, as a data URL. Null: it has none, or it cannot be reached. */
+  "store/picture": z.object({ id: z.string() }),
   "server/add": z.object({ name: serverName, config: serverConfig }),
   /** All of what it is now. Its name stays: chats know its Apps by it. */
   "server/edit": z.object({ name: serverName, config: changedConfig }),
