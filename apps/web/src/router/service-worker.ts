@@ -29,7 +29,7 @@ interface WorkerPage {
   readonly url: string
   readonly visibilityState: DocumentVisibilityState
   focus(): Promise<unknown>
-  postMessage(message: { open: string }): void
+  postMessage(message: { open: string; take?: string | undefined }): void
 }
 interface WorkerScope {
   readonly location: Location
@@ -114,29 +114,37 @@ worker.addEventListener("fetch", (event) => {
 
 /** A computer says something of a chat (`Notice` of the protocol). A browser wants to see something for each push. */
 async function show({ data }: WorkerPush) {
-  let said: { sessionId?: string; title?: string; body?: string } = {}
+  let said: { sessionId?: string; title?: string; body?: string; take?: string } = {}
   try {
     said = (data?.json() ?? {}) as typeof said
   } catch {
     // It is shown all the same.
   }
-  const { sessionId = "", title = "Veynode", body = "" } = said
+  const { sessionId = "", title = "Veynode", body = "", take } = said
   // The next one of a chat takes the place of the one before, and is heard too.
-  const about = { body, tag: sessionId, renotify: sessionId !== "", icon: `${BASE}icon-192.png`, data: sessionId }
+  const about = {
+    body,
+    tag: sessionId,
+    renotify: sessionId !== "",
+    icon: `${BASE}icon-192.png`,
+    data: { sessionId, take },
+  }
   await worker.registration.showNotification(title, about)
   const shown = await worker.registration.getNotifications()
   await worker.navigator.setAppBadge?.(shown.length)
 }
 
-/** Opens the chat, in a page that is there or in a new one. */
+/** Opens the chat, in a page that is there or in a new one. That goes on to what is to be done by hand (`take`). */
 async function open({ notification }: WorkerClick) {
   notification.close()
-  const sessionId = String(notification.data ?? "")
+  const { sessionId = "", take } = (notification.data ?? {}) as { sessionId?: string; take?: string }
   const pages = await worker.clients.matchAll({ type: "window", includeUncontrolled: true })
   const ours = pages.filter(({ url }) => new URL(url).pathname.startsWith(BASE))
   const page = ours.find(({ visibilityState }) => visibilityState === "visible") ?? ours[0]
-  if (!page) return void (await worker.clients.openWindow(BASE + (sessionId && `s/${encodeURIComponent(sessionId)}`)))
-  if (sessionId) page.postMessage({ open: sessionId })
+  const at = take === undefined ? "" : `?take=${encodeURIComponent(take)}`
+  if (!page)
+    return void (await worker.clients.openWindow(BASE + (sessionId && `s/${encodeURIComponent(sessionId)}${at}`)))
+  if (sessionId) page.postMessage({ open: sessionId, take })
   await page.focus()
 }
 

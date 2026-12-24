@@ -615,12 +615,14 @@ export class AgentSession extends BaseSession {
   }
 
   /**
-   * The computer does not fall asleep while the agent works or is to do so before long, but may while it only waits for
-   * the person.
+   * The computer does not fall asleep while the agent works or is to do so before long. While it only waits for the
+   * person it may, but not before they had time to come, if they are told of it (`Awake`).
    */
   #stayAwake(): void {
     const waits = [...this.#asked.values()].some(({ by }) => by === "agent");
-    this.#awake.set(this.session.id, ((this.#works && !waits) || this.#later.isSoon) && !this.over);
+    const isAsked = [...this.#asked.values()].some(({ by }) => by !== "app");
+    const works = (this.#works && !waits) || this.#later.isSoon;
+    this.#awake.set(this.session.id, works && !this.over, isAsked && !this.over);
   }
 
   /** What the next turn is about: all that waits, up to a command. That has a turn of its own. */

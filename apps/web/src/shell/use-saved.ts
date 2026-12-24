@@ -16,6 +16,7 @@ type Preference =
   | "accent"
   | "script"
   | "notices"
+  | "notices-offered"
   | "desktop-sound"
   | "desktop-volume"
   | "desktop-speaker"

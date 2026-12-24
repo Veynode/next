@@ -195,7 +195,7 @@ export function serve(options: ServerOptions) {
     onChange: (using) => toAll({ event: "computer_use", using }),
   });
   const entry = new McpEntry();
-  const awake = new Awake(options.holdOffSleep ?? (() => () => {}));
+  const awake = new Awake(options.holdOffSleep ?? (() => () => {}), () => pushes.all().length > 0);
   const forOthers = new ForOthers<Socket>({
     computer,
     onStopped: (socket, sessionId) => send(socket, { event: "computer_use_stopped", sessionId }),

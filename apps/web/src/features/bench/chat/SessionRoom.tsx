@@ -12,11 +12,11 @@ import {
   openModels,
 } from "@veynode/chat"
 import { atRest } from "@veynode/chat/log"
-import { usePage } from "@veynode/navigation/react"
+import { usePage, useStackState } from "@veynode/navigation/react"
 import { type BenchTab, type PromptContent, type Session, STORE_PROTOCOL, tabOfTakeover } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 import { useAtomValue } from "jotai"
-import { type ComponentProps, type ReactNode, useCallback, useMemo, useRef, useState } from "react"
+import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { useOfSession, usePlace, useSession } from "../../../data/node"
 import { type Place, placeKey } from "../../../data/nodes"
@@ -117,6 +117,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   const openFile = useOpenFile(session, session.parentSessionId)
   const openSteps = useOpenSteps(sessionId)
   const takeovers = useTakeovers(session, place, state.bench.tabs)
+  useTakeFromAddress(session, loaded && status === "online", takeovers.onTake)
   const isOnScreen = session.takeover !== undefined && tabOfTakeover(session.takeover) === undefined
   // A side chat only reads, so there is no mode to choose.
   const shown = useMemo(
@@ -248,6 +249,25 @@ function SessionTalk({
       />
     </AppInTalkContext>
   )
+}
+
+/**
+ * A notification leads to what is to be done by hand, not only to the chat: its address names the request (`take`). It
+ * goes there once, and the way back is to the chat. One that is settled by then leaves the person in the chat.
+ */
+function useTakeFromAddress({ id: sessionId, takeover }: Session, isKnown: boolean, onTake: Takeovers["onTake"]) {
+  const navigator = useAppNavigator()
+  const { stack, search } = useStackState()
+  const top = stack.at(-1)
+  const isHere = top?.name === sessionPages.session && top.params.sessionId === sessionId
+  const take = isHere ? new URLSearchParams(search).get("take") : null
+  const request = isKnown && takeover?.requestId === take ? takeover : undefined
+  useEffect(() => {
+    if (!request) return
+    navigator.to(sessionPages.session, { sessionId }, { replace: true })
+    const { requestId: id, ...asked } = request
+    onTake({ id, takeover: asked })
+  }, [request, navigator, sessionId, onTake])
 }
 
 /** Where the person does by hand what the agent asks of them, and which of it they are at. */

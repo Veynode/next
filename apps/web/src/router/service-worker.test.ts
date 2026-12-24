@@ -151,12 +151,16 @@ test("a press on a notification opens its chat, in the app's page if there is on
     focus: async () => void said.push({ focus: path }),
     postMessage: (message: object) => void said.push(message),
   })
-  const press = () => tell("notificationclick", { notification: { close: () => {}, data: "a" } })
+  const press = (take?: string) =>
+    tell("notificationclick", { notification: { close: () => {}, data: { sessionId: "a", take } } })
   // The Veynode before is at the same origin.
   pages = [page("/app/")]
   await press()
-  expect(opened).toEqual(["/next/s/a"])
+  await press("t")
+  expect(opened).toEqual(["/next/s/a", "/next/s/a?take=t"])
   pages = [page("/app/"), page("/next/overview")]
   await press()
-  expect(said).toEqual([{ open: "a" }, { focus: "/next/overview" }])
+  await press("t")
+  const focus = { focus: "/next/overview" }
+  expect(said).toEqual([{ open: "a", take: undefined }, focus, { open: "a", take: "t" }, focus])
 })

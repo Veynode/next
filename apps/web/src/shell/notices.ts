@@ -1,4 +1,5 @@
 import { NOTICES_PROTOCOL, type Notice } from "@veynode/protocol"
+import { toast } from "@veynode/ui"
 import { getDefaultStore, useAtomValue } from "jotai"
 import { useEffect } from "react"
 
@@ -7,6 +8,7 @@ import { type Place, placeKey } from "../data/nodes"
 import { endPush, pushAddress } from "../data/push"
 import { windowBridge } from "../data/web"
 import { sessionPages, useAppNavigator } from "../navigation"
+import { tell } from "./tell"
 import { oneOf, savedAtom } from "./use-saved"
 
 /** What this browser is told of: nothing, an agent that waits for the person, or also one that is done. */
@@ -61,6 +63,17 @@ function useRegister() {
       await Promise.all(reachable().map(({ node }) => node.request("notices/set", { done, push })))
     })().catch((error: unknown) => console.warn("Not every computer can send notifications here:", error))
   }, [wanted, names])
+}
+
+const offeredAtom = savedAtom("notices-offered", (saved) => saved === true)
+
+/** To somebody who has just done by hand what an agent waited for: once on each device, where it has none yet. */
+export function offerNotices(): void {
+  const store = getDefaultStore()
+  if (store.get(noticesAtom) !== "off" || store.get(offeredAtom) || noNotices()) return
+  store.set(offeredAtom, true)
+  const allow = () => void allowNotices().then(() => store.set(noticesAtom, "waits"), tell)
+  toast.offer("Hear when an agent needs you", "Turn on", allow, { sticker: "laptop", detail: "On this device" })
 }
 
 /** So often a page says that it is used: a node takes the person for gone a minute after the last time. */
@@ -125,18 +138,20 @@ export function Notices(): null {
   useRegister()
   useEffect(attend, [])
   useEffect(() => {
-    const open = (sessionId: string) => navigator.to(sessionPages.session, { sessionId })
+    // The chat goes on to what is to be done by hand: see `useTakeFromAddress`.
+    const open = (sessionId: string, take?: string) =>
+      navigator.to(sessionPages.session, { sessionId }, { search: { take } })
     // The window has no push service: it is told while it is there.
-    const show = ({ sessionId, title, body }: Notice) => {
+    const show = ({ sessionId, title, body, take }: Notice) => {
       new Notification(title, { body, tag: sessionId }).onclick = () => {
         window.focus()
-        open(sessionId)
+        open(sessionId, take)
       }
     }
     if (windowBridge()) for (const { node } of places) node.onNotice = show
     // One was pressed: see service-worker.ts.
-    const hear = ({ data }: MessageEvent<{ open?: string } | null>) => {
-      if (typeof data?.open === "string") open(data.open)
+    const hear = ({ data }: MessageEvent<{ open?: string; take?: string } | null>) => {
+      if (typeof data?.open === "string") open(data.open, data.take)
     }
     const { serviceWorker } = window.navigator
     serviceWorker?.addEventListener("message", hear)

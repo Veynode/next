@@ -113,5 +113,7 @@ function noticeOf(session: Session): Notice {
     sessionId: pageOf(session),
     title: cut(title || "New chat", 100),
     body: cut(asked === undefined ? said || "Done" : `Waits for you: ${asked}`, 300),
+    // Not when something else is asked first, which stands in the chat.
+    ...(takeover && (asking?.requestId ?? takeover.requestId) === takeover.requestId && { take: takeover.requestId }),
   };
 }

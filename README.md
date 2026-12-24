@@ -46,6 +46,12 @@ docker run -d --name veynode -p 127.0.0.1:11480:11480 -v veynode:/root/.veynode 
 
 `VEYNODE_ACCOUNT_TRUST_PROXY=1` believes the proxy who asks (`X-Forwarded-For`), so only a proxy may reach the port. Its data is in `/root/.veynode/node/gateway`, and what it says in `docker logs`.
 
+## What it changes on your computer
+
+Veynode changes no settings of Claude Code, Codex or another agent, and adds no hooks or skills to them: an agent that you start elsewhere knows nothing of it. An agent in Veynode tells it what it does over a connection of their own.
+
+What Veynode keeps is in `~/.veynode`. Besides, there is the program, where npm or the script put it, and what starts it when you log in: a file in `~/Library/LaunchAgents`, or a user unit of systemd. The settings of an agent are its own, so one that you ask to change them can. `vn uninstall` takes the start away and says what else there is to delete.
+
 ## Good to know
 
 Claude Code also needs Anthropic's Claude Agent SDK here, which is not ours to pass on. The first time you use Claude Code in Veynode, it gets the SDK from npm (1.7 MB) and keeps it in `~/.veynode/claude-agent-sdk`; Anthropic's terms apply to it. `VEYNODE_REGISTRY` names a mirror of npm, for this and for the script above.

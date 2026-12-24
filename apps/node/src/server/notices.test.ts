@@ -38,7 +38,8 @@ beforeEach(() => {
     pages: () => pages,
     find: () => session,
     wasStopped: () => stopped,
-    tell: ({ sessionId, body }, isDone) => told.push(`${sessionId} ${isDone ? "done" : "asks"}: ${body}`),
+    tell: ({ sessionId, body, take }, isDone) =>
+      told.push(`${sessionId} ${isDone ? "done" : "asks"}: ${body}${take === undefined ? "" : ` at ${take}`}`),
   });
 });
 afterEach(() => {
@@ -108,4 +109,13 @@ test("a side chat asks in the name of its chat, and does not say that it is done
   become({ parentSessionId: "p", status: "idle" });
   jest.advanceTimersByTime(3000);
   expect(told).toEqual(["p asks: Waits for you: rm -r dist"]);
+});
+
+test("only what is to be done by hand says where that is, and not while another question comes first", () => {
+  const takeover = { requestId: "t", task: "Sign in", reason: "", until: "" };
+  become({ takeover, asking: { requestId: "t", at: 0, text: "Sign in" } });
+  jest.advanceTimersByTime(3000);
+  become({ status: "waiting", takeover, asking });
+  jest.advanceTimersByTime(3000);
+  expect(told).toEqual(["s asks: Waits for you: Sign in at t", "s asks: Waits for you: rm -r dist"]);
 });

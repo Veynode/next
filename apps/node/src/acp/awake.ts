@@ -3,18 +3,43 @@ import { find } from "../programs";
 /** Keeps the computer from falling asleep by itself, until it is called back. */
 export type Hold = () => () => void;
 
-/** Holds sleep off while an agent is at work in any session: one hold for all of them. */
+/** Who is told on the phone that an agent waits for them can still come to it so long after. */
+const WAITS_MS = 30 * 60_000;
+
+/** Holds sleep off while an agent is at work in any session, or waits for the person for a while: one hold for all. */
 export class Awake {
   readonly #atWork = new Set<string>();
   #letGo: (() => void) | undefined;
 
-  constructor(private readonly hold: Hold) {}
+  /** Those that wait for the person, each until its time is over. */
+  readonly #waiting = new Map<string, Timer | undefined>();
 
-  /** Whether the agent of a session is at work now. */
-  set(sessionId: string, atWork: boolean): void {
+  /** `isHeard`: whether the person is told of what waits, wherever they are. If not, nobody comes, and it may sleep. */
+  constructor(
+    private readonly hold: Hold,
+    private readonly isHeard: () => boolean = () => false,
+  ) {}
+
+  /** Whether the agent of a session is at work now, and whether something there waits for the person. */
+  set(sessionId: string, atWork: boolean, waits = false): void {
     if (atWork) this.#atWork.add(sessionId);
     else this.#atWork.delete(sessionId);
-    if (this.#atWork.size > 0) return void (this.#letGo ??= this.hold());
+    if (!waits) {
+      clearTimeout(this.#waiting.get(sessionId));
+      this.#waiting.delete(sessionId);
+    } else if (!this.#waiting.has(sessionId)) {
+      const end = () => {
+        this.#waiting.set(sessionId, undefined);
+        this.#settle();
+      };
+      this.#waiting.set(sessionId, this.isHeard() ? setTimeout(end, WAITS_MS).unref() : undefined);
+    }
+    this.#settle();
+  }
+
+  #settle(): void {
+    const waits = [...this.#waiting.values()].some((timer) => timer !== undefined);
+    if (this.#atWork.size > 0 || waits) return void (this.#letGo ??= this.hold());
     this.#letGo?.();
     this.#letGo = undefined;
   }

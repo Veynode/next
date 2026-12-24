@@ -13,7 +13,7 @@ export type Takeovers = {
   /** The request the person is at. */
   taken: string | undefined
   /** Goes there. How it went is said there, too. */
-  onTake: (item: TakeoverItem) => void
+  onTake: (item: Pick<TakeoverItem, "id" | "takeover">) => void
 }
 export const TakeoversContext = createContext<Takeovers | null>(null)
 

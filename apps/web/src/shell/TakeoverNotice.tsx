@@ -4,6 +4,7 @@ import type { Session } from "@veynode/protocol"
 
 import { usePlace } from "../data/node"
 import { nodeMutation } from "../data/queries"
+import { knowsNotices, offerNotices } from "./notices"
 
 /**
  * What an agent asked the person to do by hand, there where they do it, with what gives it back. Nothing once it is
@@ -18,8 +19,16 @@ export function TakeoverNotice({
   className?: string
   onSettled?: (() => void) | undefined
 }) {
-  const { node, view } = usePlace(session.id)
-  const { mutate } = useMutation({ ...nodeMutation("session/answer", node), onSuccess: () => onSettled?.() })
+  const place = usePlace(session.id)
+  const { node, view } = place
+  const { mutate } = useMutation({
+    ...nodeMutation("session/answer", node),
+    onSuccess: () => {
+      onSettled?.()
+      // Who sits at the computer sees it there.
+      if (!place.isHere && knowsNotices(place)) offerNotices()
+    },
+  })
   const { id: sessionId, takeover } = session
   if (!takeover) return null
   const { requestId, terminal, web } = takeover
