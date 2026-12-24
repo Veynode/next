@@ -88,6 +88,20 @@ export function withBypass(config: SessionConfigOption[], behind: string, isOn: 
 /** What the agents call the mode in which they change nothing by themselves. */
 const ONLY_READING = ["read-only", "plan"];
 
+/**
+ * For Claude Code in a side chat, in place of what its plan mode says to do. Else it writes a plan about any question and
+ * asks for a yes to it, which nobody can give there. The tool for that stays: without it the agent would have others than
+ * its parent, and might read all that was said before anew.
+ */
+export const ONLY_ANSWERS = {
+  options: {
+    planModeInstructions:
+      "This is a side chat beside the work, for a question of the person's. Answer it in the conversation, after reading " +
+      "what you need. Make no plan: write no plan file, do not call ExitPlanMode, and do not offer to begin the work. " +
+      "When the question is answered, end your turn.",
+  },
+};
+
 /** The setting that keeps it to reading. Undefined for an agent that has none. */
 export function onlyReading(config: SessionConfigOption[]): { id: string; value: string; isSet: boolean } | undefined {
   const mode = config.find(({ category }) => category === "mode");

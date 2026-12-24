@@ -76,6 +76,7 @@ import {
   isOfSubagent,
   MODE,
   modelOf,
+  ONLY_ANSWERS,
   onlyReading,
   sameModel,
   type Setting,
@@ -1142,7 +1143,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     const place: NewSessionRequest = {
       cwd: this.session.cwd,
       mcpServers: await offer(this.servers.on(), { agent, provider, overAcp: acp }, this.apps.run, own, entry),
-      _meta: TASKS_WANTED,
+      _meta: this.#parent ? { claudeCode: { ...TASKS_WANTED.claudeCode, ...ONLY_ANSWERS } } : TASKS_WANTED,
       // Without this it asks each time before it reads a file that was sent to it.
       ...(capabilities.sessionCapabilities?.additionalDirectories && {
         additionalDirectories: [this.store.filesOf(this.session.id), ...(this.#parent ? [this.#parent.files] : [])],
@@ -1282,7 +1283,7 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   async #askPermission({ toolCall: asked, options }: RequestPermissionRequest): Promise<RequestPermissionResponse> {
     const toolCall = this.#ownCalls.told(asked);
-    // To begin with the work, after a plan.
+    // To begin with the work, after a plan: an agent may ask in spite of `ONLY_ANSWERS`.
     const before = this.events.about(toolCall.toolCallId);
     if (this.#parent && kindOf(toolCall, before) === "switch_mode") return { outcome: { outcome: "cancelled" } };
     const [once, another] = options.filter(({ kind }) => kind === "allow_once");
