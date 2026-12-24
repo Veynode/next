@@ -13,6 +13,7 @@ import { type Computer, type Device, RelayEnd } from "@veynode/protocol";
 import { hostname, networkInterfaces } from "node:os";
 
 import type { AccountStore } from "../store/account-store";
+import { nearWire } from "./near-wire";
 
 /** For all addresses in the local network together. Away from home nobody is there, or somebody else. */
 const NEAR_MS = 900;
@@ -217,17 +218,14 @@ export class Devices {
   }
 
   /** `over`: for a socket that does not lead there straight. */
-  #dial(
-    id: string,
-    { identity }: SignedIn,
-    url: string,
-    stream: Events["stream"],
-    over: typeof relayed = (socket) => ({ wire: socket, hear: (data) => data }),
-  ): Try {
+  #dial(id: string, { identity }: SignedIn, url: string, stream: Events["stream"], over?: typeof relayed): Try {
     const { promise: ready, resolve, reject } = Promise.withResolvers<Connection>();
     const socket = new WebSocket(url);
     socket.binaryType = "arraybuffer";
-    const { wire, hear } = over(socket as Wire);
+    const { wire, hear } = over?.(socket as Wire) ?? {
+      wire: nearWire(socket as Wire, () => socket.bufferedAmount),
+      hear: (data: string | Uint8Array) => data,
+    };
     let connection: Connection | undefined;
     socket.onopen = () => {
       const on = this.#events(identity.publicKey, () => connection!, { stream, ready: resolve, closed: reject });
@@ -370,10 +368,11 @@ export class Devices {
         backpressureLimit: MAX_WAITING_BYTES,
         closeOnBackpressureLimit: true,
         open: (socket) => {
-          const wire = {
+          const bare = {
             send: (data: string | Uint8Array) => void socket.send(data),
             close: () => socket.close(),
           };
+          const wire = nearWire(bare, () => socket.getBufferedAmount());
           socket.data.connection = this.#answer(wire, this.#strangers.near);
           if (!socket.data.connection) socket.close();
         },
