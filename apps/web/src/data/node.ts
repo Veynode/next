@@ -486,8 +486,9 @@ export class NodeStore {
       // Or it would be read again without that, and then ask for it again.
       if (isShort && !isFurtherUp(sessionId)) opened.most = Math.max(opened.most, 2 * timeline.items.length)
       this.#drawNow()
-    } catch {
-      // The connection went. It is asked for with the next one.
+    } catch (error) {
+      // When the connection went it is asked for with the next one, and else when the reader goes there again.
+      if (!(error instanceof Disconnected)) opened.wantsEarlier = false
     }
   }
 

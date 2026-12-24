@@ -498,6 +498,20 @@ test("a long session is read from its end, and what is before that when the read
   expect(sockets[1]!.sent).toHaveLength(2)
 })
 
+test("what is before the end of a session can be asked for again when the node could not read it", async () => {
+  const { store, sockets } = setup()
+  store.subscribeSession("s", () => {})
+  const [socket] = sockets
+  socket!.hello()
+  socket!.say({ id: 1, result: { state, events: [say(11, "end")], earlier: earlier(11) } })
+  await settled()
+  const asked = store.readEarlier("s")
+  socket!.say({ id: 2, error: "EIO" })
+  await asked
+  void store.readEarlier("s")
+  expect(socket!.sent.slice(1)).toMatchObject([{ method: "session/earlier" }, { method: "session/earlier" }])
+})
+
 test("a session that got long is read again without its beginning, but not under the eyes of who reads there", async () => {
   const { store, sockets } = setup()
   store.subscribeSession("s", () => {})
