@@ -36,7 +36,7 @@ html[data-stack-tight] [data-slot="chat-room"] {
   right: 0;
   top: -4px;
   bottom: calc(-18px - var(--stack-inset-bottom, 0px)); /* to the end of the pane */
-  background: linear-gradient(to bottom, transparent 0, var(--composer-fade-color) 26px);
+  background: linear-gradient(to bottom, transparent 0, var(--composer-fade-color) var(--fade, 26px));
   pointer-events: none;
 }
 /* With the agent's settings under the composer, the end is that line further down. */
@@ -575,8 +575,10 @@ html[data-stack-tight] [data-slot="chat-room"] {
     background: var(--failed);
   }
 }
-/* The talk fades out over it, and not beside it. */
+/* The talk fades from its upper edge on, and is gone where it always is, a little way down the composer: beside it too
+   the words go on to that. */
 [data-slot="chat-compose"]:has([data-slot="background-shelf"][data-shown]) [data-slot="composer-frame"]::before {
+  --fade: 58px;
   top: -36px;
 }
 /* What helps when no answer comes, in the line under the talk: as high with these words as without. It is there to be
