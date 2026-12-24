@@ -39,7 +39,7 @@ function Ways({ place, agent: { id, name }, close }: WaysProps) {
   const navigator = useAppNavigator()
   const linkTo = useSessionLink()
   const queries = useQueryClient()
-  const { data: ways, error } = useQuery(signInsQuery(place, id))
+  const { data: ways, error, isPaused } = useQuery(signInsQuery(place, id))
   const signIn = useMutation({
     mutationFn: (way: AgentSignIn) => {
       place.node.forgetSignInPage(id)
@@ -72,7 +72,8 @@ function Ways({ place, agent: { id, name }, close }: WaysProps) {
       </>
     )
   if (error) return <p className="text-sm wrap-anywhere text-destructive">{error.message}</p>
-  if (!ways) return <Spinner className="mx-auto my-6" />
+  if (!ways)
+    return isPaused ? <DialogDescription>Not connected</DialogDescription> : <Spinner className="mx-auto my-6" />
   if (ways.length === 0) return <DialogDescription>{name} does not say how. Look at its website.</DialogDescription>
   return (
     <Actions isRead>

@@ -6,7 +6,8 @@ import { type KeyboardEvent, useMemo } from "react"
 
 import { Empty } from "../../../shell/Page"
 import { splitPath } from "../paths"
-import { foundQuery, listingQuery, useFollowed } from "../queries"
+import { Pending } from "../Pending"
+import { foundQuery, listingQuery, useFollowed, whyNothing } from "../queries"
 import { useGit } from "../use-git"
 import { FileRow, STEP } from "./FileRow"
 import { useLook } from "./look"
@@ -70,7 +71,7 @@ type ListProps = { session: Session; marks: ReadonlyMap<string, Mark> }
 function Tree({ session: { id }, marks }: ListProps) {
   const [{ open, file }, change] = useLook(id)
   const folders = useMemo(() => seenFolders(open), [open])
-  const { data, error, isPlaceholderData } = useQuery({
+  const { data, isPlaceholderData, error, isPaused } = useQuery({
     ...listingQuery(id, folders),
     ...useFollowed(),
     placeholderData: keepPreviousData,
@@ -85,7 +86,7 @@ function Tree({ session: { id }, marks }: ListProps) {
     if (!now.delete(path)) now.add(path)
     change({ open: now })
   }
-  if (!data) return error && <Empty title={error.message} />
+  if (!data) return <Pending why={whyNothing({ error, isPaused })} />
   if (rows[0]?.note !== undefined)
     return <Empty title={data.folders.length > 0 ? "This folder is empty" : rows[0].note} />
   return (
@@ -116,8 +117,8 @@ function Tree({ session: { id }, marks }: ListProps) {
 
 function Found({ session: { id }, text, marks }: ListProps & { text: string }) {
   const [{ file }, change] = useLook(id)
-  const { data, error } = useQuery({ ...foundQuery(id, text), placeholderData: keepPreviousData })
-  if (!data) return error && <Empty title={error.message} />
+  const { data, error, isPaused } = useQuery({ ...foundQuery(id, text), placeholderData: keepPreviousData })
+  if (!data) return <Pending why={whyNothing({ error, isPaused })} />
   if (data.paths.length === 0) return <Empty title="No file matches" />
   return (
     <div className={listLook}>
