@@ -46,11 +46,12 @@ export function PerComputer({ children, action }: PerComputerProps) {
   )
 }
 
-function Away({ place: { view } }: { place: Place }) {
+function Away({ place }: { place: Place }) {
+  const { view, reach } = place
   return (
     <Rows>
-      {view.status === "connecting" ? (
-        <Row icon={<Spinner />} name="Connecting" />
+      {view.status === "connecting" || reach === "lapse" || reach === "reconnecting" ? (
+        <Row icon={<Spinner />} name={view.status === "connecting" ? "Connecting" : "Reconnecting"} />
       ) : (
         <Row icon={<UnplugIcon />} name="Not connected" {...(view.status === "outdated" && OTHER_VERSION)} />
       )}

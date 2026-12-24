@@ -54,9 +54,19 @@ import { TerminalStore } from "./terminals"
 import { unsent } from "./unsent"
 import { WebStore } from "./web"
 
+/**
+ * How far a connection is that went. `lapse`: a moment ago, and most are back before anybody has to hear of it.
+ * `reconnecting`: it takes longer. `away`: so long that it may not come back by itself soon. `off`: its computer is known
+ * not to be there. `there`: none went, also while the first one is still made.
+ */
+export type Reach = "there" | "lapse" | "reconnecting" | "away" | "off"
+const LAPSE_MS = 1500
+const PATIENCE_MS = 20_000
+
 /** What the node says of itself, for the lists. */
 export type NodeView = {
   status: LinkStatus
+  reach: Reach
   /** The version it speaks, which may be an older one. 0 until it said so. */
   protocol: number
   agents: Agent[]
@@ -114,6 +124,7 @@ const EMPTY_STATE: SessionState = {
 }
 const nothingYet: NodeView = {
   status: "connecting",
+  reach: "there",
   protocol: 0,
   agents: [],
   removedAgents: [],
@@ -311,6 +322,8 @@ export class NodeStore {
   #opened = new Map<string, Opened>()
   #link: Link
   #started = false
+  /** Until more is said of a connection that went. */
+  #patience: ReturnType<typeof setTimeout> | undefined
   #draft: Draft | undefined
   /** What the person set for the next session, by agent: it holds when they choose another folder. */
   #chosen = new Map<string, Params<"session/create">["config"]>()
@@ -336,6 +349,7 @@ export class NodeStore {
     this.#link = new Link(connect, {
       status: () => {
         this.#show({ status: this.#link.status })
+        this.#follow()
         if (this.#link.status === "locked") judgeKey(false)
         // Nobody says now what is new in them.
         if (this.#link.status !== "online") for (const opened of this.#opened.values()) this.#showKept(opened)
@@ -369,15 +383,35 @@ export class NodeStore {
     return [...sessions, ...sides].find(({ id }) => id === sessionId)?.agent
   }
 
-  /** Connects now, if it waits to try again. */
-  hurry(): void {
-    if (this.#started) this.#link.hurry()
+  /** Connects now, if it waits to try again. `isAsked`: the person wants it, and sees at once that it is tried. */
+  hurry(isAsked = false): void {
+    if (!this.#started) return
+    if (this.#link.status === "offline") this.#wait(isAsked ? "reconnecting" : "lapse")
+    this.#link.hurry()
+  }
+
+  /** The link has another status. While it tries again and again, that is still the same wait. */
+  #follow(): void {
+    const { status, away } = this.#link
+    if (status !== "offline") {
+      clearTimeout(this.#patience)
+      this.#show({ reach: status === "outdated" || status === "locked" ? "away" : "there" })
+    } else if (away || this.#known.reach === "there") this.#wait("lapse")
+  }
+
+  #wait(reach: "lapse" | "reconnecting"): void {
+    clearTimeout(this.#patience)
+    if (this.#link.away || this.#isOver) return this.#show({ reach: "off" })
+    this.#show({ reach })
+    const goOn = () => (reach === "lapse" ? this.#wait("reconnecting") : this.#show({ reach: "away" }))
+    this.#patience = setTimeout(goOn, reach === "lapse" ? LAPSE_MS : PATIENCE_MS)
   }
 
   /** Whether its computer can be reached, as far as anyone knows: without that it is not tried, and with it at once. */
   expect(isThere: boolean): void {
     this.#link.away = !isThere
     if (isThere) this.hurry()
+    else if (this.#link.status === "offline") this.#wait("lapse")
   }
 
   /** Its computer is not known any more: nothing of it goes on. */
@@ -934,8 +968,10 @@ export class NodeStore {
         judgeKey(true)
         // It went with the connection it was made on.
         this.#draft = undefined
+        clearTimeout(this.#patience)
         this.#show({
           status: "online",
+          reach: "there",
           protocol: event.protocol,
           agents: event.agents,
           removedAgents: event.removedAgents ?? [],

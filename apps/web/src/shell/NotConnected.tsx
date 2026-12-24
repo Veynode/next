@@ -1,12 +1,11 @@
-import { Button, Input, Spinner, Sticker, Terminal } from "@veynode/ui"
-import { useState } from "react"
+import { Button, Spinner } from "@veynode/ui"
 
-import { keyIn, openWith } from "../data/link-key"
-import { useNode, useOwnName } from "../data/node"
+import { useNode, useNodes, useOwnName } from "../data/node"
 import type { Place } from "../data/nodes"
-import { InstallSteps } from "./InstallSteps"
-import { HomeButton, Lost } from "./Lost"
+import { later } from "./later"
+import { HomeButton, Lost, LostButton } from "./Lost"
 import { Empty } from "./Page"
+import { newsOf, tryNow } from "./reach"
 import { useWhyMissing } from "./use-session-of"
 
 /**
@@ -19,62 +18,13 @@ export function useNeverStarted(): boolean {
   return status === "locked" || (status === "offline" && name === "")
 }
 
-/** In a browser that does not have the node's key. An app in the Dock has no address bar to open the link in. */
-function Unlock() {
-  const [address, setAddress] = useState("")
-  const key = keyIn(address)
-  return (
-    <div className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center gap-6 px-4 py-6">
-      <Sticker kind="laptop" size={88} />
-      <h2 className="text-center text-xl font-semibold">Open this page with vn</h2>
-      <div className="flex w-full flex-col gap-1.5">
-        <p className="px-3 text-sm text-muted-foreground">
-          Run this in a terminal, and open the address it prints. This browser then remembers it
-        </p>
-        <Terminal command="vn" output="" />
-      </div>
-      <form
-        className="flex w-full gap-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (key !== undefined) openWith(key)
-        }}
-      >
-        <div data-field="" className="min-w-0 flex-1">
-          <Input
-            aria-label="The address that vn printed"
-            placeholder="Or paste it here"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-          />
-        </div>
-        <Button type="submit" disabled={key === undefined}>
-          Open
-        </Button>
-      </form>
-    </div>
-  )
-}
-
-/** The first thing a person sees who has not started Veynode yet: how to. It goes by itself when the node is there. */
-export function StartVeynode() {
-  const { name } = useOwnName()
-  if (useNode().status === "locked") return <Unlock />
-  return (
-    <div className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center gap-6 px-4 py-6">
-      <Sticker kind="laptop" size={88} />
-      <h2 className="text-center text-xl font-semibold">Start Veynode on {name}</h2>
-      <InstallSteps />
-      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Spinner />
-        This page connects as soon as it runs
-      </p>
-    </div>
-  )
-}
+/** Most people never see it. */
+export const StartVeynode = later(
+  async () => (await import("./StartVeynode")).StartVeynode,
+  <div className="grid flex-1 place-items-center">
+    <Spinner />
+  </div>,
+)
 
 type NotConnectedProps = {
   /** Whose node it is. Without a word it is that of the computer the page comes from. */
@@ -85,7 +35,8 @@ type NotConnectedProps = {
 
 /** In place of what only a computer's node can tell. */
 export function NotConnected({ place, main = false }: NotConnectedProps) {
-  const own = useNode().status
+  const { status: own, reach: ownReach } = useNode()
+  const [first] = useNodes().places
   const ownName = useOwnName().name
   const neverStarted = useNeverStarted()
   // Without the node of the one the page comes from there is no way to another one's.
@@ -99,16 +50,40 @@ export function NotConnected({ place, main = false }: NotConnectedProps) {
         <Spinner />
       </div>
     )
+  const reach = other?.reach ?? ownReach
+  const at = other ?? { name, isHere: first?.isHere ?? false, reach }
+  if (reach === "lapse" || reach === "reconnecting")
+    return (
+      <div role="status" className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
+        <Spinner />
+        {newsOf(at)}
+      </div>
+    )
   const [title, detail] =
     status === "outdated"
       ? [`This page and Veynode on ${name} are different versions`, "Update Veynode, then reload."]
       : status === "locked"
         ? ["This browser does not know Veynode's key yet", "Run vn in a terminal, and open the address it prints."]
         : [
-            `Veynode is not running on ${name}${other ? ", or it cannot be reached" : ""}`,
-            "This page connects as soon as it is.",
+            newsOf(at) ?? "Not connected",
+            reach === "off"
+              ? "This page connects as soon as it is there."
+              : `${at.isHere ? "Veynode does not run on this computer" : `Veynode does not run on ${name}, or it cannot be reached`}. This page keeps trying.`,
           ]
-  return main ? <Lost mood="inactive" title={title} detail={detail} /> : <Empty title={`${title}. ${detail}`} />
+  const again = status === "offline" && reach !== "off" && (() => tryNow(place))
+  return main ? (
+    <Lost mood="inactive" title={title} detail={detail}>
+      {again && <LostButton onClick={again}>Try now</LostButton>}
+    </Lost>
+  ) : (
+    <Empty title={`${title}. ${detail}`}>
+      {again && (
+        <Button variant="outline" onClick={again}>
+          Try now
+        </Button>
+      )}
+    </Empty>
+  )
 }
 
 /** In place of a chat that is in no list. */

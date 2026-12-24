@@ -4,6 +4,8 @@ import { Toast } from "@base-ui/react/toast"
 import { XIcon } from "lucide-react"
 import { type ComponentType, type PointerEvent, useRef } from "react"
 
+import { Spinner } from "./spinner"
+
 /** The things a toast can be about, each the name of a sticker. */
 type Thing = "cards" | "cloud" | "doc" | "folder" | "laptop" | "picture" | "server" | "terminal"
 
@@ -12,8 +14,8 @@ type ToastAbout = { sticker?: Thing | undefined; detail?: string | undefined }
 
 type Way = "up" | "left" | "right"
 
-/** `flicked`: where a finger has just sent it. */
-type ToastData = Pick<ToastAbout, "sticker"> & { flicked?: Way }
+/** `flicked`: where a finger has just sent it. `isBusy`: what it says still goes on. */
+type ToastData = Pick<ToastAbout, "sticker"> & { flicked?: Way; isBusy?: boolean }
 
 const manager = Toast.createToastManager<ToastData>()
 
@@ -47,6 +49,11 @@ export const toast = {
     }
     const actionProps = { children: label, onClick: done }
     manager.add({ id, title, description: detail, timeout: 15_000, actionProps, data: { sticker } })
+  },
+  /** Something goes on: it stays until the function that comes back is called, or the person sends it away. */
+  busy: (title: string, { sticker, detail }: ToastAbout = {}) => {
+    const id = manager.add({ title, description: detail, timeout: 0, data: { sticker, isBusy: true } })
+    return () => manager.close(id)
   },
   /** Something is gone, and can still be brought back. `onClose`: the time for that is over, or it was. */
   undo: (title: string, onUndo: () => void, onClose: () => void, { sticker, detail }: ToastAbout = {}) => {
@@ -130,6 +137,7 @@ function Toasts({ picture: Picture }: ToasterProps) {
           <Toast.Title data-slot="toast-title" render={<p />} />
           <Toast.Description data-slot="toast-detail" />
         </div>
+        {item.data?.isBusy && <Spinner className="mr-1 flex-none text-muted-foreground" />}
         {item.actionProps && <Toast.Action data-slot="toast-action" />}
         {/* What can be undone is there for a moment only, and goes by itself. */}
         {item.type !== "undo" && (

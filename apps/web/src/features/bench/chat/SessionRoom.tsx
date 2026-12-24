@@ -28,7 +28,7 @@ import { useAtom } from "jotai"
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { useOfSession, usePlace, useSession } from "../../../data/node"
-import { type Place, placeKey } from "../../../data/nodes"
+import { isGone, type Place, placeKey } from "../../../data/nodes"
 import { keepSent } from "../../../data/pictures"
 import { nodeMutation } from "../../../data/queries"
 import { readingPlace } from "../../../data/reading"
@@ -40,6 +40,8 @@ import { connected } from "../../../shell/connected"
 import { ComputersInUse } from "../../../shell/ComputerUseNotice"
 import { NotConnected } from "../../../shell/NotConnected"
 import { TakeoverNotice } from "../../../shell/TakeoverNotice"
+import { ConnectionLine } from "../../../shell/ConnectionLine"
+import { newsOf } from "../../../shell/reach"
 import { tell } from "../../../shell/tell"
 import { contextQuery } from "../queries"
 import { useOpenFile } from "../use-open-file"
@@ -153,13 +155,14 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
               )}
               <ComputersInUse sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
               <BackgroundShelf
-                tasks={loaded ? state.tasks : undefined}
+                tasks={loaded && !isGone(place) ? state.tasks : undefined}
                 endedTasks={loaded ? state.endedTasks : undefined}
                 works={session.status !== "idle"}
                 agentIcon={<AgentIcon agent={agentId} />}
                 onStop={onStopTask}
                 onSee={onSeeTasks}
                 onWorkflow={(id) => show({ sessionId, id })}
+                instead={{ isShown: newsOf(place) !== undefined, line: <ConnectionLine place={place} /> }}
               />
               <Writing
                 chat={sessionId}
@@ -264,9 +267,12 @@ function SessionTalk({
   "timeline" | "readable" | "history" | "onEarlier" | "onLater" | "onToEnd" | "earlierComes" | "inline"
 >) {
   const { timeline, loaded, readable, history } = useSession(sessionId, usePage().active)
-  const { node, view } = usePlace(sessionId)
-  // Its computer is away: what this browser kept may be days old.
-  const shown = useMemo(() => (readable && !loaded ? atRest(timeline) : timeline), [timeline, loaded, readable])
+  const place = usePlace(sessionId)
+  const { node, view } = place
+  const gone = isGone(place)
+  // Its computer is away: what is here may be days old.
+  const isOld = readable && (!loaded || gone)
+  const shown = useMemo(() => (isOld ? atRest(timeline) : timeline), [timeline, isOld])
   const inTalk = useAppInTalk(sessionId, loaded ? timeline : undefined)
   const height = inTalk?.height
   return (
@@ -275,7 +281,7 @@ function SessionTalk({
         {...talk}
         readable={readable}
         timeline={shown}
-        tasks={loaded ? tasks : undefined}
+        tasks={loaded && !gone ? tasks : undefined}
         history={loaded ? history : Number.POSITIVE_INFINITY}
         onEarlier={(around, isClose) => void node.readEarlier(sessionId, around, isClose)}
         onLater={(around) => void node.readLater(sessionId, around)}

@@ -309,17 +309,19 @@ export function Desktop({
   const fullScreen =
     shown &&
     tool(full.on ? "Leave full screen" : "Full screen", full.on ? <MinimizeIcon /> : <MaximizeIcon />, toggleFull)
-  const news = !online
-    ? "Not connected"
-    : taken
-      ? "Another page took over"
-      : agentUses
-        ? control
-          ? "The agent waits"
-          : "An agent uses it"
-        : yields
-          ? "You only watch while the agent works"
-          : undefined
+  const isComing = place.reach === "lapse" || place.reach === "reconnecting"
+  const news =
+    !online && !isComing
+      ? "Not connected"
+      : taken
+        ? "Another page took over"
+        : agentUses
+          ? control
+            ? "The agent waits"
+            : "An agent uses it"
+          : yields
+            ? "You only watch while the agent works"
+            : undefined
   return (
     <div
       // A tap on the picture is for the computer, which has the keyboard.
@@ -379,9 +381,9 @@ export function Desktop({
           className="pointer-events-none absolute bottom-1/2 left-1/2 size-px resize-none text-base opacity-0"
         />
         {!shown && <Spinner className="absolute inset-0 m-auto sideways:text-white" />}
-        {shown && stream === "paused" && (
+        {shown && (stream === "paused" || place.reach === "reconnecting") && (
           <p className="pointer-events-none absolute inset-0 m-auto flex size-fit animate-in items-center gap-1.5 rounded-full bg-black/65 px-3 py-1 text-xs text-white fade-in">
-            <Spinner /> Connecting again
+            <Spinner /> Reconnecting
           </p>
         )}
       </div>

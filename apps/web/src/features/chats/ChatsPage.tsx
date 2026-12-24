@@ -1,5 +1,5 @@
 import { useMode } from "@veynode/navigation/react"
-import { motion, SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu, Sticker } from "@veynode/ui"
+import { motion, SidebarContent, SidebarGroup, SidebarMenu, Sticker } from "@veynode/ui"
 
 import { usePageIsOld } from "../../data/new-page"
 import { useNode, useNodes } from "../../data/node"
@@ -20,6 +20,7 @@ const SessionList = later(async () => (await import("../agents/SessionList")).Se
 /** Seldom there. */
 const UsedComputers = later(async () => (await import("./UsedComputers")).UsedComputers, null)
 
+const LostNotice = later(async () => (await import("./LostNotice")).LostNotice, null)
 const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNotice, null)
 
 /** With `layoutScroll` a chat that is dragged stays under the pointer while the list scrolls. */
@@ -41,9 +42,14 @@ export function ChatsPage() {
   const start = useNeverStarted() && phone
   // Also while only another computer has not said yet what it has.
   const coming =
-    status === "connecting" || (status === "online" && places.some(({ view }) => view.status === "connecting"))
+    status === "connecting" ||
+    (status === "online" && places.some(({ view }) => view.status === "connecting")) ||
+    places.some(({ reach }) => reach === "lapse" || reach === "reconnecting")
   // The chats are in the list as they were last. That one computer of several is away, Overview and its chats say.
   const offline = places.every(({ view }) => view.status !== "online" && view.status !== "connecting")
+  const lost = offline
+    ? (places.find(({ reach }) => reach === "lapse" || reach === "reconnecting") ?? places[0])
+    : undefined
   return (
     <>
       {/* The first row sits level with the title of the page beside it. */}
@@ -94,14 +100,7 @@ export function ChatsPage() {
       </Content>
       {places.some(computerUser) && <UsedComputers />}
       {(pageIsOld || places.some(hasUpdate)) && <UpdateNotice />}
-      {offline && sessions.length > 0 && (
-        <SidebarFooter
-          role="status"
-          className="flex-none px-4 pb-[calc(12px+var(--stack-inset-bottom,0px))] text-sm text-muted-foreground group-data-[collapsible=icon]:hidden"
-        >
-          Not connected
-        </SidebarFooter>
-      )}
+      {lost && sessions.length > 0 && <LostNotice place={lost} canTry={phone} />}
     </>
   )
 }

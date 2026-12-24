@@ -12,6 +12,7 @@ import {
 import type { ComponentType } from "react"
 
 import { useNode } from "../../data/node"
+import { isHeld } from "../../data/nodes"
 import type { SettingsPart } from "../../navigation"
 import { NotConnected } from "../../shell/NotConnected"
 import { AccountView } from "./AccountView"
@@ -47,8 +48,8 @@ export const parts: Record<SettingsPart, Part> = {
 export const partNames = Object.keys(parts) as SettingsPart[]
 
 function useThere({ of }: Part): boolean {
-  const { status } = useNode()
-  return of === "browser" || status === "online"
+  const own = useNode()
+  return of === "browser" || isHeld(own)
 }
 
 export function PartView({ part }: { part: SettingsPart }) {

@@ -1,3 +1,4 @@
+import { stateOf } from "../../shell/reach"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import type { ComputerPermission, ComputerUseStatus } from "@veynode/protocol"
 import { Button, Spinner, Switch } from "@veynode/ui"
@@ -49,7 +50,7 @@ function ComputerRow({ place }: { place: Place }) {
     <Row
       icon={<ComputerIcon place={place} size="row" />}
       name={name}
-      detail={isHere ? "This computer" : online ? "Connected" : "Not connected"}
+      detail={stateOf(place)}
       value={online && !status && !error && <Spinner className="size-3.5" />}
       problem={problem}
       reason={reason}

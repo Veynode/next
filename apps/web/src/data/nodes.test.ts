@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test"
+import { afterEach, beforeEach, expect, jest, test } from "bun:test"
 import { type Computer, defaultConfig, type NodeMessage, PROTOCOL_VERSION, type Session } from "@veynode/protocol"
 
 import type { KeptChats } from "./kept-chats"
@@ -120,6 +120,37 @@ test("a computer that is gone keeps its chats in the list, and is connected as s
   expect(sockets.mini).toHaveLength(2)
   sockets.mini![1]!.hello("mini.local", [session("b", 2)])
   expect(nodes.of("b").view.status).toBe("online")
+})
+
+test("a connection that went is first not spoken of, then tried again, and only then given up", () => {
+  jest.useFakeTimers()
+  try {
+    const { nodes, sockets } = setup()
+    nodes.subscribe(() => {})
+    const own = sockets[""]!
+    own[0]!.hello("Laptop", [{ ...session("a", 1), status: "running" }], [mini(true)])
+    sockets.mini![0]!.hello("mini.local", [session("b", 2)])
+    const reaches = () => nodes.view().places.map(({ reach }) => reach)
+    const statusOfA = () => nodes.view().sessions.find(({ id }) => id === "a")?.status
+    own[0]!.onclose!({ code: 1006 })
+    expect(reaches()).toEqual(["lapse", "lapse"])
+    jest.advanceTimersByTime(1500)
+    // Each try that fails is not another beginning.
+    own.at(-1)!.onclose!({ code: 1006 })
+    expect(reaches()).toEqual(["reconnecting", "reconnecting"])
+    expect(statusOfA()).toBe("running")
+    jest.advanceTimersByTime(20_000)
+    expect(reaches()).toEqual(["away", "away"])
+    expect(statusOfA()).toBe("idle")
+    own.at(-1)!.hello("Laptop", [{ ...session("a", 1), status: "running" }], [mini(false)])
+    expect(reaches()[0]).toBe("there")
+    expect(statusOfA()).toBe("running")
+    sockets.mini![0]!.onclose!({ code: 1006 })
+    // The other one is known to be off: there is nothing to wait for.
+    expect(reaches()).toEqual(["there", "off"])
+  } finally {
+    jest.useRealTimers()
+  }
 })
 
 test("a computer that is removed takes its chats and its connection along", () => {

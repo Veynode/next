@@ -2,7 +2,7 @@ import { type Computer, type Session, yoursOf } from "@veynode/protocol"
 
 import { type KeptChats, keptChats } from "./kept-chats"
 import { onlyTalksOf } from "./kept-talks"
-import type { NodeStore, NodeView } from "./node"
+import type { NodeStore, NodeView, Reach } from "./node"
 import { unsent } from "./unsent"
 
 /** A computer whose chats the pages show. */
@@ -15,7 +15,32 @@ export type Place = {
   name: string
   node: NodeStore
   view: NodeView
+  /** Without the node of the one this page comes from there is no way to another one's: then it is as far as that. */
+  reach: Reach
 }
+
+/** Gone for so long that nobody knows what goes on there now. */
+export const isGone = ({ reach }: Pick<Place, "reach">): boolean => reach === "away" || reach === "off"
+
+const rested = new WeakMap<Session[], Session[]>()
+/** Its chats without what they were doing. The same ones give the same again. */
+function atRest(sessions: Session[]): Session[] {
+  const known = rested.get(sessions)
+  if (known) return known
+  const all = sessions.map((session) =>
+    session.status === "idle"
+      ? session
+      : { ...session, status: "idle" as const, asking: undefined, takeover: undefined },
+  )
+  rested.set(sessions, all)
+  return all
+}
+
+/** Whether what is known of it is still shown: it is connected, or was until just now and is tried again. */
+export const isHeld = ({ status, reach, name }: NodeView): boolean =>
+  status === "online" || (name !== "" && (reach === "lapse" || reach === "reconnecting"))
+/** The same, where another computer is reached through the one this page comes from. */
+export const isPlaceHeld = ({ view, reach }: Place): boolean => isHeld({ ...view, reach })
 
 /** Whether its screen can be shown here: the person is not in front of it, and it has one. */
 export const showsDesktop = ({ isHere, view }: Place): boolean => !isHere && view.hasDesktop !== false
@@ -76,7 +101,7 @@ export class Nodes {
     this.#connect = connect
     this.#isOpenHere = isOpenHere
     this.#view = this.#read()
-    this.#nowhere = { id: undefined, isHere: false, name: "", node: own, view: own.view() }
+    this.#nowhere = { id: undefined, isHere: false, name: "", node: own, view: own.view(), reach: own.view().reach }
   }
 
   /** Connects when the first page wants to know, so never while a page is built. */
@@ -157,10 +182,11 @@ export class Nodes {
       // `known` is as it was when the two connected.
       const name = view.config.name ?? (view.name || known)
       const isHere = id === undefined && (!this.#started || this.#isOpenHere!())
+      const reach = own.reach === "there" ? view.reach : own.reach
       const before = last.find((one) => one.node === node)
-      return before?.view === view && before.name === name && before.isHere === isHere
+      return before?.view === view && before.name === name && before.isHere === isHere && before.reach === reach
         ? before
-        : { id, isHere, name, node, view }
+        : { id, isHere, name, node, view, reach }
     }
     const places = [
       ...(this.#isOpenHere ? [place(undefined, own.name, this.#own)] : []),
@@ -169,7 +195,7 @@ export class Nodes {
         return other ? [place(id, name, other.node)] : []
       }),
     ]
-    const sessions = places.flatMap(({ view }) => view.sessions)
+    const sessions = places.flatMap((one) => (isGone(one) ? atRest(one.view.sessions) : one.view.sessions))
     return { places, sessions: sessions.toSorted((a, b) => b.createdAt - a.createdAt) }
   }
 }
