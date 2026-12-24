@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 import { SettingButton } from "@veynode/chat"
 import { useMode } from "@veynode/navigation/react"
 import {
@@ -12,21 +12,31 @@ import {
   DialogScroll,
   DialogTitle,
   DialogTrigger,
+  Input,
+  Item,
+  ItemMedia,
   Popover,
   PopoverContent,
   PopoverTrigger,
+  Spinner,
+  Sticker,
   toast,
 } from "@veynode/ui"
-import { ChevronDownIcon, ChevronRightIcon, CornerLeftUpIcon } from "lucide-react"
-import { useEffect, useEffectEvent, useState } from "react"
+import { ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, CornerLeftUpIcon, FolderPlusIcon } from "lucide-react"
+import { type FormEvent, useEffect, useEffectEvent, useState } from "react"
 
 import { Disconnected } from "../../data/link"
 import type { Place } from "../../data/nodes"
+import { nodeMutation } from "../../data/queries"
 import { connected } from "../../shell/connected"
 import { tell } from "../../shell/tell"
 import { FolderIcon } from "../../shell/FolderIcon"
+import { useShake } from "../../shell/use-shake"
 import { folderName, NO_FOLDER } from "./folder-name"
 import { folderQuery } from "./queries"
+
+/** The first version that makes a folder. */
+const CREATE_SINCE = 47
 
 export type FolderPickerProps = {
   /** The computer it is on. */
@@ -105,7 +115,7 @@ function FolderChoices({
   recent: string[]
   onChoose: (path?: string) => void
 }) {
-  const { folder, problem, go } = useWalk(place, value)
+  const { folder, problem, go, creates, naming, setNaming } = useWalk(place, value)
   return (
     <>
       <DialogHeader className="pr-10">
@@ -128,6 +138,19 @@ function FolderChoices({
         {/* The rows fade away under its foot, which at rest is the space over them. */}
         <div className="sticky top-0 z-10 -mb-3 flex flex-none items-center gap-1 bg-[linear-gradient(to_top,transparent,var(--popover)_0.75rem)] pt-1 pb-3 pl-3.5">
           <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{folder?.path}</span>
+          {creates && (
+            <Button
+              variant="ghost"
+              size="icon-lg"
+              className="flex-none"
+              aria-label="New folder"
+              aria-expanded={naming}
+              disabled={!folder}
+              onClick={() => setNaming(!naming)}
+            >
+              <FolderPlusIcon />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon-lg"
@@ -144,8 +167,11 @@ function FolderChoices({
             {problem}
           </p>
         )}
-        {folder && folder.folders.length > 0 && (
+        {folder && (naming || folder.folders.length > 0) && (
           <Actions>
+            {naming && (
+              <NewFolder forFinger place={place} inside={folder.path} onMade={go} onCancel={() => setNaming(false)} />
+            )}
             {folder.folders.map((inside) => (
               <Action
                 key={inside.path}
@@ -201,23 +227,125 @@ function useWalk(place: Place, from: string | undefined) {
   useEffect(() => {
     if (asked.error) refused(asked.error)
   }, [asked.error])
+  /** Whether a new folder is being given its name, in the one that is shown. */
+  const [naming, setNaming] = useState(false)
   const go = (to: string | undefined) => {
     if (!connected(place.node)) return
+    setNaming(false)
     // The one that could not be opened may be chosen again.
     if (to === path) void asked.refetch()
     else setPath(to)
   }
-  return { folder, problem, go }
+  return { folder, problem, go, creates: place.view.protocol >= CREATE_SINCE, naming, setNaming }
+}
+
+/** A new folder, as the first row of the list, with its name still to be written. Once it is made one is in it, and still has to choose it: the name may be wrong. */
+function NewFolder({
+  forFinger = false,
+  place,
+  inside,
+  onMade,
+  onCancel,
+}: {
+  /** The rows are those of `Actions`. */
+  forFinger?: boolean
+  place: Place
+  inside: string
+  onMade: (path: string) => void
+  onCancel: () => void
+}) {
+  const [name, setName] = useState("")
+  const { mutate, isPending, error } = useMutation({
+    ...nodeMutation("folder/create", place.node),
+    onSuccess: ({ path }) => onMade(path),
+  })
+  const field = useShake(error)
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    // To React it is inside whatever the picker is in, which may be a form too.
+    e.stopPropagation()
+    if (name.trim() && !isPending) mutate({ path: inside, name })
+  }
+  const rest = (
+    <>
+      <Input
+        ref={field}
+        autoFocus
+        data-bare=""
+        // It looks as the names below do: the ground of its row says that it is a field.
+        className={`-ml-px flex-1 bg-transparent! px-0 [--control:28px] ${forFinger ? "font-medium" : "md:text-sm pointer-coarse:text-base"}`}
+        aria-label="Name of the new folder"
+        placeholder="New folder"
+        enterKeyHint="done"
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape" || e.nativeEvent.isComposing) return
+          // Only the name is given up, not the picker.
+          e.stopPropagation()
+          onCancel()
+        }}
+      />
+      {name.trim() && (
+        <Button
+          type="submit"
+          variant="ghost"
+          size="icon-sm"
+          className="-my-1 flex-none"
+          aria-label="Create the folder"
+          disabled={isPending}
+        >
+          {isPending ? <Spinner /> : <ArrowRightIcon />}
+        </Button>
+      )}
+    </>
+  )
+  if (!forFinger)
+    return (
+      <form
+        data-field=""
+        className="flex h-8 items-center gap-2 rounded-[10px] bg-foreground/5 pr-0.5 pl-[9px]"
+        onSubmit={submit}
+      >
+        <Sticker kind="folder" size={20} flat={false} />
+        {rest}
+      </form>
+    )
+  return (
+    <div role="listitem">
+      <Item size="sm" className="bg-foreground/5" render={<form data-field="" onSubmit={submit} />}>
+        <ItemMedia variant="icon">
+          <Sticker kind="folder" size="row" />
+        </ItemMedia>
+        {rest}
+      </Item>
+    </div>
+  )
 }
 
 function Walk({ place, from, onChoose }: { place: Place; from: string | undefined; onChoose: (path: string) => void }) {
-  const { folder, problem, go } = useWalk(place, from)
+  const { folder, problem, go, creates, naming, setNaming } = useWalk(place, from)
   return (
     <>
       <div className="-mx-1.5 flex flex-none items-center gap-1 border-b px-1.5 pb-1 pl-3.5">
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={folder?.path}>
           {folder?.path}
         </span>
+        {creates && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="New folder"
+            aria-expanded={naming}
+            disabled={!folder}
+            onClick={() => setNaming(!naming)}
+          >
+            <FolderPlusIcon />
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon-sm"
@@ -234,6 +362,9 @@ function Walk({ place, from, onChoose }: { place: Place; from: string | undefine
           <p role="alert" className="px-2 py-1 text-xs text-destructive">
             {problem}
           </p>
+        )}
+        {naming && folder && (
+          <NewFolder place={place} inside={folder.path} onMade={go} onCancel={() => setNaming(false)} />
         )}
         {folder?.folders.map((inside) => (
           <Row key={inside.path} place={place} path={inside.path} onClick={() => go(inside.path)}>

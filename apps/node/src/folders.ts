@@ -1,5 +1,5 @@
 import type { Folder } from "@veynode/protocol";
-import { readdir, realpath, stat } from "node:fs/promises";
+import { mkdir, readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -26,4 +26,27 @@ export async function listFolders(path: string = homedir()): Promise<Folder> {
     parent: parent === here ? null : parent,
     folders: folders.flat().toSorted((a, b) => compare(a.name, b.name)),
   };
+}
+
+/** Why the system made no folder, for the person. */
+const REFUSED: Record<string, string> = {
+  EEXIST: "There is already something with this name",
+  EACCES: "You may not make a folder here",
+  EPERM: "You may not make a folder here",
+  EROFS: "You may not make a folder here",
+  ENOENT: "The folder it was to be in is gone",
+  ENAMETOOLONG: "This name is too long",
+};
+
+/** Makes a folder in a folder, and never one elsewhere: `name` is a name and not a way. */
+export async function createFolder(path: string, name: string): Promise<Folder> {
+  if (/[/\\\0]/.test(name) || name === "." || name === "..") throw new Error("A folder cannot have this name");
+  const made = join(resolve(path), name);
+  try {
+    await mkdir(made);
+  } catch (error) {
+    const { code = "" } = error as NodeJS.ErrnoException;
+    throw new Error(REFUSED[code] ?? "The folder could not be made", { cause: error });
+  }
+  return listFolders(made);
 }

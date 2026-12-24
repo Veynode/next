@@ -36,7 +36,7 @@ import { news } from "./bench/news";
 import type { Watching } from "./bench/terminal";
 import type { TerminalClient } from "./bench/terminal-client";
 import type { WebPages } from "./bench/web/pages";
-import { listFolders } from "./folders";
+import { createFolder, listFolders } from "./folders";
 import { Computer } from "./mcp/computer";
 import { openPermission, type PermissionHolder } from "./mcp/computer-permissions";
 import type { McpConfigStore } from "./mcp/config";
@@ -828,6 +828,7 @@ export function serve(options: ServerOptions) {
       news(sessions.get(params.sessionId).listFiles(params.folders, params.known), () => sockets.has(socket)),
     "file/find": (params) => sessions.get(params.sessionId).findFiles(params.text),
     "folder/list": (params) => listFolders(params.path),
+    "folder/create": (params) => createFolder(params.path, params.name),
     "folder/icon": (params) => {
       folderIcons.set(params.path, params.icon);
       toAll({ event: "folder_icons", folderIcons: folderIcons.all() });

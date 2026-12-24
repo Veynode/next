@@ -141,6 +141,7 @@ export type Results = {
   "file/list": FileListing | null;
   "file/find": FoundFiles;
   "folder/list": Folder;
+  "folder/create": Folder;
   "folder/icon": null;
   "notices/set": null;
   "notices/remove": null;

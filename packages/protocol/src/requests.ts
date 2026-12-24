@@ -482,6 +482,8 @@ const requestSchemas = {
   "file/find": z.object({ sessionId, text: z.string().trim().min(1) }),
   /** The folders in a folder; without a path, in the home folder. */
   "folder/list": z.object({ path: z.string().optional() }),
+  /** Makes an empty folder in the folder `path`, and answers with it. An error says why it did not. */
+  "folder/create": z.object({ path: z.string().min(1), name: z.string().trim().min(1) }),
   /** Null: the usual one again. */
   "folder/icon": z.object({ path: z.string().min(1), icon: chosenIcon.nullable() }),
   /**
