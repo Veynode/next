@@ -9,7 +9,7 @@ import { ComputerUseNotice } from "../../shell/ComputerUseNotice"
 import { later } from "../../shell/later"
 import { NavRow } from "../../shell/NavRow"
 import { StartVeynode, useNeverStarted } from "../../shell/NotConnected"
-import { useOpenSession, useSessionLink } from "../agents/session-link"
+import { useOpenSession } from "../agents/session-link"
 import { SessionListSkeleton } from "../agents/SessionListSkeleton"
 import { GlobalRow } from "../bench/GlobalRow"
 
@@ -34,7 +34,6 @@ export function ChatsPage() {
   const start = useNeverStarted() && phone
   // That chat's own page says it, when it is beside the list.
   const open = useOpenSession()
-  const linkTo = useSessionLink()
   const used = places.filter((place) => {
     const user = computerUser(place)
     return user && (phone || user.session.id !== open)
@@ -69,7 +68,7 @@ export function ChatsPage() {
             />
           </SidebarMenu>
         </SidebarGroup>
-        {phone && !start && places.length > 0 && <Computers places={places} linkTo={linkTo} />}
+        {phone && !start && places.length > 0 && <Computers places={places} />}
         {sessions.length > 0 ? (
           <SessionList />
         ) : start ? (

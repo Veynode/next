@@ -8,7 +8,6 @@ import type { Place } from "../../data/nodes"
 import { Computers } from "../../shell/Computers"
 import { NotConnected } from "../../shell/NotConnected"
 import { Page } from "../../shell/Page"
-import { useSessionLink } from "../agents/session-link"
 import { Apps } from "./Apps"
 import { ChatCard } from "./ChatCard"
 import { keyOf, type Offered, offeredBy, rowOf } from "./offered"
@@ -26,7 +25,6 @@ const ANSWER_MS = 1500
 export function OverviewPage() {
   const { status } = useNode()
   const { places } = useNodes()
-  const linkTo = useSessionLink()
   // What a chat does now, nobody knows without its node.
   const sessions = places.flatMap(({ view }) => (view.status === "online" ? view.sessions : []))
   const isSettled = useSettled(places.some(({ view }) => view.status === "connecting"))
@@ -56,7 +54,7 @@ export function OverviewPage() {
       ) : (
         <div data-slot="overview">
           <div>
-            <Computers places={places} linkTo={linkTo} />
+            <Computers places={places} />
             {apps.length > 0 && <Apps apps={apps} />}
             <h2>{needs}</h2>
             <div data-slot="overview-chats">

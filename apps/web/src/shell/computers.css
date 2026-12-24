@@ -10,12 +10,11 @@
   position: relative;
   display: grid;
   flex: none;
-  grid-template: "screen screen" auto "name terminal" 20px "status terminal" 16px / minmax(0, 1fr) auto;
+  grid-template: auto 20px 16px / minmax(0, 1fr);
   width: 244px;
 
   [data-part="screen"] {
     display: grid;
-    grid-area: screen;
     aspect-ratio: 16 / 10;
     margin-bottom: 8px;
     place-items: center;
@@ -48,23 +47,12 @@
     white-space: nowrap;
   }
   [data-part="name"] {
-    grid-area: name;
     font-weight: 500;
   }
   [data-part="status"] {
-    grid-area: status;
     color: var(--muted-foreground);
     font-size: 12px;
     line-height: 16px;
-  }
-  [data-part="terminal"] {
-    grid-area: terminal;
-    align-self: center;
-    color: var(--muted-foreground);
-    > svg {
-      width: 20px;
-      height: 20px;
-    }
   }
   &[data-away] {
     [data-part="screen"] > *,
