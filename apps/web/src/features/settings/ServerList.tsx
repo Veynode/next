@@ -11,12 +11,14 @@ import { AppIcon } from "../../shell/AppIcon"
 import { appMicrophonesAtom, microphoneKey } from "../../shell/app-microphones"
 import { useServerSignIn } from "../../shell/server-sign-in"
 import { takeAway } from "../../shell/take-away"
-import { PerComputer } from "./PerComputer"
+import { AddTo, PerComputer } from "./PerComputer"
 import { NoRowActions, Row, RowActions, Rows } from "./Rows"
 
 /** The MCP servers of each computer: Git, which is there from the start, and those the person added. */
 export const ServerList = () => (
-  <PerComputer action={(place) => <AddTo place={place} label={`Add an MCP server to ${place.name}`} />}>
+  <PerComputer
+    action={(place) => <AddTo place={place} overlay="server" label={`Add an MCP server to ${place.name}`} />}
+  >
     {(place) => (
       <Rows>
         <Git place={place} />
@@ -38,22 +40,6 @@ export function OpenApps() {
       aria-label="Get more Apps"
       title="Get more Apps"
       onClick={() => navigator.openOverlay("store", { param: "apps" })}
-    >
-      <PlusIcon />
-    </Button>
-  )
-}
-
-/** A server of one's own, where there are several computers: beside the name of each. */
-function AddTo({ place, label }: { place: Place; label: string }) {
-  const navigator = useAppNavigator()
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={label}
-      title={label}
-      onClick={() => navigator.openOverlay("server", { param: placeKey(place) })}
     >
       <PlusIcon />
     </Button>

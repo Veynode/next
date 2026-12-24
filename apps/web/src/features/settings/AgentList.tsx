@@ -10,11 +10,21 @@ import { AgentIcon } from "../../shell/AgentIcon"
 import { takeAway } from "../../shell/take-away"
 import { agentsQuery } from "../agents/queries"
 import { useInstall } from "../agents/use-install"
-import { PerComputer } from "./PerComputer"
+import { AddTo, PerComputer } from "./PerComputer"
 import { Row, RowActions, Rows } from "./Rows"
 
 /** The agents of each computer: whether each is installed, in which version, and signed in. */
-export const AgentList = () => <PerComputer>{(place) => <Agents place={place} />}</PerComputer>
+export const AgentList = () => (
+  <PerComputer
+    action={(place) =>
+      place.view.protocol >= STORE_PROTOCOL && (
+        <AddTo place={place} overlay="add-agent" label={`Add your own agent to ${place.name}`} />
+      )
+    }
+  >
+    {(place) => <Agents place={place} />}
+  </PerComputer>
+)
 
 /** Beside the page's title. */
 export function OpenStore() {
