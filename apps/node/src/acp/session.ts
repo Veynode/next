@@ -135,6 +135,8 @@ export type Offer = { models?: SessionConfigOption };
  * prompt starts it again.
  */
 const IDLE_MS = 30 * 60_000;
+/** Until an agent that ended by itself is started again for what it is to do at a time. */
+const AGAIN_MS = 60_000;
 /** Of the ids of prompts. */
 const MOST_HEARD = 50;
 /** A phone that was put away comes back within this, mostly. The files in it are some MB. */
@@ -1137,14 +1139,13 @@ export class AgentSession extends BaseSession implements Correspondent {
         void this.#connection?.then(
           (current) => {
             if (current !== mine) return;
-            this.#use();
-            this.#connection = undefined;
             this.#dropQuestions("agent");
             // A turn that the person asked for says so itself. Before the status: whoever hears that it rests hears why.
             if (!this.#working && !this.#cancelled && this.#unlisted.turns > 0 && !this.events.hasFailed)
               this.#logFailure({ kind: "stopped", agent: this.#program.name });
-            this.#setUnlisted(NONE);
-            this.#setTasks([]);
+            this.#letGo();
+            // What it is to do at a time is in its process. Not at once: it may end again and again.
+            setTimeout(() => this.over || !this.#timers.hasTasks || this.prepare(), AGAIN_MS).unref();
           },
           () => undefined,
         );
@@ -1579,6 +1580,12 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   #disconnect(why?: "hangs"): void {
+    this.#letGo();
+    this.#process?.abort(why);
+  }
+
+  /** Its process is gone, or is to go now. */
+  #letGo(): void {
     this.#use();
     this.#connection = undefined;
     this.#outdated = false;
@@ -1591,7 +1598,6 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#timers.ended();
     if (this.#starting) this.#setStarting(false);
     this.#setTasks([]);
-    this.#process?.abort(why);
   }
 
   /** Its agent is not idle any more. */

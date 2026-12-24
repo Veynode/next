@@ -951,6 +951,25 @@ test("whoever asked hears what a chat said that leaves a command running, once a
   expect(record.askers).toBeUndefined();
 });
 
+test("an agent that ends by itself is started again for what it is to do at a time", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("loop");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  jest.useFakeTimers();
+  try {
+    for (const pid of pids()) process.kill(pid, "SIGKILL");
+    // Whatever waits for it is only there once the node has heard of it.
+    while (pids().length < 2) {
+      await ask("session/open", { sessionId, after: 0 });
+      jest.advanceTimersByTime(60_000);
+    }
+  } finally {
+    jest.useRealTimers();
+  }
+  await eventually(() => runs(pids()[1]!));
+});
+
 test("a prompt that finds the agent gone but not its adapter goes to a new one, as the first of a chat too", async () => {
   const { ask, begin, entry } = await browser();
   writeFileSync(join(home, "forgets"), "");
