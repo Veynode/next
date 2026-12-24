@@ -1,7 +1,7 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 54;
+export const PROTOCOL_VERSION = 55;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
-export const OLDEST_PROTOCOL = 54;
+export const OLDEST_PROTOCOL = 55;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;
