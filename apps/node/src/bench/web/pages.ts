@@ -14,6 +14,7 @@ import {
   type WebLink,
   type WebListen,
   type WebLogin,
+  type WebLoginAnswer,
   type WebPointer,
   type WebPopup,
   type WebShow,
@@ -74,6 +75,8 @@ type Page = State & {
   turn: Promise<void>;
   /** The site asks for a name and a password, and waits, also when who watches is away for a moment. */
   login?: WebLogin | undefined;
+  /** What waits for that in an installed browser, which knows no `Veynode.login`: a request that it has stopped. */
+  stoppedRequest?: string | undefined;
 };
 type Target = { targetId: string; type: string; openerId?: string };
 /** `opener`: the page that has opened it. */
@@ -132,6 +135,11 @@ const PRESSED_MS = 5_000;
 /** The cookies of all that the person is signed in to there are nobody's to ask for, and none of it is to be lost. */
 const NOT_OF_YOURS = /^(Storage|Fetch|CacheStorage)\.|^Network\.(\w*Cookies?|clearBrowserCache)$/;
 
+/** A site wants a name and a password, and nobody was there whom the browser could ask. */
+const NO_LOGIN = "net::ERR_INVALID_AUTH_CREDENTIALS";
+/** Has it ask us instead, for pages and what is in their frames. */
+const LOGINS = { handleAuthRequests: true, patterns: [{ urlPattern: "*", resourceType: "Document" }] };
+
 /** All that a site can ask a browser about itself. */
 const AGENT_DATA = `navigator.userAgentData.getHighEntropyValues(
   ["architecture", "bitness", "formFactors", "fullVersionList", "model", "platformVersion", "wow64"])`;
@@ -174,6 +182,7 @@ export class WebPages {
   /** By their sessions too. */
   readonly #looks = new Map<string, Pick<Look, "hear">>();
   readonly agentBrowser: AgentBrowser | undefined;
+  #logins = 0;
   #hasWindow = false;
   /** How it stands with the person's own browser, and what gives up on it while it asks them. */
   #link: WebLink | undefined;
@@ -707,6 +716,8 @@ export class WebPages {
     await send("Page.handleJavaScriptDialog", { accept: false }, sessionId);
     page.stopped = page.dialog = undefined;
     page.form = undefined;
+    // What was stopped for the session before does not wait any more.
+    if (page.stoppedRequest !== undefined) page.login = page.stoppedRequest = undefined;
     // It is in the form and the size of who watched before.
     await this.#picture(tab, page, undefined);
     try {
@@ -776,7 +787,7 @@ export class WebPages {
     if (method === "Emulation.setDeviceMetricsOverride") page.size = params;
     // Who only moves over it does nothing there.
     if (method.startsWith("Input.") && !(params.type === "mouseMoved" && !params.buttons)) tab.usedAt = Date.now();
-    if (method === "Veynode.login") page.login = undefined;
+    if (method === "Veynode.login") return await answerLogin(page, params as WebLoginAnswer);
     if (method === "Veynode.drawn") page.cast?.drawn(params.number as number);
     else if (method === "Veynode.listen") {
       page.form = (params as WebListen).form;
@@ -786,6 +797,8 @@ export class WebPages {
     else if (method === "Veynode.hide") await this.#picture(tab, page, undefined);
     else {
       const done = await page.browser.process.send(method, params, page.sessionId);
+      if (method === "Page.navigate" && done.errorText === NO_LOGIN && isEmpty(page.browser.id))
+        return await navigateAsked(page, params, done);
       if (method === "Input.dispatchKeyEvent" && !params.text) pressed(page);
       return done;
     }
@@ -876,8 +889,15 @@ export class WebPages {
     }
     // Another page has come, and nobody waits for the answer to that one's question any more.
     if (page.login && method === "Page.frameNavigated" && !(params.frame as { parentId?: string }).parentId) {
-      void process.send("Veynode.login", { id: page.login.id }).catch(() => {});
-      page.login = undefined;
+      void answerLogin(page, { id: page.login.id }).catch(() => {});
+    }
+    if (method === "Fetch.requestPaused")
+      return void process.send("Fetch.continueRequest", { requestId: params.requestId }, sessionId).catch(() => {});
+    if (method === "Fetch.authRequired") {
+      const { requestId, authChallenge } = params as { requestId: string; authChallenge: { origin: string } };
+      page.stoppedRequest = requestId;
+      const site = new URL(authChallenge.origin).host;
+      return this.#login(browser, { targetId: page.targetId, id: ++this.#logins, site });
     }
     const answer = (accept: boolean) =>
       void process.send("Page.handleJavaScriptDialog", { accept }, sessionId).catch(() => {});
@@ -958,9 +978,10 @@ export class WebPages {
 
   #login(browser: Running, { targetId, id, site }: WebLogin & { targetId: string }): void {
     const { tab, page } = this.#pageOf(browser, targetId) ?? {};
-    if (!page || !tab?.viewer) return void browser.process.send("Veynode.login", { id }).catch(() => {});
+    if (!page || !tab) return void browser.process.send("Veynode.login", { id }).catch(() => {});
     page.login = { id, site };
-    tellOf(tab, "Veynode.login", page.login);
+    if (tab.viewer) tellOf(tab, "Veynode.login", page.login);
+    else void answerLogin(page, { id }).catch(() => {});
   }
 
   /** Who watches hears of a window that a page wants (`Page.windowOpen`), and opens a tab for it if it is no small one. */
@@ -1252,6 +1273,39 @@ async function inTime<T>(place: Promise<T>, why: () => string): Promise<T> {
   const late = Promise.withResolvers<never>();
   const timer = setTimeout(() => late.reject(new Error(why())), PLACE_MS);
   return await Promise.race([place, late.promise]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Goes there once more, and has the browser ask us for the name and the password that it could ask nobody for. `failed`:
+ * how that went. Only then: every page that this is on for waits for us.
+ */
+async function navigateAsked({ browser, sessionId }: Page, params: Fields, failed: Fields): Promise<Fields> {
+  const send = (method: string, params?: Fields) => browser.process.send(method, params, sessionId);
+  // First comes the page that says how it failed, and who watches would take that for the end of the question.
+  for (let tries = 0; ; tries++) {
+    const { frameTree } = (await send("Page.getFrameTree")) as { frameTree: { frame: { loaderId: string } } };
+    if (frameTree.frame.loaderId === failed.loaderId) break;
+    if (tries === OPENED.tries) return failed;
+    await Bun.sleep(OPENED.ms);
+  }
+  await send("Fetch.enable", LOGINS);
+  try {
+    return await send("Page.navigate", params);
+  } finally {
+    // The browser knows them now.
+    void send("Fetch.disable").catch(() => {});
+  }
+}
+
+/** Gives a site the name and the password it waits for, or none. */
+function answerLogin(page: Page, answer: WebLoginAnswer): Promise<Fields> {
+  const { browser, sessionId, stoppedRequest: requestId } = page;
+  page.login = page.stoppedRequest = undefined;
+  if (requestId === undefined) return browser.process.send("Veynode.login", answer, sessionId);
+  const { name: username, password = "" } = answer;
+  const authChallengeResponse =
+    username === undefined ? { response: "CancelAuth" } : { response: "ProvideCredentials", username, password };
+  return browser.process.send("Fetch.continueWithAuth", { requestId, authChallengeResponse }, sessionId);
 }
 
 /** What the page asks the person with `alert` and the like, until they have answered. */

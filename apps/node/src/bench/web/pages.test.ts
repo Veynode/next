@@ -12,7 +12,7 @@ import { type Viewer, WebPages } from "./pages";
  * `Test.twice`: it asks, and once more after the answer. `Test.hang`: a script in it runs without an end.
  * It says `Test.sized` when it is told a size after a key. `Test.popup`: it opens a small window. `Test.login`: its site
  * asks for a name and a password. `Test.sound`: it plays 60 parts of a sound. `Test.window`: it opens a window, as an
- * installed browser tells of it. It takes no extension.
+ * installed browser tells of it. A site named staging wants a name and a password. It takes no extension.
  */
 const BROWSER = `
 import { appendFileSync } from "node:fs";
@@ -26,6 +26,7 @@ let isPressed = false;
 let url = "about:blank";
 let page = "";
 let windows = [];
+let asksUs = false;
 const answers = {
   "Target.createTarget": () => ({ targetId: (page = "page" + ++count) }),
   "Target.attachToTarget": () => ({ sessionId: "session" + ++count }),
@@ -59,7 +60,15 @@ const answers = {
     for (const name of url === "about:blank" ? [] : ["load", "networkIdle"])
       say({ method: "Page.lifecycleEvent", params: { loaderId: "l", name }, sessionId });
   },
+  "Fetch.enable": () => void (asksUs = true),
+  "Fetch.continueWithAuth": (_, { requestId, authChallengeResponse: { response, username, password } }) =>
+    log([requestId, response, username, password].join(" ")),
   "Page.navigate": (sessionId, params) => {
+    if (params.url.includes("staging")) {
+      if (!asksUs) return { loaderId: "l", errorText: "net::ERR_INVALID_AUTH_CREDENTIALS" };
+      const authChallenge = { origin: "https://staging.example" };
+      say({ method: "Fetch.authRequired", params: { requestId: "r1", authChallenge }, sessionId });
+    }
     url = params.url;
     answers["Page.setLifecycleEventsEnabled"](sessionId);
     return { loaderId: "l" };
@@ -276,6 +285,18 @@ test("a small window is shown in such a browser too, and any other is closed", a
   watching.type(command("Test.window", { targetId: "small", features: ["width=300", "height=400"] }));
   expect(await said).toEqual({ id: "tab/small", width: 300, height: 400 });
   expect(readFileSync(join(folder, "log"), "utf8")).not.toContain("closed small");
+});
+
+test("a site that wants a password has who watches asked in such a browser too", async () => {
+  const found = () => [{ id: "old", name: "Old", program, folder }];
+  pages = new WebPages({ home: join(folder, "home"), own: join(folder, "none"), program: "", page: "", found });
+  const { watching, opened, said } = heard("Veynode.login");
+  await opened;
+  watching.type(command("Page.navigate", { url: "https://staging.example/" }));
+  expect(await said).toEqual({ id: 1, site: "staging.example" });
+  watching.type(command("Veynode.login", { id: 1, name: "ada", password: "secret" }));
+  while (!readFileSync(join(folder, "log"), "utf8").includes("r1 ProvideCredentials ada secret"))
+    await new Promise(setImmediate);
 });
 
 test("such a browser can be ended while it is started once more", async () => {

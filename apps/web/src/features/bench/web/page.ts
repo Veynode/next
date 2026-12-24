@@ -277,8 +277,9 @@ export class LivePage {
     if (this.#shape) await this.#apply()
     if (this.#over) return
     this.#show({ status: "open", why: undefined })
-    // A new one is empty, and whoever shows it leads it to its address.
-    if (frameTree.frame.url === EMPTY && this.#view.url) await this.#navigate(this.#view.url)
+    // A new one is empty, and whoever shows it leads it to its address. So they do where it only says why there is none.
+    const isNone = frameTree.frame.url === EMPTY || frameTree.frame.unreachableUrl !== undefined
+    if (isNone && this.#view.url) await this.#navigate(this.#view.url)
     else {
       this.#look()
       // One that goes on from before has told already that it was there.
@@ -944,6 +945,7 @@ export function problemOf(problem: string, url: string, computer: string): strin
   if (/INTERNET_DISCONNECTED/.test(problem)) return `${computer} is not connected to the internet`
   if (/TIMED_OUT/.test(problem)) return `${host} took too long to answer`
   if (/CERT_/.test(problem)) return `${host} cannot show that it is who it says`
+  if (/INVALID_AUTH_CREDENTIALS/.test(problem)) return `${host} wants a name and a password`
   return problem.replace(/^net::/, "")
 }
 
