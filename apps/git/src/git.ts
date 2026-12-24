@@ -107,6 +107,8 @@ export type GitCommitOf = {
   parts?: GitPart[] | undefined;
   /** The last commit, if this takes its place. */
   amend?: string | undefined;
+  /** The branch it is meant for, null for none. */
+  on?: string | null | undefined;
 };
 
 /** Changes that were put aside. Git keeps them as a commit. */

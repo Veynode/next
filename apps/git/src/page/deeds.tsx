@@ -76,7 +76,8 @@ async function bring(tool: string, args: Record<string, unknown>, doing = act(to
 }
 
 /** The branch here gets the commits of another one, given in full. */
-export const mergeHere = (ref: string): Promise<void> => bring("merge", { ref })
+export const mergeHere = (ref: string, { branch }: Pick<GitStatus, "branch">): Promise<void> =>
+  bring("merge", { ref, on: branch })
 export const rebaseOnto = (ref: string, { branch }: Pick<GitStatus, "branch">): Promise<void> =>
   bring("rebase", { ref, on: branch }, move(`Rebased ${branch} onto ${nameOf(ref)}`, "rebase", { ref, on: branch }))
 
@@ -164,12 +165,12 @@ export function commitDeeds(
           {
             name: branch ? `Cherry-pick to ${branch}` : "Cherry-pick",
             icon: <CherryIcon />,
-            onClick: () => run(bring("cherry_pick", { commit: hash })),
+            onClick: () => run(bring("cherry_pick", { commit: hash, on: branch })),
           },
         ]),
     ...(isMerge
       ? []
-      : [{ name: "Revert", icon: <Undo2Icon />, onClick: () => run(bring("revert", { commit: hash })) }]),
+      : [{ name: "Revert", icon: <Undo2Icon />, onClick: () => run(bring("revert", { commit: hash, on: branch })) }]),
     ...(own && !isMerge && hash !== commit
       ? [{ name: "Edit message", icon: <PencilIcon />, onClick: () => run(newMessage(branch, hash).then(onName)) }]
       : []),
@@ -253,7 +254,7 @@ export function branchDeeds(
           ...(isOpen
             ? []
             : [{ name: `Compare with ${branch}`, icon: <GitCompareIcon />, onClick: () => change({ opened: ref }) }]),
-          { name: `Merge into ${branch}`, icon: <GitMergeIcon />, onClick: () => run(mergeHere(ref)) },
+          { name: `Merge into ${branch}`, icon: <GitMergeIcon />, onClick: () => run(mergeHere(ref, { branch })) },
           {
             name: `Rebase ${branch} onto it`,
             icon: <GitPullRequestArrowIcon />,

@@ -36,7 +36,7 @@ export function PullDialog({ status, open, onOpenChange, run }: PullDialogProps)
           <Button size="lg" onClick={choose(() => rebaseOnto(from, status))}>
             <span className="truncate">Rebase onto {upstream}</span>
           </Button>
-          <Button variant="secondary" size="lg" onClick={choose(() => mergeHere(from))}>
+          <Button variant="secondary" size="lg" onClick={choose(() => mergeHere(from, status))}>
             <span className="truncate">Merge {upstream}</span>
           </Button>
         </div>

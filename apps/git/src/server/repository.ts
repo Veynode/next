@@ -235,9 +235,10 @@ export class Repository {
   }
 
   /** Commits these files, whatever else is staged. */
-  commit({ message, paths, parts = [], amend }: GitCommitOf): Promise<void> {
+  commit({ message, paths, parts = [], amend, on }: GitCommitOf): Promise<void> {
     return this.#change(() =>
-      this.#withIndex(async ({ commit, untracked }, env, folder) => {
+      this.#withIndex(async ({ commit, branch, untracked }, env, folder) => {
+        refuseOther(on, branch);
         // Or it would be another one that is replaced: an agent makes some too.
         if (amend !== undefined && amend !== commit) throw new Error("There is a newer commit by now");
         if (amend !== undefined) await this.#refuseCutOff([amend]);
@@ -431,9 +432,11 @@ export class Repository {
     return this.#change(() => this.#dropStash(hash));
   }
 
-  push(): Promise<void> {
+  push(on?: string | null): Promise<void> {
     return this.#change(async () => {
-      const [{ branch, distance }, remote] = await Promise.all([this.#head(), this.#remote()]);
+      const { branch, distance } = await this.#head();
+      refuseOther(on, branch);
+      const remote = await this.#remote();
       if (!branch) throw new Error("There is no branch to push");
       // In full: a name that starts with a plus would be an order to overwrite. `simple`: never to a branch of another name, whatever the person's settings say.
       const where = distance ? [] : ["--set-upstream", remote, `refs/heads/${branch}:refs/heads/${branch}`];
@@ -450,9 +453,10 @@ export class Repository {
   }
 
   /** Pushes in place of what the remote has, as after an amend. Not if commits would go that were never here. */
-  forcePush(): Promise<void> {
+  forcePush(on?: string | null): Promise<void> {
     return this.#change(async () => {
       const { branch } = await this.#head();
+      refuseOther(on, branch);
       const follows = ["for-each-ref", "--format=%(upstream:remotename) %(upstream:remoteref)", `refs/heads/${branch}`];
       const [remote = "", there] = branch ? (await this.#line(follows)).split(" ") : [];
       if (!remote || remote === "." || there !== `refs/heads/${branch}`)
@@ -544,9 +548,9 @@ export class Repository {
   }
 
   /** Brings the commits of a branch, given in full, into the one that is checked out. */
-  merge(ref: string, stays = false): Promise<void> {
+  merge(ref: string, stays = false, on?: string | null): Promise<void> {
     const [, kind, name] = /^refs\/(heads|remotes)\/(.+)$/.exec(ref) ?? [];
-    return this.#apply("merge", stays, async () => {
+    return this.#apply("merge", stays, on, async () => {
       const [{ branch }, { main }, from] = await Promise.all([
         this.#head(),
         this.#readRefs(),
@@ -560,13 +564,17 @@ export class Repository {
   }
 
   /** Makes the change of a commit from elsewhere here too. */
-  cherryPick(hash: string, stays = false): Promise<void> {
-    return this.#apply("cherry-pick", stays, async () => ({ from: await this.#before(hash), to: hash, args: [hash] }));
+  cherryPick(hash: string, stays = false, on?: string | null): Promise<void> {
+    return this.#apply("cherry-pick", stays, on, async () => ({
+      from: await this.#before(hash),
+      to: hash,
+      args: [hash],
+    }));
   }
 
   /** A new commit that takes back this one. */
-  revert(hash: string, stays = false): Promise<void> {
-    return this.#apply("revert", stays, async () => ({
+  revert(hash: string, stays = false, on?: string | null): Promise<void> {
+    return this.#apply("revert", stays, on, async () => ({
       from: hash,
       to: await this.#before(hash),
       args: ["--no-edit", hash],
@@ -592,7 +600,7 @@ export class Repository {
   rebaseByHand(ref: string, on?: string | null): Promise<void> {
     return this.#change(async () => {
       await this.#refuseUnderWay();
-      if (on !== undefined && on !== (await this.#head()).branch) throw new Error(OTHER_BRANCH);
+      refuseOther(on, (await this.#head()).branch);
       await this.#refuseToOverwrite("HEAD", ref);
       // One of the commits on the way may add what a later one has deleted.
       await this.#refuseInTheWay(
@@ -926,7 +934,7 @@ export class Repository {
       const { commit, branch, conflicts } = await this.#head();
       if (!commit) throw new Error("There is no commit yet");
       if (conflicts.size > 0) throw new Error("There are conflicts to resolve first");
-      if (on !== undefined && on !== branch) throw new Error(OTHER_BRANCH);
+      refuseOther(on, branch);
       moved.from = commit;
       moved.to = await work(commit, branch);
     });
@@ -1330,10 +1338,12 @@ export class Repository {
   #apply(
     command: keyof typeof HEADS,
     stays: boolean,
+    on: string | null | undefined,
     how: () => Promise<{ from: string; to: string; args: string[] }>,
   ): Promise<void> {
     return this.#change(async () => {
       await this.#refuseUnderWay();
+      if (on !== undefined) refuseOther(on, (await this.#head()).branch);
       const { from, to, args } = await how();
       const then = await treeAfter(this.#run, from, to).catch(() => undefined);
       const after = then?.tree;
@@ -1567,6 +1577,11 @@ const STASHED_IN = ["refs/stash", "logs/refs/stash", "packed-refs", "reftable/ta
 /** Git has stopped at a conflict, but remembers from another time how the person resolved it. */
 const isRemembered = (error: unknown) =>
   /using previous resolution/.test(`${(error as Error).message}\n${(error as GitError).output}`);
+
+/** `on`: the branch that the person saw, null for none. An agent may have gone to another one since. */
+function refuseOther(on: string | null | undefined, branch: string | null): void {
+  if (on !== undefined && on !== branch) throw new Error(OTHER_BRANCH);
+}
 
 const listOf = ([first, ...others]: string[]) => `${first}${others.length > 0 ? ` and ${others.length} more` : ""}`;
 

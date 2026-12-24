@@ -99,7 +99,7 @@ function BranchControl({ status }: { status: GitStatus }) {
         status={status}
         open={forcing && replaces}
         onOpenChange={setForcing}
-        onForce={() => run("push", act("force_push"))}
+        onForce={() => run("push", act("force_push", { on: branch }))}
         onPull={() => run("other", pull())}
       />
       <PullDialog
@@ -152,7 +152,7 @@ function BranchControl({ status }: { status: GitStatus }) {
             title={`Push ${commits}`}
             aria-label={`Push ${commits}`}
             disabled={busy !== undefined}
-            onClick={() => (replaces ? setForcing(true) : run("push", act("push")))}
+            onClick={() => (replaces ? setForcing(true) : run("push", act("push", { on: branch })))}
           >
             {busy === "push" ? <Spinner /> : <ArrowUpIcon className="text-muted-foreground" />}
             {/* A phone keeps the room for the branch's name. */}

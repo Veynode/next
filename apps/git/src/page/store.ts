@@ -215,7 +215,7 @@ export async function commit(): Promise<void> {
     const files = chosen(status.uncommitted)
     const { paths, parts } = files ? await chosenParts(files) : { paths: null, parts: [] }
     if (!amend && paths?.length === 0 && parts.length === 0) throw new Error("Nothing is chosen to commit")
-    await act("commit", { message, paths, parts, amend: amend?.commit } satisfies GitCommitOf)
+    await act("commit", { message, paths, parts, amend: amend?.commit, on: status.branch } satisfies GitCommitOf)
     // Not what was written meanwhile.
     show(view.message === message ? committed() : { amend: undefined })
     leaveRest(parts)

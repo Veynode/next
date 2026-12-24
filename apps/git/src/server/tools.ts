@@ -205,6 +205,7 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
       paths: z.array(path).nullable(),
       parts: z.array(part).optional(),
       amend: hash.optional().describe("The last commit, if this takes its place"),
+      on,
     },
     (repository, given) => repository.commit(given),
   );
@@ -221,12 +222,12 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
     (repository, { stash, drop }) => repository.unstash(stash, drop),
   );
   change("drop_stash", "Deletes a stash", { stash: hash }, (repository, { stash }) => repository.dropStash(stash));
-  change("push", "Pushes the branch", {}, (repository) => repository.push());
+  change("push", "Pushes the branch", { on }, (repository, given) => repository.push(given.on));
   change(
     "force_push",
     "Pushes the branch in place of what the remote has, unless that has commits that were never here",
-    {},
-    (repository) => repository.forcePush(),
+    { on },
+    (repository, given) => repository.forcePush(given.on),
   );
   change("pull", "Pulls, when nothing has to be merged", {}, (repository) => repository.pull());
   change(
@@ -245,20 +246,20 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
   change(
     "merge",
     "Merges a branch into this one, or does nothing if there are conflicts",
-    { ref, stays },
-    (repository, given) => repository.merge(given.ref, given.stays),
+    { ref, stays, on },
+    (repository, given) => repository.merge(given.ref, given.stays, given.on),
   );
   change(
     "cherry_pick",
     "Makes a commit's change here too, or does nothing if there are conflicts",
-    { commit: hash, stays },
-    (repository, given) => repository.cherryPick(given.commit, given.stays),
+    { commit: hash, stays, on },
+    (repository, given) => repository.cherryPick(given.commit, given.stays, given.on),
   );
   change(
     "revert",
     "Takes a commit back with a new one, or does nothing if there are conflicts",
-    { commit: hash, stays },
-    (repository, given) => repository.revert(given.commit, given.stays),
+    { commit: hash, stays, on },
+    (repository, given) => repository.revert(given.commit, given.stays, given.on),
   );
   change(
     "rebase",
