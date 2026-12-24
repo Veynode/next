@@ -35,6 +35,10 @@ body,
     & body {
       background: transparent;
     }
+    /* Words can be pressed into paper, not into glass: the light line under them would be a smear. */
+    & [data-slot="sidebar"] {
+      --engrave: none;
+    }
   }
   /* What is not seen through is a hole in the dark glass. */
   html.dark[data-glass] {

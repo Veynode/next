@@ -70,18 +70,11 @@
 :is(header, [role="tablist"]) {
   -webkit-app-region: drag;
 }
-:is(
-  a,
-  button,
-  input,
-  textarea,
-  webview,
-  [role="tab"],
-  [role="separator"],
-  [role="menu"],
-  [role="listbox"],
-  [role="dialog"]
-) {
+/* But not by what can be pressed in it, or lies over it. Nothing else may say so: of two boxes the later one in the page
+   counts, though it has scrolled away under the other, as the links of a talk do under its title. A title moves it too,
+   as in any window: there a chat gets its name in its menu. */
+:is(header, [role="tablist"]) :is(a, button:not(h1 *), input, [role="tab"]),
+:is(webview, [role="separator"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]) {
   -webkit-app-region: no-drag;
 }
 /* Behind the pages, which is seen for moments only: under Safari's bars until the app has started, and at the foot of
