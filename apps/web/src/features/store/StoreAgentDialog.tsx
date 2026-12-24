@@ -180,10 +180,10 @@ function Install({ place, id, isOnly }: { place: Place; id: string; isOnly: bool
       variant={isOnly ? "default" : "outline"}
       aria-label={isOnly ? undefined : `${what} on ${place.name}`}
       title={failed ? error.message : undefined}
-      disabled={(!canInstall && !isCurrent && !failed) || isInstalling}
+      busy={isInstalling}
+      disabled={!canInstall && !isCurrent && !failed}
       onClick={failed ? () => void refetch() : isCurrent ? () => startWith(navigator, place, id) : install}
     >
-      {isInstalling && <Spinner />}
       {what}
     </Button>
   )

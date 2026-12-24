@@ -19,8 +19,8 @@ export const StoreDialog: OverlayComponent = ({ overlay }) => {
   const shelf = overlay.param === "apps" || overlay.param === "agents" ? overlay.param : usual
   return (
     <div data-slot={phone ? undefined : "dialog-pages"} className="flex min-h-0 flex-col gap-4 md:p-6 md:pb-0">
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">Marketplace</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>Marketplace</DialogTitle>
       </DialogHeader>
       <div className="flex gap-3 max-md:flex-col">
         <Tabs

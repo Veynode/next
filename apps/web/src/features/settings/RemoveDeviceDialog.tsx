@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
-import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle, Spinner } from "@veynode/ui"
+import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle } from "@veynode/ui"
 import { useState } from "react"
 
 import { useNodes } from "../../data/node"
 import { accountQuery } from "../../shell/account"
+import { Missing } from "../../shell/Missing"
 import { useAccountChange } from "./InAccount"
 
 /** Asks before a device has to leave the account. `overlay.param`: which. */
@@ -18,20 +19,14 @@ export const RemoveDeviceDialog: OverlayComponent = ({ overlay, close }) => {
   if (device && device !== shown) setShown(device)
   if (!shown)
     return (
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">
-          {account === undefined ? "Remove a device" : "This device is not in your account any more"}
-        </DialogTitle>
-      </DialogHeader>
+      <Missing>{account === undefined ? "Remove a device" : "This device is not in your account any more"}</Missing>
     )
   const { id, kind } = shown
   const name = places.find((place) => place.id === id)?.name ?? shown.name
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="line-clamp-2 leading-normal wrap-anywhere">
-          Remove “{name}” from your account?
-        </DialogTitle>
+        <DialogTitle className="line-clamp-2 wrap-anywhere">Remove “{name}” from your account?</DialogTitle>
         <DialogDescription>
           {kind === "computer"
             ? "Your other devices cannot reach it any more. Its chats stay on it."
@@ -39,8 +34,7 @@ export const RemoveDeviceDialog: OverlayComponent = ({ overlay, close }) => {
         </DialogDescription>
       </DialogHeader>
       <DialogAnswers>
-        <Button variant="destructive" size="lg" disabled={removing.isPending} onClick={() => removing.mutate({ id })}>
-          {removing.isPending && <Spinner />}
+        <Button variant="destructive" size="lg" busy={removing.isPending} onClick={() => removing.mutate({ id })}>
           Remove
         </Button>
       </DialogAnswers>

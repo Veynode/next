@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle } from "@veynode/ui"
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@veynode/ui"
 
 import type { GitStatus } from "../git"
 import { CommitList } from "./CommitList"
@@ -25,11 +25,11 @@ export function PullDialog({ status, open, onOpenChange, run }: PullDialogProps)
   return (
     <Dialog open={open} onOpenChange={(to) => onOpenChange(to)}>
       <DialogContent>
-        <DialogHeader className="pr-10">
-          <DialogTitle className="leading-normal">Pull</DialogTitle>
-          <p className="text-sm text-muted-foreground">
+        <DialogHeader>
+          <DialogTitle>Pull</DialogTitle>
+          <DialogDescription>
             {branch} has {ahead} {ahead === 1 ? "commit" : "commits"} of its own
-          </p>
+          </DialogDescription>
         </DialogHeader>
         <CommitList title={`New on ${upstream}`} of={from} without="HEAD" count={behind} />
         <div className="flex flex-col gap-2">

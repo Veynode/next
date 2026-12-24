@@ -44,8 +44,8 @@ export function Picker(props: PickerProps) {
       <Dialog open={open} onOpenChange={(to) => setOpen(to)}>
         <DialogTrigger render={button}>{children}</DialogTrigger>
         <DialogContent>
-          <DialogHeader className="pr-10">
-            <DialogTitle className="leading-normal">{title}</DialogTitle>
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-3">
             {choices.length > 0 && (

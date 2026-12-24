@@ -319,8 +319,7 @@ const Form = ({ action, destructive = false, busy, onSend, children }: FormProps
     }}
   >
     {children}
-    <Button type="submit" size="lg" variant={destructive ? "destructive" : "default"} disabled={busy}>
-      {busy && <Spinner />}
+    <Button type="submit" size="lg" variant={destructive ? "destructive" : "default"} busy={busy}>
       {action}
     </Button>
   </form>

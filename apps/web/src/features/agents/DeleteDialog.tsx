@@ -3,6 +3,7 @@ import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle } f
 
 import { nodes } from "../../data/node"
 import { connected } from "../../shell/connected"
+import { Missing } from "../../shell/Missing"
 import { takeAway } from "../../shell/take-away"
 import { useSessionOf } from "../../shell/use-session-of"
 import { useLeaveSession } from "./session-link"
@@ -11,12 +12,7 @@ import { useLeaveSession } from "./session-link"
 export const DeleteDialog: OverlayComponent = ({ overlay, close }) => {
   const leave = useLeaveSession()
   const { session, missing } = useSessionOf(overlay)
-  if (!session)
-    return (
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">{missing}</DialogTitle>
-      </DialogHeader>
-    )
+  if (!session) return <Missing>{missing}</Missing>
   const { id, title, agent } = session
   const remove = () => {
     const { node: there } = nodes.of(id)
@@ -28,7 +24,7 @@ export const DeleteDialog: OverlayComponent = ({ overlay, close }) => {
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="line-clamp-2 leading-normal wrap-anywhere">Delete “{title}”?</DialogTitle>
+        <DialogTitle className="line-clamp-2 wrap-anywhere">Delete “{title}”?</DialogTitle>
         <DialogDescription>
           Anything running in it stops.{agent !== undefined && " The agent may keep its own copy."}
         </DialogDescription>

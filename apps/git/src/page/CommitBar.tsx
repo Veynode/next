@@ -1,4 +1,4 @@
-import { Button, Checkbox, enterSends, Spinner, Textarea, toast } from "@veynode/ui"
+import { Button, Checkbox, enterSends, Textarea, toast } from "@veynode/ui"
 import { useLayoutEffect, useRef } from "react"
 
 import type { GitStatus } from "../git"
@@ -99,8 +99,7 @@ export function CommitBar({ status }: { status: GitStatus }) {
               form.current!.requestSubmit()
             }}
           />
-          <Button type="submit" size="lg" className="bg-clip-border" disabled={!ready}>
-            {busy && <Spinner />}
+          <Button type="submit" size="lg" className="bg-clip-border" busy={busy} disabled={!ready}>
             {amend ? "Amend" : "Commit"}
           </Button>
         </div>

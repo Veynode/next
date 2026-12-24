@@ -23,8 +23,8 @@ export const MoveTabDialog: OverlayComponent = ({ overlay, close }) => {
     .toSorted((a, b) => b.updatedAt - a.updatedAt)
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">{MOVE_TO_CHAT}</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>{MOVE_TO_CHAT}</DialogTitle>
       </DialogHeader>
       <DialogScroll className="max-h-[min(26rem,50dvh)] px-3">
         {chats.length === 0 ? (

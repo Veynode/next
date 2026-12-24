@@ -9,6 +9,7 @@ import type { Place } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { FolderIcon } from "../../shell/FolderIcon"
+import { newsOf } from "../../shell/reach"
 import { folderName } from "./folder-name"
 import { historyFilter, historyQuery } from "./queries"
 import { useSessionLink } from "./session-link"
@@ -27,7 +28,7 @@ export function usePastChats(place: Place, agent: string, limit: number, query =
   const { data: found, error, isPaused, isPlaceholderData } = useQuery(historyQuery(place, agent, settled, limit))
   // It waits for the connection, and is asked with the next one.
   const waits = (isPaused && (!found || isPlaceholderData)) || error instanceof Disconnected
-  return { found, error: waits ? "Not connected" : error?.message }
+  return { found, error: waits ? (newsOf(place) ?? "Not connected") : error?.message }
 }
 
 type PastChatsProps = {

@@ -6,6 +6,7 @@ import { useState } from "react"
 import { useNodes } from "../../data/node"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
+import { Missing } from "../../shell/Missing"
 import { scheduledOn } from "../../shell/scheduled"
 
 /** Asks before a task is deleted. */
@@ -24,16 +25,11 @@ export const DeleteTaskDialog: OverlayComponent = ({ overlay, close }) => {
       if (page) navigator.up({ from: page })
     },
   })
-  if (!last)
-    return (
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">This task was deleted</DialogTitle>
-      </DialogHeader>
-    )
+  if (!last) return <Missing>This task was deleted</Missing>
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="line-clamp-2 leading-normal wrap-anywhere">Delete “{last.task.name}”?</DialogTitle>
+        <DialogTitle className="line-clamp-2 wrap-anywhere">Delete “{last.task.name}”?</DialogTitle>
         <DialogDescription>
           What came of it goes too, but for the chats that you went on with. This cannot be undone.
         </DialogDescription>
@@ -42,7 +38,7 @@ export const DeleteTaskDialog: OverlayComponent = ({ overlay, close }) => {
         <Button
           variant="destructive"
           size="lg"
-          disabled={remove.isPending}
+          busy={remove.isPending}
           onClick={() => remove.mutate({ id: last.task.id })}
         >
           Delete

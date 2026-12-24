@@ -1,4 +1,4 @@
-import { AppSticker, Button, ROW_MARK, Spinner } from "@veynode/ui"
+import { AppSticker, Button, ROW_MARK } from "@veynode/ui"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
@@ -88,11 +88,10 @@ function Get({ app, place, more }: { app: StoreApp; place: Place; more: () => vo
       variant="outline"
       className="relative"
       aria-label={`Install ${app.name}`}
-      disabled={isInstalling}
+      busy={isInstalling}
       // A program gets the person's rights, which the dialog says first.
       onClick={app.npm === undefined ? install : more}
     >
-      {isInstalling && <Spinner />}
       Install
     </Button>
   )

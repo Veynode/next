@@ -30,6 +30,7 @@ import { Disconnected } from "../../data/link"
 import type { Place } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { connected } from "../../shell/connected"
+import { newsOf } from "../../shell/reach"
 import { tell } from "../../shell/tell"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { useShake } from "../../shell/use-shake"
@@ -116,8 +117,8 @@ function FolderChoices({
   const { folder, problem, go, creates, naming, setNaming } = useWalk(place, value)
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">Work in</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>Work in</DialogTitle>
       </DialogHeader>
       <DialogScroll className="flex scroll-pt-15 flex-col gap-3 *:flex-none">
         {recent.length > 0 && (
@@ -213,7 +214,7 @@ function useWalk(place: Place, from: string | undefined) {
   const problem = folder
     ? undefined
     : waits
-      ? "Not connected"
+      ? (newsOf(place) ?? "Not connected")
       : last.isError
         ? "Your folders cannot be opened"
         : undefined

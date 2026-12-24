@@ -70,8 +70,8 @@ export function MoreMenu({ title, busy, deeds }: MoreMenuProps) {
     <Dialog open={open} onOpenChange={(to) => setOpen(to)}>
       <DialogTrigger render={button}>{dots}</DialogTrigger>
       <DialogContent>
-        <DialogHeader className="pr-10">
-          <DialogTitle className="truncate leading-normal">{title}</DialogTitle>
+        <DialogHeader>
+          <DialogTitle className="truncate">{title}</DialogTitle>
         </DialogHeader>
         <DeedCards deeds={deeds} close={() => setOpen(false)} />
       </DialogContent>
@@ -79,7 +79,8 @@ export function MoreMenu({ title, busy, deeds }: MoreMenuProps) {
   )
 }
 
-function DeedCards({ deeds, close }: { deeds: Deed[]; close: () => void }) {
+/** The same for a finger: cards of rows. What is asked first takes their place. */
+export function DeedCards({ deeds, close }: { deeds: Deed[]; close: () => void }) {
   const [asked, setAsked] = useState<Deed>()
   const row = ({ icon, onClick }: Deed, name: string) => (
     <Action

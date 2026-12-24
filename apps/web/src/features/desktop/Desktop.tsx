@@ -13,6 +13,7 @@ import { ComputerIcon } from "../../shell/ComputerIcon"
 import { areKeysFree } from "../../shell/keys-free"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, TitleBar } from "../../shell/Page"
+import { newsOf } from "../../shell/reach"
 import { useIsVisible } from "../../shell/use-visible"
 import { FullScreenBar } from "./FullScreenBar"
 import { cssOf, Pointer, type Shape, shapeOf } from "./Pointer"
@@ -321,7 +322,7 @@ export function Desktop({
   const isComing = place.reach === "lapse" || place.reach === "reconnecting"
   const news =
     !online && !isComing
-      ? "Not connected"
+      ? (newsOf(place, true) ?? "Not connected")
       : taken
         ? "Another page took over"
         : agentUses

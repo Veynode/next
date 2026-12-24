@@ -29,10 +29,8 @@ export const UpdateDialog: OverlayComponent = () => {
   )
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">
-          {shown.length > 0 || pageIsOld ? "Update Veynode" : "Veynode is up to date"}
-        </DialogTitle>
+      <DialogHeader>
+        <DialogTitle>{shown.length > 0 || pageIsOld ? "Update Veynode" : "Veynode is up to date"}</DialogTitle>
         {waits && (
           <DialogDescription>
             Or leave it: it waits until nobody and no agent has used that computer for ten minutes, and then updates by

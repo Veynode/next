@@ -59,8 +59,8 @@ function Instead({ children }: { children?: string | undefined }) {
       </>
     )
   return (
-    <DialogHeader className="pr-10">
-      <DialogTitle className="leading-normal">{children}</DialogTitle>
+    <DialogHeader>
+      <DialogTitle>{children}</DialogTitle>
     </DialogHeader>
   )
 }

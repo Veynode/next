@@ -6,6 +6,7 @@ import { useState } from "react"
 
 import { useOfSession, usePlace } from "../../data/node"
 import { useAppNavigator } from "../../navigation"
+import { newsOf } from "../../shell/reach"
 import { TabIcon, titleOf } from "./look"
 import {
   CLOSE,
@@ -48,7 +49,7 @@ function InGlobal({ param, close }: About) {
 
 function InBench({ param, close }: About) {
   const { sessionId, tabId } = tabIn(param)
-  const { status } = usePlace(sessionId).view
+  const place = usePlace(sessionId)
   const loaded = useOfSession(sessionId, (view) => view.loaded)
   const bench = useBenchTabs(sessionId)
   const isInGrid = useIsInGrid()
@@ -61,7 +62,7 @@ function InBench({ param, close }: About) {
     <Choices
       id={tabId}
       now={now}
-      waiting={loaded ? undefined : status === "online" ? "Tab" : "Not connected"}
+      waiting={loaded ? undefined : (newsOf(place, true) ?? "Tab")}
       close={close}
       onClose={isInGrid ? bench.closeInGrid : bench.close}
       onReopen={bench.reopen}
@@ -104,8 +105,8 @@ function Choices({
   if (!one)
     return (
       <>
-        <DialogHeader className="pr-10">
-          <DialogTitle className="leading-normal">{waiting ?? "This tab was closed"}</DialogTitle>
+        <DialogHeader>
+          <DialogTitle>{waiting ?? "This tab was closed"}</DialogTitle>
         </DialogHeader>
         {waiting === "Tab" && <Spinner className="mx-auto" />}
       </>

@@ -32,8 +32,8 @@ export const GuideDialog: OverlayComponent = () => {
   const system = useAtomValue(openDesktopAtom)?.system ?? "mac"
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">How to use</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>How to use</DialogTitle>
       </DialogHeader>
       <div className="flex flex-col gap-5 text-sm">
         <dl className="divide-y">

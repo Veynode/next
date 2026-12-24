@@ -1,8 +1,9 @@
 import type { OverlayComponent } from "@veynode/navigation/react"
 import type { Session } from "@veynode/protocol"
-import { Button, DialogHeader, DialogSubject, DialogTitle } from "@veynode/ui"
+import { Button, DialogSubject } from "@veynode/ui"
 import { useState } from "react"
 
+import { Missing } from "../../shell/Missing"
 import { useSessionOf } from "../../shell/use-session-of"
 import { useWhere } from "./folder-name"
 import { SessionIcon } from "./SessionIcon"
@@ -12,11 +13,7 @@ import { useAnswer } from "./use-answer"
 export const AnswerDialog: OverlayComponent = ({ overlay, close }) => {
   const { session, missing } = useSessionOf(overlay)
   if (session) return <Question session={session} close={close} />
-  return (
-    <DialogHeader className="pr-10">
-      <DialogTitle className="leading-normal">{missing}</DialogTitle>
-    </DialogHeader>
-  )
+  return <Missing>{missing}</Missing>
 }
 
 function Question({ session, close }: { session: Session; close: () => void }) {

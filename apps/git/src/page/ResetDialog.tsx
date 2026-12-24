@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle } from "@veynode/ui"
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@veynode/ui"
 import { type ReactNode, useState } from "react"
 
 import type { GitStatus } from "../git"
@@ -20,9 +20,9 @@ export function useReset(branch: GitStatus["branch"]): [dialog: ReactNode, ask: 
       <DialogContent>
         {goal && (
           <>
-            <DialogHeader className="pr-10">
-              <DialogTitle className="truncate leading-normal">Reset {branch}</DialogTitle>
-              <p className="truncate text-sm text-muted-foreground">To {goal.name}</p>
+            <DialogHeader>
+              <DialogTitle className="truncate">Reset {branch}</DialogTitle>
+              <DialogDescription className="truncate">To {goal.name}</DialogDescription>
             </DialogHeader>
             <CommitList title={`These leave ${branch}`} of="HEAD" without={goal.to} />
             <div className="flex flex-col gap-2">

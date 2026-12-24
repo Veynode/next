@@ -707,6 +707,10 @@
   width: calc(100% - 2 * var(--drawer-inset, 0px));
 }
 
+/* The head of a dialog in a window ends before what closes it, in the right corner. */
+[data-slot="dialog-content"]:has(> [data-corner]) [data-slot="dialog-header"] {
+  padding-right: 2.5rem;
+}
 /* The head of a dialog on a phone: its name in the middle, under the handle, and in the left corner the way out: what
    closes it, or on a page of it what leads back. That is a circle about the middle of the dialog's own corner, in line
    with the name and with what lies under it. */
@@ -740,6 +744,9 @@
 :is([data-slot="drawer-popup"], [data-slot="dialog-content"]):has([data-slot="dialog-answers"]) {
   [data-corner] {
     display: none;
+  }
+  [data-slot="dialog-header"] {
+    padding-right: 0;
   }
   [data-slot="dialog-title"] {
     padding-inline: 0;

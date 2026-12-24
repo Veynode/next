@@ -3,7 +3,8 @@ import { node } from "../data/node"
 import { type Place, tooOld } from "../data/nodes"
 import { useAppNavigator } from "../navigation"
 
-type Reached = Pick<Place, "name" | "isHere" | "reach" | "view">
+/** Without a name it is the computer the page comes from. */
+type Reached = Pick<Place, "reach" | "view"> & Partial<Pick<Place, "name" | "isHere">>
 
 /**
  * What is said of a connection that went, or that is of no use as one of the two is too old for the other. Nothing in
@@ -11,7 +12,7 @@ type Reached = Pick<Place, "name" | "isHere" | "reach" | "view">
  */
 export function newsOf({ name, isHere, reach, view }: Reached, isAll = false): string | undefined {
   const old = tooOld(view)
-  const isNamed = !isHere && !isAll && name !== ""
+  const isNamed = !isHere && !isAll && !!name
   if (old === "page") return "This page is too old"
   if (old === "computer") return isNamed ? `${name} is too old for this page` : "Too old for this page"
   if (reach === "there" || reach === "lapse") return undefined

@@ -1,6 +1,6 @@
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { EDIT_SERVER_PROTOCOL, type McpServerInfo } from "@veynode/protocol"
-import { Button, DialogSubject, Spinner } from "@veynode/ui"
+import { Button, DialogSubject } from "@veynode/ui"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
@@ -70,8 +70,7 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
   const server = serverOf(app, place)
   if (isOnly && !server)
     return (
-      <Button size="lg" disabled={isInstalling} onClick={install}>
-        {isInstalling && <Spinner />}
+      <Button size="lg" busy={isInstalling} onClick={install}>
         Install
       </Button>
     )
@@ -94,10 +93,9 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
           size="sm"
           variant="outline"
           aria-label={`Install on ${place.name}`}
-          disabled={isInstalling}
+          busy={isInstalling}
           onClick={install}
         >
-          {isInstalling && <Spinner />}
           Install
         </Button>
       )}

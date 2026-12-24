@@ -6,7 +6,6 @@ import {
   DiffView,
   fileDiff,
   FileDiffHeader,
-  Spinner,
   useHighlightedSides,
 } from "@veynode/ui"
 import { useCallback, useMemo, useState } from "react"
@@ -137,8 +136,7 @@ function Places({ path, ours, theirs, isMarked, names, sending, onTake }: Places
         <div className="flex-1 pt-2">
           <Note>It has no conflict marks any more.</Note>
         </div>
-        <Button size="sm" disabled={sending} onClick={() => onTake([])}>
-          {sending && <Spinner />}
+        <Button size="sm" busy={sending} onClick={() => onTake([])}>
           Resolve
         </Button>
       </div>
@@ -179,8 +177,7 @@ function Places({ path, ours, theirs, isMarked, names, sending, onTake }: Places
                 <span className="truncate">All {names[i]}</span>
               </Button>
             ))}
-          <Button size="sm" disabled={sending || left > 0} onClick={() => onTake(takeOf(blocks, chosen))}>
-            {sending && <Spinner />}
+          <Button size="sm" busy={sending} disabled={left > 0} onClick={() => onTake(takeOf(blocks, chosen))}>
             Resolve
           </Button>
         </div>

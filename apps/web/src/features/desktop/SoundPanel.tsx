@@ -71,8 +71,8 @@ export function SoundPanel({ inBar, field, ...sounds }: SoundPanelProps) {
       <Dialog>
         <DialogTrigger render={button}>{icon}</DialogTrigger>
         <DialogContent>
-          <DialogHeader className="pr-10">
-            <DialogTitle className="leading-normal">Sound</DialogTitle>
+          <DialogHeader>
+            <DialogTitle>Sound</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-4">
             <Cards {...sounds} />

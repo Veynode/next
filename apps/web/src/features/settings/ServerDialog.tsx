@@ -8,7 +8,6 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
-  Spinner,
   Textarea,
   shake,
   toast,
@@ -16,9 +15,11 @@ import {
 import { type ComponentProps, useRef, useState } from "react"
 
 import { useNode, useNodes } from "../../data/node"
-import { type Place, placeKey } from "../../data/nodes"
+import type { Place } from "../../data/nodes"
 import { Labeled } from "../../shell/Labeled"
+import { Missing } from "../../shell/Missing"
 import { useServerSignIn } from "../../shell/server-sign-in"
+import { usePlaceOf } from "../../shell/use-place-of"
 import { useShake } from "../../shell/use-shake"
 import { changedPairs, keptPairs, pairsOf } from "./pairs"
 
@@ -30,37 +31,33 @@ const field: ComponentProps<"input"> = {
 
 /** Adds an MCP server to a computer: a program there, or an address. */
 export const ServerDialog: OverlayComponent = ({ overlay, close }) => {
-  const { status } = useNode()
   const { places } = useNodes()
-  const place = places.find((one) => placeKey(one) === overlay.param)
-  const title = place
-    ? `Add an MCP server${places.length > 1 ? ` to ${place.isHere ? "this computer" : place.name}` : ""}`
-    : status === "online"
-      ? "This computer is not in Settings any more"
-      : "Not connected"
+  const { place, missing } = usePlaceOf(overlay.param)
+  if (!place) return <Missing>{missing}</Missing>
+  const where = places.length > 1 ? ` to ${place.isHere ? "this computer" : place.name}` : ""
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">{title}</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>Add an MCP server{where}</DialogTitle>
       </DialogHeader>
-      {place && <ServerForm node={place.node} onDone={close} />}
+      <ServerForm node={place.node} onDone={close} />
     </>
   )
 }
 
 /** Changes one that is there: `param` is its computer and its name. That stays, as chats know its Apps by it. */
 export const EditServerDialog: OverlayComponent = ({ overlay, close }) => {
-  const { places } = useNodes()
   const [at = "", ...words] = (overlay.param ?? "").split(" ")
   const name = words.join(" ")
-  const place = places.find((one) => placeKey(one) === at)
+  const { place, missing } = usePlaceOf(at)
   const server = place?.view.servers.find((one) => one.name === name)
+  if (!place || !server) return <Missing>{place?.view.status === "online" ? `${name} is not here` : missing}</Missing>
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">{server ? `Edit ${name}` : `${name} is not here`}</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>Edit {name}</DialogTitle>
       </DialogHeader>
-      {place && server && <ServerForm node={place.node} server={server} onDone={close} />}
+      <ServerForm node={place.node} server={server} onDone={close} />
     </>
   )
 }
@@ -150,8 +147,7 @@ function ServerForm({ node, server, onDone }: ServerFormProps) {
           />
         )}
       </Labeled>
-      <Button type="submit" size="lg" disabled={!name.trim() || !target.trim() || busy}>
-        {busy && <Spinner />}
+      <Button type="submit" size="lg" busy={busy} disabled={!name.trim() || !target.trim()}>
         {server ? "Save" : "Add"}
       </Button>
     </form>
@@ -168,8 +164,8 @@ export const ServerClientDialog: OverlayComponent = ({ overlay, close }) => {
   const idField = useShake(error)
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">Sign in to {name}</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>Sign in to {name}</DialogTitle>
         <DialogDescription>
           This service only lets in apps that it knows. Create one in its developer settings, with the redirect address
           below, and enter its client ID here.
@@ -201,8 +197,7 @@ export const ServerClientDialog: OverlayComponent = ({ overlay, close }) => {
             />
           )}
         </Labeled>
-        <Button type="submit" size="lg" disabled={!id.trim() || isPending}>
-          {isPending && <Spinner />}
+        <Button type="submit" size="lg" busy={isPending} disabled={!id.trim()}>
           Sign in
         </Button>
       </form>

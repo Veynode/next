@@ -2,13 +2,14 @@ import type { OverlayEntry } from "@veynode/navigation"
 import { useState } from "react"
 
 import { useAnySession, useNode, useNodes } from "../data/node"
+import { newsOf } from "./reach"
 
 /** Why a chat is in no list. Undefined while a computer that may have it did not answer yet. */
 export function useWhyMissing(): string | undefined {
-  const { status } = useNode()
+  const own = useNode()
   const { places } = useNodes()
-  if (status !== "online") return "Not connected"
-  if (places.some(({ view }) => view.status === "connecting")) return undefined
+  if (own.status !== "online") return newsOf({ reach: own.reach, view: own }, true)
+  if (places.some(({ view, reach }) => view.status === "connecting" || reach === "lapse")) return undefined
   const away = places.filter(({ view }) => view.status !== "online").map(({ name }) => name)
   if (away.length === 0) return "This chat was removed"
   return `This chat was removed, or its computer is not connected (${away.join(", ")})`
