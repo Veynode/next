@@ -19,11 +19,13 @@ import { ChevronRightIcon, PlayIcon, Trash2Icon } from "lucide-react"
 import { type ReactNode, useEffect } from "react"
 
 import { useNodes } from "../../data/node"
-import type { Place } from "../../data/nodes"
+import { isGone, type Place } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { Dot } from "../../shell/Dot"
+import { ConnectionLine } from "../../shell/ConnectionLine"
 import { BackButton, Empty, TitleBar } from "../../shell/Page"
+import { newsOf } from "../../shell/reach"
 import { isAsking, type Scheduled, scheduledOn } from "../../shell/scheduled"
 import { useWhyMissing } from "../../shell/use-session-of"
 import { NO_FOLDER } from "../agents/folder-name"
@@ -71,6 +73,11 @@ export function TaskPage() {
       <PageScroll className="flex flex-col">
         {one ? (
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-7 px-4 pt-5 pb-[calc(2rem+var(--stack-inset-bottom,0px))]">
+            {newsOf(one.place) !== undefined && (
+              <div className="flex items-center gap-2 px-3 text-sm text-muted-foreground">
+                <ConnectionLine place={one.place} />
+              </div>
+            )}
             <Last {...one} onRun={() => run.mutate({ id: one.task.id })} />
             <Before {...one} />
             <Setup {...one} />
@@ -111,7 +118,8 @@ function Last(one: Scheduled & { onRun: () => void }) {
         time={time}
         title={
           <span className="flex items-center gap-2">
-            <Spinner /> Working
+            {!isGone(place) && <Spinner />}
+            {isGone(place) ? "Was working" : "Working"}
           </span>
         }
       >
