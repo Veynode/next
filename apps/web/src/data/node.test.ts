@@ -541,7 +541,7 @@ test("a long session is read from its end, and what is before that when the read
   store.subscribeSession("s", () => {})
   const [socket] = sockets
   socket!.hello()
-  expect(socket!.sent).toMatchObject([{ method: "session/open", params: { after: 0, part: {} } }])
+  expect(socket!.sent).toMatchObject([{ method: "session/open", params: { after: 0 } }])
   socket!.say({ id: 1, result: { state, events: [say(11, "end")], earlier: earlier(11) } })
   await settled()
   void store.readEarlier("s")
@@ -579,7 +579,7 @@ test("a session that got long is read again without its beginning, but not under
   place.onAtEndChange?.(true)
   socket!.say({ event: "log", sessionId: "s", entries: texts(811, 1) })
   await drawn()
-  expect(socket!.sent.slice(1)).toMatchObject([{ method: "session/open", params: { after: 0, part: {} } }])
+  expect(socket!.sent.slice(1)).toMatchObject([{ method: "session/open", params: { after: 0 } }])
   // What comes meanwhile is not lost, and all of it is there until the answer is.
   socket!.say({ event: "log", sessionId: "s", entries: texts(812, 1) })
   await drawn()
@@ -633,7 +633,7 @@ test("a reader who is further up has only so much of a session, and its end agai
   await drawn()
   expect(seqsOf(store).at(-1)).toBe(9000)
   place.onAtEndChange?.(true)
-  expect(sockets[1]!.sent.slice(1)).toMatchObject([{ method: "session/open", params: { after: 0, part: {} } }])
+  expect(sockets[1]!.sent.slice(1)).toMatchObject([{ method: "session/open", params: { after: 0 } }])
   sockets[1]!.say({
     id: sockets[1]!.sent[1]!.id,
     result: { state, events: texts(9801, 203), earlier: earlier(9801) },
@@ -845,7 +845,7 @@ test("what was read of a beginning stays when a session was opened twice meanwhi
   expect(seqsOf(store)[0]).toBe(1)
   socket!.say({ id: second!, result: { state, events: texts(1201, 9) } })
   await settled()
-  expect(socket!.sent.at(-1)).toMatchObject({ method: "session/open", params: { after: 0, part: { from: 1 } } })
+  expect(socket!.sent.at(-1)).toMatchObject({ method: "session/open", params: { after: 0, from: 1 } })
   expect(seqsOf(store)[0]).toBe(1)
   place.onAtEndChange?.(true)
 })
@@ -890,7 +890,7 @@ test("what is sent from further up is there, also when the reader scrolls on mea
   }
   const sent = store.prompt("s", [{ type: "text", text: "Go on" }])
   expect(socket!.sent.slice(3)).toMatchObject([
-    { id: 4, method: "session/open", params: { after: 0, part: {} } },
+    { id: 4, method: "session/open", params: { after: 0 } },
     { id: 5, method: "session/prompt" },
   ])
   place.onPositionChange?.({ key: "4100", top: 0, seen: undefined })

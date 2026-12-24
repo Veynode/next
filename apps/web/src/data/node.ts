@@ -948,7 +948,7 @@ export class NodeStore {
         sessionId,
         after: before.seq,
         at: before.at,
-        part: { from },
+        from,
       })
       const { events, earlier } = part
       // It also begins anew when the log is shorter than what is here: it was put back to a day before.

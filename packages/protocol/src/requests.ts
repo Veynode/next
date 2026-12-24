@@ -160,11 +160,11 @@ const requestSchemas = {
    */
   "session/create": z.object({ agent: z.string(), cwd: z.string().optional(), config: z.record(z.string(), setting) }),
   /**
-   * The log after `after` (0: all of it), and from then on every new entry. The tool calls that have ended are without
-   * their long texts (`left-out.ts`), and say so with `_meta.veynode.more`. The larger pictures are there by their names
-   * (`pictures.ts`).
-   * `part`: of a long log the last part is enough, with the entry `from` and all after it. What comes before that is left
-   * out, and the answer says so with `earlier`.
+   * The log after `after`, which is what the page has (0: nothing), and from then on every new entry. Of a long log only
+   * the last part comes, and the answer says with `earlier` that there is more before it. The tool calls that have ended
+   * are without their long texts (`left-out.ts`), and say so with `_meta.veynode.more`. The larger pictures are there by
+   * their names (`pictures.ts`).
+   * `from`: where the reader is, further up. The part then begins no later than with that entry.
    * `at`: when the entry `after` was. A log without one of then was put back to a day before, and went on: all of it is
    * new.
    */
@@ -172,7 +172,7 @@ const requestSchemas = {
     sessionId,
     after: z.number().int().min(0),
     at: z.number().optional(),
-    part: z.object({ from: z.number().int().optional() }).optional(),
+    from: z.number().int().optional(),
   }),
   /** The part of the log before an entry that began one: the `seq` of its `earlier`. */
   "session/earlier": z.object({ sessionId, before: z.number().int() }),
