@@ -34,9 +34,13 @@ export function define<Input extends z.ZodObject>({
   input: Input;
   run: (args: z.output<Input>) => Promise<Said> | Said;
 }): OwnTool {
-  const inputSchema = z.toJSONSchema(input, { io: "input" }) as Tool["inputSchema"];
+  // Which JSON Schema it is needs no word: MCP takes this one where none is said.
+  const { $schema: _, ...inputSchema } = z.toJSONSchema(input, { io: "input" });
   const annotations = { readOnlyHint: reads, destructiveHint: destroys, openWorldHint: false };
-  return { tool: { name, title, description, inputSchema, annotations }, run: (args) => run(input.parse(args)) };
+  return {
+    tool: { name, title, description, inputSchema: inputSchema as Tool["inputSchema"], annotations },
+    run: (args) => run(input.parse(args)),
+  };
 }
 
 /** Runs one of them. What goes wrong is for the agent to read. */

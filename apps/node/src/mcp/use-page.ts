@@ -31,9 +31,8 @@ const MOST_NEW = 4_000;
 const ANOTHER = "The page is another one now: read_page has the marks of this one";
 
 const place = z.object({ x: z.number(), y: z.number() });
-const on = z
-  .union([z.string().regex(/^e\d+$/), place])
-  .describe("A mark of read_page such as e42, or a place on what is seen of the page, in its px");
+/** What it is stands once, with the steps. */
+const on = z.union([z.string().regex(/^e\d+$/), place]);
 const step = z.discriminatedUnion("do", [
   z.object({ do: z.literal("click"), on, double: z.boolean().optional(), right: z.boolean().optional() }),
   z.object({
@@ -113,7 +112,11 @@ export function usePageTool(bench: Bench, user: PageUser, read: Map<string, Read
     destroys: true,
     input: z.object({
       tab: z.string().describe("The id of a web tab, from list_tabs or open_page"),
-      steps: z.array(step).min(1).max(MOST_STEPS),
+      steps: z
+        .array(step)
+        .min(1)
+        .max(MOST_STEPS)
+        .describe("`on` and `to`: a mark of read_page such as e42, or a place on what is seen of the page, in its px"),
     }),
     run: ({ tab, steps }) => {
       // Its time goes by from now on, and when the person stops the agent this one is not done either.

@@ -467,7 +467,6 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
           ...{ name: called, target: plainTarget(target), on: !switchedOff, status },
           error: error && plainError(error, target),
         })),
-        appearance: `Of each device by itself. theme: ${THEMES.join(", ")}. color: ${ACCENTS.join(", ")}`,
         agents: agents.installed().map(({ id, name: called }) => ({ id, name: called })),
         not_here: ONLY_THEIRS,
       });

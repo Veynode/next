@@ -11,11 +11,8 @@ import { define, type OwnTool } from "./tool";
 /** Agents give up a call after a minute. Nothing may be done for it after that. */
 const CALL_MS = 55_000;
 
-const COMPUTER = {
-  type: "string",
-  description:
-    "Another computer, by its name from computer_list. Left out: this one. A ref is good only where it is from",
-};
+/** What it is stands once, in `computer_list`. */
+const COMPUTER = { type: "string" };
 
 type Options = {
   own: Computer;
@@ -66,8 +63,8 @@ export class Screens {
       name: "computer_list",
       title: "List computers",
       description:
-        "The person's computers. The other computer_* tools use this one, or with `computer` another one: when the " +
-        "person speaks of it, or what they want is there.",
+        "The person's computers. The other computer_* tools use this one, or another one with its name as `computer`: " +
+        "when the person speaks of it, or what they want is there. A ref is good only where it is from.",
       reads: true,
       input: z.object({}),
       run: async () => {
