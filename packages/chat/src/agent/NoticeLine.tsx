@@ -87,7 +87,7 @@ export function NoticeLine({ item }: { item: NoticeItem }) {
   const Mark = thingOf(item)?.[1] ?? CircleAlertIcon
   return (
     <Collapsible data-slot="failed" open={open} onOpenChange={setOpen}>
-      <div data-slot="failed-line">
+      <div data-slot="failed-line" data-fold-row="">
         <Mark aria-hidden />
         {words ? (
           // The Tab key goes past what only folds.

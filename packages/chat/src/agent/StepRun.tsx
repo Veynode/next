@@ -59,7 +59,7 @@ export function StepRun({
     <div data-slot="step-run" className="flex w-full max-w-2xl min-w-0 flex-col wrap-break-word">
       <Trace>
         <TraceCollapsible open={open} onOpenChange={onSteps ? () => onSteps(id) : setOpen}>
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div data-fold-row="" className="flex min-w-0 items-center gap-1.5">
             <TraceCollapsibleTrigger
               tabIndex={-1}
               dialog={onSteps !== undefined}

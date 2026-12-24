@@ -42,7 +42,7 @@ export function ThinkingLine({
       // Under a Bot's bubble, in line with its words.
       className={isAgent(bot) ? undefined : "px-3"}
     >
-      <div className="flex min-w-0 items-center gap-1.5">
+      <div data-fold-row="" className="flex min-w-0 items-center gap-1.5">
         <ReasoningTrigger
           tabIndex={tabIndex}
           dialog={dialog}

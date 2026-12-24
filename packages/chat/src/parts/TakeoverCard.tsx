@@ -58,7 +58,7 @@ export function TakeoverCard({ takeover, name = "", postpones = true, away = tru
       <Collapsible className="flex items-start gap-3" open={told} onOpenChange={setTold}>
         <Sticker kind={takeover.sticker} size={32} />
         <div className="min-w-0 flex-1">
-          <h4 className="text-sm font-semibold">
+          <h4 data-fold-row="" className="text-sm font-semibold">
             <CollapsibleTrigger className="flex w-full items-start gap-1 text-left">
               <span className="min-w-0">{takeover.task}</span>
               <ChevronDownIcon data-chevron className="h-lh w-4 flex-none text-muted-foreground" />

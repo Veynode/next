@@ -3,6 +3,8 @@ import { type MouseEvent, type RefObject, type TransitionEvent, useEffect, useRe
 
 /** What opens or closes a panel under it. Not what opens a menu. */
 const LINE = "[aria-expanded]:not([aria-haspopup])"
+/** What the line is in, when it is not itself beside its panel: that is what grows, and not this. */
+const ROW = "[data-fold-row]"
 const AIR = 12
 /** Less than this below the panel is only the list's own end: a line, which may say that the agent thinks. */
 const TAIL = 80
@@ -35,11 +37,12 @@ export function useLine({ list, start, end, stopGlide }: Refs) {
   const onClickCapture = (event: MouseEvent<HTMLElement>) => {
     const area = event.currentTarget
     const line = event.target instanceof Element ? event.target.closest(LINE) : null
-    const fold = line?.parentElement
+    const row = line?.closest(ROW) ?? line
+    const fold = row?.parentElement
     if (!line || !fold || !start.current || !end.current) return
     stop()
     const opens = line.getAttribute("aria-expanded") !== "true"
-    const under = line !== fold.firstElementChild
+    const under = row !== fold.firstElementChild
     const stays = opens && under ? fold : line
     const before = start.current
     const after = end.current

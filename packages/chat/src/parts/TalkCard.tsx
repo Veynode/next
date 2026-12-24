@@ -33,4 +33,8 @@ export function TalkCard({
 }
 
 /** The ways on, each as wide as the others: `Button`s with `data-wide`. */
-export const TalkCardFoot = ({ children }: { children: ReactNode }) => <div data-slot="talk-card-foot">{children}</div>
+export const TalkCardFoot = ({ children }: { children: ReactNode }) => (
+  <div data-slot="talk-card-foot" data-fold-row="">
+    {children}
+  </div>
+)
