@@ -622,9 +622,9 @@ export function serve(options: ServerOptions) {
     },
     "app/open": async (params, { data }) => {
       const { server: name, view } = await sessions.get(params.sessionId).apps.view(params.appId);
-      const { html, csp, mayCopy = false } = view;
+      const { html, csp, mayCopy = false, wantsMicrophone = false } = view;
       const at = data.remote?.port || server.port;
-      return { url: sandboxUrl(`http://${appHost(name)}:${at}`, csp), html, mayCopy };
+      return { url: sandboxUrl(`http://${appHost(name)}:${at}`, csp), html, mayCopy, wantsMicrophone };
     },
     "app/call": ({ sessionId, appId, tool, arguments: args, ...how }) =>
       sessions.get(sessionId).apps.call(appId, tool, args, how),

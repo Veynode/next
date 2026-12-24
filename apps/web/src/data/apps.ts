@@ -33,6 +33,10 @@ export class AppStore {
   onLink: (url: string, sessionId: string) => void = () => {}
   /** Something the person pressed in one of Veynode's own Apps failed out of its sight. */
   onFail: (message: string) => void = () => {}
+  /** Whether the person lets the Apps of a server use the microphone. Undefined: they were not asked. */
+  mayListen: (server: string) => boolean | undefined = () => false
+  /** An App wants to use it. The app's root asks the person. */
+  onAskToListen: (server: string) => void = () => {}
   readonly #request: Request
   /** Not a terminal, nor Global. */
   readonly #hasAgent: (sessionId: string) => boolean
@@ -113,6 +117,8 @@ export class AppStore {
       // Ours has its own.
       margin: own ? 0 : MARGIN,
       onHeight: setHeight,
+      mayListen: () => this.mayListen(app.server),
+      onAskToListen: () => this.onAskToListen(app.server),
       onFail: own ? (message) => this.onFail(message) : undefined,
     })
     this.#hosts.set(key, { at, server: own ? undefined : app.server, host })
@@ -163,6 +169,11 @@ export class AppStore {
   /** Tells every App that runs. */
   themeChanged(): void {
     for (const { host } of this.#hosts.values()) host.themeChanged()
+  }
+
+  /** The person has said which of them may use the microphone. */
+  microphonesChanged(): void {
+    for (const { host } of this.#hosts.values()) host.microphoneChanged()
   }
 
   /**

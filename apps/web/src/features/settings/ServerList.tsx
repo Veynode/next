@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query"
 import type { McpServerInfo } from "@veynode/protocol"
 import { Button, DropdownMenuItem, Spinner, Switch } from "@veynode/ui"
+import { useAtom } from "jotai"
 import { PlusIcon } from "lucide-react"
 
 import { useNodes } from "../../data/node"
@@ -8,6 +9,7 @@ import { type Place, placeKey } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { AppIcon } from "../../shell/AppIcon"
+import { appMicrophonesAtom, microphoneKey } from "../../shell/app-microphones"
 import { Empty } from "../../shell/Page"
 import { useServerSignIn } from "../../shell/server-sign-in"
 import { takeAway } from "../../shell/take-away"
@@ -67,6 +69,9 @@ function Server({ place, server }: { place: Place; server: McpServerInfo }) {
   const connect = useMutation(nodeMutation("server/connect", node))
   const set = useMutation(nodeMutation("server/switch", node))
   const { signIn, isPending } = useServerSignIn()
+  const [microphones, setMicrophones] = useAtom(appMicrophonesAtom)
+  const key = microphoneKey(place, name)
+  const mayListen = microphones[key]
   const wantsSignIn = status === "sign_in" && !switchedOff
   // A sign-in ends at an address of that computer's own.
   const [problem, reason] =
@@ -79,6 +84,7 @@ function Server({ place, server }: { place: Place; server: McpServerInfo }) {
     <Row
       icon={<AppIcon place={place} server={name} size="row" />}
       name={<span title={target}>{name}</span>}
+      detail={mayListen ? "May use the microphone" : undefined}
       value={status === "connecting" && <Spinner className="size-3.5" />}
       problem={problem}
       reason={reason}
@@ -102,6 +108,11 @@ function Server({ place, server }: { place: Place; server: McpServerInfo }) {
       />
       <RowActions of={name}>
         {!switchedOff && <DropdownMenuItem onClick={() => connect.mutate({ name })}>Connect again</DropdownMenuItem>}
+        {mayListen !== undefined && (
+          <DropdownMenuItem onClick={() => setMicrophones({ ...microphones, [key]: !mayListen })}>
+            {mayListen ? "Block microphone" : "Allow microphone"}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem variant="destructive" onClick={() => takeAway("server", name, name, node)}>
           Remove from all agents
         </DropdownMenuItem>

@@ -51,7 +51,7 @@ const answer = {
     content: [{ type: "text", text: name + " " + JSON.stringify(args) + (process.env.TOKEN ?? "") }],
     structuredContent: { shown: "extensions" in client },
   }),
-  "resources/list": () => ({ resources: [{ uri: "ui://prices/view", name: "view", _meta: { ui: { csp: { connectDomains: ["https://api.example"] }, permissions: { clipboardWrite: {} } } } }] }),
+  "resources/list": () => ({ resources: [{ uri: "ui://prices/view", name: "view", _meta: { ui: { csp: { connectDomains: ["https://api.example"] }, permissions: { clipboardWrite: {}, microphone: {} } } } }] }),
   "resources/read": ({ uri }) => ({ contents: [{ uri, mimeType: "text/html;profile=mcp-app", text: "<p>Prices</p>" }] }),
 };
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
@@ -483,8 +483,8 @@ test("an App of Veynode's own needs no question, works only in the chat's folder
   const { id: sessionId, cwd } = await ask("session/create", { agent: "fake", config: {} });
   await ask("session/open", { sessionId, after: 0 });
   expect(await ask("bench/open", { sessionId, kind: "own", app: "git" })).toBe("git");
-  const { url, html, mayCopy } = await ask("app/open", { sessionId, appId: "git" });
-  expect({ html, mayCopy }).toEqual({ html: "<p>Prices</p>", mayCopy: true });
+  const { url, ...page } = await ask("app/open", { sessionId, appId: "git" });
+  expect(page).toEqual({ html: "<p>Prices</p>", mayCopy: true, wantsMicrophone: true });
   await addPrices(ask);
   // A server the person adds is never on its origin, whatever they call it.
   await ask("server/add", { name: "git", config: { command: "x", env: {} } });

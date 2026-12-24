@@ -10,6 +10,7 @@ type Preference =
   | "bench-share"
   | "bench-open"
   | "bench-splits"
+  | "app-microphones"
   | "theme"
   | "accent"
   | "script"

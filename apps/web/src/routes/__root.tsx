@@ -23,6 +23,7 @@ import { askedLinkAtom } from "../features/bench/asked-link"
 import { createAppNavigator, NOT_FOUND } from "../navigation"
 import { overlays } from "../overlays"
 import { newRecoveryCode } from "../shell/account"
+import { useAppMicrophones } from "../shell/app-microphones"
 import { AppError } from "../shell/Page"
 import { later, loadTheRest } from "../shell/later"
 import { Shell } from "../shell/Shell"
@@ -126,6 +127,7 @@ function Live() {
       node.apps.onFail = (message) => toast.error(message)
     }
   }, [places, askWhere])
+  useAppMicrophones(navigator)
   useEffect(
     () =>
       followTheme(() => {

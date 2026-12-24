@@ -283,10 +283,12 @@ async function viewIn(client: Client, uri: string): Promise<AppView> {
       ? (await client.listResources().catch(() => undefined))?.resources.find((resource) => resource.uri === uri)
       : undefined;
   const ui = record((page._meta ?? (await listed())?._meta)?.ui);
+  const permissions = record(ui.permissions);
   return {
     html,
     ...(ui.csp !== undefined && { csp: record(ui.csp) as AppCsp }),
-    ...(record(ui.permissions).clipboardWrite !== undefined && { mayCopy: true }),
+    ...(permissions.clipboardWrite !== undefined && { mayCopy: true }),
+    ...(permissions.microphone !== undefined && { wantsMicrophone: true }),
   };
 }
 

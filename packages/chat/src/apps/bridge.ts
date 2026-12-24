@@ -24,6 +24,8 @@ type GivenFile = { path: string; text?: undefined } | FileSelection
 /** An edit the agent made in the conversation: the part of a file it changed, or all of it. */
 export type ChatEdit = { oldText: string | null; newText: string }
 
+type Json = Record<string, unknown>
+
 export type AppHandlers = {
   /** The App has started, and can be looked at. Again each time its page loads. */
   onReady?: (() => void) | undefined
@@ -40,6 +42,8 @@ export type AppHandlers = {
   onSize?: ((height: number) => void) | undefined
   /** It wants all the room there is. Whether it gets that. */
   onExpand?: (() => boolean) | undefined
+  /** What its frame was given of what it asked for, by the spec's names. */
+  given?: (() => Json) | undefined
   /** A field in it has got the focus, or lost it. Only Veynode's own Apps say so. */
   onTyping?: ((typing: boolean) => void) | undefined
   /** The texts of what the agent changed in a file. Undefined: this App is told of no changes. */
@@ -48,7 +52,6 @@ export type AppHandlers = {
   onFiles?: ((files: GivenFile[]) => void) | undefined
 }
 
-type Json = Record<string, unknown>
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v)
 
 const NOT_FOUND = -32601
@@ -168,6 +171,7 @@ export class AppBridge {
             openLinks: {},
             updateModelContext: { text: {}, structuredContent: {} },
             message: { text: {} },
+            sandbox: { permissions: this.handlers.given?.() ?? {} },
           },
           hostContext: { ...this.context(), ...toolInfoOf(this.app) },
         }

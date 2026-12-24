@@ -17,7 +17,12 @@ import { readJson, replaceFile } from "./json-file";
 import { LogFile } from "./log-file";
 
 /** An App's page as its server gives it. */
-export type AppView = { html: string; csp?: AppCsp | undefined; mayCopy?: boolean | undefined };
+export type AppView = {
+  html: string;
+  csp?: AppCsp | undefined;
+  mayCopy?: boolean | undefined;
+  wantsMicrophone?: boolean | undefined;
+};
 
 /** What is kept of a session for the agent that works in it. */
 type AgentRecord = {

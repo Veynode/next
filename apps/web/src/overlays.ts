@@ -15,6 +15,9 @@ const WAITING_PAGES = createElement(WaitingDialog, { pages: true })
 /** The overlays there are, by their name in the address. Each draws its own `DialogTitle`. */
 export const overlays = {
   answer: { view: AnswerDialog },
+  "app-microphone": {
+    view: later(async () => (await import("./features/bench/AppMicrophoneDialog")).AppMicrophoneDialog, WAITING),
+  },
   chat: { view: SessionDialog },
   "chat-agent": { view: AgentDialog },
   computer: {

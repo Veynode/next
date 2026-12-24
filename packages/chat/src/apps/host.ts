@@ -60,7 +60,10 @@ type Inline = {
 /** `ready`: the App has started. Until then its frame is not seen: it is blank, and white for a moment in the dark. */
 export type AppHostView = { status: "off" | "loading" | "ready" | "failed"; error?: string | undefined }
 
-export type AppSource = Omit<AppHandlers, "onReady" | "onCall" | "onEdits" | "onTyping" | "onSize" | "onExpand"> & {
+export type AppSource = Omit<
+  AppHandlers,
+  "onReady" | "onCall" | "onEdits" | "onTyping" | "onSize" | "onExpand" | "given"
+> & {
   /**
    * `pressed`: the person has just pressed something in the App, so it does not act by itself. `unasked`: it runs in
    * the conversation, and nobody has touched it yet.
@@ -81,6 +84,10 @@ export type AppSource = Omit<AppHandlers, "onReady" | "onCall" | "onEdits" | "on
   margin: number
   /** How high it is in the conversation. Null: it is not to be shown there. */
   onHeight?: ((height: number | null) => void) | undefined
+  /** Whether the person lets it use the microphone. Undefined: they were not asked. */
+  mayListen: () => boolean | undefined
+  /** It wants to use the microphone, and is in front of the person, who was not asked. */
+  onAskToListen: () => void
   /** What the person pressed did not work, and the App cannot show it: it is out of sight, or has loaded again since. */
   onFail?: ((message: string) => void) | undefined
 }
@@ -97,6 +104,8 @@ export type AppSource = Omit<AppHandlers, "onReady" | "onCall" | "onEdits" | "on
 export class AppHost {
   private frame: HTMLIFrameElement | undefined
   private page: AppPage | undefined
+  /** What the frame may do, by the spec's names. */
+  private given: Record<string, object> = {}
   /** As messages from the frame name it. */
   private origin: string | undefined
   private slot: Slot | undefined
@@ -179,6 +188,7 @@ export class AppHost {
           }),
         onEdits: (path) => this.onEdits?.(path),
         onTyping: (typing) => this.frame && typingInFrame(this.frame, typing),
+        given: () => this.given,
       },
       (message) => this.post(message),
       () => ({
@@ -207,6 +217,13 @@ export class AppHost {
   /** The page has gone from light to dark, or back, or has another accent. */
   themeChanged() {
     this.bridge.contextChanged({ theme: themeOf(), styles: { variables: readVariables() } })
+  }
+
+  /** The person has said whether it may use the microphone. A frame is given it only as it loads. */
+  microphoneChanged() {
+    if (!this.frame || this.listens === "microphone" in this.given) return
+    this.unload()
+    this.place()
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -315,6 +332,19 @@ export class AppHost {
       else this.load(box, this.page)
     }
     if (this.slot) this.bridge.contextChanged(this.room())
+    if (this.inFront && this.canListen && this.source.mayListen() === undefined) this.source.onAskToListen()
+  }
+
+  /** Only the node's address is an origin of this App alone. Elsewhere it would be ours, so there it has none. */
+  private get isItsOwn(): boolean {
+    return this.page !== undefined && this.source.sandbox(this.page.url) === this.page.url
+  }
+  /** It wants to use the microphone, which browsers give to no page without an origin. */
+  private get canListen(): boolean {
+    return this.page?.wantsMicrophone === true && this.isItsOwn
+  }
+  private get listens(): boolean {
+    return this.canListen && this.source.mayListen() === true
   }
 
   private load(box: HTMLElement, page: AppPage) {
@@ -421,14 +451,14 @@ export class AppHost {
     frame.title = this.app.title
     if (this.slot?.inline) frame.dataset.unused = ""
     const at = this.source.sandbox(url)
-    // Only the node's address is an origin of this App alone. Elsewhere it would be ours, so there it has none.
-    const isItsOwn = at === url
+    const { isItsOwn, listens } = this
     this.origin = isItsOwn ? new URL(url).origin : NO_ORIGIN
     frame.setAttribute("sandbox", `allow-scripts allow-forms${isItsOwn ? " allow-same-origin" : ""}`)
     if (at === undefined) frame.srcdoc = sandboxDocument(url)
     else frame.src = at
     frame.referrerPolicy = "no-referrer"
-    if (mayCopy) frame.allow = "clipboard-write"
+    this.given = { ...(mayCopy && { clipboardWrite: {} }), ...(listens && { microphone: {} }) }
+    frame.allow = [mayCopy ? "clipboard-write" : "", listens ? "microphone" : ""].filter(Boolean).join("; ")
     frame.style.cssText = "display:block;width:100%;height:100%;border:0"
     // First the sandbox has loaded, then the App in it. Or the browser's word that there is no sandbox.
     frame.addEventListener("load", () => {

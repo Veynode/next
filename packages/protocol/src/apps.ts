@@ -59,6 +59,8 @@ export type AppPage = {
   html: string;
   /** It may put something into the clipboard. */
   mayCopy: boolean;
+  /** It asks for the microphone, which it gets only from the person. A node before 38 does not say. */
+  wantsMicrophone?: boolean;
 };
 
 /** What an App wants the agent to know with the next prompt. */
