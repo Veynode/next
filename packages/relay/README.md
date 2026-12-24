@@ -12,6 +12,7 @@ Everything is JSON, with the session's token in `Authorization: Bearer`. A refus
 - `/api/keys/…`: the root key, in copies that only the password or the recovery code opens. `anchor` reads them. `bootstrap` keeps the first, `wrapped-root/pending` and then `wrapped-root/commit` replace the password's, `recovery-root` the recovery code's: what replaces one is signed by the root key. `reset` takes another root key, soon after the password was typed.
 - `/api/devices`: this device is there. It says so at least once a day, or the relay does not take it any more. `/remove` takes a list signed by the root key, `/leave` signs this one out. Each answers with the `Directory`.
 - `/api/passkeys/add`, `/remove`, `/sign-in`, `/open`: what a passkey opens, sealed with what only the passkey gives.
+- `/api/login/hand`, `/take`: a login code on its way from the page where a person lets a computer in to the `vn login` that waits there. It is sealed for a key of that computer, so the gateway cannot open it.
 - `/api/relay`: a WebSocket, at an address that the device signed. Shapes, words and closing codes are in `account.ts` and `relay.ts` of `packages/protocol`.
 
 ## What is where

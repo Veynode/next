@@ -1,4 +1,5 @@
-import { AccountClient, relayPath, type SignedIn } from "@veynode/link";
+import { createHandedKey } from "@veynode/crypto";
+import { AccountClient, askOnPage, readAsking, relayPath, type SignedIn } from "@veynode/link";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -100,6 +101,22 @@ test("a person's devices sign in, find and reach one another, and one that is re
   await mini.client.signOut();
   expect(await line.closed).toBe(4401);
   expect((await mac.client.read())!.devices).toHaveLength(1);
+});
+
+test("a computer that asks on the page gets a login code that no other one can open", async () => {
+  const [phone, mini] = [device("browser", "Phone"), device("computer", "Mini")];
+  const eve = "eve-on-page@example.com";
+  await phone.client.signUp({ email: eve, password });
+  const { page, code } = await askOnPage(url, "Mini & co", 5);
+  const { key, name } = readAsking(new URL(page).hash)!;
+  expect(name).toBe("Mini & co");
+  await phone.client.letIn(key);
+  const { sealed } = (await (
+    await globalThis.fetch(`${url}/api/login/take`, { method: "POST", body: JSON.stringify({ to: key }) })
+  ).json()) as { sealed: string };
+  expect(await (await createHandedKey()).open(sealed)).toBeUndefined();
+  await mini.client.join({ code: await code(), gateway: url });
+  expect((await phone.client.read())!.devices.map(({ name }) => name).toSorted()).toEqual(["Mini", "Phone"]);
 });
 
 test("a new password by mail opens the account only with the recovery code, which counts once", async () => {

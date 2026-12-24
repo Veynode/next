@@ -1,8 +1,10 @@
+import { askOnPage } from "@veynode/link";
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
 
 import { TerminalClient } from "../bench/terminal-client";
+import { thisComputer } from "../server/devices";
 import { AccountStore } from "../store/account-store";
 import type { Command, Options } from "./arguments";
 import { askNode } from "./ask-node";
@@ -91,7 +93,8 @@ export const COMMANDS = {
   login: async (here: Here, { words, options }: Given) => {
     const wish = readWish(words, options, usualGateway(here.home));
     const somebody = person();
-    const said = await login(wish, somebody, async () => {
+    const isShown = somebody !== undefined && !options["no-open"];
+    const reach = async () => {
       const running = await find(here);
       if (!running) console.log(`Veynode does not run. Starting it\n${await startHere(here)}`);
       else if (older(running) && running.pid === undefined)
@@ -100,8 +103,19 @@ export const COMMANDS = {
         );
       else if (older(running)) console.log(`Veynode ${running.version} runs here.${older(running)}`);
       return askNode(here);
-    });
-    if (somebody && !options["no-open"]) show(pageOf(here));
+    };
+    const onPage = async (gateway: string, name = thisComputer()) => {
+      const { page, word, code } = await askOnPage(gateway, name);
+      const isOpen = isShown && show(page);
+      console.log(
+        `${isOpen ? "Sign in on the page that has opened, or here" : "Open this in a browser, on any device"}:\n\n  ${page}\n\n` +
+          `Add this computer there if the page shows the code ${word}. This waits for it; Ctrl+C ends it`,
+      );
+      return await code();
+    };
+    const said = await login(wish, somebody, reach, onPage);
+    // Else they are on a page already.
+    if (isShown && wish.code) show(pageOf(here));
     return said;
   },
   logout: async (here: Here, { options }: Given) => {

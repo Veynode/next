@@ -5,6 +5,7 @@ import {
   DEVICE_TABLES,
   Devices,
   Gateway,
+  LOGIN_TABLE,
   MOST_BYTES,
   OwnAccounts,
   Relay,
@@ -149,6 +150,7 @@ function openDatabase(file: string): Database {
   database.run("PRAGMA journal_mode = WAL");
   database.run("PRAGMA foreign_keys = ON");
   if (isNew) database.transaction(() => database.run(ACCOUNT_TABLES + DEVICE_TABLES))();
+  database.run(LOGIN_TABLE);
   return database;
 }
 

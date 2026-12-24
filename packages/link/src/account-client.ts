@@ -21,6 +21,7 @@ import {
   type PasswordKeys,
   RENEW_MS,
   sealForLogin,
+  sealHanded,
   sealName,
   sealSignIn,
   sign,
@@ -236,6 +237,12 @@ export class AccountClient {
     const sealed = await sealForLogin(await this.#root(), secret);
     const { said } = await ask.post<{ code: string; expiresAt: number }>("/api/auth/login-code", { sealed });
     return { code: writeLogin({ code: said.code, secret, gateway }), until: said.expiresAt };
+  }
+
+  /** Lets in the computer that asks with this key, where `vn login` waits: see `askOnPage`. */
+  async letIn(key: string): Promise<void> {
+    const { code } = await this.loginCode();
+    await this.#tell(this.#signedIn().ask, "/api/login/hand", { to: key, sealed: await sealHanded(code, key) });
   }
 
   async peek({ code, gateway }: Params<"account/peek">): Promise<{ email: string }> {

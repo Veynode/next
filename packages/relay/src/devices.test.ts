@@ -3,7 +3,7 @@ import { type RelayAsk, relayWords } from "@veynode/protocol";
 import { Database } from "bun:sqlite";
 import { beforeEach, expect, test } from "bun:test";
 
-import { DEVICE_TABLES } from "./database";
+import { DEVICE_TABLES, LOGIN_TABLE } from "./database";
 import { Devices } from "./devices";
 
 const DAY_MS = 86_400_000;
@@ -16,7 +16,7 @@ let devices: Devices;
 beforeEach(() => {
   const sqlite = new Database(":memory:");
   sqlite.run("PRAGMA foreign_keys = ON");
-  sqlite.run(DEVICE_TABLES);
+  sqlite.run(DEVICE_TABLES + LOGIN_TABLE);
   now = Date.now();
   devices = new Devices(
     {
@@ -153,4 +153,12 @@ test("an account is quiet when none of its devices was there for a month", async
   expect(await devices.quiet(20)).toEqual([]);
   now += 20 * DAY_MS;
   expect(await devices.quiet(20)).toEqual(["ada"]);
+});
+
+test("a login code waits for its computer only as long as it is good", async () => {
+  await devices.handLogin({ to: mac.publicKey, sealed: "sealed" });
+  expect(await devices.takeLogin({ to: phone.publicKey })).toBeNull();
+  expect(await devices.takeLogin({ to: mac.publicKey })).toEqual({ sealed: "sealed" });
+  now += 10 * 60_000;
+  expect(await devices.takeLogin({ to: mac.publicKey })).toBeNull();
 });

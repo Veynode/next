@@ -76,8 +76,8 @@ export type Directory = z.infer<typeof directory>;
 const credential = z.string().max(2000);
 const passkeyName = z.string().trim().min(1).max(100);
 /**
- * What a gateway takes about the devices, by address, from who is signed in to the account. Each but the last answers with
- * the `Directory`, and a refusal is `{ error }` in words for the person. What it takes about the account itself is in
+ * What a gateway takes about the devices, by address, from who is signed in to the account. Each but the last two answers
+ * with the `Directory`, and a refusal is `{ error }` in words for the person. What it takes about the account itself is in
  * packages/relay.
  */
 export const deviceRequests = {
@@ -97,9 +97,14 @@ export const deviceRequests = {
   "/api/passkeys/remove": z.strictObject({ credential }),
   /** After a new password. */
   "/api/passkeys/sign-in": z.strictObject({ signIn: sealed }),
-  /** The only one for somebody who is not signed in. */
+  /** Hands a login code to the computer that has this key, where `vn login` waits for it. Sealed: see `sealHanded`. */
+  "/api/login/hand": z.strictObject({ to: key, sealed }),
+  /** These two are for somebody who is not signed in. This one asks whether there is a login code: `HandedLogin`. */
+  "/api/login/take": z.strictObject({ to: key }),
   "/api/passkeys/open": z.strictObject({ account: accountId, id: key }),
 };
+/** Null: nobody has let the computer in yet. */
+export type HandedLogin = { sealed: string } | null;
 export type OpenedPasskey = { root: string; signIn: string };
 
 /** The gateway for whoever has none of their own. */

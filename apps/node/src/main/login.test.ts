@@ -1,4 +1,4 @@
-import type { MyAccount, SignedInAs } from "@veynode/protocol";
+import type { MyAccount } from "@veynode/protocol";
 import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 
 import { Usage } from "./arguments";
@@ -19,11 +19,15 @@ function fake(answers: Record<string, unknown>, typed?: string[]) {
     return answers[method] ?? null;
   }) as AskNode;
   const person = typed && { ask: async () => typed.shift() ?? "" };
+  const onPage = async (gateway: string) => {
+    asked.push(`page ${gateway}`);
+    return code;
+  };
   const wish = readWish([], {}, GATEWAY, {});
   return {
     asked,
     login: (more: Partial<typeof wish>) =>
-      login({ ...wish, ...more }, person, async () => ask).catch((error: Error) => error.message),
+      login({ ...wish, ...more }, person, async () => ask, onPage).catch((error: Error) => error.message),
   };
 }
 
@@ -38,10 +42,7 @@ test("a code is found in the whole line that a page shows, and the gateway in it
     ...{ code, gateway: GATEWAY, yes: true },
   });
   expect(readWish([code], { server: "other.example.com" }, usual, {}).gateway).toBe("https://other.example.com");
-  const email = "ada@example.com";
-  expect(readWish([], { email }, usual, { VEYNODE_LOGIN_CODE: code }).code).toBeUndefined();
   expect(() => readWish([code.slice(0, 40)], {}, usual, {})).toThrow(Usage);
-  expect(() => readWish([code], { email }, usual, {})).toThrow(Usage);
 });
 
 test("a script joins with a code unasked, but does not leave another account for it without --yes", async () => {
@@ -65,13 +66,12 @@ test("nobody's no is taken for a yes", async () => {
   expect(one.asked).not.toContain("account/join");
 });
 
-test("the account's key starts over only when the person says so, whatever --yes says", async () => {
-  const lost: SignedInAs = { state: "key-lost" };
-  const over: SignedInAs = { state: "in", recoveryCode: "NEW-CODE" };
-  const answers = { "account/sign_in": lost, "account/start_over": over };
-  const no = fake(answers, ["ada@example.com", "password", "", ""]);
-  expect(await no.login({ yes: true })).toBe("Nothing was changed");
-  expect(no.asked).not.toContain("account/start_over");
-  const yes = fake(answers, ["ada@example.com", "password", "", "y"]);
-  expect(await yes.login({ yes: true })).toContain("NEW-CODE");
+test("without a code a page hands one over, but not to a computer that is in an account already", async () => {
+  const free = fake({ "account/peek": { email: "ada@example.com" } }, []);
+  expect(await free.login({ name: "Mini" })).toContain("in ada@example.com's account");
+  expect(free.asked).toEqual(["account/read", `page ${GATEWAY}`, "account/peek", "config/set", "account/join"]);
+  const taken = fake({ "account/read": { email: "bob@example.com", gateway: GATEWAY } }, []);
+  expect(await taken.login({})).toContain("bob@example.com's account already");
+  expect(taken.asked).toEqual(["account/read"]);
+  expect(await fake({}).login({})).toContain("Use a login code");
 });

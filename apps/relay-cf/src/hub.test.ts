@@ -130,6 +130,14 @@ async function open({ account, publicKey, privateKey }: Device, what: Partial<Re
   return { socket, next, news, end };
 }
 
+test("a login code is handed to the computer that asks for it", async () => {
+  const { publicKey: to } = await createIdentity();
+  const sealed = "its-sealed-login-code";
+  expect(await (await post("/api/login/take", { to })).json()).toBeNull();
+  expect((await post("/api/login/hand", { to, sealed }, "ann")).status).toBe(200);
+  expect(await (await post("/api/login/take", { to })).json()).toEqual({ sealed });
+});
+
 test("a device reaches a computer of its account, and nobody else does", async () => {
   const [mac, phone] = [await device("ann", "computer"), await device("ann", "browser")];
   const stranger = await device("bob", "computer");

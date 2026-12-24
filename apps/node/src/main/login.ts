@@ -1,22 +1,19 @@
 import { readLogin } from "@veynode/link";
-import { accountEmail, GATEWAY, type SignedInAs } from "@veynode/protocol";
+import { GATEWAY } from "@veynode/protocol";
 
 import { type Options, Usage } from "./arguments";
 import type { AskNode } from "./ask-node";
 import { addressOf } from "./own-gateway";
 import { isYes, type Person } from "./person";
 
-/** `code`: without one it is the email and the password. */
+/** `code`: without one a page of the gateway hands it over. */
 export type Login = {
   code?: string | undefined;
   gateway: string;
-  email?: string | undefined;
   name?: string | undefined;
   yes: boolean;
 };
 
-/** veynode.com lets it be asked twenty times, and then again only after a minute without. */
-const VERIFY_MS = 10_000;
 const NOTHING = "Nothing was changed";
 const LOOPBACK = /^(localhost|127\..*|\[::1\])$/;
 
@@ -25,26 +22,30 @@ const LOOPBACK = /^(localhost|127\..*|\[::1\])$/;
  * for whoever names none.
  */
 export function readWish(words: string[], options: Options, usual: string, env = process.env): Login {
-  const { email, name, server, yes = false } = options;
-  if (email !== undefined && !isEmail(email)) throw new Usage(`${email} is not an email address`);
+  const { name, server, yes = false } = options;
   if (name !== undefined && !name.trim()) throw new Usage("--name needs a name for this computer");
-  const text = words.join(" ") || (email === undefined ? env.VEYNODE_LOGIN_CODE : undefined);
+  const text = words.join(" ") || env.VEYNODE_LOGIN_CODE;
   const login = text ? readLogin(text) : undefined;
   if (text && !login)
     throw new Usage("This is not a login code. Copy all of it: Settings, Computers in the web app shows one");
-  if (login && email !== undefined) throw new Usage("A login code takes the place of the email and the password");
   // A line without a gateway is from veynode.com, also on a computer that has one of its own.
   const named = login && !env.VEYNODE_ACCOUNT_URL ? (login.gateway ?? GATEWAY) : login?.gateway;
   const gateway = server === undefined ? (named ?? usual) : addressOf(server);
-  return { ...{ gateway, email, name, yes }, code: login && `${login.code}.${login.secret}` };
+  return { ...{ gateway, name, yes }, code: login && `${login.code}.${login.secret}` };
 }
 
-const isEmail = (text: string) => accountEmail.safeParse(text).success;
-
-/** Puts this computer into an account. `reach`: starts Veynode if it does not run. It says how it went. */
-export async function login(wish: Login, person: Person | undefined, reach: () => Promise<AskNode>): Promise<string> {
+/**
+ * Puts this computer into an account, and says how it went. `reach`: starts Veynode if it does not run. `onPage`: has the
+ * person sign in on a page of the gateway, and answers with the login code that comes of it.
+ */
+export async function login(
+  wish: Login,
+  person: Person | undefined,
+  reach: () => Promise<AskNode>,
+  onPage: (gateway: string, name: string | undefined) => Promise<string>,
+): Promise<string> {
   const { code, gateway, yes } = wish;
-  if (!code && !person) throw new Error("There is no terminal to type a password in. Use a login code: vn login vn_…");
+  if (!code && !person) throw new Error("Nobody is here to sign in on a page. Use a login code: vn login vn_…");
   const ask = await reach();
   const setName = async () => wish.name !== undefined && (await ask("config/set", { name: wish.name }));
 
@@ -78,55 +79,12 @@ export async function login(wish: Login, person: Person | undefined, reach: () =
   }
   if (now) await ask("account/sign_out", {});
 
-  let email = next;
-  let recoveryCode: string | undefined;
-  if (code !== undefined) {
-    await setName();
-    await ask("account/join", { code, gateway });
-  } else {
-    console.log(`Sign in to ${gateway}. Without an account, make one there first, in a browser`);
-    email = wish.email ?? (await person!.ask("Email: ")).trim();
-    if (!isEmail(email)) throw new Error(email ? `${email} is not an email address` : NOTHING);
-    const password = await person!.ask("Password: ", true);
-    if (!password) throw new Error(NOTHING);
-    await setName();
-    recoveryCode = await enter(ask, person!, email, await ask("account/sign_in", { email, password, gateway }));
-  }
-  const kept =
-    recoveryCode === undefined
-      ? ""
-      : `\nYour recovery code, shown only now: ${recoveryCode}\nIt opens the account when you forget the password. Keep it in a password manager`;
-  return `This computer is in ${email}'s account. Reach it at ${gateway}${kept}`;
-}
-
-/** What is still between the password and the account. It answers with a new recovery code, if there is one. */
-async function enter(ask: AskNode, person: Person, email: string, now: SignedInAs): Promise<string | undefined> {
-  if (now.state === "in") return now.recoveryCode;
-  if (now.state === "key-lost") return await enter(ask, person, email, await openKey(ask, person));
-  if (now.state === "taken") throw new Error("The password is another one now. Run vn login again");
-  console.log(`Open the link in the mail to ${email}. This waits for it; Ctrl+C ends it`);
-  for (;;) {
-    await Bun.sleep(VERIFY_MS);
-    const next = await ask("account/verified", {});
-    if (next && next.state !== "verify") return await enter(ask, person, email, next);
-  }
-}
-
-/** Not by `--yes`: it signs out every other device. */
-async function openKey(ask: AskNode, person: Person): Promise<SignedInAs> {
-  console.log("The password is right, but new: it does not open the account's key. The recovery code does");
-  for (;;) {
-    const code = await person.ask("Recovery code (Enter if you have none): ");
-    if (!code.trim()) break;
-    try {
-      return await ask("account/recover", { code });
-    } catch (error) {
-      console.log((error as Error).message);
-    }
-  }
-  console.log("Without it the key can only start over: every other computer and browser then has to sign in again");
-  if (!isYes(await person.ask("What is on them stays. Start over? [y/N] "))) throw new Error(NOTHING);
-  return await ask("account/start_over", {});
+  // On the page they said yes already.
+  const handed = code ?? (await onPage(gateway, wish.name));
+  const email = next ?? (await whose(handed));
+  await setName();
+  await ask("account/join", { code: handed, gateway });
+  return `This computer is in ${email}'s account. Reach it at ${gateway}`;
 }
 
 export async function logout(yes: boolean, person: Person | undefined, ask: AskNode): Promise<string> {

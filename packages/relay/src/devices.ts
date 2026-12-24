@@ -3,6 +3,7 @@ import {
   type Certificate,
   type deviceRequests,
   type Directory,
+  type HandedLogin,
   type OpenedPasskey,
   type RelayAsk,
   relayWords,
@@ -24,6 +25,8 @@ const LIVES_MS = 31 * DAY_MS;
 const SAID_MS = 25 * 3_600_000;
 /** What a device signed for the relay is good for so long: its clock may be wrong, and alone it opens no computer. */
 const PROOF_MS = DAY_MS;
+/** As long as a login code is good. */
+const HANDED_MS = 10 * 60_000;
 const MOST_DEVICES = 200;
 const MOST_PASSKEYS = 20;
 
@@ -161,6 +164,24 @@ export class Devices {
     );
     if (!found) throw new Refusal(404, "This passkey is not of an account here. Sign in with your password");
     return found;
+  }
+
+  /** The gateway cannot open it. The code in it is good once, so nothing is lost when it is asked for again. */
+  async handLogin({ to, sealed }: Body<"/api/login/hand">): Promise<void> {
+    await this.db.run("DELETE FROM handed_login WHERE until <= ?", this.now());
+    await this.db.run(
+      `INSERT INTO handed_login (computer, sealed, until) VALUES (?, ?, ?)
+       ON CONFLICT DO UPDATE SET sealed = excluded.sealed, until = excluded.until`,
+      ...[to, sealed, this.now() + HANDED_MS],
+    );
+  }
+
+  async takeLogin({ to }: Body<"/api/login/take">): Promise<HandedLogin> {
+    const [found] = await this.db.all<{ sealed: string }>(
+      "SELECT sealed FROM handed_login WHERE computer = ? AND until > ?",
+      ...[to, this.now()],
+    );
+    return found ?? null;
   }
 
   async forget(account: string): Promise<void> {

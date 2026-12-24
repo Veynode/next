@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { LonePage } from "@veynode/navigation/react"
 import { Button, Spinner, Sticker } from "@veynode/ui"
 import { useAtom, useAtomValue } from "jotai"
+import type { MyAccount } from "@veynode/protocol"
 import type { ReactNode } from "react"
 
 import { mailedLink } from "../../data/mailed-link"
@@ -12,8 +13,9 @@ import { Heading } from "../../shell/Heading"
 import { Logo } from "../../shell/Logo"
 import { Lost, LostButton } from "../../shell/Lost"
 import { SignIn } from "../../shell/SignIn"
+import { LetIn } from "./LetIn"
 
-/** On a gateway's page, in place of all others: what a mailed link was for, or the way to the first computer. */
+/** On a gateway's page, in place of all others: what a link was for, or the way to the first computer. */
 export function Gate() {
   const [link, setLink] = useAtom(mailedLink)
   return (
@@ -28,7 +30,19 @@ export function Gate() {
               detail="Without it a browser cannot encrypt what goes to your computers."
             />
           ) : !link ? (
-            <Account />
+            <Account>{({ email }) => <FirstComputer email={email} />}</Account>
+          ) : link.is === "login" ? (
+            // Loaded again, the page would not know any more which computer waits.
+            <div data-unfinished="" className="contents">
+              <Account>
+                {({ email }) => (
+                  <>
+                    <LetIn asking={link.asking} email={email} onDone={() => setLink(undefined)} />
+                    <Leave email={email} />
+                  </>
+                )}
+              </Account>
+            </div>
           ) : (
             <Entry>
               {link.is === "reset" ? (
@@ -53,7 +67,8 @@ export function Gate() {
   )
 }
 
-function Account() {
+/** `children`: for whoever is signed in. Everybody else signs in first. */
+function Account({ children }: { children: (account: MyAccount) => ReactNode }) {
   // What was known before may be the reason to be here: another device has signed this one out.
   const { data: account, error, isFetchedAfterMount, refetch } = useQuery(accountQuery)
   // A new account may be known here before the person has its code.
@@ -81,15 +96,17 @@ function Account() {
         <SignIn onDone={() => {}} />
       </Entry>
     )
-  return (
-    <>
-      <Sticker kind="laptop" size={88} />
-      <Heading title="Add your computer" />
-      <AddComputer />
-      <Leave email={account.email} />
-    </>
-  )
+  return children(account)
 }
+
+const FirstComputer = ({ email }: { email: string }) => (
+  <>
+    <Sticker kind="laptop" size={88} />
+    <Heading title="Add your computer" />
+    <AddComputer />
+    <Leave email={email} />
+  </>
+)
 
 const Entry = ({ children }: { children: ReactNode }) => (
   <>

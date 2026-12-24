@@ -34,6 +34,15 @@ CREATE TABLE passkey (
 CREATE INDEX passkey_account ON passkey (account);
 `;
 
+/** Login codes on their way to a computer. It came later, so a gateway that has the others may not have it yet. */
+export const LOGIN_TABLE = `
+CREATE TABLE IF NOT EXISTS handed_login (
+  computer TEXT PRIMARY KEY,
+  sealed TEXT NOT NULL,
+  until INTEGER NOT NULL
+);
+`;
+
 /** For accounts of its own: what better-auth 1.7 expects, with its rate limit and `via` of `login-codes.ts`, and the keys. */
 export const ACCOUNT_TABLES = `
 CREATE TABLE "user" ("id" text not null primary key, "name" text not null, "email" text not null unique, "emailVerified" integer not null, "image" text, "createdAt" date not null, "updatedAt" date not null);

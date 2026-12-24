@@ -21,12 +21,11 @@ const HELP = `Usage: vn <command>
   uninstall   Take it out of your account, stop it for good, and say how to remove it (-y: do not ask)
   version     Which version this is
 
-vn login [code]        with a login code from the web app, else with email and password
-  --email A            sign in with this email
+vn login [code]        with a login code from the web app, else on a page in the browser
   --name N             what this computer is called in the account
   --server URL         the address of your own gateway
   -y, --yes            do not ask whose account it is
-  --no-open            do not open the page afterwards
+  --no-open            do not open a page, only say where it is
 
 vn start
   --foreground         run it in this terminal, until Ctrl+C

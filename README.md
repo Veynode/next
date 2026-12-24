@@ -19,7 +19,7 @@ Make an account at [veynode.com/next](https://veynode.com/next). It shows a line
 
 ```bash
 vn login vn_…   # with a login code from the web app
-vn login        # with your email and password
+vn login        # opens a page in the browser, where you sign in and add it
 ```
 
 From then on every browser that you sign in there reaches all of your computers, and they reach one another. What they say to each other is encrypted from end to end, with keys that only your password or a passkey opens: the gateway between them knows which devices you have, and can neither read along nor let another one in. So keep the recovery code that comes with the account. `vn logout` takes a computer out again.

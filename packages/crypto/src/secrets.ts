@@ -1,6 +1,16 @@
 import { argon2idAsync } from "@noble/hashes/argon2.js";
 
-import { type Bytes, bytesOf, concat, createIdentity, fromBase64Url, hashOf, toBase64Url } from "./keys";
+import {
+  agree,
+  type Bytes,
+  bytesOf,
+  concat,
+  createEphemeral,
+  createIdentity,
+  fromBase64Url,
+  hashOf,
+  toBase64Url,
+} from "./keys";
 
 /*
  * What a person's password, recovery code, login code and passkey do. The account has one root key, which vouches for its
@@ -102,6 +112,38 @@ export async function openForLogin(sealed: string, secret: string): Promise<stri
   const root = await open(await keyOfLoginSecret(secret), sealed, CODE);
   return root && new TextDecoder().decode(root);
 }
+
+const HANDED = "veynode-handed-login-1";
+const keyOfHanded = (secret: Bytes, to: string, ephemeral: string) =>
+  keyFrom(secret, bytesOf(`${to}\n${ephemeral}`), HANDED);
+/** Seals a login code for the computer that has the key `to`: it goes there over the gateway, which cannot open it. */
+export async function sealHanded(login: string, to: string): Promise<string> {
+  const { publicKey, privateKey } = await createEphemeral();
+  const key = await keyOfHanded(await agree(privateKey, to), to, publicKey);
+  return publicKey + (await seal(key, bytesOf(login)));
+}
+/** `open`: undefined for what was not sealed for this key. The private half stays in here. */
+export async function createHandedKey(): Promise<{
+  publicKey: string;
+  open: (sealed: string) => Promise<string | undefined>;
+}> {
+  const { publicKey, privateKey } = await createEphemeral();
+  return {
+    publicKey,
+    open: async (sealed) => {
+      const ephemeral = sealed.slice(0, publicKey.length);
+      const secret = await agree(privateKey, ephemeral).catch(() => undefined);
+      const login =
+        secret && (await open(await keyOfHanded(secret, publicKey, ephemeral), sealed.slice(ephemeral.length)));
+      return login && new TextDecoder().decode(login);
+    },
+  };
+}
+/** What the person compares in the terminal and on the page, so that they let in their own computer and no other. */
+export const wordOfKey = (publicKey: string): string =>
+  Array.from(fromBase64Url(publicKey).slice(0, 8), (byte) => RECOVERY_LETTERS[byte & 31])
+    .join("")
+    .replace(/^.{4}/, "$&-");
 
 /** The key that the names of the devices are sealed with, so that the gateway does not read them. */
 export const keyOfNames = (root: string): Promise<CryptoKey> =>

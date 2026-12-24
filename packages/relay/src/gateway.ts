@@ -73,6 +73,7 @@ export class Gateway {
     const { accounts, devices, relay } = this.options;
     const what = path as keyof typeof deviceRequests;
     if (what === "/api/passkeys/open") return await devices.openPasskey(read(deviceRequests[what]));
+    if (what === "/api/login/take") return await devices.takeLogin(read(deviceRequests[what]));
     const member = await this.#member(request, ip);
     const { changed, online } = {
       // The others hear of it when they ask next, if not now.
@@ -101,6 +102,9 @@ export class Gateway {
         await devices.remove(member, read(deviceRequests[what]));
         // Not `changed`: whoever removes a device has to know that it may still be connected.
         await relay(member.account).changed();
+        break;
+      case "/api/login/hand":
+        await devices.handLogin(read(deviceRequests[what]));
         break;
       case "/api/passkeys/add":
         await devices.addPasskey(member, read(deviceRequests[what]));
