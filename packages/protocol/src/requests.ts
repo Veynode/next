@@ -252,6 +252,8 @@ const requestSchemas = {
   "session/agent": z.object({ sessionId, agent: z.string() }),
   /** From then on it keeps this title, whatever its agent would call it. */
   "session/rename": z.object({ sessionId, title: z.string().trim().min(1).max(200) }),
+  /** What its agent would call it now, by what was said in it. It changes nothing, and takes some seconds. */
+  "session/suggest_title": z.object({ sessionId }),
   /**
    * Puts a chat away, or takes it back. Nothing in it is lost or stopped, but one that works or waits for the person
    * cannot be put away, and one that begins to is back by itself.
@@ -295,7 +297,8 @@ const requestSchemas = {
     z.object({ sessionId, kind: z.literal("app"), appId }),
     /** One of a server's `entries`: its tool is called, without arguments, and the tab is there when that is done. */
     z.object({ sessionId, kind: z.literal("entry"), server: serverName, tool: z.string().min(1), instead }),
-    z.object({ sessionId, kind: z.literal("terminal"), instead }),
+    /** `for`: what lets Veynode's own browser start stands behind the prompt, for the person to run. */
+    z.object({ sessionId, kind: z.literal("terminal"), instead, for: z.literal("browser").optional() }),
     z.object({ sessionId, kind: z.literal("chat"), instead, prompt: prompt.optional() }),
   ]),
   "bench/close": z.object({ sessionId, tabIds: z.array(z.string()).min(1) }),

@@ -663,6 +663,9 @@ export function serve(options: ServerOptions) {
       sessions.get(params.sessionId).rename(params.title);
       return null;
     },
+    "session/suggest_title": async (params) => {
+      return await sessions.withAgent(params.sessionId).suggestTitle();
+    },
     "session/archive": (params) => {
       sessions.archive(params.sessionId, params.archived);
       return null;

@@ -1,20 +1,21 @@
 import { type AuthMethod, methods, RequestError } from "@agentclientprotocol/sdk";
 import type { Agent, AgentInfo, AgentSignIn, Params, StoreAgent } from "@veynode/protocol";
-import { existsSync, mkdtempSync, readdirSync } from "node:fs";
-import { devNull, tmpdir } from "node:os";
+import { existsSync, readdirSync } from "node:fs";
+import { devNull } from "node:os";
 import { join } from "node:path";
 
 import { wordsOf } from "../mcp/config";
 import { find, isWindows } from "../programs";
 import { type AddedAgent, AddedAgentStore } from "../store/added-agents";
-import { removeFolder, tidyAway } from "../store/held";
+import { tidyAway } from "../store/held";
 import { replaceFile } from "../store/json-file";
 import { agentInfo } from "./agent-info";
 import { type AgentProgram, isInTerminal } from "./agents";
-import type { AgentConnection, AgentHandlers } from "./connection";
+import type { AgentConnection } from "./connection";
 import { AUTH_REQUIRED, failureOf } from "./failures";
 import { install, runtimeFor, sizeOf } from "./install";
 import { AgentRegistry } from "./registry";
+import { NOBODY, visit } from "./visit";
 
 /** Some take long the first time. */
 const START_MS = 60_000;
@@ -22,13 +23,6 @@ const START_MS = 60_000;
 const SIGN_IN_MS = 15 * 60_000;
 /** Beside the agents, none of which can have this name. */
 const RUNTIME = ".bun";
-
-const NOBODY: AgentHandlers = {
-  onUpdate: () => {},
-  onPermission: () => Promise.resolve({ outcome: { outcome: "cancelled" } }),
-  onQuestion: () => Promise.resolve({ action: "cancel" }),
-  onExit: () => {},
-};
 
 /** The command of a way to sign in that is one in a terminal. Undefined: the agent does it, in the browser. */
 export function commandOf(
@@ -260,7 +254,7 @@ export class KnownAgents {
 
   async signIns(id: string): Promise<AgentSignIn[]> {
     const program = this.#added(id);
-    const ways = await this.#with(program, START_MS, NOBODY, ({ signIns }) => Promise.resolve(signIns));
+    const ways = await visit(program, START_MS, NOBODY, ({ signIns }) => Promise.resolve(signIns));
     this.#ways.set(id, ways);
     return ways.map((way) => ({
       id: way.id,
@@ -294,7 +288,7 @@ export class KnownAgents {
     try {
       const handlers = { ...NOBODY, onSignInPage: onPage };
       const ask = ({ agent }: AgentConnection) => agent.request(methods.agent.authenticate, { methodId: wayId });
-      await this.#with(program, SIGN_IN_MS, handlers, ask, stop.signal);
+      await visit(program, SIGN_IN_MS, handlers, ask, stop.signal);
       // Some say yes to anything.
       if (!(await this.#look(id))) throw new Error(`${program.name} still says that nobody is signed in`);
       return null;
@@ -390,7 +384,7 @@ export class KnownAgents {
 
   /** Starts it and begins a chat in an empty folder, which is where an agent says that nobody is signed in. */
   async #try(program: AgentProgram): Promise<boolean> {
-    return await this.#with(program, START_MS, NOBODY, async ({ agent, capabilities, signIns }, cwd) => {
+    return await visit(program, START_MS, NOBODY, async ({ agent, capabilities, signIns }, cwd) => {
       try {
         const { sessionId } = await agent.request(methods.agent.session.new, { cwd, mcpServers: [] });
         const { delete: canDelete } = (capabilities.sessionCapabilities ?? {}) as { delete?: object | null };
@@ -404,33 +398,6 @@ export class KnownAgents {
         throw new Error(failureOf(error, program.name)?.words ?? error.message, { cause: error });
       }
     });
-  }
-
-  /** Something short with an agent that runs only for that. */
-  async #with<T>(
-    program: AgentProgram,
-    ms: number,
-    handlers: AgentHandlers,
-    work: (connection: AgentConnection, cwd: string) => Promise<T>,
-    stopped?: AbortSignal,
-  ): Promise<T> {
-    // Only now: see the session's `#start`.
-    const { connectAgent } = await import("./connection");
-    const cwd = mkdtempSync(join(tmpdir(), "veynode-agent-"));
-    const process = new AbortController();
-    const { promise: over, reject } = Promise.withResolvers<never>();
-    const late = setTimeout(() => reject(new Error(`${program.name} does not answer`)), ms);
-    stopped?.addEventListener("abort", () => reject(new Error(`The sign-in to ${program.name} was stopped`)));
-    try {
-      const connecting = connectAgent(program, cwd, process.signal, handlers);
-      const working = connecting.then((connection) => work(connection, cwd));
-      return await Promise.race([over, working]);
-    } finally {
-      clearTimeout(late);
-      process.abort();
-      // The agent has only just been told to end.
-      void removeFolder(cwd).catch(() => {});
-    }
   }
 
   #tell(stale?: string): void {

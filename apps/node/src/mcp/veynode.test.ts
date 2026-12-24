@@ -61,9 +61,10 @@ function setup({ onlyReads = false, isWhole = false, output = undefined as strin
       ...{
         web: {
           isClosed: (host: string) => host === "bank.example",
-          ...(isWhole && { agentBrowser: {} }),
+          ...(isWhole && { agentBrowser: {}, film: () => {}, develop: () => {} }),
         } as unknown as WebPages,
         cwd: "/",
+        ...(isWhole && { keep: () => "" }),
         isVeynode: () => false,
         isTaken: () => false,
         consent: new Consent(),

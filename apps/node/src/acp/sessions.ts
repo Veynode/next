@@ -410,7 +410,8 @@ export class Sessions {
       return bench.open({ id: `screen-${of}`, kind: "screen", of, name });
     }
     if (params.kind === "file") return session.openFile(params.path, params.instead);
-    if (params.kind === "terminal") return terminals.add(params.instead);
+    if (params.kind === "terminal")
+      return terminals.add(params.instead, params.for === "browser" ? this.#around.web.allowing : undefined);
     if (params.kind === "chat") return this.openSide(params.sessionId, params);
     const show = (appId: string, instead?: string) =>
       bench.open({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }, instead);

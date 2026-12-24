@@ -62,6 +62,7 @@ export type Results = {
   "session/configure": null;
   "session/agent": null;
   "session/rename": null;
+  "session/suggest_title": string;
   "session/archive": null;
   "session/icon": null;
   /** Null when the agent does not tell more than `SessionState.usage`. */

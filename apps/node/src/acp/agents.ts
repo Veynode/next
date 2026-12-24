@@ -54,6 +54,11 @@ export type AgentProgram = Agent & {
   installed?: () => boolean;
   /** What it can do and does not say over ACP. */
   bridge?: Bridge;
+  /**
+   * The `_meta` of a session for one small question beside the chats, such as for a title: with a small model and nothing
+   * of what makes a coding agent. Without it the agent is asked as it is, with the least thought.
+   */
+  small?: Record<string, unknown>;
   /** What is in a session's context. */
   readContext?: (
     agent: ClientContext,
@@ -171,6 +176,21 @@ export const agentsIn = (root: string): AgentProgram[] => [
     signIn: "Run `claude` in a terminal and sign in.",
     install: installer("curl -fsSL https://claude.ai/install.sh | bash", "irm https://claude.ai/install.ps1 | iex"),
     signInStatus: { args: ["auth", "status"], signedOut: /"loggedIn":\s*false/ },
+    small: {
+      claudeCode: {
+        options: {
+          model: "haiku",
+          tools: [],
+          systemPrompt: "You answer one short question.",
+          persistSession: false,
+          strictMcpConfig: true,
+          // The person's settings may say how to sign in. Their hooks are for their work: one may ring a bell.
+          settingSources: ["user"],
+          settings: { disableAllHooks: true },
+          env: { CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" },
+        },
+      },
+    },
     readContext: readClaudeContext,
   },
   {

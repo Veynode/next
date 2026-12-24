@@ -22,13 +22,16 @@ import {
   yoursOf,
 } from "@veynode/protocol";
 import { beginning, isRead, plainText } from "@veynode/protocol/printed";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
 import { removeFolder } from "../../store/held";
 import { hasDesktop } from "../displays";
 import type { Watching } from "../terminal";
+import { allowing, NotAllowed } from "./allow";
 import { type Dialog, Hand, type Held } from "./act";
+import { develop, Film, type Filmed, type FilmRights } from "./film";
+import { type FilmMaker, filmPage } from "./film-page";
 import { type Cast, OwnCast, PictureCast, type SendPicture, VideoCast } from "./casts";
 import { type BrowserEvent, type BrowserLink, BrowserProcess, type Fields } from "./cdp";
 import { AgentBrowser, type AgentBrowserProgram, type Reached } from "./agent-browser";
@@ -108,6 +111,8 @@ type Tab = {
   uses?: number;
   /** It is only for a look of an agent, and nobody sees it. */
   isApart?: boolean;
+  /** An agent makes a video of it now. */
+  film?: Film | undefined;
   /** Where its hand was last. */
   hand?: Held["last"];
   /** It is a small window that the page of this tab has opened. */
@@ -190,6 +195,8 @@ export class WebPages {
   readonly #looks = new Map<string, Pick<Look, "hear">>();
   readonly agentBrowser: AgentBrowser | undefined;
   #logins = 0;
+  /** Linux did not let its own browser start. */
+  #isBlocked = false;
   #hasWindow = false;
   /** How it stands with the person's own browser, and what gives up on it while it asks them. */
   #link: WebLink | undefined;
@@ -220,7 +227,15 @@ export class WebPages {
   get engines(): WebEngines {
     const found = this.#found().map(({ id, name, onlyYours }) => ({ id, name, onlyYours }));
     const link = yoursOf({ found }, this.#config()) && this.#link;
-    return { found, own: this.#own.told, ...(link && { link }) };
+    const own = { ...this.#own.told, ...(this.#isBlocked && { isBlocked: true }) };
+    return { found, own, ...(link && { link }) };
+  }
+
+  /** What the person runs as root on this computer, once, so that its own browser may start. */
+  get allowing(): string {
+    const [program] = this.#own.command() ?? [];
+    if (program === undefined) throw new Error("This browser is not installed any more");
+    return allowing(realpathSync(program), process.getuid?.() ?? 0);
   }
 
   /** Connects with the person's own browser, if that is chosen, or ends it. Their tabs there stay. */
@@ -241,6 +256,12 @@ export class WebPages {
   async #unlink(but?: string): Promise<void> {
     const ids = [...this.#browsers.keys()].filter((id) => isYours(id) && id !== but);
     await Promise.all(ids.map((id) => this.#endBrowser(id)));
+  }
+
+  #tellBlocked(isBlocked: boolean): void {
+    if (this.#isBlocked === isBlocked) return;
+    this.#isBlocked = isBlocked;
+    this.#onChange();
   }
 
   #tellLink(link: WebLink | undefined): void {
@@ -474,7 +495,8 @@ export class WebPages {
     const show: Held["show"] = (pointer) => {
       const said = { method: "Veynode.pointer", params: { ...pointer, ...who } satisfies WebPointer };
       tab.viewer?.send(WEB.text, encoder.encode(JSON.stringify(said)));
-      return tab.viewer !== undefined;
+      tab.film?.point(pointer);
+      return tab.viewer !== undefined || tab.film !== undefined;
     };
     let isBegun = false;
     tab.hands = (tab.hands ?? 0) + 1;
@@ -573,6 +595,7 @@ export class WebPages {
       const at = { x: Number(x), y: Number(y), by: "mouse" as const, isDown: type === "mousePressed", ms: 0 };
       const said = { method: "Veynode.pointer", params: { ...at, ...who } satisfies WebPointer };
       tab.viewer?.send(WEB.text, encoder.encode(JSON.stringify(said)));
+      tab.film?.point(at);
     };
     return {
       targetId,
@@ -597,6 +620,50 @@ export class WebPages {
         own.clear();
       },
     };
+  }
+
+  /** Begins to film the page of a tab that is open, for its agent. One at a time. `rights`: what may be in it. */
+  async film(tabId: string, url: string, rights: FilmRights): Promise<Film> {
+    const tab = this.#tabs.get(tabId);
+    if (!tab) throw new Error(GONE);
+    const [{ process }, targetId, state] = await this.#placeOf(tab);
+    const { sessionId } = (await process.send("Target.attachToTarget", { targetId, flatten: true })) as {
+      sessionId: string;
+    };
+    // Nobody may watch it, and it would rest.
+    const leave = this.#use(tab);
+    await this.#drawn(tab);
+    const film: Film = new Film(new Look(process, sessionId, () => state.stopped), rights, () => {
+      leave();
+      if (tab.film === film) tab.film = undefined;
+      this.#looks.delete(sessionId);
+      void process.send("Target.detachFromTarget", { sessionId }).catch(() => {});
+    });
+    this.#looks.set(sessionId, film);
+    await tab.film?.end();
+    tab.film = film;
+    try {
+      await film.begin(url);
+    } catch (error) {
+      await film.end();
+      throw error;
+    }
+    return film;
+  }
+
+  /** Makes a video file of what was filmed. `who`: whose hand is in it. */
+  async develop(tabId: string, { shots, end }: Filmed, who: FilmMaker): Promise<Uint8Array> {
+    const headers = { "Content-Type": "text/html; charset=utf-8" };
+    // Only a page from an address has what makes videos, and Veynode's own browser opens no file.
+    const server = Bun.serve({
+      ...{ hostname: "127.0.0.1", port: 0 },
+      fetch: () => new Response(`<!doctype html>\n<script>(${String(filmPage)})()</script>\n`, { headers }),
+    });
+    try {
+      return await this.lookApart(tabId, server.url.href, USUAL, (look) => develop(look, shots, end, who));
+    } finally {
+      await server.stop(true);
+    }
   }
 
   /** What the page of a tab asks with `alert` and the like, and waits for. */
@@ -1218,8 +1285,17 @@ export class WebPages {
       },
     );
     const running: Running = { id, process, known: new Set(), opening: 0, films: records !== undefined };
-    await process.start();
-    if (isOwn) return running;
+    if (!isOwn) await process.start();
+    else {
+      await process.start().catch((error: unknown) => {
+        this.#tellBlocked(error instanceof NotAllowed);
+        if (!(error instanceof NotAllowed)) throw error;
+        // The tab has a button for it. An agent and `vn desktop` have only this.
+        throw new Error(`${error.message}. Allow it there once: ${this.allowing}`, { cause: error });
+      });
+      this.#tellBlocked(false);
+      return running;
+    }
     try {
       if (records !== undefined) await loadRecorder(process, records);
     } catch (error) {

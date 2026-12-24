@@ -27,6 +27,7 @@ import { paramOf } from "../tab-menu"
 import { useOpenTab } from "../use-tabs"
 import { useTalk } from "../use-talk"
 import { AddressBar } from "./AddressBar"
+import { AllowBrowser } from "./AllowBrowser"
 import { AgentPointer } from "./AgentPointer"
 import { Debug, type DebugPart } from "./Debug"
 import { NoBrowser } from "./NoBrowser"
@@ -66,11 +67,13 @@ function Browser({ session, tab, place, isHere }: { session: Session; tab: Tab; 
   const page = useLivePage(place.node, session.id, tab, { isHere, isSeen: active, attempt })
   const view = usePageView(page)
   const yours = yoursAt(place)
-  const { link } = place.view.webEngines ?? {}
+  const { link, own } = place.view.webEngines ?? {}
   if (!page || !view) return null
   if (yours && view.status === "opening" && link === "asks") return <YoursAsks place={place} yours={yours.name} />
   if (yours && view.status === "ended" && link === "off")
     return <YoursOff place={place} yours={yours.name} onRetry={() => setAttempt(attempt + 1)} />
+  if (view.status === "ended" && own?.isBlocked)
+    return <AllowBrowser place={place} sessionId={session.id} onRetry={() => setAttempt(attempt + 1)} />
   if (view.status === "taken" || view.status === "ended")
     return (
       <Instead

@@ -1,6 +1,7 @@
 import { isLocalAddress } from "@veynode/protocol";
 import { app, type Session, session, type WebContents } from "electron";
 
+import { plainAgent, wordsOf } from "./browser-words";
 import { askForDevices, mayUse } from "./devices";
 
 /** The folder with the files of this program: see scripts/build-window.ts. */
@@ -13,7 +14,7 @@ const ALLOWED = new Set(["fullscreen", "pointerLock", "clipboard-sanitized-write
 /** What Electron says by itself: the names of the app and of Electron too. */
 const HONEST = app.userAgentFallback;
 /** Some sites turn away what does not look like a browser. */
-app.userAgentFallback = app.userAgentFallback.replace(/ (?:Electron|Veynode)\/\S+/g, "");
+app.userAgentFallback = plainAgent(app.userAgentFallback);
 
 let prepared: Session | undefined;
 
@@ -21,6 +22,9 @@ let prepared: Session | undefined;
 export function browsing(): Session {
   if (prepared) return prepared;
   prepared = session.fromPartition(PARTITION);
+  // By itself it would send the first only, and its pages read them all.
+  const languages = new Set([app.getLocale(), ...app.getPreferredSystemLanguages()].filter((one) => one !== ""));
+  prepared.setUserAgent(app.userAgentFallback, [...languages].join(","));
   prepared.setPermissionRequestHandler((page, permission, answer, about) => {
     if (permission === "media") askForDevices(page, about, answer);
     else answer(ALLOWED.has(permission));
@@ -50,12 +54,18 @@ export function browsing(): Session {
     // A dev server can have a name of its own, which leads here: what that asks is its own business.
     else void leadsNear(url).then(async (isSo) => answer({ cancel: isSo && !(await leadsNear(from)) }));
   });
-  // Google's sign-in is the other way round: it turns away what says that it is Chrome and is not.
-  prepared.webRequest.onBeforeSendHeaders({ urls: ["https://accounts.google.com/*"] }, ({ requestHeaders }, answer) => {
-    // As a phone the page says more of itself, which would not go with this.
-    const isPhone = requestHeaders["User-Agent"] !== app.userAgentFallback;
-    const kept = Object.entries(requestHeaders).filter(([name]) => !isPhone || !/^sec-ch-ua/i.test(name));
-    answer({ requestHeaders: { ...Object.fromEntries(kept), "User-Agent": HONEST } });
+  prepared.webRequest.onBeforeSendHeaders(({ url, resourceType, requestHeaders }, answer) => {
+    const agent = requestHeaders["User-Agent"] ?? "";
+    // Google's sign-in is the other way round: it turns away what says that it is Chrome and is not.
+    if (url.startsWith("https://accounts.google.com/")) {
+      // As a phone the page says more of itself, which would not go with this.
+      const isPhone = agent !== app.userAgentFallback;
+      const kept = Object.entries(requestHeaders).filter(([name]) => !isPhone || !/^sec-ch-ua/i.test(name));
+      return answer({ requestHeaders: { ...Object.fromEntries(kept), "User-Agent": HONEST } });
+    }
+    // Browsers say it only where nobody on the way can read it, and not as a line opens.
+    if (resourceType === "webSocket" || !(url.startsWith("https:") || isLocalAddress(url))) return answer({});
+    answer({ requestHeaders: { ...wordsOf(agent, process.platform), ...requestHeaders } });
   });
   return prepared;
 }

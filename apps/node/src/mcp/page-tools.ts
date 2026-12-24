@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { Bench } from "../bench";
 import type { PageLook, PageSize } from "../bench/web/look";
 import { browserTool } from "./browser-tool";
+import { filmTool } from "./film-tool";
 import { begin, type Call, gateOf, inTurns, isOwn, type PageUser, siteOf, webTabOf } from "./page-gate";
 import { define, type OwnTool } from "./tool";
 import { type Read, usePageTool } from "./use-page";
@@ -132,6 +133,15 @@ export function pageTools(bench: Bench, user: PageUser): OwnTool[] {
         }),
     }),
     usePageTool(bench, user, read, inTurn),
+    ...(user.keep && web.film && web.develop
+      ? [
+          filmTool(bench, user, {
+            web: { film: web.film.bind(web), develop: web.develop.bind(web) },
+            keep: user.keep,
+            mustSee: (tab, call) => see(tab, async ({ mustSee }) => void (await mustSee()), undefined, call),
+          }),
+        ]
+      : []),
     ...(web.agentBrowser ? [browserTool(bench, user, web.agentBrowser, inTurn)] : []),
   ];
 }

@@ -85,7 +85,9 @@ export function TitleBar(props: TitleBarProps) {
           // Over cards, in line with their words. With an icon it is a talk's, whose words are at the column's edge.
           <div className={`flex min-w-0 items-center gap-2 ${icon ? "" : "md:pl-3"} ${broad ? "@[54rem]:pl-1" : ""}`}>
             {icon}
-            <h1 className={`min-w-0 text-sm font-semibold max-md:text-base ${onTitle ? "" : "truncate"}`}>
+            <h1
+              className={`min-w-0 text-sm font-semibold max-md:text-base ${field ? "flex items-center gap-1" : onTitle ? "" : "truncate"}`}
+            >
               {field ? (
                 field
               ) : onTitle ? (

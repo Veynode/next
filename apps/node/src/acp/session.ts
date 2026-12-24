@@ -80,6 +80,7 @@ import { Later } from "./later";
 import { markMentions, type Mentionable, mentionedIn, withAgentsWords } from "./mentions";
 import { OwnCalls } from "./own-calls";
 import { readQuota } from "./quota";
+import { suggestTitle } from "./suggest-title";
 import type { Outcome } from "./scheduled";
 import {
   askingFirst,
@@ -282,6 +283,10 @@ export class AgentSession extends BaseSession implements Correspondent {
       ...{ web: around.web, isVeynode: around.isVeynode, isTaken: around.isTaken },
       ...{ consent: new Consent(), pointer: program, cwd: record.session.cwd },
       ask: (title, text, options) => this.#askInStep({ title }, text, options),
+      keep: (name, data) => {
+        const file = { type: "file" as const, name, data: Buffer.from(data).toString("base64") };
+        return this.store.keepFile(record.session.id, file).uri;
+      },
     };
     this.#entry = around.entry;
     this.#awake = around.awake;
@@ -909,6 +914,11 @@ export class AgentSession extends BaseSession implements Correspondent {
     const report = await this.#reading;
     this.#setUsage(report);
     return report;
+  }
+
+  /** What its agent would call it. The chat hears nothing of that, and goes on with its work. */
+  suggestTitle(): Promise<string> {
+    return suggestTitle(this.#program, this.events.entries(0), modelOf(this.record.state));
   }
 
   /** What is left of the account its agent runs on, or null when the agent does not say. */

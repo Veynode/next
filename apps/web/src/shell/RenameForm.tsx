@@ -1,5 +1,5 @@
 import { Button, Input } from "@veynode/ui"
-import { useState } from "react"
+import { type ReactNode, type RefObject, useState } from "react"
 
 import { useShake } from "./use-shake"
 
@@ -16,10 +16,12 @@ type RenameFormProps = {
   onRename: (name: string) => void
   /** It is to be called as it is already. */
   onSame: () => void
+  /** At the end of the field, such as what thinks of a name. */
+  inField?: (field: RefObject<HTMLInputElement | null>, write: (name: string) => void) => ReactNode
 }
 
 /** In a dialog that gives something another name. */
-export function RenameForm({ label, name, usual, maxLength, busy, error, onRename, onSame }: RenameFormProps) {
+export function RenameForm({ label, name, usual, maxLength, busy, error, onRename, onSame, inField }: RenameFormProps) {
   // Until something is written it is the name there is, which may only come once the page is connected.
   const [written, setWritten] = useState<string>()
   const field = useShake(error)
@@ -34,7 +36,7 @@ export function RenameForm({ label, name, usual, maxLength, busy, error, onRenam
         onRename(next)
       }}
     >
-      <div data-field="">
+      <div data-field="" className="relative">
         <Input
           ref={field}
           autoFocus
@@ -45,7 +47,9 @@ export function RenameForm({ label, name, usual, maxLength, busy, error, onRenam
           value={written ?? name}
           onChange={(e) => setWritten(e.target.value)}
           onFocus={(e) => e.target.select()}
+          className={inField ? "pr-11" : undefined}
         />
+        {inField && <div className="absolute inset-y-0 right-1.5 flex items-center">{inField(field, setWritten)}</div>}
       </div>
       <Button type="submit" size="lg" busy={busy} disabled={!next}>
         Rename

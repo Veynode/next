@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { ComputerUse } from "@veynode/protocol";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -104,6 +104,15 @@ test("the person is asked once in a chat, and again after they pressed Stop", as
   await click("a");
   expect(asked).toHaveLength(2);
 });
+
+test.skipIf(process.platform === "win32")(
+  "its folder is closed to other accounts, else Linux has no clipboard",
+  async () => {
+    chmodSync(folder, 0o775);
+    await call("a", "computer_clipboard", { text: "new" });
+    expect(statSync(folder).mode & 0o777).toBe(0o755);
+  },
+);
 
 test("an agent hears that nobody has answered yet, and waits on for the same answer", async () => {
   jest.useFakeTimers();

@@ -30,6 +30,7 @@ import {
   SCHEDULE,
   SEND_LATER,
 } from "./person-tools";
+import { FILM_INSTRUCTIONS } from "./film-tool";
 import { SHOW_INSTRUCTIONS, showTool } from "./show-tool";
 import { ASK_SECRET, askSecretTool, type SecretPlaces } from "./secret";
 import { isFor } from "./server";
@@ -272,6 +273,7 @@ export function veynodeServer(beside: Beside): OwnServer {
     ...(onlyReads ? [] : [PAGE_INSTRUCTIONS]),
     ...(pages.web.agentBrowser && !onlyReads ? [BROWSER_INSTRUCTIONS] : []),
     SHOW_INSTRUCTIONS,
+    ...(pages.web.film && !onlyReads ? [FILM_INSTRUCTIONS] : []),
     ...(handOver ? [HANDING_OVER] : []),
     ...(computer.length > 0 ? [COMPUTER_INSTRUCTIONS] : []),
     ...(office ? [OFFICE_INSTRUCTIONS] : []),
