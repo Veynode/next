@@ -1407,6 +1407,31 @@ test("an agent that goes on by itself after its turn is at work: it can ask, and
   });
 });
 
+test.each(["the agent", "the node"])(
+  "when %s ends in a turn that the agent began by itself, the chat says so",
+  async (who) => {
+    const { ask, begin, entry } = await browser();
+    const sessionId = await begin("go on");
+    await ask("session/open", { sessionId, after: 0 });
+    await written("prompted");
+    await ask("session/cancel", { sessionId });
+    const { requestId } = await entry("permission");
+    await ask("session/answer", { sessionId, requestId, answer: { kind: "option", optionId: "yes" } });
+    if (who === "the agent") {
+      for (const pid of pids()) process.kill(pid, "SIGKILL");
+      await entry("error");
+    } else {
+      await node.stop();
+      node = start();
+    }
+    const again = await browser();
+    expect(again.hello.sessions).toMatchObject([{ status: "idle" }]);
+    const { events } = await again.ask("session/open", { sessionId, after: 0 });
+    expect(kinds(events)).toEqual(["prompt", "turn_end", "permission", "answer", "error"]);
+    expect(events.at(-1)).toMatchObject({ failure: { kind: who === "the agent" ? "stopped" : "restarted" } });
+  },
+);
+
 test("another MCP server does not end what an agent does in the background", async () => {
   const { ask, begin, entry } = await browser();
   const sessionId = await begin("background");

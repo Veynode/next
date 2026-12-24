@@ -281,7 +281,9 @@ export class AgentSession extends BaseSession implements Correspondent {
     // The node stopped in the middle of a turn, or while something was asked. That cannot be answered any more.
     if (record.session.status !== "idle") {
       const wasAsked = this.#closeQuestions();
-      if (wasAsked || this.events.isInTurn) this.#logFailure({ kind: "restarted", agent: program.name });
+      // The log does not have where a turn begins that the agent began by itself.
+      const wasAtWork = record.session.status === "running" && !this.events.hasFailed;
+      if (wasAsked || wasAtWork || this.events.isInTurn) this.#logFailure({ kind: "restarted", agent: program.name });
       this.#setStatus("idle");
     }
   }
@@ -1138,6 +1140,9 @@ export class AgentSession extends BaseSession implements Correspondent {
             this.#use();
             this.#connection = undefined;
             this.#dropQuestions("agent");
+            // A turn that the person asked for says so itself. Before the status: whoever hears that it rests hears why.
+            if (!this.#working && !this.#cancelled && this.#unlisted.turns > 0 && !this.events.hasFailed)
+              this.#logFailure({ kind: "stopped", agent: this.#program.name });
             this.#setUnlisted(NONE);
             this.#setTasks([]);
           },
