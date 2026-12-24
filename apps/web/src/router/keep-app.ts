@@ -58,7 +58,11 @@ export function keepApp(): void {
   let wasTooOld = false
   nodes.subscribe(() => {
     const isTooOld = nodes.view().places.some(({ view }) => tooOld(view) === "page")
-    if (isTooOld && !wasTooOld) look()
+    if (isTooOld && !wasTooOld) {
+      // The newer build may be here already.
+      renew()
+      look()
+    }
     wasTooOld = isTooOld
   })
 
