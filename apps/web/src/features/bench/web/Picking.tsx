@@ -1,8 +1,12 @@
+import { useQueryClient } from "@tanstack/react-query"
+import { attach, attachSelection, promptOf } from "@veynode/chat/log"
 import { type PageElement, withoutSecrets } from "@veynode/protocol"
 import { Button, enterSends, Textarea, Toggle, useMediaQuery } from "@veynode/ui"
-import { ArrowUpIcon, ImageIcon, MaximizeIcon, MinimizeIcon, XIcon } from "lucide-react"
+import { ArrowUpIcon, ImageIcon, MaximizeIcon, MinimizeIcon, PlusIcon, XIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 
+import { usePlace } from "../../../data/node"
+import { keepSent } from "../../../data/pictures"
 import { unsent } from "../../../data/unsent"
 import { tell } from "../../../shell/tell"
 import {
@@ -18,26 +22,28 @@ import {
 } from "./pick"
 import type { LivePage } from "./page"
 
-const CARD = { width: 300, height: 188 }
+const CARD = { width: 336, height: 188 }
 const GAP = 8
 /** The page may scroll or draw itself anew under the frame of what was chosen. */
 const FOLLOW_MS = 250
 
 /**
- * Over the page: the person points at an element, chooses it and says what they want of it. That goes to the composer,
- * with what the page says about the element, and they go on with the next one.
+ * Over the page: the person points at an element, chooses it and says what they want of it. That goes to the agent at
+ * once, with what the page says about the element, or to the composer, where several wait to be sent together.
  */
 export function Picking({
   page,
   sessionId,
   drawn: { width, height, scale },
   onAdded,
+  onSent,
   onEnd,
 }: {
   page: LivePage
   sessionId: string
   drawn: { width: number; height: number; scale: number }
   onAdded: () => void
+  onSent: () => void
   onEnd: () => void
 }) {
   const [hovered, setHovered] = useState<Picked>()
@@ -153,6 +159,7 @@ export function Picking({
             setHovered(undefined)
             onAdded()
           }}
+          onSent={onSent}
           onCancel={() => setChosen(undefined)}
         />
       )}
@@ -200,6 +207,7 @@ function CommentCard({
   room,
   onStep,
   onAdded,
+  onSent,
   onCancel,
 }: {
   page: LivePage
@@ -209,12 +217,15 @@ function CommentCard({
   room: Room
   onStep: (where: "around" | "inside") => void
   onAdded: () => void
+  onSent: () => void
   onCancel: () => void
 }) {
   const [comment, setComment] = useState(() => written.get(sessionId) ?? "")
   const [takesPicture, setTakesPicture] = useState(withPicture)
   const [element, setElement] = useState<PageElement>()
-  const [isAdding, setAdding] = useState(false)
+  const [doing, setDoing] = useState<"add" | "send">()
+  const { node } = usePlace(sessionId)
+  const queries = useQueryClient()
   const onScreen = useMediaQuery("(pointer: coarse)")
   const field = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
@@ -224,18 +235,29 @@ function CommentCard({
     if (!onScreen) field.current?.focus({ preventScroll: true })
   }, [onScreen])
 
-  const add = async () => {
-    if (isAdding) return
-    setAdding(true)
+  const words = comment.trim()
+  const give = async (how: "add" | "send") => {
+    if (doing || (how === "send" && !words)) return
+    setDoing(how)
     try {
       const said = element ?? (await describeElement(page, picked.objectId))
       const picture = takesPicture && (await pictureOfPage(page, said.component ?? said.tag, picked.box))
-      unsent.addSelection(sessionId, { url: withoutSecrets(page.view().url), comment: comment.trim(), element: said })
-      if (picture) await unsent.addMade(sessionId, picture)
+      const selection = { url: withoutSecrets(page.view().url), comment: words, element: said }
+      if (how === "add") {
+        unsent.addSelection(sessionId, selection)
+        if (picture) await unsent.addMade(sessionId, picture)
+      } else {
+        // Alone: what is in the composer is not finished yet.
+        const attached = [attachSelection(selection), ...(picture ? await attach(picture) : [])]
+        const prompt = promptOf({ text: "", attached })
+        keepSent(queries, sessionId, prompt)
+        await node.prompt(sessionId, prompt)
+      }
       written.delete(sessionId)
-      onAdded()
+      if (how === "add") onAdded()
+      else onSent()
     } catch (error) {
-      setAdding(false)
+      setDoing(undefined)
       tell(error as Error)
     }
   }
@@ -264,7 +286,7 @@ function CommentCard({
       style={fits ? place : { left: 0, right: 0, bottom: above(0) }}
       onSubmit={(e) => {
         e.preventDefault()
-        void add()
+        void give("send")
       }}
     >
       <Textarea
@@ -281,7 +303,7 @@ function CommentCard({
         onKeyDown={(e) => {
           if (!enterSends(e.nativeEvent, onScreen)) return
           e.preventDefault()
-          void add()
+          void give("send")
         }}
       />
       <div className="flex items-center gap-0.5">
@@ -325,12 +347,24 @@ function CommentCard({
           <XIcon />
         </Button>
         <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Add to Context"
+          title="Add to Context"
+          aria-busy={doing === "add"}
+          onClick={() => void give("add")}
+        >
+          <PlusIcon />
+        </Button>
+        <Button
           type="submit"
           size="icon-sm"
           className="ml-1"
-          aria-label="Add to Context"
-          title="Add to Context"
-          aria-busy={isAdding}
+          aria-label="Send"
+          title="Send"
+          disabled={!words}
+          aria-busy={doing === "send"}
         >
           <ArrowUpIcon />
         </Button>

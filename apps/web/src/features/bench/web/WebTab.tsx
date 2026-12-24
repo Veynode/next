@@ -1,7 +1,7 @@
 import { useMode, usePage, useStackState } from "@veynode/navigation/react"
 import { type BenchTab, engineOf, isLocalAddress, type Session } from "@veynode/protocol"
 import { Button, Picker, Toggle } from "@veynode/ui"
-import { useAtom } from "jotai"
+import { useAtom, useSetAtom } from "jotai"
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -34,6 +34,8 @@ import { type LivePage, problemOf } from "./page"
 import { pictureOfPage } from "./pick"
 import { OverPage } from "./OverPage"
 import { Picking } from "./Picking"
+import { SentNote } from "./SentNote"
+import { sentAtom } from "./sent"
 import { FIT, nameOfSize, SIZES, sizesAtom } from "./sizes"
 import { Stage } from "./Stage"
 import { showsPages, useLivePage, usePageView } from "./use-page"
@@ -118,6 +120,7 @@ function Shown({
   const [muted, setMuted] = useAtom(mutedAtom)
   const isMuted = muted[tab.id] === true
   const [isPicking, setPicking] = useState(false)
+  const setSent = useSetAtom(sentAtom)
   const [part, setPart] = useState<DebugPart>()
   const [share, setShare] = useState(USUAL_SHARE)
   // As the app is, until the person wants to see it the other way.
@@ -315,9 +318,20 @@ function Shown({
                   sessionId={session.id}
                   drawn={drawn}
                   onAdded={added}
+                  onSent={() => {
+                    setPicking(false)
+                    setSent((all) => ({ ...all, [tab.id]: {} }))
+                  }}
                   onEnd={() => setPicking(false)}
                 />
               )}
+              <SentNote
+                session={session}
+                tabId={tab.id}
+                page={page}
+                isAway={isPicking}
+                onTalk={phone ? () => talk.show() : undefined}
+              />
               <OverPage
                 page={page}
                 node={place.node}

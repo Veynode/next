@@ -547,3 +547,29 @@ export async function drawIcon(file: string): Promise<PageIcon | null> {
     return null
   }
 }
+
+/**
+ * Whether the page brings in by itself what changes in its files, and whether the person would lose something they wrote
+ * in it. What a framework filled in counts as well: nothing tells the two apart.
+ */
+export function renewal(): { isLive: boolean; isWritten: boolean } {
+  const from = [
+    ...performance.getEntriesByType("resource").map(({ name }) => name),
+    ...[...document.scripts].map(({ src }) => src),
+  ]
+  const isLive =
+    from.some((url) =>
+      /\/@vite\/client|hmr-client|webpack-hmr|\/_bun\/client|\/browser-sync\/|livereload\.js/.test(url),
+    ) || Object.keys(globalThis).some((name) => name.startsWith("webpackHotUpdate"))
+  const isWritten = [
+    ...document.querySelectorAll<HTMLElement>("input, textarea, [contenteditable]:not([contenteditable=false])"),
+  ].some((field) => {
+    if (!field.checkVisibility()) return false
+    if (field instanceof HTMLTextAreaElement) return !field.readOnly && !field.disabled && field.value !== ""
+    if (!(field instanceof HTMLInputElement)) return field.textContent?.trim() !== ""
+    if (field.readOnly || field.disabled || /^(button|submit|reset|image|range|color|hidden)$/.test(field.type))
+      return false
+    return /^(checkbox|radio)$/.test(field.type) ? field.checked !== field.defaultChecked : field.value !== ""
+  })
+  return { isLive, isWritten }
+}

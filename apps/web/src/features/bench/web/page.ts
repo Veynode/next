@@ -22,7 +22,19 @@ import type { NodeStore } from "../../../data/node"
 import type { Sound } from "../../../shell/sound/player"
 import { Devices, type Wants } from "./devices"
 import { followIcon } from "./icon"
-import { type Foot, footOf, goTo, isField, selected, settle, type SignIn, TELL, type Told, watch } from "./in-page"
+import {
+  type Foot,
+  footOf,
+  goTo,
+  isField,
+  renewal,
+  selected,
+  settle,
+  type SignIn,
+  TELL,
+  type Told,
+  watch,
+} from "./in-page"
 import { pressOf, softPressOf } from "./keys"
 import { follow, lend, WANT } from "./lend"
 import { sightOf } from "./pick"
@@ -326,6 +338,31 @@ export class LivePage {
     if (this.#view.problem !== undefined) return this.go(this.#view.url)
     this.tell("Page.reload", { ignoreCache: afresh })
   }
+  /**
+   * An agent has changed what the page is made of. `kept`: it is not from here, or brings that in by itself. `asks`:
+   * something the person wrote or sent in it would be lost, unless they want it (`isWanted`).
+   */
+  async renew(isWanted = false): Promise<"kept" | "asks" | "renewed"> {
+    const { url, problem } = this.#view
+    if (!isLocalAddress(url)) return "kept"
+    if (problem !== undefined) {
+      this.go(url)
+      return "renewed"
+    }
+    const [{ result }, { currentIndex, entries }] = await Promise.all([
+      this.ask<{ result: { value: ReturnType<typeof renewal> } }>("Runtime.evaluate", {
+        ...{ expression: `(${renewal.toString()})()`, returnByValue: true },
+      }),
+      this.#history(),
+    ])
+    if (result.value.isLive) return "kept"
+    const isFromForm = entries[currentIndex]?.transitionType === "form_submit"
+    if (!isWanted && (isFromForm || result.value.isWritten)) return "asks"
+    // A reload would send the form again, such as an order.
+    if (isFromForm) this.go(url.split("#")[0]!)
+    else this.reload()
+    return "renewed"
+  }
   stop(): void {
     this.tell("Page.stopLoading")
   }
@@ -336,9 +373,10 @@ export class LivePage {
     if (entryId !== undefined) this.tell("Page.navigateToHistoryEntry", { entryId })
   }
   #history() {
-    return this.ask<{ currentIndex: number; entries: { id: number; url: string; title: string }[] }>(
-      "Page.getNavigationHistory",
-    )
+    return this.ask<{
+      currentIndex: number
+      entries: { id: number; url: string; title: string; transitionType?: string }[]
+    }>("Page.getNavigationHistory")
   }
 
   /** Forgets what the site of the page has kept, and gets it anew. */

@@ -104,3 +104,39 @@ test("a video that breaks off again at once gives way to pictures, but not one t
   page.close()
   expect(forms.at(-1)).toBe("pictures")
 })
+
+test("a page is loaded anew after a change, but not over the person's words, and never sends a form again", async () => {
+  const asked: string[] = []
+  const now = { isLive: false, isWritten: false, transitionType: "typed" }
+  const answers: Record<string, () => unknown> = {
+    "Page.getFrameTree": () => ({
+      frameTree: { frame: { id: "main", url: "http://localhost:3000/#a", loaderId: "1" } },
+    }),
+    "Page.getNavigationHistory": () => ({ currentIndex: 0, entries: [{ id: 1, url: "", title: "", ...now }] }),
+    "Runtime.evaluate": () => ({ result: { value: now } }),
+  }
+  const web = new WebStore(
+    async () => ({ engine: "Brave" }) as never,
+    (to, payload) => {
+      const { id, method, params } = JSON.parse(new TextDecoder().decode(payload.subarray(1)))
+      if (/^Page\.(reload|navigate)$/.test(method)) asked.push(`${method} ${params.url ?? ""}`.trim())
+      const result = answers[method]?.() ?? {}
+      web.hear(to, new Uint8Array([WEB.text, ...new TextEncoder().encode(JSON.stringify({ id, result }))]))
+    },
+  )
+  const node = { web, request: async () => ({}) } as unknown as NodeStore
+  const page = new LivePage(node, "session", { id: "tab", url: "http://localhost:3000/#a" })
+  await page.open()
+  expect(await page.renew()).toBe("renewed")
+  now.isWritten = true
+  expect(await page.renew()).toBe("asks")
+  expect(asked).toEqual(["Page.reload"])
+  expect(await page.renew(true)).toBe("renewed")
+  now.isLive = true
+  expect(await page.renew()).toBe("kept")
+  Object.assign(now, { isLive: false, isWritten: false, transitionType: "form_submit" })
+  expect(await page.renew()).toBe("asks")
+  expect(await page.renew(true)).toBe("renewed")
+  page.close()
+  expect(asked).toEqual(["Page.reload", "Page.reload", "Page.navigate http://localhost:3000/"])
+})
