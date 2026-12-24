@@ -99,6 +99,11 @@ test("a commit is found by its message, its author or its name, and a file's by 
   ]);
 });
 
+test("who asks who wrote a file that a branch does not have hears that", async () => {
+  await firstCommit();
+  await expect((await open()).blame("nowhere.txt", "refs/heads/main")).rejects.toThrow("This branch does not have");
+});
+
 test("a commit is shown with what it changed, the first one and a merge too", async () => {
   await firstCommit();
   const first = await run("rev-parse", "HEAD");

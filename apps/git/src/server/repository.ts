@@ -207,8 +207,9 @@ export class Repository {
   /** `ref`: a branch in full. Undefined: the file as it is now. */
   async blame(path: string, ref?: string): Promise<GitBlame> {
     const file = await (ref === undefined ? readWorking(join(this.#top, path)) : this.#blob(`${ref}:${path}`));
+    if (!file) throw new Error("This branch does not have this file");
     if (file === "large") return { omitted: "large" };
-    if (file && isBinary(file)) return { omitted: "binary" };
+    if (isBinary(file)) return { omitted: "binary" };
     return readBlame((args) => this.#git(args, { timeout: LONG_MS }), path, ref);
   }
 

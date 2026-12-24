@@ -94,7 +94,11 @@ export function History({ status, onAdd }: HistoryProps) {
           </p>
         ) : commits.length === 0 ? (
           <p className="m-auto px-4 pb-(--inset-bottom) text-center text-sm text-muted-foreground">
-            {found === undefined ? "There are no commits yet" : "No commit has this in its message, author or hash"}
+            {found !== undefined
+              ? "No commit has this in its message, author or hash"
+              : of.path !== undefined
+                ? "No commit here has changed this file"
+                : "There are no commits yet"}
           </p>
         ) : (
           <Commits
