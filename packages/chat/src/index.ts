@@ -3,6 +3,7 @@
  * its log (agent/). Components only take props. Styles: "@veynode/chat/styles.css".
  */
 export * from "./model"
+export { ChatAction } from "./room/ChatAction"
 export { ChatRoom } from "./room/ChatRoom"
 export { AgentComposer } from "./agent/AgentComposer"
 export { putBack } from "./agent/attachments"

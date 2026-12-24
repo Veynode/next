@@ -31,7 +31,7 @@ export function ScrollToEnd({ shown, news, asks, onClick }: ScrollToEndProps) {
       ref={button}
       // Its own, or the rules for buttons would shape and move it.
       data-slot="scroll-to-end"
-      data-news={said !== undefined || undefined}
+      data-news={said && (said === ASKS ? "asks" : "count")}
       aria-label={said === undefined ? "Scroll to end" : undefined}
       variant="ghost"
       size="icon-lg"

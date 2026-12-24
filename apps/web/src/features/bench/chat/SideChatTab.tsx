@@ -1,5 +1,5 @@
 import type { BenchTab, Session } from "@veynode/protocol"
-import { Button } from "@veynode/ui"
+import { ChatAction } from "@veynode/chat"
 import { CornerDownLeftIcon } from "lucide-react"
 
 import { usePlace, useSession } from "../../../data/node"
@@ -26,21 +26,17 @@ export function SideChatTab({ session, tab }: { session: Session; tab: Extract<B
       )}
       <SessionRoom
         session={side}
-        above={
+        action={
           answer !== undefined && (
-            <div className="mx-auto flex w-full max-w-3xl pb-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="bg-background"
-                onClick={() => {
-                  unsent.add(session.id, answer)
-                  talk.show()
-                }}
-              >
-                <CornerDownLeftIcon /> Add to the main chat
-              </Button>
-            </div>
+            <ChatAction
+              icon={<CornerDownLeftIcon />}
+              onClick={() => {
+                unsent.add(session.id, answer)
+                talk.show()
+              }}
+            >
+              Add to main chat
+            </ChatAction>
           )
         }
       />

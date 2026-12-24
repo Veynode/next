@@ -1154,29 +1154,22 @@ html[data-stack-tight] [data-slot="chat-room"] {
   scroll-padding: var(--title-inset, 0px) 0 calc(var(--composer-inset, 0px) + 56px);
 }
 
-/* The button back to the end. It floats 12px above the composer, over words of any length, so its line and its shadow
-   are stronger than the composer's. It is a circle as large as the composer's own, and a capsule when it says something:
-   the arrow stays in its round end. Its margins keep it in the middle: `translate` is for how it comes and goes. */
-[data-slot="scroll-to-end"] {
+/* What floats over the end of the talk: the button back to the end, and what can be done with the talk. Words of any
+   length are behind them, so their line and their shadow are stronger than the composer's. */
+:is([data-slot="scroll-to-end"], [data-slot="chat-action"]) {
   --ground: var(--raised);
   .dark & {
     --ground: var(--secondary); /* a shadow does not show there */
   }
-  position: absolute;
-  inset-inline: 0;
-  bottom: calc(var(--composer-inset, 0px) + 12px);
-  justify-content: flex-start;
-  gap: 0;
-  width: fit-content;
-  margin-inline: auto;
   padding-inline: 8px;
   border: 0;
   border-radius: var(--corner-round);
   background: var(--ground);
   color: var(--foreground);
+  font-weight: 600;
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent),
-    0 6px 20px rgb(11 13 18 / 0.2);
+    0 4px 14px rgb(11 13 18 / 0.18);
   transition:
     translate var(--dur-pop) var(--ease-out),
     scale var(--dur-pop) var(--ease-out),
@@ -1184,35 +1177,16 @@ html[data-stack-tight] [data-slot="chat-room"] {
     background-color var(--dur-glide) var(--ease-out),
     color var(--dur-glide) var(--ease-out),
     box-shadow var(--dur-glide) var(--ease-out);
-  /* Something came while the reader was further up, or waits for their answer: it says so, in the accent. */
-  &[data-news] {
-    background: var(--primary);
-    color: var(--primary-foreground);
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--primary) 85%, #000),
-      0 6px 20px color-mix(in srgb, var(--primary) 45%, transparent);
-  }
   @media (hover: hover) {
     &:hover {
       background: color-mix(in srgb, var(--ground) 94%, var(--foreground));
       transition-duration: var(--dur-tint);
-    }
-    &[data-news]:hover {
-      background: var(--primary-hover);
     }
   }
   &:active {
     translate: 0 1px;
     scale: 0.98;
     transition-duration: var(--dur-press);
-  }
-  /* The reader is at the end. */
-  &[inert] {
-    translate: 0 12px;
-    scale: 0.95;
-    opacity: 0;
-    transition-duration: var(--dur-pop-out);
-    transition-timing-function: var(--ease-in);
   }
   /* 44px for a finger. */
   @media (pointer: coarse) {
@@ -1222,6 +1196,67 @@ html[data-stack-tight] [data-slot="chat-room"] {
       inset: -4px;
     }
   }
+}
+/* It floats 12px above the composer. It is a circle as large as the composer's own, and a capsule when it says
+   something: the arrow stays in its round end. Its margins keep it in the middle: `translate` is for how it comes and
+   goes. */
+[data-slot="scroll-to-end"] {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(var(--composer-inset, 0px) + 12px);
+  justify-content: flex-start;
+  gap: 0;
+  width: fit-content;
+  margin-inline: auto;
+  /* Something came while the reader was further up, or waits for their answer: it says so, in the accent. */
+  &[data-news] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--primary) 85%, #000),
+      0 4px 14px color-mix(in srgb, var(--primary) 25%, transparent);
+  }
+  @media (hover: hover) {
+    &[data-news]:hover {
+      background: var(--primary-hover);
+    }
+  }
+  /* The reader is at the end. */
+  &[inert] {
+    translate: 0 12px;
+    scale: 0.95;
+    opacity: 0;
+    transition-duration: var(--dur-pop-out);
+    transition-timing-function: var(--ease-in);
+  }
+}
+/* The line over the composer: what can be done with the talk is at its start, the button to the end at its end. Between
+   them the talk can be touched. */
+[data-slot="chat-actions"] {
+  display: flex;
+  width: 100%;
+  max-width: 48rem;
+  margin-inline: auto;
+  padding-bottom: 12px;
+  pointer-events: none;
+}
+[data-slot="chat-action"] {
+  position: relative;
+  gap: 6px;
+  padding-inline: 12px 14px;
+  pointer-events: auto;
+}
+[data-slot="chat-room"]:has([data-slot="chat-action"]) [data-slot="scroll-to-end"] {
+  inset-inline: max(16px, (100% - 48rem) / 2);
+  bottom: calc(var(--composer-inset, 0px) - 36px);
+  margin-inline-end: 0;
+}
+/* On a narrow phone its words make room for those of the other. */
+[data-slot="chat-room"]:has([data-news]) [data-slot="chat-action"] {
+  max-width: calc(100% - 160px);
+}
+[data-slot="chat-room"]:has([data-news="asks"]) [data-slot="chat-action"] {
+  max-width: calc(100% - 184px);
 }
 /* For a finger, what can be done with a selection is in its place. */
 @media (pointer: coarse) {
@@ -1235,7 +1270,6 @@ html[data-stack-tight] [data-slot="chat-room"] {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  font-weight: 600;
   font-variant-numeric: tabular-nums;
   & > span {
     display: block;

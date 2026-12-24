@@ -43,7 +43,7 @@ import { Talk } from "./Talk"
 import { useRowParts } from "./use-row-parts"
 
 /** The talk of a session, and where the person writes. */
-export function SessionRoom({ session, above }: { session: Session; above?: ReactNode }) {
+export function SessionRoom({ session, action }: { session: Session; action?: ReactNode }) {
   const { id: sessionId } = session
   const place = usePlace(sessionId)
   const { node: there } = place
@@ -128,9 +128,9 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
       <ChatRoom
         key={sessionId}
         chat={sessionId}
+        action={action}
         composer={
           <div ref={composer}>
-            {above}
             {takeovers.isHere && isOnScreen && takeovers.taken === session.takeover?.requestId && (
               <TakeoverNotice session={session} className="mx-auto mb-2 w-full max-w-3xl" />
             )}
