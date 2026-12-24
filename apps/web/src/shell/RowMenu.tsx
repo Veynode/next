@@ -1,6 +1,6 @@
 import { useMode } from "@veynode/navigation/react"
 import { ContextMenu, ContextMenuTrigger, DropdownMenuContent } from "@veynode/ui"
-import { type ReactElement, type ReactNode, useRef } from "react"
+import type { ReactElement, ReactNode } from "react"
 
 import { useAppNavigator } from "../navigation"
 
@@ -17,28 +17,18 @@ export function RowMenu(props: {
 }) {
   const navigator = useAppNavigator()
   const phone = useMode() === "stack"
-  const held = useRef(false)
   return (
     <ContextMenu
       onOpenChange={(opens, details) => {
         if (!opens) return
         if (!props.onOpen()) return details.cancel()
-        held.current = true
         if (!phone) return
         details.cancel()
         // Android tells of one long press twice.
         if (navigator.getState().overlays.length === 0) navigator.openOverlay(props.overlay, { param: props.param })
       }}
     >
-      <ContextMenuTrigger
-        render={props.row}
-        className="select-none"
-        onTouchStart={() => {
-          held.current = false
-        }}
-        // The finger that opened it does not tap as well.
-        onTouchEnd={(event) => held.current && event.preventDefault()}
-      >
+      <ContextMenuTrigger render={props.row} className="select-none">
         {props.children}
       </ContextMenuTrigger>
       <DropdownMenuContent className="w-56">{props.items}</DropdownMenuContent>

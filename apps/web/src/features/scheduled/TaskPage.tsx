@@ -12,7 +12,6 @@ import {
   PageRow,
   Spinner,
   SwitchAction,
-  toast,
   useCopy,
 } from "@veynode/ui"
 import { MessageResponse } from "@veynode/ui/markdown"
@@ -140,7 +139,7 @@ function Done({ place, task, run, chat }: { place: Place; task: ScheduledTask; r
       <MessageResponse>{text}</MessageResponse>
       <Buttons>
         {chat}
-        <Button variant="secondary" onClick={() => copy(text).catch(() => toast.error("Could not copy"))}>
+        <Button variant="secondary" onClick={() => void copy(text)}>
           {copied ? "Copied" : "Copy"}
         </Button>
       </Buttons>

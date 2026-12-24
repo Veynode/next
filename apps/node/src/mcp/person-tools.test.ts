@@ -167,7 +167,7 @@ test("an agent that Veynode knows by itself is here, or has a command for the pe
 
 test("installs an agent once, after the person said yes", async () => {
   const { call, asked, did, installing } = setup();
-  expect((await call("install_agent", { agent: "google" })).text).toContain("Gemini CLI (gemini)");
+  expect((await call("install_agent", { agent: "google gemini" })).text).toBe("Which of these: Gemini CLI (gemini)");
   const first = call("install_agent", { agent: "Gemini CLI" });
   while (did.length === 0) await Promise.resolve();
   const second = call("install_agent", { agent: "gemini" });

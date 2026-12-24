@@ -1,26 +1,36 @@
 import { type DragControls, useDragControls } from "@veynode/ui"
-import { type MouseEvent, type PointerEvent, useEffect, useEffectEvent, useRef, useState } from "react"
+import { type MouseEvent, type PointerEvent, type TouchEvent, useEffect, useEffectEvent, useRef, useState } from "react"
 
-/** How long a finger rests on a row to lift it; before that it scrolls the list. */
+/** How long a finger rests on it to lift it; before that it scrolls the list. */
 const LIFT = 250
 /** How far it may tremble meanwhile. */
 const SLOP = 8
 
+type Options = {
+  /** Which way its list goes. */
+  axis: "x" | "y"
+  onLift?: () => void
+  /** Whether it is to be kept: not after Escape, or once its menu came. */
+  onDrop: (keep: boolean) => void
+}
+
 /**
- * A row that can be dragged: with a mouse at once, with a finger after a rest. `item` is for the `Reorder.Item` that
- * moves, `handle` for the part that is pressed. `onDrop` hears whether it is to be kept: not after Escape, or once
- * its menu came.
+ * A row or a tab that can be dragged: with a mouse at once, with a finger after a rest. `item` is for the
+ * `Reorder.Item` that moves, `handle` for the part that is pressed. Whatever scrolls the list keeps still while
+ * something in it is `data-lifted`.
  *
  * A long press is also how a finger asks for the menu. That comes when the finger lets go of a row it did not drag:
  * before, there is no telling which of the two it will be, and no hurry to begin.
  */
-export function useLift({ onLift, onDrop }: { onLift: () => void; onDrop: (keep: boolean) => void }) {
+export function useLift({ axis, onLift, onDrop }: Options) {
   const controls: DragControls = useDragControls()
   /** A finger that has not lifted it yet: where it came down, and its last event. */
   const press = useRef<{ x: number; y: number; timer: number; last: globalThis.PointerEvent } | undefined>(undefined)
   /** A finger is on it, and whether it was there long enough for the menu. */
   const finger = useRef<{ wantsMenu: boolean } | undefined>(undefined)
   const pressed = useRef<{ by: Element; pointer: number } | undefined>(undefined)
+  /** Its menu came with this press. */
+  const opened = useRef(false)
   const kept = useRef(true)
   const dragged = useRef(false)
   const [up, setUp] = useState(false)
@@ -50,6 +60,7 @@ export function useLift({ onLift, onDrop }: { onLift: () => void; onDrop: (keep:
       return false
     }
     cancel()
+    opened.current = true
     return true
   }
 
@@ -82,7 +93,7 @@ export function useLift({ onLift, onDrop }: { onLift: () => void; onDrop: (keep:
     up,
     onMenu,
     item: {
-      drag: canDrag && ("y" as const),
+      drag: canDrag && axis,
       dragListener: false,
       dragControls: controls,
       dragElastic: 0,
@@ -93,7 +104,7 @@ export function useLift({ onLift, onDrop }: { onLift: () => void; onDrop: (keep:
         const { by, pointer } = pressed.current ?? {}
         if (by?.isConnected && pointer !== undefined) by.setPointerCapture(pointer)
         setUp(true)
-        onLift()
+        onLift?.()
       },
       onDragEnd: () => {
         letGo()
@@ -105,8 +116,9 @@ export function useLift({ onLift, onDrop }: { onLift: () => void; onDrop: (keep:
       "data-lifted": up || undefined,
       onPointerDown: (e: PointerEvent) => {
         dragged.current = false
+        opened.current = false
         finger.current = undefined
-        if (e.button !== 0 || (e.target as Element).closest("input")) return
+        if (e.button !== 0 || (e.target as Element).closest("input, [data-close]")) return
         kept.current = true
         setCanDrag(true)
         pressed.current = { by: e.currentTarget, pointer: e.pointerId }
@@ -138,6 +150,8 @@ export function useLift({ onLift, onDrop }: { onLift: () => void; onDrop: (keep:
           new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX, clientY }),
         )
       },
+      // The finger that opened the menu does not tap as well.
+      onTouchEnd: (e: TouchEvent) => opened.current && e.preventDefault(),
       onPointerCancel: () => {
         finger.current = undefined
         cancel()

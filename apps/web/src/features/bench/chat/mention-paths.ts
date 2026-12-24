@@ -6,8 +6,10 @@ const MOST_FILES = 30
  * slash at the end. Then the files.
  */
 export function withFolders(files: string[], words: string): string[] {
-  const wanted = words.toLowerCase()
-  const has = (path: string) => path.toLowerCase().includes(wanted)
+  // macOS may keep a letter and its accent apart.
+  const plain = (text: string) => text.normalize("NFC").toLowerCase()
+  const wanted = plain(words)
+  const has = (path: string) => plain(path).includes(wanted)
   const folders = new Set<string>()
   for (const file of files)
     for (let end = file.indexOf("/"); end >= 0; end = file.indexOf("/", end + 1)) {

@@ -1,5 +1,7 @@
 import { editingOf, MODIFIERS } from "@veynode/protocol/keys"
 
+import { softKeyOf } from "../../../shell/soft-keyboard"
+
 const { Alt, Control, Meta, Shift } = MODIFIERS
 
 type Held = Pick<KeyboardEvent, "altKey" | "ctrlKey" | "metaKey" | "shiftKey">
@@ -29,17 +31,11 @@ export function pressOf(down: boolean, press: Press, modifiers: number, there: b
   }
 }
 
-/** The keys that soft keyboards tell only what they do of. */
-const SOFT: Record<string, { key: string; keyCode: number }> = {
-  deleteContentBackward: { key: "Backspace", keyCode: 8 },
-  deleteWordBackward: { key: "Backspace", keyCode: 8 },
-  deleteContentForward: { key: "Delete", keyCode: 46 },
-  insertLineBreak: { key: "Enter", keyCode: 13 },
-  insertParagraph: { key: "Enter", keyCode: 13 },
-}
+const KEY_CODES = { Backspace: 8, Enter: 13, Delete: 46 }
+/** The key of a soft keyboard, which tells only what it does. */
 export function softPressOf(inputType: string): Press | undefined {
-  const { key, keyCode } = SOFT[inputType] ?? {}
-  if (key === undefined || keyCode === undefined) return undefined
+  const key = softKeyOf(inputType)
+  if (!key) return undefined
   const none = { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false }
-  return { key, code: key, keyCode, repeat: false, location: 0, ...none }
+  return { key, code: key, keyCode: KEY_CODES[key], repeat: false, location: 0, ...none }
 }

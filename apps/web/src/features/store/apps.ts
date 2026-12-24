@@ -1,4 +1,5 @@
 import type { McpServerInfo, Params } from "@veynode/protocol"
+import { hasWords } from "@veynode/ui"
 
 import { BASE } from "../../data/hosted"
 import type { Place } from "../../data/nodes"
@@ -95,10 +96,5 @@ export function stateOf({ status, switchedOff }: McpServerInfo) {
 }
 
 /** Those with all the words the person looks for. */
-export function foundApps(find: string): StoreApp[] {
-  const words = find.toLowerCase().split(/\s+/)
-  return apps.filter(({ name, by, what }) => {
-    const text = `${name} ${by} ${what}`.toLowerCase()
-    return words.every((word) => text.includes(word))
-  })
-}
+export const foundApps = (find: string): StoreApp[] =>
+  apps.filter(({ name, by, what }) => hasWords(`${name} ${by} ${what}`, find))
