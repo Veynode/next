@@ -80,7 +80,13 @@ async function ignoredOf(folders: Listed[]): Promise<Set<string>> {
     asked.set(top, [...(asked.get(top) ?? []), ...entries.map(({ name }) => join(at, name))]);
   }
   const said = await Promise.all(
-    [...asked].map(async ([top, paths]) => (await git(top, ["check-ignore", "-z", "--stdin"], paths.join("\0"))) ?? []),
+    [...asked].map(async ([top, paths]) => {
+      // By the rules alone first: with the index Git goes through all of that for each path.
+      const matching = await git(top, ["check-ignore", "--no-index", "-z", "--stdin"], paths.join("\0"));
+      if (!matching?.length) return [];
+      // What is in the index is not ignored, whatever the rules say.
+      return (await git(top, ["check-ignore", "-z", "--stdin"], matching.join("\0"))) ?? [];
+    }),
   );
   return new Set(said.flat());
 }
