@@ -17,7 +17,7 @@ export const DeleteDialog: OverlayComponent = ({ overlay, close }) => {
         <DialogTitle className="leading-normal">{missing}</DialogTitle>
       </DialogHeader>
     )
-  const { id, title } = session
+  const { id, title, agent } = session
   const remove = () => {
     const { node: there } = nodes.of(id)
     if (!connected(there)) return
@@ -29,7 +29,9 @@ export const DeleteDialog: OverlayComponent = ({ overlay, close }) => {
     <>
       <DialogHeader>
         <DialogTitle className="line-clamp-2 leading-normal wrap-anywhere">Delete “{title}”?</DialogTitle>
-        <DialogDescription>Anything running in it stops.</DialogDescription>
+        <DialogDescription>
+          Anything running in it stops.{agent !== undefined && " The agent may keep its own copy."}
+        </DialogDescription>
       </DialogHeader>
       <DialogAnswers>
         <Button variant="destructive" size="lg" onClick={remove}>

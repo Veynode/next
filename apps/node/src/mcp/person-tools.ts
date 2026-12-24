@@ -136,7 +136,7 @@ function changeChats(house: House, own: string): OwnTool {
     name: "change_chats",
     title: "Change chats",
     description:
-      "Archives chats, takes them back from there, renames one, or deletes them for good, which asks the person. Prefer to archive: nothing is lost " +
+      "Archives chats, takes them back from there, renames one, or deletes them, which asks the person and leaves what their agents keep themselves. Prefer to archive: nothing is lost " +
       "by it, and a chat comes back by itself when something happens in it. One that works or waits for the person " +
       "cannot be archived, and so not this one; neither can a terminal.",
     reads: false,
@@ -165,7 +165,7 @@ function changeChats(house: House, own: string): OwnTool {
             .toSorted()
             .join(" ")}`,
           title: asked.length === 1 ? "Delete a chat" : `Delete ${asked.length} chats`,
-          text: `${asked.map((chat) => `“${chat.title || "Untitled"}”`).join(", ")}. This cannot be undone, and anything running in them stops.`,
+          text: `${asked.map((chat) => `“${chat.title || "Untitled"}”`).join(", ")}. Veynode forgets them, and anything running in them stops. Their agents may keep their own copies.`,
           once: "always",
         });
       }
