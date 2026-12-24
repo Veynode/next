@@ -51,6 +51,8 @@ export type AgentComposerProps = {
    * rejected as `onSend`. Without this the agent gets the words.
    */
   onShell?: ((command: string) => Promise<unknown>) | undefined
+  /** `onStop` ends such a command too. */
+  stopsShell?: boolean | undefined
   /** What was asked before, the newest at the end, for the arrows: asked for anew each time they begin. */
   onRecall?: (() => Promise<string[]>) | undefined
   /** What can be named with an @. */
@@ -88,6 +90,7 @@ export function AgentComposer({
   onAside,
   onAfresh,
   onShell,
+  stopsShell = false,
   onRecall,
   mentions,
   onLater,
@@ -246,7 +249,7 @@ export function AgentComposer({
   const canSend =
     shell === undefined ? reading.length === 0 && (text.trim() !== "" || attached.length > 0) : shell !== ""
   const waits = state.queue.length > 0
-  const canStop = running || shells.length > 0
+  const canStop = running || (stopsShell && shells.length > 0)
 
   /**
    * The keys of Claude Code: up takes back what waits, or else brings back what was asked before; Escape stops, Enter with

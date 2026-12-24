@@ -53,6 +53,9 @@ import { MentionIcon } from "./MentionIcon"
 import { useMentions } from "./use-mentions"
 import { useRowParts } from "./use-row-parts"
 
+/** The first version that ends a command of the person's when they press Stop. */
+const STOPS_SHELL_SINCE = 51
+
 /** The talk of a session, and where the person writes. */
 export function SessionRoom({ session, action }: { session: Session; action?: ReactNode }) {
   const { id: sessionId } = session
@@ -173,6 +176,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                 onAside={isSide ? undefined : askAside}
                 onAfresh={startAfresh}
                 onShell={(command) => there.request("session/shell", { sessionId, command })}
+                stopsShell={place.view.protocol >= STOPS_SHELL_SINCE}
                 onRecall={() => there.request("session/prompts", { sessionId })}
                 place={place}
                 beside={beside}
