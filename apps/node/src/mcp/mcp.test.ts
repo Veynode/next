@@ -381,8 +381,11 @@ test("an App that is only opened on another device does not talk over what the p
   await note(null, false);
   const heard = async () => ((await turn(sessionId, "prompt")) as string[]).at(-1);
   expect(await heard()).toContain("20% is chosen");
-  // The agent has heard that.
+  // The agent has heard that, and it still holds.
   await note("nothing is chosen", false);
+  expect(await heard()).toBe("prompt");
+  // Now the person takes it back.
+  await note("nothing is chosen", true);
   expect(await heard()).toContain("nothing is chosen");
 });
 

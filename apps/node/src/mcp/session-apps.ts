@@ -36,11 +36,8 @@ export type AppsSession = {
   name: string;
 };
 
-/**
- * `said`: in the App's own words. `did`: what it had done since the agent last heard. `pressed`: the person did something
- * in the copy of the App that said it.
- */
-type Note = { title: string; server: string; said: string | null; did: string[]; pressed?: boolean };
+/** `said`: in the App's own words. `did`: what it had done since the agent last heard. */
+type Note = { title: string; server: string; said: string | null; did: string[] };
 
 const ALWAYS = "always";
 const DECLINED = "The person did not allow this";
@@ -64,6 +61,8 @@ export class SessionApps {
   readonly #servers: McpServers;
   readonly #session: AppsSession;
   readonly #notes = new Map<string, Note>();
+  /** Those the person did something in. The agent may have heard of it: that is no reason to take it back. */
+  readonly #pressed = new Set<string>();
   /** Those with a tab. */
   #tabs = new Set<string>();
   /** Tools the person allows in this session without a question, once they were read from its log. */
@@ -147,6 +146,7 @@ export class SessionApps {
       this.#session.log({ type: "app", app: { ...app, toolCallId: undefined, view } });
       this.#session.log({ type: "app_result", appId, result: shown.result });
     }
+    if (from.#pressed.has(appId)) this.#pressed.add(appId);
     const note = from.#notes.get(appId);
     if (!note) return;
     from.#notes.delete(appId);
@@ -235,11 +235,11 @@ export class SessionApps {
   /** `pressed`: undefined from a page that does not know. */
   note(appId: string, text: string | null, pressed?: boolean): void {
     const { title, server } = this.#app(appId);
-    const before = this.#notes.get(appId);
+    if (pressed) this.#pressed.add(appId);
     // It was only opened, as on a second device, and says how it starts.
-    if (pressed === false && before?.pressed) return;
+    else if (pressed === false && this.#pressed.has(appId)) return;
     if (text === null) this.#notes.delete(appId);
-    else this.#notes.set(appId, { title, server, did: before?.did ?? [], said: text, pressed: pressed === true });
+    else this.#notes.set(appId, { title, server, did: this.#notes.get(appId)?.did ?? [], said: text });
     this.#session.onNotes(this.notes);
   }
 
