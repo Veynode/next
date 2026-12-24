@@ -128,7 +128,6 @@ export type Results = {
   "account/recover": SignedInAs;
   "account/start_over": SignedInAs;
   "account/forgot": null;
-  "account/reset": SignedInAs;
   "account/login_code": { code: string; until: number };
   "account/peek": { email: string };
   "account/join": null;

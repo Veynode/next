@@ -28,7 +28,6 @@ const answers: { [M in Method]?: (params: Params<M>) => Promise<Results[M]> } = 
   "account/recover": (params) => account.recover(params),
   "account/start_over": () => account.startOver(),
   "account/forgot": (params) => done(account.forgot(params)),
-  "account/reset": (params) => account.reset(params),
   "account/login_code": () => account.loginCode(),
   "account/change_password": (params) => done(account.changePassword(params)),
   "account/recovery_code": () => account.recoveryCode(),

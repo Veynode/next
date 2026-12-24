@@ -876,7 +876,6 @@ export function serve(options: ServerOptions) {
     "account/recover": (params) => account.recover(params),
     "account/start_over": () => account.startOver(),
     "account/forgot": (params) => done(account.forgot(params)),
-    "account/reset": (params) => account.reset(params),
     "account/login_code": () => account.loginCode(),
     "account/peek": (params) => account.peek(params),
     "account/join": (params) => done(account.join(params)),

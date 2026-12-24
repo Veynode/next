@@ -483,9 +483,8 @@ const requestSchemas = {
   /** Opens the root key after `key-lost`, or makes a new one: then each other device has to sign in again. */
   "account/recover": z.object({ code: z.string().max(100) }),
   "account/start_over": z.object({}),
-  /** Mails a link to choose a new password, on a page of the gateway. `token`: what is in it. */
+  /** Mails a link to choose a new password, on a page of the gateway, which asks no computer for it. */
   "account/forgot": z.object({ email: accountEmail, gateway }),
-  "account/reset": z.object({ token: z.string().max(200), email: accountEmail, password }),
   /** A code that signs one more computer in, for ten minutes. `code`: all that follows `vn login`. */
   "account/login_code": z.object({}),
   /** Whose account a login code is of, and then signing in with it. */
