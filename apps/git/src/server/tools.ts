@@ -317,8 +317,8 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
   change(
     "discard",
     "Takes a file back to the last commit. One that is not in it is deleted",
-    { path },
-    (repository, { path: file }) => repository.discard(file),
+    { path, version: z.string().optional().describe("That of the file the person saw") },
+    (repository, { path: file, version }) => repository.discard(file, version),
   );
   return server;
 }

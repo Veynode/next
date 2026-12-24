@@ -22,7 +22,7 @@ import { type ReactElement, type ReactNode, useRef, useState } from "react"
 import type { GitFile } from "../git"
 import { act, addToContext, change, placeOf, type Scope, useView } from "./store"
 
-type File = Pick<GitFile, "path" | "kind">
+type File = Pick<GitFile, "path" | "kind"> & { version?: string }
 type FileProps = { file: File; scope: Scope }
 
 const ADD = "Add to Context"
@@ -38,7 +38,8 @@ const copyPath = ({ path }: File) =>
   void (async () => navigator.clipboard.writeText(path))().catch(() => toast.error("Could not copy"))
 const showHistory = ({ path }: File, blame = false) =>
   change({ scope: "history", log: { ref: "HEAD", path, blame }, opened: undefined })
-const discard = ({ path }: File) => void act("discard", { path }).catch((error: Error) => toast.error(error.message))
+const discard = ({ path, version }: File) =>
+  void act("discard", { path, version }).catch((error: Error) => toast.error(error.message))
 
 /** What the scope and the chat allow. */
 function useAllowed({ file: { path, kind }, scope }: FileProps) {
@@ -83,8 +84,10 @@ function FileMenuItems({ file, scope }: FileProps) {
 type FileMenuProps = FileProps & { row: ReactElement; children: ReactNode }
 
 /** A file's row. What can be done with it comes with a right click or a long press: in a menu, on a phone in a dialog. */
-export function FileMenu({ file, scope, row, children }: FileMenuProps) {
+export function FileMenu({ file: now, scope, row, children }: FileMenuProps) {
   const phone = useIsMobile()
+  // As it was when the menu was opened: an agent may write on, and only what the person saw is to go.
+  const [file, setFile] = useState(now)
   const [open, setOpen] = useState(false)
   const held = useRef(false)
   return (
@@ -92,6 +95,7 @@ export function FileMenu({ file, scope, row, children }: FileMenuProps) {
       <ContextMenu
         onOpenChange={(opens, details) => {
           if (!opens) return
+          setFile(now)
           held.current = true
           if (!phone) return
           details.cancel()
