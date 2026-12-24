@@ -1,5 +1,5 @@
 import { withoutSecrets } from "@veynode/protocol";
-import { cut, plainText, writtenLine } from "@veynode/protocol/printed";
+import { beginning, cut, plainText, writtenLine } from "@veynode/protocol/printed";
 import { z } from "zod";
 
 import type { Bench } from "../bench";
@@ -204,7 +204,7 @@ function seeAt<T>(
     const isLoaded = await look.settled();
     const there = await enter(look);
     const { title, width, height, isDark, status, content } = await look.shown();
-    const name = plainText(title.replace(/\s+/g, " ").trim()).slice(0, MOST_TITLE);
+    const name = beginning(plainText(title.replace(/\s+/g, " ").trim()), MOST_TITLE);
     const about = [
       ...(name ? [name] : []),
       `${withoutSecrets(there.url)} at ${width} x ${height} px${isDark ? ", in dark mode" : ""}`,

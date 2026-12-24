@@ -8,6 +8,7 @@ import {
   THEMES,
   YOURS_ENGINE,
 } from "@veynode/protocol";
+import { beginning } from "@veynode/protocol/printed";
 import { z } from "zod";
 
 import type { WebPages } from "../bench/web/pages";
@@ -128,7 +129,7 @@ function listChats(house: House, own: string): OwnTool {
         .map(({ id, title, agent, cwd, noFolder, status, updatedAt, said, takeover }) => ({
           ...{ id, title, agent: agent ?? "terminal", folder: noFolder ? undefined : cwd },
           ...{ status: takeover ? "waiting" : status, used: new Date(updatedAt).toISOString() },
-          ...{ said: said?.slice(0, 120), this_one: id === own || undefined },
+          ...{ said: said && beginning(said, 120), this_one: id === own || undefined },
         }));
       return JSON.stringify({ chats, more: found.length - chats.length || undefined });
     },

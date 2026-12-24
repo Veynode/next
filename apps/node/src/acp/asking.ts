@@ -1,4 +1,5 @@
 import type { Asking, SessionEntry, SessionEvent, ToolCallUpdate, ToolKind } from "@veynode/protocol";
+import { beginning } from "@veynode/protocol/printed";
 
 import { VEYNODE } from "../mcp/servers";
 
@@ -81,6 +82,6 @@ function commandOf(toolCall: ToolCallUpdate, events: SessionEvent[]): string | u
 export function cut(text: string): string {
   const lines = text.trim().split("\n");
   const short = lines.slice(0, MOST_LINES).join("\n");
-  if (short.length > LONGEST) return `${short.slice(0, LONGEST).trimEnd()}…`;
+  if (short.length > LONGEST) return `${beginning(short, LONGEST).trimEnd()}…`;
   return lines.length > MOST_LINES ? `${short}…` : short;
 }

@@ -1,3 +1,4 @@
+import { beginning } from "@veynode/protocol/printed";
 import type { Server, ServerWebSocket } from "bun";
 import { tmpdir } from "node:os";
 
@@ -204,7 +205,7 @@ export class AgentBrowser {
       .map((text) => text.trim())
       .filter(Boolean)
       .join("\n");
-    const text = said.length > MOST_TEXT ? `${said.slice(0, MOST_TEXT)}\n(Cut off here)` : said;
+    const text = said.length > MOST_TEXT ? `${beginning(said, MOST_TEXT)}\n(Cut off here)` : said;
     // Not known is no failure: it has said all it had to.
     if ((await codeOf(child)) ?? 0) throw new Error(text || "agent-browser failed and did not say why");
     return text || "Done";

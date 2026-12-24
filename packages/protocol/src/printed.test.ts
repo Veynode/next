@@ -1,8 +1,13 @@
 import { expect, test } from "bun:test";
 
-import { plainBody, plainHeaders, plainText, print, printAll, writtenLine } from "./printed";
+import { beginning, plainBody, plainHeaders, plainText, print, printAll, writtenLine } from "./printed";
 
 const text = (value: string) => ({ type: "string", value });
+
+test("a text is not cut within an emoji", () => {
+  expect(beginning("ab😀", 3)).toBe("ab");
+  expect(beginning("ab😀c", 4)).toBe("ab😀");
+});
 
 test("a call of the console is written as a browser writes it", () => {
   const list = {

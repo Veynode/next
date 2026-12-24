@@ -1,3 +1,5 @@
+import { beginning } from "@veynode/protocol/printed";
+
 import { codeOf, endGroup, isWindows, OWN_GROUP, shell, shellCommand, withSearchPath } from "../programs";
 
 /** As long as Claude Code gives a command. */
@@ -70,7 +72,7 @@ class Kept {
     for await (const chunk of stream) {
       if (this.text.length > MOST) continue;
       this.text += decoder.decode(chunk, { stream: true });
-      if (this.text.length > MOST) this.text = `${this.text.slice(0, MOST)}\n(The rest is left out)`;
+      if (this.text.length > MOST) this.text = `${beginning(this.text, MOST)}\n(The rest is left out)`;
     }
   }
 }

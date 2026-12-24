@@ -35,6 +35,7 @@ import type {
   Workflow,
 } from "@veynode/protocol";
 import { type Letter, nameOfSelection, readLetter, readSelection } from "@veynode/protocol";
+import { beginning } from "@veynode/protocol/printed";
 import { resolve } from "node:path";
 
 import { runOnce } from "../bench/run-once";
@@ -1911,7 +1912,7 @@ function titleOf(content: ContentBlock[]): string {
       )
       .filter(Boolean)
       .join(", ");
-  return words.replace(/\s+/g, " ").trim().slice(0, TITLE_LENGTH) || "New chat";
+  return beginning(words.replace(/\s+/g, " ").trim(), TITLE_LENGTH) || "New chat";
 }
 
 /** In a line, not a block: that breaks, so that all of it is seen. */
