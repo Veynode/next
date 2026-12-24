@@ -35,6 +35,7 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-hover: var(--sidebar-hover);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
   --color-ring: var(--ring);
@@ -128,6 +129,8 @@
   --sidebar: transparent;
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-accent: #fff;
+  /* A row under the pointer: a shade on the paper or the glass, never the white of the row that is open. */
+  --sidebar-hover: rgb(11 13 18 / 0.05);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: #e6e6e9;
   --sidebar-ring: var(--primary);
@@ -215,6 +218,7 @@
   --sidebar: transparent;
   --sidebar-foreground: #f5f5f7;
   --sidebar-accent: #242428;
+  --sidebar-hover: rgb(255 255 255 / 0.05);
   --sidebar-accent-foreground: #f5f5f7;
   --sidebar-border: rgb(255 255 255 / 0.1);
 

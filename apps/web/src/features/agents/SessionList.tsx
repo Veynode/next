@@ -355,7 +355,7 @@ const SessionRow = memo(function SessionRow(props: {
     >
       <SidebarMenuSubButton
         // What is too long is cut off by itself, and the icon may hop over the edge.
-        className={`overflow-visible group-data-popup-open/menu-sub-item:bg-sidebar-accent has-[input]:bg-muted has-[input]:ring-2 has-[input]:ring-ring ${lift.up ? "scale-[1.03] bg-(--raised) shadow-lg" : ""}`}
+        className={`overflow-visible group-data-popup-open/menu-sub-item:bg-sidebar-hover has-[input]:bg-muted has-[input]:ring-2 has-[input]:ring-ring ${lift.up ? "scale-[1.03] bg-(--raised) shadow-lg" : ""}`}
         isActive={open}
         data-session={session.id}
         // Or the browser drags the link itself.
@@ -440,7 +440,7 @@ function FolderRow(props: {
       {hides && hides.status !== "idle" && <StatusMark status={hides.status} />}
     </>
   )
-  const look = `${FOLDER_ROW} outline-hidden select-none ring-sidebar-ring hover:bg-sidebar-accent data-popup-open:bg-sidebar-accent ${hides?.open ? "bg-sidebar-accent" : ""}`
+  const look = `${FOLDER_ROW} outline-hidden select-none ring-sidebar-ring ${hides?.open ? "bg-sidebar-accent" : "hover:bg-sidebar-hover data-popup-open:bg-sidebar-hover"}`
   if (noFolder)
     return (
       <CollapsibleTrigger className={look} {...lift.handle}>
