@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Desktop } from "./desktop";
+import { Desktop, findEngine } from "./desktop";
 
 test("an engine that was missing is looked for again, and says itself why it does not start", async () => {
   const home = mkdtempSync(join(tmpdir(), "veynode-desktop-"));
@@ -228,6 +228,28 @@ test("a stream that does not open is only put down to other pages when there are
     await expect(open()).rejects.toThrow("too many pages");
   } finally {
     desktop.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("an engine of screen-relay that Veynode cannot speak with is not taken, however new it is", () => {
+  const home = mkdtempSync(join(tmpdir(), "veynode-desktop-"));
+  const before = process.env.XDG_DATA_HOME;
+  process.env.XDG_DATA_HOME = home;
+  const install = (version: string) => {
+    const folder = join(home, "screen-relay", "engine", version);
+    mkdirSync(folder, { recursive: true });
+    for (const name of ["relay-engine", "relay-engine.exe"]) writeFileSync(join(folder, name), "");
+    return folder;
+  };
+  try {
+    install("0.3.0");
+    expect(findEngine(join(home, "own"))).toBeUndefined();
+    const known = install("0.2.0");
+    expect(findEngine(join(home, "own"))).toStartWith(known);
+  } finally {
+    if (before === undefined) delete process.env.XDG_DATA_HOME;
+    else process.env.XDG_DATA_HOME = before;
     rmSync(home, { recursive: true, force: true });
   }
 });

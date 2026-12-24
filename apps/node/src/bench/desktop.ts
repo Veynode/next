@@ -18,6 +18,8 @@ const START_MS = 8_000;
 const AWAY_MS = 15_000;
 /** Pages that ask for a picture of the screen within this get the same one. */
 const SAME_MS = 5_000;
+/** Of screen-relay, which may sign in another way in the next one. */
+const VERSION = "0.2.0";
 /** So many pages an engine shows the screen to. */
 const MOST_PAGES = 4;
 const PROGRAM = process.platform === "win32" ? "relay-engine.exe" : "relay-engine";
@@ -42,11 +44,14 @@ const TAKEN = 4001;
 
 /**
  * The engine the person put into Veynode's folder, the one that came with Veynode (`own`: the folder it is in), or the
- * one `screen-relay install` has built.
+ * one `screen-relay install` has built, of the version Veynode can speak with.
  */
 export function findEngine(home: string, own?: string): string | undefined {
   const built = join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "screen-relay", "engine");
-  const versions = existsSync(built) ? readdirSync(built).sort(Bun.semver.order).reverse() : [];
+  const versions = (existsSync(built) ? readdirSync(built) : [])
+    .filter((version) => Bun.semver.satisfies(version, `~${VERSION}`))
+    .sort(Bun.semver.order)
+    .reverse();
   return [
     join(home, "screen-relay"),
     ...(own === undefined ? [] : [own]),
@@ -278,7 +283,7 @@ export class Desktop {
       const program = this.#find();
       if (!program)
         throw new Error(
-          "Remote desktop needs screen-relay. Run there: npm install -g screen-relay && screen-relay install",
+          `Remote desktop needs screen-relay. Run there: npm install -g screen-relay@${VERSION} && screen-relay install`,
         );
       const token = crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "");
       const folder = join(this.#home, "desktop");
