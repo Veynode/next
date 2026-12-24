@@ -76,6 +76,33 @@ test("of a file it made, which OpenCode has only in the input, the diff is there
   expect(wrote(logOf(events), "/w", "/w/a.ts")).toBe(true);
 });
 
+test("a command that is the title of its call by the end is said once, and the summary of a long chat not at all", () => {
+  const rawInput = { command: "bun test", description: "Run the tests" };
+  const events = log(
+    call({ toolCallId: "t", kind: "execute", title: "Terminal", rawInput }, "tool_call"),
+    { type: "permission", requestId: "r", toolCall: { toolCallId: "t", title: "bun test", rawInput }, options: [] },
+    call({ toolCallId: "t", status: "completed" }),
+    call({ toolCallId: "o", kind: "execute", title: "Tests", status: "completed", rawInput }, "tool_call"),
+    {
+      type: "update",
+      update: {
+        sessionUpdate: "compaction_update",
+        compactionId: "c",
+        status: "completed",
+        summary: [{ type: "text", text: LONG }],
+      },
+    },
+  );
+  const [first, asked, , other, summed] = outline(events, 0);
+  const { description } = rawInput;
+  expect(first).toMatchObject({ update: { rawInput: { description } } });
+  expect(asked).toMatchObject({ toolCall: { rawInput: { description } } });
+  expect(JSON.stringify([first, asked])).not.toContain("command");
+  expect(other).toMatchObject({ update: { rawInput } });
+  expect(summed).toMatchObject({ update: { compactionId: "c", status: "completed" } });
+  expect(sizeOf([summed!])).toBeLessThan(200);
+});
+
 test("a file counts as written once its call has gone through", () => {
   const edits = (toolCallId: string, path: string, status: "completed" | "failed") =>
     call({ toolCallId, kind: "edit", status, content: [{ type: "diff", path, oldText: null, newText: "a" }] });

@@ -1,9 +1,10 @@
-import type { ToolCallContent, ToolKind } from "./acp";
+import type { ToolCallContent, ToolCallUpdate, ToolKind } from "./acp";
 import { stepPictureOf } from "./pictures";
 
 /**
  * What a tool brought back can be a whole file, and is seldom looked at. Once a call has ended a page gets and keeps
- * only the beginning of a long text of it, and of a long diff what its line says. `session/call` has the rest.
+ * only the beginning of a long text of it, and of a long diff what its line says, and nothing that it does not read
+ * (`toldCall`). `session/call` has the rest.
  */
 
 /** A text up to this long is never cut. */
@@ -59,6 +60,68 @@ export function beforePatch(now: string, patch: string): string | undefined {
   return [...before, ...lines.slice(at)].join("\n");
 }
 
+const record = (value: unknown): Record<string, unknown> =>
+  value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
+
+/** What a page reads of what an agent gave its tool. A page that is to read more of it finds it only once it is here. */
+export function inputOf(rawInput: unknown): { command?: string; description?: string; content?: string } {
+  const { command, description, content } = record(rawInput);
+  return {
+    ...(typeof command === "string" && { command }),
+    ...(typeof description === "string" && { description }),
+    ...(typeof content === "string" && { content }),
+  };
+}
+
+/**
+ * The same of what is said beside a call: the call a subagent does it for, as Claude's adapter has it, what its command
+ * printed (all of it, or what came to it) and how that ended, and what Veynode says of it.
+ */
+export type CallMeta = {
+  claudeCode?: { parentToolUseId: string };
+  terminal_output?: { data: string };
+  terminal_output_delta?: { data: string };
+  terminal_exit?: { exit_code: number };
+  veynode?: Record<string, unknown>;
+};
+export function metaOf(meta: ToolCallUpdate["_meta"]): CallMeta {
+  if (!meta) return {};
+  const { parentToolUseId } = record(meta.claudeCode);
+  const [whole, more] = [record(meta.terminal_output).data, record(meta.terminal_output_delta).data];
+  const { exit_code } = record(meta.terminal_exit);
+  return {
+    ...(typeof parentToolUseId === "string" && { claudeCode: { parentToolUseId } }),
+    ...(typeof whole === "string" && { terminal_output: { data: whole } }),
+    ...(typeof more === "string" && { terminal_output_delta: { data: more } }),
+    ...(typeof exit_code === "number" && { terminal_exit: { exit_code } }),
+    ...(meta.veynode !== undefined && { veynode: record(meta.veynode) }),
+  };
+}
+
+/**
+ * What a page gets of an update of a call that has ended. `kind`, `title`: the call's by now. Its title is often the
+ * command, which is then not said twice.
+ */
+export function toldCall(
+  { toolCallId, status, locations, content, rawInput, _meta, ...said }: ToolCallUpdate,
+  { kind, title }: { kind: ToolKind | undefined; title: string | undefined },
+): ToolCallUpdate {
+  const { command, ...others } = inputOf(rawInput);
+  const input =
+    kind === "execute" && command === title ? others : { ...(command !== undefined && { command }), ...others };
+  const meta = metaOf(_meta);
+  return {
+    toolCallId,
+    ...(said.kind && { kind: said.kind }),
+    ...(said.title && { title: said.title }),
+    ...(status && { status }),
+    ...(locations && { locations }),
+    ...(content && { content }),
+    ...(Object.keys(input).length > 0 && { rawInput: input }),
+    ...(Object.keys(meta).length > 0 && { _meta: meta }),
+  };
+}
+
 /** The patch that OpenCode's relatives have beside what a call brought back. */
 export function patchIn(rawOutput: unknown): string | undefined {
   const { diff } = (rawOutput as { metadata?: { diff?: unknown } } | null | undefined)?.metadata ?? {};
@@ -96,8 +159,8 @@ export function writtenDiff(
 export function withoutLong(content: ToolCallContent[]): { content: ToolCallContent[]; more: boolean } {
   let more = false;
   const kept = content.flatMap((part): ToolCallContent[] => {
-    if (part.type === "terminal") return [part];
-    // Other pictures and files are for the agent: no page draws them.
+    // For the agent, as other pictures and files are: no page draws them.
+    if (part.type === "terminal") return [];
     if (part.type === "content" && part.content.type !== "text")
       return part.content.type === "resource_link" || stepPictureOf(part) ? [part] : [];
     if (!isLong(part.type === "diff" ? (part.oldText?.length ?? 0) + part.newText.length : textOf(part).length))

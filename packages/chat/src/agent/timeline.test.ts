@@ -7,6 +7,9 @@ import {
   type SessionUpdate,
   stepPicture,
   type ToolCallContent,
+  type ToolCallUpdate,
+  toldCall,
+  type ToolKind,
 } from "@veynode/protocol"
 
 import { picturesOf } from "./pictures"
@@ -25,6 +28,7 @@ import {
   wholeOf,
   waits,
 } from "./timeline"
+import { commandOf } from "./ToolStep"
 
 /* The updates are cut from recorded sessions of Claude Code and Codex. */
 
@@ -150,6 +154,36 @@ test("Claude's command: the output replaces what there was, and the exit code co
     output: "1 pass",
     exitCode: 0,
   })
+})
+
+test("a call that has ended is drawn the same from what a page is told of it", () => {
+  const drawn = (kind: ToolKind, title: string, whole: ToolCallUpdate[]) => {
+    const itemOf = (calls: ToolCallUpdate[]) =>
+      read(...calls.map((said) => update({ sessionUpdate: "tool_call_update", ...said }))).items[0]
+    const told = whole.map((said) => toldCall(said, { kind, title }))
+    expect(JSON.stringify(told).length).toBeLessThan(JSON.stringify(whole).length)
+    const [all, short] = [itemOf(whole), itemOf(told)]
+    if (all?.kind !== "tool" || short?.kind !== "tool") throw new Error("It is no step")
+    expect(commandOf(short)).toBe(commandOf(all))
+    expect({ ...short, command: undefined }).toEqual({ ...all, command: undefined })
+    return short
+  }
+  const claudeCode = { toolName: "Bash", parentToolUseId: "agent" }
+  const step = drawn("execute", "bun test", [
+    { toolCallId: "t", kind: "execute", title: "Terminal", status: "pending", _meta: { claudeCode } },
+    // Only the first one says the kind.
+    {
+      toolCallId: "t",
+      title: "bun test",
+      rawInput: { command: "bun test", description: "Run the tests", timeout: 1000 },
+      _meta: { claudeCode, terminal_info: { terminal_id: "t" } },
+    },
+    { toolCallId: "t", _meta: { terminal_output: { data: "1 pass", terminal_id: "t" } } },
+    { toolCallId: "t", status: "completed", _meta: { terminal_exit: { exit_code: 0, signal: null } } },
+  ])
+  expect(step).toMatchObject({ parent: "agent", purpose: "Run the tests", output: "1 pass", exitCode: 0 })
+  const rawInput = { command: "tail -f log", description: "Errors in the log", persistent: true }
+  drawn("other", "Monitor", [{ toolCallId: "m", kind: "other", title: "Monitor", rawInput, status: "completed" }])
 })
 
 test("Codex's command: the output is added to what there was, and its shell is not shown", () => {
