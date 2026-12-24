@@ -326,7 +326,7 @@ export function serve(options: ServerOptions) {
   const live = new LiveLog(
     (sessionId, entries) =>
       toOpen(sessionId, { event: "log", sessionId, entries: withoutPictures(entries, sessions.get(sessionId)) }),
-    (sessionId) => sessions.find(sessionId)?.events,
+    (sessionId) => sessions.find(sessionId)?.written,
   );
   // Before the sessions: they may say something as soon as they are read.
   const notices = new Notices({
@@ -517,19 +517,19 @@ export function serve(options: ServerOptions) {
       // This page gets it with the answer, the others before.
       live.flush(params.sessionId);
       data.open.add(params.sessionId);
-      const { events, earlier } = logAfter(session.events, params);
+      const { events, earlier } = logAfter(session.written, params);
       return { state: withoutPicturesIn(session.state), events: withoutPictures(events, session), earlier };
     },
     "session/earlier": (params) => {
       const session = sessions.get(params.sessionId);
-      const { events, earlier } = logBefore(session.events, params.before);
+      const { events, earlier } = logBefore(session.written, params.before);
       return { events: withoutPictures(events, session), earlier };
     },
     "session/later": ({ sessionId, from }) => {
       // It is up to date with this answer: what it has in it does not come once more.
       live.flush(sessionId);
       const session = sessions.get(sessionId);
-      const { events, later } = logFrom(session.events, from);
+      const { events, later } = logFrom(session.written, from);
       return { events: withoutPictures(events, session), later };
     },
     "session/pick": (params) => {
