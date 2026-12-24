@@ -22,8 +22,9 @@ export const storeQuery = (place: Place) =>
 
 export const sizeQuery = (place: Place | undefined, id: string) =>
   queryOptions({
-    queryKey: ["agent-size", id],
+    queryKey: ["agent-size", place && placeKey(place), id],
     queryFn: () => place!.node.request("agent/size", { id }),
     enabled: place !== undefined,
-    staleTime: Infinity,
+    // Not known may only be for now.
+    staleTime: ({ state }) => (state.data ? Infinity : 0),
   })
