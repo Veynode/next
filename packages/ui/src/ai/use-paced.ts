@@ -31,7 +31,10 @@ export function usePaced(text: string, streaming: boolean, response: RefObject<H
   const last = useRef({ from: 0, took: 0 })
   useLayoutEffect(() => {
     last.current.took = performance.now() - last.current.from
-    if (streaming) setHeld(endsLong(response.current) ? shown : undefined)
+    const isLong = streaming && endsLong(response.current)
+    // What flows starts no draw here: without this, the time since the last one would pass for how long the next took.
+    if (!isLong) last.current.from = 0
+    if (streaming) setHeld(isLong ? shown : undefined)
   }, [shown, streaming, response])
   useLayoutEffect(() => {
     if (!streaming || held === undefined || held === text) return
