@@ -727,7 +727,7 @@ html[data-stack-tight] [data-slot="chat-room"] {
     border-radius: 0;
   }
 }
-@media (max-width: 47.99rem) {
+@variant max-md {
   [data-slot="task-row"] {
     --icon: var(--task-icon, 28px);
     height: 60px;

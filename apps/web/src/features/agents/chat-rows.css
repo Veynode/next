@@ -16,8 +16,9 @@
 
 /* The chats of a folder on a phone, whose list is the overview as well: a card on the paper, and in each row what its
    agent said last, or the button for what it waits for. A row is as high whatever its chat does, and each part has its
-   place: when a chat starts to ask, or was answered, nothing moves. */
-@media (width < 48rem) {
+   place: when a chat starts to ask, or was answered, nothing moves. This file comes with its component and does not know
+   `max-md`, which is this width. */
+@media (width < 768px) {
   [data-chat-rows] {
     margin-inline: 8px;
     border-radius: var(--corner-card);

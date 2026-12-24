@@ -19,7 +19,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  useMediaQuery,
+  useIsMobile,
 } from "@veynode/ui"
 import { AppWindowIcon, CookieIcon, DownloadIcon, GlobeIcon, LinkIcon } from "lucide-react"
 import { useState } from "react"
@@ -205,7 +205,7 @@ function ClearData({ place }: { place: Place }) {
   /** Since when it asks whether it should. */
   const [asked, setAsked] = useState<number>()
   const asks = asked !== undefined
-  const phone = useMediaQuery("(max-width: 767px)")
+  const phone = useIsMobile()
   const queries = useQueryClient()
   const clear = useMutation({
     ...nodeMutation("web/clear", place.node),
