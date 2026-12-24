@@ -1,5 +1,6 @@
 import { createElement } from "react"
 
+import { AgentDialog } from "./features/agents/AgentDialog"
 import { AnswerDialog } from "./features/agents/AnswerDialog"
 import { DeleteDialog } from "./features/agents/DeleteDialog"
 import { FolderDialog } from "./features/agents/FolderDialog"
@@ -15,6 +16,7 @@ const WAITING_PAGES = createElement(WaitingDialog, { pages: true })
 export const overlays = {
   answer: { view: AnswerDialog },
   chat: { view: SessionDialog },
+  "chat-agent": { view: AgentDialog },
   computer: {
     view: later(async () => (await import("./features/settings/ComputerDialog")).ComputerDialog, WAITING),
   },

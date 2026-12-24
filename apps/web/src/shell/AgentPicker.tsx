@@ -9,17 +9,16 @@ import { AgentIcon } from "./AgentIcon"
 export type AgentPickerProps = {
   agents: Agent[]
   value: Agent
-  disabled?: boolean
   onChange: (id: string) => void
 }
 
-/** Which of a computer's agents does the work, at the end of the line under the composer. */
-export function AgentPicker({ agents, value, disabled = false, onChange }: AgentPickerProps) {
+/** Which of a computer's agents a new chat is with, at the end of the line under the composer. Later it is in its menu. */
+export function AgentPicker({ agents, value, onChange }: AgentPickerProps) {
   const phone = useMode() === "stack"
   return (
     <Picker
       title="Work with"
-      button={<SettingButton className="gap-1.5" disabled={disabled} aria-label={`Agent: ${value.name}`} />}
+      button={<SettingButton className="gap-1.5" aria-label={`Agent: ${value.name}`} />}
       choices={agents.map(({ id, name }) => ({ id, name, icon: <AgentIcon agent={id} /> }))}
       value={value.id}
       onChoose={onChange}

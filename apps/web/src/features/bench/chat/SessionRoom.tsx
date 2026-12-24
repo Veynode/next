@@ -25,7 +25,6 @@ import { nodeMutation } from "../../../data/queries"
 import { readingPlace } from "../../../data/reading"
 import { unsent, useUnsent } from "../../../data/unsent"
 import { sessionPages, useAppNavigator } from "../../../navigation"
-import { AgentPicker } from "../../../shell/AgentPicker"
 import { SessionAppIcon } from "../../../shell/AppIcon"
 import { computerUser } from "../../../shell/computer-use"
 import { connected } from "../../../shell/connected"
@@ -54,7 +53,6 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
   const stop = useMutation(nodeMutation("session/cancel", there))
   const configure = useMutation(nodeMutation("session/configure", there))
   const note = useMutation(nodeMutation("app/note", there))
-  const changeAgent = useMutation(nodeMutation("session/agent", there))
   const context = useQuery(contextQuery(session))
   const onNearEndChange = useCallback((near: boolean) => there.seesEnd(sessionId, near), [there, sessionId])
   const onAnswer = useCallback(
@@ -165,17 +163,6 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
                 failed: context.isPaused || (context.isError && !context.isFetching),
                 onOpen: () => void context.refetch(),
               }}
-              end={
-                !isSide &&
-                agents.some(({ id }) => id !== agentId) && (
-                  <AgentPicker
-                    agents={agents}
-                    value={agent}
-                    disabled={session.status !== "idle" || changeAgent.isPending}
-                    onChange={(id) => changeAgent.mutate({ sessionId, agent: id })}
-                  />
-                )
-              }
               onPicture={openPicture}
             />
           </div>

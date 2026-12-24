@@ -7,6 +7,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
+  PageRow,
   useIsMobile,
 } from "@veynode/ui"
 import { ChevronDownIcon } from "lucide-react"
@@ -25,7 +26,7 @@ import {
   SwitchItem,
 } from "./choices"
 import { DEFAULT, modelsOf } from "./models"
-import { ChoiceRows, PageRow, pagesOf, SearchedRows, SettingSheet, SeveralRows, SwitchRow } from "./SettingSheet"
+import { ChoiceRows, pagesOf, SearchedRows, SettingSheet, SeveralRows, SwitchRow } from "./SettingSheet"
 
 const ABOUT_EFFORT = "Higher effort is more thorough, but takes longer and uses your limits faster."
 const SEARCH = "Search models"

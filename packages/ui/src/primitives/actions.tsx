@@ -1,9 +1,9 @@
 import type { ReactNode } from "react"
-import { CheckIcon } from "lucide-react"
+import { CheckIcon, ChevronRightIcon } from "lucide-react"
 
 import { Card } from "./card"
 import { DialogHeader, DialogTitle } from "./dialog"
-import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "./item"
+import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "./item"
 import { Switch } from "./switch"
 
 /** The head of a dialog about one thing: its icon, its name and, quieter, where it is. */
@@ -64,6 +64,23 @@ export function Action({ icon, name, detail, chosen, end, disabled = false, onCl
         {end}
       </Item>
     </div>
+  )
+}
+
+type PageRowProps = Pick<ActionProps, "icon" | "name" | "disabled" | "onClick"> & { value: string | undefined }
+
+/** Leads to where one of several is chosen, and says which one is. */
+export function PageRow({ value, ...action }: PageRowProps) {
+  return (
+    <Action
+      {...action}
+      end={
+        <ItemActions className="max-w-[50%] min-w-0">
+          <span className="truncate text-muted-foreground">{value}</span>
+          <ChevronRightIcon className="size-4 flex-none text-muted-foreground" />
+        </ItemActions>
+      }
+    />
   )
 }
 

@@ -12,14 +12,14 @@ import {
   duration,
   ease,
   hasWords,
-  ItemActions,
   motion,
+  PageRow,
   SearchInput,
   SwitchAction,
   useReducedMotion,
 } from "@veynode/ui"
 import { cn } from "cn"
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
+import { ChevronLeftIcon } from "lucide-react"
 import { type ComponentProps, type ReactNode, useLayoutEffect, useRef, useState } from "react"
 
 import { type Choice, choicesOf, nameOf, type OnConfigure, type Select, SettingTrigger, type Switch } from "./choices"
@@ -283,22 +283,6 @@ export function SearchedRows({ label, empty, ...rows }: Parameters<typeof Choice
   )
 }
 type SearchedProps = { label: string; empty: string }
-
-/** Leads to a page of the sheet, and says what is chosen there. */
-export function PageRow({ name, value, onClick }: { name: string; value: string | undefined; onClick: () => void }) {
-  return (
-    <Action
-      name={name}
-      end={
-        <ItemActions className="max-w-[50%] min-w-0">
-          <span className="truncate text-muted-foreground">{value}</span>
-          <ChevronRightIcon className="size-4 flex-none text-muted-foreground" />
-        </ItemActions>
-      }
-      onClick={onClick}
-    />
-  )
-}
 
 export function SwitchRow({ option, onConfigure }: { option: Switch; onConfigure: OnConfigure }) {
   return (

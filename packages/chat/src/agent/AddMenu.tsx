@@ -11,6 +11,7 @@ import {
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuTrigger,
+  PageRow,
   Spinner,
   Sticker,
   type StickerKind,
@@ -21,7 +22,7 @@ import { type ReactElement, useRef } from "react"
 
 import { Choices, modeNameOf, type OnConfigure, PERMISSIONS, type Select, settingOf, SubTrigger } from "./choices"
 import { commandIn, skillsOf } from "./commands"
-import { ChoiceRows, PageRow, SearchedRows, SettingRows, Sheet } from "./SettingSheet"
+import { ChoiceRows, SearchedRows, SettingRows, Sheet } from "./SettingSheet"
 
 /** Where something to send along is. `folder`: on the chat's computer, the others on this device. */
 export type Source = "camera" | "photos" | "files" | "folder"

@@ -129,10 +129,9 @@ export function Setting({ label, option, onConfigure }: SettingProps) {
 /** A menu in the menu, and what is chosen in it. */
 export function SubTrigger({ icon, name, value }: { icon?: ReactNode; name: string; value?: string | undefined }) {
   return (
-    <DropdownMenuSubTrigger>
+    <DropdownMenuSubTrigger value={value}>
       {icon}
       <span className="flex-none">{name}</span>
-      <span className="min-w-0 flex-1 truncate text-right text-muted-foreground">{value}</span>
     </DropdownMenuSubTrigger>
   )
 }
