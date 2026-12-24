@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 
+import { unzip } from "../bench/web/unzip";
 import { answerOf, find, isWindows, ofWindows, withSearchPath } from "../programs";
 import type { InstalledProgram } from "../store/added-agents";
 import { answerFrom, bytesAt } from "../store/download";
@@ -88,13 +89,10 @@ const isZip = (bytes: Uint8Array) => startsWith(bytes, "PK\x03\x04");
 const isPacked = (bytes: Uint8Array) => isZip(bytes) || startsWith(bytes, "\x1f\x8b") || startsWith(bytes, "BZh");
 
 async function unpack(at: string, bytes: Uint8Array): Promise<void> {
+  if (isZip(bytes)) return await unzip(bytes, at);
   const archive = join(at, ".archive");
   writeFileSync(archive, bytes);
-  // The tar of a Mac and of Windows knows zip too, that of Linux does not.
-  const command =
-    isZip(bytes) && process.platform === "linux"
-      ? ["unzip", "-q", archive, "-d", at]
-      : [isWindows ? ofWindows("tar.exe") : "tar", "-xf", archive, "-C", at];
+  const command = [isWindows ? ofWindows("tar.exe") : "tar", "-xf", archive, "-C", at];
   const said = await answerOf(command, process.env, INSTALL_MS);
   rmSync(archive);
   if (said?.code !== 0)

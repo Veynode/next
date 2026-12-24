@@ -35,7 +35,8 @@ export async function unzip(zip: Uint8Array, folder: string): Promise<void> {
     at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
     const path = join(folder, name);
     if (normalize(name).startsWith("..") || view.getUint32(start, true) !== FILE) throw new Error("This zip is broken");
-    if (name.endsWith("/")) {
+    // Some made on Windows have its own.
+    if (/[\\/]$/.test(name)) {
       await mkdir(path, { recursive: true });
       continue;
     }
