@@ -3,11 +3,12 @@ import { motion, SidebarContent, SidebarGroup, SidebarMenu, Sticker } from "@vey
 
 import { usePageIsOld } from "../../data/new-page"
 import { useNode, useNodes } from "../../data/node"
-import { hasUpdate } from "../../data/nodes"
+import { hasUpdate, tooOld } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { computerUser } from "../../shell/computer-use"
 import { later } from "../../shell/later"
 import { NavRow } from "../../shell/NavRow"
+import { newsOf } from "../../shell/reach"
 import { hasScheduled, markOf, scheduledOn } from "../../shell/scheduled"
 import { StartVeynode, useNeverStarted } from "../../shell/NotConnected"
 import { SessionListSkeleton } from "../agents/SessionListSkeleton"
@@ -48,7 +49,9 @@ export function ChatsPage() {
   // The chats are in the list as they were last. That one computer of several is away, Overview and its chats say.
   const offline = places.every(({ view }) => view.status !== "online" && view.status !== "connecting")
   const lost = offline
-    ? (places.find(({ reach }) => reach === "lapse" || reach === "reconnecting") ?? places[0])
+    ? (places.find(({ reach }) => reach === "lapse" || reach === "reconnecting") ??
+      places.find(({ view }) => tooOld(view) === "page") ??
+      places[0])
     : undefined
   return (
     <>
@@ -94,13 +97,14 @@ export function ChatsPage() {
           <SessionListSkeleton />
         ) : (
           <p className="grid flex-1 place-items-center text-sm whitespace-nowrap text-muted-foreground group-data-[collapsible=icon]:hidden">
-            {offline ? "Not connected" : "No chats yet"}
+            {offline ? ((lost && newsOf(lost, true)) ?? "Not connected") : "No chats yet"}
           </p>
         )}
       </Content>
       {places.some(computerUser) && <UsedComputers />}
       {(pageIsOld || places.some(hasUpdate)) && <UpdateNotice />}
-      {lost && sessions.length > 0 && <LostNotice place={lost} canTry={phone} />}
+      {/* One that is too old has the notice above. */}
+      {lost && sessions.length > 0 && tooOld(lost.view) !== "computer" && <LostNotice place={lost} canTry={phone} />}
     </>
   )
 }

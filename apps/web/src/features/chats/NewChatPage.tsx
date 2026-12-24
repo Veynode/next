@@ -32,11 +32,15 @@ type Kind = "chat" | "terminal"
 
 /** Where a chat or a terminal is started. It stays while the connection is away, with the words in it. */
 export function NewChatPage() {
-  const { status, name } = useNode()
+  const { understood } = useNode()
   const { places } = useNodes()
-  // A computer without an agent still has a terminal. It has a name as soon as it was heard of.
-  const isThere = name !== "" && status !== "outdated" && places.some(({ view }) => view.name !== "")
-  const waitsFor = places.find(({ view }) => view.status === "connecting") ?? places[0]
+  // A computer without an agent still has a terminal. One that is too old is waited for, also while it updates.
+  const isThere = understood && places.some(({ view }) => view.understood)
+  const waitsFor =
+    places.find(({ view }) => view.status === "connecting") ??
+    // It was heard of, in another version. The others are only away.
+    places.find(({ view }) => view.name !== "" && !view.understood) ??
+    places[0]
   const asked = useAsked()
   return <Page untitled>{isThere ? <Start key={asked} /> : <NotConnected place={waitsFor} main />}</Page>
 }

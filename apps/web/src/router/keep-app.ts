@@ -2,6 +2,7 @@ import { BASE } from "../data/hosted"
 import { wouldLoseUnsent } from "../data/kept-unsent"
 import { pageIsOld, setPageOld } from "../data/new-page"
 import { node, nodes } from "../data/node"
+import { tooOld } from "../data/nodes"
 
 /** An app on a phone is not loaded for days, only looked at again: so often it asks then whether there is a new build. */
 const LOOK_MS = 60_000
@@ -52,6 +53,17 @@ export function keepApp(): void {
     if (now === undefined || now === version) return
     if (version !== undefined) look()
     version = now
+  })
+  // A gateway's page comes from none, and each of the others may be updated before it.
+  let wasTooOld = false
+  nodes.subscribe(() => {
+    const isTooOld = nodes.view().places.some(({ view }) => tooOld(view) === "page")
+    if (isTooOld && !wasTooOld) {
+      // The newer build may be here already.
+      renew()
+      look()
+    }
+    wasTooOld = isTooOld
   })
 
   // Only then: the page itself comes first.

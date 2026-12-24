@@ -1,4 +1,4 @@
-import { type Computer, type Session, YOURS_PROTOCOL, yoursOf } from "@veynode/protocol"
+import { type Computer, OLDEST_PROTOCOL, type Session, YOURS_PROTOCOL, yoursOf } from "@veynode/protocol"
 
 import { type KeptChats, keptChats } from "./kept-chats"
 import { onlyTalksOf } from "./kept-talks"
@@ -37,8 +37,8 @@ function atRest(sessions: Session[]): Session[] {
 }
 
 /** Whether what is known of it is still shown: it is connected, or was until just now and is tried again. */
-export const isHeld = ({ status, reach, name }: NodeView): boolean =>
-  status === "online" || (name !== "" && (reach === "lapse" || reach === "reconnecting"))
+export const isHeld = ({ status, reach, understood }: NodeView): boolean =>
+  status === "online" || (understood && (reach === "lapse" || reach === "reconnecting"))
 /** The same, where another computer is reached through the one this page comes from. */
 export const isPlaceHeld = ({ view, reach }: Place): boolean => isHeld({ ...view, reach })
 
@@ -49,8 +49,13 @@ export const showsDesktop = ({ isHere, view }: Place): boolean => !isHere && vie
 export const yoursAt = ({ view }: Place): { id: string; name: string } | undefined =>
   view.webEngines && view.protocol >= YOURS_PROTOCOL ? yoursOf(view.webEngines, view.config.web) : undefined
 
-/** Whether a newer version than its own waits for this computer. */
-export const hasUpdate = ({ view }: Place): boolean => view.status === "online" && view.update?.next !== undefined
+/** Which of the two is too old for the other: the page, or Veynode there. Undefined while they understand each other. */
+export const tooOld = ({ status, protocol }: NodeView): "page" | "computer" | undefined =>
+  status !== "outdated" ? undefined : protocol < OLDEST_PROTOCOL ? "computer" : "page"
+
+/** Whether there is a newer version than its own for this computer. One that is too old may not have looked for it yet. */
+export const hasUpdate = ({ view }: Place): boolean =>
+  tooOld(view) === "computer" || (view.status === "online" && view.update?.next !== undefined)
 
 /** In place of an id, of the computer this page comes from. */
 export const OWN = "main"
@@ -176,8 +181,8 @@ export class Nodes {
     /** The same one as long as nothing of it changed: another computer's news draws nothing again. */
     const place = (id: string | undefined, known: string, node: NodeStore): Place => {
       const view = node.view()
-      // `known` is as it was when the two connected.
-      const name = view.config.name ?? (view.name || known)
+      // `known` is as it was when the two connected. One that is too old does not say what the person calls it.
+      const name = view.config.name ?? (view.status === "online" ? view.name || known : known || view.name)
       const isHere = id === undefined && (!this.#started || this.#isOpenHere!())
       const reach = own.reach === "there" ? view.reach : own.reach
       const before = last.find((one) => one.node === node)

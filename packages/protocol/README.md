@@ -51,6 +51,8 @@ JSON over one WebSocket, `/link`, and binary messages for terminals and the desk
 
 The page picks a channel's number when it opens it, and says with `channel/ack` how much it has dealt with. The node sends only a little ahead of that: a slow page skips to what is printed now.
 
-`hello` is the first message on every connection and has `PROTOCOL_VERSION`, and the oldest version that node speaks with. A page that is too old for it, or too new, stops there and says so.
+`hello` is the first message on every connection and has `PROTOCOL_VERSION`, and the oldest version that node speaks with. A page that is too old for it, or too new, says so, and asks for nothing more but an update.
 
 Computers are not updated in the same minute, and one page shows the chats of all. So change by adding: a request, an optional field, an event, a kind of tab or entry. That raises `PROTOCOL_VERSION` alone, and what the other one does not know fails by itself, or is left out. A page that offers something new looks first whether that node has it: its number is with the others in `src/index.ts`. Any other change raises `OLDEST_PROTOCOL` too, and cuts off every computer that is not updated yet: for the pages of other computers, and for the app at veynode.com/next/ from the day that is deployed with it.
+
+A small part never changes, so that a page can bring a computer of any version since 0.2.0-beta.12 (49) to the newest one: `protocol`, `oldest`, `name` and `update` of `hello`, the event `update`, and the requests `update/check` with `{}` and `update/now` with `{ anyway }`, and their answers. Such a computer gets nothing else asked. `src/update.test.ts` has these messages as they were then.

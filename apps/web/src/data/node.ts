@@ -72,6 +72,8 @@ export type NodeView = {
   reach: Reach
   /** The version it speaks, which may be an older one. 0 until it said so. */
   protocol: number
+  /** It was there, and its last hello was in a version that this page speaks with. It stays so while it is away. */
+  understood: boolean
   agents: Agent[]
   /** Those whose chats are still there. */
   removedAgents: Agent[]
@@ -131,6 +133,7 @@ const nothingYet: NodeView = {
   status: "connecting",
   reach: "there",
   protocol: 0,
+  understood: false,
   agents: [],
   removedAgents: [],
   signInPages: {},
@@ -362,8 +365,9 @@ export class NodeStore {
     if (kept) this.#known = this.#view = { ...nothingYet, ...kept }
     this.#link = new Link(connect, {
       status: () => {
+        const before = this.#known.status
         this.#show({ status: this.#link.status })
-        this.#follow()
+        this.#follow(before)
         if (this.#link.status === "locked") judgeKey(false)
         // Nobody says now what is new in them.
         if (this.#link.status !== "online") for (const opened of this.#opened.values()) this.#showKept(opened)
@@ -397,6 +401,20 @@ export class NodeStore {
     return [...sessions, ...sides].find(({ id }) => id === sessionId)?.agent
   }
 
+  /** Has its computer change to the newest version, or answers with the chats that this would break into. */
+  async update(anyway: boolean): Promise<Results["update/now"]> {
+    // Up to 0.2.0-beta.17 a computer knows of none before it has looked.
+    if (this.#known.update?.next === undefined)
+      await this.request("update/check", {}).catch((error: Error) => {
+        throw error instanceof Disconnected
+          ? error
+          : new Error(`That computer could not ask for a newer version: ${error.message}`)
+      })
+    // Only now it says that it cannot, and how the person does it.
+    if (this.#known.update?.byHand) return []
+    return await this.request("update/now", { anyway })
+  }
+
   /** Connects now, if it waits to try again. `isAsked`: the person wants it, and sees at once that it is tried. */
   hurry(isAsked = false): void {
     if (!this.#started) return
@@ -405,12 +423,13 @@ export class NodeStore {
   }
 
   /** The link has another status. While it tries again and again, that is still the same wait. */
-  #follow(): void {
+  #follow(before: LinkStatus): void {
     const { status, away } = this.#link
     if (status !== "offline") {
       clearTimeout(this.#patience)
       this.#show({ reach: status === "outdated" || status === "locked" ? "away" : "there" })
-    } else if (away || this.#known.reach === "there") this.#wait("lapse")
+      // Of another version it was there all the same, until now: it may only be on its way to a newer one.
+    } else if (away || this.#known.reach === "there" || before === "outdated") this.#wait("lapse")
   }
 
   #wait(reach: "lapse" | "reconnecting"): void {
@@ -992,10 +1011,14 @@ export class NodeStore {
         // It went with the connection it was made on.
         this.#draft = undefined
         clearTimeout(this.#patience)
+        // The rest may mean something else there.
+        if (this.#link.status === "outdated")
+          return this.#show({ protocol: event.protocol, understood: false, name: event.name, update: event.update })
         this.#show({
           status: "online",
           reach: "there",
           protocol: event.protocol,
+          understood: true,
           agents: event.agents,
           removedAgents: event.removedAgents ?? [],
           ...inLists(event.sessions),

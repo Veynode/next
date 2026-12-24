@@ -176,11 +176,11 @@ export async function replace(here: Here, version: string, hasWindow: boolean): 
     await end(here).catch(() => {});
     placed?.undo();
     await start(here);
-    if (hasWindow) await openDesktop(askNode(here));
+    if (hasWindow) await openDesktop(askNode(here, true));
     return;
   }
   placed.keep();
-  if (hasWindow) await openDesktop(askNode(here));
+  if (hasWindow) await openDesktop(askNode(here, true));
 }
 
 async function staysUp(here: Here, version: string): Promise<void> {

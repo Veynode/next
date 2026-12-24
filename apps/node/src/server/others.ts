@@ -1,13 +1,5 @@
 import type { Stream } from "@veynode/link";
-import {
-  type Computer,
-  type Method,
-  type NodeMessage,
-  OLDEST_PROTOCOL,
-  type Params,
-  PROTOCOL_VERSION,
-  type Results,
-} from "@veynode/protocol";
+import { type Computer, type Method, type NodeMessage, type Params, type Results, speaksWith } from "@veynode/protocol";
 
 import type { OtherComputer } from "../mcp/other-computer";
 
@@ -171,9 +163,9 @@ class Line {
     }
     switch (message.event) {
       case "hello": {
-        const { protocol, oldest, hasScreen, config } = message;
+        const { hasScreen, config } = message;
         // One that says nothing of its screen is from before agents could use that of another computer.
-        const isOther = protocol < OLDEST_PROTOCOL || PROTOCOL_VERSION < oldest || hasScreen === undefined;
+        const isOther = !speaksWith(message) || hasScreen === undefined;
         if (isOther) this.#never = "has another version of Veynode, and one of the two has to be updated";
         else if (!hasScreen) this.#never = "has no apps that agents can use";
         this.#hear({ event: "config", config });
