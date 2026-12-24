@@ -22,7 +22,7 @@ export function Terminal({ command, output, heading, streaming = false }: Termin
   }, [output, streaming])
   return (
     <CopyPanel slot="terminal" heading={heading} content={output || command || ""} className="group/terminal relative">
-      <div ref={screen} data-slot="terminal-screen" tabIndex={0} role="group" aria-label="Terminal output">
+      <div ref={screen} data-slot="terminal-screen" role="group" aria-label="Terminal output">
         {command && (
           <pre data-slot="terminal-command">
             <span aria-hidden="true">$ </span>
