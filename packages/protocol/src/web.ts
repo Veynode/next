@@ -140,6 +140,9 @@ export function addressOf(text: string): string {
   return `https://www.google.com/search?${new URLSearchParams({ q: said })}`;
 }
 
+/** So long the icon of a page may be: each device gets those of all tabs with them. */
+export const MOST_ICON = 24_000;
+
 /** An address on the computer itself, which another one does not reach. */
 export const isLocalAddress = (url: string): boolean =>
   URL.canParse(url) && /^(localhost|.+\.localhost|127(\.\d+){3}|0\.0\.0\.0|\[::1?\])$/.test(new URL(url).hostname);

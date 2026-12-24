@@ -7,6 +7,8 @@ type Evaluated<T> = { result: { value?: T } }
 
 /** A page that counts something on its icon, or that has one that moves, is heard so often at most. */
 const REST_MS = 5_000
+/** One without an icon may be about to name one, once its scripts run. */
+const SOON_MS = 300
 /** So much of a file is read. Some have all sizes up to 256 px in one, and that is still less. */
 const MOST_BYTES = 400_000
 const MOST_TRIES = 3
@@ -31,7 +33,7 @@ export async function followIcon(ask: Ask, frameId: string, tell: (icon: string 
     known = result.value ?? "{}"
     const icon = await iconOf(ask, frameId, JSON.parse(known) as { at?: string; icons?: Named[] })
     if (icon !== undefined && icon !== told) tell((told = icon))
-    await new Promise((done) => setTimeout(done, REST_MS))
+    await new Promise((done) => setTimeout(done, icon ? REST_MS : SOON_MS))
   }
 }
 
