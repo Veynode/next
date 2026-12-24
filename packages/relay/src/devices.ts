@@ -90,14 +90,15 @@ export class Devices {
   ): Promise<void> {
     if (!(await isSigned({ account, root }, removals))) throw new Refusal(403, "This device may not remove others");
     const { serial, ids } = removals.claims;
-    const members = await this.db.all<{ id: string; session: string }>(
-      "SELECT id, session FROM member WHERE account = ?",
+    const members = await this.db.all<{ certificate: string; session: string }>(
+      "SELECT certificate, session FROM member WHERE account = ?",
       account,
     );
-    const sessionsOf = (areGone: boolean) =>
-      members.filter(({ id }) => ids.includes(id) === areGone).map((one) => one.session);
+    const isIn = (one: { certificate: string }) => this.#isIn(JSON.parse(one.certificate) as Certificate, removals);
+    const gone = members.flatMap((one) => (isIn(one) || one.session === session ? [] : [one.session]));
+    const kept = members.flatMap((one) => (isIn(one) && !gone.includes(one.session) ? [one.session] : []));
     // First of all, as a computer has the root key itself: signed in, it could come back as another device.
-    await end({ gone: sessionsOf(true), kept: [session, ...sessionsOf(false)] });
+    await end({ gone, kept: [session, ...kept] });
     const changed = await this.db.run(
       "UPDATE directory SET removals = ?, serial = ? WHERE account = ? AND root = ? AND serial < ?",
       ...[JSON.stringify(removals), serial, account, root, serial],
@@ -105,8 +106,9 @@ export class Devices {
     // Two removed one at the same time, and each knows only of its own.
     if (changed === 0) throw new Refusal(409, "The devices changed meanwhile. Try again");
     await this.db.run(
-      "DELETE FROM member WHERE account = ? AND id IN (SELECT value FROM json_each(?))",
-      ...[account, JSON.stringify(ids)],
+      `DELETE FROM member WHERE account = ?
+       AND (id IN (SELECT value FROM json_each(?)) OR session IN (SELECT value FROM json_each(?)))`,
+      ...[account, JSON.stringify(ids), JSON.stringify(gone)],
     );
   }
 
@@ -129,9 +131,7 @@ export class Devices {
       // `session`: versions up to 0.2.0-beta.17 take no list without it.
       return { ...member, certificate, online: online.includes(certificate.claims.id), session: "" };
     });
-    // One may have come back while it was removed.
-    const isIn = ({ certificate }: (typeof devices)[number]) =>
-      !removals?.claims.ids.includes(certificate.claims.id) && certificate.claims.until > this.now();
+    const isIn = ({ certificate }: (typeof devices)[number]) => this.#isIn(certificate, removals);
     return { devices: devices.filter(isIn), removals: removals ?? null, passkeys };
   }
 
@@ -211,6 +211,11 @@ export class Devices {
       ...[this.now() - LIVES_MS, most],
     );
     return found.map(({ account }) => account);
+  }
+
+  /** Whether the list has it. One may have come back while it was removed, or have a certificate that ran out. */
+  #isIn({ claims }: Certificate, removals: Removals | undefined): boolean {
+    return !removals?.claims.ids.includes(claims.id) && claims.until > this.now();
   }
 
   async #removals(account: string): Promise<Removals | undefined> {

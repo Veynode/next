@@ -104,6 +104,27 @@ test("a device is removed by the root key, for good, and by a newer list than th
   expect(await devices.list("ada", [])).toMatchObject({ devices: [{}], removals });
 });
 
+test("with a device goes each session that it, or one whose certificate ran out, is registered with", async () => {
+  const [stolen, sharing, spare] = await Promise.all([createIdentity(), createIdentity(), createIdentity()]);
+  await register(mac);
+  await register(phone, { ...ada, session: "two" });
+  await register(stolen, { ...ada, session: "three" });
+  await register(sharing, { ...ada, session: "three" });
+  // It has the root key, so it says itself how long its certificates are good: this one for a second.
+  const lasts = (await certificateOf(spare)).claims.until - now;
+  const claims = { account: "ada", id: spare.publicKey, kind: "computer" } as const;
+  const certificate = await certify(root.privateKey, claims, now - lasts + 1000);
+  await devices.register({ ...ada, session: "four" }, { certificate, name: "its sealed name" }, sessions);
+  now += 1000;
+  expect(await listed()).not.toContain(spare.publicKey);
+
+  let ended: unknown;
+  const removals = await signRemovals(root.privateKey, { account: "ada", serial: 1, ids: [stolen.publicKey] });
+  await devices.remove(ada, removals, async ({ gone, kept }) => void (ended = [new Set(gone), new Set(kept)]));
+  expect(ended).toEqual([new Set(["three", "four"]), new Set(["one", "two"])]);
+  expect((await listed()).toSorted()).toEqual([mac.publicKey, phone.publicKey].toSorted());
+});
+
 test("with a new root key nothing of before counts", async () => {
   await register(mac);
   const id = "p".repeat(43);

@@ -18,9 +18,9 @@ Everything is JSON, with the session's token in `Authorization: Bearer`. A refus
 
 ## What a removed device can still do
 
-A computer has the root key, and could certify itself again under another name. What keeps it out is that it has no session. So a gateway with accounts of its own ends with it every session that no listed device has, and every login code. The one at veynode.com ends only the session that the device is listed with: the others may be the Veynode before, which has the same accounts. A computer that somebody took on purpose can have made itself another one there.
+A computer has the root key, and could certify itself again under another name. What keeps it out is that it has no session. So a gateway with accounts of its own ends with it every session that no listed device has, and every login code. The one at veynode.com ends only the sessions that the device, and one whose certificate ran out, came with: the others may be the Veynode before, which has the same accounts. A computer that somebody took on purpose can have made itself another one there.
 
-And at both a device or a passkey that it added while it was in the account stays. The person sees them in the lists, and can remove them too.
+And at both a device or a passkey that it added while it was in the account stays. The person sees them in the lists, and can remove them too. A device is in the list only while its certificate is good, and a computer says itself how long that is. One that is in no list any more loses its session with the next device that is removed.
 
 ## What is where
 
