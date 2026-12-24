@@ -12,7 +12,8 @@ eachInItsOwn();
 
 test("a folder outside a repository has none, and one of Veynode's own does not take the one around it", async () => {
   expect(await Repository.of(home)).toBeNull();
-  expect(await (await Repository.of(join(top, "src")))?.status()).toMatchObject({ top });
+  expect(await (await Repository.of(join(top, "src")))?.status()).toMatchObject({ top, folder: "src/" });
+  expect(await (await open()).status()).toMatchObject({ top, folder: "" });
   expect(await Repository.of(join(top, "src"), true)).toBeNull();
   await expect(Repository.of(join(top, "nowhere"))).rejects.toThrow("not there any more");
 });

@@ -4,9 +4,11 @@ import { nodes, usePlace } from "../../data/node"
 import { useFollowed } from "./queries"
 
 /** Of what Veynode's Git App tells of a folder, what is shown here. */
-type GitStatus = {
-  /** The way to it from the repository's top, from where the files have their paths. */
-  folder: string
+export type GitStatus = {
+  /** The repository's, from where the files have their paths. */
+  top: string
+  /** The way to it from there. The Git App of some versions does not say it: that of 0.2.0-beta.15 is the last of them. */
+  folder?: string
   branch: string | null
   uncommitted: { files: GitFile[]; total: number; added: number; deleted: number }
 }

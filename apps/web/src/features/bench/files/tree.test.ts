@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { marksOf, rowsOf, seenFolders } from "./tree"
+import { folderIn, marksOf, rowsOf, seenFolders } from "./tree"
 
 const listing = {
   version: "1",
@@ -48,4 +48,10 @@ test("Git's marks are for the chat's folder, and reach the folders around a file
     ["old", "inside"],
   ])
   expect(marksOf(files, "").get("website/c.ts")).toBe("new")
+})
+
+test("a Git App that does not say where the folder is still has marks for one that is all of the repository", () => {
+  expect(folderIn({ top: "/shop", folder: "web/" }, "/shop/web")).toBe("web/")
+  expect(folderIn({ top: "/shop" }, "/shop")).toBe("")
+  expect(folderIn({ top: "/shop" }, "/shop/web")).toBeUndefined()
 })

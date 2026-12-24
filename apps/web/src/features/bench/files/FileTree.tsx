@@ -10,7 +10,7 @@ import { foundQuery, listingQuery, useFollowed } from "../queries"
 import { useGit } from "../use-git"
 import { FileRow, STEP } from "./FileRow"
 import { useLook } from "./look"
-import { type Mark, marksOf, rowsOf, seenFolders } from "./tree"
+import { folderIn, type Mark, marksOf, rowsOf, seenFolders } from "./tree"
 
 const NO_MARKS: ReadonlyMap<string, Mark> = new Map()
 
@@ -18,7 +18,11 @@ const NO_MARKS: ReadonlyMap<string, Mark> = new Map()
 export function FileTree({ session }: { session: Session }) {
   const [{ text }, change] = useLook(session.id)
   const git = useGit(session.id)
-  const marks = useMemo(() => (git ? marksOf(git.uncommitted.files, git.folder) : NO_MARKS), [git])
+  const folder = git ? folderIn(git, session.cwd) : undefined
+  const marks = useMemo(
+    () => (git && folder !== undefined ? marksOf(git.uncommitted.files, folder) : NO_MARKS),
+    [git, folder],
+  )
   const wanted = text.trim()
   return (
     <div className="flex min-h-0 flex-1 flex-col" onKeyDown={walk}>

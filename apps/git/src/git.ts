@@ -2,6 +2,11 @@
 export type GitStatus = {
   /** Where it is on this computer. The paths of its files begin there. */
   top: string;
+  /**
+   * Where the folder it was asked for is in it: with a slash at the end, or empty for its top. The web app marks the
+   * files of a chat's folder with it.
+   */
+  folder: string;
   /** The last one. Null before the first. */
   commit: string | null;
   /** All that it says. Empty before the first. */
