@@ -1562,6 +1562,20 @@ test("a command of the person's goes to the agent with what it printed, and come
   expect(await ask("session/prompts", { sessionId: before })).toEqual(["next", ran, "hello"]);
 });
 
+test("a command of the person's ends when they stop it, without a word to the agent", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("hello");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  const ran = ask("session/shell", { sessionId, command: `echo $$ > ${join(home, "shell")}; sleep 60` });
+  await written("shell");
+  const pid = Number(readFileSync(join(home, "shell"), "utf8"));
+  await ask("session/cancel", { sessionId });
+  await ran;
+  await eventually(() => !runs(pid));
+  expect((await ask("session/open", { sessionId, after: 0 })).events).toHaveLength(3);
+});
+
 test("the bench is the same on every page, and is there after a restart", async () => {
   const [one, other] = [await browser(), await browser()];
   const sessionId = await one.begin("hello");

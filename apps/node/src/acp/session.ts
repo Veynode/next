@@ -203,6 +203,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   readonly #tools = new Set<string>();
   readonly #ownCalls = new OwnCalls();
   #steering: Promise<void> | undefined;
+  /** The commands the person runs here. */
+  readonly #shells = new Set<AbortController>();
   #starting = false;
   readonly #background = new BackgroundTasks();
   /** Those of its tasks that are workflows, also when they are over: what is said last may come late. */
@@ -531,8 +533,13 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** Runs a command of the person's, and gives the agent what it printed, in the marks of Claude Code. */
   async runShell(command: string): Promise<void> {
     if (this.#draft) throw new Error("This chat has not begun yet");
-    const { stdout, stderr } = await runOnce(command, this.session.cwd);
-    if (this.over) return;
+    const shell = new AbortController();
+    const { signal } = shell;
+    this.#shells.add(shell);
+    const { stdout, stderr } = await runOnce(command, this.session.cwd, { signal }).finally(() =>
+      this.#shells.delete(shell),
+    );
+    if (this.over || signal.aborted) return;
     const marked = (what: string, text: string) => `<bash-${what}>${text}</bash-${what}>`;
     const text = marked("input", command) + marked("stdout", escaped(stdout)) + marked("stderr", escaped(stderr));
     this.prompt([{ type: "text", text }]);
@@ -670,9 +677,16 @@ export class AgentSession extends BaseSession implements Correspondent {
     return content;
   }
 
-  /** Stops the turn that is running. What waits is next then. `goesOn`: it only begins once more. */
+  /**
+   * Stops the turn that is running, and what the person runs with a `!`. What waits is next then. `goesOn`: it only
+   * begins once more.
+   */
   async cancel(goesOn = false): Promise<void> {
     this.#anew = false;
+    if (!goesOn && this.#shells.size > 0) {
+      this.#endShells();
+      if (!this.#works && this.#queue.length === 0) return;
+    }
     // With something in the queue they only want that to be read at once.
     if (!goesOn && this.#queue.length === 0) this.#letters.forget(this.session.id);
     if (!this.#works) {
@@ -695,6 +709,10 @@ export class AgentSession extends BaseSession implements Correspondent {
     const connection = await this.#connection?.catch(() => undefined);
     const sessionId = this.#agentSessionId;
     if (connection && sessionId) await connection.agent.notify(methods.agent.session.cancel, { sessionId });
+  }
+
+  #endShells(): void {
+    for (const shell of this.#shells) shell.abort();
   }
 
   override answer(requestId: string, answer: Answer): void {
@@ -804,6 +822,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     clearTimeout(this.#tellsWaiting);
     clearTimeout(this.#tellsRest);
     this.#endWorkflows([]);
+    this.#endShells();
     super.end();
     this.#later.close();
     this.#stayAwake();
@@ -831,12 +850,13 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /**
-   * The end of this process would break something off: the agent's work, what it does in the background, a question, or
-   * a wakeup, which only its process knows of.
+   * The end of this process would break something off: the agent's work, what it does in the background, a command of
+   * the person's, a question, or a wakeup, which only its process knows of.
    */
   get isAtWork(): boolean {
     const { status, takeover } = this.session;
-    return this.#isBusy || this.#works || status !== "idle" || takeover !== undefined || this.#timers.hasWakeup;
+    const isBusy = this.#isBusy || this.#works || this.#shells.size > 0;
+    return isBusy || status !== "idle" || takeover !== undefined || this.#timers.hasWakeup;
   }
 
   /** Something that the person chose a time for is due within so many ms. */
