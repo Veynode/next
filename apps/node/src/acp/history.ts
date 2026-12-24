@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 
 import type { AgentProgram } from "./agents";
+import type { KnownAgents } from "./known-agents";
 import type { AgentConnection, AgentHandlers } from "./connection";
 import { replayed } from "./replay";
 import { configOf } from "./session-state";
@@ -140,11 +141,11 @@ class AgentHistory {
 
 /** The sessions the agents of this computer have, whoever started them. */
 export class History {
-  readonly #programs: AgentProgram[];
+  readonly #known: KnownAgents;
   readonly #agents = new Map<string, AgentHistory>();
 
-  constructor(programs: AgentProgram[]) {
-    this.#programs = programs;
+  constructor(known: KnownAgents) {
+    this.#known = known;
   }
 
   /** The last used first. `has`: Veynode has it already. */
@@ -165,7 +166,7 @@ export class History {
   }
 
   #of(id: string): AgentHistory {
-    const program = this.#programs.find((one) => one.id === id);
+    const program = this.#known.find(id);
     if (!program) throw new Error(`There is no agent called ${id}`);
     const history = this.#agents.get(id) ?? new AgentHistory(program);
     this.#agents.set(id, history);

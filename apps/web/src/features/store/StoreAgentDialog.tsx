@@ -1,0 +1,113 @@
+import { useQuery } from "@tanstack/react-query"
+import type { OverlayComponent } from "@veynode/navigation/react"
+import type { StoreAgent } from "@veynode/protocol"
+import { Button, DialogSubject, Spinner } from "@veynode/ui"
+
+import { useNodes } from "../../data/node"
+import { type Place, placeKey } from "../../data/nodes"
+import { AgentMark } from "../../shell/AgentIcon"
+import { ComputerIcon } from "../../shell/ComputerIcon"
+import { hasStore, sizeQuery, storeQuery } from "./queries"
+import { useInstallAgent } from "./use-install-agent"
+
+/** One agent of the store, `overlay.param`, and the computers it can be on. */
+export const StoreAgentDialog: OverlayComponent = ({ overlay }) => {
+  const id = overlay.param ?? ""
+  const there = useNodes().places.filter(hasStore)
+  const [first] = there
+  if (!first) return <DialogSubject icon={null} name="Not connected" />
+  return <About id={id} first={first} there={there} />
+}
+
+function About({ id, first, there }: { id: string; first: Place; there: Place[] }) {
+  const { data, error } = useQuery(storeQuery(first))
+  const { data: size } = useQuery(sizeQuery(first, id))
+  const agent = data?.find((one) => one.id === id)
+  if (!agent)
+    return data || error ? (
+      <DialogSubject icon={null} name={error?.message ?? "This agent is not in the store any more"} />
+    ) : (
+      <Spinner className="mx-auto my-6" />
+    )
+  const { name, by, icon, version, license, website, canInstall, installed } = agent
+  const isElsewhere = there.length === 1 && !canInstall && !installed
+  return (
+    <>
+      <DialogSubject icon={<AgentMark icon={icon} size={40} />} name={name} place={by} />
+      {isElsewhere && website ? (
+        <Button size="lg" render={<a href={website} target="_blank" rel="noreferrer" />} nativeButton={false}>
+          Get it on its website
+        </Button>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {there.map((place) => (
+            <Install key={placeKey(place)} place={place} id={id} isOnly={there.length === 1} />
+          ))}
+        </div>
+      )}
+      <dl className="divide-y text-sm max-md:text-base [&>div]:flex [&>div]:justify-between [&>div]:gap-4 [&>div]:py-2.5 [&_dd]:min-w-0 [&_dd]:truncate [&_dt]:text-muted-foreground">
+        <div>
+          <dt>Version</dt>
+          <dd>{version}</dd>
+        </div>
+        <div>
+          <dt>Size</dt>
+          {/* Its place is there from the start: nothing moves. */}
+          <dd>{size === undefined ? "…" : size === null ? "Not known" : inMegabytes(size)}</dd>
+        </div>
+        {license && (
+          <div>
+            <dt>License</dt>
+            <dd>{license}</dd>
+          </div>
+        )}
+        {website && (
+          <div>
+            <dt>Website</dt>
+            <dd>
+              <a href={website} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">
+                {new URL(website).hostname}
+              </a>
+            </dd>
+          </div>
+        )}
+      </dl>
+      <p className="text-sm text-muted-foreground">
+        {isElsewhere
+          ? "Veynode cannot install this one. Once you have it, add it with its command: Store, Add your own."
+          : "It runs on that computer with all your rights there, as any program you install."}
+      </p>
+    </>
+  )
+}
+
+const inMegabytes = (bytes: number) => (bytes < 1e6 ? "Less than 1 MB" : `${Math.round(bytes / 1e6)} MB`)
+
+function Install({ place, id, isOnly }: { place: Place; id: string; isOnly: boolean }) {
+  const { data } = useQuery(storeQuery(place))
+  const agent: StoreAgent | undefined = data?.find((one) => one.id === id)
+  const { install, isInstalling } = useInstallAgent(place, { id })
+  const { version, installed, canInstall = false } = agent ?? {}
+  const isCurrent = installed !== undefined && installed === version
+  const what = !agent ? "…" : isCurrent ? "Installed" : !canInstall ? "Not here" : installed ? "Update" : "Install"
+  const button = (
+    <Button
+      size={isOnly ? "lg" : "sm"}
+      variant={isOnly ? "default" : "outline"}
+      aria-label={isOnly ? undefined : `${what} on ${place.name}`}
+      disabled={!canInstall || isCurrent || isInstalling}
+      onClick={install}
+    >
+      {isInstalling && <Spinner />}
+      {what}
+    </Button>
+  )
+  if (isOnly) return button
+  return (
+    <div className="flex h-11 items-center gap-2.5 text-sm max-md:text-base">
+      <ComputerIcon place={place} size={24} />
+      <span className="min-w-0 flex-1 truncate">{place.name}</span>
+      {button}
+    </div>
+  )
+}

@@ -8,6 +8,7 @@ import type { ChosenIcon, Method, PromptContent } from "./requests";
 import type {
   Agent,
   AgentInfo,
+  AgentSignIn,
   Bench,
   ContextReport,
   GlobalTabs,
@@ -17,12 +18,20 @@ import type {
   Session,
   SessionEvent,
   SessionState,
+  StoreAgent,
 } from "./session";
 import type { WebEngines } from "./web";
 
 /** What each request answers. */
 export type Results = {
   "agent/list": AgentInfo[];
+  "agent/store": StoreAgent[];
+  "agent/size": number | null;
+  "agent/install": null;
+  "agent/add": null;
+  "agent/remove": null;
+  "agent/sign_ins": AgentSignIn[];
+  "agent/sign_in": Session | null;
   "session/create": Session;
   /** With `earlier` the entries are not all after `after`: a page has nothing before them now. */
   "session/open": { state: SessionState } & LogPart;
@@ -210,6 +219,10 @@ export type NodeMessage =
   | { event: "global"; bench: Bench }
   /** All of them, after one changed. */
   | { event: "folder_icons"; folderIcons: FolderIcons }
+  /** Those that are installed, after one came or went. */
+  | { event: "agents"; agents: Agent[] }
+  /** The page on which the person signs in to an agent, as `agent/sign_in` asked. */
+  | { event: "agent_sign_in"; agent: string; url: string }
   | { event: "servers"; servers: McpServerInfo[] }
   | { event: "own_apps"; ownApps: OwnApps }
   | { event: "config"; config: Config }

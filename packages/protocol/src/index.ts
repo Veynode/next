@@ -1,9 +1,11 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 39;
+export const PROTOCOL_VERSION = 41;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 24;
 /** Since this one, `session/prompt` and `session/unqueue` can be asked again when nobody knows whether they arrived. */
 export const ASKED_AGAIN_PROTOCOL = 28;
+/** Since this one a computer can get agents that Veynode does not know by itself: `agent/store`, `agent/add`. */
+export const STORE_PROTOCOL = 41;
 /** The code a node closes a socket with whose page did not say its key: it hears and says nothing. */
 export const LOCKED = 4001;
 

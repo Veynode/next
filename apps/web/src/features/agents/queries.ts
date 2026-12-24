@@ -10,6 +10,14 @@ export const agentsQuery = (place: Place) =>
     refetchOnWindowFocus: true,
   })
 
+/** How the person can sign in to an agent there. It starts for that. */
+export const signInsQuery = ({ id, node }: Place, agent: string) =>
+  queryOptions({
+    queryKey: ["agent-sign-ins", id ?? null, agent],
+    queryFn: () => node.request("agent/sign_ins", { id: agent }),
+    gcTime: 0,
+  })
+
 /** What is in a folder of that computer. Without a path: in the home folder. It is not kept: a folder that went would still be shown. */
 export const folderQuery = ({ id, node }: Place, path: string | undefined) =>
   queryOptions({

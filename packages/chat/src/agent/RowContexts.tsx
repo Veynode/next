@@ -2,7 +2,7 @@ import type { SessionState } from "@veynode/protocol"
 import type { ReactNode } from "react"
 
 import { RETRYING } from "./failures"
-import { type GoOn, GoOnContext, type OnRetry, RetryContext } from "./NoticeLine"
+import { type GoOn, GoOnContext, type OnRetry, RetryContext, SignInContext } from "./NoticeLine"
 import { type DrawLinkedPicture, DrawLinkedPictureContext, type DrawPicture, DrawPictureContext } from "./pictures"
 import { ThinkingContext, thinkingWord } from "./thinking"
 import type { Timeline } from "./timeline"
@@ -17,6 +17,8 @@ export type RowParts = {
   retrying?: SessionState["retrying"]
   /** Asks once more for what a turn that failed did not get done. Without it nobody can. */
   onRetry?: OnRetry | undefined
+  /** Leads to where the person signs in to the agent. */
+  onSignIn?: (() => void) | undefined
   /** Without it the session cannot go on by itself after a limit. */
   goOn?: GoOn | undefined
   /** Keep it the same function: every item gets it. */
@@ -39,12 +41,13 @@ export function RowContexts({
   items,
   retrying,
   onRetry,
+  onSignIn,
   goOn,
   readWhole,
   drawPicture,
   drawLinked,
   children,
-}: Pick<RowParts, "retrying" | "onRetry" | "goOn" | "readWhole" | "drawPicture" | "drawLinked"> & {
+}: Pick<RowParts, "retrying" | "onRetry" | "onSignIn" | "goOn" | "readWhole" | "drawPicture" | "drawLinked"> & {
   items: Timeline["items"]
   children: ReactNode
 }) {
@@ -53,13 +56,15 @@ export function RowContexts({
   return (
     <ThinkingContext value={word}>
       <RetryContext value={onRetry ?? null}>
-        <GoOnContext value={goOn ?? null}>
-          <WholeContext value={readWhole ?? null}>
-            <DrawPictureContext value={drawPicture ?? null}>
-              <DrawLinkedPictureContext value={drawLinked ?? null}>{children}</DrawLinkedPictureContext>
-            </DrawPictureContext>
-          </WholeContext>
-        </GoOnContext>
+        <SignInContext value={onSignIn ?? null}>
+          <GoOnContext value={goOn ?? null}>
+            <WholeContext value={readWhole ?? null}>
+              <DrawPictureContext value={drawPicture ?? null}>
+                <DrawLinkedPictureContext value={drawLinked ?? null}>{children}</DrawLinkedPictureContext>
+              </DrawPictureContext>
+            </WholeContext>
+          </GoOnContext>
+        </SignInContext>
       </RetryContext>
     </ThinkingContext>
   )

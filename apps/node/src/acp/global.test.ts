@@ -15,6 +15,7 @@ import { SessionStore } from "../store/session-store";
 import { Awake } from "./awake";
 import type { BaseSession } from "./base-session";
 import { IdleAgents } from "./idle-agents";
+import { KnownAgents } from "./known-agents";
 import { Sessions } from "./sessions";
 
 /** An App on a page of its own, and a tool that the person has to allow. */
@@ -45,8 +46,8 @@ let logged: SessionEvent[];
 function start(): void {
   servers = new McpServers(new McpConfigStore(home), new OwnAppStore(home), { git: [] });
   sessions = new Sessions(
-    [],
     {
+      agents: new KnownAgents([], home),
       store: new SessionStore(join(home, "data")),
       servers,
       ownApps: new OwnAppStore(home),

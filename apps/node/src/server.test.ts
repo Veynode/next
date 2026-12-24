@@ -28,6 +28,7 @@ import { pathToFileURL } from "node:url";
 
 import { version } from "../package.json";
 import type { AgentProgram } from "./acp/agents";
+import { KnownAgents } from "./acp/known-agents";
 import { Desktop } from "./bench/desktop";
 import { WebPages } from "./bench/web/pages";
 import { TerminalClient } from "./bench/terminal-client";
@@ -273,7 +274,7 @@ const start = (port = 0, key = "") =>
     port,
     key,
     origins: [ORIGIN],
-    agents: [program, { ...program, id: "other", name: "Other" }],
+    agents: new KnownAgents([program, { ...program, id: "other", name: "Other" }], join(home, "data")),
     store: new SessionStore(join(home, "data")),
     folderIcons: new FolderIconStore(join(home, "data")),
     mcpServers: new McpConfigStore(join(home, "data")),

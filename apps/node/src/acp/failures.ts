@@ -21,7 +21,7 @@ type Said = {
   actions?: string[];
 };
 
-const AUTH_REQUIRED = -32000;
+export const AUTH_REQUIRED = -32000;
 const USED_UP = -32003;
 
 const saidIn = (meta: unknown): Said | undefined =>

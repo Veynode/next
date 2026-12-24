@@ -1,0 +1,116 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { checkAgent } from "./agents";
+import { install } from "./install";
+import { commandOf, KnownAgents } from "./known-agents";
+
+/** It is signed in once there is a file `signed-in` beside it, which its sign-in in the browser makes. */
+const AGENT = `
+import { agent, ndJsonStream, RequestError } from "${import.meta.resolve("@agentclientprotocol/sdk")}";
+import { existsSync, writeFileSync } from "node:fs";
+const file = import.meta.dir + "/signed-in";
+agent({ name: "fake" })
+  .onRequest("initialize", () => ({
+    protocolVersion: 1,
+    agentCapabilities: {},
+    authMethods: [
+      { id: "browser", name: "In the browser" },
+      { id: "yes", name: "Says yes" },
+      { id: "terminal", name: "In a terminal", type: "terminal", args: ["--login"], env: { HOW: "it's me" } },
+    ],
+  }))
+  .onRequest("authenticate", ({ params }) => {
+    if (params.methodId === "browser") writeFileSync(file, "");
+    return {};
+  })
+  .onRequest("session/new", () => {
+    if (!existsSync(file)) throw RequestError.authRequired();
+    return { sessionId: "s" };
+  })
+  .connect(ndJsonStream(
+    new WritableStream({ write: (chunk) => void process.stdout.write(chunk) }),
+    Bun.stdin.stream(),
+  ));
+`;
+
+let home: string;
+let agents: KnownAgents;
+let command: string;
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "veynode-agents-"));
+  writeFileSync(join(home, "agent.ts"), AGENT);
+  command = `"${process.execPath}" "${join(home, "agent.ts")}"`;
+  agents = new KnownAgents([], home);
+});
+afterEach(() => {
+  agents.close();
+  rmSync(home, { recursive: true, force: true });
+});
+
+const add = () => agents.add({ name: "Mine", command, env: {} });
+const only = async () => (await agents.list())[0]!;
+
+test("an agent of one's own is there from then on, and is signed in to in the browser", async () => {
+  expect(await add()).toBe(false);
+  expect(new KnownAgents([], home).installed()).toMatchObject([{ name: "Mine" }]);
+  const { id, signedIn } = await only();
+  expect(signedIn).toBe(false);
+  // One that only says so is not believed.
+  await expect(agents.signIn(id, "yes", () => {})).rejects.toThrow("nobody is signed in");
+  expect(await agents.signIn(id, "browser", () => {})).toBeNull();
+  expect((await only()).signedIn).toBeUndefined();
+});
+
+test("a sign-in in a terminal gets the agent's own command, and its variables", async () => {
+  await add();
+  const line = await agents.signIn((await only()).id, "terminal", () => {});
+  const file = /'(.*)'/.exec(line!)![1]!;
+  const said = readFileSync(file, "utf8");
+  expect(said).toContain("'--login'");
+  expect(said).toContain(`'HOW=it'\\''s me'`);
+});
+
+test("what does not start is not kept", async () => {
+  await expect(agents.add({ name: "Bad", command: "false", env: {} })).rejects.toThrow();
+  expect(agents.installed()).toEqual([]);
+});
+
+test("a chat of one that was removed still finds it, and hears why it does not start", async () => {
+  await add();
+  const { id } = await only();
+  const program = agents.find(id)!;
+  agents.remove(id);
+  expect(agents.installed()).toEqual([]);
+  expect(readFileSync(join(home, "agents.json"), "utf8")).not.toContain("agent.ts");
+  await expect(checkAgent(program)).rejects.toThrow("Mine is not installed");
+  await add();
+  await checkAgent(program);
+});
+
+test("the way to sign in from before it was in ACP is one in a terminal", () => {
+  const _meta = { "terminal-auth": { command: "/bin/agent", args: ["login"] } };
+  expect(commandOf({ id: "a", name: "A", _meta }, ["agent"])).toEqual({ command: ["/bin/agent", "login"], env: {} });
+  expect(commandOf({ id: "a", name: "A" }, ["agent"])).toBeUndefined();
+});
+
+test("a download with something else in it is not installed", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "veynode-install-"));
+  const server = Bun.serve({ port: 0, fetch: () => new Response("#!/bin/sh\n") });
+  const file = (sha256: string, program = "./agent") =>
+    install(join(folder, "1.0.0"), { kind: "file", url: server.url.href, sha256, program, args: [], env: {} });
+  const right = new Bun.CryptoHasher("sha256").update("#!/bin/sh\n").digest("hex");
+  try {
+    await expect(file("0".repeat(64))).rejects.toThrow("not what the registry");
+    await expect(file(right, "../../out")).rejects.toThrow("not in what was downloaded");
+    expect(existsSync(join(folder, "1.0.0"))).toBe(false);
+    await file(right);
+    expect(existsSync(join(folder, "1.0.0/agent"))).toBe(true);
+  } finally {
+    await server.stop(true);
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

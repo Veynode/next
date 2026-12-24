@@ -97,6 +97,8 @@ export type NoticeItem = Base & {
   /** What the agent said of it itself. */
   words?: string | undefined
   /** When there is more of what is used up. */
+  /** The person can sign in to the agent from here. */
+  canSignIn?: true | undefined
   resetsAt?: number | undefined
   /** The turn went on after all: it is not shown any more. */
   past?: true | undefined

@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { KnownAgents } from "../acp/known-agents";
 import { Desktop, freePort } from "../bench/desktop";
 import { TerminalClient } from "../bench/terminal-client";
 import { WebPages } from "../bench/web/pages";
@@ -36,7 +37,7 @@ function computer() {
     port: 0,
     key: "",
     origins: [ORIGIN],
-    agents: [],
+    agents: new KnownAgents([], home),
     store: new SessionStore(home),
     folderIcons: new FolderIconStore(home),
     mcpServers: new McpConfigStore(home),

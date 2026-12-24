@@ -1,0 +1,386 @@
+import { type AuthMethod, methods, RequestError } from "@agentclientprotocol/sdk";
+import type { Agent, AgentInfo, AgentSignIn, Params, StoreAgent } from "@veynode/protocol";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { devNull, tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { wordsOf } from "../mcp/config";
+import { find } from "../programs";
+import { type AddedAgent, AddedAgentStore } from "../store/added-agents";
+import { replaceFile } from "../store/json-file";
+import { agentInfo } from "./agent-info";
+import { type AgentProgram, isInTerminal } from "./agents";
+import type { AgentConnection, AgentHandlers } from "./connection";
+import { AUTH_REQUIRED, failureOf } from "./failures";
+import { install, runtimeFor, sizeOf } from "./install";
+import { AgentRegistry } from "./registry";
+
+/** Some take long the first time. */
+const START_MS = 60_000;
+/** For the person, in the browser. */
+const SIGN_IN_MS = 15 * 60_000;
+/** Beside the agents, none of which can have this name. */
+const RUNTIME = ".bun";
+
+const NOBODY: AgentHandlers = {
+  onUpdate: () => {},
+  onPermission: () => Promise.resolve({ outcome: { outcome: "cancelled" } }),
+  onQuestion: () => Promise.resolve({ action: "cancel" }),
+  onExit: () => {},
+};
+
+/** The command of a way to sign in that is one in a terminal. Undefined: the agent does it, in the browser. */
+export function commandOf(
+  method: AuthMethod,
+  start: string[],
+): { command: string[]; env: Record<string, string> } | undefined {
+  if ("type" in method && method.type === "terminal")
+    return { command: [...start, ...(method.args ?? [])], env: method.env ?? {} };
+  // As it was before it was in ACP.
+  const {
+    command,
+    args = [],
+    env = {},
+  } = (method._meta?.["terminal-auth"] ?? {}) as {
+    command?: string;
+    args?: string[];
+    env?: Record<string, string>;
+  };
+  return command === undefined ? undefined : { command: [command, ...args], env };
+}
+
+const quoted = (word: string) => `'${word.replaceAll("'", `'\\''`)}'`;
+
+/** All agents of this computer: those Veynode knows by itself, and those the person installed or added. */
+export class KnownAgents {
+  readonly #own: AgentProgram[];
+  readonly #store: AddedAgentStore;
+  readonly #registry: AgentRegistry;
+  /** Has nothing else in it. */
+  readonly #folder: string;
+  readonly #programs = new Map<string, AgentProgram>();
+  readonly #installing = new Map<string, Promise<void>>();
+  readonly #ways = new Map<string, AuthMethod[]>();
+  /** Ends the sign-in in the browser that somebody waits for. */
+  readonly #signingIn = new Map<string, AbortController>();
+  readonly #listeners = new Set<() => void>();
+
+  /** `own`: those Veynode knows by itself. `home`: the folder with the node's data. */
+  constructor(own: AgentProgram[], home: string, registry = new AgentRegistry()) {
+    this.#own = own;
+    this.#store = new AddedAgentStore(home);
+    this.#registry = registry;
+    this.#folder = join(home, "agents");
+    for (const id of Object.keys(this.#store.all())) this.#programs.set(id, this.#programOf(id));
+    this.#tidy();
+  }
+
+  /** One came or went. */
+  onChange(listener: () => void): void {
+    this.#listeners.add(listener);
+  }
+
+  /** Also one that is not installed, or not any more: its chats are still there. */
+  find(id: string): AgentProgram | undefined {
+    return this.#own.find((one) => one.id === id) ?? this.#programs.get(id);
+  }
+
+  /** Those a chat can be with. */
+  installed(): Agent[] {
+    return [...this.#own, ...this.#programs.values()].flatMap((program) => {
+      if (program.installed?.() === false) return [];
+      const { id, name } = program;
+      return [{ id, name, inTerminal: isInTerminal(program), icon: this.#store.all()[id]?.icon }];
+    });
+  }
+
+  async list(): Promise<AgentInfo[]> {
+    return await Promise.all([
+      ...this.#own.map(agentInfo),
+      ...[...this.#programs.values()].filter(({ installed }) => installed?.()).map((program) => this.#info(program)),
+    ]);
+  }
+
+  async #info(program: AgentProgram): Promise<AgentInfo> {
+    const { id } = program;
+    // The person may have signed in since, in a terminal. What went wrong they hear in a chat.
+    if (this.#store.all()[id]?.signedOut) await this.#look(id).catch(() => undefined);
+    const now = this.#store.all()[id];
+    return {
+      ...(await agentInfo(program)),
+      icon: now?.icon,
+      added: now && "version" in now.program ? "store" : "own",
+      ...(now?.signedOut && { signedIn: false }),
+    };
+  }
+
+  async store(): Promise<StoreAgent[]> {
+    const listed = await this.#registry.all();
+    return listed.map(({ id, name, icon, authors, version, license, website, repository, download }) => {
+      const here = this.#here(id)?.program;
+      // Some have an address after it.
+      const names = authors.map((author) => author.replace(/\s*<.*>$/, ""));
+      // An address is nobody's name.
+      const by = names.filter((author) => !author.includes("@")).join(", ");
+      const installed = here && "version" in here ? here.version : undefined;
+      return {
+        id,
+        name,
+        icon,
+        by,
+        version,
+        license,
+        website: website ?? repository,
+        installed,
+        canInstall: !!download,
+      };
+    });
+  }
+
+  async size(id: string): Promise<number | null> {
+    const { download } = await this.#registry.get(id);
+    return download ? await sizeOf(download) : null;
+  }
+
+  /** It is there when it is over, and has been started once. */
+  install(id: string): Promise<void> {
+    const doing = this.#installing.get(id) ?? this.#install(id).finally(() => this.#installing.delete(id));
+    this.#installing.set(id, doing);
+    return doing;
+  }
+
+  async #install(id: string): Promise<void> {
+    const { name, version, icon, download } = await this.#registry.get(id);
+    if (!download) throw new Error(`${name} has nothing to install for this computer`);
+    if (this.#here(id) === undefined) this.mustBeFree(name);
+    const folder = join(this.#folder, id, version);
+    const program = { version, ...(await install(folder, download)) };
+    try {
+      await this.#keep(id, { name, icon, program });
+    } catch (error) {
+      rmSync(folder, { recursive: true, force: true });
+      throw error;
+    }
+  }
+
+  /** Throws when a new one cannot have this name. */
+  mustBeFree(name: string): void {
+    const taken = this.installed().find((one) => one.name.toLowerCase() === name.toLowerCase());
+    if (taken) throw new Error(`There is already an agent called ${taken.name}`);
+  }
+
+  /** The command of one the person added. */
+  commandOf(name: string): string | undefined {
+    const program = this.#here(ownId(name))?.program;
+    return program && "command" in program ? program.command : undefined;
+  }
+
+  /** Whether somebody is signed in to it. It fails when it does not start. */
+  async add({ name, command, env }: Params<"agent/add">): Promise<boolean> {
+    this.mustBeFree(name);
+    return await this.#keep(ownId(name), { name, program: { command, env } });
+  }
+
+  /** Starts one the person added once more, after its code was changed. */
+  async again(name: string): Promise<boolean> {
+    return await this.#look(ownId(name));
+  }
+
+  remove(id: string): void {
+    const known = this.#here(id);
+    if (!known) throw new Error("This agent is not here any more");
+    this.#signingIn.get(id)?.abort();
+    const { name, icon } = known;
+    // Its command may have a secret in it.
+    this.#store.set(id, { name, icon, program: { command: "", env: {} }, gone: true });
+    rmSync(join(this.#folder, id), { recursive: true, force: true });
+    this.#tell();
+  }
+
+  async signIns(id: string): Promise<AgentSignIn[]> {
+    const program = this.#added(id);
+    const ways = await this.#with(program, START_MS, NOBODY, ({ signIns }) => Promise.resolve(signIns));
+    this.#ways.set(id, ways);
+    return ways.map((way) => ({
+      id: way.id,
+      name: way.name,
+      detail: way.description ?? undefined,
+      place: commandOf(way, []) ? "terminal" : "browser",
+    }));
+  }
+
+  /**
+   * The line that signs in, for a terminal. Null: the person is signed in, and did it in the browser. `onPage`: hears
+   * the address of the page for that, when the agent says it.
+   */
+  async signIn(id: string, wayId: string, onPage: (url: string) => void): Promise<string | null> {
+    const program = this.#added(id);
+    if (!this.#ways.has(id)) await this.signIns(id);
+    const way = this.#ways.get(id)?.find((one) => one.id === wayId);
+    if (!way) throw new Error(`${program.name} has no such way to sign in`);
+    const env = await program.env?.();
+    const inTerminal = commandOf(way, program.command());
+    if (inTerminal) {
+      // In a file: a variable may be a secret, and the line stays readable.
+      const file = join(this.#folder, id, "sign-in.sh");
+      const variables = Object.entries({ ...env, ...inTerminal.env }).map(([name, value = ""]) => `${name}=${value}`);
+      replaceFile(file, `exec env ${[...variables, ...inTerminal.command].map(quoted).join(" ")}\n`);
+      return `sh ${quoted(file)}\r`;
+    }
+    this.#signingIn.get(id)?.abort();
+    const stop = new AbortController();
+    this.#signingIn.set(id, stop);
+    try {
+      const handlers = { ...NOBODY, onSignInPage: onPage };
+      const ask = ({ agent }: AgentConnection) => agent.request(methods.agent.authenticate, { methodId: wayId });
+      await this.#with(program, SIGN_IN_MS, handlers, ask, stop.signal);
+      // Some say yes to anything.
+      if (!(await this.#look(id))) throw new Error(`${program.name} still says that nobody is signed in`);
+      return null;
+    } finally {
+      if (this.#signingIn.get(id) === stop) this.#signingIn.delete(id);
+    }
+  }
+
+  close(): void {
+    for (const stop of this.#signingIn.values()) stop.abort();
+  }
+
+  #here(id: string): AddedAgent | undefined {
+    const known = this.#store.all()[id];
+    return known?.gone ? undefined : known;
+  }
+
+  #added(id: string): AgentProgram {
+    const program = this.#programs.get(id);
+    if (!program || !this.#here(id)) throw new Error("This agent is not here any more");
+    return program;
+  }
+
+  /** Always the same one for an id, which says what is so now: the chats have it. */
+  #programOf(id: string): AgentProgram {
+    const now = () => this.#store.all()[id]!;
+    return this.#startedAs(id, now);
+  }
+
+  #startedAs(id: string, now: () => AddedAgent): AgentProgram {
+    let runtime = "";
+    const file = (path: string, version: string) => join(this.#folder, id, version, path);
+    return {
+      id,
+      get name() {
+        return now().name;
+      },
+      isAdded: true,
+      signIn: "Sign in to it in Settings, Agents.",
+      installed: () => !now().gone,
+      onSignedOut: () => this.#mark(id, true),
+      version: async () => {
+        const { program } = now();
+        return "version" in program ? program.version : undefined;
+      },
+      env: async () => {
+        const { program } = now();
+        if ("kind" in program && program.kind === "script")
+          runtime = await runtimeFor(join(this.#folder, RUNTIME), program.node);
+        return program.env;
+      },
+      command: () => {
+        const { program } = now();
+        if ("command" in program) {
+          const [first = "", ...rest] = wordsOf(program.command);
+          return [find(first) ?? first, ...rest];
+        }
+        const path = file(program.file, program.version);
+        if (program.kind === "program") return [path, ...program.args];
+        // It starts in the chat's folder, whose bunfig.toml and .env are not for it.
+        const isBun = runtime.startsWith(this.#folder);
+        return [runtime, ...(isBun ? [`--config=${devNull}`, "--no-env-file"] : []), path, ...program.args];
+      },
+    };
+  }
+
+  /** Keeps it if it starts. Whether somebody is signed in to it. */
+  async #keep(id: string, agent: AddedAgent): Promise<boolean> {
+    const isSignedIn = await this.#try(this.#startedAs(id, () => agent));
+    this.#store.set(id, { ...agent, signedOut: !isSignedIn });
+    if (!this.#programs.has(id)) this.#programs.set(id, this.#programOf(id));
+    this.#ways.delete(id);
+    this.#tell();
+    return isSignedIn;
+  }
+
+  async #look(id: string): Promise<boolean> {
+    const isSignedIn = await this.#try(this.#added(id));
+    this.#mark(id, !isSignedIn);
+    return isSignedIn;
+  }
+
+  #mark(id: string, signedOut: boolean): void {
+    const known = this.#here(id);
+    if (known && !known.signedOut === signedOut) this.#store.set(id, { ...known, signedOut });
+  }
+
+  /** Starts it and begins a chat in an empty folder, which is where an agent says that nobody is signed in. */
+  async #try(program: AgentProgram): Promise<boolean> {
+    return await this.#with(program, START_MS, NOBODY, async ({ agent, capabilities, signIns }, cwd) => {
+      try {
+        const { sessionId } = await agent.request(methods.agent.session.new, { cwd, mcpServers: [] });
+        const { delete: canDelete } = (capabilities.sessionCapabilities ?? {}) as { delete?: object | null };
+        // Nobody is to find it among their chats.
+        if (canDelete) await agent.request("session/delete", { sessionId }).catch(() => undefined);
+        return true;
+      } catch (error) {
+        if (!(error instanceof RequestError)) throw error;
+        // Some do not say it as ACP has it, but only that something went wrong.
+        if (error.code === AUTH_REQUIRED || signIns.length > 0) return false;
+        throw new Error(failureOf(error, program.name)?.words ?? error.message, { cause: error });
+      }
+    });
+  }
+
+  /** Something short with an agent that runs only for that. */
+  async #with<T>(
+    program: AgentProgram,
+    ms: number,
+    handlers: AgentHandlers,
+    work: (connection: AgentConnection, cwd: string) => Promise<T>,
+    stopped?: AbortSignal,
+  ): Promise<T> {
+    // Only now: see the session's `#start`.
+    const { connectAgent } = await import("./connection");
+    const cwd = mkdtempSync(join(tmpdir(), "veynode-agent-"));
+    const process = new AbortController();
+    const { promise: over, reject } = Promise.withResolvers<never>();
+    const late = setTimeout(() => reject(new Error(`${program.name} does not answer`)), ms);
+    stopped?.addEventListener("abort", () => reject(new Error(`The sign-in to ${program.name} was stopped`)));
+    try {
+      const connecting = connectAgent(program, cwd, process.signal, handlers);
+      const working = connecting.then((connection) => work(connection, cwd));
+      return await Promise.race([over, working]);
+    } finally {
+      clearTimeout(late);
+      process.abort();
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  }
+
+  #tell(): void {
+    for (const listener of this.#listeners) listener();
+  }
+
+  /** Takes away the versions from before, which an agent may have run from until the node ended. */
+  #tidy(): void {
+    if (!existsSync(this.#folder)) return;
+    const inside = readdirSync(this.#folder, { withFileTypes: true }).filter((one) => one.isDirectory());
+    for (const { name: id } of inside) {
+      const program = this.#here(id)?.program;
+      const current = id === RUNTIME ? Bun.version : program && "version" in program ? program.version : undefined;
+      for (const name of readdirSync(join(this.#folder, id)))
+        if (name !== current) rmSync(join(this.#folder, id, name), { recursive: true, force: true });
+    }
+  }
+}
+
+/** None of the registry has one like it. */
+const ownId = (name: string) => `own.${name.toLowerCase().replaceAll(/[^\p{L}\p{N}]+/gu, "-")}`;

@@ -1,5 +1,12 @@
 import type { CallToolResult, Tool } from "@modelcontextprotocol/client";
-import { type BenchTab, type McpServerConfig, serverName, type Takeover, withoutSecrets } from "@veynode/protocol";
+import {
+  agentName,
+  type BenchTab,
+  type McpServerConfig,
+  serverName,
+  type Takeover,
+  withoutSecrets,
+} from "@veynode/protocol";
 import { z } from "zod";
 
 import { version } from "../../package.json";
@@ -40,14 +47,20 @@ type Beside = {
   askSecret?: Pick<SecretPlaces, "folder" | "field"> & { show: Parameters<typeof askSecretTool>[1] };
   /** Asks the person whether this server is to be added. Their next prompt says how it went. */
   offerServer?: (name: string, config: McpServerConfig) => void;
+  /**
+   * Asks the person whether an agent is to be added, by its name and what starts it. One that is there with the same
+   * command is only started once more. What to tell the agent that asks.
+   */
+  offerAgent?: (name: string, command: string) => Promise<string>;
   /** Those for the apps of this computer, when the agent may have them. */
   computer?: OwnTool[];
 };
 
 const HAND_OVER = "hand_over";
 const ADD_SERVER = "add_server";
+const ADD_AGENT = "add_agent";
 /** Each is a question to the person itself: nothing happens until they say so. */
-export const ASKING_TOOLS = [HAND_OVER, ASK_SECRET, ADD_SERVER];
+export const ASKING_TOOLS = [HAND_OVER, ASK_SECRET, ADD_SERVER, ADD_AGENT];
 
 const LINES = 200;
 const MOST_LINES = 2000;
@@ -64,12 +77,13 @@ seeing it. What they have to do themselves, such as a sign-in with several steps
 captcha, is for hand_over. Never ask for a secret in the conversation or in a question: what they answer there is kept in its log.`;
 
 const ADDING = `When the person wants an App or a tool of their own in Veynode, write an MCP server for it, try it, and call \
-add_server.`;
+add_server. When they want a coding agent in Veynode that Settings, Agents does not offer, write a bridge for it that \
+speaks ACP (Agent Client Protocol), and call add_agent.`;
 
 /** Veynode's own server, by which an agent knows where it works and has the tabs beside its session. */
 export function veynodeServer(beside: Beside): OwnServer {
   const { bench, terminals, servers, pages, onlyReads, hidden, computer = [] } = beside;
-  const { handOver, askSecret, offerServer } = beside;
+  const { handOver, askSecret, offerServer, offerAgent } = beside;
   /** A tab as the agent gets to know it, by the names `open_tab` has. */
   const told = (tab: BenchTab): { id: string; kind: string; title?: string } => {
     const { id } = tab;
@@ -174,6 +188,7 @@ export function veynodeServer(beside: Beside): OwnServer {
       ? [askSecretTool({ ...askSecret, terminals, titleOf: (id) => titleOf(tabOf(bench, id)) }, askSecret.show)]
       : []),
     ...(offerServer ? [addServerTool(servers, offerServer)] : []),
+    ...(offerAgent ? [addAgentTool(offerAgent)] : []),
     ...computer,
   ];
   const about = [
@@ -275,6 +290,29 @@ function addServerTool(servers: Beside["servers"], offerServer: NonNullable<Besi
       const has = tools.map((tool) => tool.name).join(", ") || "no tools";
       return `It runs, and has: ${has}. What you do not have of that yet is there after this turn`;
     },
+  });
+}
+
+function addAgentTool(offerAgent: NonNullable<Beside["offerAgent"]>): OwnTool {
+  return define({
+    name: ADD_AGENT,
+    title: "Ask to add an agent",
+    description:
+      "Asks the person to add a coding agent to Veynode, such as a bridge you wrote for one. They can then have chats " +
+      "with it. It has to speak ACP (agentclientprotocol.com) on its standard input and output, as JSON-RPC with one " +
+      "message on each line, and write nothing else there. When nobody is signed in it answers session/new with the " +
+      "error -32000, and initialize with its authMethods. It does not wait for the person. End your turn after it: once " +
+      "they press Add it is started, and you get a message by itself that says whether it works. For one that is " +
+      "there already with the same command nobody is asked: it starts anew, and you read whether it does. Do that " +
+      "after you changed its code. One that needs a key is for the person to add, in Veynode's Settings, Agents.",
+    reads: false,
+    input: z.object({
+      name: agentName.describe("What the person calls it: Kimi Code"),
+      command: plainLine(500).describe(
+        "What starts it, with full paths, as the person reads it: node /Users/me/bridge/index.js. No shell runs it",
+      ),
+    }),
+    run: ({ name, command }) => offerAgent(name, command),
   });
 }
 

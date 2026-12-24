@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { KnownAgents } from "../acp/known-agents";
 import { Desktop } from "../bench/desktop";
 import { WebPages } from "../bench/web/pages";
 import { TerminalClient } from "../bench/terminal-client";
@@ -111,7 +112,10 @@ const start = (kind = "new") =>
     port: 0,
     key: "",
     origins: [ORIGIN],
-    agents: [{ id: "fake", name: "Fake", command: () => [process.execPath, join(home, "agent.ts"), kind], signIn: "" }],
+    agents: new KnownAgents(
+      [{ id: "fake", name: "Fake", command: () => [process.execPath, join(home, "agent.ts"), kind], signIn: "" }],
+      join(home, "data"),
+    ),
     store: new SessionStore(join(home, "data")),
     folderIcons: new FolderIconStore(join(home, "data")),
     ownApps: new OwnAppStore(join(home, "data")),

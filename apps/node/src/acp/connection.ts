@@ -1,4 +1,5 @@
 import {
+  type AuthMethod,
   client,
   type ClientContext,
   type CreateElicitationRequest,
@@ -34,6 +35,8 @@ export type AgentHandlers = {
   onTask?: (sessionId: string, news: ClaudeTaskNews) => void;
   /** How many more tasks it has. */
   onUnlisted?: (now: Unlisted) => void;
+  /** The page on which the person signs in, which it opens itself in the browser here. */
+  onSignInPage?: (url: string) => void;
   /** The process is gone, whoever ended it. */
   onExit: () => void;
 };
@@ -42,6 +45,8 @@ export type AgentHandlers = {
 export type AgentConnection = {
   agent: ClientContext;
   capabilities: NonNullable<InitializeResponse["agentCapabilities"]>;
+  /** How the person can sign in to it. */
+  signIns: AuthMethod[];
   /** Whether it takes a prompt into the turn that is running. */
   steers: boolean;
   /** Where it asks the MCP servers it gets from us. */
@@ -54,6 +59,8 @@ export type AgentConnection = {
   lastWords: () => Promise<string>;
 };
 
+/** Not in ACP: CodeBuddy tells its page so. */
+const SIGN_IN_PAGE = "_codebuddy.ai/authUrl";
 const LAST_WORDS = 2000;
 const LAST_WORDS_MS = 1000;
 /** How long an agent has to end by itself. */
@@ -113,6 +120,9 @@ export async function connectAgent(
       if (message.context_usage) contexts.set(sessionId, message.context_usage);
       if (message.tasks) handlers.onTasks?.(sessionId, tasksOf(message.tasks));
     })
+    .onNotification(SIGN_IN_PAGE, { parse: (params) => params as { authUrl?: string } }, ({ params }) => {
+      if (params.authUrl && /^https?:/.test(params.authUrl)) handlers.onSignInPage?.(params.authUrl);
+    })
     .onRequest(methods.client.session.requestPermission, ({ params }) => handlers.onPermission(params))
     .onRequest(methods.client.elicitation.create, ({ params }) => handlers.onQuestion(params))
     .onRequest(MCP_MESSAGE_METHOD, { parse: (params) => params as McpMessageParams }, provider.handleRequest)
@@ -148,27 +158,33 @@ export async function connectAgent(
   };
 
   try {
-    const { protocolVersion, agentCapabilities, _meta } = await connection.agent.request(methods.agent.initialize, {
-      protocolVersion: PROTOCOL_VERSION,
-      clientInfo: { name: "veynode", title: "Veynode", version },
-      // No `fs` and no `terminal`: the agent is on the same computer and uses its own.
-      clientCapabilities: {
-        elicitation: { form: {} },
-        session: { compaction: {}, configOptions: { boolean: {} }, notices: {} },
-        // Not in ACP, but what the adapters agreed on: a command's output comes with its tool call.
-        _meta: {
-          terminal_output: true,
-          terminal_output_delta: true,
-          jetbrains: { air: { version: 1, capabilities: [TASKS, FAILURES] } },
+    const { protocolVersion, agentCapabilities, authMethods, _meta } = await connection.agent.request(
+      methods.agent.initialize,
+      {
+        protocolVersion: PROTOCOL_VERSION,
+        clientInfo: { name: "veynode", title: "Veynode", version },
+        // No `fs` and no `terminal`: the agent is on the same computer and uses its own.
+        clientCapabilities: {
+          elicitation: { form: {} },
+          // The others are signed in to in their own program, as `signIn` says.
+          ...(program.isAdded && { auth: { terminal: true } }),
+          session: { compaction: {}, configOptions: { boolean: {} }, notices: {} },
+          // Not in ACP, but what the adapters agreed on: a command's output comes with its tool call.
+          _meta: {
+            terminal_output: true,
+            terminal_output_delta: true,
+            jetbrains: { air: { version: 1, capabilities: [TASKS, FAILURES] } },
+          },
         },
       },
-    });
+    );
     if (protocolVersion !== PROTOCOL_VERSION)
       throw new Error(`${program.name} speaks version ${protocolVersion} of ACP, Veynode version ${PROTOCOL_VERSION}`);
     const lost = () => connection.signal.aborted;
     const { supported: steers = false } = (_meta?.steering ?? {}) as { supported?: boolean };
     const capabilities = agentCapabilities ?? {};
-    return { agent: connection.agent, capabilities, steers, provider, contexts, lost, lastWords };
+    const signIns = authMethods ?? [];
+    return { agent: connection.agent, capabilities, signIns, steers, provider, contexts, lost, lastWords };
   } catch (error) {
     close();
     const said = await lastWords();

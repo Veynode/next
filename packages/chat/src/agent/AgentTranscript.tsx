@@ -84,6 +84,7 @@ export function AgentTranscript({
   agentIcon,
   shows,
   onRetry,
+  onSignIn,
   goOn,
   onAnswer,
   onPicture,
@@ -149,7 +150,7 @@ export function AgentTranscript({
     end && (end.ends || (end.item.kind === "thought" && !still)) ? { id: end.id, words: background.words } : null
 
   return (
-    <RowContexts {...{ items: timeline.items, retrying, onRetry, goOn, readWhole, drawPicture, drawLinked }}>
+    <RowContexts {...{ items: timeline.items, retrying, onRetry, onSignIn, goOn, readWhole, drawPicture, drawLinked }}>
       <ShiningContext value={shining}>
         <TasksContext value={known}>
           <BesideContext value={beside}>

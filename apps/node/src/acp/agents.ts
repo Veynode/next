@@ -41,6 +41,10 @@ export type AgentProgram = Agent & {
    * agent is in this mode of its own meanwhile.
    */
   bypassIn?: string;
+  /** The person got it, from the store or as a program of their own. */
+  isAdded?: true;
+  /** It did not answer in a chat, as nobody is signed in. */
+  onSignedOut?: () => void;
   /** Whether this computer has it. Without this it always does. */
   installed?: () => boolean;
   /** What is in a session's context. */

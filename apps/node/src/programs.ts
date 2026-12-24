@@ -53,11 +53,12 @@ export async function answerOf(
   command: string[],
   env: Record<string, string | undefined>,
   ms = 10_000,
+  how: { cwd?: string; argv0?: string } = {},
 ): Promise<{ text: string; code: number } | undefined> {
   let timer: Timer | undefined;
   try {
     // `detached`: it leads a group of its own, so that what it started can be ended with it.
-    const options = { cwd: homedir(), env, detached: true } as const;
+    const options = { cwd: homedir(), ...how, env, detached: true } as const;
     const child = Bun.spawn(command, { ...options, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
     const answer = Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
     // Not only its own end: one it started may hold the output open.

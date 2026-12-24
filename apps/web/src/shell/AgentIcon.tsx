@@ -1,7 +1,10 @@
 import { ROW_MARK, Sticker } from "@veynode/ui"
+import { BotIcon } from "lucide-react"
 import { useId } from "react"
 
-/** An agent's own mark, by its id; without one it is a terminal's. The drawings are from Lobe Icons (MIT). */
+import { useAgentMark } from "../data/node"
+
+/** An agent's own mark, by its id; without an agent it is a terminal's. The drawings are from Lobe Icons (MIT). */
 export function AgentIcon({ agent, size = 18 }: { agent: string | undefined; size?: number | "row" }) {
   const gradient = useId()
   const side = size === "row" ? ROW_MARK : size
@@ -70,5 +73,20 @@ export function AgentIcon({ agent, size = 18 }: { agent: string | undefined; siz
         ))}
       </svg>
     )
-  return <Sticker kind="terminal" size={size} />
+  return <AddedAgentIcon agent={agent} size={size} />
+}
+
+function AddedAgentIcon({ agent, size }: { agent: string | undefined; size: number | "row" }) {
+  const icon = useAgentMark(agent)
+  if (agent === undefined) return <Sticker kind="terminal" size={size} />
+  return <AgentMark icon={icon} size={size === "row" ? ROW_MARK : size} />
+}
+
+/** The mark an agent brings, in the colour of the text, or that of any. As a mask it is only a shape: nothing in it runs. */
+export function AgentMark({ icon, size }: { icon: string | undefined; size: number }) {
+  if (icon === undefined) return <BotIcon aria-hidden className="flex-none" style={{ width: size, height: size }} />
+  const mask = `url("${icon}") center / contain no-repeat`
+  return (
+    <span aria-hidden className="flex-none bg-current" style={{ width: size, height: size, mask, WebkitMask: mask }} />
+  )
 }

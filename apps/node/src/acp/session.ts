@@ -44,6 +44,7 @@ import type { SecretTarget } from "../mcp/secret";
 import { ASKING_TOOLS, veynodeServer } from "../mcp/veynode";
 import { linkTo, type SessionRecord } from "../store/session-store";
 import type { AgentProgram } from "./agents";
+import type { KnownAgents } from "./known-agents";
 import { askingOf, isOwnTool, kindOf } from "./asking";
 import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
@@ -137,6 +138,7 @@ export class AgentSession extends BaseSession {
   #program: AgentProgram;
   #offer: Offer;
   readonly #parent: Parent | undefined;
+  readonly #agents: KnownAgents;
   readonly #computer: Computer;
   /** The web pages in the tabs, as far as the person lets its agent see them. */
   readonly #pages: PageUser;
@@ -202,6 +204,7 @@ export class AgentSession extends BaseSession {
     this.#program = program;
     this.#offer = offer;
     this.#parent = parent;
+    this.#agents = around.agents;
     this.#computer = around.computer;
     this.#pages = {
       ...{ web: around.web, isVeynode: around.isVeynode, isTaken: around.isTaken },
@@ -739,9 +742,10 @@ export class AgentSession extends BaseSession {
   }
 
   #logFailure(why: Failure | string): void {
-    const { name: agent, signIn: advice } = this.#program;
+    const { name: agent, signIn: advice, isAdded: canSignIn } = this.#program;
     if (typeof why === "string") return this.log({ type: "error", message: why, failure: { kind: "other", agent } });
-    const failure = why.kind === "sign_in" ? { ...why, advice } : why;
+    if (why.kind === "sign_in") this.#program.onSignedOut?.();
+    const failure = why.kind === "sign_in" ? { ...why, advice, canSignIn } : why;
     this.log({ type: "error", message: sentenceOf(failure), failure });
     if (failure.kind === "limit") this.#later.limited(failure.resetsAt);
   }
@@ -850,6 +854,7 @@ export class AgentSession extends BaseSession {
             show: (secret: Omit<SecretAsk, "place">, target: SecretTarget) => this.#askSecret(secret, target),
           },
           offerServer: (name: string, config: McpServerConfig) => void this.#offerServer(name, config),
+          offerAgent: (name: string, command: string) => this.#offerAgent(name, command),
         }),
         ...(!this.#parent &&
           this.#computer.isOffered && { computer: computerTools(this.#computer, this.#computerUser()) }),
@@ -1091,6 +1096,40 @@ export class AgentSession extends BaseSession {
     if (this.#cancelled || this.over) return;
     const tools = this.#outdated ? "You get its tools once nothing of yours runs in the background" : HAS_TOOLS;
     this.prompt([{ type: "text", text: went.replace(HAS_TOOLS, tools) }]);
+  }
+
+  async #offerAgent(name: string, command: string): Promise<string> {
+    const agents = this.#agents;
+    if (agents.commandOf(name) === command)
+      return (await agents.again(name)) ? "It starts" : "It starts, and says that nobody is signed in";
+    agents.mustBeFree(name);
+    void this.#askForAgent(name, command);
+    return "The person is asked now. End your turn: you go on by yourself when they have answered";
+  }
+
+  async #askForAgent(name: string, command: string): Promise<void> {
+    const key = `agent ${name}`;
+    this.#offered.get(key)?.abort();
+    const replaced = new AbortController();
+    this.#offered.set(key, replaced);
+    const text = `You can have chats with it, until you remove it in Settings. It is a program that runs as you:\n\n${asCode(command)}`;
+    const options: PermissionOption[] = [
+      { optionId: "add", name: "Add", kind: "allow_once" },
+      { optionId: "no", name: "Decline", kind: "reject_once" },
+    ];
+    const chosen = await this.#askInStep({ title: `Add the agent ${name}` }, text, options, "server", replaced.signal);
+    if (!chosen) return;
+    const went = chosen === "add" ? await this.#addAgent(name, command) : `I do not want the agent ${name}`;
+    await this.#work;
+    if (!this.#cancelled && !this.over) this.prompt([{ type: "text", text: went }]);
+  }
+
+  #addAgent(name: string, command: string): Promise<string> {
+    return this.#agents.add({ name, command, env: {} }).then(
+      (isSignedIn) =>
+        `I added the agent ${name}. It starts${isSignedIn ? "" : ", and I still have to sign in to it in Settings"}.`,
+      (error: Error) => `The agent ${name} was not added, as it does not work: ${error.message}`,
+    );
   }
 
   async #addServer(name: string, config: McpServerConfig): Promise<string> {

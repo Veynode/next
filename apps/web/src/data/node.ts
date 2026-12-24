@@ -55,6 +55,8 @@ export type NodeView = {
   /** The version it speaks, which may be an older one. 0 until it said so. */
   protocol: number
   agents: Agent[]
+  /** By agent: the page on which the person signs in to it, while they do. */
+  signInPages: Record<string, string>
   /** The newest first, without the side chats. */
   sessions: Session[]
   /** The side chats, which are in no list. */
@@ -103,6 +105,7 @@ const nothingYet: NodeView = {
   status: "connecting",
   protocol: 0,
   agents: [],
+  signInPages: {},
   sessions: [],
   sides: [],
   folderIcons: {},
@@ -603,11 +606,17 @@ export class NodeStore {
   async readAgents(): Promise<AgentInfo[]> {
     const found = await this.request("agent/list", {})
     this.#show({
-      agents: found.flatMap(({ id, name, installed, inTerminal = false }) =>
-        installed ? [{ id, name, inTerminal }] : [],
+      agents: found.flatMap(({ id, name, installed, inTerminal = false, icon }) =>
+        installed ? [{ id, name, inTerminal, icon }] : [],
       ),
     })
     return found
+  }
+
+  /** Another sign-in begins. */
+  forgetSignInPage(agent: string): void {
+    const { [agent]: _, ...signInPages } = this.#known.signInPages
+    this.#show({ signInPages })
   }
 
   /**
@@ -941,6 +950,10 @@ export class NodeStore {
         void this.talks?.only(others.map(({ id }) => id))
         return this.#show(inLists(others))
       }
+      case "agents":
+        return this.#show({ agents: event.agents })
+      case "agent_sign_in":
+        return this.#show({ signInPages: { ...this.#known.signInPages, [event.agent]: event.url } })
       case "servers":
         return this.#show({ servers: event.servers })
       case "global": {
@@ -1099,6 +1112,16 @@ export const nodes = new Nodes(
 export const useNode = (): NodeView => useSyncExternalStore(node.subscribe, node.view, () => nothingYet)
 /** All the computers, and the chats on them. */
 export const useNodes = () => useSyncExternalStore(nodes.subscribe, nodes.view, nodes.view)
+
+/** The mark of an agent that Veynode has none for: from whichever computer has it. */
+export function useAgentMark(agent: string | undefined): string | undefined {
+  const read = () => {
+    for (const { view } of nodes.view().places)
+      for (const { id, icon } of view.agents) if (id === agent && icon !== undefined) return icon
+    return undefined
+  }
+  return useSyncExternalStore(nodes.subscribe, read, read)
+}
 
 /** What the pages call the computer they come from: the person may sit at it, or have the page on a phone. */
 export function useOwnName(): { isHere: boolean; name: string } {

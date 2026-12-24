@@ -9,6 +9,7 @@ import { type AgentProgram, isInTerminal } from "./agents";
 import type { Around, SessionListener } from "./base-session";
 import { Global } from "./global";
 import type { Told } from "./history";
+import type { KnownAgents } from "./known-agents";
 import { AgentSession, type Offer, type Setting } from "./session";
 import { TerminalSession } from "./terminal-session";
 
@@ -21,7 +22,7 @@ const APART_MS = 250;
 
 /** All sessions of this computer. */
 export class Sessions {
-  readonly #programs: AgentProgram[];
+  readonly #agents: KnownAgents;
   readonly #store: SessionStore;
   readonly #around: Around;
   readonly #listener: SessionListener;
@@ -31,9 +32,9 @@ export class Sessions {
   /** By agent. */
   readonly #offers = new Map<string, Offer>();
 
-  constructor(programs: AgentProgram[], around: Omit<Around, "listener">, { onRemoved, ...listener }: Listener) {
-    const { store, servers, terminals } = around;
-    this.#programs = programs;
+  constructor(around: Omit<Around, "listener">, { onRemoved, ...listener }: Listener) {
+    const { agents, store, servers, terminals } = around;
+    this.#agents = agents;
     this.#store = store;
     this.#onRemoved = onRemoved;
     this.#listener = {
@@ -53,7 +54,7 @@ export class Sessions {
     for (const record of records) {
       if (record.isSidebar) continue;
       const { id, agent } = record.session;
-      const program = programs.find((one) => one.id === agent);
+      const program = agent === undefined ? undefined : agents.find(agent);
       try {
         if (program) this.#add(program, record);
         else if (agent === undefined) this.#sessions.set(id, new TerminalSession(this.#around, record));
@@ -174,7 +175,7 @@ export class Sessions {
   }
 
   #programOf(agent: string): AgentProgram {
-    const program = this.#programs.find(({ id }) => id === agent);
+    const program = this.#agents.find(agent);
     if (!program) throw new Error(`There is no agent called ${agent}`);
     return program;
   }
@@ -202,23 +203,43 @@ export class Sessions {
     if (isToInstall && !program?.install) throw new Error("Nothing here knows how to install that");
     if (program && !isToInstall && !isInTerminal(program))
       throw new Error(`${program.name} is not installed for the terminal`);
+    // What installs something is started by the person, who sees it first.
+    const first = isToInstall ? program?.install : program?.cli && `${program.cli}\r`;
+    return this.#typeInTerminal(
+      program ? `${isToInstall ? "Install " : ""}${program.name}` : "Terminal",
+      first,
+      folder,
+    );
+  }
+
+  signIn(agent: string, line: string): Session {
+    return this.#typeInTerminal(`Sign in to ${this.#around.agents.find(agent)?.name ?? agent}`, line, undefined, {
+      signsInTo: agent,
+    });
+  }
+
+  /** A session that is a terminal, with a line typed into it. */
+  #typeInTerminal(
+    name: string,
+    first: string | undefined,
+    folder?: string,
+    more?: Pick<Session, "signsInTo">,
+  ): Session {
     if (folder !== undefined) checkFolder(folder);
     const now = Date.now();
     const place = folder === undefined ? { cwd: homedir(), noFolder: true as const } : { cwd: folder };
     const beside = this.list().filter(({ cwd, noFolder }) => (noFolder ? undefined : cwd) === folder);
     const title = nextTitle(
-      program ? `${isToInstall ? "Install " : ""}${program.name}` : "Terminal",
+      name,
       beside.map((session) => session.title),
     );
     const record: SessionRecord = {
-      session: { id: crypto.randomUUID(), ...place, title, status: "idle", createdAt: now, updatedAt: now },
+      session: { id: crypto.randomUUID(), ...more, ...place, title, status: "idle", createdAt: now, updatedAt: now },
       agentSessionId: null,
       state: { config: [], commands: [], usage: null },
     };
     this.#store.save(record);
     const { session } = record;
-    // What installs something is started by the person, who sees it first.
-    const first = isToInstall ? program?.install : program?.cli && `${program.cli}\r`;
     this.#sessions.set(session.id, new TerminalSession(this.#around, record, first));
     this.#listener.onSession(session);
     return session;
@@ -233,7 +254,7 @@ export class Sessions {
     { instead, prompt }: { instead?: string | undefined; prompt?: PromptContent[] | undefined } = {},
   ): string {
     const { session: parent, state, bench } = this.withAgent(parentId);
-    const program = this.#programs.find(({ id }) => id === parent.agent);
+    const program = this.#agents.find(parent.agent ?? "");
     if (!program || parent.parentSessionId !== undefined) throw new Error("A side chat has none of its own");
     const now = Date.now();
     const id = crypto.randomUUID();

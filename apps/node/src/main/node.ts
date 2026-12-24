@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { version } from "../../package.json";
 import { agentsIn } from "../acp/agents";
+import { KnownAgents } from "../acp/known-agents";
 import { holdOffSleep } from "../acp/awake";
 import { Desktop, findEngine } from "../bench/desktop";
 import { hasDesktop } from "../bench/displays";
@@ -105,7 +106,7 @@ export async function runNode(here: Options): Promise<void> {
     origins,
     key,
     client,
-    agents: agentsIn(root),
+    agents: new KnownAgents(agentsIn(root), home),
     store: new SessionStore(home),
     folderIcons: new FolderIconStore(home),
     mcpServers: new McpConfigStore(home),

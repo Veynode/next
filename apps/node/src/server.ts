@@ -19,13 +19,12 @@ import {
 } from "@veynode/protocol";
 import { AccountClient, type Stream } from "@veynode/link";
 
-import { agentInfo } from "./acp/agent-info";
-import { type AgentProgram, isInTerminal } from "./acp/agents";
 import { Awake, type Hold } from "./acp/awake";
 import { configured, type Draft, Drafts } from "./acp/drafts";
 import { agentsEnded } from "./acp/ending";
 import { History } from "./acp/history";
 import { IdleAgents } from "./acp/idle-agents";
+import type { KnownAgents } from "./acp/known-agents";
 import { LiveLog } from "./acp/live-log";
 import { callOf } from "./acp/outline";
 import { logAfter, logBefore, logFrom, pick } from "./acp/parts";
@@ -88,7 +87,7 @@ export type ServerOptions = {
   key: string;
   /** The folder with the web app. In development it comes from Vite. */
   client?: string | undefined;
-  agents: AgentProgram[];
+  agents: KnownAgents;
   store: SessionStore;
   folderIcons: FolderIconStore;
   mcpServers: McpConfigStore;
@@ -150,6 +149,8 @@ export function serve(options: ServerOptions) {
 
   const servers = new McpServers(mcpServers, ownApps, ownPrograms);
   servers.onChange(() => toAll({ event: "servers", servers: servers.list() }));
+
+  agents.onChange(() => toAll({ event: "agents", agents: agents.installed() }));
 
   const computer = new Computer({
     program: options.agentDesktop,
@@ -265,8 +266,8 @@ export function serve(options: ServerOptions) {
     (sessionId) => sessions.find(sessionId)?.events,
   );
   const sessions = new Sessions(
-    agents,
     {
+      agents,
       ...{ store, servers, ownApps, terminals: options.terminals, computer, entry, awake, idle: new IdleAgents() },
       ...{ web: options.web, isVeynode },
       isTaken: (tabId) => sessions.list().some(({ takeover }) => takeover && tabOfTakeover(takeover) === tabId),
@@ -353,8 +354,24 @@ export function serve(options: ServerOptions) {
   const answers: { [M in Method]: (params: Params<M>, socket: Socket) => Results[M] | Promise<Results[M]> } = {
     "agent/list": async () => {
       // Whoever asks meanwhile gets the same answer.
-      listing ??= Promise.all(agents.map(agentInfo)).finally(() => (listing = undefined));
+      listing ??= agents.list().finally(() => (listing = undefined));
       return await listing;
+    },
+    "agent/store": () => agents.store(),
+    "agent/size": ({ id }) => agents.size(id),
+    "agent/install": ({ id }) => done(agents.install(id)),
+    "agent/add": async (params) => {
+      await agents.add(params);
+      return null;
+    },
+    "agent/remove": ({ id }) => {
+      agents.remove(id);
+      return null;
+    },
+    "agent/sign_ins": ({ id }) => agents.signIns(id),
+    "agent/sign_in": async ({ id, way }, socket) => {
+      const line = await agents.signIn(id, way, (url) => send(socket, { event: "agent_sign_in", agent: id, url }));
+      return line === null ? null : sessions.signIn(id, line);
     },
     "session/create": (params, { data }) => {
       const session = drafts.take(params) ?? sessions.create(params.agent, params.cwd, Object.entries(params.config));
@@ -725,9 +742,7 @@ export function serve(options: ServerOptions) {
       event: "hello",
       protocol: PROTOCOL_VERSION,
       oldest: OLDEST_PROTOCOL,
-      agents: agents.flatMap((agent) =>
-        agent.installed?.() === false ? [] : [{ id: agent.id, name: agent.name, inTerminal: isInTerminal(agent) }],
-      ),
+      agents: agents.installed(),
       sessions: sessions.list(),
       global: { session: sessions.global.session, bench: sessions.global.bench.state },
       folderIcons: folderIcons.all(),
@@ -803,6 +818,7 @@ export function serve(options: ServerOptions) {
       const ended = agentsEnded();
       options.terminals.close();
       history.close();
+      agents.close();
       desktop.stop();
       await pages.stop();
       await computer.close();

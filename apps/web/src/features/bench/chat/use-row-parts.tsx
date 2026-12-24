@@ -6,6 +6,8 @@ import { useCallback, useMemo } from "react"
 
 import { Disconnected } from "../../../data/link"
 import { useOfSession, usePlace } from "../../../data/node"
+import { placeKey } from "../../../data/nodes"
+import { useAppNavigator } from "../../../navigation"
 import { tell } from "../../../shell/tell"
 import { wholeQuery } from "../queries"
 import { LinkedPicture } from "./LinkedPicture"
@@ -13,8 +15,10 @@ import { NamedPicture } from "./NamedPicture"
 import { useOpenPicture } from "./PictureOverlay"
 
 /** What the rows of a session need of this page, in its talk and in the dialog of a line of steps. */
-export function useRowParts({ id: sessionId, cwd }: Session): RowParts {
-  const { node: there, view } = usePlace(sessionId)
+export function useRowParts({ id: sessionId, cwd, agent }: Session): RowParts {
+  const navigator = useAppNavigator()
+  const place = usePlace(sessionId)
+  const { node: there, view } = place
   const { status } = view
   const retrying = useOfSession(sessionId, ({ state }) => state.retrying)
   const onAnswer = useCallback(
@@ -35,6 +39,11 @@ export function useRowParts({ id: sessionId, cwd }: Session): RowParts {
   const retry = useCallback(
     () => there.request("session/retry", { sessionId }).then(() => {}, tell),
     [there, sessionId],
+  )
+  const placeId = placeKey(place)
+  const signIn = useCallback(
+    () => navigator.openOverlay("agent-sign-in", { param: `${agent}:${placeId}` }),
+    [navigator, agent, placeId],
   )
   const goesOnAt = useOfSession(sessionId, ({ state }) => state.goesOnAt)
   const goOn = useMemo(
@@ -60,6 +69,7 @@ export function useRowParts({ id: sessionId, cwd }: Session): RowParts {
     retrying,
     onAnswer,
     onRetry: status === "online" ? retry : undefined,
+    onSignIn: status === "online" ? signIn : undefined,
     goOn: status === "online" ? goOn : undefined,
     onPicture: useOpenPicture(sessionId),
     readWhole,

@@ -68,6 +68,7 @@ const grid = { cols: z.number().int().min(2).max(1000), rows: z.number().int().m
 export const serverName = z
   .string()
   .regex(/^[A-Za-z0-9][\w .-]{0,39}$/, "A name has up to 40 letters, digits, spaces, - and _");
+export const agentName = z.string().trim().min(1).max(40);
 const pairs = z.record(z.string().min(1), z.string());
 const serverConfig = z.union([
   /** A program on this computer, as in a terminal, but no shell runs it. */
@@ -98,6 +99,22 @@ export const settings = z.object({
 const requestSchemas = {
   /** Every agent there could be on this computer, and how it is now. Each is asked, so this takes a second. */
   "agent/list": z.object({}),
+  /** The agents there are to install, from the public registry of ACP. */
+  "agent/store": z.object({}),
+  /** How large one of them is, in bytes. Null when nobody says. */
+  "agent/size": z.object({ id: z.string() }),
+  /** Gets one of them, or its newer version, and tries whether it starts. The answer comes when it is there. */
+  "agent/install": z.object({ id: z.string() }),
+  /** A program of the person's own that speaks ACP on its standard input and output. It is kept if it starts. */
+  "agent/add": z.object({ name: agentName, command: z.string().trim().min(1).max(4000), env: pairs }),
+  /** One that was installed or added. Its chats stay. */
+  "agent/remove": z.object({ id: z.string() }),
+  "agent/sign_ins": z.object({ id: z.string() }),
+  /**
+   * `way`: one of `agent/sign_ins`. In a terminal it answers with the session that is one. In a browser it answers when
+   * the person is signed in; `agent_sign_in` tells the page's address, where the agent does.
+   */
+  "agent/sign_in": z.object({ id: z.string(), way: z.string() }),
   /**
    * A session to be: its agent starts, so that it says what it can be set to. Only this connection knows of
    * it, and it goes with the connection or when the connection creates another, until its first prompt makes

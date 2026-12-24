@@ -15,7 +15,7 @@ import { useNode } from "../../data/node"
 import type { SettingsPart } from "../../navigation"
 import { NotConnected } from "../../shell/NotConnected"
 import { AccountView } from "./AccountView"
-import { AgentList } from "./AgentList"
+import { AgentList, OpenStore } from "./AgentList"
 import { Appearance } from "./Appearance"
 import { AppList } from "./AppList"
 import { ComputerList, OpenAddComputer } from "./ComputerList"
@@ -38,7 +38,7 @@ export const parts: Record<SettingsPart, Part> = {
   appearance: { title: "Appearance", icon: SunMoonIcon, View: Appearance, of: "browser" },
   account: { title: "Account", icon: UserIcon, View: AccountView },
   computers: { title: "Computers", icon: LaptopIcon, View: ComputerList, Action: OpenAddComputer },
-  agents: { title: "Agents", icon: BotIcon, View: AgentList },
+  agents: { title: "Agents", icon: BotIcon, View: AgentList, Action: OpenStore },
   "computer-use": { title: "Computer use", icon: MousePointerClickIcon, View: ComputerUse },
   web: { title: "Browser", icon: GlobeIcon, View: WebBrowser },
   apps: { title: "MCP Apps", icon: LayoutGridIcon, View: AppList },

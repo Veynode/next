@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { AgentComposer } from "@veynode/chat"
 import { usePage, useStackState } from "@veynode/navigation/react"
-import type { Session } from "@veynode/protocol"
+import { type Session, STORE_PROTOCOL } from "@veynode/protocol"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@veynode/ui"
 import { type ReactNode, useState } from "react"
 
@@ -86,12 +86,13 @@ type StartOnProps = {
 function StartOn({ place, like, chosen, onKind, children }: StartOnProps) {
   const navigator = useAppNavigator()
   const linkTo = useSessionLink()
-  const { agents, sessions } = place.view
+  const { agents, sessions, protocol } = place.view
+  const hasStore = protocol >= STORE_PROTOCOL
   const written = useUnsent(NEW_CHAT)
   const openPicture = useOpenPicture(NEW_CHAT)
   const queries = useQueryClient()
   // As last time, until the person says otherwise. A chat started elsewhere meanwhile changes nothing here.
-  const [last] = useState(like ?? sessions[0])
+  const [last] = useState(like ?? sessions.find(({ signsInTo }) => signsInTo === undefined))
   // The first agent was installed in one, to chat with it.
   const [hadNone] = useState(agents.length === 0)
   // What was written and not sent is to be seen again. It stays the chat when that is deleted.
@@ -100,7 +101,11 @@ function StartOn({ place, like, chosen, onKind, children }: StartOnProps) {
   const kind = chosen ?? (last && last.agent === undefined && !hadNone && !hasWritten ? "terminal" : "chat")
   // The person may come back from a terminal where one was installed.
   useQuery({ ...agentsQuery(place), enabled: usePage().active })
-  const [agentId, setAgentId] = useState(() => like?.agent ?? sessions.find(({ agent }) => agent !== undefined)?.agent)
+  // Who has just signed in to an agent wants to chat with it.
+  const [agentId, setAgentId] = useState(() => {
+    const recent = sessions.find(({ agent, signsInTo }) => agent !== undefined || signsInTo !== undefined)
+    return like?.agent ?? recent?.agent ?? recent?.signsInTo
+  })
   const [cwd, setCwd] = useState(last?.noFolder ? undefined : last?.cwd)
   /** Without one there are only terminals. */
   const offered = agents.find(({ id }) => id === agentId) ?? agents[0]
@@ -153,7 +158,11 @@ function StartOn({ place, like, chosen, onKind, children }: StartOnProps) {
             onConfigure={(configId, value) =>
               void place.node.configureDraft(agent.id, cwd, configId, value).catch(tell)
             }
-            end={agents.length > 1 && <AgentPicker agents={agents} value={agent} onChange={setAgentId} />}
+            end={
+              (agents.length > 1 || hasStore) && (
+                <AgentPicker agents={agents} value={agent} onChange={setAgentId} hasStore={hasStore} />
+              )
+            }
             onPicture={openPicture}
           />
           <div className="mt-6 flex px-1.5">

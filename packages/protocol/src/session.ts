@@ -13,7 +13,13 @@ import type { Answer, ChosenIcon } from "./requests";
 import type { PageIcon } from "./web";
 
 /** A coding agent this computer can run. `inTerminal`: the person has its own program, which a terminal can start. */
-export type Agent = { id: string; name: string; inTerminal?: boolean };
+export type Agent = {
+  id: string;
+  name: string;
+  inTerminal?: boolean;
+  /** The mark of one that Veynode has none for, as a data URL: a shape, to be drawn in the colour of the text. */
+  icon?: string | undefined;
+};
 
 /** How an agent is on this computer. What it does not say is left out. */
 export type AgentInfo = Agent & {
@@ -24,7 +30,25 @@ export type AgentInfo = Agent & {
   signIn: string;
   /** It is not installed, and `terminal/create` can bring what installs it. */
   installs?: true | undefined;
+  /** The person got it from the store, or added a program of their own. Then it can be removed, and `agent/sign_in` works. */
+  added?: "store" | "own" | undefined;
 };
+
+/** An agent of the public registry of ACP, for this computer. */
+export type StoreAgent = Pick<Agent, "id" | "name" | "icon"> & {
+  /** Who makes it. */
+  by: string;
+  version: string;
+  license?: string | undefined;
+  website?: string | undefined;
+  /** The version that is here. */
+  installed?: string | undefined;
+  /** False: there is none for this kind of computer, or nothing to tell by that it is the right file. */
+  canInstall: boolean;
+};
+
+/** A way to sign in to an agent. `browser`: the agent opens a page in the browser of its computer. */
+export type AgentSignIn = { id: string; name: string; detail?: string | undefined; place: "terminal" | "browser" };
 
 /** `waiting`: it asked something and goes on once the person answers. */
 export type SessionStatus = "idle" | "running" | "waiting";
@@ -34,6 +58,8 @@ export type Session = {
   id: string;
   /** Without one it is a terminal: a shell has the page, and there is no conversation. */
   agent?: string;
+  /** A terminal that is there only to sign in to this agent. */
+  signsInTo?: string;
   /** The folder it works in, an absolute path. */
   cwd: string;
   /** Nobody chose a folder: `cwd` is one of its own, empty at first, or the home folder for a terminal. */
@@ -340,6 +366,8 @@ export type Failure = {
   words?: string | undefined;
   /** What the person can do about it. */
   advice?: string | undefined;
+  /** Nobody is signed in, and `agent/sign_in` can change that. */
+  canSignIn?: true | undefined;
   /** When there is more of what is used up. */
   resetsAt?: number | undefined;
 };

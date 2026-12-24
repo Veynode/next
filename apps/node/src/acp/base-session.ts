@@ -32,6 +32,7 @@ import type { OwnAppStore } from "../store/own-apps";
 import type { SessionRecord, SessionStore } from "../store/session-store";
 import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
+import type { KnownAgents } from "./known-agents";
 import { Log } from "./log";
 import { linkedTo, wrote } from "./outline";
 
@@ -49,6 +50,7 @@ export type SessionListener = {
 
 /** What every session has of the node. */
 export type Around = {
+  agents: KnownAgents;
   store: SessionStore;
   servers: McpServers;
   ownApps: OwnAppStore;

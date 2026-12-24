@@ -27,7 +27,7 @@ const FINAL = new Set<Trouble | undefined>(["request", "full", "refusal", "lengt
 /** What is said of a turn that failed. */
 export function noticeOf(message: string, failure: Failure | undefined): Omit<NoticeItem, "id" | "seq" | "kind"> {
   if (!failure) return { tone: "error", about: "unknown", title: message }
-  const { kind, agent, words, advice, resetsAt } = failure
+  const { kind, agent, words, advice, canSignIn, resetsAt } = failure
   return {
     tone: WAITS.has(kind) ? "waiting" : "error",
     about: kind,
@@ -35,6 +35,7 @@ export function noticeOf(message: string, failure: Failure | undefined): Omit<No
     // A command in it.
     detail: kind === "full" ? "Start a new chat to go on" : advice?.replace(/`([^`]*)`/g, "“$1”"),
     words,
+    canSignIn,
     resetsAt,
   }
 }

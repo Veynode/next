@@ -14,6 +14,12 @@ const WAITING_PAGES = createElement(WaitingDialog, { pages: true })
 
 /** The overlays there are, by their name in the address. Each draws its own `DialogTitle`. */
 export const overlays = {
+  "add-agent": {
+    view: later(async () => (await import("./features/settings/AddAgentDialog")).AddAgentDialog, WAITING),
+  },
+  "agent-sign-in": {
+    view: later(async () => (await import("./features/agents/AgentSignInDialog")).AgentSignInDialog, WAITING),
+  },
   answer: { view: AnswerDialog },
   "app-microphone": {
     view: later(async () => (await import("./features/bench/AppMicrophoneDialog")).AppMicrophoneDialog, WAITING),
@@ -76,5 +82,12 @@ export const overlays = {
   },
   steps: { view: later(async () => (await import("./features/bench/chat/StepsOverlay")).StepsOverlay, WAITING) },
   tab: { view: later(async () => (await import("./features/bench/TabDialog")).TabDialog, WAITING) },
+  store: {
+    view: later(async () => (await import("./features/store/StoreDialog")).StoreDialog, WAITING_PAGES),
+    paged: true,
+  },
+  "store-agent": {
+    view: later(async () => (await import("./features/store/StoreAgentDialog")).StoreAgentDialog, WAITING),
+  },
   "terminal-icon": { view: TerminalIconDialog },
 }
