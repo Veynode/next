@@ -32,7 +32,8 @@ import type { KnownAgents } from "./acp/known-agents";
 import { LiveLog } from "./acp/live-log";
 import { callOf } from "./acp/outline";
 import { logAfter, logBefore, logFrom, pick } from "./acp/parts";
-import { partOf, pictureIn, withoutPictures, withoutPicturesIn } from "./acp/pictures";
+import { toldState } from "./acp/session-state";
+import { partOf, pictureIn, withoutPictures } from "./acp/pictures";
 import { lastMessage } from "./acp/last-words";
 import { isNothing, Scheduled } from "./acp/scheduled";
 import { Sessions } from "./acp/sessions";
@@ -402,7 +403,7 @@ export function serve(options: ServerOptions) {
       onState: (sessionId, state) => {
         live.flush(sessionId);
         const { bench } = state;
-        const told = withoutPicturesIn(state);
+        const told = toldState(state);
         for (const socket of [...sockets].filter(isOpen(sessionId))) {
           const now = bench ? { ...told, bench: benchFor(socket, bench) } : told;
           send(socket, { event: "state", sessionId, state: now });
@@ -560,7 +561,7 @@ export function serve(options: ServerOptions) {
       live.flush(params.sessionId);
       data.open.add(params.sessionId);
       const { events, earlier } = logAfter(session.written, params);
-      return { state: withoutPicturesIn(session.state), events: withoutPictures(events, session), earlier };
+      return { state: toldState(session.state), events: withoutPictures(events, session), earlier };
     },
     "session/earlier": (params) => {
       const session = sessions.get(params.sessionId);

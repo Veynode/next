@@ -1,7 +1,8 @@
-import type { Answer, PermissionOption, SessionEntry, SessionState, ToolCallUpdate } from "@veynode/protocol";
+import type { Answer, PermissionOption, SessionEntry, ToolCallUpdate } from "@veynode/protocol";
 
 import type { SessionRecord } from "../store/session-store";
 import { type Around, BaseSession } from "./base-session";
+import type { State } from "./session-state";
 
 type Given = Extract<SessionEntry, { type: "answer" }>["answer"];
 
@@ -16,7 +17,7 @@ export class QuietSession extends BaseSession {
       this.log({ type: "answer", requestId, answer: { kind: "cancelled" } });
   }
 
-  get state(): SessionState {
+  get state(): State {
     const { main } = this.terminals;
     return {
       ...this.record.state,

@@ -531,7 +531,7 @@ test("a question of an App goes with its tab, and what is always allowed is stil
 });
 
 test("an App of Veynode's own needs no question, works only in the chat's folder, and is no agent's", async () => {
-  const { ask, heard, find, turn } = await browser();
+  const { ask, heard, turn } = await browser();
   const { id: sessionId, cwd } = await ask("session/create", { agent: "fake", config: {} });
   await ask("session/open", { sessionId, after: 0 });
   expect(await ask("bench/open", { sessionId, kind: "own", app: "git" })).toBe("git");

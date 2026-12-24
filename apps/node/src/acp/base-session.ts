@@ -13,7 +13,6 @@ import {
   type Session,
   type SessionEntry,
   type SessionEvent,
-  type SessionState,
 } from "@veynode/protocol";
 import { resolve } from "node:path";
 
@@ -42,6 +41,7 @@ import { Log } from "./log";
 import { isNamed, isWhereItWorked, namedIn, whereIs } from "./named-files";
 import { sent, wrote, showed } from "./outline";
 import type { Scheduled } from "./scheduled";
+import type { State } from "./session-state";
 
 /** What is known of a log that nobody asked for in this long is let go of. To read through one of 30 MB takes some 50 ms. */
 const FORGET_MS = 30 * 60_000;
@@ -49,7 +49,7 @@ const FORGET_MS = 30 * 60_000;
 /** Who hears what happens in a session. */
 export type SessionListener = {
   onSession: (session: Session) => void;
-  onState: (sessionId: string, state: Partial<SessionState>) => void;
+  onState: (sessionId: string, state: Partial<State>) => void;
   onEvent: (sessionId: string, event: SessionEvent) => void;
   /** The tab with this side chat cannot come back any more. */
   onSideGone: (sessionId: string) => void;
@@ -162,7 +162,7 @@ export abstract class BaseSession {
     this.apps.keep(tabs);
   }
 
-  abstract get state(): SessionState;
+  abstract get state(): State;
 
   /** Asks the person: the option they chose, or undefined when nobody answered until `signal`. */
   protected abstract askForApp(

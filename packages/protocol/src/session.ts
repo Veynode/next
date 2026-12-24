@@ -1,5 +1,4 @@
 import type {
-  AvailableCommand,
   ContentBlock,
   ElicitationSchema,
   PermissionOption,
@@ -153,13 +152,16 @@ export type SecretPlace =
 /** A session the agent has from elsewhere, such as its own program in a terminal. */
 export type PastSession = { id: string; title: string; cwd: string; updatedAt: number };
 
+/** One that the agent knows after a slash. A long description is cut. `isSkill`: only some agents say it. */
+export type Command = { name: string; description: string; isSkill?: true | undefined };
+
 /** What a session is like now, for the page that shows it. It is replaced, not logged. */
 export type SessionState = {
   /** The agent is on its way, and says what it can be set to once it is here. */
   starting: boolean;
   /** The agent's own settings: model, mode, effort. */
   config: SessionConfigOption[];
-  commands: AvailableCommand[];
+  commands: Command[];
   usage: { used: number; size: number } | null;
   /**
    * Prompts written while it works. The agent reads them after the tools it runs now, or after this turn when it runs

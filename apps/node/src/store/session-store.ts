@@ -1,5 +1,6 @@
 import type {
   AppCsp,
+  AvailableCommand,
   BenchTab,
   ContentBlock,
   LaterPrompt,
@@ -28,7 +29,10 @@ export type AppView = {
 type AgentRecord = {
   /** The agent's own id for it, to go on with it in a new process. */
   agentSessionId: string | null;
-  state: Omit<SessionState, "queue" | "later" | "goesOnAt" | "starting" | "tasks" | "endedTasks" | "notes" | "bench">;
+  state: Omit<
+    SessionState,
+    "commands" | "queue" | "later" | "goesOnAt" | "starting" | "tasks" | "endedTasks" | "notes" | "bench"
+  > & { commands: AvailableCommand[] };
   /** The last entry of the log the agent knows of. Without it the agent knows all. */
   seen?: number | undefined;
   /** The tasks that Claude Code does at a time while it runs, by id, and when each is over for sure. */

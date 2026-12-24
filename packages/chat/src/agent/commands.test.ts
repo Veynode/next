@@ -1,23 +1,9 @@
 import { expect, test } from "bun:test"
 
-import { askedAfresh, commandIn, skillsOf, withCommand } from "./commands"
+import { askedAfresh, commandIn, withCommand } from "./commands"
 
-const command = (name: string, air?: object) => ({
-  name,
-  description: "",
-  ...(air && { _meta: { jetbrains: { air } } }),
-})
-const commands = [
-  command("compact"),
-  command("pdf", { version: 1, kind: "skill" }),
-  command("plan", { version: 1, commandAction: "plan" }),
-  command("$deploy", { version: 1, skillPath: "/skills/deploy/SKILL.md" }),
-]
-
-test("the skills are those that Claude Code or Codex mark", () => {
-  expect(skillsOf(commands).map(({ name }) => name)).toEqual(["pdf", "$deploy"])
-  expect(skillsOf([command("compact")])).toEqual([])
-})
+const command = (name: string) => ({ name, description: "" })
+const commands = ["compact", "pdf", "plan", "$deploy"].map(command)
 
 test("a command comes before the words, in the place of the one that is there", () => {
   expect(withCommand("", "pdf", commands)).toBe("/pdf ")

@@ -1,4 +1,4 @@
-import type { AvailableCommand } from "@veynode/protocol"
+import type { Command } from "@veynode/protocol"
 import { fileSticker, Sticker } from "@veynode/ui"
 import { cn } from "cn"
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react"
@@ -23,7 +23,7 @@ const MOST_CHATS = 8
 /** `text`: what stands in the words when it is taken. */
 type Suggestion = { id: string; name: string; detail?: string | undefined; icon?: ReactNode; text: string }
 
-const commandRow = ({ name, description }: AvailableCommand): Suggestion => ({
+const commandRow = ({ name, description }: Command): Suggestion => ({
   id: `/${name}`,
   name: `/${name}`,
   detail: description,
@@ -49,8 +49,8 @@ type Options = {
   text: string
   caret: number
   /** All there are at the start of the words, and those of them that the agent knows by name elsewhere. */
-  commands: AvailableCommand[]
-  named: AvailableCommand[]
+  commands: Command[]
+  named: Command[]
   mentions: Mentions | undefined
   /** Puts it in the place of what is between the two. */
   onTake: (from: number, to: number, words: string) => void

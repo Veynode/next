@@ -1,4 +1,4 @@
-import type { AvailableCommand, PromptContent, SessionState } from "@veynode/protocol"
+import type { Command, PromptContent, SessionState } from "@veynode/protocol"
 import { Spinner, toast } from "@veynode/ui"
 import { XIcon } from "lucide-react"
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
@@ -74,8 +74,8 @@ export type AgentComposerProps = {
 }
 
 const notKnown = { details: null }
-const ASIDE: AvailableCommand = { name: "btw", description: "Ask in a side chat, without disturbing the work" }
-const AFRESH: AvailableCommand = { name: "clear", description: "Start afresh in a new chat, and keep this one" }
+const ASIDE: Command = { name: "btw", description: "Ask in a side chat, without disturbing the work" }
+const AFRESH: Command = { name: "clear", description: "Start afresh in a new chat, and keep this one" }
 
 /** The composer of an agent's session: files and skills behind the +, its commands after a slash, its settings. */
 export function AgentComposer({
