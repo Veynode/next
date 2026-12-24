@@ -1,0 +1,15 @@
+What others made, in the pictures of the README. The app in them is the real one, with a made-up project.
+
+The wallpaper of the Ubuntu desktop, cut and made smaller
+  "Ubuntu 24.04 LTS Noble Numbat.png" from Wikimedia Commons, CC BY-SA 4.0. The cut picture is under the same licence.
+  "Ubuntu 24.04 LTS default dark wallpaper - English.png" from Wikimedia Commons, GPL
+  Ubuntu is a trademark of Canonical Ltd.
+
+Gabarito, the font of the words
+  Copyright 2023 The Gabarito Project Authors (https://github.com/naipefoundry/gabarito), SIL Open Font License 1.1
+
+The MCP Apps
+  Three.js, Sheet Music, ShaderToy and Scenario Modeler: the examples of github.com/modelcontextprotocol/ext-apps, MIT
+
+macOS, iOS, the Mac, the iPhone, their icons and their looks belong to Apple Inc. Android is a trademark of Google LLC.
+Claude Code, Codex and the other names are trademarks of their owners. None of them has to do with Veynode.
