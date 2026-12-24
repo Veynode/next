@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query"
-import { Button, Spinner } from "@veynode/ui"
+import { Action, Actions, Spinner } from "@veynode/ui"
 
 import type { Place } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
@@ -19,27 +19,18 @@ export function TerminalStart({ place, cwd }: { place: Place; cwd: string | unde
     onSuccess: ({ id }) => navigator.navigate(linkTo(id), { replace: true }),
   })
   const row = (name: string, agent?: string) => (
-    <li key={name}>
-      <Button
-        data-wide
-        variant="ghost"
-        className="h-11 w-full justify-start gap-2.5 px-3 text-left"
-        disabled={!online || start.isPending}
-        onClick={() => start.mutate({ agent, cwd })}
-      >
-        {start.isPending && start.variables.agent === agent ? (
-          <Spinner className="size-5" />
-        ) : (
-          <AgentIcon agent={agent} size={20} />
-        )}
-        {name}
-      </Button>
-    </li>
+    <Action
+      key={name}
+      icon={start.isPending && start.variables.agent === agent ? <Spinner /> : <AgentIcon agent={agent} size="row" />}
+      name={name}
+      disabled={!online || start.isPending}
+      onClick={() => start.mutate({ agent, cwd })}
+    />
   )
   return (
-    <ul aria-label="Start with">
+    <Actions>
       {row("Shell")}
       {agents.flatMap(({ id, name, inTerminal }) => (inTerminal ? [row(name, id)] : []))}
-    </ul>
+    </Actions>
   )
 }
