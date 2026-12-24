@@ -104,3 +104,26 @@ test("what is not Veynode's stays as the agent says it", () => {
     expect(calls.told(call)).toBe(call);
   }
 });
+
+test("a script of OpenCode's says what it does with Veynode's tools", () => {
+  const calls = new OwnCalls();
+  calls.of(own);
+  const titleOf = (code: string) => calls.told({ toolCallId: "a", title: "execute", rawInput: { code } }).title;
+  expect(titleOf('return await tools.veynode.open_tab({kind: "web", url: "http://localhost:5173/"})')).toBe(
+    "Open a tab: localhost:5173",
+  );
+  expect(titleOf("await tools.veynode.open_tab({}); await tools.veynode.screenshot_page({ tab })")).toBe(
+    "Open a tab, take a picture of a web page",
+  );
+  expect(titleOf('await tools.search({query: "tab"})')).toBe("execute");
+  expect(titleOf("await tools.veynode.open_tab({}); await tools.shop.buy({})")).toBe("execute");
+});
+
+test("a picture is shown also when nobody says which step it is from", async () => {
+  const calls = new OwnCalls();
+  const { call } = calls.of(own);
+  await call("screenshot_page", {});
+  expect(calls.takeShown()).toEqual([]);
+  await call("screenshot_page", { show: true });
+  expect(calls.takeShown()).toEqual([image]);
+});

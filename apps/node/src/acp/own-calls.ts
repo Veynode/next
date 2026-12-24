@@ -10,6 +10,9 @@ import { parentOf } from "./outline";
 /** As Claude Code and Codex call one, `veynode: read_page`, and as OpenCode does, `veynode_read_page`. */
 const NAME = new RegExp(`^${VEYNODE}(?:: |_)(\\w+)$`);
 
+/** OpenCode writes a script that calls tools, as `tools.veynode.read_page({ … })`, and each step of its is one. */
+const SCRIPT = "execute";
+
 /**
  * The agent's calls of Veynode's own tools, as the chat is to have them. An agent tells the name of the tool, and of a
  * picture only where it put it: here each call has the tool's title, and what the tool gave.
@@ -42,7 +45,10 @@ export class OwnCalls {
           if (toolCallId !== undefined) this.#gave.set(toolCallId, { content: said, show: false });
           return { ...rest, content: said };
         }
-        if (toolCallId !== undefined) this.#gave.set(toolCallId, { content: result.content, show: args.show === true });
+        const show = args.show === true;
+        if (toolCallId !== undefined) this.#gave.set(toolCallId, { content: result.content, show });
+        // Over HTTP nobody says which step it belongs to (mcp/entry.ts).
+        else if (show) this.#shown.push(...result.content.flatMap(pictureOf));
         return result;
       },
     };
@@ -54,7 +60,10 @@ export class OwnCalls {
     const named = this.#tools.find(({ name }) => name === NAME.exec(title ?? "")?.[1]);
     const known = this.#calls.get(toolCallId);
     const tool = named ?? known?.tool;
-    if (!tool) return call;
+    if (!tool) {
+      const does = title === SCRIPT ? this.#titleOf(rawInput) : undefined;
+      return does === undefined ? call : { ...call, title: does };
+    }
     const said = aboutOf(rawInput);
     const about = said ?? known?.about;
     this.#calls.set(toolCallId, { tool, about });
@@ -75,6 +84,22 @@ export class OwnCalls {
     this.#shown.push(...gave.content.filter(isShown).flatMap(pictureOf));
     const content = gave.content.filter((block) => !isShown(block)).flatMap(partOf);
     return { ...mine, content, rawOutput: undefined };
+  }
+
+  /** What a script does, by the titles of the tools it calls. Not when it calls those of others too. */
+  #titleOf(rawInput: unknown): string | undefined {
+    const { code } = record(rawInput);
+    if (typeof code !== "string") return undefined;
+    const names = new Set<string>();
+    for (const [, server, name] of code.matchAll(/\btools\.(\w+)\.(\w+)\s*\(/g)) {
+      if (server !== VEYNODE) return undefined;
+      names.add(name!);
+    }
+    const titles = [...names].flatMap((name) => this.#tools.find((tool) => tool.name === name)?.title ?? []);
+    const [first, ...others] = titles;
+    if (first === undefined) return undefined;
+    const about = others.length === 0 ? aboutOf({ url: /\burl:\s*["'`]([^"'`]+)/.exec(code)?.[1] }) : undefined;
+    return `${[first, ...others.map((one) => one[0]!.toLowerCase() + one.slice(1))].join(", ")}${about ?? ""}`;
   }
 
   /** What the agent shows that stand in the chat by themselves, once. */
