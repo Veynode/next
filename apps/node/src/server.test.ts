@@ -68,8 +68,8 @@ let tells = false;
 /** As Claude's adapter, after Claude Code itself has ended. */
 let forgot = existsSync(join(dirname(process.argv[1]), "forgets"));
 let model = "small";
-/** Only a copy says it has one, and an agent that is started in one. */
-let mode = process.argv[2];
+/** None: it has no modes. */
+let mode = process.argv[2] ?? "work";
 let mayRead = [];
 const options = () => [
   {
@@ -80,7 +80,7 @@ const options = () => [
     currentValue: model,
     options: ["small", "large"].map((value) => ({ value, name: value })),
   },
-  ...(mode === undefined ? [] : [{
+  ...(mode === "none" ? [] : [{
     id: "mode",
     name: "Mode",
     category: "mode",
@@ -1151,7 +1151,7 @@ test("a session is set before its first prompt, and is nobody else's until then"
   await ask("session/open", { sessionId, after: 0 });
   await until((m) => ("event" in m && m.event === "state" && m.state.starting === false ? true : undefined));
   const { state } = await ask("session/open", { sessionId, after: 0 });
-  expect(state).toMatchObject({ starting: false, config: [{ id: "model", currentValue: "large" }] });
+  expect(state).toMatchObject({ starting: false, config: [{ id: "model", currentValue: "large" }, { id: "mode" }] });
   expect((await browser()).hello.sessions).toEqual([]);
   await ask("session/prompt", { sessionId, prompt: text("model") });
   expect(await entry("update")).toMatchObject({ update: { content: { text: "large" } } });
@@ -1384,6 +1384,19 @@ test("a side chat knows what was said, is set as its parent, and only reads", as
   expect(said).toMatchObject([{ text: "copy of s1, large, plan" }, { text: "cancelled" }]);
   expect(kinds(events)).not.toContain("permission");
   expect(await tabs()).toMatchObject([{ kind: "chat", title: "who" }]);
+});
+
+test("an agent without a mode that only reads gets no side chat, not even a tab for one", async () => {
+  const { command } = program;
+  program = { ...program, command: () => [...command(), "none"] };
+  await node.stop();
+  node = start();
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("hello");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  await expect(ask("bench/open", { sessionId, kind: "chat" })).rejects.toThrow("Fake has no mode that only reads");
+  expect((await ask("session/open", { sessionId, after: 0 })).state.bench.tabs).toEqual([]);
 });
 
 test("a side chat goes with its session, and with a tab that cannot come back", async () => {
@@ -1687,7 +1700,7 @@ test("a chat the agent has from elsewhere can be found, imported once, and goes 
   const sessionId = session.id;
   const { events, state } = await ask("session/open", { sessionId, after: 0 });
   expect(kinds(events)).toEqual(["prompt", "update", "turn_end"]);
-  expect(state.config).toMatchObject([{ id: "model" }]);
+  expect(state.config).toMatchObject([{ id: "model" }, { id: "mode" }]);
   await ask("session/prompt", { sessionId, prompt: text("more") });
   expect(await entry("update")).toMatchObject({ update: { content: { text: "You said more" } } });
   await expect(ask("history/import", { agent: "fake", id: "p9" })).rejects.toThrow("does not have this chat");

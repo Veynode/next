@@ -26,6 +26,7 @@ import { isSession, useAppNavigator } from "../../navigation"
 import { computerUser } from "../../shell/computer-use"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { later } from "../../shell/later"
+import { NEW_CHAT_HERE, startIn } from "../../shell/new-chat"
 import { RowMenu } from "../../shell/RowMenu"
 import { isIn, useDropZone } from "../bench/carry"
 import { canTake } from "../bench/send-tab"
@@ -511,9 +512,14 @@ function FolderRow(props: {
         />
       }
       items={
-        <DropdownMenuItem onClick={() => navigator.openOverlay("folder", { param: session.id })}>
-          Change icon
-        </DropdownMenuItem>
+        <>
+          <DropdownMenuItem disabled={place.view.status !== "online"} onClick={() => startIn(navigator, place, cwd)}>
+            {NEW_CHAT_HERE}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => navigator.openOverlay("folder", { param: session.id })}>
+            Change icon
+          </DropdownMenuItem>
+        </>
       }
     >
       {inside}

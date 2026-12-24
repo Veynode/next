@@ -92,6 +92,8 @@ export class Repository {
   /** Its own folder in `.git`; a second worktree shares the rest of that with the first. */
   readonly #folder: string;
   readonly #common: string;
+  /** The way from its top to the folder it was found from. */
+  readonly #inside: string;
   /** What the files were last compared with. */
   #bases: Partial<Record<GitScope, string>> = {};
   /** What was asked last, by what it is about, with what the answer depends on: until that is another it holds. */
@@ -101,10 +103,11 @@ export class Repository {
   /** The last thing that changes something: two at once would fail at Git's lock. */
   #last: Promise<unknown> = Promise.resolve();
 
-  private constructor(top: string, folder: string, common: string) {
+  private constructor(top: string, folder: string, common: string, inside: string) {
     this.#top = top;
     this.#folder = folder;
     this.#common = common;
+    this.#inside = inside;
   }
 
   /** The one that `cwd` is in. `own`: only if it starts there, not further up. */
@@ -112,11 +115,15 @@ export class Repository {
     if (!existsSync(cwd)) throw new Error(`${cwd} is not there any more`);
     if (!Bun.which("git")) return null;
     try {
-      const said = await git(cwd, ["rev-parse", "--show-toplevel", "--absolute-git-dir", "--git-common-dir"], {
-        env: { LC_ALL: "C", ...(own && { GIT_CEILING_DIRECTORIES: dirname(cwd) }) },
-      });
-      const [top = cwd, folder = "", common = ""] = said.toString().split("\n");
-      return new Repository(top, folder, slashed(resolve(cwd, common)));
+      const said = await git(
+        cwd,
+        ["rev-parse", "--show-toplevel", "--absolute-git-dir", "--git-common-dir", "--show-prefix"],
+        {
+          env: { LC_ALL: "C", ...(own && { GIT_CEILING_DIRECTORIES: dirname(cwd) }) },
+        },
+      );
+      const [top = cwd, folder = "", common = "", inside = ""] = said.toString().split("\n");
+      return new Repository(top, folder, slashed(resolve(cwd, common)), inside);
     } catch (error) {
       // In `.git` itself, or in a repository without files, there is nothing to show either.
       if (error instanceof GitError && /not a git repository|must be run in a work tree/.test(error.message))
@@ -168,7 +175,7 @@ export class Repository {
     const isMain = branch !== null && branch === main?.name;
     const now = { commit, message, branch, ...refs, hasRemote, upstream, ...distance, wasHere, stashes, isMain };
     const conflicts = head.conflicts.size;
-    return { top: this.#top, ...now, underWay, conflicts, uncommitted: changes, wholeBranch };
+    return { top: this.#top, folder: this.#inside, ...now, underWay, conflicts, uncommitted: changes, wholeBranch };
   }
 
   log(of: GitLogOf, skip: number, most: number): Promise<GitLog> {

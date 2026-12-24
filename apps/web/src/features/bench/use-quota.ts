@@ -8,13 +8,14 @@ import { type Place, placeKey } from "../../data/nodes"
 const EACH_MS = 60_000
 
 /** The account is the same for all chats of an agent on a computer. `wake`: its agent is started for it. */
-const quotaQuery = (place: Place, { id: sessionId, agent }: Session, wake: boolean) =>
+export const quotaQuery = (place: Place, { id: sessionId, agent }: Session, wake: boolean) =>
   queryOptions({
     queryKey: ["quota", placeKey(place), agent],
     queryFn: async ({ client, queryKey }) => {
       const now = await place.node.request("session/quota", { sessionId, wake })
-      // What another chat heard last is still the best there is.
-      return now === "asleep" ? (client.getQueryData<Results["session/quota"]>(queryKey) ?? now) : now
+      // What another chat heard last is still the best there is, also that the agent does not tell.
+      const known = client.getQueryData<Results["session/quota"]>(queryKey)
+      return now === "asleep" && known !== undefined ? known : now
     },
     staleTime: EACH_MS,
   })
@@ -22,7 +23,7 @@ const quotaQuery = (place: Place, { id: sessionId, agent }: Session, wake: boole
 /**
  * What is left of the account a session's agent runs on. Null: nothing is to be said of it. Undefined: it is not known
  * yet. `watch`: it is read now and then, but no agent is started for that: `asleep` is then what there is to say, and
- * `read` starts it.
+ * `read` starts it. That fails when the agent does.
  */
 export function useQuota(session: Session, watch: boolean) {
   const place = usePlace(session.id)
@@ -38,8 +39,7 @@ export function useQuota(session: Session, watch: boolean) {
     const query = quotaQuery(place, session, true)
     // One that wakes nobody may be on its way.
     await queries.cancelQueries({ queryKey: query.queryKey })
-    // That it failed is in the query.
-    await queries.fetchQuery({ ...query, staleTime: 0 }).catch(() => {})
+    await queries.fetchQuery({ ...query, staleTime: 0 })
   }, [queries, place, session, tells])
   const asleep = data === "asleep"
   const limits = asleep ? undefined : data

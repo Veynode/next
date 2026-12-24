@@ -47,16 +47,25 @@ export function PastChats({ place, agent, chats, onNearEnd, onImported }: PastCh
   const queries = useQueryClient()
   const bring = useMutation({
     ...nodeMutation("history/import", place.node),
-    onSuccess: (session, { id }) => {
+    onSuccess: (_session, { id }) => {
       // It is a chat here now. A list that is shown again would still have it, until it is read.
       queries.setQueriesData<Results["history/list"]>(
         historyFilter(place, agent),
         (list) => list && { ...list, sessions: list.sessions.filter((one) => one.id !== id) },
       )
-      onImported()
-      navigator.navigate(linkTo(session.id))
     },
   })
+  const choose = (id: string) =>
+    // Not in the options above: who has closed the list is not to be taken elsewhere.
+    bring.mutate(
+      { agent, id },
+      {
+        onSuccess: (session) => {
+          onImported()
+          navigator.navigate(linkTo(session.id))
+        },
+      },
+    )
   const importing = bring.isPending ? bring.variables.id : undefined
   return (
     <VirtualList
@@ -75,7 +84,7 @@ export function PastChats({ place, agent, chats, onNearEnd, onImported }: PastCh
           detail={folderName(cwd) + (updatedAt > 0 ? ` · ${dayOf(updatedAt)}` : "")}
           path={cwd}
           disabled={disabled}
-          onClick={() => bring.mutate({ agent, id })}
+          onClick={() => choose(id)}
         />
       )}
     </VirtualList>

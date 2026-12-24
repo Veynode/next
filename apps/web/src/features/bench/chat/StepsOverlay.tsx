@@ -14,6 +14,7 @@ import { useLinks } from "../links"
 import { backToQuery } from "../queries"
 import { useOpenFile } from "../use-open-file"
 import { SessionApp } from "./SessionApp"
+import { useIsAway } from "./use-away"
 import { useRowParts } from "./use-row-parts"
 
 /** Opens the dialog of a line of steps in a chat. Only on a phone: on a wide screen a line opens in its place. */
@@ -69,7 +70,9 @@ function Steps({ session, line, close }: { session: Session; line: string; close
   const { status } = usePlace(chat).view
   const tasks = useOfSession(chat, ({ state }) => state.tasks)
   // As in the talk, which this lies over.
-  const shown = useMemo(() => (readable && !loaded ? atRest(timeline) : timeline), [timeline, loaded, readable])
+  const isAway = useIsAway(chat)
+  const isOld = readable && (!loaded || isAway)
+  const shown = useMemo(() => (isOld ? atRest(timeline) : timeline), [timeline, isOld])
   const own = { ...useRowParts(session), line, onAsked: close }
   const openFile = useOpenFile(session, parentSessionId)
   const drawApp = (app: ChatApp) => <SessionApp sessionId={chat} app={app} onLeave={close} />
@@ -87,7 +90,7 @@ function Steps({ session, line, close }: { session: Session; line: string; close
         <StepsDialog
           {...own}
           timeline={shown}
-          tasks={loaded ? tasks : undefined}
+          tasks={loaded && !isAway ? tasks : undefined}
           missing={
             loaded ? (
               <FurtherBack {...own} chat={chat} timeline={timeline} />

@@ -15,8 +15,11 @@ export function TerminalStart({ place, cwd }: { place: Place; cwd: string | unde
   const online = status === "online"
   const start = useMutation({
     ...nodeMutation("terminal/create", place.node),
-    // In place of this page: going back leads to the list.
-    onSuccess: ({ id }) => navigator.navigate(linkTo(id), { replace: true }),
+    onMutate: () => navigator.getState().stack.at(-1)?.key,
+    // In place of this page: going back leads to the list. Who has gone elsewhere meanwhile stays there.
+    onSuccess: ({ id }, _params, from) => {
+      if (navigator.getState().stack.at(-1)?.key === from) navigator.navigate(linkTo(id), { replace: true })
+    },
   })
   const row = (name: string, agent?: string) => (
     <li key={name}>

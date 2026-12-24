@@ -8,6 +8,7 @@ import { nodeMutation } from "../../data/queries"
 import { isBench, sessionPages, useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
 import { tell } from "../../shell/tell"
+import { keepFront, lastFrontOf } from "./front-tab"
 import { nextTab, placeAmongAll } from "./next-tab"
 import { usePoint } from "./pointed"
 import { globalOf, sendTab } from "./send-tab"
@@ -51,9 +52,6 @@ const KINDS: Record<BenchTab["kind"], true> = {
 }
 /** Not a kind that only a newer Veynode, on another computer, has. */
 const isShown = (tab: BenchTab) => Object.hasOwn(KINDS, tab.kind) && (tab.kind !== "own" || OWN_APPS.includes(tab.app))
-
-/** The tab that was last in front, by session: for an address that names none. */
-const lastFront = new Map<string, string>()
 
 /**
  * Goes to a tab beside a session, and opens the bench for it. Called when the tab is asked for: what it gives goes there
@@ -158,10 +156,10 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
         ? byId(wanted)
         : isSplit(layout)
           ? byId(panesOf(layout).find(({ id }) => id === used)?.front)
-          : (byId(lastFront.get(sessionId)) ?? tabs[0])
+          : (byId(lastFrontOf(sessionId)) ?? tabs[0])
   const frontId = front?.id
   useEffect(() => {
-    if (frontId !== undefined) lastFront.set(sessionId, frontId)
+    if (frontId !== undefined) keepFront(sessionId, frontId)
   }, [sessionId, frontId])
 
   /** Without a tab it is a blank page. */

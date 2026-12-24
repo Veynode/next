@@ -109,6 +109,8 @@ const EMPTY_STATE: SessionState = {
   notes: [],
   bench: { tabs: [], canReopen: false },
 }
+/** Of one that the node did not start. */
+const REFUSED_STATE: SessionState = { ...EMPTY_STATE, starting: false }
 const nothingYet: NodeView = {
   status: "connecting",
   protocol: 0,
@@ -1234,22 +1236,28 @@ function useSessionOn<T>(
   )
 }
 
-/** The session that is about to be started there, its id once it has one, with this agent in this folder. */
+/**
+ * The session that is about to be started there, its id once it has one, with this agent in this folder. `refusal`: why
+ * there is none, such as a folder that is gone.
+ */
 export function useDraft({ node: there, view }: Place, agent: string | undefined, cwd: string | undefined) {
   const online = view.status === "online"
   const [draft, setDraft] = useState<string>()
+  const [refusal, setRefusal] = useState<Error>()
   useEffect(() => {
     if (!online || agent === undefined) return
     let current = true
     there.draft(agent, cwd).then(
       (id) => current && setDraft(id),
-      // The connection went, and the next one makes another; or the folder is gone, which sending tells.
-      () => {},
+      // When the connection went, the next one makes another.
+      (error: Error) => current && !(error instanceof Disconnected) && setRefusal(error),
     )
     return () => {
       current = false
       setDraft(undefined)
+      setRefusal(undefined)
     }
   }, [there, online, agent, cwd])
-  return { id: draft, state: useSessionOn(there, draft, stateOf) }
+  const state = useSessionOn(there, draft, stateOf)
+  return { id: draft, state: refusal ? REFUSED_STATE : state, refusal }
 }
