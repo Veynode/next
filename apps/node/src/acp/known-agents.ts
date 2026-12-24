@@ -133,20 +133,23 @@ export class KnownAgents {
     );
   }
 
-  async list(): Promise<AgentInfo[]> {
+  /** `quick`: only which there are. None is started for that. */
+  async list(quick = false): Promise<AgentInfo[]> {
     return await Promise.all([
-      ...this.#own.map(agentInfo),
-      ...[...this.#programs.values()].filter(({ installed }) => installed?.()).map((program) => this.#info(program)),
+      ...this.#own.map((program) => agentInfo(program, quick)),
+      ...[...this.#programs.values()]
+        .filter(({ installed }) => installed?.())
+        .map((program) => this.#info(program, quick)),
     ]);
   }
 
-  async #info(program: AgentProgram): Promise<AgentInfo> {
+  async #info(program: AgentProgram, quick: boolean): Promise<AgentInfo> {
     const { id } = program;
     // The person may have signed in since, in a terminal. What went wrong they hear in a chat.
-    if (this.#store.all()[id]?.signedOut) await this.#look(id).catch(() => undefined);
+    if (!quick && this.#store.all()[id]?.signedOut) await this.#look(id).catch(() => undefined);
     const now = this.#store.all()[id];
     return {
-      ...(await agentInfo(program)),
+      ...(await agentInfo(program, quick)),
       icon: now?.icon,
       added: now && "version" in now.program ? "store" : "own",
       ...(now?.signedOut && { signedIn: false }),

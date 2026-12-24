@@ -93,6 +93,10 @@ export type Around = {
 
 const isBusy = ({ status, takeover }: Session): boolean => status !== "idle" || takeover !== undefined;
 
+/** Of a text that goes on. */
+const isPiece = (entry: SessionEntry): boolean =>
+  entry.type === "update" && /^agent_(message|thought)_chunk$/.test(entry.update.sessionUpdate);
+
 /** What a session has whether an agent works in it or it is a terminal: its line in the list, its log and its bench. */
 export abstract class BaseSession {
   protected readonly store: SessionStore;
@@ -203,6 +207,12 @@ export abstract class BaseSession {
     return (this.#events = new Log(this.store.logOf(this.session.id)));
   }
 
+  /** The same for a page. All of it is on the disk: the page would be ahead of the log if the node broke down. */
+  get written(): Log {
+    if (!this.draft) this.write();
+    return this.events;
+  }
+
   rename(title: string): void {
     this.record.renamed = true;
     this.setSession({ title });
@@ -311,7 +321,10 @@ export abstract class BaseSession {
     const event: SessionEvent = { seq: events.seq + 1, at: Date.now(), ...entry };
     events.add(event);
     // A draft is not on disk: its first prompt brings what came before it.
-    if (!this.draft) this.write();
+    if (!this.draft) {
+      if (isPiece(entry) && this.store.isSaved(this.session.id)) events.writeSoon();
+      else this.write();
+    }
     this.listener.onEvent(this.session.id, event);
   }
 

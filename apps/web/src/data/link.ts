@@ -6,9 +6,11 @@ import {
   packFrame,
   type Params,
   readFrame,
+  putInIcons,
   RelayEnd,
   type Results,
   speaksWith,
+  type ToldIcons,
 } from "@veynode/protocol"
 
 /**
@@ -65,6 +67,7 @@ export class Link {
   #waiting = new Map<number, Waiting>()
   #lastId = 0
   #retry = FIRST_RETRY_MS
+  #icons: ToldIcons = new Map()
   #again: ReturnType<typeof setTimeout> | undefined
 
   constructor(
@@ -139,7 +142,12 @@ export class Link {
     if ("event" in message) {
       if (message.event === "hello") {
         this.#retry = FIRST_RETRY_MS
+        this.#icons = new Map()
         this.status = speaksWith(message) ? "online" : "outdated"
+      }
+      if (this.status === "online") {
+        const has = message.event === "state" ? message.state : message.event === "hello" ? message.global : message
+        if (has && "bench" in has && has.bench) has.bench = putInIcons(has.bench, this.#icons)
       }
       if (this.#understands(message.event)) this.on.event(message)
       if (message.event === "hello" && this.status === "outdated") this.on.status()

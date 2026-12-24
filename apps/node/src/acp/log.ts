@@ -244,6 +244,10 @@ export class Log {
     this.#file.write();
   }
 
+  writeSoon(): void {
+    this.#file.writeSoon();
+  }
+
   /**
    * What the entry is, and what it is about that began before it, as a page puts them together (`timeline.ts` of the
    * chat). A part may begin with a prompt, or where the agent says something after it did something, as all it does

@@ -158,6 +158,38 @@ export function lineOf(method: string, params: object): ConsoleLine | undefined 
   return undefined;
 }
 
+/**
+ * The events of the DevTools protocol that who watches a page reads, here and in the app. A browser tells of far more, such
+ * as of each piece that a page gets, and the line to another device has no room for them.
+ */
+const READ = [
+  "Log.entryAdded",
+  "Network.loadingFailed",
+  "Network.loadingFinished",
+  "Network.requestWillBeSent",
+  "Network.responseReceived",
+  "Page.domContentEventFired",
+  "Page.downloadWillBegin",
+  "Page.fileChooserOpened",
+  "Page.frameNavigated",
+  "Page.frameRequestedNavigation",
+  "Page.frameStartedLoading",
+  "Page.frameStoppedLoading",
+  "Page.javascriptDialogClosed",
+  "Page.javascriptDialogOpening",
+  "Page.navigatedWithinDocument",
+  "Page.windowOpen",
+  "Runtime.bindingCalled",
+  "Runtime.consoleAPICalled",
+  "Runtime.exceptionThrown",
+  "Runtime.executionContextDestroyed",
+  "Runtime.executionContextsCleared",
+] as const;
+/** Those of Veynode's own browser are for who watches, all of them. */
+export type ReadEvent = (typeof READ)[number] | `Veynode.${string}`;
+const read = new Set<string>(READ);
+export const isRead = (method: string): boolean => read.has(method) || method.startsWith("Veynode.");
+
 /** A line of the console for an agent. `level`: also the ones that the app has of its own. */
 export const writtenLine = ({
   level,

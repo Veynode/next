@@ -1,7 +1,9 @@
 import {
   type AgentInfo,
+  type Bench,
   InvalidRequest,
   isLocalAddress,
+  leaveOutIcons,
   LOCKED,
   type Method,
   type NodeMessage,
@@ -17,6 +19,7 @@ import {
   sandboxUrl,
   tabOf,
   tabOfTakeover,
+  type ToldIcons,
 } from "@veynode/protocol";
 import { AccountClient, type Stream } from "@veynode/link";
 
@@ -71,6 +74,8 @@ type Browser = {
   draft?: Draft;
   /** It is not on this computer, but on another one, whose node serves the sandbox to it at this port. 0: none does. */
   remote?: { port: number; device: string };
+  /** The icons it was told, if it keeps them. */
+  icons?: ToldIcons | undefined;
   /** It wants to hear of the chats on this connection: see `notices/set`. */
   notices?: { done: boolean } | undefined;
   /** See `notices/attend`. */
@@ -184,6 +189,8 @@ export function serve(options: ServerOptions) {
   const isOpen = (sessionId: string) => (socket: Socket) => socket.data.open.has(sessionId);
   const toOpen = (sessionId: string, message: NodeMessage) =>
     [...sockets].filter(isOpen(sessionId)).forEach((socket) => send(socket, message));
+
+  const benchFor = ({ data: { icons } }: Socket, bench: Bench) => (icons ? leaveOutIcons(bench, icons) : bench);
 
   const servers = new McpServers(mcpServers, ownApps, ownPrograms);
   servers.onChange(() => toAll({ event: "servers", servers: servers.list() }));
@@ -331,7 +338,7 @@ export function serve(options: ServerOptions) {
   const live = new LiveLog(
     (sessionId, entries) =>
       toOpen(sessionId, { event: "log", sessionId, entries: withoutPictures(entries, sessions.get(sessionId)) }),
-    (sessionId) => sessions.find(sessionId)?.events,
+    (sessionId) => sessions.find(sessionId)?.written,
   );
   // Before the sessions: they may say something as soon as they are read.
   const notices = new Notices({
@@ -398,9 +405,15 @@ export function serve(options: ServerOptions) {
       },
       onState: (sessionId, state) => {
         live.flush(sessionId);
-        toOpen(sessionId, { event: "state", sessionId, state: withoutPicturesIn(state) });
+        const { bench } = state;
+        const told = withoutPicturesIn(state);
+        for (const socket of [...sockets].filter(isOpen(sessionId))) {
+          const now = bench ? { ...told, bench: benchFor(socket, bench) } : told;
+          send(socket, { event: "state", sessionId, state: now });
+        }
         // Every page shows them.
-        if (state.bench && sessionId === sessions.global.session.id) toAll({ event: "global", bench: state.bench });
+        if (bench && sessionId === sessions.global.session.id)
+          for (const socket of sockets) send(socket, { event: "global", bench: benchFor(socket, bench) });
       },
       onEvent: (sessionId, event) => [...sockets].some(isOpen(sessionId)) && live.add(sessionId, event),
       onRemoved: (sessionId) => {
@@ -506,7 +519,8 @@ export function serve(options: ServerOptions) {
 
   /** What this computer answers, by request. A request without a row, or with another one's answer, is a type error. */
   const answers: { [M in Method]: (params: Params<M>, socket: Socket) => Results[M] | Promise<Results[M]> } = {
-    "agent/list": async () => {
+    "agent/list": async ({ quick }) => {
+      if (quick) return await agents.list(true);
       // Whoever asks meanwhile gets the same answer.
       listing ??= agents.list().finally(() => (listing = undefined));
       return await listing;
@@ -538,19 +552,19 @@ export function serve(options: ServerOptions) {
       // This page gets it with the answer, the others before.
       live.flush(params.sessionId);
       data.open.add(params.sessionId);
-      const { events, earlier } = logAfter(session.events, params);
+      const { events, earlier } = logAfter(session.written, params);
       return { state: withoutPicturesIn(session.state), events: withoutPictures(events, session), earlier };
     },
     "session/earlier": (params) => {
       const session = sessions.get(params.sessionId);
-      const { events, earlier } = logBefore(session.events, params.before);
+      const { events, earlier } = logBefore(session.written, params.before);
       return { events: withoutPictures(events, session), earlier };
     },
     "session/later": ({ sessionId, from }) => {
       // It is up to date with this answer: what it has in it does not come once more.
       live.flush(sessionId);
       const session = sessions.get(sessionId);
-      const { events, later } = logFrom(session.events, from);
+      const { events, later } = logFrom(session.written, from);
       return { events: withoutPictures(events, session), later };
     },
     "session/pick": (params) => {
@@ -957,7 +971,7 @@ export function serve(options: ServerOptions) {
       agents: agents.installed(),
       removedAgents: agents.removed(),
       sessions: sessions.list(),
-      global: { session: sessions.global.session, bench: sessions.global.bench.state },
+      global: { session: sessions.global.session, bench: benchFor(socket, sessions.global.bench.state) },
       folderIcons: folderIcons.all(),
       servers: servers.list(),
       ownApps: ownApps.all(),
@@ -1008,9 +1022,13 @@ export function serve(options: ServerOptions) {
     notices.look();
   }
 
-  function serveRemote(stream: Stream, remote: Browser["remote"], aside: (message: string) => void): void {
+  function serveRemote(
+    stream: Stream,
+    { keepsIcons, ...remote }: NonNullable<Browser["remote"]> & { keepsIcons: boolean },
+    aside: (message: string) => void,
+  ): void {
     const socket: Socket = {
-      data: { open: new Set(), channels: new Map(), ...(remote && { remote }) },
+      data: { open: new Set(), channels: new Map(), remote, icons: keepsIcons ? new Map() : undefined },
       send: stream.send,
       aside,
       close: () => {

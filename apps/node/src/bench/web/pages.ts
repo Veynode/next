@@ -21,7 +21,7 @@ import {
   YOURS_ENGINE,
   yoursOf,
 } from "@veynode/protocol";
-import { beginning, plainText } from "@veynode/protocol/printed";
+import { beginning, isRead, plainText } from "@veynode/protocol/printed";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -69,12 +69,17 @@ type Page = State & {
   size: Fields;
   /** What shows it to who watches. Without one nobody does. */
   cast?: Cast | undefined;
+  /** Begins that once more. */
+  showAgain?: () => Promise<void>;
   /** How they hear it. */
   form?: WebListen["form"];
   /** So many parts of the sound are on their way to them. */
   unheard: number;
   /** That is being started or stopped, until this is through. */
   turn: Promise<void>;
+  /** It draws nothing: see `drawing`. `isDrawingAnew`: that is changing just now, which a busy page takes its time for. */
+  isAtRest?: boolean;
+  isDrawingAnew?: boolean;
   /** The site asks for a name and a password, and waits, also when who watches is away for a moment. */
   login?: WebLogin | undefined;
   /** What waits for that in an installed browser, which knows no `Veynode.login`: a request that it has stopped. */
@@ -99,6 +104,8 @@ type Tab = {
   usedAt?: number;
   /** So many agents do something in it now: those of more than one chat can. */
   hands?: number;
+  /** So many need it to be drawn, though nobody may watch it. */
+  uses?: number;
   /** It is only for a look of an agent, and nobody sees it. */
   isApart?: boolean;
   /** Where its hand was last. */
@@ -109,6 +116,8 @@ type Tab = {
 
 /** A page nobody looks at goes on for so long: what is written in its forms is still there. */
 const REST_MS = 5 * 60_000;
+/** An agent thinks between two looks at a page, and what it did last goes on there meanwhile. */
+const USED_MS = 30_000;
 /** A browser without a page is ended after this. */
 const IDLE_MS = 30_000;
 /** An agent waits so long for the page of a tab, also when its browser has to start. */
@@ -121,7 +130,7 @@ const MOST_POPUPS = 4;
 const MOST_UNHEARD = 50;
 /** Says to each document of a page that nobody watches it any more, also to one that comes later. */
 const LEAVES = { source: `globalThis.${LENT}?.leave()`, runImmediately: true };
-/** A page that hangs never says that it has heard so. */
+/** A page that hangs never says that it has heard so, nor that it draws or does not. */
 const LEAVE_MS = 1000;
 /** What a page opens there is there a moment after it says so. */
 const OPENED = { tries: 20, ms: 50 };
@@ -426,6 +435,7 @@ export class WebPages {
     const tab: Tab = this.#tabs.get(tabId) ?? {};
     this.#tabs.set(tabId, tab);
     clearTimeout(tab.rest);
+    const used = this.#use(tab);
     let state: State | undefined;
     try {
       const at = await inTime(this.#placeOf(tab), () =>
@@ -434,6 +444,7 @@ export class WebPages {
           : "The browser of this tab does not answer",
       );
       state = at[2];
+      await this.#drawn(tab);
       return await this.#lookAt(...at, url, does);
     } catch (error) {
       // Somebody has just taken it to Veynode's window, or back from there: it is another one now.
@@ -443,6 +454,7 @@ export class WebPages {
       if (error instanceof Hangs && !tab.viewer) this.#endPage(tab);
       throw error;
     } finally {
+      used();
       if (!tab.viewer) this.#restTab(tabId, tab);
     }
   }
@@ -487,6 +499,46 @@ export class WebPages {
     } finally {
       tab.hands--;
     }
+  }
+
+  /** Has the page of a tab drawn from the next `#drawn` on, until a while after what this gives back is called. */
+  #use(tab: Tab): () => void {
+    tab.uses = (tab.uses ?? 0) + 1;
+    return () => {
+      const over = () => {
+        tab.uses!--;
+        void this.#drawn(tab);
+      };
+      setTimeout(over, USED_MS).unref();
+    };
+  }
+
+  /** Has the page of a tab drawn as long as somebody needs that, after what else happens with its picture. */
+  async #drawn(tab: Tab): Promise<void> {
+    const page = await tab.page?.catch(() => undefined);
+    // It is as it should be, and a picture that is just beginning may take long.
+    if (!page || (tab.uses && !page.isAtRest && !page.isDrawingAnew)) return;
+    page.turn = page.turn.then(() => this.#drawNow(tab, page));
+    await page.turn;
+  }
+
+  /** One that moves would keep this computer busy for nobody. In their own browser the person has it before them. */
+  async #drawNow(tab: Tab, page: Page): Promise<void> {
+    const isAtRest = !page.cast && !tab.uses;
+    // After two at once a page of Veynode's own browser could never be put to rest again.
+    if (page.isDrawingAnew || isAtRest === (page.isAtRest ?? false) || isYours(page.browser.id)) return;
+    // While it asks something it does not move, and would answer nothing.
+    if (isAtRest && page.dialog) return;
+    page.isDrawingAnew = true;
+    const change = async () => {
+      await drawing(page, !isAtRest).catch(() => {});
+      page.isAtRest = isAtRest;
+      page.isDrawingAnew = false;
+      // Somebody may have come while it was busy, and a video of a page ends as it goes to rest.
+      const next = () => (page.isAtRest && page.cast ? page.showAgain?.() : this.#drawNow(tab, page));
+      page.turn = page.turn.then(next).catch(() => {});
+    };
+    await Promise.race([change(), Bun.sleep(LEAVE_MS)]);
   }
 
   /** The page of a tab that is open, for a program that speaks the DevTools protocol itself. `who`: whose pointer it has. */
@@ -796,8 +848,10 @@ export class WebPages {
       page.cast?.listen(page.form);
     } else if (method === "Veynode.heard") page.unheard = Math.max(0, page.unheard - Number(params.count));
     else if (method === "Veynode.show") await this.#picture(tab, page, params as WebShow);
-    else if (method === "Veynode.hide") await this.#picture(tab, page, undefined);
-    else {
+    else if (method === "Veynode.hide") {
+      await this.#picture(tab, page, undefined);
+      await this.#drawn(tab);
+    } else {
       const done = await page.browser.process.send(method, params, page.sessionId);
       if (method === "Page.navigate" && done.errorText === NO_LOGIN && isEmpty(page.browser.id))
         return await navigateAsked(page, params, done);
@@ -810,13 +864,16 @@ export class WebPages {
   /** Has the page send its picture like this, or not at all. One after another: who is overtaken would never have one. */
   #picture(tab: Tab, page: Page, show: WebShow | undefined): Promise<void> {
     const { viewer } = tab;
-    const turn = page.turn.then(async () => {
+    const now = async () => {
+      page.showAgain = now;
       await page.cast?.end();
       // Somebody else may have it by now, who asks for another one.
       page.cast = show && tab.viewer === viewer ? this.#cast(tab, page, show) : undefined;
+      if (page.cast) await this.#drawNow(tab, page);
       page.cast?.listen(page.form);
       await page.cast?.begin();
-    });
+    };
+    const turn = page.turn.then(now);
     page.turn = turn.catch(() => {});
     return turn;
   }
@@ -917,7 +974,9 @@ export class WebPages {
       // As a dev server has it that made its own.
       const action = isLocalAddress(requestURL) ? "continue" : "cancel";
       void process.send("Security.handleCertificateError", { eventId, action }, sessionId).catch(() => {});
-    } else if (tab.viewer) tab.viewer.send(WEB.text, encoder.encode(JSON.stringify({ method, params })));
+    } else if (tab.viewer) {
+      if (isRead(method)) tab.viewer.send(WEB.text, encoder.encode(JSON.stringify({ method, params })));
+    }
     // The page would wait for ever. When it goes, what was written there goes too, as in Veynode's own browser.
     else if (method === "Page.javascriptDialogOpening" && !isAsked && !isTheirs) answer(params.type === "beforeunload");
   }
@@ -1244,6 +1303,39 @@ async function shape(
   await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   await nameIt(browser, sessionId, { ...phoneAgent(version, width) });
   return size;
+}
+
+/**
+ * Has a page draw nothing, or go on with it. All else in it goes on: its timers, and what it hears from its server.
+ * Veynode's own browser has no word for that. But once it was asked for a picture of a part of a page, it draws that page
+ * only once a second until somebody records it. So it is with Electron 45, and is to be looked at again with the next one:
+ * where it is over, a page draws on for nobody. In a session of its own: when that of who watches ends before the page has
+ * answered, it could never be put to rest again.
+ */
+async function drawing(page: Page, draws: boolean): Promise<void> {
+  const { browser, targetId } = page;
+  const { id, process } = browser;
+  const px = { format: "jpeg", quality: 1 };
+  if (id !== OWN_ENGINE) {
+    const { windowId } = await process.send("Browser.getWindowForTarget", { targetId });
+    const bounds = { windowState: draws ? "normal" : "minimized" };
+    await process.send("Browser.setWindowBounds", { windowId, bounds });
+    // It draws the page as large as its window then, and only now and then.
+    if (draws) sizeAgain(page);
+    return;
+  }
+  const sessionId = await attach(browser, targetId);
+  try {
+    if (draws) {
+      await process.send("Page.startScreencast", { ...px, maxWidth: 1, maxHeight: 1 }, sessionId);
+      await process.send("Page.stopScreencast", {}, sessionId);
+    } else {
+      const clip = { x: 0, y: 0, width: 1, height: 1, scale: 1 };
+      await process.send("Page.captureScreenshot", { ...px, clip }, sessionId);
+    }
+  } finally {
+    void process.send(...leaving(sessionId)).catch(() => {});
+  }
 }
 
 const closing = (targetId: string): [string, Fields] => ["Target.closeTarget", { targetId }];

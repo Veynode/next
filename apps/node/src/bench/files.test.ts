@@ -48,14 +48,15 @@ test("folders are listed as they are, again only when something changed, and non
 
 test("what Git ignores is marked, also beside a repository inside this one and behind a link", async () => {
   init(work);
-  write("dist/a.js", "packages/ui/b.ts", "node_modules/x/c.js", "inner/tmp/d.ts", "inner/e.ts");
+  write("dist/a.js", "packages/ui/b.ts", "node_modules/x/c.js", "inner/tmp/d.ts", "inner/e.ts", "a.log", "in-git.log");
   init(join(work, "inner"));
-  writeFileSync(join(work, ".gitignore"), "dist\nnode_modules\n");
+  writeFileSync(join(work, ".gitignore"), "dist\nnode_modules\n*.log\n");
+  Bun.spawnSync(["git", "add", "-f", "in-git.log"], { cwd: work });
   writeFileSync(join(work, "inner", ".gitignore"), "tmp\n");
   symlinkSync(join(work, "packages", "ui"), join(work, "node_modules", "ui"));
   const listing = await listFiles(work, ["", "inner", "node_modules/ui"])();
   const ignored = listing?.folders.map(({ entries }) => entries.filter((one) => one.ignored).map(({ name }) => name));
-  expect(ignored).toEqual([["dist", "node_modules"], ["tmp"], []]);
+  expect(ignored).toEqual([["dist", "node_modules", "a.log"], ["tmp"], []]);
   expect(listing?.folders[0]?.entries.some(({ name }) => name === ".git")).toBeFalse();
 });
 

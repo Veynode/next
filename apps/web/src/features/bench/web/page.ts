@@ -16,7 +16,15 @@ import {
   type WebWants,
   type WindowBridge,
 } from "@veynode/protocol"
-import { type ConsoleLine, cut, lineOf, MOST_TEXT, print, type RemoteValue } from "@veynode/protocol/printed"
+import {
+  type ConsoleLine,
+  cut,
+  lineOf,
+  MOST_TEXT,
+  print,
+  type ReadEvent,
+  type RemoteValue,
+} from "@veynode/protocol/printed"
 import { toast } from "@veynode/ui"
 
 import type { NodeStore } from "../../../data/node"
@@ -755,12 +763,12 @@ export class LivePage {
 
   #hear(method: string, params: never): void {
     if (this.#over) return
-    this.#events[method]?.(params)
+    this.#events[method as ReadEvent]?.(params)
     const line = lineOf(method, params)
     if (line) this.#write(line.level, line.text, line.from)
   }
 
-  readonly #events: Partial<Record<string, (params: never) => void>> = {
+  readonly #events: Partial<Record<ReadEvent, (params: never) => void>> = {
     "Page.frameNavigated": ({ frame }: { frame: Frame }) => {
       if (frame.parentId !== undefined) return
       this.#mainFrame = frame.id

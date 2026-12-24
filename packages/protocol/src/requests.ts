@@ -126,8 +126,11 @@ const pushAddress = z.object({
 
 /** What a browser can ask of a node, by method. */
 const requestSchemas = {
-  /** Every agent there could be on this computer, and how it is now. Each is asked, so this takes a second. */
-  "agent/list": z.object({}),
+  /**
+   * Every agent there could be on this computer, and how it is now. Each is asked, so this takes a second. `quick`: only
+   * which there are, without their versions and sign-ins. A node from before that says them all the same.
+   */
+  "agent/list": z.object({ quick: z.boolean().optional() }),
   /** The agents there are to install, from the public registry of ACP. */
   "agent/store": z.object({}),
   /** How large one of them is, in bytes. Null when nobody says. */

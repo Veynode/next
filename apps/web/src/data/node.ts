@@ -695,9 +695,9 @@ export class NodeStore {
     return this.#link.request(method, params)
   }
 
-  /** How the agents are now. One that was installed since can be chosen from here on. */
-  async readAgents(): Promise<AgentInfo[]> {
-    const found = await this.request("agent/list", {})
+  /** How the agents are now. One that was installed since can be chosen from here on. `quick`: only which there are. */
+  async readAgents(quick = false): Promise<AgentInfo[]> {
+    const found = await this.request("agent/list", { quick })
     this.#show({
       agents: found.flatMap(({ id, name, installed, inTerminal = false, icon }) =>
         installed ? [{ id, name, inTerminal, icon }] : [],

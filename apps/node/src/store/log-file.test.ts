@@ -1,5 +1,5 @@
 import type { SessionEvent } from "@veynode/protocol";
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
 import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -38,6 +38,29 @@ test("the entry after a line that was cut short is read", () => {
   const again = open();
   expect(again.found).toEqual([1, 3, 4]);
   expect(seqs(again.log, 3)).toEqual([1, 3, 4]);
+});
+
+test("the pieces of a text are written together, and what ends them at once", () => {
+  jest.useFakeTimers();
+  try {
+    const { log } = open();
+    const say = (seq: number) => {
+      log.add(entry(seq));
+      log.writeSoon();
+    };
+    say(1);
+    say(2);
+    expect(open().found).toEqual([]);
+    expect(seqs(log, 2)).toEqual([1, 2]);
+    jest.advanceTimersByTime(1000);
+    expect(open().found).toEqual([1, 2]);
+    say(3);
+    write(log, entry(4));
+    expect(open().found).toEqual([1, 2, 3, 4]);
+    expect(jest.getTimerCount()).toBe(0);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test("what cannot be written is known all the same, and written once that is possible again", () => {

@@ -9,7 +9,7 @@ import {
   type Stream,
   type Wire,
 } from "@veynode/link";
-import { type Computer, type Device, RelayEnd } from "@veynode/protocol";
+import { type Computer, type Device, KEEPS_ICONS, RelayEnd } from "@veynode/protocol";
 import { hostname, networkInterfaces } from "node:os";
 
 import type { AccountStore } from "../store/account-store";
@@ -36,9 +36,14 @@ export type DevicesOptions = {
   port: number;
   /**
    * A page on another device wants to see this computer. `from`: which device, and the port of the node it is served by,
-   * if that is one. `aside` tells the page something that is long, and does not hold up the rest.
+   * if that is one. `keepsIcons`: see `KEEPS_ICONS`. `aside` tells the page something that is long, and does not hold up
+   * the rest.
    */
-  serve: (page: Stream, from: { device: string; port: number }, aside: (message: string) => void) => void;
+  serve: (
+    page: Stream,
+    from: { device: string; port: number; keepsIcons: boolean },
+    aside: (message: string) => void,
+  ) => void;
   /** `list` says something else, or this computer is signed in to another account, or to none. */
   onChange: () => void;
   /** The relay says that a computer is off, which the gateway tells nobody by itself. */
@@ -266,8 +271,8 @@ export class Devices {
         closed: settled,
         stream: (stream, why) => {
           // As `open` says it. A browser has no node of its own, and one connection for each page.
-          const [port, page = ""] = why.split("/");
-          serve(stream, { device, port: Number(port) }, (message) => {
+          const [port, page = "", keeps] = why.split("/");
+          serve(stream, { device, port: Number(port), keepsIcons: keeps === KEEPS_ICONS }, (message) => {
             const own = connection.open(page);
             own.send(message);
             own.close();
