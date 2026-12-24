@@ -1,9 +1,7 @@
 import { queryOptions, skipToken } from "@tanstack/react-query"
 
+import { MEDIA } from "./blobs"
 import { nodes } from "./node"
-
-/** Its data are addresses of Blobs, which go with it (`letGoOfBlobs`). */
-export const MEDIA = "media"
 
 type MediaFile = { version: string; mimeType: string; bytes: number }
 

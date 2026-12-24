@@ -10,7 +10,7 @@ import type { Method, Params } from "@veynode/protocol"
 
 import { node, nodes, type NodeStore } from "./node"
 import { type Place, showsDesktop } from "./nodes"
-import { letGoOfBlobs } from "./pictures"
+import { letGoOfBlobs } from "./blobs"
 
 /**
  * For what is asked of the node once: the queries themselves are in the `queries.ts` of their features. What it keeps

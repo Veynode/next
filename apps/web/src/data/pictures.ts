@@ -2,12 +2,8 @@ import { type QueryClient, queryOptions } from "@tanstack/react-query"
 import { copySize } from "@veynode/chat/log"
 import { type NamedPicture, namedPictureOf, type PromptContent, withoutPicture } from "@veynode/protocol"
 
-import { MEDIA } from "./media"
+import { PICTURE } from "./blobs"
 import { nodes } from "./node"
-
-const PICTURE = "picture"
-/** The queries whose data are addresses of Blobs. */
-const BLOBS: unknown[] = [PICTURE, MEDIA]
 
 /**
  * The address of a picture that the node only named, or of a copy as large as it is drawn in the chat. The picture is
@@ -46,12 +42,4 @@ export function keepSent(queries: QueryClient, sessionId: string, prompt: Prompt
     const blob = new Blob([Uint8Array.fromBase64(part.data)], { type: part.mimeType })
     queries.setQueryData(queryKey, URL.createObjectURL(blob))
   }
-}
-
-/** Has a picture, a video or a sound go a while after nobody has shown it, and its Blob with it. */
-export function letGoOfBlobs(queries: QueryClient): void {
-  for (const kind of BLOBS) queries.setQueryDefaults([kind], { gcTime: 60_000 })
-  queries.getQueryCache().subscribe(({ type, query: { queryKey, state } }) => {
-    if (type === "removed" && BLOBS.includes(queryKey[0]) && state.data) URL.revokeObjectURL(state.data as string)
-  })
 }
