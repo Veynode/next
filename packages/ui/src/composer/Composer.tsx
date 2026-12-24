@@ -28,8 +28,8 @@ export type ComposerProps = {
   /** It can be sent as it is. Default: when there are words. */
   canSend?: boolean | undefined
   /**
-   * Someone is at work: while there is nothing to send, the send button stops them instead. With something to send a
-   * finger has a button for each, as a keyboard on the screen has no Escape.
+   * Someone is at work: while there is nothing to send, the send button stops them instead. There is never a second
+   * button beside it.
    */
   onStop?: (() => void) | undefined
   /** Hears each key first; `preventDefault` keeps it from the composer. */
@@ -57,8 +57,6 @@ export type ComposerProps = {
   typesOnScreen?: (() => boolean) | undefined
   className?: string | undefined
 }
-
-const STOP = <SquareIcon className="size-3.5" fill="currentColor" />
 
 /**
  * The composer: one capsule, a round + on the left, the words, a round send on the right. When
@@ -198,7 +196,7 @@ export function Composer({
             layout="position"
             {...morph}
             className={cn(
-              "relative z-1 flex items-center gap-2",
+              "relative z-1 flex items-center",
               add ? "col-start-3" : "col-start-2",
               stacked && "row-start-2",
             )}
@@ -207,12 +205,6 @@ export function Composer({
             onMouseDown={(e) => e.preventDefault()}
             data-stack-keep-keyboard=""
           >
-            {/* Only drawn for a finger: styles/composer.css. */}
-            {onStop && !stops && (
-              <button type="button" data-slot="composer-stop" aria-label="Stop" onClick={onStop}>
-                {STOP}
-              </button>
-            )}
             <button
               type={stops ? "button" : "submit"}
               data-slot="composer-send"
@@ -222,7 +214,7 @@ export function Composer({
               style={sendColor ? { background: empty ? undefined : sendColor } : undefined}
             >
               {stops ? (
-                STOP
+                <SquareIcon className="size-3.5" fill="currentColor" />
               ) : (
                 <ArrowUpIcon key={sent} data-sent={sent > 0 || undefined} className="size-5" strokeWidth={2.4} />
               )}

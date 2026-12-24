@@ -135,9 +135,8 @@ html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
     color: var(--foreground);
   }
 }
-/* The +, the stop and the send are 36px circles. */
+/* The + and the send are 36px circles. */
 [data-slot="composer-add"],
-[data-slot="composer-stop"],
 [data-slot="composer-send"] {
   display: grid;
   place-items: center;
@@ -151,8 +150,7 @@ html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
     box-shadow var(--dur-tint) var(--ease-out),
     scale var(--dur-press) var(--ease-out);
 }
-[data-slot="composer-add"],
-[data-slot="composer-stop"] {
+[data-slot="composer-add"] {
   background: var(--muted);
   color: color-mix(in srgb, var(--muted-foreground) 65%, var(--foreground));
 }
@@ -165,34 +163,6 @@ html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
 [data-slot="composer-add"][aria-expanded="true"] {
   background: var(--accent);
   color: var(--foreground);
-}
-/* Beside a send that is ready there is a stop only for a finger: on a keyboard that is Escape. */
-[data-slot="composer-stop"] {
-  display: none;
-}
-@media (pointer: coarse) {
-  /* Its room is outside the box of the buttons, 36px and a gap: so that box moves nowhere with the first letter. */
-  :has(> [data-slot="composer-stop"]) {
-    margin-left: 44px;
-  }
-  [data-slot="composer-stop"] {
-    position: absolute;
-    right: 44px;
-    display: grid;
-    &:active {
-      background: var(--accent);
-      scale: 0.94;
-    }
-    /* 44px for each, and they meet in the middle. */
-    &::after {
-      content: "";
-      position: absolute;
-      inset: -4px;
-    }
-    & + [data-slot="composer-send"]::after {
-      left: -4px;
-    }
-  }
 }
 /* Send wears the accent with a lip: light on top, a darker edge below. */
 [data-slot="composer-send"] {
