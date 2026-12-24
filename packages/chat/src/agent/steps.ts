@@ -23,6 +23,13 @@ export const shorten = (text: string, cwd: string) => text.replaceAll(`${cwd}/`,
 /** What a call does. Of a command that is what it is for: most are too long to read in a line. */
 export const wordsOf = ({ purpose, title }: ToolItem, cwd: string) => shorten(purpose ?? title, cwd)
 
+/** The words about a file in three, with its folder in the middle: that is what a narrow line can do without. */
+export function aroundFolder(words: string, path: string): [string, string, string] | undefined {
+  const folder = path.slice(0, path.lastIndexOf("/") + 1)
+  const at = folder ? words.indexOf(path) : -1
+  return at === -1 ? undefined : [words.slice(0, at), folder, words.slice(at + folder.length)]
+}
+
 const NO_EDITS: FileEdit[] = []
 
 /** The diffs in a call, also in one that failed. */

@@ -23,7 +23,7 @@ import { PermissionCard } from "./PermissionCard"
 import { pictureId } from "./pictures"
 import { MadePictures, type OnPicture } from "./PictureTiles"
 import { fileId } from "./rows"
-import { cameToNothing, editsIn, shorten, textOf, wordsOf } from "./steps"
+import { aroundFolder, cameToNothing, editsIn, shorten, textOf, wordsOf } from "./steps"
 import type { ToolItem } from "./timeline"
 import type { OnAnswer } from "./types"
 import { useWhole } from "./whole"
@@ -65,9 +65,18 @@ export function ToolStep({ item, cwd, onAnswer, onPicture, onSteps, children, wa
   const { calls, open, error } = useWhole(item.id, [item], wanted)
   const title = wordsOf(item, cwd)
   const words = useRise(title)
+  const about = aroundFolder(title, shorten(item.locations[0]?.path ?? "", cwd))
   const line = (
     <TraceLine {...statusOf(item, asks)}>
-      <TraceTitle ref={words}>{title}</TraceTitle>
+      {about ? (
+        <TraceTitle ref={words} title={title} data-about="">
+          <span>{about[0]}</span>
+          <span data-slot="step-folder">{about[1]}</span>
+          <span>{about[2]}</span>
+        </TraceTitle>
+      ) : (
+        <TraceTitle ref={words}>{title}</TraceTitle>
+      )}
       {item.status === "running" && !asks && <Elapsed since={item.startedAt} />}
       {outcomeOf(item) && <TraceDescription>{outcomeOf(item)}</TraceDescription>}
       {/* Without motion there is no light over the words. */}

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { withoutLong } from "@veynode/protocol"
 import { fileDiff } from "@veynode/ui"
 
-import { editIn, editsIn, filesOf, linesOf, nowOf, type Step, summaryOf } from "./steps"
+import { aroundFolder, editIn, editsIn, filesOf, linesOf, nowOf, type Step, summaryOf } from "./steps"
 import type { ToolItem } from "./timeline"
 
 const step = (toolKind: string, more: object = {}, nested: object[] = []) =>
@@ -75,6 +75,12 @@ test("one call says itself what it was, and one about a file only its name, not 
   expect(did(step("execute", { title: "cat /w/a" }))).toBe("cat a")
   expect(did(edit("/w/a", "1", "2", { title: "Edit a", status: "failed" }))).toBe("Edit a")
   expect(did(read("/w/src/a-file-with-a-name-that-is-long.test.ts"))).toBe("Read a-file-wi…ng.test.ts")
+})
+
+test("the folder of the file that a line is about can be cut, and nothing else of the line", () => {
+  expect(aroundFolder("Read src/a/b.ts (1 - 50)", "src/a/b.ts")).toEqual(["Read ", "src/a/", "b.ts (1 - 50)"])
+  expect(aroundFolder("Read b.ts", "b.ts")).toBeUndefined()
+  expect(aroundFolder("Look around", "src/a/b.ts")).toBeUndefined()
 })
 
 test("while it works, the line is what runs, or ran last", () => {

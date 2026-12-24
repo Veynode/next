@@ -1033,6 +1033,20 @@ html[data-stack-tight] [data-slot="chat-room"] {
   padding-right: 24px;
 }
 
+/* A step about a file: its folder gives way first, as in the line of a changed file, and what tells it from others stays. */
+[data-slot="trace-title"][data-about] {
+  display: flex;
+  > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
+  }
+  > [data-slot="step-folder"] {
+    flex-shrink: 9999;
+  }
+}
+
 /* An agent's session. The list of what to do and the plan to agree to are flat surfaces, like a tool's row. */
 [data-slot="agent-plan"],
 [data-slot="agent-plan-text"],
