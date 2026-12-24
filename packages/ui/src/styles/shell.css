@@ -99,11 +99,29 @@
   [data-slot="selection-bar"]:has(> :nth-child(3)) [data-slot="button"] {
     padding-inline: 10px;
   }
+  /* Over the composer's last row, as a part of it: the talk above it stays as it is, and what is attached too. */
+  [data-slot="selection-bar"][data-seated] {
+    inset: auto 0 0;
+    padding: 2px;
+    border-radius: var(--corner-card);
+    background: var(--raised);
+    box-shadow: none;
+    animation: seated var(--dur-tint) var(--ease-out);
+  }
+  [data-slot="selection-bar"][data-seated] [data-slot="button"] {
+    flex: 1 1 auto;
+    border-radius: var(--corner-round);
+  }
   [data-slot="shell"] .wterm {
     padding-left: 12px;
   }
   /* Under 16px iOS zooms the page to the field. */
   [data-slot="shell"] .wterm textarea {
     font-size: 16px !important;
+  }
+}
+@keyframes seated {
+  from {
+    opacity: 0;
   }
 }

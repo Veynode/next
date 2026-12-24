@@ -300,6 +300,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
         }
         onAside={quoting?.onAside && ((_, text) => quoting.onAside?.(text))}
         inset={{ top: "var(--title-inset, 0px)", bottom: "var(--composer-inset, 0px)" }}
+        seat={() => room?.editor.current?.closest('[data-slot="composer-frame"]')}
       />
     </div>
   )

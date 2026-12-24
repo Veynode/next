@@ -81,7 +81,7 @@ export class Screen implements TerminalScreen {
   #isMoved = false
   #following = 0
   #onSelected: (at: Selected | undefined) => void = () => {}
-  /** The mouse or a finger is still at it. */
+  /** The mouse is still at it. */
   #isSelecting = false
   #telling = 0
   readonly #listening = new AbortController()
@@ -343,7 +343,9 @@ export class Screen implements TerminalScreen {
 
   #listenToSelection(): void {
     const { signal } = this.#listening
-    const start = () => {
+    const start = ({ pointerType }: PointerEvent) => {
+      // Of a finger that drags the end of a selection iOS never says that it let go.
+      if (pointerType !== "mouse") return
       this.#isSelecting = true
       this.#onSelected(undefined)
     }

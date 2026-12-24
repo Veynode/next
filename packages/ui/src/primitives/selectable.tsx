@@ -1,6 +1,8 @@
 import { cn } from "cn"
 import { type CSSProperties, type ReactNode, type RefObject, useRef } from "react"
+import { createPortal } from "react-dom"
 
+import { useMediaQuery } from "../hooks/use-mobile"
 import { useSelected } from "../hooks/use-selected"
 import { SelectionBar } from "./selection-bar"
 import { toast } from "./toast"
@@ -16,12 +18,18 @@ type SelectedTextProps<What> = {
   onAside?: ((what: What, text: string) => void) | undefined
   /** How much of its head and its foot something else covers, as lengths in CSS. */
   inset: Pick<CSSProperties, "top" | "bottom">
+  /**
+   * What gives its place to the bar while a finger selects, such as the composer: there it covers no text, and is always
+   * at the same spot. Undefined: there is none.
+   */
+  seat?: (() => Element | null | undefined) | undefined
 }
 
 /** What can be done with the text that is selected in a box, over it. */
-export function SelectedText<What>({ box, read, onAdd, onAside, inset }: SelectedTextProps<What>) {
+export function SelectedText<What>({ box, read, onAdd, onAside, inset, seat }: SelectedTextProps<What>) {
   const room = useRef<HTMLDivElement>(null)
   const selected = useSelected(box, room, read)
+  const isTouched = useMediaQuery("(pointer: coarse)")
   const letGo = () => document.getSelection()?.removeAllRanges()
   const give = (to: typeof onAdd) =>
     to &&
@@ -31,19 +39,22 @@ export function SelectedText<What>({ box, read, onAdd, onAside, inset }: Selecte
       letGo()
       to(selected.what, selected.text)
     })
+  const place = selected && isTouched ? seat?.() : undefined
+  const bar = selected && (
+    <SelectionBar
+      at={selected.at}
+      isSeated={Boolean(place)}
+      onCopy={() => {
+        if (document.execCommand("copy")) letGo()
+        else toast.error("Could not copy")
+      }}
+      onAdd={give(onAdd)}
+      onAside={give(onAside)}
+    />
+  )
   return (
     <div ref={room} className="pointer-events-none absolute inset-0 *:pointer-events-auto" style={inset}>
-      {selected && (
-        <SelectionBar
-          at={selected.at}
-          onCopy={() => {
-            if (document.execCommand("copy")) letGo()
-            else toast.error("Could not copy")
-          }}
-          onAdd={give(onAdd)}
-          onAside={give(onAside)}
-        />
-      )}
+      {place ? createPortal(bar, place) : bar}
     </div>
   )
 }

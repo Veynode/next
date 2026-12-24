@@ -9,8 +9,8 @@ type Selected<What> = { at: SelectedAt; text: string; what: What }
 const STILL = 5
 
 /**
- * What is selected in `box`, and where that is in `room`: once the mouse or the finger has let go of it. `read` says
- * what there is to know of it besides its words; undefined: it does not count.
+ * What is selected in `box`, and where that is in `room`: once the mouse has let go of it, and for a finger at each
+ * change. `read` says what there is to know of it besides its words; undefined: it does not count.
  */
 export function useSelected<What>(
   box: RefObject<HTMLElement | null>,
@@ -44,7 +44,9 @@ export function useSelected<What>(
       }
       frame = requestAnimationFrame(look)
     }
-    const start = () => {
+    const start = ({ pointerType }: PointerEvent) => {
+      // Of a finger that drags the end of a selection iOS never says that it let go.
+      if (pointerType !== "mouse") return
       isSelecting = true
       setSelected(undefined)
     }
