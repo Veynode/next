@@ -3,7 +3,7 @@ import { DESKTOP_PROTOCOL, tabOfTakeover } from "@veynode/protocol"
 import { Button, Notice, Spinner } from "@veynode/ui"
 import { useEffect, useRef } from "react"
 
-import { useOfSession, usePlace } from "../../data/node"
+import { useAnySession, useOfSession, usePlace } from "../../data/node"
 import { showsDesktop } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { NoChat, NotConnected } from "../../shell/NotConnected"
@@ -35,7 +35,7 @@ export function BenchPage(fromAbove: FromAbove) {
   const phone = useMode() === "stack"
   const back = phone && backTo && <BackButton onClick={goBack} />
   const place = usePlace(sessionId)
-  const { status, agents, sessions, ownApps, servers, webEngines } = place.view
+  const { status, agents, ownApps, servers, webEngines } = place.view
   const loaded = useOfSession(sessionId, (view) => view.loaded)
   const appAsk = useOfSession(sessionId, (view) => appAskIn(view))
   const bench = useBenchTabs(sessionId, { isBench: true })
@@ -45,7 +45,7 @@ export function BenchPage(fromAbove: FromAbove) {
     sessionId,
     (view) => front?.kind === "app" && appAskIn(view, front.appId) !== undefined,
   )
-  const session = sessions.find(({ id }) => id === sessionId)
+  const session = useAnySession(sessionId)
   const hasAgent = session?.agent !== undefined
   const hasDesktop = showsDesktop(place) && place.view.protocol >= DESKTOP_PROTOCOL
   const hasWeb = webEngines !== undefined
