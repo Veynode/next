@@ -1,15 +1,20 @@
 import { WEB, type WebShow } from "@veynode/protocol"
-import { expect, test } from "bun:test"
+import { afterEach, beforeEach, expect, jest, test } from "bun:test"
 
 import type { NodeStore } from "../../../data/node"
 import { WebStore } from "../../../data/web"
 import { footOf } from "./in-page"
 import { LivePage, type Shape } from "./page"
 
+beforeEach(() => void jest.useFakeTimers())
+afterEach(() => void jest.useRealTimers())
+
 const PHONE: Shape = { width: 390, height: 700, foot: 34, scale: 2, mobile: true, fits: true, dark: false }
 
-/** A page in a browser that answers at once. `covers`: it is made to be drawn to the foot of the screen. */
-async function open(covers: boolean) {
+/** A page in a browser that answers at once. `stands`: something in it keeps standing at its foot. */
+async function open(stands: boolean) {
+  const foot = { stands, ground: "rgb(1 2 3)", page: "1" }
+  let channel = 0
   const shows: number[] = []
   const forms: string[] = []
   const insets: number[] = []
@@ -17,7 +22,7 @@ async function open(covers: boolean) {
     "Page.getFrameTree": () => ({ frameTree: { frame: { id: "main", url: "https://a.test/", loaderId: "1" } } }),
     "Page.getNavigationHistory": () => ({ currentIndex: 0, entries: [] }),
     "Runtime.evaluate": ({ expression }: { expression: string }) => ({
-      result: { value: expression.includes(footOf.toString()) ? { covers, ground: "rgb(1 2 3)" } : "" },
+      result: { value: expression.includes(footOf.toString()) ? foot : "" },
     }),
     "Veynode.show": ({ height, form }: WebShow) => void (shows.push(height), forms.push(form)),
     "Emulation.setSafeAreaInsetsOverride": ({ insets: { bottom } }: { insets: { bottom: number } }) =>
@@ -25,23 +30,31 @@ async function open(covers: boolean) {
   }
   const web = new WebStore(
     async () => ({ engine: "Brave" }) as never,
-    (channel, payload) => {
+    (to, payload) => {
+      channel = to
       const { id, method, params } = JSON.parse(new TextDecoder().decode(payload.subarray(1)))
       const result = answers[method]?.(params as never) ?? {}
-      web.hear(channel, new Uint8Array([WEB.text, ...new TextEncoder().encode(JSON.stringify({ id, result }))]))
+      web.hear(to, new Uint8Array([WEB.text, ...new TextEncoder().encode(JSON.stringify({ id, result }))]))
     },
   )
   const node = { web, request: async () => ({}) } as unknown as NodeStore
   const page = new LivePage(node, "session", { id: "tab", url: "https://a.test/" })
   page.shape(PHONE, "video")
   await page.open()
-  return { page, shows, forms, insets }
+  /** Another picture came, and what it has at its foot was read. */
+  const comes = async (now: Partial<typeof foot>) => {
+    Object.assign(foot, now)
+    web.hear(channel, new Uint8Array([WEB.picture]))
+    jest.advanceTimersByTime(1_000)
+    await answered()
+  }
+  return { page, shows, forms, insets, comes }
 }
 /** All answers are there after this turn. */
 const answered = () => new Promise((done) => setImmediate(done))
 
-test("a page that is made for it is drawn to the foot of the screen, and what changes there starts no other video", async () => {
-  const { page, shows, insets } = await open(true)
+test("a page is drawn to the foot of the screen, and what changes there starts no other video", async () => {
+  const { page, shows, insets } = await open(false)
   expect(shows).toEqual([734])
   expect(insets).toEqual([34])
   page.shape({ ...PHONE, height: 650, foot: 84 }, "video")
@@ -55,11 +68,26 @@ test("a page that is made for it is drawn to the foot of the screen, and what ch
   expect(shows).toEqual([734, 734])
 })
 
-test("any other page ends above what the phone has there", async () => {
-  const { page, shows, insets } = await open(false)
-  page.close()
+test("one with something that stands there ends above it, and goes on to there when that is gone", async () => {
+  const { page, shows, insets, comes } = await open(true)
   expect(shows).toEqual([700])
   expect(insets).toEqual([0])
+  await comes({ stands: false })
+  page.close()
+  expect(shows).toEqual([700, 734])
+  expect(insets).toEqual([0, 34])
+})
+
+test("what comes and goes at its foot does not move the page for ever, but another page begins anew", async () => {
+  const { page, shows, comes } = await open(false)
+  for (let times = 0; times < 5; times++) {
+    await comes({ stands: true })
+    await comes({ stands: false })
+  }
+  expect(shows).toEqual([734, 700, 734, 700, 734, 700])
+  await comes({ page: "2" })
+  page.close()
+  expect(shows.at(-1)).toBe(734)
 })
 
 test("a video that breaks off again at once gives way to pictures, but not one that did so while nobody saw it", async () => {

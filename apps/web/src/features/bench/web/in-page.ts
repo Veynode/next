@@ -350,29 +350,80 @@ export function goTo(which: keyof SignInFields): boolean {
 }
 
 /**
- * How a page ends where it is seen. `covers`: it was made to be drawn under what a phone has at its foot, and keeps
- * clear of that by itself. `ground`: the color it would go on with below.
+ * How a page ends where it is seen. `stands`: something to read or to press keeps standing at its foot, where the line
+ * of a phone would lie on it; what only scrolls by there does not. `ground`: the color it would go on with below.
+ * `page`: another one for each document and address.
  */
-export type Foot = { covers: boolean; ground: string }
+export type Foot = { stands: boolean; ground: string; page: string }
 
-/** Undefined: there is no page yet. */
-export function footOf(): Foot | undefined {
+/** `below`: so much higher the page can be, in px of the screen. Undefined: there is no page yet. */
+export function footOf(below: number): Foot | undefined {
   if (document.URL === "about:blank" || !visualViewport) return undefined
-  const { offsetLeft, offsetTop, width, height } = visualViewport
+  const { offsetLeft, offsetTop, width, height, scale } = visualViewport
+  const [middle, end] = [offsetLeft + width / 2, offsetTop + height]
+  const root = document.documentElement
   const colorOf = (element: Element | null) => (element ? getComputedStyle(element).backgroundColor : "transparent")
-  const isFixed = (element: Element | null): boolean => {
-    if (!element) return false
+  const outOf = (element: Element): Element | null =>
+    element.parentElement ?? (element.getRootNode() as Partial<ShadowRoot>).host ?? null
+  const isHeld = (element: Element) => {
     const { position, bottom } = getComputedStyle(element)
-    return position === "fixed" || (position === "sticky" && bottom !== "auto") || isFixed(element.parentElement)
+    // The body is held so while a dialog is open, and that says nothing of what is in it.
+    return element !== document.body && (position === "fixed" || (position === "sticky" && bottom !== "auto"))
   }
+  const scrolls = (element: Element) => {
+    for (let at: Element | null = element; at && at !== root; at = outOf(at)) {
+      if (at.scrollHeight > at.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(at).overflowY)) return true
+      if (isHeld(at)) return false
+    }
+    const page = document.scrollingElement ?? root
+    // Not one that would just fit if it were higher: it would go to and fro.
+    return page.scrollHeight > page.clientHeight + below / scale + 1
+  }
+  /** The line, with some room around it. */
+  const line = { left: middle - 75 / scale, right: middle + 75 / scale, top: end - 20 / scale }
+  const isOnLine = ({ left, right, top, bottom }: DOMRect) =>
+    left < line.right && right > line.left && bottom > line.top && top < end
+  const isContent = (element: Element) => {
+    const part = element.closest(
+      "a, button, input, select, textarea, label, summary, svg, img, [role=button], [role=tab], [contenteditable]",
+    )
+    if (part) {
+      const box = part.getBoundingClientRect()
+      // Not a picture or a link that the whole page is made of.
+      if (box.height < height / 4 && isOnLine(box)) return true
+    }
+    return [...element.childNodes].some((node) => {
+      if (!(node instanceof Text) || !node.data.trim()) return false
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      return [...range.getClientRects()].some(isOnLine)
+    })
+  }
+  const drawnAt = (x: number, y: number) => {
+    let at = document.elementFromPoint(x, y)
+    for (;;) {
+      const inner = at?.shadowRoot?.elementFromPoint(x, y)
+      if (!inner || inner === at) return at
+      at = inner
+    }
+  }
+  const under = new Set<Element>()
+  for (let x = line.left; x <= line.right; x += 10 / scale)
+    for (const y of [3, 10, 17]) {
+      const at = drawnAt(x, end - y / scale)
+      if (at) under.add(at)
+    }
+  const viewport = [...document.querySelectorAll<HTMLMetaElement>('meta[name="viewport" i]')].at(-1)
+  // One that was made for it keeps clear by itself.
+  const isMadeForIt = /viewport-fit\s*=\s*cover/i.test(viewport?.content ?? "")
+  const stands = !isMadeForIt && [...under].some((element) => !scrolls(element) && isContent(element))
+
   /** Not a button or a row that only goes by there. */
   const isGround = (element: Element) => {
     const box = element.getBoundingClientRect()
     const isWide = box.left <= offsetLeft + 1 && box.right >= offsetLeft + width - 1
-    return isWide && (box.height >= height / 2 || isFixed(element))
+    return isWide && (box.height >= height / 2 || !scrolls(element))
   }
-  const at = document.elementsFromPoint(offsetLeft + width / 2, offsetTop + height - 1)
-  const root = document.documentElement
   const said = getComputedStyle(root).colorScheme
   const schemes =
     said === "normal" ? document.querySelector<HTMLMetaElement>('meta[name="color-scheme" i]')?.content : said
@@ -384,7 +435,11 @@ export function footOf(): Foot | undefined {
   const colors = [
     isDark ? "#121212" : "#fff",
     own === "rgba(0, 0, 0, 0)" ? colorOf(document.body) : own,
-    ...at.filter(isGround).map(colorOf).reverse(),
+    ...document
+      .elementsFromPoint(middle, end - 1)
+      .filter(isGround)
+      .map(colorOf)
+      .reverse(),
   ]
   const pen = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })
   if (!pen) return undefined
@@ -393,8 +448,8 @@ export function footOf(): Foot | undefined {
     pen.fillRect(0, 0, 1, 1)
   }
   const [red, green, blue] = pen.getImageData(0, 0, 1, 1).data
-  const viewport = [...document.querySelectorAll<HTMLMetaElement>('meta[name="viewport" i]')].at(-1)
-  return { covers: /viewport-fit\s*=\s*cover/i.test(viewport?.content ?? ""), ground: `rgb(${red} ${green} ${blue})` }
+  const [address] = document.URL.split("#")
+  return { stands, ground: `rgb(${red} ${green} ${blue})`, page: `${performance.timeOrigin} ${address}` }
 }
 
 /** Whether the person can write in it. */

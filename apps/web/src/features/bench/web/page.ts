@@ -103,6 +103,8 @@ const PRESS_MS = 1_000
 /** How the page ends is read once its picture is at rest, and so often where it never is. */
 const REST_MS = 150
 const MOVES_MS = 1_000
+/** Something came to stand at its foot so often: from then on the page ends above it. */
+const MOST_ENDS = 3
 /** A video that breaks off again so soon is one that this browser cannot show. */
 const MISHAP_MS = 10_000
 
@@ -461,8 +463,10 @@ export class LivePage {
     void this.#apply().catch(() => {})
   }
 
-  /** The page is drawn to the foot of the screen, and told what is there. */
-  #covers = false
+  /** The page is drawn to the foot of the screen, and told what is there. If not, it ends above that. */
+  #isWhole = true
+  /** How often this one had to end above it. */
+  #ended = { page: "", times: 0 }
   #reading: ReturnType<typeof setTimeout> | undefined
   /** Since when the picture is another one than the one that was read. */
   #changedAt: number | undefined
@@ -479,16 +483,20 @@ export class LivePage {
     this.#changedAt = undefined
     const read = await this.#opened?.wire
       .send<{ result: { value?: Foot } }>("Runtime.evaluate", {
-        expression: `(${footOf.toString()})()`,
+        expression: `(${footOf.toString()})(${this.#isWhole ? 0 : (this.#shape?.foot ?? 0)})`,
         returnByValue: true,
       })
       // The page can be another one by then.
       .catch(() => undefined)
     if (!read?.result.value || this.#over) return
-    const { covers, ground } = read.result.value
+    const { stands, ground, page } = read.result.value
     if (ground !== this.#view.ground) this.#show({ ground })
-    if (covers === this.#covers) return
-    this.#covers = covers
+    if (page !== this.#ended.page) this.#ended = { page, times: 0 }
+    // What comes and goes, such as a bar while the page is scrolled, does not move the page each time.
+    const isWhole = !stands && this.#ended.times < MOST_ENDS
+    if (isWhole === this.#isWhole) return
+    this.#isWhole = isWhole
+    if (!isWhole) this.#ended.times++
     if (this.#isReady && this.#shape?.foot) await this.#apply().catch(() => {})
   }
 
@@ -512,7 +520,7 @@ export class LivePage {
   /** The last `Veynode.show`, as JSON. Each one starts the video anew. */
   #shown: string | undefined
   async #give({ width, height: clear, foot, scale, mobile, fits, dark }: Shape, { send }: Wire): Promise<void> {
-    const bottom = this.#covers ? foot : 0
+    const bottom = this.#isWhole ? foot : 0
     const height = clear + bottom
     const form = this.#form && (this.#canPlay ? this.#form : "pictures")
     // One that is here has the size of its webview.
