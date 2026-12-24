@@ -55,8 +55,11 @@ export class Screens {
     };
   }
 
-  /** The names and the others are asked for at each call: an agent has its tools for as long as it runs. */
-  tools(user: OwnUser): OwnTool[] {
+  /**
+   * The names and the others are asked for at each call: an agent has its tools for as long as it runs. `onUse`: it has
+   * done something on a screen, and not only looked. Without a computer it is this one.
+   */
+  tools(user: OwnUser, onUse: (there?: OtherComputer) => void = () => {}): OwnTool[] {
     const { own, name, others } = this.#options;
     const isAlone = others().length === 0;
     const list = define({
@@ -87,11 +90,13 @@ export class Screens {
           ? tool
           : { ...tool, inputSchema: { ...inputSchema, properties: { ...inputSchema.properties, computer: COMPUTER } } },
         // Also while there is no other one: an agent may remember one that has gone, and would do it here instead.
-        run: ({ computer, ...args }) => {
+        run: async ({ computer, ...args }) => {
           if (computer !== undefined && typeof computer !== "string") throw new Error("`computer` is a name");
           const there = computerCalled(computer, name(), others());
           const acts = tool.annotations?.readOnlyHint !== true;
-          return there ? this.#runThere(there, user, { name: tool.name, args, acts }) : run(args);
+          const said = await (there ? this.#runThere(there, user, { name: tool.name, args, acts }) : run(args));
+          if (acts) onUse(there);
+          return said;
         },
       };
     });

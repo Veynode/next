@@ -357,7 +357,7 @@ function fromMac(patience = 0) {
   /** What this computer runs for it. */
   const mini = { forOthers: start(), restart: () => void (mini.forOthers = start()) };
   const other: OtherComputer = {
-    ...{ id: "mini", name: "Mini", said: "Mini", look: async () => undefined },
+    ...{ id: "mini", name: "Mini", said: "Mini", look: async () => undefined, global: () => undefined },
     run: async (params) => {
       const answer = await mini.forOthers.run(mac.line, params);
       mac.meanwhile();

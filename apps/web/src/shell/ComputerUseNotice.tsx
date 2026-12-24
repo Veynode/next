@@ -9,7 +9,16 @@ import { computerUser, useComputerUseSettings, useStopComputerUse } from "./comp
  * An agent uses the apps of a computer: said wherever the person is, with what ends it. Or it could not, with the
  * way to what is missing, which only the person at that computer can give. Nothing while neither is so.
  */
-export function ComputerUseNotice({ place, className = "" }: { place: Place; className?: string }) {
+export function ComputerUseNotice({
+  place,
+  className = "",
+  onShow,
+}: {
+  place: Place
+  className?: string
+  /** Goes to its screen. */
+  onShow?: (() => void) | undefined
+}) {
   const user = computerUser(place)
   const { sessions } = useNodes()
   const { stop, isStopping } = useStopComputerUse(place)
@@ -26,6 +35,11 @@ export function ComputerUseNotice({ place, className = "" }: { place: Place; cla
           ? `macOS does not allow computer use ${isHere ? "yet" : `on ${place.name}`}`
           : `Using ${isHere ? "this computer" : place.name}`}
       </span>
+      {onShow && !isBlocked && (
+        <Button size="sm" variant="outline" onClick={onShow}>
+          Show
+        </Button>
+      )}
       {(isHere || !isBlocked) && (
         <Button size="sm" variant="outline" disabled={isStopping} onClick={isBlocked ? openSettings : stop}>
           {isBlocked ? "Allow" : "Stop"}
@@ -36,9 +50,19 @@ export function ComputerUseNotice({ place, className = "" }: { place: Place; cla
 }
 
 /** The same for each computer that the agent of this chat uses: its own, and others. */
-export function ComputersInUse({ sessionId, className }: { sessionId: string; className: string }) {
+export function ComputersInUse({
+  sessionId,
+  className,
+  onShow,
+}: {
+  sessionId: string
+  className: string
+  onShow: (place: Place) => (() => void) | undefined
+}) {
   const { places } = useNodes()
   return places
     .filter((place) => computerUser(place)?.sessionId === sessionId)
-    .map((place) => <ComputerUseNotice key={placeKey(place)} place={place} className={className} />)
+    .map((place) => (
+      <ComputerUseNotice key={placeKey(place)} place={place} className={className} onShow={onShow(place)} />
+    ))
 }

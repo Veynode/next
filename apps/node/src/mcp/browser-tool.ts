@@ -25,6 +25,20 @@ const withHttp = ([command = "", ...rest]: string[]): string[] => [
   ...(/^(open|goto|navigate)$/.test(command) ? rest.map((word) => (LOCAL.test(word) ? `http://${word}` : word)) : rest),
 ];
 
+/** Commands that change nothing the person could see. */
+const ONLY_LOOKS = new Set([
+  "snapshot",
+  "get",
+  "is",
+  "screenshot",
+  "console",
+  "errors",
+  "network",
+  "vitals",
+  "react",
+  "wait",
+]);
+
 /** The tool by which an agent does with the page of a tab whatever agent-browser can. */
 export function browserTool(bench: Bench, user: PageUser, browser: AgentBrowser, inTurn: InTurn): OwnTool {
   const run = async (tab: string, args: string[], until: number) => {
@@ -76,6 +90,7 @@ export function browserTool(bench: Bench, user: PageUser, browser: AgentBrowser,
       mustBeOfPage(args);
       if (isAboutItself(args)) return await browser.about(args, CALL_MS);
       if (tab === undefined) throw new Error("Say which `tab`");
+      if (!ONLY_LOOKS.has(args[0]!)) user.onUse?.(tab);
       return await inTurn(tab, async () => {
         if (args[0] !== "screenshot" || args.some((word) => /\.(png|jpe?g|webp)$/i.test(word)))
           return await run(tab, args, until);

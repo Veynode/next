@@ -183,8 +183,10 @@ export function veynodeServer(beside: Beside): OwnServer {
       title: "Open a web page",
       description:
         "Opens a web page in a tab beside this conversation, or finds the tab that has it. The person sees it in the row " +
-        "of tabs, and it does not come to the front by itself. What you have built is open to them there on all their " +
-        "devices, also at localhost of this computer. They can point at an element of it and tell you what to change.",
+        "of tabs, and it comes to the front only once you do something in it. What you have built is open to them there on " +
+        "all their devices, also at localhost of this computer. They can point at an element of it and tell you what to " +
+        "change. It takes the place of the one you opened for the same site in an earlier turn. Keep the tabs few: close " +
+        "those you have opened and nobody needs any more.",
       reads: false,
       input: z.object({
         url: z
@@ -194,7 +196,9 @@ export function veynodeServer(beside: Beside): OwnServer {
         reload: z.boolean().default(false).describe("Gets one anew that is open already: after you changed it"),
       }),
       run: async ({ url, reload }) => {
+        const before = bench.state.tabs;
         const tab = tabOf(bench, bench.openWeb(url));
+        if (!before.some(({ id }) => id === tab.id)) pages.onOpen?.(tab.id);
         if (reload) await reloadPage(pages, tab.id, url);
         return JSON.stringify(told(tab));
       },

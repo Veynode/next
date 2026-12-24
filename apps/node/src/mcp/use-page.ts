@@ -121,6 +121,7 @@ export function usePageTool(bench: Bench, user: PageUser, read: Map<string, Read
     run: ({ tab, steps }) => {
       // Its time goes by from now on, and when the person stops the agent this one is not done either.
       const use = new Use(bench, user, read, tab, steps);
+      user.onUse?.(tab);
       return inTurn(tab, () => use.run());
     },
   });

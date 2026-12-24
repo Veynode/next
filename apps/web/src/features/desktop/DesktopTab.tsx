@@ -1,11 +1,14 @@
 import { useMode, usePage } from "@veynode/navigation/react"
 import type { BenchTab, Session } from "@veynode/protocol"
 
+import { useAtomValue } from "jotai"
+
 import { usePlace, usePlaceWith } from "../../data/node"
 import { type Place, showsDesktop } from "../../data/nodes"
 import { Empty } from "../../shell/Page"
 import { computerUser } from "../../shell/computer-use"
 import { TakeoverNotice } from "../../shell/TakeoverNotice"
+import { watchedAtom, watchedKey } from "../bench/chat/use-at-work"
 import { useTalk } from "../bench/use-talk"
 import { asksOnScreen } from "./asks"
 import { Desktop } from "./Desktop"
@@ -34,6 +37,9 @@ function InTab({ session, place, isOther = false }: { session: Session; place: P
   const isInGlobal = place.view.global?.session.id === session.id
   /** Its agent wants the person to do something there. In Global that is any of that computer. */
   const asks = asksOnScreen(isInGlobal ? place.view : { sessions: isOther ? [] : [session], sides: [] })
+  const isWatched = useAtomValue(watchedAtom).includes(
+    watchedKey(session.id, isOther ? `screen-${place.view.global?.session.id}` : "desktop"),
+  )
   const hasAgent = session.agent !== undefined
   // The agent beside another computer's screen is there only while it uses that one.
   const user = computerUser(place)
@@ -45,6 +51,7 @@ function InTab({ session, place, isOther = false }: { session: Session; place: P
         beside={{
           title: isInGlobal || isOther ? undefined : place.name,
           agentWorks: hasAgent && works && !asks,
+          onlyWatches: isWatched && !asks,
           chat: hasAgent ? { id: session.id, show: talk.show } : undefined,
         }}
         notice={

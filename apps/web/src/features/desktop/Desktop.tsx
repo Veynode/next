@@ -52,6 +52,8 @@ export function Desktop({
     /** Which computer it is, where the tab does not say it. */
     title: string | undefined
     agentWorks: boolean
+    /** It came up because the agent used it: control would keep all agents from it, so the person has to want that. */
+    onlyWatches: boolean
     /** What takes a picture of the screen along with the next words. A terminal has nobody to tell. */
     chat: Pick<ChatBeside, "id" | "show"> | undefined
   }
@@ -76,10 +78,14 @@ export function Desktop({
   const isVisible = useIsVisible()
   const isSeen = isOpen && isVisible
   const agentWorks = beside?.agentWorks === true
-  /** The person wants the control all the same, until the agent is done. */
+  /** The person wants the control all the same, until an agent begins again. */
   const [insists, setInsists] = useState(false)
-  if (insists && !agentWorks) setInsists(false)
-  const yields = agentWorks && !insists
+  const [worked, setWorked] = useState(agentWorks)
+  if (worked !== agentWorks) {
+    setWorked(agentWorks)
+    if (agentWorks) setInsists(false)
+  }
+  const yields = (agentWorks || beside?.onlyWatches === true) && !insists
   const control = isSeen && !taken && !yields
   /** It only watched, and gets the control once the agent is done, until the person asks for it or looks at it anew. */
   const [waits, setWaits] = useState(false)

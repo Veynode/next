@@ -22,6 +22,10 @@ export type PageUser = {
   ask: Ask;
   /** The person does something by hand in this tab now, such as a sign-in. */
   isTaken: (tabId: string) => boolean;
+  /** The agent has opened this tab, which was not there before. */
+  onOpen?: (tabId: string) => void;
+  /** The agent does something in the page of this tab, and does not only look at it. */
+  onUse?: (tabId: string) => void;
   /** How the person sees in the page who does something there. `color`: as #rrggbb. */
   pointer: { name: string; color?: string | undefined };
 };

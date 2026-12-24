@@ -47,6 +47,7 @@ import { offer } from "../mcp/offer";
 import { modelNamed, type Office, type Work } from "../mcp/letter-tools";
 import { DELETE_CHATS, type House } from "../mcp/person-tools";
 import type { PageUser } from "../mcp/page-gate";
+import type { OtherComputer } from "../mcp/other-computer";
 import type { Screens } from "../mcp/screens";
 import type { SecretTarget } from "../mcp/secret";
 import { ASKING_TOOLS, veynodeServer } from "../mcp/veynode";
@@ -283,6 +284,14 @@ export class AgentSession extends BaseSession implements Correspondent {
       ...{ web: around.web, isVeynode: around.isVeynode, isTaken: around.isTaken },
       ...{ consent: new Consent(), pointer: program, cwd: record.session.cwd },
       ask: (title, text, options) => this.#askInStep({ title }, text, options),
+      onOpen: (tabId) => {
+        const tab = this.bench.state.tabs.find(({ id }) => id === tabId);
+        if (tab?.kind === "web") this.atWork.opens(tab);
+      },
+      onUse: (tabId) => {
+        const tab = this.bench.state.tabs.find(({ id }) => id === tabId);
+        if (tab && !this.#parent) this.atWork.uses(tab);
+      },
       keep: (name, data) => {
         const file = { type: "file" as const, name, data: Buffer.from(data).toString("base64") };
         return this.store.keepFile(record.session.id, file).uri;
@@ -333,6 +342,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       notes: this.apps.notes,
       retrying: this.#retrying,
       bench: this.bench.state,
+      atWork: this.atWork.tab,
     };
   }
 
@@ -1348,7 +1358,10 @@ export class AgentSession extends BaseSession implements Correspondent {
           },
           office: this.#office(),
         }),
-        ...(!this.#parent && this.#screens.isOffered && { computer: this.#screens.tools(this.#computerUser()) }),
+        ...(!this.#parent &&
+          this.#screens.isOffered && {
+            computer: this.#screens.tools(this.#computerUser(), (there) => this.#usesScreen(there)),
+          }),
       }),
     );
     const entry = () => {
@@ -1737,6 +1750,13 @@ export class AgentSession extends BaseSession implements Correspondent {
     });
   }
 
+  /** That of another computer only a page connects to, which finds it by its Global. */
+  #usesScreen(there: OtherComputer | undefined): void {
+    if (!there) return this.atWork.uses({ id: "desktop", kind: "desktop" });
+    const of = there.global();
+    if (of !== undefined) this.atWork.uses({ id: `screen-${of}`, kind: "screen", of, name: there.said });
+  }
+
   #computerUser(): OwnUser {
     return {
       sessionId: this.session.id,
@@ -1837,6 +1857,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   #setStatus(status: SessionStatus): void {
+    if (status === "idle") this.atWork.end();
     const asking = status === "waiting" ? this.#asked.values().next().value?.asking : undefined;
     const [requestId, open] = [...this.#asked].find(([, { takeover }]) => takeover) ?? [];
     const takeover = requestId !== undefined && open?.takeover ? { ...open.takeover, requestId } : undefined;

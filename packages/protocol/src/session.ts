@@ -188,6 +188,8 @@ export type SessionState = {
   /** Only of a session that is a terminal. It is opened as one in a tab is, with this id. */
   terminal?: MainTerminal;
   bench: Bench;
+  /** The tab with what the agent uses in this turn, such as a screen or a simulator. */
+  atWork?: string | null | undefined;
 };
 
 /** `at`: when it is sent, or once the computer is back if it was away then. */

@@ -44,6 +44,7 @@ export class Others {
         id,
         name,
         said,
+        global: () => this.#lines.get(id)?.global,
         look: async () => (online ? await this.#line(id).look() : NOT_CONNECTED),
         run: async (params) => {
           if (!online) throw new Error(`${name} ${NOT_CONNECTED}`);
@@ -90,6 +91,7 @@ class Line {
   readonly #waiting = new Map<number, Waiting>();
   /** Why agents cannot use its apps, whatever the person there sets. */
   #never: string | undefined;
+  global: string | undefined;
   /** Why they cannot now. */
   #why: string | undefined;
   #last = 0;
@@ -164,6 +166,7 @@ class Line {
     switch (message.event) {
       case "hello": {
         const { hasScreen, config } = message;
+        this.global = message.global?.session.id;
         if (!speaksWith(message)) this.#never = "has another version of Veynode, and one of the two has to be updated";
         else if (!hasScreen) this.#never = "has no apps that agents can use";
         this.#hear({ event: "config", config });

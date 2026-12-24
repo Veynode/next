@@ -33,6 +33,8 @@ export type AppsSession = {
   keepView: (view: AppView) => string;
   readView: (id: string) => AppView;
   onNotes: (notes: AppNote[]) => void;
+  /** The agent does something in this App, which it has brought before. */
+  onUse: (appId: string) => void;
   /** What the person calls it: "this chat". */
   name: string;
 };
@@ -110,6 +112,9 @@ export class SessionApps {
         input: args,
       };
       void this.#show(call, server.view(uri), calling);
+    } else if (!tool.annotations?.readOnlyHint) {
+      const app = this.#broughtBy(server.name);
+      if (app) this.#session.onUse(app.id);
     }
     return calling;
   };
@@ -363,6 +368,14 @@ export class SessionApps {
     }
     this.#session.log({ type: "app_result", appId: call.id, result: await ended });
     this.#coming.delete(call.id);
+  }
+
+  /** The last one of a server that the agent has brought. */
+  #broughtBy(server: string): AppCall | undefined {
+    let last: AppCall | undefined;
+    for (const event of this.#session.events("app"))
+      if (event.type === "app" && event.app.server === server && event.app.toolCallId !== undefined) last = event.app;
+    return last;
   }
 
   #app(appId: string): AppCall {

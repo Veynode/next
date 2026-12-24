@@ -7,6 +7,8 @@ export type OtherComputer = {
   name: string;
   /** The same as the person has it: two may be called so. */
   said: string;
+  /** The id of its Global, by which a page finds it. Undefined until it was asked something. */
+  global: () => string | undefined;
   /** Asks it whether agents may use its apps: why not, in words that follow its name, or undefined when they may. */
   look: () => Promise<string | undefined>;
   /** Has it do something with one of its apps for an agent here. */

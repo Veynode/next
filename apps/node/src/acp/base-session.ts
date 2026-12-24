@@ -37,6 +37,7 @@ import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
 import type { Letters } from "./letters";
 import type { KnownAgents } from "./known-agents";
+import { AtWork } from "./at-work";
 import { Log } from "./log";
 import { isNamed, isWhereItWorked, namedIn, whereIs } from "./named-files";
 import { sent, wrote, showed } from "./outline";
@@ -101,6 +102,8 @@ export abstract class BaseSession {
   readonly bench: Bench;
   readonly terminals: Terminals;
   readonly apps: SessionApps;
+  /** What its agent uses now. */
+  protected readonly atWork: AtWork;
   /** What the person gave for a place and nobody else is to see. */
   readonly hidden = new Hidden();
   /** The node is done with it: what still happens in it goes nowhere. */
@@ -139,6 +142,7 @@ export abstract class BaseSession {
         else this.terminals.end(tab.id);
       },
     );
+    this.atWork = new AtWork(this.bench, (atWork) => this.over || listener.onState(id, { atWork }));
     this.terminals = new Terminals(
       cwd,
       this.bench,
@@ -157,6 +161,7 @@ export abstract class BaseSession {
       },
       readView: (view) => store.readView(id, view),
       onNotes: (notes) => this.over || listener.onState(id, { notes }),
+      onUse: (appId) => this.atWork.uses({ id: `app-${appId}`, kind: "app", appId, ...this.apps.tab(appId) }),
       name: record.isSidebar ? "Tabs" : "this chat",
     });
     this.apps.keep(tabs);
