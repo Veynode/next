@@ -4,7 +4,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { answerOf, find, isWindows, ofWindows, withSearchPath } from "../programs";
 import type { InstalledProgram } from "../store/added-agents";
 import { answerFrom, bytesAt } from "../store/download";
-import { moveFolder, removeFolder, tidyAway } from "../store/held";
+import { whole } from "../store/held";
 import type { Download } from "./registry";
 
 /** Some are 300 MB, and a line may be slow. */
@@ -16,20 +16,6 @@ export function npm(): string {
   const registry = (process.env.VEYNODE_REGISTRY || NPM).replace(/\/$/, "");
   if (URL.canParse(registry)) return registry;
   throw new Error("VEYNODE_REGISTRY has to be an address, such as https://npm.example.com");
-}
-
-/** Puts all of it at `folder`, or nothing. */
-export async function whole<T>(folder: string, fill: (at: string) => Promise<T>): Promise<T> {
-  const at = `${folder}.new-${crypto.randomUUID()}`;
-  mkdirSync(at, { recursive: true });
-  try {
-    const made = await fill(at);
-    await removeFolder(folder);
-    await moveFolder(at, folder);
-    return made;
-  } finally {
-    tidyAway(at);
-  }
 }
 
 /**

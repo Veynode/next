@@ -1,4 +1,4 @@
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { rename, rm } from "node:fs/promises";
 
 /**
@@ -46,4 +46,18 @@ export function tidyAway(path: string, windows = process.platform === "win32"): 
   }
 }
 
-export const moveFolder = (from: string, to: string): Promise<void> => onceFree(() => rename(from, to));
+const moveFolder = (from: string, to: string): Promise<void> => onceFree(() => rename(from, to));
+
+/** Puts all of it at `folder`, or nothing. */
+export async function whole<T>(folder: string, fill: (at: string) => Promise<T>): Promise<T> {
+  const at = `${folder}.new-${crypto.randomUUID()}`;
+  mkdirSync(at, { recursive: true });
+  try {
+    const made = await fill(at);
+    await removeFolder(folder);
+    await moveFolder(at, folder);
+    return made;
+  } finally {
+    tidyAway(at);
+  }
+}

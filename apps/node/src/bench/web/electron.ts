@@ -1,10 +1,10 @@
 import type { WebEngines } from "@veynode/protocol";
-import { existsSync, readdirSync } from "node:fs";
-import { mkdir, rename } from "node:fs/promises";
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { rename } from "node:fs/promises";
 import { join } from "node:path";
-import { getCACertificates } from "node:tls";
 
-import { moveFolder, removeFolder, tidyAway } from "../../store/held";
+import { fileAt, withoutLogin } from "../../store/download";
+import { removeFolder, tidyAway, whole } from "../../store/held";
 import { replaceFile } from "../../store/json-file";
 import { hasDesktop } from "../displays";
 import { unzip } from "./unzip";
@@ -23,8 +23,6 @@ const PUBLISHED: Partial<Record<string, { sha256: string; bytes: number }>> = {
   "win32-x64": { sha256: "995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3", bytes: 156_279_973 },
 };
 const GITHUB = "https://github.com/electron/electron/releases/download";
-/** It comes to its end however slowly, but not when nothing has come for so long. */
-const SILENT_MS = 30_000;
 /** How often who waits hears how much is here. */
 const TELL_MS = 250;
 
@@ -124,24 +122,33 @@ export class OwnBrowser {
     this.#onChange();
     const name = `v${wanted.version}/electron-v${wanted.version}-${process.platform}-${process.arch}.zip`;
     // The same variable that Electron's own installer knows. A mirror's address ends with a slash there.
-    const from = `${(process.env.ELECTRON_MIRROR || GITHUB).replace(/\/$/, "")}/${name}`;
-    const zip = await this.#download(from, wanted).catch((error: Error) => {
-      const why = `Veynode's browser could not be got from ${from} (ELECTRON_MIRROR can name a mirror): ${error.message}`;
-      throw new Error(why, { cause: error });
+    const from = new URL(`${(process.env.ELECTRON_MIRROR || GITHUB).replace(/\/$/, "")}/${name}`);
+    mkdirSync(this.#folder, { recursive: true, mode: 0o700 });
+    await whole(join(this.#folder, wanted.version), async (at) => {
+      const zip = join(at, ".archive");
+      await this.#download(from, zip, wanted).catch((error: Error) => {
+        const why = `Veynode's browser could not be got from ${withoutLogin(from)} (ELECTRON_MIRROR can name a mirror): ${error.message}`;
+        throw new Error(why, { cause: error });
+      });
+      await unzip(await Bun.file(zip).bytes(), at);
+      await removeFolder(zip);
+      if (IS_MAC) await this.#makeOurs(at);
+      const app = join(at, IS_MAC ? `${APP}/Contents/Resources` : "resources", "app");
+      for (const file of ["package.json", "main.js"])
+        await Bun.write(join(app, file), Bun.file(join(this.#window, "starter", file)));
     });
-    // Beside its place until it is whole.
-    const next = join(this.#folder, `${wanted.version}.new`);
-    await removeFolder(next);
-    await mkdir(next, { recursive: true, mode: 0o700 });
-    await unzip(zip, next);
-    if (IS_MAC) await this.#makeOurs(next);
-    const app = join(next, IS_MAC ? `${APP}/Contents/Resources` : "resources", "app");
-    for (const file of ["package.json", "main.js"])
-      await Bun.write(join(app, file), Bun.file(join(this.#window, "starter", file)));
-    const place = join(this.#folder, wanted.version);
-    // What is there is not whole, or it would not be got again.
-    await removeFolder(place);
-    await moveFolder(next, place);
+  }
+
+  async #download(from: URL, zip: string, { sha256, bytes }: Published): Promise<void> {
+    let told = 0;
+    const onShare = (share: number) => {
+      if (share < 1 && Date.now() - told < TELL_MS) return;
+      told = Date.now();
+      this.#part = share;
+      this.#onChange();
+    };
+    const hash = await fileAt(from, zip, "sha256", onShare, bytes);
+    if (hash.toString("hex") !== sha256) throw new Error("this is not what Electron published");
   }
 
   #tidy(): void {
@@ -164,37 +171,6 @@ export class OwnBrowser {
       const change = ["plutil", "-replace", key, "-string", value, join(app, "Contents/Info.plist")];
       if ((await Bun.spawn(change, { stdout: "ignore", stderr: "ignore" }).exited) !== 0)
         throw new Error("Veynode's browser could not be given its name");
-    }
-  }
-
-  async #download(url: string, { sha256, bytes }: Published): Promise<Uint8Array> {
-    const stuck = new AbortController();
-    const watch = setTimeout(() => stuck.abort(new Error("nothing came any more")), SILENT_MS);
-    try {
-      // Also the certificates of the computer: a company that looks into all that comes in signs it with its own.
-      const tls = { ca: [...getCACertificates("default"), ...getCACertificates("system")] };
-      const response = await fetch(url, { signal: stuck.signal, tls });
-      if (!response.ok) throw new Error(`the answer was ${response.status}`);
-      const parts: Uint8Array[] = [];
-      const hash = new Bun.CryptoHasher("sha256");
-      let here = 0;
-      let told = 0;
-      for await (const part of response.body!) {
-        parts.push(part);
-        hash.update(part);
-        here += part.length;
-        watch.refresh();
-        if (Date.now() - told < TELL_MS) continue;
-        told = Date.now();
-        this.#part = Math.min(1, here / bytes);
-        this.#onChange();
-      }
-      if (hash.digest("hex") !== sha256) throw new Error("this is not what Electron published");
-      this.#part = 1;
-      this.#onChange();
-      return Buffer.concat(parts);
-    } finally {
-      clearTimeout(watch);
     }
   }
 }

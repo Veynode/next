@@ -45,18 +45,19 @@ export async function bytesAt(url: URL): Promise<Uint8Array> {
   return Buffer.concat(parts);
 }
 
-/** Puts what is at an address into a file, as it comes. It answers with its hash. */
+/** Puts what is at an address into a file, as it comes. It answers with its hash. `known`: its size, if it is not said. */
 export async function fileAt(
   url: URL,
   file: string,
   algorithm: "sha256" | "sha512",
   onShare: (share: number) => void = () => {},
+  known?: number,
 ): Promise<Buffer> {
   const hasher = new Bun.CryptoHasher(algorithm);
   const output = openSync(file, "w");
   let length = 0;
   try {
-    for await (const { part, size } of partsAt(url)) {
+    for await (const { part, size = known } of partsAt(url)) {
       hasher.update(part);
       // All of it: a disk may take less than it was given.
       for (let at = 0; at < part.length;) at += writeSync(output, part, at);
