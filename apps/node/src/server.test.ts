@@ -896,6 +896,27 @@ test("what waits is not sent into the limit that the turn before it reached, and
   expect(kinds(events)).toEqual(["prompt", "error", "prompt", "update", "turn_end", "prompt", "update", "turn_end"]);
 });
 
+test("whoever asked hears that a chat failed, and how it went once that is tried again", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("hello");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  const worker = await begin("slow");
+  await eventually(() => readFileSync(join(home, "prompted"), "utf8").includes("slow"));
+  await ask("session/prompt", { sessionId: worker, prompt: text("next") });
+  await restartFor(sessionId, worker);
+  expect(await lettersTo(await browser(), sessionId, 1)).toMatchObject([{ kind: "failed" }]);
+  // It is not told again at each start.
+  await node.stop();
+  node = start();
+  const again = await browser();
+  await again.ask("session/retry", { sessionId: worker });
+  expect(await lettersTo(again, sessionId, 2)).toMatchObject([
+    { kind: "failed" },
+    { kind: "done", text: "You said next" },
+  ]);
+});
+
 test("a prompt that finds the agent gone but not its adapter goes to a new one, as the first of a chat too", async () => {
   const { ask, begin, entry } = await browser();
   writeFileSync(join(home, "forgets"), "");

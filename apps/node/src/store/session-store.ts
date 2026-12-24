@@ -54,6 +54,8 @@ export type SessionRecord = AgentRecord & {
   linked?: string[];
   /** Those that wait to hear when it is done. */
   askers?: string[] | undefined;
+  /** Those that heard that it failed: they hear how it ends if it goes on with the same. */
+  failedFor?: string[] | undefined;
   /** The id that a page gave the last prompt the agent began with. */
   lastPrompt?: string;
 };

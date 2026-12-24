@@ -409,6 +409,8 @@ export class AgentSession extends BaseSession implements Correspondent {
         this.record.lastPrompt = id;
         this.save();
       }
+      // It is about something else now.
+      this.record.failedFor = undefined;
       this.#work = this.#workOn(kept);
     }
   }
@@ -453,6 +455,9 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   release(asker?: string): void {
+    const { failedFor } = this.record;
+    if (asker !== undefined && ![...this.askers, ...(failedFor ?? [])].includes(asker)) return;
+    this.record.failedFor = asker === undefined ? undefined : failedFor?.filter((id) => id !== asker);
     this.record.askers = asker === undefined ? undefined : this.askers.filter((id) => id !== asker);
     clearTimeout(this.#tellsWaiting);
     this.#tellsWaiting = undefined;
@@ -472,8 +477,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     const last = events.at(at);
     // After a failure what waits does not go by itself.
     if (this.#queue.length > 0 && last.type !== "error") return;
-    if (last.type === "error") this.#letters.report(this, "failed", last.message, true);
-    else if (last.type === "turn_end" && last.stopReason === "cancelled")
+    if (last.type === "error") {
+      const { askers } = this;
+      this.#letters.report(this, "failed", last.message, true);
+      this.record.failedFor = [...askers];
+      this.save();
+    } else if (last.type === "turn_end" && last.stopReason === "cancelled")
       this.#letters.report(
         this,
         "stopped",
@@ -607,7 +616,10 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** Whether it does that by itself when the limit is over that its last turn reached. */
   goOnAfterLimit(on: boolean): void {
-    if (!on) return this.#later.stay();
+    if (!on) {
+      this.#later.stay();
+      return this.reportBack();
+    }
     const resetsAt = this.#working ? undefined : resetIn(this.events);
     if (resetsAt === undefined) throw new Error("There is no limit to wait for");
     this.#later.goOnAfter(resetsAt);
@@ -817,6 +829,12 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** `content`: before what waits. */
   async #workOn(content?: ContentBlock[], how?: "again"): Promise<void> {
     this.#working = true;
+    const { failedFor } = this.record;
+    if (failedFor) {
+      this.record.askers = [...new Set([...this.askers, ...failedFor])];
+      this.record.failedFor = undefined;
+      this.save();
+    }
     this.#stayAwake();
     this.#use();
     try {
