@@ -111,7 +111,7 @@ export class Devices {
   /** A device calls through the relay, and this socket leads to it. */
   take(socket: WebSocket): void {
     const { wire, hear } = relayed(socket as Wire);
-    const connection = this.#answer(wire, this.#strangers.far);
+    const connection = this.#answer({ ...wire, pack }, this.#strangers.far);
     if (!connection) return socket.close();
     socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
       const heard = hear(plain(data));
@@ -392,6 +392,9 @@ async function first(tries: Try[], ms: number): Promise<Connection | undefined> 
   end(found);
   return await found?.ready;
 }
+
+/** Nobody after this can: what is encrypted does not get shorter. */
+const pack = (bytes: Uint8Array) => Bun.deflateSync(bytes as Uint8Array<ArrayBuffer>, { library: "libdeflate" });
 
 /** Copied: a socket may use its buffer again, and a frame waits for its turn. */
 const plain = (data: string | ArrayBuffer | Uint8Array) => (typeof data === "string" ? data : new Uint8Array(data));

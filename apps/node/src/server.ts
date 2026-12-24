@@ -75,7 +75,7 @@ type Browser = {
 /** A browser's socket here, or its stream from another computer. */
 type Socket = {
   data: Browser;
-  /** `packs`: it is worth packing on its way to a browser. */
+  /** `packs`: as with a `Stream`. On this computer nothing is packed. */
   send(message: string | Uint8Array, packs?: boolean): unknown;
   close(code?: number, reason?: string): void;
   /** Sends something long, which the rest may overtake. Not needed on this computer. */
@@ -660,7 +660,7 @@ export function serve(options: ServerOptions) {
       const { watching, opened } = terminal.watch(
         after,
         { cols, rows },
-        (output) => void socket.send(packFrame(channel, output)),
+        (output) => void socket.send(packFrame(channel, output), true),
       );
       data.channels.get(channel)?.leave();
       data.channels.set(channel, watching);

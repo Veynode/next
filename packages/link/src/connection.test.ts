@@ -36,7 +36,7 @@ function side(ready: Events["ready"] = () => true) {
 }
 
 /** Two computers on one wire. `seen` is what somebody on the way reads. */
-function connect(a = side(), b = side(), admits: () => boolean = () => true) {
+function connect(a = side(), b = side(), admits: () => boolean = () => true, pack?: Wire["pack"]) {
   const seen: (string | Uint8Array)[] = [];
   const wireTo = (other: () => Connection): Wire => ({
     send: (data) => {
@@ -44,6 +44,7 @@ function connect(a = side(), b = side(), admits: () => boolean = () => true) {
       queueMicrotask(() => other().hear(data));
     },
     close: () => queueMicrotask(() => other().ended()),
+    ...(pack && { pack }),
   });
   const one: Connection = Connection.start(
     wireTo(() => two),
@@ -102,6 +103,48 @@ test("a long message goes in parts and comes as one, and what is closed on the w
     "end",
   ]);
   expect(Math.max(...seen.map(({ length }) => length))).toBeLessThan(MOST_AT_ONCE);
+});
+
+const deflate = (bytes: Uint8Array) => Bun.deflateSync(new Uint8Array(bytes));
+const bytesOf = (seen: { length: number }[]) => seen.reduce((sum, { length }) => sum + length, 0);
+
+test("what is long goes packed, and comes whole and in order with what is not", async () => {
+  const { a, b, one, seen } = connect(side(), side(), undefined, deflate);
+  await Promise.all([a.until("ready Server"), b.until("ready Laptop")]);
+  const stream = one.open("page");
+  const [text, bytes, picture] = ["é long ".repeat(20_000), new Uint8Array(2000).fill(7), new Uint8Array(3000)];
+  stream.send(text);
+  stream.send("short");
+  stream.send(bytes, true);
+  stream.send(picture);
+  stream.send("end");
+  await b.until("end");
+  expect(b.said.slice(2)).toEqual([text, "short", `bytes ${[...bytes].join()}`, `bytes ${[...picture].join()}`, "end"]);
+  // The picture is as long as it was.
+  expect(bytesOf(seen)).toBeWithin(3000, 8000);
+});
+
+test("one that cannot unpack gets a long text as it is", async () => {
+  const old = spyOn(globalThis, "DecompressionStream").mockImplementation((() => {
+    throw new TypeError("Unsupported format");
+  }) as never);
+  try {
+    const { a, b, one, seen } = connect(side(), side(), undefined, deflate);
+    await Promise.all([a.until("ready Server"), b.until("ready Laptop")]);
+    const text = "long ".repeat(20_000);
+    one.open("page").send(text);
+    await b.until(text);
+    expect(bytesOf(seen)).toBeGreaterThan(text.length);
+  } finally {
+    old.mockRestore();
+  }
+});
+
+test("a short message that would unpack to more than there may be ends the connection", async () => {
+  const { a, b, one } = connect(side(), side(), undefined, () => deflate(new Uint8Array(5 * 1024 * 1024)));
+  await Promise.all([a.until("ready Server"), b.until("ready Laptop")]);
+  one.open("page").send("long ".repeat(20_000));
+  await b.until("closed: It sent too much at once");
 });
 
 test("a computer that is not let in hears nothing, and both ends are told", async () => {

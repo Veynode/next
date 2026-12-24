@@ -12,19 +12,24 @@ export type Wire = {
   part?: (bytes: number) => number;
   /** A promise when it takes no more now, until it does. */
   room?: () => Promise<void> | undefined;
+  /** Makes it shorter (`deflate-raw`), where the line is slow enough to be worth it. */
+  pack?: (bytes: Uint8Array) => Uint8Array;
 };
 
 const about = z.object({
   name: z.string().min(1).max(100),
   /** Where it can be reached now, as `host:port`. Empty while it takes no connections. */
   addresses: z.array(z.string().regex(ADDRESS)).max(16),
+  /** The longest message it takes packed, as long as it was before. Without it none: it is older, or cannot. */
+  unpacks: z.number().optional(),
 });
 /** What a computer says of itself, first of all. */
 export type About = z.infer<typeof about>;
 
 /** What a WebSocket would be, inside a connection. */
 export type Stream = {
-  send(data: string | Uint8Array): void;
+  /** `packs`: it gets shorter by packing, as text does and a picture does not. */
+  send(data: string | Uint8Array, packs?: boolean): void;
   close(): void;
   onMessage: (data: string | Uint8Array) => void;
   onClose: () => void;
@@ -43,6 +48,8 @@ const Kind = { about: 0, open: 1, text: 2, binary: 3, close: 4, ping: 5 } as con
 const HEAD = 5;
 /** On the kind of a frame: the next one of its stream goes on where it ends. */
 const PART = 0x80;
+/** On the kind of all frames of a text or bytes that were packed, each message by itself. */
+const PACKED = 0x40;
 const PART_BYTES = 1024 * 1024;
 /** No frame is longer, so a wire can refuse what is: a stranger too could send it. */
 export const MOST_AT_ONCE = 2 * PART_BYTES;
@@ -52,6 +59,10 @@ const TURN_BYTES = 16 * 1024;
 const MOST_BYTES = 256 * 1024 * 1024;
 /** What may wait here for a computer that takes it slowly. With more it will not catch up. */
 const MOST_WAITING = MOST_BYTES + 4 * PART_BYTES;
+/** What is shorter fits in the same few packets either way. */
+const LEAST_PACKED = 1024;
+/** It is packed in one go, and nothing else is done meanwhile. More must not come out of what is unpacked either. */
+const MOST_PACKED = 4 * 1024 * 1024;
 
 const HANDSHAKE_MS = 10_000;
 /** Until there is a session the other side is a stranger, and has nothing long to say. */
@@ -77,6 +88,8 @@ export class Connection {
   #nextStream: number;
   #key = "";
   #ready = false;
+  /** What the other side says of itself in `unpacks`. */
+  #unpacks = 0;
   #closed = false;
   #heardAt = Date.now();
   /** Frames are sealed, sent and opened one after another. */
@@ -129,7 +142,7 @@ export class Connection {
         if (this.#closed) return;
         if (typeof data !== "string") {
           if (!this.#session) throw new Error("Not a handshake");
-          return this.#take(await this.#session.open(data));
+          return await this.#take(await this.#session.open(data));
         }
         const handshake = this.#handshake;
         if (!handshake) throw new Error("Not a frame");
@@ -158,14 +171,18 @@ export class Connection {
   #begin(session: Session): void {
     if (this.#closed) return;
     this.#session = session;
-    this.#send(Kind.about, 0, encoder.encode(JSON.stringify(this.me)));
+    this.#send(
+      Kind.about,
+      0,
+      encoder.encode(JSON.stringify({ ...this.me, unpacks: canUnpack() ? MOST_PACKED : undefined })),
+    );
     this.#ping = setInterval(() => {
       if (Date.now() - this.#heardAt > QUIET_MS) this.#end(new Error("The other computer has gone quiet"));
       else this.#send(Kind.ping, 0, nothing);
     }, PING_MS);
   }
 
-  #take(frame: Uint8Array): void {
+  async #take(frame: Uint8Array): Promise<void> {
     if (this.#closed) return;
     const [kind = 0] = frame;
     const id = new DataView(frame.buffer, frame.byteOffset, frame.byteLength).getUint32(1);
@@ -173,17 +190,20 @@ export class Connection {
     if (kind & PART) return this.#keep(id, part);
     const before = this.#parts.get(id);
     this.#parts.delete(id);
-    const payload = before ? concat(...before.all, part) : part;
+    let payload = before ? concat(...before.all, part) : part;
     if (!this.#ready) {
       if (kind !== Kind.about) throw new Error("It did not say who it is");
       const said = about.parse(JSON.parse(decoder.decode(payload)));
       clearTimeout(this.#late);
       this.#ready = true;
+      this.#unpacks = said.unpacks ?? 0;
       if (!this.on.ready(this.#key, said)) this.close();
       return;
     }
+    if (kind & PACKED) payload = await unpacked(payload);
+    // It may have been closed meanwhile.
     const stream = this.#streams.get(id);
-    switch (kind) {
+    switch (kind & ~PACKED) {
       case Kind.ping:
         // A browser lets the timers of a tab out of sight run once a minute, which is too seldom for the other side. It
         // still hears at once. Only one side answers, or it would never end.
@@ -215,10 +235,13 @@ export class Connection {
 
   #stream(id: number): Stream {
     const stream: Stream = {
-      send: (data) => {
+      send: (data, packs = typeof data === "string") => {
         if (this.#streams.get(id) !== stream) return;
-        if (typeof data === "string") this.#send(Kind.text, id, encoder.encode(data));
-        else this.#send(Kind.binary, id, data);
+        const [kind, bytes] = typeof data === "string" ? [Kind.text, encoder.encode(data)] : [Kind.binary, data];
+        const isWorthIt = packs && bytes.length >= LEAST_PACKED && bytes.length <= Math.min(this.#unpacks, MOST_PACKED);
+        const packed = isWorthIt ? this.wire.pack?.(bytes) : undefined;
+        if (packed && packed.length < bytes.length) this.#send(kind | PACKED, id, packed);
+        else this.#send(kind, id, bytes);
       },
       close: () => {
         if (this.#streams.get(id) !== stream) return;
@@ -301,4 +324,29 @@ function frameOf(kind: number, id: number, payload: Uint8Array): Uint8Array {
   new DataView(frame.buffer).setUint32(1, id);
   frame.set(payload, HEAD);
   return frame;
+}
+
+/** Safari before 16.4 does not. */
+function canUnpack(): boolean {
+  try {
+    return Boolean(new DecompressionStream("deflate-raw"));
+  } catch {
+    return false;
+  }
+}
+
+async function unpacked(packed: Uint8Array): Promise<Uint8Array> {
+  const all: Uint8Array[] = [];
+  let bytes = 0;
+  const stream = new Blob([packed as Uint8Array<ArrayBuffer>]).stream();
+  const reader = stream.pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+  for (let read = await reader.read(); !read.done; read = await reader.read()) {
+    bytes += read.value.length;
+    if (bytes > MOST_PACKED) {
+      void reader.cancel();
+      throw new Error("It sent too much at once");
+    }
+    all.push(read.value);
+  }
+  return concat(...all);
 }
