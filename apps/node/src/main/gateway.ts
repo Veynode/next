@@ -1,4 +1,4 @@
-import { RELAY, RELAY_PING, RELAY_PONG, RelayEnd, sharedSandboxResponse } from "@veynode/protocol";
+import { RELAY, RELAY_PING, RELAY_PONG, RelayEnd, SHARED_SANDBOX, sharedSandboxResponse } from "@veynode/protocol";
 import {
   ACCOUNT_TABLES,
   type Database as Tables,
@@ -35,8 +35,6 @@ export type GatewayOptions = {
 type Data = { account: string; device: string; kind: string | number; heard: number };
 type Socket = Bun.ServerWebSocket<Data>;
 
-/** The page that MCP Apps run in: see `sandbox.ts` of the protocol. */
-const SANDBOX = "/api/app";
 const LOOPBACK = /^(::1|(::ffff:)?127\..*)$/;
 
 /** The accounts, the list of devices and the relay, for whoever does not want them at veynode.com. */
@@ -98,7 +96,7 @@ export function serveGateway({ port, host, url, isOpen, trustsProxy, home, web }
         const data = { account: ask?.account ?? "", device: ask?.from ?? "", kind, heard: Date.now() };
         return bun.upgrade(request, { data }) ? undefined : new Response("Not a WebSocket", { status: 426 });
       }
-      if (pathname === SANDBOX && request.method === "GET") return sharedSandboxResponse(new URL(request.url));
+      if (pathname === SHARED_SANDBOX && request.method === "GET") return sharedSandboxResponse(new URL(request.url));
       if (!pathname.startsWith("/api/"))
         return web === undefined ? new Response("Not found", { status: 404 }) : gatewayApp(web, pathname);
       const peer = bun.requestIP(request)?.address ?? "";

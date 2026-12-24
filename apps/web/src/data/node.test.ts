@@ -103,6 +103,18 @@ test("it connects when someone wants to know, and shows what the node says", () 
   expect(store.view().sessions).toEqual([])
 })
 
+test("a computer that does not have every setting yet is shown with the usual ones for the others", () => {
+  const { store, sockets } = setup()
+  store.subscribe(() => {})
+  sockets[0]!.hello()
+  // As 0.2.0-beta.4 says them, and one of later whose group has less in it.
+  const { web: _, autoUpdate: __, ...early } = { ...defaultConfig, computerUse: false }
+  sockets[0]!.say({ event: "config", config: early } as unknown as NodeMessage)
+  expect(store.view().config).toEqual({ ...defaultConfig, computerUse: false })
+  sockets[0]!.say({ event: "config", config: { ...early, web: { engine: "electron" } } } as unknown as NodeMessage)
+  expect(store.view().config.web).toEqual({ engine: "electron", closedToAgents: [] })
+})
+
 test("what is taken away is gone at once, and the node hears of it when it cannot be undone any more", async () => {
   const { store, sockets } = setup()
   store.subscribe(() => {})
@@ -679,29 +691,57 @@ test("they stay also when the reader leaves and comes back, when their list is g
   place.onAtEndChange?.(true)
 })
 
-test("a reader further up reads on in a session of a node that has no parts", async () => {
-  const { store, sockets } = setup()
-  store.subscribeSession("s", () => {})
-  const [socket] = sockets
+test("a part that could not be read is asked for again by itself, while the reader is there", async () => {
+  jest.useFakeTimers()
   const place = readingPlace("s")
-  socket!.hello()
-  place.onAtEndChange?.(false)
-  place.onPositionChange?.({ key: "100", top: 0, seen: undefined })
-  socket!.say({ id: 1, result: { state, events: texts(1, 1000) } })
-  await settled()
-  socket!.say({ event: "log", sessionId: "s", entries: texts(1001, 8000) })
-  await drawn()
-  expect(seqsOf(store).at(-1)).toBe(5000)
-  void store.readLater("s", seeing("100"))
-  socket!.say({ id: 2, error: "Unknown method" })
-  await settled()
-  expect(socket!.sent.at(-1)).toMatchObject({ method: "session/open", params: { after: 0 } })
-  socket!.say({ id: 3, result: { state, events: texts(1, 9000) } })
-  await drawn()
-  // It is not let go again, or the reader would never get past that place.
-  expect(seqsOf(store).at(-1)).toBe(9000)
-  place.onPositionChange?.(undefined)
-  place.onAtEndChange?.(true)
+  try {
+    const { store, sockets } = setup()
+    const stop = store.subscribeSession("s", () => {})
+    const [socket] = sockets
+    const pass = async (ms: number) => {
+      for (let left = ms; left > 0; left -= 500) {
+        await settled()
+        jest.advanceTimersByTime(500)
+      }
+      await settled()
+    }
+    const last = () => socket!.sent.at(-1)!
+    const fail = () => socket!.say({ id: last().id, error: "The log could not be read" })
+    socket!.hello()
+    socket!.say({ id: 1, result: { state, events: texts(9001, 1000), earlier: earlier(9001) } })
+    await settled()
+    place.onAtEndChange?.(false)
+    const rows = seeing("100")
+    void store.readEarlier("s", rows)
+    fail()
+    await pass(500)
+    expect(socket!.sent).toHaveLength(2)
+    await pass(500)
+    expect(last()).toMatchObject({ id: 3, method: "session/earlier", params: { before: 9001 } })
+    // The next time it waits longer.
+    fail()
+    await pass(1500)
+    expect(socket!.sent).toHaveLength(3)
+    await pass(500)
+    expect(last()).toMatchObject({ id: 4, method: "session/earlier", params: { before: 9001 } })
+    socket!.say({ id: 4, result: { events: texts(1, 9000) } })
+    await settled()
+    const from = seqsOf(store).at(-1)! + 1
+    void store.readLater("s", rows)
+    fail()
+    await pass(1000)
+    expect(socket!.sent.slice(4)).toMatchObject([
+      { method: "session/later", params: { from } },
+      { method: "session/later", params: { from } },
+    ])
+    fail()
+    stop()
+    await pass(60_000)
+    expect(socket!.sent.slice(6)).toMatchObject([{ method: "session/leave" }])
+  } finally {
+    place.onAtEndChange?.(true)
+    jest.useRealTimers()
+  }
 })
 
 test("what a reader sees who is further up stays, however much comes before it or behind it", async () => {

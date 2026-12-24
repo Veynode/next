@@ -1,4 +1,4 @@
-import { type Computer, type Session, yoursOf } from "@veynode/protocol"
+import { type Computer, type Session, YOURS_PROTOCOL, yoursOf } from "@veynode/protocol"
 
 import { type KeptChats, keptChats } from "./kept-chats"
 import { onlyTalksOf } from "./kept-talks"
@@ -20,12 +20,9 @@ export type Place = {
 /** Whether its screen can be shown here: the person is not in front of it, and it has one. */
 export const showsDesktop = ({ isHere, view }: Place): boolean => !isHere && view.hasDesktop !== false
 
-/** The first version that shows pages in the person's own browser. One before started another one of that kind. */
-export const YOURS_SINCE = 35
-
 /** The person's own browser on that computer, when they chose it to show the pages of the tabs. */
 export const yoursAt = ({ view }: Place): { id: string; name: string } | undefined =>
-  view.webEngines && view.protocol >= YOURS_SINCE ? yoursOf(view.webEngines, view.config.web) : undefined
+  view.webEngines && view.protocol >= YOURS_PROTOCOL ? yoursOf(view.webEngines, view.config.web) : undefined
 
 /** Whether a newer version than its own waits for this computer. */
 export const hasUpdate = ({ view }: Place): boolean => view.status === "online" && view.update?.next !== undefined

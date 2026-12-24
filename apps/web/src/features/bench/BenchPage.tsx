@@ -1,5 +1,5 @@
 import { useMode, usePage } from "@veynode/navigation/react"
-import { tabOfTakeover } from "@veynode/protocol"
+import { DESKTOP_PROTOCOL, tabOfTakeover } from "@veynode/protocol"
 import { Button, Notice, Spinner } from "@veynode/ui"
 import { useEffect, useRef } from "react"
 
@@ -24,9 +24,6 @@ import { useBenchTabs } from "./use-tabs"
 
 const SIDES: Side[] = ["left", "right", "top", "bottom"]
 
-/** A computer with an older Veynode knows no tab with its screen. The 24 of 0.2.0-beta.4 is such a one. */
-const DESKTOP_SINCE = 25
-
 /** The one in the bench's upper right corner. */
 const inCorner = (layout: Layout): number =>
   isSplit(layout) ? inCorner(layout.parts[layout.across ? 1 : 0]) : layout.id
@@ -50,7 +47,7 @@ export function BenchPage(fromAbove: FromAbove) {
   )
   const session = sessions.find(({ id }) => id === sessionId)
   const hasAgent = session?.agent !== undefined
-  const hasDesktop = showsDesktop(place) && place.view.protocol >= DESKTOP_SINCE
+  const hasDesktop = showsDesktop(place) && place.view.protocol >= DESKTOP_PROTOCOL
   const hasWeb = webEngines !== undefined
   const offers = offered(ownApps, { hasAgent, hasDesktop, hasWeb })
   // Without an agent there is no conversation they could belong to.

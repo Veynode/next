@@ -43,6 +43,8 @@ export function sandboxResponse(url: URL, embedders: string[]): Response | undef
   return url.pathname === PATH ? respond(url, `frame-ancestors ${embedders.join(" ")}`) : undefined;
 }
 
+/** Where a gateway has it, under its address. Its web app asks for it there. */
+export const SHARED_SANDBOX = "/api/app";
 /**
  * The same page on a host with pages of our own, for them to show it. `sandbox` takes that origin from it, also where
  * somebody opens it by itself: so the App has none, and no storage.

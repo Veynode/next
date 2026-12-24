@@ -96,7 +96,7 @@ function ServerForm({ node, server, onDone }: ServerFormProps) {
     onSuccess: onDone,
   })
   const busy = adding.isPending
-  // What the node refuses is a name that is taken, or a value that is missing.
+  // What the node refuses is mostly the name: it is taken, or has something in it that a name cannot have.
   const refused = useShake(adding.error)
   const moreField = useRef<HTMLTextAreaElement>(null)
   const add = () => {

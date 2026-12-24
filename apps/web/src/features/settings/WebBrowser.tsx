@@ -9,6 +9,7 @@ import {
   type WebEngines,
   type WebLink,
   YOURS_ENGINE,
+  YOURS_PROTOCOL,
 } from "@veynode/protocol"
 import {
   Button,
@@ -24,7 +25,7 @@ import {
 import { AppWindowIcon, CookieIcon, DownloadIcon, GlobeIcon, LinkIcon } from "lucide-react"
 import { useState } from "react"
 
-import { type Place, YOURS_SINCE, yoursAt } from "../../data/nodes"
+import { type Place, yoursAt } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { windowBridge } from "../../data/web"
 import { PerComputer } from "./PerComputer"
@@ -70,7 +71,7 @@ function Browser({ place }: { place: Place }) {
   const auto = nameOf(webEngines, automatic)
   const yours = yoursAt(place)
   // An earlier version starts one of its own of that kind.
-  const isTheirs = view.protocol >= YOURS_SINCE
+  const isTheirs = view.protocol >= YOURS_PROTOCOL
   const choices = [
     // Where Veynode has none of its own yet, it starts one that is installed, without what the person has in theirs.
     {
