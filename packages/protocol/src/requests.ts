@@ -199,7 +199,7 @@ const requestSchemas = {
   "session/prompt": z.object({
     sessionId,
     prompt,
-    id: z.string().min(1).max(100).optional(),
+    id: z.string().min(1).max(100),
     /** Only into a session that still waits for its first, and for nobody else's. */
     first: z.literal(true).optional(),
   }),
@@ -340,12 +340,12 @@ const requestSchemas = {
   }),
   /** The clipboard of that computer, for the page that controls it: puts this there, or gives the text it has. */
   "desktop/clipboard": z.object({ channel, text: z.string().max(LONGEST_COPY).optional() }),
-  /** The windows on the screen there, the one in front first, for who shows that screen. */
-  "desktop/windows": z.object({ channel }),
+  /** The windows on the screen there, the one in front first. */
+  "desktop/windows": z.object({}),
   /** A picture of one of them by itself, also where others cover it. */
-  "desktop/capture": z.object({ channel, window: z.string().min(1).max(200) }),
-  /** What the main display shows now, for who does not show that screen. `most`: its longer side, in px. */
-  "desktop/picture": z.object({ most: pixels }),
+  "desktop/capture": z.object({ window: z.string().min(1).max(200) }),
+  /** What the main display shows now, small, for who does not show that screen. */
+  "desktop/picture": z.object({}),
   /**
    * The page of a tab, on a channel (`WEB`). A tab has one page, and it is where it was opened last: whoever had it
    * before hears `web_closed`. `here`: that page of the web app has it itself, as the window of `vn desktop` can. Then
@@ -506,8 +506,6 @@ const requestSchemas = {
     path: z.string().min(1),
     known: z.string().optional(),
     within,
-    /** The page can play a video or a sound. One that does not say so hears that there is nothing to show. */
-    media: z.boolean().optional(),
   }),
   /** The next part of such a file, on `channel`, just before the answer. An error once it is not that `version`. */
   "file/part": z.object({

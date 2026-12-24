@@ -356,6 +356,9 @@ afterEach(async () => {
 });
 
 /** A browser: it asks, and it can wait for what the node sends. */
+/** The page gives each prompt an id. Here only those have one of their own that are sent twice. */
+type Asked<M extends Method> = M extends "session/prompt" ? Omit<Params<M>, "id"> & { id?: string } : Params<M>;
+
 async function browser() {
   const socket = new WebSocket(`ws://127.0.0.1:${node.port}/link`, {
     headers: { origin: ORIGIN },
@@ -382,8 +385,9 @@ async function browser() {
     }
   }
   let last = 0;
-  async function ask<M extends Method>(method: M, params: Params<M>): Promise<Results[M]> {
+  async function ask<M extends Method>(method: M, asked: Asked<M>): Promise<Results[M]> {
     const id = ++last;
+    const params = method === "session/prompt" ? { id: crypto.randomUUID(), ...asked } : asked;
     socket.send(JSON.stringify({ id, method, params }));
     const reply = await until((m) => ("id" in m && m.id === id ? m : undefined));
     if ("error" in reply) throw new Error(reply.error);
@@ -565,7 +569,7 @@ test("a file that was sent is read only in its own chat, also while its prompt w
   const link = waiting?.content[1];
   if (link?.type !== "resource_link") throw new Error("It is no file");
   const path = fileURLToPath(link.uri);
-  expect(await ask("file/read", { sessionId, path, media: true })).toMatchObject({ kind: "media", bytes: 1 });
+  expect(await ask("file/read", { sessionId, path })).toMatchObject({ kind: "media", bytes: 1 });
   const other = await create();
   await expect(ask("file/read", { sessionId: other, path })).rejects.toThrow("outside the chat's folder");
   await ask("session/cancel", { sessionId });

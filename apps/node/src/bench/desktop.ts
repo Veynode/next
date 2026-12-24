@@ -19,6 +19,8 @@ const START_MS = 8_000;
 const AWAY_MS = 15_000;
 /** Pages that ask for a picture of the screen within this get the same one. */
 const SAME_MS = 5_000;
+/** The longer side of that picture, in px. Sharp enough for a card on any screen, and less than 100 KB. */
+const PICTURE = 800;
 /** Of screen-relay, which may sign in another way in the next one. */
 const VERSION = "0.2.0";
 /** So many pages an engine shows the screen to. */
@@ -87,8 +89,8 @@ export class Desktop {
   #display: string | undefined;
   /** Those whose engine was ended for another display. */
   readonly #turned = new WeakSet<WebSocket>();
-  /** The last picture of the screen, by its size. */
-  #picture: { at: number; most: number; taken: Promise<DesktopPicture> } | undefined;
+  /** The last picture of the screen. */
+  #picture: { at: number; taken: Promise<DesktopPicture> } | undefined;
   #engine: Promise<Engine> | undefined;
   #process: Bun.Subprocess | undefined;
   #idle: Timer | undefined;
@@ -130,10 +132,10 @@ export class Desktop {
   }
 
   /** The main display, small: for a page that only says which computers there are. */
-  async picture(most: number): Promise<DesktopPicture> {
+  async picture(): Promise<DesktopPicture> {
     const now = Date.now();
-    if (this.#picture?.most !== most || now - this.#picture.at > SAME_MS)
-      this.#picture = { at: now, most, taken: pictureOfScreen(this.#eyes(), most) };
+    if (!this.#picture || now - this.#picture.at > SAME_MS)
+      this.#picture = { at: now, taken: pictureOfScreen(this.#eyes(), PICTURE) };
     return this.#picture.taken;
   }
 

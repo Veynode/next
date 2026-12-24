@@ -224,7 +224,11 @@ test("an agent uses the apps of another computer once the person allowed it in i
   const click = (ref: string, ...late: true[]) => ["computer_click", { ref, computer: "Mini" }, ...late];
   const prompt = async (...calls: unknown[]) => {
     for (const { forget } of [atMac, atMini]) forget();
-    await atMac.ask("session/prompt", { sessionId, prompt: [{ type: "text", text: JSON.stringify(calls) }] });
+    await atMac.ask("session/prompt", {
+      sessionId,
+      id: crypto.randomUUID(),
+      prompt: [{ type: "text", text: JSON.stringify(calls) }],
+    });
   };
   const allow = async () => {
     const { requestId, toolCall } = await entry((one) => (one.type === "permission" ? one : undefined));

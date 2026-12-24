@@ -198,7 +198,7 @@ async function browser() {
   /** A turn, and what the agent said in it. */
   const turn = async (sessionId: string, text: string): Promise<unknown> => {
     forget();
-    await ask("session/prompt", { sessionId, prompt: [{ type: "text", text }] });
+    await ask("session/prompt", { sessionId, id: crypto.randomUUID(), prompt: [{ type: "text", text }] });
     await entry("turn_end");
     const said = await entry("update", ({ update }) => update.sessionUpdate === "agent_message_chunk");
     const { update } = said;
@@ -355,7 +355,7 @@ test("an App calls only its own tools, and the person is asked before one that c
   // The same again waits for the same answer.
   const again = call("apply", false);
   // A turn that ends meanwhile does not take the question away.
-  await ask("session/prompt", { sessionId, prompt: [{ type: "text", text: "servers" }] });
+  await ask("session/prompt", { sessionId, id: crypto.randomUUID(), prompt: [{ type: "text", text: "servers" }] });
   await entry("turn_end");
   await ask("session/answer", {
     sessionId,
@@ -667,7 +667,7 @@ test("a secret goes to its place once, and nobody else gets to see it", async ()
   // An agent that has read the file. The second prompt waits for the first, which every page is told.
   const read = `prompt ${JSON.stringify({ secret })}`;
   const first = turn(sessionId, read);
-  await ask("session/prompt", { sessionId, prompt: [{ type: "text", text: read }] });
+  await ask("session/prompt", { sessionId, id: crypto.randomUUID(), prompt: [{ type: "text", text: read }] });
   expect(JSON.stringify(await first)).toContain("[hidden]");
 
   // What it says when it does not work.
@@ -703,7 +703,7 @@ test("a server an agent asks for is there once the person says so, and it goes o
     forget();
     const server = `"${process.execPath}" "${join(home, file)}"`;
     const text = `add ${go} ${JSON.stringify({ name, server })}`;
-    return ask("session/prompt", { sessionId, prompt: [{ type: "text", text }] });
+    return ask("session/prompt", { sessionId, id: crypto.randomUUID(), prompt: [{ type: "text", text }] });
   };
   const answer = async (optionId: string) => {
     const { requestId, toolCall } = await entry("permission");

@@ -233,11 +233,11 @@ export abstract class BaseSession {
   }
 
   /** What is in a file, if it may be read here. */
-  async readFile({ path, known, ...how }: Omit<Params<"file/read">, "sessionId">): Promise<FileContent | null> {
+  async readFile({ path, known, within }: Omit<Params<"file/read">, "sessionId">): Promise<FileContent | null> {
     const at = resolve(this.session.cwd, path);
-    if (how.within && isElsewhere(at)) throw new Error("This is on another computer");
+    if (within && isElsewhere(at)) throw new Error("This is on another computer");
     if (!(await this.mayRead(at))) throw new Error("This file is outside the chat's folder");
-    return readFile(at, known, how);
+    return readFile(at, known, within);
   }
 
   async readPart({ path, version, from }: Pick<Params<"file/part">, "path" | "version" | "from">): Promise<Uint8Array> {

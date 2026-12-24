@@ -597,7 +597,7 @@ export function serve(options: ServerOptions) {
     },
     "session/prompt": ({ sessionId, prompt, id, first }, { data }) => {
       const session = sessions.withAgent(sessionId);
-      if (first && !(id && session.hasHeard(id)) && !drafts.claim(sessionId, data.draft?.id))
+      if (first && !session.hasHeard(id) && !drafts.claim(sessionId, data.draft?.id))
         throw new Error("This chat was begun from somewhere else");
       session.adopt();
       session.prompt(prompt, id);
@@ -743,14 +743,8 @@ export function serve(options: ServerOptions) {
       if (!watching) throw new Error("The desktop is not open any more");
       return await desktop.clipboard(watching, params.text);
     },
-    "desktop/windows": async (params, { data }) => {
-      if (!data.channels.has(params.channel)) throw new Error("The desktop is not open any more");
-      return await desktop.windows();
-    },
-    "desktop/capture": async (params, { data }) => {
-      if (!data.channels.has(params.channel)) throw new Error("The desktop is not open any more");
-      return await desktop.capture(params.window);
-    },
+    "desktop/windows": () => desktop.windows(),
+    "desktop/capture": ({ window }) => desktop.capture(window),
     "web/open": async (params, socket) => {
       const { channel, tabId, here } = params;
       if (!sessions.get(params.sessionId).bench.all.some(({ id, kind }) => id === tabOf(tabId) && kind === "web"))
@@ -802,7 +796,7 @@ export function serve(options: ServerOptions) {
       await pages.openWindow();
       return null;
     },
-    "desktop/picture": ({ most }) => desktop.picture(most),
+    "desktop/picture": () => desktop.picture(),
     "channel/ack": (params, { data }) => {
       data.channels.get(params.channel)?.ack(params.bytes);
       return null;
