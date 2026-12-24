@@ -1,6 +1,20 @@
 import { expect, test } from "bun:test";
 
-import { addressOf, AUTO_ENGINE, engineOf, OWN_ENGINE, withoutSecrets, yoursOf } from "./web";
+import { addressOf, AUTO_ENGINE, engineOf, OWN_ENGINE, siteIn, withoutSecrets, yoursOf } from "./web";
+
+test("a site is the name of its host, however it was written", () => {
+  const same = ["bank.example", " Bank.Example ", "https://bank.example/login?a=b", "*.bank.example", ".bank.example"];
+  for (const written of [...same, "bank.example:8443", "bank.example.", "https://ann:pw@bank.example"])
+    expect(siteIn(written)).toBe("bank.example");
+  expect(["bücher.example", "nas", "192.168.1.4", "[::1]:80"].map(siteIn)).toEqual([
+    "xn--bcher-kva.example",
+    "nas",
+    "192.168.1.4",
+    "[::1]",
+  ]);
+  for (const none of ["", "my bank", "ba*k.example", "bank.example, mail.example", "https:bank.example"])
+    expect(siteIn(none)).toBeUndefined();
+});
 
 test("what is an address is not looked for on the web", () => {
   const addresses = {

@@ -321,8 +321,6 @@ function changeSettings({ config, servers, web: pages, consent, ask, appear }: H
     reads: false,
     input: change,
     run: async ({ servers: switched = {}, appearance, ...wanted }) => {
-      const odd = wanted.web?.closedToAgents?.find((site) => /[\s/:]/.test(site));
-      if (odd !== undefined) throw new Error(`${odd}: a site is a name only, as bank.example`);
       const engine = wanted.web?.engine;
       const { found, own } = pages.engines;
       const engines = ["auto", ...(own.isInstalled ? ["electron"] : []), ...found.map(({ id }) => YOURS_ENGINE + id)];

@@ -15,6 +15,14 @@ export type WebConfig = {
   closedToAgents: string[];
 };
 
+/** The name of the site that somebody wrote as a name, with a `*.` before it or as an address. It is as a page's host is. */
+export function siteIn(text: string): string | undefined {
+  const said = text.trim().replace(/^[a-z][a-z\d+.-]*:\/+/i, "");
+  const url = `http://${said.replace(/^\*?\.+/, "")}`;
+  const host = URL.canParse(url) ? new URL(url).hostname.replace(/\.$/, "") : "";
+  return /^([\w-]+(\.[\w-]+)*|\[[\da-f:]+\])$/.test(host) ? host : undefined;
+}
+
 /** Whether a host is one of a site's: `mail.example.com` is of `example.com`. */
 export const isOfSite = (host: string, site: string): boolean => host === site || host.endsWith(`.${site}`);
 

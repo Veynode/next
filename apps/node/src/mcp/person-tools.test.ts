@@ -117,9 +117,10 @@ test("asks only for a setting that lets agents do more", async () => {
   const free = setup("no");
   await free.call("change_settings", {
     terminal: { fontSize: 16 },
-    web: { closedToAgents: ["bank.example", "mail.example"] },
+    web: { closedToAgents: ["https://Bank.example", "mail.example"] },
   });
   expect([free.asked, free.config().terminal.fontSize]).toEqual([[], 16]);
+  expect(free.config().web.closedToAgents).toEqual(["bank.example", "mail.example"]);
 
   for (const more of [{ computerUse: true }, { web: { closedToAgents: [] } }, { servers: { dice: true } }]) {
     const { call, asked, did } = setup("no");
