@@ -394,14 +394,18 @@ async function first(tries: Try[], ms: number): Promise<Connection | undefined> 
 }
 
 /**
- * Nobody after this can: what is encrypted does not get shorter. A message with an address in it that signs somebody in,
- * such as that of a tab or of an MCP server, stays as it is: see `rounded` in packages/link.
+ * Nobody after this can: what is encrypted does not get shorter. A message stays as it is when a whole value in it is an
+ * address with a secret that its name gives away, as that of a tab or of an MCP server may be: see `rounded` in
+ * packages/link.
  */
 export function pack(bytes: Uint8Array): Uint8Array | undefined {
   const addresses = new TextDecoder().decode(bytes).match(/"https?:\/\/[^"\s\\]+"/g) ?? [];
-  if (addresses.some((quoted) => withoutSecrets(quoted.slice(1, -1)).includes("hidden"))) return undefined;
+  if (addresses.some((quoted) => hasSecret(quoted.slice(1, -1)))) return undefined;
   return Bun.deflateSync(bytes as Uint8Array<ArrayBuffer>, { library: "libdeflate" });
 }
+
+/** `withoutSecrets` also leaves out a bare # at the end, which is none. */
+const hasSecret = (url: string) => URL.canParse(url) && withoutSecrets(url) !== new URL(url).href.replace(/#$/, "");
 
 /** Copied: a socket may use its buffer again, and a frame waits for its turn. */
 const plain = (data: string | ArrayBuffer | Uint8Array) => (typeof data === "string" ? data : new Uint8Array(data));

@@ -223,6 +223,7 @@ test("a message with an address that signs somebody in is not packed, and one wi
   const isPacked = (...urls: string[]) =>
     pack(new TextEncoder().encode(JSON.stringify(urls.map((url) => ({ kind: "web", url }))))) !== undefined;
   expect(isPacked("https://a.test/", "https://a.test/?page=2#top")).toBe(true);
+  expect(isPacked("https://a.test/hidden?q=overflow+hidden", "https://a.test/#")).toBe(true);
   expect(isPacked("https://a.test/", "http://localhost:8888/tree?token=1f")).toBe(false);
   expect(isPacked("https://ann:1f@a.test/")).toBe(false);
 });
