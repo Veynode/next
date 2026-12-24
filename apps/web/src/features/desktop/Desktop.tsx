@@ -113,6 +113,17 @@ export function Desktop({
   const { data: use } = useQuery({ ...computerUseQuery(place), enabled: error !== undefined && online })
   // The engine speaks of a terminal then, but it is Veynode that needs it.
   const isForbidden = use?.program !== undefined && use.missing.includes("screen_recording")
+  const [wasForbidden, setWasForbidden] = useState(false)
+  const tryAgain = () => {
+    setError(undefined)
+    setShown(false)
+    setAttempt(attempt + 1)
+  }
+  if (error !== undefined && isForbidden !== wasForbidden) {
+    setWasForbidden(isForbidden)
+    // The person has given the permission, and nothing else was in the way.
+    if (wasForbidden) tryAgain()
+  }
 
   useEffect(() => {
     // Unseen it would go on in both computers. The last picture stays until the next one.
@@ -253,14 +264,7 @@ export function Desktop({
         <Empty title={isForbidden ? "macOS does not let Veynode show this screen yet" : error}>
           {/* Only the person at that computer can give them. */}
           {use && use.missing.length > 0 && <p>On {name}, open Settings, Computer use, and allow what is missing.</p>}
-          <Button
-            variant="outline"
-            onClick={() => {
-              setError(undefined)
-              setShown(false)
-              setAttempt(attempt + 1)
-            }}
-          >
+          <Button variant="outline" onClick={tryAgain}>
             Try again
           </Button>
         </Empty>
