@@ -9,7 +9,7 @@ import {
   type Stream,
   type Wire,
 } from "@veynode/link";
-import { type Computer, type Device, RelayEnd } from "@veynode/protocol";
+import { type Computer, type Device, RelayEnd, withoutSecrets } from "@veynode/protocol";
 import { hostname, networkInterfaces } from "node:os";
 
 import type { AccountStore } from "../store/account-store";
@@ -393,8 +393,15 @@ async function first(tries: Try[], ms: number): Promise<Connection | undefined> 
   return await found?.ready;
 }
 
-/** Nobody after this can: what is encrypted does not get shorter. */
-const pack = (bytes: Uint8Array) => Bun.deflateSync(bytes as Uint8Array<ArrayBuffer>, { library: "libdeflate" });
+/**
+ * Nobody after this can: what is encrypted does not get shorter. A message with an address in it that signs somebody in,
+ * such as that of a tab or of an MCP server, stays as it is: see `rounded` in packages/link.
+ */
+export function pack(bytes: Uint8Array): Uint8Array | undefined {
+  const addresses = new TextDecoder().decode(bytes).match(/"https?:\/\/[^"\s\\]+"/g) ?? [];
+  if (addresses.some((quoted) => withoutSecrets(quoted.slice(1, -1)).includes("hidden"))) return undefined;
+  return Bun.deflateSync(bytes as Uint8Array<ArrayBuffer>, { library: "libdeflate" });
+}
 
 /** Copied: a socket may use its buffer again, and a frame waits for its turn. */
 const plain = (data: string | ArrayBuffer | Uint8Array) => (typeof data === "string" ? data : new Uint8Array(data));

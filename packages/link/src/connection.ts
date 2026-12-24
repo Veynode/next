@@ -12,8 +12,8 @@ export type Wire = {
   part?: (bytes: number) => number;
   /** A promise when it takes no more now, until it does. */
   room?: () => Promise<void> | undefined;
-  /** Makes it shorter (`deflate-raw`), where the line is slow enough to be worth it. */
-  pack?: (bytes: Uint8Array) => Uint8Array;
+  /** Makes it shorter (`deflate-raw`), where the line is slow enough to be worth it. Undefined: this one is to stay. */
+  pack?: (bytes: Uint8Array) => Uint8Array | undefined;
 };
 
 const about = z.object({
