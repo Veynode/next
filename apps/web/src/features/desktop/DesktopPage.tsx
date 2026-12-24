@@ -3,7 +3,7 @@ import { Sticker } from "@veynode/ui"
 
 import { useNode, useNodes } from "../../data/node"
 import { placeKey } from "../../data/nodes"
-import { sessionPagesIn, useAppNavigator } from "../../navigation"
+import { sessionPages, useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { NotConnected } from "../../shell/NotConnected"
 import { HomeButton, Lost } from "../../shell/Lost"
@@ -52,11 +52,7 @@ export function DesktopPage() {
                 onSettled={() =>
                   entry.params.sessionId === asks.id
                     ? goBack()
-                    : navigator.to(
-                        sessionPagesIn(navigator.getState().stack).session,
-                        { sessionId: asks.id },
-                        { replace: true },
-                      )
+                    : navigator.to(sessionPages.session, { sessionId: asks.id }, { replace: true })
                 }
               />
             )

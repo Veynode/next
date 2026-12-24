@@ -2,7 +2,7 @@ import { useStackState } from "@veynode/navigation/react"
 import { Button } from "@veynode/ui"
 import { PanelRightIcon } from "lucide-react"
 
-import { isBench, sessionPagesIn, useAppNavigator } from "../../navigation"
+import { isBench, sessionPages, useAppNavigator } from "../../navigation"
 
 /**
  * Opens the bench and closes it. It is always at the end of the session's title, after its menu. Where the bench covers
@@ -14,7 +14,7 @@ export function BenchToggle({ sessionId }: { sessionId: string }) {
   const page = stack.find(isBench)
   const toggle = () => {
     if (page) return void navigator.up({ from: page })
-    navigator.to(sessionPagesIn(stack).bench, { sessionId })
+    navigator.to(sessionPages.bench, { sessionId })
   }
   return (
     <Button

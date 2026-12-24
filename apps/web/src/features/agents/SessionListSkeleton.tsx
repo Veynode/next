@@ -34,18 +34,23 @@ export function SessionListSkeleton() {
               </span>
               <Skeleton className="h-3 rounded-full" style={{ width: `${name}%` }} />
             </div>
-            <SidebarMenuSub className={`-mt-px -mb-1 ${FOLDER_CHATS}`} render={<div />}>
-              {chats.map((title) => (
-                <SidebarMenuSubItem key={title} className={CHAT_ROW} render={<div />}>
-                  <SidebarMenuSubButton render={<div />}>
-                    <span className={ROW_ICON}>
-                      <Skeleton className="size-4 rounded-full max-md:size-5" />
-                    </span>
-                    <Skeleton className="h-3 rounded-full" style={{ width: `${title}%` }} />
-                  </SidebarMenuSubButton>
-                </SidebarMenuSubItem>
-              ))}
-            </SidebarMenuSub>
+            <div className={`-mt-px -mb-1 ${FOLDER_CHATS}`}>
+              <SidebarMenuSub data-chat-rows render={<div />}>
+                {chats.map((title) => (
+                  <SidebarMenuSubItem key={title} data-chat-row className={CHAT_ROW} render={<div />}>
+                    <SidebarMenuSubButton render={<div />}>
+                      <span data-part="icon" className={ROW_ICON}>
+                        <Skeleton className="size-4 rounded-full max-md:size-7" />
+                      </span>
+                      <Skeleton data-part="title" className="h-3 rounded-full" style={{ width: `${title}%` }} />
+                      <span data-part="words" className="flex h-5 items-center md:hidden">
+                        <Skeleton className="h-2.5 rounded-full" style={{ width: `${140 - title}%` }} />
+                      </span>
+                    </SidebarMenuSubButton>
+                  </SidebarMenuSubItem>
+                ))}
+              </SidebarMenuSub>
+            </div>
           </SidebarMenuItem>
         ))}
       </SidebarMenu>

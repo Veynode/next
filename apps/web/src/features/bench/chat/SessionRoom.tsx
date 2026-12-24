@@ -24,7 +24,7 @@ import { keepSent } from "../../../data/pictures"
 import { nodeMutation } from "../../../data/queries"
 import { readingPlace } from "../../../data/reading"
 import { unsent, useUnsent } from "../../../data/unsent"
-import { sessionPagesIn, useAppNavigator } from "../../../navigation"
+import { sessionPages, useAppNavigator } from "../../../navigation"
 import { AgentPicker } from "../../../shell/AgentPicker"
 import { SessionAppIcon } from "../../../shell/AppIcon"
 import { computerUser } from "../../../shell/computer-use"
@@ -275,10 +275,7 @@ function useTakeovers({ id: sessionId, takeover }: Session, place: Place, tabs: 
           return toast.error("This terminal was closed", { sticker: "terminal", detail: terminal.title })
         setTaken(id)
         if (terminal) bringTab()(terminal.tabId)
-        else if (!isHere) {
-          const { computer } = sessionPagesIn(navigator.getState().stack)
-          navigator.to(computer, { sessionId: page, computerId }, { search: { take: id } })
-        }
+        else if (!isHere) navigator.to(sessionPages.computer, { sessionId: page, computerId }, { search: { take: id } })
       },
     }),
     [navigator, page, bringTab, name, isHere, computerId, isGone, taken],

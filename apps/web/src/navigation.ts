@@ -56,46 +56,28 @@ export function createAppNavigator(
   return navigator as unknown as AppNavigator
 }
 
-/** The page a wide screen opens beside the list when no other is. A phone opens on the list itself. */
+/** The page a wide screen opens beside the list when no other is. A phone opens on the list, which has there what Overview has. */
 export const HOME = "/overview"
 
 export const NOT_FOUND = "Page not found"
 
-/**
- * The pages of a session. They have an address under each page that leads to it, so that the way back is to that one:
- * the list, which is "/", or Overview.
- */
+/** The pages of a session. */
 export const sessionPages = {
-  list: {
-    session: "/s/$sessionId",
-    bench: "/s/$sessionId/bench",
-    computer: "/s/$sessionId/computers/$computerId",
-  },
-  overview: {
-    session: "/overview/s/$sessionId",
-    bench: "/overview/s/$sessionId/bench",
-    computer: "/overview/s/$sessionId/computers/$computerId",
-  },
-} as const satisfies Record<string, Record<string, PageName>>
+  session: "/s/$sessionId",
+  bench: "/s/$sessionId/bench",
+  computer: "/s/$sessionId/computers/$computerId",
+} as const satisfies Record<string, PageName>
 
 type Named = { readonly name: string }
 
-/** Those that stand on the same page as what is open. */
-export const sessionPagesIn = (stack: readonly Named[]) =>
-  stack.some(({ name }) => name === "/overview") ? sessionPages.overview : sessionPages.list
+export const isSession = ({ name }: Named) => name === sessionPages.session
 
-export const isSession = ({ name }: Named) =>
-  name === sessionPages.list.session || name === sessionPages.overview.session
+export const isBench = ({ name }: Named) => name === sessionPages.bench
 
-export const isBench = ({ name }: Named) => name === sessionPages.list.bench || name === sessionPages.overview.bench
+/** The page of the tabs that belong to no chat. */
+export const GLOBAL = "/tabs" satisfies PageName
 
-/** The page of the tabs that belong to no chat. Its two addresses are for the same reason. */
-export const globalPages = { list: "/tabs", overview: "/overview/tabs" } as const satisfies Record<string, PageName>
-
-export const globalPageIn = (stack: readonly Named[]) =>
-  stack.some(({ name }) => name === "/overview") ? globalPages.overview : globalPages.list
-
-export const isGlobal = ({ name }: Named) => name === globalPages.list || name === globalPages.overview
+export const isGlobal = ({ name }: Named) => name === GLOBAL
 
 /** The parts of Settings. On a phone each is a page, on a wide screen one of the dialog `settings`: see shell/use-fit.ts. */
 export const settingsPages = {

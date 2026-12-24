@@ -1,0 +1,102 @@
+/* The computers. What is in the picture is that computer's, so it has no line around it. */
+[data-slot="computers"] {
+  display: flex;
+  gap: 12px;
+  padding: 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+[data-slot="computer"] {
+  position: relative;
+  display: grid;
+  flex: none;
+  grid-template: "screen screen" auto "name terminal" 20px "status terminal" 16px / minmax(0, 1fr) auto;
+  width: 244px;
+
+  [data-part="screen"] {
+    display: grid;
+    grid-area: screen;
+    aspect-ratio: 16 / 10;
+    margin-bottom: 8px;
+    place-items: center;
+    overflow: hidden;
+    border-radius: var(--corner-notice);
+    background: var(--surface);
+
+    /* Inside, or the row that scrolls would cut it off. */
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+    > img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+  a[data-part="screen"] {
+    @media (hover: hover) {
+      &:hover {
+        background: var(--surface-2);
+      }
+    }
+  }
+  [data-part="name"],
+  [data-part="status"] {
+    overflow: hidden;
+    padding-left: 4px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  [data-part="name"] {
+    grid-area: name;
+    font-weight: 500;
+  }
+  [data-part="status"] {
+    grid-area: status;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    line-height: 16px;
+  }
+  [data-part="terminal"] {
+    grid-area: terminal;
+    align-self: center;
+    color: var(--muted-foreground);
+    > svg {
+      width: 20px;
+      height: 20px;
+    }
+  }
+  &[data-away] {
+    [data-part="screen"] > *,
+    [data-part="name"] {
+      opacity: 0.5;
+    }
+  }
+}
+
+/* On a phone they are in the list, on the paper. Two of them fill its width, and of more the next one looks in. */
+@media (width < 48rem) {
+  [data-slot="computers"] {
+    flex: none;
+    margin: 8px 0;
+  }
+  [data-slot="computer"] {
+    grid-template-rows: auto 24px 20px;
+    width: calc(50% - 6px);
+    &:nth-last-child(n + 3),
+    &:nth-last-child(n + 3) ~ & {
+      width: 44%;
+    }
+    [data-part="screen"] {
+      background: var(--raised);
+    }
+    [data-part="name"] {
+      font-size: 16px;
+      line-height: 24px;
+    }
+    [data-part="status"] {
+      font-size: 14px;
+      line-height: 20px;
+    }
+  }
+}

@@ -1,17 +1,17 @@
 import type { Session } from "@veynode/protocol"
-import { Link, useMode } from "@veynode/navigation/react"
+import { Link } from "@veynode/navigation/react"
 import { Button } from "@veynode/ui"
 import { CheckIcon } from "lucide-react"
 import { useLayoutEffect, useRef, useState } from "react"
 
 import { nodes } from "../../data/node"
-import { useAppNavigator } from "../../navigation"
+import { AnswerButton } from "../agents/AnswerButton"
 import { SessionIcon } from "../agents/SessionIcon"
 import { StatusMark } from "../agents/StatusMark"
 import { useWhere } from "../agents/folder-name"
+import { useSessionLink } from "../agents/session-link"
+import { useAnswer, useAnswered } from "../agents/use-answer"
 import { whenOf } from "../agents/when"
-import { useLinkFromOverview } from "./session-link"
-import { useAnswer, useAnswered } from "./use-answer"
 
 const MINUTE = 60_000
 
@@ -27,7 +27,7 @@ type ChatCardProps = {
  * what can be done with it have their places: so nothing around it moves. All of it leads to the chat.
  */
 export function ChatCard({ session, now, hasAsked }: ChatCardProps) {
-  const linkTo = useLinkFromOverview()
+  const to = useSessionLink()(session.id)
   const answered = useAnswered(session)
   const { id, agent, title, status, asking, said, updatedAt } = session
   const waits = status === "waiting"
@@ -38,7 +38,7 @@ export function ChatCard({ session, now, hasAsked }: ChatCardProps) {
         <SessionIcon session={session} size={28} />
       </span>
       <Link
-        to={linkTo(id)}
+        to={to}
         prepare={agent !== undefined}
         data-part="title"
         onPointerDown={() => void nodes.of(id).node.readAhead(id)}
@@ -54,7 +54,7 @@ export function ChatCard({ session, now, hasAsked }: ChatCardProps) {
         {waits ? asking?.text : said}
       </span>
       {waits ? (
-        <Answers session={session} isCut={isCut} />
+        <Answers session={session} isCut={isCut} to={to} />
       ) : (
         hasAsked &&
         answered && (
@@ -68,13 +68,10 @@ export function ChatCard({ session, now, hasAsked }: ChatCardProps) {
   )
 }
 
-/** On a phone one button has room beside the title. `isCut`: the question cannot be read to its end here. */
-function Answers({ session, isCut }: { session: Session; isCut: boolean }) {
-  const phone = useMode() === "stack"
-  const navigator = useAppNavigator()
-  const linkTo = useLinkFromOverview()
+/** `isCut`: the question cannot be read to its end here. */
+function Answers({ session, isCut, to }: { session: Session; isCut: boolean; to: string }) {
   const { give, isGiven } = useAnswer(session)
-  const { id, title, asking } = session
+  const { title, asking } = session
   const button = (name: string, isAllowed: boolean) => (
     <Button
       size="sm"
@@ -88,19 +85,8 @@ function Answers({ session, isCut }: { session: Session; isCut: boolean }) {
   )
   return (
     <span data-part="answers">
-      {!asking?.command ? (
-        <Button size="sm" aria-label={`Answer: ${title}`} nativeButton={false} render={<Link to={linkTo(id)} />}>
-          Answer
-        </Button>
-      ) : phone || isCut ? (
-        // Nobody says yes to what they do not see.
-        <Button
-          size="sm"
-          aria-label={`Review: ${title}`}
-          onClick={() => navigator.openOverlay("answer", { param: id })}
-        >
-          Review
-        </Button>
+      {!asking?.command || isCut ? (
+        <AnswerButton session={session} to={to} />
       ) : (
         <>
           {button("Deny", false)}

@@ -4,8 +4,8 @@ import { Button, DialogHeader, DialogSubject, DialogTitle } from "@veynode/ui"
 import { useState } from "react"
 
 import { useSessionOf } from "../../shell/use-session-of"
-import { SessionIcon } from "../agents/SessionIcon"
-import { useWhere } from "../agents/folder-name"
+import { useWhere } from "./folder-name"
+import { SessionIcon } from "./SessionIcon"
 import { useAnswer } from "./use-answer"
 
 /** All of a command that a chat waits to run, where a row has no room for it, and the answer to it. */

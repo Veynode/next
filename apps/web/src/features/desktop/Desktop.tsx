@@ -10,7 +10,6 @@ import {
   MaximizeIcon,
   MinimizeIcon,
   MonitorIcon,
-  PinIcon,
   SmartphoneIcon,
 } from "lucide-react"
 import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
@@ -22,7 +21,6 @@ import { ComputerIcon } from "../../shell/ComputerIcon"
 import { areKeysFree } from "../../shell/keys-free"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, TitleBar } from "../../shell/Page"
-import { usePinnedDesktop } from "../../shell/pinned-desktops"
 import { useIsVisible } from "../../shell/use-visible"
 import { FullScreenBar } from "./FullScreenBar"
 import { cssOf, Pointer, type Shape, shapeOf } from "./Pointer"
@@ -121,7 +119,6 @@ export function Desktop({
   const active = control && shown && online && error === undefined
   const agentUses = computerUser(place)?.isBlocked === false
   const { stop, isStopping } = useStopComputerUse(place)
-  const pin = usePinnedDesktop(key)
   const navigator = useAppNavigator()
   const { onSound, ...sounds } = useSound({ screen, there: audio, active })
   const hear = useEffectEvent(onSound)
@@ -278,7 +275,6 @@ export function Desktop({
       ) : (
         <TitleBar wide title={name} icon={<ComputerIcon place={place} size={24} />} onBack={onBack}>
           <div className="mr-2 flex gap-1.5 max-md:mr-1 pointer-fine:**:data-[slot=button]:[--control:32px]">
-            {tool(pin.label, <PinIcon className={pin.isPinned ? "fill-current" : ""} />, pin.toggle)}
             {children}
           </div>
         </TitleBar>

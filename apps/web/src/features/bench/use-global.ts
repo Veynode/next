@@ -1,11 +1,11 @@
 import { type BenchTab, canMove } from "@veynode/protocol"
-import { useMode, useStackState } from "@veynode/navigation/react"
+import { useStackState } from "@veynode/navigation/react"
 import { atom, useAtom, useSetAtom } from "jotai"
 import { useCallback, useEffect } from "react"
 
 import { useNodes } from "../../data/node"
 import type { Place } from "../../data/nodes"
-import { globalPageIn, globalPages, isGlobal, useAppNavigator } from "../../navigation"
+import { GLOBAL, isGlobal, useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
 import { tell } from "../../shell/tell"
 import { nextTab, placeAmongAll, placeAmongOwn } from "./next-tab"
@@ -36,10 +36,7 @@ export const useGlobalCount = (): number => allOf(useNodes().places).length
 /** The address of a tab, or of the page as it was last. */
 export function useGlobalHref(): (key?: string) => string {
   const navigator = useAppNavigator()
-  const phone = useMode() === "stack"
-  const { stack } = useStackState()
-  return (key) =>
-    navigator.href(phone ? globalPageIn(stack) : globalPages.list, {}, key === undefined ? undefined : { tab: key })
+  return (key) => navigator.href(GLOBAL, {}, key === undefined ? undefined : { tab: key })
 }
 
 /**
@@ -48,7 +45,6 @@ export function useGlobalHref(): (key?: string) => string {
  */
 export function useBringGlobalTab() {
   const navigator = useAppNavigator()
-  const phone = useMode() === "stack"
   const setBlank = useSetAtom(blankAtom)
   return useCallback(
     (sessionId: string) => {
@@ -58,14 +54,10 @@ export function useBringGlobalTab() {
         if (stack.at(-1)?.key !== from) return
         const isHere = stack.some(isGlobal)
         if (isHere && isBlank(new URLSearchParams(search).get("tab") ?? lastFront)) setBlank(false)
-        navigator.to(
-          phone ? globalPageIn(stack) : globalPages.list,
-          {},
-          { search: { tab: paramOf(sessionId, tabId) }, replace: isHere },
-        )
+        navigator.to(GLOBAL, {}, { search: { tab: paramOf(sessionId, tabId) }, replace: isHere })
       }
     },
-    [navigator, phone, setBlank],
+    [navigator, setBlank],
   )
 }
 
@@ -90,11 +82,7 @@ export function useGlobalTabs() {
   }, [frontKey])
 
   const go = (key: string | undefined) =>
-    navigator.to(
-      globalPageIn(navigator.getState().stack),
-      {},
-      { ...(key !== undefined && { search: { tab: key } }), replace: true },
-    )
+    navigator.to(GLOBAL, {}, { ...(key !== undefined && { search: { tab: key } }), replace: true })
   const keysOf = (all: GlobalTab[]) => all.map(({ key }) => key)
   /** Another tab comes to the front, where one of these was. */
   const goOnWithout = (keys: string[]) => {

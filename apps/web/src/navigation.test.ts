@@ -1,8 +1,6 @@
 import { expect, test } from "bun:test"
 import { createMemoryHistory } from "@tanstack/react-router"
-import { createNavigator, defineRoutes, type RouteConfig, routerHistory } from "@veynode/navigation"
-
-import { isBench, isSession, sessionPages, sessionPagesIn } from "./navigation"
+import { createNavigator, defineRoutes, routerHistory } from "@veynode/navigation"
 
 function setup(url: string) {
   const history = createMemoryHistory({ initialEntries: [url] })
@@ -41,28 +39,4 @@ test("a redirect by the router keeps the place in the history", () => {
   navigator.to("info", { id: "1" })
   history.replace("/a/2")
   expect(navigator.getState().index).toBe(1)
-})
-
-test("a session goes back to the page it was opened from, and so does its bench", () => {
-  const names = ["/", "/overview", ...Object.values(sessionPages).flatMap((pages) => Object.values(pages))]
-  const pages = Object.fromEntries(
-    names.map((name): [string, RouteConfig] => [name, { path: name.replaceAll("$", ":") }]),
-  )
-  for (const [from, under] of [
-    ["/", sessionPages.list],
-    ["/overview", sessionPages.overview],
-  ] as const) {
-    const history = createMemoryHistory({ initialEntries: [from] })
-    const navigator = createNavigator(defineRoutes(pages), { history: routerHistory(history) })
-    navigator.to(under.session, { sessionId: "1" })
-    navigator.to(sessionPagesIn(navigator.getState().stack).bench, { sessionId: "1" })
-    const { stack } = navigator.getState()
-    expect(stack.filter(isSession).length).toBe(1)
-    expect(stack.filter(isBench).length).toBe(1)
-    navigator.up()
-    expect(navigator.getState().stack.at(-1)?.name).toBe(under.session)
-    navigator.up()
-    expect(navigator.getState().url).toBe(from)
-    expect(history.canGoBack()).toBe(false)
-  }
 })

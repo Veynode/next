@@ -1,0 +1,112 @@
+/* The chats of a folder on a phone, whose list is the overview as well: a card on the paper, and in each row what its
+   agent said last, or the button for what it waits for. A row is as high whatever its chat does, and each part has its
+   place: when a chat starts to ask, or was answered, nothing moves. */
+@media (width < 48rem) {
+  [data-chat-rows] {
+    margin-inline: 8px;
+    border-radius: var(--corner-card);
+    background: var(--raised);
+    /* It does not cut off what is over its edges, as a row that is dragged is: so the rows at its ends have its corners. */
+    > :first-child > [data-slot="sidebar-menu-sub-button"],
+    [aria-posinset="1"] [data-slot="sidebar-menu-sub-button"] {
+      border-top-left-radius: var(--corner-card) !important;
+      border-top-right-radius: var(--corner-card) !important;
+    }
+    > :last-child > [data-slot="sidebar-menu-sub-button"],
+    [role="listitem"]:last-child [data-slot="sidebar-menu-sub-button"] {
+      border-bottom-left-radius: var(--corner-card) !important;
+      border-bottom-right-radius: var(--corner-card) !important;
+    }
+  }
+  [data-chat-row] {
+    padding: 0;
+
+    /* Between two rows are the lines of a card of @veynode/ui. */
+    &::before {
+      position: absolute;
+      z-index: 1;
+      inset: 0 0 auto;
+      height: 1px;
+      background: var(--emboss-dark);
+      pointer-events: none;
+      content: "";
+    }
+    &:is([aria-posinset="1"] > *, [data-chat-rows] > :first-child, [data-lifted])::before {
+      content: none;
+    }
+    /* Over the lines of the others. */
+    &[data-lifted] {
+      z-index: 2 !important;
+    }
+
+    > [data-slot="sidebar-menu-sub-button"][data-size="md"] {
+      display: grid;
+      grid-template: "icon title state" 24px "icon words words" auto / 32px minmax(0, 1fr) auto;
+      align-content: center;
+      gap: 0 10px;
+      height: 68px;
+      padding: 0 14px 0 10px;
+      border-radius: 0;
+      font-size: 16px;
+      line-height: 24px;
+      /* The card is as light as a pressed row is elsewhere. */
+      &:active {
+        background-image: linear-gradient(rgb(from var(--foreground) r g b / 0.04) 0 100%);
+      }
+    }
+    &[data-lifted] > [data-slot="sidebar-menu-sub-button"] {
+      border-radius: var(--corner-panel) !important;
+    }
+    [data-part="icon"] {
+      grid-area: icon;
+      align-self: center;
+    }
+    [data-part="title"] {
+      grid-area: title;
+      align-self: center;
+      font-weight: 500;
+    }
+    [data-part="state"] {
+      display: flex;
+      grid-area: state;
+      align-items: center;
+      color: var(--muted-foreground);
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+    }
+    [data-part="words"] {
+      grid-area: words;
+      overflow: hidden;
+      color: var(--muted-foreground);
+      font-size: 14px;
+      line-height: 20px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      &[data-command] {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-variant-ligatures: none;
+        white-space: pre;
+      }
+    }
+
+    &[data-asks] {
+      > [data-slot="sidebar-menu-sub-button"] {
+        padding-right: 100px;
+        background-color: var(--asks);
+      }
+      [data-part="words"] {
+        color: var(--foreground);
+      }
+      [data-part="answer"] {
+        position: absolute;
+        top: 16px;
+        right: 14px;
+        > * {
+          min-width: 76px;
+          --control: 36px;
+        }
+      }
+    }
+  }
+}

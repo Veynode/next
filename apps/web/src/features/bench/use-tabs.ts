@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo } from "react"
 
 import { nodes, useOfSession, usePlace } from "../../data/node"
 import { nodeMutation } from "../../data/queries"
-import { type AppNavigator, isBench, sessionPages, sessionPagesIn, useAppNavigator } from "../../navigation"
+import { isBench, sessionPages, useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
 import { tell } from "../../shell/tell"
 import { nextTab, placeAmongAll } from "./next-tab"
@@ -68,7 +68,7 @@ export function useBringTab(sessionId: string) {
     return (tab: string) => {
       const isHere = navigator.getState().stack.some(({ params }) => params.sessionId === sessionId)
       if (isHere && (!wasOpen || isOpen()))
-        navigator.to(benchIn(navigator), { sessionId }, { search: { tab }, replace: isOpen() })
+        navigator.to(sessionPages.bench, { sessionId }, { search: { tab }, replace: isOpen() })
     }
   }, [navigator, sessionId, isInGlobal, bringThere])
 }
@@ -76,15 +76,13 @@ export function useBringTab(sessionId: string) {
 /** Takes a tab from its session, or from Global, to a chat, and goes there. */
 export function useSendTab() {
   const navigator = useAppNavigator()
-  const phone = useMode() === "stack"
   return (from: string, tab: string, to: string) => {
     const { node } = nodes.of(from)
     if (!connected(node)) return
     node.sendTab(from, tab, to).catch(tell)
     const { stack } = navigator.getState()
     const isThere = stack.some(({ params }) => params.sessionId === to)
-    const { bench } = phone || isThere ? sessionPagesIn(stack) : sessionPages.list
-    navigator.to(bench, { sessionId: to }, { search: { tab }, replace: isThere && stack.some(isBench) })
+    navigator.to(sessionPages.bench, { sessionId: to }, { search: { tab }, replace: isThere && stack.some(isBench) })
   }
 }
 
@@ -154,7 +152,7 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
 
   const select = (tab: string) =>
     navigator.to(
-      benchIn(navigator),
+      sessionPages.bench,
       { sessionId },
       { search: { tab }, replace: navigator.getState().stack.some(isBench) },
     )
@@ -190,7 +188,7 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
       next = panesOf(after.layout).find(({ id }) => id === after.used)?.front
     }
     // Without a tab it is a blank page.
-    if (page && next === undefined) navigator.to(benchIn(navigator), { sessionId }, { replace: true })
+    if (page && next === undefined) navigator.to(sessionPages.bench, { sessionId }, { replace: true })
     else if (page && next !== undefined && next !== front?.id) select(next)
   }
   const panes = panesOf(layout).map((pane) => ({
@@ -251,5 +249,3 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
 }
 
 const idsOf = (tabs: BenchTab[]) => tabs.map(({ id }) => id)
-/** The page of the bench, under the session that is open. */
-const benchIn = (navigator: AppNavigator) => sessionPagesIn(navigator.getState().stack).bench

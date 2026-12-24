@@ -1,12 +1,11 @@
 import { createElement } from "react"
 
+import { AnswerDialog } from "./features/agents/AnswerDialog"
 import { DeleteDialog } from "./features/agents/DeleteDialog"
 import { FolderDialog } from "./features/agents/FolderDialog"
 import { RenameDialog } from "./features/agents/RenameDialog"
 import { SessionDialog } from "./features/agents/SessionActions"
 import { TerminalIconDialog } from "./features/agents/TerminalIconDialog"
-import { PinnedDesktopDialog } from "./features/chats/PinnedDesktopDialog"
-import { AnswerDialog } from "./features/overview/AnswerDialog"
 import { later, WaitingDialog } from "./shell/later"
 
 const WAITING = createElement(WaitingDialog)
@@ -52,7 +51,6 @@ export const overlays = {
     paged: true,
     bare: true,
   },
-  "pinned-desktop": { view: PinnedDesktopDialog },
   "recovery-code": {
     view: later(async () => (await import("./features/settings/RecoveryCodeDialog")).RecoveryCodeDialog, WAITING),
   },

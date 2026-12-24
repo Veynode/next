@@ -30,6 +30,7 @@ import { canGo, isIn, useDropZone } from "../bench/carry"
 import { useSendTab } from "../bench/use-tabs"
 import { folderName, NO_FOLDER } from "./folder-name"
 import { FoldedFolders } from "./FoldedFolders"
+import { AnswerButton } from "./AnswerButton"
 import { type Folder, statusOf } from "./folders"
 import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
 import { closedAtom, inOrder, movedTo, orderAtom, reordered } from "./order"
@@ -40,6 +41,7 @@ import { StatusMark } from "./StatusMark"
 import { TitleField } from "./TitleField"
 import { useHop } from "./use-hop"
 import { useLift } from "./use-lift"
+import { whenOf } from "./when"
 
 /** Out of sight, so nothing waits for it, and the list is there without it. */
 const FirstTalk = later(
@@ -56,7 +58,7 @@ const DROP = { bounceStiffness: 900, bounceDamping: 60 }
 /** All chats are as high as this one. */
 const samples = {
   chat: heightSample(
-    <SidebarMenuSubItem className={CHAT_ROW} render={<div />}>
+    <SidebarMenuSubItem data-chat-row className={CHAT_ROW} render={<div />}>
       <SidebarMenuSubButton render={<div />}>Sample</SidebarMenuSubButton>
     </SidebarMenuSubItem>,
   ),
@@ -249,6 +251,7 @@ function FolderGroup(props: {
         <CollapsibleContent className="-mx-2 -mt-px -mb-1">
           <div className={`px-2 ${FOLDER_CHATS}`}>
             <SidebarMenuSub
+              data-chat-rows
               render={
                 <Reorder.Group
                   ref={chats}
@@ -301,6 +304,10 @@ const SessionRow = memo(function SessionRow(props: {
   linkTo: ReturnType<typeof useSessionLink>
 }) {
   const { session, node, online, open, folder, hands, linkTo } = props
+  const phone = useMode() === "stack"
+  // What it does now, nobody knows without the node.
+  const status = online ? session.status : "idle"
+  const asks = phone && status === "waiting"
   const [renaming, setRenaming] = useState(false)
   const lift = useLift({ onLift: () => hands.lift(folder), onDrop: (keep) => hands.drop(folder, keep) })
   const icon = useHop(online ? Number(session.status === "waiting") : undefined)
@@ -324,6 +331,8 @@ const SessionRow = memo(function SessionRow(props: {
       row={
         <SidebarMenuSubItem
           {...lift.handle}
+          data-chat-row
+          data-asks={asks || undefined}
           className={CHAT_ROW}
           onKeyDown={key}
           render={
@@ -363,24 +372,46 @@ const SessionRow = memo(function SessionRow(props: {
           )
         }
       >
-        <span ref={icon} className={`${ROW_ICON} max-md:*:size-5! max-md:*:data-sticker:size-6!`}>
+        <span ref={icon} data-part="icon" className={`${ROW_ICON} max-md:*:size-7!`}>
           <SessionIcon session={session} size={session.agent === undefined ? 20 : 16} flat={false} />
         </span>
         {renaming ? (
-          <TitleField
-            session={session}
-            className="flex-1 bg-transparent! max-md:text-lg!"
-            onDone={() => setRenaming(false)}
-          />
+          <TitleField session={session} className="flex-1 bg-transparent!" onDone={() => setRenaming(false)} />
         ) : (
-          <span className="min-w-0 flex-1 truncate">{session.title}</span>
+          <span data-part="title" className="min-w-0 flex-1 truncate">
+            {session.title}
+          </span>
         )}
-        {/* What it does now, nobody knows without the node. */}
-        {online && session.status !== "idle" && <StatusMark status={session.status} />}
+        {phone ? <Lines session={session} status={status} /> : status !== "idle" && <StatusMark status={status} />}
       </SidebarMenuSubButton>
+      {asks && (
+        // A finger on it does not lift the row.
+        <span data-part="answer" onPointerDown={(press) => press.stopPropagation()}>
+          <AnswerButton session={session} to={linkTo(session.id)} />
+        </span>
+      )}
     </RowMenu>
   )
 })
+
+/** What the row of a phone says besides the title: what its agent said last, and when; or what it asks. */
+function Lines({ session, status }: { session: Session; status: SessionStatus }) {
+  const { said, asking, updatedAt } = session
+  const waits = status === "waiting"
+  const words = waits ? asking?.text : said
+  return (
+    <>
+      {!waits && (
+        <span data-part="state">{status === "running" ? <StatusMark status={status} /> : whenOf(updatedAt)}</span>
+      )}
+      {words && (
+        <span data-part="words" data-command={(waits && asking?.command !== undefined) || undefined}>
+          {words}
+        </span>
+      )}
+    </>
+  )
+}
 
 function FolderRow(props: {
   folder: Folder

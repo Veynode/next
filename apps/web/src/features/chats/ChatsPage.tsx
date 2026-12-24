@@ -4,14 +4,14 @@ import { motion, SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu, Stick
 import { useNode, useNodes } from "../../data/node"
 import { useAppNavigator } from "../../navigation"
 import { computerUser } from "../../shell/computer-use"
+import { Computers } from "../../shell/Computers"
 import { ComputerUseNotice } from "../../shell/ComputerUseNotice"
 import { later } from "../../shell/later"
 import { NavRow } from "../../shell/NavRow"
 import { StartVeynode, useNeverStarted } from "../../shell/NotConnected"
-import { useOpenSession } from "../agents/session-link"
+import { useOpenSession, useSessionLink } from "../agents/session-link"
 import { SessionListSkeleton } from "../agents/SessionListSkeleton"
 import { GlobalRow } from "../bench/GlobalRow"
-import { PinnedDesktops } from "./PinnedDesktops"
 
 /** With what a long list needs, which the first script has no room for. */
 const SessionList = later(async () => (await import("../agents/SessionList")).SessionList, <SessionListSkeleton />)
@@ -20,9 +20,10 @@ const SessionList = later(async () => (await import("../agents/SessionList")).Se
 const Content = motion.create(SidebarContent)
 
 /**
- * The app's list: the sidebar on a wide screen, the first page on a phone. New, Overview, Tabs and Settings, the
- * screens that were pinned, then the conversations. The sidebar can be folded to its icons, and then has the folders of
- * the conversations (`FoldedFolders`); what has no icon hides, with `group-data-[collapsible=icon]:hidden`.
+ * The app's list: the sidebar on a wide screen, the first page on a phone. New, Overview, Tabs and Settings, then the
+ * conversations. A phone has no Overview: the same chats would be there twice. Its list has the computers, and each chat
+ * what it said or asks. The sidebar can be folded to its icons, and then has the folders of the conversations
+ * (`FoldedFolders`); what has no icon hides, with `group-data-[collapsible=icon]:hidden`.
  */
 export function ChatsPage() {
   const navigator = useAppNavigator()
@@ -33,6 +34,7 @@ export function ChatsPage() {
   const start = useNeverStarted() && phone
   // That chat's own page says it, when it is beside the list.
   const open = useOpenSession()
+  const linkTo = useSessionLink()
   const used = places.filter((place) => {
     const user = computerUser(place)
     return user && (phone || user.session.id !== open)
@@ -49,12 +51,14 @@ export function ChatsPage() {
         <SidebarGroup className="pt-1.5 max-md:pt-4">
           <SidebarMenu>
             <NavRow page="/new" to={navigator.href("/new")} icon={<Sticker kind="newChat" size={24} />} label="New" />
-            <NavRow
-              page="/overview"
-              to={navigator.href("/overview")}
-              icon={<Sticker kind="home" size={24} />}
-              label="Overview"
-            />
+            {!phone && (
+              <NavRow
+                page="/overview"
+                to={navigator.href("/overview")}
+                icon={<Sticker kind="home" size={24} />}
+                label="Overview"
+              />
+            )}
             <GlobalRow />
             <NavRow
               page="/settings"
@@ -63,9 +67,9 @@ export function ChatsPage() {
               icon={<Sticker kind="gear" size={24} />}
               label="Settings"
             />
-            <PinnedDesktops />
           </SidebarMenu>
         </SidebarGroup>
+        {phone && !start && places.length > 0 && <Computers places={places} linkTo={linkTo} />}
         {sessions.length > 0 ? (
           <SessionList />
         ) : start ? (

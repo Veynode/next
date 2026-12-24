@@ -6,7 +6,7 @@ import { useAppNavigator } from "../navigation"
 
 /** What can be done with a row comes with a right click or a long press: in a menu, on a phone in a dialog. */
 export function RowMenu(props: {
-  overlay: "chat" | "folder" | "pinned-desktop"
+  overlay: "chat" | "folder"
   /** What the overlay is about. */
   param: string
   row: ReactElement

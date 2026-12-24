@@ -2,11 +2,7 @@
    else they are one list. Every card, and every row, is as high as the others whatever is in it, and each part has its
    place: when a chat starts to ask, or was answered, nothing moves. */
 [data-slot="overview"] {
-  --asks: #fff5e6;
   container-type: inline-size;
-  .dark & {
-    --asks: color-mix(in srgb, #ff9f1a 11%, var(--surface));
-  }
 
   > div {
     width: 100%;
@@ -26,81 +22,9 @@
   }
 }
 
-/* The computers. What is in the picture is that computer's, so it has no line around it. */
-[data-slot="overview-computers"] {
-  display: flex;
-  gap: 12px;
+/* The computers, from edge to edge. */
+[data-slot="overview"] [data-slot="computers"] {
   margin: 0 -16px 28px;
-  padding: 0 16px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-[data-slot="overview-computer"] {
-  position: relative;
-  display: grid;
-  flex: none;
-  grid-template: "screen screen" auto "name terminal" 20px "status terminal" 16px / minmax(0, 1fr) auto;
-  width: 244px;
-
-  [data-part="screen"] {
-    display: grid;
-    grid-area: screen;
-    aspect-ratio: 16 / 10;
-    margin-bottom: 8px;
-    place-items: center;
-    overflow: hidden;
-    border-radius: var(--corner-notice);
-    background: var(--surface);
-
-    /* Inside, or the row that scrolls would cut it off. */
-    &:focus-visible {
-      outline-offset: -2px;
-    }
-    > img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-  }
-  a[data-part="screen"] {
-    @media (hover: hover) {
-      &:hover {
-        background: var(--surface-2);
-      }
-    }
-  }
-  [data-part="name"],
-  [data-part="status"] {
-    overflow: hidden;
-    padding-left: 4px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  [data-part="name"] {
-    grid-area: name;
-    font-weight: 500;
-  }
-  [data-part="status"] {
-    grid-area: status;
-    color: var(--muted-foreground);
-    font-size: 12px;
-    line-height: 16px;
-  }
-  [data-part="terminal"] {
-    grid-area: terminal;
-    align-self: center;
-    color: var(--muted-foreground);
-    > svg {
-      width: 20px;
-      height: 20px;
-    }
-  }
-  &[data-away] {
-    [data-part="screen"] > *,
-    [data-part="name"] {
-      opacity: 0.5;
-    }
-  }
 }
 
 /* Their Apps, as on a phone's home screen. Where there is no room for all, the row scrolls. */
@@ -283,48 +207,6 @@
   }
 }
 
-/* A phone. */
-@media (width < 48rem) {
-  [data-slot="overview"] > div {
-    padding-top: 16px;
-    font-size: 16px;
-    line-height: 24px;
-  }
-  [data-slot="overview-computers"] {
-    margin-bottom: 24px;
-  }
-  [data-slot="overview-apps"] {
-    margin-bottom: 16px;
-    li > * {
-      width: 104px;
-    }
-  }
-  [data-slot="overview-computer"] {
-    grid-template-rows: auto 24px 20px;
-    [data-part="status"] {
-      font-size: 14px;
-      line-height: 20px;
-    }
-  }
-  [data-slot="overview-chat"] {
-    grid-template-rows: 24px 20px;
-    height: 72px;
-    [data-part="state"],
-    [data-part="where"],
-    [data-part="words"] {
-      font-size: 14px;
-      line-height: 20px;
-    }
-    [data-part="state"] {
-      height: 24px;
-    }
-    [data-part="answers"] > * {
-      min-width: 76px;
-      --control: 36px;
-    }
-  }
-}
-
 /* Room for three columns: the page is as broad as they are (`broad` of shell/Page.tsx). */
 @container (width >= 56rem) {
   [data-slot="overview"] > div {
@@ -334,7 +216,7 @@
       display: none;
     }
   }
-  [data-slot="overview-computers"] {
+  [data-slot="overview"] [data-slot="computers"] {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 20px;
@@ -342,7 +224,7 @@
     padding: 0;
     overflow: visible;
   }
-  [data-slot="overview-computer"] {
+  [data-slot="overview"] [data-slot="computer"] {
     width: auto;
   }
   [data-slot="overview-apps"] {

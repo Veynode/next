@@ -32,7 +32,7 @@ export function useSessionLink(): (sessionId: string) => string {
     (sessionId) => {
       // Read when it is needed: a list of chats is not drawn again each time the bench opens or closes.
       const open = room && (inSession ? benchOpen : getDefaultStore().get(benchOpenAtom))
-      return navigator.href(open ? sessionPages.list.bench : sessionPages.list.session, { sessionId })
+      return navigator.href(open ? sessionPages.bench : sessionPages.session, { sessionId })
     },
     [navigator, room, inSession, benchOpen],
   )

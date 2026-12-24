@@ -152,6 +152,8 @@
   --failed-tint: #fde4e1;
   --waiting: #8a5200;
   --waiting-tint: #fff1dc;
+  /* Under all of a chat that waits for the person, among others that do not. */
+  --asks: #fff5e6;
   --info: #0a62d2;
   --info-tint: #d9e8ff;
   /* What a command prints. Black and white are the text's own colour there. */
@@ -227,6 +229,7 @@
   --failed-tint: #3f262c;
   --waiting: #ffb337;
   --waiting-tint: #3f3423;
+  --asks: color-mix(in srgb, #ff9f1a 11%, var(--surface));
   --info: #5ea4ff;
   /* The accent as words: lighter than as a ground. */
   --link: color-mix(in srgb, var(--primary) 65%, #fff);
