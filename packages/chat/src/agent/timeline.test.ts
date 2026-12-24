@@ -236,6 +236,11 @@ test("a failure of a kind that this version does not know says what the node say
   expect(items[1]).toMatchObject({ kind: "notice", tone: "error", title: "Out of paper" })
 })
 
+test("words after the end of a turn are a message of their own, also from an agent without message ids", () => {
+  const { items } = read(prompt, say("Done.", null), end, say("Build ", null), say("finished.", null), end)
+  expect(items.map((item) => item.kind === "text" && item.text)).toEqual([false, "Done.", "Build finished."])
+})
+
 test("a plan changes where it stands, and the next turn has its own", () => {
   const plan = (status: "pending" | "completed") =>
     update({ sessionUpdate: "plan", entries: [{ content: "Fix it", priority: "medium", status }] })

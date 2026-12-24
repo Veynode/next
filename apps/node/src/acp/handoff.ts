@@ -110,6 +110,8 @@ function partsOf(events: Iterable<SessionEvent>, keep: Keep): Part[] {
       add("Person", Object.values(event.answer.content).flat().join(", "));
     else if (event.type === "turn_end" && event.stopReason === "cancelled") add("Step", "The person stopped the agent");
     else if (event.type === "error") add("Step", `The agent failed: ${shortened(event.message)}`);
+    // What comes after it is another message.
+    if (event.type === "turn_end") open = undefined;
     if (event.type !== "update" || isOfSubagent(event.update)) continue;
     const { update } = event;
     if (update.sessionUpdate === "agent_message_chunk") {
