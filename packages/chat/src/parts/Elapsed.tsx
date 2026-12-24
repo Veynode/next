@@ -4,9 +4,14 @@ import { useEffect, useState } from "react"
 /** What is over sooner needs no number. */
 const LONG = 5
 
-/** "12s", "1m 04s". */
-export const spent = (seconds: number) =>
-  seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`
+const two = (n: number) => String(n).padStart(2, "0")
+
+/** "12s", "1m 04s", "3h 20m". */
+export const spent = (seconds: number) => {
+  const minutes = Math.floor(seconds / 60)
+  if (minutes >= 60) return `${Math.floor(minutes / 60)}h ${two(minutes % 60)}m`
+  return minutes === 0 ? `${seconds}s` : `${minutes}m ${two(seconds % 60)}s`
+}
 
 /** How long it goes on already. Undefined for what does not. */
 export function useSeconds(since: number): number

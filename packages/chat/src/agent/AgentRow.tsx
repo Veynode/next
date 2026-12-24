@@ -32,6 +32,7 @@ import {
 import { ToolStep } from "./ToolStep"
 import { ShiningContext } from "./ultracode"
 import type { OnAnswer } from "./types"
+import { useBeside } from "./use-background"
 import { useDensity } from "./use-density"
 import { WorkflowCard } from "./WorkflowCard"
 
@@ -139,6 +140,7 @@ function Thought({ item, streaming }: { item: ThoughtItem; streaming: boolean })
       bot={AGENT}
       thought={{ seconds, text: item.text }}
       still={streaming ? { word, since: item.startedAt } : undefined}
+      beside={useBeside(item.id, streaming)}
       open={open}
       onOpenChange={setOpen}
     />

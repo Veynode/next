@@ -154,6 +154,8 @@ const requestSchemas = {
   "session/retry": z.object({ sessionId }),
   /** Ends one of `SessionState.tasks`. */
   "session/stop_task": z.object({ sessionId, taskId: z.string() }),
+  /** The person has looked at `SessionState.endedTasks`. */
+  "session/see_tasks": z.object({ sessionId }),
   "session/answer": z.object({ sessionId, requestId: z.string(), answer }),
   /** What a `secret` in the log asks for. It goes to its place there and nowhere else. An error says why it did not. */
   "session/secret": z.object({

@@ -38,6 +38,7 @@ export type Results = {
   "session/cancel": null;
   "session/retry": null;
   "session/stop_task": null;
+  "session/see_tasks": null;
   "session/answer": null;
   "session/secret": null;
   "session/configure": null;

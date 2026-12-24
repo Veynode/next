@@ -22,7 +22,7 @@ export type AppView = { html: string; csp?: AppCsp | undefined; mayCopy?: boolea
 type AgentRecord = {
   /** The agent's own id for it, to go on with it in a new process. */
   agentSessionId: string | null;
-  state: Omit<SessionState, "queue" | "starting" | "tasks" | "notes" | "bench">;
+  state: Omit<SessionState, "queue" | "starting" | "tasks" | "endedTasks" | "notes" | "bench">;
   /** The last entry of the log the agent knows of. Without it the agent knows all. */
   seen?: number | undefined;
 };

@@ -18,6 +18,7 @@ import { FileChange } from "./FileChange"
 import { editsOf, filesOf, nowOf, runs, shorten, type Step, summaryOf } from "./steps"
 import { ThinkingContext } from "./thinking"
 import type { ToolItem } from "./timeline"
+import { useBeside } from "./use-background"
 import { useQuiet } from "./use-quiet"
 
 /**
@@ -49,6 +50,7 @@ export function StepRun({
   const running = steps.some(runs)
   const quiet = useQuiet(steps, still)
   const thinking = use(ThinkingContext)
+  const beside = useBeside(steps[0]!.item.id, live)
   const now = quiet === undefined ? nowOf(steps, cwd) : { words: undefined, since: quiet }
   const words = live ? (now.words ?? thinking) : did
   // The same words move as well when the star before them goes.
@@ -57,18 +59,21 @@ export function StepRun({
     <div data-slot="step-run" className="flex w-full max-w-2xl min-w-0 flex-col wrap-break-word">
       <Trace>
         <TraceCollapsible open={open} onOpenChange={setOpen}>
-          <TraceCollapsibleTrigger tabIndex={-1} className="">
-            <TraceLine {...((running || still !== undefined) && { status: "running" as const })}>
-              {live && <TraceSpark />}
-              <TraceTitle ref={title}>{words}</TraceTitle>
-              {/* Open, the step that runs says it itself. */}
-              {live && now.since !== undefined && !(open && running) && <Elapsed since={now.since} />}
-              {!live && <Counts edits={files} />}
-              {!live && failed && <TraceDescription className="text-destructive">{failed}</TraceDescription>}
-              {/* Without motion there is no light over the words. */}
-              {running && <TraceDescription className="hidden motion-reduce:inline">Running</TraceDescription>}
-            </TraceLine>
-          </TraceCollapsibleTrigger>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <TraceCollapsibleTrigger tabIndex={-1} className="">
+              <TraceLine {...((running || still !== undefined) && { status: "running" as const })}>
+                {live && <TraceSpark />}
+                <TraceTitle ref={title}>{words}</TraceTitle>
+                {/* Open, the step that runs says it itself. */}
+                {live && now.since !== undefined && !(open && running) && <Elapsed since={now.since} />}
+                {!live && <Counts edits={files} />}
+                {!live && failed && <TraceDescription className="text-destructive">{failed}</TraceDescription>}
+                {/* Without motion there is no light over the words. */}
+                {running && <TraceDescription className="hidden motion-reduce:inline">Running</TraceDescription>}
+              </TraceLine>
+            </TraceCollapsibleTrigger>
+            {beside}
+          </div>
           <TraceCollapsibleContent className="ml-0 flex flex-col gap-3">
             {open && <Steps steps={steps} cwd={cwd} draw={children} />}
           </TraceCollapsibleContent>

@@ -15,16 +15,22 @@ export const TASKS_WANTED = {
 export const STOP_TASK = "_session/async_task/stop";
 
 /** The part of Claude Code's message that is used here (`SDKBackgroundTasksChangedMessage` in its SDK). */
-export type ClaudeTask = { task_id: string; task_type: string; description: string; ambient?: boolean };
+export type ClaudeTask = {
+  task_id: string;
+  task_type: string;
+  description: string;
+  start_time?: number;
+  ambient?: boolean;
+};
 
 export const tasksOf = (tasks: ClaudeTask[]): BackgroundTask[] =>
   tasks
     // Those are no work, such as what waits for a file to change.
     .filter(({ ambient }) => !ambient)
-    .map(({ task_id: id, task_type: type, description: title }) => {
+    .map(({ task_id: id, task_type: type, description: title, start_time: startedAt }) => {
       const kind = type === "local_bash" ? "command" : type.includes("agent") ? "agent" : "other";
       // The adapter stops neither agents nor monitors.
-      return { id, title, kind, canStop: kind !== "agent" && !type.includes("monitor") };
+      return { id, title, kind, canStop: kind !== "agent" && !type.includes("monitor"), startedAt };
     });
 
 type TaskUpdate = { sessionUpdate?: unknown; asyncTaskId?: string; taskType?: string; state?: string };

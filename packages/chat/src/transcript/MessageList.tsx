@@ -7,7 +7,16 @@ import {
   type VirtualListHandle,
   type VirtualListPosition,
 } from "@veynode/virtual-list"
-import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 
 import { type Kept, KeptContext } from "../parts/kept"
 import { useChatRoom } from "../room/context"
@@ -95,6 +104,8 @@ export type MessageListProps<T extends ListRow, S extends Samples> = ReadingPlac
   /** Under the last row. */
   after?: ReactNode
   quoting?: Quoting | undefined
+  /** Brings a row into view, by its id. */
+  goTo?: RefObject<((id: string) => void) | null> | undefined
 }
 
 /**
@@ -117,6 +128,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
   asks,
   after,
   quoting,
+  goTo,
   defaultPosition,
   onPositionChange,
   onAtEndChange,
@@ -158,6 +170,8 @@ export function MessageList<T extends ListRow, S extends Samples>({
     if (onToEnd) void onToEnd().then(() => requestAnimationFrame(go))
     else go()
   }
+
+  useImperativeHandle(goTo, () => (id) => list.current?.scrollTo(id, { align: "center", smooth: true }))
 
   const [shown] = useState(() => new Set<string>())
   useLayoutEffect(() => {

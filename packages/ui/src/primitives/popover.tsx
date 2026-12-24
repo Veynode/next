@@ -19,9 +19,10 @@ function PopoverContent({
   sideOffset = 8,
   align = "center",
   alignOffset = 0,
+  anchor,
   ...props
 }: PopoverPrimitive.Popup.Props &
-  Pick<PopoverPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) {
+  Pick<PopoverPrimitive.Positioner.Props, "align" | "alignOffset" | "anchor" | "side" | "sideOffset">) {
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
@@ -29,6 +30,7 @@ function PopoverContent({
         sideOffset={sideOffset}
         align={align}
         alignOffset={alignOffset}
+        anchor={anchor}
         // A layer of its own: on a 1x screen Chrome forgets the round corners of the sheet under it.
         className="isolate z-50 backface-hidden"
       >

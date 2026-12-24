@@ -427,13 +427,12 @@ html[data-stack-tight] [data-slot="chat-room"] {
     color: var(--muted-foreground);
   }
 }
-[data-slot="workflow-phase"] > [data-slot="workflow-mark"],
-[data-slot="workflow-agent"] > [data-slot="workflow-mark"] {
+[data-slot="state-mark"] {
   display: grid;
+  flex: none;
   place-items: center;
   width: 16px;
   height: 20px;
-  overflow: visible;
   color: var(--muted-foreground);
 
   > svg {
@@ -442,6 +441,163 @@ html[data-stack-tight] [data-slot="chat-room"] {
   }
   &[data-state="failed"] {
     color: var(--failed);
+  }
+}
+/* What goes on in the background, in the line under the talk: as high with these words as without. Its ground reaches out
+   of the column, so that the words stand in it. */
+[data-slot="background"] {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  margin: -4px -8px;
+  padding: 0 8px;
+  border-radius: 14px;
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: default;
+
+  :not(&) + & {
+    margin-inline-start: 0;
+  }
+  &[aria-expanded="true"] {
+    background: var(--muted);
+    color: var(--foreground);
+  }
+  @media (hover: hover) {
+    &:hover {
+      background: var(--muted);
+      color: var(--foreground);
+    }
+  }
+  /* One failed while others run. */
+  > i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--failed);
+  }
+  /* For a finger. */
+  @media (pointer: coarse) {
+    &::after {
+      position: absolute;
+      inset: -8px 0;
+      content: "";
+    }
+  }
+}
+/* A task: its sticker, what it is, how it stands. What stands at the end has one middle, a word or a mark. Among other
+   rows it has their columns: `--task-icon`, `--task-gap` and `--task-end`. */
+[data-slot="task-row"] {
+  --icon: var(--task-icon, 24px);
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--icon) minmax(0, 1fr) 52px;
+  align-items: center;
+  column-gap: var(--task-gap, 12px);
+  height: 52px;
+  padding: 0 max(0px, var(--side, 0px) - 6px) 0 var(--side, 0px);
+  font-size: 14px;
+  line-height: 20px;
+
+  > div > p {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  > div > p + p {
+    color: var(--muted-foreground);
+    font-size: 13px;
+    line-height: 18px;
+    font-variant-numeric: tabular-nums;
+  }
+  &[data-state="failed"] > div > p + p {
+    color: var(--failed);
+  }
+  > :last-child {
+    justify-self: var(--task-end, center);
+  }
+  > [data-state="done"] {
+    color: var(--done);
+  }
+  > [data-slot="button"] {
+    padding-inline: 10px;
+    color: var(--muted-foreground);
+  }
+  /* The row leads somewhere: all of it but the way to stop it. The keyboard's ring is the row's. */
+  p > button {
+    outline: none;
+  }
+  &:has(p > button:focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  p > button::after {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    content: "";
+  }
+  &:has(p > button) {
+    border-radius: var(--corner-inner);
+
+    > [data-slot="button"] {
+      z-index: 1;
+    }
+    &:active {
+      background: var(--muted);
+    }
+    @media (hover: hover) {
+      &:hover {
+        background: var(--muted);
+      }
+    }
+  }
+}
+[data-slot="task-icon"] {
+  display: grid;
+  place-items: center;
+
+  > * {
+    width: var(--icon) !important;
+    height: var(--icon) !important;
+  }
+  /* An agent's mark has no outline, so it is smaller to look as large. */
+  > :not([data-sticker]) {
+    width: calc(var(--icon) - 4px) !important;
+    height: calc(var(--icon) - 4px) !important;
+  }
+}
+[data-slot="task-list"] {
+  --side: 10px;
+}
+/* In a dialog on a phone its rows reach the edges. */
+[data-slot="dialog-body"] [data-slot="task-list"] {
+  --side: 24px;
+
+  [data-slot="task-row"] {
+    border-radius: 0;
+  }
+}
+@media (max-width: 47.99rem) {
+  [data-slot="task-row"] {
+    --icon: var(--task-icon, 28px);
+    height: 60px;
+    font-size: 16px;
+    line-height: 22px;
+
+    > div > p + p {
+      font-size: 14px;
+      line-height: 19px;
+    }
+    > [data-slot="button"] {
+      font-size: 16px;
+    }
   }
 }
 /* As wide however many agents there are. */

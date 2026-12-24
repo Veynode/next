@@ -1,10 +1,9 @@
-import type { WorkflowAgent } from "@veynode/protocol"
-import { Button, Spinner } from "@veynode/ui"
-import { CheckIcon, XIcon } from "lucide-react"
+import { Button } from "@veynode/ui"
 import { type CSSProperties, use, useState } from "react"
 
 import { spent, useSeconds } from "../parts/Elapsed"
 import { useKept } from "../parts/kept"
+import { StateMark } from "../parts/StateMark"
 import { TalkCard, TalkCardFoot } from "../parts/TalkCard"
 import { ShowMore } from "./ShowMore"
 import type { ToolItem } from "./timeline"
@@ -41,7 +40,7 @@ export function WorkflowCard({ item }: { item: ToolItem & { workflow: NonNullabl
         {phases.map((phase) => (
           <div key={phase.id}>
             <div data-slot="workflow-phase" data-state={phase.state}>
-              <Mark state={phase.state} />
+              <StateMark state={phase.state} />
               <span>{phase.title}</span>
               <span data-slot="workflow-strip" aria-hidden>
                 {phase.pieces.map(({ state, size }, i) => (
@@ -84,7 +83,7 @@ function Agents({ id, phase: { agents } }: { id: string; phase: Phase }) {
     <div data-slot="workflow-agents">
       {shown.map(({ id, label, state, says, took }) => (
         <div key={id} data-slot="workflow-agent">
-          <Mark state={state} />
+          <StateMark state={state} />
           <span>{label}</span>
           <span>{says}</span>
           <span>{took !== undefined && state !== "running" && spent(Math.round(took / 1000))}</span>
@@ -92,23 +91,5 @@ function Agents({ id, phase: { agents } }: { id: string; phase: Phase }) {
       ))}
       {agents.length > MOST_AGENTS && <ShowMore open={all} onOpenChange={setAll} />}
     </div>
-  )
-}
-
-const NAMES = { waiting: "Not done", running: "Running", done: "Done", failed: "Failed" }
-
-function Mark({ state }: { state: WorkflowAgent["state"] }) {
-  return (
-    <span data-slot="workflow-mark" data-state={state} role="img" aria-label={NAMES[state]}>
-      {state === "done" ? (
-        <CheckIcon />
-      ) : state === "running" ? (
-        <Spinner />
-      ) : state === "failed" ? (
-        <XIcon />
-      ) : (
-        <span data-state-dot="idle" />
-      )}
-    </span>
   )
 }

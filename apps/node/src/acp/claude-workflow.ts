@@ -1,5 +1,7 @@
 import type { Workflow, WorkflowAgent } from "@veynode/protocol";
 
+import { endOf } from "./background-tasks";
+
 /**
  * How a workflow of Claude Code goes: a script that starts many agents beside the conversation, phase after phase.
  * Neither ACP nor the types of its SDK have the phases and the agents (`workflow_progress`), so nothing here counts on
@@ -33,7 +35,7 @@ export function workflowAfter(before: Workflow | undefined, news: ClaudeTaskNews
   return {
     toolCallId,
     title: known?.title ?? cut(summary) ?? "Workflow",
-    status: status === undefined ? "running" : status === "completed" || status === "failed" ? status : "stopped",
+    status: status === undefined ? "running" : endOf(status),
     startedAt: known?.startedAt ?? now - (usage?.duration_ms ?? 0),
     ...(status !== undefined && { endedAt: now }),
     tokens: usage?.total_tokens ?? known?.tokens ?? 0,

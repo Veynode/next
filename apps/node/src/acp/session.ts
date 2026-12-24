@@ -45,6 +45,7 @@ import { askingOf, isOwnTool, kindOf } from "./asking";
 import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
 import { type Around, BaseSession } from "./base-session";
+import { BackgroundTasks } from "./background-tasks";
 import { STOP_TASK, TASKS_WANTED, type Unlisted } from "./claude-tasks";
 import { type ClaudeTaskNews, workflowAfter } from "./claude-workflow";
 import type { AgentConnection } from "./connection";
@@ -145,7 +146,7 @@ export class AgentSession extends BaseSession {
   readonly #tools = new Set<string>();
   #steering: Promise<void> | undefined;
   #starting = false;
-  #tasks: BackgroundTask[] = [];
+  readonly #background = new BackgroundTasks();
   /** Those of its tasks that are workflows, also when they are over: what is said last may come late. */
   readonly #workflows = new Map<string, Workflow>();
   #telling: Timer | undefined;
@@ -214,7 +215,7 @@ export class AgentSession extends BaseSession {
       config: this.#withBypass(config),
       queue: this.#shownQueue,
       starting: this.#starting,
-      tasks: this.#shownTasks,
+      ...this.#shownTasks,
       notes: this.apps.notes,
       retrying: this.#retrying,
       bench: this.bench.state,
@@ -261,7 +262,7 @@ export class AgentSession extends BaseSession {
     if (this.#parent) throw new Error("A side chat keeps its agent");
     if (this.#draft) throw new Error("This chat has not begun yet");
     if (this.#works) throw new Error(`${name} is still at work. Stop it first, or wait until it is done.`);
-    if (this.#tasks.length > 0)
+    if (this.#background.running.length > 0)
       throw new Error(`${name} still has something running in the background. Stop it first.`);
     this.#disconnect();
     const { agentSessionId, state, seen = this.events.seq, earlier } = this.record;
@@ -300,6 +301,7 @@ export class AgentSession extends BaseSession {
       if (block.type === "path") return linkTo(resolve(this.session.cwd, block.path));
       return block.type === "file" ? this.store.keepFile(this.session.id, block) : block;
     });
+    if (this.#background.goOn()) this.#tellTasks();
     if (id !== undefined) this.#heard = [...this.#heard.slice(1 - MOST_HEARD), id];
     if (this.#draft) {
       this.#draft = false;
@@ -402,7 +404,7 @@ export class AgentSession extends BaseSession {
 
   /** Ends one thing it does in the background. The turn goes on. */
   async stopTask(taskId: string): Promise<void> {
-    const isThere = () => this.#tasks.some(({ id }) => id === taskId);
+    const isThere = () => this.#background.running.some(({ id }) => id === taskId);
     const connection = await this.#connection;
     if (!connection || !isThere()) return;
     const { stopped } = await connection.agent
@@ -413,6 +415,11 @@ export class AgentSession extends BaseSession {
         return { stopped: true };
       });
     if (!stopped && isThere()) throw new Error("This task cannot be stopped from here");
+  }
+
+  /** The person has looked at what it did in the background. */
+  seeTasks(): void {
+    if (this.#background.see()) this.#tellTasks();
   }
 
   /** What fills its context now, or null when the agent does not say. */
@@ -471,7 +478,7 @@ export class AgentSession extends BaseSession {
   }
 
   get #isBusy(): boolean {
-    return this.#working || this.#tasks.length > 0 || this.#unlisted.count > 0;
+    return this.#working || this.#background.running.length > 0 || this.#unlisted.count > 0;
   }
 
   /** `content`: before what waits. */
@@ -1190,8 +1197,8 @@ export class AgentSession extends BaseSession {
   }
 
   #setTasks(tasks: BackgroundTask[]): void {
-    if (tasks.length === 0 && this.#tasks.length === 0) return;
-    this.#tasks = tasks;
+    if (tasks.length === 0 && this.#background.running.length === 0) return;
+    this.#background.set(tasks, Date.now());
     this.#endWorkflows(tasks);
     this.#tellTasks();
     this.#restWhenIdle();
@@ -1200,19 +1207,21 @@ export class AgentSession extends BaseSession {
   #tellTasks(): void {
     clearTimeout(this.#telling);
     this.#telling = undefined;
-    if (!this.over) this.listener.onState(this.session.id, { tasks: this.#shownTasks });
+    if (!this.over) this.listener.onState(this.session.id, this.#shownTasks);
   }
 
-  /** With how each workflow goes. */
-  get #shownTasks(): BackgroundTask[] {
-    return this.#tasks.map((task) => {
+  /** With how each workflow goes, or went. */
+  get #shownTasks(): Pick<SessionState, "tasks" | "endedTasks"> {
+    const shown = <T extends BackgroundTask>(task: T): T => {
       const workflow = this.#workflows.get(task.id);
-      return workflow?.status === "running" ? { ...task, workflow: this.#beside.hidden.clean(workflow) } : task;
-    });
+      return workflow ? { ...task, workflow: this.#beside.hidden.clean(workflow) } : task;
+    };
+    return { tasks: this.#background.running.map(shown), endedTasks: this.#background.ended.map(shown) };
   }
 
   /** The log gets how a workflow begins and how it ends. What is between is only told, and not at every step of it. */
   #hearTask(news: ClaudeTaskNews): void {
+    if (news.status !== undefined) this.#background.ends(news.task_id, news.status);
     const before = this.#workflows.get(news.task_id);
     const workflow = workflowAfter(before, news, Date.now());
     if (!workflow) return;

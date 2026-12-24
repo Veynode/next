@@ -115,6 +115,11 @@ export type SessionState = {
   queue: { id: string; content: ContentBlock[] }[];
   /** What the agent does in the background, as far as it tells: it goes on after the turn. */
   tasks: BackgroundTask[];
+  /**
+   * Those that are over: until the person's next prompt, and those that failed also until they have looked at them. Older
+   * nodes do not say so.
+   */
+  endedTasks?: EndedTask[] | undefined;
   /** What Apps want the agent to know. It goes with the next prompt. */
   notes: AppNote[];
   /** The agent does not get through to its model, and tries again by itself. Older nodes do not say so. */
@@ -132,8 +137,17 @@ export type BackgroundTask = {
   title: string;
   kind: "command" | "agent" | "other";
   canStop: boolean;
+  /** When it began. Older nodes do not say so. */
+  startedAt?: number | undefined;
   /** Only of a workflow: how it goes. */
   workflow?: Workflow | undefined;
+};
+
+export type EndedTask = BackgroundTask & {
+  endedAt: number;
+  how: "completed" | "failed" | "stopped";
+  /** Of one that failed: the person has looked at it. */
+  seen?: boolean | undefined;
 };
 
 /**

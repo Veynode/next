@@ -16,6 +16,7 @@ import { atRest, type ToolItem } from "@veynode/chat/log"
 import { usePage } from "@veynode/navigation/react"
 import type { Answer, BenchTab, PromptContent, Session } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
+import { useAtomValue } from "jotai"
 import { type ComponentProps, type ReactNode, useCallback, useMemo, useState } from "react"
 
 import { Disconnected } from "../../../data/link"
@@ -26,6 +27,7 @@ import { nodeMutation } from "../../../data/queries"
 import { readingPlace } from "../../../data/reading"
 import { unsent, useUnsent } from "../../../data/unsent"
 import { sessionPages, useAppNavigator } from "../../../navigation"
+import { AgentIcon } from "../../../shell/AgentIcon"
 import { SessionAppIcon } from "../../../shell/AppIcon"
 import { computerUser } from "../../../shell/computer-use"
 import { connected } from "../../../shell/connected"
@@ -35,6 +37,7 @@ import { TakeoverNotice } from "../../../shell/TakeoverNotice"
 import { tell } from "../../../shell/tell"
 import { contextQuery, wholeQuery } from "../queries"
 import { useBringTab, useOpenTab } from "../use-tabs"
+import { shownItemAtom, useTaskActions } from "../use-tasks"
 import { AppInTalkContext, useAppInTalk } from "./app-in-talk"
 import { LinkedPicture } from "./LinkedPicture"
 import { NamedPicture } from "./NamedPicture"
@@ -80,10 +83,8 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
     () => there.request("session/retry", { sessionId }).then(() => {}, tell),
     [there, sessionId],
   )
-  const stopTask = useCallback(
-    (taskId: string) => there.request("session/stop_task", { sessionId, taskId }).then(() => {}, tell),
-    [there, sessionId],
-  )
+  const { onStop: onStopTask, onSee: onSeeTasks } = useTaskActions(sessionId)
+  const shows = useAtomValue(shownItemAtom)
   const openPicture = useOpenPicture(sessionId)
   const drawPicture = useCallback<DrawPicture>(
     (named, room) => <NamedPicture {...room} chat={sessionId} named={named} />,
@@ -188,7 +189,11 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
                 onRetry={status === "online" ? retry : undefined}
                 shining={wordsThatShine(state.config)}
                 tasks={state.tasks}
-                onStopTask={status === "online" ? stopTask : undefined}
+                endedTasks={state.endedTasks}
+                onStopTask={onStopTask}
+                onSeeTasks={onSeeTasks}
+                agentIcon={<AgentIcon agent={agentId} />}
+                shows={shows?.sessionId === sessionId ? shows : undefined}
                 onAnswer={onAnswer}
                 onPicture={openPicture}
                 onFile={(path) => openTab({ kind: "file", path })}
@@ -221,6 +226,7 @@ function Writing({ chat, ...composer }: { chat: string } & Omit<ComponentProps<t
 function SessionTalk({
   sessionId,
   tasks,
+  endedTasks,
   ...talk
 }: { sessionId: string } & Omit<
   ComponentProps<typeof Talk>,
@@ -239,6 +245,7 @@ function SessionTalk({
         readable={readable}
         timeline={shown}
         tasks={loaded ? tasks : undefined}
+        endedTasks={loaded ? endedTasks : undefined}
         history={loaded ? history : Number.POSITIVE_INFINITY}
         onEarlier={(around, isClose) => void node.readEarlier(sessionId, around, isClose)}
         onLater={(around) => void node.readLater(sessionId, around)}

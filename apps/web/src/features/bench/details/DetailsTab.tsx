@@ -1,12 +1,13 @@
 import { useMutation } from "@tanstack/react-query"
-import { modelNameOf } from "@veynode/chat"
-import type { BackgroundTask, McpServerInfo, Session } from "@veynode/protocol"
+import { modelNameOf, TaskRow, tasksOf } from "@veynode/chat"
+import type { McpServerInfo, Session } from "@veynode/protocol"
 import { Button, fileSticker, Spinner, Sticker, type StickerKind } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
+import { useSetAtom } from "jotai"
 import { type ReactNode, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
-import { type NodeStore, useOfSession, usePlace } from "../../../data/node"
+import { useOfSession, usePlace } from "../../../data/node"
 import type { Place } from "../../../data/nodes"
 import { nodeMutation } from "../../../data/queries"
 import { AgentIcon } from "../../../shell/AgentIcon"
@@ -19,6 +20,8 @@ import { splitPath } from "../paths"
 import { useAll } from "../use-all"
 import { useGit } from "../use-git"
 import { useBenchTabs } from "../use-tabs"
+import { useTalk } from "../use-talk"
+import { shownItemAtom, useTaskActions } from "../use-tasks"
 
 const sticker = (kind: StickerKind) => <Sticker kind={kind} size={20} flat={false} />
 
@@ -34,7 +37,6 @@ export function DetailsTab({ session }: { session: Session }) {
   const { id, cwd, noFolder } = session
   const place = usePlace(id)
   const {
-    node: there,
     view: { name, agents, servers },
   } = place
   const state = useOfSession(id, (view) => view.state)
@@ -45,9 +47,14 @@ export function DetailsTab({ session }: { session: Session }) {
   // The others the agent does not have.
   const usable = servers.filter(({ switchedOff }) => !switchedOff)
   const [folder, parent] = splitPath(cwd)
+  const tasks = useMemo(() => tasksOf(state.tasks, state.endedTasks), [state.tasks, state.endedTasks])
+  const taskActions = useTaskActions(id)
+  const show = useSetAtom(shownItemAtom)
+  const talk = useTalk()
   const openGit = () => open({ kind: "own", app: "git" })
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-[calc(var(--stack-inset-bottom,0px)+16px)]">
+      {talk.mark}
       <Section title="Environment">
         <Row icon={<ComputerIcon place={place} size={20} />} name={name} />
         <Row
@@ -63,9 +70,24 @@ export function DetailsTab({ session }: { session: Session }) {
           />
         )}
       </Section>
-      {state.tasks.length > 0 && (
-        <LongSection title="Background tasks" most={MOST_TASKS} items={state.tasks} keyOf={(task) => task.id}>
-          {(task) => <Task there={there} session={session} task={task} />}
+      {tasks.length > 0 && (
+        <LongSection title="Background tasks" most={MOST_TASKS} items={tasks} keyOf={(task) => task.id} row="task">
+          {(task) => (
+            <div className={taskLook}>
+              <TaskRow
+                {...taskActions}
+                task={task}
+                agentIcon={<AgentIcon agent={session.agent} />}
+                onOpen={
+                  task.workflow &&
+                  (() => {
+                    show({ sessionId: id, id: task.workflow!.toolCallId })
+                    talk.show()
+                  })
+                }
+              />
+            </div>
+          )}
         </LongSection>
       )}
       {/* The agent's: a terminal's programs have their own. */}
@@ -110,33 +132,6 @@ export function DetailsTab({ session }: { session: Session }) {
         </Section>
       )}
     </div>
-  )
-}
-
-type TaskProps = { there: NodeStore; session: Session; task: BackgroundTask }
-
-function Task({ there, session, task: { id, title, kind, canStop, workflow } }: TaskProps) {
-  const stop = useMutation(nodeMutation("session/stop_task", there))
-  const icon =
-    kind === "agent" ? (
-      <AgentIcon agent={session.agent} size={16} />
-    ) : (
-      sticker(kind === "command" ? "terminal" : workflow ? "workflow" : "gear")
-    )
-  return (
-    <Row icon={icon} name={title} title={title}>
-      {canStop && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className={`-mr-3 ${buttonLook}`}
-          disabled={stop.isPending}
-          onClick={() => stop.mutate({ sessionId: session.id, taskId: id })}
-        >
-          Stop
-        </Button>
-      )}
-    </Row>
   )
 }
 
@@ -197,10 +192,11 @@ type LongSectionProps<T> = {
   most: number
   items: T[]
   keyOf: (item: T) => string
+  row?: keyof typeof samples
   children: (item: T) => ReactNode
 }
 
-function LongSection<T>({ title, most, items, keyOf, children }: LongSectionProps<T>) {
+function LongSection<T>({ title, most, items, keyOf, row = "line", children }: LongSectionProps<T>) {
   const [all, setAll] = useState(false)
   const section = useRef<HTMLElement>(null)
   const toggle = () => {
@@ -226,7 +222,7 @@ function LongSection<T>({ title, most, items, keyOf, children }: LongSectionProp
         )}
       </div>
       {all ? (
-        <VirtualList items={items} keyOf={keyOf} samples={samples} height={(_item, _width, by) => by.row}>
+        <VirtualList items={items} keyOf={keyOf} samples={samples} height={(_item, _width, by) => by[row]}>
           {children}
         </VirtualList>
       ) : (
@@ -240,8 +236,15 @@ function LongSection<T>({ title, most, items, keyOf, children }: LongSectionProp
   )
 }
 
-/** All rows are as high as this one. */
-const samples = { row: heightSample(<Row icon={sticker("doc")} name="Sample" />) }
+/** Its columns are those of the other rows, its icon as large as theirs, and its ground reaches past them as a button's. */
+const taskLook =
+  "-ml-2.5 -mr-2 *:pr-2! [&_[data-slot=button]]:-mr-[11px] [--side:8px] [--task-end:end] [--task-gap:10px] [--task-icon:20px] max-md:[--task-icon:28px]"
+
+/** All rows of a section are as high as one of these. */
+const samples = {
+  line: heightSample(<Row icon={sticker("doc")} name="Sample" />),
+  task: heightSample(<TaskRow task={{ id: "", title: "Sample", kind: "command", canStop: false }} agentIcon={null} />),
+}
 
 type RowProps = {
   /** A sticker of 20px, or an agent's mark of 16px. On a phone the row makes them larger. */

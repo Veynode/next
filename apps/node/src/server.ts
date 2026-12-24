@@ -400,6 +400,10 @@ export function serve(options: ServerOptions) {
       await sessions.withAgent(params.sessionId).stopTask(params.taskId);
       return null;
     },
+    "session/see_tasks": async (params) => {
+      sessions.withAgent(params.sessionId).seeTasks();
+      return null;
+    },
     "session/answer": (params) => {
       sessions.get(params.sessionId).answer(params.requestId, params.answer);
       return null;
