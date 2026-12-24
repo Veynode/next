@@ -50,6 +50,10 @@ const MOST_FILES = 300;
 /** What Git calls the kind of a submodule. */
 const SUBMODULE = "160000";
 const MOST_BRANCHES = 200;
+/** So many files that differ are named to Git, which then looks at no others. */
+const MOST_NAMED = 300;
+/** All their names together: Windows takes 32,767 characters for a whole command. */
+const LONGEST_NAMES = 20_000;
 /** A text larger than this is not shown, and its lines are not counted. */
 const MOST_BYTES = 1024 * 1024;
 /** Where Git looks for a zero byte, too. */
@@ -75,6 +79,8 @@ type Head = {
   /** Against the branch it follows. Undefined when it follows none that is there. */
   distance: { ahead: number; behind: number } | undefined;
   untracked: string[];
+  /** Those Git knows that are not as in the last commit, conflicts too. */
+  changed: string[];
   conflicts: Set<string>;
 };
 
@@ -160,11 +166,17 @@ export class Repository {
           )
         : null;
     this.#bases = { uncommitted: base, ...(left && { wholeBranch: left }) };
+    const since =
+      left && left !== base
+        ? await this.#once("since", `${left} ${base}`, () =>
+            this.#names(["diff-tree", "-r", "--name-only", "--no-renames", left, base]),
+          )
+        : [];
     const uncommitted = this.#changes(base, head);
     const [changes, wholeBranch, distance, message, underWay, wasHere] = await Promise.all([
       uncommitted,
       // Nothing is committed on it yet.
-      left === base ? uncommitted : left ? this.#changes(left, head) : null,
+      left === base ? uncommitted : left ? this.#changes(left, head, since) : null,
       head.distance ?? this.#unpushed(head, hasRemote, refs.refs),
       commit ? this.#messageOf(commit) : "",
       this.#underWay(branch),
@@ -1507,6 +1519,7 @@ export class Repository {
       upstream: null,
       distance: undefined,
       untracked: [],
+      changed: [],
       conflicts: new Set(),
     };
     for (const line of said.toString().split("\0")) {
@@ -1518,8 +1531,10 @@ export class Repository {
         head.distance = { ahead: Math.abs(Number(rest[0])), behind: Math.abs(Number(rest[1])) };
       // Another repository inside this one ends with a slash: its files are its own.
       if (mark === "?" && !line.endsWith("/")) head.untracked.push(line.slice(2));
+      if (mark === "1") head.changed.push(line.split(" ").slice(8).join(" "));
       if (mark === "u") head.conflicts.add(line.split(" ").slice(10).join(" "));
     }
+    head.changed.push(...head.conflicts);
     return head;
   }
 
@@ -1544,11 +1559,14 @@ export class Repository {
     );
   }
 
-  /** `to`: a commit, or the files as they are now. */
-  async #changes(base: string, to: { commit: string } | Head): Promise<GitChanges> {
+  /** `to`: a commit, or the files as they are now. `since`: what the last commit has changed after `base`. */
+  async #changes(base: string, to: { commit: string } | Head, since: string[] = []): Promise<GitChanges> {
     const { untracked, conflicts } = "untracked" in to ? to : { untracked: [], conflicts: new Set<string>() };
     const committed = "untracked" in to ? undefined : to.commit;
-    const said = await this.#git([
+    // Without their names Git compares every file there is, which status has done just now.
+    const named = "untracked" in to ? [...since, ...to.changed] : undefined;
+    const isFew = named && named.length <= MOST_NAMED && named.join(" ").length <= LONGEST_NAMES;
+    const how = [
       "diff",
       "--raw",
       "--no-abbrev",
@@ -1560,7 +1578,9 @@ export class Repository {
       base,
       ...(committed === undefined ? [] : [committed]),
       "--",
-    ]);
+      ...(isFew ? named : []),
+    ];
+    const said = named?.length === 0 ? "" : await this.#git(how);
     const { files, before, after } = readDiff(said.toString());
     for (const path of conflicts) files.set(path, { lines: null, ...files.get(path), path, kind: "conflict" });
     for (const path of untracked) files.set(path, { path, kind: "new", lines: null });

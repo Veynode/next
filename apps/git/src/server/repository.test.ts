@@ -107,6 +107,23 @@ test("a branch is compared with where it left the main one", async () => {
   await expect(repository.switchTo("nowhere", false)).rejects.toThrow("nowhere");
 });
 
+test("only the files that differ are compared, and none of them is missed", async () => {
+  put("two words *.txt", "x\n");
+  await firstCommit();
+  await run("switch", "--quiet", "--create", "feature");
+  put("a.txt", "three\n");
+  put("src/b.txt", "c\n");
+  await run("commit", "--quiet", "--all", "--message=on the branch");
+  // As on the main branch again, but not committed.
+  put("a.txt", "one\ntwo\n");
+  put("two words *.txt", "y\n");
+  await run("rm", "--quiet", "gone.txt");
+  const { uncommitted, wholeBranch } = await (await open()).status();
+  const both = ["deleted gone.txt +0 -1", "changed two words *.txt +1 -1"];
+  expect(brief(uncommitted)).toEqual(["changed a.txt +2 -1", ...both]);
+  expect(brief(wholeBranch!)).toEqual([both[0]!, "changed src/b.txt +1 -1", both[1]!]);
+});
+
 test("a new branch is pushed to one of its name, and a pull brings what others pushed", async () => {
   await firstCommit();
   await withRemote();
