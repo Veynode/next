@@ -10,6 +10,7 @@ import type {
 } from "./acp";
 import type { AppCall, AppNote, AppResult, OwnApp } from "./apps";
 import type { Answer, ChosenIcon } from "./requests";
+import type { PageIcon } from "./web";
 
 /** A coding agent this computer can run. `inTerminal`: the person has its own program, which a terminal can start. */
 export type Agent = { id: string; name: string; inTerminal?: boolean };
@@ -203,9 +204,9 @@ export type BenchTab =
   | { id: string; kind: "file"; path: string; brought?: true }
   /**
    * A web page in a browser of the session's computer. `url`: empty until the person says one. `title` and `icon`: the
-   * page's own, the icon as a small PNG in a data URL.
+   * page's own.
    */
-  | { id: string; kind: "web"; url: string; title?: string | undefined; icon?: string | undefined }
+  | { id: string; kind: "web"; url: string; title?: string | undefined; icon?: PageIcon | undefined }
   /** One of the Apps that come with Veynode. Its id is its name. */
   | { id: string; kind: "own"; app: OwnApp }
   | { id: string; kind: "app"; appId: string; title: string; server: string }

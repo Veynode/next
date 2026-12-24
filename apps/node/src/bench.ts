@@ -1,4 +1,4 @@
-import { addressOf, type Bench as BenchState, type BenchTab } from "@veynode/protocol";
+import { addressOf, type Bench as BenchState, type BenchTab, type PageIcon } from "@veynode/protocol";
 
 /** How long a closed tab can come back, as it was. */
 const REOPEN_MS = 60_000;
@@ -62,10 +62,10 @@ export class Bench {
   }
 
   /** Null: the page has none. */
-  setIcon(id: string, icon: string | null): void {
+  setIcon(id: string, icon: PageIcon | null): void {
     const tab = this.all.find((one) => one.id === id);
     // Each device that shows the page anew says it once more.
-    if (tab?.kind !== "web" || (tab.icon ?? null) === icon) return;
+    if (tab?.kind !== "web" || tab.icon?.png === icon?.png) return;
     const { icon: _, ...rest } = tab;
     this.change(id, () => ({ ...rest, ...(icon !== null && { icon }) }));
   }

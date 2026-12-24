@@ -1,4 +1,4 @@
-import { isLocalAddress, MOST_ICON } from "@veynode/protocol"
+import { isLocalAddress, MOST_ICON, type PageIcon } from "@veynode/protocol"
 
 import { drawIcon, iconsOf, type Named } from "./in-page"
 
@@ -12,7 +12,7 @@ const SOON_MS = 300
 /** So much of a file is read. Some have all sizes up to 256 px in one, and that is still less. */
 const MOST_BYTES = 400_000
 const MOST_TRIES = 3
-/** In px, for one of 20 in a tab on a phone that has three for each. */
+/** In px, for the one in a tab of a phone, which has three for each. */
 const WANTED = 60
 
 /**
@@ -20,9 +20,9 @@ const WANTED = 60
  * Its own browser gets the picture and draws it: `localhost` and a sign-in are those of that one, a site does not hear
  * who looks from where, and what it sends is only ever opened where the page itself is.
  */
-export async function followIcon(ask: Ask, frameId: string, tell: (icon: string | null) => void): Promise<never> {
+export async function followIcon(ask: Ask, frameId: string, tell: (icon: PageIcon | null) => void): Promise<never> {
   let known: string | undefined
-  let told: string | null | undefined
+  let told: PageIcon | null | undefined
   for (;;) {
     // The answer comes when there is something new to say. When the page becomes another one, this is what fails.
     const { result } = await ask<Evaluated<string>>("Runtime.evaluate", {
@@ -32,7 +32,7 @@ export async function followIcon(ask: Ask, frameId: string, tell: (icon: string 
     })
     known = result.value ?? "{}"
     const icon = await iconOf(ask, frameId, JSON.parse(known) as { at?: string; icons?: Named[] })
-    if (icon !== undefined && icon !== told) tell((told = icon))
+    if (icon !== undefined && (told === undefined || icon?.png !== told?.png)) tell((told = icon))
     await new Promise((done) => setTimeout(done, icon ? REST_MS : SOON_MS))
   }
 }
@@ -77,16 +77,16 @@ function mayAsk(at: string, url: string): boolean {
 type Loaded = { resource: { success: boolean; stream?: string; headers?: Record<string, string> } }
 type Part = { data: string; base64Encoded?: boolean; eof: boolean }
 
-async function read(ask: Ask, frameId: string, url: string): Promise<string | null> {
+async function read(ask: Ask, frameId: string, url: string): Promise<PageIcon | null> {
   const file = url.startsWith("data:") ? url : await load(ask, frameId, url)
   if (!file) return null
   const world = { frameId, worldName: "Veynode's icon" }
   const { executionContextId: contextId } = await ask<{ executionContextId: number }>("Page.createIsolatedWorld", world)
-  const { result } = await ask<Evaluated<string>>("Runtime.evaluate", {
+  const { result } = await ask<Evaluated<PageIcon | null>>("Runtime.evaluate", {
     ...{ expression: `(${drawIcon.toString()})(${JSON.stringify(file)})`, contextId },
     ...{ awaitPromise: true, returnByValue: true },
   })
-  return result.value && result.value.length <= MOST_ICON ? result.value : null
+  return result.value && result.value.png.length <= MOST_ICON ? result.value : null
 }
 
 /** As a data URL. Null: there is no picture there, or a very large one. */

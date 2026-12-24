@@ -273,9 +273,13 @@ const requestSchemas = {
   "web/icon": z.object({
     ...{ sessionId, tabId: z.string() },
     icon: z
-      .string()
-      .max(MOST_ICON)
-      .regex(/^data:image\/png;base64,[\w+/]+=*$/)
+      .object({
+        png: z
+          .string()
+          .max(MOST_ICON)
+          .regex(/^data:image\/png;base64,[\w+/]+=*$/),
+        ink: z.enum(["dark", "light"]).optional(),
+      })
       .nullable(),
   }),
   /** Gets Veynode's own browser onto that computer. The answer comes when it is there, and `web_engines` till then. */

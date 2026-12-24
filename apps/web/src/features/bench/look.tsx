@@ -1,5 +1,5 @@
-import { type BenchTab, isLocalAddress, type OwnApp } from "@veynode/protocol"
-import { AppSticker, fileSticker, Sticker, type StickerKind } from "@veynode/ui"
+import { type BenchTab, isLocalAddress, type OwnApp, type PageIcon } from "@veynode/protocol"
+import { fileSticker, Sticker, type StickerKind } from "@veynode/ui"
 
 import { nodes, usePlace } from "../../data/node"
 import type { Place } from "../../data/nodes"
@@ -57,9 +57,29 @@ export function TabIcon({ sessionId, tab, size }: { sessionId: string; tab: Benc
   if (tab.kind === "app") return <SessionAppIcon sessionId={sessionId} server={tab.server} size={size} />
   if (tab.kind === "desktop") return <DesktopIcon sessionId={sessionId} size={size} />
   // The page's own as soon as it is known, in the place of the globe.
-  if (tab.kind === "web" && tab.icon) return <AppSticker name="" logo={tab.icon} size={size} flat={false} />
+  if (tab.kind === "web" && tab.icon) return <SiteIcon icon={tab.icon} size={size} />
   const kind = lookOf(tab).sticker(tab as never)
   return kind && <Sticker kind={kind} size={size} flat={false} />
+}
+
+/** Turned from dark to light or back, in the same hue. */
+const SEEN = {
+  dark: "dark:invert dark:hue-rotate-180",
+  light: "invert hue-rotate-180 dark:invert-0 dark:hue-rotate-0",
+}
+
+/** As the site has drawn it, and no sticker. Only what would not be seen on the app's ground is turned from dark to light. */
+function SiteIcon({ icon: { png, ink }, size }: { icon: PageIcon; size: number }) {
+  return (
+    <img
+      src={png}
+      alt=""
+      decoding="sync"
+      className={`pointer-events-none shrink-0 object-contain ${ink ? SEEN[ink] : ""}`}
+      // As large as the drawing of a sticker of this size.
+      style={{ width: size, height: size, padding: size / 10 }}
+    />
+  )
 }
 
 function DesktopIcon({ sessionId, size }: { sessionId: string; size: number }) {

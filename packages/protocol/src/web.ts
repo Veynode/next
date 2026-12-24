@@ -140,7 +140,9 @@ export function addressOf(text: string): string {
   return `https://www.google.com/search?${new URLSearchParams({ q: said })}`;
 }
 
-/** So long the icon of a page may be: each device gets those of all tabs with them. */
+/** The icon of a page, as a data URL. `ink`: all of it is so dark, or so light, that it is not seen on a ground like it. */
+export type PageIcon = { png: string; ink?: "dark" | "light" | undefined };
+/** So long it may be: each device gets those of all tabs with them. */
 export const MOST_ICON = 24_000;
 
 /** An address on the computer itself, which another one does not reach. */

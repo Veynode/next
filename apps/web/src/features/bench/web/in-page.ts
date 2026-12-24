@@ -1,4 +1,4 @@
-import type { PageElement } from "@veynode/protocol"
+import type { PageElement, PageIcon } from "@veynode/protocol"
 
 /**
  * What runs in the web page itself. Each function goes there as its own text, so it uses only what it is given and what
@@ -503,11 +503,8 @@ export async function iconsOf(known: string | undefined): Promise<string> {
   })
 }
 
-/**
- * Draws an icon, given as a data URL, as a small PNG. It is shown on white paper, so one that is itself nearly white
- * gets dark paper here. Null: it is no picture, or there is nothing on it.
- */
-export async function drawIcon(file: string): Promise<string | null> {
+/** Draws an icon, given as a data URL, as a small PNG. Null: it is no picture, or there is nothing on it. */
+export async function drawIcon(file: string): Promise<PageIcon | null> {
   const [LARGEST, MOST] = [64, 2048]
   const [, type = "", isBase64, data = ""] = /^data:([^;,]*)(?:;(?!base64)[^;,]*)*(;base64)?,(.*)$/s.exec(file) ?? []
   const bytes = isBase64 ? atob(data) : unescape(encodeURIComponent(decodeURIComponent(data)))
@@ -535,19 +532,17 @@ export async function drawIcon(file: string): Promise<string | null> {
     pen.imageSmoothingQuality = "high"
     pen.drawImage(picture, (side - w) / 2, (side - h) / 2, w, h)
     const { data: px } = pen.getImageData(0, 0, side, side)
-    let [solid, light] = [0, 0]
+    let [all, dark, light] = [0, 0, 0]
     for (let at = 0; at < px.length; at += 4) {
-      solid += px[at + 3]!
-      light += px[at + 3]! * (0.2126 * px[at]! + 0.7152 * px[at + 1]! + 0.0722 * px[at + 2]!)
+      const [red, green, blue, solid] = [px[at]!, px[at + 1]!, px[at + 2]!, px[at + 3]!]
+      const shine = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+      all += solid
+      if (shine < 70) dark += solid
+      if (shine > 210) light += solid
     }
-    if (solid === 0) return null
-    // All of it is covered, or it can be seen on white.
-    if (solid / (side * side * 255) < 0.95 && light / solid > 200) {
-      pen.globalCompositeOperation = "destination-over"
-      pen.fillStyle = "#23262e"
-      pen.fillRect(0, 0, side, side)
-    }
-    return canvas.toDataURL("image/png")
+    if (all === 0) return null
+    const png = canvas.toDataURL("image/png")
+    return dark > all * 0.97 ? { png, ink: "dark" } : light > all * 0.97 ? { png, ink: "light" } : { png }
   } catch {
     return null
   }

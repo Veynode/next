@@ -53,10 +53,10 @@ test("Git is there once, and opened again it is not also the closed one", () => 
 test("a page keeps its icon while it stays on its site, and says the same one only once", () => {
   const said: (string | undefined)[] = [];
   const bench = new Bench([{ id: "w", kind: "web", url: "http://localhost:3000/a" }], ([tab]) =>
-    said.push(tab?.kind === "web" ? tab.icon : "gone"),
+    said.push(tab?.kind === "web" ? tab.icon?.png : "gone"),
   );
-  bench.setIcon("w", "icon");
-  bench.setIcon("w", "icon");
+  bench.setIcon("w", { png: "icon" });
+  bench.setIcon("w", { png: "icon" });
   bench.moveWeb("w", "http://localhost:3000/b", "B");
   expect(said).toEqual(["icon", "icon"]);
   bench.moveWeb("w", "http://localhost:3001/", "Another");
