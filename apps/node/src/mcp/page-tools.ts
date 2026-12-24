@@ -247,8 +247,8 @@ const madeBy = (url: string) =>
   url.startsWith("blob:") && URL.canParse(new URL(url).origin) ? new URL(url).origin : url;
 /** One without a host, such as a file, is a site by itself. */
 const siteOf = (url: string) => new URL(madeBy(url)).host || url.replace(/#.*/s, "");
-/** What a page writes into a frame by itself. */
-const isOwn = (url: string) => url.startsWith("about:");
+/** What a page writes into a frame by itself. One that has yet to load, as far down the page, has no address. */
+const isOwn = (url: string) => url === "" || url.startsWith("about:");
 
 const reading = (site: string): Need => ({
   id: site,

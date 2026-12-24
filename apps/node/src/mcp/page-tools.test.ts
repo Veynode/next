@@ -152,7 +152,7 @@ test("allowed once is for all of one call, with the frames that a picture has in
   [answer, places, frames] = [
     "once",
     ["https://github.com/"],
-    ["about:srcdoc", "https://pay.example/", "https://pay.example/2"],
+    ["about:srcdoc", "", "https://pay.example/", "https://pay.example/2"],
   ];
   expect((await call("screenshot_page", places[0]!)).text).toStartWith("image\nShop\nhttps://github.com/");
   expect(asked).toEqual(["Read github.com", "Read pay.example"]);
