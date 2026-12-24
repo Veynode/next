@@ -1208,18 +1208,23 @@ html[data-stack-tight] [data-slot="chat-room"] {
   gap: 0;
   width: fit-content;
   margin-inline: auto;
-  /* Something came while the reader was further up, or waits for their answer: it says so, in the accent. */
-  &[data-news] {
+  & > svg {
+    border-radius: var(--corner-round);
+    transition:
+      background-color var(--dur-glide) var(--ease-out),
+      color var(--dur-glide) var(--ease-out),
+      padding var(--dur-glide) var(--ease-out);
+  }
+  /* Something came while the reader was further up, or waits for their answer: its arrow says so. Not all of it, which
+     would look like a bubble of the person's own. */
+  &[data-news] > svg {
+    padding: 3px;
     background: var(--primary);
     color: var(--primary-foreground);
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--primary) 85%, #000),
-      0 4px 14px color-mix(in srgb, var(--primary) 25%, transparent);
   }
-  @media (hover: hover) {
-    &[data-news]:hover {
-      background: var(--primary-hover);
-    }
+  &[data-news="asks"] > svg {
+    background: var(--waiting);
+    color: var(--ground);
   }
   /* The reader is at the end. */
   &[inert] {
@@ -1253,10 +1258,10 @@ html[data-stack-tight] [data-slot="chat-room"] {
 }
 /* On a narrow phone its words make room for those of the other. */
 [data-slot="chat-room"]:has([data-news]) [data-slot="chat-action"] {
-  max-width: calc(100% - 160px);
+  max-width: calc(100% - 163px);
 }
 [data-slot="chat-room"]:has([data-news="asks"]) [data-slot="chat-action"] {
-  max-width: calc(100% - 184px);
+  max-width: calc(100% - 187px);
 }
 /* For a finger, what can be done with a selection is in its place. */
 @media (pointer: coarse) {
@@ -1274,7 +1279,7 @@ html[data-stack-tight] [data-slot="chat-room"] {
   & > span {
     display: block;
     width: max-content;
-    padding-inline: 4px 8px;
+    padding-inline: 7px 8px;
   }
 }
 
