@@ -1,5 +1,5 @@
 import { AppHost, type ChatApp } from "@veynode/chat/log"
-import type { BenchTab, Method, Params, Results } from "@veynode/protocol"
+import { type BenchTab, type Method, type Params, type Results, SHARED_SANDBOX } from "@veynode/protocol"
 
 import { BASE, HOSTED } from "./hosted"
 import { Disconnected } from "./link"
@@ -110,7 +110,11 @@ export class AppStore {
       // It is an address of this computer's own (`*.localhost`), on a phone too. The policy of the hosted page is also
       // that of what is put into a frame, so there the service has it.
       sandbox: (url) =>
-        HOSTED ? `${BASE}api/app${new URL(url).search}` : isOwnHost(location.hostname) ? url : undefined,
+        HOSTED
+          ? `${BASE.slice(0, -1)}${SHARED_SANDBOX}${new URL(url).search}`
+          : isOwnHost(location.hostname)
+            ? url
+            : undefined,
       onCall: async (tool, args, how) => {
         try {
           return await this.#request("app/call", { ...at, tool, arguments: args, ...how })
