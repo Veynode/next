@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 54;
+export const PROTOCOL_VERSION = 55;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 24;
 /** Since this one, `session/prompt` and `session/unqueue` can be asked again when nobody knows whether they arrived. */
@@ -19,7 +19,7 @@ export const UPDATE_PROTOCOL = 49;
 /** Since this one an agent can be asked for a chat's title: `session/suggest_title`. */
 export const SUGGEST_TITLE_PROTOCOL = 53;
 /** Since this one a computer reads which Apps the Marketplace has: `store/apps`. */
-export const STORE_APPS_PROTOCOL = 54;
+export const STORE_APPS_PROTOCOL = 55;
 /** The code a node closes a socket with whose page did not say its key: it hears and says nothing. */
 export const LOCKED = 4001;
 
