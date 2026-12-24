@@ -708,8 +708,11 @@
 }
 
 /* The head of a dialog in a window ends before what closes it, in the right corner. */
-[data-slot="dialog-content"]:has(> [data-corner]) [data-slot="dialog-header"] {
-  padding-right: 2.5rem;
+[data-slot="dialog-content"]:has(> [data-corner]) {
+  --head-side: 2.5rem;
+}
+[data-slot="dialog-header"] {
+  padding-right: var(--head-side, 0px);
 }
 /* The head of a dialog on a phone: its name in the middle, under the handle, and in the left corner the way out: what
    closes it, or on a page of it what leads back. That is a circle about the middle of the dialog's own corner, in line
@@ -720,7 +723,7 @@
   text-wrap: balance; /* no word alone on the last line */
   > [data-slot="dialog-title"] {
     flex: 1;
-    padding-inline: 2.5rem;
+    padding-inline: var(--title-side, 2.5rem);
   }
   /* A thing, its icon and its name: in the middle as one. */
   &:not(:has(> [data-slot="dialog-title"])) {
@@ -742,14 +745,10 @@
 
 /* One that asks is left with its Cancel: a circle that does the same would be one button too many. */
 :is([data-slot="drawer-popup"], [data-slot="dialog-content"]):has([data-slot="dialog-answers"]) {
+  --head-side: 0px;
+  --title-side: 0px;
   [data-corner] {
     display: none;
-  }
-  [data-slot="dialog-header"] {
-    padding-right: 0;
-  }
-  [data-slot="dialog-title"] {
-    padding-inline: 0;
   }
 }
 
@@ -799,11 +798,14 @@ html[data-stack-tight] [data-slot="dialog-content"] {
 :is([data-slot="drawer-popup"], [data-slot="drawer-overlay"])[data-ending-style] {
   opacity: 0;
   transition-duration: var(--dur-glide);
-  transition-timing-function: var(--ease-in);
+  transition-timing-function: var(--drawer-leaves, var(--ease-in));
+}
+[data-slot="drawer-overlay"][data-ending-style] {
+  transition-property: var(--overlay-leaves, opacity);
 }
 /* Let go of, it is on its way already, and goes on evenly. */
 :is([data-slot="drawer-popup"], [data-slot="drawer-overlay"])[data-ending-style][data-swipe-dismiss] {
-  transition-timing-function: linear;
+  transition-timing-function: var(--drawer-leaves, linear);
   /* iOS shows no frame for up to 90ms after a field has lost the focus: a third of it would be over by then. */
   @supports (-webkit-touch-callout: none) {
     html[data-stack-keyboard] & {
@@ -824,13 +826,9 @@ html[data-stack-tight] [data-slot="dialog-content"] {
     }
   }
   &:has(~ [data-slot="dialog-portal"] > [data-slot="drawer-overlay"]:not([data-ending-style])) {
-    > [data-slot="drawer-overlay"] {
-      transition: none;
-    }
+    --overlay-leaves: none;
     /* It makes room at once, or it would stand in the dark behind the new one. */
-    [data-slot="drawer-popup"] {
-      transition-timing-function: var(--ease-morph);
-    }
+    --drawer-leaves: var(--ease-morph);
   }
 }
 [data-slot="drawer-content"] {
@@ -915,12 +913,13 @@ html[data-stack-bleed] [data-slot="drawer-popup"] {
 /* The words of all rows on a page begin in one line, whatever icon is before them: each icon is in the middle of a
    column as wide as a sticker. A list that has only line icons needs less. */
 [data-slot="card"] > [data-slot="item-group"] [data-slot="item-media"][data-variant="icon"] {
-  width: 38px;
+  width: var(--icon-column, 38px);
 }
 [data-slot="card"]
-  > [data-slot="item-group"]:has([data-slot="item-media"] > .lucide):not(:has([data-slot="item-media"] > :not(.lucide)))
-  [data-slot="item-media"][data-variant="icon"] {
-  width: 28px;
+  > [data-slot="item-group"]:has([data-slot="item-media"] > .lucide):not(
+    :has([data-slot="item-media"] > :not(.lucide))
+  ) {
+  --icon-column: 28px;
 }
 
 [data-slot="avatar"] {
