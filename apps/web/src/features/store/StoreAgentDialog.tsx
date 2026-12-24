@@ -81,8 +81,13 @@ function Listed({ id, first, there }: AboutProps) {
   const { data: size } = useQuery(sizeQuery(first, id))
   const agent = data?.find((one) => one.id === id)
   if (!agent)
-    return data || error ? (
-      <DialogSubject icon={null} name={error?.message ?? "This agent is not in the store any more"} />
+    return error ? (
+      <>
+        <DialogSubject icon={null} name="This agent cannot be shown now" />
+        <p className="text-sm wrap-anywhere text-muted-foreground max-md:text-base">{error.message}</p>
+      </>
+    ) : data ? (
+      <DialogSubject icon={null} name="This agent is not in the Marketplace any more" />
     ) : (
       <Spinner className="mx-auto my-6" />
     )
@@ -147,30 +152,35 @@ function Listed({ id, first, there }: AboutProps) {
 const inMegabytes = (bytes: number) => (bytes < 1e6 ? "Less than 1 MB" : `${Math.round(bytes / 1e6)} MB`)
 
 function Install({ place, id, isOnly }: { place: Place; id: string; isOnly: boolean }) {
-  const { data } = useQuery(storeQuery(place))
+  const { data, error, refetch } = useQuery(storeQuery(place))
   const agent: StoreAgent | undefined = data?.find((one) => one.id === id)
   const { install, isInstalling } = useInstallAgent(place, { id })
   const navigator = useAppNavigator()
   const { version, installed, canInstall = false } = agent ?? {}
   const isCurrent = installed !== undefined && installed === version
-  const what = !agent
-    ? "…"
-    : isCurrent
-      ? isOnly
-        ? "Start a chat"
-        : "Chat"
-      : !canInstall
-        ? "Not here"
-        : installed
-          ? "Update"
-          : "Install"
+  // That computer could not read the list.
+  const failed = !agent && error !== null
+  const what = failed
+    ? "Try again"
+    : !data
+      ? "…"
+      : isCurrent
+        ? isOnly
+          ? "Start a chat"
+          : "Chat"
+        : !canInstall
+          ? "Not here"
+          : installed
+            ? "Update"
+            : "Install"
   const button = (
     <Button
       size={isOnly ? "lg" : "sm"}
       variant={isOnly ? "default" : "outline"}
       aria-label={isOnly ? undefined : `${what} on ${place.name}`}
-      disabled={(!canInstall && !isCurrent) || isInstalling}
-      onClick={isCurrent ? () => startWith(navigator, place, id) : install}
+      title={failed ? error.message : undefined}
+      disabled={(!canInstall && !isCurrent && !failed) || isInstalling}
+      onClick={failed ? () => void refetch() : isCurrent ? () => startWith(navigator, place, id) : install}
     >
       {isInstalling && <Spinner />}
       {what}
