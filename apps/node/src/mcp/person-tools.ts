@@ -135,10 +135,10 @@ function listChats(house: House, own: string): OwnTool {
         .toSorted((a, b) => b.updatedAt - a.updatedAt);
       const chats = found
         .slice(0, limit)
-        .map(({ id, title, agent, cwd, noFolder, status, updatedAt, said, takeover }) => ({
+        .map(({ id, title, agent, cwd, noFolder, status, updatedAt, said, takeover, startedBy }) => ({
           ...{ id, title, agent: agent ?? "terminal", folder: noFolder ? undefined : cwd },
           ...{ status: takeover ? "waiting" : status, used: new Date(updatedAt).toISOString() },
-          ...{ said: said?.slice(0, 120), this_one: id === own || undefined },
+          ...{ said: said?.slice(0, 120), started_by: startedBy, this_one: id === own || undefined },
         }));
       return JSON.stringify({ chats, more: found.length - chats.length || undefined });
     },

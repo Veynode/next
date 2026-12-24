@@ -74,7 +74,7 @@ export function FoldedFolders({ folders, open, linkTo, onUnfold }: FoldedFolders
                     {inside.slice(0, MOST).map((session) => (
                       <DropdownMenuItem
                         key={session.id}
-                        className={session.id === open ? "bg-accent" : ""}
+                        className={`${session.id === open ? "bg-accent" : ""} ${folder.under.has(session.id) ? "pl-8" : ""}`}
                         render={<Link to={linkTo(session.id)} prepare={session.agent !== undefined} />}
                       >
                         <SessionIcon session={session} size={16} />
