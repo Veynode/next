@@ -39,7 +39,8 @@ export function DetailsTab({ session }: { session: Session }) {
   const { id, cwd, noFolder } = session
   const place = usePlace(id)
   const {
-    view: { name, agents, servers },
+    name,
+    view: { agents, servers },
   } = place
   const state = useOfSession(id, (view) => view.state)
   const { all } = useAll(id, "edits")
