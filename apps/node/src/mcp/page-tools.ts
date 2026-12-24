@@ -32,6 +32,7 @@ const MOST_TITLE = 200;
 const ANSWER_MS = 40_000;
 /** One that is opened only to be looked at. */
 const USUAL: PageSize = { width: 1280, height: 800, mobile: false };
+const ANEW = "Nobody had it open, so it was just loaded: what somebody wrote or opened in it before is not there";
 const EMPTY = "Frames from another address may look empty in it, further down, and are not";
 const FIXED = "What stays in its place on the screen is in it once, where the first screen has it";
 const PHONE_HEIGHT = 874;
@@ -47,10 +48,10 @@ export function pageTools(bench: Bench, user: PageUser): OwnTool[] {
   const see = <T>(id: string, does: (seen: Seen) => Promise<T>, size?: PageSize, call = begin()): Promise<T> => {
     const { url } = webTabOf(bench, id);
     if (url === "") throw new Error("There is no page in this tab yet");
-    const isNew = size !== undefined || !web.isOpen(id);
-    return seeAt(user, call, isNew ? url : undefined, does, (look) =>
-      size ? web.lookApart(id, url, size, look) : web.look(id, url, look),
-    );
+    if (size) return seeAt(user, call, url, does, (look) => web.lookApart(id, url, size, look));
+    if (web.isOpen(id)) return seeAt(user, call, undefined, does, (look) => web.look(id, url, look));
+    const toldSo = (seen: Seen) => does({ ...seen, about: [...seen.about, ANEW] });
+    return seeAt(user, call, url, toldSo, (look) => web.look(id, url, look));
   };
   return [
     define({

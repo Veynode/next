@@ -14,6 +14,8 @@ let lines: string[];
 let asked: string[];
 let opened: string[];
 let answer: string;
+/** Whether the page runs already. */
+let isOpen: boolean;
 let consent: Consent;
 let title: string;
 let said: { level: string; text: string; times: number }[];
@@ -36,7 +38,7 @@ const look = {
   picture: () => Promise.resolve({ type: "image", data: "", mimeType: "image/jpeg" }),
 } as unknown as Look;
 const web = {
-  isOpen: () => false,
+  isOpen: () => isOpen,
   look: (_id: string, url: string, does: (look: Look) => Promise<unknown>) => {
     opened.push(url);
     return does(look);
@@ -60,6 +62,7 @@ async function call(name: string, url: string, args = {}) {
 }
 
 beforeEach(() => {
+  isOpen = false;
   [frames, lines, asked, opened, answer] = [[], ["Secret plans"], [], [], "always"];
   [title, said, consent] = ["Shop", [], new Consent()];
 });
@@ -135,6 +138,7 @@ test("what a page calls itself cannot pass for what the tool says", async () => 
 });
 
 test("an error is told also when a page logs more than there is room for", async () => {
+  isOpen = true;
   places = ["http://localhost:5173/"];
   const logged = Array.from({ length: 100 }, (_, at) => ({ level: "log", text: `${at} ${"x".repeat(990)}`, times: 1 }));
   said = [{ level: "error", text: "No list", times: 1 }, ...logged];
@@ -157,6 +161,7 @@ test("allowed once is for all of one call, with the frames that a picture has in
 });
 
 test("a long page is cut between two lines, and says where it goes on", async () => {
+  isOpen = true;
   places = ["http://localhost:5173/"];
   lines = Array.from({ length: 100 }, (_, at) => `${at + 1} ${"x".repeat(995)}`);
   const { text } = await call("read_page", places[0]!);
@@ -164,4 +169,11 @@ test("a long page is cut between two lines, and says where it goes on", async ()
   const next = await call("read_page", places[0]!, { from: Number(from) });
   expect(text).toContain(`\n${Number(from) - 1} x`);
   expect(next.text.split("\n")[3]).toStartWith(`${from} x`);
+});
+
+test("an agent hears when it is not the page that somebody had open", async () => {
+  const told = "Nobody had it open";
+  expect((await call("read_page", "http://localhost:5173/")).text).toContain(told);
+  isOpen = true;
+  expect((await call("read_page", "http://localhost:5173/")).text).not.toContain(told);
 });
