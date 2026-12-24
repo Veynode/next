@@ -404,7 +404,11 @@ function installAgent({ agents, consent, ask }: House): OwnTool {
       const one = store.find(isIt);
       if (!one) {
         const all = [...builtIn.map((agent) => ({ ...agent, by: "" })), ...store];
-        const near = all.filter(({ id, name, by }) => `${id} ${name} ${by}`.toLowerCase().includes(text));
+        const wanted = text.split(/\s+/);
+        const near = all.filter(({ id, name, by }) => {
+          const whole = `${id} ${name} ${by}`.toLowerCase();
+          return wanted.every((word) => whole.includes(word));
+        });
         const said = (near.length > 0 ? near.slice(0, MOST_FOUND) : all).map(({ id, name }) => `${name} (${id})`);
         return `${near.length > 0 ? "Which of these" : "None is called that. There are"}: ${said.join(", ")}`;
       }
