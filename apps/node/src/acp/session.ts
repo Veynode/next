@@ -86,6 +86,7 @@ import {
   withoutRepeats,
 } from "./session-state";
 
+type Beside = Pick<BaseSession, "bench" | "terminals" | "hidden">;
 /** What a side chat needs of the session it belongs to. */
 export type Parent = {
   /** Its id in the side chat's agent, once that has it for good. */
@@ -94,8 +95,8 @@ export type Parent = {
   missed: () => Iterable<SessionEvent> | undefined;
   /** Where the files sent to it are. */
   files: string;
-  /** Its tabs, which are those beside the side chat too. */
-  beside: () => Pick<BaseSession, "bench" | "terminals" | "hidden">;
+  /** Its tabs, which are those beside the side chat too. Not there before it is read from disk, or once it is removed. */
+  beside: () => Beside | undefined;
 };
 
 /**
@@ -755,7 +756,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /** The session its tabs are of. */
-  get #beside(): ReturnType<Parent["beside"]> {
+  get #beside(): Beside {
     return this.#parent?.beside() ?? this;
   }
 

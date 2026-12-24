@@ -143,7 +143,7 @@ export class Sessions {
           idIn: () => this.withAgent(parentSessionId).idIn(program.id),
           missed: () => this.withAgent(parentSessionId).missedBy(program.id),
           files: this.#store.filesOf(parentSessionId),
-          beside: () => this.get(parentSessionId),
+          beside: () => this.find(parentSessionId),
         },
       }),
     });

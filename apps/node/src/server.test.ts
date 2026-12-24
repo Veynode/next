@@ -1189,6 +1189,45 @@ test("a side chat goes with its session, and with a tab that cannot come back", 
   expect((await browser()).hello.sessions).toMatchObject([{ id: second }]);
 });
 
+test("side chats that ask or work go with their session, and so do their agents", async () => {
+  const { ask, begin, entry, until } = await browser();
+  const parent = await begin("one");
+  await ask("session/open", { sessionId: parent, after: 0 });
+  await entry("turn_end");
+  for (const words of ["ask", "wait"])
+    await ask("bench/open", { sessionId: parent, kind: "chat", prompt: text(words) });
+  const sides = (await browser()).hello.sessions.flatMap(({ id, parentSessionId }) => (parentSessionId ? [id] : []));
+  for (const sessionId of sides) await ask("session/open", { sessionId, after: 0 });
+  await entry("permission");
+  await eventually(() => readFileSync(join(home, "prompted"), "utf8").includes("wait"));
+  await ask("session/remove", { sessionId: parent });
+  for (const id of sides)
+    await until((m) => ("event" in m && m.event === "session_removed" && m.sessionId === id ? true : undefined));
+  await eventually(() => !pids().some(runs));
+  expect(readdirSync(join(home, "data", "sessions"))).toHaveLength(1);
+});
+
+test("a side chat that worked when the node stopped is there again, also when it is read before its session", async () => {
+  const { ask, begin, entry } = await browser();
+  const parent = await begin("one");
+  await ask("session/open", { sessionId: parent, after: 0 });
+  await entry("turn_end");
+  await ask("bench/open", { sessionId: parent, kind: "chat", prompt: text("wait") });
+  await eventually(() => readFileSync(join(home, "prompted"), "utf8").includes("wait"));
+  await node.stop();
+  const { all } = SessionStore.prototype;
+  const order = spyOn(SessionStore.prototype, "all").mockImplementation(function (this: SessionStore) {
+    return all.call(this).toSorted((a) => (a.session.parentSessionId ? -1 : 1));
+  });
+  node = start();
+  order.mockRestore();
+  const { sessions } = (await browser()).hello;
+  expect(sessions.map(({ parentSessionId, status }) => [parentSessionId, status])).toEqual([
+    [parent, "idle"],
+    [undefined, "idle"],
+  ]);
+});
+
 test("a side chat waits on the disk for its session, when that cannot be read", async () => {
   const { ask, begin } = await browser();
   const sessionId = await begin("one");
