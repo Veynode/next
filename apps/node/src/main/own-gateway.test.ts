@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { freePort } from "../bench/desktop";
 import { Usage } from "./arguments";
 import { keepGateway, ownGateway, usualGateway } from "./own-gateway";
 
@@ -17,8 +18,9 @@ test("what start is told of a gateway is kept, and what it is not told stays", a
   expect(ownGateway(home)).toBeUndefined();
 
   const closed = { VEYNODE_ACCOUNT_OPEN_SIGNUP: "0", VEYNODE_ACCOUNT_HOST: "0.0.0.0" };
-  expect(await keepGateway(home, { gateway: true, "gateway-port": "24871" }, closed)).toBe(true);
-  const kept = { port: 24871, host: "0.0.0.0", isOpen: false, trustsProxy: false, url: "http://127.0.0.1:24871" };
+  const port = freePort();
+  expect(await keepGateway(home, { gateway: true, "gateway-port": String(port) }, closed)).toBe(true);
+  const kept = { port, host: "0.0.0.0", isOpen: false, trustsProxy: false, url: `http://127.0.0.1:${port}` };
   expect(ownGateway(home)).toEqual(kept);
   expect(await keepGateway(home, {}, {})).toBe(false);
   expect(await keepGateway(home, { gateway: true }, {})).toBe(false);

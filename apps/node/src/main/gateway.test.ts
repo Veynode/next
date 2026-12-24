@@ -4,10 +4,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { freePort } from "../bench/desktop";
 import { serveGateway } from "./gateway";
 
 const home = mkdtempSync(join(tmpdir(), "veynode-gateway-"));
-let gateway: ReturnType<typeof serveGateway>;
+let gateway: ReturnType<typeof serveGateway> | undefined;
 let url: string;
 const links: string[] = [];
 const { log } = console;
@@ -19,14 +20,15 @@ beforeAll(() => {
   globalThis.fetch = ((at: string, { headers, ...init }: RequestInit) =>
     fetch(at, { ...init, headers: { ...(headers as object), "x-forwarded-for": `10.0.0.${++nth}` } })) as typeof fetch;
   console.log = (text: string) => void links.push(text);
-  url = "http://127.0.0.1:18631";
+  const port = freePort();
+  url = `http://127.0.0.1:${port}`;
   const options = { host: "127.0.0.1", isOpen: true, trustsProxy: false, home, web: undefined };
-  gateway = serveGateway({ ...options, port: 18631, url });
+  gateway = serveGateway({ ...options, port, url });
 });
 afterAll(async () => {
   console.log = log;
   globalThis.fetch = fetch;
-  await gateway.stop();
+  await gateway?.stop();
   rmSync(home, { recursive: true });
 });
 
@@ -98,7 +100,7 @@ test("a person's devices sign in, find and reach one another, and one that is re
   await mini.client.signOut();
   expect(await line.closed).toBe(4401);
   expect((await mac.client.read())!.devices).toHaveLength(1);
-}, 20_000);
+});
 
 test("a new password by mail opens the account only with the recovery code, which counts once", async () => {
   const bob = "bob@example.com";
@@ -115,7 +117,7 @@ test("a new password by mail opens the account only with the recovery code, whic
   expect(await phone.client.recover({ code: recoveryCode.toLowerCase() })).toEqual({ state: "in" });
   // All of its sessions ended with the reset.
   expect(await mac.client.read()).toBeNull();
-}, 20_000);
+});
 
 test("a change of the password that was cut off at its end leaves one that opens the account", async () => {
   const dan = "dan@example.com";
@@ -138,7 +140,7 @@ test("a change of the password that was cut off at its end leaves one that opens
   expect(await phone.client.signIn({ email: dan, password: second })).toEqual({ state: "in" });
   await again(second);
   expect(await phone.client.signIn({ email: dan, password: "a third long password" })).toEqual({ state: "in" });
-}, 20_000);
+});
 
 test("a passkey signs in without the password, also after that has changed", async () => {
   const eve = "eve@example.com";
@@ -170,4 +172,4 @@ test("a passkey signs in without the password, also after that has changed", asy
   expect(await mac.client.read()).toBeNull();
   const stranger = { secret: crypto.getRandomValues(new Uint8Array(32)), account };
   expect(await phone.client.signInWithPasskey(stranger).catch(String)).toContain("Sign in with your password");
-}, 20_000);
+});

@@ -370,6 +370,9 @@ const runs = (pid: number) => /^[^Z]/.test(Bun.spawnSync(["ps", "-o", "stat=", "
 async function eventually(holds: () => boolean): Promise<void> {
   while (!holds()) await Bun.sleep(20);
 }
+/** The agent has written to its file. That is there a moment before what is in it. */
+const written = (name: string) =>
+  eventually(() => existsSync(join(home, name)) && readFileSync(join(home, name), "utf8") !== "");
 const text = (words: string) => [{ type: "text" as const, text: words }];
 const kinds = (entries: SessionEntry[]) => entries.map(({ type }) => type);
 
@@ -876,7 +879,7 @@ test("without a folder a session gets an empty one, which goes with it unless th
 test("a session that is removed takes the prompts that wait in it along", async () => {
   const { ask, begin } = await browser();
   const sessionId = await begin("wait");
-  await eventually(() => existsSync(join(home, "prompted")));
+  await written("prompted");
   await ask("session/prompt", { sessionId, prompt: text("later") });
   await ask("session/remove", { sessionId });
   await eventually(() => !pids().some(runs));
@@ -890,7 +893,7 @@ test("an agent that never gets ready is ended with its session", async () => {
   writeFileSync(join(home, "hang"), "");
   const create = () => ask("session/create", { agent: "fake", cwd: home, config: {} });
   await create();
-  await eventually(() => existsSync(join(home, "pids")));
+  await written("pids");
   const [first] = pids();
   const { id: sessionId } = await create();
   await eventually(() => !runs(first!) && pids().length === 2);
@@ -1163,7 +1166,7 @@ test("an agent that goes on by itself after its turn is at work: it can ask, and
   const { ask, begin, entry, until } = await browser();
   const sessionId = await begin("go on");
   await ask("session/open", { sessionId, after: 0 });
-  await eventually(() => existsSync(join(home, "prompted")));
+  await written("prompted");
   await ask("session/cancel", { sessionId });
   const { requestId } = await entry("permission");
   await ask("session/answer", { sessionId, requestId, answer: { kind: "option", optionId: "yes" } });
@@ -1304,7 +1307,7 @@ test("a terminal goes on without a page and without the node, until its session 
     await page.ask("terminal/open", { sessionId, tabId, channel: 7, after: 0, ...grid });
     page.type(7, "pwd -P; echo $$ > pid\n");
     await page.prints(7, realpathSync(home));
-    await eventually(() => existsSync(join(home, "pid")) && readFileSync(join(home, "pid"), "utf8") !== "");
+    await written("pid");
     const pid = Number(readFileSync(join(home, "pid"), "utf8"));
     page.close();
     await node.stop();

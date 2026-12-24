@@ -261,7 +261,7 @@ function endLeft(tokenFile: string): void {
   Bun.spawnSync(["pkill", "-f", "--", `--token-file ${tokenFile.replace(/[^\w/]/g, "\\$&")}`]);
 }
 
-function freePort(): number {
+export function freePort(): number {
   const server = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
   const { port } = server;
   server.stop(true);

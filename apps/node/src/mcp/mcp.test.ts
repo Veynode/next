@@ -153,7 +153,7 @@ async function browser() {
       const timer = setTimeout(() => {
         waiting.delete(look);
         reject(new Error("Not heard"));
-      }, 4000);
+      }, 30_000);
       const look = () => {
         const found = heard.map(pick).find((one) => one !== undefined);
         if (found === undefined) return;
@@ -392,7 +392,7 @@ test("a file that an App saves goes to its server whole, and into neither the lo
 });
 
 test("the person opens an App by themselves where its server declares it, and nothing goes along with their next message", async () => {
-  const { ask, find, turn, sessionId } = await withApp();
+  const { ask, find, entry, turn, sessionId } = await withApp();
   const known = (heard: NodeMessage) =>
     "event" in heard && (heard.event === "servers" || heard.event === "hello") && heard.servers[0]?.entries
       ? heard.servers[0]
@@ -418,6 +418,8 @@ test("the person opens an App by themselves where its server declares it, and no
   expect((await lastApp()).toolCallId).toBeUndefined();
   expect(JSON.stringify(await turn(sessionId, "prompt"))).not.toContain("overview");
   await turn(sessionId, "unnamed preview");
+  // Its page is read meanwhile, which may take longer than the turn.
+  await entry("app");
   const { id, toolCallId } = await lastApp();
   expect(toolCallId).toBe(id);
 

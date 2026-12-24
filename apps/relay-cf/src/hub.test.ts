@@ -18,6 +18,8 @@ const roots = { ann: await createRoot(), bob: await createRoot() };
 type Account = keyof typeof roots;
 /** What the Worker asks of the accounts. A token is here the name of its account. */
 const accounts = Bun.serve({
+  // Without a host it may get a port that another program has on 127.0.0.1, which then answers instead.
+  hostname: "127.0.0.1",
   port: 0,
   fetch: (request) => {
     const account = request.headers.get("authorization")?.slice("Bearer ".length) as Account;
@@ -37,32 +39,36 @@ const wrangler = (...args: string[]) =>
     stdout: "pipe",
     stderr: "pipe",
   });
-let worker: ReturnType<typeof wrangler>;
+let worker: ReturnType<typeof wrangler> | undefined;
 let gateway: string;
 
 beforeAll(async () => {
   await wrangler("d1", "migrations", "apply", "DEVICES", "--local").exited;
-  const free = Bun.serve({ port: 0, fetch: () => new Response() });
+  const free = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
   const { port } = free;
   await free.stop(true);
   gateway = `http://127.0.0.1:${port}/next`;
-  worker = wrangler("dev", "--port", String(port), "--var", `ACCOUNTS_URL:http://127.0.0.1:${accounts.port}`);
+  const own = `ACCOUNTS_URL:http://127.0.0.1:${accounts.port}`;
+  // By itself it looks for a free port for its inspector and takes it later: two that start at once take the same.
+  const running = wrangler("dev", "--port", String(port), "--inspector-port", "0", "--var", own);
+  worker = running;
   await new Promise<void>((resolve, reject) => {
-    void worker.exited.then(async () => reject(new Error(`The Worker ended: ${await worker.stderr.text()}`)));
+    void running.exited.then(async () => reject(new Error(`The Worker ended: ${await running.stderr.text()}`)));
     void (async () => {
       let said = "";
       const letters = new TextDecoder();
-      for await (const part of worker.stdout) {
+      for await (const part of running.stdout) {
         said += letters.decode(part, { stream: true });
         if (said.includes("Ready on")) resolve();
       }
     })();
   });
-}, 20_000);
+  // Alone 3 seconds, and 30 while two sessions run every check at once. If it fails to start, that is known at once.
+}, 90_000);
 
 afterAll(async () => {
-  worker.kill();
-  await worker.exited;
+  worker?.kill();
+  await worker?.exited;
   await accounts.stop(true);
   rmSync(folder, { recursive: true, force: true });
 });
@@ -184,7 +190,7 @@ test("a device reaches a computer of its account, and nobody else does", async (
   expect(onlineIn(await other.news("directory"))).toMatchObject({ [mac.publicKey]: true });
   newer.socket.close();
   expect(onlineIn(await other.news("directory"))).toMatchObject({ [mac.publicKey]: false });
-}, 20_000);
+});
 
 test("a program from before is told to update, and that it is signed out, so that it stops asking", async () => {
   const old = { from: "k".repeat(43), at: Date.now().toString(), proof: "p".repeat(86) };

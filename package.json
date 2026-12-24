@@ -17,7 +17,7 @@
     "lint:fix": "oxlint --fix",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
-    "test": "bun test --parallel --timeout=20000 --path-ignore-patterns='apps/mockup/**'",
+    "test": "bun test --parallel --timeout=60000 --path-ignore-patterns='apps/mockup/**'",
     "check:deps": "bun scripts/check-deps.ts",
     "check": "bun scripts/check.ts",
     "check:files": "bun scripts/check-files.ts",

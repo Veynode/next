@@ -9,6 +9,7 @@ test("a computer hears on its line, takes calls, and says that it is there when 
   const lines: Bun.ServerWebSocket<URLSearchParams>[] = [];
   let opened = Promise.withResolvers<void>();
   using relay = Bun.serve<URLSearchParams>({
+    hostname: "127.0.0.1",
     port: 0,
     fetch: (request, server) =>
       server.upgrade(request, { data: new URL(request.url).searchParams }) ? undefined : new Response(),

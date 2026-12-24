@@ -18,6 +18,7 @@ async function signedIn(answer: (body: { name: string }) => Response | Promise<R
     passkeys: [],
   };
   const gateway = Bun.serve({
+    hostname: "127.0.0.1",
     port: 0,
     fetch: async (request) => answer((await request.json()) as { name: string }),
   });

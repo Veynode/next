@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Desktop } from "../bench/desktop";
+import { Desktop, freePort } from "../bench/desktop";
 import { TerminalClient } from "../bench/terminal-client";
 import { WebPages } from "../bench/web/pages";
 import { McpConfigStore } from "../mcp/config";
@@ -17,8 +17,8 @@ import { SessionStore } from "../store/session-store";
 import { serveGateway } from "./gateway";
 
 const ORIGIN = "http://127.0.0.1:5330";
-const PORT = 18632;
-const url = `http://127.0.0.1:${PORT}`;
+const port = freePort();
+const url = `http://127.0.0.1:${port}`;
 const ends: (() => unknown)[] = [];
 afterAll(async () => {
   for (const end of ends.toReversed()) await end();
@@ -96,7 +96,7 @@ function page(node: ReturnType<typeof serve>, of?: string) {
 
 test("the computers of an account show each other from anywhere, until one is removed", async () => {
   const gateway = serveGateway({
-    ...{ port: PORT, host: "127.0.0.1", url, home: folder(), web: undefined },
+    ...{ port, host: "127.0.0.1", url, home: folder(), web: undefined },
     ...{ isOpen: true, trustsProxy: false },
   });
   ends.push(gateway.stop);
@@ -130,4 +130,4 @@ test("the computers of an account show each other from anywhere, until one is re
   await atMac.others(([one]) => one?.online === true);
   await mini.stop();
   await atMac.others(([one]) => one?.online === false);
-}, 20_000);
+});

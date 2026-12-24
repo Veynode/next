@@ -24,6 +24,8 @@ async function account() {
   const calls = new Map<string, { ends: Socket[]; answered: () => void }>();
   let called = 0;
   const relay = Bun.serve<string | undefined>({
+    // Without a host it may get a port that another program has on 127.0.0.1, which then answers instead.
+    hostname: "127.0.0.1",
     port: 0,
     fetch: async (request, server) => {
       const asked = new URL(request.url).searchParams;
