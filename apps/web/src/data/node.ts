@@ -29,6 +29,7 @@ import {
   type Params,
   type PromptContent,
   type Results,
+  type ScheduledTask,
   type Session,
   type SessionEvent,
   type SessionState,
@@ -56,9 +57,19 @@ import { WebStore } from "./web"
 /** What can be taken away, and brought back for a moment. */
 export type Leaving = "session" | "server" | "agent"
 
+/**
+ * How far a connection is that went. `lapse`: a moment ago, and most are back before anybody has to hear of it.
+ * `reconnecting`: it takes longer. `away`: so long that it may not come back by itself soon. `off`: its computer is known
+ * not to be there. `there`: none went, also while the first one is still made.
+ */
+export type Reach = "there" | "lapse" | "reconnecting" | "away" | "off"
+const LAPSE_MS = 1500
+const PATIENCE_MS = 20_000
+
 /** What the node says of itself, for the lists. */
 export type NodeView = {
   status: LinkStatus
+  reach: Reach
   /** The version it speaks, which may be an older one. 0 until it said so. */
   protocol: number
   agents: Agent[]
@@ -66,9 +77,9 @@ export type NodeView = {
   removedAgents: Agent[]
   /** By agent: the page on which the person signs in to it, while they do. */
   signInPages: Record<string, string>
-  /** The newest first, without the side chats. */
+  /** The newest first, without `sides`. */
   sessions: Session[]
-  /** The side chats, which are in no list. */
+  /** Those that are in no list: the side chats, and the runs of scheduled tasks. */
   sides: Session[]
   folderIcons: FolderIcons
   servers: McpServerInfo[]
@@ -86,6 +97,8 @@ export type NodeView = {
   webEngines: WebEngines | undefined
   /** Its version, and a newer one. Undefined: it cannot update itself, as in development and before 49. */
   update: Update | undefined
+  /** What agents do there at set times. Undefined: it said nothing yet, or is of an older version. */
+  scheduled: ScheduledTask[] | undefined
   /** Undefined: it said nothing yet, or is of an older version, which has no tabs there. */
   global: GlobalTabs | undefined
 }
@@ -116,6 +129,7 @@ const EMPTY_STATE: SessionState = {
 const REFUSED_STATE: SessionState = { ...EMPTY_STATE, starting: false }
 const nothingYet: NodeView = {
   status: "connecting",
+  reach: "there",
   protocol: 0,
   agents: [],
   removedAgents: [],
@@ -132,6 +146,7 @@ const nothingYet: NodeView = {
   computers: [],
   webEngines: undefined,
   update: undefined,
+  scheduled: undefined,
   global: undefined,
 }
 /** One of an older version does not say every setting. Then the usual one holds. */
@@ -321,6 +336,8 @@ export class NodeStore {
   #opened = new Map<string, Opened>()
   #link: Link
   #started = false
+  /** Until more is said of a connection that went. */
+  #patience: ReturnType<typeof setTimeout> | undefined
   #draft: Draft | undefined
   /** What the person set for the next session, by agent: it holds when they choose another folder. */
   #chosen = new Map<string, Params<"session/create">["config"]>()
@@ -346,6 +363,7 @@ export class NodeStore {
     this.#link = new Link(connect, {
       status: () => {
         this.#show({ status: this.#link.status })
+        this.#follow()
         if (this.#link.status === "locked") judgeKey(false)
         // Nobody says now what is new in them.
         if (this.#link.status !== "online") for (const opened of this.#opened.values()) this.#showKept(opened)
@@ -379,15 +397,35 @@ export class NodeStore {
     return [...sessions, ...sides].find(({ id }) => id === sessionId)?.agent
   }
 
-  /** Connects now, if it waits to try again. */
-  hurry(): void {
-    if (this.#started) this.#link.hurry()
+  /** Connects now, if it waits to try again. `isAsked`: the person wants it, and sees at once that it is tried. */
+  hurry(isAsked = false): void {
+    if (!this.#started) return
+    if (this.#link.status === "offline") this.#wait(isAsked ? "reconnecting" : "lapse")
+    this.#link.hurry()
+  }
+
+  /** The link has another status. While it tries again and again, that is still the same wait. */
+  #follow(): void {
+    const { status, away } = this.#link
+    if (status !== "offline") {
+      clearTimeout(this.#patience)
+      this.#show({ reach: status === "outdated" || status === "locked" ? "away" : "there" })
+    } else if (away || this.#known.reach === "there") this.#wait("lapse")
+  }
+
+  #wait(reach: "lapse" | "reconnecting"): void {
+    clearTimeout(this.#patience)
+    if (this.#link.away || this.#isOver) return this.#show({ reach: "off" })
+    this.#show({ reach })
+    const goOn = () => (reach === "lapse" ? this.#wait("reconnecting") : this.#show({ reach: "away" }))
+    this.#patience = setTimeout(goOn, reach === "lapse" ? LAPSE_MS : PATIENCE_MS)
   }
 
   /** Whether its computer can be reached, as far as anyone knows: without that it is not tried, and with it at once. */
   expect(isThere: boolean): void {
     this.#link.away = !isThere
     if (isThere) this.hurry()
+    else if (this.#link.status === "offline") this.#wait("lapse")
   }
 
   /** Its computer is not known any more: nothing of it goes on. */
@@ -953,8 +991,10 @@ export class NodeStore {
         judgeKey(true)
         // It went with the connection it was made on.
         this.#draft = undefined
+        clearTimeout(this.#patience)
         this.#show({
           status: "online",
+          reach: "there",
           protocol: event.protocol,
           agents: event.agents,
           removedAgents: event.removedAgents ?? [],
@@ -969,6 +1009,7 @@ export class NodeStore {
           computers: event.computers,
           webEngines: event.webEngines,
           update: event.update,
+          scheduled: event.scheduled,
           global: event.global,
         })
         if (event.global) this.#keepBench(event.global.session.id, event.global.bench.tabs)
@@ -1014,6 +1055,8 @@ export class NodeStore {
         return this.#show({ ownApps: event.ownApps })
       case "update":
         return this.#show({ update: event.update })
+      case "scheduled":
+        return this.#show({ scheduled: event.scheduled })
       case "config":
         return this.#show({ config: wholeConfig(event.config) })
       case "computers":
@@ -1113,11 +1156,10 @@ export class NodeStore {
   }
 }
 
+const isListed = ({ parentSessionId, run }: Session) => parentSessionId === undefined && !run
 const inLists = (all: Session[]) => ({
-  sessions: all
-    .filter(({ parentSessionId }) => parentSessionId === undefined)
-    .toSorted((a, b) => b.createdAt - a.createdAt),
-  sides: all.filter(({ parentSessionId }) => parentSessionId !== undefined),
+  sessions: all.filter(isListed).toSorted((a, b) => b.createdAt - a.createdAt),
+  sides: all.filter((session) => !isListed(session)),
 })
 
 /** Opens the way to the node this page comes from, or to that of another computer. */
@@ -1197,6 +1239,13 @@ export function usePlaceWith(sessionId: string): Place | undefined {
     return place.node.has(sessionId) ? place : undefined
   }
   return useSyncExternalStore(nodes.subscribe, read, read)
+}
+
+/** A chat by its id, also one that is in no list. */
+export function useAnySession(sessionId: string): Session | undefined {
+  const { sessions, sides } = usePlace(sessionId).view
+  const isIt = ({ id }: Session) => id === sessionId
+  return sessions.find(isIt) ?? sides.find(isIt)
 }
 
 /** All of it, which changes many times a second while an answer is written. */

@@ -25,13 +25,13 @@ import {
   STORE_PROTOCOL,
   tabOfTakeover,
 } from "@veynode/protocol"
-import { Notice, toast } from "@veynode/ui"
+import { toast } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { Disconnected } from "../../../data/link"
 import { useOfSession, usePlace, useSession } from "../../../data/node"
-import { type Place, placeKey } from "../../../data/nodes"
+import { isGone, type Place, placeKey } from "../../../data/nodes"
 import { keepSent } from "../../../data/pictures"
 import { nodeMutation } from "../../../data/queries"
 import { readingPlace } from "../../../data/reading"
@@ -41,8 +41,10 @@ import { AgentIcon } from "../../../shell/AgentIcon"
 import { SessionAppIcon } from "../../../shell/AppIcon"
 import { connected } from "../../../shell/connected"
 import { ComputersInUse } from "../../../shell/ComputerUseNotice"
+import { ConnectionLine } from "../../../shell/ConnectionLine"
 import { startLike } from "../../../shell/new-chat"
 import { NotConnected } from "../../../shell/NotConnected"
+import { newsOf } from "../../../shell/reach"
 import { TakeoverNotice } from "../../../shell/TakeoverNotice"
 import { tell } from "../../../shell/tell"
 import { contextQuery } from "../queries"
@@ -55,7 +57,6 @@ import { useOpenSteps } from "./StepsOverlay"
 import { Talk } from "./Talk"
 import { MentionIcon } from "./MentionIcon"
 import { SideChatNotice } from "./SideChatNotice"
-import { useIsAway } from "./use-away"
 import { useMentions } from "./use-mentions"
 import { useRowParts } from "./use-row-parts"
 
@@ -68,9 +69,9 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   const state = useOfSession(sessionId, (view) => view.state)
   const readable = useOfSession(sessionId, (view) => view.readable)
   const loaded = useOfSession(sessionId, (view) => view.loaded)
-  const isAway = useIsAway(sessionId)
+  const gone = isGone(place)
   const showsTalk = (readable && (loaded || status !== "outdated")) || status === "online"
-  const works = session.status !== "idle" && !isAway
+  const works = session.status !== "idle" && !gone
   // That it worked is in the session itself, which the node sends.
   const stop = useMutation(nodeMutation("session/cancel", there))
   const configure = useMutation(nodeMutation("session/configure", there))
@@ -174,17 +175,15 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
               )}
               <ComputersInUse sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
               {!isSide && <SideChatNotice sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />}
-              {isAway && showsTalk && (
-                <Notice className="mx-auto mb-2 w-full max-w-3xl">Not connected. This is how it was last.</Notice>
-              )}
               <BackgroundShelf
-                tasks={loaded && !isAway ? state.tasks : undefined}
-                endedTasks={loaded && !isAway ? state.endedTasks : undefined}
+                tasks={loaded && !gone ? state.tasks : undefined}
+                endedTasks={loaded ? state.endedTasks : undefined}
                 works={works}
                 agentIcon={<AgentIcon agent={agentId} />}
                 onStop={onStopTask}
                 onSee={onSeeTasks}
                 onWorkflow={(id) => show({ sessionId, id })}
+                instead={{ isShown: newsOf(place) !== undefined, line: <ConnectionLine place={place} /> }}
               />
               <Writing
                 chat={sessionId}
@@ -238,7 +237,6 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                   onAnew={place.view.protocol >= STORE_PROTOCOL ? parts.onRetry : undefined}
                   onChangeModel={hasModels && status === "online" ? changeModel : undefined}
                   sessionId={sessionId}
-                  isAway={isAway}
                   waiting={{
                     queue: state.queue,
                     later: state.later,
@@ -289,17 +287,18 @@ function Writing({ chat, place, beside, isSide, ...composer }: WritingProps) {
 /** Alone, as it is drawn again with every word that comes. */
 function SessionTalk({
   sessionId,
-  isAway,
   tasks,
   ...talk
-}: { sessionId: string; isAway: boolean } & Omit<
+}: { sessionId: string } & Omit<
   ComponentProps<typeof Talk>,
   "timeline" | "readable" | "history" | "onEarlier" | "onLater" | "onToEnd" | "earlierComes" | "inline"
 >) {
   const { timeline, loaded, readable, history } = useSession(sessionId, usePage().active)
-  const { node, view } = usePlace(sessionId)
-  // Its computer is away: what is here is how it was last, and what this browser kept may be days old.
-  const isOld = readable && (!loaded || isAway)
+  const place = usePlace(sessionId)
+  const { node, view } = place
+  const gone = isGone(place)
+  // Its computer is away: what is here may be days old.
+  const isOld = readable && (!loaded || gone)
   const shown = useMemo(() => (isOld ? atRest(timeline) : timeline), [timeline, isOld])
   const inTalk = useAppInTalk(sessionId, loaded ? timeline : undefined)
   const height = inTalk?.height
@@ -309,7 +308,7 @@ function SessionTalk({
         {...talk}
         readable={readable}
         timeline={shown}
-        tasks={loaded && !isAway ? tasks : undefined}
+        tasks={loaded && !gone ? tasks : undefined}
         history={loaded ? history : Number.POSITIVE_INFINITY}
         onEarlier={(around, isClose) => void node.readEarlier(sessionId, around, isClose)}
         onLater={(around) => void node.readLater(sessionId, around)}

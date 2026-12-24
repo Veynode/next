@@ -22,6 +22,7 @@ export function BackgroundShelf({
   onStop,
   onSee,
   onWorkflow,
+  instead,
 }: TaskActions & {
   tasks: BackgroundTask[] | undefined
   /** What it did there since the person's last prompt. */
@@ -32,12 +33,14 @@ export function BackgroundShelf({
   agentIcon: ReactNode
   /** Goes to the card of a workflow, by the call that started it. */
   onWorkflow: (toolCallId: string) => void
+  /** What matters more than the tasks while it is shown, such as that there is no connection. */
+  instead?: { isShown: boolean; line: ReactNode }
 }) {
   const phone = useIsMobile()
   const button = useRef<HTMLButtonElement>(null)
   const [asked, setOpen] = useState(false)
   const tasks = useMemo(() => tasksOf(running ?? [], endedTasks), [running, endedTasks])
-  const open = asked && tasks.length > 0
+  const open = asked && tasks.length > 0 && !instead?.isShown
   // It closed as nothing is left in it. The next task is not to open it.
   if (asked && !open) setOpen(false)
   // Those they have looked at are no news any more, but the words stay as they are while the list is open.
@@ -49,6 +52,11 @@ export function BackgroundShelf({
   const [said, setSaid] = useState(now)
   if (isSaid && (said.running !== now.running || said.failed !== now.failed)) setSaid(now)
   const words = wordsOf(said.running, said.failed)
+  // The line, too, stays in it while it goes down.
+  const isInstead = instead?.isShown ?? false
+  const [hasLine, setHasLine] = useState(isInstead)
+  if (hasLine !== isInstead && (isInstead || isSaid)) setHasLine(isInstead)
+  const isShown = isInstead || isSaid
 
   const rows = tasks.map((task) => {
     const { workflow } = task
@@ -60,22 +68,26 @@ export function BackgroundShelf({
     )
   })
   return (
-    <div data-slot="background-shelf" data-shown={isSaid || undefined} inert={!isSaid}>
-      <button
-        ref={button}
-        type="button"
-        data-slot="background"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={said.running > 0 && said.failed > 0 ? `${words}, ${said.failed} failed` : undefined}
-        // Whoever is writing goes on.
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => setOpen(!open)}
-      >
-        <StateMark state={said.running > 0 ? "running" : said.failed > 0 ? "failed" : "done"} />
-        <span>{words}</span>
-        {said.running > 0 && said.failed > 0 && <i />}
-      </button>
+    <div data-slot="background-shelf" data-shown={isShown || undefined} inert={!isShown}>
+      {hasLine ? (
+        <div data-slot="background">{instead?.line}</div>
+      ) : (
+        <button
+          ref={button}
+          type="button"
+          data-slot="background"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-label={said.running > 0 && said.failed > 0 ? `${words}, ${said.failed} failed` : undefined}
+          // Whoever is writing goes on.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setOpen(!open)}
+        >
+          <StateMark state={said.running > 0 ? "running" : said.failed > 0 ? "failed" : "done"} />
+          <span>{words}</span>
+          {said.running > 0 && said.failed > 0 && <i />}
+        </button>
+      )}
       {phone ? (
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent className="gap-3">

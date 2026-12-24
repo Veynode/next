@@ -1,5 +1,5 @@
 import { useMode } from "@veynode/navigation/react"
-import { motion, SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu, Sticker } from "@veynode/ui"
+import { motion, SidebarContent, SidebarGroup, SidebarMenu, Sticker } from "@veynode/ui"
 
 import { usePageIsOld } from "../../data/new-page"
 import { useNode, useNodes } from "../../data/node"
@@ -8,6 +8,7 @@ import { useAppNavigator } from "../../navigation"
 import { computerUser } from "../../shell/computer-use"
 import { later } from "../../shell/later"
 import { NavRow } from "../../shell/NavRow"
+import { hasScheduled, markOf, scheduledOn } from "../../shell/scheduled"
 import { StartVeynode, useNeverStarted } from "../../shell/NotConnected"
 import { SessionListSkeleton } from "../agents/SessionListSkeleton"
 import { Computers } from "../bench/Computers"
@@ -19,13 +20,14 @@ const SessionList = later(async () => (await import("../agents/SessionList")).Se
 /** Seldom there. */
 const UsedComputers = later(async () => (await import("./UsedComputers")).UsedComputers, null)
 
+const LostNotice = later(async () => (await import("./LostNotice")).LostNotice, null)
 const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNotice, null)
 
 /** With `layoutScroll` a chat that is dragged stays under the pointer while the list scrolls. */
 const Content = motion.create(SidebarContent)
 
 /**
- * The app's list: the sidebar on a wide screen, the first page on a phone. New, Overview, Tabs, Marketplace and Settings,
+ * The app's list: the sidebar on a wide screen, the first page on a phone. New, Overview, Tabs, Scheduled, Marketplace and Settings,
  * then the conversations. A phone has no Overview: the same chats would be there twice. Its list has the computers, and each chat
  * what it said or asks. The sidebar can be folded to its icons, and then has the folders of the conversations
  * (`FoldedFolders`); what has no icon hides, with `group-data-[collapsible=icon]:hidden`.
@@ -40,9 +42,14 @@ export function ChatsPage() {
   const start = useNeverStarted() && phone
   // Also while only another computer has not said yet what it has.
   const coming =
-    status === "connecting" || (status === "online" && places.some(({ view }) => view.status === "connecting"))
+    status === "connecting" ||
+    (status === "online" && places.some(({ view }) => view.status === "connecting")) ||
+    places.some(({ reach }) => reach === "lapse" || reach === "reconnecting")
   // The chats are in the list as they were last. That one computer of several is away, Overview and its chats say.
   const offline = places.every(({ view }) => view.status !== "online" && view.status !== "connecting")
+  const lost = offline
+    ? (places.find(({ reach }) => reach === "lapse" || reach === "reconnecting") ?? places[0])
+    : undefined
   return (
     <>
       {/* The first row sits level with the title of the page beside it. */}
@@ -59,6 +66,15 @@ export function ChatsPage() {
               />
             )}
             <GlobalRow />
+            {hasScheduled(places) && (
+              <NavRow
+                page="/scheduled"
+                to={navigator.href("/scheduled")}
+                icon={<Sticker kind="calendar" size={24} />}
+                label="Scheduled"
+                mark={markOf(scheduledOn(places))}
+              />
+            )}
             <NavRow overlay="store" icon={<Sticker kind="store" size={24} />} label="Marketplace" />
             <NavRow
               page="/settings"
@@ -84,14 +100,7 @@ export function ChatsPage() {
       </Content>
       {places.some(computerUser) && <UsedComputers />}
       {(pageIsOld || places.some(hasUpdate)) && <UpdateNotice />}
-      {offline && sessions.length > 0 && (
-        <SidebarFooter
-          role="status"
-          className="flex-none px-4 pb-[calc(12px+var(--stack-inset-bottom,0px))] text-sm text-muted-foreground group-data-[collapsible=icon]:hidden"
-        >
-          Not connected
-        </SidebarFooter>
-      )}
+      {lost && sessions.length > 0 && <LostNotice place={lost} canTry={phone} />}
     </>
   )
 }

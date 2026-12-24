@@ -22,8 +22,8 @@ type Waiting = { at: number; asked?: string | undefined };
 type Options = {
   pages: () => Iterable<Attending>;
   find: (sessionId: string) => Session | undefined;
-  /** Whether the person themselves stopped its last turn. */
-  wasStopped: (sessionId: string) => boolean;
+  /** Whether its last turn is nothing to tell: the person themselves stopped it, or its agent found nothing to say. */
+  isNothing: (session: Session) => boolean;
   tell: (notice: Notice, isDone: boolean) => void;
 };
 
@@ -55,7 +55,7 @@ export class Notices {
       if (now.asked !== before?.asked) this.#waiting.set(id, { at: Date.now(), asked: now.asked });
     } else if (waits?.asked !== undefined || status !== "idle") this.#waiting.delete(id);
     // A side chat is beside what the person does, and nobody waits for it elsewhere.
-    if (before?.isBusy && status === "idle" && parentSessionId === undefined && !this.options.wasStopped(id))
+    if (before?.isBusy && status === "idle" && parentSessionId === undefined && !this.options.isNothing(session))
       this.#waiting.set(id, { at: Date.now() });
     this.look();
   }
@@ -107,12 +107,13 @@ const cut = (text: string, most: number) => {
 };
 
 function noticeOf(session: Session): Notice {
-  const { title, said, asking, takeover } = session;
+  const { title, said, asking, takeover, run } = session;
   const asked = asking?.text ?? takeover?.task;
   return {
     sessionId: pageOf(session),
     title: cut(title || "New chat", 100),
     body: cut(asked === undefined ? said || "Done" : `Waits for you: ${asked}`, 300),
+    ...(run && { task: run.task }),
     // Not when something else is asked first, which stands in the chat.
     ...(takeover && (asking?.requestId ?? takeover.requestId) === takeover.requestId && { take: takeover.requestId }),
   };

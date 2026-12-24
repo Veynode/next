@@ -7,14 +7,15 @@ import { DialogHeader, DialogTitle, Spinner } from "@veynode/ui"
 import { useCallback, useMemo } from "react"
 
 import { useOfSession, usePlace, useSession } from "../../../data/node"
+import { isGone } from "../../../data/nodes"
 import { useAppNavigator } from "../../../navigation"
+import { newsOf } from "../../../shell/reach"
 import { useWhyMissing } from "../../../shell/use-session-of"
 import { followLinks } from "../follow-links"
 import { useLinks } from "../links"
 import { backToQuery } from "../queries"
 import { useOpenFile } from "../use-open-file"
 import { SessionApp } from "./SessionApp"
-import { useIsAway } from "./use-away"
 import { useRowParts } from "./use-row-parts"
 
 /** Opens the dialog of a line of steps in a chat. Only on a phone: on a wide screen a line opens in its place. */
@@ -67,11 +68,11 @@ function Instead({ children }: { children?: string | undefined }) {
 function Steps({ session, line, close }: { session: Session; line: string; close: () => void }) {
   const { id: chat, parentSessionId } = session
   const { timeline, loaded, readable } = useSession(chat)
-  const { status } = usePlace(chat).view
+  const place = usePlace(chat)
   const tasks = useOfSession(chat, ({ state }) => state.tasks)
   // As in the talk, which this lies over.
-  const isAway = useIsAway(chat)
-  const isOld = readable && (!loaded || isAway)
+  const gone = isGone(place)
+  const isOld = readable && (!loaded || gone)
   const shown = useMemo(() => (isOld ? atRest(timeline) : timeline), [timeline, isOld])
   const own = { ...useRowParts(session), line, onAsked: close }
   const openFile = useOpenFile(session, parentSessionId)
@@ -90,13 +91,9 @@ function Steps({ session, line, close }: { session: Session; line: string; close
         <StepsDialog
           {...own}
           timeline={shown}
-          tasks={loaded && !isAway ? tasks : undefined}
+          tasks={loaded && !gone ? tasks : undefined}
           missing={
-            loaded ? (
-              <FurtherBack {...own} chat={chat} timeline={timeline} />
-            ) : (
-              <Instead>{status === "connecting" || status === "online" ? undefined : "Not connected"}</Instead>
-            )
+            loaded ? <FurtherBack {...own} chat={chat} timeline={timeline} /> : <Instead>{newsOf(place)}</Instead>
           }
         />
       </AppsContext>

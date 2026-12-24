@@ -1973,7 +1973,9 @@ describe("drawn by the browser", () => {
     expect(room()).toBe(0);
     expect(field.style.caretColor).toBe("transparent");
     expect(getKeyboardState()).toEqual({ up: true, height: 330, lift: 330 });
+    expect(root().hasAttribute("data-stack-gliding")).toBe(true);
     await landed();
+    expect(root().hasAttribute("data-stack-gliding")).toBe(false);
     expect(room()).toBe(330);
     expect(cssVar("--stack-keyboard")).toBe("330px");
     expect(field.style.caretColor).toBe("");

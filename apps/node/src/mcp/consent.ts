@@ -2,8 +2,8 @@ import type { PermissionOption } from "@veynode/protocol";
 
 /** Asks the person in the conversation: the option they chose, or undefined when nobody answered. */
 export type Ask = (title: string, text: string, options: PermissionOption[]) => Promise<string | undefined>;
-/** `all`: the id of what "always" allows, when that is more than this. `once`: it can be allowed for this time only. `always`: and for no longer than that. */
-export type Need = { id: string; title: string; text: string; once: boolean | "always"; all?: string };
+/** `all`: the id of what "always" allows, when that is more than this. `once`: it can be allowed for this time only. `always`: and for no longer than that. `yes`: what the button says that allows it once. */
+export type Need = { id: string; title: string; text: string; once: boolean | "always"; all?: string; yes?: string };
 
 /** Agents give up a call after a minute. They are told before that, so that they know how it stands. */
 export const ANSWER_MS = 45_000;
@@ -34,11 +34,13 @@ export class Consent {
   }
 
   /** Passes when the person allows it, now or before. Calls beside each other wait for the same answer. */
-  async get(ask: Ask, { id, title, text, once, all }: Need, ms = ANSWER_MS): Promise<void> {
+  async get(ask: Ask, { id, title, text, once, all, yes }: Need, ms = ANSWER_MS): Promise<void> {
     if (all !== undefined && this.#allowed.has(all)) return;
     if (this.#allowed.has(id) || this.#kept.delete(id)) return;
     if (this.#declined.has(id)) throw new Error(DECLINED);
-    const asked = this.#asking.get(id) ?? this.#ask(ask, { id, title, text, once, ...(all !== undefined && { all }) });
+    const asked =
+      this.#asking.get(id) ??
+      this.#ask(ask, { id, title, text, once, ...(all !== undefined && { all }), ...(yes !== undefined && { yes }) });
     asked.waiting++;
     let timer: Timer | undefined;
     const late = new Promise<undefined>((resolve) => {
@@ -53,9 +55,12 @@ export class Consent {
     if (answer !== "allowed") throw new Error(answer === "declined" ? DECLINED : CLOSED);
   }
 
-  #ask(ask: Ask, { id, title, text, once, all = id }: Need): { answer: Promise<Answer>; waiting: number } {
+  #ask(
+    ask: Ask,
+    { id, title, text, once, all = id, yes = "Allow" }: Need,
+  ): { answer: Promise<Answer>; waiting: number } {
     const answer = ask(title, text, [
-      ...(once ? [{ optionId: "once", name: "Allow", kind: "allow_once" as const }] : []),
+      ...(once ? [{ optionId: "once", name: yes, kind: "allow_once" as const }] : []),
       ...(once === "always"
         ? []
         : [

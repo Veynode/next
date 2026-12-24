@@ -43,6 +43,11 @@ html[data-stack-tight] [data-slot="chat-room"] {
 [data-slot="chat-compose"]:has([data-slot="config-bar"]) [data-slot="composer-frame"]::before {
   bottom: calc(var(--config-bar-closer) - 46px - var(--stack-inset-bottom, 0px));
 }
+/* On its way with the keyboard the composer slides over a talk that goes on below it, and the keyboard is clear glass:
+   the ground then reaches down behind that. */
+html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]::before {
+  bottom: -100dvh;
+}
 
 /* So do the words under a title bar that lies over the talk: they go from just below it, and are gone behind its title.
    The bar has no ground and no line of its own. It is no blurred glass, which a phone would work out anew for each

@@ -2,9 +2,10 @@ import { useQuery } from "@tanstack/react-query"
 import { inFolder } from "@veynode/protocol"
 import { useEffect, useRef } from "react"
 
+import { Empty } from "../../../shell/Page"
 import { callsOn, editingCalls, outputText } from "../chat-edits"
 import { Pending } from "../Pending"
-import { fileQuery, useFollowed, whyNothing } from "../queries"
+import { fileQuery, useFollowed } from "../queries"
 import { useAll } from "../use-all"
 import { useWholeCalls } from "../whole-calls"
 import { AddToContext } from "./AddToContext"
@@ -17,8 +18,8 @@ import { TextFile } from "./TextFile"
 /** A file on the chat's computer, as it is there now: also after a command or the person has changed it. */
 export function FileTab(props: FileProps) {
   const { session, path } = props
-  const { data, error, isPaused } = useQuery({ ...fileQuery(session.id, path), ...useFollowed() })
-  if (!data) return <Nothing {...props} why={whyNothing({ error, isPaused })} />
+  const { data, error } = useQuery({ ...fileQuery(session.id, path), ...useFollowed() })
+  if (!data) return <Nothing {...props} error={error} />
   if (data.kind === "missing") return <Gone {...props} />
   const file = {
     ...props,
@@ -62,9 +63,9 @@ function Gone(file: FileProps) {
 }
 
 /** Without a reason it is on its way. */
-const Nothing = ({ why, ...file }: FileProps & { why: string | undefined }) => (
+const Nothing = ({ why, error, ...file }: FileProps & { why?: string | undefined; error?: Error | null }) => (
   <>
     <FileBar {...file} />
-    <Pending why={why} />
+    {why === undefined ? <Pending sessionId={file.session.id} error={error} /> : <Empty title={why} />}
   </>
 )

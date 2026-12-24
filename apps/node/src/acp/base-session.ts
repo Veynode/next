@@ -41,6 +41,7 @@ import type { KnownAgents } from "./known-agents";
 import { Log } from "./log";
 import { isNamed, isWhereItWorked, namedIn, whereIs } from "./named-files";
 import { sent, wrote } from "./outline";
+import type { Scheduled } from "./scheduled";
 
 /** What is known of a log that nobody asked for in this long is let go of. To read through one of 30 MB takes some 50 ms. */
 const FORGET_MS = 30 * 60_000;
@@ -71,6 +72,8 @@ export type Around = {
     ) => string;
   };
   letters: Letters;
+  /** What agents do at set times. */
+  scheduled: Pick<Scheduled, "all" | "find" | "set" | "remove" | "allow" | "waitsFor" | "rests" | "noteFor">;
   /** Changes how the pages look that have this session open. How many there are. */
   appear: (sessionId: string, appearance: Appearance) => number;
   /** The log of another chat, for an agent whose person named it. */

@@ -1,4 +1,4 @@
-import type { Params, PromptContent, Session } from "@veynode/protocol";
+import type { Params, PromptContent, ScheduledTask, Session } from "@veynode/protocol";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
@@ -248,13 +248,43 @@ export class Sessions {
     const { cwd } = here.session;
     const others = [...this.#sessions.values()]
       .filter((one) => one instanceof AgentSession)
-      .filter((one) => one !== here && !one.draft && !one.session.parentSessionId && one.session.cwd === cwd)
+      .filter(
+        (one) =>
+          one !== here && !one.draft && !one.session.parentSessionId && !one.session.run && one.session.cwd === cwd,
+      )
       .toSorted((a, b) => b.session.updatedAt - a.session.updatedAt);
     const prompts: string[] = [];
     // Each log has to be read.
     for (const one of [here, ...others.slice(0, MOST_RECALLED_CHATS)])
       for (const words of one.promptsBack()) if (prompts.push(words) === MOST_RECALLED) return prompts.reverse();
     return prompts.reverse();
+  }
+
+  /** Starts a run of a scheduled task. What it may do is the task's, which the chat asks for by itself. */
+  beginRun({ id: task, agent, cwd, name, text }: ScheduledTask): string {
+    const { id } = this.create(agent, cwd, [], { task });
+    const chat = this.withAgent(id);
+    try {
+      chat.prompt([{ type: "text", text }]);
+      chat.rename(name);
+    } catch (error) {
+      this.dropDraft(id);
+      throw error;
+    }
+    return id;
+  }
+
+  /** Lets go of a run, unless the person went on with it. */
+  dropRun(id: string): void {
+    if (this.#sessions.get(id)?.session.run) this.remove(id);
+  }
+
+  /** Runs of a task that is not known any more would be nowhere to be seen. */
+  adoptRuns(isKnown: (task: string) => boolean): void {
+    for (const one of this.#agentSessions()) {
+      const { run } = one.session;
+      if (run && !isKnown(run.task)) one.adopt();
+    }
   }
 
   #programOf(agent: string): AgentProgram {
@@ -264,7 +294,7 @@ export class Sessions {
   }
 
   /** A session without a prompt yet, its agent on the way. Whoever creates it drops it if none comes. */
-  create(agent: string, folder: string | undefined, wanted: Setting[]): Session {
+  create(agent: string, folder: string | undefined, wanted: Setting[], run?: Session["run"]): Session {
     const program = this.#programOf(agent);
     if (folder !== undefined) checkFolder(folder);
     const now = Date.now();
@@ -272,7 +302,7 @@ export class Sessions {
     const place =
       folder === undefined ? { cwd: plainPath(this.#store.makeFolder(id)), noFolder: true as const } : { cwd: folder };
     const record: SessionRecord = {
-      session: { id, agent, ...place, title: "", status: "idle", createdAt: now, updatedAt: now },
+      session: { id, agent, ...place, title: "", status: "idle", createdAt: now, updatedAt: now, ...(run && { run }) },
       agentSessionId: null,
       state: { config: [], commands: [], usage: null },
     };
@@ -376,6 +406,7 @@ export class Sessions {
         ...parent,
         id,
         parentSessionId: parentId,
+        run: undefined,
         title: "",
         status: "idle",
         asking: undefined,

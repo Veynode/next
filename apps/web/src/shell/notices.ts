@@ -139,19 +139,22 @@ export function Notices(): null {
   useEffect(attend, [])
   useEffect(() => {
     // The chat goes on to what is to be done by hand: see `useTakeFromAddress`.
-    const open = (sessionId: string, take?: string) =>
-      navigator.to(sessionPages.session, { sessionId }, { search: { take } })
+    const open = (sessionId: string, take?: string, task?: string) => {
+      // Its page has what came of it, and what it asks.
+      if (task !== undefined && take === undefined) navigator.to("/scheduled/$taskId", { taskId: task })
+      else navigator.to(sessionPages.session, { sessionId }, { search: { take } })
+    }
     // The window has no push service: it is told while it is there.
-    const show = ({ sessionId, title, body, take }: Notice) => {
-      new Notification(title, { body, tag: sessionId }).onclick = () => {
+    const show = ({ sessionId, title, body, take, task }: Notice) => {
+      new Notification(title, { body, tag: task ?? sessionId }).onclick = () => {
         window.focus()
-        open(sessionId, take)
+        open(sessionId, take, task)
       }
     }
     if (windowBridge()) for (const { node } of places) node.onNotice = show
     // One was pressed: see service-worker.ts.
-    const hear = ({ data }: MessageEvent<{ open?: string; take?: string } | null>) => {
-      if (typeof data?.open === "string") open(data.open, data.take)
+    const hear = ({ data }: MessageEvent<{ open?: string; take?: string; task?: string } | null>) => {
+      if (typeof data?.open === "string") open(data.open, data.take, data.task)
     }
     const { serviceWorker } = window.navigator
     serviceWorker?.addEventListener("message", hear)

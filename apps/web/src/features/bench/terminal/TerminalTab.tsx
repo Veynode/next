@@ -9,6 +9,8 @@ import { useNode, usePlace } from "../../../data/node"
 import { unsent } from "../../../data/unsent"
 import { isGlobal, useAppNavigator } from "../../../navigation"
 import { Empty } from "../../../shell/Page"
+import { ConnectionLine } from "../../../shell/ConnectionLine"
+import { newsOf } from "../../../shell/reach"
 import { terminalLook } from "../../../shell/terminal-look"
 import type { Terminal } from "../../../data/terminals"
 import { paramOf } from "../tab-menu"
@@ -36,7 +38,8 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
   const [selected, setSelected] = useState<Selected>()
   const talk = useTalk()
   const [error, setError] = useState<string>()
-  const { node: there, view } = usePlace(session.id)
+  const at = usePlace(session.id)
+  const { node: there, view } = at
   const online = view.status === "online"
   const terminal = there.terminals.get(session.id, tab.id)
   const [screen, setScreen] = useState(() => screens.get(terminal))
@@ -135,7 +138,12 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
           </Button>
         </Notice>
       ) : (
-        !online && <Notice className="mx-3 mb-2">Not connected. What you type now is lost.</Notice>
+        newsOf(at) !== undefined && (
+          <Notice className="mx-3 mb-2">
+            <ConnectionLine place={at} />
+            <span className="min-w-0 truncate text-muted-foreground">What you type now is lost</span>
+          </Notice>
+        )
       )}
       {screen && !tab.ended && <Keys screen={screen} control={control} />}
     </div>

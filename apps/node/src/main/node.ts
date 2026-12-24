@@ -17,6 +17,7 @@ import { serve, type ServerOptions } from "../server";
 import { AccountStore } from "../store/account-store";
 import { ConfigStore } from "../store/config";
 import { FolderIconStore } from "../store/folder-icons";
+import { ScheduledStore } from "../store/scheduled-store";
 import { runningNode } from "../store/link-key";
 import { OwnAppStore } from "../store/own-apps";
 import { PushStore } from "../store/push-store";
@@ -150,6 +151,7 @@ export async function runNode(here: Options): Promise<void> {
     store: new SessionStore(home),
     folderIcons: new FolderIconStore(home),
     pushes: new PushStore(home),
+    scheduled: new ScheduledStore(home),
     mcpServers: new McpConfigStore(home),
     ownApps: new OwnAppStore(home),
     ownPrograms: { git: [process.execPath, join(programs, "git/dist/main.js")] },

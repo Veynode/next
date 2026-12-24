@@ -12,7 +12,6 @@ import {
 import { usePage } from "@veynode/navigation/react"
 import type { FileContent, FileListing, Params, Session } from "@veynode/protocol"
 
-import { Disconnected } from "../../data/link"
 import { nodes } from "../../data/node"
 
 /** After a failure, such as a folder that went. */
@@ -28,10 +27,6 @@ export function useFollowed() {
     !active || state.fetchStatus !== "idle" ? false : state.status === "error" ? AGAIN_MS : 1
   return { refetchInterval }
 }
-
-/** Why there is no answer: it waits for the connection, or it was refused. Undefined while it is on its way. */
-export const whyNothing = ({ error, isPaused }: { error: Error | null; isPaused: boolean }): string | undefined =>
-  isPaused || error instanceof Disconnected ? "Not connected" : error?.message
 
 /** What fills the context of a session's agent now. It works that out, so it is only asked when someone looks. */
 export const contextQuery = ({ id: sessionId, agent }: Session) =>

@@ -17,6 +17,7 @@ import { Awake } from "./awake";
 import type { BaseSession } from "./base-session";
 import { IdleAgents } from "./idle-agents";
 import { KnownAgents } from "./known-agents";
+import type { Scheduled } from "./scheduled";
 import { Sessions } from "./sessions";
 
 /** An App on a page of its own, and a tool that the person has to allow. */
@@ -62,6 +63,7 @@ function start(): void {
       entry: new McpEntry(),
       awake: new Awake(() => () => {}),
       idle: new IdleAgents(),
+      scheduled: {} as Scheduled,
     },
     { onSession: () => {}, onState: () => {}, onRemoved: () => {}, onEvent: (_, event) => void logged.push(event) },
   );

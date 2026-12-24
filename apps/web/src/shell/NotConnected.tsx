@@ -1,10 +1,11 @@
-import { Spinner } from "@veynode/ui"
+import { Button, Spinner } from "@veynode/ui"
 
-import { useNode, useOwnName } from "../data/node"
+import { useNode, useNodes, useOwnName } from "../data/node"
 import type { Place } from "../data/nodes"
 import { later } from "./later"
-import { HomeButton, Lost } from "./Lost"
+import { HomeButton, Lost, LostButton } from "./Lost"
 import { Empty } from "./Page"
+import { newsOf, tryNow } from "./reach"
 import { useWhyMissing } from "./use-session-of"
 
 /**
@@ -32,7 +33,8 @@ type NotConnectedProps = {
 
 /** In place of what only a computer's node can tell. */
 export function NotConnected({ place, main = false }: NotConnectedProps) {
-  const own = useNode().status
+  const { status: own, reach: ownReach } = useNode()
+  const [first] = useNodes().places
   const ownName = useOwnName().name
   const neverStarted = useNeverStarted()
   // Without the node of the one the page comes from there is no way to another one's.
@@ -46,16 +48,40 @@ export function NotConnected({ place, main = false }: NotConnectedProps) {
         <Spinner />
       </div>
     )
+  const reach = other?.reach ?? ownReach
+  const at = other ?? { name, isHere: first?.isHere ?? false, reach }
+  if (reach === "lapse" || reach === "reconnecting")
+    return (
+      <div role="status" className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
+        <Spinner />
+        {newsOf(at)}
+      </div>
+    )
   const [title, detail] =
     status === "outdated"
       ? [`This page and Veynode on ${name} are different versions`, "Update Veynode, then reload."]
       : status === "locked"
         ? ["This browser does not know Veynode's key yet", "Run vn in a terminal, and open the address it prints."]
         : [
-            `Veynode is not running on ${name}${other ? ", or it cannot be reached" : ""}`,
-            "This page connects as soon as it is.",
+            newsOf(at) ?? "Not connected",
+            reach === "off"
+              ? "This page connects as soon as it is there."
+              : `${at.isHere ? "Veynode does not run on this computer" : `Veynode does not run on ${name}, or it cannot be reached`}. This page keeps trying.`,
           ]
-  return main ? <Lost mood="inactive" title={title} detail={detail} /> : <Empty title={`${title}. ${detail}`} />
+  const again = status === "offline" && reach !== "off" && (() => tryNow(place))
+  return main ? (
+    <Lost mood="inactive" title={title} detail={detail}>
+      {again && <LostButton onClick={again}>Try now</LostButton>}
+    </Lost>
+  ) : (
+    <Empty title={`${title}. ${detail}`}>
+      {again && (
+        <Button variant="outline" onClick={again}>
+          Try now
+        </Button>
+      )}
+    </Empty>
+  )
 }
 
 /** In place of a chat that is in no list. */

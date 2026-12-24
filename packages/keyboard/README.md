@@ -40,6 +40,7 @@ Without these two views, the root container shrinks itself with the variable: `h
 | `--stack-page-zoom` | On iOS, the zoom of the page in Safari's menu while that is below 100% (`0.750`): a field needs 16px as it is seen |
 | `html[data-stack-keyboard]` | Present while the keyboard is up; use it to hide the tab bar, for example. `="bar"` when it is only the bar iOS shows for a hardware keyboard, `="leaving"` on its way down where the page follows it frame by frame, so `[data-stack-keyboard=""]` is a keyboard on the screen that stays |
 | `html[data-stack-tight]` | Present as well while it leaves less than 200 px of the page |
+| `html[data-stack-gliding]` | Present while the browser draws the move (iOS). A bar that floats over a list then has to cover what is below it as well |
 | `useKeyboard()` | `{ up, height, lift }`, for when you need to know in JS |
 
 **Inside** `StackView` / `SplitView`, the two animated length variables do not change per frame: `--stack-keyboard` changes in one step, and `--stack-safe-bottom` takes three steps as the keyboard goes away. Variables are inherited, so changing one per frame makes the whole page tree recalculate its styles, and a large page drops frames. So put a `position: fixed` bottom bar that sticks to the window outside the view, or give it a `transition`.

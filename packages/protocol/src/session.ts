@@ -83,6 +83,8 @@ export type Session = {
   archivedAt?: number | undefined;
   /** A side chat of that session: it is in a tab there, and in no list. */
   parentSessionId?: string;
+  /** A run of that scheduled task: it is in no list either, until the person goes on with it. */
+  run?: { task: string } | undefined;
 };
 
 /** What a session waits for, short enough for a list: of several questions the oldest. All of it is in its log. */
@@ -93,9 +95,9 @@ export type Asking = {
   text: string;
   /**
    * `text` is a command, all of it, so it can be answered from a list: with these options of the request. Anything else
-   * is to be looked at first, such as a change to a file.
+   * is to be looked at first, such as a change to a file. `always`: for all runs of its scheduled task.
    */
-  command?: { allow: string; reject: string } | undefined;
+  command?: { allow: string; reject: string; always?: string | undefined } | undefined;
 };
 
 /**

@@ -5,7 +5,7 @@ import { Spinner } from "@veynode/ui"
 import { useRef } from "react"
 
 import { nodes, useNodes, usePlace } from "../../data/node"
-import { showsDesktop } from "../../data/nodes"
+import { isPlaceHeld, showsDesktop } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { NotConnected } from "../../shell/NotConnected"
 import { BackButton, Empty } from "../../shell/Page"
@@ -108,7 +108,7 @@ function useOpeningGlobalTab() {
 function Blank() {
   const { places } = useNodes()
   const { open, opening } = useOpeningGlobalTab()
-  const online = places.filter(({ view }) => view.status === "online")
+  const online = places.filter(isPlaceHeld)
   const those = online.flatMap((place) =>
     place.view.global ? [{ place, sessionId: place.view.global.session.id }] : [],
   )

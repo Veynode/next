@@ -1,7 +1,7 @@
 import type { OverlayEntry } from "@veynode/navigation"
 import { useState } from "react"
 
-import { useNode, useNodes } from "../data/node"
+import { useAnySession, useNode, useNodes } from "../data/node"
 
 /** Why a chat is in no list. Undefined while a computer that may have it did not answer yet. */
 export function useWhyMissing(): string | undefined {
@@ -16,8 +16,7 @@ export function useWhyMissing(): string | undefined {
 
 /** The session an overlay is about, and what to say when there is none. */
 export function useSessionOf({ param }: OverlayEntry) {
-  const { sessions } = useNodes()
-  const found = sessions.find(({ id }) => id === param)
+  const found = useAnySession(param ?? "")
   // A removed one is still named while the dialog leaves.
   const [session, setSession] = useState(found)
   if (found && found !== session) setSession(found)

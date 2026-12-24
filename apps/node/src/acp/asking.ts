@@ -1,4 +1,7 @@
+import { ALWAYS_FOR_TASK, type Allowance } from "@veynode/protocol";
 import type { Asking, SessionEntry, SessionEvent, ToolCallUpdate, ToolKind } from "@veynode/protocol";
+
+import { relative, resolve, sep } from "node:path";
 
 import { VEYNODE } from "../mcp/servers";
 
@@ -28,7 +31,12 @@ export function askingOf(asked: Question, events: SessionEvent[], at: number): A
     requestId,
     at,
     text: cut(text),
-    ...(isPlain && { command: { allow: allow.optionId, reject: reject.optionId } }),
+    ...(isPlain && {
+      command: {
+        ...{ allow: allow.optionId, reject: reject.optionId },
+        ...(options.some(({ optionId }) => optionId === ALWAYS_FOR_TASK) && { always: ALWAYS_FOR_TASK }),
+      },
+    }),
   };
 }
 
@@ -76,6 +84,33 @@ function commandOf(toolCall: ToolCallUpdate, events: SessionEvent[]): string | u
   if (!found?.isAll) return undefined;
   const { command } = found;
   return /^\S*\/(?:ba|z)?sh -lc '([^']+)'$/.exec(command)?.[1] ?? command;
+}
+
+/**
+ * What a yes to this can hold for in all runs of a task: this very command, changes to files in its folder, or one tool
+ * of an MCP server. Undefined for all else, which is asked each time.
+ */
+export function allowanceOf(toolCall: ToolCallUpdate, events: SessionEvent[], folder: string): Allowance | undefined {
+  const kind = kindOf(toolCall, events);
+  if (kind === "execute") {
+    const command = commandOf(toolCall, events)?.trim();
+    if (!command) return undefined;
+    const cwd = said(toolCall, events, ({ rawInput }) => (rawInput as { cwd?: string } | undefined)?.cwd);
+    // Seen from its folder: without one of the person's, each run has a new one.
+    const place = relative(folder, resolve(folder, cwd ?? "")) || ".";
+    return { id: `run ${place} ${command}`, text: command };
+  }
+  if (kind === "edit") {
+    const places = said(toolCall, events, ({ locations }) => (locations?.length ? locations : undefined));
+    const isInside = (path: string) => {
+      const from = relative(folder, resolve(folder, path));
+      return from !== ".." && !from.startsWith(`..${sep}`) && resolve(from) !== from;
+    };
+    return places?.every(({ path }) => isInside(path)) ? { id: "edit", text: "Change files in its folder" } : undefined;
+  }
+  const tool = said(toolCall, events, ({ _meta }) => (_meta?.claudeCode as ClaudeMeta | undefined)?.toolName);
+  const [, server, name] = /^mcp__(.+?)__(.+)$/.exec(tool ?? "") ?? [];
+  return server && name ? { id: `tool ${tool}`, text: `${name} of ${server}` } : undefined;
 }
 
 export function cut(text: string): string {

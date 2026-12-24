@@ -2,9 +2,10 @@ import { useQuery } from "@tanstack/react-query"
 import { Link, usePage } from "@veynode/navigation/react"
 import { Spinner } from "@veynode/ui"
 
-import { type Place, placeKey, showsDesktop } from "../../data/nodes"
+import { isPlaceHeld, type Place, placeKey, showsDesktop } from "../../data/nodes"
 import { screenQuery } from "../../data/queries"
 import { ComputerIcon } from "../../shell/ComputerIcon"
+import { stateOf } from "../../shell/reach"
 import { useScreenTab } from "./use-global"
 import "./computers.css"
 
@@ -13,7 +14,7 @@ import "./computers.css"
  * come last.
  */
 export function Computers({ places }: { places: Place[] }) {
-  const isAway = ({ view }: Place) => Number(view.status !== "online" && view.status !== "connecting")
+  const isAway = (place: Place) => Number(!isPlaceHeld(place) && place.view.status !== "connecting")
   return (
     <ul data-slot="computers" aria-label="Computers">
       {places
@@ -29,8 +30,8 @@ export function Computers({ places }: { places: Place[] }) {
 function Computer({ place }: { place: Place }) {
   const tab = useScreenTab(place)
   const { data, isError } = useQuery(screenQuery(place, usePage().active))
-  const { isHere, name, view } = place
-  const online = view.status === "online"
+  const { name, view } = place
+  const online = isPlaceHeld(place)
   const coming = view.status === "connecting"
   const picture = online && !isError ? data : undefined
   const screen = picture ? (
@@ -59,9 +60,7 @@ function Computer({ place }: { place: Place }) {
         </button>
       )}
       <span data-part="name">{name}</span>
-      <span data-part="status">
-        {coming ? "Connecting" : !online ? "Not connected" : isHere ? "This computer" : "Connected"}
-      </span>
+      <span data-part="status">{coming ? "Connecting" : stateOf(place)}</span>
     </li>
   )
 }

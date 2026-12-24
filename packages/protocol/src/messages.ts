@@ -22,6 +22,7 @@ import type {
   SessionState,
   StoreAgent,
 } from "./session";
+import type { ScheduledTask } from "./scheduled";
 import type { Interrupted, Update } from "./update";
 import type { WebEngines } from "./web";
 
@@ -152,6 +153,13 @@ export type Results = {
   "notices/set": null;
   "notices/remove": null;
   "notices/attend": null;
+  "scheduled/set": string;
+  "scheduled/remove": null;
+  "scheduled/run": null;
+  "scheduled/pause": null;
+  "scheduled/see": null;
+  "scheduled/forbid": null;
+  "scheduled/result": string | null;
   "update/check": null;
   /** Those that it would break into: then it did nothing. */
   "update/now": Interrupted;
@@ -242,6 +250,8 @@ export type NodeMessage =
       webEngines?: WebEngines;
       /** Undefined from a node before 49, and from one in development. */
       update?: Update | undefined;
+      /** Undefined from a node before 51. */
+      scheduled?: ScheduledTask[];
       /** The others of the person's account. Only a page on the computer itself hears of them. */
       computers: Computer[];
     }
@@ -259,6 +269,8 @@ export type NodeMessage =
   | { event: "own_apps"; ownApps: OwnApps }
   | { event: "config"; config: Config }
   | { event: "update"; update: Update }
+  /** All of them, after one changed or ran. */
+  | { event: "scheduled"; scheduled: ScheduledTask[] }
   /** The agent of a chat that this page has open changes how the page looks, as the person asked it to. */
   | { event: "appearance"; appearance: Appearance }
   | { event: "computers"; computers: Computer[] }

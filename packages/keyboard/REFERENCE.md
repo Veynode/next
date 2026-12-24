@@ -36,6 +36,7 @@ outside it, or give the bar a transition.
 | `--stack-page-zoom` | iOS: the zoom of the page in Safari's menu while that is below 100%, such as `0.750`. A field needs 16 px as it is seen |
 | `html[data-stack-keyboard]` | present while the keyboard is up; `="bar"` when it is only the bar for a hardware keyboard, `="leaving"` on its way down where the page follows it frame by frame, else empty |
 | `html[data-stack-tight]` | present as well while it leaves less than 200 px of the page |
+| `html[data-stack-gliding]` | present while the browser draws the move (iOS): a bar at the foot slides over a page that is laid out further down, so one that floats over a list has to cover what is below it too |
 | `[data-stack-behind]` | on a box of `avoidKeyboard` (a `StackView`) while the keyboard is there for a sheet over it, until it is gone: what a page hides for the keyboard should not go there |
 | `getKeyboardState()` / `subscribeKeyboard(fn)` / `useKeyboard()` | `{ up, height, lift }`, notified when it goes up or down, not per frame |
 | `fieldMiddle()` | px below the top of the window where iOS wants the middle of a field that takes focus; undefined elsewhere |

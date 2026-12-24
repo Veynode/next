@@ -4,7 +4,7 @@ import { CheckIcon } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
 
 import { useNode, useNodes } from "../../data/node"
-import type { Place } from "../../data/nodes"
+import { isHeld, isPlaceHeld, type Place } from "../../data/nodes"
 import { NotConnected } from "../../shell/NotConnected"
 import { Page } from "../../shell/Page"
 import { Computers } from "../bench/Computers"
@@ -23,11 +23,11 @@ const ANSWER_MS = 1500
  * computers and what the chats say in its list, and not this page.
  */
 export function OverviewPage() {
-  const { status } = useNode()
+  const isThere = isHeld(useNode())
   const { places } = useNodes()
   // What a chat does now, nobody knows without its node.
   const sessions = places
-    .flatMap(({ view }) => (view.status === "online" ? view.sessions : []))
+    .flatMap((place) => (isPlaceHeld(place) ? place.view.sessions : []))
     .filter(({ archivedAt }) => archivedAt === undefined)
   const isSettled = useSettled(places.some(({ view }) => view.status === "connecting"))
   const [waiting, working, finished] = useColumns(sessions, isSettled)
@@ -51,7 +51,7 @@ export function OverviewPage() {
   )
   return (
     <Page broad>
-      {status !== "online" ? (
+      {!isThere ? (
         <NotConnected main />
       ) : (
         <div data-slot="overview">

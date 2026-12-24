@@ -12,6 +12,8 @@
  * - `html[data-stack-keyboard]` while it is up, `="bar"` when it is only the bar iOS shows for a hardware one,
  *                              `="leaving"` on its way down where the page follows it frame by frame
  * - `html[data-stack-tight]`   while it leaves less than 200px of the page
+ * - `html[data-stack-gliding]` while the browser draws the move: the page is laid out down to the lower of its two ends,
+ *                              and a bar slides over that, so what lies under the bar shows below it
  *
  * `StackView` and `SplitView` end their pages above the keyboard by themselves (`avoidKeyboard`).
  * A page without them gives its root `height: calc(100dvh - var(--stack-keyboard, 0px))` (see
@@ -634,6 +636,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     for (const part of flight?.parts ?? []) part.cancel();
     flight?.showCaret();
     flight = undefined;
+    root.removeAttribute("data-stack-gliding");
   };
   const land = (): void => {
     const areas = flight?.areas ?? new Map();
@@ -713,6 +716,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     };
     const now: Flight = { parts, areas, showCaret };
     flight = now;
+    root.toggleAttribute("data-stack-gliding", true);
     keepLayers(slides.map(({ el }) => el));
     void Promise.all(now.parts.map((part) => part.finished)).then(
       () => flight === now && land(),

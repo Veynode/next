@@ -1,3 +1,4 @@
+import { stateOf } from "../../shell/reach"
 import { useMutation } from "@tanstack/react-query"
 import { UPDATE_PROTOCOL } from "@veynode/protocol"
 import { Button, DropdownMenuItem, Switch } from "@veynode/ui"
@@ -65,14 +66,14 @@ function AutoUpdate({ place }: { place: Place }) {
 }
 
 function ComputerRow({ place }: { place: Place }) {
-  const { id, isHere, name, view } = place
+  const { id, name, view } = place
   const navigator = useAppNavigator()
   const online = view.status === "online"
   return (
     <Row
       icon={<ComputerIcon place={place} size="row" />}
       name={name}
-      detail={isHere ? "This computer" : online ? "Connected" : "Not connected"}
+      detail={stateOf(place)}
       problem={online && view.protocol < UPDATE_PROTOCOL && "Older version"}
       reason="It cannot update itself yet. Once by hand there: npm install -g @veynode/cli, and then vn restart."
     >
