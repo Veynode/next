@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { defaultConfig } from "@veynode/protocol";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { OwnAppStore } from "../store/own-apps";
 import { McpConfigStore } from "./config";
 import { McpServer } from "./server";
 import { McpServers } from "./servers";
@@ -122,7 +122,7 @@ test("a server is asked at the start when an older Veynode did not keep which of
   const command = `"${process.execPath}" "${join(home, "apps.cjs")}"`;
   store.set("older", { command, env: {}, entries: [{ tool: "board", title: "BOARD" }] });
   store.set("newer", { command, env: {}, entries: [{ tool: "board", title: "BOARD", alone: false }] });
-  const servers = new McpServers(store, new OwnAppStore(home), { git: [] });
+  const servers = new McpServers(store, { get: () => defaultConfig }, { git: [] });
   servers.start();
   while (store.all().older?.entries?.[0]?.alone === undefined) await Bun.sleep(5);
   expect(store.all().older?.entries?.[0]?.alone).toBe(true);
@@ -134,7 +134,7 @@ test("a changed server keeps what the page does not know, and its sign-in only a
   const store = new McpConfigStore(home);
   const signIn = { client: { client_id: "c" } } as never;
   store.set("mail", { url: "https://a.test/mcp", headers: { "X-Key": "secret" }, switchedOff: true, signIn });
-  const servers = new McpServers(store, new OwnAppStore(home), { git: [] });
+  const servers = new McpServers(store, { get: () => defaultConfig }, { git: [] });
   expect(servers.get("mail").info.pairs).toEqual(["X-Key"]);
   const edit = (url: string, headers: Record<string, string | null>) =>
     servers.edit({ name: "mail", config: { url, headers } });
@@ -155,7 +155,7 @@ test("a changed server keeps what the page does not know, and its sign-in only a
 test("a program is started once to know its icon, which is kept", async () => {
   const store = new McpConfigStore(home);
   store.set("apps", { command: `"${process.execPath}" "${join(home, "apps.cjs")}"`, env: {} });
-  const own = () => new McpServers(new McpConfigStore(home), new OwnAppStore(home), { git: [] });
+  const own = () => new McpServers(new McpConfigStore(home), { get: () => defaultConfig }, { git: [] });
   const before = own();
   expect(await before.logo("apps")).toBe("data:image/png;base64,aWNvbg==");
   await before.close();

@@ -1,5 +1,5 @@
 import type { MyAccount, SignedInAs } from "./account";
-import type { AppPage, AppResult, McpServerInfo, OwnApps } from "./apps";
+import type { AppPage, AppResult, McpServerInfo } from "./apps";
 import type { ComputerUse, ComputerUseStatus, ScreenAnswer } from "./computer-use";
 import type { Computer } from "./computers";
 import type { Appearance, Config } from "./config";
@@ -106,7 +106,6 @@ export type Results = {
   "app/call": AppResult;
   "app/read": AppResult;
   "app/note": null;
-  "own_app/set": null;
   "config/set": null;
   "computer_use/status": ComputerUseStatus;
   "computer_use/settings": null;
@@ -233,7 +232,6 @@ export type NodeMessage =
       global?: GlobalTabs;
       folderIcons: FolderIcons;
       servers: McpServerInfo[];
-      ownApps: OwnApps;
       config: Config;
       computerUse: ComputerUse | null;
       /** Whether it has what it takes for agents to use its apps. `config.computerUse` says whether they may. */
@@ -262,7 +260,6 @@ export type NodeMessage =
   /** The page on which the person signs in to an agent, as `agent/sign_in` asked. */
   | { event: "agent_sign_in"; agent: string; url: string }
   | { event: "servers"; servers: McpServerInfo[] }
-  | { event: "own_apps"; ownApps: OwnApps }
   | { event: "config"; config: Config }
   | { event: "update"; update: Update }
   /** All of them, after one changed or ran. */

@@ -35,7 +35,7 @@ export function BenchPage(fromAbove: FromAbove) {
   const phone = useMode() === "stack"
   const back = phone && backTo && <BackButton onClick={goBack} />
   const place = usePlace(sessionId)
-  const { status, agents, ownApps, servers, webEngines } = place.view
+  const { status, agents, config, servers, webEngines } = place.view
   const loaded = useOfSession(sessionId, (view) => view.loaded)
   const appAsk = useOfSession(sessionId, (view) => appAskIn(view))
   const bench = useBenchTabs(sessionId, { isBench: true })
@@ -49,7 +49,7 @@ export function BenchPage(fromAbove: FromAbove) {
   const hasAgent = session?.agent !== undefined
   const hasDesktop = showsDesktop(place)
   const hasWeb = webEngines !== undefined
-  const offers = offered(ownApps, { hasAgent, hasDesktop, hasWeb })
+  const offers = offered(config, { hasAgent, hasDesktop, hasWeb })
   // Without an agent there is no conversation they could belong to.
   const apps = hasAgent ? offeredApps(servers) : []
 

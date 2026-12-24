@@ -42,7 +42,6 @@ import { ConfigStore } from "./store/config";
 import { FolderIconStore } from "./store/folder-icons";
 import { ScheduledStore } from "./store/scheduled-store";
 import { runningNode } from "./store/link-key";
-import { OwnAppStore } from "./store/own-apps";
 import { PushStore } from "./store/push-store";
 import { fileName, SessionStore } from "./store/session-store";
 
@@ -323,7 +322,6 @@ const start = (port = 0, key = "", onStop?: () => void) =>
     scheduled: new ScheduledStore(join(home, "data")),
     pushes: new PushStore(join(home, "data")),
     mcpServers: new McpConfigStore(join(home, "data")),
-    ownApps: new OwnAppStore(join(home, "data")),
     ownPrograms: { git: ["not-started"] },
     terminals: new TerminalClient(join(home, "data"), [
       process.execPath,
@@ -2053,26 +2051,26 @@ test("a session can be a terminal that starts an agent's own program once, and i
   }
 });
 
-test("Git can be uninstalled, which takes its tab from every session, and installed again", async () => {
+test("Git can be switched off, which takes its tab from every session, and on again", async () => {
   const [one, other] = [await browser(), await browser()];
-  expect(one.hello.ownApps).toEqual({ git: true });
+  expect(one.hello.config.git).toBe(true);
   const [open, closed] = [await one.begin("hello"), await one.begin("hello")];
   for (const sessionId of [open, closed]) await one.ask("bench/open", { sessionId, kind: "own", app: "git" });
   await one.ask("bench/close", { sessionId: closed, tabIds: ["git"] });
-  await one.ask("own_app/set", { app: "git", installed: false });
-  const told = await other.until((m) => ("event" in m && m.event === "own_apps" ? m : undefined));
-  expect(told.ownApps).toEqual({ git: false });
+  await one.ask("config/set", { git: false });
+  const told = await other.until((m) => ("event" in m && m.event === "config" ? m : undefined));
+  expect(told.config.git).toBe(false);
   const benchOf = async (page: typeof one, sessionId: string) =>
     (await page.ask("session/open", { sessionId, after: 0 })).state.bench;
   for (const sessionId of [open, closed]) expect(await benchOf(one, sessionId)).toEqual({ tabs: [], canReopen: false });
   await node.stop();
   node = start();
   const later = await browser();
-  expect(later.hello.ownApps).toEqual({ git: false });
+  expect(later.hello.config.git).toBe(false);
   const fresh = await later.begin("hello");
   expect((await benchOf(later, fresh)).tabs).toEqual([]);
   await expect(later.ask("bench/open", { sessionId: fresh, kind: "own", app: "git" })).rejects.toThrow("switched off");
-  await later.ask("own_app/set", { app: "git", installed: true });
+  await later.ask("config/set", { git: true });
   expect(await later.ask("bench/open", { sessionId: fresh, kind: "own", app: "git" })).toBe("git");
 });
 

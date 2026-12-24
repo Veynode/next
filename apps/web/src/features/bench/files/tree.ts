@@ -1,6 +1,6 @@
 import type { FileListing } from "@veynode/protocol"
 
-import type { GitFile, GitStatus } from "../use-git"
+import type { GitFile } from "../use-git"
 
 /** How a file is against the last commit. `inside`: a folder with such files. */
 export type Mark = "new" | "changed" | "conflict" | "inside"
@@ -11,10 +11,6 @@ const above = (path: string) =>
     .split("/")
     .slice(0, -1)
     .map((_, i, parts) => parts.slice(0, i + 1).join("/"))
-
-/** Where a chat's folder is in its repository. Undefined: that is not known. */
-export const folderIn = ({ top, folder }: Pick<GitStatus, "top" | "folder">, cwd: string): string | undefined =>
-  folder ?? (top === cwd ? "" : undefined)
 
 /** What Git says of the files in `folder`, which is where the paths of the tree start. */
 export function marksOf(files: readonly GitFile[], folder: string): ReadonlyMap<string, Mark> {

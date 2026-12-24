@@ -14,7 +14,6 @@ import { AccountStore } from "../store/account-store";
 import { ConfigStore } from "../store/config";
 import { FolderIconStore } from "../store/folder-icons";
 import { ScheduledStore } from "../store/scheduled-store";
-import { OwnAppStore } from "../store/own-apps";
 import { PushStore } from "../store/push-store";
 import { SessionStore } from "../store/session-store";
 import { serveGateway } from "./gateway";
@@ -94,7 +93,6 @@ function computer(more: Partial<ServerOptions> = {}) {
     scheduled: new ScheduledStore(home),
     pushes: new PushStore(home),
     mcpServers: new McpConfigStore(home),
-    ownApps: new OwnAppStore(home),
     ownPrograms: { git: ["not-started"] },
     terminals: new TerminalClient(home, []),
     desktop: new Desktop(home, () => undefined),

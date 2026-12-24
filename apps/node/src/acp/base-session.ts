@@ -33,7 +33,6 @@ import type { McpServers } from "../mcp/servers";
 import { SessionApps } from "../mcp/session-apps";
 import { plainPath } from "../programs";
 import type { ConfigStore } from "../store/config";
-import type { OwnAppStore } from "../store/own-apps";
 import type { SessionRecord, SessionStore } from "../store/session-store";
 import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
@@ -61,7 +60,6 @@ export type Around = {
   agents: KnownAgents;
   store: SessionStore;
   servers: McpServers;
-  ownApps: OwnAppStore;
   config: ConfigStore;
   /** All sessions, for the agent that tidies them up. */
   chats: House["chats"] & {
@@ -114,7 +112,7 @@ export abstract class BaseSession {
 
   /** `main`: the terminal it is, and what is typed into that first. */
   constructor(
-    { store, servers, ownApps, terminals, web, listener }: Around,
+    { store, servers, config, terminals, web, listener }: Around,
     record: SessionRecord,
     main?: { id: string; first: string | undefined },
   ) {
@@ -126,7 +124,7 @@ export abstract class BaseSession {
     const tabs = (record.bench ?? [])
       // As Git's tab was kept before it was an App.
       .map((tab): BenchTab => ((tab.kind as string) === "changes" ? { id: "git", kind: "own", app: "git" } : tab))
-      .filter((tab) => tab.kind !== "own" || ownApps.has(tab.app))
+      .filter((tab) => tab.kind !== "own" || config.get()[tab.app])
       // Whoever runs it says so if its shell does not start.
       .map((tab) => (tab.kind === "terminal" ? { ...tab, ended: false } : tab));
     this.bench = new Bench(

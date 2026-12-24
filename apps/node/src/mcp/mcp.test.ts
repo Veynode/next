@@ -14,7 +14,6 @@ import { AccountStore } from "../store/account-store";
 import { ConfigStore } from "../store/config";
 import { FolderIconStore } from "../store/folder-icons";
 import { ScheduledStore } from "../store/scheduled-store";
-import { OwnAppStore } from "../store/own-apps";
 import { PushStore } from "../store/push-store";
 import { SessionStore } from "../store/session-store";
 import { McpConfigStore } from "./config";
@@ -127,7 +126,6 @@ const start = (kind = "new") =>
     folderIcons: new FolderIconStore(join(home, "data")),
     scheduled: new ScheduledStore(join(home, "data")),
     pushes: new PushStore(join(home, "data")),
-    ownApps: new OwnAppStore(join(home, "data")),
     ownPrograms: { git: [process.execPath, join(home, "server.cjs")] },
     terminals: new TerminalClient(join(home, "data"), []),
     desktop: new Desktop(join(home, "data")),
@@ -555,8 +553,7 @@ test("an App of Veynode's own needs no question, works only in the chat's folder
   expect(heard.some((message) => "event" in message && message.event === "log")).toBe(false);
   expect(await turn(sessionId, "servers")).toMatchObject([{ name: "prices" }, { name: "git" }, { name: "veynode" }]);
 
-  await ask("own_app/set", { app: "git", installed: false });
-  await find((message) => ("event" in message && message.event === "own_apps" ? true : undefined));
+  await ask("config/set", { git: false });
   expect(await refusal(call("look", true))).toContain("switched off");
   expect(await refusal(ask("app/open", { sessionId, appId: "git" }))).toContain("switched off");
 });

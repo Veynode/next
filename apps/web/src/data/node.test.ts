@@ -61,7 +61,6 @@ class FakeSocket {
       sessions,
       folderIcons: {},
       servers: [],
-      ownApps: { git: true },
       config: defaultConfig,
       computerUse: null,
       hasScreen: true,

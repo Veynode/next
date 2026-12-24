@@ -28,6 +28,8 @@ export type Config = {
   web: WebConfig;
   /** Whether it changes to a new version by itself, while nobody and no agent uses it. */
   autoUpdate: boolean;
+  /** Whether the Git App that comes with Veynode is used here. It is called as in `OWN_APPS`. */
+  git: boolean;
   /** This computer's, wherever it is shown. Without one it has the usual one of its kind. */
   icon?: ChosenIcon | undefined;
   /** What the person calls this computer, wherever it is shown. Without it, it is called as its system says. */
@@ -40,5 +42,6 @@ export const defaultConfig: Config = {
   terminal: { theme: "Default", fontFamily: "JetBrains Mono", fontSize: 13 },
   computerUse: true,
   autoUpdate: true,
+  git: true,
   web: { engine: AUTO_ENGINE, closedToAgents: [] },
 };

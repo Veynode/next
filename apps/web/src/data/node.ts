@@ -25,7 +25,6 @@ import {
   type McpServerInfo,
   type Method,
   type Notice,
-  type OwnApps,
   type Params,
   type PromptContent,
   type Results,
@@ -84,7 +83,6 @@ export type NodeView = {
   sides: Session[]
   folderIcons: FolderIcons
   servers: McpServerInfo[]
-  ownApps: OwnApps
   config: Config
   /** The session whose agent uses that computer's apps now. */
   computerUse: ComputerUse | null
@@ -140,7 +138,6 @@ const nothingYet: NodeView = {
   sides: [],
   folderIcons: {},
   servers: [],
-  ownApps: { git: true },
   config: defaultConfig,
   computerUse: null,
   name: "",
@@ -1022,7 +1019,6 @@ export class NodeStore {
           ...inLists(event.sessions),
           folderIcons: event.folderIcons,
           servers: event.servers,
-          ownApps: event.ownApps,
           config: wholeConfig(event.config),
           computerUse: event.computerUse,
           name: event.name,
@@ -1072,8 +1068,6 @@ export class NodeStore {
         return this.web.ended(event.channel, event.taken, event.why)
       case "web_engines":
         return this.#show({ webEngines: event.webEngines })
-      case "own_apps":
-        return this.#show({ ownApps: event.ownApps })
       case "update":
         return this.#show({ update: event.update })
       case "scheduled":

@@ -62,7 +62,6 @@ import type { AccountStore } from "./store/account-store";
 import type { ConfigStore } from "./store/config";
 import type { FolderIconStore } from "./store/folder-icons";
 import { answerTo } from "./store/link-key";
-import type { OwnAppStore } from "./store/own-apps";
 import type { PushBrowser, PushStore } from "./store/push-store";
 import type { ScheduledStore } from "./store/scheduled-store";
 import type { SessionStore } from "./store/session-store";
@@ -116,7 +115,6 @@ export type ServerOptions = {
   pushes: PushStore;
   scheduled: ScheduledStore;
   mcpServers: McpConfigStore;
-  ownApps: OwnAppStore;
   ownPrograms: OwnPrograms;
   terminals: TerminalClient;
   desktop: Desktop;
@@ -178,7 +176,6 @@ export function serve(options: ServerOptions) {
     folderIcons,
     pushes,
     mcpServers,
-    ownApps,
     ownPrograms,
     desktop,
     config,
@@ -192,7 +189,7 @@ export function serve(options: ServerOptions) {
 
   const benchFor = ({ data: { icons } }: Socket, bench: Bench) => (icons ? leaveOutIcons(bench, icons) : bench);
 
-  const servers = new McpServers(mcpServers, ownApps, ownPrograms);
+  const servers = new McpServers(mcpServers, config, ownPrograms);
   servers.onChange(() => toAll({ event: "servers", servers: servers.list() }));
 
   agents.onChange(() => toAll({ event: "agents", agents: agents.installed(), removedAgents: agents.removed() }));
@@ -382,7 +379,6 @@ export function serve(options: ServerOptions) {
       ...{
         store,
         servers,
-        ownApps,
         config,
         terminals: options.terminals,
         screens,
@@ -500,7 +496,13 @@ export function serve(options: ServerOptions) {
   };
 
   let called = name();
+  let { git } = config.get();
   config.onChange(() => {
+    if (git && !config.get().git) {
+      sessions.dropTab("git");
+      servers.endOwn("git");
+    }
+    ({ git } = config.get());
     toAll({ event: "config", config: config.get() });
     void pages.configChanged();
     // The other devices hear it from the gateway.
@@ -819,15 +821,6 @@ export function serve(options: ServerOptions) {
       sessions.get(params.sessionId).apps.note(params.appId, params.text, params.pressed);
       return null;
     },
-    "own_app/set": (params) => {
-      ownApps.set(params.app, params.installed);
-      if (!params.installed) {
-        sessions.dropTab(params.app);
-        servers.endOwn(params.app);
-      }
-      toAll({ event: "own_apps", ownApps: ownApps.all() });
-      return null;
-    },
     "config/set": (params) => {
       config.set(params);
       return null;
@@ -974,7 +967,6 @@ export function serve(options: ServerOptions) {
       global: { session: sessions.global.session, bench: benchFor(socket, sessions.global.bench.state) },
       folderIcons: folderIcons.all(),
       servers: servers.list(),
-      ownApps: ownApps.all(),
       config: config.get(),
       computerUse: computer.using,
       hasScreen: computer.isThere,

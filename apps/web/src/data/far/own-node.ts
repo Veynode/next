@@ -1,5 +1,6 @@
 import {
   type Computer,
+  type Config,
   type Method,
   type NodeMessage,
   OLDEST_PROTOCOL,
@@ -40,6 +41,9 @@ const answers: { [M in Method]?: (params: Params<M>) => Promise<Results[M]> } = 
     return null
   },
 }
+
+/** No Git runs here, whatever is the usual setting. */
+const ofBrowser = (config: Config): Config => ({ ...config, git: false })
 
 /** Those of the account. Whether each is there, only the call to it can tell. */
 const computers = async (): Promise<Computer[]> =>
@@ -98,7 +102,7 @@ export function playOwn(socket: PageSocket): void {
       // Somebody else signed in over the one before. The page lets go of all that is theirs when there is no computer.
       if (last.signedIn?.account !== before.signedIn?.account) tell([])
       if (last.signedIn !== before.signedIn) void tellComputers()
-      if (!isSame(last.config, before.config)) say({ event: "config", config: last.config })
+      if (!isSame(last.config, before.config)) say({ event: "config", config: ofBrowser(last.config) })
     })
     addEventListener("visibilitychange", look)
     socket.close = () => {
@@ -114,8 +118,7 @@ export function playOwn(socket: PageSocket): void {
       sessions: [],
       folderIcons: {},
       servers: [],
-      ownApps: { git: false },
-      config: last.config,
+      config: ofBrowser(last.config),
       computerUse: null,
       hasScreen: false,
       name: "This browser",

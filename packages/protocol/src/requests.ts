@@ -109,6 +109,7 @@ export const settings = z.object({
   computerUse: z.boolean(),
   autoUpdate: z.boolean(),
   web: webConfig,
+  git: z.boolean(),
   icon: chosenIcon.optional(),
   name: computerName.optional(),
 }) satisfies z.ZodType<Omit<Config, "problem">>;
@@ -419,9 +420,10 @@ const requestSchemas = {
     text: z.string().max(100_000).nullable(),
     pressed: z.boolean(),
   }),
-  /** Installs an App that comes with Veynode, or uninstalls it: then its tab goes from every session. */
-  "own_app/set": z.object({ app: z.enum(OWN_APPS), installed: z.boolean() }),
-  /** Goes into `config.json`. What is not named stays. `icon`, `name`: null for the usual one. */
+  /**
+   * Goes into `config.json`. What is not named stays. `icon`, `name`: null for the usual one. Without `git` its tab goes
+   * from every session.
+   */
   "config/set": settings
     .extend({
       terminal: terminalConfig.partial(),

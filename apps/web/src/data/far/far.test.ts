@@ -69,7 +69,7 @@ class Computer {
       updatedAt: 1,
     }))
     const hello = { event: "hello", protocol: PROTOCOL_VERSION, oldest: PROTOCOL_VERSION, agents: [], sessions }
-    const rest = { folderIcons: {}, servers: [], ownApps: { git: true }, config: defaultConfig, computerUse: null }
+    const rest = { folderIcons: {}, servers: [], config: defaultConfig, computerUse: null }
     stream.onMessage = (data) => typeof data !== "string" && stream.send(data)
     stream.send(JSON.stringify({ ...hello, ...rest, name: this.name, hasDesktop: true, computers: [] }))
   }

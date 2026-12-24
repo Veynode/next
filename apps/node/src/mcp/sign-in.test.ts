@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { defaultConfig } from "@veynode/protocol";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { OwnAppStore } from "../store/own-apps";
 import { McpConfigStore } from "./config";
 import { McpServers } from "./servers";
 
@@ -96,7 +96,7 @@ afterEach(async () => {
 
 function start(options?: Parameters<typeof service>[0]) {
   const there = service(options);
-  const servers = new McpServers(new McpConfigStore(home), new OwnAppStore(home), { git: [] });
+  const servers = new McpServers(new McpConfigStore(home), { get: () => defaultConfig }, { git: [] });
   // A browser on this computer, as far as it is needed: it comes back here.
   const node = Bun.serve({
     port: 0,

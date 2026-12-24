@@ -4,13 +4,11 @@
  */
 
 /**
- * The Apps that come with Veynode. The person can uninstall each and install it again. In a session such an App has its
- * name as its id: it is opened from the bench, not by a call of the agent's.
+ * The Apps that come with Veynode. The person can switch each off, with the setting of its name. In a session such an App
+ * has its name as its id: it is opened from the bench, not by a call of the agent's.
  */
 export const OWN_APPS = ["git"] as const;
 export type OwnApp = (typeof OWN_APPS)[number];
-/** Whether each is installed. All of them are, from the start. */
-export type OwnApps = Record<OwnApp, boolean>;
 
 /**
  * A tool whose App the person can open by themselves, in a chat: its server says so (`_meta.ui.entrypoints`). `alone`:
