@@ -2013,7 +2013,7 @@ test("a session can be a terminal that starts an agent's own program once, and i
     expect({ agent, title }).toEqual({ agent: undefined, title: "Fake" });
     const got = join(home, "got");
     program.install = `echo one >> '${got}'`;
-    const toInstall = await page.ask("terminal/create", { agent: "fake", install: true });
+    const toInstall = (await page.ask("agent/install", { id: "fake" }))!;
     expect(toInstall.title).toBe("Install Fake");
     const { terminal } = (await page.ask("session/open", { sessionId: toInstall.id, after: 0 })).state;
     const itsGrid = { channel: 2, after: 0, cols: 200, rows: 30 };

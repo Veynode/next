@@ -31,7 +31,7 @@ export type Results = {
   "agent/list": AgentInfo[];
   "agent/store": StoreAgent[];
   "agent/size": number | null;
-  "agent/install": null;
+  "agent/install": Session | null;
   "agent/add": null;
   "agent/remove": null;
   "agent/sign_ins": AgentSignIn[];

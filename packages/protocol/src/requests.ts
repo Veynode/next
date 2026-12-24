@@ -136,7 +136,11 @@ const requestSchemas = {
   "agent/store": z.object({}),
   /** How large one of them is, in bytes. Null when nobody says. */
   "agent/size": z.object({ id: z.string() }),
-  /** Gets one of them, or its newer version, and tries whether it starts. The answer comes when it is there. */
+  /**
+   * Gets one of them, or its newer version, and tries whether it starts: null, when it is there. One that Veynode knows
+   * by itself is not among them: the answer is a session that is a terminal, where what installs it stands behind the
+   * prompt, for the person to start.
+   */
   "agent/install": z.object({ id: z.string() }),
   /** A program of the person's own that speaks ACP on its standard input and output. It is kept if it starts. */
   "agent/add": z.object({ name: agentName, command: z.string().trim().min(1).max(4000), env: pairs }),
@@ -303,14 +307,9 @@ const requestSchemas = {
   "bench/send": z.object({ sessionId, tabId: z.string(), to: sessionId }),
   /**
    * A session that is a terminal, in the list from the start. `agent`: its own program is started in it. Without `cwd`
-   * it is in the home folder. `install`: what installs that agent stands behind the prompt instead, for the person to
-   * start.
+   * it is in the home folder.
    */
-  "terminal/create": z.object({
-    agent: z.string().optional(),
-    cwd: z.string().optional(),
-    install: z.boolean().optional(),
-  }),
+  "terminal/create": z.object({ agent: z.string().optional(), cwd: z.string().optional() }),
   /**
    * What the terminal in a tab prints, on a channel with a number this page has not used on this connection. `after`:
    * the position up to which it has it (0: nothing). The shell starts when its terminal is opened first, this large.

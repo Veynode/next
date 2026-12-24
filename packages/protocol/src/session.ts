@@ -28,7 +28,7 @@ export type AgentInfo = Agent & {
   signedIn?: boolean | undefined;
   /** How to sign in, in a terminal. */
   signIn: string;
-  /** It is not installed, and `terminal/create` can bring what installs it. */
+  /** It is not installed, and `agent/install` opens a terminal with what installs it. */
   installs?: true | undefined;
   /** The person got it from the Marketplace, or added a program of their own. Then it can be removed, and `agent/sign_in` works. */
   added?: "store" | "own" | undefined;

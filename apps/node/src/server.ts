@@ -529,7 +529,12 @@ export function serve(options: ServerOptions) {
     },
     "agent/store": () => agents.store(),
     "agent/size": ({ id }) => agents.size(id),
-    "agent/install": ({ id }) => done(agents.install(id)),
+    "agent/install": async ({ id }) => {
+      const line = agents.find(id)?.install;
+      if (line !== undefined) return sessions.install(id, line);
+      await agents.install(id);
+      return null;
+    },
     "agent/add": async (params) => {
       await agents.add(params);
       return null;
@@ -695,7 +700,7 @@ export function serve(options: ServerOptions) {
     },
     "bench/send": (params) => sessions.sendTab(params.sessionId, params.tabId, params.to),
     "bench/reopen": (params) => sessions.get(params.sessionId).bench.reopen(),
-    "terminal/create": (params) => sessions.createTerminal(params.agent, params.cwd, params.install),
+    "terminal/create": (params) => sessions.createTerminal(params.agent, params.cwd),
     "terminal/open": async (params, socket) => {
       const { data } = socket;
       const { channel, after, cols, rows } = params;
