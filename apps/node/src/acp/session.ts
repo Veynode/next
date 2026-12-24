@@ -175,6 +175,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** Tells those who asked it for something that it waits for the person. Once for each time it is asked. */
   #tellsWaiting: Timer | undefined;
   #toldWaiting = false;
+  /** Tells them how it stands while a command it left running goes on. */
+  #tellsRest: Timer | undefined;
   readonly #logOf: Around["logOf"];
   readonly #appear: Around["appear"];
   /** The chats the person named here with an @, since the node was started: the agent may read them. */
@@ -465,9 +467,16 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.save();
   }
 
-  /** It has done all there was to do: those who asked for it get what it said last. */
-  reportBack(): void {
-    if (this.askers.length === 0 || this.#draft || this.over || this.#isBusy) return;
+  /**
+   * It has done all there was to do: those who asked for it get what it said last. Of a command it left running, such
+   * as a dev server, nobody knows whether it ever ends. So they get that after a while too, and hear again only of what
+   * it says after that. `isLate`: that while is over.
+   */
+  reportBack(isLate = false): void {
+    if (this.askers.length === 0 || this.#draft || this.over || this.#works) return;
+    const { running } = this.#background;
+    // It goes on by itself when an agent of its own is done.
+    if (running.some(({ kind }) => kind !== "command")) return;
     // It goes on when the limit is over, or when the person has answered.
     if (this.session.status !== "idle" || this.#later.goesOnAt !== null) return;
     const { events } = this;
@@ -477,19 +486,36 @@ export class AgentSession extends BaseSession implements Correspondent {
     const last = events.at(at);
     // After a failure what waits does not go by itself.
     if (this.#queue.length > 0 && last.type !== "error") return;
-    if (last.type === "error") {
-      const { askers } = this;
-      this.#letters.report(this, "failed", last.message, true);
+    // It may have said more since, in a turn that it began by itself.
+    const toldAt = events.seqOf(events.last(["words", "prompt", "turn_end", "error"]) ?? at);
+    const isTold = this.record.toldAt === toldAt;
+    const isOver = !this.#isBusy;
+    if (!isOver && !isLate) {
+      if (!isTold)
+        this.#tellsRest ??= setTimeout(() => {
+          this.#tellsRest = undefined;
+          this.reportBack(true);
+        }, WAITING_MS).unref();
+      return;
+    }
+    const { askers } = this;
+    const tell = (kind: Letter["kind"], text: string) => {
+      if (isOver) return this.#letters.report(this, kind, text, true);
+      this.record.toldAt = toldAt;
+      this.save();
+      const left = running.map(({ title }) => title).join(", ") || "a command";
+      this.#letters.report(this, kind, `${text}\n\n(It left this running in the background: ${left})`, false);
+    };
+    if (isTold) {
+      if (isOver) this.release();
+    } else if (last.type === "error") tell("failed", last.message);
+    else if (last.type === "turn_end" && last.stopReason === "cancelled")
+      tell("stopped", `The person has stopped it.${said === undefined ? "" : ` Before that it said:\n${said}`}`);
+    else tell("done", said ?? "It ended without a word. read_chat has how far it came");
+    if (isOver && last.type === "error") {
       this.record.failedFor = [...askers];
       this.save();
-    } else if (last.type === "turn_end" && last.stopReason === "cancelled")
-      this.#letters.report(
-        this,
-        "stopped",
-        `The person has stopped it.${said === undefined ? "" : ` Before that it said:\n${said}`}`,
-        true,
-      );
-    else this.#letters.report(this, "done", said ?? "It ended without a word. read_chat has how far it came", true);
+    }
   }
 
   /** The person deletes it. */
@@ -771,6 +797,7 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   override end(): void {
     clearTimeout(this.#tellsWaiting);
+    clearTimeout(this.#tellsRest);
     this.#endWorkflows([]);
     super.end();
     this.#later.close();

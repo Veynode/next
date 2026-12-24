@@ -220,6 +220,8 @@ agent({ name: "fake" })
           sessionId,
           update: { sessionUpdate: "usage_update", used: 30, size },
         });
+    if (text === "server")
+      await tasks(client, sessionId, [{ task_id: "t1", task_type: "local_bash", description: "Dev server" }]);
     if (text === "background")
       await tasks(client, sessionId, [
         { task_id: "t1", task_type: "local_bash", description: "Dev server" },
@@ -915,6 +917,38 @@ test("whoever asked hears that a chat failed, and how it went once that is tried
     { kind: "failed" },
     { kind: "done", text: "You said next" },
   ]);
+});
+
+test("whoever asked hears what a chat said that leaves a command running, once and not before a while", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("hello");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  const worker = await begin("wait");
+  await ask("session/prompt", { sessionId: worker, prompt: text("server") });
+  await restartFor(sessionId, worker);
+  const again = await browser();
+  await lettersTo(again, sessionId, 1);
+  await again.ask("session/open", { sessionId: worker, after: 0 });
+  jest.useFakeTimers();
+  try {
+    await again.ask("session/cancel", { sessionId: worker });
+    await again.entry("turn_end");
+    const state = async () => (await again.ask("session/open", { sessionId: worker, after: 0 })).state;
+    while (!(await state()).tasks?.length) continue;
+    expect(await lettersTo(again, sessionId, 1)).toHaveLength(1);
+    jest.advanceTimersByTime(60_000);
+  } finally {
+    jest.useRealTimers();
+  }
+  const [, letter] = await lettersTo(again, sessionId, 2);
+  expect(letter).toMatchObject({ kind: "done" });
+  expect(letter!.text).toStartWith("You said server");
+  expect(letter!.text).toContain("Dev server");
+  await again.ask("session/stop_task", { sessionId: worker, taskId: "t1" });
+  expect(await lettersTo(again, sessionId, 2)).toHaveLength(2);
+  const record = JSON.parse(readFileSync(join(home, "data", "sessions", worker, "session.json"), "utf8"));
+  expect(record.askers).toBeUndefined();
 });
 
 test("a prompt that finds the agent gone but not its adapter goes to a new one, as the first of a chat too", async () => {
