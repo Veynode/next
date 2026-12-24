@@ -10,12 +10,11 @@ export function hasDesktop(system: string = process.platform, env = process.env)
   return system !== "linux" || Boolean(env.WAYLAND_DISPLAY) || /^(unix)?:/.test(env.DISPLAY ?? "");
 }
 
-/** The displays to choose from, the main one first. `program`: scripts/build-front-window.ts makes it, for a Mac. */
+/** The displays to choose from, the main one first. `program`: scripts/build-displays.ts makes it, for a Mac. */
 export async function listDisplays(program: string | undefined): Promise<ScreenDisplay[]> {
   if (program === undefined) return [];
   try {
-    // One from before it knew this says something else, and ends as well without an input.
-    const child = Bun.spawn([program, "displays"], { stdin: "ignore", stderr: "ignore", timeout: LOOK_MS });
+    const child = Bun.spawn([program], { stdin: "ignore", stderr: "ignore", timeout: LOOK_MS });
     const said: unknown = JSON.parse(await new Response(child.stdout).text());
     return Array.isArray(said) ? said : [];
   } catch {

@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { glide } from "./glide"
-import { reachOf, trackpad } from "./trackpad"
+import { reachOf, trackpad, type Way } from "./trackpad"
 import { codeOf, type Input, KEYS, type Place } from "./wire"
 
 /** So many px of a wheel are one notch. */
@@ -14,6 +14,11 @@ const STILL_PX = 6
 const FILLED = "  "
 
 const pressed: Record<number, number> = { 0: 1, 1: 2, 2: 3 }
+/**
+ * What a Mac does when three fingers go there on its own trackpad, as the arrow that does it with Control: all windows,
+ * those of the app, and the space on the other side, which they pull in.
+ */
+const SWIPES: Record<Way, string> = { up: "ArrowUp", down: "ArrowDown", left: "ArrowRight", right: "ArrowLeft" }
 const between = (value: number) => Math.max(0, Math.min(1, value))
 
 /** Where the picture is in the canvas's box, which it does not fill. */
@@ -26,20 +31,19 @@ function pictureIn(canvas: HTMLCanvasElement) {
 
 /**
  * The person's mouse, fingers and keys on the picture of a screen. A mouse points where it is. Fingers use the picture
- * as a trackpad, and `pad` where there is one, or with `direct` as it is: a tap clicks there, one finger scrolls, and one that stays is the other
- * button. Then `onPan` tells how two fingers move the picture. `onPoint`: where the pointer is now. `onDrag`: a finger holds the button, or lets it go. What it
- * returns is for what is on the page: `hold` keeps a key down until the next key or click, which it is for, `press`
- * presses some together, and `roll` scrolls by px, as a finger does.
+ * as a trackpad, and `pad` where there is one. `swipes`: three of them do what they do on a Mac's, and do not drag.
+ * `onPoint`: where the pointer is now. `onDrag`: a finger holds the button, or lets it go. What it returns is for what
+ * is on the page: `hold` keeps a key down until the next key or click, which it is for, `press` presses some together,
+ * and `roll` scrolls by px, as a finger does.
  */
 export function useHands({
   canvas,
   pad,
   field,
   active,
-  direct,
+  swipes,
   send,
   onPoint,
-  onPan,
   onZoom,
   onDrag,
 }: {
@@ -47,10 +51,9 @@ export function useHands({
   pad: HTMLElement | null
   field: RefObject<HTMLTextAreaElement | null>
   active: boolean
-  direct: boolean
+  swipes: boolean
   send: (input: Input) => void
   onPoint: (at: Place) => void
-  onPan: (x: number, y: number) => void
   onZoom: (by: number) => void
   onDrag: (drags: boolean) => void
 }): {
@@ -108,13 +111,12 @@ export function useHands({
   const roll = (x: number, y: number) => scrollBy(x, y, LINE_PX)
 
   const tell = useEffectEvent(send)
-  const tellKey = useEffectEvent((code: string) => press([code]))
+  const tellKeys = useEffectEvent(press)
   const scroll = useEffectEvent(scrollBy)
   const tellText = useEffectEvent(type)
   const used = useEffectEvent(letGo)
   const releaseAll = useEffectEvent(release)
   const zoom = useEffectEvent(onZoom)
-  const pan = useEffectEvent(onPan)
   const drag = useEffectEvent(onDrag)
   const point = useEffectEvent((place: Place) => {
     at.current = { x: between(place.x), y: between(place.y) }
@@ -138,9 +140,6 @@ export function useHands({
       button(true, which)
       button(false, which)
     }
-    let stays = false
-    /** The finger that came down stopped what still scrolled. That is all it does. */
-    let stopped = false
     const rolls = glide((x, y) => scroll(x, y, LINE_PX))
     const movePointer = (x: number, y: number, reach: number) => {
       const picture = pictureIn(el)
@@ -153,17 +152,6 @@ export function useHands({
      */
     let movesAt = 0
     let movedAt = 0
-    const onWindow = {
-      // Until the finger that opened a menu has left, it chooses nothing there.
-      move: (x: number, y: number) => void (stays || rolls.by(-x, -y)),
-      scroll: (x: number, y: number) => pan(-x, -y),
-      zoom,
-      click: (which: number) => void (stopped || click(which)),
-      hold: (down: boolean) => {
-        stays = down
-        if (down) click(3)
-      },
-    }
     const onTrackpad = {
       move: (x: number, y: number) => {
         movePointer(x, y, reachOf(Math.hypot(x, y), movesAt - movedAt))
@@ -176,8 +164,9 @@ export function useHands({
         button(down, 1)
         drag(down)
       },
+      swipe: swipes ? (way: Way) => tellKeys(["ControlLeft", SWIPES[way]]) : undefined,
     }
-    const fingers = trackpad(direct ? onWindow : onTrackpad, direct ? "stays" : "again")
+    const fingers = trackpad(onTrackpad)
     /** Fingers on the buttons of the trackpad, which hold them while another one moves, or they do. */
     const onButtons = new Map<number, { zone: HTMLElement; which: number; x: number; y: number; moves: boolean }>()
     const leaveButton = (id: number) => {
@@ -206,7 +195,7 @@ export function useHands({
         // It is the only one of its kind, so nobody has told that those before it have left.
         if (e.isPrimary) for (const [id, { type }] of there) if (type === e.pointerType) leave(id, true)
         there.set(e.pointerId, { surface: e.currentTarget, type: e.pointerType })
-        stopped = rolls.stop()
+        rolls.stop()
         movedAt = e.timeStamp
         const zone = e.target.closest<HTMLElement>("[data-button]")
         if (zone) {
@@ -217,7 +206,6 @@ export function useHands({
           if (which === 1) drag(true)
           return
         }
-        if (direct && e.isPrimary) follow(e)
         return fingers.down(e.pointerId, { x: e.clientX, y: e.clientY })
       }
       // The field keeps the focus.
@@ -291,7 +279,7 @@ export function useHands({
       }
       el.removeEventListener("wheel", wheel)
     }
-  }, [active, direct, canvas, pad, field])
+  }, [active, swipes, canvas, pad, field])
 
   useEffect(() => {
     const el = field.current
@@ -305,7 +293,7 @@ export function useHands({
       if (e.isComposing || e.keyCode === 229) return
       // A Mac says "down" when Caps Lock goes on and "up" when it goes off, so what counts is the state.
       const locked = e.getModifierState("CapsLock")
-      if (locked !== capsLock.current) tellKey("CapsLock")
+      if (locked !== capsLock.current) tellKeys(["CapsLock"])
       capsLock.current = locked
       const known = KEYS[e.code]
       if (known === undefined) return
@@ -321,9 +309,9 @@ export function useHands({
     const input = (e: InputEvent) => {
       if (e.isComposing) return
       e.preventDefault()
-      if (e.inputType === "deleteContentBackward") tellKey("Backspace")
-      else if (e.inputType === "deleteContentForward") tellKey("Delete")
-      else if (e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") tellKey("Enter")
+      if (e.inputType === "deleteContentBackward") tellKeys(["Backspace"])
+      else if (e.inputType === "deleteContentForward") tellKeys(["Delete"])
+      else if (e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") tellKeys(["Enter"])
       else tellText(e.data ?? e.dataTransfer?.getData("text/plain") ?? "")
     }
     const composed = (e: CompositionEvent) => {

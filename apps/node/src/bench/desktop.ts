@@ -1,10 +1,9 @@
-import type { DesktopPicture, DesktopShown, DesktopWindow, ScreenWindow } from "@veynode/protocol";
+import type { DesktopPicture, DesktopShown, DesktopWindow } from "@veynode/protocol";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { listDisplays } from "./displays";
-import { type PhonePrograms, PhoneWindow } from "./phone-window";
 import type { Watching } from "./terminal";
 import { listWindows, pictureOfScreen, pictureOfWindow } from "./windows";
 
@@ -19,9 +18,9 @@ type Engine = { port: number; token: string };
 type Page = {
   send: (message: Uint8Array) => void;
   closed: (taken: boolean) => void;
-  /** Where the window is that a phone shows. */
-  window?: (window: ScreenWindow | null) => void;
 };
+/** `displays`: the program that knows them. `hands`: how agent-desktop is started, which takes pictures of windows. */
+type Programs = { displays?: string; hands: string[] };
 
 /** screen-relay closes a connection with this code when another one has taken the control. */
 const TAKEN = 4001;
@@ -53,13 +52,12 @@ export class Desktop {
   readonly #sockets = new Set<WebSocket>();
   /** Those whose mouse and keys count. */
   readonly #hands = new Set<WebSocket>();
-  /** Those that control it, by what they were given for it. */
-  readonly #controls = new Map<Watching, (window: ScreenWindow | null) => void>();
-  readonly #phone: PhoneWindow | undefined;
+  /** Of those that control it. */
+  readonly #controls = new Set<Watching>();
   /** How agent-desktop is started, where it can take pictures of windows. */
   readonly #looker: string[] | undefined;
   /** The program that knows the displays. */
-  readonly #front: string | undefined;
+  readonly #displays: string | undefined;
   /** The one the engine shows, where there are some to choose from. */
   #display: string | undefined;
   /** Those whose engine was ended for another display. */
@@ -70,31 +68,18 @@ export class Desktop {
   #process: Bun.Subprocess | undefined;
   #idle: Timer | undefined;
 
-  /**
-   * `holder`: the program with the permissions of macOS, which starts the engine. `programs`: with `hands` there are
-   * pictures of single windows, and with `front` too a phone can have one in its shape.
-   */
-  constructor(home: string, find = () => findEngine(home), holder?: string, programs?: Partial<PhonePrograms>) {
+  /** `holder`: the program with the permissions of macOS, which starts the engine. */
+  constructor(home: string, find = () => findEngine(home), holder?: string, programs?: Programs) {
     this.#home = home;
     this.#find = find;
     this.#holder = holder === undefined ? [] : [holder];
-    const { front, hands } = programs ?? {};
-    this.#front = front;
-    this.#looker = hands;
-    if (front !== undefined && hands) this.#phone = new PhoneWindow({ front, hands });
+    this.#displays = programs?.displays;
+    this.#looker = programs?.hands;
   }
 
   /** Whether somebody has taken over the screen from a page. */
   get isControlled(): boolean {
     return this.#hands.size > 0;
-  }
-
-  /** Gives the window in front the shape of the page that controls the screen. Null: as it was. */
-  async fit(watching: Watching, size: { width: number; height: number } | null): Promise<void> {
-    const tell = this.#controls.get(watching);
-    if (!this.#phone || !tell) return;
-    if (size) this.#phone.fit(size, tell);
-    else await this.#phone.end();
   }
 
   /** Puts this into the clipboard, or gives the text that is there. Only for who controls the screen. */
@@ -135,21 +120,19 @@ export class Desktop {
     let socket: WebSocket | undefined;
     let left = false;
     const open = async (): Promise<DesktopShown> => {
-      const displays = await listDisplays(this.#front);
+      const displays = await listDisplays(this.#displays);
       const [main] = displays;
       const wanted = displays.find(({ id }) => id === display)?.id;
       // Who only watches sees what is shown, and does not change it for the one that controls it.
       if (this.#engine && control && wanted !== undefined && wanted !== this.#display) {
         for (const other of this.#sockets) this.#turned.add(other);
-        this.#stopEngine();
+        this.stop();
       }
       if (!this.#engine) this.#display = wanted ?? main?.id;
       clearTimeout(this.#idle);
       // Started a moment later: one that fails at once clears `#engine` before it is set, and would be kept for good.
       const { port, token } = await (this.#engine ??= Promise.resolve().then(() => this.#start()));
-      // A phone's window is on the main one.
-      const fits = this.#phone !== undefined && this.#display === main?.id;
-      const shown = { fits, displays, display: this.#display, windows: this.#looker !== undefined };
+      const shown = { displays, display: this.#display, windows: this.#looker !== undefined };
       if (left) {
         this.#rest();
         return shown;
@@ -172,7 +155,7 @@ export class Desktop {
         one.onclose = ({ code }) => {
           this.#sockets.delete(one);
           this.#hands.delete(one);
-          this.#release(watching);
+          this.#controls.delete(watching);
           this.#rest();
           reject(new Error("The screen cannot be shown: too many pages show it already"));
           // One that never opened has its error as the answer.
@@ -188,18 +171,12 @@ export class Desktop {
       resize: () => {},
       leave: () => {
         left = true;
-        this.#release(watching);
+        this.#controls.delete(watching);
         socket?.close();
       },
     };
-    if (control) this.#controls.set(watching, (window) => page.window?.(window));
+    if (control) this.#controls.add(watching);
     return { opened: open(), watching };
-  }
-
-  /** Resolves when the windows are back that a phone had. */
-  async stop(): Promise<void> {
-    this.#stopEngine();
-    await this.#phone?.end();
   }
 
   #eyes(): string[] {
@@ -207,15 +184,7 @@ export class Desktop {
     return this.#looker;
   }
 
-  /** It has not the control any more. */
-  #release(watching: Watching): void {
-    const tell = this.#controls.get(watching);
-    if (!tell) return;
-    this.#controls.delete(watching);
-    this.#phone?.leave(tell);
-  }
-
-  #stopEngine(): void {
+  stop(): void {
     clearTimeout(this.#idle);
     this.#engine = undefined;
     this.#process?.kill();
@@ -224,7 +193,7 @@ export class Desktop {
 
   #rest(): void {
     clearTimeout(this.#idle);
-    if (this.#sockets.size === 0) this.#idle = setTimeout(() => this.#stopEngine(), IDLE_MS);
+    if (this.#sockets.size === 0) this.#idle = setTimeout(() => this.stop(), IDLE_MS);
   }
 
   async #start(): Promise<Engine> {
@@ -278,7 +247,7 @@ export class Desktop {
       // Then the engine there is now is not this one, and goes on.
       if (child && this.#engine && this.#process !== child)
         throw new Error("Another page has chosen another display", { cause: error });
-      this.#stopEngine();
+      this.stop();
       // The first line says what is missing, such as a permission, and the last one only that it gave up.
       const why = said.trim().split("\n")[0];
       throw why ? new Error(why, { cause: error }) : error;

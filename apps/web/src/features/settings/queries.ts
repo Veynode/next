@@ -16,7 +16,7 @@ export const addPasskeyQuery = queryOptions({
 })
 
 /** The first version that answers this. */
-const SITES_SINCE = 34
+const SITES_SINCE = 35
 
 /** The sites that may know who the person is, in the browser of a computer. It may have to start for that. */
 export const sitesQuery = (place: Place) =>

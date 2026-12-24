@@ -4,7 +4,7 @@ import { fullScale, lookAt, type View, wholeScale } from "./view"
 import type { Place } from "./wire"
 
 /** Draws the picture so. The canvas is as large as the frame, with the whole picture in the middle. */
-export function show(picture: HTMLCanvasElement, box: DOMRect, view: View): void {
+function show(picture: HTMLCanvasElement, box: DOMRect, view: View): void {
   const whole = wholeScale(box, picture)
   const by = view.scale / whole
   const [emptyX, emptyY] = [box.width - picture.width * whole, box.height - picture.height * whole]

@@ -21,7 +21,7 @@ export type Place = {
 export const showsDesktop = ({ isHere, view }: Place): boolean => !isHere && view.hasDesktop !== false
 
 /** The first version that shows pages in the person's own browser. One before started another one of that kind. */
-export const YOURS_SINCE = 34
+export const YOURS_SINCE = 35
 
 /** The person's own browser on that computer, when they chose it to show the pages of the tabs. */
 export const yoursAt = ({ view }: Place): { id: string; name: string } | undefined =>

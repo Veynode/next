@@ -63,11 +63,9 @@ export function glide(scroll: (x: number, y: number) => void) {
   let frame: number | undefined
   let leftAt = 0
   const stop = () => {
-    const was = frame !== undefined
     if (frame !== undefined) cancelAnimationFrame(frame)
     frame = undefined
     steps = []
-    return was
   }
   return {
     by(x: number, y: number) {
@@ -99,7 +97,6 @@ export function glide(scroll: (x: number, y: number) => void) {
       }
       frame = requestAnimationFrame(go)
     },
-    /** Whether it still went on. */
     stop,
   }
 }

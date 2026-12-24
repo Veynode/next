@@ -1,20 +1,12 @@
 import { useQuery } from "@tanstack/react-query"
 import { usePage } from "@veynode/navigation/react"
-import type { DesktopShown, ScreenWindow } from "@veynode/protocol"
+import type { DesktopShown } from "@veynode/protocol"
 import { Button, Notice, Picker, Spinner } from "@veynode/ui"
 import { useSetAtom } from "jotai"
-import {
-  ChevronLeft,
-  CircleQuestionMarkIcon,
-  CommandIcon,
-  MaximizeIcon,
-  MinimizeIcon,
-  MonitorIcon,
-  SmartphoneIcon,
-} from "lucide-react"
+import { ChevronLeft, CircleQuestionMarkIcon, CommandIcon, MaximizeIcon, MinimizeIcon, MonitorIcon } from "lucide-react"
 import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
 
-import { type Place, placeKey } from "../../data/nodes"
+import type { Place } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { computerUser, useStopComputerUse } from "../../shell/computer-use"
 import { ComputerIcon } from "../../shell/ComputerIcon"
@@ -35,15 +27,9 @@ import { useFullScreen } from "./use-full-screen"
 import { useHands } from "./use-hands"
 import { useSound } from "./use-sound"
 import { useView } from "./use-view"
-import { useWindow } from "./use-window"
 import type { Audio } from "./wire"
 import { ZoomHint } from "./ZoomHint"
 
-/**
- * The computer of which one window is shown by itself. A phone that is turned may get the page anew, in the other
- * layout of the app: it is drawn before the old one goes, and goes on so.
- */
-let aloneOn: string | undefined
 /** The display that was chosen on each computer, as long as the app is open. */
 const chosen = new Map<string | undefined, string>()
 
@@ -74,7 +60,6 @@ export function Desktop({
   onBack: (() => void) | undefined
 }) {
   const { name, node: there } = place
-  const key = placeKey(place)
   const frame = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
@@ -96,12 +81,6 @@ export function Desktop({
   if (insists && !agentWorks) setInsists(false)
   const yields = agentWorks && !insists
   const control = isSeen && !taken && !yields
-  /** One window by itself, in the shape of this page. */
-  const [alone, setAlone] = useState(() => key === aloneOn)
-  /** Where it is. Null: nothing there is in front. */
-  const [shownWindow, setShownWindow] = useState<ScreenWindow | null>()
-  /** How often a computer has answered that it can do that: each connection is to be asked again. */
-  const [fits, setFits] = useState(0)
   const [display, setDisplay] = useState(() => chosen.get(place.id))
   /** What the computer has said of itself. */
   const [facts, setFacts] = useState<DesktopShown>()
@@ -146,19 +125,12 @@ export function Desktop({
           setPointerShape(shape)
           if (control) picture.style.cursor = cssOf(shape)
         },
-        opened: (there) => {
-          setFacts(there)
-          if (there.fits) setFits((times) => times + 1)
-          // Another display may be shown by now, which has no windows for a phone.
-          else setAlone(false)
-        },
+        opened: setFacts,
         audio: setAudio,
         sound: hear,
-        window: setShownWindow,
         closed: (end) => {
           if ("error" in end) return setError(end.error)
           setTaken(true)
-          setAlone(false)
         },
       },
     )
@@ -166,20 +138,10 @@ export function Desktop({
     return () => {
       picture.style.cursor = ""
       setPointerShape(undefined)
-      setShownWindow(undefined)
-      setFits(0)
       setAudio(undefined)
       one.close()
     }
   }, [there, online, isSeen, control, display, attempt])
-
-  useEffect(() => {
-    if (!alone) return
-    aloneOn = key
-    return () => {
-      aloneOn = undefined
-    }
-  }, [alone, key])
 
   const isTab = beside !== undefined
   /** The person has asked for the screen. In a tab the control also comes back by itself, while they do something else. */
@@ -192,25 +154,16 @@ export function Desktop({
     if (takesKeys && matchMedia("(pointer: fine)").matches) field.current?.focus({ preventScroll: true })
   }, [active, isTab])
 
-  const direct = active && alone && !!shownWindow
-  const view = useView({ frame, canvas, pointer, active: active && !direct })
-  const one = useWindow({
-    frame,
-    canvas,
-    wanted: active && alone && fits > 0,
-    shown: direct ? shownWindow : undefined,
-    fit: (size) => screen.current?.fit(size),
-  })
+  const view = useView({ frame, canvas, pointer, active })
   const { held, hold, press, roll } = useHands({
     canvas,
     pad,
     field,
     active,
-    direct,
+    swipes: system === "mac",
     send: (input) => screen.current?.send(input),
-    onPoint: direct ? one.point : view.point,
-    onPan: one.pan,
-    onZoom: direct ? one.zoom : view.zoom,
+    onPoint: view.point,
+    onZoom: view.zoom,
     onDrag: setDrags,
   })
 
@@ -309,31 +262,11 @@ export function Desktop({
         <NotConnected place={place} />
       </>
     )
-  const showAlone = () => {
-    setAlone(!alone)
-    if (!alone) return
-    setShownWindow(undefined)
-    screen.current?.fit(null)
-  }
-  const shape = (className: string) =>
-    active &&
-    fits > 0 && (
-      <Button
-        variant="secondary"
-        size="icon"
-        className={`hidden [--control:40px] pointer-coarse:inline-flex ${className}`}
-        aria-label={alone ? "Whole desktop" : "One window"}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={showAlone}
-      >
-        {alone && shownWindow === undefined ? <Spinner /> : alone ? <MonitorIcon /> : <SmartphoneIcon />}
-      </Button>
-    )
   const { displays = [], display: shownDisplay } = facts ?? {}
   const tools = active && (
     <>
       <SoundPanel {...sounds} name={name} field={field} inBar={full.on} />
-      {displays.length > 1 && !alone && (
+      {displays.length > 1 && (
         <Picker
           title="Displays"
           button={
@@ -378,9 +311,7 @@ export function Desktop({
           : "An agent uses it"
         : yields
           ? "You only watch while the agent works"
-          : active && alone && shownWindow === null
-            ? "No window to show, or it is in full screen"
-            : undefined
+          : undefined
   return (
     <div
       // A tap on the picture is for the computer, which has the keyboard.
@@ -403,27 +334,21 @@ export function Desktop({
           </>
         ) : (
           bar(
-            <>
-              <div className="contents pointer-coarse:hidden">
-                {tools}
-                {shortcuts}
-                {fullScreen}
-              </div>
-              {shape("")}
-            </>,
+            <div className="contents pointer-coarse:hidden">
+              {tools}
+              {shortcuts}
+              {fullScreen}
+            </div>,
           )
         )}
       </div>
       <div
         ref={frame}
         className={`relative min-h-0 flex-1 overflow-clip [-webkit-touch-callout:none] select-none pointer-coarse:m-0 ${full.on ? "" : "mx-3 my-2"} ${
-          // The buttons on both sides would cover the window.
-          alone
-            ? "sideways:mr-[calc(var(--stack-inset-right,0px)+72px)] sideways:ml-[calc(var(--stack-inset-left,0px)+64px)]"
-            : active
-              ? // The trackpad gets the rest.
-                "pointer-coarse:aspect-(--picture) pointer-coarse:max-h-[60%] pointer-coarse:flex-none sideways:aspect-auto sideways:max-h-none sideways:flex-1"
-              : ""
+          // The trackpad gets the rest.
+          active
+            ? "pointer-coarse:aspect-(--picture) pointer-coarse:max-h-[60%] pointer-coarse:flex-none sideways:aspect-auto sideways:max-h-none sideways:flex-1"
+            : ""
         }`}
         style={{ "--picture": ratio } as CSSProperties}
       >
@@ -432,7 +357,7 @@ export function Desktop({
           aria-label={`Screen of ${name}`}
           className={`size-full origin-top-left object-contain ${shown ? "" : "invisible"} ${active ? "touch-none" : ""}`}
         />
-        {active && !direct && <Pointer ref={pointer} shape={pointerShape} drags={drags} />}
+        {active && <Pointer ref={pointer} shape={pointerShape} drags={drags} />}
         {active && shown && <ZoomHint />}
         {/* In the picture and not outside it: iOS moves the page to where the field is. */}
         <textarea
@@ -479,16 +404,14 @@ export function Desktop({
       {active && (
         <div className="hidden flex-none grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-3 pt-2.5 pointer-coarse:grid sideways:hidden">
           <div className={GROUP}>{tools}</div>
-          {/* In one window a finger scrolls by itself. */}
-          {alone ? <span /> : <ScrollStick onScroll={roll} />}
+          <ScrollStick onScroll={roll} />
           <div className={`${GROUP} justify-self-end`}>
             {tool("How to use", <CircleQuestionMarkIcon />, () => navigator.openOverlay("desktop-guide"))}
             {shortcuts}
-            {isTab && shape("")}
           </div>
         </div>
       )}
-      {active && !alone && <TouchPad ref={setPad} drags={drags} />}
+      {active && <TouchPad ref={setPad} drags={drags} />}
       {active && (
         <TouchKeys
           system={system}
@@ -513,8 +436,6 @@ export function Desktop({
         )}
         {tools}
         {shortcuts}
-        <span className="pointer-events-none! flex-1" />
-        {shape("flex-none")}
       </div>
     </div>
   )

@@ -34,9 +34,8 @@ test("it goes on after the first of two fingers has left, also when the second d
   rolls.leave()
   next?.(now + 16)
   expect(gone).toBeGreaterThan(20)
-  expect(rolls.stop()).toBe(true)
+  rolls.stop()
   expect(next).toBeUndefined()
-  expect(rolls.stop()).toBe(false)
 })
 
 test("the second finger does not change how it goes on by moving on its way out, but by scrolling on", () => {

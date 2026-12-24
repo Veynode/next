@@ -91,8 +91,8 @@ export async function runNode(here: Options): Promise<void> {
   const holder = process.platform === "darwin" ? placeHolder(brought, root) : undefined;
   // Without a desktop there are no apps to use.
   const agentDesktopProgram = hasDesktop() ? agentDesktop() : undefined;
-  /** On a Mac: it knows which window is in front. agent-desktop moves that for a phone. */
-  const frontWindow = built("front-window");
+  /** Only a Mac has it. */
+  const displays = built("displays");
   // `--asset` of the build puts it into the program, so that the page is always the one of this version.
   const client = compiled ? join(import.meta.dir, "client") : undefined;
 
@@ -120,7 +120,7 @@ export async function runNode(here: Options): Promise<void> {
         ? undefined
         : {
             hands: [...(holder === undefined ? [] : [holder]), agentDesktopProgram],
-            ...(existsSync(frontWindow) && { front: frontWindow }),
+            ...(existsSync(displays) && { displays }),
           },
     ),
     web: new WebPages({

@@ -1,4 +1,4 @@
-import type { DesktopPicture, DesktopShown, DesktopWindow, ScreenWindow } from "@veynode/protocol"
+import type { DesktopPicture, DesktopShown, DesktopWindow } from "@veynode/protocol"
 
 import type { DesktopStore } from "../../data/desktop"
 import { canDecode, playerOn } from "../../shell/frames"
@@ -7,8 +7,6 @@ import { ackOf, type Audio, type Cursor, type Input, inputOf, maskOf, readMessag
 
 export type DesktopScreen = {
   send: (input: Input) => void
-  /** Gives the window in front this shape. Null: all windows as they were. */
-  fit: (size: { width: number; height: number } | null) => void
   /** Whether its sound is to come. At first it does not. */
   listen: (on: boolean) => void
   speak: (pcm: Uint8Array) => void
@@ -30,7 +28,6 @@ type Handlers = {
   /** What it can do with sound, each time that changes. */
   audio: (audio: Audio) => void
   sound: (sound: Sound) => void
-  window: (window: ScreenWindow | null) => void
   /** It has ended by itself. */
   closed: (end: { taken: true } | { error: string }) => void
 }
@@ -89,12 +86,11 @@ export function openScreen(
           end({ error: error instanceof Error ? error.message : "The screen cannot be shown" })
         }
       },
-      window: (window) => void (over || on.window(window)),
       closed: (taken) => end(taken ? { taken } : { error: "The screen is not shared any more" }),
     },
   )
   link.opened.then(
-    (answer) => void (over || on.opened(answer ?? { fits: false })),
+    (answer) => void (over || on.opened(answer ?? {})),
     (error: Error) => end({ error: error.message }),
   )
   if (!canDecode()) {
@@ -104,7 +100,6 @@ export function openScreen(
   return {
     // Until the first picture there is nothing to point at.
     send: (input) => void (control && player.generation && !over && link.send(inputOf(input, player.generation))),
-    fit: (size) => void (over || link.fit(size).catch(() => {})),
     listen: (on) => {
       listens = on
       mask()

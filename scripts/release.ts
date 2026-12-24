@@ -26,7 +26,7 @@ const NAME = "@veynode/cli";
 /** By the names npm has for them, and for what Bun compiles. The Mac's is last: development uses what is left in dist. */
 const KINDS = { "linux-x64": "bun-linux-x64-baseline", "linux-arm64": "bun-linux-arm64", "darwin-arm64": "" };
 /** What the build makes that belongs to the program. */
-const PARTS = ["veynode", "adapters", "apps", "computer", "front-window", "holder", "screen-relay", "window"];
+const PARTS = ["veynode", "adapters", "apps", "computer", "displays", "holder", "screen-relay", "window"];
 
 const nameOf = (kind?: string) => (kind === undefined ? NAME : `${NAME}-${kind}`);
 const archive = (kind?: string) => join(OUT, `${nameOf(kind).slice(1).replace("/", "-")}-${version}.tgz`);
@@ -134,7 +134,7 @@ async function tryIt(): Promise<void> {
     if (process.platform === "darwin")
       for (const name of [
         "veynode",
-        "front-window",
+        "displays",
         "computer/agent-desktop",
         "screen-relay/relay-engine",
         "holder/Veynode Computer Use.app",

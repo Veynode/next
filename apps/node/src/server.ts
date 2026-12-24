@@ -527,7 +527,6 @@ export function serve(options: ServerOptions) {
         {
           send: (message) => void socket.send(packFrame(channel, message)),
           closed: (taken) => send(socket, { event: "desktop_closed", channel, taken }),
-          window: (window) => send(socket, { event: "desktop_window", channel, window }),
         },
         { sound, display },
       );
@@ -539,11 +538,6 @@ export function serve(options: ServerOptions) {
       const watching = data.channels.get(params.channel);
       if (!watching) throw new Error("The desktop is not open any more");
       return await desktop.clipboard(watching, params.text);
-    },
-    "desktop/fit": async (params, { data }) => {
-      const watching = data.channels.get(params.channel);
-      if (watching) await desktop.fit(watching, params.size);
-      return null;
     },
     "desktop/windows": async (params, { data }) => {
       if (!data.channels.has(params.channel)) throw new Error("The desktop is not open any more");
@@ -794,7 +788,7 @@ export function serve(options: ServerOptions) {
       const ended = agentsEnded();
       options.terminals.close();
       history.close();
-      await desktop.stop();
+      desktop.stop();
       await pages.stop();
       await computer.close();
       clearInterval(confirming);

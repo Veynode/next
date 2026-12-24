@@ -1,4 +1,4 @@
-import type { Method, Params, Results, ScreenWindow } from "@veynode/protocol"
+import type { Method, Params, Results } from "@veynode/protocol"
 
 type Request = <M extends Method>(method: M, params: Params<M>) => Promise<Results[M]>
 type Send = (channel: number, payload: Uint8Array) => void
@@ -8,8 +8,6 @@ export type DesktopViewer = {
   hear: (message: Uint8Array) => void
   /** It has ended. `taken`: another page has the control now. */
   closed: (taken: boolean) => void
-  /** Where the window is that has the shape of this page. */
-  window: (window: ScreenWindow | null) => void
 }
 
 /** The terminals count from 1, on the same connection. */
@@ -32,8 +30,6 @@ export class DesktopStore {
     return {
       opened: this.request("desktop/open", { channel, ...how }),
       send: (message: Uint8Array) => this.sendTo(channel, message),
-      /** Gives the window in front this shape, in px. Null: all windows as they were. */
-      fit: (size: { width: number; height: number } | null) => this.request("desktop/fit", { channel, size }),
       /** Puts this into its clipboard, or gives the text that is there. */
       clipboard: (text?: string) => this.request("desktop/clipboard", { channel, text }),
       windows: () => this.request("desktop/windows", { channel }),
@@ -48,10 +44,6 @@ export class DesktopStore {
 
   hear(channel: number, message: Uint8Array): void {
     this.#viewers.get(channel)?.hear(message)
-  }
-
-  window(channel: number, window: ScreenWindow | null): void {
-    this.#viewers.get(channel)?.window(window)
   }
 
   ended(channel: number, taken: boolean): void {

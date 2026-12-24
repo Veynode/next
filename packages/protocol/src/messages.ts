@@ -65,7 +65,6 @@ export type Results = {
   /** Null from a node that does not know it. */
   "desktop/open": DesktopShown | null;
   "desktop/clipboard": string;
-  "desktop/fit": null;
   "desktop/windows": DesktopWindow[];
   "desktop/capture": DesktopPicture;
   "desktop/picture": DesktopPicture;
@@ -156,17 +155,14 @@ export type Folder = {
 /** The folders that were given an icon of their own, by path. */
 export type FolderIcons = Record<string, ChosenIcon>;
 
-/** Of a screen, each from 0 to 1. */
-export type ScreenPart = { x: number; y: number; width: number; height: number };
 /** What a computer runs, for the names of its keys and what they do. */
 export type DesktopSystem = "mac" | "linux";
 export type ScreenDisplay = { id: string; name: string };
 /**
- * `fits`: `desktop/fit` works there. `displays`: those to choose from, the main one first, and none where all are shown
- * as one. `display`: the one that is shown. `windows`: `desktop/windows` and `desktop/capture` work there.
+ * `displays`: those to choose from, the main one first, and none where all are shown as one. `display`: the one that is
+ * shown. `windows`: `desktop/windows` and `desktop/capture` work there.
  */
 export type DesktopShown = {
-  fits: boolean;
   windows?: boolean;
   system?: DesktopSystem;
   displays?: ScreenDisplay[];
@@ -176,8 +172,6 @@ export type DesktopShown = {
 export type DesktopWindow = { id: string; app: string; title: string };
 /** `data` is base64. */
 export type DesktopPicture = { data: string; mimeType: string };
-/** Where a window is, by its number, and the menus that are open over it. */
-export type ScreenWindow = { window: number; at: ScreenPart; menu?: ScreenPart | undefined };
 
 /** What a node sends: the answer to a request, or something that happened. */
 export type NodeMessage =
@@ -221,8 +215,6 @@ export type NodeMessage =
   | { event: "computer_use"; using: ComputerUse | null }
   /** A desktop's channel has ended. `taken`: another page has the control now. */
   | { event: "desktop_closed"; channel: number; taken: boolean }
-  /** Null: there is no window to show by itself. */
-  | { event: "desktop_window"; channel: number; window: ScreenWindow | null }
   | { event: "web_engines"; webEngines: WebEngines }
   /** The page of a tab is not on this channel any more. `taken`: another page of the web app shows it now. */
   | { event: "web_closed"; channel: number; taken: boolean; why?: string | undefined }

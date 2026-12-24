@@ -250,14 +250,6 @@ const requestSchemas = {
   }),
   /** The clipboard of that computer, for the page that controls it: puts this there, or gives the text it has. */
   "desktop/clipboard": z.object({ channel, text: z.string().max(LONGEST_COPY).optional() }),
-  /**
-   * The window in front gets the shape of this place on the page, in px, and so does each that comes to the front later,
-   * as long as the page has the control. `desktop_window` tells where it is. Null: they all go back to where they were.
-   */
-  "desktop/fit": z.object({
-    channel,
-    size: z.object({ width: z.number().min(100).max(4000), height: z.number().min(100).max(4000) }).nullable(),
-  }),
   /** The windows on the screen there, the one in front first, for who shows that screen. */
   "desktop/windows": z.object({ channel }),
   /** A picture of one of them by itself, also where others cover it. */

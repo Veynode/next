@@ -945,8 +945,6 @@ export class NodeStore {
       }
       case "desktop_closed":
         return this.desktop.ended(event.channel, event.taken)
-      case "desktop_window":
-        return this.desktop.window(event.channel, event.window)
       case "web_closed":
         return this.web.ended(event.channel, event.taken, event.why)
       case "web_engines":
