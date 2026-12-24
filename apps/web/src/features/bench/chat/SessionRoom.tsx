@@ -211,6 +211,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                   waiting={{
                     queue: state.queue,
                     later: state.later,
+                    goesOnAt: state.goesOnAt,
                     onTakeBack: takeQueue,
                     onSendNow: () => stop.mutate({ sessionId }),
                     onTakeLater: (id) => void takeBack([id]),
