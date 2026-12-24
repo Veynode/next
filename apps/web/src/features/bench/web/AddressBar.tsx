@@ -3,10 +3,8 @@ import { Badge, Button, Input } from "@veynode/ui"
 import { RotateCwIcon, Volume2Icon, VolumeXIcon, XIcon } from "lucide-react"
 import { type CSSProperties, type Ref, useState } from "react"
 
+import { shortAddress } from "../links"
 import { StopDevices } from "./StopDevices"
-
-/** Without what everybody knows: a browser shows an address so too. */
-const shortOf = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "").replace(/^([^/?#]+)\/$/, "$1")
 
 export function AddressBar({
   ref,
@@ -62,7 +60,7 @@ export function AddressBar({
         data-quiet=""
         className={`${yours ? "[--badge:80px] max-md:[--badge:56px]" : "[--badge:0px]"} pr-[calc(8px+var(--badge)+24px*var(--buttons))] [--control:28px] max-md:pr-[calc(4px+var(--badge)+36px*var(--buttons))] md:text-xs max-md:[--control:36px]`}
         style={{ "--buttons": buttons } as CSSProperties}
-        value={written ?? shortOf(url)}
+        value={written ?? shortAddress(url)}
         onFocus={(e) => {
           setWritten(url)
           const field = e.currentTarget

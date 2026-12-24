@@ -72,6 +72,16 @@ export function filesChanged(calls: ToolItem[], cwd: string): ChatFile[] {
   })
 }
 
+/** The files the agent changed in a chat, the one it changed last first. One it emptied may as well be deleted. */
+export function lastChanged(calls: ToolItem[], cwd: string): string[] {
+  const files = new Set<string>()
+  for (const { path, newText, leftOut } of editsIn(calls, cwd)) {
+    files.delete(path)
+    if ((leftOut?.after ?? newText.length) > 0) files.add(path)
+  }
+  return [...files].reverse()
+}
+
 /** What the agent changed in one file. The calls have their long texts. */
 export const editsOf = (calls: ToolItem[], cwd: string, path: string): ChatEdit[] =>
   joined([...editsIn(calls, cwd)].filter((edit) => edit.path === path)).map(({ oldText, newText }) => ({

@@ -9,6 +9,9 @@ import { useOpenTab } from "./use-tabs"
 export const OUTSIDE = "Open in my browser"
 export const openOutside = (url: string) => void window.open(url, "_blank", "noopener,noreferrer")
 
+/** Without what everybody knows: a browser shows an address so too. */
+export const shortAddress = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "").replace(/^([^/?#]+)\/$/, "$1")
+
 /** Where a link of a session can be opened. */
 export function useWaysOut(sessionId: string, url: string | undefined) {
   const { isHere, view } = usePlace(sessionId)

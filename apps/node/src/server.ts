@@ -667,7 +667,7 @@ export function serve(options: ServerOptions) {
         const { of, name } = params;
         return bench.open({ id: `screen-${of}`, kind: "screen", of, name });
       }
-      if (params.kind === "file") return session.openFile(params.path);
+      if (params.kind === "file") return session.openFile(params.path, params.instead);
       if (params.kind === "terminal") return terminals.add(params.instead);
       if (params.kind === "chat") return sessions.openSide(params.sessionId, params);
       const show = (appId: string, instead?: string) =>

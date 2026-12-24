@@ -12,7 +12,7 @@ import { useRoom } from "../../shell/Sheet"
 import { appAskIn } from "./app-ask"
 import { BenchPane } from "./BenchPane"
 import { BenchToggle } from "./BenchToggle"
-import { BlankPage, Offers } from "./BlankPage"
+import { BlankPage } from "./BlankPage"
 import { carry, land, putBack } from "./carry"
 import { type FromAbove, offered } from "./kinds"
 import { offeredApps } from "./offered-apps"
@@ -51,7 +51,8 @@ export function BenchPage(fromAbove: FromAbove) {
   const session = sessions.find(({ id }) => id === sessionId)
   const hasAgent = session?.agent !== undefined
   const hasDesktop = showsDesktop(place) && place.view.protocol >= DESKTOP_SINCE
-  const offers = offered(ownApps, { hasAgent, hasDesktop, hasWeb: webEngines !== undefined })
+  const hasWeb = webEngines !== undefined
+  const offers = offered(ownApps, { hasAgent, hasDesktop, hasWeb })
   // Without an agent there is no conversation they could belong to.
   const apps = hasAgent ? offeredApps(servers) : []
 
@@ -199,15 +200,12 @@ export function BenchPage(fromAbove: FromAbove) {
                       bench.gone && !pane.front ? (
                         <Empty title="This tab was closed" />
                       ) : (
-                        <BlankPage>
-                          <Offers
-                            sessionId={sessionId}
-                            offers={offers}
-                            apps={apps}
-                            opening={bench.opening}
-                            onChoose={(what) => bench.open({ ...what, instead: (pane.front ?? front)?.id })}
-                          />
-                        </BlankPage>
+                        <BlankPage
+                          groups={[{ sessionId, offers, apps, hasWeb }]}
+                          session={session}
+                          opening={bench.opening}
+                          onOpen={(_, what) => bench.open({ ...what, instead: (pane.front ?? front)?.id })}
+                        />
                       )
                     }
                     canReopen={bench.canReopen}

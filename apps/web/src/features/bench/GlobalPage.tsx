@@ -1,13 +1,15 @@
+import { useMutation } from "@tanstack/react-query"
 import { useMode, usePage } from "@veynode/navigation/react"
+import type { Params } from "@veynode/protocol"
 import { Spinner } from "@veynode/ui"
 import { useRef } from "react"
 
-import { useNodes, usePlace } from "../../data/node"
-import { type Place, placeKey, showsDesktop } from "../../data/nodes"
+import { nodes, useNodes, usePlace } from "../../data/node"
+import { showsDesktop } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { NotConnected } from "../../shell/NotConnected"
 import { BackButton, Empty } from "../../shell/Page"
-import { BlankPage, MoreApps, Offers } from "./BlankPage"
+import { BlankPage } from "./BlankPage"
 import { carry, land, putBack } from "./carry"
 import { contentOf, type FromAbove, offeredAlone } from "./kinds"
 import { useLinks } from "./links"
@@ -15,8 +17,7 @@ import { TabPanel } from "./grid/TabPanel"
 import { offeredApps } from "./offered-apps"
 import { MOVE_TO_CHAT } from "./tab-menu"
 import { TabBar } from "./TabBar"
-import { type GlobalTab, isBlank, useGlobalTabs } from "./use-global"
-import { useOpeningTab } from "./use-tabs"
+import { type GlobalTab, isBlank, useGlobalTabs, useBringGlobalTab } from "./use-global"
 
 /** The tabs that belong to no chat, as a browser has them: those of all computers in one strip. */
 export function GlobalPage(fromAbove: FromAbove) {
@@ -90,37 +91,45 @@ const Waiting = () => (
   </div>
 )
 
+/** Opens a tab on any of the computers, whose `global` session says which. `opening`: as in `useOpeningTab`. */
+function useOpeningGlobalTab() {
+  const bring = useBringGlobalTab()
+  const { mutate, isPending, variables } = useMutation({
+    mutationFn: (params: Params<"bench/open">) => nodes.of(params.sessionId).node.request("bench/open", params),
+    onMutate: ({ sessionId }) => bring(sessionId),
+    onSuccess: (id, _params, bringIt) => bringIt(id),
+  })
+  return {
+    open: (sessionId: string, what: object) => mutate({ sessionId, ...what } as Params<"bench/open">),
+    opening: isPending ? variables : undefined,
+  }
+}
 /** What can be opened on each of the computers that are there. */
 function Blank() {
   const { places } = useNodes()
+  const { open, opening } = useOpeningGlobalTab()
   const online = places.filter(({ view }) => view.status === "online")
-  const those = online.filter(({ view }) => view.global)
+  const those = online.flatMap((place) =>
+    place.view.global ? [{ place, sessionId: place.view.global.session.id }] : [],
+  )
   if (those.length > 0)
     return (
-      <BlankPage>
-        {those.map((place) => (
-          <OffersOf key={placeKey(place)} place={place} title={those.length > 1 ? place.name : undefined} />
-        ))}
-        {those.length > 1 && <MoreApps />}
-      </BlankPage>
+      <BlankPage
+        groups={those.map(({ place, sessionId }) => {
+          const hasWeb = place.view.webEngines !== undefined
+          return {
+            sessionId,
+            title: those.length > 1 ? place.name : undefined,
+            offers: offeredAlone({ hasDesktop: showsDesktop(place), hasWeb }),
+            apps: offeredApps(place.view.servers, true),
+            hasWeb,
+          }
+        })}
+        opening={opening}
+        onOpen={open}
+      />
     )
   if (online.length === 0) return <NotConnected main />
   if (places.some(({ view }) => view.status === "connecting")) return <Waiting />
   return <Empty title={`Update Veynode on ${online[0]!.name} to open something here`} />
-}
-
-function OffersOf({ place, title }: { place: Place; title: string | undefined }) {
-  const { global, servers, webEngines } = place.view
-  const sessionId = global?.session.id ?? ""
-  const { open, opening } = useOpeningTab(sessionId)
-  return (
-    <Offers
-      sessionId={sessionId}
-      title={title}
-      offers={offeredAlone({ hasDesktop: showsDesktop(place), hasWeb: webEngines !== undefined })}
-      apps={offeredApps(servers, true)}
-      opening={opening}
-      onChoose={open}
-    />
-  )
 }

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { emptyTimeline, extend, wholeOf } from "@veynode/chat/log"
 import type { SessionEvent } from "@veynode/protocol"
 
-import { editingCalls, editsOf, filesChanged, outputsOf, outputText } from "./chat-edits"
+import { editingCalls, editsOf, filesChanged, lastChanged, outputsOf, outputText } from "./chat-edits"
 
 const edit = (seq: number, path: string, oldText: string | null, newText: string, failed = false): SessionEvent => ({
   seq,
@@ -37,6 +37,8 @@ test("the files a chat changed have their counts, also without the texts, and on
   ]
   const calls = editingCalls(extend(emptyTimeline, events))
   const files = filesChanged(calls, "/work")
+  const byLast = ["long.ts", "b.ts", "/elsewhere/c.ts", "a.ts"]
+  expect(lastChanged(calls, "/work")).toEqual(byLast)
   expect(files).toMatchObject([
     { path: "a.ts", isNew: true, added: 2, deleted: 1 },
     { path: "/elsewhere/c.ts", isNew: false, added: 1, deleted: 1 },

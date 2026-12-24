@@ -7,8 +7,8 @@ import { SessionAppIcon } from "../../shell/AppIcon"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { splitPath } from "./paths"
 
-export const ownApps: Record<OwnApp, { title: string; detail: string; sticker: StickerKind }> = {
-  git: { title: "Git", detail: "Changes, commits and branches", sticker: "git" },
+export const ownApps: Record<OwnApp, { title: string; sticker: StickerKind }> = {
+  git: { title: "Git", sticker: "git" },
 }
 
 export type Tab<K extends BenchTab["kind"]> = Extract<BenchTab, { kind: K }>

@@ -56,43 +56,38 @@ export const contentOf = (tab: BenchTab, session: Session, fromAbove: FromAbove)
 export type Offer = {
   what: { kind: "terminal" | "chat" | "details" | "files" | "desktop" | "web" } | { kind: "own"; app: OwnApp }
   title: string
-  detail: string
   sticker: StickerKind
 }
 
 const sideChat: Offer = {
   what: { kind: "chat" },
   title: "Side chat",
-  detail: "Ask without disturbing the work",
   sticker: "newChat",
 }
 
 const desktop: Offer = {
   what: { kind: "desktop" },
   title: "Desktop",
-  detail: "The screen of the same computer",
   sticker: "monitor",
 }
 
 const web: Offer = {
   what: { kind: "web" },
   title: "Browser",
-  detail: "Web pages on that computer",
   sticker: "globe",
 }
 
 const terminal: Offer = {
   what: { kind: "terminal" },
   title: "Terminal",
-  detail: "A shell in the same folder",
   sticker: "terminal",
 }
 
 /** What a blank page of Global can become, besides an App. */
 export const offeredAlone = ({ hasDesktop, hasWeb }: { hasDesktop: boolean; hasWeb: boolean }): Offer[] => [
-  { ...terminal, detail: "A shell in the home folder" },
+  terminal,
   ...(hasWeb ? [web] : []),
-  ...(hasDesktop ? [{ ...desktop, detail: "The screen of that computer" }] : []),
+  ...(hasDesktop ? [desktop] : []),
 ]
 
 /**
@@ -103,11 +98,11 @@ export const offered = (
   installed: OwnApps,
   { hasAgent, hasDesktop, hasWeb }: { hasAgent: boolean; hasDesktop: boolean; hasWeb: boolean },
 ): Offer[] => [
-  { what: { kind: "details" }, title: "Details", detail: "Folder, tasks and outputs", sticker: "info" },
-  { what: { kind: "files" }, title: "Files", detail: "What is in the folder", sticker: "folder" },
+  { what: { kind: "details" }, title: "Details", sticker: "info" },
+  { what: { kind: "files" }, title: "Files", sticker: "folder" },
+  ...OWN_APPS.filter((app) => installed[app]).map((app) => ({ what: { kind: "own" as const, app }, ...ownApps[app] })),
   terminal,
   ...(hasWeb ? [web] : []),
   ...(hasDesktop ? [desktop] : []),
   ...(hasAgent ? [sideChat] : []),
-  ...OWN_APPS.filter((app) => installed[app]).map((app) => ({ what: { kind: "own" as const, app }, ...ownApps[app] })),
 ]

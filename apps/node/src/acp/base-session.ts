@@ -215,9 +215,9 @@ export abstract class BaseSession {
   }
 
   /** The tab with a file: each has one. */
-  openFile(path: string): string {
+  openFile(path: string, instead?: string): string {
     const at = plainPath(resolve(this.session.cwd, path));
-    return this.bench.open({ id: `file-${Bun.hash(at).toString(36)}`, kind: "file", path: at });
+    return this.bench.open({ id: `file-${Bun.hash(at).toString(36)}`, kind: "file", path: at }, instead);
   }
 
   /** What is in a file, if it may be read here. */

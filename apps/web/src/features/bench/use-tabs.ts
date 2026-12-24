@@ -34,7 +34,7 @@ type Wanted =
   | { kind: "web"; url?: string | undefined; instead?: string | undefined }
   | { kind: "app"; appId: string }
   | { kind: "entry"; server: string; tool: string; instead?: string | undefined }
-  | { kind: "file"; path: string }
+  | { kind: "file"; path: string; instead?: string | undefined }
 
 const KINDS: Record<BenchTab["kind"], true> = {
   blank: true,
@@ -100,7 +100,7 @@ export function useSendTab() {
  * Opens a tab beside a session and goes to it. What comes after the answer is settled when it is asked: what was pressed
  * may be gone by then, or show another chat. `opening`: what was asked for and is not there yet.
  */
-export function useOpeningTab(sessionId: string) {
+function useOpeningTab(sessionId: string) {
   const { node: there } = usePlace(sessionId)
   const { mutate, isPending, variables } = useMutation({
     ...nodeMutation("bench/open", there),
