@@ -56,11 +56,12 @@ export class Unseen {
   constructor(pipe: Pipe) {
     this.#pipe = pipe;
     this.#sessions = new Sessions(pipe);
-    ipcMain.on("recorded", ({ sender }, bytes: Uint8Array) => {
-      for (const { encoder, sessionId } of this.#pages.values())
-        if (encoder?.webContents === sender)
-          pipe.tell("Veynode.recorded", { data: Buffer.from(bytes).toString("base64") }, sessionId);
-    });
+    for (const what of ["frame", "sound"])
+      ipcMain.on(what, ({ sender }, bytes: Uint8Array) => {
+        for (const { encoder, sessionId } of this.#pages.values())
+          if (encoder?.webContents === sender)
+            pipe.tell(`Veynode.${what}`, { data: Buffer.from(bytes).toString("base64") }, sessionId);
+      });
     showsLogins((page, login) => {
       const targetId = String(page.id);
       if (this.#pages.has(targetId)) pipe.tell("Veynode.login", { ...login, targetId });
@@ -208,7 +209,7 @@ export class Unseen {
     await encoder.loadFile(join(HERE, "empty.html"));
     if (page.encoder !== encoder) return;
     // What shows it knows by the number that these are the pictures of another encoder.
-    const words = [show, ++this.#shows * GENERATIONS, page.form].map((word) => JSON.stringify(word));
+    const words = [show, ++this.#shows * GENERATIONS, { form: page.form }].map((word) => JSON.stringify(word));
     await run(encoder.webContents, `begin(${words.join(", ")})`);
   }
 }

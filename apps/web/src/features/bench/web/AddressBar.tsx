@@ -1,7 +1,9 @@
 import type { WebDevice } from "@veynode/protocol"
 import { Badge, Button, Input } from "@veynode/ui"
-import { MicIcon, RotateCwIcon, VideoIcon, Volume2Icon, VolumeXIcon, XIcon } from "lucide-react"
+import { RotateCwIcon, Volume2Icon, VolumeXIcon, XIcon } from "lucide-react"
 import { type CSSProperties, type Ref, useState } from "react"
+
+import { StopDevices } from "./StopDevices"
 
 /** Without what everybody knows: a browser shows an address so too. */
 const shortOf = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "").replace(/^([^/?#]+)\/$/, "$1")
@@ -35,7 +37,6 @@ export function AddressBar({
   const [written, setWritten] = useState<string>()
   const hasSound = sound !== undefined && !yours
   const buttons = 1 + Number(hasSound) + Number(uses.length > 0)
-  const stopsDevices = `Stop the ${uses.join(" and the ")}`
   return (
     <form
       className="relative min-w-0 flex-1"
@@ -75,19 +76,7 @@ export function AddressBar({
         }}
       />
       <div className="absolute inset-y-0 right-1 flex items-center">
-        {uses.length > 0 && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="text-destructive"
-            aria-label={stopsDevices}
-            title={stopsDevices}
-            onClick={onStopDevices}
-          >
-            {uses.includes("camera") ? <VideoIcon /> : <MicIcon />}
-          </Button>
-        )}
+        <StopDevices uses={uses} size="icon-xs" onStop={onStopDevices} />
         {yours && (
           <Badge variant="secondary" className="pointer-events-none mr-1 max-w-20 truncate">
             Your {yours}

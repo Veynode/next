@@ -2,6 +2,7 @@ import {
   addressOf,
   isLocalAddress,
   isSmallWindow,
+  LENT,
   phoneAgent,
   tabOf,
   WEB,
@@ -23,7 +24,7 @@ import { Devices, type Wants } from "./devices"
 import { followIcon } from "./icon"
 import { type Foot, footOf, goTo, isField, selected, settle, type SignIn, TELL, type Told, watch } from "./in-page"
 import { pressOf, softPressOf } from "./keys"
-import { follow, lend, LENT, WANT } from "./lend"
+import { follow, lend, WANT } from "./lend"
 import { sightOf } from "./pick"
 import { openHere, openThere, type Opened, type Wire } from "./wire"
 
@@ -120,6 +121,8 @@ const MOVES_MS = 1_000
 const MOST_ENDS = 3
 /** A video that breaks off again so soon is one that this browser cannot show. */
 const MISHAP_MS = 10_000
+/** So many parts of the sound are told of at once. */
+const HEARD = 10
 /** A page that has been silent for so long plays nothing any more. */
 const SILENT_MS = 2_000
 
@@ -166,6 +169,7 @@ export class LivePage {
   #signsIn: number | undefined
   readonly #devices = new Devices({
     ask: (method, params) => this.ask(method, params),
+    isHere: () => this.#isHere,
     scope: () => this.#sessionId,
     changed: () => this.#show({ wants: this.#devices.wants, uses: this.#devices.used }),
   })
@@ -272,9 +276,6 @@ export class LivePage {
   }
 
   close(): void {
-    // It has nobody then who could be asked, and what it hears and sees the person with comes back with the next one.
-    if (this.#isReady && !this.#isHere)
-      this.tell("Runtime.evaluate", { expression: `globalThis[${JSON.stringify(LENT)}]?.leave()` })
     this.#devices.leftAll()
     this.#over = true
     this.#opened?.wire.close()
@@ -414,8 +415,8 @@ export class LivePage {
   }
 
   /** Whether the site that wants to hear or to see the person may. Undefined: they say neither. */
-  allow(isAllowed: boolean | undefined): void {
-    this.#devices.decide(isAllowed)
+  allow(wants: Wants, isAllowed: boolean | undefined): void {
+    this.#devices.decide(wants, isAllowed)
   }
   /** The person is not to be heard and seen any more. */
   stopDevices(): void {
@@ -522,7 +523,9 @@ export class LivePage {
     this.#isMuted = muted
     this.tell("Veynode.mute", { muted })
   }
+  #heard = 0
   #play(bytes: Uint8Array): void {
+    if (++this.#heard % HEARD === 0) this.tell("Veynode.heard", { count: HEARD })
     clearTimeout(this.#silent)
     this.#silent = setTimeout(() => this.#show({ isAudible: false }), SILENT_MS)
     if (!this.#view.isAudible) this.#show({ isAudible: true })

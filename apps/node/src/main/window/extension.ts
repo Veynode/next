@@ -1,4 +1,4 @@
-import type { Ready, Wanted } from "../../bench/web/recorder";
+import type { Wanted } from "../../bench/web/recorder";
 import { drawnUpTo, record } from "./encoder";
 import { keepSilent } from "./silence";
 import { listen, recordSound } from "./sound";
@@ -9,8 +9,13 @@ declare const chrome: {
   tabCapture: { getMediaStreamId: (of: { targetTabId: number | undefined }) => Promise<string> };
 };
 declare global {
-  /** The node puts it here. It gets `Ready` first, then what is recorded, in base64, and nothing when that was all. */
-  var tell: ((recorded: string) => void) | undefined;
+  /** The node puts it here. It gets each frame, in base64, and nothing when that was the last one. */
+  var tell: ((frame: string) => void) | undefined;
+  /**
+   * The same for the sound. It gets nothing first: from then on `listen` is here. A node that runs since before an update
+   * does not have it, and knows nothing of the sound.
+   */
+  var tellSound: ((packet: string) => void) | undefined;
 }
 
 /**
@@ -20,8 +25,8 @@ declare global {
 async function begin(): Promise<void> {
   // This page may be here a moment before it.
   while (!globalThis.tell) await new Promise((resolve) => setTimeout(resolve, 1));
-  const { tell } = globalThis;
-  tell("ready" satisfies Ready);
+  const { tell, tellSound } = globalThis;
+  tellSound?.("");
   try {
     const { target, width, height, rate, generation } = JSON.parse(
       decodeURIComponent(location.hash.slice(1)),
@@ -33,10 +38,10 @@ async function begin(): Promise<void> {
     // Its own words for that, which are in no standard. Only one may record a tab: so both come from here.
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { mandatory: { ...source, ...size } } as MediaTrackConstraints,
-      audio: { mandatory: source } as MediaTrackConstraints,
+      audio: tellSound !== undefined && ({ mandatory: source } as MediaTrackConstraints),
     });
-    const send = (recorded: Uint8Array) => tell(recorded.toBase64());
-    void recordSound(stream, send).catch(console.error);
+    const send = (frame: Uint8Array) => tell(frame.toBase64());
+    void recordSound(stream, (packet) => tellSound?.(packet.toBase64())).catch(console.error);
     await record({ stream, rate, generation, send, ended: () => tell("") });
   } catch {
     tell("");

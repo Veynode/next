@@ -166,14 +166,6 @@ export class VideoCast implements Cast {
   }
 }
 
-/** `recorded`: in base64, a frame of the video or a part of the sound, with its kind before it, which this returns. */
-export function sendRecorded(send: SendPicture, recorded: string): number {
-  const bytes = Buffer.from(recorded, "base64");
-  const kind = bytes[0]!;
-  send(kind, bytes.subarray(1));
-  return kind;
-}
-
 /** The video that Veynode's own browser makes: main/window/unseen.ts. */
 export class OwnCast implements Cast {
   readonly #process: BrowserLink;
@@ -196,9 +188,9 @@ export class OwnCast implements Cast {
   }
 
   hear({ method, params, sessionId }: BrowserEvent): boolean {
-    if (method !== "Veynode.recorded" || sessionId !== this.#sessionId) return false;
+    if (sessionId !== this.#sessionId || (method !== "Veynode.frame" && method !== "Veynode.sound")) return false;
     if (params.data === "") this.#onEnd();
-    else sendRecorded(this.#send, params.data as string);
+    else this.#send(method === "Veynode.frame" ? WEB.frame : WEB.sound, Buffer.from(params.data as string, "base64"));
     return true;
   }
 

@@ -1,5 +1,3 @@
-import { WEB } from "@veynode/protocol";
-
 /** Chrome has it, and TypeScript not yet. */
 declare const MediaStreamTrackProcessor: new (from: { track: MediaStreamTrack; maxBufferSize: number }) => {
   readable: ReadableStream<VideoFrame>;
@@ -42,7 +40,6 @@ type Recording = {
   rate: number;
   /** What shows them knows by a new number that they are those of another encoder. This is the last one before. */
   generation: number;
-  /** Gets each frame as `WEB.frame` says, with that before it. */
   send: (frame: Uint8Array) => void;
   /** After the first frame: there will be no other. */
   ended: () => void;
@@ -93,9 +90,8 @@ async function encodeAll({ stream, rate: wanted, generation: before, send }: Rec
 
   const pack = (chunk: EncodedVideoChunk) => {
     silent = 0;
-    const bytes = new Uint8Array(1 + HEAD + FRAME_HEAD + chunk.byteLength);
-    bytes[0] = WEB.frame;
-    const view = new DataView(bytes.buffer, 1);
+    const bytes = new Uint8Array(HEAD + FRAME_HEAD + chunk.byteLength);
+    const view = new DataView(bytes.buffer);
     view.setUint32(0, MAGIC);
     view.setUint8(4, 1);
     view.setUint8(5, FRAME);
@@ -105,7 +101,7 @@ async function encodeAll({ stream, rate: wanted, generation: before, send }: Rec
     view.setUint32(16, FRAME_HEAD + chunk.byteLength);
     view.setUint16(HEAD, sizes.width);
     view.setUint16(HEAD + 2, sizes.height);
-    chunk.copyTo(bytes.subarray(1 + HEAD + FRAME_HEAD));
+    chunk.copyTo(bytes.subarray(HEAD + FRAME_HEAD));
     send(bytes);
     first.resolve();
   };

@@ -58,14 +58,21 @@ export function Asks({ asks, takesKeys, onAnswer }: AsksProps) {
   }
 }
 
+/** A press that comes sooner was meant for what was there before, such as the other one of two. */
+const READ_MS = 500
+
 /** A site wants to hear or to see the person. No key says yes to that by itself. */
 export function MayUse({
   wants: { site, devices },
-  onAnswer,
+  onAnswer: onRead,
 }: {
   wants: Wants
   onAnswer: (isAllowed: boolean | undefined) => void
 }) {
+  const [cameAt] = useState(() => performance.now())
+  const onAnswer = (isAllowed: boolean | undefined) => {
+    if (performance.now() - cameAt >= READ_MS) onRead(isAllowed)
+  }
   const title = `${site.replace(/^https?:\/\//, "")} wants to use your ${devices.join(" and ")}`
   return (
     <Card label={title} onCancel={() => onAnswer(undefined)}>

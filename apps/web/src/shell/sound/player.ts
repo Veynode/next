@@ -168,12 +168,12 @@ export async function listAudioDevices(): Promise<AudioDevice[]> {
   )
 }
 
-/** Asks the person to let the page listen, only for the names. */
-export async function askForAudioDevices(): Promise<void> {
+/** Asks the person to let the page listen, only for the names. `video`: and to let it see them, in the same question. */
+export async function askForAudioDevices(video?: MediaTrackConstraints): Promise<void> {
   microphones++
   sayUse()
   try {
-    const heard = await navigator.mediaDevices.getUserMedia({ audio: true })
+    const heard = await navigator.mediaDevices.getUserMedia({ audio: true, ...(video && { video }) })
     for (const track of heard.getTracks()) track.stop()
   } finally {
     microphones--

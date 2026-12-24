@@ -1,4 +1,4 @@
-import { WEB, type WebListen } from "@veynode/protocol";
+import type { WebListen } from "@veynode/protocol";
 
 /** Chrome has it, and TypeScript not yet. */
 declare const MediaStreamTrackProcessor: new (from: { track: MediaStreamTrack }) => {
@@ -21,7 +21,7 @@ export const listen = (to: WebListen["form"]): void => void (form = to);
 
 /**
  * Sends what a page that is recorded plays, while somebody listens (`listen`), and nothing while it is silent. `send`
- * gets it as `WEB.sound` says, with that before it. Returns once the page ends.
+ * gets it as `WEB.sound` says. Returns once the page ends.
  */
 export async function recordSound(stream: MediaStream, send: (packet: Uint8Array) => void): Promise<void> {
   const [played] = stream.getAudioTracks();
@@ -35,10 +35,9 @@ export async function recordSound(stream: MediaStream, send: (packet: Uint8Array
   const packet = new Float32Array(PACKET * SIDES);
 
   const sendAs = (kind: number, bytes: number, write: (into: Uint8Array) => void) => {
-    const message = new Uint8Array(2 + bytes);
-    message[0] = WEB.sound;
-    message[1] = kind;
-    write(message.subarray(2));
+    const message = new Uint8Array(1 + bytes);
+    message[0] = kind;
+    write(message.subarray(1));
     send(message);
   };
   const encode = () => {

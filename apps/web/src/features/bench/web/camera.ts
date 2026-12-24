@@ -10,16 +10,18 @@ const KEY_MS = 4_000
 type Seen = { bytes: Uint8Array; isKey: boolean }
 
 /** Numbers as wishes: one that this camera cannot do is no reason to have no picture at all. */
-function wish(wanted: MediaTrackConstraints): MediaTrackConstraints {
+export function wish(wanted: MediaTrackConstraints): MediaTrackConstraints {
   const numberIn = (value: ConstrainULong | undefined, most: number) => {
     const { exact, ideal, max } = typeof value === "object" ? value : { exact: value }
     return Math.min(most, exact ?? ideal ?? max ?? most)
   }
+  // Of one that says only how wide it is to be, the camera knows best how high that is.
+  const has = (side: "width" | "height") => wanted[side] !== undefined || (!wanted.width && !wanted.height)
   const { facingMode: facing } = wanted
   const said = typeof facing === "object" && !Array.isArray(facing) ? (facing.exact ?? facing.ideal) : facing
   return {
-    width: { ideal: numberIn(wanted.width, MOST.width) },
-    height: { ideal: numberIn(wanted.height, MOST.height) },
+    ...(has("width") && { width: { ideal: numberIn(wanted.width, MOST.width) } }),
+    ...(has("height") && { height: { ideal: numberIn(wanted.height, MOST.height) } }),
     frameRate: { ideal: numberIn(wanted.frameRate as ConstrainULong, RATE) },
     ...(said !== undefined && { facingMode: { ideal: said } }),
   }
@@ -36,6 +38,9 @@ export async function openCamera(
   if (!("VideoEncoder" in globalThis)) throw new Error("This browser cannot send a video")
   const stream = await navigator.mediaDevices.getUserMedia({ video: wish(wanted) })
   const film = document.createElement("video")
+  // An iPhone's camera films lying on its side, and only what is drawn stands upright.
+  const canvas = new OffscreenCanvas(1, 1)
+  const context = canvas.getContext("2d", { alpha: false })
   let encoder: VideoEncoder | undefined
   let size = ""
   let keyAt = -Infinity
@@ -60,6 +65,7 @@ export async function openCamera(
     if (size !== `${width}x${height}`) {
       size = `${width}x${height}`
       if (encoder?.state === "configured") encoder.close()
+      Object.assign(canvas, { width, height })
       encoder = new VideoEncoder({
         output: (chunk) => {
           const bytes = new Uint8Array(chunk.byteLength)
@@ -75,14 +81,16 @@ export async function openCamera(
     const now = performance.now()
     const keyFrame = now - keyAt > KEY_MS
     if (keyFrame) keyAt = now
-    const frame = new VideoFrame(film, { timestamp: Math.round(now * 1000) })
+    context?.drawImage(film, 0, 0, width, height)
+    const frame = new VideoFrame(canvas, { timestamp: Math.round(now * 1000) })
     encoder?.encode(frame, { keyFrame })
     frame.close()
   }
   const step = () => {
     if (isOver) return
-    encode()
+    // First, so that one bad frame is not the last one.
     film.requestVideoFrameCallback(step)
+    encode()
   }
   try {
     Object.assign(film, { muted: true, playsInline: true, srcObject: stream })

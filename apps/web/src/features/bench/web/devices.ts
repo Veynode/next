@@ -1,11 +1,11 @@
-import { isLocalAddress, type WebDevice, type WebWants } from "@veynode/protocol"
+import { isLocalAddress, LENT, type WebDevice, type WebWants } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 
-import { openCamera } from "./camera"
-import { type Lent, LENT, type Wanted } from "./lend"
+import { openCamera, wish } from "./camera"
+import type { Lent, Wanted } from "./lend"
 
-/** A site wants them of the person. */
-export type Wants = Pick<WebWants, "site" | "devices">
+/** A site wants them of the person. `id`: each question has another one. */
+export type Wants = Pick<WebWants, "id" | "site" | "devices">
 type Waiting = Wants & {
   /** The document that asks. Of a page in this window that is not known. */
   from?: number
@@ -17,19 +17,46 @@ type Use = {
   by: Map<number, string>
   camera: MediaTrackConstraints
   onWay: number
+  /** Both from when it begins to open: whoever comes meanwhile waits for the same. */
+  opened?: Promise<void> | undefined
   stop?: (() => void) | undefined
 }
 
+const DEVICES = ["microphone", "camera"] as const
 /** What is on its way to the page and has not arrived. What would come later than that is not sent at all. */
 const MOST_ON_WAY = { microphone: 50, camera: 10 }
 /** What the person has allowed a site, for as long as the app is open. */
 const allowed = new Map<string, Set<WebDevice>>()
+let count = 0
 
 type Page = {
   ask: <T = object>(method: string, params?: object) => Promise<T>
+  /** It is in this window. */
+  isHere: () => boolean
   /** An address on that computer is another one for each session. */
   scope: () => string
   changed: () => void
+}
+
+/** How they are opened on this device. */
+type Opens = {
+  /** One question of the browser's for both, and not one after the other. */
+  askForBoth: (camera: MediaTrackConstraints) => Promise<void>
+  /** Resolves to what closes it. `hear` gets what `hear` or `see` of the page is called with. */
+  open: (
+    device: WebDevice,
+    camera: MediaTrackConstraints,
+    on: { hasRoom: () => boolean; hear: (given: unknown[]) => void; ended: () => void },
+  ) => Promise<() => void>
+}
+/** Not with the first script of the app: few pages want a microphone. */
+const player = () => import("../../../shell/sound/player")
+const OPENS: Opens = {
+  askForBoth: async (camera) => (await player()).askForAudioDevices(wish(camera)),
+  open: async (device, camera, { hasRoom, hear, ended }) =>
+    device === "microphone"
+      ? (await player()).openMicrophone("", (pcm) => hear([pcm.toBase64()]), ended)
+      : openCamera(camera, { hasRoom, see: ({ bytes, isKey }) => hear([bytes.toBase64(), isKey]), ended }),
 }
 
 /**
@@ -38,12 +65,16 @@ type Page = {
  */
 export class Devices {
   readonly #page: Page
+  readonly #opens: Opens
   #waiting: Waiting[] = []
   readonly #uses = new Map<WebDevice, Use>()
   #isWatched = false
+  /** Another number with each page: the browser may call a document of the next one as it did one of the last. */
+  #era = 0
 
-  constructor(page: Page) {
+  constructor(page: Page, opens = OPENS) {
     this.#page = page
+    this.#opens = opens
   }
 
   /** What the person is to say something to now. */
@@ -54,26 +85,36 @@ export class Devices {
     return [...this.#uses.keys()]
   }
 
-  /** What a page says for itself: see lend.ts. */
+  /** What a page says for itself: see lend.ts. It may also be made up. */
   async asked(from: number, payload: string): Promise<void> {
     const wanted = JSON.parse(payload) as Wanted
     if ("over" in wanted) return this.#leave(wanted.over, from)
-    if ("has" in wanted) {
-      this.#useOf(wanted.has).by.set(from, this.#keyOf(await this.#siteOf(from)))
-      return this.#page.changed()
-    }
+    // Only a page in this window gets them without this, and only from there it is told.
+    if ("has" in wanted !== this.#page.isHere()) return
+    if ("has" in wanted) return this.#has(from, wanted.has)
     const { want, camera } = wanted
-    const devices = (["microphone", "camera"] as const).filter((device) => wanted.devices.includes(device))
+    const era = this.#era
+    const devices = DEVICES.filter((device) => wanted.devices.includes(device))
     const site = await this.#siteOf(from)
+    if (era !== this.#era) return
     const answer = async (isAllowed: boolean, lasts: boolean) => {
       if (isAllowed) await this.#open(devices, from, this.#keyOf(site), camera)
-      await this.#call(from, "answer", [want, isAllowed, lasts]).catch(() => this.left(from))
+      if (era === this.#era) await this.#call(from, "answer", [want, isAllowed, lasts]).catch(() => this.left(from))
     }
     if (!site.startsWith("https://") && !isLocalAddress(site)) return answer(false, true)
-    this.#ask({ site, devices, from, answer })
+    this.#ask({ id: ++count, site, devices, from, answer })
+  }
+  async #has(from: number, device: WebDevice): Promise<void> {
+    if (!DEVICES.includes(device)) return
+    const { by } = this.#useOf(device)
+    // At once: it can have no use for it any more before its site is known.
+    by.set(from, "")
+    this.#page.changed()
+    const key = this.#keyOf(await this.#siteOf(from))
+    if (by.has(from)) by.set(from, key)
   }
 
-  /** The same of a page in this window. */
+  /** A page in this window wants them. */
   askedHere({ id, site, devices }: WebWants): void {
     const answer = async (isAllowed: boolean, lasts: boolean) => {
       const { refused } = await this.#page.ask<{ refused?: WebDevice }>("Veynode.allow", {
@@ -84,7 +125,7 @@ export class Devices {
       if (refused)
         throw new Error(`macOS does not let Veynode use the ${refused}: see Privacy & Security in its settings`)
     }
-    this.#ask({ site, devices, answer })
+    this.#ask({ id: ++count, site, devices, answer })
   }
 
   /** The page may say anything of itself, but of `location` it can change nothing. */
@@ -109,16 +150,21 @@ export class Devices {
     this.#page.changed()
   }
 
-  /** Undefined: the person says neither, and is asked again when the page wants it again. */
-  decide(isAllowed: boolean | undefined): void {
-    const waiting = this.#waiting.shift()
-    if (!waiting) return
-    if (isAllowed) {
-      const key = this.#keyOf(waiting.site)
-      allowed.set(key, new Set([...(allowed.get(key) ?? []), ...waiting.devices]))
-    }
-    void this.#answer(waiting, isAllowed)
-    this.#page.changed()
+  /**
+   * What the person says to `wants`, unless that is not the question any more. Undefined: neither, and they are asked
+   * again when the page wants it again.
+   */
+  decide(wants: Wants, isAllowed: boolean | undefined): void {
+    if (this.#waiting[0] !== wants) return
+    const key = this.#keyOf(wants.site)
+    if (isAllowed) allowed.set(key, new Set([...(allowed.get(key) ?? []), ...wants.devices]))
+    const about = isAllowed ? allowed.get(key) : new Set(wants.devices)
+    // A page may ask the same more than once before it has its answer.
+    const isAnswered = ({ site, devices }: Waiting) =>
+      this.#keyOf(site) === key && devices.every((device) => about?.has(device))
+    const answered = this.#waiting.filter(isAnswered)
+    this.#drop(isAnswered)
+    for (const one of answered) void this.#answer(one, isAllowed)
   }
   async #answer({ devices, answer }: Waiting, isAllowed: boolean | undefined): Promise<void> {
     try {
@@ -137,59 +183,57 @@ export class Devices {
 
   async #open(devices: WebDevice[], from: number, key: string, camera: MediaTrackConstraints): Promise<void> {
     if (!("mediaDevices" in navigator)) throw new Error("Veynode itself has to be open with https for that")
-    // One question of the browser's for both, and not one after the other.
-    const isFirst = this.#isWatched && devices.length > 1 && !devices.some((device) => this.#uses.has(device))
-    const first = isFirst ? await navigator.mediaDevices.getUserMedia({ audio: true, video: true }) : undefined
+    const era = this.#era
+    const had = devices.filter((device) => this.#uses.get(device)?.by.has(from))
     try {
+      if (this.#isWatched && devices.length > 1 && !devices.some((device) => this.#uses.has(device)))
+        await this.#opens.askForBoth(camera)
       for (const device of devices) {
+        if (era !== this.#era) return
         const use = this.#useOf(device, camera)
         use.by.set(from, key)
         if (device === "camera" && JSON.stringify(use.camera) !== JSON.stringify(camera)) {
           // It may be the other side of the phone that it wants now.
           use.camera = camera
-          use.stop?.()
-          use.stop = undefined
+          close(use)
         }
         await this.#start(device, use)
       }
     } catch (error) {
-      for (const device of devices) this.#leave(device, from)
+      if (era !== this.#era) return
+      for (const device of devices) {
+        if (!had.includes(device)) this.#leave(device, from)
+        // It was closed to be opened anew for this one.
+        const use = this.#uses.get(device)
+        if (use && !use.stop) this.#end(device)
+      }
       throw error
-    } finally {
-      for (const track of first?.getTracks() ?? []) track.stop()
     }
   }
 
   async #start(device: WebDevice, use: Use): Promise<void> {
-    if (use.stop || !this.#isWatched) return
-    const ended = () => this.#end(device)
-    const isOn = () => this.#uses.get(device) === use && this.#isWatched
-    const opened =
-      device === "microphone"
-        ? // Not with the first script of the app: few pages want one.
-          import("../../../shell/sound/player").then(({ openMicrophone }) =>
-            openMicrophone("", (pcm) => this.#send(use, device, [pcm.toBase64()]), ended),
-          )
-        : openCamera(use.camera, {
-            hasRoom: () => use.onWay < MOST_ON_WAY.camera,
-            see: ({ bytes, isKey }) => this.#send(use, device, [bytes.toBase64(), isKey]),
-            ended,
-          })
-    // Whoever comes meanwhile does not open it twice, and it can be over before it is open.
+    if (this.#isWatched) await (use.opened ??= this.#begin(device, use))
+  }
+  async #begin(device: WebDevice, use: Use): Promise<void> {
+    // It can be over before it is open.
     let isOver = false
-    let close: (() => void) | undefined
+    let end: (() => void) | undefined
     use.stop = () => {
       isOver = true
-      close?.()
+      end?.()
     }
     try {
-      close = await opened
+      end = await this.#opens.open(device, use.camera, {
+        hasRoom: () => use.onWay < MOST_ON_WAY[device],
+        hear: (given) => this.#send(use, device, given),
+        ended: () => isOver || this.#end(device),
+      })
     } catch (error) {
       if (isOver) return
-      use.stop = undefined
+      use.opened = use.stop = undefined
       throw error
     }
-    if (isOver || !isOn()) close()
+    if (isOver) end()
   }
 
   #send(use: Use, device: WebDevice, given: unknown[]): void {
@@ -215,12 +259,12 @@ export class Devices {
     const use = this.#uses.get(device)
     if (!use?.by.delete(from) || use.by.size > 0) return
     this.#uses.delete(device)
-    use.stop?.()
+    close(use)
     this.#page.changed()
   }
   /** A document is gone, and with it what it wanted. */
   left(from: number): void {
-    for (const device of [...this.#uses.keys()]) this.#leave(device, from)
+    for (const device of this.used) this.#leave(device, from)
     this.#drop((one) => one.from === from)
   }
   #drop(isOver: (one: Waiting) => boolean): void {
@@ -229,7 +273,8 @@ export class Devices {
   }
   /** The page is another one now. */
   leftAll(): void {
-    for (const use of this.#uses.values()) use.stop?.()
+    this.#era++
+    for (const use of this.#uses.values()) close(use)
     this.#uses.clear()
     this.#drop(() => true)
   }
@@ -237,27 +282,29 @@ export class Devices {
   /** It was unplugged, or something else on this device has taken it: for the page it is the same. */
   #end(device: WebDevice, isTakenBack = false): void {
     const use = this.#uses.get(device)
+    if (!use) return
     this.#uses.delete(device)
-    use?.stop?.()
-    for (const from of use?.by.keys() ?? []) this.#call(from, "end", [device, isTakenBack]).catch(() => {})
+    close(use)
+    for (const from of use.by.keys()) this.#call(from, "end", [device, isTakenBack]).catch(() => {})
     this.#page.changed()
   }
   /** The person takes back what they have allowed. */
   stop(): void {
     for (const { by } of this.#uses.values()) for (const key of by.values()) allowed.delete(key)
-    for (const device of [...this.#uses.keys()]) this.#end(device, true)
+    for (const device of this.used) this.#end(device, true)
   }
 
   /** Nothing is heard or seen here for a page that nobody looks at. It goes on, silent, until somebody does again. */
   watch(isWatched: boolean): void {
     if (this.#isWatched === isWatched) return
     this.#isWatched = isWatched
-    for (const [device, use] of this.#uses) {
+    for (const [device, use] of this.#uses)
       if (isWatched) void this.#start(device, use).catch(() => this.#end(device))
-      else {
-        use.stop?.()
-        use.stop = undefined
-      }
-    }
+      else close(use)
   }
+}
+
+function close(use: Use): void {
+  use.stop?.()
+  use.opened = use.stop = undefined
 }

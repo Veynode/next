@@ -53,7 +53,8 @@ export function engineOf(engines: WebEngines, { engine }: Pick<WebConfig, "engin
  * What goes over the channel of `web/open`: a byte that says what it is, and that. Texts are JSON of the Chrome DevTools
  * Protocol: commands one way, answers and events the other. The commands that a browser does not have are `Veynode.show`
  * (`WebShow`), `Veynode.hide`, `Veynode.drawn` (`{ number }`, of each picture that is dealt with), `Veynode.listen`
- * (`WebListen`) and `Veynode.login` (`WebLoginAnswer`).
+ * (`WebListen`), `Veynode.heard` (`{ count }`, of so many parts of the sound that have come) and `Veynode.login`
+ * (`WebLoginAnswer`).
  */
 export const WEB = {
   text: 0,
@@ -122,6 +123,11 @@ export type WebLogin = { id: number; site: string };
 export type WebLoginAnswer = { id: number; name?: string; password?: string };
 
 export type WebDevice = "microphone" | "camera";
+/**
+ * Where a page that is watched from elsewhere has what lends it the microphone and the camera of who watches. The app puts
+ * it there, and the node says to it that nobody watches any more (`leave`), as an app that is gone cannot.
+ */
+export const LENT = "veynodeLent";
 /** A site wants to hear or to see the person: the event `Veynode.wants`, of a page in the app's own window. */
 export type WebWants = { id: number; site: string; devices: WebDevice[] };
 /** `lasts`: it is the person's answer for as long as the page is there. */

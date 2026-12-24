@@ -1,7 +1,7 @@
 import { WEB, type WebListen, type WebShow } from "@veynode/protocol";
 import { join } from "node:path";
 
-import { type Cast, type SendPicture, sendRecorded } from "./casts";
+import type { Cast, SendPicture } from "./casts";
 import type { BrowserEvent, BrowserLink } from "./cdp";
 
 /** What the extension is to record, in the address of its page: main/window/extension.ts. */
@@ -15,9 +15,6 @@ export type Wanted = {
   /** See `record` of main/window/encoder.ts. */
   generation: number;
 };
-
-/** What its page says first: from then on it can be asked for something. */
-export type Ready = "ready";
 
 /** Of the extension, which has it from the key in its manifest (scripts/build-window.ts). */
 const ID = "eclimjepfopclhfdjldjbcjflhaaljce";
@@ -61,6 +58,7 @@ export class RecordedCast implements Cast {
   #opened: Promise<string> | undefined;
   #targetId: string | undefined;
   #sessionId: string | undefined;
+  /** It can be told how it is heard. */
   #isReady = false;
   #hasBegun = false;
   #isOver = false;
@@ -94,14 +92,20 @@ export class RecordedCast implements Cast {
     const targetId = (this.#targetId = await this.#opened);
     const attached = await this.#process.send("Target.attachToTarget", { targetId, flatten: true });
     this.#sessionId = attached.sessionId as string;
-    // Only with the first does the page get the second.
-    await Promise.all([this.#ask("Runtime.enable"), this.#ask("Runtime.addBinding", { name: "tell" })]);
+    // Only with the first does the page get the others, and it begins with the last.
+    await Promise.all([
+      this.#ask("Runtime.enable"),
+      this.#ask("Runtime.addBinding", { name: "tellSound" }),
+      this.#ask("Runtime.addBinding", { name: "tell" }),
+    ]);
     await this.#first.promise;
   }
 
   hear({ method, params, sessionId }: BrowserEvent): boolean {
     if (this.#sessionId !== undefined && sessionId === this.#sessionId) {
-      if (method === "Runtime.bindingCalled") this.#take(params.payload as string);
+      if (method === "Runtime.bindingCalled")
+        if (params.name === "tell") this.#hearFrame(params.payload as string);
+        else this.#hearSound(params.payload as string);
       return true;
     }
     if (sessionId !== undefined || params.targetId !== this.#targetId || !/Destroyed|Crashed/.test(method))
@@ -134,16 +138,18 @@ export class RecordedCast implements Cast {
     void this.#ask("Runtime.evaluate", { expression }).catch(() => {});
   }
 
-  /** `said`: `Ready`, then what is recorded, in base64, and nothing when that was all. */
-  #take(said: string): void {
-    if (said === ("ready" satisfies Ready)) {
-      this.#isReady = true;
-      return this.listen(this.#form);
-    }
-    if (said === "") return this.#over();
-    if (sendRecorded(this.#send, said) !== WEB.frame) return;
+  /** `frame`: in base64, or nothing when there will be no other. */
+  #hearFrame(frame: string): void {
+    if (frame === "") return this.#over();
     this.#hasBegun = true;
     this.#first.resolve();
+    this.#send(WEB.frame, Buffer.from(frame, "base64"));
+  }
+  /** The same of the sound, but nothing at first. */
+  #hearSound(packet: string): void {
+    if (packet !== "") return this.#send(WEB.sound, Buffer.from(packet, "base64"));
+    this.#isReady = true;
+    this.listen(this.#form);
   }
 
   #over(): void {

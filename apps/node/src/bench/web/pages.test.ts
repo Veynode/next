@@ -1,6 +1,6 @@
 import { WEB } from "@veynode/protocol";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -11,7 +11,7 @@ import { type Viewer, WebPages } from "./pages";
  * Says what it is told, and answers as a browser does. `Test.end`: the page closes itself. `Test.alert`: it asks.
  * `Test.twice`: it asks, and once more after the answer. `Test.hang`: a script in it runs without an end.
  * It says `Test.sized` when it is told a size after a key. `Test.popup`: it opens a small window. `Test.login`: its site
- * asks for a name and a password. It takes no extension.
+ * asks for a name and a password. `Test.sound`: it plays 60 parts of a sound. It takes no extension.
  */
 const BROWSER = `
 import { appendFileSync } from "node:fs";
@@ -31,6 +31,9 @@ const answers = {
   "Test.popup": () =>
     say({ method: "Veynode.popup", params: { targetId: "popup", opener: page, width: 480, height: 600 } }),
   "Test.login": () => say({ method: "Veynode.login", params: { targetId: page, id: 1, site: "staging.example" } }),
+  "Test.sound": (sessionId) => {
+    for (let i = 0; i < 60; i++) say({ method: "Veynode.sound", params: { data: "AAAA" }, sessionId });
+  },
   "Test.alert": (sessionId) =>
     say({ method: "Page.javascriptDialogOpening", params: { url, type: "alert", message: "Sure?" }, sessionId }),
   "Test.twice": (sessionId) => { more = 1; answers["Test.alert"](sessionId); },
@@ -94,8 +97,8 @@ afterEach(async () => {
 });
 
 const open = (closed: Viewer["closed"] = () => {}) => pages.open("tab", false, { send: () => {}, closed });
-const command = (method: string) =>
-  Uint8Array.of(WEB.text, ...new TextEncoder().encode(JSON.stringify({ id: 1, method })));
+const command = (method: string, params?: object) =>
+  Uint8Array.of(WEB.text, ...new TextEncoder().encode(JSON.stringify({ id: 1, method, params })));
 
 test.if(published() !== undefined)("a page that has ended by itself is not shown again", async () => {
   const ended = Promise.withResolvers<string | undefined>();
@@ -196,6 +199,31 @@ test.if(published() !== undefined)("a site that waits for a password asks who co
   expect(await heard("Veynode.login").said).toEqual({ id: 1, site: "staging.example" });
 });
 
+test.if(published() !== undefined)(
+  "a line that is too slow for the sound gets no more than a second of it",
+  async () => {
+    let sounds = 0;
+    let answered = Promise.withResolvers<void>();
+    const send: Viewer["send"] = (kind, bytes) => {
+      if (kind === WEB.sound) sounds++;
+      else if (kind === WEB.text && "id" in JSON.parse(new TextDecoder().decode(bytes))) answered.resolve();
+    };
+    const { watching, opened } = pages.open("tab", false, { send, closed: () => {} });
+    await opened;
+    const say = async (method: string, params?: object) => {
+      answered = Promise.withResolvers();
+      watching.type(command(method, params));
+      await answered.promise;
+    };
+    await say("Veynode.show", { width: 800, height: 600, scale: 1, mobile: false, form: "video", rate: 60 });
+    await say("Test.sound");
+    expect(sounds).toBe(50);
+    await say("Veynode.heard", { count: 10 });
+    await say("Test.sound");
+    expect(sounds).toBe(60);
+  },
+);
+
 const URL = "http://localhost:5173/";
 const look = () =>
   pages.look("tab", URL, async (look) => {
@@ -224,4 +252,16 @@ test("a browser that takes no extension could not keep a page silent, and is sta
   pages = new WebPages({ home: join(folder, "home"), own: join(folder, "none"), program: "", page: "", found });
   await open().opened;
   expect(ofPages().filter((line) => /^(start|end)/.test(line))).toEqual(["start", "end", "start silent"]);
+});
+
+test("such a browser can be ended while it is started once more", async () => {
+  const found = () => [{ id: "old", name: "Old", program, folder }];
+  pages = new WebPages({ home: join(folder, "home"), own: join(folder, "none"), program: "", page: "", found });
+  const { opened } = open();
+  opened.catch(() => {});
+  // Refused, and on its way out: the second one is not there yet.
+  while (!existsSync(join(folder, "log")) || !readFileSync(join(folder, "log"), "utf8").includes("Browser.close"))
+    await new Promise((done) => setImmediate(done));
+  await pages.stop();
+  expect(ofPages().filter((line) => /^(start|end)/.test(line))).toEqual(["start", "end", "start silent", "end"]);
 });

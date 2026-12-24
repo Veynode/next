@@ -3,6 +3,7 @@ import {
   isLocalAddress,
   isOfSite,
   isSmallWindow,
+  LENT,
   OWN_ENGINE,
   phoneAgent,
   type Results,
@@ -63,6 +64,8 @@ type Page = State & {
   cast?: Cast | undefined;
   /** How they hear it. */
   form?: WebListen["form"];
+  /** So many parts of the sound are on their way to them. */
+  unheard: number;
   /** That is being started or stopped, until this is through. */
   turn: Promise<void>;
   /** The site asks for a name and a password, and waits, also when who watches is away for a moment. */
@@ -103,6 +106,8 @@ const PLACE_MS = 25_000;
 const RESIZED_MS = 100;
 /** The small windows that one page may have open in the person's own browser. More than a few at once is no sign-in. */
 const MOST_POPUPS = 4;
+/** A second of sound. */
+const MOST_UNHEARD = 50;
 /** What a page opens there is there a moment after it says so. */
 const OPENED = { tries: 20, ms: 50 };
 /** Of a page until who watches it gives it theirs. */
@@ -324,6 +329,9 @@ export class WebPages {
           void this.#command(tab, "Veynode.hide", {}).catch(() => {});
           // Nobody answers it any more, and the page would wait for ever.
           void this.#command(tab, "Page.handleJavaScriptDialog", { accept: false }).catch(() => {});
+          // Each document of it, also one that comes later. For the next one who watches there is a session without it.
+          const leaves = { source: `globalThis.${LENT}?.leave()`, runImmediately: true };
+          void this.#command(tab, "Page.addScriptToEvaluateOnNewDocument", leaves).catch(() => {});
           if (isYours(tab.engine)) this.#giveBack(tab);
           this.#restTab(tabId, tab);
         },
@@ -643,7 +651,7 @@ export class WebPages {
     const browser = await this.#browser(engine);
     this.#keep(engine);
     const [targetId, sessionId] = await this.#place(browser, tab, size !== undefined);
-    const page: Page = { browser, targetId, sessionId, size: {}, turn: Promise.resolve() };
+    const page: Page = { browser, targetId, sessionId, size: {}, unheard: 0, turn: Promise.resolve() };
     this.#pages.set(sessionId, { tab, page });
     // In the person's own browser it is as large as their window, until somebody watches it from elsewhere.
     if (isYours(engine) && !size) await browser.process.send("Page.enable", {}, sessionId);
@@ -672,7 +680,7 @@ export class WebPages {
     const page = await tab.page;
     if (!page) throw new Error("This page is not open any more");
     // These are for all of the browser, and not for one page.
-    if (/^(Browser|Extensions|Target)\.|^Veynode\.(?!(drawn|show|hide|listen|login)$)/.test(method))
+    if (/^(Browser|Extensions|Target)\.|^Veynode\.(?!(drawn|show|hide|listen|heard|login)$)/.test(method))
       throw new Error("A page has no such command");
     if (isYours(page.browser.id)) {
       if (NOT_OF_YOURS.test(method)) throw new Error("This is not for the person's own browser");
@@ -687,7 +695,8 @@ export class WebPages {
     else if (method === "Veynode.listen") {
       page.form = (params as WebListen).form;
       page.cast?.listen(page.form);
-    } else if (method === "Veynode.show") await this.#picture(tab, page, params as WebShow);
+    } else if (method === "Veynode.heard") page.unheard = Math.max(0, page.unheard - Number(params.count));
+    else if (method === "Veynode.show") await this.#picture(tab, page, params as WebShow);
     else if (method === "Veynode.hide") await this.#picture(tab, page, undefined);
     else {
       const done = await page.browser.process.send(method, params, page.sessionId);
@@ -711,10 +720,17 @@ export class WebPages {
     return turn;
   }
 
-  #cast(tab: Tab, { browser, sessionId, targetId }: Page, show: WebShow): Cast {
+  #cast(tab: Tab, page: Page, show: WebShow): Cast {
+    const { browser, sessionId, targetId } = page;
     const { process } = browser;
     const { viewer } = tab;
-    const send: SendPicture = (kind, payload) => void (tab.viewer === viewer && viewer?.send(kind, payload));
+    page.unheard = 0;
+    const send: SendPicture = (kind, payload) => {
+      if (tab.viewer !== viewer) return;
+      // A line that is too slow for it would fall behind with all that comes after it, the chats too.
+      if (kind === WEB.sound && ++page.unheard > MOST_UNHEARD) return void page.unheard--;
+      viewer?.send(kind, payload);
+    };
     const pictures = (send: SendPicture) => new PictureCast(process, sessionId, show, send);
     if (show.form !== "video" || !browser.films) return pictures(send);
     const open = (url: string) => openIn(browser, { url, hidden: true });
@@ -791,7 +807,7 @@ export class WebPages {
     this.#tabs.set(told.id, tab);
     const size = { width, height, deviceScaleFactor: 0, mobile: false };
     tab.page = attach(browser, targetId).then((sessionId) => {
-      const page: Page = { browser, targetId, sessionId, size, turn: Promise.resolve() };
+      const page: Page = { browser, targetId, sessionId, size, unheard: 0, turn: Promise.resolve() };
       this.#pages.set(sessionId, { tab, page });
       return page;
     });
@@ -926,7 +942,9 @@ export class WebPages {
       // Another one may run by now.
       if (this.#browsers.get(id) === starting) this.#browsers.delete(id);
     };
-    const starting = isYours(id) ? this.#linkBrowser(id, onEnd) : this.#startBrowser(id, onEnd);
+    const starting = Promise.resolve(this.#ending.get(id)).then(() =>
+      isYours(id) ? this.#linkBrowser(id, onEnd) : this.#startBrowser(id, onEnd),
+    );
     this.#browsers.set(id, starting);
     starting.catch(() => void (this.#browsers.get(id) === starting && this.#browsers.delete(id)));
     return starting;
@@ -934,7 +952,6 @@ export class WebPages {
 
   /** The person's own, which runs already. */
   async #linkBrowser(id: string, onEnd: () => void): Promise<Running> {
-    await this.#ending.get(id);
     const found = this.#found().find((one) => YOURS + one.id === id);
     if (!found) throw new Error("This browser is not installed any more");
     const { signal } = (this.#linking = new AbortController());
@@ -976,7 +993,6 @@ export class WebPages {
   }
 
   async #startBrowser(id: string, onEnd: () => void): Promise<Running> {
-    await this.#ending.get(id);
     const profile = this.#profile(id);
     mkdirSync(profile, { recursive: true, mode: 0o700 });
     const isOwn = id === OWN_ENGINE;

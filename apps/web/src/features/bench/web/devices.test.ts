@@ -6,30 +6,48 @@ import { Devices } from "./devices"
 beforeAll(() => void Object.assign(navigator, { mediaDevices: {} }))
 afterAll(() => void delete (navigator as { mediaDevices?: object }).mediaDevices)
 
-/** The devices for a page whose documents are of these sites. Nobody watches it, so that none is opened. */
-function open(session: string, sites: Record<number, string>) {
+/** The devices for a page whose documents are of these sites. `opened`: those of this device that are on. */
+function open(session: string, sites: Record<number, string>, isHere = false) {
   const told: unknown[][] = []
+  const opened: WebDevice[] = []
+  const missing = new Set<WebDevice>()
+  const gate = { asked: Promise.resolve() }
+  const opens = {
+    askForBoth: () => gate.asked,
+    open: async (device: WebDevice) => {
+      await settled()
+      if (missing.has(device)) throw new Error("There is none")
+      opened.push(device)
+      return () => void opened.splice(opened.indexOf(device), 1)
+    },
+  }
   const answers: Record<string, (params: never) => unknown> = {
     "Runtime.evaluate": ({ contextId }: { contextId: number }) => ({ result: { value: sites[contextId] } }),
     "Runtime.callFunctionOn": ({ arguments: [, ...given] }: { arguments: { value: unknown }[] }) =>
       void told.push(given.map(({ value }) => value)),
   }
   const ask = async (method: string, params?: object) => answers[method]!(params as never) as never
-  const devices = new Devices({ ask, scope: () => session, changed: () => {} })
-  const wants = async (from: number, want: number, ...which: WebDevice[]) => {
-    await devices.asked(from, JSON.stringify({ want, devices: which, camera: {} }))
+  const page = { ask, isHere: () => isHere, scope: () => session, changed: () => {} }
+  const devices = new Devices(page, opens)
+  const says = async (from: number, said: object) => {
+    await devices.asked(from, JSON.stringify(said))
     await settled()
   }
-  return { devices, told, wants }
+  const wants = (from: number, want: number, ...which: WebDevice[]) => says(from, { want, devices: which, camera: {} })
+  const decide = async (isAllowed: boolean | undefined) => {
+    devices.decide(devices.wants!, isAllowed)
+    // What it waits for takes a few turns.
+    for (let i = 0; i < 5; i++) await settled()
+  }
+  return { devices, told, opened, missing, gate, says, wants, decide }
 }
 const settled = () => new Promise((done) => setImmediate(done))
 
 test("a site that the person has allowed is not asked about again, until they take it back", async () => {
-  const { devices, told, wants } = open("1", { 1: "https://a.test", 2: "https://b.test" })
+  const { devices, told, wants, decide } = open("1", { 1: "https://a.test", 2: "https://b.test" })
   await wants(1, 1, "microphone")
   expect(devices.wants).toMatchObject({ site: "https://a.test", devices: ["microphone"] })
-  devices.decide(true)
-  await settled()
+  await decide(true)
   await wants(1, 2, "microphone")
   expect(told).toEqual([
     ["answer", 1, true, true],
@@ -39,10 +57,9 @@ test("a site that the person has allowed is not asked about again, until they ta
   await wants(1, 3, "microphone", "camera")
   await wants(2, 1, "microphone")
   expect(devices.wants).toMatchObject({ devices: ["microphone", "camera"] })
-  devices.decide(false)
+  await decide(false)
   expect(devices.wants).toMatchObject({ site: "https://b.test" })
-  devices.decide(undefined)
-  await settled()
+  await decide(undefined)
   expect(told.slice(2)).toEqual([
     ["answer", 3, false, true],
     ["answer", 1, false, false],
@@ -53,16 +70,30 @@ test("a site that the person has allowed is not asked about again, until they ta
   expect(devices.wants).toMatchObject({ site: "https://a.test" })
 })
 
+test("an answer is for the question that was read, and for the same one that was asked again meanwhile", async () => {
+  const { devices, told, wants, decide } = open("1", { 1: "https://twice.test" })
+  await wants(1, 1, "microphone")
+  await wants(1, 2, "microphone")
+  await wants(1, 3, "camera")
+  const read = devices.wants!
+  await decide(true)
+  expect(told).toEqual([
+    ["answer", 1, true, true],
+    ["answer", 2, true, true],
+  ])
+  // The second press of two.
+  devices.decide(read, true)
+  expect(devices.wants).toMatchObject({ devices: ["camera"] })
+})
+
 test("a local address is another site in each session, and one that anybody on the way can change gets nothing", async () => {
   const first = open("1", { 1: "http://localhost:3000" })
   await first.wants(1, 1, "camera")
-  first.devices.decide(true)
-  await settled()
+  await first.decide(true)
   const second = open("2", { 1: "http://localhost:3000", 2: "http://c.test", 3: "null" })
   await second.wants(1, 1, "camera")
   expect(second.devices.wants).toMatchObject({ site: "http://localhost:3000" })
-  second.devices.decide(false)
-  await settled()
+  await second.decide(false)
   await second.wants(2, 1, "camera")
   await second.wants(3, 1, "camera")
   expect(second.devices.wants).toBeUndefined()
@@ -73,10 +104,9 @@ test("a local address is another site in each session, and one that anybody on t
 })
 
 test("one that asks and is gone is not asked about any more, and has nothing any more", async () => {
-  const { devices, wants } = open("1", { 1: "https://d.test", 2: "https://d.test" })
+  const { devices, wants, decide } = open("1", { 1: "https://d.test", 2: "https://d.test" })
   await wants(1, 1, "camera")
-  devices.decide(true)
-  await settled()
+  await decide(true)
   await wants(2, 1, "camera")
   await wants(2, 2, "microphone")
   expect(devices.used).toEqual(["camera"])
@@ -85,4 +115,55 @@ test("one that asks and is gone is not asked about any more, and has nothing any
   devices.left(2)
   expect(devices.used).toEqual([])
   expect(devices.wants).toBeUndefined()
+})
+
+test("a page watched from elsewhere has nothing by saying so, and one in the window only until it says otherwise", async () => {
+  const afar = open("1", { 1: "https://e.test" })
+  await afar.says(1, { has: "camera" })
+  expect(afar.devices.used).toEqual([])
+  const here = open("1", { 1: "https://e.test" }, true)
+  // As one does that only wants to be allowed: both in the same turn.
+  await Promise.all([here.says(1, { has: "microphone" }), here.says(1, { over: "microphone" })])
+  expect(here.devices.used).toEqual([])
+  await here.says(1, { has: "microphone" })
+  expect(here.devices.used).toEqual(["microphone"])
+})
+
+test("what is still being opened as the page goes is not for the next one", async () => {
+  const { devices, told, opened, gate, wants, decide } = open("1", { 1: "https://f.test" })
+  const asked = Promise.withResolvers<void>()
+  gate.asked = asked.promise
+  devices.watch(true)
+  await wants(1, 1, "microphone", "camera")
+  await decide(true)
+  devices.leftAll()
+  asked.resolve()
+  for (let i = 0; i < 5; i++) await settled()
+  expect([told, opened, devices.used]).toEqual([[], [], []])
+})
+
+test("a camera that fails takes nothing from a page that hears the person already", async () => {
+  const { devices, told, opened, missing, wants, decide } = open("1", { 1: "https://g.test" })
+  missing.add("camera")
+  devices.watch(true)
+  await wants(1, 1, "microphone")
+  await decide(true)
+  await wants(1, 2, "microphone", "camera")
+  await decide(true)
+  expect(told.at(-1)).toEqual(["answer", 2, false, false])
+  expect([opened, devices.used]).toEqual([["microphone"], ["microphone"]])
+})
+
+test("who asks while a device is being opened hears how that went", async () => {
+  const { devices, told, missing, wants, decide } = open("1", { 1: "https://h.test" })
+  missing.add("microphone")
+  devices.watch(true)
+  await wants(1, 1, "microphone")
+  await wants(1, 2, "microphone")
+  await decide(true)
+  expect(told).toEqual([
+    ["answer", 1, false, false],
+    ["answer", 2, false, false],
+  ])
+  expect(devices.used).toEqual([])
 })

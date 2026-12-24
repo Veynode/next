@@ -24,16 +24,21 @@ function saidIn(page: WebContents): Map<string, boolean> {
 }
 const originOf = (url: string | undefined) => (url && URL.canParse(url) ? new URL(url).origin : "");
 
-/** A page wants to hear or to see the person: that is asked in the app. */
+/**
+ * A page wants to hear or to see the person: that is asked in the app. Not for a frame of another site: the address would
+ * not say that it listens, and a page could take one along that the person has allowed elsewhere.
+ */
 export function askForDevices(
   page: WebContents,
-  { mediaTypes = [], securityOrigin }: MediaAccessPermissionRequest,
+  { mediaTypes = [], securityOrigin, isMainFrame }: MediaAccessPermissionRequest,
   answer: (allowed: boolean) => void,
 ): void {
   const id = ++count;
   const site = originOf(securityOrigin);
   if (
     mediaTypes.length === 0 ||
+    (!isMainFrame && site !== page.mainFrame.origin) ||
+    mediaTypes.some((kind) => saidIn(page).get(`${site} ${kind}`) === false) ||
     !shows.some((show) => show(page, { id, site, devices: mediaTypes.map((kind) => NAMES[kind]) }))
   )
     return answer(false);

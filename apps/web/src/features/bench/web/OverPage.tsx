@@ -9,6 +9,7 @@ import { Asks, MayUse } from "./Asks"
 import { Credentials } from "./Credentials"
 import type { LivePage } from "./page"
 import { Stage } from "./Stage"
+import { StopDevices } from "./StopDevices"
 import { useLivePage, usePageView } from "./use-page"
 
 type Around = {
@@ -26,10 +27,10 @@ export function OverPage({ page, onDone, ...around }: Around & { page: LivePage;
     <>
       {wants && (
         <MayUse
-          key={wants.site}
+          key={wants.id}
           wants={wants}
           onAnswer={(isAllowed) => {
-            page.allow(isAllowed)
+            page.allow(wants, isAllowed)
             onDone()
           }}
         />
@@ -102,6 +103,7 @@ function Popup({ popup, onEnd, ...around }: Around & { popup: WebPopup; onEnd: (
           <span className="min-w-0 flex-1 truncate" title={view.url}>
             {host}
           </span>
+          <StopDevices uses={view.uses} size="icon-sm" onStop={() => page.stopDevices()} />
           <Button
             variant="ghost"
             size="icon-sm"

@@ -9,9 +9,8 @@ export type Wanted =
   | { has: WebDevice }
   | { over: WebDevice }
 
-/** What the page asks with, and by what it is answered. */
+/** What the page asks with. It is answered by what stands under `LENT`. */
 export const WANT = "veynodeWant"
-export const LENT = "veynodeLent"
 
 /** What stands under `LENT` in a page. */
 export type Lent = {
@@ -39,16 +38,20 @@ declare const MediaStreamTrackGenerator: new (of: { kind: "audio" | "video" }) =
  */
 export function lend(wantName: string, lentName: string): void {
   const world = globalThis as unknown as Record<string, unknown>
+  const tell = world[wantName] as (text: string) => void
+  // It is not for the page itself. Who comes to watch brings another one along, and the first goes on for them all.
+  delete world[wantName]
   // Only a page that no one on the way can change has any of it.
   if (!("mediaDevices" in navigator)) return
   const known = world[lentName] as Lent | undefined
   if (known) return known.begin()
 
+  const DEVICES = ["microphone", "camera"] as const
   const RATE = 48_000
   const AWAY_MS = 60_000
   const NAMES = { microphone: "Microphone", camera: "Camera" }
   const idOf = (device: WebDevice) => `veynode-${device}`
-  const say = (told: Wanted) => (world[wantName] as (text: string) => void)(JSON.stringify(told))
+  const say = (told: Wanted) => tell(JSON.stringify(told))
 
   /** What the page writes into to have a track, and that track with all that were made of it. */
   type One = { writer: WritableStreamDefaultWriter<AudioData | VideoFrame>; tracks: Set<MediaStreamTrack> }
@@ -76,6 +79,11 @@ export function lend(wantName: string, lentName: string): void {
     }
     return true
   }
+  /** A page that asks again before it stops what it has goes on with the same. */
+  const giveBack = (device: WebDevice) => {
+    const isWanted = [...waiting.values()].some(({ devices }) => devices.includes(device))
+    if (look(device) && !isWanted && isWatched) say({ over: device })
+  }
   const settingsOf = (device: WebDevice): MediaTrackSettings => ({
     ...{ deviceId: idOf(device), groupId: "" },
     ...(device === "microphone"
@@ -93,9 +101,8 @@ export function lend(wantName: string, lentName: string): void {
       clone: { value: () => dress(clone.call(track), device, one) },
       stop: {
         value: () => {
-          const was = lent[device].size > 0
           stop.call(track)
-          if (was && look(device) && isWatched) say({ over: device })
+          giveBack(device)
         },
       },
     })
@@ -121,6 +128,11 @@ export function lend(wantName: string, lentName: string): void {
     for (const track of tracks) track.dispatchEvent(new Event("ended"))
   }
 
+  // The browser's own copies the tracks past the `clone` of each.
+  MediaStream.prototype.clone = function (this: MediaStream) {
+    return new MediaStream(this.getTracks().map((track) => track.clone()))
+  }
+
   const refused = () => new DOMException("Permission denied", "NotAllowedError")
   const { getUserMedia, enumerateDevices } = MediaDevices.prototype
   MediaDevices.prototype.getUserMedia = function (this: MediaDevices, wanted?: MediaStreamConstraints) {
@@ -131,7 +143,8 @@ export function lend(wantName: string, lentName: string): void {
     // The browser knows best what is wrong with it, and what to do when nobody watches.
     if (!isWatched || devices.length === 0) return getUserMedia.call(this, wanted)
     const policy = (document as { featurePolicy?: { allowsFeature: (name: string) => boolean } }).featurePolicy
-    if (devices.some((device) => policy?.allowsFeature(device) === false)) return Promise.reject(refused())
+    if (devices.some((device) => states[device] === "denied" || policy?.allowsFeature(device) === false))
+      return Promise.reject(refused())
     if (devices.includes("camera")) camera = typeof wanted?.video === "object" ? wanted.video : {}
     return new Promise((resolve, reject) => {
       const want = ++count
@@ -144,7 +157,7 @@ export function lend(wantName: string, lentName: string): void {
   MediaDevices.prototype.enumerateDevices = async function (this: MediaDevices) {
     const all = await enumerateDevices.call(this)
     if (!isWatched) return all
-    const own = (["microphone", "camera"] as const).map((device) => {
+    const own = DEVICES.map((device) => {
       // As every browser does, it says no more before the site was allowed one.
       const isKnown = states[device] === "granted"
       const about = {
@@ -168,7 +181,7 @@ export function lend(wantName: string, lentName: string): void {
     begin: () => {
       clearTimeout(away)
       isWatched = true
-      const devices = (["microphone", "camera"] as const).filter((device) => lent[device].size > 0)
+      const devices = DEVICES.filter((device) => lent[device].size > 0)
       if (devices.length > 0) say({ want: 0, devices, camera })
       for (const { wanted } of waiting.values()) say(wanted)
     },
@@ -176,22 +189,19 @@ export function lend(wantName: string, lentName: string): void {
       clearTimeout(away)
       away = setTimeout(() => {
         isWatched = false
-        end("microphone")
-        end("camera")
+        for (const device of DEVICES) end(device)
         for (const { settle } of waiting.values()) settle(false)
         waiting.clear()
       }, AWAY_MS)
     },
     answer: (want, allowed, lasts) => {
-      if (want === 0 && !allowed) {
-        end("microphone")
-        end("camera")
-      }
+      if (want === 0 && !allowed) for (const device of DEVICES) end(device)
       const one = waiting.get(want)
       waiting.delete(want)
-      if (!one) return
-      if (lasts) for (const device of one.devices) states[device] = allowed ? "granted" : "denied"
-      one.settle(allowed)
+      if (one && lasts) for (const device of one.devices) states[device] = allowed ? "granted" : "denied"
+      one?.settle(allowed)
+      // It may have hung up meanwhile, and then they were opened for nobody.
+      for (const device of DEVICES) giveBack(device)
     },
     hear: (pcm) => {
       const data = bytesOf(pcm)
@@ -226,8 +236,13 @@ export function lend(wantName: string, lentName: string): void {
  */
 export function follow(wantName: string, lentName: string): void {
   const world = globalThis as unknown as Record<string, unknown>
-  if (!("mediaDevices" in navigator) || lentName in world) return
-  const say = (told: Wanted) => (world[wantName] as (text: string) => void)(JSON.stringify(told))
+  const tell = world[wantName] as (text: string) => void
+  delete world[wantName]
+  if (!("mediaDevices" in navigator)) return
+  const known = world[lentName] as Lent | undefined
+  if (known) return known.begin()
+
+  const say = (told: Wanted) => tell(JSON.stringify(told))
   const all: Record<WebDevice, Set<MediaStreamTrack>> = { microphone: new Set(), camera: new Set() }
 
   const drop = (track: MediaStreamTrack, device: WebDevice) => {
@@ -248,13 +263,32 @@ export function follow(wantName: string, lentName: string): void {
       },
     })
   }
-  const { getUserMedia } = MediaDevices.prototype
-  MediaDevices.prototype.getUserMedia = async function (this: MediaDevices, wanted?: MediaStreamConstraints) {
-    const stream = await getUserMedia.call(this, wanted)
+  const keepAll = (stream: MediaStream) => {
     for (const track of stream.getTracks()) keep(track)
     return stream
   }
-  const handle: Pick<Lent, "end"> = {
+  // The browser's own copies the tracks past the `clone` of each.
+  MediaStream.prototype.clone = function (this: MediaStream) {
+    return new MediaStream(this.getTracks().map((track) => track.clone()))
+  }
+  const { getUserMedia } = MediaDevices.prototype
+  MediaDevices.prototype.getUserMedia = async function (this: MediaDevices, wanted?: MediaStreamConstraints) {
+    return keepAll(await getUserMedia.call(this, wanted))
+  }
+  // How it was asked before that, which Chrome still knows.
+  type Old = (wanted: MediaStreamConstraints, got: (stream: MediaStream) => void, failed: () => void) => void
+  const old = Navigator.prototype as unknown as Record<string, Old | undefined>
+  for (const name of ["getUserMedia", "webkitGetUserMedia"]) {
+    const ask = old[name]
+    if (ask)
+      old[name] = function (this: Navigator, wanted, got, failed) {
+        ask.call(this, wanted, (stream) => got(keepAll(stream)), failed)
+      }
+  }
+  const handle: Pick<Lent, "begin" | "end"> = {
+    begin: () => {
+      for (const device of ["microphone", "camera"] as const) if (all[device].size > 0) say({ has: device })
+    },
     end: (device) => {
       for (const track of [...all[device]]) {
         track.stop()
