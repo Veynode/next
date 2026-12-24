@@ -5,6 +5,8 @@ import { transitions } from "../motion"
 const ONE_LINE = 37
 /** Of the words, without the field's padding. */
 const MOST = 148
+/** A few pictures, in milliseconds. */
+const CARET_LATE = 60
 
 /** How wide the words would be on one line, in the editor's own font. */
 function lineWidth(words: HTMLTextAreaElement) {
@@ -13,6 +15,10 @@ function lineWidth(words: HTMLTextAreaElement) {
   ctx.font = getComputedStyle(words).font
   return ctx.measureText(words.value).width
 }
+
+/** iOS draws the caret itself, and not always where the words are: it is gone for so many milliseconds. */
+const hideCaret = (words: HTMLTextAreaElement, duration: number) =>
+  words.animate({ caretColor: ["transparent", "transparent"] }, duration)
 
 /**
  * Whether the composer is "stacked": the words on a row of their own, the buttons on a second
@@ -53,14 +59,16 @@ export function useComposerStacked(editor: RefObject<HTMLTextAreaElement | null>
     }
     if (next !== stacked) {
       words.style.height = height // the move to the other shape starts from this one as it is seen
-      // iOS draws the caret where the words will be, or were: it is gone until they are there.
-      words.animate({ caretColor: ["transparent", "transparent"] }, transitions.morph.duration * 1000)
+      hideCaret(words, transitions.morph.duration * 1000) // it would be where the words will be, or were
       setStacked(next)
       return
     }
     const { paddingTop, paddingBottom } = getComputedStyle(words)
     const most = MOST + parseFloat(paddingTop) + parseFloat(paddingBottom)
-    words.style.height = `${Math.min(words.scrollHeight, most)}px`
+    const now = Math.min(words.scrollHeight, most)
+    words.style.height = `${now}px`
+    // With a line gone, a caret that comes to stand after a character gets there a picture or more late.
+    if (now < parseFloat(height) && written[words.selectionStart - 1] !== "\n") hideCaret(words, CARET_LATE)
   }, [editor, text, stacked, width])
 
   return stacked
