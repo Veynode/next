@@ -61,6 +61,8 @@ export type NodeView = {
   status: LinkStatus
   /** The version it speaks, which may be an older one. 0 until it said so. */
   protocol: number
+  /** It was there, and its last hello was in a version that this page speaks with. It stays so while it is away. */
+  understood: boolean
   agents: Agent[]
   /** Those whose chats are still there. */
   removedAgents: Agent[]
@@ -117,6 +119,7 @@ const REFUSED_STATE: SessionState = { ...EMPTY_STATE, starting: false }
 const nothingYet: NodeView = {
   status: "connecting",
   protocol: 0,
+  understood: false,
   agents: [],
   removedAgents: [],
   signInPages: {},
@@ -969,10 +972,11 @@ export class NodeStore {
         this.#draft = undefined
         // The rest may mean something else there.
         if (this.#link.status === "outdated")
-          return this.#show({ protocol: event.protocol, name: event.name, update: event.update })
+          return this.#show({ protocol: event.protocol, understood: false, name: event.name, update: event.update })
         this.#show({
           status: "online",
           protocol: event.protocol,
+          understood: true,
           agents: event.agents,
           removedAgents: event.removedAgents ?? [],
           ...inLists(event.sessions),

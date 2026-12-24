@@ -293,6 +293,20 @@ test("a node of another version is listened to if one of the two still speaks th
   expect(statusWith(OLDEST_PROTOCOL - 1, 1)).toBe("outdated")
 })
 
+test("a computer away for an update is known as one that this page understood, or did not", () => {
+  const { store, sockets } = setup()
+  store.subscribe(() => {})
+  const [socket] = sockets
+  const awayAfter = (protocol: number, oldest: number) => {
+    socket!.hello(protocol, [session], oldest)
+    socket!.onclose!({ code: 1006 })
+    return store.view()
+  }
+  expect(awayAfter(PROTOCOL_VERSION, OLDEST_PROTOCOL)).toMatchObject({ status: "offline", understood: true })
+  expect(awayAfter(OLDEST_PROTOCOL - 1, 1)).toMatchObject({ status: "offline", understood: false })
+  expect(awayAfter(PROTOCOL_VERSION + 1, PROTOCOL_VERSION + 1)).toMatchObject({ status: "offline", understood: false })
+})
+
 test("a computer that is too old is told to update, and asked for nothing else", async () => {
   const { store, sockets } = setup()
   store.subscribe(() => {})
