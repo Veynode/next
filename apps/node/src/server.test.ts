@@ -39,6 +39,7 @@ import { ConfigStore } from "./store/config";
 import { FolderIconStore } from "./store/folder-icons";
 import { runningNode } from "./store/link-key";
 import { OwnAppStore } from "./store/own-apps";
+import { PushStore } from "./store/push-store";
 import { fileName, SessionStore } from "./store/session-store";
 
 const ORIGIN = "http://127.0.0.1:5330";
@@ -282,6 +283,7 @@ const start = (port = 0, key = "") =>
     agents: new KnownAgents([program, { ...program, id: "other", name: "Other" }], join(home, "data")),
     store: new SessionStore(join(home, "data")),
     folderIcons: new FolderIconStore(join(home, "data")),
+    pushes: new PushStore(join(home, "data")),
     mcpServers: new McpConfigStore(join(home, "data")),
     ownApps: new OwnAppStore(join(home, "data")),
     ownPrograms: { git: ["not-started"] },

@@ -23,6 +23,7 @@ import {
   type GlobalTabs,
   type McpServerInfo,
   type Method,
+  type Notice,
   type OwnApps,
   type Params,
   type PromptContent,
@@ -284,6 +285,8 @@ export class NodeStore {
     (method, params) => this.request(method, params),
     (channel, payload) => this.#link.send(channel, payload),
   )
+  /** Hears what `notices/set` asked for on this connection. */
+  onNotice: (notice: Notice) => void = () => {}
   readonly pictures = new PictureParts((method, params) => this.request(method, params))
   /** What the node said last, and what the page shows of it: all but what is leaving. */
   #known = nothingYet
@@ -980,6 +983,8 @@ export class NodeStore {
         return this.#show({ computers: event.computers })
       case "computer_use":
         return this.#show({ computerUse: event.using })
+      case "notice":
+        return this.onNotice(event.notice)
       case "folder_icons":
         return this.#show({ folderIcons: event.folderIcons })
       case "state": {

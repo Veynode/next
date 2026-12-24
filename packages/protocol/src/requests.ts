@@ -5,6 +5,7 @@ import { OWN_APPS } from "./apps";
 import { LONGEST_COPY } from "./channels";
 import { COMPUTER_PERMISSIONS } from "./computer-use";
 import { type Config, TERMINAL_THEMES } from "./config";
+import type { PushAddress } from "./notices";
 import { MOST_ICON } from "./web";
 
 const sessionId = z.string().min(1);
@@ -94,6 +95,17 @@ export const settings = z.object({
   icon: chosenIcon.optional(),
   name: computerName.optional(),
 }) satisfies z.ZodType<Omit<Config, "problem">>;
+
+const base64url = (bytes: number) =>
+  z.string().regex(new RegExp(`^[\\w-]{${Math.ceil((bytes * 4) / 3)}}$`), "This is not a key");
+const endpoint = z.url({ protocol: /^https$/ }).max(2000);
+const pushAddress = z.object({
+  endpoint,
+  p256dh: base64url(65),
+  auth: base64url(16),
+  publicKey: base64url(65),
+  privateKey: base64url(32),
+}) satisfies z.ZodType<PushAddress>;
 
 /** What a browser can ask of a node, by method. */
 const requestSchemas = {
@@ -447,6 +459,17 @@ const requestSchemas = {
   "folder/list": z.object({ path: z.string().optional() }),
   /** Null: the usual one again. */
   "folder/icon": z.object({ path: z.string().min(1), icon: chosenIcon.nullable() }),
+  /**
+   * This browser wants to hear when an agent waits for the person, and with `done` also when one is done. Without `push`
+   * it hears it as `notice` on this connection, for as long as that lasts.
+   */
+  "notices/set": z.object({ done: z.boolean(), push: pushAddress.optional() }),
+  "notices/remove": z.object({ endpoint: endpoint.optional() }),
+  /**
+   * The person used this page so many ms ago, or has left it (null). While they use any, they are told nothing: they see
+   * it there. Said again and again, as they may just walk away.
+   */
+  "notices/attend": z.object({ ago: z.number().min(0).nullable() }),
 };
 
 export type Method = keyof typeof requestSchemas;

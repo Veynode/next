@@ -111,6 +111,8 @@ const CarriedTab = later(async () => (await import("../features/bench/CarriedTab
 
 const LinkMenu = later(async () => (await import("../features/bench/LinkMenu")).LinkMenu, null)
 
+const Notices = later(async () => (await import("../shell/notices")).Notices, null)
+
 /** The window of `vn desktop` shows web pages itself, over the tabs they are in. */
 const WebViews = later(async () => (await import("../features/bench/web/WebViews")).WebViews, null)
 
@@ -158,6 +160,7 @@ function Live() {
         {Gate && (computers.length === 0 || isLed || hasNewCode) ? <Gate /> : <Shell />}
         {windowBridge() && <WebViews />}
         <LinkMenu />
+        <Notices />
         <CarriedTab />
         <Toaster picture={ToastSticker} />
       </StackProvider>

@@ -30,6 +30,10 @@ const caches = {
 let online = true
 let isGateway = false
 const asked: string[] = []
+const shown: { title: string; tag: string; closed?: boolean }[] = []
+let pages: { url: string; visibilityState: string; focus: () => Promise<void>; postMessage: (said: object) => void }[] =
+  []
+const opened: string[] = []
 const listeners: Record<string, (event: object) => void> = {}
 
 /** What the worker does with an event, once all of it is done. `undefined`: it leaves it to the browser. */
@@ -56,7 +60,16 @@ beforeAll(async () => {
     caches,
     self: {
       location: { origin: HERE, href: `${BASE}sw.js` },
-      clients: { claim: async () => {} },
+      navigator: {},
+      registration: {
+        showNotification: async (title: string, { tag }: { tag: string }) => void shown.push({ title, tag }),
+        getNotifications: async () => shown,
+      },
+      clients: {
+        claim: async () => {},
+        matchAll: async () => pages,
+        openWindow: async (url: string) => void opened.push(url),
+      },
       skipWaiting: async () => {},
       addEventListener: (type: string, listener: (event: object) => void) => (listeners[type] = listener),
     },
@@ -113,4 +126,37 @@ test("what only a gateway's page needs is kept only for one", async () => {
   isGateway = true
   await tell("install")
   expect(await keepsGate()).toBe(true)
+})
+
+test("each push is shown, also one that cannot be read", async () => {
+  await tell("push", { data: { json: () => ({ sessionId: "a", title: "Fix it", body: "Done" }) } })
+  await tell("push", {
+    data: {
+      json: () => {
+        throw new SyntaxError("Not JSON")
+      },
+    },
+  })
+  expect(shown).toEqual([
+    { title: "Fix it", tag: "a" },
+    { title: "Veynode", tag: "" },
+  ])
+})
+
+test("a press on a notification opens its chat, in the app's page if there is one", async () => {
+  const said: object[] = []
+  const page = (path: string) => ({
+    url: HERE + path,
+    visibilityState: "hidden",
+    focus: async () => void said.push({ focus: path }),
+    postMessage: (message: object) => void said.push(message),
+  })
+  const press = () => tell("notificationclick", { notification: { close: () => {}, data: "a" } })
+  // The Veynode before is at the same origin.
+  pages = [page("/app/")]
+  await press()
+  expect(opened).toEqual(["/next/s/a"])
+  pages = [page("/app/"), page("/next/overview")]
+  await press()
+  expect(said).toEqual([{ open: "a" }, { focus: "/next/overview" }])
 })

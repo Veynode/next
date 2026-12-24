@@ -14,6 +14,7 @@ import { AccountStore } from "../store/account-store";
 import { ConfigStore } from "../store/config";
 import { FolderIconStore } from "../store/folder-icons";
 import { OwnAppStore } from "../store/own-apps";
+import { PushStore } from "../store/push-store";
 import { SessionStore } from "../store/session-store";
 import { serveGateway } from "./gateway";
 
@@ -89,6 +90,7 @@ function computer(more: Partial<ServerOptions> = {}) {
     agents: new KnownAgents([], home),
     store: new SessionStore(home),
     folderIcons: new FolderIconStore(home),
+    pushes: new PushStore(home),
     mcpServers: new McpConfigStore(home),
     ownApps: new OwnAppStore(home),
     ownPrograms: { git: ["not-started"] },

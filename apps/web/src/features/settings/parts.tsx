@@ -1,4 +1,5 @@
 import {
+  BellIcon,
   BotIcon,
   GlobeIcon,
   LayoutGridIcon,
@@ -20,6 +21,7 @@ import { Appearance } from "./Appearance"
 import { AppList } from "./AppList"
 import { ComputerList, OpenAddComputer } from "./ComputerList"
 import { ComputerUse } from "./ComputerUse"
+import { Notifications } from "./Notifications"
 import { AddServer, ServerList } from "./ServerList"
 import { WebBrowser } from "./WebBrowser"
 
@@ -36,6 +38,7 @@ type Part = {
 /** What Settings has, in this order. */
 export const parts: Record<SettingsPart, Part> = {
   appearance: { title: "Appearance", icon: SunMoonIcon, View: Appearance, of: "browser" },
+  notifications: { title: "Notifications", icon: BellIcon, View: Notifications, of: "browser" },
   account: { title: "Account", icon: UserIcon, View: AccountView },
   computers: { title: "Computers", icon: LaptopIcon, View: ComputerList, Action: OpenAddComputer },
   agents: { title: "Agents", icon: BotIcon, View: AgentList, Action: OpenStore },

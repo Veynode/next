@@ -1,0 +1,152 @@
+import { NOTICES_PROTOCOL, type Notice } from "@veynode/protocol"
+import { getDefaultStore, useAtomValue } from "jotai"
+import { useEffect } from "react"
+
+import { nodes, useNodes } from "../data/node"
+import { type Place, placeKey } from "../data/nodes"
+import { endPush, pushAddress } from "../data/push"
+import { windowBridge } from "../data/web"
+import { sessionPages, useAppNavigator } from "../navigation"
+import { oneOf, savedAtom } from "./use-saved"
+
+/** What this browser is told of: nothing, an agent that waits for the person, or also one that is done. */
+export const noticesAtom = savedAtom("notices", oneOf(["off", "waits", "all"]), true)
+
+const isIos = () =>
+  /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+
+/** Why this browser cannot show any, in two words, and what helps. */
+export function noNotices(): [problem: string, reason: string] | undefined {
+  if (!isSecureContext) return ["Needs https", "A browser shows notifications only of pages with https."]
+  if (!windowBridge() && !("PushManager" in window && "serviceWorker" in navigator))
+    return isIos()
+      ? [
+          "Home Screen first",
+          "In Safari press Share, then Add to Home Screen. Open Veynode from there, and switch it on.",
+        ]
+      : ["Not possible", "This browser has no notifications for pages that are closed."]
+  if (Notification.permission === "denied")
+    return ["Blocked", "Allow notifications of Veynode in the settings of this browser or device, then open it again."]
+  return undefined
+}
+
+/** To be called on a press: only then a browser asks the person. */
+export async function allowNotices(): Promise<void> {
+  if ((await Notification.requestPermission()) !== "granted") throw new Error("Notifications were not allowed")
+  if (!windowBridge()) await pushAddress()
+}
+
+export const knowsNotices = ({ view }: Place) => view.protocol >= NOTICES_PROTOCOL
+const reachable = () => nodes.view().places.filter((place) => place.view.status === "online" && knowsNotices(place))
+
+export async function endNotices(): Promise<void> {
+  const endpoint = windowBridge() ? undefined : await endPush()
+  // One that is off finds out when it writes to that address.
+  await Promise.allSettled(reachable().map(({ node }) => node.request("notices/remove", { endpoint })))
+}
+
+/** Tells each computer that this browser wants to hear of its chats, whenever one is connected anew. */
+function useRegister() {
+  const { places } = useNodes()
+  const wanted = useAtomValue(noticesAtom)
+  const there = places.filter((place) => place.view.status === "online" && knowsNotices(place))
+  const names = there.map(placeKey).join(" ")
+  useEffect(() => {
+    if (wanted === "off" || names === "" || noNotices() || Notification.permission !== "granted") return
+    void (async () => {
+      const push = windowBridge() ? undefined : await pushAddress()
+      // Switched off meanwhile.
+      if (getDefaultStore().get(noticesAtom) !== wanted) return
+      const done = wanted === "all"
+      await Promise.all(reachable().map(({ node }) => node.request("notices/set", { done, push })))
+    })().catch((error: unknown) => console.warn("Not every computer can send notifications here:", error))
+  }, [wanted, names])
+}
+
+/** So often a page says that it is used: a node takes the person for gone a minute after the last time. */
+const SAY_MS = 10_000
+const USES = ["pointerdown", "pointermove", "keydown", "wheel", "touchmove"] as const
+
+/** Tells the computers while the person uses this page. They need no notification then, on no device. */
+function attend(): () => void {
+  let usedAt = 0
+  let saidAt = 0
+  let later: ReturnType<typeof setTimeout> | undefined
+  // A phone that nobody uses turns itself off, and who reads there touches nothing.
+  const isHeld = matchMedia("(pointer: coarse)").matches
+  const isInFront = () => !document.hidden && (isHeld || document.hasFocus())
+  const say = (ago: number | null) => {
+    clearTimeout(later)
+    later = undefined
+    saidAt = ago === null ? 0 : Date.now()
+    for (const { node } of reachable()) node.request("notices/attend", { ago }).catch(() => {})
+  }
+  const use = () => {
+    if (!isInFront()) return
+    usedAt = Date.now()
+    const wait = saidAt + SAY_MS - usedAt
+    if (wait <= 0) say(0)
+    else later ??= setTimeout(() => say(Date.now() - usedAt), wait)
+  }
+  const look = () => {
+    if (isInFront()) use()
+    else if (saidAt > 0) say(null)
+  }
+  // The focus may only have gone into an App on the page.
+  const blurred = () => setTimeout(look)
+  const holding = isHeld ? setInterval(look, 2 * SAY_MS) : undefined
+  for (const type of USES) window.addEventListener(type, use, { capture: true, passive: true })
+  window.addEventListener("focus", look)
+  window.addEventListener("blur", blurred)
+  document.addEventListener("visibilitychange", look)
+  look()
+  return () => {
+    clearTimeout(later)
+    clearInterval(holding)
+    for (const type of USES) window.removeEventListener(type, use, { capture: true })
+    window.removeEventListener("focus", look)
+    window.removeEventListener("blur", blurred)
+    document.removeEventListener("visibilitychange", look)
+  }
+}
+
+/** Whoever looks at the app sees in it what the notifications said. */
+async function clearShown(): Promise<void> {
+  if (document.hidden) return
+  const shown = await (await navigator.serviceWorker?.getRegistration())?.getNotifications()
+  for (const notification of shown ?? []) notification.close()
+  await navigator.clearAppBadge?.()
+}
+
+/** Notifications of the chats: see `Notices` of the node, which finds out when there is something to tell. */
+export function Notices(): null {
+  const navigator = useAppNavigator()
+  const { places } = useNodes()
+  useRegister()
+  useEffect(attend, [])
+  useEffect(() => {
+    const open = (sessionId: string) => navigator.to(sessionPages.session, { sessionId })
+    // The window has no push service: it is told while it is there.
+    const show = ({ sessionId, title, body }: Notice) => {
+      new Notification(title, { body, tag: sessionId }).onclick = () => {
+        window.focus()
+        open(sessionId)
+      }
+    }
+    if (windowBridge()) for (const { node } of places) node.onNotice = show
+    // One was pressed: see service-worker.ts.
+    const hear = ({ data }: MessageEvent<{ open?: string } | null>) => {
+      if (typeof data?.open === "string") open(data.open)
+    }
+    const { serviceWorker } = window.navigator
+    serviceWorker?.addEventListener("message", hear)
+    return () => serviceWorker?.removeEventListener("message", hear)
+  }, [places, navigator])
+  useEffect(() => {
+    const clear = () => void clearShown().catch(() => {})
+    clear()
+    document.addEventListener("visibilitychange", clear)
+    return () => document.removeEventListener("visibilitychange", clear)
+  }, [])
+  return null
+}

@@ -19,12 +19,32 @@ interface WorkerFetch extends WorkerEvent {
   readonly request: Request
   respondWith(response: Promise<Response>): void
 }
+interface WorkerPush extends WorkerEvent {
+  readonly data: { json(): unknown } | null
+}
+interface WorkerClick extends WorkerEvent {
+  readonly notification: Notification
+}
+interface WorkerPage {
+  readonly url: string
+  readonly visibilityState: DocumentVisibilityState
+  focus(): Promise<unknown>
+  postMessage(message: { open: string }): void
+}
 interface WorkerScope {
   readonly location: Location
-  readonly clients: { claim(): Promise<void> }
+  readonly navigator: { setAppBadge?(count: number): Promise<void> }
+  readonly registration: Pick<ServiceWorkerRegistration, "showNotification" | "getNotifications">
+  readonly clients: {
+    claim(): Promise<void>
+    matchAll(which: { type: "window"; includeUncontrolled: true }): Promise<WorkerPage[]>
+    openWindow(url: string): Promise<unknown>
+  }
   skipWaiting(): Promise<void>
   addEventListener(type: "install" | "activate", listener: (event: WorkerEvent) => void): void
   addEventListener(type: "fetch", listener: (event: WorkerFetch) => void): void
+  addEventListener(type: "push", listener: (event: WorkerPush) => void): void
+  addEventListener(type: "notificationclick", listener: (event: WorkerClick) => void): void
 }
 const worker = self as unknown as WorkerScope
 
@@ -91,3 +111,34 @@ worker.addEventListener("fetch", (event) => {
   else if (request.mode === "navigate" && !pathname.startsWith(`${BASE}api/`) && !/\.\w+$/.test(pathname))
     event.respondWith(page(request))
 })
+
+/** A computer says something of a chat (`Notice` of the protocol). A browser wants to see something for each push. */
+async function show({ data }: WorkerPush) {
+  let said: { sessionId?: string; title?: string; body?: string } = {}
+  try {
+    said = (data?.json() ?? {}) as typeof said
+  } catch {
+    // It is shown all the same.
+  }
+  const { sessionId = "", title = "Veynode", body = "" } = said
+  // The next one of a chat takes the place of the one before, and is heard too.
+  const about = { body, tag: sessionId, renotify: sessionId !== "", icon: `${BASE}icon-192.png`, data: sessionId }
+  await worker.registration.showNotification(title, about)
+  const shown = await worker.registration.getNotifications()
+  await worker.navigator.setAppBadge?.(shown.length)
+}
+
+/** Opens the chat, in a page that is there or in a new one. */
+async function open({ notification }: WorkerClick) {
+  notification.close()
+  const sessionId = String(notification.data ?? "")
+  const pages = await worker.clients.matchAll({ type: "window", includeUncontrolled: true })
+  const ours = pages.filter(({ url }) => new URL(url).pathname.startsWith(BASE))
+  const page = ours.find(({ visibilityState }) => visibilityState === "visible") ?? ours[0]
+  if (!page) return void (await worker.clients.openWindow(BASE + (sessionId && `s/${encodeURIComponent(sessionId)}`)))
+  if (sessionId) page.postMessage({ open: sessionId })
+  await page.focus()
+}
+
+worker.addEventListener("push", (event) => event.waitUntil(show(event)))
+worker.addEventListener("notificationclick", (event) => event.waitUntil(open(event)))

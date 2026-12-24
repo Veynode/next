@@ -46,6 +46,8 @@ import { Screens } from "./mcp/screens";
 import { McpServers, type OwnPrograms } from "./mcp/servers";
 import { responsibleProgram, toAllow } from "./programs";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
+import { Notices } from "./server/notices";
+import { isPushService, MOST_PUSHED, push } from "./server/push";
 import { Others } from "./server/others";
 import { RelayLine } from "./server/relay-line";
 import { webApp } from "./server/web";
@@ -54,6 +56,7 @@ import type { ConfigStore } from "./store/config";
 import type { FolderIconStore } from "./store/folder-icons";
 import { answerTo } from "./store/link-key";
 import type { OwnAppStore } from "./store/own-apps";
+import type { PushBrowser, PushStore } from "./store/push-store";
 import type { SessionStore } from "./store/session-store";
 
 /** What one browser has open, the terminals by channel, and the session it is about to start. */
@@ -62,7 +65,11 @@ type Browser = {
   channels: Map<number, Watching>;
   draft?: Draft;
   /** It is not on this computer, but on another one, whose node serves the sandbox to it at this port. 0: none does. */
-  remote?: { port: number };
+  remote?: { port: number; device: string };
+  /** It wants to hear of the chats on this connection: see `notices/set`. */
+  notices?: { done: boolean } | undefined;
+  /** See `notices/attend`. */
+  attendedAt?: number | undefined;
 };
 /** A browser's socket here, or its stream from another computer. */
 type Socket = {
@@ -93,6 +100,7 @@ export type ServerOptions = {
   agents: KnownAgents;
   store: SessionStore;
   folderIcons: FolderIconStore;
+  pushes: PushStore;
   mcpServers: McpConfigStore;
   ownApps: OwnAppStore;
   ownPrograms: OwnPrograms;
@@ -130,6 +138,8 @@ const ALONE: ReadonlySet<Params<"bench/open">["kind"]> = new Set(["entry", "web"
 /** What comes just before or after the answer to one of these belongs to it. */
 const IN_ORDER = /^session\/(open|later|picture)$/;
 const LONG = 32 * 1024;
+/** This long after a push service could not be reached it is asked once more. */
+const PUSH_AGAIN_MS = 30_000;
 
 /** Each MCP server's Apps run on a host name of their own, which leads to this computer: so their origin is not Veynode's. */
 const APP_HOST = /^app-[0-9a-f]{16}\.localhost$/;
@@ -141,8 +151,21 @@ const appHost = (server: string) =>
  * another way: see server/devices.ts.
  */
 export function serve(options: ServerOptions) {
-  const { port, origins, key, client, agents, store, folderIcons, mcpServers, ownApps, ownPrograms, desktop, config } =
-    options;
+  const {
+    port,
+    origins,
+    key,
+    client,
+    agents,
+    store,
+    folderIcons,
+    pushes,
+    mcpServers,
+    ownApps,
+    ownPrograms,
+    desktop,
+    config,
+  } = options;
   const sockets = new Set<Socket>();
   const send = (socket: Socket, message: NodeMessage) => void socket.send(JSON.stringify(message));
   const toAll = (message: NodeMessage) => sockets.forEach((socket) => send(socket, message));
@@ -201,11 +224,14 @@ export function serve(options: ServerOptions) {
         } finally {
           // Also when it cannot be written: whoever was removed goes now.
           line.keep(options.account.now());
+          pushes.keep(mayHear);
           void devices.changed();
         }
       },
     },
   });
+  /** A device that was removed from the account hears nothing more. */
+  const mayHear = ({ device }: PushBrowser) => device === undefined || options.account.has(device);
   /** Without a way to the gateway it is done when the line is back. */
   const confirm = () => void account.read().catch(() => {});
 
@@ -285,6 +311,37 @@ export function serve(options: ServerOptions) {
       toOpen(sessionId, { event: "log", sessionId, entries: withoutPictures(entries, sessions.get(sessionId)) }),
     (sessionId) => sessions.find(sessionId)?.events,
   );
+  // Before the sessions: they may say something as soon as they are read.
+  const pushTo = async (browser: PushBrowser, text: string, topic: string, isAgain = false): Promise<void> => {
+    const { endpoint } = browser.push;
+    const status = await push(browser.push, text, topic).catch((error: unknown) => String(error));
+    if (status === 404 || status === 410) return pushes.keep((one) => one.push.endpoint !== endpoint);
+    if (typeof status === "number" && status < 300) return;
+    console.warn(`${new URL(endpoint).hostname} did not take a notice: ${status}`);
+    if (!isAgain && (typeof status === "string" || status === 429 || status >= 500))
+      setTimeout(() => void pushTo(browser, text, topic, true), PUSH_AGAIN_MS).unref();
+  };
+  const notices = new Notices({
+    pages: () => [...sockets].map(({ data }) => data),
+    find: (sessionId) => sessions.find(sessionId)?.session,
+    wasStopped: (sessionId) => {
+      const { events } = sessions.get(sessionId);
+      const last = events.last(["prompt", "turn_end", "error"]);
+      const end = last === undefined ? undefined : events.at(last);
+      return end?.type === "turn_end" && end.stopReason === "cancelled";
+    },
+    tell: (notice, isDone) => {
+      for (const socket of sockets) {
+        const { notices: wants } = socket.data;
+        if (wants && (wants.done || !isDone)) send(socket, { event: "notice", notice });
+      }
+      const text = JSON.stringify(notice);
+      if (Buffer.byteLength(text) > MOST_PUSHED) return;
+      for (const browser of pushes.all())
+        if (mayHear(browser) && (browser.done || !isDone)) void pushTo(browser, text, notice.sessionId);
+    },
+  });
+
   const sessions = new Sessions(
     {
       agents,
@@ -295,6 +352,7 @@ export function serve(options: ServerOptions) {
     {
       onSession: (session) => {
         live.flush(session.id);
+        notices.hear(session);
         toAll({ event: "session", session });
       },
       onState: (sessionId, state) => {
@@ -306,6 +364,7 @@ export function serve(options: ServerOptions) {
       onEvent: (sessionId, event) => [...sockets].some(isOpen(sessionId)) && live.add(sessionId, event),
       onRemoved: (sessionId) => {
         live.forget(sessionId);
+        notices.forget(sessionId);
         toAll({ event: "session_removed", sessionId });
       },
     },
@@ -763,6 +822,22 @@ export function serve(options: ServerOptions) {
       toAll({ event: "folder_icons", folderIcons: folderIcons.all() });
       return null;
     },
+    "notices/set": ({ done, push }, { data }) => {
+      if (push && !isPushService(push.endpoint)) throw new Error("Veynode does not know this browser's push service");
+      if (push) pushes.set({ push, done, device: data.remote?.device });
+      else data.notices = { done };
+      return null;
+    },
+    "notices/remove": ({ endpoint }, { data }) => {
+      data.notices = undefined;
+      if (endpoint !== undefined) pushes.keep(({ push }) => push.endpoint !== endpoint);
+      return null;
+    },
+    "notices/attend": ({ ago }, { data }) => {
+      data.attendedAt = ago === null ? undefined : Date.now() - ago;
+      notices.look();
+      return null;
+    },
   };
 
   async function answer<M extends Method>(method: M, params: Params<M>, socket: Socket): Promise<Results[M]> {
@@ -825,11 +900,12 @@ export function serve(options: ServerOptions) {
     for (const channel of socket.data.channels.values()) channel.leave();
     forOthers.left(socket);
     drafts.leave(socket.data.draft);
+    notices.look();
   }
 
-  function serveRemote(stream: Stream, port: number, aside: (message: string) => void): void {
+  function serveRemote(stream: Stream, remote: Browser["remote"], aside: (message: string) => void): void {
     const socket: Socket = {
-      data: { open: new Set(), channels: new Map(), remote: { port } },
+      data: { open: new Set(), channels: new Map(), ...(remote && { remote }) },
       send: stream.send,
       aside,
       close: () => {
@@ -852,6 +928,7 @@ export function serve(options: ServerOptions) {
       isStopping = true;
       config.close();
       drafts.close();
+      notices.stop();
       sessions.close();
       const ended = agentsEnded();
       options.terminals.close();

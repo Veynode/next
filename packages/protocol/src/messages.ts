@@ -3,6 +3,7 @@ import type { AppPage, AppResult, McpServerInfo, OwnApps } from "./apps";
 import type { ComputerUse, ComputerUseStatus, ScreenAnswer } from "./computer-use";
 import type { Computer } from "./computers";
 import type { Config } from "./config";
+import type { Notice } from "./notices";
 import type { Size } from "./pictures";
 import type { ChosenIcon, Method, PromptContent } from "./requests";
 import type {
@@ -136,6 +137,9 @@ export type Results = {
   "file/find": FoundFiles;
   "folder/list": Folder;
   "folder/icon": null;
+  "notices/set": null;
+  "notices/remove": null;
+  "notices/attend": null;
 };
 
 /** `bytes`: how many all of it has. */
@@ -245,6 +249,8 @@ export type NodeMessage =
   | { event: "web_engines"; webEngines: WebEngines }
   /** The page of a tab is not on this channel any more. `taken`: another page of the web app shows it now. */
   | { event: "web_closed"; channel: number; taken: boolean; why?: string | undefined }
+  /** For a connection that asked for it: see `notices/set`. */
+  | { event: "notice"; notice: Notice }
   /** For the sessions this connection has open. */
   | { event: "state"; sessionId: string; state: Partial<SessionState> }
   | { event: "log"; sessionId: string; entries: SessionEvent[] };

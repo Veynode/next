@@ -13,6 +13,8 @@ Or without npm: `curl -fsSL https://veynode.com/next/install.sh | sh`. It runs o
 
 `vn desktop` opens it in a window of its own, and starts it if need be. The first time it gets Electron for that (121 MB, 271 MB on the disk), which also shows web pages in a tab beside a chat, such as what the agent is building. In a browser those tabs can use Chrome, Edge, Brave or Chromium instead, where one is installed: Settings, Browser.
 
+Settings, Notifications has a device tell you when an agent waits for you or is done, also while Veynode is closed there. On an iPhone or iPad, add Veynode to the Home Screen first.
+
 ## From anywhere, and with more computers
 
 Make an account at [veynode.com/next](https://veynode.com/next). It shows a line to paste on each of your computers, which installs Veynode there if need be and puts the computer into your account. By hand that is

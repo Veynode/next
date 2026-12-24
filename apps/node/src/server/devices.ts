@@ -34,10 +34,10 @@ export type DevicesOptions = {
   /** Where other computers in the local network connect. The port is open only while the account has any. */
   port: number;
   /**
-   * A page on another device wants to see this computer. `port`: of the node it is served by, if that is one. `aside`
-   * tells the page something that is long, and does not hold up the rest.
+   * A page on another device wants to see this computer. `from`: which device, and the port of the node it is served by,
+   * if that is one. `aside` tells the page something that is long, and does not hold up the rest.
    */
-  serve: (page: Stream, port: number, aside: (message: string) => void) => void;
+  serve: (page: Stream, from: { device: string; port: number }, aside: (message: string) => void) => void;
   /** `list` says something else, or this computer is signed in to another account, or to none. */
   onChange: () => void;
   /** The relay says that a computer is off, which the gateway tells nobody by itself. */
@@ -246,17 +246,21 @@ export class Devices {
     const now = store.now();
     if (!now || strangers.size >= MOST_STRANGERS) return undefined;
     const settled = () => void strangers.delete(connection);
+    let device = "";
     const connection: Connection = Connection.answer(
       wire,
       now.identity,
       this.#about(),
       this.#events(now.identity.publicKey, () => connection, {
-        ready: settled,
+        ready: (_, id) => {
+          device = id;
+          settled();
+        },
         closed: settled,
         stream: (stream, why) => {
           // As `open` says it. A browser has no node of its own, and one connection for each page.
           const [port, page = ""] = why.split("/");
-          serve(stream, Number(port), (message) => {
+          serve(stream, { device, port: Number(port) }, (message) => {
             const own = connection.open(page);
             own.send(message);
             own.close();
@@ -273,7 +277,7 @@ export class Devices {
   #events(
     me: string,
     connection: () => Connection,
-    on: Pick<Events, "stream" | "closed"> & { ready: (connection: Connection) => void },
+    on: Pick<Events, "stream" | "closed"> & { ready: (connection: Connection, id: string) => void },
   ): Events {
     const { store } = this.options;
     let id: string | undefined;
@@ -285,7 +289,7 @@ export class Devices {
         this.#live.set(key, (this.#live.get(key) ?? new Set()).add(connection()));
         store.setAddresses(key, addresses);
         void this.#tell();
-        on.ready(connection());
+        on.ready(connection(), key);
         return true;
       },
       stream: on.stream,

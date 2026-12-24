@@ -85,6 +85,7 @@ export const isGlobal = ({ name }: Named) => name === GLOBAL
 /** The parts of Settings. On a phone each is a page, on a wide screen one of the dialog `settings`: see shell/use-fit.ts. */
 export const settingsPages = {
   appearance: "/settings/appearance",
+  notifications: "/settings/notifications",
   account: "/settings/account",
   computers: "/settings/computers",
   agents: "/settings/agents",

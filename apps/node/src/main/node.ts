@@ -17,6 +17,7 @@ import { ConfigStore } from "../store/config";
 import { FolderIconStore } from "../store/folder-icons";
 import { runningNode } from "../store/link-key";
 import { OwnAppStore } from "../store/own-apps";
+import { PushStore } from "../store/push-store";
 import { SessionStore } from "../store/session-store";
 import { type Here, pageOf, portIsTaken } from "./background";
 import { placeHolder } from "./holder";
@@ -109,6 +110,7 @@ export async function runNode(here: Options): Promise<void> {
     agents: new KnownAgents(agentsIn(root), home),
     store: new SessionStore(home),
     folderIcons: new FolderIconStore(home),
+    pushes: new PushStore(home),
     mcpServers: new McpConfigStore(home),
     ownApps: new OwnAppStore(home),
     ownPrograms: { git: [process.execPath, join(programs, "git/dist/main.js")] },

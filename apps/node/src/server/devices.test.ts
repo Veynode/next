@@ -91,7 +91,7 @@ async function account() {
       port: 0,
       addresses: (at) => [`127.0.0.1:${(port = at)}`],
       devices: async () => (store.now()?.directory.devices ?? []).map((one) => ({ ...one, ...one.certificate.claims })),
-      serve: (page, from, aside) => {
+      serve: (page, { port: from }, aside) => {
         page.onMessage = (data) => {
           heard.push(String(data));
           if (data === "long") aside(`${name} aside`);
