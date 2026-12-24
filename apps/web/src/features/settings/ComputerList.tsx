@@ -16,6 +16,7 @@ import { whyByHand } from "./updates"
 /** The computer the page comes from and the others of the account: whether each is there, and the way to its screen. */
 export function ComputerList() {
   const { places } = useNodes()
+  const check = useMutation({ mutationFn: checkAll })
   const updatable = places.filter(({ view }) => view.status === "online" && view.update)
   return (
     <div className="flex flex-col gap-4">
@@ -25,15 +26,22 @@ export function ComputerList() {
         ))}
       </Rows>
       {updatable.length > 0 && (
-        <Section name="Update by itself">
+        <Section
+          name="Updates"
+          action={
+            <Button size="sm" variant="ghost" disabled={check.isPending} onClick={() => check.mutate(updatable)}>
+              {check.isPending ? "Checking…" : "Check for updates"}
+            </Button>
+          }
+        >
           <Rows>
             {updatable.map((place) => (
-              <AutoUpdate key={placeKey(place)} place={place} />
+              <AutoUpdate key={placeKey(place)} place={place} isChecked={check.isSuccess} />
             ))}
           </Rows>
           <p className="px-3 pt-1 text-sm text-muted-foreground">
-            It gets a new version beforehand, and starts it once nobody and no agent has used that computer for ten
-            minutes.
+            With the switch on, a computer updates by itself: it gets a new version beforehand, and starts it once
+            nobody and no agent has used it for ten minutes.
           </p>
         </Section>
       )}
@@ -41,15 +49,23 @@ export function ComputerList() {
   )
 }
 
-function AutoUpdate({ place }: { place: Place }) {
+/** Each looks for a newer version now, and says by itself what it has found. */
+async function checkAll(places: Place[]): Promise<void> {
+  const asked = await Promise.allSettled(places.map(({ node }) => node.request("update/check", {})))
+  const failed = places.filter((_, at) => asked[at]?.status === "rejected").map(({ name }) => name)
+  if (failed.length > 0) throw new Error(`Could not check for updates: ${failed.join(", ")}`)
+}
+
+/** `isChecked`: the person has just had it looked for. */
+function AutoUpdate({ place, isChecked }: { place: Place; isChecked: boolean }) {
   const { name, node, view } = place
   const set = useMutation(nodeMutation("config/set", node))
-  const byHand = view.update?.byHand
+  const { version, next, byHand } = view.update ?? {}
   return (
     <Row
       icon={<ComputerIcon place={place} size="row" />}
       name={name}
-      detail={view.update?.version}
+      detail={next ? `${version} → ${next}` : isChecked ? `${version} · Up to date` : version}
       problem={byHand && "By hand"}
       reason={byHand && whyByHand[byHand.why]}
     >
