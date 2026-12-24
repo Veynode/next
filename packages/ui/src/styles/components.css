@@ -276,6 +276,22 @@
     max-width: 88%;
   }
 }
+[data-slot="bubble"][data-variant="default"] {
+  --shine-here: var(--shine-on-primary);
+}
+/* A thin edge of the same colours: clearer on the accent, and no wider. */
+[data-slot="bubble"][data-variant="default"] [data-slot="shine"] {
+  -webkit-text-stroke: 0.5px transparent;
+}
+[data-slot="shine"] {
+  background: var(--shine-here, var(--shine));
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+
+  &::selection {
+    -webkit-text-fill-color: currentColor;
+  }
+}
 [data-slot="bubble"][data-variant="secondary"] [data-slot="bubble-content"] {
   background: var(--surface-2);
 }

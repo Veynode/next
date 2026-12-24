@@ -10,6 +10,7 @@ import {
   SecretContext,
   type Takeovers,
   TakeoversContext,
+  wordsThatShine,
 } from "@veynode/chat"
 import { atRest, type ToolItem } from "@veynode/chat/log"
 import { usePage } from "@veynode/navigation/react"
@@ -77,6 +78,10 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
   )
   const retry = useCallback(
     () => there.request("session/retry", { sessionId }).then(() => {}, tell),
+    [there, sessionId],
+  )
+  const stopTask = useCallback(
+    (taskId: string) => there.request("session/stop_task", { sessionId, taskId }).then(() => {}, tell),
     [there, sessionId],
   )
   const openPicture = useOpenPicture(sessionId)
@@ -181,6 +186,9 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
                 cwd={session.cwd}
                 retrying={state.retrying}
                 onRetry={status === "online" ? retry : undefined}
+                shining={wordsThatShine(state.config)}
+                tasks={state.tasks}
+                onStopTask={status === "online" ? stopTask : undefined}
                 onAnswer={onAnswer}
                 onPicture={openPicture}
                 onFile={(path) => openTab({ kind: "file", path })}
@@ -212,6 +220,7 @@ function Writing({ chat, ...composer }: { chat: string } & Omit<ComponentProps<t
 /** Alone, as it is drawn again with every word that comes. */
 function SessionTalk({
   sessionId,
+  tasks,
   ...talk
 }: { sessionId: string } & Omit<
   ComponentProps<typeof Talk>,
@@ -229,6 +238,7 @@ function SessionTalk({
         {...talk}
         readable={readable}
         timeline={shown}
+        tasks={loaded ? tasks : undefined}
         history={loaded ? history : Number.POSITIVE_INFINITY}
         onEarlier={(around, isClose) => void node.readEarlier(sessionId, around, isClose)}
         onLater={(around) => void node.readLater(sessionId, around)}

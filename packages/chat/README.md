@@ -36,6 +36,10 @@ What went wrong is said where it happened, by these rules (`agent/failures.ts`, 
 - **`Try again` (`onRetry`) is there unless the same would only fail again.** The card goes then, and the agent works in its place: no second bubble, no old failure above an answer. The talk above stays where it is (`holdsRoom` of `MessageList`): what comes fills the room the card had, and what is left of that goes with the next message.
 - **What the agent still tries is no failure.** While it does not get through to its model, the line for thinking says so (`retrying`): "Reconnecting…".
 
+A workflow, many agents that one tool call starts, is a card (`WorkflowCard`) where that call is, with a row for each of its phases. They are all there from the beginning, so it is as high at its end: only the strips fill. How it stands comes with the session's tasks while it runs (`TasksContext`), and from the log when it is over (`agent/workflow.ts`). Its agents open at a press.
+
+Words that make the agent work in another way, as "ultracode" does, shine (`agent/ultracode.ts`): in the composer, in what was sent, and on the button of the model.
+
 ## The list of messages (`transcript/MessageList.tsx`)
 
 `Transcript` (Bots) and `AgentTranscript` are the same list with other rows. The end stays in view until the person scrolls up; then what comes is counted on the button that goes back. A timeline may begin in the middle of its log (`Timeline.earlier`): `onEarlier` is called when the reader comes close to that, and `precede` puts the part before it in front. It may also stop before the end (`cutAfter`), for a reader who is far up: then `onLater` and `follow` do the same there, and the button calls `onToEnd` first. A line that is clicked stays where it is while its panel opens; the list only moves when the panel would go under the composer (`use-line.ts`).
@@ -73,6 +77,7 @@ A chat can have thousands of rows. They are a `VirtualList` (`@veynode/virtual-l
 | `TakeoverCard` | It is stuck and needs you to do a part by hand: what to do, and opened, why and what counts as done; Take over, Later (not with `postpones={false}`), Try another way. The state lives in the model |
 | `TakeoverBar` | Beside the screen or terminal while you take over: what to do, Done, or Couldn't do it with a note |
 | `TaskSteps` | The steps of one task; finished ones are crossed out |
+| `TalkCard` | The look that the last failure and a workflow share: a sticker, a title with a quiet line under it, and `TalkCardFoot` with what one can do |
 
 ## Motion
 

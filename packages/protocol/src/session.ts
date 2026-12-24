@@ -132,6 +132,37 @@ export type BackgroundTask = {
   title: string;
   kind: "command" | "agent" | "other";
   canStop: boolean;
+  /** Only of a workflow: how it goes. */
+  workflow?: Workflow | undefined;
+};
+
+/**
+ * A script of the agent that starts many agents beside the conversation, phase after phase. While it runs, how it goes is
+ * with its task. The log has how it began and how it ended, with the call that started it: as `_meta.veynode.workflow`.
+ */
+export type Workflow = {
+  toolCallId: string;
+  title: string;
+  status: "running" | "completed" | "failed" | "stopped";
+  startedAt: number;
+  endedAt?: number | undefined;
+  /** What all its agents used. */
+  tokens: number;
+  /** All that it says it has, from the beginning. A workflow does without them too. */
+  phases: { id: number; title: string }[];
+  agents: WorkflowAgent[];
+};
+
+export type WorkflowAgent = {
+  id: number;
+  label: string;
+  state: "waiting" | "running" | "done" | "failed";
+  /** The id of its phase. */
+  phase?: number | undefined;
+  /** How long it took, in ms. */
+  took?: number | undefined;
+  /** What it does now, or why it failed. */
+  says?: string | undefined;
 };
 
 /** The tabs beside a session's conversation, the same on every device. Which one is in front is each page's own. */

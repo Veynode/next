@@ -309,6 +309,15 @@ export const drawings = {
     art: ([m, s, , ink]) =>
       `<path d="M32 5a15 15 0 0 1 5 29.2V40h6a2.5 2.5 0 0 1 2.5 2.5v3A2.5 2.5 0 0 1 43 48h-6v2h3a2.5 2.5 0 0 1 2.5 2.5v3A2.5 2.5 0 0 1 40 58H30a3 3 0 0 1-3-3V34.2A15 15 0 0 1 32 5Z" fill="${m}"/><path d="M33 34h16v26H33Z" fill="${s}"/><circle cx="32" cy="18" r="5.5" fill="${ink}"/>${pill(24, 10, 8, 'transform="rotate(-30 28 11)"')}`,
   },
+  /** One hands its work to several. */
+  workflow: {
+    tilt: -5,
+    sil: CHIP,
+    art: ([m, s, , ink]) =>
+      `<path d="${CHIP}" fill="${m}"/><path d="M10 43h44v2a9 9 0 0 1-9 9H19a9 9 0 0 1-9-9Z" fill="${s}"/>${pill(17, 14)}` +
+      `<path d="M21 32h22 M21 32c11 0 9-12 21-12 M21 32c11 0 9 12 21 12" fill="none" stroke="${ink}" stroke-width="3.6" stroke-linecap="round"/>` +
+      `<circle cx="20" cy="32" r="5.4" fill="${ink}"/><circle cx="43" cy="20" r="4.4" fill="${ink}"/><circle cx="44" cy="32" r="4.4" fill="${ink}"/><circle cx="43" cy="44" r="4.4" fill="${ink}"/>`,
+  },
   /** It was refused. */
   stop: {
     tilt: -5,
@@ -355,6 +364,7 @@ export const defaultColor: Record<StickerKind, StickerColor> = {
   plug: "steel",
   key: "yellow",
   stop: "orange",
+  workflow: "purple",
   git: "orange",
   gear: "slate",
   newChat: "sage",

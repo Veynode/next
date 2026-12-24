@@ -1,5 +1,5 @@
 import { linkedPicture, type Size } from "@veynode/protocol"
-import { Bubble, BubbleContent, Message, MessageContent, RoomPicture } from "@veynode/ui"
+import { Bubble, BubbleContent, Message, MessageContent, RoomPicture, ShiningText } from "@veynode/ui"
 import { type DrawLinked, DrawLinkedContext, MessageResponse } from "@veynode/ui/markdown"
 import { type CSSProperties, memo, use, useCallback } from "react"
 
@@ -30,8 +30,10 @@ import {
   waits,
 } from "./timeline"
 import { ToolStep } from "./ToolStep"
+import { ShiningContext } from "./ultracode"
 import type { OnAnswer } from "./types"
 import { useDensity } from "./use-density"
+import { WorkflowCard } from "./WorkflowCard"
 
 const AGENT = { sticker: "terminal" } as const
 export const NONE: TimelineItem[] = []
@@ -89,6 +91,7 @@ export const AgentRow = memo((props: AgentRowProps) => {
     case "notice":
       return fails ? <FailureCard item={item} /> : <NoticeLine item={item} />
     case "tool":
+      if (item.workflow) return <WorkflowCard item={{ ...item, workflow: item.workflow }} />
       return (
         <ToolStep item={item} cwd={cwd} onAnswer={onAnswer} waiting={nested.some(waits)}>
           {nested.length > 0 &&
@@ -144,6 +147,7 @@ function Thought({ item, streaming }: { item: ThoughtItem; streaming: boolean })
 
 function Prompt({ item, time, onPicture }: Pick<AgentRowProps, "time" | "onPicture"> & { item: PromptItem }) {
   const [open, setOpen] = useKept(`${item.id} open`, false)
+  const shining = use(ShiningContext)
   return (
     <div>
       {time && <TimeMark>{time}</TimeMark>}
@@ -168,7 +172,9 @@ function Prompt({ item, time, onPicture }: Pick<AgentRowProps, "time" | "onPictu
           {item.text && (
             <Bubble align="end">
               <BubbleContent>
-                <div className="whitespace-pre-wrap">{open ? item.text : (item.short ?? item.text)}</div>
+                <div className="whitespace-pre-wrap">
+                  <ShiningText text={open ? item.text : (item.short ?? item.text)} words={shining} />
+                </div>
                 {item.short !== undefined && <ShowMore open={open} onOpenChange={setOpen} />}
               </BubbleContent>
             </Bubble>

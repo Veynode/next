@@ -3,6 +3,7 @@ import type { ContextPart, ContextReport, SessionConfigOption } from "@veynode/p
 
 import type { SessionToRead } from "./agents";
 import type { ClaudeTask } from "./claude-tasks";
+import type { ClaudeTaskNews } from "./claude-workflow";
 import { modelOf } from "./session-state";
 
 /** Not in ACP: Claude's adapter passes on messages of Claude Code itself, those a session was opened for. */
@@ -20,7 +21,10 @@ export type ClaudeContext = {
   skills?: (Named & { name: string })[];
 };
 type Fork = { sessionId: string; configOptions?: SessionConfigOption[] | null };
-export type ClaudeMessage = { sessionId: string; message: { context_usage?: ClaudeContext; tasks?: ClaudeTask[] } };
+export type ClaudeMessage = {
+  sessionId: string;
+  message: { context_usage?: ClaudeContext; tasks?: ClaudeTask[] } | ClaudeTaskNews;
+};
 
 /**
  * Asks Claude Code for its `/context` report. The answer to a command stays in the session, several thousand

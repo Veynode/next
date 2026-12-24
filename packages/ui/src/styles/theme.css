@@ -156,6 +156,9 @@
   --asks: #fff5e6;
   --info: #0a62d2;
   --info-tint: #d9e8ff;
+  /* Words that do something when they are said (`Shine`), and the same on the accent. */
+  --shine: linear-gradient(90deg, #7a48d8, #d32e97 60%, #cf5712);
+  --shine-on-primary: linear-gradient(90deg, #e6d9ff, #ffc9e8 60%, #ffdcc2);
   /* What a command prints. Black and white are the text's own colour there. */
   --ansi-red: #c3392d;
   --ansi-green: #0b7a4b;
@@ -231,6 +234,7 @@
   --waiting-tint: #3f3423;
   --asks: color-mix(in srgb, #ff9f1a 11%, var(--surface));
   --info: #5ea4ff;
+  --shine: linear-gradient(90deg, #b795ff, #ff7cc6 60%, #ffa15c);
   /* The accent as words: lighter than as a ground. */
   --link: color-mix(in srgb, var(--primary) 65%, #fff);
   --info-tint: #223147;

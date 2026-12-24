@@ -27,6 +27,7 @@ import {
 import type { Row } from "./rows"
 import { givenOf } from "./SecretCard"
 import { textOf } from "./steps"
+import { rowsOfWorkflow } from "./workflow"
 
 /**
  * How high an agent's rows are, before they are drawn. The rows below are drawn once out of sight, and what is said
@@ -289,6 +290,26 @@ const takeover: Sample<(takeover: Pick<ChatTakeover, "task" | "state">) => numbe
   read: readTakeover,
 }
 
+const PHASE = { id: 1, title: "Sample" }
+const workflow: Sample<(phases: number) => number> = {
+  node: tool([], {
+    workflow: {
+      toolCallId: "",
+      title: "Sample",
+      status: "completed",
+      startedAt: 0,
+      tokens: 0,
+      phases: [PHASE],
+      agents: [],
+    },
+  }),
+  read: (el) => {
+    const phase = heightOf(find(el, "workflow-phase"))
+    const around = heightOf(el) - phase
+    return (phases) => around + phases * phase
+  },
+}
+
 const SAMPLE_APP = { id: "sample", title: "Sample", server: "Sample", input: {} }
 
 export const agentSamples = {
@@ -307,6 +328,7 @@ export const agentSamples = {
   question,
   answered,
   takeover,
+  workflow,
   /** An App's card, in a session that draws them (see `AppsContext`): as high whatever it says. */
   app: heightSample(<AppCard app={SAMPLE_APP} />),
   /** What is around an App that runs in the conversation itself. */
@@ -374,6 +396,7 @@ function heightInside(
       return item.answer === undefined ? undefined : by.answered(givenOf(item))
     case "tool": {
       if (item.app && apps) return appHeight === undefined ? by.app : by.appFrame + appHeight
+      if (item.workflow) return by.workflow(rowsOfWorkflow(item.workflow).length)
       const { ask, status, toolKind } = item
       if (nested.some(waits)) return undefined
       const asks = ask !== undefined && ask.answer === undefined && status !== "stopped" && status !== "unknown"

@@ -1,4 +1,4 @@
-import type { SessionState } from "@veynode/protocol"
+import type { BackgroundTask, SessionState } from "@veynode/protocol"
 import { TraceLine, TraceSpark, TraceTitle } from "@veynode/ui"
 import { use, useMemo, useState } from "react"
 
@@ -18,6 +18,8 @@ import { useQuiet } from "./use-quiet"
 import { WaitingPrompts, type WaitingPromptsProps } from "./WaitingPrompts"
 import { ThinkingContext, thinkingWord } from "./thinking"
 import { type ReadWhole, WholeContext } from "./whole"
+import { ShiningContext } from "./ultracode"
+import { TasksContext } from "./workflow"
 import { useDensity } from "./use-density"
 
 export type AgentTranscriptProps = ReadingPlace & {
@@ -44,6 +46,11 @@ export type AgentTranscriptProps = ReadingPlace & {
   cwd: string
   /** The agent does not get through to its model, and tries again. */
   retrying?: SessionState["retrying"]
+  /** The words that do something in a prompt to this agent (see `wordsThatShine`). */
+  shining?: RegExp | undefined
+  /** What the agent does in the background, for the workflows in the talk. Undefined: nobody knows. */
+  tasks?: BackgroundTask[] | undefined
+  onStopTask?: ((taskId: string) => Promise<void>) | undefined
   /** Asks once more for what a turn that failed did not get done. Without it nobody can. */
   onRetry?: OnRetry | undefined
   /** Keep it the same function: every item gets it. */
@@ -76,6 +83,9 @@ export function AgentTranscript({
   inline,
   cwd,
   retrying,
+  shining,
+  tasks,
+  onStopTask,
   onRetry,
   onAnswer,
   onPicture,
@@ -120,72 +130,80 @@ export function AgentTranscript({
     [sent, queue, before],
   )
 
+  const background = useMemo(() => (tasks ? { all: tasks, onStop: onStopTask } : null), [tasks, onStopTask])
+
   return (
     <ThinkingContext value={word}>
-      <RetryContext value={onRetry ?? null}>
-        <WholeContext value={readWhole ?? null}>
-          <DrawPictureContext value={drawPicture ?? null}>
-            <DrawLinkedPictureContext value={drawLinked ?? null}>
-              <MessageList
-                rows={rows}
-                samples={agentSamples}
-                height={(row, width, by) => agentRowHeight(row, width, by, apps)}
-                arrivals={arrivals}
-                still={timeline.seq <= opened}
-                holdsRoom={failed?.kind === "notice" ? failed.id : undefined}
-                onEarlier={timeline.earlier && onEarlier}
-                onLater={cut && onLater}
-                onToEnd={cut && onToEnd}
-                earlierComes={earlierComes}
-                asks={rows.find(({ item, nested }) => waits(item) || nested.some(waits))?.id ?? cut?.find(waits)?.id}
-                quoting={quoting}
-                {...place}
-                // It has its line also when it says nothing, so the talk stays where it is as it comes and goes. A row that
-                // begins with a thought takes its place, just as high, and the line comes back with the next row.
-                after={
-                  end && (
-                    <>
-                      {(still || end.item.kind !== "thought") && (
-                        <div className="mt-3 h-lh text-sm">
-                          {still && (
-                            // Each prompt has its own: it comes anew after the one that is sent while the agent works.
-                            <Thinking
-                              key={end.item.kind === "prompt" ? end.item.id : undefined}
-                              last={end.item}
-                              at={timeline.at}
-                              again={again}
-                              arrives={end.item.kind === "prompt" && end.item.seq > opened && !again}
-                            />
+      <ShiningContext value={shining}>
+        <TasksContext value={background}>
+          <RetryContext value={onRetry ?? null}>
+            <WholeContext value={readWhole ?? null}>
+              <DrawPictureContext value={drawPicture ?? null}>
+                <DrawLinkedPictureContext value={drawLinked ?? null}>
+                  <MessageList
+                    rows={rows}
+                    samples={agentSamples}
+                    height={(row, width, by) => agentRowHeight(row, width, by, apps)}
+                    arrivals={arrivals}
+                    still={timeline.seq <= opened}
+                    holdsRoom={failed?.kind === "notice" ? failed.id : undefined}
+                    onEarlier={timeline.earlier && onEarlier}
+                    onLater={cut && onLater}
+                    onToEnd={cut && onToEnd}
+                    earlierComes={earlierComes}
+                    asks={
+                      rows.find(({ item, nested }) => waits(item) || nested.some(waits))?.id ?? cut?.find(waits)?.id
+                    }
+                    quoting={quoting}
+                    {...place}
+                    // It has its line also when it says nothing, so the talk stays where it is as it comes and goes. A row that
+                    // begins with a thought takes its place, just as high, and the line comes back with the next row.
+                    after={
+                      end && (
+                        <>
+                          {(still || end.item.kind !== "thought") && (
+                            <div className="mt-3 h-lh text-sm">
+                              {still && (
+                                // Each prompt has its own: it comes anew after the one that is sent while the agent works.
+                                <Thinking
+                                  key={end.item.kind === "prompt" ? end.item.id : undefined}
+                                  last={end.item}
+                                  at={timeline.at}
+                                  again={again}
+                                  arrives={end.item.kind === "prompt" && end.item.seq > opened && !again}
+                                />
+                              )}
+                            </div>
                           )}
-                        </div>
-                      )}
-                      {waiting && waiting.queue.length > 0 && <WaitingPrompts {...waiting} />}
-                    </>
-                  )
-                }
-              >
-                {({ item, steps, still, fails, pictures, nested, time, live, running }) => (
-                  <AgentRow
-                    item={item}
-                    steps={steps}
-                    still={still}
-                    fails={fails}
-                    pictures={pictures}
-                    nested={nested}
-                    time={time}
-                    live={live}
-                    running={running}
-                    cwd={cwd}
-                    onAnswer={onAnswer}
-                    onPicture={onPicture}
-                  />
-                )}
-              </MessageList>
-              <Heard timeline={timeline} opened={opened} />
-            </DrawLinkedPictureContext>
-          </DrawPictureContext>
-        </WholeContext>
-      </RetryContext>
+                          {waiting && waiting.queue.length > 0 && <WaitingPrompts {...waiting} />}
+                        </>
+                      )
+                    }
+                  >
+                    {({ item, steps, still, fails, pictures, nested, time, live, running }) => (
+                      <AgentRow
+                        item={item}
+                        steps={steps}
+                        still={still}
+                        fails={fails}
+                        pictures={pictures}
+                        nested={nested}
+                        time={time}
+                        live={live}
+                        running={running}
+                        cwd={cwd}
+                        onAnswer={onAnswer}
+                        onPicture={onPicture}
+                      />
+                    )}
+                  </MessageList>
+                  <Heard timeline={timeline} opened={opened} />
+                </DrawLinkedPictureContext>
+              </DrawPictureContext>
+            </WholeContext>
+          </RetryContext>
+        </TasksContext>
+      </ShiningContext>
     </ThinkingContext>
   )
 }

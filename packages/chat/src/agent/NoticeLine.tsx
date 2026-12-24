@@ -6,7 +6,6 @@ import {
   Marker,
   MarkerContent,
   type StickerKind,
-  ToastSticker,
 } from "@veynode/ui"
 import {
   ChevronDownIcon,
@@ -25,6 +24,7 @@ import {
 import { createContext, use, useState } from "react"
 
 import { useKept } from "../parts/kept"
+import { TalkCard, TalkCardFoot } from "../parts/TalkCard"
 import { canRetry, type Trouble } from "./failures"
 import { timeOf } from "./rows"
 import type { NoticeItem } from "./timeline"
@@ -105,41 +105,38 @@ export function FailureCard({ item }: { item: NoticeItem }) {
   const retries = retry !== null && canRetry(item)
   const detail = useIsPast(item.resetsAt) ? "You can go on now" : detailOf(item)
   return (
-    <Collapsible data-slot="failure" open={open} onOpenChange={setOpen}>
-      <div data-slot="failure-head">
-        <ToastSticker sticker={thingOf(item)?.[0]} failed={tone === "error"} />
-        <div>
-          <p data-slot="failure-title">{title}</p>
-          {detail && <p data-slot="failure-detail">{detail}</p>}
-        </div>
-      </div>
-      {words && (
-        <CollapsibleContent>
-          <p data-slot="failure-words">{words}</p>
-        </CollapsibleContent>
-      )}
-      {(words || retries) && (
-        <div data-slot="failure-foot">
-          {words && (
-            <CollapsibleTrigger render={<Button data-wide="" variant="ghost" size="lg" />}>Details</CollapsibleTrigger>
-          )}
-          {retries && (
-            <Button
-              data-wide=""
-              data-way-on=""
-              variant="ghost"
-              size="lg"
-              disabled={asking}
-              onClick={() => {
-                setAsking(true)
-                void retry().finally(() => setAsking(false))
-              }}
-            >
-              Try again
-            </Button>
-          )}
-        </div>
-      )}
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <TalkCard sticker={thingOf(item)?.[0]} failed={tone === "error"} title={title} detail={detail}>
+        {words && (
+          <CollapsibleContent>
+            <p data-slot="failure-words">{words}</p>
+          </CollapsibleContent>
+        )}
+        {(words || retries) && (
+          <TalkCardFoot>
+            {words && (
+              <CollapsibleTrigger render={<Button data-wide="" variant="ghost" size="lg" />}>
+                Details
+              </CollapsibleTrigger>
+            )}
+            {retries && (
+              <Button
+                data-wide=""
+                data-way-on=""
+                variant="ghost"
+                size="lg"
+                disabled={asking}
+                onClick={() => {
+                  setAsking(true)
+                  void retry().finally(() => setAsking(false))
+                }}
+              >
+                Try again
+              </Button>
+            )}
+          </TalkCardFoot>
+        )}
+      </TalkCard>
     </Collapsible>
   )
 }

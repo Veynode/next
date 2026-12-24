@@ -115,10 +115,14 @@ export function DetailsTab({ session }: { session: Session }) {
 
 type TaskProps = { there: NodeStore; session: Session; task: BackgroundTask }
 
-function Task({ there, session, task: { id, title, kind, canStop } }: TaskProps) {
+function Task({ there, session, task: { id, title, kind, canStop, workflow } }: TaskProps) {
   const stop = useMutation(nodeMutation("session/stop_task", there))
   const icon =
-    kind === "agent" ? <AgentIcon agent={session.agent} size={16} /> : sticker(kind === "command" ? "terminal" : "gear")
+    kind === "agent" ? (
+      <AgentIcon agent={session.agent} size={16} />
+    ) : (
+      sticker(kind === "command" ? "terminal" : workflow ? "workflow" : "gear")
+    )
   return (
     <Row icon={icon} name={title} title={title}>
       {canStop && (

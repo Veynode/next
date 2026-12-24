@@ -50,6 +50,17 @@ html[data-stack-tight] [data-slot="composer"] {
     mask-image: none;
   }
 }
+/* All its words are cut out of its ground, on which only some have the colours (use-shine.ts). */
+[data-slot="composer-editor"][data-shines] {
+  background-repeat: no-repeat;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  caret-color: var(--foreground);
+
+  &::selection {
+    -webkit-text-fill-color: var(--foreground);
+  }
+}
 [data-slot="composer-editor"]::placeholder {
   color: var(--muted-foreground);
 }

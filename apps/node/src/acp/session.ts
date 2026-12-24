@@ -28,6 +28,7 @@ import type {
   SessionState,
   SessionStatus,
   Takeover,
+  Workflow,
 } from "@veynode/protocol";
 import { nameOfSelection, readSelection } from "@veynode/protocol";
 import { resolve } from "node:path";
@@ -45,6 +46,7 @@ import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
 import { type Around, BaseSession } from "./base-session";
 import { STOP_TASK, TASKS_WANTED, type Unlisted } from "./claude-tasks";
+import { type ClaudeTaskNews, workflowAfter } from "./claude-workflow";
 import type { AgentConnection } from "./connection";
 import { failureIn, failureOf, onceMore, retryIn, sentenceOf } from "./failures";
 import { handoff } from "./handoff";
@@ -111,6 +113,8 @@ const MOST_HEARD = 50;
 const KEEP_TAKEN_MS = 10 * 60_000;
 /** How long an agent has to stop its turn when told to. */
 const CANCEL_MS = 10_000;
+/** A workflow says more often how it goes than anybody reads. */
+const TELL_MS = 500;
 /** How long a command has to ask for the secret it was started for. */
 const PUT_MS = 30_000;
 const TITLE_LENGTH = 80;
@@ -142,6 +146,9 @@ export class AgentSession extends BaseSession {
   #steering: Promise<void> | undefined;
   #starting = false;
   #tasks: BackgroundTask[] = [];
+  /** Those of its tasks that are workflows, also when they are over: what is said last may come late. */
+  readonly #workflows = new Map<string, Workflow>();
+  #telling: Timer | undefined;
   /** What more its agent has: it is not to end meanwhile. */
   #unlisted: Unlisted = NONE;
   #draft: boolean;
@@ -207,7 +214,7 @@ export class AgentSession extends BaseSession {
       config: this.#withBypass(config),
       queue: this.#shownQueue,
       starting: this.#starting,
-      tasks: this.#tasks,
+      tasks: this.#shownTasks,
       notes: this.apps.notes,
       retrying: this.#retrying,
       bench: this.bench.state,
@@ -427,6 +434,7 @@ export class AgentSession extends BaseSession {
   }
 
   override end(): void {
+    this.#endWorkflows([]);
     super.end();
     this.#stayAwake();
     this.#queue = [];
@@ -698,6 +706,9 @@ export class AgentSession extends BaseSession {
       },
       onTasks: (sessionId, tasks) => {
         if (!this.#agentSessionId || sessionId === this.#agentSessionId) this.#setTasks(tasks);
+      },
+      onTask: (sessionId, news) => {
+        if (!this.#agentSessionId || sessionId === this.#agentSessionId) this.#hearTask(news);
       },
       onUnlisted: (now) => this.#setUnlisted(now),
       onPermission: (request) => this.#askPermission(request),
@@ -1181,8 +1192,55 @@ export class AgentSession extends BaseSession {
   #setTasks(tasks: BackgroundTask[]): void {
     if (tasks.length === 0 && this.#tasks.length === 0) return;
     this.#tasks = tasks;
-    this.listener.onState(this.session.id, { tasks });
+    this.#endWorkflows(tasks);
+    this.#tellTasks();
     this.#restWhenIdle();
+  }
+
+  #tellTasks(): void {
+    clearTimeout(this.#telling);
+    this.#telling = undefined;
+    if (!this.over) this.listener.onState(this.session.id, { tasks: this.#shownTasks });
+  }
+
+  /** With how each workflow goes. */
+  get #shownTasks(): BackgroundTask[] {
+    return this.#tasks.map((task) => {
+      const workflow = this.#workflows.get(task.id);
+      return workflow?.status === "running" ? { ...task, workflow: this.#beside.hidden.clean(workflow) } : task;
+    });
+  }
+
+  /** The log gets how a workflow begins and how it ends. What is between is only told, and not at every step of it. */
+  #hearTask(news: ClaudeTaskNews): void {
+    const before = this.#workflows.get(news.task_id);
+    const workflow = workflowAfter(before, news, Date.now());
+    if (!workflow) return;
+    this.#workflows.set(news.task_id, workflow);
+    const isNew = workflow.toolCallId !== before?.toolCallId;
+    if (workflow.status !== "running") return this.#logWorkflow(workflow);
+    if (!isNew) return void (this.#telling ??= setTimeout(() => this.#tellTasks(), TELL_MS));
+    // A page that has it in the log looks for it here.
+    this.#tellTasks();
+    this.#logWorkflow(workflow);
+  }
+
+  /** Those that are not among these tasks any more are over, also when nobody said how they ended. */
+  #endWorkflows(tasks: BackgroundTask[]): void {
+    for (const [id, workflow] of this.#workflows) {
+      if (workflow.status !== "running" || tasks.some((task) => task.id === id)) continue;
+      const ended: Workflow = { ...workflow, status: "stopped", endedAt: Date.now() };
+      this.#workflows.set(id, ended);
+      this.#logWorkflow(ended);
+    }
+  }
+
+  #logWorkflow(workflow: Workflow): void {
+    const { toolCallId } = workflow;
+    this.log({
+      type: "update",
+      update: { sessionUpdate: "tool_call_update", toolCallId, _meta: { veynode: { workflow } } },
+    });
   }
 
   #setUnlisted(now: Unlisted): void {

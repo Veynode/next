@@ -15,6 +15,7 @@ import type {
   ToolCallLocation,
   ToolCallUpdate,
   ToolKind,
+  Workflow,
 } from "@veynode/protocol"
 import {
   beginningOf,
@@ -150,6 +151,8 @@ export type ToolItem = Base & {
   byApp?: string | undefined
   /** It does not end with the turn. */
   outlives?: boolean | undefined
+  /** The workflow it started, as the log has it: how that began or how it ended. */
+  workflow?: Workflow | undefined
 }
 
 /** `named`: it is not here, and this is what to ask for it with. */
@@ -630,7 +633,7 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
     locations: [],
   }
   const toolKind = said.kind ?? old.toolKind
-  const { app: byApp } = record(said._meta?.veynode)
+  const { app: byApp, workflow } = record(said._meta?.veynode)
   const item: ToolItem = {
     ...old,
     title: titleOf(said.title || old.title, toolKind, said.locations ?? old.locations),
@@ -653,6 +656,7 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
     ...((known?.more !== undefined || record(said._meta?.veynode).more === true) && { more: base.seq }),
     ...(typeof byApp === "string" && { byApp }),
     ...(outlivesTurn(said) && { outlives: true }),
+    ...(workflow !== undefined && { workflow: workflow as Workflow }),
   }
   const { status, written, content } = item
   const made = { kind: toolKind, completed: status === "completed", path: item.locations[0]?.path, written }

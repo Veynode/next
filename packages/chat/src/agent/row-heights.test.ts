@@ -20,6 +20,7 @@ const by: Parameters<typeof agentRowHeight>[2] = {
   question: (item) => 300 + item.message.length,
   answered: () => 400,
   takeover: () => 450,
+  workflow: (phases) => 600 + phases,
   app: 500,
   appFrame: 40,
 }
@@ -85,6 +86,15 @@ test("a tool is a line, or one for each file", () => {
 
 test("steps that are one line are as high as one", () => {
   expect(heightOf(tool({ content: [diff, diff] }), { steps: [] })).toBe(22)
+})
+
+test("a workflow is as high as it has phases, or one row without them", () => {
+  const phases = [
+    { id: 1, title: "Read" },
+    { id: 2, title: "Check" },
+  ]
+  expect(heightOf(tool({ content: [text], workflow: { phases, agents: [{ id: 1, phase: 2 }] } }))).toBe(602)
+  expect(heightOf(tool({ workflow: { phases: [], agents: [] } }))).toBe(601)
 })
 
 test("an App has its card, whatever else the step has", () => {

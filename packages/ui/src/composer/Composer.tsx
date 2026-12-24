@@ -14,6 +14,7 @@ import { useControllableState } from "../lib/use-controllable-state"
 import { motion, transitions } from "../motion"
 import { enterSends } from "./enter-sends"
 import { useComposerStacked } from "./use-composer-stacked"
+import { useShine } from "./use-shine"
 
 export type ComposerProps = {
   placeholder: string
@@ -42,6 +43,8 @@ export type ComposerProps = {
   top?: ReactNode
   /** The field, for who has to know where the words are. */
   editorRef?: RefObject<HTMLTextAreaElement | null> | undefined
+  /** The words that do something when they are sent: they shine (see `Shine`). With the flag `g`, and always the same. */
+  shining?: RegExp | undefined
   /** Whether the person types on a keyboard on the screen, asked at each key. Default: never. */
   typesOnScreen?: (() => boolean) | undefined
   className?: string | undefined
@@ -71,6 +74,7 @@ export function Composer({
   sendColor,
   top,
   editorRef,
+  shining,
   typesOnScreen = () => false,
   className,
 }: ComposerProps) {
@@ -80,6 +84,7 @@ export function Composer({
   const own = useRef<HTMLTextAreaElement>(null)
   const input = editorRef ?? own
   const stacked = useComposerStacked(input, text)
+  useShine(input, text, shining)
   const empty = !(canSend ?? text.trim())
   const stops = empty && onStop !== undefined
 

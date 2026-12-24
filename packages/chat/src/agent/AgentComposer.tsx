@@ -14,6 +14,7 @@ import { ConfigBar, type ConfigBarProps } from "./ConfigBar"
 import { shownOf, unsentId } from "./pictures"
 import { askedAside } from "./prompt-text"
 import { getsSmaller } from "./smaller"
+import { wordsThatShine } from "./ultracode"
 import { haveRead, haveSent, nothingUnsent, type Unsent } from "./unsent"
 import { useDroppedFiles } from "./use-dropped-files"
 
@@ -185,6 +186,7 @@ export function AgentComposer({
           placeholder={`Ask ${agent}`}
           value={text}
           onValueChange={setText}
+          shining={wordsThatShine(state.config)}
           canSend={canSend}
           onSend={(words) => {
             if (starting) return false

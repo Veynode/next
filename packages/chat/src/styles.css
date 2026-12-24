@@ -301,9 +301,9 @@ html[data-stack-tight] [data-slot="chat-room"] {
   pointer-events: none;
 }
 
-/* The work is not done. A card as a toast is one: the sticker of the thing it is about, what happened, what helps. The
-   ways on are its foot, each as wide as the others. */
-[data-slot="failure"] {
+/* How work stands: that it is not done, or how a workflow goes. A card as a toast is one: the sticker of the thing it is
+   about, what it is, a quiet line. The ways on are its foot, each as wide as the others. */
+[data-slot="talk-card"] {
   --ground: var(--surface);
   width: 100%;
   max-width: 28rem;
@@ -319,16 +319,16 @@ html[data-stack-tight] [data-slot="chat-room"] {
     padding: 0 16px 12px 64px;
   }
 }
-[data-slot="failure-head"] {
+[data-slot="talk-card-head"] {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 12px 16px 12px 12px;
 }
-[data-slot="failure-title"] {
+[data-slot="talk-card-title"] {
   font-weight: 600;
 }
-[data-slot="failure-detail"],
+[data-slot="talk-card-detail"],
 [data-slot="failure-words"] {
   color: var(--muted-foreground);
 }
@@ -337,16 +337,16 @@ html[data-stack-tight] [data-slot="chat-room"] {
 }
 /* Under a head of one line, which is as high as its sticker, they are as near as under one of two. They come to it as
    they unroll. */
-[data-slot="failure-head"]:not(:has([data-slot="failure-detail"]))
+[data-slot="talk-card-head"]:not(:has([data-slot="talk-card-detail"]))
   + [data-slot="collapsible-content"]:not([data-starting-style], [data-ending-style]) {
   margin-top: -6px;
 }
-[data-slot="failure-foot"] {
+[data-slot="talk-card-foot"] {
   display: flex;
   border-top: 1px solid var(--hairline);
 }
 /* Parts of the card, not buttons on it: they fill its foot, and do not go down by themselves. */
-[data-slot="failure"] [data-slot="failure-foot"] > [data-slot="button"][data-wide] {
+[data-slot="talk-card"] [data-slot="talk-card-foot"] > [data-slot="button"][data-wide] {
   flex: 1;
   border: 0;
   border-radius: 0;
@@ -375,6 +375,120 @@ html[data-stack-tight] [data-slot="chat-room"] {
         background: var(--muted);
       }
     }
+  }
+}
+/* A workflow: a row for each phase, the same columns in all of them. The name is under the words of the head. */
+[data-slot="workflow-phases"] {
+  --count: max(44px, calc(var(--digits, 1) * 2ch + 1.6em));
+  padding: 2px 16px 12px 24px;
+}
+[data-slot="workflow-phase"],
+[data-slot="workflow-agent"] {
+  display: grid;
+  align-items: center;
+
+  > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  > span:last-child {
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+}
+[data-slot="workflow-phase"] {
+  grid-template-columns: 16px minmax(0, 1fr) 96px var(--count);
+  gap: 12px;
+  height: 32px;
+
+  > :nth-child(2) {
+    padding-inline-start: 12px;
+  }
+  &[data-state="waiting"] > :nth-child(2) {
+    color: var(--muted-foreground);
+  }
+}
+[data-slot="workflow-agents"] {
+  padding: 0 0 6px 40px;
+
+  > [data-slot="show-more"] {
+    padding: 4px 0 4px 24px;
+    color: var(--muted-foreground);
+  }
+}
+[data-slot="workflow-agent"] {
+  grid-template-columns: 16px fit-content(60%) minmax(0, 1fr) auto;
+  gap: 8px;
+  height: 28px;
+
+  > :nth-child(3) {
+    color: var(--muted-foreground);
+  }
+}
+[data-slot="workflow-phase"] > [data-slot="workflow-mark"],
+[data-slot="workflow-agent"] > [data-slot="workflow-mark"] {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 20px;
+  overflow: visible;
+  color: var(--muted-foreground);
+
+  > svg {
+    width: 15px;
+    height: 15px;
+  }
+  &[data-state="failed"] {
+    color: var(--failed);
+  }
+}
+/* As wide however many agents there are. */
+[data-slot="workflow-phase"] > [data-slot="workflow-strip"] {
+  display: flex;
+  gap: 3px;
+  height: 6px;
+  /* Before any agent has come. */
+  border-radius: 3px;
+
+  &:empty {
+    background: var(--accent);
+  }
+  > i {
+    flex: 1 1 0;
+    border-radius: 3px;
+    background: var(--accent);
+  }
+  > [data-state="done"] {
+    background: var(--primary);
+  }
+  > [data-state="failed"] {
+    background: var(--failed);
+  }
+  > [data-state="running"] {
+    position: relative;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--primary) 28%, var(--surface));
+
+    &::after {
+      position: absolute;
+      inset: 0;
+      background: var(--primary);
+      opacity: 0.4;
+      content: "";
+      @media (prefers-reduced-motion: no-preference) {
+        animation: workflow-breathe 1.4s ease-in-out infinite alternate;
+      }
+    }
+  }
+}
+@keyframes workflow-breathe {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.6;
   }
 }
 /* A failure after which the talk went on: one quiet line, as a step of the work has. */
@@ -558,6 +672,7 @@ html[data-stack-tight] [data-slot="chat-room"] {
   margin-top: 12px;
 }
 [data-slot="waiting-prompts"] [data-slot="bubble-content"] {
+  --shine-here: var(--shine);
   background: var(--muted);
   color: var(--muted-foreground);
 }

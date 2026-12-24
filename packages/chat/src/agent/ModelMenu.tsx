@@ -8,10 +8,12 @@ import {
   DropdownMenuSub,
   DropdownMenuSubContent,
   PageRow,
+  Shine,
   useIsMobile,
 } from "@veynode/ui"
 import { ChevronDownIcon } from "lucide-react"
 import type { SessionConfigOption } from "@veynode/protocol"
+import { Fragment, type ReactNode } from "react"
 
 import {
   type Choice,
@@ -27,6 +29,7 @@ import {
 } from "./choices"
 import { DEFAULT, modelsOf } from "./models"
 import { ChoiceRows, pagesOf, SearchedRows, SettingSheet, SeveralRows, SwitchRow } from "./SettingSheet"
+import { isUltracode } from "./ultracode"
 
 const ABOUT_EFFORT = "Higher effort is more thorough, but takes longer and uses your limits faster."
 const SEARCH = "Search models"
@@ -51,8 +54,20 @@ export function ModelMenu(props: ModelMenuProps) {
   const chooseModel = (value: string) => onConfigure(model.id, value)
   // Beside a model's name, "Default" would say that the model is the default.
   const level = effort && effort.currentValue !== DEFAULT && nameOf(effort)
-  const how = [level, ...switches.filter((s) => s.currentValue).map(({ name }) => name)].filter(Boolean).join(" · ")
-  const label = ["Model:", models.name, how].join(" ").trim()
+  const on = switches.filter((s) => s.currentValue)
+  const named = [level, ...on.map(({ name }) => name)].filter(Boolean).join(" · ")
+  const label = ["Model:", models.name, named].join(" ").trim()
+  const how = named && (
+    <span className="max-w-full truncate">
+      {level}
+      {on.map((option, i) => (
+        <Fragment key={option.id}>
+          {(level || i > 0) && " · "}
+          {isUltracode(option) ? <Shine>{option.name}</Shine> : option.name}
+        </Fragment>
+      ))}
+    </span>
+  )
   if (phone) return <ModelSheet {...props} label={label} name={models.name} how={how} />
 
   const older = <Choices value={models.value} choices={models.more} onChoose={chooseModel} />
@@ -61,7 +76,7 @@ export function ModelMenu(props: ModelMenuProps) {
     <DropdownMenu>
       <SettingTrigger label={label}>
         <span className="truncate text-foreground">{models.name}</span>
-        {how && <span className="truncate">{how}</span>}
+        {how}
         <ChevronDownIcon />
       </SettingTrigger>
       <DropdownMenuContent side="top" className={models.search ? "w-max max-w-80 min-w-60" : "w-60"}>
@@ -121,7 +136,7 @@ function ModelSheet({
   label,
   name,
   how,
-}: ModelMenuProps & { label: string; name: string; how: string }) {
+}: ModelMenuProps & { label: string; name: string; how: ReactNode }) {
   const models = modelsOf(model)
   const extras = switches.length > 0 && (
     <Actions>
@@ -147,7 +162,7 @@ function ModelSheet({
       button={
         <span className="flex h-5 min-w-0 flex-wrap gap-x-1.5 overflow-hidden leading-5">
           <span className="max-w-full truncate text-foreground">{name}</span>
-          {how && <span className="max-w-full truncate">{how}</span>}
+          {how}
         </span>
       }
       title={model.name}

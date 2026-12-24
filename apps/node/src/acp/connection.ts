@@ -19,6 +19,7 @@ import { endGroup } from "../programs";
 import { type AgentProgram, checkAgent, environment } from "./agents";
 import { CLAUDE_MESSAGE, type ClaudeContext, type ClaudeMessage } from "./claude-context";
 import { TASKS, tasksOf, type Unlisted, withoutTaskUpdates } from "./claude-tasks";
+import type { ClaudeTaskNews } from "./claude-workflow";
 import { isEnding } from "./ending";
 import { FAILURES } from "./failures";
 
@@ -29,6 +30,8 @@ export type AgentHandlers = {
   onQuestion: (request: CreateElicitationRequest) => Promise<CreateElicitationResponse>;
   /** What it does in the background now, all of it. */
   onTasks?: (sessionId: string, tasks: BackgroundTask[]) => void;
+  /** How one of them goes, or how it ended. */
+  onTask?: (sessionId: string, news: ClaudeTaskNews) => void;
   /** How many more tasks it has. */
   onUnlisted?: (now: Unlisted) => void;
   /** The process is gone, whoever ended it. */
@@ -105,8 +108,10 @@ export async function connectAgent(
   const connection = client({ name: "veynode" })
     .onNotification(methods.client.session.update, ({ params }) => handlers.onUpdate(params.sessionId, params.update))
     .onNotification(CLAUDE_MESSAGE, { parse: (params) => params as ClaudeMessage }, ({ params }) => {
-      if (params.message.context_usage) contexts.set(params.sessionId, params.message.context_usage);
-      if (params.message.tasks) handlers.onTasks?.(params.sessionId, tasksOf(params.message.tasks));
+      const { sessionId, message } = params;
+      if ("task_id" in message) return handlers.onTask?.(sessionId, message);
+      if (message.context_usage) contexts.set(sessionId, message.context_usage);
+      if (message.tasks) handlers.onTasks?.(sessionId, tasksOf(message.tasks));
     })
     .onRequest(methods.client.session.requestPermission, ({ params }) => handlers.onPermission(params))
     .onRequest(methods.client.elicitation.create, ({ params }) => handlers.onQuestion(params))

@@ -1,6 +1,8 @@
 import type { AnyMessage } from "@agentclientprotocol/sdk";
 import type { BackgroundTask } from "@veynode/protocol";
 
+import { WORKFLOW_WANTED } from "./claude-workflow";
+
 /**
  * What Claude Code does beside the conversation: commands and agents that go on after the turn. None of this is in
  * ACP. The list comes as Claude Code's own message, whole after every change. Only with the capability can a task be
@@ -8,7 +10,7 @@ import type { BackgroundTask } from "@veynode/protocol";
  */
 export const TASKS = "asyncTasks";
 export const TASKS_WANTED = {
-  claudeCode: { emitRawSDKMessages: [{ type: "system", subtype: "background_tasks_changed" }] },
+  claudeCode: { emitRawSDKMessages: [{ type: "system", subtype: "background_tasks_changed" }, ...WORKFLOW_WANTED] },
 };
 export const STOP_TASK = "_session/async_task/stop";
 
