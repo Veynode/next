@@ -203,8 +203,14 @@ export class KnownAgents {
     const { name, icon } = known;
     // Its command may have a secret in it.
     this.#store.set(id, { name, icon, program: { command: "", env: {} }, gone: true });
-    rmSync(join(this.#folder, id), { recursive: true, force: true });
+    // First: it ends in its chats, and Windows deletes no program that runs.
     this.#tell(id);
+    try {
+      rmSync(join(this.#folder, id), { recursive: true, force: true });
+    } catch (error) {
+      // `#tidy` does it at the next start.
+      console.warn(`The files of ${name} cannot be deleted yet:`, error);
+    }
   }
 
   async signIns(id: string): Promise<AgentSignIn[]> {

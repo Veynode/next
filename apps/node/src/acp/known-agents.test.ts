@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -92,6 +92,26 @@ test("a chat of one that was removed still finds it, and hears why it does not s
   await expect(checkAgent(program)).rejects.toThrow("Mine is not installed");
   await add();
   await checkAgent(program);
+});
+
+test("one whose files cannot be deleted yet is removed all the same, and its chats are told", async () => {
+  await add();
+  const { id } = await only();
+  const folder = join(home, "agents", id);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "in-use"), "");
+  chmodSync(folder, 0o500);
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  const stale: (string | undefined)[] = [];
+  agents.onChange((one) => stale.push(one));
+  try {
+    agents.remove(id);
+    expect(warn).toHaveBeenCalledTimes(1);
+  } finally {
+    chmodSync(folder, 0o700);
+    warn.mockRestore();
+  }
+  expect(stale).toEqual([id]);
 });
 
 test("the way to sign in from before it was in ACP is one in a terminal", () => {
