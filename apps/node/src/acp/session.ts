@@ -34,12 +34,12 @@ import type {
 import { nameOfSelection, readSelection } from "@veynode/protocol";
 import { resolve } from "node:path";
 
-import type { Computer, ComputerUser } from "../mcp/computer";
-import { computerTools, secretField } from "../mcp/computer-tools";
+import type { OwnUser } from "../mcp/computer";
 import { Consent } from "../mcp/consent";
 import type { McpEntry } from "../mcp/entry";
 import { offer } from "../mcp/offer";
 import type { PageUser } from "../mcp/page-gate";
+import type { Screens } from "../mcp/screens";
 import type { SecretTarget } from "../mcp/secret";
 import { ASKING_TOOLS, veynodeServer } from "../mcp/veynode";
 import { linkTo, type SessionRecord } from "../store/session-store";
@@ -140,7 +140,7 @@ export class AgentSession extends BaseSession {
   #offer: Offer;
   readonly #parent: Parent | undefined;
   readonly #agents: KnownAgents;
-  readonly #computer: Computer;
+  readonly #screens: Screens;
   /** The web pages in the tabs, as far as the person lets its agent see them. */
   readonly #pages: PageUser;
   readonly #entry: McpEntry;
@@ -210,7 +210,7 @@ export class AgentSession extends BaseSession {
     this.#offer = offer;
     this.#parent = parent;
     this.#agents = around.agents;
-    this.#computer = around.computer;
+    this.#screens = around.screens;
     this.#pages = {
       ...{ web: around.web, isVeynode: around.isVeynode, isTaken: around.isTaken },
       ...{ consent: new Consent(), pointer: program },
@@ -439,13 +439,15 @@ export class AgentSession extends BaseSession {
   async cancel(): Promise<void> {
     this.#anew = false;
     if (!this.#works) {
+      // Something the agent does in the background may have come after its turn.
+      this.#screens.stop(this.session.id);
       this.#dropQuestions("agent", "app", "takeover", "secret", "server");
       if (this.#queue.length > 0) this.#work = this.#workOn();
       return;
     }
     if (this.#working && this.#cancelled) return;
     this.#cancelled = true;
-    this.#computer.stop(this.session.id);
+    this.#screens.stop(this.session.id);
     this.#dropQuestions("agent", "takeover", "secret", "server");
     // One that does not listen is ended, and the turn with it.
     clearTimeout(this.#overdue);
@@ -535,7 +537,7 @@ export class AgentSession extends BaseSession {
     this.#stayAwake();
     this.#queue = [];
     this.#dropQuestions("agent", "app", "takeover", "secret", "server");
-    this.#computer.stop(this.session.id);
+    this.#screens.stop(this.session.id);
     this.#rest();
   }
 
@@ -593,7 +595,7 @@ export class AgentSession extends BaseSession {
       // It went on by itself, and did not reach a limit again.
       if (this.#later.goesOnAt === null) this.#later.stay();
       this.#stayAwake();
-      this.#computer.release(this.session.id);
+      this.#screens.release(this.session.id);
       this.#pages.consent.release();
       this.#restWhenIdle();
     }
@@ -881,16 +883,13 @@ export class AgentSession extends BaseSession {
           handOver: (takeover: Takeover) => this.#handOver(takeover),
           askSecret: {
             folder: this.session.cwd,
-            field: this.#computer.isOffered
-              ? (ref: string) => secretField(this.#computer, this.#computerUser(), ref)
-              : undefined,
+            field: this.#screens.fieldFor(this.#computerUser()),
             show: (secret: Omit<SecretAsk, "place">, target: SecretTarget) => this.#askSecret(secret, target),
           },
           offerServer: (name: string, config: McpServerConfig) => void this.#offerServer(name, config),
           offerAgent: (name: string, command: string) => this.#offerAgent(name, command),
         }),
-        ...(!this.#parent &&
-          this.#computer.isOffered && { computer: computerTools(this.#computer, this.#computerUser()) }),
+        ...(!this.#parent && this.#screens.isOffered && { computer: this.#screens.tools(this.#computerUser()) }),
       }),
     );
     const entry = () => {
@@ -1212,7 +1211,7 @@ export class AgentSession extends BaseSession {
     });
   }
 
-  #computerUser(): ComputerUser {
+  #computerUser(): OwnUser {
     return {
       sessionId: this.session.id,
       pointer: this.#program,

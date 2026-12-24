@@ -1,6 +1,6 @@
 import type { DesktopPicture, DesktopShown, DesktopWindow } from "@veynode/protocol"
 
-import type { DesktopStore } from "../../data/desktop"
+import type { DesktopEnd, DesktopStore } from "../../data/desktop"
 import { canDecode, playerOn } from "../../shell/frames"
 import { soundForm } from "../../shell/sound/player"
 import { ackOf, type Audio, type Cursor, type Input, inputOf, maskOf, readMessage, type Sound, speechOf } from "./wire"
@@ -21,15 +21,17 @@ export type DesktopScreen = {
 }
 
 type Handlers = {
-  /** The first picture is there. */
+  /** The first picture is there, or the first one after a pause. */
   shown: () => void
+  /** It has ended by itself, and goes on in a moment. */
+  paused: () => void
   cursor: (cursor: Cursor) => void
   opened: (there: DesktopShown) => void
   /** What it can do with sound, each time that changes. */
   audio: (audio: Audio) => void
   sound: (sound: Sound) => void
-  /** It has ended by itself. */
-  closed: (end: { taken: true } | { error: string }) => void
+  /** It is over, and not because this page has closed it. */
+  closed: (end: DesktopEnd) => void
 }
 
 /**
@@ -52,15 +54,18 @@ export function openScreen(
     player.close()
     link.close()
   }
-  const end = (how: { taken: true } | { error: string }) => {
+  const fail = (error: string) => {
     if (over) return
     stop()
-    on.closed(how)
+    on.closed({ error })
   }
   const player = playerOn(canvas, {
     decoded: (generation, sequence, waited) => link.send(ackOf(generation, sequence, waited)),
-    shown: on.shown,
-    failed: (error) => end({ error }),
+    shown: () => {
+      link.shown()
+      on.shown()
+    },
+    failed: fail,
   })
 
   const mask = () => void (audio !== undefined && !over && link.send(maskOf(audio, listens)))
@@ -68,6 +73,12 @@ export function openScreen(
   const link = desktop.open(
     { control, sound: soundForm(), display },
     {
+      opened: on.opened,
+      paused: () => {
+        audio = undefined
+        player.restart()
+        on.paused()
+      },
       hear: (bytes) => {
         if (over) return
         const message = readMessage(bytes)
@@ -83,19 +94,19 @@ export function openScreen(
         try {
           player.play(message)
         } catch (error) {
-          end({ error: error instanceof Error ? error.message : "The screen cannot be shown" })
+          fail(error instanceof Error ? error.message : "The screen cannot be shown")
         }
       },
-      closed: (taken) => end(taken ? { taken } : { error: "The screen is not shared any more" }),
+      closed: (end) => {
+        over = true
+        player.close()
+        on.closed(end)
+      },
     },
-  )
-  link.opened.then(
-    (answer) => void (over || on.opened(answer ?? {})),
-    (error: Error) => end({ error: error.message }),
   )
   if (!canDecode()) {
     const error = isSecureContext ? "This browser cannot show a desktop" : "A desktop needs a page with https"
-    queueMicrotask(() => end({ error }))
+    queueMicrotask(() => fail(error))
   }
   return {
     // Until the first picture there is nothing to point at.

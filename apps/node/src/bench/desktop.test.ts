@@ -104,3 +104,63 @@ test("a display that is chosen while the engine starts for another one stays", a
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("a page whose stream has ended by itself has the control until it comes back, but not against another one", async () => {
+  const home = mkdtempSync(join(tmpdir(), "veynode-desktop-"));
+  const engine = join(home, "engine");
+  // Ends a stream at the first word, as one of screen-relay whose pictures come too late.
+  writeFileSync(
+    engine,
+    `#!${process.execPath}
+    Bun.serve({
+      hostname: "127.0.0.1",
+      port: Number(process.argv[process.argv.indexOf("--port") + 1]),
+      fetch: (request, server) => (server.upgrade(request) ? undefined : new Response("")),
+      websocket: { message: (socket) => socket.close(1000) },
+    });`,
+    { mode: 0o755 },
+  );
+  const desktop = new Desktop(home, () => engine);
+  type Shown = ReturnType<Desktop["watch"]> & { closed: Promise<boolean> };
+  const open = (after?: Shown): Shown => {
+    const { promise: closed, resolve } = Promise.withResolvers<boolean>();
+    const watched = desktop.watch(true, { send: () => {}, closed: resolve }, { after: after?.watching });
+    // As the server does with what was on the channel.
+    after?.watching.leave();
+    return { ...watched, closed };
+  };
+  const end = async (page: Shown) => {
+    await page.opened;
+    page.watching.type(new Uint8Array([1]));
+    expect(await page.closed).toBe(false);
+  };
+  try {
+    const first = open();
+    await end(first);
+    // No agent acts there in between, also when another page only looks in.
+    expect(desktop.isControlled).toBe(true);
+    const short = open();
+    short.watching.leave();
+    await short.opened;
+    expect(desktop.isControlled).toBe(true);
+    expect(await desktop.clipboard(first.watching, "text")).toBe("text");
+    const second = open(first);
+    expect(desktop.isControlled).toBe(true);
+    await end(second);
+    const other = open();
+    const third = open(second);
+    await expect(third.opened).rejects.toThrow("has the control");
+    expect(await third.closed).toBe(true);
+    await other.opened;
+    third.watching.leave();
+    expect(desktop.isControlled).toBe(true);
+    await end(other);
+    other.watching.leave();
+    expect(desktop.isControlled).toBe(false);
+  } finally {
+    desktop.stop();
+  }
+  // Else one that was asked for just before would go on after the node.
+  await expect(open().opened).rejects.toThrow("ends there");
+  rmSync(home, { recursive: true, force: true });
+});

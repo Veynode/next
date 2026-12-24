@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { glide } from "./glide"
+import { isModifier, LostKeys, Modifiers } from "./lost-keys"
 import { reachOf, trackpad, type Way } from "./trackpad"
 import { codeOf, type Input, KEYS, type Place } from "./wire"
 
@@ -29,18 +30,22 @@ function pictureIn(canvas: HTMLCanvasElement) {
   return { left: box.left + (box.width - width) / 2, top: box.top + (box.height - height) / 2, width, height }
 }
 
+/** Of the pictures: `opening` is before the first one, and `paused` before the first one after an end that nobody wanted. */
+export type Stream = "opening" | "live" | "paused"
+
 /**
  * The person's mouse, fingers and keys on the picture of a screen. A mouse points where it is. Fingers use the picture
  * as a trackpad, and `pad` where there is one. `swipes`: three of them do what they do on a Mac's, and do not drag.
  * `onPoint`: where the pointer is now. `onDrag`: a finger holds the button, or lets it go. What it returns is for what
  * is on the page: `hold` keeps a key down until the next key or click, which it is for, `press` presses some together,
- * and `roll` scrolls by px, as a finger does.
+ * and `roll` scrolls by px, as a finger does. `stream`: only a live one tells the computer.
  */
 export function useHands({
   canvas,
   pad,
   field,
   active,
+  stream,
   swipes,
   send,
   onPoint,
@@ -51,6 +56,7 @@ export function useHands({
   pad: HTMLElement | null
   field: RefObject<HTMLTextAreaElement | null>
   active: boolean
+  stream: Stream
   swipes: boolean
   send: (input: Input) => void
   onPoint: (at: Place) => void
@@ -66,6 +72,9 @@ export function useHands({
   /** What was scrolled and is not a notch yet. */
   const rest = useRef({ x: 0, y: 0 })
   const capsLock = useRef(false)
+  const live = stream === "live"
+  const [lost] = useState(() => new LostKeys())
+  const [modifiers] = useState(() => new Modifiers())
   const [held, setHeld] = useState<readonly string[]>([])
   /** The same, for what comes before the page is drawn again. */
   const holding = useRef<readonly string[]>([])
@@ -79,17 +88,22 @@ export function useHands({
     for (const code of holding.current) key(code, false)
     keep([])
   }
-  const press = (codes: readonly string[]) => {
+  const strike = (codes: readonly string[]) => {
     for (const code of codes) key(code, true)
     for (const code of codes.toReversed()) key(code, false)
     letGo()
   }
+  const press = (codes: readonly string[]) => {
+    if (lost.counts(live)) strike(codes)
+  }
   const hold = (code: string) => {
+    if (!lost.counts(live)) return
     const isHeld = holding.current.includes(code)
     key(code, !isHeld)
     keep(isHeld ? holding.current.filter((one) => one !== code) : [...holding.current, code])
   }
   const type = (text: string) => {
+    if (!lost.counts(live)) return
     // As a key and not as a character: only a key goes together with the ones that are held.
     const code = holding.current.length > 0 ? codeOf(text) : undefined
     if (code) return press([code])
@@ -98,6 +112,7 @@ export function useHands({
   }
   const release = () => {
     send({ type: "release" })
+    modifiers.released()
     if (holding.current.length > 0) keep([])
   }
   const scrollBy = (x: number, y: number, notch: number) => {
@@ -112,16 +127,34 @@ export function useHands({
 
   const tell = useEffectEvent(send)
   const tellKeys = useEffectEvent(press)
+  /** As with the pointer, nothing typed before it has to be whole. */
+  const tellSwipe = useEffectEvent((way: Way) => strike(["ControlLeft", SWIPES[way]]))
   const scroll = useEffectEvent(scrollBy)
   const tellText = useEffectEvent(type)
   const used = useEffectEvent(letGo)
   const releaseAll = useEffectEvent(release)
+  const hears = useEffectEvent(() => lost.hears(live))
+  const counts = useEffectEvent(() => lost.counts(live))
+  /** Before a key or a click that goes together with them. */
+  const tellModifiers = useEffectEvent((e: KeyboardEvent | MouseEvent) => {
+    if (live) for (const code of modifiers.missing(e)) key(code, true)
+  })
   const zoom = useEffectEvent(onZoom)
   const drag = useEffectEvent(onDrag)
   const point = useEffectEvent((place: Place) => {
     at.current = { x: between(place.x), y: between(place.y) }
     onPoint(at.current)
   })
+
+  useEffect(() => {
+    if (stream === "paused") lost.pause()
+    if (stream !== "live") return
+    return () => {
+      // The computer has let go of all keys, and its Caps Lock is off at the start of each stream.
+      capsLock.current = false
+      releaseAll()
+    }
+  }, [stream, lost])
 
   useEffect(() => {
     const el = canvas.current
@@ -164,7 +197,7 @@ export function useHands({
         button(down, 1)
         drag(down)
       },
-      swipe: swipes ? (way: Way) => tellKeys(["ControlLeft", SWIPES[way]]) : undefined,
+      swipe: swipes ? (way: Way) => tellSwipe(way) : undefined,
     }
     const fingers = trackpad(onTrackpad)
     /** Fingers on the buttons of the trackpad, which hold them while another one moves, or they do. */
@@ -212,6 +245,7 @@ export function useHands({
       e.preventDefault()
       field.current?.focus({ preventScroll: true })
       follow(e)
+      tellModifiers(e)
       button(true, pressed[e.button] ?? 1)
     }
     const move = (e: PointerEvent) => {
@@ -234,6 +268,7 @@ export function useHands({
     }
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
+      tellModifiers(e)
       const unit = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : NOTCH_PX
       scroll(e.deltaX * unit, e.deltaY * unit, NOTCH_PX)
     }
@@ -283,24 +318,52 @@ export function useHands({
 
   useEffect(() => {
     const el = field.current
-    if (!el || !active) return
+    if (!el) return
+    if (!active) {
+      // The connection may be gone for a moment, and the person types on.
+      const typed = () => lost.pause()
+      el.addEventListener("keydown", typed)
+      return () => el.removeEventListener("keydown", typed)
+    }
     const fill = () => {
       el.value = FILLED
       el.setSelectionRange(1, 1)
     }
+    /**
+     * Whether the word of an input method is for the computer. To look for it is no rest, however long it takes. One that
+     * was begun while nobody listened is not.
+     */
+    let isWordHeard = false
+    const composes = () => {
+      isWordHeard &&= counts()
+      if (!isWordHeard) lost.pause()
+    }
+    const begun = () => {
+      isWordHeard = true
+      composes()
+    }
     const key = (e: KeyboardEvent) => {
+      const down = e.type === "keydown"
       // The keys of an input method make a word, which comes when it is done.
-      if (e.isComposing || e.keyCode === 229) return
+      if (e.isComposing || e.keyCode === 229) {
+        if (!down && modifiers.change(e.code, false, false)) tell({ type: "key", down, key: KEYS[e.code]! })
+        return e.isComposing ? composes() : void counts()
+      }
       // A Mac says "down" when Caps Lock goes on and "up" when it goes off, so what counts is the state.
       const locked = e.getModifierState("CapsLock")
-      if (locked !== capsLock.current) tellKeys(["CapsLock"])
-      capsLock.current = locked
+      const goesWithOthers = isModifier(e.code)
+      const isHeard = goesWithOthers ? hears() : counts()
+      if (isHeard) {
+        if (locked !== capsLock.current) tellKeys(["CapsLock"])
+        capsLock.current = locked
+      }
       const known = KEYS[e.code]
       if (known === undefined) return
       e.preventDefault()
       e.stopPropagation()
       if (e.code === "CapsLock") return
-      const down = e.type === "keydown"
+      if (goesWithOthers ? !modifiers.change(e.code, down, isHeard) : !isHeard) return
+      if (down && !goesWithOthers) tellModifiers(e)
       tell({ type: "key", down, key: known })
       // A Mac does not say when a key is let go while Command is held.
       if (!down && e.key === "Meta") releaseAll()
@@ -315,24 +378,31 @@ export function useHands({
       else tellText(e.data ?? e.dataTransfer?.getData("text/plain") ?? "")
     }
     const composed = (e: CompositionEvent) => {
-      tellText(e.data)
+      composes()
+      if (isWordHeard) tellText(e.data)
+      isWordHeard = true
       fill()
     }
-    const blur = () => releaseAll()
+    const blur = () => {
+      releaseAll()
+      modifiers.forget()
+    }
     fill()
     el.addEventListener("keydown", key)
     el.addEventListener("keyup", key)
     el.addEventListener("beforeinput", input)
+    el.addEventListener("compositionstart", begun)
     el.addEventListener("compositionend", composed)
     el.addEventListener("blur", blur)
     return () => {
       el.removeEventListener("keydown", key)
       el.removeEventListener("keyup", key)
       el.removeEventListener("beforeinput", input)
+      el.removeEventListener("compositionstart", begun)
       el.removeEventListener("compositionend", composed)
       el.removeEventListener("blur", blur)
-      releaseAll()
+      blur()
     }
-  }, [active, field])
+  }, [active, field, lost, modifiers])
   return { held, hold, press, roll }
 }

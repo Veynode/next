@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { TerminalClient } from "../bench/terminal-client";
 import type { WebPages } from "../bench/web/pages";
-import type { Computer } from "../mcp/computer";
+import type { Screens } from "../mcp/screens";
 import { McpConfigStore } from "../mcp/config";
 import { McpEntry } from "../mcp/entry";
 import { McpServers } from "../mcp/servers";
@@ -52,7 +52,7 @@ function start(): void {
       servers,
       ownApps: new OwnAppStore(home),
       terminals: new TerminalClient(home, []),
-      computer: {} as Computer,
+      screens: {} as Screens,
       web: {} as WebPages,
       isVeynode: () => false,
       isTaken: () => false,

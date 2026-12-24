@@ -27,9 +27,8 @@ import { NEW_CHAT, unsent, useUnsent } from "../../../data/unsent"
 import { sessionPages, useAppNavigator } from "../../../navigation"
 import { AgentIcon } from "../../../shell/AgentIcon"
 import { SessionAppIcon } from "../../../shell/AppIcon"
-import { computerUser } from "../../../shell/computer-use"
 import { connected } from "../../../shell/connected"
-import { ComputerUseNotice } from "../../../shell/ComputerUseNotice"
+import { ComputersInUse } from "../../../shell/ComputerUseNotice"
 import { NotConnected } from "../../../shell/NotConnected"
 import { TakeoverNotice } from "../../../shell/TakeoverNotice"
 import { tell } from "../../../shell/tell"
@@ -81,7 +80,6 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
     if (prompts.length > 0) unsent.change(sessionId, (now) => putBack(now, prompts))
   }
   const takeQueue = () => void takeBack(state.queue.map(({ id }) => id))
-  const usesComputer = computerUser(place)?.session.id === sessionId
   const isSide = session.parentSessionId !== undefined
   // It may not be installed any more.
   const { agent: agentId = "" } = session
@@ -134,7 +132,7 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
             {takeovers.isHere && isOnScreen && takeovers.taken === session.takeover?.requestId && (
               <TakeoverNotice session={session} className="mx-auto mb-2 w-full max-w-3xl" />
             )}
-            {usesComputer && <ComputerUseNotice place={place} className="mx-auto mb-2 w-full max-w-3xl" />}
+            <ComputersInUse sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
             <Writing
               chat={sessionId}
               agent={agent.name}

@@ -24,8 +24,8 @@ import { Hidden } from "../bench/hidden";
 import type { TerminalClient } from "../bench/terminal-client";
 import { Terminals } from "../bench/terminals";
 import type { WebPages } from "../bench/web/pages";
-import type { Computer } from "../mcp/computer";
 import type { McpEntry } from "../mcp/entry";
+import type { Screens } from "../mcp/screens";
 import type { McpServers } from "../mcp/servers";
 import { SessionApps } from "../mcp/session-apps";
 import type { OwnAppStore } from "../store/own-apps";
@@ -55,7 +55,7 @@ export type Around = {
   servers: McpServers;
   ownApps: OwnAppStore;
   terminals: TerminalClient;
-  computer: Computer;
+  screens: Screens;
   web: WebPages;
   /** Whether this address of this computer is one of Veynode's own. */
   isVeynode: (url: string) => boolean;

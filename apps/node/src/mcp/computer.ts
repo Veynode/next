@@ -4,13 +4,30 @@ import { answerOf } from "../programs";
 import { type Ask, Consent, type Need } from "./consent";
 import { McpServer } from "./server";
 
-/** The session whose agent uses the computer. */
-export type ComputerUser = {
+/** What the person lets an agent do. `get` passes once they allow it. */
+export type Granted = { get: (need: Need) => Promise<void>; has: (id: string) => boolean };
+
+type User = {
   sessionId: string;
   /** How the person sees on the screen who clicks there. `color`: as #rrggbb. */
   pointer: { name: string; color?: string | undefined };
-  ask: Ask;
 };
+/** The session of this computer whose agent uses it, or another one. */
+export type OwnUser = User & { ask: Ask };
+/**
+ * One on another computer, where the person is asked, and where it waits. `at`: what this one is called there. `held`: why
+ * it may use no screen now, for something there. `onHeld`: something keeps this one from it, there or here.
+ */
+type FarUser = User & {
+  at: string;
+  granted: Granted;
+  held: string | undefined;
+  onHeld: (why: string) => void;
+};
+export type ComputerUser = OwnUser | FarUser;
+
+/** Undefined: it is on this one. */
+export const placeOf = (user: ComputerUser): string | undefined => ("at" in user ? user.at : undefined);
 
 /** `acts`: it does more than look. `real`: with the person's own mouse. `needs`: what the person allows by itself. */
 export type Act = {
@@ -36,8 +53,8 @@ type Options = {
   patience?: number;
 };
 
-const PATIENCE_MS = 20_000;
-const LOOK_MS = 200;
+export const PATIENCE_MS = 20_000;
+export const LOOK_MS = 200;
 const ACT_MS = 50_000;
 /** The programs end when nobody has used them this long. */
 const IDLE_MS = 60_000;
@@ -47,12 +64,17 @@ export const POINTER_COLOR = "#328cff";
 /** What agent-desktop keeps for Veynode has this name. */
 const SESSION = "veynode";
 
-const USE: Need = {
-  id: "use",
-  title: "Use this computer",
-  text: "The agent wants to see the apps on this computer, click in them and type. That holds for every app, in this chat, until you press Stop.",
+/** Without this nothing is done, whatever else is allowed. */
+export const USE = "use";
+const useOf = (at = "this computer"): Need => ({
+  id: USE,
+  title: `Use ${at}`,
+  text: `The agent wants to see the apps on ${at}, click in them and type. That holds for every app, in this chat, until you press Stop.`,
   once: false,
-};
+});
+export const STOPPED = "The person stopped this";
+/** An agent that has waited for the screen long enough hears this. */
+export const heldBy = (why: string) => `${why}. Nothing was done. Tell the person, or wait and try again`;
 
 /** What an agent-desktop command says. */
 type Envelope = { ok: boolean; data?: unknown; error?: { code?: string } };
@@ -71,7 +93,9 @@ type Programs = { background: McpServer; hand: McpServer; session: string | unde
 export class Computer {
   readonly #options: Options;
   #programs: Promise<Programs> | undefined;
-  #using: { sessionId: string; stopped: AbortController } | undefined;
+  #using: { sessionId: string } | undefined;
+  /** Ends what a session does, also what has outlived its turn. */
+  readonly #stops = new Map<string, AbortController>();
   /** By session. */
   readonly #consents = new Map<string, Consent>();
   #isPermitted = false;
@@ -86,9 +110,14 @@ export class Computer {
     this.#options = options;
   }
 
-  /** Whether agents get the tools. */
+  /** Whether there is anything for this on this kind of computer. */
+  get isThere(): boolean {
+    return this.#options.program !== undefined;
+  }
+
+  /** Whether agents may use it. */
   get isOffered(): boolean {
-    return this.#options.program !== undefined && this.#options.isOn();
+    return this.isThere && this.#options.isOn();
   }
 
   get using(): ComputerUse | null {
@@ -96,7 +125,7 @@ export class Computer {
   }
 
   async status(): Promise<Omit<ComputerUseStatus, "program">> {
-    if (this.#options.program === undefined) return { available: false, missing: [] };
+    if (!this.isThere) return { available: false, missing: [] };
     const missing = await this.#missing();
     if (missing.length === 0) this.#unblock();
     return { available: true, missing };
@@ -107,22 +136,23 @@ export class Computer {
     user: ComputerUser,
     { command, args, acts = false, real = false, needs, ms = ACT_MS }: Act,
   ): Promise<unknown> {
-    if (!this.isOffered) throw new Error("Computer use is turned off in Veynode's settings");
+    const at = placeOf(user);
+    if (!this.isThere) throw new Error(`${at ?? "This computer"} has no apps that agents can use`);
+    if (!this.isOffered) throw new Error(`Computer use is turned off in Veynode's settings${on(at)}`);
     if (!this.#isPermitted) {
       const missing = await this.#missing();
       if (missing.length > 0) {
         this.#blocked = { sessionId: user.sessionId, missing };
         this.#options.onChange(this.using);
-        throw new Error(notPermitted(missing));
+        throw new Error(notPermitted(missing, at));
       }
       this.#isPermitted = true;
       this.#unblock();
     }
-    const consent = this.#consents.get(user.sessionId) ?? new Consent();
-    this.#consents.set(user.sessionId, consent);
-    await consent.get(user.ask, USE);
-    if (needs) await consent.get(user.ask, needs);
-    const { signal } = await this.#take(user, acts);
+    const granted = "granted" in user ? user.granted : this.#grantedTo(user);
+    await granted.get(useOf(at));
+    if (needs) await granted.get(needs);
+    const { signal } = await this.#take(user, granted, acts);
     if (acts) await this.#showPointer(user);
     const programs = await this.#start();
     const late = AbortSignal.timeout(ms);
@@ -133,7 +163,7 @@ export class Computer {
       const text = content[0]?.type === "text" ? content[0].text : "";
       return this.#read(text);
     } catch (error) {
-      if (signal.aborted) throw new Error("The person stopped this", { cause: error });
+      if (signal.aborted) throw new Error(STOPPED, { cause: error });
       if (late.aborted)
         throw new Error("No answer in time. It may have been done all the same: look before you do it again", {
           cause: error,
@@ -152,9 +182,15 @@ export class Computer {
 
   /** The person wants it to end: what runs is given up, and nothing is allowed any more. */
   stop(sessionId: string): void {
-    this.#consents.get(sessionId)?.revoke();
     if (this.#blocked?.sessionId === sessionId) this.#unblock();
-    if (this.#using?.sessionId === sessionId) this.#using.stopped.abort();
+    this.giveUp(sessionId);
+  }
+
+  /** The same, but what the system does not permit yet is still shown. */
+  giveUp(sessionId: string): void {
+    this.#consents.get(sessionId)?.revoke();
+    this.#stops.get(sessionId)?.abort();
+    this.#stops.delete(sessionId);
     this.release(sessionId);
   }
 
@@ -162,6 +198,12 @@ export class Computer {
     clearTimeout(this.#idle);
     this.#hidePointer();
     await this.#end();
+  }
+
+  #grantedTo({ sessionId, ask }: OwnUser): Granted {
+    const consent = this.#consents.get(sessionId) ?? new Consent();
+    this.#consents.set(sessionId, consent);
+    return { get: (need) => consent.get(ask, need), has: (id) => consent.has(id) };
   }
 
   #start(): Promise<Programs> {
@@ -239,22 +281,29 @@ export class Computer {
   }
 
   /** Waits a while for the screen. From then on it is this session's, until its turn ends. */
-  async #take({ sessionId }: ComputerUser, acts: boolean): Promise<{ signal: AbortSignal }> {
+  async #take(user: ComputerUser, granted: Granted, acts: boolean): Promise<{ signal: AbortSignal }> {
+    const { sessionId } = user;
     const until = Date.now() + (this.#options.patience ?? PATIENCE_MS);
     for (;;) {
       const other = this.#using !== undefined && this.#using.sessionId !== sessionId;
-      const why = other ? "Another chat uses this computer" : this.#options.held(acts);
+      const why = other
+        ? `Another chat uses ${placeOf(user) ?? "this computer"}`
+        : (("held" in user ? user.held : undefined) ?? this.#options.held(acts));
+      // From here on nothing may wait until it is this session's, or two could find it free.
       if (why === undefined) break;
-      if (Date.now() >= until) throw new Error(`${why}. Nothing was done. Tell the person, or wait and try again`);
+      if ("onHeld" in user) user.onHeld(why);
+      if ("onHeld" in user || Date.now() >= until) throw new Error(heldBy(why));
       await Bun.sleep(LOOK_MS);
     }
     // Stopped while it waited.
-    if (!this.#consents.get(sessionId)?.has(USE.id)) throw new Error("The person stopped this");
+    if (!granted.has(USE)) throw new Error(STOPPED);
     if (!this.#using) {
-      this.#using = { sessionId, stopped: new AbortController() };
+      this.#using = { sessionId };
       this.#options.onChange(this.using);
     }
-    return { signal: this.#using.stopped.signal };
+    const stop = this.#stops.get(sessionId) ?? new AbortController();
+    this.#stops.set(sessionId, stop);
+    return stop;
   }
 
   #unblock(): void {
@@ -279,6 +328,9 @@ export class Computer {
     this.#idle.unref();
   }
 }
+
+/** Behind what happens on another computer than the agent's. */
+export const on = (at: string | undefined): string => (at === undefined ? "" : ` on ${at}`);
 
 /**
  * What agent-desktop keeps the refs of Veynode and its pointer in. There is one for good, for an agent may come back to a
@@ -305,6 +357,6 @@ const NAMES: Record<ComputerPermission, string> = {
   accessibility: "Accessibility",
   screen_recording: "Screen Recording",
 };
-const notPermitted = (missing: ComputerPermission[]) =>
+const notPermitted = (missing: ComputerPermission[], at: string | undefined) =>
   `macOS does not let Veynode do this yet: ${missing.map((name) => NAMES[name]).join(" and ")} is missing. ` +
-  "Tell the person to open Settings > Computer use in Veynode, which shows how to allow it. Do not try other ways";
+  `Tell the person to open Settings > Computer use in Veynode${on(at)}, which shows how to allow it. Do not try other ways`;

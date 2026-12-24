@@ -3,8 +3,8 @@ export const COMPUTER_PERMISSIONS = ["accessibility", "screen_recording"] as con
 export type ComputerPermission = (typeof COMPUTER_PERMISSIONS)[number];
 
 /**
- * An agent that sees and controls the apps of this computer. One session does at a time. `missing`: it wanted to and
- * could not, for the person has not given these permissions.
+ * An agent that sees and controls the apps of this computer. One session does at a time, of this computer or of another
+ * one of the person's. `missing`: it wanted to and could not, for the person has not given these permissions.
  */
 export type ComputerUse = { sessionId: string; missing?: ComputerPermission[] };
 
@@ -16,3 +16,18 @@ export type ComputerUseStatus = {
   /** On a Mac the program they are given to, a path: Veynode's own for this, or the one that started Veynode, such as a terminal. */
   program?: string | undefined;
 };
+
+/**
+ * What came of a computer_* tool, for an agent on another computer. `needs`: nothing yet, for the person has to allow this
+ * first. They are asked where the agent is, in its chat. `held`: nothing yet, for something else keeps the screen now. It
+ * is the agent's computer that waits and asks again, as something there may keep it too. `stopped`: nothing, for the person
+ * ended it at that computer. What they allowed before is over.
+ */
+export type ScreenAnswer =
+  | {
+      content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
+      isError: boolean;
+    }
+  | { needs: { id: string; title: string; text: string; once: boolean | "always" } }
+  | { held: string }
+  | { stopped: true };

@@ -36,7 +36,7 @@ export function ChatsPage() {
   const open = useOpenSession()
   const used = places.filter((place) => {
     const user = computerUser(place)
-    return user && (phone || user.session.id !== open)
+    return user && (phone || user.sessionId !== open)
   })
   // Also while only another computer has not said yet what it has.
   const coming =

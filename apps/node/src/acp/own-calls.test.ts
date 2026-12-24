@@ -28,6 +28,11 @@ test("a call of Veynode's own tool has its title, what it is about, and the pict
   expect(calls.told({ toolCallId: "b", rawInput: { url: "http://localhost:5173/a?b" } })).toMatchObject({
     title: "Open a tab: localhost:5173",
   });
+  expect(
+    calls.told({ toolCallId: "c", title: "veynode: open_tab", rawInput: { app: "Notes", computer: "Mini" } }),
+  ).toMatchObject({
+    title: "Open a tab: Notes on Mini",
+  });
   // As it asks whether it may.
   expect(calls.told({ toolCallId: "b", title: "Open?" })).toMatchObject({ title: "Open a tab: localhost:5173" });
   await call("screenshot_page", {}, "a");

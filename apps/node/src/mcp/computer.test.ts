@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
-import type { ComputerUse } from "@veynode/protocol";
+import type { ComputerUse, Params } from "@veynode/protocol";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Computer, type ComputerUser } from "./computer";
+import { Computer, type OwnUser } from "./computer";
 import { computerTools, secretField, treeOf } from "./computer-tools";
+import { ForOthers } from "./for-others";
+import type { OtherComputer } from "./other-computer";
+import { Screens } from "./screens";
 import { runTool } from "./tool";
 
 /** Answers as agent-desktop does, with what it was asked. In `denied` is what macOS does not allow. */
@@ -57,7 +60,7 @@ let shown: (ComputerUse | null)[];
 let asked: string[];
 let answer: string | undefined;
 
-const user = (sessionId: string): ComputerUser => ({
+const user = (sessionId: string): OwnUser => ({
   sessionId,
   pointer: sessionId === "a" ? { name: "Claude Code", color: "#d97757" } : { name: "Codex" },
   ask: (title) => {
@@ -100,7 +103,7 @@ test("an agent hears that nobody has answered yet, and waits on for the same ans
   jest.useFakeTimers();
   try {
     const late = Promise.withResolvers<string>();
-    const slow: ComputerUser = { ...user("a"), ask: (title) => (asked.push(title), late.promise) };
+    const slow: OwnUser = { ...user("a"), ask: (title) => (asked.push(title), late.promise) };
     const windows = () => runTool(computerTools(computer, slow), "computer_windows", {});
     const first = windows();
     while (asked.length === 0) await new Promise((resolve) => setImmediate(resolve));
@@ -165,6 +168,15 @@ test("a secret goes only into a field that hides it, as long as that is the one 
   expect(readFileSync(join(folder, "set"), "utf8")).toBe("made-up");
 });
 
+test("of two chats that want the screen at once only one gets it", async () => {
+  const [first, second] = await Promise.all([click("a"), click("b")]);
+  expect(first.isError).toBe(!second.isError);
+  computer.release(first.isError ? "b" : "a");
+  // With the programs there, and nothing to ask any more.
+  const again = await Promise.all([click("a"), click("b")]);
+  expect(again.filter(({ isError }) => isError)).toHaveLength(1);
+});
+
 test("one chat has the screen until its turn ends", async () => {
   await click("a");
   expect((await click("b")).text).toContain("Another chat");
@@ -220,6 +232,226 @@ test("without macOS's permission nobody is asked, and the agent is told what to 
   expect(await computer.status()).toEqual({ available: true, missing: ["accessibility"] });
   rmSync(join(folder, "denied-accessibility"));
   expect(await click("a")).toMatchObject({ isError: false });
+});
+
+/** The agents of a Mac, for which this computer is another one: Mini. */
+function fromMac(patience = 0) {
+  const stops: string[] = [];
+  /** How the Mac is now: the line it calls by, and what keeps its agents from every screen. */
+  const mac = {
+    ...{ name: "Mac", line: "first", others: true },
+    held: (_acts: boolean): string | undefined => undefined,
+    /** What happens there while an answer from here is on its way. */
+    meanwhile: () => {},
+  };
+  const start = () =>
+    new ForOthers<string>({
+      computer,
+      onStopped: (line, sessionId) => stops.push(`${line} ${sessionId}`),
+      onWork: () => {},
+    });
+  /** What this computer runs for it. */
+  const mini = { forOthers: start(), restart: () => void (mini.forOthers = start()) };
+  const answerTo = async (method: string, params: unknown) => {
+    if (method !== "computer_use/run") return mini.forOthers.release(params as Params<"computer_use/release">);
+    const answer = await mini.forOthers.run(mac.line, params as Params<"computer_use/run">);
+    mac.meanwhile();
+    return answer;
+  };
+  const other = {
+    ...{ id: "mini", name: "Mini", look: async () => undefined },
+    ...{ ask: answerTo, tell: (method: string, params: unknown) => void answerTo(method, params) },
+  } as OtherComputer;
+  const own = new Computer({ program: undefined, isOn: () => false, held: () => undefined, onChange: () => {} });
+  const screens = new Screens({
+    ...{ own, name: () => mac.name, others: () => (mac.others ? [other] : []) },
+    ...{ held: (acts) => mac.held(acts), patience },
+  });
+  const there = async (name: string, args: object = {}, asking = user("a")) => {
+    const { content, isError = false } = await runTool(screens.tools(asking), name, { computer: "mini", ...args });
+    return { text: content[0]?.type === "text" ? content[0].text : "", isError };
+  };
+  const clickThere = (ref = "@s1:e1", sessionId = "a") => there("computer_click", { ref }, user(sessionId));
+  return { mini, screens, stops, mac, there, clickThere };
+}
+const stopped = { text: "The person stopped this", isError: true };
+
+test("an agent on another computer uses this one by its rules, and the person is asked in its own chat", async () => {
+  const { screens, there, clickThere } = fromMac();
+  expect((await there("computer_list")).text).toStartWith(
+    "Mac (this one, which has no apps that agents can use)\nMini",
+  );
+  expect((await Promise.all([clickThere(), clickThere()])).map(({ isError }) => isError)).toEqual([false, false]);
+  answer = "once";
+  await there("computer_open_app", { app: "Notes" });
+  await there("computer_open_app", { app: "Notes" });
+  expect(asked).toEqual(["Use Mini", "Open Notes on Mini", "Open Notes on Mini"]);
+  held = () => "The person has taken over the screen";
+  expect(await clickThere()).toMatchObject({ isError: true, text: expect.stringContaining("taken over") });
+  held = () => undefined;
+  // One session at a time, wherever it is.
+  expect(await click("b")).toMatchObject({ isError: true, text: expect.stringContaining("Another chat") });
+  screens.release("a");
+  answer = "always";
+  expect(await click("b")).toMatchObject({ isError: false });
+  computer.release("b");
+
+  screens.stop("a");
+  [asked, answer] = [[], "no"];
+  expect(await clickThere()).toMatchObject({ isError: true, text: expect.stringContaining("did not allow") });
+  await clickThere();
+  expect(asked).toEqual(["Use Mini"]);
+});
+
+test("Stop on this computer ends what an agent of another one does, which then has to ask again", async () => {
+  const { mini, screens, stops, clickThere } = fromMac();
+  await clickThere();
+  const running = clickThere("@s1:e9");
+  await clickThere();
+  expect(mini.forOthers.stop("a")).toBe(true);
+  expect(await running).toEqual(stopped);
+  expect(stops).toEqual(["first a"]);
+  screens.stop("a");
+  expect(await clickThere()).toMatchObject({ isError: false });
+  expect(asked).toEqual(["Use Mini", "Use Mini"]);
+});
+
+test("Stop on this computer holds when the other one could not hear it", async () => {
+  const lost: Record<string, (mini: ReturnType<typeof fromMac>["mini"]) => void> = {
+    "the line was dead, and this one noticed": ({ forOthers }) => forOthers.left("first"),
+    "the line was dead, and it comes back before that": () => {},
+    "this one started again": ({ restart }) => restart(),
+  };
+  for (const [how, happens] of Object.entries(lost)) {
+    const { mini, mac, clickThere } = fromMac();
+    asked = [];
+    await clickThere();
+    mini.forOthers.stop("a");
+    happens(mini);
+    mac.line = "second";
+    // It comes with what the person allowed before.
+    const first = await clickThere();
+    if (first.isError) expect(first).toEqual(stopped);
+    else expect(asked, how).toHaveLength(2);
+    expect(await clickThere()).toMatchObject({ isError: false });
+    expect(asked, how).toEqual(["Use Mini", "Use Mini"]);
+    mini.forOthers.stop("a");
+  }
+});
+
+test("a click that waits for the person's answer is not done when they press Stop instead", async () => {
+  const { screens, there } = fromMac();
+  const late = Promise.withResolvers<string>();
+  const slow: OwnUser = { ...user("a"), ask: (title) => (asked.push(title), late.promise) };
+  const waiting = there("computer_click", { ref: "@s1:e1" }, slow);
+  while (asked.length === 0) await new Promise((resolve) => setImmediate(resolve));
+  screens.stop("a");
+  late.resolve("always");
+  expect(await waiting).toEqual(stopped);
+  expect(existsSync(join(folder, "screen"))).toBe(false);
+});
+
+test("nothing is asked after Stop, though this computer wanted it asked just before", async () => {
+  const { screens, mac, clickThere } = fromMac();
+  mac.meanwhile = () => screens.stop("a");
+  expect(await clickThere()).toEqual(stopped);
+  expect(asked).toEqual([]);
+});
+
+test("Stop where the agent is ends what still runs here when its turn is over", async () => {
+  const { screens, clickThere } = fromMac();
+  await clickThere();
+  const running = clickThere("@s1:e9");
+  await clickThere();
+  screens.release("a");
+  expect(computer.using).toBeNull();
+  screens.stop("a");
+  expect(await running).toEqual(stopped);
+});
+
+test("a call waits for the answer to the agent's own question, and what was allowed once is not lost", async () => {
+  const { mac, there, clickThere } = fromMac();
+  await clickThere();
+  const late = Promise.withResolvers<string>();
+  const slow: OwnUser = { ...user("a"), ask: (title) => (asked.push(title), late.promise) };
+  const open = () => there("computer_open_app", { app: "Notes" }, slow);
+  mac.held = () => (asked.length > 1 ? "A question waits" : undefined);
+  const first = open();
+  while (asked.length === 1) await new Promise((resolve) => setImmediate(resolve));
+  const second = open();
+  // It is asked for beside the first one.
+  await clickThere();
+  mac.held = () => undefined;
+  held = () => "The person has taken over";
+  late.resolve("once");
+  expect((await Promise.all([first, second])).map(({ text }) => text)).toEqual([
+    expect.stringContaining("taken over"),
+    expect.stringContaining("taken over"),
+  ]);
+  held = () => undefined;
+  expect(await open()).toMatchObject({ isError: false });
+  expect(asked).toEqual(["Use Mini", "Open Notes on Mini"]);
+});
+
+test("what the person does or is asked where the agent is keeps it from the other screens too", async () => {
+  const { mac, there, clickThere } = fromMac();
+  await clickThere();
+  mac.held = (acts) => (acts ? "A question waits" : undefined);
+  expect(await clickThere()).toMatchObject({ isError: true, text: expect.stringContaining("A question") });
+  expect(await there("computer_windows")).toMatchObject({ isError: false });
+  mac.held = () => "The person has taken over";
+  expect(await there("computer_windows")).toMatchObject({ isError: true });
+});
+
+test("a call that waits for this screen is not done once a question waits where the agent is", async () => {
+  // It looks again once.
+  const { mac, clickThere } = fromMac(100);
+  await clickThere();
+  const before = readFileSync(join(folder, "screen"), "utf8");
+  // The person gives this screen back, and in the same moment is asked something there.
+  held = () => {
+    held = () => undefined;
+    mac.held = () => "A question waits";
+    return "The person has taken over";
+  };
+  expect(await clickThere()).toMatchObject({ isError: true, text: expect.stringContaining("A question") });
+  expect(readFileSync(join(folder, "screen"), "utf8")).toBe(before);
+});
+
+test("a computer is known by the name it has now, and one that is gone is not taken for this one", async () => {
+  const { mac, there, screens } = fromMac();
+  const tools = screens.tools(user("a"));
+  mac.name = "Studio";
+  const windows = async (name: string) => {
+    const { content } = await runTool(tools, "computer_windows", { computer: name });
+    return JSON.stringify(content);
+  };
+  // The own one has none here.
+  expect(await windows("Studio")).toContain("This computer has no apps");
+  expect(await windows("Mac")).toContain("no computer called Mac: Studio, Mini");
+  mac.others = false;
+  expect(await there("computer_press", { app: "Notes", keys: "cmd+a" })).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("no computer called mini"),
+  });
+});
+
+test("an agent whose computer has gone gives this one up", async () => {
+  const { mini, clickThere } = fromMac();
+  await clickThere();
+  const running = clickThere("@s1:e9");
+  await clickThere();
+  mini.forOthers.left("first");
+  expect(await running).toEqual(stopped);
+  expect(await click("b")).toMatchObject({ isError: false });
+});
+
+test("what macOS does not permit here is still shown when the agent's computer has gone", async () => {
+  writeFileSync(join(folder, "denied-accessibility"), "");
+  const { mini, clickThere } = fromMac();
+  expect((await clickThere()).text).toContain("in Veynode on Mini");
+  mini.forOthers.left("first");
+  expect(computer.using).toEqual({ sessionId: "a", missing: ["accessibility"] });
 });
 
 test("a window is told in lines, without what is only around other things", () => {

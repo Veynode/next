@@ -1,0 +1,115 @@
+import type { Stream } from "@veynode/link";
+import { type NodeMessage, OLDEST_PROTOCOL, PROTOCOL_VERSION } from "@veynode/protocol";
+import { afterEach, beforeEach, expect, jest, test } from "bun:test";
+
+import { Others } from "./others";
+
+/** The ways that were opened, each to a node that says what a test has it say. */
+let ways: { stream: Stream; heard: { id: number; method: string }[]; isClosed: boolean }[];
+let stopped: string[];
+let computers: { id: string; name: string; online: boolean }[];
+let others: Others;
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  [ways, stopped, computers] = [[], [], [{ id: "mini", name: "Mini", online: true }]];
+  others = new Others({
+    computers: () => computers,
+    open: () => {
+      const way: (typeof ways)[number] = {
+        heard: [],
+        isClosed: false,
+        stream: {
+          send: (data) => void way.heard.push(JSON.parse(data as string)),
+          close: () => void (way.isClosed = true),
+          onMessage: () => {},
+          onClose: () => {},
+        },
+      };
+      ways.push(way);
+      return way.stream;
+    },
+    onStopped: (sessionId) => stopped.push(sessionId),
+  });
+});
+afterEach(() => {
+  others.stop();
+  jest.useRealTimers();
+});
+
+const mini = () => others.all("Mac")[0]!;
+const say = (message: object, way = ways.at(-1)!) => way.stream.onMessage(JSON.stringify(message as NodeMessage));
+const hello = (more: object = {}) =>
+  say({
+    ...{ event: "hello", protocol: PROTOCOL_VERSION, oldest: OLDEST_PROTOCOL },
+    ...{ hasScreen: true, config: { computerUse: true }, ...more },
+  });
+/** What waits goes on up to the next thing that has to come from outside. */
+const settled = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+
+test("a computer says itself whether agents may use its apps, and why not", async () => {
+  const first = mini().look();
+  hello();
+  expect(await first).toBeUndefined();
+  say({ event: "config", config: { computerUse: false } });
+  expect(await mini().look()).toBe("does not let agents use its apps");
+  expect(ways).toHaveLength(1);
+
+  for (const [more, why] of [
+    [{ hasScreen: false }, "has no apps"],
+    // From before agents could use another computer.
+    [{ hasScreen: undefined }, "another version"],
+    [{ oldest: PROTOCOL_VERSION + 1 }, "another version"],
+  ] as const) {
+    ways.at(-1)!.stream.onClose();
+    const look = mini().look();
+    hello(more);
+    expect(await look).toContain(why);
+  }
+  computers = [{ id: "mini", name: "Mini", online: false }];
+  expect(await mini().look()).toContain("not connected");
+});
+
+test("a line rests when nobody asks anything over it, but not while something is on its way", async () => {
+  const release = () => mini().ask("computer_use/release", { sessionId: "a", stopped: false });
+  const doing = [release(), release()];
+  hello();
+  await settled();
+  const [first, second] = ways[0]!.heard;
+  say({ id: first!.id, result: null });
+  expect(await doing[0]).toBeNull();
+  jest.advanceTimersByTime(600_000);
+  expect(ways[0]!.isClosed).toBe(false);
+  say({ id: second!.id, result: null });
+  expect(await doing[1]).toBeNull();
+  // Longer than an unused screen stays with the one who had it.
+  jest.advanceTimersByTime(60_000);
+  expect(ways[0]!.isClosed).toBe(false);
+  jest.advanceTimersByTime(60_000);
+  expect(ways[0]!.isClosed).toBe(true);
+  // It has nothing of an agent here any more, and is not called for that. One whose line broke may not know.
+  const tell = () => mini().tell("computer_use/release", { sessionId: "a", stopped: true });
+  tell();
+  expect(ways).toHaveLength(1);
+  void mini().look();
+  ways[1]!.stream.onClose();
+  tell();
+  expect(ways).toHaveLength(3);
+});
+
+test("who waits for a computer that goes away hears that nobody knows whether it was done", async () => {
+  const doing = mini().ask("computer_use/release", { sessionId: "a", stopped: false });
+  hello();
+  await settled();
+  say({ event: "computer_use_stopped", sessionId: "a" });
+  expect(stopped).toEqual(["a"]);
+  ways[0]!.stream.onClose();
+  await expect(doing).rejects.toThrow("may have been done");
+});
+
+test("no two computers have the same name", () => {
+  computers = ["mac", "Mini", "mini"].map((name, i) => ({ id: `${i}abcdef`, name, online: true }));
+  expect(others.all("Mac").map(({ name }) => name)).toEqual(["mac (0abc)", "Mini", "mini (2abc)"]);
+});

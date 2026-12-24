@@ -41,9 +41,12 @@ import { Computer } from "./mcp/computer";
 import { openPermission, type PermissionHolder } from "./mcp/computer-permissions";
 import type { McpConfigStore } from "./mcp/config";
 import { McpEntry } from "./mcp/entry";
+import { ForOthers } from "./mcp/for-others";
+import { Screens } from "./mcp/screens";
 import { McpServers, type OwnPrograms } from "./mcp/servers";
 import { responsibleProgram, toAllow } from "./programs";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
+import { Others } from "./server/others";
 import { RelayLine } from "./server/relay-line";
 import { webApp } from "./server/web";
 import type { AccountStore } from "./store/account-store";
@@ -152,23 +155,40 @@ export function serve(options: ServerOptions) {
 
   agents.onChange(() => toAll({ event: "agents", agents: agents.installed(), removedAgents: agents.removed() }));
 
+  /** Why agents have to leave the screens alone now. `acts`: one that wants to do more than look. */
+  const held = (acts: boolean) => {
+    if (desktop.isControlled || sessions.list().some(({ takeover }) => takeover && !tabOfTakeover(takeover)))
+      return "The person has taken over the screen";
+    // Else an agent could press the answer itself.
+    if (acts && sessions.isAsking((id) => [...sockets].some(isOpen(id))))
+      return "A question in Veynode waits for the person's answer";
+    return undefined;
+  };
   const computer = new Computer({
     program: options.agentDesktop,
     holder: options.holder?.program,
     isOn: () => config.get().computerUse,
-    held: (acts) => {
-      if (desktop.isControlled || sessions.list().some(({ takeover }) => takeover && !tabOfTakeover(takeover)))
-        return "The person has taken over the screen";
-      // Else an agent could press the answer itself.
-      if (acts && sessions.isAsking((id) => [...sockets].some(isOpen(id))))
-        return "A question in Veynode waits for the person's answer";
-      return undefined;
-    },
+    held,
     onChange: (using) => toAll({ event: "computer_use", using }),
   });
   const entry = new McpEntry();
   const awake = new Awake(options.holdOffSleep ?? (() => () => {}));
+  const forOthers = new ForOthers<Socket>({
+    computer,
+    onStopped: (socket, sessionId) => send(socket, { event: "computer_use_stopped", sessionId }),
+    onWork: (sessionId, atWork) => awake.set(sessionId, atWork),
+  });
   const name = () => config.get().name ?? thisComputer();
+  const others = new Others({
+    computers: () => devices.list(),
+    open: (id) => devices.open(id, server.port!),
+    onStopped: (sessionId) => {
+      screens.stop(sessionId);
+      // It may be gone meanwhile.
+      void cancel(sessionId).catch(() => {});
+    },
+  });
+  const screens = new Screens({ own: computer, name, others: () => others.all(name()), held });
   const account = new AccountClient({
     kind: "computer",
     gateway: options.gateway,
@@ -268,7 +288,7 @@ export function serve(options: ServerOptions) {
   const sessions = new Sessions(
     {
       agents,
-      ...{ store, servers, ownApps, terminals: options.terminals, computer, entry, awake, idle: new IdleAgents() },
+      ...{ store, servers, ownApps, terminals: options.terminals, screens, entry, awake, idle: new IdleAgents() },
       ...{ web: options.web, isVeynode },
       isTaken: (tabId) => sessions.list().some(({ takeover }) => takeover && tabOfTakeover(takeover) === tabId),
     },
@@ -303,9 +323,20 @@ export function serve(options: ServerOptions) {
     onChange: () => {
       const told: NodeMessage = { event: "computers", computers: devices.list() };
       for (const socket of sockets) if (!socket.data.remote) send(socket, told);
+      toolsMayChange();
     },
     onOff: confirm,
   });
+  /** Agents have tools for the apps of this computer where they may use it, and can name another one where there is one. */
+  const toolsNow = () => `${computer.isOffered} ${devices.list().length > 0}`;
+  let toolsWere = toolsNow();
+  function toolsMayChange(): void {
+    const now = toolsNow();
+    if (now === toolsWere) return;
+    toolsWere = now;
+    sessions.serversChanged();
+  }
+
   const line = new RelayLine({
     onCall: (socket) => devices.take(socket),
     onDirectory: (directory) => {
@@ -330,19 +361,17 @@ export function serve(options: ServerOptions) {
     (tabId) => sessions.hasWebTab(tabId),
   );
 
-  let { computerUse } = config.get();
   let called = name();
   config.onChange(() => {
-    const now = config.get();
-    toAll({ event: "config", config: now });
+    toAll({ event: "config", config: config.get() });
     void pages.configChanged();
     // The other devices hear it from the gateway.
     if (name() !== called) confirm();
     called = name();
-    if (now.computerUse === computerUse) return;
-    computerUse = now.computerUse;
-    sessions.serversChanged();
+    toolsMayChange();
   });
+
+  const cancel = async (sessionId: string) => await sessions.withAgent(sessionId).cancel();
 
   let listing: Promise<AgentInfo[]> | undefined;
   const done = async (doing: Promise<void>) => {
@@ -433,7 +462,7 @@ export function serve(options: ServerOptions) {
     },
     "session/unqueue": (params) => sessions.withAgent(params.sessionId).unqueue(params.promptId, params.again),
     "session/cancel": async (params) => {
-      await sessions.withAgent(params.sessionId).cancel();
+      await cancel(params.sessionId);
       return null;
     },
     "session/retry": async (params) => {
@@ -556,7 +585,7 @@ export function serve(options: ServerOptions) {
           send: (message) => void socket.send(packFrame(channel, message)),
           closed: (taken) => send(socket, { event: "desktop_closed", channel, taken }),
         },
-        { sound, display },
+        { sound, display, after: data.channels.get(channel) },
       );
       data.channels.get(channel)?.leave();
       data.channels.set(channel, watching);
@@ -672,7 +701,13 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "computer_use/stop": async () => {
-      if (computer.using) await sessions.withAgent(computer.using.sessionId).cancel();
+      const { sessionId } = computer.using ?? {};
+      if (sessionId !== undefined && !forOthers.stop(sessionId)) await cancel(sessionId);
+      return null;
+    },
+    "computer_use/run": (params, socket) => forOthers.run(socket, params),
+    "computer_use/release": (params) => {
+      forOthers.release(params);
       return null;
     },
     "server/add": (params) => {
@@ -751,6 +786,7 @@ export function serve(options: ServerOptions) {
       ownApps: ownApps.all(),
       config: config.get(),
       computerUse: computer.using,
+      hasScreen: computer.isThere,
       name: thisComputer(),
       hasDesktop: hasDesktop(),
       webEngines: pages.engines,
@@ -787,6 +823,7 @@ export function serve(options: ServerOptions) {
   function end(socket: Socket): void {
     sockets.delete(socket);
     for (const channel of socket.data.channels.values()) channel.leave();
+    forOthers.left(socket);
     drafts.leave(socket.data.draft);
   }
 
@@ -825,6 +862,7 @@ export function serve(options: ServerOptions) {
       await computer.close();
       clearInterval(confirming);
       line.keep(undefined);
+      others.stop();
       await devices.stop();
       await servers.close();
       await ended;

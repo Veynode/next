@@ -52,7 +52,8 @@ export function askSecretTool(
         .string()
         .optional()
         .describe(
-          "A field on the screen that hides what is in it, from computer_look. It takes the place of what is there",
+          "A field on the screen of this computer that hides what is in it, from computer_look. It takes the place of what " +
+            "is there",
         ),
       file: plainLine(500)
         .optional()

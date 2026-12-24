@@ -24,7 +24,7 @@ import { type ChatBeside, openDesktopAtom, type OpenDesktop } from "./shortcuts"
 import { TouchKeys } from "./TouchKeys"
 import { TouchPad } from "./TouchPad"
 import { useFullScreen } from "./use-full-screen"
-import { useHands } from "./use-hands"
+import { type Stream, useHands } from "./use-hands"
 import { useSound } from "./use-sound"
 import { useView } from "./use-view"
 import type { Audio } from "./wire"
@@ -92,6 +92,8 @@ export function Desktop({
   const [pointerShape, setPointerShape] = useState<Shape>()
   const [drags, setDrags] = useState(false)
   const [shown, setShown] = useState(false)
+  /** `paused`: it has ended, and the next one comes. The last picture stays, and all that is around it. */
+  const [stream, setStream] = useState<Stream>("opening")
   const [error, setError] = useState<string>()
   const [attempt, setAttempt] = useState(0)
   // With an error there is no button any more, for the microphone neither.
@@ -118,8 +120,10 @@ export function Desktop({
       {
         shown: () => {
           setShown(true)
+          setStream("live")
           setRatio(picture.width / picture.height)
         },
+        paused: () => setStream("paused"),
         cursor: (cursor) => {
           const shape = shapeOf(cursor)
           setPointerShape(shape)
@@ -139,6 +143,7 @@ export function Desktop({
       picture.style.cursor = ""
       setPointerShape(undefined)
       setAudio(undefined)
+      setStream("opening")
       one.close()
     }
   }, [there, online, isSeen, control, display, attempt])
@@ -160,6 +165,7 @@ export function Desktop({
     pad,
     field,
     active,
+    stream,
     swipes: system === "mac",
     send: (input) => screen.current?.send(input),
     onPoint: view.point,
@@ -283,6 +289,8 @@ export function Desktop({
           onChoose={(id) => {
             chosen.set(place.id, id)
             setDisplay(id)
+            // It may be the one that was chosen before, which was gone for a while.
+            setAttempt(attempt + 1)
           }}
           className="w-auto min-w-48"
         >
@@ -371,6 +379,11 @@ export function Desktop({
           className="pointer-events-none absolute bottom-1/2 left-1/2 size-px resize-none text-base opacity-0"
         />
         {!shown && <Spinner className="absolute inset-0 m-auto sideways:text-white" />}
+        {shown && stream === "paused" && (
+          <p className="pointer-events-none absolute inset-0 m-auto flex size-fit animate-in items-center gap-1.5 rounded-full bg-black/65 px-3 py-1 text-xs text-white fade-in">
+            <Spinner /> Connecting again
+          </p>
+        )}
       </div>
       <Notice
         className={

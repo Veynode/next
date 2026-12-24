@@ -1,6 +1,6 @@
 import type { MyAccount, SignedInAs } from "./account";
 import type { AppPage, AppResult, McpServerInfo, OwnApps } from "./apps";
-import type { ComputerUse, ComputerUseStatus } from "./computer-use";
+import type { ComputerUse, ComputerUseStatus, ScreenAnswer } from "./computer-use";
 import type { Computer } from "./computers";
 import type { Config } from "./config";
 import type { Size } from "./pictures";
@@ -102,6 +102,8 @@ export type Results = {
   "computer_use/status": ComputerUseStatus;
   "computer_use/settings": null;
   "computer_use/stop": null;
+  "computer_use/run": ScreenAnswer;
+  "computer_use/release": null;
   "server/add": null;
   "server/remove": null;
   "server/switch": null;
@@ -206,6 +208,11 @@ export type NodeMessage =
       ownApps: OwnApps;
       config: Config;
       computerUse: ComputerUse | null;
+      /**
+       * Whether it has what it takes for agents to use its apps. `config.computerUse` says whether they may. Undefined from
+       * a node that lets only its own agents.
+       */
+      hasScreen?: boolean;
       /** What this computer's system calls it. The person may call it something else: `Config.name`. */
       name: string;
       /** Whether it has a desktop that `desktop/open` can show. */
@@ -231,6 +238,8 @@ export type NodeMessage =
   | { event: "computers"; computers: Computer[] }
   /** An agent began to use this computer's apps, or is done with it. */
   | { event: "computer_use"; using: ComputerUse | null }
+  /** The person at that computer ended what the agent of this session does there. For the computer the session is on. */
+  | { event: "computer_use_stopped"; sessionId: string }
   /** A desktop's channel has ended. `taken`: another page has the control now. */
   | { event: "desktop_closed"; channel: number; taken: boolean }
   | { event: "web_engines"; webEngines: WebEngines }

@@ -10,9 +10,21 @@ import { listWindows, pictureOfScreen, pictureOfWindow } from "./windows";
 /** An engine nobody watches this long is stopped, and the computer stops recording its screen. */
 const IDLE_MS = 30_000;
 const START_MS = 8_000;
+/**
+ * So long a page still has the control after its stream has ended by itself, for it asks for the next one. It hears of
+ * the end only after the pictures that were on their way, which on a slow line takes some seconds.
+ */
+const AWAY_MS = 15_000;
 /** Pages that ask for a picture of the screen within this get the same one. */
 const SAME_MS = 5_000;
 const PROGRAM = process.platform === "win32" ? "relay-engine.exe" : "relay-engine";
+/**
+ * The engine's connection ends here, and the line to the page only begins. On Linux it would measure the one, take it for
+ * the other, and wait after every few pictures. Behind a "proxy" it goes by what the page confirms, as on a Mac. Then it
+ * would begin with 8 Mbit/s: a long line does not carry that at first, the pictures come late, and at 3 s it ends the
+ * connection. With less it may stay less sharp while things move, on a computer that is slow to encode.
+ */
+const FOR_THE_LINE = process.platform === "linux" ? ["--behind-tls-proxy", "--bitrate-start", "2500000"] : [];
 
 type Engine = { port: number; token: string };
 type Page = {
@@ -52,6 +64,10 @@ export class Desktop {
   readonly #sockets = new Set<WebSocket>();
   /** Those whose mouse and keys count. */
   readonly #hands = new Set<WebSocket>();
+  /** Who took the control last, until it leaves. */
+  #last: Watching | undefined;
+  /** That one, while it is waited for: its stream has ended. */
+  #away: { watching: Watching; timer: Timer } | undefined;
   /** Of those that control it. */
   readonly #controls = new Set<Watching>();
   /** How agent-desktop is started, where it can take pictures of windows. */
@@ -67,6 +83,7 @@ export class Desktop {
   #engine: Promise<Engine> | undefined;
   #process: Bun.Subprocess | undefined;
   #idle: Timer | undefined;
+  #isOver = false;
 
   /** `holder`: the program with the permissions of macOS, which starts the engine. */
   constructor(home: string, find = () => findEngine(home), holder?: string, programs?: Programs) {
@@ -79,7 +96,7 @@ export class Desktop {
 
   /** Whether somebody has taken over the screen from a page. */
   get isControlled(): boolean {
-    return this.#hands.size > 0;
+    return this.#hands.size > 0 || this.#away !== undefined;
   }
 
   /** Puts this into the clipboard, or gives the text that is there. Only for who controls the screen. */
@@ -111,22 +128,31 @@ export class Desktop {
     return this.#picture.taken;
   }
 
-  /** `opened` fails when there is nothing to see. `sound`: the form in which it comes, if it is to come. */
+  /**
+   * `opened` fails when there is nothing to see. `sound`: the form in which it comes, if it is to come. `after`: what the
+   * same page had before, which has ended. Then it does not take the control from another one.
+   */
   watch(
     control: boolean,
     page: Page,
-    { sound, display }: { sound?: "opus" | "pcm" | undefined; display?: string | undefined } = {},
+    how: { sound?: "opus" | "pcm" | undefined; display?: string | undefined; after?: Watching | undefined } = {},
   ): { watching: Watching; opened: Promise<DesktopShown> } {
+    const { sound, display, after } = how;
+    const isTooLate = control && after !== undefined && this.#last !== undefined && this.#last !== after;
     let socket: WebSocket | undefined;
     let left = false;
     const open = async (): Promise<DesktopShown> => {
+      if (isTooLate) {
+        page.closed(true);
+        throw new Error("Another page has the control");
+      }
       const displays = await listDisplays(this.#displays);
       const [main] = displays;
       const wanted = displays.find(({ id }) => id === display)?.id;
       // Who only watches sees what is shown, and does not change it for the one that controls it.
       if (this.#engine && control && wanted !== undefined && wanted !== this.#display) {
         for (const other of this.#sockets) this.#turned.add(other);
-        this.stop();
+        this.#stopEngine();
       }
       if (!this.#engine) this.#display = wanted ?? main?.id;
       clearTimeout(this.#idle);
@@ -148,18 +174,24 @@ export class Desktop {
         let shown = false;
         one.onopen = () => {
           shown = true;
-          if (control) this.#hands.add(one);
+          if (control) {
+            this.#hands.add(one);
+            this.#endWait();
+          }
           resolve();
         };
         one.onmessage = ({ data }) => void (data instanceof ArrayBuffer && page.send(new Uint8Array(data)));
         one.onclose = ({ code }) => {
           this.#sockets.delete(one);
           this.#hands.delete(one);
-          this.#controls.delete(watching);
+          const isTaken = code === TAKEN || this.#turned.has(one);
+          if (shown && !isTaken && this.#last === watching)
+            this.#away = { watching, timer: setTimeout(() => this.#endWait(), AWAY_MS) };
+          else this.#controls.delete(watching);
           this.#rest();
           reject(new Error("The screen cannot be shown: too many pages show it already"));
           // One that never opened has its error as the answer.
-          if (shown && !left) page.closed(code === TAKEN || this.#turned.has(one));
+          if (shown && !left) page.closed(isTaken);
         };
       });
       return shown;
@@ -172,11 +204,25 @@ export class Desktop {
       leave: () => {
         left = true;
         this.#controls.delete(watching);
+        if (this.#last === watching) {
+          // One that went before it had the control has not taken it from the one that has it, or is waited for.
+          this.#last = [...this.#controls].at(-1);
+          if (!this.#last) this.#endWait();
+        }
         socket?.close();
       },
     };
-    if (control) this.#controls.add(watching);
+    if (control && !isTooLate) {
+      this.#last = watching;
+      this.#controls.add(watching);
+    }
     return { opened: open(), watching };
+  }
+
+  stop(): void {
+    // A page may have asked just before, and its displays are still being listed.
+    this.#isOver = true;
+    this.#stopEngine();
   }
 
   #eyes(): string[] {
@@ -184,7 +230,16 @@ export class Desktop {
     return this.#looker;
   }
 
-  stop(): void {
+  /** It has come back, or somebody else has the control now, or nobody. */
+  #endWait(): void {
+    if (!this.#away) return;
+    const { watching, timer } = this.#away;
+    clearTimeout(timer);
+    this.#away = undefined;
+    this.#controls.delete(watching);
+  }
+
+  #stopEngine(): void {
     clearTimeout(this.#idle);
     this.#engine = undefined;
     this.#process?.kill();
@@ -193,13 +248,14 @@ export class Desktop {
 
   #rest(): void {
     clearTimeout(this.#idle);
-    if (this.#sockets.size === 0) this.#idle = setTimeout(() => this.stop(), IDLE_MS);
+    if (this.#sockets.size === 0) this.#idle = setTimeout(() => this.#stopEngine(), IDLE_MS);
   }
 
   async #start(): Promise<Engine> {
     let said = "";
     let child: Bun.Subprocess | undefined;
     try {
+      if (this.#isOver) throw new Error("Veynode ends there");
       const program = this.#find();
       if (!program)
         throw new Error(
@@ -217,7 +273,7 @@ export class Desktop {
       const started = Bun.spawn(
         [
           ...[...this.#holder, program, "--bind", "127.0.0.1", "--port", String(port), "--token-file", tokenFile],
-          ...["--viewer-dir", folder, "--audio-attached"],
+          ...["--viewer-dir", folder, "--audio-attached", ...FOR_THE_LINE],
           ...(this.#display === undefined ? [] : ["--output", this.#display]),
         ],
         {
@@ -247,7 +303,7 @@ export class Desktop {
       // Then the engine there is now is not this one, and goes on.
       if (child && this.#engine && this.#process !== child)
         throw new Error("Another page has chosen another display", { cause: error });
-      this.stop();
+      this.#stopEngine();
       // The first line says what is missing, such as a permission, and the last one only that it gave up.
       const why = said.trim().split("\n")[0];
       throw why ? new Error(why, { cause: error }) : error;

@@ -1,0 +1,172 @@
+import type { CallToolResult } from "@modelcontextprotocol/client";
+import { z } from "zod";
+
+import { type Computer, heldBy, LOOK_MS, type OwnUser, PATIENCE_MS, STOPPED } from "./computer";
+import { computerTools, secretField } from "./computer-tools";
+import { ANSWER_MS, Consent } from "./consent";
+import { computerCalled, type OtherComputer } from "./other-computer";
+import type { SecretPlaces } from "./secret";
+import { define, type OwnTool } from "./tool";
+
+/** Agents give up a call after a minute. Nothing may be done for it after that. */
+const CALL_MS = 55_000;
+
+const COMPUTER = {
+  type: "string",
+  description:
+    "Another computer, by its name from computer_list. Left out: this one. A ref is good only where it is from",
+};
+
+type Options = {
+  own: Computer;
+  /** What this one is called. */
+  name: () => string;
+  others: () => OtherComputer[];
+  /** Why an agent here has to leave every screen alone now, if it has to: as for `own`. */
+  held: (acts: boolean) => string | undefined;
+  /** How long an agent waits for a screen. */
+  patience?: number;
+};
+
+/**
+ * The screens of all the person's computers, for the agents of this one. What an agent does on another computer is done
+ * there, by the rules and settings of that one (`for-others.ts`). What the person has to allow first they are asked here,
+ * in the chat with the agent, for each computer by itself.
+ */
+export class Screens {
+  readonly #options: Options;
+  /** What the person lets the agent of a session do on each other computer that it has used, by both ids. */
+  readonly #abroad = new Map<string, Map<string, Consent>>();
+
+  constructor(options: Options) {
+    this.#options = options;
+  }
+
+  /**
+   * Whether agents get the tools. Another computer is reason enough: whether it lets them use its apps now only it knows,
+   * and `computer_list` says so.
+   */
+  get isOffered(): boolean {
+    return this.#options.own.isOffered || this.#options.others().length > 0;
+  }
+
+  /** The names and the others are asked for at each call: an agent has its tools for as long as it runs. */
+  tools(user: OwnUser): OwnTool[] {
+    const { own, name, others } = this.#options;
+    const isAlone = others().length === 0;
+    const list = define({
+      name: "computer_list",
+      title: "List computers",
+      description:
+        "The person's computers. The other computer_* tools use this one, or with `computer` another one: when the " +
+        "person speaks of it, or what they want is there.",
+      reads: true,
+      input: z.object({}),
+      run: async () => {
+        const lines = others().map(async (one) => {
+          const why = await one.look();
+          return `${one.name}${why === undefined ? "" : ` (${why})`}`;
+        });
+        const why = own.isThere ? "does not let agents use its apps" : "has no apps that agents can use";
+        return [
+          `${name()} (this one${own.isOffered ? "" : `, which ${why}`})`,
+          ...(await Promise.all(lines)),
+          "The other computer_* tools take the name of one as `computer`.",
+        ].join("\n");
+      },
+    });
+    const tools = computerTools(own, user).map(({ tool, run }): OwnTool => {
+      const { inputSchema } = tool;
+      return {
+        tool: isAlone
+          ? tool
+          : { ...tool, inputSchema: { ...inputSchema, properties: { ...inputSchema.properties, computer: COMPUTER } } },
+        // Also while there is no other one: an agent may remember one that has gone, and would do it here instead.
+        run: ({ computer, ...args }) => {
+          if (computer !== undefined && typeof computer !== "string") throw new Error("`computer` is a name");
+          const there = computerCalled(computer, name(), others());
+          const acts = tool.annotations?.readOnlyHint !== true;
+          return there ? this.#runThere(there, user, { name: tool.name, args, acts }) : run(args);
+        },
+      };
+    });
+    return isAlone ? tools : [list, ...tools];
+  }
+
+  /** Finds a field for a secret. Only on this computer: what the person gives goes to no other. */
+  fieldFor(user: OwnUser): SecretPlaces["field"] {
+    const { own } = this.#options;
+    return own.isOffered ? (ref) => secretField(own, user, ref) : undefined;
+  }
+
+  /** The session's turn is over. */
+  release(sessionId: string): void {
+    this.#options.own.release(sessionId);
+    for (const [id, consent] of this.#abroad.get(sessionId) ?? []) {
+      consent.release();
+      this.#tell(id, sessionId, false);
+    }
+  }
+
+  /** The person wants it to end, on every computer. */
+  stop(sessionId: string): void {
+    this.#options.own.stop(sessionId);
+    const used = [...(this.#abroad.get(sessionId)?.keys() ?? [])];
+    this.#abroad.delete(sessionId);
+    for (const id of used) this.#tell(id, sessionId, true);
+  }
+
+  #tell(id: string, sessionId: string, stopped: boolean): void {
+    this.#options
+      .others()
+      .find((one) => one.id === id)
+      ?.tell("computer_use/release", { sessionId, stopped });
+  }
+
+  async #runThere(
+    { id, name, look, ask }: OtherComputer,
+    { sessionId, pointer, ask: askPerson }: OwnUser,
+    tool: { name: string; args: Record<string, unknown>; acts: boolean },
+  ): Promise<CallToolResult["content"]> {
+    const began = Date.now();
+    const abroad = this.#abroad.get(sessionId) ?? new Map<string, Consent>();
+    this.#abroad.set(sessionId, abroad);
+    const consent = abroad.get(id) ?? new Consent();
+    abroad.set(id, consent);
+    const isStopped = () => this.#abroad.get(sessionId)?.get(id) !== consent;
+    const why = await look();
+    if (why !== undefined) throw new Error(`${name} ${why}`);
+    const { patience = PATIENCE_MS } = this.#options;
+    const untilFree = () => Math.min(Date.now() + patience, began + CALL_MS);
+    const { allowed } = consent;
+    let until = untilFree();
+    for (;;) {
+      if (isStopped()) throw new Error(STOPPED);
+      const said = await ask("computer_use/run", {
+        ...{ sessionId, at: name, tool: tool.name, args: tool.args, allowed },
+        pointer: { name: pointer.name, color: pointer.color },
+        // A page there may show what the person does or is asked here.
+        held: this.#options.held(tool.acts),
+      });
+      if ("content" in said) {
+        if (!said.isError) return said.content;
+        throw new Error(said.content.map((part) => (part.type === "text" ? part.text : "")).join("\n"));
+      }
+      if ("stopped" in said && !isStopped()) abroad.delete(id);
+      if ("stopped" in said || isStopped()) throw new Error(STOPPED);
+      if ("held" in said) {
+        if (Date.now() >= until) {
+          for (const one of allowed) if (!consent.has(one)) consent.keep(one);
+          throw new Error(heldBy(said.held));
+        }
+        await Bun.sleep(LOOK_MS);
+      } else {
+        if (allowed.includes(said.needs.id)) throw new Error(`${name} did not take the person's answer`);
+        // What it has waited for already counts: the agent has to hear in time that nobody has answered.
+        await consent.get(askPerson, said.needs, Math.max(began + ANSWER_MS - Date.now(), 0));
+        allowed.push(said.needs.id);
+        until = untilFree();
+      }
+    }
+  }
+}

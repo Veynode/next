@@ -6,7 +6,7 @@ export type Ask = (title: string, text: string, options: PermissionOption[]) => 
 export type Need = { id: string; title: string; text: string; once: boolean | "always" };
 
 /** Agents give up a call after a minute. They are told before that, so that they know how it stands. */
-const ANSWER_MS = 45_000;
+export const ANSWER_MS = 45_000;
 const DECLINED = "The person did not allow this. Do not ask again, go on without it";
 /** They wrote the next prompt instead, or stopped the turn: that is no answer to it. */
 const CLOSED = "The question was closed before the person answered it. Go by what they say now";
@@ -22,6 +22,11 @@ export class Consent {
   readonly #asking = new Map<string, { answer: Promise<Answer>; waiting: number }>();
   /** How many turns of the chat are over. */
   turns = 0;
+
+  /** What is allowed in this chat, and not only once, by its ids. */
+  get allowed(): string[] {
+    return [...this.#allowed];
+  }
 
   /** Whether it is allowed in this chat, and not only once. */
   has(id: string): boolean {
@@ -73,6 +78,11 @@ export class Consent {
     const asked = { answer, waiting: 0 };
     this.#asking.set(id, asked);
     return asked;
+  }
+
+  /** What was allowed for one time was not done: it still holds for the next call. */
+  keep(id: string): void {
+    this.#kept.add(id);
   }
 
   /** The turn is over: what was declined may be asked for again. */

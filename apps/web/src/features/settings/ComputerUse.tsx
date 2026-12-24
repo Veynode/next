@@ -27,8 +27,9 @@ export function ComputerUse() {
         ))}
       </Rows>
       <p className="px-3 text-sm text-muted-foreground">
-        An agent can use the computer it runs on, where that is on. It asks in its chat first, and again before it opens
-        an app or moves the mouse. On each computer one chat does at a time.
+        Agents can use the apps of every computer where this is on, also from another one. They ask in their chat first,
+        for each computer, and again before they open an app or move the mouse. On each computer one chat does at a
+        time.
       </p>
       {places.map((place) => (
         <Permissions key={placeKey(place)} place={place} />

@@ -52,12 +52,14 @@ export type Player = {
   readonly generation: number
   /** What it shows now, as a JPEG. */
   copy: () => Promise<Blob | undefined>
+  /** What comes now is another stream, which may number its frames as the one before. The last picture stays until then. */
+  restart: () => void
   close: () => void
 }
 
 /**
  * Plays the frames of a screen on a canvas. `decoded`: this frame is through the decoder, so many ms after it came.
- * `shown`: the first picture is there.
+ * `shown`: the first picture is there, of each stream.
  */
 export function playerOn(
   canvas: HTMLCanvasElement,
@@ -101,7 +103,11 @@ export function playerOn(
     on.decoded(generation, own.sequence, performance.now() - own.at)
     draw(picture)
   }
-  const letGo = () => void (decoder && decoder.state !== "closed" && decoder.close())
+  const letGo = () => {
+    if (decoder && decoder.state !== "closed") decoder.close()
+    decoder = undefined
+    waiting.clear()
+  }
   return {
     draw,
     play: (frame) => {
@@ -109,7 +115,6 @@ export function playerOn(
         const codec = frame.key ? codecOf(frame.data) : undefined
         if (!codec) return on.failed("The screen came in a form this browser cannot show")
         letGo()
-        waiting.clear()
         generation = frame.generation
         const error = ({ message }: DOMException) => {
           // It would throw at each frame that still comes.
@@ -127,6 +132,13 @@ export function playerOn(
       return generation
     },
     copy: painter.copy,
+    restart: () => {
+      letGo()
+      next?.close()
+      next = undefined
+      generation = 0
+      shown = false
+    },
     close: () => {
       over = true
       cancelAnimationFrame(painting)

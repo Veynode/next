@@ -265,7 +265,9 @@ const requestSchemas = {
   "terminal/restart": z.object({ sessionId, tabId: z.string() }),
   /**
    * The screen of this computer on a channel, in the messages of screen-relay (its PROTOCOL.md, "Messages"). `control`:
-   * the page's mouse and keys count, and no other page's do from then on.
+   * the page's mouse and keys count, and no other page's do from then on. After a stream has ended by itself the page asks
+   * for the next one on the same channel, which does not take the control from a page that has it by then: that is
+   * `desktop_closed` with `taken`.
    */
   "desktop/open": z.object({
     channel,
@@ -362,6 +364,22 @@ const requestSchemas = {
   "computer_use/settings": z.object({ permission: z.enum(COMPUTER_PERMISSIONS) }),
   /** Ends the turn of the agent that uses the computer. It has to ask again before the next time. */
   "computer_use/stop": z.object({}),
+  /**
+   * An agent on another computer uses the apps of this one, with one of the computer_* tools its node gives it. `at`: what
+   * this computer is called there, for the questions to the person. `allowed`: what they allowed, by the ids of
+   * `ScreenAnswer.needs`. `held`: why the agent has to leave every screen alone now, for something on its own computer.
+   */
+  "computer_use/run": z.object({
+    sessionId,
+    at: z.string().min(1).max(200),
+    pointer: z.object({ name: z.string().max(100), color: z.string().max(32).optional() }),
+    tool: z.string(),
+    args: z.record(z.string(), z.unknown()),
+    allowed: z.array(z.string()),
+    held: z.string().optional(),
+  }),
+  /** The turn of that agent is over, and another one may. `stopped`: the person ended it, so what still runs is given up. */
+  "computer_use/release": z.object({ sessionId, stopped: z.boolean() }),
   "server/add": z.object({ name: serverName, config: serverConfig }),
   "server/remove": z.object({ name: serverName }),
   /** Off, it does not run, and no agent gets it. */

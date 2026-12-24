@@ -45,7 +45,7 @@ export class OwnCalls {
     this.#calls.set(toolCallId, { tool, about });
     const mine: T = {
       ...call,
-      ...((title || said) && { title: about ? `${tool.title}: ${about}` : tool.title }),
+      ...((title || said) && { title: `${tool.title}${about ?? ""}` }),
       // To Codex each is a command.
       ...(kind && { kind: "other" }),
     };
@@ -58,13 +58,14 @@ export class OwnCalls {
   }
 }
 
-/** What the call is about, where it says that in a word: the place of a page, or an app. */
+/** What the call is about, where it says that in a word: the place of a page, or an app, and on which other computer. */
 function aboutOf(rawInput: unknown): string | undefined {
   const input = record(rawInput);
   // Codex has them in there.
-  const { url, app } = "arguments" in input ? record(input.arguments) : input;
-  if (typeof url === "string" && URL.canParse(url)) return new URL(url).host || undefined;
-  return typeof app === "string" && app ? app : undefined;
+  const { url, app, computer } = "arguments" in input ? record(input.arguments) : input;
+  const what = typeof url === "string" && URL.canParse(url) ? new URL(url).host : app;
+  const about = typeof what === "string" && what ? `: ${what}` : "";
+  return `${about}${typeof computer === "string" && computer ? ` on ${computer}` : ""}` || undefined;
 }
 
 const record = (value: unknown): Record<string, unknown> =>

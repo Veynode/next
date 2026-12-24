@@ -14,10 +14,10 @@ export const computerUseQuery = (place: Place) =>
     refetchOnWindowFocus: true,
   })
 
-/** The chat whose agent uses that computer, or wanted to and has no permission. */
-export function computerUser({ view: { status, computerUse, sessions } }: Place) {
-  const session = computerUse && sessions.find(({ id }) => id === computerUse.sessionId)
-  return status === "online" && session ? { session, isBlocked: computerUse.missing !== undefined } : undefined
+/** The chat whose agent uses that computer, or wanted to and has no permission. It may be one of another computer. */
+export function computerUser({ view: { status, computerUse } }: Place) {
+  if (status !== "online" || !computerUse) return undefined
+  return { sessionId: computerUse.sessionId, isBlocked: computerUse.missing !== undefined }
 }
 
 export function useStopComputerUse({ node: there }: Place) {

@@ -1,0 +1,188 @@
+import type { Stream } from "@veynode/link";
+import {
+  type Computer,
+  type Method,
+  type NodeMessage,
+  OLDEST_PROTOCOL,
+  type Params,
+  PROTOCOL_VERSION,
+  type Results,
+} from "@veynode/protocol";
+
+import type { OtherComputer } from "../mcp/other-computer";
+
+type Options = {
+  computers: () => Computer[];
+  /** A way to that one's node, as a page has it. */
+  open: (id: string) => Stream;
+  /** The person at one of them ended what the agent of a session here does there. */
+  onStopped: (sessionId: string) => void;
+};
+
+/**
+ * A line ends when no agent here has asked anything over it for so long. With it ends what an agent has there, so it is
+ * longer than the minute after which an unused screen is free again.
+ */
+const REST_MS = 90_000;
+/** So long an agent waits to hear whether it may use the apps there. */
+const LOOK_MS = 10_000;
+const NOT_CONNECTED = "is not connected now";
+
+/**
+ * The other computers, for the agents of this one. One is called when an agent wants something there, and not before: a
+ * connection that is always open would keep the relay awake for nothing. On its line this node is what a page is.
+ */
+export class Others {
+  readonly #options: Options;
+  readonly #lines = new Map<string, Line>();
+  /** Those whose last line broke. They may not have noticed yet, and go on with what an agent here wanted. */
+  readonly #lost = new Set<string>();
+
+  constructor(options: Options) {
+    this.#options = options;
+  }
+
+  /** `own`: the name of this one, which none of them has here. */
+  all(own: string): OtherComputer[] {
+    const names = new Set([own.toLowerCase()]);
+    return this.#options.computers().map(({ id, name: said, online }) => {
+      const name = names.has(said.toLowerCase()) ? `${said} (${id.slice(0, 4)})` : said;
+      names.add(name.toLowerCase());
+      return {
+        id,
+        name,
+        look: async () => (online ? await this.#line(id).look() : NOT_CONNECTED),
+        ask: async (method, params) => {
+          if (!online) throw new Error(`${name} ${NOT_CONNECTED}`);
+          return await this.#line(id).ask(method, params);
+        },
+        tell: (method, params) => {
+          if (online && (this.#lines.has(id) || this.#lost.has(id)))
+            this.#line(id)
+              .ask(method, params)
+              .catch(() => {});
+        },
+      };
+    });
+  }
+
+  stop(): void {
+    for (const line of this.#lines.values()) line.end();
+  }
+
+  #line(id: string): Line {
+    const known = this.#lines.get(id);
+    if (known) return known;
+    const line: Line = new Line(this.#options.open(id), {
+      onStopped: this.#options.onStopped,
+      onEnd: (isLost) => {
+        this.#lines.delete(id);
+        if (isLost) this.#lost.add(id);
+      },
+    });
+    this.#lost.delete(id);
+    this.#lines.set(id, line);
+    return line;
+  }
+}
+
+type Heard = { onStopped: (sessionId: string) => void; onEnd: (isLost: boolean) => void };
+type Waiting = { resolve: (result: never) => void; reject: (error: Error) => void };
+
+class Line {
+  readonly #stream: Stream;
+  readonly #on: Heard;
+  /** Once it has said hello. */
+  readonly #ready = Promise.withResolvers<void>();
+  readonly #waiting = new Map<number, Waiting>();
+  /** Why agents cannot use its apps, whatever the person there sets. */
+  #never: string | undefined;
+  /** Why they cannot now. */
+  #why: string | undefined;
+  #last = 0;
+  /** So many wait for something. */
+  #busy = 0;
+  #rest: Timer | undefined;
+  #ended = false;
+
+  constructor(stream: Stream, on: Heard) {
+    this.#stream = stream;
+    this.#on = on;
+    // Maybe nobody waits for it any more.
+    this.#ready.promise.catch(() => {});
+    stream.onMessage = (message) => typeof message === "string" && this.#hear(JSON.parse(message) as NodeMessage);
+    stream.onClose = () => this.end(true);
+  }
+
+  async look(): Promise<string | undefined> {
+    return await this.#during(async () => {
+      const late = Promise.withResolvers<string>();
+      const timer = setTimeout(() => late.resolve("does not answer"), LOOK_MS);
+      const said = this.#ready.promise.then(
+        () => this.#why,
+        () => NOT_CONNECTED,
+      );
+      return await Promise.race([said, late.promise]).finally(() => clearTimeout(timer));
+    });
+  }
+
+  async ask<M extends Method>(method: M, params: Params<M>): Promise<Results[M]> {
+    return await this.#during(async () => {
+      await this.#ready.promise;
+      const id = ++this.#last;
+      return await new Promise<Results[M]>((resolve, reject) => {
+        this.#waiting.set(id, { resolve, reject });
+        this.#stream.send(JSON.stringify({ id, method, params }));
+      });
+    });
+  }
+
+  end(isLost = false): void {
+    if (this.#ended) return;
+    this.#ended = true;
+    clearTimeout(this.#rest);
+    this.#stream.close();
+    this.#ready.reject(new Error("That computer cannot be reached"));
+    for (const { reject } of this.#waiting.values())
+      reject(new Error("That computer went away. It may have been done all the same"));
+    this.#waiting.clear();
+    this.#on.onEnd(isLost);
+  }
+
+  async #during<T>(work: () => Promise<T>): Promise<T> {
+    clearTimeout(this.#rest);
+    this.#busy++;
+    try {
+      return await work();
+    } finally {
+      this.#busy--;
+      if (this.#busy === 0 && !this.#ended) this.#rest = setTimeout(() => this.end(), REST_MS);
+    }
+  }
+
+  #hear(message: NodeMessage): void {
+    if ("id" in message) {
+      const waiting = this.#waiting.get(message.id);
+      this.#waiting.delete(message.id);
+      if ("error" in message) waiting?.reject(new Error(message.error));
+      else waiting?.resolve(message.result as never);
+      return;
+    }
+    switch (message.event) {
+      case "hello": {
+        const { protocol, oldest, hasScreen, config } = message;
+        // One that says nothing of its screen is from before agents could use that of another computer.
+        const isOther = protocol < OLDEST_PROTOCOL || PROTOCOL_VERSION < oldest || hasScreen === undefined;
+        if (isOther) this.#never = "has another version of Veynode, and one of the two has to be updated";
+        else if (!hasScreen) this.#never = "has no apps that agents can use";
+        this.#hear({ event: "config", config });
+        return this.#ready.resolve();
+      }
+      case "config":
+        this.#why = this.#never ?? (message.config.computerUse ? undefined : "does not let agents use its apps");
+        return;
+      case "computer_use_stopped":
+        return this.#on.onStopped(message.sessionId);
+    }
+  }
+}
