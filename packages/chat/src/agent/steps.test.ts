@@ -59,6 +59,12 @@ test("the line says what was done, how often, and what was not: files that were 
   })
 })
 
+test("an edit that was stopped before it was allowed is not said to be done", () => {
+  const steps = [edit("/w/a", "1", "2", { status: "stopped" }), step("edit", { status: "stopped" }), step("execute")]
+  expect(filesOf(steps)).toEqual([])
+  expect(summaryOf(steps, "/w").did).toBe("Ran a command")
+})
+
 test("from five kinds on, the line writes out three and counts what was done of the others", () => {
   const steps = [step("fetch"), read("/w/a"), read("/w/b"), step("execute"), step("search"), step("other", {}, [{}])]
   expect(summaryOf(steps, "/w").did).toBe("Opened a page, read 2 files, ran a command, and 2 more actions")

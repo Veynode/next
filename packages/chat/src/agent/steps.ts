@@ -33,9 +33,12 @@ export const editsIn = ({ content }: Pick<ToolItem, "content">): FileEdit[] =>
     return [{ path: part.path, oldText: part.oldText ?? null, newText: part.newText, ...(leftOut && { leftOut }) }]
   })
 
-/** The files a call changed. One that failed changed none. */
+/** It failed, or was stopped before it was done, as where nobody allowed it: nothing says that it changed a file. */
+export const cameToNothing = ({ status }: ToolItem) => status === "failed" || status === "stopped"
+
+/** The files a call changed. */
 export const editsOf = ({ item }: Step): FileEdit[] =>
-  item.kind !== "tool" || item.status === "failed" ? NO_EDITS : editsIn(item)
+  item.kind !== "tool" || cameToNothing(item) ? NO_EDITS : editsIn(item)
 
 const countOf = ({ oldText, newText, leftOut }: FileEdit): LeftOut =>
   leftOut ?? { ...linesChanged(oldText, newText), before: oldText?.length ?? 0, after: newText.length }
@@ -136,8 +139,7 @@ export function summaryOf(steps: Step[], cwd: string): { did: string; failed: st
       times.declined++
       continue
     }
-    const failed = item.status === "failed"
-    if (failed) times.failed++
+    if (item.status === "failed") times.failed++
     const edits = editsOf({ item, nested })
     const file = item.locations[0]?.path ?? item
     if (nested.length > 0) add("agent", item)
@@ -147,7 +149,7 @@ export function summaryOf(steps: Step[], cwd: string): { did: string; failed: st
     else if (item.toolKind === "search") add("search", item)
     else if (item.toolKind === "fetch") add("page", item)
     else if (item.toolKind === "edit" || item.toolKind === "delete" || item.toolKind === "move") {
-      if (!failed) add("edit", file)
+      if (!cameToNothing(item)) add("edit", file)
     } else add("tool", item)
   }
   // Who writes a file has read it, and its name is there already.

@@ -26,7 +26,7 @@ import {
 } from "./timeline"
 import type { Row } from "./rows"
 import { givenOf } from "./SecretCard"
-import { textOf } from "./steps"
+import { cameToNothing, textOf } from "./steps"
 import { TurnEnd } from "./TurnEnd"
 import { rowsOfWorkflow } from "./workflow"
 
@@ -418,7 +418,7 @@ function heightInside(
             command === undefined ? undefined : text,
           )
         : 0
-      if (diffs > 0 && status !== "failed") return asks || plan ? undefined : by.files(diffs)
+      if (diffs > 0 && !cameToNothing(item)) return asks || plan ? undefined : by.files(diffs)
       if (plan) return sum([by.agreed(text), card])
       const opens = command !== undefined || text !== "" || item.pictures !== undefined || nested.length > 0
       // What it is about is open above the question, unless the card shows it.
