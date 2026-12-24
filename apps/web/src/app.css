@@ -32,6 +32,8 @@
       --stack-window: min(100lvh, 100svh + env(safe-area-inset-top, 0px));
       /* Also while nothing in it is that high. */
       min-height: var(--stack-window);
+      /* Or a finger on what does not scroll, such as the composer, drags the whole app off the screen. */
+      overscroll-behavior-y: none;
     }
   }
 }

@@ -97,10 +97,13 @@ So the app gives its views and its document one height, `--stack-window`, which 
     :root {
       --stack-window: min(100lvh, 100svh + env(safe-area-inset-top, 0px));
       min-height: var(--stack-window);
+      overscroll-behavior-y: none;
     }
   }
 }
 ```
+
+The last line keeps the document in its place. There it gives way to a finger on anything that does not scroll, and takes the title bar off the screen; in a Safari tab `StackView` sees to that.
 
 iOS keeps the style from the moment the page was put on the home screen: for a new one it has to be put there again. With `default` the page starts below the status bar, and the inset at the top, and so what is added here, is 0.
 
