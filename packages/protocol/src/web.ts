@@ -50,6 +50,24 @@ export type WebShow = {
   rate: number;
 };
 
+/**
+ * Where an agent's hand is on a page, for who watches it: the event `Veynode.pointer`, before it does there what it does.
+ * The page itself has nothing of it, and no picture that an agent takes.
+ */
+export type WebPointer = {
+  /** On what is seen of the page, in its own px. */
+  x: number;
+  y: number;
+  /** A finger is on a page that is shown as a phone has it. */
+  by: "mouse" | "finger";
+  isDown: boolean;
+  /** How long it is on its way there. */
+  ms: number;
+  /** Whose it is, and in which color: as its pointer on the screen of the computer. */
+  name: string;
+  color: string;
+};
+
 /** How a page is told that it is on a phone, or on a tablet: for `Emulation.setUserAgentOverride`. `version`: Chrome's. */
 export function phoneAgent(version: string, width: number): object {
   const mobile = width < 600;
