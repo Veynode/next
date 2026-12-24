@@ -92,8 +92,13 @@ test("an agent opens and closes tabs, but not the person's side chats", async ()
   expect(JSON.parse((await call("open_tab", { kind: "terminal" })).text)).toMatchObject({ id: "t2", kind: "terminal" });
   await call("open_tab", { kind: "details" });
   await call("open_tab", { kind: "details" });
+  // The person's own way there finds the same one.
+  await call("open_tab", { kind: "desktop" });
   expect(await call("close_tab", { tab: "t1" })).toEqual({ text: "Closed", isError: false });
-  expect(JSON.parse((await call("list_tabs")).text)).toMatchObject([{ id: "c1" }, { id: "t2" }, { id: "details" }]);
+  expect(JSON.parse((await call("list_tabs")).text)).toMatchObject([
+    ...[{ id: "c1" }, { id: "t2" }, { id: "details" }],
+    { id: "desktop", kind: "desktop" },
+  ]);
   for (const [name, args] of [
     ["close_tab", { tab: "c1" }],
     ["close_tab", { tab: "t1" }],
@@ -102,7 +107,7 @@ test("an agent opens and closes tabs, but not the person's side chats", async ()
     ["read_terminal", {}],
   ] as const)
     expect(await call(name, args)).toMatchObject({ isError: true });
-  expect(bench.state.tabs).toHaveLength(3);
+  expect(bench.state.tabs).toHaveLength(4);
   bench.end();
 });
 

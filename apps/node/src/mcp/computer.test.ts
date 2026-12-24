@@ -13,7 +13,7 @@ import { runTool } from "./tool";
 
 /** Answers as agent-desktop does, with what it was asked. In `denied` is what macOS does not allow. */
 const PROGRAM = `#!${process.execPath}
-const { appendFileSync, existsSync, readFileSync } = require("node:fs");
+const { appendFileSync, copyFileSync, existsSync, readFileSync, writeFileSync } = require("node:fs");
 if (process.argv[2] === "session") {
   const kept = __dirname + "/sessions";
   if (process.argv[3] === "start") appendFileSync(kept, "kept");
@@ -31,6 +31,10 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     return say(id, { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "fake", version: "1" } });
   if (method !== "tools/call") return console.log(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32601, message: "No" } }));
   const { name, arguments: args } = params;
+  if (name === "desktop_clipboard_set")
+    writeFileSync(__dirname + "/copied", args.text + (process.argv.includes("--headed") ? " --headed" : ""));
+  if (name === "desktop_screenshot") copyFileSync(__dirname + "/picture.png", args.output_path);
+  if (name === "desktop_mouse_click") appendFileSync(__dirname + "/clicked", args.window_id + " " + args.window_xy + "\\n");
   if (name === "desktop_set_value") appendFileSync(__dirname + "/set", args.value);
   if (name.startsWith("desktop_cursor_overlay_") || name === "desktop_click")
     appendFileSync(__dirname + "/screen", [name.split("_").at(-1), args.label, args.accent].filter(Boolean).join(" ") + "\\n");
@@ -42,7 +46,9 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     return say(id, { content: [{ type: "text", text: JSON.stringify({ ok: false, error: { code: "TIMEOUT", disposition: { delivery: busy } } }) }] });
   const data =
     name === "desktop_list_windows"
-      ? []
+      ? existsSync(__dirname + "/windows") ? JSON.parse(readFileSync(__dirname + "/windows", "utf8")) : []
+      : name === "desktop_clipboard_get"
+      ? { format: "text", text: "copied" }
       : name === "desktop_snapshot"
       ? JSON.parse(readFileSync(__dirname + "/field", "utf8"))
       : name === "desktop_permissions"
@@ -144,6 +150,54 @@ test("each app that is opened and the real mouse are asked for by themselves", a
   await call("a", "computer_mouse", { action: "hover", ref: "@s1:e1" });
   await call("a", "computer_mouse", { action: "hover", ref: "@s1:e1" });
   expect(asked).toEqual(["Use this computer", "Open Notes", "Open Notes", "Use the real mouse"]);
+});
+
+/** Twice as fine as a window of 1400 x 700, and larger than a picture may be. */
+async function drawWindow(): Promise<void> {
+  const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  const png = new Bun.Image(Buffer.from(pixel, "base64")).resize(2800, 1400, { fit: "fill" }).png();
+  await png.write(join(folder, "picture.png"));
+}
+
+test("a place in a picture is clicked where it is in the window, as long as that has not changed", async () => {
+  const shows = (width: number, height: number) =>
+    writeFileSync(join(folder, "windows"), JSON.stringify([{ id: "w1", app_name: "Maps", bounds: { width, height } }]));
+  const at = (x: number, y: number) => call("a", "computer_click", { window: "w1", at: { x, y } });
+  const tools = computerTools(computer, user("a"));
+  const use = (name: string, args: object) => runTool(tools, name, { ...args });
+  await drawWindow();
+  shows(1400, 700);
+  expect(await at(700, 350)).toMatchObject({ isError: true, text: expect.stringContaining("computer_screenshot") });
+  const { content } = await use("computer_screenshot", { app: "Maps" });
+  expect(content.at(-1)).toEqual({ type: "text", text: "The window w1, 1400 x 700 px in this picture" });
+  await use("computer_click", { window: "w1", at: { x: 700, y: 350 } });
+  expect(await use("computer_click", { window: "w1", at: { x: 1400, y: 0 } })).toMatchObject({ isError: true });
+  shows(700, 350);
+  expect(await use("computer_click", { window: "w1", at: { x: 700, y: 350 } })).toMatchObject({ isError: true });
+  await use("computer_screenshot", { window: "w1" });
+  await use("computer_click", { window: "w1", at: { x: 700, y: 350 } });
+  // One with a shadow around it.
+  shows(700, 300);
+  await use("computer_screenshot", { window: "w1" });
+  expect(await use("computer_click", { window: "w1", at: { x: 1, y: 1 } })).toMatchObject({ isError: true });
+  expect(readFileSync(join(folder, "clicked"), "utf8")).toBe("w1 700,350\nw1 350,175\n");
+});
+
+test("what was copied is only read when the person lets the agent, and an app only closed then", async () => {
+  await click("a");
+  answer = "no";
+  expect(await call("a", "computer_clipboard")).toMatchObject({ isError: true });
+  expect(await call("a", "computer_close_app", { app: "Notes" })).toMatchObject({ isError: true });
+  computer.release("a");
+  answer = "once";
+  expect(await call("a", "computer_clipboard")).toEqual({ text: "copied", isError: false });
+  // Only the program with the real mouse may replace what the person has copied.
+  expect((await call("a", "computer_clipboard", { text: "new" })).isError).toBe(false);
+  expect(readFileSync(join(folder, "copied"), "utf8")).toBe("new --headed");
+  expect(asked).toEqual([
+    ...["Use this computer", "Read the clipboard", "Close Notes"],
+    ...["Read the clipboard", "Write to the clipboard"],
+  ]);
 });
 
 test("a secret goes only into a field that hides it, as long as that is the one the person was shown", async () => {
@@ -285,7 +339,12 @@ test("an agent on another computer uses this one by its rules, and the person is
   answer = "once";
   await there("computer_open_app", { app: "Notes" });
   await there("computer_open_app", { app: "Notes" });
-  expect(asked).toEqual(["Use Mini", "Open Notes on Mini", "Open Notes on Mini"]);
+  await there("computer_close_app", { app: "Notes" });
+  await there("computer_clipboard");
+  expect(asked).toEqual([
+    ...["Use Mini", "Open Notes on Mini", "Open Notes on Mini"],
+    ...["Close Notes on Mini", "Read the clipboard on Mini"],
+  ]);
   held = () => "The person has taken over the screen";
   expect(await clickThere()).toMatchObject({ isError: true, text: expect.stringContaining("taken over") });
   held = () => undefined;
@@ -301,6 +360,16 @@ test("an agent on another computer uses this one by its rules, and the person is
   expect(await clickThere()).toMatchObject({ isError: true, text: expect.stringContaining("did not allow") });
   await clickThere();
   expect(asked).toEqual(["Use Mini"]);
+});
+
+test("an agent on another computer can click a place in the last picture it got from here", async () => {
+  const { there } = fromMac();
+  await drawWindow();
+  const bounds = { width: 1400, height: 700 };
+  writeFileSync(join(folder, "windows"), JSON.stringify([{ id: "w1", app_name: "Maps", bounds }]));
+  await there("computer_screenshot", { window: "w1" });
+  expect(await there("computer_click", { window: "w1", at: { x: 700, y: 350 } })).toMatchObject({ isError: false });
+  expect(readFileSync(join(folder, "clicked"), "utf8")).toBe("w1 700,350\n");
 });
 
 test("Stop on this computer ends what an agent of another one does, which then has to ask again", async () => {

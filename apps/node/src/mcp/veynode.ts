@@ -135,10 +135,11 @@ export function veynodeServer(beside: Beside): OwnServer {
         "Opens a tab beside this conversation, or finds the one there is; each terminal is a new one. The person sees " +
         "it in the row of tabs, and it does not come to the front by itself. A terminal is a shell in this session's " +
         "folder, for the person to type in. A web page, such as what you have built, is open to them on all their " +
-        "devices, also one at localhost of this computer. They can point at an element of it and tell you what to change.",
+        "devices, also one at localhost of this computer. They can point at an element of it and tell you what to change. " +
+        "The desktop is the screen of this computer, for them to watch and use: you need no tab for the computer_* tools.",
       reads: false,
       input: z.object({
-        kind: z.enum(["terminal", "web", "git", "details"]),
+        kind: z.enum(["terminal", "web", "desktop", "git", "details"]),
         url: z
           .url({ protocol: /^https?$/ })
           .max(4000)
@@ -153,7 +154,8 @@ export function veynodeServer(beside: Beside): OwnServer {
           if (reload) await reloadPage(pages, tab.id, url);
           return JSON.stringify(told(tab));
         }
-        // Throws when it is not installed.
+        if (kind === "desktop" && !hasDesktop()) throw new Error("This computer has no desktop");
+        // Throws when it is switched off.
         if (kind === "git") servers.own(kind);
         const id =
           kind === "terminal"

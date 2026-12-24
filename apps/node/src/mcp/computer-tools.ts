@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -43,6 +43,32 @@ const opening = (name: string, at: string | undefined): Need => ({
   once: true,
 });
 
+const closing = (name: string, at: string | undefined): Need => ({
+  id: `close ${name.toLowerCase()}`,
+  title: `Close ${name}${on(at)}`,
+  text: `The agent wants to close ${name} on ${at ?? "this computer"}, with all of its windows.`,
+  once: true,
+});
+const pasting = (at: string | undefined): Need => ({
+  id: "clipboard",
+  title: `Read the clipboard${on(at)}`,
+  text: `The agent wants to read what was copied last on ${at ?? "this computer"}. That can be anything, a password too.`,
+  once: true,
+});
+
+const copying = (at: string | undefined): Need => ({
+  id: "copy",
+  title: `Write to the clipboard${on(at)}`,
+  text: `The agent wants to put a text on the clipboard of ${at ?? "this computer"}, in place of what was copied last.`,
+  once: true,
+});
+
+/** A window as it was when its picture was taken, and how large that is. */
+type Pictured = { picture: Size; bounds: Size };
+/** By the id of a window: the last picture the agent has of it. */
+export type Pictures = Map<string, Pictured>;
+type Size = { width: number; height: number };
+
 /**
  * After a click agent-desktop looks for a menu that may have opened, and searches until its time is up when something in
  * the window does not answer: 5 s by itself, for a click that was done in 0.3 s.
@@ -52,7 +78,7 @@ const wasNotDone = (error: unknown) =>
   error instanceof Error && error.message.includes('"TIMEOUT"') && error.message.includes('"not_delivered"');
 
 /** The tools by which an agent sees and uses the apps of this computer: those of agent-desktop's it needs, in short. */
-export function computerTools(computer: Computer, user: ComputerUser): OwnTool[] {
+export function computerTools(computer: Computer, user: ComputerUser, pictured: Pictures = new Map()): OwnTool[] {
   const at = placeOf(user);
   const look = (command: string, args: Record<string, unknown>, ms?: number) =>
     computer.run(user, { command, args, ...(ms !== undefined && { ms }) });
@@ -64,6 +90,15 @@ export function computerTools(computer: Computer, user: ComputerUser): OwnTool[]
       if (wasNotDone(error)) return act(command, args);
       throw error;
     });
+  const windows = async (args: Record<string, unknown>) => (await look("list_windows", args)) as Window[];
+  const clickAt = async (window: string, at: Place, button: string) => {
+    const seen = pictured.get(window);
+    if (!seen) throw new Error("`at` is a place in the picture of a window: take one with computer_screenshot first");
+    const now = (await windows({})).find(({ id }) => id === window)?.bounds;
+    if (now?.width !== seen.bounds.width || now.height !== seen.bounds.height)
+      throw new Error("The window is not as it was in its picture. Take another one");
+    return act("mouse_click", { window_id: window, window_xy: placeIn(seen, at), button });
+  };
   return [
     define({
       name: "computer_windows",
@@ -71,7 +106,7 @@ export function computerTools(computer: Computer, user: ComputerUser): OwnTool[]
       description: "The windows of the apps that are open.",
       reads: true,
       input: z.object({ app: app.optional() }),
-      run: async (args) => windowsOf(await look("list_windows", args)),
+      run: async (args) => windowsOf(await windows(args)),
     }),
     define({
       name: "computer_look",
@@ -114,15 +149,30 @@ export function computerTools(computer: Computer, user: ComputerUser): OwnTool[]
       name: "computer_screenshot",
       title: "Take a picture of a window",
       description:
-        "A picture of a window, for what computer_look does not say, such as how it looks. It costs much more.",
+        "A picture of a window, for what computer_look does not say, such as how it looks or what is drawn in it. It " +
+        "costs much more. A place in it is for computer_click.",
       reads: true,
       input: z.object(where),
       run: async ({ app, window }) => {
         const folder = mkdtempSync(join(tmpdir(), "veynode-screen-"));
         try {
           const path = join(folder, "window.png");
-          await look("screenshot", { app, window_id: window, output_path: path });
-          return [{ type: "image", ...(await smallPicture(path, MOST_PIXELS)) }];
+          const open = await windows({ app });
+          // Of several the agent has to say which. The one in front would be a guess.
+          const one =
+            window === undefined ? (open.length === 1 ? open[0] : undefined) : open.find(({ id }) => id === window);
+          await look("screenshot", {
+            ...(one ? { window_id: one.id } : { app, window_id: window }),
+            output_path: path,
+          });
+          const size = sizeOf(path);
+          const image = { type: "image" as const, ...(await smallPicture(path, MOST_PIXELS)) };
+          if (!one?.bounds) return [image];
+          pictured.set(one.id, { picture: size, bounds: one.bounds });
+          return [
+            image,
+            { type: "text", text: `The window ${one.id}, ${size.width} x ${size.height} px in this picture` },
+          ];
         } finally {
           rmSync(folder, { recursive: true, force: true });
         }
@@ -131,26 +181,51 @@ export function computerTools(computer: Computer, user: ComputerUser): OwnTool[]
     define({
       name: "computer_wait",
       title: "Wait",
-      description: "Waits for a text to show in an app, or only for some time.",
+      description:
+        "Waits for a text to show in an app, for a thing that can be used, for a menu or the like to open, or only for " +
+        "some time.",
       reads: true,
       input: z.object({
         app: app.optional(),
         text: z.string().optional().describe("Until this shows in the app"),
+        ref: ref.optional().describe("Until this can be clicked"),
+        opens: z.enum(["menu", "sheet", "popover", "alert"]).optional().describe("Until the app has one open"),
         seconds: z.number().min(0.1).max(40).default(10).describe("How long at most"),
       }),
-      run: async ({ app, text, seconds }) => {
+      run: async ({ app, text, ref, opens, seconds }) => {
         const ms = Math.round(seconds * 1000);
-        await look("wait", text === undefined ? { ms } : { app, text, timeout: ms }, ms + 10_000);
-        return text === undefined ? "Waited" : "It is there";
+        const all = [
+          ...(text === undefined ? [] : [{ app, text }]),
+          ...(ref === undefined ? [] : [{ element: ref, predicate: "actionable" }]),
+          ...(opens === undefined ? [] : [{ app, surface: opens }]),
+        ];
+        if (all.length > 1) throw new Error("Wait for one thing at a time: `text`, `ref` or `opens`");
+        await look("wait", all[0] ? { ...all[0], timeout: ms } : { ms }, ms + 10_000);
+        return all[0] ? "It is there" : "Waited";
       },
     }),
     define({
       name: "computer_click",
       title: "Click",
-      description: "Clicks something, in the background.",
+      description:
+        "Clicks something, in the background: a ref, or where computer_look has none for it, such as in a drawing, a place.",
       reads: false,
-      input: z.object({ ref, button: z.enum(["left", "right"]).default("left") }),
-      run: ({ ref, button }) => click(button === "right" ? "right_click" : "click", { ref_id: ref }),
+      input: z.object({
+        ref: ref.optional(),
+        window: where.window,
+        at: z
+          .object({ x: z.number().min(0), y: z.number().min(0) })
+          .optional()
+          .describe("Without a ref: a place in the last picture of that window, in its px"),
+        button: z.enum(["left", "right"]).default("left"),
+      }),
+      run: ({ ref, window, at, button }) => {
+        if (ref !== undefined && at === undefined)
+          return click(button === "right" ? "right_click" : "click", { ref_id: ref });
+        if (ref !== undefined || at === undefined || window === undefined)
+          throw new Error("Say `ref`, or `window` and `at`");
+        return clickAt(window, at, button);
+      },
     }),
     define({
       name: "computer_type",
@@ -200,6 +275,55 @@ export function computerTools(computer: Computer, user: ComputerUser): OwnTool[]
       reads: false,
       input: z.object({ app }),
       run: ({ app }) => act("launch", { app }, { needs: opening(app, at) }),
+    }),
+    define({
+      name: "computer_close_app",
+      title: "Close an app",
+      description:
+        "Closes an app as its menu does: one with something unsaved asks, and stays open. The person is asked first.",
+      reads: false,
+      destroys: true,
+      input: z.object({ app }),
+      run: ({ app }) => act("close_app", { app }, { needs: closing(app, at) }),
+    }),
+    define({
+      name: "computer_window",
+      title: "Arrange a window",
+      description: "Makes a window another size, moves it, or minimizes, maximizes or restores it.",
+      reads: false,
+      input: z.object({
+        window: z.string().describe("The id of a window, from computer_windows"),
+        action: z.enum(["resize", "move", "minimize", "maximize", "restore"]),
+        width: z.number().min(1).optional().describe("For resize, with height"),
+        height: z.number().min(1).optional(),
+        x: z.number().optional().describe("For move, with y: where its upper left corner is to be on the screen"),
+        y: z.number().optional(),
+      }),
+      run: ({ window: window_id, action, width, height, x, y }) => {
+        if (action === "resize") {
+          if (width === undefined || height === undefined) throw new Error("resize needs `width` and `height`");
+          return act("resize_window", { window_id, width, height });
+        }
+        if (action === "move") {
+          if (x === undefined || y === undefined) throw new Error("move needs `x` and `y`");
+          return act("move_window", { window_id, x, y });
+        }
+        return act(action, { window_id });
+      },
+    }),
+    define({
+      name: "computer_clipboard",
+      title: "Use the clipboard",
+      description:
+        "Reads the text on the clipboard. With `text` it puts that there, in place " +
+        "of what the person has copied: only when they want it there, for computer_type needs no clipboard. They are " +
+        "asked first for both.",
+      reads: false,
+      input: z.object({ text: z.string().min(1).max(MOST_TEXT).optional() }),
+      run: async ({ text }) => {
+        if (text !== undefined) return act("clipboard_set", { text }, { real: true, needs: copying(at) });
+        return copiedOf(await computer.run(user, { command: "clipboard_get", args: {}, needs: pasting(at) }));
+      },
     }),
     define({
       name: "computer_mouse",
@@ -282,10 +406,42 @@ export function treeOf(said: unknown): string {
   return short([...(app ? [app] : []), ...lines].join("\n"));
 }
 
-type Window = { id: string; app_name: string; title?: string; is_focused?: boolean; minimized?: boolean };
+type Window = {
+  id: string;
+  app_name: string;
+  title?: string;
+  is_focused?: boolean;
+  minimized?: boolean;
+  bounds?: Size;
+};
+type Place = { x: number; y: number };
 
-function windowsOf(said: unknown): string {
-  const windows = said as Window[];
+/** How large a picture is once it was made smaller. A PNG has its size at the same place always. */
+function sizeOf(path: string): Size {
+  const png = readFileSync(path);
+  const [width, height] = [png.readUInt32BE(16), png.readUInt32BE(20)];
+  const by = Math.min(1, MOST_PIXELS / Math.max(width, height));
+  return { width: Math.round(width * by), height: Math.round(height * by) };
+}
+
+/** Where in a window a place of its picture is, as agent-desktop takes it. */
+function placeIn({ picture, bounds }: Pictured, { x, y }: Place): string {
+  if (x >= picture.width || y >= picture.height)
+    throw new Error(`The picture is only ${picture.width} x ${picture.height} px`);
+  const [across, down] = [bounds.width / picture.width, bounds.height / picture.height];
+  // With something around the window in it, such as a shadow, the click would go beside what the agent sees.
+  if (Math.abs(across / down - 1) > 0.03) throw new Error("The picture does not fit the window. Click a ref instead");
+  return `${Math.floor(x * across)},${Math.floor(y * down)}`;
+}
+
+function copiedOf(said: unknown): string {
+  const { text, found } = (said ?? {}) as { text?: unknown; found?: boolean };
+  if (text === "" || found === false) return "There is no text on the clipboard";
+  if (typeof text !== "string") throw new Error("What is on the clipboard could not be read as text");
+  return text.length <= MOST_TEXT ? text : `${text.slice(0, MOST_TEXT)}\n(Cut off here)`;
+}
+
+function windowsOf(windows: Window[]): string {
   if (windows.length === 0) return "No windows";
   return short(
     windows
