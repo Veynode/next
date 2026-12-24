@@ -7,13 +7,11 @@ import {
   motion,
   Reorder,
   transitions,
-  useDragControls,
 } from "@veynode/ui"
 import { XIcon } from "lucide-react"
 import {
   Fragment,
   type KeyboardEvent,
-  type PointerEvent,
   type ReactNode,
   type RefObject,
   useEffect,
@@ -22,14 +20,11 @@ import {
   useState,
 } from "react"
 
+import { useLift } from "../../shell/use-lift"
 import { CLOSE, CLOSE_OTHERS, CLOSE_RIGHT, othersOf, REOPEN, rightOf } from "./tab-menu"
 
 export type StripTab = { id: string; title: string; icon: ReactNode; count?: number | undefined }
 
-/** How long a finger rests on a tab to lift it; before that it scrolls the strip. */
-const LIFT = 300
-/** How far it may tremble meanwhile. */
-const SLOP = 4
 /** So much of the next tab is seen beside the one in front. */
 const EDGE = 20
 /** A dropped tab goes to its place in about 150ms, without swinging. */
@@ -74,7 +69,6 @@ export function TabStrip({
   const strip = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const refocus = useRef(false)
-  const lifted = useRef(false)
   /** The tab that is held outside the strip. */
   const [out, setOut] = useState<string>()
   /** The order while a tab is dragged. It is told once, when the tab is dropped. */
@@ -103,7 +97,7 @@ export function TabStrip({
     refocus.current = false
   }, [active, tabs.length])
   // A tab gets another title, or the strip another width.
-  const showAgain = useEffectEvent(() => !lifted.current && show())
+  const showAgain = useEffectEvent(() => !strip.current?.querySelector("[data-lifted]") && show())
   useEffect(() => {
     const observer = new ResizeObserver(() => showAgain())
     if (strip.current) observer.observe(strip.current)
@@ -115,7 +109,7 @@ export function TabStrip({
   useEffect(() => {
     const el = strip.current
     if (!el) return
-    const touch = (e: TouchEvent) => lifted.current && e.preventDefault()
+    const touch = (e: TouchEvent) => el.querySelector("[data-lifted]") && e.cancelable && e.preventDefault()
     const wheel = (e: WheelEvent) => {
       if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
       e.preventDefault()
@@ -232,7 +226,6 @@ export function TabStrip({
               still={held !== null && !order}
               list={list}
               out={out === tab.id}
-              onLift={(up) => (lifted.current = up)}
               onDrag={(at) => drag(tab.id, at)}
               onDrop={(keep) => drop(tab.id, keep)}
               onSelect={() => onSelect(tab.id)}
@@ -278,7 +271,6 @@ type TabProps = {
   still: boolean
   list: RefObject<HTMLDivElement | null>
   out: boolean
-  onLift: (up: boolean) => void
   onDrag: (at: { x: number; y: number }) => void
   /** Not to be kept: Escape, or its menu came. */
   onDrop: (keep: boolean) => void
@@ -290,77 +282,14 @@ type TabProps = {
   children: ReactNode
 }
 
-/** One tab. Motion drags it and moves the others; when a press is a drag is said here. */
+/** One tab. Motion drags it and moves the others; when a press is a drag, `useLift` says. */
 function Tab(props: TabProps) {
-  const {
-    tab,
-    selected,
-    width,
-    layout,
-    still,
-    list,
-    out,
-    onLift,
-    onDrag,
-    onDrop,
-    onSelect,
-    onClose,
-    onCloseWithX,
-    onKeyDown,
-  } = props
-  const controls = useDragControls()
-  const press = useRef<{ x: number; timer: number } | null>(null)
-  const kept = useRef(true)
-  const [up, setUp] = useState(false)
-
-  const lift = (is: boolean) => {
-    setUp(is)
-    onLift(is)
-  }
-  const letGo = () => {
-    clearTimeout(press.current?.timer)
-    press.current = null
-    lift(false)
-  }
-  const cancel = () => {
-    kept.current = false
-    controls.stop()
-    controls.cancel()
-    letGo()
-  }
-  const giveUp = useEffectEvent(cancel)
-  useEffect(() => {
-    if (!up) return
-    // Before what has the focus: a terminal would take it for its own.
-    const escape = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape") return
-      e.stopPropagation()
-      giveUp()
-    }
-    window.addEventListener("keydown", escape, { capture: true })
-    return () => window.removeEventListener("keydown", escape, { capture: true })
-  }, [up])
-  useEffect(() => () => clearTimeout(press.current?.timer), [])
-
-  const down = (e: PointerEvent) => {
-    if (e.button !== 0 || (e.target as Element).closest("[data-close]")) return
-    kept.current = true
-    if (e.pointerType !== "touch") {
-      // Also outside the window. An App it is dragged over leaves it the pointer (app.css). A finger is its tab's anyway.
-      e.currentTarget.setPointerCapture(e.pointerId)
-      controls.start(e)
-      return onSelect()
-    }
-    const start = e.nativeEvent
-    const timer = window.setTimeout(() => {
-      lift(true)
-      controls.start(start)
-    }, LIFT)
-    press.current = { x: e.clientX, timer }
-  }
+  const { tab, selected, width, layout, still, list, out, onDrag, onDrop, onSelect, onClose, onCloseWithX, onKeyDown } =
+    props
+  const { up, onMenu, item, handle } = useLift({ axis: "x", onDrop })
 
   return (
-    <ContextMenu onOpenChange={(opens) => opens && cancel()}>
+    <ContextMenu onOpenChange={(opens, details) => opens && !onMenu() && details.cancel()}>
       <ContextMenuTrigger
         render={
           <Reorder.Item
@@ -369,19 +298,11 @@ function Tab(props: TabProps) {
             layout="position"
             layoutDependency={layout}
             transition={still ? { duration: 0 } : transitions.settle}
-            dragListener={false}
-            dragControls={controls}
             // Between the first tab and the last.
             dragConstraints={list}
-            dragElastic={0}
-            dragMomentum={false}
             dragTransition={DROP}
-            onDragStart={() => lift(true)}
             onDrag={(_, { point }) => onDrag(point)}
-            onDragEnd={() => {
-              letGo()
-              onDrop(kept.current)
-            }}
+            {...item}
           />
         }
         role="tab"
@@ -399,11 +320,11 @@ function Tab(props: TabProps) {
           out ? "opacity-0" : "",
         ].join(" ")}
         style={{ flex: width ? `0 0 ${width}px` : undefined }}
-        onPointerDown={down}
-        // A finger that moves before the tab is lifted scrolls the strip.
-        onPointerMove={(e) => press.current && !up && Math.abs(e.clientX - press.current.x) > SLOP && letGo()}
-        onPointerUp={letGo}
-        onPointerCancel={cancel}
+        {...handle}
+        onPointerDown={(e) => {
+          handle.onPointerDown(e)
+          if (e.button === 0 && e.pointerType !== "touch" && !(e.target as Element).closest("[data-close]")) onSelect()
+        }}
         // A finger selects when it lifts: until then it may be scrolling.
         onClick={(e) => !(e.target as Element).closest("[data-close]") && onSelect()}
         // Or a middle press would start the browser's own scrolling.
