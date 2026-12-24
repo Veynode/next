@@ -1,9 +1,10 @@
 import { useMutation } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
-import { DialogHeader, DialogSubject, DialogTitle } from "@veynode/ui"
+import { DialogSubject } from "@veynode/ui"
 
 import { usePlace } from "../../data/node"
 import { nodeMutation } from "../../data/queries"
+import { Missing } from "../../shell/Missing"
 import { useSessionOf } from "../../shell/use-session-of"
 import { useWhere } from "./folder-name"
 import { IconChoice } from "./IconChoice"
@@ -14,12 +15,7 @@ export const TerminalIconDialog: OverlayComponent = ({ overlay }) => {
   const { session, missing } = useSessionOf(overlay)
   const where = useWhere()
   const paint = useMutation(nodeMutation("session/icon", usePlace(session?.id ?? "").node))
-  if (!session)
-    return (
-      <DialogHeader>
-        <DialogTitle>{missing}</DialogTitle>
-      </DialogHeader>
-    )
+  if (!session) return <Missing>{missing}</Missing>
   return (
     <>
       <DialogSubject icon={<SessionIcon session={session} size={32} />} name={session.title} place={where(session)} />

@@ -1,12 +1,13 @@
 import { useMutation } from "@tanstack/react-query"
 import { type OverlayComponent, useMode } from "@veynode/navigation/react"
-import { Action, Actions, DialogHeader, DialogSubject, DialogTitle } from "@veynode/ui"
+import { Action, Actions, DialogSubject } from "@veynode/ui"
 import { SquarePenIcon } from "lucide-react"
 
 import { usePlace } from "../../data/node"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { FolderIcon } from "../../shell/FolderIcon"
+import { Missing } from "../../shell/Missing"
 import { NEW_CHAT_HERE, startIn } from "../../shell/new-chat"
 import { useSessionOf } from "../../shell/use-session-of"
 import { folderName } from "./folder-name"
@@ -23,12 +24,7 @@ export const FolderDialog: OverlayComponent = ({ overlay }) => {
   const navigator = useAppNavigator()
   const phone = useMode() === "stack"
   const path = session?.cwd
-  if (path === undefined)
-    return (
-      <DialogHeader>
-        <DialogTitle>{missing}</DialogTitle>
-      </DialogHeader>
-    )
+  if (path === undefined) return <Missing>{missing}</Missing>
   return (
     <>
       <DialogSubject icon={<FolderIcon place={place} path={path} size={32} />} name={folderName(path)} place={path} />

@@ -5,6 +5,7 @@ import { useState } from "react"
 
 import { useNodes } from "../../data/node"
 import { accountQuery } from "../../shell/account"
+import { Missing } from "../../shell/Missing"
 import { useAccountChange } from "./InAccount"
 
 /** Asks before a device has to leave the account. `overlay.param`: which. */
@@ -18,11 +19,7 @@ export const RemoveDeviceDialog: OverlayComponent = ({ overlay, close }) => {
   if (device && device !== shown) setShown(device)
   if (!shown)
     return (
-      <DialogHeader>
-        <DialogTitle>
-          {account === undefined ? "Remove a device" : "This device is not in your account any more"}
-        </DialogTitle>
-      </DialogHeader>
+      <Missing>{account === undefined ? "Remove a device" : "This device is not in your account any more"}</Missing>
     )
   const { id, kind } = shown
   const name = places.find((place) => place.id === id)?.name ?? shown.name

@@ -16,9 +16,11 @@ import {
 import { type ComponentProps, useRef, useState } from "react"
 
 import { useNode, useNodes } from "../../data/node"
-import { type Place, placeKey } from "../../data/nodes"
+import type { Place } from "../../data/nodes"
 import { Labeled } from "../../shell/Labeled"
+import { Missing } from "../../shell/Missing"
 import { useServerSignIn } from "../../shell/server-sign-in"
+import { usePlaceOf } from "../../shell/use-place-of"
 import { useShake } from "../../shell/use-shake"
 import { changedPairs, keptPairs, pairsOf } from "./pairs"
 
@@ -30,37 +32,33 @@ const field: ComponentProps<"input"> = {
 
 /** Adds an MCP server to a computer: a program there, or an address. */
 export const ServerDialog: OverlayComponent = ({ overlay, close }) => {
-  const { status } = useNode()
   const { places } = useNodes()
-  const place = places.find((one) => placeKey(one) === overlay.param)
-  const title = place
-    ? `Add an MCP server${places.length > 1 ? ` to ${place.isHere ? "this computer" : place.name}` : ""}`
-    : status === "online"
-      ? "This computer is not in Settings any more"
-      : "Not connected"
+  const { place, missing } = usePlaceOf(overlay.param)
+  if (!place) return <Missing>{missing}</Missing>
+  const where = places.length > 1 ? ` to ${place.isHere ? "this computer" : place.name}` : ""
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{title}</DialogTitle>
+        <DialogTitle>Add an MCP server{where}</DialogTitle>
       </DialogHeader>
-      {place && <ServerForm node={place.node} onDone={close} />}
+      <ServerForm node={place.node} onDone={close} />
     </>
   )
 }
 
 /** Changes one that is there: `param` is its computer and its name. That stays, as chats know its Apps by it. */
 export const EditServerDialog: OverlayComponent = ({ overlay, close }) => {
-  const { places } = useNodes()
   const [at = "", ...words] = (overlay.param ?? "").split(" ")
   const name = words.join(" ")
-  const place = places.find((one) => placeKey(one) === at)
+  const { place, missing } = usePlaceOf(at)
   const server = place?.view.servers.find((one) => one.name === name)
+  if (!place || !server) return <Missing>{place?.view.status === "online" ? `${name} is not here` : missing}</Missing>
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{server ? `Edit ${name}` : `${name} is not here`}</DialogTitle>
+        <DialogTitle>Edit {name}</DialogTitle>
       </DialogHeader>
-      {place && server && <ServerForm node={place.node} server={server} onDone={close} />}
+      <ServerForm node={place.node} server={server} onDone={close} />
     </>
   )
 }

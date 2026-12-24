@@ -3,9 +3,7 @@ import type { OverlayComponent } from "@veynode/navigation/react"
 import {
   Action,
   Actions,
-  DialogHeader,
   DialogSubject,
-  DialogTitle,
   DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -19,6 +17,7 @@ import { ArchiveIcon, ArchiveRestoreIcon, BotIcon, CopyIcon, PaletteIcon, Pencil
 
 import { useAppNavigator } from "../../navigation"
 import { AgentIcon } from "../../shell/AgentIcon"
+import { Missing } from "../../shell/Missing"
 import { useSessionOf } from "../../shell/use-session-of"
 import { useWhere } from "./folder-name"
 import { SessionIcon } from "./SessionIcon"
@@ -99,12 +98,7 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
   const choice = useAgentChoice(session)
   const archive = useArchive(session)
   const where = useWhere()
-  if (!session)
-    return (
-      <DialogHeader>
-        <DialogTitle>{missing}</DialogTitle>
-      </DialogHeader>
-    )
+  if (!session) return <Missing>{missing}</Missing>
   return (
     <>
       <DialogSubject icon={<SessionIcon session={session} size={28} />} name={session.title} place={where(session)} />

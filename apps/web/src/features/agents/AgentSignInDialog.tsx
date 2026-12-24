@@ -4,31 +4,28 @@ import type { AgentSignIn } from "@veynode/protocol"
 import { Action, Actions, Button, DialogDescription, DialogHeader, DialogTitle, Spinner } from "@veynode/ui"
 import { SquareTerminalIcon, UserIcon } from "lucide-react"
 
-import { useNode, useNodes } from "../../data/node"
-import { type Place, placeKey } from "../../data/nodes"
+import type { Place } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
+import { Missing } from "../../shell/Missing"
+import { usePlaceOf } from "../../shell/use-place-of"
 import { agentsQuery, signInsQuery } from "./queries"
 import { useSessionLink } from "./session-link"
 
 /** The ways to sign in to an agent that was added. The overlay is about `<agent>:<computer>`. */
 export const AgentSignInDialog: OverlayComponent = ({ overlay, close }) => {
   const [id = "", computer] = (overlay.param ?? "").split(":")
-  const { status } = useNode()
-  const { places } = useNodes()
-  const place = places.find((one) => placeKey(one) === computer)
+  const { place, missing } = usePlaceOf(computer)
   const agent = place?.view.agents.find((one) => one.id === id)
+  if (!place || !agent)
+    return (
+      <Missing>{place?.view.status === "online" ? "This agent is not on that computer any more" : missing}</Missing>
+    )
   return (
     <>
       <DialogHeader>
-        <DialogTitle>
-          {agent
-            ? `Sign in to ${agent.name}`
-            : status === "online"
-              ? "This agent is not on that computer any more"
-              : "Not connected"}
-        </DialogTitle>
+        <DialogTitle>Sign in to {agent.name}</DialogTitle>
       </DialogHeader>
-      {place && agent && <Ways place={place} agent={agent} close={close} />}
+      <Ways place={place} agent={agent} close={close} />
     </>
   )
 }

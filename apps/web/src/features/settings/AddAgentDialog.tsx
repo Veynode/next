@@ -14,10 +14,12 @@ import {
 } from "@veynode/ui"
 import { useRef, useState } from "react"
 
-import { useNode, useNodes } from "../../data/node"
+import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { Labeled } from "../../shell/Labeled"
+import { Missing } from "../../shell/Missing"
+import { usePlaceOf } from "../../shell/use-place-of"
 import { useShake } from "../../shell/use-shake"
 import { agentsQuery } from "../agents/queries"
 import { pairsOf } from "./pairs"
@@ -26,23 +28,17 @@ const field = { autoCapitalize: "none", autoCorrect: "off", spellCheck: false } 
 
 /** Adds a program of the person's own that is an agent, to the computer `overlay.param`. */
 export const AddAgentDialog: OverlayComponent = ({ overlay, close }) => {
-  const { status } = useNode()
   const { places } = useNodes()
-  const place = places.find((one) => placeKey(one) === overlay.param)
-  const where = place && places.length > 1 ? ` to ${place.isHere ? "this computer" : place.name}` : ""
+  const { place, missing } = usePlaceOf(overlay.param)
+  if (!place) return <Missing>{missing}</Missing>
+  const where = places.length > 1 ? ` to ${place.isHere ? "this computer" : place.name}` : ""
   return (
     <>
       <DialogHeader>
-        <DialogTitle>
-          {place
-            ? `Add your own agent${where}`
-            : status === "online"
-              ? "This computer is not in Settings any more"
-              : "Not connected"}
-        </DialogTitle>
-        {place && <DialogDescription>Any program that speaks ACP, the Agent Client Protocol.</DialogDescription>}
+        <DialogTitle>Add your own agent{where}</DialogTitle>
+        <DialogDescription>Any program that speaks ACP, the Agent Client Protocol.</DialogDescription>
       </DialogHeader>
-      {place && <AgentForm place={place} close={close} />}
+      <AgentForm place={place} close={close} />
     </>
   )
 }

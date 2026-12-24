@@ -1,23 +1,18 @@
 import { useMutation } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
-import { DialogHeader, DialogSubject, DialogTitle } from "@veynode/ui"
+import { DialogSubject } from "@veynode/ui"
 
-import { useNodes } from "../../data/node"
-import { placeKey } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { ComputerIcon, usualComputer } from "../../shell/ComputerIcon"
+import { Missing } from "../../shell/Missing"
+import { usePlaceOf } from "../../shell/use-place-of"
 import { COMPUTERS, IconChoice } from "../agents/IconChoice"
 
 /** A computer's icon, to choose. The computer keeps it itself, so it is the same on every device. */
 export const ComputerIconDialog: OverlayComponent = ({ overlay }) => {
-  const place = useNodes().places.find((one) => placeKey(one) === overlay.param)
+  const { place, missing } = usePlaceOf(overlay.param)
   const set = useMutation(nodeMutation("config/set", place?.node))
-  if (!place)
-    return (
-      <DialogHeader>
-        <DialogTitle>This computer is not in Settings any more</DialogTitle>
-      </DialogHeader>
-    )
+  if (!place) return <Missing>{missing}</Missing>
   return (
     <>
       <DialogSubject icon={<ComputerIcon place={place} size={32} />} name={place.name} />

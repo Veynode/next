@@ -2,36 +2,35 @@ import { useMutation } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { DialogHeader, DialogTitle } from "@veynode/ui"
 
-import { useNodes } from "../../data/node"
-import { placeKey } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
+import { Missing } from "../../shell/Missing"
 import { RenameForm } from "../../shell/RenameForm"
+import { usePlaceOf } from "../../shell/use-place-of"
 
 /** Gives a computer another name. It keeps that itself, so it is the same on every device. */
 export const ComputerNameDialog: OverlayComponent = ({ overlay, close }) => {
-  const place = useNodes().places.find((one) => placeKey(one) === overlay.param)
+  const { place, missing } = usePlaceOf(overlay.param)
   const renaming = useMutation({
     ...nodeMutation("config/set", place?.node),
     onSuccess: close,
   })
-  const usual = place?.view.name
+  if (!place) return <Missing>{missing}</Missing>
+  const usual = place.view.name
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{place ? "Rename computer" : "This computer is not in Settings any more"}</DialogTitle>
+        <DialogTitle>Rename computer</DialogTitle>
       </DialogHeader>
-      {place && (
-        <RenameForm
-          label="Name"
-          name={place.name}
-          usual={usual}
-          maxLength={100}
-          busy={renaming.isPending}
-          error={renaming.error}
-          onRename={(name) => renaming.mutate({ name: name === usual ? null : name })}
-          onSame={close}
-        />
-      )}
+      <RenameForm
+        label="Name"
+        name={place.name}
+        usual={usual}
+        maxLength={100}
+        busy={renaming.isPending}
+        error={renaming.error}
+        onRename={(name) => renaming.mutate({ name: name === usual ? null : name })}
+        onSame={close}
+      />
     </>
   )
 }
