@@ -114,15 +114,42 @@ test("what is long goes packed, and comes whole and in order with what is not", 
   await Promise.all([a.until("ready Server"), b.until("ready Laptop")]);
   const stream = one.open("page");
   const [text, bytes, picture] = ["é long ".repeat(20_000), new Uint8Array(2000).fill(7), new Uint8Array(3000)];
+  // Packed it is longer than it was.
+  const noise = new Uint8Array(randomBytes(1500));
   stream.send(text);
   stream.send("short");
   stream.send(bytes, true);
+  stream.send(noise, true);
   stream.send(picture);
   stream.send("end");
   await b.until("end");
-  expect(b.said.slice(2)).toEqual([text, "short", `bytes ${[...bytes].join()}`, `bytes ${[...picture].join()}`, "end"]);
+  const said = (all: Uint8Array) => `bytes ${[...all].join()}`;
+  expect(b.said.slice(2)).toEqual([text, "short", said(bytes), said(noise), said(picture), "end"]);
   // The picture is as long as it was.
-  expect(bytesOf(seen)).toBeWithin(3000, 8000);
+  expect(bytesOf(seen)).toBeWithin(3000, 9000);
+});
+
+test("how long something packed is hardly ever tells whether a stranger's words in it are those of a secret", async () => {
+  const { a, b, one, seen } = connect(side(), side(), undefined, deflate);
+  await Promise.all([a.until("ready Server"), b.until("ready Laptop")]);
+  const stream = one.open("page");
+  const word = (seed: string) => new Bun.CryptoHasher("sha256").update(seed).digest("base64url").slice(0, 32);
+  const [rounds, guesses] = [200, 5];
+  for (let round = 0; round < rounds; round++) {
+    const secret = word(`secret ${round}`);
+    // It is longer each time: what is on the edge of a length shows.
+    const log = Array.from({ length: 50 + round }, (_, at) => word(`${round} ${at}`)).join(" ");
+    for (let guess = 0; guess < guesses; guess++)
+      stream.send(
+        JSON.stringify({ key: secret, log, said: `"key":"${guess === 0 ? secret : word(`guess ${guess}`)}` }),
+      );
+  }
+  stream.send("end");
+  await b.until("end");
+  const lengths = seen.slice(-rounds * guesses - 1, -1).map(({ length }) => length);
+  const told = Array.from({ length: rounds }, (_, at) => new Set(lengths.slice(at * guesses, (at + 1) * guesses)));
+  // Each of them does when the lengths are not rounded.
+  expect(told.filter(({ size }) => size > 1).length).toBeLessThan(rounds / 10);
 });
 
 test("one that cannot unpack gets a long text as it is", async () => {

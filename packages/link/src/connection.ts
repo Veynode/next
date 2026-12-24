@@ -48,7 +48,7 @@ const Kind = { about: 0, open: 1, text: 2, binary: 3, close: 4, ping: 5 } as con
 const HEAD = 5;
 /** On the kind of a frame: the next one of its stream goes on where it ends. */
 const PART = 0x80;
-/** On the kind of all frames of a text or bytes that were packed, each message by itself. */
+/** On the kind of all frames of a text or bytes that were packed, each message by itself, and are `rounded`. */
 const PACKED = 0x40;
 const PART_BYTES = 1024 * 1024;
 /** No frame is longer, so a wire can refuse what is: a stranger too could send it. */
@@ -61,6 +61,10 @@ const MOST_BYTES = 256 * 1024 * 1024;
 const MOST_WAITING = MOST_BYTES + 4 * PART_BYTES;
 /** What is shorter fits in the same few packets either way. */
 const LEAST_PACKED = 1024;
+/** What is packed is as long as a multiple of this, or of a sixteenth of itself where that is more. */
+const LEAST_STEP = 1024;
+/** How long it was before that: comes first. */
+const LENGTH = 4;
 /** It is packed in one go, and nothing else is done meanwhile. More must not come out of what is unpacked either. */
 const MOST_PACKED = 4 * 1024 * 1024;
 
@@ -244,7 +248,8 @@ export class Connection {
         const [kind, bytes] = typeof data === "string" ? [Kind.text, encoder.encode(data)] : [Kind.binary, data];
         const isWorthIt = packs && bytes.length >= LEAST_PACKED && bytes.length <= Math.min(this.#unpacks, MOST_PACKED);
         const packed = isWorthIt ? this.wire.pack?.(bytes) : undefined;
-        if (packed && packed.length < bytes.length) this.#send(kind | PACKED, id, packed);
+        // Also when it got no shorter: that would tell something of it.
+        if (packed) this.#send(kind | PACKED, id, rounded(packed));
         else this.#send(kind, id, bytes);
       },
       close: () => {
@@ -339,8 +344,25 @@ function canUnpack(): boolean {
   }
 }
 
-async function unpacked(packed: Uint8Array): Promise<Uint8Array> {
-  const all: Uint8Array[] = [];
+/**
+ * Whoever passes it on sees how long it is. Packed, a message is some bytes shorter when what a stranger wrote in it is
+ * also elsewhere in it, such as in a secret: so its length is one of a few. By chance it would be another one each time,
+ * and the mean of many would tell.
+ */
+function rounded(packed: Uint8Array): Uint8Array {
+  const bytes = LENGTH + packed.length;
+  const step = Math.max(LEAST_STEP, 2 ** Math.floor(Math.log2(bytes)) / 16);
+  const all = new Uint8Array(Math.ceil(bytes / step) * step);
+  new DataView(all.buffer).setUint32(0, packed.length);
+  all.set(packed, LENGTH);
+  return all;
+}
+
+/** `all`: as `rounded` made it. */
+async function unpacked(all: Uint8Array): Promise<Uint8Array> {
+  const length = new DataView(all.buffer, all.byteOffset, all.byteLength).getUint32(0);
+  const packed = all.subarray(LENGTH, LENGTH + length);
+  const parts: Uint8Array[] = [];
   let bytes = 0;
   const stream = new Blob([packed as Uint8Array<ArrayBuffer>]).stream();
   const reader = stream.pipeThrough(new DecompressionStream("deflate-raw")).getReader();
@@ -350,7 +372,7 @@ async function unpacked(packed: Uint8Array): Promise<Uint8Array> {
       void reader.cancel();
       throw new Error("It sent too much at once");
     }
-    all.push(read.value);
+    parts.push(read.value);
   }
-  return concat(...all);
+  return concat(...parts);
 }
