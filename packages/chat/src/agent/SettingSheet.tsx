@@ -44,8 +44,6 @@ export type SheetProps = {
   /** What opens it: a `DialogTrigger`. */
   trigger: ReactNode
   title: string
-  /** As that of a page. */
-  tall?: boolean
   /** What a menu has in a menu of its own. One that is gone while it is open leads back. */
   pages?: Record<string, SheetPage>
   onOpen?: () => void
@@ -58,13 +56,13 @@ export type SheetProps = {
 const TURN = { type: "tween", duration: duration.travel, ease: ease.out } as const
 
 /** A menu on a phone: a drawer with rows for a finger, and pages where the menu has menus. */
-export function Sheet({ trigger, title, tall = false, pages = {}, onOpen, finalFocus, children }: SheetProps) {
+export function Sheet({ trigger, title, pages = {}, onOpen, finalFocus, children }: SheetProps) {
   const [open, setOpen] = useState(false)
   const [at, setAt] = useState<string>()
   const close = () => setOpen(false)
   const page = at === undefined ? undefined : pages[at]
   const shown = page && at !== undefined ? `page ${at}` : "menu"
-  const high = page ? page.tall : tall
+  const high = page?.tall
   const { popup, frame, leave } = useTurn(shown)
   const go = (to: string | undefined) => {
     leave()

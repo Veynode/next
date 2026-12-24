@@ -239,7 +239,17 @@ function SearchedSub({ icon, title, search, searched, rows }: SearchedSubProps) 
   )
 }
 
-/** The same for a finger. */
+/** Its rows in the sheet, which closes with the choice. */
+const closing = (rows: Rows, close: () => void): Rows => ({
+  ...rows,
+  brief: true,
+  onChoose: (name) => {
+    rows.onChoose(name)
+    close()
+  },
+})
+
+/** The same for a finger. What is long has a page of its own, with all of the sheet for it. */
 function AddSheet(props: SharedProps & { mode: Select | undefined; onConfigure: OnConfigure }) {
   const { button, sources, onSource, later, mode, onConfigure, waits, title, search, searched, rows, onOpen, backTo } =
     props
@@ -248,7 +258,6 @@ function AddSheet(props: SharedProps & { mode: Select | undefined; onConfigure: 
     <Sheet
       trigger={<DialogTrigger render={button} />}
       title="Add"
-      tall={waits || searched}
       pages={{
         ...(mode && {
           mode: {
@@ -260,84 +269,76 @@ function AddSheet(props: SharedProps & { mode: Select | undefined; onConfigure: 
           mention: {
             title: MENTION,
             tall: isLong(mentions),
-            content: (close) => {
-              const choose = (name: string) => {
-                mentions.onChoose(name)
-                close()
-              }
-              return isLong(mentions) ? (
-                <SearchedRows {...mentions} brief onChoose={choose} {...MENTION_SEARCH} />
+            content: (close) =>
+              isLong(mentions) ? (
+                <SearchedRows {...closing(mentions, close)} {...MENTION_SEARCH} />
               ) : (
-                <ChoiceRows {...mentions} brief onChoose={choose} />
-              )
-            },
+                <ChoiceRows {...closing(mentions, close)} />
+              ),
+          },
+        }),
+        ...(searched && {
+          offered: {
+            title,
+            tall: true,
+            content: (close) => <SearchedRows {...closing(rows, close)} {...search} />,
           },
         }),
       }}
       onOpen={onOpen}
       finalFocus={() => backTo() ?? true}
     >
-      {({ close, go }) => {
-        const brief = {
-          ...rows,
-          brief: true,
-          onChoose: (name: string) => {
-            rows.onChoose(name)
-            close()
-          },
-        }
-        return (
-          <>
-            <div className="grid flex-none auto-cols-fr grid-flow-col gap-2">
-              {sources.map((source) => (
-                <button
-                  key={source}
-                  type="button"
-                  data-slot="add-source"
-                  onClick={() => {
-                    onSource(source)
-                    close()
-                  }}
-                >
-                  <Sticker kind={SOURCES[source].sticker} size={36} />
-                  {SOURCES[source].name}
-                </button>
-              ))}
+      {({ close, go }) => (
+        <>
+          <div className="grid flex-none auto-cols-fr grid-flow-col gap-2">
+            {sources.map((source) => (
+              <button
+                key={source}
+                type="button"
+                data-slot="add-source"
+                onClick={() => {
+                  onSource(source)
+                  close()
+                }}
+              >
+                <Sticker kind={SOURCES[source].sticker} size={36} />
+                {SOURCES[source].name}
+              </button>
+            ))}
+          </div>
+          {(mode || later || mentions || searched) && (
+            <div className="flex-none">
+              <Actions>
+                {mentions && <PageRow name={MENTION} value={undefined} onClick={() => go("mention")} />}
+                {searched && <PageRow name={title} value={undefined} onClick={() => go("offered")} />}
+                {later && (
+                  <PageRow
+                    name={LATER}
+                    value={undefined}
+                    disabled={later.disabled}
+                    onClick={() => {
+                      close()
+                      later.onOpen()
+                    }}
+                  />
+                )}
+                {mode && <PageRow name={modeTitleOf(mode)} value={modeNameOf(mode)} onClick={() => go("mode")} />}
+              </Actions>
             </div>
-            {(mode || later || mentions) && (
-              <div className="flex-none">
-                <Actions>
-                  {mentions && <PageRow name={MENTION} value={undefined} onClick={() => go("mention")} />}
-                  {later && (
-                    <PageRow
-                      name={LATER}
-                      value={undefined}
-                      disabled={later.disabled}
-                      onClick={() => {
-                        close()
-                        later.onOpen()
-                      }}
-                    />
-                  )}
-                  {mode && <PageRow name={modeTitleOf(mode)} value={modeNameOf(mode)} onClick={() => go("mode")} />}
-                </Actions>
-              </div>
-            )}
-            {waits ? (
-              <Spinner className="m-auto" />
-            ) : searched ? (
-              <SearchedRows {...brief} {...search} />
-            ) : (
-              rows.choices.length > 0 && (
-                <section className="flex flex-col gap-1.5">
-                  <h3 className="px-3.5 text-sm text-muted-foreground">{title}</h3>
-                  <ChoiceRows {...brief} />
-                </section>
-              )
-            )}
-          </>
-        )
-      }}
+          )}
+          {waits ? (
+            <Spinner className="mx-auto my-3" />
+          ) : (
+            !searched &&
+            rows.choices.length > 0 && (
+              <section className="flex flex-col gap-1.5">
+                <h3 className="px-3.5 text-sm text-muted-foreground">{title}</h3>
+                <ChoiceRows {...closing(rows, close)} />
+              </section>
+            )
+          )}
+        </>
+      )}
     </Sheet>
   )
 }
