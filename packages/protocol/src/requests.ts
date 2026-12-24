@@ -280,7 +280,8 @@ const requestSchemas = {
     z.object({ sessionId, kind: z.literal("app"), appId }),
     /** One of a server's `entries`: its tool is called, without arguments, and the tab is there when that is done. */
     z.object({ sessionId, kind: z.literal("entry"), server: serverName, tool: z.string().min(1), instead }),
-    z.object({ sessionId, kind: z.literal("terminal"), instead }),
+    /** `for`: what lets Veynode's own browser start stands behind the prompt, for the person to run. */
+    z.object({ sessionId, kind: z.literal("terminal"), instead, for: z.literal("browser").optional() }),
     z.object({ sessionId, kind: z.literal("chat"), instead, prompt: prompt.optional() }),
   ]),
   "bench/close": z.object({ sessionId, tabIds: z.array(z.string()).min(1) }),

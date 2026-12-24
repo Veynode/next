@@ -29,7 +29,8 @@ import { keepSplit, useSplit } from "./use-split"
 
 type Wanted =
   | { kind: "blank" }
-  | { kind: "terminal" | "chat" | "details" | "files" | "desktop"; instead?: string | undefined }
+  | { kind: "terminal"; instead?: string | undefined; for?: "browser" }
+  | { kind: "chat" | "details" | "files" | "desktop"; instead?: string | undefined }
   | { kind: "own"; app: OwnApp; instead?: string | undefined }
   | { kind: "web"; url?: string | undefined; instead?: string | undefined }
   | { kind: "app"; appId: string }

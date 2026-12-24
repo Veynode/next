@@ -2,6 +2,7 @@ import { closeSync } from "node:fs";
 import { connect, type NetConnectOpts } from "node:net";
 
 import { ended, isWindows } from "../../programs";
+import { NotAllowed } from "./allow";
 
 export type Fields = Record<string, unknown>;
 type Said = {
@@ -95,6 +96,8 @@ export class BrowserProcess extends BrowserLink {
     try {
       await this.send("Browser.getVersion");
     } catch (error) {
+      if (/SUID sandbox helper binary was found|No usable sandbox/.test(this.#said))
+        throw new NotAllowed("Linux does not let the browser protect itself from the pages", { cause: error });
       throw new Error(whyNot(this.#said) ?? "The browser of that computer does not start", { cause: error });
     } finally {
       clearTimeout(late);
@@ -168,11 +171,6 @@ function writerOf(to: number): { write: (text: string) => void; end: () => void 
 
 /** What a browser prints when Linux does not let it start, in words that help. */
 function whyNot(said: string): string | undefined {
-  const [, helper] = /SUID sandbox helper binary was found.*?make sure that (\S+)/s.exec(said) ?? [];
-  if (helper)
-    return `Linux does not let the browser protect itself from the pages. Allow it there once: sudo chown root ${helper} && sudo chmod 4755 ${helper}`;
-  if (/No usable sandbox/.test(said))
-    return "Linux does not let the browser protect itself from the pages, so it does not start";
   if (/Running as root without/.test(said))
     return "The browser does not run as root. Start Veynode as another user there";
   const [, missing] = /error while loading shared libraries: (\S+):/.exec(said) ?? [];

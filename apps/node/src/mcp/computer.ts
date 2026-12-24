@@ -1,4 +1,6 @@
 import type { ComputerPermission, ComputerUse, ComputerUseStatus } from "@veynode/protocol";
+import { chmodSync, statSync } from "node:fs";
+import { dirname } from "node:path";
 
 import { answerOf } from "../programs";
 import { type Ask, Consent, type Need } from "./consent";
@@ -217,6 +219,7 @@ export class Computer {
   }
 
   async #startWith(program: string): Promise<Programs> {
+    closeToOthers(dirname(program));
     const session = await sessionOf(program);
     const command = [this.#options.holder, program, ...(session === undefined ? [] : ["--session", session])]
       .filter((word) => word !== undefined)
@@ -375,6 +378,20 @@ function inFrame({ ref_id, role = "", states, children = [] }: Part): string | u
 
 /** Behind what happens on another computer than the agent's. */
 export const on = (at: string | undefined): string => (at === undefined ? "" : ` on ${at}`);
+
+/**
+ * On Linux agent-desktop writes to the clipboard only from a folder that no other account can write to. Ubuntu lets the
+ * person's group write to what is unpacked there, by whichever way Veynode was installed.
+ */
+function closeToOthers(folder: string): void {
+  if (process.platform === "win32") return;
+  try {
+    const { mode } = statSync(folder);
+    if (mode & 0o022) chmodSync(folder, mode & 0o7755);
+  } catch {
+    // Another account's, such as root's. Then only the clipboard does not work.
+  }
+}
 
 /**
  * What agent-desktop keeps the refs of Veynode and its pointer in. There is one for good, for an agent may come back to a
