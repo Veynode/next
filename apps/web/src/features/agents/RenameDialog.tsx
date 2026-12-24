@@ -6,6 +6,7 @@ import { usePlace } from "../../data/node"
 import { nodeMutation } from "../../data/queries"
 import { RenameForm } from "../../shell/RenameForm"
 import { useSessionOf } from "../../shell/use-session-of"
+import { SuggestTitle } from "./SuggestTitle"
 
 /** Gives a session another title. */
 export const RenameDialog: OverlayComponent = ({ overlay, close }) => {
@@ -31,6 +32,7 @@ export const RenameDialog: OverlayComponent = ({ overlay, close }) => {
           error={renaming.error}
           onRename={(title) => renaming.mutate({ sessionId: session.id, title })}
           onSame={close}
+          inField={(field, write) => <SuggestTitle session={session} field={field} onTitle={write} />}
         />
       )}
     </>

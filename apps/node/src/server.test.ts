@@ -971,6 +971,17 @@ test("sessions are still there after a restart and go on", async () => {
   expect(await entry("update")).toMatchObject({ update: { content: { text: "You said two" } } });
 });
 
+test("the agent is asked for a title without the chat hearing of it", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("Fix the header");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  expect(await ask("session/suggest_title", { sessionId })).toStartWith("You said");
+  await ask("session/prompt", { sessionId, prompt: text("Thanks") });
+  // Right after the prompt, the answer and the end of the first turn.
+  expect(await entry("prompt")).toMatchObject({ seq: 4, content: text("Thanks") });
+});
+
 test("a session is called what its agent says, until the person renames it", async () => {
   const before = await browser();
   const sessionId = await before.begin("title");
