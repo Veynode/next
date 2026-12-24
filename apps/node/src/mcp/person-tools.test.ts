@@ -128,6 +128,14 @@ test("asks only for a setting that lets agents do more", async () => {
   }
 });
 
+test("does not say that it changed a setting it does not know", async () => {
+  for (const wrong of [{ autoUpdates: false }, { terminal: { size: 16 } }, { web: { home: "x" } }]) {
+    const { call, did } = setup();
+    expect((await call("change_settings", wrong)).isError).toBe(true);
+    expect(did).toEqual([]);
+  }
+});
+
 test("installs an agent once, after the person said yes", async () => {
   const { call, asked, did, installing } = setup();
   expect((await call("install_agent", { agent: "google" })).text).toContain("Gemini CLI (gemini)");

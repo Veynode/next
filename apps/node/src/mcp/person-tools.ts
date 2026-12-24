@@ -274,10 +274,10 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
     reads: true,
     input: z.object({}),
     run: () => {
-      const { terminal, computerUse, web: chosen, name, problem } = config.get();
+      const { terminal, computerUse, autoUpdate, web: chosen, name, problem } = config.get();
       const { found, own } = web.engines;
       return JSON.stringify({
-        ...{ name, terminal, computerUse, web: chosen, problem },
+        ...{ name, terminal, computerUse, autoUpdate, web: chosen, problem },
         engines: [
           { id: "auto", is: "Veynode's own browser when it is installed, or else an empty one of those here" },
           ...(own.isInstalled ? [{ id: "electron", is: "Veynode's own browser" }] : []),
@@ -296,16 +296,22 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
 }
 
 const { terminal, web } = settings.shape;
-const change = z.object({
+/** Strict all the way down: what it does not know would be left out, and still be called changed. */
+const change = z.strictObject({
   name: settings.shape.name.unwrap().nullable().optional().describe("Of this computer. null: as its system calls it"),
-  terminal: terminal.partial().optional(),
+  terminal: terminal.partial().strict().optional(),
   computerUse: z.boolean().optional().describe("Whether agents may ask to use this computer's apps"),
+  autoUpdate: z
+    .boolean()
+    .optional()
+    .describe("Whether Veynode changes to a new version by itself while nobody uses it"),
   web: web
     .partial()
+    .strict()
     .optional()
     .describe("engine: an id of `engines`. closedToAgents: all sites whose pages agents never see, as bank.example"),
   appearance: z
-    .object({ theme: z.enum(THEMES).optional(), color: z.enum(ACCENTS).optional() })
+    .strictObject({ theme: z.enum(THEMES).optional(), color: z.enum(ACCENTS).optional() })
     .optional()
     .describe("How Veynode looks, only on the devices that show this chat now"),
   servers: z.record(z.string(), z.boolean()).optional().describe("MCP servers to switch on or off, by name"),
