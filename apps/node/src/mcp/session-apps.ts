@@ -54,7 +54,7 @@ const LONGEST_WORD = 1000;
 /** What a toast has room for. */
 const LONGEST_REASON = 200;
 
-type How = Pick<Params<"app/call">, "pressed" | "unasked">;
+type How = Pick<Params<"app/call">, "pressed" | "unasked" | "starting">;
 
 /** The Apps in one session: those the agent's calls bring, and what they ask for. */
 export class SessionApps {
@@ -72,8 +72,6 @@ export class SessionApps {
 
   /** What the agent's calls bring to Apps that show already. */
   readonly #coming = new Map<string, Promise<CallToolResult | null>>();
-  /** Those that have started, and have not asked for what the agent's call brought. */
-  readonly #started = new Set<string>();
 
   constructor(servers: McpServers, session: AppsSession) {
     this.#servers = servers;
@@ -167,7 +165,6 @@ export class SessionApps {
       return { server: own.name, view: await own.view(uri) };
     }
     const { server, view } = this.#app(appId);
-    this.#started.add(appId);
     return { server, view: this.#session.readView(view) };
   }
 
@@ -186,7 +183,7 @@ export class SessionApps {
 
   /** An App calls a tool of its server. `how`: see `app/call` in the protocol. */
   async call(appId: string, name: string, args: Record<string, unknown>, how: How): Promise<AppResult> {
-    const { pressed, unasked } = how;
+    const { pressed, unasked, starting } = how;
     // Awaited here: Bun takes one that fails at once for an error nobody handles.
     if (isOwn(appId)) return await this.#callOwn(appId, name, args, pressed);
     const app = this.#app(appId);
@@ -203,7 +200,7 @@ export class SessionApps {
       // One that keeps itself up to date would fill the conversation, and so would each touch of a live screen.
       return pressed && !isLive(tool) ? this.#callLogged(app, tool, args) : server.call(name, args);
     }
-    const brought = !pressed && (await this.#broughtTo(app, tool, args));
+    const brought = starting && !pressed && (await this.#broughtTo(app, tool, args));
     if (brought) return brought;
     if (unasked) throw new Error("The person has to allow this, and has not used the App yet");
     const mine = JSON.stringify([appId, name]);
@@ -312,15 +309,13 @@ export class SessionApps {
 
   /**
    * Many Apps call the very tool that brought them as they start, though the spec hands them its result. They get that
-   * one: nothing runs twice, and there is nothing to ask. Once for each start, as later they want to know what is new.
+   * one: nothing runs twice, and there is nothing to ask. Only as they start: later they want to know what is new.
    */
   async #broughtTo(app: AppCall, tool: Tool, args: Record<string, unknown>): Promise<AppResult | undefined> {
-    if (!this.#started.has(app.id) || tool.name !== app.tool) return undefined;
+    if (tool.name !== app.tool) return undefined;
     if (!Bun.deepEquals(withDefaults(tool, args), withDefaults(tool, app.input))) return undefined;
     const result = await (this.#coming.get(app.id) ?? resultIn(this.#session.events("app_result"), app.id)?.result);
-    if (!result || result.isError) return undefined;
-    this.#started.delete(app.id);
-    return result;
+    return result && !result.isError ? result : undefined;
   }
 
   async #show(call: Omit<AppCall, "view">, reading: Promise<AppView>, calling: Promise<CallToolResult>): Promise<void> {

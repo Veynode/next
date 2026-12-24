@@ -441,20 +441,18 @@ test("the person opens an App by themselves where its server declares it, and no
   expect(await (await browser()).find(known)).toMatchObject({ entries, status: "off" });
 });
 
-test("an App that starts with the call that brought it gets its result, once, and nothing runs again", async () => {
+test("an App that starts with the call that brought it gets its result, and nothing runs again", async () => {
   const { ask, heard, forget, sessionId, appId } = await withApp();
-  const call = (args: Record<string, unknown>, tool = "preview") =>
-    ask("app/call", { sessionId, appId, tool, arguments: args, pressed: false, unasked: true });
-  // It has not started.
-  expect(await refusal(call({ discount: 20 }))).toContain("has not used the App");
-  await ask("app/open", { sessionId, appId });
+  const call = (args: Record<string, unknown>, tool = "preview", starting = true) =>
+    ask("app/call", { sessionId, appId, tool, arguments: args, pressed: false, unasked: true, starting });
   forget();
+  // What the server takes for what is not said is the same. Its page may load again, in another place.
+  for (let start = 0; start < 2; start++)
+    expect(await call({ discount: 20, currency: "EUR" })).toMatchObject({ structuredContent: { shown: true } });
   expect(await refusal(call({ discount: 30, currency: "EUR" }))).toContain("has not used the App");
   expect(await refusal(call({ discount: 20 }, "apply"))).toContain("has not used the App");
-  // What the server takes for what is not said is the same.
-  expect(await call({ discount: 20, currency: "EUR" })).toMatchObject({ structuredContent: { shown: true } });
+  expect(await refusal(call({ discount: 20 }, "preview", false))).toContain("has not used the App");
   expect(heard.some((message) => "event" in message && message.event === "log")).toBe(false);
-  expect(await refusal(call({ discount: 20 }))).toContain("has not used the App");
 });
 
 test("a question of an App goes with its tab, and what is always allowed is still that after a restart", async () => {

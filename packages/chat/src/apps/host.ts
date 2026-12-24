@@ -65,12 +65,12 @@ export type AppSource = Omit<
 > & {
   /**
    * `pressed`: the person has just pressed something in the App, so it does not act by itself. `unasked`: it runs in
-   * the conversation, and nobody has touched it yet.
+   * the conversation, and nobody has touched it yet. `starting`: since its page loaded the tool has not answered it.
    */
   onCall: (
     tool: string,
     args: Record<string, unknown>,
-    how: { pressed: boolean; unasked: boolean },
+    how: { pressed: boolean; unasked: boolean; starting: boolean },
   ) => ReturnType<AppHandlers["onCall"]>
   /** The App's page, and the address of the sandbox it runs in. */
   onOpen: () => Promise<AppPage>
@@ -120,6 +120,8 @@ export class AppHost {
   private measured = false
   /** So many of its calls have no answer yet. */
   private calls = 0
+  /** The tools that have answered it since its page loaded. */
+  private readonly answered = new Set<string>()
   /** Since then it has all it needs to draw what it is: see `firstHeight`. */
   private drawsFrom = 0
   /** What it wants the agent to know since it started, though nobody has touched it. */
@@ -163,8 +165,13 @@ export class AppHost {
           const { load } = this.bridge
           this.calls++
           const result = await source
-            .onCall(tool, args, { pressed, unasked: !pressed && this.isUntouched() })
+            .onCall(tool, args, {
+              pressed,
+              unasked: !pressed && this.isUntouched(),
+              starting: !this.answered.has(tool),
+            })
             .finally(() => this.calls--)
+          if (load === this.bridge.load) this.answered.add(tool)
           if (pressed && result.isError && (this.parked || load !== this.bridge.load))
             source.onFail?.(textOf(result.content))
           return result
@@ -374,6 +381,7 @@ export class AppHost {
   private unload() {
     this.bridge.restart()
     this.said = undefined
+    this.answered.clear()
     this.untold = undefined
     clearTimeout(this.revealing)
     clearTimeout(this.late)
