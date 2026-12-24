@@ -24,9 +24,9 @@ const MARGIN = 16
 type Running = { at: { sessionId: string; appId: string }; server: string | undefined; host: AppHost }
 
 /**
- * The Apps that run in this page, by session. One has its tab in the bench, or is the last of the conversation and runs
- * there. It lives on while the person looks at something else, so that it is as they left it when they come back, and
- * ends with its tab, or when another one is the last.
+ * The Apps that run in this page, by session. One has its tab in the bench, or is the last that the agent brought and
+ * runs in the conversation. It lives on while the person looks at something else, so that it is as they left it when
+ * they come back, and ends with its tab, or when another one is the last.
  */
 export class AppStore {
   /** An App wants to lead somewhere. The app's root asks the person. */

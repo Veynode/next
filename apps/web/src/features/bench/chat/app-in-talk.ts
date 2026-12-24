@@ -11,8 +11,8 @@ type AppInTalk = { app: ChatApp; host: AppHost; height: number | undefined }
 export const AppInTalkContext = createContext<AppInTalk | undefined>(undefined)
 
 /**
- * It is the last one that came, unless it is beside the chat, or not for a place as small as this. Without a timeline
- * the chat is not read yet.
+ * It is the last one that the agent brought, unless it is beside the chat, or not for a place as small as this. Without a
+ * timeline the chat is not read yet.
  */
 export function useAppInTalk(sessionId: string, timeline: Timeline | undefined): AppInTalk | undefined {
   const { apps } = usePlace(sessionId).node

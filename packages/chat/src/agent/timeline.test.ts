@@ -414,16 +414,25 @@ test("an App of a call nobody named has a place of its own", () => {
 })
 
 test("the last App may run in the conversation, once its tool is done", () => {
-  const second: SessionEntry = { type: "app", app: { ...priceApp, id: "a2", toolCallId: undefined } }
-  expect(lastApp(read(prompt, shown()))).toBeUndefined()
-  expect(lastApp(read(prompt, shown(), returned))).toMatchObject({ id: "a1" })
+  const second: SessionEntry = { type: "app", app: { ...priceApp, id: "a2", toolCallId: "a2" } }
+  expect(lastApp(read(prompt, shown("t")))).toBeUndefined()
+  expect(lastApp(read(prompt, shown("t"), returned))).toMatchObject({ id: "a1" })
   // The one before has had its time, also while the next one still works.
-  expect(lastApp(read(prompt, shown(), returned, second))).toBeUndefined()
-  expect(lastApp(read(prompt, shown(), returned, second, { ...returned, appId: "a2" }))).toMatchObject({ id: "a2" })
-  expect(lastApp(read(prompt, shown(), { ...returned, result: { isError: true, content: [] } }))).toBeUndefined()
+  expect(lastApp(read(prompt, shown("t"), returned, second))).toBeUndefined()
+  expect(lastApp(read(prompt, shown("t"), returned, second, { ...returned, appId: "a2" }))).toMatchObject({ id: "a2" })
+  expect(lastApp(read(prompt, shown("t"), { ...returned, result: { isError: true, content: [] } }))).toBeUndefined()
   // A reader further up, for whom the page has let go of the end: it does not start one from up there instead.
-  const all = read(prompt, shown(), returned, second, { ...returned, appId: "a2" }, say("One"), say("Two"))
+  const all = read(prompt, shown("t"), returned, second, { ...returned, appId: "a2" }, say("One"), say("Two"))
   expect(lastApp(cutAfter(all, 2))).toMatchObject({ id: "a2" })
+})
+
+test("an App that the person opened does not run in the conversation, nor end the one that does", () => {
+  const own: SessionEntry = { type: "app", app: { ...priceApp, id: "a2" } }
+  const opened = [own, { ...returned, appId: "a2" }] satisfies SessionEntry[]
+  expect(lastApp(read(prompt, end, ...opened))).toBeUndefined()
+  const all = read(prompt, shown("t"), returned, end, ...opened)
+  expect(lastApp(all)).toMatchObject({ id: "a1" })
+  expect(lastApp(cutAfter(all, 1))).toMatchObject({ id: "a1" })
 })
 
 test.each([{ app: "a1" }, { server: "dice" }])("what %p asks outlives the turn, but not the node", (veynode) => {

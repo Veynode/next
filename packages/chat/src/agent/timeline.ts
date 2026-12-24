@@ -47,7 +47,7 @@ export type Timeline = {
   items: TimelineItem[]
   /** It does not begin with the log: what there is before it. */
   earlier?: Earlier | undefined
-  /** Nor does it end with it: what comes after the items is left out, but for what runs there, waits or was the last, and the last App. */
+  /** Nor does it end with it: what comes after the items is left out, but for what runs there, waits or was the last, and the App that `lastApp` finds. */
   cut?: TimelineItem[] | undefined
   /** With `cut`: the entry of the log that what is left out begins with. */
   later?: number | undefined
@@ -156,6 +156,8 @@ export type ToolItem = Base & {
   ask?: Ask | undefined
   /** The App it brought, which is shown in its place. */
   app?: ChatApp | undefined
+  /** The person opened that App by themselves: no call of the agent's brought it. */
+  byPerson?: boolean | undefined
   /** The App that did it, and not the agent. */
   byApp?: string | undefined
   /** It does not end with the turn. */
@@ -502,7 +504,11 @@ function add(timeline: Growing, event: SessionEvent): void {
       if (placeOf(timeline, step.toolCallId) < 0) tool(timeline, step, base, event.at)
       return change(timeline, (item) =>
         item.kind === "tool" && item.id === step.toolCallId
-          ? { ...item, app: { id, title, server, input, call: { id: item.id, tool: name } } }
+          ? {
+              ...item,
+              app: { id, title, server, input, call: { id: item.id, tool: name } },
+              ...(toolCallId === undefined && { byPerson: true }),
+            }
           : undefined,
       )
     }
@@ -536,8 +542,9 @@ function add(timeline: Growing, event: SessionEvent): void {
 }
 
 /**
- * The App that may run in the conversation itself: the last one that came, once its tool has done its work. What a
- * subagent brought is in the subagent's own steps.
+ * The App that may run in the conversation itself: the last one that the agent brought, once its tool has done its work.
+ * What a subagent brought is in the subagent's own steps. One that the person opened by themselves is no answer to
+ * anything: it ends with its tab, and leaves its card.
  */
 export function lastApp({ items, cut }: Timeline): ChatApp | undefined {
   const last = cut?.findLast(bringsApp) ?? items.findLast(bringsApp)
@@ -545,7 +552,7 @@ export function lastApp({ items, cut }: Timeline): ChatApp | undefined {
 }
 
 const bringsApp = (item: TimelineItem): item is ToolItem =>
-  item.kind === "tool" && item.app !== undefined && !item.parent
+  item.kind === "tool" && item.app !== undefined && !item.byPerson && !item.parent
 
 const SUMMARISED = "Earlier messages were summarised to make room"
 

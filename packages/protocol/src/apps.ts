@@ -40,7 +40,7 @@ export type McpServerInfo = {
 /** One call of a tool that brings an App. Its page is asked for with `app/open`. */
 export type AppCall = {
   id: string;
-  /** The agent's call it belongs to, as far as the agent says: it only tells where to draw the App. */
+  /** The agent's call it belongs to, or the App's own id where the agent does not say. None: the person opened it. */
   toolCallId?: string | undefined;
   server: string;
   tool: string;
