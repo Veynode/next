@@ -17,6 +17,7 @@ import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { FolderIcon } from "../../../shell/FolderIcon"
 import { Problem } from "../../../shell/Problem"
 import { useServerSignIn } from "../../../shell/server-sign-in"
+import { tell } from "../../../shell/tell"
 import { editingCalls, outputsOf } from "../chat-edits"
 import { splitPath } from "../paths"
 import { useAll } from "../use-all"
@@ -143,25 +144,32 @@ export function DetailsTab({ session }: { session: Session }) {
 /** How full its context is, and what is left of the account its agent runs on. */
 function Usage({ session, context }: { session: Session; context: SessionState["usage"] }) {
   const { limits, asleep, isFetching, read } = useQuota(session, usePage().active)
+  const [checked, setChecked] = useState(false)
+  // Who has asked for it gets an answer.
+  const isUntold = checked && !asleep && (limits === null || limits?.length === 0)
   const lines = [...(context ? [contextInWords(context)] : []), ...(limits ?? []).map(limitInWords)]
-  if (lines.length === 0 && !asleep) return null
+  if (lines.length === 0 && !asleep && !isUntold) return null
   return (
     <Section title="Usage">
       <div className="py-1 max-md:*:text-base">
         <UsageLines lines={lines} />
       </div>
-      {asleep && (
+      {(asleep || isUntold) && (
         <div className="flex h-8 items-center justify-between text-sm max-md:h-12 max-md:text-base">
           Plan usage
-          <Button
-            variant="ghost"
-            size="sm"
-            className={`-mr-3 text-muted-foreground ${buttonLook}`}
-            disabled={isFetching}
-            onClick={() => void read()}
-          >
-            {isFetching ? <Spinner className="size-3.5" /> : "Check"}
-          </Button>
+          {isUntold ? (
+            <span className="text-muted-foreground">Not told by this agent</span>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              className={`-mr-3 text-muted-foreground ${buttonLook}`}
+              disabled={isFetching}
+              onClick={() => void read().then(() => setChecked(true), tell)}
+            >
+              {isFetching ? <Spinner className="size-3.5" /> : "Check"}
+            </Button>
+          )}
         </div>
       )}
     </Section>

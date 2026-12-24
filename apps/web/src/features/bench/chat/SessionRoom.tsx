@@ -202,7 +202,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                   limits: quota.limits,
                   onOpen: () => {
                     void context.refetch()
-                    void quota.read()
+                    void quota.read().catch(() => {})
                   },
                 }}
                 onPicture={parts.onPicture}
