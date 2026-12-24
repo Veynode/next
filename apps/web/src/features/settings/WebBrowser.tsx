@@ -194,26 +194,34 @@ function OwnBrowser({ place, own }: { place: Place; own: WebEngines["own"] }) {
   )
 }
 
+/** The second press of a double click is no answer. */
+const TWICE_MS = 600
+
 function ClearData({ place }: { place: Place }) {
-  const [asks, setAsks] = useState(false)
+  /** Since when it asks whether it should. */
+  const [asked, setAsked] = useState<number>()
+  const asks = asked !== undefined
   const phone = useMediaQuery("(max-width: 767px)")
   const queries = useQueryClient()
   const clear = useMutation({
     ...nodeMutation("web/clear", place.node),
     onSuccess: () => queries.setQueryData(sitesQuery(place).queryKey, { sites: [] }),
-    onSettled: () => setAsks(false),
+    onSettled: () => setAsked(undefined),
   })
   const yours = yoursAt(place)
   // The person's own browser is theirs to clear.
-  const detail = yours ? `Not those of your ${yours.name}` : phone ? undefined : "Signs you out of every site"
+  const detail = yours ? `Not those of your ${yours.name}` : phone && !asks ? undefined : "Signs you out of every site"
   return (
     <Row icon={<CookieIcon />} name="Cookies and site data" detail={detail}>
       <Button
         size="sm"
         variant={asks ? "destructive" : "outline"}
         disabled={clear.isPending || clear.isSuccess}
-        onBlur={() => setAsks(false)}
-        onClick={() => (asks ? clear.mutate({}) : setAsks(true))}
+        onBlur={() => setAsked(undefined)}
+        onClick={({ timeStamp: now }) => {
+          if (!asks) setAsked(now)
+          else if (now - asked >= TWICE_MS) clear.mutate({})
+        }}
       >
         {clear.isSuccess ? "Cleared" : asks ? "Clear all" : "Clear"}
       </Button>
