@@ -82,6 +82,8 @@ export class Nodes {
     if (!this.#started) {
       this.#started = true
       this.#own.subscribe(() => this.#follow())
+      // It may have answered already: the splash asks it before the first page does.
+      this.#follow()
     }
     return () => this.#listeners.delete(listener)
   }
