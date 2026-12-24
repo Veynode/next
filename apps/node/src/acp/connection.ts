@@ -23,7 +23,7 @@ import { CLAUDE_MESSAGE, type ClaudeContext, type ClaudeMessage } from "./claude
 import { TASKS, tasksOf, type Unlisted, withoutTaskUpdates } from "./claude-tasks";
 import type { ClaudeTaskNews } from "./claude-workflow";
 import { isEnding } from "./ending";
-import { FAILURES } from "./failures";
+import { FAILURES, NotStarted } from "./failures";
 
 /** What the agent says and asks while it works. */
 export type AgentHandlers = {
@@ -189,6 +189,6 @@ export async function connectAgent(
   } catch (error) {
     close();
     const said = await lastWords();
-    throw said ? new Error(`${program.name} did not start: ${said}`, { cause: error }) : error;
+    throw said ? new NotStarted(`${program.name} did not start: ${said}`, { cause: error }) : error;
   }
 }

@@ -51,6 +51,8 @@ export type AgentComposerProps = {
    * rejected as `onSend`. Without this the agent gets the words.
    */
   onShell?: ((command: string) => Promise<unknown>) | undefined
+  /** `onStop` ends such a command too. */
+  stopsShell?: boolean | undefined
   /** What was asked before, the newest at the end, for the arrows: asked for anew each time they begin. */
   onRecall?: (() => Promise<string[]>) | undefined
   /** What can be named with an @. */
@@ -88,6 +90,7 @@ export function AgentComposer({
   onAside,
   onAfresh,
   onShell,
+  stopsShell = false,
   onRecall,
   mentions,
   onLater,
@@ -246,6 +249,7 @@ export function AgentComposer({
   const canSend =
     shell === undefined ? reading.length === 0 && (text.trim() !== "" || attached.length > 0) : shell !== ""
   const waits = state.queue.length > 0
+  const canStop = running || (stopsShell && shells.length > 0)
 
   /**
    * The keys of Claude Code: up takes back what waits, or else brings back what was asked before; Escape stops, Enter with
@@ -266,7 +270,7 @@ export function AgentComposer({
     } else if (key === "j" && event.ctrlKey && !event.metaKey) replace(from, to, "\n")
     else if (key === "Enter" && !withControl && !event.shiftKey && from === to && text[from - 1] === "\\")
       replace(from - 1, to, "\n")
-    else if (key === "Escape" && running) onStop?.()
+    else if (key === "Escape" && canStop) onStop?.()
     else if (key === "Enter" && withControl && running && (waits || canSend)) {
       // Both in one go: the turn that is stopped is the one that runs now.
       if (canSend) void send(text.trim())
@@ -296,7 +300,7 @@ export function AgentComposer({
             void send(words)
           }}
           // Not while the person waits for a file to send it: Send would be Stop under their finger.
-          onStop={running && reading.length === 0 ? onStop : undefined}
+          onStop={canStop && reading.length === 0 ? onStop : undefined}
           onKeyDown={onKeyDown}
           onCaretChange={setCaret}
           list={menu.open}

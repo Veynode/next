@@ -13,7 +13,7 @@ export type Correspondent = {
   readonly askers: readonly string[];
   /** `asker`: one more of those. */
   receive(text: string, asker: string | undefined): void;
-  /** Nobody waits for it any more, or not this one. */
+  /** Nobody waits for it any more, or not this one, if it did. */
   release(asker?: string): void;
 };
 
@@ -75,7 +75,7 @@ export class Letters {
 
   /** The person has stopped this one: what it waits for is not to wake it. */
   forget(id: string): void {
-    for (const one of this.all()) if (one.askers.includes(id)) one.release(id);
+    for (const one of this.all()) one.release(id);
   }
 
   letter(kind: Letter["kind"], from: string, text: string): string {

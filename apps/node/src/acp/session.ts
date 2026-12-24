@@ -60,7 +60,17 @@ import { STOP_TASK, TASKS_WANTED, type Unlisted } from "./claude-tasks";
 import { ClaudeTimers } from "./claude-timers";
 import { type ClaudeTaskNews, workflowAfter } from "./claude-workflow";
 import type { AgentConnection } from "./connection";
-import { failureIn, failureOf, isUnanswered, onceMore, resetIn, retryIn, sentenceOf, wantsSignIn } from "./failures";
+import {
+  failureIn,
+  failureOf,
+  isUnanswered,
+  onceMore,
+  resetIn,
+  retryIn,
+  sentenceOf,
+  wantsSignIn,
+  wouldFailToo,
+} from "./failures";
 import { handoff, LEFT_OUT, transcriptOf } from "./handoff";
 import { lastMessage, lastWords } from "./last-words";
 import type { Correspondent } from "./letters";
@@ -126,6 +136,8 @@ export type Offer = { models?: SessionConfigOption };
  * prompt starts it again.
  */
 const IDLE_MS = 30 * 60_000;
+/** Until an agent that ended by itself is started again for what it is to do at a time. */
+const AGAIN_MS = 60_000;
 /** Of the ids of prompts. */
 const MOST_HEARD = 50;
 /** A phone that was put away comes back within this, mostly. The files in it are some MB. */
@@ -166,6 +178,10 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** Tells those who asked it for something that it waits for the person. Once for each time it is asked. */
   #tellsWaiting: Timer | undefined;
   #toldWaiting = false;
+  /** Tells them how it stands while a command it left running goes on, or once it said nothing about its end. */
+  #tellsRest: Timer | undefined;
+  /** What it had in the background has just ended: an agent mostly begins a turn about that, but only a little later. */
+  #mayGoOn = false;
   readonly #logOf: Around["logOf"];
   readonly #appear: Around["appear"];
   /** The chats the person named here with an @, since the node was started: the agent may read them. */
@@ -190,6 +206,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   readonly #tools = new Set<string>();
   readonly #ownCalls = new OwnCalls();
   #steering: Promise<void> | undefined;
+  /** The commands the person runs here. */
+  readonly #shells = new Set<AbortController>();
   #starting = false;
   readonly #background = new BackgroundTasks();
   /** Those of its tasks that are workflows, also when they are over: what is said last may come late. */
@@ -271,7 +289,9 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (record.session.status !== "idle") {
       const wasAsked = this.#closeQuestions();
       this.apps.endComing();
-      if (wasAsked || this.events.isInTurn) this.#logFailure({ kind: "restarted", agent: program.name });
+      // The log does not have where a turn begins that the agent began by itself.
+      const wasAtWork = record.session.status === "running" && !this.events.hasFailed;
+      if (wasAsked || wasAtWork || this.events.isInTurn) this.#logFailure({ kind: "restarted", agent: program.name });
       this.#setStatus("idle");
     }
   }
@@ -354,6 +374,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.record.timers = known?.timers;
     this.#timers = this.#timersOf(this.record);
     this.#program = program;
+    this.#pages.pointer = program;
     this.#offer = offer;
     this.#window = windowOf(this.record.state);
     this.#wanted = [];
@@ -391,25 +412,35 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (id !== undefined && this.hasHeard(id)) return;
     // First: if a file cannot be kept or is not there, nothing was sent.
     const kept = this.#kept(content);
-    if (!content.some(isLetter)) this.#letters.personWrote(this.session.id);
-    this.#later.stay();
-    if (this.#background.goOn()) this.#tellTasks();
+    // A letter from another chat is not the person's word.
+    const isFromChat = content.some(isLetter);
+    if (!isFromChat) {
+      this.#letters.personWrote(this.session.id);
+      this.#later.stay();
+      if (this.#background.goOn()) this.#tellTasks();
+    }
     if (id !== undefined) this.#heard = [...this.#heard.slice(1 - MOST_HEARD), id];
     if (this.#draft) {
       this.#draft = false;
       this.record.session = { ...this.session, createdAt: Date.now() };
       this.save();
     }
+    // Before the limit is over a letter would only fail, with all that waits, and then be what is asked for once more.
+    const isHeld =
+      this.#later.goesOnAt !== null ||
+      (isFromChat && wouldFailToo(this.events) && (resetIn(this.events) ?? Infinity) > Date.now());
     // After what waits since before the node was started again, in the same turn.
-    if (this.#working || this.#queue.length > 0) {
+    if (this.#working || this.#queue.length > 0 || isHeld) {
       this.#setQueue([...this.#queue, { id: id ?? crypto.randomUUID(), content: kept }]);
-      if (!this.#working) this.#work = this.#workOn();
+      if (!this.#working && !isHeld) this.#work = this.#workOn();
     } else {
       // Also for a node that is started again before the page has its answer. One that waits is gone then.
       if (id !== undefined) {
         this.record.lastPrompt = id;
         this.save();
       }
+      // It is about something else now.
+      this.record.failedFor = undefined;
       this.#work = this.#workOn(kept);
     }
   }
@@ -451,9 +482,14 @@ export class AgentSession extends BaseSession implements Correspondent {
     // It is at work now: nothing is told before that is done.
     if (asker !== undefined) this.record.askers = [...new Set([...this.askers, asker])];
     this.save();
+    // Or it waits until the person has done something, which whoever asks is to know.
+    this.reportBack();
   }
 
   release(asker?: string): void {
+    const { failedFor } = this.record;
+    if (asker !== undefined && ![...this.askers, ...(failedFor ?? [])].includes(asker)) return;
+    this.record.failedFor = asker === undefined ? undefined : failedFor?.filter((id) => id !== asker);
     this.record.askers = asker === undefined ? undefined : this.askers.filter((id) => id !== asker);
     clearTimeout(this.#tellsWaiting);
     this.#tellsWaiting = undefined;
@@ -461,25 +497,63 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.save();
   }
 
-  /** It has done all there was to do: those who asked for it get what it said last. */
-  reportBack(): void {
-    if (this.askers.length === 0 || this.#draft || this.over || this.#isBusy) return;
+  /**
+   * It has done all there was to do: those who asked for it get what it said last. Of a command it left running, such
+   * as a dev server, nobody knows whether it ever ends. So they get that after a while too, and hear again only of what
+   * it says after that, for which it has as long once the command has ended. `isLate`: that while is over.
+   */
+  reportBack(isLate = false): void {
+    if (this.askers.length === 0 || this.#draft || this.over || this.#works) return;
+    const { running } = this.#background;
+    // It goes on by itself when an agent of its own is done.
+    if (running.some(({ kind }) => kind !== "command")) return;
     // It goes on when the limit is over, or when the person has answered.
-    if (this.session.status !== "idle" || this.#queue.length > 0 || this.#later.goesOnAt !== null) return;
+    if (this.session.status !== "idle" || this.#later.goesOnAt !== null) return;
     const { events } = this;
     const said = lastMessage(events, LONGEST_REPORT);
     const at = events.last(["prompt", "turn_end", "error"]);
     if (at === undefined) return;
     const last = events.at(at);
-    if (last.type === "error") this.#letters.report(this, "failed", last.message, true);
+    // After a failure what waits does not go by itself.
+    if (this.#queue.length > 0 && last.type !== "error") return;
+    // It may have said more since, in a turn that it began by itself.
+    const toldAt = events.seqOf(events.last(["words", "prompt", "turn_end", "error"]) ?? at);
+    const isTold = this.record.toldAt === toldAt;
+    const isOver = !this.#isBusy;
+    if (!isLate && (!isOver || this.#mayGoOn)) {
+      if (!isTold || isOver)
+        this.#tellsRest ??= setTimeout(() => {
+          this.#waitAnew(false);
+          this.reportBack(true);
+        }, WAITING_MS).unref();
+      return;
+    }
+    const { askers } = this;
+    const { failedFor = [] } = this.record;
+    const tell = (kind: Letter["kind"], text: string) => {
+      if (isOver) return this.#letters.report(this, kind, text, true);
+      this.record.toldAt = toldAt;
+      this.save();
+      const left = running.map(({ title }) => title).join(", ") || "a command";
+      this.#letters.report(this, kind, `${text}\n\n(It left this running in the background: ${left})`, false);
+    };
+    if (isTold) {
+      if (isOver) this.release();
+    } else if (last.type === "error") tell("failed", last.message);
     else if (last.type === "turn_end" && last.stopReason === "cancelled")
-      this.#letters.report(
-        this,
-        "stopped",
-        `The person has stopped it.${said === undefined ? "" : ` Before that it said:\n${said}`}`,
-        true,
-      );
-    else this.#letters.report(this, "done", said ?? "It ended without a word. read_chat has how far it came", true);
+      tell("stopped", `The person has stopped it.${said === undefined ? "" : ` Before that it said:\n${said}`}`);
+    else tell("done", said ?? "It ended without a word. read_chat has how far it came");
+    if (isOver && last.type === "error") {
+      this.record.failedFor = [...new Set([...failedFor, ...askers])];
+      this.save();
+    }
+  }
+
+  /** What was to be told in a while is not how it stands any more. */
+  #waitAnew(mayGoOn: boolean): void {
+    clearTimeout(this.#tellsRest);
+    this.#tellsRest = undefined;
+    this.#mayGoOn = mayGoOn;
   }
 
   /** The person deletes it. */
@@ -490,8 +564,13 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** Runs a command of the person's, and gives the agent what it printed, in the marks of Claude Code. */
   async runShell(command: string): Promise<void> {
     if (this.#draft) throw new Error("This chat has not begun yet");
-    const { stdout, stderr } = await runOnce(command, this.session.cwd);
-    if (this.over) return;
+    const shell = new AbortController();
+    const { signal } = shell;
+    this.#shells.add(shell);
+    const { stdout, stderr } = await runOnce(command, this.session.cwd, { signal }).finally(() =>
+      this.#shells.delete(shell),
+    );
+    if (this.over || signal.aborted) return;
     const marked = (what: string, text: string) => `<bash-${what}>${text}</bash-${what}>`;
     const text = marked("input", command) + marked("stdout", escaped(stdout)) + marked("stderr", escaped(stderr));
     this.prompt([{ type: "text", text }]);
@@ -606,7 +685,10 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** Whether it does that by itself when the limit is over that its last turn reached. */
   goOnAfterLimit(on: boolean): void {
-    if (!on) return this.#later.stay();
+    if (!on) {
+      this.#later.stay();
+      return this.reportBack();
+    }
     const resetsAt = this.#working ? undefined : resetIn(this.events);
     if (resetsAt === undefined) throw new Error("There is no limit to wait for");
     this.#later.goOnAfter(resetsAt);
@@ -626,16 +708,26 @@ export class AgentSession extends BaseSession implements Correspondent {
     return content;
   }
 
-  /** Stops the turn that is running. What waits is next then. `goesOn`: it only begins once more. */
+  /**
+   * Stops the turn that is running, or what the person runs with a `!` while there is none, or both. What waits is next
+   * then. `goesOn`: it only begins once more.
+   */
   async cancel(goesOn = false): Promise<void> {
     this.#anew = false;
+    if (!this.#works && this.#shells.size > 0) return this.#endShells();
     // With something in the queue they only want that to be read at once.
-    if (!goesOn && this.#queue.length === 0) this.#letters.forget(this.session.id);
+    if (!goesOn && this.#queue.length === 0) {
+      this.#endShells();
+      this.#letters.forget(this.session.id);
+    }
     if (!this.#works) {
       // Something the agent does in the background may have come after its turn.
       this.#screens.stop(this.session.id);
       this.#dropQuestions("agent", "app", "takeover", "secret", "server");
-      if (this.#queue.length > 0) this.#work = this.#workOn();
+      if (this.#queue.length > 0) {
+        this.#later.stay();
+        this.#work = this.#workOn();
+      }
       return;
     }
     if (this.#working && this.#cancelled) return;
@@ -648,6 +740,10 @@ export class AgentSession extends BaseSession implements Correspondent {
     const connection = await this.#connection?.catch(() => undefined);
     const sessionId = this.#agentSessionId;
     if (connection && sessionId) await connection.agent.notify(methods.agent.session.cancel, { sessionId });
+  }
+
+  #endShells(): void {
+    for (const shell of this.#shells) shell.abort();
   }
 
   override answer(requestId: string, answer: Answer): void {
@@ -759,7 +855,9 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   override end(): void {
     clearTimeout(this.#tellsWaiting);
+    clearTimeout(this.#tellsRest);
     this.#endWorkflows([]);
+    this.#endShells();
     super.end();
     this.#later.close();
     this.#stayAwake();
@@ -787,12 +885,13 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /**
-   * The end of this process would break something off: the agent's work, what it does in the background, a question, or
-   * a wakeup, which only its process knows of.
+   * The end of this process would break something off: the agent's work, what it does in the background, a command of
+   * the person's, a question, or a wakeup, which only its process knows of.
    */
   get isAtWork(): boolean {
     const { status, takeover } = this.session;
-    return this.#isBusy || this.#works || status !== "idle" || takeover !== undefined || this.#timers.hasWakeup;
+    const isBusy = this.#isBusy || this.#works || this.#shells.size > 0;
+    return isBusy || status !== "idle" || takeover !== undefined || this.#timers.hasWakeup;
   }
 
   /** Something that the person chose a time for is due within so many ms. */
@@ -817,15 +916,23 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** `content`: before what waits. */
   async #workOn(content?: ContentBlock[], how?: "again"): Promise<void> {
     this.#working = true;
+    this.#waitAnew(false);
+    const { failedFor } = this.record;
+    if (failedFor) {
+      this.record.askers = [...new Set([...this.askers, ...failedFor])];
+      this.record.failedFor = undefined;
+      this.save();
+    }
     this.#stayAwake();
     this.#use();
     try {
       if (content) await this.#turns([content], how);
-      for (;;) {
+      for (let isFirst = !content; ; isFirst = false) {
         // It may bring back what the turn did not take any more.
         await this.#steering;
         const next = this.#next();
-        if (next.length === 0) break;
+        // Then what waits goes with what is asked next, or when the person says so.
+        if (next.length === 0 || (!isFirst && wouldFailToo(this.events))) break;
         this.#setQueue(this.#queue.slice(next.length));
         await this.#turns(
           next.map((prompt) => prompt.content),
@@ -919,7 +1026,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       asking: undefined,
       updatedAt: Date.now(),
     });
-    const { titles, blocks } = this.apps.takeNotes();
+    const { titles, blocks, putBack } = this.apps.takeNotes();
     let missed: ContentBlock | undefined;
     let failed: { error: unknown } | undefined;
     try {
@@ -976,15 +1083,17 @@ export class AgentSession extends BaseSession implements Correspondent {
       });
       const failure = this.#cancelled ? undefined : failureIn(_meta, this.#program.name, this.#retrying);
       isAnew = goesAnew();
-      if (isAnew) return [...content, ...blocks];
+      if (isAnew || (failure && isUnanswered(this.events, this.#askedAt))) putBack();
+      if (isAnew) return content;
       if (failure) this.#logFailure(failure);
       else this.log({ type: "turn_end", stopReason });
     } catch (error) {
       isAnew = goesAnew();
+      if (isAnew || (!this.#cancelled && isUnanswered(this.events, this.#askedAt))) putBack();
       if (this.#cancelled && !isAnew) this.log({ type: "turn_end", stopReason: "cancelled" });
       else if (!isAnew) this.#logFailure(await this.#explain(error, connection));
       if (hasDied(error)) this.#disconnect();
-      if (isAnew) return [...content, ...blocks];
+      if (isAnew) return content;
     } finally {
       clearTimeout(this.#overdue);
       this.#setRetrying(null);
@@ -1089,11 +1198,13 @@ export class AgentSession extends BaseSession implements Correspondent {
         void this.#connection?.then(
           (current) => {
             if (current !== mine) return;
-            this.#use();
-            this.#connection = undefined;
             this.#dropQuestions("agent");
-            this.#setUnlisted(NONE);
-            this.#setTasks([]);
+            // A turn that the person asked for says so itself. Before the status: whoever hears that it rests hears why.
+            if (!this.#working && !this.#cancelled && this.#unlisted.turns > 0 && !this.events.hasFailed)
+              this.#logFailure({ kind: "stopped", agent: this.#program.name });
+            this.#letGo();
+            // What it is to do at a time is in its process. Not at once: it may end again and again.
+            setTimeout(() => this.over || !this.#timers.hasTasks || this.prepare(), AGAIN_MS).unref();
           },
           () => undefined,
         );
@@ -1528,6 +1639,12 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   #disconnect(why?: "hangs"): void {
+    this.#letGo();
+    this.#process?.abort(why);
+  }
+
+  /** Its process is gone, or is to go now. */
+  #letGo(): void {
     this.#use();
     this.#connection = undefined;
     this.#outdated = false;
@@ -1540,7 +1657,6 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#timers.ended();
     if (this.#starting) this.#setStarting(false);
     this.#setTasks([]);
-    this.#process?.abort(why);
   }
 
   /** Its agent is not idle any more. */
@@ -1653,6 +1769,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   #setTasks(tasks: BackgroundTask[]): void {
     if (tasks.length === 0 && this.#background.running.length === 0) return;
     this.#background.set(tasks, Date.now());
+    // Not when its process is gone: that says nothing more.
+    if (tasks.length === 0 && this.#connection && !this.#works) this.#waitAnew(true);
     this.#endWorkflows(tasks);
     this.#tellTasks();
     this.#restWhenIdle();
@@ -1711,6 +1829,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#unlisted = now;
     const does = now.turns > 0;
     if (did !== does) {
+      if (does) this.#waitAnew(false);
       if (!this.#working) {
         clearTimeout(this.#overdue);
         // Stop was said to what is over now, or to a turn before this one.

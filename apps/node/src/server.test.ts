@@ -6,6 +6,7 @@ import {
   packFrame,
   type Params,
   readFrame,
+  readLetter,
   readOutput,
   type Results,
   type SessionEntry,
@@ -63,6 +64,7 @@ const tasks = (client, sessionId, tasks) => client.notify("_claude/sdkMessage", 
 let cancelled = () => {};
 /** What a running turn does with a prompt that is given to it. */
 let steered;
+let tells = false;
 /** As Claude's adapter, after Claude Code itself has ended. */
 let forgot = existsSync(join(dirname(process.argv[1]), "forgets"));
 let model = "small";
@@ -133,6 +135,16 @@ agent({ name: "fake" })
   })
   .onRequest("_session/async_task/stop", { parse: (params) => params }, async ({ params, client }) => {
     await tasks(client, params.sessionId, []);
+    // As Claude Code: it says what came of a command in a turn of its own, which begins a little later.
+    if (tells) setTimeout(async () => {
+      const task = (update) => client.notify(methods.client.session.update, {
+        sessionId: params.sessionId,
+        update: { asyncTaskId: "own", ...update },
+      });
+      await task({ sessionUpdate: "async_task_spawned", taskType: "turn" });
+      await say(client, params.sessionId, "All tests passed");
+      await task({ sessionUpdate: "async_task_state_update", state: "completed" });
+    }, 50);
     return { stopped: params.asyncTaskId === "t1" };
   })
   .onRequest("_session/steering", { parse: (params) => params }, ({ params: { prompt } }) => {
@@ -158,6 +170,10 @@ agent({ name: "fake" })
     if (text === "limit" && readFileSync(PROMPTED, "utf8").split(text).length === 2)
       return { stopReason: "end_turn", _meta: { jetbrains: { air: { sessionFailure: {
         category: "limit", severity: "error", title: "Limit reached", resetsAt: "2026-12-24T10:00:00Z", actions: [],
+      } } } } };
+    if (text === "signed out" && readFileSync(PROMPTED, "utf8").split(text).length === 2)
+      return { stopReason: "end_turn", _meta: { jetbrains: { air: { sessionFailure: {
+        category: "access", severity: "error", title: "Not signed in",
       } } } } };
     // A model that does not answer the first time.
     if (text === "slow" && readFileSync(PROMPTED, "utf8").split(text).length === 2) {
@@ -220,6 +236,10 @@ agent({ name: "fake" })
           sessionId,
           update: { sessionUpdate: "usage_update", used: 30, size },
         });
+    if (text === "tests") {
+      tells = true;
+      await tasks(client, sessionId, [{ task_id: "t1", task_type: "local_bash", description: "bun test" }]);
+    }
     if (text === "background")
       await tasks(client, sessionId, [
         { task_id: "t1", task_type: "local_bash", description: "Dev server" },
@@ -392,6 +412,26 @@ async function eventually(holds: () => boolean): Promise<void> {
 /** The agent has written to its file. That is there a moment before what is in it. */
 const written = (name: string) =>
   eventually(() => existsSync(join(home, name)) && readFileSync(join(home, name), "utf8") !== "");
+/** Starts the node again, as if `asker` had given the work of this chat, and it was not told yet how it went. */
+async function restartFor(asker: string, sessionId: string): Promise<void> {
+  await node.stop();
+  const file = join(home, "data", "sessions", sessionId, "session.json");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), askers: [asker] }));
+  node = start();
+}
+/** What other chats wrote to this one, once there are so many letters. */
+async function lettersTo({ ask }: Awaited<ReturnType<typeof browser>>, sessionId: string, many: number) {
+  for (;;) {
+    const { events, state } = await ask("session/open", { sessionId, after: 0 });
+    const blocks = [
+      ...events.flatMap((e) => (e.type === "prompt" ? e.content : [])),
+      ...state.queue.flatMap((one) => one.content),
+    ];
+    const letters = blocks.flatMap((block) => (block.type === "text" ? (readLetter(block.text) ?? []) : []));
+    if (letters.length >= many) return letters;
+    await Bun.sleep(20);
+  }
+}
 const text = (words: string) => [{ type: "text" as const, text: words }];
 const kinds = (entries: SessionEntry[]) => entries.map(({ type }) => type);
 
@@ -859,6 +899,149 @@ test("a chat goes on by itself after a limit only as long as the person wants it
   expect((await again.ask("session/open", { sessionId, after: 0 })).state.goesOnAt).toBeGreaterThan(0);
   await again.ask("session/prompt", { sessionId, prompt: text("something else") });
   expect((await again.ask("session/open", { sessionId, after: 0 })).state.goesOnAt).toBeNull();
+});
+
+test("a letter of another chat waits for the end of a limit as well, and does not take back that the chat goes on then", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("limit");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("error");
+  await ask("session/go_on", { sessionId, on: true });
+  const worker = await begin("hello");
+  await ask("session/open", { sessionId: worker, after: 0 });
+  await entry("turn_end");
+  await restartFor(sessionId, worker);
+  const again = await browser();
+  expect(await lettersTo(again, sessionId, 1)).toMatchObject([{ kind: "done", text: "You said hello" }]);
+  const { state, events } = await again.ask("session/open", { sessionId, after: 0 });
+  expect(state.goesOnAt).toBeGreaterThan(0);
+  expect(state.queue).toHaveLength(1);
+  expect(events.at(-1)?.type).toBe("error");
+});
+
+test("a letter of another chat does not take what waits into a failure that only the person can put right", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("signed out");
+  await ask("session/prompt", { sessionId, prompt: text("next") });
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("error");
+  const worker = await begin("hello");
+  await ask("session/open", { sessionId: worker, after: 0 });
+  await entry("turn_end");
+  await restartFor(sessionId, worker);
+  const again = await browser();
+  await lettersTo(again, sessionId, 1);
+  const { state, events } = await again.ask("session/open", { sessionId, after: 0 });
+  expect(state.queue).toHaveLength(2);
+  expect(kinds(events)).toEqual(["prompt", "error"]);
+  await again.ask("session/retry", { sessionId });
+  await again.entry("turn_end", 2);
+  expect(readFileSync(join(home, "prompted"), "utf8")).toBe("signed out\nhello\nsigned out\nnext\n");
+});
+
+test("what waits is not sent into the limit that the turn before it reached, and goes after that was tried again", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("limit");
+  await ask("session/prompt", { sessionId, prompt: text("next") });
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("error");
+  expect((await ask("session/open", { sessionId, after: 0 })).state.queue).toMatchObject([{ content: text("next") }]);
+  await ask("session/retry", { sessionId });
+  await entry("turn_end", 2);
+  const { events } = await ask("session/open", { sessionId, after: 0 });
+  expect(kinds(events)).toEqual(["prompt", "error", "prompt", "update", "turn_end", "prompt", "update", "turn_end"]);
+});
+
+test("whoever asked hears that a chat failed, and how it went once that is tried again", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("hello");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  const worker = await begin("slow");
+  await eventually(() => readFileSync(join(home, "prompted"), "utf8").includes("slow"));
+  await ask("session/prompt", { sessionId: worker, prompt: text("next") });
+  await restartFor(sessionId, worker);
+  expect(await lettersTo(await browser(), sessionId, 1)).toMatchObject([{ kind: "failed" }]);
+  // It is not told again at each start.
+  await node.stop();
+  node = start();
+  const again = await browser();
+  await again.ask("session/retry", { sessionId: worker });
+  expect(await lettersTo(again, sessionId, 2)).toMatchObject([
+    { kind: "failed" },
+    { kind: "done", text: "You said next" },
+  ]);
+});
+
+test("whoever asked hears what a chat said that leaves a command running, after a while, and what came of the command", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("hello");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  const worker = await begin("wait");
+  await ask("session/prompt", { sessionId: worker, prompt: text("tests") });
+  await restartFor(sessionId, worker);
+  const again = await browser();
+  await lettersTo(again, sessionId, 1);
+  await again.ask("session/open", { sessionId: worker, after: 0 });
+  jest.useFakeTimers();
+  try {
+    await again.ask("session/cancel", { sessionId: worker });
+    await again.entry("turn_end");
+    const state = async () => (await again.ask("session/open", { sessionId: worker, after: 0 })).state;
+    while (!(await state()).tasks?.length) continue;
+    expect(await lettersTo(again, sessionId, 1)).toHaveLength(1);
+    jest.advanceTimersByTime(60_000);
+  } finally {
+    jest.useRealTimers();
+  }
+  const [, letter] = await lettersTo(again, sessionId, 2);
+  expect(letter).toMatchObject({ kind: "done" });
+  expect(letter!.text).toStartWith("You said tests");
+  expect(letter!.text).toContain("bun test");
+  await again.ask("session/stop_task", { sessionId: worker, taskId: "t1" });
+  expect((await lettersTo(again, sessionId, 3)).slice(2)).toMatchObject([{ kind: "done", text: "All tests passed" }]);
+  const record = JSON.parse(readFileSync(join(home, "data", "sessions", worker, "session.json"), "utf8"));
+  expect(record.askers).toBeUndefined();
+});
+
+test("an agent that ends by itself is started again for what it is to do at a time", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("loop");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  jest.useFakeTimers();
+  try {
+    for (const pid of pids()) process.kill(pid, "SIGKILL");
+    // Whatever waits for it is only there once the node has heard of it.
+    while (pids().length < 2) {
+      await ask("session/open", { sessionId, after: 0 });
+      jest.advanceTimersByTime(60_000);
+    }
+  } finally {
+    jest.useRealTimers();
+  }
+  await eventually(() => runs(pids()[1]!));
+});
+
+test("what the person did in an App goes along again when nothing came of the prompt it went with", async () => {
+  const first = await browser();
+  const sessionId = await first.begin("hello");
+  await first.ask("session/open", { sessionId, after: 0 });
+  await first.entry("turn_end");
+  await node.stop();
+  const app = { id: "a", title: "Map", server: "maps", view: "v" };
+  const log = join(home, "data", "sessions", sessionId, "events.jsonl");
+  appendFileSync(log, `${JSON.stringify({ seq: 4, at: Date.now(), type: "app", app })}\n`);
+  node = start();
+  const { ask, entry } = await browser();
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("app/note", { sessionId, appId: "a", text: "Rome" });
+  await ask("session/prompt", { sessionId, prompt: text("limit") });
+  await entry("error");
+  await ask("session/retry", { sessionId });
+  const said = await entry("update");
+  expect(said).toMatchObject({ update: { content: { text: expect.stringContaining("Rome") } } });
 });
 
 test("a prompt that finds the agent gone but not its adapter goes to a new one, as the first of a chat too", async () => {
@@ -1407,6 +1590,31 @@ test("an agent that goes on by itself after its turn is at work: it can ask, and
   });
 });
 
+test.each(["the agent", "the node"])(
+  "when %s ends in a turn that the agent began by itself, the chat says so",
+  async (who) => {
+    const { ask, begin, entry } = await browser();
+    const sessionId = await begin("go on");
+    await ask("session/open", { sessionId, after: 0 });
+    await written("prompted");
+    await ask("session/cancel", { sessionId });
+    const { requestId } = await entry("permission");
+    await ask("session/answer", { sessionId, requestId, answer: { kind: "option", optionId: "yes" } });
+    if (who === "the agent") {
+      for (const pid of pids()) process.kill(pid, "SIGKILL");
+      await entry("error");
+    } else {
+      await node.stop();
+      node = start();
+    }
+    const again = await browser();
+    expect(again.hello.sessions).toMatchObject([{ status: "idle" }]);
+    const { events } = await again.ask("session/open", { sessionId, after: 0 });
+    expect(kinds(events)).toEqual(["prompt", "turn_end", "permission", "answer", "error"]);
+    expect(events.at(-1)).toMatchObject({ failure: { kind: who === "the agent" ? "stopped" : "restarted" } });
+  },
+);
+
 test("another MCP server does not end what an agent does in the background", async () => {
   const { ask, begin, entry } = await browser();
   const sessionId = await begin("background");
@@ -1495,6 +1703,54 @@ test("a command of the person's goes to the agent with what it printed, and come
   expect(await entry("prompt")).toMatchObject({ content: [{ text: ran }] });
   expect(await ask("session/prompts", { sessionId })).toEqual(["hello", "next", ran]);
   expect(await ask("session/prompts", { sessionId: before })).toEqual(["next", ran, "hello"]);
+});
+
+test("a command of the person's ends when they stop it, without a word to the agent", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("hello");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  const ran = ask("session/shell", { sessionId, command: `echo $$ > ${join(home, "shell")}; sleep 60` });
+  await written("shell");
+  const pid = Number(readFileSync(join(home, "shell"), "utf8"));
+  await ask("session/cancel", { sessionId });
+  await ran;
+  await eventually(() => !runs(pid));
+  expect((await ask("session/open", { sessionId, after: 0 })).events).toHaveLength(3);
+});
+
+test("a command of the person's goes on when they send at once what waits for the turn", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("wait");
+  await ask("session/open", { sessionId, after: 0 });
+  await written("prompted");
+  const [begun, ends] = [join(home, "begun"), join(home, "ends")];
+  const command = `echo > ${begun}; until [ -e ${ends} ]; do sleep 0.05; done; echo RESULT`;
+  const ran = ask("session/shell", { sessionId, command });
+  await written("begun");
+  await ask("session/prompt", { sessionId, prompt: text("next") });
+  await ask("session/cancel", { sessionId });
+  await entry("turn_end", 2);
+  writeFileSync(ends, "");
+  await ran;
+  const { content } = await entry("prompt", 2);
+  expect(content).toMatchObject([{ text: expect.stringContaining("<bash-stdout>RESULT") }]);
+});
+
+test("a command of the person's that they stop is all that ends in a chat that waits for its limit", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("limit");
+  await ask("session/prompt", { sessionId, prompt: text("next") });
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("error");
+  await ask("session/go_on", { sessionId, on: true });
+  const ran = ask("session/shell", { sessionId, command: `echo > ${join(home, "begun")}; sleep 60` });
+  await written("begun");
+  await ask("session/cancel", { sessionId });
+  await ran;
+  const { state } = await ask("session/open", { sessionId, after: 0 });
+  expect(state.goesOnAt).toBeGreaterThan(0);
+  expect(state.queue).toHaveLength(1);
 });
 
 test("the bench is the same on every page, and is there after a restart", async () => {

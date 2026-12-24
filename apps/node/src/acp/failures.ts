@@ -21,6 +21,9 @@ type Said = {
   actions?: string[];
 };
 
+/** An agent ended before it was ready. The message has what it wrote then, which may be pages of code. */
+export class NotStarted extends Error {}
+
 export const AUTH_REQUIRED = -32000;
 const USED_UP = -32003;
 
@@ -60,8 +63,9 @@ export function failureIn(meta: unknown, agent: string, retrying?: SessionState[
 export const wantsSignIn = ({ kind, words = "" }: Failure): boolean =>
   kind === "sign_in" || (kind === "other" && /\b(sign|log)(ged)?[ -]?in\b/i.test(words));
 
-/** What an agent's refusal to answer a request is about. Undefined for an error that is none of the agent's. */
+/** What an agent's error is about, as it refused to answer a request. Undefined for one that is none of the agent's. */
 export function failureOf(error: unknown, agent: string): Failure | undefined {
+  if (error instanceof NotStarted) return { kind: "other", agent, words: error.message };
   if (!(error instanceof RequestError)) return undefined;
   if (error.code === AUTH_REQUIRED) return { kind: "sign_in", agent };
   const data = (error.data ?? {}) as { _meta?: unknown; details?: unknown; resetsAt?: unknown };
@@ -92,11 +96,23 @@ export function sentenceOf({ kind, agent, words, advice }: Failure): string {
   return words ?? `${agent} could not go on`;
 }
 
-/** When the limit is over that the last turn reached. Undefined when it reached none, or nobody knows. */
-export function resetIn(log: Log): number | undefined {
+/** Why the last turn failed, if it did. */
+function lastFailure(log: Log): Failure | undefined {
   if (!log.hasFailed) return undefined;
   const [event] = log.only(["error"], log.last(["error"]));
-  return event?.type === "error" && event.failure?.kind === "limit" ? event.failure.resetsAt : undefined;
+  return event?.type === "error" ? event.failure : undefined;
+}
+
+/** When the limit is over that the last turn reached. Undefined when it reached none, or nobody knows. */
+export function resetIn(log: Log): number | undefined {
+  const failure = lastFailure(log);
+  return failure?.kind === "limit" ? failure.resetsAt : undefined;
+}
+
+/** Whether another turn now would fail as the last one did, until the limit is over or the person has signed in. */
+export function wouldFailToo(log: Log): boolean {
+  const kind = lastFailure(log)?.kind;
+  return kind === "limit" || kind === "sign_in";
 }
 
 const GO_ON: ContentBlock[] = [{ type: "text", text: "Continue" }];
