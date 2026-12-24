@@ -107,7 +107,7 @@ export type ServerOptions = {
   /** What a page has to know besides: see store/link-key.ts. Empty in development, when it need not. */
   key: string;
   /** The person has told it to end, in a way that is no signal: see main/background.ts. */
-  onStop?: () => void;
+  readonly onStop?: () => void;
   /** The folder with the web app. In development it comes from Vite. */
   client?: string | undefined;
   agents: KnownAgents;

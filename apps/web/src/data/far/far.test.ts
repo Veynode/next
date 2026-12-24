@@ -239,7 +239,7 @@ async function signInWith(...mine: Computer[]): Promise<SignedIn> {
     claims: { account: "ann", id, kind, from: 0, until: Number.MAX_SAFE_INTEGER },
     signature: "",
   })
-  const rest = { seen: 1, online: true, session: "" }
+  const rest = { seen: 1, online: true }
   const devices = await Promise.all(
     mine.map(async ({ id, name }) => ({
       ...rest,

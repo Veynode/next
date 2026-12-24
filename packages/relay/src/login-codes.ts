@@ -30,6 +30,8 @@ async function identifierOf(code: string): Promise<string> {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code));
   return `login-code:${Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 }
+/** In SQL, of a row of `verification`: whom its login code signs in. Null: it is none. */
+export const LOGIN_CODE_OF = `CASE WHEN identifier LIKE 'login-code:%' THEN json_extract(value, '$.userId') END`;
 const typed = z.object({ code: z.string().max(100) });
 
 /**

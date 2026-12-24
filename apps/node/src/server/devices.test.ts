@@ -74,7 +74,7 @@ async function account() {
     const store = new AccountStore(home);
     const signIn = (members: { name: string; certificate: Certificate }[]) => {
       const directory = {
-        devices: members.map((one) => ({ ...one, seen: 0, online: false, session: "" })),
+        devices: members.map((one) => ({ ...one, seen: 0, online: false })),
         removals: null,
         passkeys: [],
       };

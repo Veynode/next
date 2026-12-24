@@ -11,7 +11,7 @@ async function signedIn(answer: (body: { name: string }) => Response | Promise<R
     certify(root.privateKey, { account: "ann", id, kind });
   const certificate = await certified(identity.publicKey, "computer");
   const name = await sealName("Mac", await keyOfNames(root.privateKey));
-  const one = (certificate: Certificate) => ({ certificate, name, seen: 0, online: false, session: "" });
+  const one = (certificate: Certificate) => ({ certificate, name, seen: 0, online: false });
   const directory: Directory = {
     devices: [one(certificate), one(await certified(phone.publicKey, "browser"))],
     removals: null,

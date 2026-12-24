@@ -2,12 +2,15 @@ import { betterAuth } from "better-auth";
 import { bearer } from "better-auth/plugins";
 
 import type { Database } from "./database";
-import { endsBrowsers, loginCodes, VIA } from "./login-codes";
+import { endsBrowsers, LOGIN_CODE_OF, loginCodes, VIA } from "./login-codes";
 import { Refusal } from "./refusal";
 import { Roots } from "./roots";
 
 /** Who is signed in, and with which session. */
 export type Session = { account: string; id: string; made: number; byPassword: boolean };
+
+/** Sessions by their ids: those of the devices that go, and of all that stay. */
+export type Ending = { gone: string[]; kept: string[] };
 
 /** Where the accounts of a gateway are: at itself, or at another one. */
 export interface Accounts {
@@ -17,6 +20,8 @@ export interface Accounts {
   session(request: Request, ip: string): Promise<Pick<Session, "account" | "id"> | null>;
   /** The ids of all sessions that whoever asks has, on any device. Null: nobody knows them all. */
   sessions(request: Request, ip: string): Promise<string[] | null>;
+  /** Ends those of devices that are removed, and what else it can tell nobody should have. Refuses if it cannot find one. */
+  end(request: Request, account: string, sessions: Ending, ip: string): Promise<void>;
   /** The public half of the account's root key. Null while it has none. */
   root(request: Request, account: string, ip: string): Promise<string | null>;
   /** It was deleted. False also when nobody knows. */
@@ -26,7 +31,7 @@ export interface Accounts {
 /** What a client may ask there. What is not here cannot be reached, whatever else is behind it. */
 const ASKED = new Set([
   ...[
-    ...["sign-up/email", "sign-in/email", "sign-out", "email-verified", "list-sessions", "revoke-session"],
+    ...["sign-up/email", "sign-in/email", "sign-out", "email-verified"],
     ...["request-password-reset", "reset-password", "change-password", "delete-user"],
     ...["login-code", "login-code/guest", "login-code/peek", "login-code/redeem"],
   ].map((path) => `/api/auth/${path}`),
@@ -74,7 +79,7 @@ export class OwnAccounts implements Accounts {
         revokeSessionsOnPasswordReset: true,
         sendResetPassword: async ({ user, token }) => onReset(user.email, `${origin}/reset?token=${token}`),
       },
-      // `freshAge`: else nobody could end the session of another device a day after signing in.
+      // `freshAge`: else it would not say which sessions there are to who signed in more than a day ago.
       session: { expiresIn: 30 * DAY_S, updateAge: DAY_S, freshAge: 0, additionalFields: VIA },
       user: { deleteUser: { enabled: true, afterDelete: async ({ id }) => await onDeleted(id) } },
       plugins: [bearer(), loginCodes(), endsBrowsers()],
@@ -122,6 +127,19 @@ export class OwnAccounts implements Accounts {
     const answer = await this.#ask(request, "/api/auth/list-sessions", ip, "GET");
     if (!answer.ok) throw new Error(`better-auth: ${answer.status}`);
     return ((await answer.json()) as { id: string }[]).map(({ id }) => id);
+  }
+
+  /**
+   * All but `kept`: whoever took a computer may have made it a second session, or a code for one, that no device is
+   * listed with. One that signs in at this very moment has to do so again.
+   */
+  async end(_: Request, account: string, { kept }: Ending): Promise<void> {
+    const { db } = this.options;
+    await db.run(`DELETE FROM verification WHERE ${LOGIN_CODE_OF} = ?`, account);
+    await db.run(
+      'DELETE FROM session WHERE "userId" = ? AND id NOT IN (SELECT value FROM json_each(?))',
+      ...[account, JSON.stringify(kept)],
+    );
   }
 
   async root(_: Request, account: string): Promise<string | null> {

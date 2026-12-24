@@ -62,11 +62,9 @@ const removals = z.strictObject({
 });
 export type Removals = z.infer<typeof removals>;
 
-/** The devices of an account, as the gateway has them. `session`: with which one a device is signed in. */
+/** The devices of an account, as the gateway has them. */
 export const directory = z.object({
-  devices: z.array(
-    z.object({ certificate, name: sealed, seen: time, online: z.boolean(), session: z.string().max(100) }),
-  ),
+  devices: z.array(z.object({ certificate, name: sealed, seen: time, online: z.boolean() })),
   removals: removals.nullable(),
   passkeys: z.array(z.object({ credential: z.string(), name: z.string(), made: time })),
 });
@@ -76,14 +74,15 @@ export type Directory = z.infer<typeof directory>;
 const credential = z.string().max(2000);
 const passkeyName = z.string().trim().min(1).max(100);
 /**
- * What a gateway takes about the devices, by address, from who is signed in to the account. Each but the last two answers
- * with the `Directory`, and a refusal is `{ error }` in words for the person. What it takes about the account itself is in
- * packages/relay.
+ * What a gateway takes about the devices, by address, from who is signed in to the account. What changes the `Directory`
+ * answers with it, but for a device that leaves. A refusal is `{ error }` in words for the person. What it takes about the
+ * account itself is in packages/relay.
  */
 export const deviceRequests = {
   /** This device is there. Each says so at least once a day, and hears of the others: `Directory`. */
   "/api/devices": z.strictObject({ certificate, name: sealed }),
-  "/api/devices/remove": removals,
+  /** Removes devices, and ends their sessions. */
+  "/api/devices/end": removals,
   /** This device signs out, and forgets its key. */
   "/api/devices/leave": z.strictObject({ id: key }),
   /** `id` and `root`: see `keysOfPasskey` in packages/crypto. `signIn`: what signs in instead of the password. */

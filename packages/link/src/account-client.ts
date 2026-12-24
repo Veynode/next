@@ -95,8 +95,6 @@ type User = { user: { id: string; email: string } };
 const SIGNED_OUT = "You are signed out. Sign in again";
 /** As many as a list of the removed may have. */
 const MOST_REMOVED = 1000;
-/** veynode.com lists no more of them, and leaves out the newest. */
-const MOST_SESSIONS = 100;
 
 /**
  * The account of this device at its gateway. The gateway knows the email and which devices there are, but neither the
@@ -243,7 +241,7 @@ export class AccountClient {
   /** Lets in the computer that asks with this key, where `vn login` waits: see `askOnPage`. */
   async letIn(key: string): Promise<void> {
     const { code } = await this.loginCode();
-    await this.#tell(this.#signedIn().ask, "/api/login/hand", { to: key, sealed: await sealHanded(code, key) });
+    await this.#signedIn().ask.post("/api/login/hand", { to: key, sealed: await sealHanded(code, key) });
   }
 
   async peek({ code, gateway }: Params<"account/peek">): Promise<{ email: string }> {
@@ -286,25 +284,20 @@ export class AccountClient {
   }
 
   async removeDevice({ id }: Params<"account/remove_device">): Promise<void> {
-    const { ask, identity, directory } = this.#signedIn();
+    const { ask, identity } = this.#signedIn();
     if (id === identity.publicKey) return await this.signOut();
     const root = await this.#root();
-    // First of all, as a computer has the root key itself: signed in, it could come back as another device.
-    const session = directory.devices.find(({ certificate }) => certificate.claims.id === id)?.session;
-    const { said: sessions } = await ask.get<{ id: string; token: string }[]>("/api/auth/list-sessions");
-    const token = sessions.find((one) => one.id === session)?.token;
-    if (token !== undefined) await ask.post("/api/auth/revoke-session", { token });
-    else if (sessions.length === MOST_SESSIONS)
-      throw new Error("You are signed in too often to find this device. Change your password, and sign out the others");
     const remove = async () => {
       const { account, directory } = this.#signedIn();
       const { serial = 0, ids = [] } = directory.removals?.claims ?? {};
       const all = [...ids.filter((one) => one !== id), id].slice(-MOST_REMOVED);
       const removals = await signRemovals(root, { account, serial: serial + 1, ids: all });
       // Also when the gateway keeps it to itself.
-      await this.#tell(ask, "/api/devices/remove", removals, { removals });
+      await this.#tell(ask, "/api/devices/end", removals, { removals });
     };
     await remove().catch(async (error: unknown) => {
+      if (error instanceof Refused && error.status === 404)
+        throw new Error("This gateway is too old to remove a device. It has to be updated first", { cause: error });
       if (!(error instanceof Refused && error.status === 409)) throw error;
       // Another device removed one at the same time.
       await this.#register();

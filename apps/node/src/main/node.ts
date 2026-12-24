@@ -141,10 +141,18 @@ export async function runNode(here: Options): Promise<void> {
     alone: process.platform === "darwin" ? [...itself, "alone", "--"] : undefined,
     page: pageOf(here),
   });
+  let server: ReturnType<typeof serve> | undefined;
+  let gateway: { stop(): Promise<void> } | undefined;
+  let stopping: Promise<void> | undefined;
+  const stop = () =>
+    void (stopping ??= Promise.resolve(server?.stop())
+      .then(() => gateway?.stop())
+      .then(() => process.exit(0)));
   const options: ServerOptions = {
     port,
     origins,
     key,
+    onStop: stop,
     client,
     agents: new KnownAgents(agentsIn(root), home),
     store: new SessionStore(home),
@@ -177,20 +185,13 @@ export async function runNode(here: Options): Promise<void> {
     peers: { port: dev ? 11432 + 100 * nth : 11431 },
   };
   const startGateway = await loadGateway(home, client);
-  const server = await start(options, here);
+  server = await start(options, here);
   // With no wait in between: where it cannot start, nobody has found the node running either.
-  const gateway = startGateway?.();
+  gateway = startGateway?.();
   // The log of a container or a service is read by others too: without the key.
   if (isBackground) console.log(`Veynode ${version} runs`);
   else console.log(greet(`Veynode runs: ${process.stdout.isTTY ? pageOf(here) : here.origin}\nCtrl+C ends it`));
 
-  let stopping: Promise<void> | undefined;
-  const stop = () =>
-    void (stopping ??= server
-      .stop()
-      .then(() => gateway?.stop())
-      .then(() => process.exit(0)));
-  options.onStop = stop;
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   // The terminal it runs in was closed. Without one it is there to stay, as with `nohup`: that has to be said, as the
