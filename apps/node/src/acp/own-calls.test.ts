@@ -1,3 +1,4 @@
+import type { ToolCallUpdate } from "@veynode/protocol";
 import { expect, test } from "bun:test";
 
 import type { OwnServer } from "../mcp/veynode";
@@ -43,6 +44,22 @@ test("a call of Veynode's own tool has its title, what it is about, and the pict
     content: [picture, words],
   } as never);
   expect(calls.told({ toolCallId: "b", status: "failed", content: [] })).toMatchObject({ content: [] });
+});
+
+test("a picture that the agent shows is in the chat by itself, once, and not in its step", async () => {
+  const calls = new OwnCalls();
+  const { call } = calls.of(own);
+  const ends = async (toolCallId: string, show: boolean, _meta?: object) => {
+    await call("screenshot_page", { show }, toolCallId);
+    const said: ToolCallUpdate = { toolCallId, title: "veynode: screenshot_page", status: "completed" };
+    return calls.told(_meta ? { ...said, _meta: { ..._meta } } : said).content;
+  };
+  expect(await ends("a", true)).toEqual([words] as never);
+  expect(calls.takeShown()).toEqual([image]);
+  expect(calls.takeShown()).toEqual([]);
+  expect(await ends("b", false)).toEqual([picture, words] as never);
+  expect(await ends("c", true, { claudeCode: { parentToolUseId: "t" } })).toEqual([picture, words] as never);
+  expect(calls.takeShown()).toEqual([]);
 });
 
 test("with Codex it is no command, and its picture is not there twice", async () => {

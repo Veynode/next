@@ -1,8 +1,9 @@
 import type { CallToolResult, Tool } from "@modelcontextprotocol/client";
-import { stepPicture, type ToolCallContent, type ToolCallUpdate } from "@veynode/protocol";
+import { type ContentBlock, stepPicture, type ToolCallContent, type ToolCallUpdate } from "@veynode/protocol";
 
 import { VEYNODE } from "../mcp/servers";
 import type { OwnServer } from "../mcp/veynode";
+import { parentOf } from "./outline";
 
 /** As Claude Code and Codex call one, `veynode: read_page`, and as OpenCode does, `veynode_read_page`. */
 const NAME = new RegExp(`^${VEYNODE}(?:: |_)(\\w+)$`);
@@ -16,18 +17,21 @@ export class OwnCalls {
   /** The calls that go on. */
   readonly #calls = new Map<string, { tool: Tool; about: string | undefined }>();
   /** What came of them, until the agent says so too. */
-  readonly #gave = new Map<string, CallToolResult["content"]>();
+  readonly #gave = new Map<string, { content: CallToolResult["content"]; show: boolean }>();
+  /** The pictures that the agent shows the person, until they are in the chat. */
+  #shown: ContentBlock[] = [];
 
   /** The server for a new process of the agent, which hears nothing of the calls before. */
   of(own: OwnServer): OwnServer {
     this.#tools = own.tools;
     this.#calls.clear();
     this.#gave.clear();
+    this.#shown = [];
     return {
       ...own,
       call: async (name, args, toolCallId) => {
         const result = await own.call(name, args);
-        if (toolCallId !== undefined) this.#gave.set(toolCallId, result.content);
+        if (toolCallId !== undefined) this.#gave.set(toolCallId, { content: result.content, show: args.show === true });
         return result;
       },
     };
@@ -54,7 +58,19 @@ export class OwnCalls {
     this.#calls.delete(toolCallId);
     this.#gave.delete(toolCallId);
     // Codex has all of it in there, and the log would have each picture twice.
-    return gave ? { ...mine, content: gave.flatMap(partOf), rawOutput: undefined } : mine;
+    if (!gave) return mine;
+    // What a subagent shows stays with its work.
+    const isShown = (block: Block) => gave.show && block.type === "image" && parentOf(call) === undefined;
+    this.#shown.push(...gave.content.filter(isShown).flatMap(pictureOf));
+    const content = gave.content.filter((block) => !isShown(block)).flatMap(partOf);
+    return { ...mine, content, rawOutput: undefined };
+  }
+
+  /** The pictures of the calls told so far that stand in the chat by themselves, once. */
+  takeShown(): ContentBlock[] {
+    const shown = this.#shown;
+    this.#shown = [];
+    return shown;
   }
 }
 
@@ -71,8 +87,13 @@ function aboutOf(rawInput: unknown): string | undefined {
 const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
 
-function partOf(block: CallToolResult["content"][number]): ToolCallContent[] {
-  if (block.type === "image") return [stepPicture({ type: "image", data: block.data, mimeType: block.mimeType })];
+type Block = CallToolResult["content"][number];
+
+const pictureOf = (block: Block) =>
+  block.type === "image" ? [{ type: "image" as const, data: block.data, mimeType: block.mimeType }] : [];
+
+function partOf(block: Block): ToolCallContent[] {
+  if (block.type === "image") return pictureOf(block).map(stepPicture);
   return block.type === "text" ? [{ type: "content", content: { type: "text", text: asItIs(block.text) } }] : [];
 }
 

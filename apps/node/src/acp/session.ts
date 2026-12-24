@@ -1258,6 +1258,8 @@ export class AgentSession extends BaseSession implements Correspondent {
     const isCall = update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update";
     const news = withoutRepeats(isCall ? this.#ownCalls.told(update) : update);
     if (news) this.log({ type: "update", update: news });
+    for (const content of this.#ownCalls.takeShown())
+      this.log({ type: "update", update: { sessionUpdate: "agent_message_chunk", content } });
     // What it said is whole once it does something.
     if (update.sessionUpdate === "tool_call" && !isOfSubagent(update)) this.tellWords();
     this.#hearTool(update);
