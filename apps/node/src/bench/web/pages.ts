@@ -545,7 +545,6 @@ export class WebPages {
     const tab = this.#tabs.get(tabId);
     if (!tab) throw new Error(GONE);
     const [{ process, id }, targetId] = await this.#placeOf(tab);
-    let used: (() => void) | undefined;
     const own = new Set<string>();
     const sessions = new Set<string>();
     const add = (sessionId: string) => {
@@ -575,8 +574,6 @@ export class WebPages {
       isThere: async () =>
         this.#tabs.get(tabId) === tab && !process.isOver && (await this.#placeOf(tab))[1] === targetId,
       attach: async () => {
-        used ??= this.#use(tab);
-        await this.#drawn(tab);
         const said = await process.send("Target.attachToTarget", { targetId, flatten: true });
         const sessionId = said.sessionId as string;
         own.add(sessionId);
@@ -593,8 +590,6 @@ export class WebPages {
         for (const sessionId of [...sessions]) drop(sessionId);
         for (const sessionId of own) void process.send("Target.detachFromTarget", { sessionId }).catch(() => {});
         own.clear();
-        used?.();
-        used = undefined;
       },
     };
   }
