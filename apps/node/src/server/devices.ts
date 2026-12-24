@@ -198,13 +198,22 @@ export class Devices {
       if (to) stream.onMessage = (data) => to.onMessage(data);
       else stream.close();
     };
-    const near = store.addresses(id).map((address) => this.#dial(id, now, `ws://${address}/peer`, aside));
-    const found = await first(near, NEAR_MS);
+    const tryNear = (addresses: string[]) =>
+      first(
+        addresses.map((address) => this.#dial(id, now, `ws://${address}/peer`, aside)),
+        NEAR_MS,
+      );
+    const tried = store.addresses(id);
+    const found = await tryNear(tried);
     if (found) return found;
     const path = await relayPath(now.identity, { account: now.account, to: id });
     const far = await first([this.#dial(id, now, now.gateway.replace(/^http/, "ws") + path, aside, relayed)], FAR_MS);
     if (!far) throw new Error("The other computer cannot be reached");
-    return far;
+    // It has just said where it is, which may be in the same room.
+    const near = await tryNear(store.addresses(id).filter((address) => !tried.includes(address)));
+    // Not at once: that computer may not have heard yet that this is it, and would take it for gone in between.
+    if (near) setTimeout(() => far.close(), NEAR_MS);
+    return near ?? far;
   }
 
   /** `over`: for a socket that does not lead there straight. */
