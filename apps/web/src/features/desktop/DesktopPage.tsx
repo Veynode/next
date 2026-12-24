@@ -22,8 +22,9 @@ export function DesktopPage() {
   const { places } = useNodes()
   const place = places.find((one) => placeKey(one) === entry.params.computerId)
   const navigator = useAppNavigator()
-  /** Its agent wants the person to do something there. */
-  const asks = place?.view.sessions.find(({ takeover }) => takeover && !tabOfTakeover(takeover))
+  /** Their agents want the person to do something there. */
+  const asking = place?.view.sessions.filter(({ takeover }) => takeover && !tabOfTakeover(takeover))
+  const asks = asking?.find(({ id }) => id === entry.params.sessionId) ?? asking?.[0]
   // No button leads here then, but an address may.
   const hasNone = place?.view.hasDesktop === false
   return (
