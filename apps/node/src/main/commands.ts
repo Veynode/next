@@ -136,7 +136,7 @@ export const COMMANDS = {
     if (!options.yes && !isYes(await somebody!.ask(question))) throw new Error("Nothing was changed");
     const running = await find(here);
     if (running) {
-      const ask = askNode(here);
+      const ask = askNode(here, true);
       // Else it would stay in the list of the others, where nobody could reach it.
       if (await ask("account/read", {})) await ask("account/sign_out", {});
       await stop(here, running);
