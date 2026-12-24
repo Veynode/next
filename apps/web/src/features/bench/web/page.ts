@@ -2,7 +2,7 @@ import { addressOf, isLocalAddress, WEB, type WebShow, type WindowBridge } from 
 import { toast } from "@veynode/ui"
 
 import type { NodeStore } from "../../../data/node"
-import { isField, selected, settle, TELL, type Told, watch } from "./in-page"
+import { type Foot, footOf, isField, selected, settle, TELL, type Told, watch } from "./in-page"
 import { cut, MOST_TEXT, print, printAll, type RemoteValue } from "./printed"
 import { openHere, openThere, type Opened, type Wire } from "./wire"
 
@@ -53,6 +53,8 @@ export type PageView = {
   loads: readonly Load[]
   /** What the page asks, where a browser would open a window of its own for it. */
   asks?: Ask | undefined
+  /** The color that the page would go on with below its foot, as soon as that is known. */
+  ground?: string | undefined
   /** The person can write where the focus is. */
   inField: boolean
   cursor: string
@@ -62,6 +64,8 @@ export type PageView = {
 export type Shape = {
   width: number
   height: number
+  /** So much more of the screen is under it, where the phone has something of its own. */
+  foot: number
   /** Px of the picture for each. */
   scale: number
   mobile: boolean
@@ -78,6 +82,11 @@ const RATE = 120
 /** The page's part of the app is drawn anew so often at most. */
 const DRAW_MS = 16
 const PRESS_MS = 1_000
+/** How the page ends is read once its picture is at rest, and so often where it never is. */
+const REST_MS = 150
+const MOVES_MS = 1_000
+/** A video that breaks off again so soon is one that this browser cannot show. */
+const MISHAP_MS = 10_000
 
 type Frame = { id: string; parentId?: string; url: string; loaderId: string; unreachableUrl?: string }
 type Place = { url: string; lineNumber: number }
@@ -153,7 +162,10 @@ export class LivePage {
   async open(here?: { bridge: WindowBridge; page: number }): Promise<void> {
     const on = {
       event: (method: string, params: object) => this.#hear(method, params as never),
-      picture: (kind: number, bytes: Uint8Array) => this.onPicture?.(kind, bytes),
+      picture: (kind: number, bytes: Uint8Array) => {
+        this.onPicture?.(kind, bytes)
+        this.#changed()
+      },
       closed: (taken: boolean, why?: string) => this.#end(taken ? "taken" : "ended", why),
       gone: () => {
         this.close()
@@ -198,6 +210,7 @@ export class LivePage {
         send("Runtime.addBinding", { name: TELL, executionContextName: OWN_WORLD }),
         send("Page.addScriptToEvaluateOnNewDocument", { source, worldName: OWN_WORLD, runImmediately: true }),
         send("Page.setInterceptFileChooserDialog", { enabled: true }),
+        this.#readFoot(),
       )
     }
     await Promise.all(prepared)
@@ -221,6 +234,7 @@ export class LivePage {
     this.#opened = undefined
     this.#isReady = false
     clearTimeout(this.#looking)
+    clearTimeout(this.#reading)
   }
 
   #end(status: "taken" | "ended", why?: string): void {
@@ -370,6 +384,49 @@ export class LivePage {
   }
   #form: WebShow["form"] | undefined
   #isWatched = false
+  #canPlay = true
+  #failedAt = -Infinity
+  /** Its video broke off here. The next one may go well, and if not, its pictures come one by one. */
+  showAgain(): void {
+    // Until the next one comes this is said of each frame. And a phone may end it while nobody sees the page.
+    if (this.#applying || !this.#isWatched) return
+    this.#canPlay &&= performance.now() - this.#failedAt > MISHAP_MS
+    this.#failedAt = performance.now()
+    this.#shown = undefined
+    void this.#apply().catch(() => {})
+  }
+
+  /** The page is drawn to the foot of the screen, and told what is there. */
+  #covers = false
+  #reading: ReturnType<typeof setTimeout> | undefined
+  /** Since when the picture is another one than the one that was read. */
+  #changedAt: number | undefined
+  /** Not at once: while the page scrolls, all kinds of colors go by at its foot. */
+  #changed(): void {
+    const now = performance.now()
+    this.#changedAt ??= now
+    clearTimeout(this.#reading)
+    const wait = Math.min(REST_MS, this.#changedAt + MOVES_MS - now)
+    this.#reading = setTimeout(() => void this.#readFoot(), wait)
+  }
+  async #readFoot(): Promise<void> {
+    clearTimeout(this.#reading)
+    this.#changedAt = undefined
+    const read = await this.#opened?.wire
+      .send<{ result: { value?: Foot } }>("Runtime.evaluate", {
+        expression: `(${footOf.toString()})()`,
+        returnByValue: true,
+      })
+      // The page can be another one by then.
+      .catch(() => undefined)
+    if (!read?.result.value || this.#over) return
+    const { covers, ground } = read.result.value
+    if (ground !== this.#view.ground) this.#show({ ground })
+    if (covers === this.#covers) return
+    this.#covers = covers
+    if (this.#isReady && this.#shape?.foot) await this.#apply().catch(() => {})
+  }
+
   #applying: Promise<void> | undefined
   #isShapeNew = false
   /** One shape after another. What it is to be meanwhile comes next, without those in between. */
@@ -387,17 +444,27 @@ export class LivePage {
     })()
     return this.#applying
   }
-  async #give({ width, height, scale, mobile, fits, dark }: Shape, { send }: Wire): Promise<void> {
-    const form = this.#form
+  /** The last `Veynode.show`, as JSON. Each one starts the video anew. */
+  #shown: string | undefined
+  async #give({ width, height: clear, foot, scale, mobile, fits, dark }: Shape, { send }: Wire): Promise<void> {
+    const bottom = this.#covers ? foot : 0
+    const height = clear + bottom
+    const form = this.#form && (this.#canPlay ? this.#form : "pictures")
     const agent = `Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${this.#version}.0.0.0`
     // One that is here has the size of its webview.
     const size = form ? { width, height, deviceScaleFactor: scale } : { width: 0, height: 0, deviceScaleFactor: 0 }
+    const show = form && this.#isWatched && ({ width, height, scale, mobile, form, rate: RATE } satisfies WebShow)
+    const isNew = show && JSON.stringify(show) !== this.#shown
+    if (isNew) this.#shown = JSON.stringify(show)
     await Promise.all([
       form || mobile || !fits
         ? send("Emulation.setDeviceMetricsOverride", { ...size, mobile })
         : send("Emulation.clearDeviceMetricsOverride"),
       send("Emulation.setTouchEmulationEnabled", { enabled: mobile, ...(mobile && { maxTouchPoints: 5 }) }),
-      ...(form ? [] : [send("Emulation.setEmitTouchEventsForMouse", { enabled: mobile, configuration: "mobile" })]),
+      form
+        ? // A browser that is too old for it has nothing to tell the page.
+          send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom, bottomMax: bottom } }).catch(() => {})
+        : send("Emulation.setEmitTouchEventsForMouse", { enabled: mobile, configuration: "mobile" }),
       send("Emulation.setUserAgentOverride", {
         // Empty: its own.
         userAgent: mobile ? `${agent}${width < 600 ? " Mobile" : ""} Safari/537.36` : "",
@@ -410,14 +477,22 @@ export class LivePage {
       send("Emulation.setEmulatedMedia", {
         features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }],
       }),
+      // At once, and not after the answers: from far away these alone take as long as the picture itself.
+      ...(isNew
+        ? [
+            send("Veynode.show", show).catch((error) => {
+              this.#shown = undefined
+              throw error
+            }),
+          ]
+        : []),
     ])
-    if (form && this.#isWatched)
-      await send("Veynode.show", { width, height, scale, mobile, form, rate: RATE } satisfies WebShow)
   }
 
   /** The pictures are not to come any more. */
   hide(): void {
     this.#isWatched = false
+    this.#shown = undefined
     this.tell("Veynode.hide")
   }
   /** This picture is dealt with. */
@@ -500,7 +575,11 @@ export class LivePage {
       this.#show({ isLoading: false })
       this.#look()
     },
-    "Page.domContentEventFired": () => this.#look(),
+    "Page.domContentEventFired": () => {
+      this.#look()
+      // Soon, so that one that is to be higher is so from its first picture.
+      if (!this.#isHere) void this.#readFoot()
+    },
     "Page.windowOpen": ({
       url,
       windowFeatures,
@@ -652,7 +731,7 @@ export function problemOf(problem: string, url: string, computer: string): strin
   return problem.replace(/^net::/, "")
 }
 
-/** A picture from an engine that makes no video: its number, and a JPEG. */
+/** A picture where there is no video, or none yet: its number, and a JPEG. */
 export async function pictureOf(bytes: Uint8Array): Promise<{ number: number; picture: ImageBitmap }> {
   const number = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0)
   const picture = await createImageBitmap(new Blob([bytes.slice(4)], { type: "image/jpeg" }))

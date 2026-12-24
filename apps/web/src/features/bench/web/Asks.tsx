@@ -95,7 +95,7 @@ function Value({
 function Card({ label, onCancel, children }: { label: string; onCancel: () => void; children: ReactNode }) {
   return (
     <div
-      className="absolute inset-0 grid place-items-center bg-foreground/10 p-4"
+      className="absolute inset-0 grid place-items-center bg-foreground/10 p-4 pb-[calc(16px+var(--page-foot,0px))]"
       onClick={(e) => e.target === e.currentTarget && onCancel()}
     >
       <div

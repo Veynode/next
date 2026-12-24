@@ -63,7 +63,10 @@ export class Unseen {
     if (method === "Veynode.show") return await this.#show(page, params as WebShow);
     if (method === "Veynode.drawn") return page.encoder?.webContents.send("drawn", params.number);
     if (method === "Veynode.hide") return hide(page);
-    return (await page.window.webContents.debugger.sendCommand(method, params)) as object;
+    const contents = page.window.webContents;
+    // Once it was recorded it sleeps, and gives no picture any more. To be asked for a px of it wakes it.
+    if (method === "Page.startScreencast") contents.capturePage({ x: 0, y: 0, width: 1, height: 1 }).catch(() => {});
+    return (await contents.debugger.sendCommand(method, params)) as object;
   }
 
   closeAll(): void {
@@ -141,7 +144,7 @@ export class Unseen {
     });
     const encoder = new BrowserWindow({
       ...SEEN_BY_NOBODY,
-      webPreferences: { partition: ENCODERS, preload: join(HERE, "encoder.js"), backgroundThrottling: false },
+      webPreferences: { partition: ENCODERS, preload: join(HERE, "recorder.js"), backgroundThrottling: false },
     });
     page.encoder = encoder;
     await encoder.loadFile(join(HERE, "empty.html"));

@@ -10,7 +10,7 @@ import {
   MessageSquarePlusIcon,
   SmartphoneIcon,
 } from "lucide-react"
-import { useEffect, useEffectEvent, useRef, useState } from "react"
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { usePlace } from "../../../data/node"
 import type { Place } from "../../../data/nodes"
@@ -49,7 +49,7 @@ export function WebTab({ session, tab }: { session: Session; tab: Tab }) {
   const { webEngines, config, status } = place.view
   const isHere = showsPages(place.isHere)
   if (status !== "online" && !isHere) return <NotConnected place={place} />
-  if (!isHere && !webEngines) return <Empty title={`Update Veynode on ${place.name} to see web pages`} />
+  if (!isHere && !webEngines) return <Instead title={`Update Veynode on ${place.name} to see web pages`} />
   if (!isHere && webEngines && engineOf(webEngines, config.web) === undefined) return <NoBrowser place={place} />
   // Another browser has another page.
   return <Browser key={isHere ? "here" : config.web.engine} session={session} tab={tab} place={place} isHere={isHere} />
@@ -63,15 +63,24 @@ function Browser({ session, tab, place, isHere }: { session: Session; tab: Tab; 
   if (!page || !view) return null
   if (view.status === "taken" || view.status === "ended")
     return (
-      <Empty
+      <Instead
         title={view.status === "taken" ? "This page is open on another device now" : (view.why ?? "The page has ended")}
       >
         <Button variant="outline" onClick={() => setAttempt(attempt + 1)}>
           {view.status === "taken" ? "Show it here" : "Open again"}
         </Button>
-      </Empty>
+      </Instead>
     )
   return <Shown session={session} tab={tab} place={place} page={page} isHere={isHere} isSeen={active} />
+}
+
+/** In place of the page, in the middle of what the phone leaves free. */
+function Instead(said: { title: string; children?: ReactNode }) {
+  return (
+    <div className="flex flex-1 pb-[var(--stack-inset-bottom,0px)]">
+      <Empty {...said} />
+    </div>
+  )
 }
 
 function Shown({
@@ -269,7 +278,7 @@ function Shown({
             <>
               {isEmpty && <div className="absolute inset-0 bg-background" />}
               {problem !== undefined && (
-                <div className="absolute inset-0 flex bg-background">
+                <div className="absolute inset-0 flex bg-background pb-[var(--page-foot,0px)]">
                   <Empty title={problemOf(problem, url, place.isHere ? "this computer" : place.name)}>
                     <Button variant="outline" onClick={() => page.reload()}>
                       Try again

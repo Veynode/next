@@ -44,7 +44,7 @@ export type WebShow = {
   scale: number;
   /** As a phone has it: with fingers, and with the page's own viewport. */
   mobile: boolean;
-  /** `video`: H.264, from an engine that can. Else the pictures come one by one. */
+  /** `video`: H.264, if this device can show that. Until it comes, or where a browser makes none, pictures do. */
   form: "video" | "pictures";
   /** The most pictures a second that this screen can show. */
   rate: number;

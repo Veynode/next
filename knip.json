@@ -11,7 +11,7 @@
       "entry": ["src/main.ts"]
     },
     "apps/node": {
-      "entry": ["src/main.ts", "src/main/window/{main,preload,encoder,starter}.ts"]
+      "entry": ["src/main.ts", "src/main/window/{main,preload,recorder,extension,starter}.ts"]
     },
     "apps/web": {
       "entry": ["src/routes/**/*.tsx", "src/router/client.tsx"]

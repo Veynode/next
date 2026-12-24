@@ -244,12 +244,13 @@ function CommentCard({
   const top = box.y * scale
   const below = (box.y + box.height) * scale + GAP
   const fits = room.width >= CARD.width + 2 * GAP
+  const above = (px: number) => `calc(${px}px + var(--page-foot, 0px))`
   // Under the element, or over it, or low in what is seen: the keyboard may have taken the element's place.
   const over = room.height - top + GAP
   const upright =
     below + CARD.height + GAP <= room.height
       ? { top: below }
-      : { bottom: over >= GAP && over + CARD.height + GAP <= room.height ? over : GAP }
+      : { bottom: above(over >= GAP && over + CARD.height + GAP <= room.height ? over : GAP) }
   const place = {
     left: Math.max(GAP, Math.min(box.x * scale, room.width - CARD.width - GAP)),
     width: CARD.width,
@@ -260,7 +261,7 @@ function CommentCard({
     <form
       aria-label="Comment on this element"
       className="absolute flex flex-col gap-2 rounded-2xl bg-popover p-2 text-popover-foreground shadow-lg ring-1 ring-border in-data-stack-keyboard:mb-5"
-      style={fits ? place : { left: 0, right: 0, bottom: 0 }}
+      style={fits ? place : { left: 0, right: 0, bottom: above(0) }}
       onSubmit={(e) => {
         e.preventDefault()
         void add()

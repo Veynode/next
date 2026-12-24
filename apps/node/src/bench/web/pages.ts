@@ -13,15 +13,15 @@ import { join } from "node:path";
 
 import { hasDesktop } from "../displays";
 import type { Watching } from "../terminal";
+import { type Cast, OwnCast, PictureCast, type SendPicture, VideoCast } from "./casts";
 import { type BrowserEvent, BrowserProcess, type Fields } from "./cdp";
 import { OwnBrowser } from "./electron";
 import { foundBrowsers } from "./engines";
-import { Pictures } from "./pictures";
+import { loadRecorder, RecordedCast, recorderSwitches } from "./recorder";
 
 /** Who shows the page of a tab. */
 export type Viewer = {
-  /** `kind`: one of `WEB`. */
-  send: (kind: number, payload: Uint8Array) => void;
+  send: SendPicture;
   /** It is not on its channel any more. */
   closed: (taken: boolean, why?: string) => void;
 };
@@ -29,19 +29,21 @@ type Opened = Results["web/open"];
 type Running = {
   id: string;
   process: BrowserProcess;
-  /** The pages that this node has opened in it, or found there at its start. */
+  /** The pages that this node has opened in it. */
   known: Set<string>;
   /** Pages that are being opened: they are heard of before the answer says which they are. */
   opening: number;
+  /** Whether it makes a video of a page. */
+  films: boolean;
 };
 /** A page that runs in a browser of this node's. */
 type Page = {
   browser: Running;
   targetId: string;
   sessionId: string;
-  pictures: Pictures;
-  isVideo: boolean;
-  /** Its pictures are being started or stopped, until this is through. */
+  /** What shows it to who watches. Without one nobody does. */
+  cast?: Cast | undefined;
+  /** That is being started or stopped, until this is through. */
   turn: Promise<void>;
 };
 type Target = { targetId: string; type: string };
@@ -57,9 +59,6 @@ type Tab = {
 const REST_MS = 5 * 60_000;
 /** A browser without a page is ended after this. */
 const IDLE_MS = 30_000;
-const QUALITY = 80;
-const TRY_MS = 50;
-const MOST_TRIES = 40;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -228,14 +227,15 @@ export class WebPages {
 
   /** In a session of its own, who comes hears once more what there is, such as what is in the console. */
   async #attachAnew(tab: Tab, page: Page): Promise<boolean> {
-    const { browser, sessionId, targetId, pictures } = page;
+    const { browser, sessionId, targetId } = page;
     const send = (method: string, params: Fields, to?: string) =>
       browser.process.send(method, params, to).catch(() => {});
     this.#pages.delete(sessionId);
     // Who comes would not hear of the question that stands there.
     await send("Page.handleJavaScriptDialog", { accept: false }, sessionId);
+    // It is in the form and the size of who watched before.
+    await this.#picture(tab, page, undefined);
     await send("Target.detachFromTarget", { sessionId });
-    pictures.clear();
     try {
       page.sessionId = await attach(browser, targetId);
     } catch {
@@ -249,15 +249,10 @@ export class WebPages {
   async #start(engine: string, tab: Tab): Promise<Page> {
     const browser = await this.#browser(engine);
     this.#keep(engine);
-    browser.opening++;
-    const { targetId } = await browser.process
-      .send("Target.createTarget", { url: "about:blank" })
-      .finally(() => void browser.opening--)
-      .then((answer) => answer as { targetId: string });
-    browser.known.add(targetId);
+    // In a window of its own: one that shares it with another page gets the size of that window now and then.
+    const targetId = await openIn(browser, { url: "about:blank", newWindow: true });
     const sessionId = await attach(browser, targetId);
-    const pictures = new Pictures((payload) => tab.viewer?.send(WEB.picture, payload));
-    const page: Page = { browser, targetId, sessionId, pictures, isVideo: false, turn: Promise.resolve() };
+    const page: Page = { browser, targetId, sessionId, turn: Promise.resolve() };
     this.#pages.set(sessionId, { tab, page });
     return page;
   }
@@ -267,53 +262,46 @@ export class WebPages {
     const page = await tab.page;
     if (!page) throw new Error("This page is not open any more");
     // These are for all of the browser, and not for one page.
-    if (/^(Browser|Target)\.|^Veynode\.(?!(drawn|show|hide)$)/.test(method))
+    if (/^(Browser|Extensions|Target)\.|^Veynode\.(?!(drawn|show|hide)$)/.test(method))
       throw new Error("A page has no such command");
-    const { browser, sessionId, pictures } = page;
-    const send = (one: string, given?: Fields) => browser.process.send(one, given, sessionId);
-    if (method === "Veynode.drawn") {
-      if (page.isVideo) return await send(method, params);
-      pictures.drawn();
-      return {};
-    }
-    if (method !== "Veynode.show" && method !== "Veynode.hide") return await send(method, params);
-    // One after another: one that is overtaken would never have a picture.
-    const turn = page.turn.then(() => this.#picture(page, method === "Veynode.show" ? (params as WebShow) : undefined));
-    page.turn = turn.catch(() => {});
-    await turn;
+    if (method === "Veynode.drawn") page.cast?.drawn(params.number as number);
+    else if (method === "Veynode.show") await this.#picture(tab, page, params as WebShow);
+    else if (method === "Veynode.hide") await this.#picture(tab, page, undefined);
+    else return await page.browser.process.send(method, params, page.sessionId);
     return {};
   }
 
-  /** Has the page send its picture like this, or not at all. */
-  async #picture(page: Page, show: WebShow | undefined): Promise<void> {
-    const { browser, sessionId, pictures } = page;
-    const send = (one: string, given?: Fields) => browser.process.send(one, given, sessionId);
-    if (page.isVideo) await send("Veynode.hide");
-    // It says nothing of a new size by itself, so it begins anew with each.
-    else await send("Page.stopScreencast").catch(() => {});
-    pictures.clear();
-    page.isVideo = false;
-    if (!show) return;
-    if (show.form === "video" && browser.id === OWN_ENGINE) {
-      page.isVideo = true;
-      return void (await send("Veynode.show", show));
-    }
-    const cast = {
-      ...{ format: "jpeg", quality: QUALITY, maxFramesInFlight: 2, sendLastFrame: true },
-      ...{ maxWidth: Math.round(show.width * show.scale), maxHeight: Math.round(show.height * show.scale) },
-    };
-    // For a moment there is no page, while it goes from one to another.
-    for (let tries = 0; ; tries++)
-      try {
-        return void (await send("Page.startScreencast", cast));
-      } catch (error) {
-        if (tries === MOST_TRIES) throw error;
-        await Bun.sleep(TRY_MS);
-      }
+  /** Has the page send its picture like this, or not at all. One after another: who is overtaken would never have one. */
+  #picture(tab: Tab, page: Page, show: WebShow | undefined): Promise<void> {
+    const { viewer } = tab;
+    const turn = page.turn.then(async () => {
+      await page.cast?.end();
+      // Somebody else may have it by now, who asks for another one.
+      page.cast = show && tab.viewer === viewer ? this.#cast(tab, page, show) : undefined;
+      await page.cast?.begin();
+    });
+    page.turn = turn.catch(() => {});
+    return turn;
   }
 
-  #hear(browser: Running, { method, params, sessionId }: BrowserEvent): void {
+  #cast(tab: Tab, { browser, sessionId, targetId }: Page, show: WebShow): Cast {
     const { process } = browser;
+    const { viewer } = tab;
+    const send: SendPicture = (kind, payload) => void (tab.viewer === viewer && viewer?.send(kind, payload));
+    const pictures = (send: SendPicture) => new PictureCast(process, sessionId, show, send);
+    if (show.form !== "video" || !browser.films) return pictures(send);
+    const open = (url: string) => openIn(browser, { url, hidden: true });
+    const video = (send: SendPicture, onEnd: () => void) =>
+      browser.id === OWN_ENGINE
+        ? new OwnCast(process, sessionId, show, send, onEnd)
+        : new RecordedCast(process, targetId, show, { open, send, onEnd });
+    return new VideoCast(send, pictures, video);
+  }
+
+  #hear(browser: Running, event: BrowserEvent): void {
+    const { process } = browser;
+    const { method, params, sessionId } = event;
+    for (const { page } of this.#pages.values()) if (page.browser === browser && page.cast?.hear(event)) return;
     if (sessionId === undefined) {
       if (method === "Veynode.windowClosed") {
         this.#hasWindow = false;
@@ -328,12 +316,7 @@ export class WebPages {
     }
     const { tab, page } = this.#pages.get(sessionId) ?? {};
     if (!tab || !page) return;
-    if (method === "Page.screencastFrame") {
-      void process.send("Page.screencastFrameAck", { sessionId: params.sessionId }, sessionId).catch(() => {});
-      if (tab.viewer && !page.isVideo) page.pictures.add(params.data as string);
-    } else if (method === "Veynode.frame") {
-      if (page.isVideo) tab.viewer?.send(WEB.frame, Buffer.from(params.data as string, "base64"));
-    } else if (method === "Security.certificateError") {
+    if (method === "Security.certificateError") {
       const { eventId, requestURL } = params as { eventId: number; requestURL: string };
       // As a dev server has it that made its own.
       const action = isLocalAddress(requestURL) ? "continue" : "cancel";
@@ -366,9 +349,10 @@ export class WebPages {
     const { page } = tab;
     tab.page = undefined;
     page
-      ?.then(async ({ browser, targetId, sessionId }) => {
+      ?.then(async ({ browser, targetId, sessionId, cast }) => {
         this.#pages.delete(sessionId);
         this.#rest(browser.id);
+        void cast?.end();
         await browser.process.send("Target.closeTarget", { targetId });
       })
       .catch(() => {});
@@ -422,7 +406,10 @@ export class WebPages {
     const profile = this.#profile(id);
     mkdirSync(profile, { recursive: true, mode: 0o700 });
     const isOwn = id === OWN_ENGINE;
-    const command = isOwn ? this.#own.command(this.#options.command) : headless(id);
+    // It would open the pages again that were open when it ended, and nobody would know of them.
+    if (!isOwn) rmSync(join(profile, "Default", "Sessions"), { recursive: true, force: true });
+    const { program, command: opens } = this.#options;
+    const command = isOwn ? this.#own.command(opens) : headless(id, program);
     if (!command) throw new Error("This browser is not installed any more");
     const process = new BrowserProcess(
       [...command, `--user-data-dir=${profile}`],
@@ -439,11 +426,10 @@ export class WebPages {
         }
       },
     );
-    const running: Running = { id, process, known: new Set(), opening: 0 };
+    const running: Running = { id, process, known: new Set(), opening: 0, films: true };
     await process.start();
     if (isOwn) return running;
-    const { targetInfos } = (await process.send("Target.getTargets")) as { targetInfos: { targetId: string }[] };
-    for (const { targetId } of targetInfos) running.known.add(targetId);
+    await loadRecorder(process, program).catch(() => void (running.films = false));
     await process.send("Target.setDiscoverTargets", { discover: true });
     await process.send("Browser.setDownloadBehavior", { behavior: "deny" });
     return running;
@@ -451,6 +437,18 @@ export class WebPages {
 
   #profile(id: string): string {
     return join(this.#options.home, "web", id);
+  }
+}
+
+/** Opens a page there that is not taken for one that another page has opened. */
+async function openIn(browser: Running, how: Fields): Promise<string> {
+  browser.opening++;
+  try {
+    const { targetId } = (await browser.process.send("Target.createTarget", how)) as { targetId: string };
+    browser.known.add(targetId);
+    return targetId;
+  } finally {
+    browser.opening--;
   }
 }
 
@@ -469,12 +467,16 @@ async function attach({ id, process }: Running, targetId: string): Promise<strin
 const nameOf = (engine: string): string =>
   engine === OWN_ENGINE ? "Veynode" : (foundBrowsers().find(({ id }) => id === engine)?.name ?? engine);
 
-/** Starts a browser of the person's without a window, and with nothing of what they have in it. */
-function headless(id: string): string[] | undefined {
-  const program = foundBrowsers().find((one) => one.id === id)?.program;
-  return (program && [
-    ...[program, "--headless=new", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check"],
-    // Two px of a picture for each of the page's: what one asks for later does not make the pictures any sharper.
-    ...["--force-device-scale-factor=2", "--mute-audio", "--disable-extensions", "--disable-sync"],
-  ]) as string[] | undefined;
+/** Starts a browser of the person's without a window, and with nothing of what they have in it. `records`: with what. */
+function headless(id: string, records: string): string[] | undefined {
+  const browser = foundBrowsers().find((one) => one.id === id);
+  return (
+    browser && [
+      ...[browser.program, "--headless=new", "--remote-debugging-pipe", "--no-startup-window"],
+      ...["--no-first-run", "--no-default-browser-check", "--disable-default-apps"],
+      // Two px of a picture for each of the page's: what one asks for later does not make the pictures any sharper.
+      ...["--force-device-scale-factor=2", "--mute-audio", "--disable-sync"],
+      ...recorderSwitches(records),
+    ]
+  );
 }

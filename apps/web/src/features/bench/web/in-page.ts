@@ -281,6 +281,54 @@ export function settle(chosen: number | string): void {
   asked?.dispatchEvent(new Event("change", { bubbles: true }))
 }
 
+/**
+ * How a page ends where it is seen. `covers`: it was made to be drawn under what a phone has at its foot, and keeps
+ * clear of that by itself. `ground`: the color it would go on with below.
+ */
+export type Foot = { covers: boolean; ground: string }
+
+/** Undefined: there is no page yet. */
+export function footOf(): Foot | undefined {
+  if (document.URL === "about:blank" || !visualViewport) return undefined
+  const { offsetLeft, offsetTop, width, height } = visualViewport
+  const colorOf = (element: Element | null) => (element ? getComputedStyle(element).backgroundColor : "transparent")
+  const isFixed = (element: Element | null): boolean => {
+    if (!element) return false
+    const { position, bottom } = getComputedStyle(element)
+    return position === "fixed" || (position === "sticky" && bottom !== "auto") || isFixed(element.parentElement)
+  }
+  /** Not a button or a row that only goes by there. */
+  const isGround = (element: Element) => {
+    const box = element.getBoundingClientRect()
+    const isWide = box.left <= offsetLeft + 1 && box.right >= offsetLeft + width - 1
+    return isWide && (box.height >= height / 2 || isFixed(element))
+  }
+  const at = document.elementsFromPoint(offsetLeft + width / 2, offsetTop + height - 1)
+  const root = document.documentElement
+  const said = getComputedStyle(root).colorScheme
+  const schemes =
+    said === "normal" ? document.querySelector<HTMLMetaElement>('meta[name="color-scheme" i]')?.content : said
+  const isDark =
+    schemes?.includes("dark") === true &&
+    (!schemes.includes("light") || matchMedia("(prefers-color-scheme: dark)").matches)
+  const own = colorOf(root)
+  // From the lowest one up: what a browser draws under every page, the page's own, and what stands on that.
+  const colors = [
+    isDark ? "#121212" : "#fff",
+    own === "rgba(0, 0, 0, 0)" ? colorOf(document.body) : own,
+    ...at.filter(isGround).map(colorOf).reverse(),
+  ]
+  const pen = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })
+  if (!pen) return undefined
+  for (const color of colors) {
+    pen.fillStyle = color
+    pen.fillRect(0, 0, 1, 1)
+  }
+  const [red, green, blue] = pen.getImageData(0, 0, 1, 1).data
+  const viewport = [...document.querySelectorAll<HTMLMetaElement>('meta[name="viewport" i]')].at(-1)
+  return { covers: /viewport-fit\s*=\s*cover/i.test(viewport?.content ?? ""), ground: `rgb(${red} ${green} ${blue})` }
+}
+
 /** Whether the person can write in it. */
 export function isField(element: Element | null): boolean {
   const at = element?.closest("input, textarea, [contenteditable]")

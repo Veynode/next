@@ -1,6 +1,3 @@
-import type { WebShow } from "@veynode/protocol";
-import { ipcRenderer } from "electron";
-
 /** Chrome has it, and TypeScript not yet. */
 declare const MediaStreamTrackProcessor: new (from: { track: MediaStreamTrack; maxBufferSize: number }) => {
   readable: ReadableStream<VideoFrame>;
@@ -26,7 +23,6 @@ const MOST_AGAIN = 3;
 /** Bits for each px of a picture. Letters need more than a film. */
 const DETAIL = 0.08;
 const LEAST_RATE = 10;
-const START_MS = 8_000;
 const MOST_SILENT = 60;
 const LEAST_BITRATE = 4_000_000;
 const MOST_BITRATE = 40_000_000;
@@ -34,21 +30,44 @@ const MOST_BITRATE = 40_000_000;
 let sequence = 0;
 let drawn = 0;
 let generation = 0;
+let goOn: (() => void) | undefined;
+const first = Promise.withResolvers<void>();
 
-/** Records the page that the program has chosen, and sends it as H.264. Called by unseen.ts, once. */
-async function begin({ rate: wanted, ...show }: WebShow, first: number): Promise<void> {
-  generation = first;
+type Recording = {
+  /** Of the page. */
+  stream: MediaStream;
+  /** The most pictures a second. */
+  rate: number;
+  /** What shows them knows by a new number that they are those of another encoder. This is the last one before. */
+  generation: number;
+  send: (frame: Uint8Array) => void;
+  /** After the first frame: there will be no other. */
+  ended: () => void;
+};
+
+/**
+ * Sends a page that is recorded as H.264, until the one this runs in is closed: each of these has one page to send.
+ * recorder.ts runs it in Electron, and extension.ts in the browsers of the person. Resolves with the first frame. A page
+ * that stands still may have none until it moves, however long that is.
+ */
+export async function record(recording: Recording): Promise<void> {
+  const all = encodeAll(recording);
+  await Promise.race([all, first.promise]);
+  void all.catch(() => {}).then(recording.ended);
+}
+
+/** Who watches is through with the frame of this number, and with those before it. */
+export function drawnUpTo(number: number): void {
+  // Of the encoder before this one, which had sent more.
+  if (number > sequence) return;
+  drawn = Math.max(drawn, number);
+  goOn?.();
+}
+
+async function encodeAll({ stream, rate: wanted, generation: before, send }: Recording): Promise<void> {
+  generation = before;
   /** Half of it when the encoder of this computer cannot do more. */
   let rate = wanted;
-  const stream = await navigator.mediaDevices.getDisplayMedia({
-    // Without a size it makes each picture as large as the screen of this computer.
-    video: {
-      width: { max: Math.round(show.width * show.scale) },
-      height: { max: Math.round(show.height * show.scale) },
-      frameRate: { ideal: rate, max: rate },
-    },
-    audio: false,
-  });
   const [track] = stream.getVideoTracks();
   if (!track) throw new Error("The page cannot be recorded");
   let encoder: VideoEncoder | undefined;
@@ -69,7 +88,7 @@ async function begin({ rate: wanted, ...show }: WebShow, first: number): Promise
     size = "";
   };
 
-  const send = (chunk: EncodedVideoChunk) => {
+  const pack = (chunk: EncodedVideoChunk) => {
     silent = 0;
     const bytes = new Uint8Array(HEAD + FRAME_HEAD + chunk.byteLength);
     const view = new DataView(bytes.buffer);
@@ -83,7 +102,8 @@ async function begin({ rate: wanted, ...show }: WebShow, first: number): Promise
     view.setUint16(HEAD, sizes.width);
     view.setUint16(HEAD + 2, sizes.height);
     chunk.copyTo(bytes.subarray(HEAD + FRAME_HEAD));
-    ipcRenderer.send("frame", bytes);
+    send(bytes);
+    first.resolve();
   };
 
   const prepare = async (width: number, height: number) => {
@@ -98,7 +118,7 @@ async function begin({ rate: wanted, ...show }: WebShow, first: number): Promise
         bitrate: Math.min(MOST_BITRATE, Math.max(LEAST_BITRATE, width * height * rate * DETAIL)),
       };
       if (!(await VideoEncoder.isConfigSupported(config).catch(() => undefined))?.supported) continue;
-      encoder = new VideoEncoder({ output: send, error: fail });
+      encoder = new VideoEncoder({ output: pack, error: fail });
       encoder.configure(config);
       break;
     }
@@ -126,10 +146,7 @@ async function begin({ rate: wanted, ...show }: WebShow, first: number): Promise
     }, REST_MS);
   };
 
-  ipcRenderer.on("drawn", (_event, number: number) => {
-    drawn = Math.max(drawn, number);
-    if (isWaiting) encode();
-  });
+  goOn = () => void (isWaiting && encode());
 
   const reader = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable.getReader();
   for (;;) {
@@ -147,15 +164,3 @@ async function begin({ rate: wanted, ...show }: WebShow, first: number): Promise
     encode();
   }
 }
-
-/** Resolves with the first picture. */
-async function started(): Promise<void> {
-  const late = performance.now() + START_MS;
-  while (sequence === 0) {
-    if (performance.now() > late) throw new Error("There is no picture of this page");
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-}
-
-// It ends with its window. What goes wrong before the first picture is the answer.
-Object.assign(globalThis, { begin: (show: WebShow, first: number) => Promise.race([begin(show, first), started()]) });

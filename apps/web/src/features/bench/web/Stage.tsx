@@ -33,17 +33,21 @@ function cornersOf(box: HTMLElement): Corners {
   return { left: isLow && left <= 1, right: isLow && left + box.offsetWidth >= sheet.offsetWidth - 1 }
 }
 
-/** The room for a page. `whole`: its height without a keyboard on the screen, for a page with a size of its own. */
+/**
+ * The room for a page. `foot`: how much more there is under it, where the phone has something of its own. `whole`: its
+ * height without a keyboard on the screen, for a page with a size of its own.
+ */
 function useRoomIn(box: HTMLElement | null) {
-  const [room, setRoom] = useState<Box & { whole: number; corners: Corners }>()
+  const [room, setRoom] = useState<Box & { foot: number; whole: number; corners: Corners }>()
   useLayoutEffect(() => {
     if (!box) return
     const read = () => {
-      const [width, height] = [box.clientWidth, box.clientHeight]
-      if (width === 0 || height === 0) return
+      const foot = Math.round(Number.parseFloat(getComputedStyle(box).paddingBottom))
+      const [width, height] = [box.clientWidth, box.clientHeight - foot]
+      if (width === 0 || height <= 0) return
       const isWriting = document.documentElement.hasAttribute("data-stack-keyboard")
       setRoom((was) => ({
-        ...{ width, height, corners: cornersOf(box) },
+        ...{ width, height, foot, corners: cornersOf(box) },
         whole: isWriting && was?.width === width ? Math.max(was.whole, height) : height,
       }))
     }
@@ -88,6 +92,7 @@ export function Stage({
   const scale =
     size && room ? Math.min(1, (room.width - 2 * MARGIN) / width, Math.max(0.2, (room.whole - 2 * MARGIN) / height)) : 1
 
+  const foot = size ? 0 : (room?.foot ?? 0)
   const mobile = size?.mobile === true
   const inLeft = !size && room?.corners.left === true
   const inRight = !size && room?.corners.right === true
@@ -98,27 +103,31 @@ export function Stage({
   }, [tabId, isHere, isSeen, width, height, scale, inLeft, inRight, mobile])
   useLayoutEffect(() => (isHere && isSeen ? () => drawHere(tabId, undefined) : undefined), [tabId, isHere, isSeen])
 
-  const first = useRef(true)
+  /** Nothing is on its way that it would have to wait for. */
+  const isFirst = useRef(true)
   const shape = useEffectEvent(() => {
     const isTouched = matchMedia("(pointer: coarse)").matches
     const sharp = Math.min(SHARPEST, Math.max(1, devicePixelRatio * scale))
     page.shape(
-      { width, height, scale: sharp, mobile: size ? size.mobile : !isHere && isTouched, fits: !size, dark },
+      { width, height, foot, scale: sharp, mobile: size ? size.mobile : !isHere && isTouched, fits: !size, dark },
       isHere ? undefined : canDecode() ? "video" : "pictures",
     )
   })
   useEffect(() => {
     if (!watches || width === 0) return
-    if (first.current) {
-      first.current = false
+    if (isFirst.current) {
+      isFirst.current = false
       return shape()
     }
     const timer = setTimeout(shape, isHere ? 0 : SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [page, isHere, watches, width, height, scale, mobile, dark])
+  }, [page, isHere, watches, width, height, foot, scale, mobile, dark])
   useEffect(() => {
     if (isHere || !watches) return
-    return () => page.hide()
+    return () => {
+      page.hide()
+      isFirst.current = true
+    }
   }, [page, isHere, watches])
 
   // Such a page is then higher than what is left, and what is written in is brought there.
@@ -136,17 +145,21 @@ export function Stage({
   const overIt = width > 0 && children(drawn)
   return (
     <div
-      // Its lowest line stays above what the phone has there, if nothing else of the tab is under it.
-      className={`flex min-h-0 min-w-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)] not-last:pb-0 ${size ? "bg-muted" : "bg-background"}`}
+      // `--page-foot`: what the phone has at the foot of the tab, if nothing else of the tab is under the page. The page
+      // goes on to there, or its color does, and what stands on it keeps clear. One with a size of its own ends above it.
+      className={`flex min-h-0 min-w-0 flex-1 flex-col [--page-foot:var(--stack-inset-bottom,0px)] not-last:[--page-foot:0px] ${size ? "bg-muted" : "bg-background"}`}
     >
       {size && <SizeBar size={size} scale={scale} onSize={set} />}
-      <div ref={setStage} className="relative flex min-h-0 flex-1 overflow-auto">
+      <div ref={setStage} className="relative flex min-h-0 flex-1 overflow-auto pb-(--page-foot)">
         <div
-          className={`relative flex-none ${size ? "m-auto bg-background shadow-sm ring-1 ring-border" : ""}`}
+          className={
+            size
+              ? "relative m-auto flex-none bg-background shadow-sm ring-1 ring-border [--page-foot:0px]"
+              : "absolute inset-0"
+          }
           style={
             {
-              width: width * scale,
-              height: height * scale,
+              ...(size && { width: width * scale, height: height * scale }),
               ...(isHere && { anchorName: anchorOf(tabId) }),
             } as CSSProperties
           }

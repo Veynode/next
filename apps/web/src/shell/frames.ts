@@ -111,7 +111,12 @@ export function playerOn(
         letGo()
         waiting.clear()
         generation = frame.generation
-        decoder = new VideoDecoder({ output: take, error: ({ message }) => on.failed(message) })
+        const error = ({ message }: DOMException) => {
+          // It would throw at each frame that still comes.
+          decoder = undefined
+          on.failed(message)
+        }
+        decoder = new VideoDecoder({ output: take, error })
         decoder.configure({ codec, optimizeForLatency: true })
       }
       const timestamp = ++decoded
