@@ -2,6 +2,15 @@
 export const PROTOCOL_VERSION = 51;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 24;
+/** Whether this version and that of somebody's `hello` still speak with each other. */
+export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
+  OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;
+/**
+ * What never changes, whatever is raised: `protocol`, `oldest`, `name` and `update` of `hello`, the event `update`, and
+ * the requests `update/check` and `update/now` with their answers, as 0.2.0-beta.12 has them (update.test.ts). With
+ * these a page can bring a computer that is too old for it to the newest version. An optional field may be added.
+ */
+export const NEVER_CHANGES: ReadonlySet<string> = new Set(["hello", "update", "update/check", "update/now"]);
 /*
  * What a computer has since when, for the page of a newer one. At a merge that changes the version these change with it,
  * and Git shows no conflict for them.

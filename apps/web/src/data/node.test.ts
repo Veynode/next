@@ -9,6 +9,7 @@ import {
   PROTOCOL_VERSION,
   type Session,
   type SessionEvent,
+  type Update,
 } from "@veynode/protocol"
 
 import type { KeptTalk, KeptTalks } from "./kept-talks"
@@ -290,6 +291,30 @@ test("a node of another version is listened to if one of the two still speaks th
   expect(statusWith(PROTOCOL_VERSION + 1, PROTOCOL_VERSION + 1)).toBe("outdated")
   expect(statusWith(PROTOCOL_VERSION + 1, PROTOCOL_VERSION)).toBe("online")
   expect(statusWith(OLDEST_PROTOCOL - 1, 1)).toBe("outdated")
+})
+
+test("a computer that is too old is told to update, and asked for nothing else", async () => {
+  const { store, sockets } = setup()
+  store.subscribe(() => {})
+  const [socket] = sockets
+  // As 0.2.0-beta.12 begins before it has looked for a newer one. The rest could mean anything.
+  const early = { version: "0.2.0-beta.12", stage: "found" }
+  socket!.say({ event: "hello", protocol: 1, oldest: 1, name: "Mini", update: early } as unknown as NodeMessage)
+  expect(store.view()).toMatchObject({ status: "outdated", protocol: 1, name: "Mini", update: early })
+  await expect(store.request("agent/list", {})).rejects.toThrow("not connected")
+
+  const updating = store.update(true)
+  expect(socket!.sent).toMatchObject([{ method: "update/check", params: {} }])
+  const update = { ...early, next: "0.2.0-beta.13" } as Update
+  socket!.say({ event: "update", update })
+  socket!.say({ id: socket!.sent[0]!.id, result: null })
+  await settled()
+  expect(socket!.sent[1]).toMatchObject({ method: "update/now", params: { anyway: true } })
+  socket!.say({ id: socket!.sent[1]!.id, result: [] })
+  expect(await updating).toEqual([])
+  socket!.say({ event: "session_removed", sessionId: "s" })
+  socket!.say({ event: "update", update: { ...update, stage: "starting" } })
+  expect(store.view()).toMatchObject({ status: "outdated", update: { stage: "starting" } })
 })
 
 test("what is said while a session opens is not lost", async () => {

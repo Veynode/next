@@ -379,6 +379,20 @@ export class NodeStore {
     return [...sessions, ...sides].find(({ id }) => id === sessionId)?.agent
   }
 
+  /** Has its computer change to the newest version, or answers with the chats that this would break into. */
+  async update(anyway: boolean): Promise<Results["update/now"]> {
+    // Up to 0.2.0-beta.15 a computer knows of none before it has looked.
+    if (this.#known.update?.next === undefined)
+      await this.request("update/check", {}).catch((error: Error) => {
+        throw error instanceof Disconnected
+          ? error
+          : new Error(`That computer could not ask for a newer version: ${error.message}`)
+      })
+    // Only now it says that it cannot, and how the person does it.
+    if (this.#known.update?.byHand) return []
+    return await this.request("update/now", { anyway })
+  }
+
   /** Connects now, if it waits to try again. */
   hurry(): void {
     if (this.#started) this.#link.hurry()
@@ -953,6 +967,9 @@ export class NodeStore {
         judgeKey(true)
         // It went with the connection it was made on.
         this.#draft = undefined
+        // The rest may mean something else there.
+        if (this.#link.status === "outdated")
+          return this.#show({ protocol: event.protocol, name: event.name, update: event.update })
         this.#show({
           status: "online",
           protocol: event.protocol,
