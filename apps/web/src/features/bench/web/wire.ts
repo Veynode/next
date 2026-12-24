@@ -26,7 +26,7 @@ export async function openThere(web: WebStore, sessionId: string, tabId: string,
     for (const { reject } of waiting.values()) reject(new Error(why))
     waiting.clear()
   }
-  const channel = web.open(sessionId, tabId, false, {
+  const channel = web.open(sessionId, tabId, undefined, {
     hear: (kind, payload) => {
       if (kind !== WEB.text) return on.picture(kind, payload)
       const said = JSON.parse(decoder.decode(payload)) as {
@@ -72,7 +72,7 @@ export async function openThere(web: WebStore, sessionId: string, tabId: string,
   }
 }
 
-/** To a page that this window has in a webview, by the id of that. The node only hears that it is shown here. */
+/** To a page that this window has in a webview, by the id of that. The node only hears which one it is. */
 export async function openHere(
   bridge: WindowBridge,
   page: number,
@@ -81,7 +81,7 @@ export async function openHere(
   tabId: string,
   on: Heard,
 ): Promise<Opened> {
-  const { opened, close } = web.open(sessionId, tabId, true, { ...on, hear: () => {} })
+  const { opened, close } = web.open(sessionId, tabId, page, { ...on, hear: () => {} })
   const forget = bridge.listen((said) => {
     if ("page" in said && said.page === page) on.event(said.method, said.params)
   })

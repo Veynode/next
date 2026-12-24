@@ -1,6 +1,7 @@
-import type { ComputerPermission, ComputerUse, ComputerUseStatus, PermissionOption } from "@veynode/protocol";
+import type { ComputerPermission, ComputerUse, ComputerUseStatus } from "@veynode/protocol";
 
 import { answerOf } from "../programs";
+import { type Ask, Consent, type Need } from "./consent";
 import { McpServer } from "./server";
 
 /** The session whose agent uses the computer. */
@@ -8,8 +9,7 @@ export type ComputerUser = {
   sessionId: string;
   /** How the person sees on the screen who clicks there. `color`: as #rrggbb. */
   pointer: { name: string; color?: string | undefined };
-  /** Asks the person in the conversation: the option they chose, or undefined when nobody answered. */
-  ask: (title: string, text: string, options: PermissionOption[]) => Promise<string | undefined>;
+  ask: Ask;
 };
 
 /** `acts`: it does more than look. `real`: with the person's own mouse. `needs`: what the person allows by itself. */
@@ -22,8 +22,6 @@ export type Act = {
   /** How long it may take. */
   ms?: number;
 };
-/** `once`: it can be allowed for this time only. */
-export type Need = { id: string; title: string; text: string; once: boolean };
 
 type Options = {
   /** The program agent-desktop. Undefined where there is none. */
@@ -40,8 +38,6 @@ type Options = {
 
 const PATIENCE_MS = 20_000;
 const LOOK_MS = 200;
-/** Agents give up a call after a minute. They are told before that, so that they know how it stands. */
-const ANSWER_MS = 45_000;
 const ACT_MS = 50_000;
 /** The programs end when nobody has used them this long. */
 const IDLE_MS = 60_000;
@@ -57,7 +53,6 @@ const USE: Need = {
   text: "The agent wants to see the apps on this computer, click in them and type. That holds for every app, in this chat, until you press Stop.",
   once: false,
 };
-const DECLINED = "The person did not allow this. Do not ask again, go on without it";
 
 /** What an agent-desktop command says. */
 type Envelope = { ok: boolean; data?: unknown; error?: { code?: string } };
@@ -77,9 +72,8 @@ export class Computer {
   readonly #options: Options;
   #programs: Promise<Programs> | undefined;
   #using: { sessionId: string; stopped: AbortController } | undefined;
-  readonly #allowed = new Map<string, Set<string>>();
-  readonly #declined = new Map<string, Set<string>>();
-  readonly #asking = new Map<string, Promise<boolean>>();
+  /** By session. */
+  readonly #consents = new Map<string, Consent>();
   #isPermitted = false;
   /** The session that could not, and what it needs. The person is shown the way until it is there. */
   #blocked: { sessionId: string; missing: ComputerPermission[] } | undefined;
@@ -124,8 +118,10 @@ export class Computer {
       this.#isPermitted = true;
       this.#unblock();
     }
-    await this.#allow(user, USE);
-    if (needs) await this.#allow(user, needs);
+    const consent = this.#consents.get(user.sessionId) ?? new Consent();
+    this.#consents.set(user.sessionId, consent);
+    await consent.get(user.ask, USE);
+    if (needs) await consent.get(user.ask, needs);
     const { signal } = await this.#take(user, acts);
     if (acts) await this.#showPointer(user);
     const programs = await this.#start();
@@ -150,13 +146,13 @@ export class Computer {
 
   /** The session's turn is over: another may have the screen, and what was declined may be asked for again. */
   release(sessionId: string): void {
-    this.#declined.delete(sessionId);
+    this.#consents.get(sessionId)?.release();
     if (this.#using?.sessionId === sessionId) this.#letGo();
   }
 
   /** The person wants it to end: what runs is given up, and nothing is allowed any more. */
   stop(sessionId: string): void {
-    this.#allowed.delete(sessionId);
+    this.#consents.get(sessionId)?.revoke();
     if (this.#blocked?.sessionId === sessionId) this.#unblock();
     if (this.#using?.sessionId === sessionId) this.#using.stopped.abort();
     this.release(sessionId);
@@ -242,37 +238,6 @@ export class Computer {
     return (["accessibility", "screen_recording"] as const).filter((name) => said[name]?.state === "denied");
   }
 
-  /** Passes when the person allows it, now or before. Calls beside each other wait for the same answer. */
-  async #allow({ sessionId, ask }: ComputerUser, { id, title, text, once }: Need): Promise<void> {
-    if (this.#allowed.get(sessionId)?.has(id)) return;
-    if (this.#declined.get(sessionId)?.has(id)) throw new Error(DECLINED);
-    const key = JSON.stringify([sessionId, id]);
-    const asking =
-      this.#asking.get(key) ??
-      ask(title, text, [
-        ...(once ? [{ optionId: "once", name: "Allow", kind: "allow_once" as const }] : []),
-        { optionId: "always", name: once ? "Always in this chat" : "Allow in this chat", kind: "allow_always" },
-        { optionId: "no", name: "Decline", kind: "reject_once" },
-      ])
-        .then((chosen) => {
-          if (chosen === "always") add(this.#allowed, sessionId, id);
-          else if (chosen !== "once") add(this.#declined, sessionId, id);
-          return chosen === "always" || chosen === "once";
-        })
-        .finally(() => this.#asking.delete(key));
-    this.#asking.set(key, asking);
-    let timer: Timer | undefined;
-    const late = new Promise<undefined>((resolve) => {
-      timer = setTimeout(() => resolve(undefined), ANSWER_MS);
-    });
-    const isAllowed = await Promise.race([asking, late]).finally(() => clearTimeout(timer));
-    if (isAllowed === undefined)
-      throw new Error(
-        "The person has not answered yet. Do the same again: it waits for the answer to the same question",
-      );
-    if (!isAllowed) throw new Error(DECLINED);
-  }
-
   /** Waits a while for the screen. From then on it is this session's, until its turn ends. */
   async #take({ sessionId }: ComputerUser, acts: boolean): Promise<{ signal: AbortSignal }> {
     const until = Date.now() + (this.#options.patience ?? PATIENCE_MS);
@@ -284,7 +249,7 @@ export class Computer {
       await Bun.sleep(LOOK_MS);
     }
     // Stopped while it waited.
-    if (!this.#allowed.get(sessionId)?.has(USE.id)) throw new Error("The person stopped this");
+    if (!this.#consents.get(sessionId)?.has(USE.id)) throw new Error("The person stopped this");
     if (!this.#using) {
       this.#using = { sessionId, stopped: new AbortController() };
       this.#options.onChange(this.using);
@@ -334,10 +299,6 @@ async function sessionOf(program: string): Promise<string | undefined> {
   } catch {
     return undefined;
   }
-}
-
-function add(to: Map<string, Set<string>>, sessionId: string, id: string): void {
-  to.set(sessionId, (to.get(sessionId) ?? new Set()).add(id));
 }
 
 const NAMES: Record<ComputerPermission, string> = {

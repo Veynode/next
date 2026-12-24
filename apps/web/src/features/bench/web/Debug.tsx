@@ -1,4 +1,5 @@
 import { withoutSecrets } from "@veynode/protocol"
+import { cut, MOST_TEXT, plainBody, plainHeaders, writtenLine } from "@veynode/protocol/printed"
 import { Button, Input, Tabs, TabsContent, TabsList, TabsTrigger } from "@veynode/ui"
 import { VirtualList } from "@veynode/virtual-list"
 import { ArrowLeftIcon, ChevronRightIcon, CircleSlashIcon, MessageSquarePlusIcon, XIcon } from "lucide-react"
@@ -7,7 +8,6 @@ import { type ReactNode, useState } from "react"
 import { unsent } from "../../../data/unsent"
 import { tell } from "../../../shell/tell"
 import type { Line, LivePage, Load } from "./page"
-import { cut, MOST_TEXT, plainBody, plainHeaders, plainText } from "./printed"
 import { usePageView } from "./use-page"
 import { useWritten } from "./use-written"
 
@@ -134,10 +134,6 @@ const Nothing = ({ children }: { children: ReactNode }) => (
   <p className="m-auto px-4 text-sm text-muted-foreground">{children}</p>
 )
 
-const writtenLine = ({ level, text, from, times }: Line) =>
-  plainText(
-    `${level === "log" ? "" : `${level}: `}${text}${times > 1 ? ` (${times} times)` : ""}${from ? `  (${from})` : ""}`,
-  )
 const writtenLoad = ({ method, url, status, problem }: Load) =>
   `${method} ${withoutSecrets(url)} → ${problem ?? status ?? "no answer yet"}`
 

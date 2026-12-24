@@ -30,12 +30,12 @@ export class WebStore {
     private readonly sendTo: Send,
   ) {}
 
-  /** `here`: the page is in this window itself, and the node only has to know that. */
-  open(sessionId: string, tabId: string, here: boolean, viewer: WebViewer) {
+  /** `here`: the id of the webview in this window that has the page. The node only has to know that. */
+  open(sessionId: string, tabId: string, here: number | undefined, viewer: WebViewer) {
     const channel = ++this.#lastChannel
     this.#viewers.set(channel, { sessionId, tabId, viewer })
     return {
-      opened: this.request("web/open", { sessionId, tabId, channel, here }),
+      opened: this.request("web/open", { sessionId, tabId, channel, here: here !== undefined, page: here }),
       send: (text: string) => {
         const bytes = encoder.encode(text)
         const payload = new Uint8Array(bytes.length + 1)

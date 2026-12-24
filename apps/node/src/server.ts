@@ -1,6 +1,7 @@
 import {
   type AgentInfo,
   InvalidRequest,
+  isLocalAddress,
   LOCKED,
   type Method,
   type NodeMessage,
@@ -248,6 +249,12 @@ export function serve(options: ServerOptions) {
     },
   });
 
+  /** On whatever name of this computer: an App's leads to a port of these too. */
+  const isVeynode = (url: string) =>
+    [`http://localhost:${server.port}`, ...origins, options.gateway]
+      .filter(isLocalAddress)
+      .some((own) => new URL(own).port === new URL(url).port);
+
   const live = new LiveLog(
     (sessionId, entries) =>
       toOpen(sessionId, { event: "log", sessionId, entries: withoutPictures(entries, sessions.get(sessionId)) }),
@@ -255,7 +262,10 @@ export function serve(options: ServerOptions) {
   );
   const sessions = new Sessions(
     agents,
-    { store, servers, ownApps, terminals: options.terminals, computer, entry, awake, idle: new IdleAgents() },
+    {
+      ...{ store, servers, ownApps, terminals: options.terminals, computer, entry, awake, idle: new IdleAgents() },
+      ...{ web: options.web, isVeynode },
+    },
     {
       onSession: (session) => {
         live.flush(session.id);
@@ -534,13 +544,20 @@ export function serve(options: ServerOptions) {
       return await desktop.capture(params.window);
     },
     "web/open": async (params, socket) => {
-      const { channel, tabId, here } = params;
+      const { channel, tabId, here, page } = params;
       if (!sessions.get(params.sessionId).bench.all.some(({ id, kind }) => id === tabId && kind === "web"))
         throw new Error("This tab is closed");
-      const { watching, opened } = pages.open(tabId, here, {
-        send: (kind, payload) => void socket.send(packFrame(channel, Buffer.concat([Buffer.of(kind), payload]))),
-        closed: (taken, why) => send(socket, { event: "web_closed", channel, taken, why }),
-      });
+      // On another computer it is one of a window there.
+      const id = socket.data.remote ? undefined : page;
+      const { watching, opened } = pages.open(
+        tabId,
+        here,
+        {
+          send: (kind, payload) => void socket.send(packFrame(channel, Buffer.concat([Buffer.of(kind), payload]))),
+          closed: (taken, why) => send(socket, { event: "web_closed", channel, taken, why }),
+        },
+        id,
+      );
       socket.data.channels.get(channel)?.leave();
       socket.data.channels.set(channel, watching);
       return await opened;

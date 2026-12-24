@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { smallPicture } from "../bench/windows";
-import type { Computer, ComputerUser, Need } from "./computer";
+import type { Computer, ComputerUser } from "./computer";
+import type { Need } from "./consent";
 import type { SecretTarget } from "./secret";
 import { define, type OwnTool } from "./tool";
 

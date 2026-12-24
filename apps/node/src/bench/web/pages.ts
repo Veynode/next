@@ -2,12 +2,14 @@ import {
   engineOf,
   isLocalAddress,
   OWN_ENGINE,
+  phoneAgent,
   type Results,
   WEB,
   type WebConfig,
   type WebEngines,
   type WebShow,
 } from "@veynode/protocol";
+import { plainText } from "@veynode/protocol/printed";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -17,6 +19,7 @@ import { type Cast, OwnCast, PictureCast, type SendPicture, VideoCast } from "./
 import { type BrowserEvent, BrowserProcess, type Fields } from "./cdp";
 import { OwnBrowser } from "./electron";
 import { foundBrowsers } from "./engines";
+import { CRASHED, Hangs, Look, type PageSize } from "./look";
 import { loadRecorder, RecordedCast, recorderSwitches } from "./recorder";
 
 /** Who shows the page of a tab. */
@@ -36,11 +39,15 @@ type Running = {
   /** Whether it makes a video of a page. */
   films: boolean;
 };
+/** What an agent that looks at a page has to know of it: why it answers nothing now. */
+type State = { stopped?: string | undefined };
 /** A page that runs in a browser of this node's. */
-type Page = {
+type Page = State & {
   browser: Running;
   targetId: string;
   sessionId: string;
+  /** The size it was given last, as `Emulation.setDeviceMetricsOverride` has it. */
+  size: Fields;
   /** What shows it to who watches. Without one nobody does. */
   cast?: Cast | undefined;
   /** That is being started or stopped, until this is through. */
@@ -50,6 +57,8 @@ type Target = { targetId: string; type: string };
 type Tab = {
   viewer?: Viewer | undefined;
   page?: Promise<Page> | undefined;
+  /** It is in Veynode's own window, as the webview with this id. One of an earlier version did not say which. */
+  here?: (State & { id: number | undefined }) | undefined;
   /** It is being shown to somebody, until this is through. */
   showing?: Promise<void> | undefined;
   rest?: Timer | undefined;
@@ -59,6 +68,12 @@ type Tab = {
 const REST_MS = 5 * 60_000;
 /** A browser without a page is ended after this. */
 const IDLE_MS = 30_000;
+/** An agent waits so long for the page of a tab, also when its browser has to start. */
+const PLACE_MS = 25_000;
+/** Of a page until who watches it gives it theirs. */
+const USUAL: PageSize = { width: 1280, height: 800, mobile: false };
+
+const GONE = "The page was closed";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -87,6 +102,8 @@ export class WebPages {
   readonly #ending = new Map<string, Promise<void>>();
   /** By the session that the browser knows it as. */
   readonly #pages = new Map<string, { tab: Tab; page: Page }>();
+  /** By their sessions too. */
+  readonly #looks = new Map<string, Look>();
   #hasWindow = false;
   #config: () => WebConfig = () => ({ engine: "" });
   #onChange: () => void = () => {};
@@ -136,17 +153,22 @@ export class WebPages {
   /**
    * Shows the page of a tab, on a channel. `here`: who asks has it itself, so none runs for it in this node. `opened`
    * says when the page is there. A new one is empty: who watches it prepares it, and then sends it to its address.
+   * `id`: which of the pages of Veynode's own window it is then.
    */
-  open(tabId: string, here: boolean, viewer: Viewer): { watching: Watching; opened: Promise<Opened> } {
+  open(tabId: string, here: boolean, viewer: Viewer, id?: number): { watching: Watching; opened: Promise<Opened> } {
     const tab: Tab = this.#tabs.get(tabId) ?? {};
     this.#tabs.set(tabId, tab);
     clearTimeout(tab.rest);
     const before = tab.viewer;
     tab.viewer = viewer;
     before?.closed(true);
-    if (here) this.#endPage(tab);
+    this.#leaveHere(tab);
+    if (here) {
+      this.#endPage(tab);
+      tab.here = { id };
+    }
     const isShown = () => tab.viewer === viewer;
-    // One after another: Electron lets in only one at a time, and who comes and goes fast would be two.
+    // One after another: who comes and goes fast, or while an agent looks, would get a page of their own.
     const opened = here
       ? Promise.resolve({ engine: nameOf(OWN_ENGINE) })
       : (tab.showing ?? Promise.resolve()).then(() => {
@@ -174,13 +196,125 @@ export class WebPages {
         leave: () => {
           if (!isShown()) return;
           tab.viewer = undefined;
+          this.#leaveHere(tab);
           void this.#command(tab, "Veynode.hide", {}).catch(() => {});
           // Nobody answers it any more, and the page would wait for ever.
           void this.#command(tab, "Page.handleJavaScriptDialog", { accept: false }).catch(() => {});
-          tab.rest = setTimeout(() => this.#drop(tabId), REST_MS);
+          this.#restTab(tabId, tab);
         },
       },
     };
+  }
+
+  #leaveHere(tab: Tab): void {
+    if (tab.here) tab.here.stopped = GONE;
+    tab.here = undefined;
+  }
+
+  /** Nobody looks at it now. */
+  #restTab(tabId: string, tab: Tab): void {
+    clearTimeout(tab.rest);
+    if (this.#tabs.get(tabId) === tab) tab.rest = setTimeout(() => this.#drop(tabId), REST_MS);
+  }
+
+  /** Whether the page of a tab runs, here or in Veynode's own window. */
+  isOpen(tabId: string): boolean {
+    const { page, here } = this.#tabs.get(tabId) ?? {};
+    return page !== undefined || here !== undefined;
+  }
+
+  /**
+   * Has an agent look at the page of a tab, wherever that runs, and beside whoever watches it. One that nobody has
+   * opened yet is opened for it at its address, and rests afterwards as one that somebody left.
+   */
+  async look<T>(tabId: string, url: string, does: (look: Look) => Promise<T>): Promise<T> {
+    const tab: Tab = this.#tabs.get(tabId) ?? {};
+    this.#tabs.set(tabId, tab);
+    clearTimeout(tab.rest);
+    let state: State | undefined;
+    try {
+      const at = await inTime(this.#placeOf(tab));
+      state = at[2];
+      return await this.#lookAt(...at, url, does);
+    } catch (error) {
+      // Somebody has just taken it to Veynode's window, or back from there: it is another one now.
+      if (state?.stopped === GONE && this.#tabs.get(tabId) === tab && this.isOpen(tabId))
+        return await this.look(tabId, url, does);
+      // It would hang the next time too, and keep this computer busy till then.
+      if (error instanceof Hangs && !tab.viewer) this.#endPage(tab);
+      throw error;
+    } finally {
+      if (!tab.viewer) this.#restTab(tabId, tab);
+    }
+  }
+
+  /** The same in a page of its own, which nobody sees and which ends with it: in the browser that has the tab's. */
+  async lookApart<T>(tabId: string, url: string, size: PageSize, does: (look: Look) => Promise<T>): Promise<T> {
+    const beside = this.#tabs.get(tabId);
+    const there = await beside?.page?.catch(() => undefined);
+    const tab: Tab = {};
+    try {
+      const page = await this.#begin(beside?.here ? OWN_ENGINE : (there?.browser.id ?? this.#engine()), tab, size);
+      return await this.#lookAt(page.browser, page.targetId, page, url, does);
+    } finally {
+      this.#endPage(tab);
+    }
+  }
+
+  /** Gets the page of a tab anew, if it is there. `may`: passes when that is allowed where the page is now. */
+  async reload(tabId: string, url: string, may: (look: Look) => Promise<unknown>): Promise<void> {
+    if (!this.isOpen(tabId)) return;
+    const anew = async (look: Look) => {
+      await may(look);
+      await look.reload();
+    };
+    await this.look(tabId, url, anew).catch((error: unknown) => {
+      if (!(error instanceof Hangs)) throw error;
+      // It has ended, so the next one to look gets a new one.
+      if (!this.isOpen(tabId)) return;
+      throw new Error(`${error.message}. It cannot be loaded anew either: close_tab and open_tab bring another one`);
+    });
+  }
+
+  /** The page of a tab for an agent: the one there is, or a new one. One after another with those who watch. */
+  #placeOf(tab: Tab): Promise<[Running, targetId: string, State]> {
+    const found = (tab.showing ?? Promise.resolve()).then(async (): Promise<[Running, string, State]> => {
+      const { here } = tab;
+      if (here) {
+        const browser = await this.#browsers.get(OWN_ENGINE);
+        if (here.id === undefined || !browser)
+          throw new Error("This page is in Veynode's window, which has to be reloaded once: ask the person for it");
+        return [browser, String(here.id), here];
+      }
+      const page = (await tab.page?.catch(() => undefined)) ?? (await this.#begin(this.#engine(), tab));
+      return [page.browser, page.targetId, page];
+    });
+    tab.showing = found.then(
+      () => {},
+      () => {},
+    );
+    return found;
+  }
+
+  async #lookAt<T>(
+    { process }: Running,
+    targetId: string,
+    state: State,
+    url: string,
+    does: (look: Look) => Promise<T>,
+  ): Promise<T> {
+    const { sessionId } = (await process.send("Target.attachToTarget", { targetId, flatten: true })) as {
+      sessionId: string;
+    };
+    const look = new Look(process, sessionId, () => state.stopped);
+    this.#looks.set(sessionId, look);
+    try {
+      await look.begin(url);
+      return await does(look);
+    } finally {
+      this.#looks.delete(sessionId);
+      void process.send("Target.detachFromTarget", { sessionId }).catch(() => {});
+    }
   }
 
   #drop(tabId: string): void {
@@ -208,21 +342,30 @@ export class WebPages {
     await Promise.all([...this.#browsers.keys()].map((id) => this.#endBrowser(id)));
   }
 
-  /** The page of a tab for who watches it now: the one there is, or a new one. */
-  async #show(tab: Tab): Promise<Opened> {
+  #engine(): string {
     const engine = engineOf(this.engines, this.#config());
     if (engine === undefined) throw new Error("There is no browser on this computer yet");
+    return engine;
+  }
+
+  /** The page of a tab for who watches it now: the one there is, or a new one. */
+  async #show(tab: Tab): Promise<Opened> {
+    const engine = this.#engine();
     const there = await tab.page?.catch(() => undefined);
     if (there && there.browser.id !== engine) this.#endPage(tab);
     else if (there && tab.page) {
       if (await this.#attachAnew(tab, there)) return { engine: nameOf(engine) };
       this.#endPage(tab);
     }
-    const page = this.#start(engine, tab);
+    await this.#begin(engine, tab);
+    return { engine: nameOf(engine) };
+  }
+
+  #begin(engine: string, tab: Tab, size?: PageSize): Promise<Page> {
+    const page = this.#start(engine, tab, size);
     tab.page = page;
     page.catch(() => void (tab.page === page && (tab.page = undefined)));
-    await page;
-    return { engine: nameOf(engine) };
+    return page;
   }
 
   /** In a session of its own, who comes hears once more what there is, such as what is in the console. */
@@ -233,6 +376,7 @@ export class WebPages {
     this.#pages.delete(sessionId);
     // Who comes would not hear of the question that stands there.
     await send("Page.handleJavaScriptDialog", { accept: false }, sessionId);
+    page.stopped = undefined;
     // It is in the form and the size of who watched before.
     await this.#picture(tab, page, undefined);
     await send("Target.detachFromTarget", { sessionId });
@@ -243,17 +387,20 @@ export class WebPages {
       return false;
     }
     this.#pages.set(page.sessionId, { tab, page });
+    // It has lost that with the session before. Nobody waits for it here: a page that hangs does not take it.
+    void send("Emulation.setDeviceMetricsOverride", page.size, page.sessionId);
     return true;
   }
 
-  async #start(engine: string, tab: Tab): Promise<Page> {
+  async #start(engine: string, tab: Tab, size = USUAL): Promise<Page> {
     const browser = await this.#browser(engine);
     this.#keep(engine);
     // In a window of its own: one that shares it with another page gets the size of that window now and then.
     const targetId = await openIn(browser, { url: "about:blank", newWindow: true });
     const sessionId = await attach(browser, targetId);
-    const page: Page = { browser, targetId, sessionId, turn: Promise.resolve() };
+    const page: Page = { browser, targetId, sessionId, size: {}, turn: Promise.resolve() };
     this.#pages.set(sessionId, { tab, page });
+    page.size = await shape(browser.process, sessionId, size);
     return page;
   }
 
@@ -264,6 +411,7 @@ export class WebPages {
     // These are for all of the browser, and not for one page.
     if (/^(Browser|Extensions|Target)\.|^Veynode\.(?!(drawn|show|hide)$)/.test(method))
       throw new Error("A page has no such command");
+    if (method === "Emulation.setDeviceMetricsOverride") page.size = params;
     if (method === "Veynode.drawn") page.cast?.drawn(params.number as number);
     else if (method === "Veynode.show") await this.#picture(tab, page, params as WebShow);
     else if (method === "Veynode.hide") await this.#picture(tab, page, undefined);
@@ -301,6 +449,7 @@ export class WebPages {
   #hear(browser: Running, event: BrowserEvent): void {
     const { process } = browser;
     const { method, params, sessionId } = event;
+    if (sessionId !== undefined) this.#looks.get(sessionId)?.hear(event);
     for (const { page } of this.#pages.values()) if (page.browser === browser && page.cast?.hear(event)) return;
     if (sessionId === undefined) {
       if (method === "Veynode.windowClosed") {
@@ -310,21 +459,26 @@ export class WebPages {
       else if (method === "Target.targetCreated") this.#sendAway(browser, params.targetInfo as Target);
       else if (method === "Target.targetDestroyed")
         this.#ended(browser, params.targetId as string, "The page has ended");
-      else if (method === "Target.targetCrashed")
-        this.#ended(browser, params.targetId as string, "The page has crashed");
+      else if (method === "Target.targetCrashed") this.#ended(browser, params.targetId as string, CRASHED);
+      // Of one in the window: its own events go to the app there.
+      else if (method.startsWith("Page.javascriptDialog"))
+        for (const { here } of this.#tabs.values()) if (here && String(here.id) === params.targetId) ask(here, event);
       return;
     }
     const { tab, page } = this.#pages.get(sessionId) ?? {};
     if (!tab || !page) return;
+    if (tab.viewer) ask(page, event);
     if (method === "Security.certificateError") {
       const { eventId, requestURL } = params as { eventId: number; requestURL: string };
       // As a dev server has it that made its own.
       const action = isLocalAddress(requestURL) ? "continue" : "cancel";
       void process.send("Security.handleCertificateError", { eventId, action }, sessionId).catch(() => {});
     } else if (tab.viewer) tab.viewer.send(WEB.text, encoder.encode(JSON.stringify({ method, params })));
-    // The page would wait for ever.
-    else if (method === "Page.javascriptDialogOpening")
-      void process.send("Page.handleJavaScriptDialog", { accept: false }, sessionId).catch(() => {});
+    // The page would wait for ever. When it goes, what was written there goes too, as in Veynode's own browser.
+    else if (method === "Page.javascriptDialogOpening") {
+      const accept = params.type === "beforeunload";
+      void process.send("Page.handleJavaScriptDialog", { accept }, sessionId).catch(() => {});
+    }
   }
 
   /** Who watches hears of a window that a page wants (`Page.windowOpen`), and opens a tab for it. */
@@ -339,6 +493,7 @@ export class WebPages {
   #ended(browser: Running, targetId: string, why: string): void {
     for (const { tab, page } of this.#pages.values()) {
       if (page.browser !== browser || page.targetId !== targetId) continue;
+      page.stopped = why;
       this.#endPage(tab);
       tab.viewer?.closed(false, why);
       tab.viewer = undefined;
@@ -349,7 +504,9 @@ export class WebPages {
     const { page } = tab;
     tab.page = undefined;
     page
-      ?.then(async ({ browser, targetId, sessionId, cast }) => {
+      ?.then(async (page) => {
+        const { browser, targetId, sessionId, cast } = page;
+        page.stopped ??= GONE;
         this.#pages.delete(sessionId);
         this.#rest(browser.id);
         void cast?.end();
@@ -420,6 +577,7 @@ export class WebPages {
         for (const [sessionId, { tab, page }] of this.#pages) {
           if (page.browser !== running) continue;
           this.#pages.delete(sessionId);
+          page.stopped = "The browser has ended";
           tab.page = undefined;
           tab.viewer?.closed(false, "The browser has ended");
           tab.viewer = undefined;
@@ -462,6 +620,50 @@ async function attach({ id, process }: Running, targetId: string): Promise<strin
     await process.send("Security.setOverrideCertificateErrors", { override: true }, sessionId);
   }
   return sessionId;
+}
+
+/**
+ * Gives a new page the form that the app has for a phone, or for a window: without one it is tiny in a browser without
+ * windows. The size it has then.
+ */
+async function shape(
+  process: BrowserProcess,
+  sessionId: string,
+  { width, height, mobile, isDark }: PageSize,
+): Promise<Fields> {
+  const send = (method: string, params: Fields = {}) => process.send(method, params, sessionId);
+  // So that somebody hears what it asks: nobody answers that, and it would wait for ever.
+  await send("Page.enable");
+  const size = { width, height, deviceScaleFactor: 0, mobile };
+  await send("Emulation.setDeviceMetricsOverride", size);
+  if (isDark !== undefined) {
+    const features = [{ name: "prefers-color-scheme", value: isDark ? "dark" : "light" }];
+    await send("Emulation.setEmulatedMedia", { features });
+  }
+  if (!mobile) return size;
+  const { product } = await process.send("Browser.getVersion");
+  const [, version = ""] = /\/(\d+)/.exec(product as string) ?? [];
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await send("Emulation.setUserAgentOverride", { ...phoneAgent(version, width) });
+  return size;
+}
+
+/** The rest of what is asked of a page has a limit of its own. */
+async function inTime<T>(place: Promise<T>): Promise<T> {
+  const late = Promise.withResolvers<never>();
+  const timer = setTimeout(() => late.reject(new Error("The browser of this tab does not answer")), PLACE_MS);
+  return await Promise.race([place, late.promise]).finally(() => clearTimeout(timer));
+}
+
+/** What the page asks the person with `alert` and the like, until they have answered. */
+function ask(state: State, { method, params }: BrowserEvent): void {
+  if (method === "Page.javascriptDialogOpening") {
+    const { type, message, url } = params as { type: string; message: string; url: string };
+    const words = plainText(message.replace(/\s+/g, " ").slice(0, 200));
+    // Nobody has asked the person yet whether an agent may see what is on another site.
+    const what = isLocalAddress(url) && words ? `${type}: ${words}` : type;
+    state.stopped = `The page asks the person something (${what}), and waits for that`;
+  } else if (method === "Page.javascriptDialogClosed") state.stopped = undefined;
 }
 
 const nameOf = (engine: string): string =>

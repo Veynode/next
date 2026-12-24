@@ -6,7 +6,8 @@
   "sideEffects": false,
   "description": "The wire contract: channels, message schemas and version numbers. Depends on no internal package.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./printed": "./src/printed.ts"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.15.0",

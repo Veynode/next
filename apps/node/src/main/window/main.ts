@@ -41,7 +41,7 @@ const pipe: Pipe = new Pipe(
     if (method === "Veynode.clear") return void (await forget());
     if (method === "Veynode.openWindow") {
       const { url } = params as { url: string };
-      return void (await openWindow(url, () => pipe.tell("Veynode.windowClosed", {})));
+      return void (await openWindow(url, (method, params) => pipe.tell(method, params)));
     }
     return await unseen.answer(command);
   },

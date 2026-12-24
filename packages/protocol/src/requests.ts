@@ -266,9 +266,13 @@ const requestSchemas = {
   /**
    * The page of a tab, on a channel (`WEB`). A tab has one page, and it is where it was opened last: whoever had it
    * before hears `web_closed`. `here`: that page of the web app has it itself, as the window of `vn desktop` can. Then
-   * the channel is only for that.
+   * the channel is only for that. `page`: which one it is there, as `WindowBridge` counts them, so that an agent can
+   * look at it too.
    */
-  "web/open": z.object({ sessionId, tabId: z.string(), channel, here: z.boolean() }),
+  "web/open": z.object({
+    ...{ sessionId, tabId: z.string(), channel, here: z.boolean() },
+    page: z.number().int().optional(),
+  }),
   /** Where the page of a tab is now, by who shows it. */
   "web/moved": z.object({ sessionId, tabId: z.string(), url: webAddress, title: z.string().max(500) }),
   /** Gets Veynode's own browser onto that computer. The answer comes when it is there, and `web_engines` till then. */

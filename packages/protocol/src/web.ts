@@ -50,6 +50,15 @@ export type WebShow = {
   rate: number;
 };
 
+/** How a page is told that it is on a phone, or on a tablet: for `Emulation.setUserAgentOverride`. `version`: Chrome's. */
+export function phoneAgent(version: string, width: number): object {
+  const mobile = width < 600;
+  return {
+    userAgent: `Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${version}.0.0.0${mobile ? " Mobile" : ""} Safari/537.36`,
+    userAgentMetadata: { platform: "Android", platformVersion: "16", architecture: "", model: "", mobile },
+  };
+}
+
 /** What a person writes as an address. A word alone is looked for. */
 export function addressOf(text: string): string {
   const said = text.trim();

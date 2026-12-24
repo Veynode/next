@@ -22,6 +22,7 @@ import { join } from "node:path";
 
 import { askInApp, browsing, HERE, PARTITION } from "./browsing";
 import { openContextMenu } from "./menus";
+import { ask } from "./sessions";
 
 const IS_MAC = process.platform === "darwin";
 const USUAL = { width: 1280, height: 860 };
@@ -31,6 +32,9 @@ const PAPER = { light: "#f2f2f3", dark: "#0c0c0e" };
 let window: BrowserWindow | undefined;
 /** The app that is in it: anything else opens in the person's browser. */
 let origin = "";
+/** What the node is to hear. */
+let tell: Tell = () => {};
+type Tell = (method: string, params: object) => void;
 
 /** What the person chose in the menu goes to the app too. */
 const say = (said: WindowSaid) => window?.webContents.send("said", said);
@@ -38,7 +42,7 @@ export const isOpen = () => window !== undefined;
 export const closeWindow = () => window?.close();
 
 /** Opens the window with the web app, or brings it to the front. */
-export async function openWindow(url: string, onClosed: () => void): Promise<void> {
+export async function openWindow(url: string, onTell: Tell): Promise<void> {
   if (window) {
     if (window.isMinimized()) window.restore();
     window.show();
@@ -46,6 +50,7 @@ export async function openWindow(url: string, onClosed: () => void): Promise<voi
     return;
   }
   browsing();
+  tell = onTell;
   origin = new URL(url).origin;
   if (IS_MAC) app.setActivationPolicy("regular");
   const opened = new BrowserWindow({
@@ -92,7 +97,7 @@ export async function openWindow(url: string, onClosed: () => void): Promise<voi
   opened.on("closed", () => {
     window = undefined;
     if (IS_MAC) app.setActivationPolicy("accessory");
-    onClosed();
+    tell("Veynode.windowClosed", {});
   });
   if (IS_MAC) await app.dock?.show();
   await page.loadURL(url).catch(({ code }: { code?: string }) => {
@@ -105,7 +110,13 @@ export async function openWindow(url: string, onClosed: () => void): Promise<voi
 function keepTab(guest: WebContents): void {
   keep(guest, () => window);
   askInApp(guest);
-  guest.debugger.on("message", (_event, method, params: object) => say({ page: guest.id, method, params }));
+  guest.debugger.on("message", (_event, method, params: object, sessionId) => {
+    // Of an agent that looks at it: see sessions.ts.
+    if (sessionId) return;
+    say({ page: guest.id, method, params });
+    // So that an agent hears why the page does not answer it.
+    if (method.startsWith("Page.javascriptDialog")) tell(method, { ...params, targetId: String(guest.id) });
+  });
   guest.on("input-event", (_event, { type }) => {
     if (type === "mouseUp" || type === "rawKeyDown") say({ page: guest.id, method: "Veynode.pressed", params: {} });
   });
@@ -156,18 +167,23 @@ function createWindow(wanted: BrowserWindowConstructorOptions): WebContents {
   return child.webContents;
 }
 
+/** The page of a tab in the window. */
+export function guestWith(id: number): WebContents {
+  const guest = webContents.fromId(id);
+  if (!guest || !window || guest.hostWebContents !== window.webContents) throw new Error("There is no such page");
+  return guest;
+}
+
 /** The page of a tab that the app asks about, if it is the app that asks. */
 function guestOf({ senderFrame }: IpcMainEvent | IpcMainInvokeEvent, id: number): WebContents {
-  const guest = webContents.fromId(id);
-  const isApp = window !== undefined && senderFrame === window.webContents.mainFrame;
-  if (!isApp || !guest || guest.hostWebContents !== window?.webContents) throw new Error("There is no such page");
-  return guest;
+  if (senderFrame !== window?.webContents.mainFrame) throw new Error("There is no such page");
+  return guestWith(id);
 }
 
 ipcMain.handle("send", async (event, id: number, method: string, params: object) => {
   const guest = guestOf(event, id);
   if (!guest.debugger.isAttached()) guest.debugger.attach("1.3");
-  return (await guest.debugger.sendCommand(method, params)) as object;
+  return await ask(guest, method, params);
 });
 ipcMain.on("theme", ({ senderFrame }, theme: "system" | "light" | "dark") => {
   if (window !== undefined && senderFrame === window.webContents.mainFrame) nativeTheme.themeSource = theme;

@@ -1,18 +1,15 @@
-import { addressOf, isLocalAddress, WEB, type WebShow, type WindowBridge } from "@veynode/protocol"
+import { addressOf, isLocalAddress, phoneAgent, WEB, type WebShow, type WindowBridge } from "@veynode/protocol"
+import { type ConsoleLine, cut, lineOf, MOST_TEXT, print, type RemoteValue } from "@veynode/protocol/printed"
 import { toast } from "@veynode/ui"
 
 import type { NodeStore } from "../../../data/node"
 import { type Foot, footOf, isField, selected, settle, TELL, type Told, watch } from "./in-page"
-import { cut, MOST_TEXT, print, printAll, type RemoteValue } from "./printed"
 import { openHere, openThere, type Opened, type Wire } from "./wire"
 
 /** Something in the console. `asked` is what the person wrote there, and `answer` what came of it. */
-export type Line = {
+export type Line = Omit<ConsoleLine, "level"> & {
   id: number
-  level: "log" | "info" | "warning" | "error" | "asked" | "answer"
-  text: string
-  /** The file and the line that said it. */
-  from?: string | undefined
+  level: ConsoleLine["level"] | "asked" | "answer"
   times: number
 }
 export type Load = {
@@ -89,18 +86,6 @@ const MOVES_MS = 1_000
 const MISHAP_MS = 10_000
 
 type Frame = { id: string; parentId?: string; url: string; loaderId: string; unreachableUrl?: string }
-type Place = { url: string; lineNumber: number }
-const levels: Record<string, Line["level"]> = { warning: "warning", error: "error", assert: "error", info: "info" }
-
-const fileOf = (place: Place | undefined) =>
-  place?.url
-    ? `${
-        place.url
-          .replace(/[?#].*$/, "")
-          .split("/")
-          .at(-1) || place.url
-      }:${place.lineNumber + 1}`
-    : undefined
 const inOwnWindow = (features: string[]) => !features.includes("toolbar")
 
 /**
@@ -450,7 +435,6 @@ export class LivePage {
     const bottom = this.#covers ? foot : 0
     const height = clear + bottom
     const form = this.#form && (this.#canPlay ? this.#form : "pictures")
-    const agent = `Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${this.#version}.0.0.0`
     // One that is here has the size of its webview.
     const size = form ? { width, height, deviceScaleFactor: scale } : { width: 0, height: 0, deviceScaleFactor: 0 }
     const show = form && this.#isWatched && ({ width, height, scale, mobile, form, rate: RATE } satisfies WebShow)
@@ -465,15 +449,8 @@ export class LivePage {
         ? // A browser that is too old for it has nothing to tell the page.
           send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom, bottomMax: bottom } }).catch(() => {})
         : send("Emulation.setEmitTouchEventsForMouse", { enabled: mobile, configuration: "mobile" }),
-      send("Emulation.setUserAgentOverride", {
-        // Empty: its own.
-        userAgent: mobile ? `${agent}${width < 600 ? " Mobile" : ""} Safari/537.36` : "",
-        ...(mobile && {
-          userAgentMetadata: {
-            ...{ platform: "Android", platformVersion: "16", architecture: "", model: "", mobile: width < 600 },
-          },
-        }),
-      }),
+      // Empty: its own.
+      send("Emulation.setUserAgentOverride", mobile ? phoneAgent(this.#version, width) : { userAgent: "" }),
       send("Emulation.setEmulatedMedia", {
         features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }],
       }),
@@ -547,8 +524,10 @@ export class LivePage {
   }
 
   #hear(method: string, params: never): void {
-    const event = this.#events[method]
-    if (event && !this.#over) event(params)
+    if (this.#over) return
+    this.#events[method]?.(params)
+    const line = lineOf(method, params)
+    if (line) this.#write(line.level, line.text, line.from)
   }
 
   readonly #events: Partial<Record<string, (params: never) => void>> = {
@@ -620,35 +599,8 @@ export class LivePage {
       if ("select" in told) this.#show({ asks: { kind: "select", ...told.select } })
       else this.#show({ asks: { kind: "picks", ...told.picks } })
     },
-    "Runtime.consoleAPICalled": ({
-      type,
-      args,
-      stackTrace,
-    }: {
-      type: string
-      args: RemoteValue[]
-      stackTrace?: { callFrames: Place[] }
-    }) => {
-      if (type === "clear") return this.forgetLines()
-      if (type === "endGroup") return
-      this.#write(levels[type] ?? "log", printAll(args), fileOf(stackTrace?.callFrames[0]))
-    },
-    "Runtime.exceptionThrown": ({
-      exceptionDetails: thrown,
-    }: {
-      exceptionDetails: Place & { text: string; exception?: RemoteValue }
-    }) => {
-      const what = thrown.exception ? print(thrown.exception, true) : ""
-      this.#write("error", what.startsWith("Uncaught") ? what : `${thrown.text} ${what}`.trim(), fileOf(thrown))
-    },
-    "Log.entryAdded": ({ entry }: { entry: { level: string; text: string; url?: string; lineNumber?: number } }) => {
-      const from =
-        entry.url === undefined
-          ? undefined
-          : entry.lineNumber === undefined
-            ? entry.url
-            : fileOf({ url: entry.url, lineNumber: entry.lineNumber })
-      this.#write(levels[entry.level] ?? "log", entry.text, from)
+    "Runtime.consoleAPICalled": ({ type }: { type: string }) => {
+      if (type === "clear") this.forgetLines()
     },
     "Network.requestWillBeSent": (sent: {
       requestId: string

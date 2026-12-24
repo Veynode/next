@@ -35,8 +35,10 @@ import { resolve } from "node:path";
 
 import type { Computer, ComputerUser } from "../mcp/computer";
 import { computerTools, secretField } from "../mcp/computer-tools";
+import { Consent } from "../mcp/consent";
 import type { McpEntry } from "../mcp/entry";
 import { offer } from "../mcp/offer";
+import type { PageUser } from "../mcp/page-tools";
 import type { SecretTarget } from "../mcp/secret";
 import { ASKING_TOOLS, veynodeServer } from "../mcp/veynode";
 import { linkTo, type SessionRecord } from "../store/session-store";
@@ -132,6 +134,8 @@ export class AgentSession extends BaseSession {
   #offer: Offer;
   readonly #parent: Parent | undefined;
   readonly #computer: Computer;
+  /** The web pages in the tabs, as far as the person lets its agent see them. */
+  readonly #pages: PageUser;
   readonly #entry: McpEntry;
   readonly #awake: Awake;
   readonly #others: IdleAgents;
@@ -190,6 +194,10 @@ export class AgentSession extends BaseSession {
     this.#offer = offer;
     this.#parent = parent;
     this.#computer = around.computer;
+    this.#pages = {
+      ...{ web: around.web, isVeynode: around.isVeynode, consent: new Consent() },
+      ask: (title, text, options) => this.#askInStep({ title }, text, options),
+    };
     this.#entry = around.entry;
     this.#awake = around.awake;
     this.#others = around.idle;
@@ -503,6 +511,7 @@ export class AgentSession extends BaseSession {
       this.#working = false;
       this.#stayAwake();
       this.#computer.release(this.session.id);
+      this.#pages.consent.release();
       this.#restWhenIdle();
     }
   }
@@ -756,6 +765,7 @@ export class AgentSession extends BaseSession {
       bench,
       terminals,
       servers: this.servers,
+      pages: this.#pages,
       onlyReads: this.#parent !== undefined,
       hidden,
       ...(!this.#parent && {

@@ -23,6 +23,7 @@ import { findFiles, listFiles } from "../bench/files";
 import { Hidden } from "../bench/hidden";
 import type { TerminalClient } from "../bench/terminal-client";
 import { Terminals } from "../bench/terminals";
+import type { WebPages } from "../bench/web/pages";
 import type { Computer } from "../mcp/computer";
 import type { McpEntry } from "../mcp/entry";
 import type { McpServers } from "../mcp/servers";
@@ -53,6 +54,9 @@ export type Around = {
   ownApps: OwnAppStore;
   terminals: TerminalClient;
   computer: Computer;
+  web: WebPages;
+  /** Whether this address of this computer is one of Veynode's own. */
+  isVeynode: (url: string) => boolean;
   entry: McpEntry;
   awake: Awake;
   idle: IdleAgents;

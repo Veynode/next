@@ -4,8 +4,11 @@ import { join } from "node:path";
 
 import { askInApp, browsing, HERE } from "./browsing";
 import type { Command, Pipe } from "./pipe";
+import { guestWith } from "./seen";
+import { Sessions } from "./sessions";
 
-type Shown = { window: BrowserWindow; sessionId?: string; encoder?: BrowserWindow | undefined };
+/** `sessionId`: of who watches it. */
+type Shown = { window: BrowserWindow; sessionId?: string | undefined; encoder?: BrowserWindow | undefined };
 
 const ENCODERS = "encoder";
 /** An encoder begins a new one with each size: more than this it does not have. */
@@ -29,12 +32,13 @@ const NO_PRINT = {
  */
 export class Unseen {
   readonly #pipe: Pipe;
+  readonly #sessions: Sessions;
   readonly #pages = new Map<string, Shown>();
-  #attached = 0;
   #shows = 0;
 
   constructor(pipe: Pipe) {
     this.#pipe = pipe;
+    this.#sessions = new Sessions(pipe);
     ipcMain.on("frame", ({ sender }, bytes: Uint8Array) => {
       for (const { encoder, sessionId } of this.#pages.values())
         if (encoder?.webContents === sender)
@@ -53,20 +57,25 @@ export class Unseen {
     return this.#pages.size === 0;
   }
 
-  async answer({ method, params, sessionId }: Command): Promise<object | void> {
+  async answer(command: Command): Promise<object | void> {
+    const { method, params, sessionId } = command;
+    const targetId = params.targetId as string;
     if (method === "Target.createTarget") return { targetId: await this.#open() };
-    if (method === "Target.closeTarget") return this.#close(params.targetId as string);
-    if (method === "Target.attachToTarget") return { sessionId: this.#attach(params.targetId as string) };
-    if (method === "Target.detachFromTarget")
-      return this.#get(params.sessionId as string).window.webContents.debugger.detach();
-    const page = this.#get(sessionId);
-    if (method === "Veynode.show") return await this.#show(page, params as WebShow);
+    if (method === "Target.closeTarget") return this.#close(targetId);
+    if (method === "Target.attachToTarget") {
+      const page = this.#pages.get(targetId)?.window.webContents ?? guestWith(Number(targetId));
+      return { sessionId: await this.#sessions.attach(page) };
+    }
+    if (method === "Target.detachFromTarget") return await this.#sessions.detach(params.sessionId as string);
+    if (!method.startsWith("Veynode.")) {
+      if (method === "Page.startScreencast") wake(this.#sessions.of(sessionId));
+      return await this.#sessions.send(command);
+    }
+    const page = this.#pages.get(String(this.#sessions.of(sessionId).id));
+    if (!page) throw new Error("There is no such page");
+    if (method === "Veynode.show") return await this.#show(page, params as WebShow, sessionId);
     if (method === "Veynode.drawn") return page.encoder?.webContents.send("drawn", params.number);
     if (method === "Veynode.hide") return hide(page);
-    const contents = page.window.webContents;
-    // Once it was recorded it sleeps, and gives no picture any more. To be asked for a px of it wakes it.
-    if (method === "Page.startScreencast") contents.capturePage({ x: 0, y: 0, width: 1, height: 1 }).catch(() => {});
-    return (await contents.debugger.sendCommand(method, params)) as object;
   }
 
   closeAll(): void {
@@ -100,29 +109,12 @@ export class Unseen {
     page.on("will-prevent-unload", (event) => event.preventDefault());
     // Who watches hears of it (`Page.windowOpen`) and opens a tab.
     page.setWindowOpenHandler(() => ({ action: "deny" }));
-    page.debugger.on("message", (_event, method, params: object) => {
-      const { sessionId } = this.#pages.get(targetId) ?? {};
-      if (sessionId !== undefined) this.#pipe.tell(method, params, sessionId);
-    });
     await window.loadURL("about:blank");
-    return targetId;
-  }
-
-  #attach(targetId: string): string {
-    const page = this.#pages.get(targetId);
-    if (!page) throw new Error("There is no such page");
-    const { debugger: tools } = page.window.webContents;
-    tools.attach("1.3");
+    page.debugger.attach("1.3");
     // The first makes the second count.
     for (const [method, params] of [["Page.enable"], ["Page.addScriptToEvaluateOnNewDocument", NO_PRINT]] as const)
-      tools.sendCommand(method, params).catch(() => {});
-    return (page.sessionId = `${targetId}-${++this.#attached}`);
-  }
-
-  #get(sessionId: string | undefined): Shown {
-    const page = [...this.#pages.values()].find((one) => one.sessionId === sessionId);
-    if (!page || sessionId === undefined) throw new Error("There is no such page");
-    return page;
+      page.debugger.sendCommand(method, params).catch(() => {});
+    return targetId;
   }
 
   #close(targetId: string): void {
@@ -133,7 +125,8 @@ export class Unseen {
     if (!page.window.isDestroyed()) page.window.destroy();
   }
 
-  async #show(page: Shown, show: WebShow): Promise<void> {
+  async #show(page: Shown, show: WebShow, sessionId: string | undefined): Promise<void> {
+    page.sessionId = sessionId;
     page.window.setContentSize(show.width, show.height);
     hide(page);
     // What makes the video asks which page it is to have.
@@ -153,6 +146,9 @@ export class Unseen {
     await run(encoder.webContents, `begin(${JSON.stringify(show)}, ${++this.#shows * GENERATIONS})`);
   }
 }
+
+/** Once it was recorded it sleeps, and gives no picture any more. To be asked for a px of it wakes it. */
+const wake = (page: WebContents) => void page.capturePage({ x: 0, y: 0, width: 1, height: 1 }).catch(() => {});
 
 function hide(page: Shown): void {
   page.encoder?.destroy();

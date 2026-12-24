@@ -3,6 +3,8 @@ import type { BenchTab, McpServerConfig, SecretPlace, Takeover } from "@veynode/
 
 import { Bench } from "../bench";
 import { Hidden } from "../bench/hidden";
+import type { WebPages } from "../bench/web/pages";
+import { Consent } from "./consent";
 import { McpServer } from "./server";
 import { veynodeServer } from "./veynode";
 
@@ -49,6 +51,7 @@ function setup({ onlyReads = false, output = undefined as string | undefined } =
         return Promise.resolve([{ name: "roll", inputSchema: { type: "object" } }]);
       },
     },
+    pages: { web: {} as WebPages, isVeynode: () => false, consent: new Consent(), ask: () => Promise.resolve("no") },
     onlyReads,
     hidden,
     ...(!onlyReads && {
@@ -85,7 +88,9 @@ test("an agent opens and closes tabs, but not the person's side chats", async ()
 
 test("a side chat's agent only looks", async () => {
   const { bench, server, call } = setup({ onlyReads: true });
-  expect(server.tools.map(({ name }) => name)).toEqual(["list_tabs", "read_terminal"]);
+  expect(server.tools.map(({ name }) => name)).toEqual([
+    ...["list_tabs", "read_terminal", "read_page", "screenshot_page", "read_console"],
+  ]);
   expect(await call("close_tab", { tab: "t1" })).toMatchObject({ isError: true });
   expect(bench.state.tabs).toHaveLength(2);
 });

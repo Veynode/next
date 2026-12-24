@@ -9,6 +9,7 @@ import type { Hidden } from "../bench/hidden";
 import { plainText } from "../bench/plain-text";
 import type { Terminals } from "../bench/terminals";
 import { COMPUTER_INSTRUCTIONS } from "./computer-tools";
+import { PAGE_INSTRUCTIONS, pageTools, type PageUser, reloadPage } from "./page-tools";
 import { ASK_SECRET, askSecretTool, type SecretPlaces } from "./secret";
 import { isFor } from "./server";
 import { type McpServers, VEYNODE } from "./servers";
@@ -27,6 +28,7 @@ type Beside = {
   bench: Bench;
   terminals: Pick<Terminals, "add" | "read" | "asks" | "enter" | "enterInto" | "mustTakeSecrets">;
   servers: Pick<McpServers, "own" | "all" | "mustBeFree" | "restart">;
+  pages: PageUser;
   onlyReads: boolean;
   /** The secrets that were given in the session. No answer has one in it. */
   hidden: Hidden;
@@ -64,7 +66,8 @@ add_server.`;
 
 /** Veynode's own server, by which an agent knows where it works and has the tabs beside its session. */
 export function veynodeServer(beside: Beside): OwnServer {
-  const { bench, terminals, servers, onlyReads, hidden, handOver, askSecret, offerServer, computer = [] } = beside;
+  const { bench, terminals, servers, pages, onlyReads, hidden, computer = [] } = beside;
+  const { handOver, askSecret, offerServer } = beside;
   const own = [
     define({
       name: "list_tabs",
@@ -111,11 +114,14 @@ export function veynodeServer(beside: Beside): OwnServer {
           .max(4000)
           .optional()
           .describe("Of the web page: http://localhost:5173"),
+        reload: z.boolean().default(false).describe("Gets a web page anew that is open already: after you changed it"),
       }),
-      run: ({ kind, url }) => {
+      run: async ({ kind, url, reload }) => {
         if (kind === "web") {
           if (url === undefined) throw new Error("A web page needs its url");
-          return JSON.stringify(told(tabOf(bench, bench.openWeb(url))));
+          const tab = tabOf(bench, bench.openWeb(url));
+          if (reload) await reloadPage(pages, tab.id, url);
+          return JSON.stringify(told(tab));
         }
         // Throws when it is not installed.
         if (kind === "git") servers.own(kind);
@@ -142,6 +148,7 @@ export function veynodeServer(beside: Beside): OwnServer {
         return "Closed";
       },
     }),
+    ...pageTools(bench, pages),
   ].filter(({ tool }) => !onlyReads || tool.annotations?.readOnlyHint);
 
   const tools = [
@@ -155,6 +162,7 @@ export function veynodeServer(beside: Beside): OwnServer {
   ];
   const about = [
     INSTRUCTIONS,
+    PAGE_INSTRUCTIONS,
     ...(handOver ? [HANDING_OVER] : []),
     ...(offerServer ? [ADDING] : []),
     ...(computer.length > 0 ? [COMPUTER_INSTRUCTIONS] : []),

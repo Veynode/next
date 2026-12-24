@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { TerminalClient } from "../bench/terminal-client";
+import type { WebPages } from "../bench/web/pages";
 import type { Computer } from "../mcp/computer";
 import { McpConfigStore } from "../mcp/config";
 import { McpEntry } from "../mcp/entry";
@@ -51,6 +52,8 @@ function start(): void {
       ownApps: new OwnAppStore(home),
       terminals: new TerminalClient(home, []),
       computer: {} as Computer,
+      web: {} as WebPages,
+      isVeynode: () => false,
       entry: new McpEntry(),
       awake: new Awake(() => () => {}),
       idle: new IdleAgents(),
