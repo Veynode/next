@@ -53,7 +53,7 @@ import { ASKING_TOOLS, veynodeServer } from "../mcp/veynode";
 import { linkTo, type SessionRecord } from "../store/session-store";
 import type { AgentProgram } from "./agents";
 import type { KnownAgents } from "./known-agents";
-import { allowanceOf, askingOf, isOwnTool, kindOf } from "./asking";
+import { allowanceOf, askingOf, isAllowedBy, isOwnTool, kindOf } from "./asking";
 import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
 import { type Around, BaseSession } from "./base-session";
@@ -1546,7 +1546,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     }
     // Which way of it, only the person can say.
     const allowance = task && once && !another ? allowanceOf(toolCall, before, this.session.cwd) : undefined;
-    const isKnown = task?.allowed.some(({ id }) => id === allowance?.id);
+    const isKnown = task && isAllowedBy(task.allowed, allowance);
     if (once && !another && (task?.changes === "allowed" || isKnown))
       return { outcome: { outcome: "selected", optionId: once.optionId } };
     const offered: PermissionOption[] = task

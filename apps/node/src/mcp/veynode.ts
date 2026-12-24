@@ -21,7 +21,15 @@ import { madeBy, type PageUser, siteOf } from "./page-gate";
 import { plainError, plainTarget } from "./plain-target";
 import { PAGE_INSTRUCTIONS, pageTools, reloadPage } from "./page-tools";
 import { type Office, OFFICE_INSTRUCTIONS, officeTools, SEND_TO_CHAT, START_CHAT } from "./letter-tools";
-import { type House, HOUSE_INSTRUCTIONS, houseTools, INSTALL_AGENT, SCHEDULE, SEND_LATER } from "./person-tools";
+import {
+  DELETE_CHATS,
+  type House,
+  HOUSE_INSTRUCTIONS,
+  houseTools,
+  INSTALL_AGENT,
+  SCHEDULE,
+  SEND_LATER,
+} from "./person-tools";
 import { SHOW_INSTRUCTIONS, showTool } from "./show-tool";
 import { ASK_SECRET, askSecretTool, type SecretPlaces } from "./secret";
 import { isFor } from "./server";
@@ -78,6 +86,7 @@ export const ASKING_TOOLS = [
   ASK_SECRET,
   ADD_SERVER,
   ADD_AGENT,
+  DELETE_CHATS,
   INSTALL_AGENT,
   START_CHAT,
   SEND_TO_CHAT,
@@ -85,6 +94,10 @@ export const ASKING_TOOLS = [
   SCHEDULE,
 ];
 
+/** `web` was one before there was open_page, and an agent may remember it. */
+const KINDS = z.enum(["terminal", "desktop", "git", "details"], {
+  error: ({ input }) => (input === "web" ? "open_page opens a web page" : undefined),
+});
 const LINES = 200;
 const MOST_LINES = 2000;
 
@@ -108,6 +121,7 @@ speaks ACP (Agent Client Protocol), and call add_agent.`;
 export function veynodeServer(beside: Beside): OwnServer {
   const { bench, terminals, servers, pages, onlyReads, hidden, readChat, computer = [] } = beside;
   const { handOver, askSecret, offerServer, offerAgent, house, office } = beside;
+  const hasScreen = hasDesktop();
   /** A tab as the agent gets to know it, by the names `open_tab` has. */
   const told = (tab: BenchTab): { id: string; kind: string; title?: string } => {
     const { id } = tab;
@@ -154,32 +168,38 @@ export function veynodeServer(beside: Beside): OwnServer {
       },
     }),
     define({
-      name: "open_tab",
-      title: "Open a tab",
+      name: "open_page",
+      title: "Open a web page",
       description:
-        "Opens a tab beside this conversation, or finds the one there is; each terminal is a new one. The person sees " +
-        "it in the row of tabs, and it does not come to the front by itself. A terminal is a shell in this session's " +
-        "folder, for the person to type in. A web page, such as what you have built, is open to them on all their " +
-        "devices, also one at localhost of this computer. They can point at an element of it and tell you what to change. " +
-        "The desktop is the screen of this computer, for them to watch and use: you need no tab for the computer_* tools.",
+        "Opens a web page in a tab beside this conversation, or finds the tab that has it. The person sees it in the row " +
+        "of tabs, and it does not come to the front by itself. What you have built is open to them there on all their " +
+        "devices, also at localhost of this computer. They can point at an element of it and tell you what to change.",
       reads: false,
       input: z.object({
-        kind: z.enum(["terminal", "web", "desktop", "git", "details"]),
         url: z
           .url({ protocol: /^https?$/ })
           .max(4000)
-          .optional()
-          .describe("Of the web page: http://localhost:5173"),
-        reload: z.boolean().default(false).describe("Gets a web page anew that is open already: after you changed it"),
+          .describe("Such as http://localhost:5173"),
+        reload: z.boolean().default(false).describe("Gets one anew that is open already: after you changed it"),
       }),
-      run: async ({ kind, url, reload }) => {
-        if (kind === "web") {
-          if (url === undefined) throw new Error("A web page needs its url");
-          const tab = tabOf(bench, bench.openWeb(url));
-          if (reload) await reloadPage(pages, tab.id, url);
-          return JSON.stringify(told(tab));
-        }
-        if (kind === "desktop" && !hasDesktop()) throw new Error("This computer has no desktop");
+      run: async ({ url, reload }) => {
+        const tab = tabOf(bench, bench.openWeb(url));
+        if (reload) await reloadPage(pages, tab.id, url);
+        return JSON.stringify(told(tab));
+      },
+    }),
+    define({
+      name: "open_tab",
+      title: "Open a tab",
+      description:
+        "Opens another tab beside this conversation, or finds the one there is; each terminal is a new one. It does not " +
+        "come to the front by itself. A terminal is a shell in this session's folder, for the person to type in." +
+        (hasScreen
+          ? " The desktop is the screen of this computer, for them to watch and use: you need no tab for the computer_* tools."
+          : ""),
+      reads: false,
+      input: z.object({ kind: hasScreen ? KINDS : KINDS.exclude(["desktop"]) }),
+      run: ({ kind }) => {
         // Throws when it is switched off.
         if (kind === "git") servers.own(kind);
         const id =

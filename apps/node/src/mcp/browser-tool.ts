@@ -65,7 +65,7 @@ export function browserTool(bench: Bench, user: PageUser, browser: AgentBrowser,
     reads: false,
     destroys: true,
     input: z.object({
-      tab: z.string().optional().describe("The id of a web tab, from list_tabs or open_tab. Only skills needs none"),
+      tab: z.string().optional().describe("The id of a web tab, from list_tabs or open_page. Only skills needs none"),
       args: z
         .array(z.string().max(100_000))
         .min(1)

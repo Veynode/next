@@ -112,7 +112,7 @@ export function usePageTool(bench: Bench, user: PageUser, read: Map<string, Read
     reads: false,
     destroys: true,
     input: z.object({
-      tab: z.string().describe("The id of a web tab, from list_tabs or open_tab"),
+      tab: z.string().describe("The id of a web tab, from list_tabs or open_page"),
       steps: z.array(step).min(1).max(MOST_STEPS),
     }),
     run: ({ tab, steps }) => {
@@ -314,7 +314,7 @@ class Use {
     await hand.rest();
     const { windows, files } = hand.came;
     const wanted = [
-      ...[...new Set(windows)].map((one) => `It opened a window: ${withoutSecrets(one)}. open_tab has it in a tab`),
+      ...[...new Set(windows)].map((one) => `It opened a window: ${withoutSecrets(one)}. open_page has it in a tab`),
       ...(files ? ["It asked for a file, which only the person can choose"] : []),
     ];
     const dialog = await this.#user.web.asks(this.#tab);

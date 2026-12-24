@@ -108,9 +108,11 @@ test("an agent opens and closes tabs, but not the person's side chats", async ()
     ["close_tab", { tab: "t1" }],
     ["open_tab", { kind: "git" }],
     ["open_tab", { kind: "chat" }],
+    ["open_page", {}],
     ["read_terminal", {}],
   ] as const)
     expect(await call(name, args)).toMatchObject({ isError: true });
+  expect(await call("open_tab", { kind: "web" })).toMatchObject({ text: expect.stringContaining("open_page") });
   expect(bench.state.tabs).toHaveLength(4);
   bench.end();
 });

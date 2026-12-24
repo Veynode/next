@@ -10,7 +10,7 @@ import { define, type OwnTool } from "./tool";
 import { type Read, usePageTool } from "./use-page";
 
 export const PAGE_INSTRUCTIONS = `When you have built or changed a web page, check it yourself and do not leave that to \
-the person: open_tab has it beside the conversation, read_page says what is on it, read_console what went wrong in it, \
+the person: open_page has it beside the conversation, read_page says what is on it, read_console what went wrong in it, \
 and screenshot_page how it looks. Once it is as it should be and looks different from before, show the person: one more \
 screenshot_page, with \`show\`, puts the picture in the conversation. Those you only look at yourself go without. With \
 use_page you can try what you built, as a person would. It is the very page the person has there, and they see where you \
@@ -32,7 +32,7 @@ const PHONE_HEIGHT = 874;
 /** The app shows a page that is no wider than this as a phone does. */
 const PHONE_WIDTH = 768;
 
-const tab = z.string().describe("The id of a web tab, from list_tabs or open_tab");
+const tab = z.string().describe("The id of a web tab, from list_tabs or open_page");
 
 /**
  * The tools by which an agent sees the web pages in the tabs, which change nothing there, also for who looks at them, and
