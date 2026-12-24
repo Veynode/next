@@ -817,9 +817,21 @@ html[data-stack-tight] [data-slot="chat-room"] {
   background: var(--waiting-tint);
   color: var(--waiting);
 }
-[data-slot="takeover-state"]:is([data-state="active"], [data-state="checking"]) {
+[data-slot="takeover-state"]:is([data-state="active"], [data-state="running"], [data-state="checking"]) {
   background: var(--info-tint);
   color: var(--info);
+}
+/* All of it can be read before it is run. */
+[data-slot="takeover-command"] {
+  max-height: 12lh;
+  overflow-y: auto;
+  padding: 8px 12px;
+  border-radius: var(--corner-inner);
+  background: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 [data-slot="takeover-bar"] {
   display: flex;

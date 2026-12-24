@@ -137,7 +137,7 @@ test("the person gets a terminal with a command that is one line they can read",
   expect(await call("hand_over", { ...said, place: "web", tab: "t1" })).toMatchObject({ isError: true });
   await call("hand_over", { ...said, place: "web", tab: page });
   expect(handed).toEqual([
-    { ...said, terminal: { tabId: "t2", title: "Terminal" } },
+    { ...said, terminal: { tabId: "t2", title: "Terminal", command: "sudo brew services start nginx" } },
     said,
     { ...said, web: { tabId: "w1", site: "shop.example" } },
   ]);

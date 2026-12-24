@@ -17,6 +17,7 @@ import type {
   BackgroundTask,
   ContentBlock,
   ContextReport,
+  Given,
   Failure,
   LaterPrompt,
   McpServerConfig,
@@ -90,7 +91,6 @@ export type Parent = {
   beside: () => Pick<BaseSession, "bench" | "terminals" | "hidden">;
 };
 
-type Given = Answer | { kind: "cancelled" } | { kind: "given"; done: boolean };
 /**
  * Who asks. What the `agent` waits for goes with its turn. An `app` in the conversation has nothing to do with that, and
  * a `takeover`, a `secret`, or a `server` to add, is there until the person has done it or stops the agent.
@@ -100,7 +100,7 @@ type Asked = {
   give: (answer: Given) => void;
   by: By;
   asking: Asking;
-  takeover?: Takeover | undefined;
+  takeover?: (Takeover & { runs?: true }) | undefined;
   /** Puts a secret in its place. It is gone once the person gave one. */
   put?: ((secret: string) => Promise<void>) | undefined;
 };
@@ -464,6 +464,25 @@ export class AgentSession extends BaseSession {
     if (!asked) return super.answer(requestId, answer);
     if (asked.by === "secret" && !(asked.put && answer.kind === "decline")) throw new Error("This is no answer to it");
     asked.give(answer);
+  }
+
+  /** Starts the command the agent asks for. When it is over the agent hears so, if the person did not say it before. */
+  runCommand(requestId: string): void {
+    const asked = this.#asked.get(requestId);
+    const { terminal } = asked?.takeover ?? {};
+    if (!asked?.takeover || terminal?.command === undefined) throw new Error("This question is no longer open");
+    // Pressed twice, or on two devices.
+    if (asked.takeover.runs) return;
+    this.terminals.run(terminal.tabId);
+    asked.takeover = { ...asked.takeover, runs: true };
+    this.#setStatus(this.session.status);
+    this.terminals
+      .isOver(terminal.tabId, () => this.#asked.get(requestId) === asked)
+      .then(
+        (isOver) => isOver && asked.give({ kind: "handed_back", done: true, ended: true }),
+        // Its tab was closed. The person can still say how it went.
+        () => {},
+      );
   }
 
   /** Puts a secret where the question says, once. An error says why it is not there. */
@@ -1326,7 +1345,12 @@ export class AgentSession extends BaseSession {
     const now = this.session;
     if (now.status !== status)
       this.setSession({ status, asking, takeover, said: lastWords(this.events), updatedAt: Date.now() });
-    else if (now.asking !== asking || now.takeover?.requestId !== requestId) this.setSession({ asking, takeover });
+    else if (
+      now.asking !== asking ||
+      now.takeover?.requestId !== requestId ||
+      now.takeover?.runs !== open?.takeover?.runs
+    )
+      this.setSession({ asking, takeover });
   }
 
   /** Says in the lists what its agent said last, if that is not there yet. */
@@ -1517,6 +1541,7 @@ function asCode(text: string): string {
 /** What the person says when they give it back, as they would write it. */
 function handedBack({ task }: Takeover, answer: Given): string {
   if (answer.kind !== "handed_back") return `Find another way, please: ${task}`;
+  if ("ended" in answer) return `The command has ended: ${task}\n\nLook in the terminal how it went`;
   const note = answer.note?.trim();
   return `${answer.done ? "Done" : "I could not do it"}: ${task}${note ? `\n\n${note}` : ""}`;
 }

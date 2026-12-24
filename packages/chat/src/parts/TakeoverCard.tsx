@@ -5,7 +5,7 @@ import type { ChatTakeover, TakeoverState } from "../model"
 import { useKept } from "./kept"
 
 /** What the person does with a request for help. Giving it back happens where they work (TakeoverBar). */
-export type TakeoverAction = "take" | "later" | "skip"
+export type TakeoverAction = "take" | "run" | "later" | "skip"
 
 export type TakeoverCardProps = {
   takeover: ChatTakeover
@@ -22,8 +22,10 @@ const labels: Record<TakeoverState, string> = {
   waiting: "Waiting for you",
   later: "Postponed",
   active: "You are in control",
+  running: "Running",
   checking: "Checking",
   done: "Done",
+  ended: "Ended",
   failed: "Did not work",
   skipped: "Skipped",
 }
@@ -36,7 +38,7 @@ function StateBadge({ state }: { state: TakeoverState }) {
     <Badge data-slot="takeover-state" data-state={state} variant="secondary" className="shrink-0 gap-1.5">
       {state === "waiting" && <span data-state-dot="waiting" />}
       {state === "later" && <span data-state-dot="idle" />}
-      {state === "checking" && <Spinner className="size-3" />}
+      {(state === "checking" || state === "running") && <Spinner className="size-3" />}
       {state === "done" && <CheckIcon className="size-3" />}
       {(state === "failed" || state === "skipped") && <XIcon className="size-3" />}
       {labels[state]}
@@ -50,7 +52,7 @@ function StateBadge({ state }: { state: TakeoverState }) {
  * or tells it to find another way. Controlled: the state lives in the model.
  */
 export function TakeoverCard({ takeover, name = "", postpones = true, away = true, onAction }: TakeoverCardProps) {
-  const { state } = takeover
+  const { state, command } = takeover
   const open = state === "waiting" || state === "later"
   const [told, setTold] = useKept(`${name} takeover`, false)
   return (
@@ -77,6 +79,11 @@ export function TakeoverCard({ takeover, name = "", postpones = true, away = tru
           </CollapsibleContent>
         </div>
       </Collapsible>
+      {command !== undefined && (
+        <code data-slot="takeover-command" aria-label="Command">
+          {command}
+        </code>
+      )}
       {takeover.note && <p className="text-sm text-muted-foreground">You said: {takeover.note}</p>}
       {open && (
         <div className="flex items-center gap-2">
@@ -89,12 +96,17 @@ export function TakeoverCard({ takeover, name = "", postpones = true, away = tru
               Later
             </Button>
           )}
-          <Button onClick={() => onAction?.("take")}>
-            {takeover.sticker === "globe" ? "Open the page" : "Take over"}
+          {command !== undefined && (
+            <Button variant="outline" onClick={() => onAction?.("take")}>
+              Open terminal
+            </Button>
+          )}
+          <Button onClick={() => onAction?.(command === undefined ? "take" : "run")}>
+            {command !== undefined ? "Run" : takeover.sticker === "globe" ? "Open the page" : "Take over"}
           </Button>
         </div>
       )}
-      {state === "active" && away && (
+      {(state === "active" || state === "running") && away && (
         <Button data-takeover-return variant="outline" className="w-full" onClick={() => onAction?.("take")}>
           Back to the {PLACES[takeover.sticker] ?? "screen"}
         </Button>

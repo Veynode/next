@@ -90,6 +90,19 @@ test("a command is started for a secret and gets it, and one that does not ask f
   expect(await terminals.asks(other!)).toBeUndefined();
 });
 
+test("a command that the person runs is over when the shell has its prompt again, whatever it did to the terminal", async () => {
+  const { connect } = setup();
+  const terminals = new Terminals("/", new Bench([], () => {}), connect());
+  // As a full-screen program has it, and longer than it takes to be asked twice.
+  const id = terminals.add(undefined, `sh -c 'stty raw -echo; sleep 2; stty sane' && echo "it is"" over"`);
+  terminals.run(id);
+  const { watching } = terminals.get(id).watch(0, GRID, (output) => watching.ack(readOutput(output).bytes.length));
+  expect(await terminals.isOver(id, () => true)).toBe(true);
+  expect(await terminals.read(id)).toContain("it is over");
+  expect(() => terminals.run(id)).toThrow("already");
+  expect(await terminals.isOver(id, () => false)).toBe(false);
+}, 20_000);
+
 async function until(holds: () => boolean) {
   while (!holds()) await Bun.sleep(5);
 }

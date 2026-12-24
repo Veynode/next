@@ -239,18 +239,24 @@ test("a plan changes where it stands, and the next turn has its own", () => {
 
 test("what the person does by hand waits beyond the turn, until they say how it went", () => {
   const takeover = { task: "Sign in", reason: "It is yours", until: "It opens" }
-  const asked = ["a", "b", "c", "d"].map((requestId) => ({ type: "takeover" as const, requestId, takeover }))
+  const asked = ["a", "b", "c", "d", "e"].map((requestId) => ({ type: "takeover" as const, requestId, takeover }))
   const back = (requestId: string, done: boolean): SessionEntry => ({
     type: "answer",
     requestId,
     answer: { kind: "handed_back", done },
   })
   const skipped: SessionEntry = { type: "answer", requestId: "c", answer: { kind: "decline" } }
-  const { items } = read(prompt, ...asked, end, back("a", true), back("b", false), skipped)
+  const ended: SessionEntry = {
+    type: "answer",
+    requestId: "d",
+    answer: { kind: "handed_back", done: true, ended: true },
+  }
+  const { items } = read(prompt, ...asked, end, back("a", true), back("b", false), skipped, ended)
   expect(items.slice(1).map((item) => item.kind === "takeover" && item.answer)).toEqual([
     "done",
     "failed",
     "skipped",
+    "ended",
     undefined,
   ])
 })

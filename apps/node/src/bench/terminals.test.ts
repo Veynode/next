@@ -42,6 +42,16 @@ test("a command for the person is typed in once and not started, an agent's own 
   expect(typed).toEqual(["claude\r", "sudo ls"]);
 });
 
+test("a command the person runs is started by the page that shows it, once", () => {
+  const { terminals, typed, show } = setup();
+  const id = terminals.add(undefined, "bun run dev");
+  for (let nth = 0; nth < 2; nth++) terminals.run(id);
+  expect(typed).toEqual([]);
+  show(id);
+  expect(() => terminals.run(id)).toThrow("already");
+  expect(typed).toEqual(["bun run dev\r"]);
+});
+
 test("a terminal is taken back only while nobody has seen its command", () => {
   const { bench, terminals, ended, show } = setup();
   const [seen, unseen] = [terminals.add(undefined, "sudo ls"), terminals.add(undefined, "sudo ls")];

@@ -72,8 +72,11 @@ export type Session = {
   asking?: Asking | undefined;
   /** What its agent said last, or why that failed: the beginning, in plain words. Nothing while nobody has said a word. */
   said?: string | undefined;
-  /** What it asked the person to do by hand, until they say how it went. Its turns may go on meanwhile. */
-  takeover?: (Takeover & { requestId: string }) | undefined;
+  /**
+   * What it asked the person to do by hand, until they say how it went. Its turns may go on meanwhile. `runs`: they have
+   * started its command.
+   */
+  takeover?: (Takeover & { requestId: string; runs?: true | undefined }) | undefined;
   createdAt: number;
   updatedAt: number;
   /** Since when the person has it put away: it is among the archived ones, until something happens in it again. */
@@ -95,6 +98,16 @@ export type Asking = {
   command?: { allow: string; reject: string } | undefined;
 };
 
+/**
+ * How a question ended. `cancelled`: nobody answered, the turn ended first. `given`: a secret was, and whether it is
+ * where it belongs. `ended`: the command the person was asked to run is over, which says nothing of how it went.
+ */
+export type Given =
+  | Answer
+  | { kind: "cancelled" }
+  | { kind: "given"; done: boolean }
+  | { kind: "handed_back"; done: true; ended: true; note?: undefined };
+
 /** What only the person can do, by hand: type a password, sign in, answer a prompt of the system. */
 export type Takeover = {
   task: string;
@@ -102,8 +115,11 @@ export type Takeover = {
   reason: string;
   /** What is so when it is done. */
   until: string;
-  /** The tab where they do it. Without one it is on the screen of the session's computer. */
-  terminal?: { tabId: string; title: string } | undefined;
+  /**
+   * The tab where they do it. Without one it is on the screen of the session's computer. `command`: it stands behind the
+   * prompt there, and `session/run` starts it.
+   */
+  terminal?: { tabId: string; title: string; command?: string | undefined } | undefined;
   /** The same, of a web page. `site`: where that was when the agent asked. */
   web?: { tabId: string; site: string } | undefined;
 };
@@ -348,8 +364,7 @@ export type SessionEntry =
   | { type: "secret"; requestId: string; secret: SecretAsk }
   /** From here on it is this agent that works. `name`: what it is called. */
   | { type: "agent"; agent: string; name: string }
-  /** `cancelled`: nobody answered, the turn ended first. `given`: a secret was, and whether it is where it belongs. */
-  | { type: "answer"; requestId: string; answer: Answer | { kind: "cancelled" } | { kind: "given"; done: boolean } }
+  | { type: "answer"; requestId: string; answer: Given }
   /** A tool that brings an App was called, and what it returned: null when the call was stopped or failed. */
   | { type: "app"; app: AppCall }
   | { type: "app_result"; appId: string; result: AppResult | null }

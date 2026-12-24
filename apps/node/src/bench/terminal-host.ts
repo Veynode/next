@@ -20,6 +20,7 @@ export type HostRequest = { id?: number } & (
   | { do: "restart"; terminal: string; cwd: string }
   | { do: "read"; terminal: string }
   | { do: "asks"; terminal: string }
+  | { do: "reader"; terminal: string }
   | { do: "enter"; terminal: string; secret: string; askedAt: number }
   | { do: "end"; terminal: string }
   /** Ends every other. */
@@ -28,9 +29,15 @@ export type HostRequest = { id?: number } & (
 );
 /**
  * `output`: null when no page has shown the terminal yet, so there is no shell. `askedAt`: null when nothing in it waits
- * for what it does not show.
+ * for what it does not show. `reader`: the shell, null when it is surely not at its prompt.
  */
-type HostAnswer = { ended?: boolean; output?: string | null; askedAt?: number | null; entered?: boolean };
+type HostAnswer = {
+  ended?: boolean;
+  output?: string | null;
+  askedAt?: number | null;
+  reader?: number | null;
+  entered?: boolean;
+};
 /** What is printed comes as a frame. `ended` in an answer: how the terminal is, elsewhere: which one it is. */
 export type HostMessage = { version: number } | ({ id: number; error?: string } & HostAnswer) | { ended: string };
 
@@ -96,6 +103,8 @@ export function hostTerminals(path: string): void {
         return { output: terminals.get(request.terminal)?.read() ?? null };
       case "asks":
         return { askedAt: terminals.get(request.terminal)?.asksAt ?? null };
+      case "reader":
+        return { reader: terminals.get(request.terminal)?.reader ?? null };
       case "enter":
         return { entered: terminals.get(request.terminal)?.enter(request.secret, request.askedAt) ?? false };
       case "end":

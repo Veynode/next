@@ -14,6 +14,9 @@ type Main = { id: string; first: string | undefined; onChange: (now: MainTermina
 const PROMPT_MS = 250;
 /** How often a command that was started is asked whether it waits for a secret by now. */
 const ASK_MS = 100;
+/** How often it is asked whether a command is over, and how often in a row it has to be: a shell starts one at its prompt. */
+const OVER_MS = 500;
+const OVER_TIMES = 2;
 /** So many of the last lines say what a secret is asked for. */
 const LAST_LINES = 2;
 const LONGEST_ASK = 500;
@@ -62,6 +65,27 @@ export class Terminals {
     const id = PREFIX + crypto.randomUUID();
     if (command !== undefined) this.#first.set(id, command);
     return this.#bench.open({ id, kind: "terminal", title, ended: false }, instead);
+  }
+
+  /** Has the command of `add` started, and not only typed in, by the first page that shows its terminal. */
+  run(tabId: string): void {
+    if (!this.#bench.state.tabs.some(({ id }) => id === tabId)) throw new Error("This terminal is closed");
+    const first = this.#first.get(tabId);
+    if (first === undefined) throw new Error("The command is in the terminal already. Press Return there");
+    if (!first.endsWith("\r")) this.#first.set(tabId, `${first}\r`);
+  }
+
+  /** Waits for a command that `run` started. False: it is not known when it is over, or `isWanted` says no. */
+  async isOver(tabId: string, isWanted: () => boolean): Promise<boolean> {
+    for (let times = 0; times < OVER_TIMES;) {
+      await Bun.sleep(OVER_MS);
+      if (!isWanted()) return false;
+      if (this.#first.has(tabId)) continue;
+      const isAtPrompt = await this.get(tabId).isAtPrompt();
+      if (isAtPrompt === undefined) return false;
+      times = isAtPrompt ? times + 1 : 0;
+    }
+    return isWanted();
   }
 
   /** One comes from another session, with its shell. What is not typed into it yet, is. */

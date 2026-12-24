@@ -12,6 +12,10 @@ export type Takeovers = {
   isHere: boolean
   /** The request the person is at. */
   taken: string | undefined
+  /** The request whose command they have started, on whichever device. */
+  running: string | undefined
+  /** Starts its command, and goes there. */
+  onRun: (item: TakeoverItem) => void
   /** Goes there. How it went is said there, too. */
   onTake: (item: Pick<TakeoverItem, "id" | "takeover">) => void
 }
@@ -19,7 +23,7 @@ export const TakeoversContext = createContext<Takeovers | null>(null)
 
 /** Something only the person can do, by hand. */
 export function TakeoverStep({ item, onAnswer }: { item: TakeoverItem; onAnswer: OnAnswer }) {
-  const { computer = "This computer", isHere = false, taken, onTake } = use(TakeoversContext) ?? {}
+  const { computer = "This computer", isHere = false, taken, running, onTake, onRun } = use(TakeoversContext) ?? {}
   const { id, answer } = item
   const { terminal, web, ...said } = item.takeover
   return (
@@ -30,10 +34,15 @@ export function TakeoverStep({ item, onAnswer }: { item: TakeoverItem; onAnswer:
       takeover={{
         ...said,
         place: terminal?.title ?? web?.site ?? computer,
+        command: terminal?.command,
         sticker: terminal ? "terminal" : web ? "globe" : "monitor",
-        state: answer ?? (taken === id ? "active" : "waiting"),
+        state: answer ?? (running === id ? "running" : taken === id ? "active" : "waiting"),
       }}
-      onAction={(action) => (action === "skip" ? onAnswer(id, { kind: "decline" }) : onTake?.(item))}
+      onAction={(action) => {
+        if (action === "skip") onAnswer(id, { kind: "decline" })
+        else if (action === "run") onRun?.(item)
+        else onTake?.(item)
+      }}
     />
   )
 }

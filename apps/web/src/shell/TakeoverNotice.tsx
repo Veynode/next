@@ -31,7 +31,7 @@ export function TakeoverNotice({
   })
   const { id: sessionId, takeover } = session
   if (!takeover) return null
-  const { requestId, terminal, web } = takeover
+  const { requestId, terminal, web, runs } = takeover
   const agent = view.agents.find(({ id }) => id === session.agent)?.name ?? session.agent ?? "The agent"
   return (
     <div className={className}>
@@ -41,7 +41,9 @@ export function TakeoverNotice({
         agent={agent}
         sees={
           terminal
-            ? `${agent} can read what is printed here`
+            ? runs
+              ? `${agent} goes on when this has ended, or when you press Done`
+              : `${agent} can read what is printed here`
             : web
               ? `${agent} does not see this page until you are done`
               : "Computer use is paused until you are done"

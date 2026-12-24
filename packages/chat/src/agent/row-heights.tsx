@@ -396,6 +396,8 @@ function heightInside(
     case "question":
       return item.answer === undefined ? by.question(item) : by.answered(item)
     case "takeover":
+      // As many lines as the command takes.
+      if (item.takeover.terminal?.command !== undefined) return undefined
       return by.takeover({ task: item.takeover.task, state: item.answer ?? "waiting" })
     case "secret":
       return item.answer === undefined ? undefined : by.answered(givenOf(item))

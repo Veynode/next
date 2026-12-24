@@ -278,6 +278,7 @@ function useTakeovers({ id: sessionId, takeover }: Session, place: Place, tabs: 
   // The page it is on. For a side chat that is the chat it is beside.
   const { sessionId: page = sessionId } = usePage().entry.params
   const bringTab = useBringTab(sessionId)
+  const { mutate: run } = useMutation(nodeMutation("session/run", place.node))
   const [taken, setTaken] = useState<string>()
   const tabId = takeover && tabOfTakeover(takeover)
   // They can also close it. Then the card has its other answer again.
@@ -287,6 +288,19 @@ function useTakeovers({ id: sessionId, takeover }: Session, place: Place, tabs: 
       computer: name,
       isHere,
       taken: isGone ? undefined : taken,
+      running: isGone || !takeover?.runs ? undefined : takeover.requestId,
+      onRun: ({ id: requestId, takeover: { terminal } }) =>
+        run(
+          { sessionId, requestId },
+          {
+            // Not before: the page that shows the terminal types it in. Where it was typed in already they press Return.
+            onSettled: () => {
+              if (!terminal || isGone) return
+              setTaken(requestId)
+              bringTab()(terminal.tabId)
+            },
+          },
+        ),
       onTake: ({ id, takeover }) => {
         const { terminal, web } = takeover
         if (terminal && isGone)
@@ -298,6 +312,6 @@ function useTakeovers({ id: sessionId, takeover }: Session, place: Place, tabs: 
         else if (!isHere) navigator.to(sessionPages.computer, { sessionId: page, computerId }, { search: { take: id } })
       },
     }),
-    [navigator, page, bringTab, name, isHere, computerId, isGone, taken],
+    [navigator, page, bringTab, name, isHere, computerId, isGone, taken, run, sessionId, takeover],
   )
 }

@@ -544,6 +544,10 @@ export function serve(options: ServerOptions) {
       sessions.get(params.sessionId).answer(params.requestId, params.answer);
       return null;
     },
+    "session/run": ({ sessionId, requestId }) => {
+      sessions.withAgent(sessionId).runCommand(requestId);
+      return null;
+    },
     "session/secret": async ({ sessionId, requestId, secret }) => {
       await sessions.withAgent(sessionId).giveSecret(requestId, secret);
       return null;

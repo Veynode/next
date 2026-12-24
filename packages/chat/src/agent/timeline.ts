@@ -8,6 +8,7 @@ import type {
   PermissionOption,
   PlanEntry,
   SecretAsk,
+  Given,
   SessionEvent,
   SessionUpdate,
   Takeover,
@@ -120,8 +121,8 @@ export type QuestionItem = Base & {
 export type TakeoverItem = Base & {
   kind: "takeover"
   takeover: Takeover
-  /** What the person said of it. Undefined while the agent waits for them. */
-  answer?: "done" | "failed" | "skipped" | undefined
+  /** What the person said of it. `ended`: its command did, and nobody said how. Undefined while the agent waits. */
+  answer?: "done" | "ended" | "failed" | "skipped" | undefined
 }
 export type SecretItem = Base & {
   kind: "secret"
@@ -239,6 +240,12 @@ export function precede(timeline: Timeline, part: LogPart): Timeline {
   const later = timeline.items.find(({ kind }) => kind === "plan" || kind === "prompt")
   if (before[plan]?.kind === "plan" && later?.kind === "plan") before.splice(plan, 1)
   return { ...timeline, items: [...before, ...timeline.items], earlier }
+}
+
+function handedBack(answer: Given): TakeoverItem["answer"] {
+  if (answer.kind !== "handed_back") return "skipped"
+  if ("ended" in answer) return "ended"
+  return answer.done ? "done" : "failed"
 }
 
 /** Whether an item asks the person something, and has no answer yet. */
@@ -489,8 +496,7 @@ function add(timeline: Growing, event: SessionEvent): void {
     case "answer": {
       const { requestId, answer } = event
       return change(timeline, (item) => {
-        if (item.kind === "takeover" && item.id === requestId)
-          return { ...item, answer: answer.kind !== "handed_back" ? "skipped" : answer.done ? "done" : "failed" }
+        if (item.kind === "takeover" && item.id === requestId) return { ...item, answer: handedBack(answer) }
         if (item.kind === "secret" && item.id === requestId)
           return { ...item, answer: answer.kind !== "given" ? "skipped" : answer.done ? "done" : "failed" }
         if (item.kind === "question" && item.id === requestId)

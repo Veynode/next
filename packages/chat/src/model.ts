@@ -41,9 +41,18 @@ export type ChatApproval = {
 
 /**
  * waiting → active → checking → done, or failed (the agent asks again in a new message).
- * later: put off, still waiting. skipped: the agent goes another way.
+ * later: put off, still waiting. skipped: the agent goes another way. running, ended: its command, however that went.
  */
-export type TakeoverState = "waiting" | "later" | "active" | "checking" | "done" | "failed" | "skipped"
+export type TakeoverState =
+  | "waiting"
+  | "later"
+  | "active"
+  | "running"
+  | "checking"
+  | "done"
+  | "ended"
+  | "failed"
+  | "skipped"
 
 /** Something only the person can do, by hand (a login, a code, a system prompt). */
 export type ChatTakeover = {
@@ -55,6 +64,8 @@ export type ChatTakeover = {
   /** Where they do it ("Mac mini"), and its sticker. */
   place: string
   sticker: StickerKind
+  /** They only have to run this. */
+  command?: string | undefined
   state: TakeoverState
   waited?: string | undefined
   /** What the person said when they gave it back. */

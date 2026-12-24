@@ -74,7 +74,8 @@ these terminals. Open or close a tab only when the person asks for it or it clea
 const HANDING_OVER = `When something needs a password, a key or a token of the person's, call ask_secret, also instead of a \
 command of yours that would ask for one, such as sudo: they write it into a card, and it goes to its place without you \
 seeing it. What they have to do themselves, such as a sign-in with several steps or on a web page, a passkey or a \
-captcha, is for hand_over. Never ask for a secret in the conversation or in a question: what they answer there is kept in its log.`;
+captcha, is for hand_over. So is a command that the person wants to run themselves, or that should go on in a terminal of \
+theirs, such as their dev server: with \`command\` they see it in the conversation and press Run. Run all others yourself. Never ask for a secret in the conversation or in a question: what they answer there is kept in its log.`;
 
 const ADDING = `When the person wants an App or a tool of their own in Veynode, write an MCP server for it, try it, and call \
 add_server. When they want a coding agent in Veynode that Settings, Agents does not offer, write a bridge for it that \
@@ -214,7 +215,8 @@ function handOverTool({ bench, terminals }: Beside, handOver: NonNullable<Beside
     title: "Ask the person to do it by hand",
     description:
       "Asks the person to do what only they can: sign in, use a passkey, enter a code, answer a prompt of the system. " +
-      "For a password or a key alone there is ask_secret. It does not wait for them. End your turn after it: their next message says how it went, and then you " +
+      "Or to run a command in a terminal of theirs: they see it in the conversation, with a button that runs it. " +
+      "For a password or a key alone there is ask_secret. It does not wait for them. End your turn after it: their next message says how it went, or that the command has ended, and then you " +
       "check it yourself before you go on.",
     reads: false,
     input: z.object({
@@ -231,7 +233,7 @@ function handOverTool({ bench, terminals }: Beside, handOver: NonNullable<Beside
       command: plainLine(2000)
         .optional()
         .describe(
-          "For a terminal: one line that is typed in and not started, for the person to read and start. Put all in it " +
+          "For a terminal: one line, for the person to read and start, there or with Run in the conversation. Put all in it " +
             "that needs the password: sudo remembers it in that terminal only, not for your own commands",
         ),
     }),
@@ -249,7 +251,7 @@ function handOverTool({ bench, terminals }: Beside, handOver: NonNullable<Beside
         return "The person sees it now. End your turn";
       }
       const tab = tabOf(bench, terminals.add(undefined, command));
-      handOver({ ...said, terminal: { tabId: tab.id, title: titleOf(tab) } });
+      handOver({ ...said, terminal: { tabId: tab.id, title: titleOf(tab), command } });
       return `The person sees it now, with the terminal ${tab.id}. End your turn. Once they are done, read_terminal has what it printed`;
     },
   });

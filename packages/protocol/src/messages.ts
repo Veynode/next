@@ -53,6 +53,7 @@ export type Results = {
   "session/stop_task": null;
   "session/see_tasks": null;
   "session/answer": null;
+  "session/run": null;
   "session/secret": null;
   "session/configure": null;
   "session/agent": null;

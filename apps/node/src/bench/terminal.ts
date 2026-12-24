@@ -153,6 +153,12 @@ export class Terminal {
     return tail.end;
   }
 
+  /** The shell, while whoever reads here edits a line itself: it does so at its prompt, and so do full-screen programs. */
+  get reader(): number | undefined {
+    const flags = this.#process?.terminal?.localFlags ?? 0;
+    return this.#running && flags !== 0 && !(flags & (ECHO | LINES)) ? this.#process?.pid : undefined;
+  }
+
   /** Types it for the program that asked at that place. False: that one does not wait for it any more. */
   enter(secret: string, askedAt: number): boolean {
     if (this.asksAt !== askedAt) return false;

@@ -203,6 +203,8 @@ const requestSchemas = {
   /** The person has looked at `SessionState.endedTasks`. */
   "session/see_tasks": z.object({ sessionId }),
   "session/answer": z.object({ sessionId, requestId: z.string(), answer }),
+  /** Starts the command of a `takeover`, as soon as a page shows its terminal. An error says why it does not. */
+  "session/run": z.object({ sessionId, requestId: z.string() }),
   /** What a `secret` in the log asks for. It goes to its place there and nowhere else. An error says why it did not. */
   "session/secret": z.object({
     sessionId,

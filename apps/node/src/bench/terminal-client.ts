@@ -71,6 +71,11 @@ export class TerminalClient {
       },
       /** The place at which something in it asked for what it does not show, and waits for it. */
       asksAt: () => this.asksAt(terminal),
+      /** Whether its shell waits for a command. Undefined: a host from before there was this request cannot tell. */
+      isAtPrompt: async (): Promise<boolean | undefined> => {
+        const { reader } = await this.#ask({ do: "reader", terminal });
+        return typeof reader === "number" ? isInFront(reader) : reader === null ? false : undefined;
+      },
       /** Types a secret for what asked at that place. False: it does not wait for it any more. */
       enter: async (secret: string, askedAt: number): Promise<boolean> =>
         (await this.#ask({ do: "enter", terminal, secret, askedAt })).entered === true,
@@ -190,6 +195,12 @@ export class TerminalClient {
     if (this.#closed) socket.close();
     return socket;
   }
+}
+
+/** Whether it is this program that its terminal listens to, and not one that it has started. */
+async function isInFront(pid: number): Promise<boolean> {
+  const ps = Bun.spawn(["ps", "-o", "tpgid=", "-p", String(pid)], { stdin: "ignore", stderr: "ignore" });
+  return Number(await new Response(ps.stdout).text()) === pid;
 }
 
 /** Nothing if no host answers. One of another version is ended first. */
