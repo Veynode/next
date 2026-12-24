@@ -31,6 +31,8 @@ The web app there, `install.sh` beside it, and the gateway under it are no part 
 
 The gateway has no accounts itself. It asks for them, by the binding `ACCOUNTS`, the Worker `veynode-cloud-gateway` of the Veynode before, which has a repository and releases of its own: it has to be there in the same Cloudflare account, and what `packages/relay/src/upstream.ts` asks has to stay in it.
 
+What the gateway takes away goes the other way round: first the program, then the app, and the gateway last. A gateway of one's own comes with the program, before or after the other computers have it: so a new program has to say in words what an old gateway cannot do, a new gateway what an old program cannot, and never with 401, or with 403 at `/api/devices`: those sign the program out.
+
 A page that a node serves is always of that node's version; this one is of the last one deployed. So a higher `OLDEST_PROTOCOL` (`packages/protocol`) cuts off, the moment the app is deployed, everybody whose computer was not updated since. Raise it only when that is meant, and best some time after the program that speaks both is out. A higher `PROTOCOL_VERSION` alone cuts off nobody.
 
 `bunx wrangler rollback` in `apps/web` or `apps/relay-cf` brings the one before back. A migration stays, so it only adds. The tables from before `0003_gateway.sql` and the secrets `AUTH_SECRET` and `MAIL_FROM` are only for the versions of the gateway up to 0.2.0-beta.3, which had accounts of their own. Before the relay there is no way by that: Cloudflare goes back to no version without its class. For that, deploy the older source with `"exports": { "Hub": { "type": "durable-object", "state": "deleted" } }` in its `wrangler.jsonc`.

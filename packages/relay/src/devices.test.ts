@@ -5,6 +5,7 @@ import { beforeEach, expect, test } from "bun:test";
 
 import { DEVICE_TABLES, LOGIN_TABLE } from "./database";
 import { Devices } from "./devices";
+import { Refusal } from "./refusal";
 
 const DAY_MS = 86_400_000;
 const [root, other, mac, phone] = await Promise.all([createRoot(), createRoot(), createIdentity(), createIdentity()]);
@@ -82,18 +83,24 @@ test("a device goes with its session, and one that signs in meanwhile stays", as
 
 test("a device is removed by the root key, for good, and by a newer list than the last", async () => {
   await register(mac);
-  await register(phone);
+  await register(phone, { ...ada, session: "two" });
   const claims = { account: "ada", serial: 1, ids: [phone.publicKey] };
-  expect(await statusOf(devices.remove(ada, await signRemovals(other.privateKey, claims)))).toBe(403);
-  expect(await listed()).toHaveLength(2);
+  let ended: unknown;
+  const end = async (sessions: unknown) => void (ended = sessions);
+  expect(await statusOf(devices.remove(ada, await signRemovals(other.privateKey, claims), end))).toBe(403);
+  expect(ended).toBeUndefined();
 
   const removals = await signRemovals(root.privateKey, claims);
-  await devices.remove(ada, removals);
+  // It could come back with its session, so it is not said to be gone while it has one.
+  expect(await statusOf(devices.remove(ada, removals, () => Promise.reject(new Refusal(429, "No"))))).toBe(429);
+  expect(await listed()).toHaveLength(2);
+  await devices.remove(ada, removals, end);
+  expect(ended).toEqual({ gone: ["two"], kept: ["one", "one"] });
   expect(await listed()).toEqual([mac.publicKey]);
   expect(await statusOf(register(phone))).toBe(403);
   // From a device that has not heard of the first.
   const late = await signRemovals(root.privateKey, { ...claims, ids: [mac.publicKey] });
-  expect(await statusOf(devices.remove(ada, late))).toBe(409);
+  expect(await statusOf(devices.remove(ada, late, end))).toBe(409);
   expect(await devices.list("ada", [])).toMatchObject({ devices: [{}], removals });
 });
 
@@ -102,7 +109,8 @@ test("with a new root key nothing of before counts", async () => {
   const id = "p".repeat(43);
   const passkey = { id, credential: "credential", name: "iPhone", root: "sealed root", signIn: "sealed sign-in" };
   await devices.addPasskey(ada, passkey);
-  await devices.remove(ada, await signRemovals(root.privateKey, { account: "ada", serial: 7, ids: ["gone"] }));
+  const removals = await signRemovals(root.privateKey, { account: "ada", serial: 7, ids: ["gone"] });
+  await devices.remove(ada, removals, async () => {});
   expect(await devices.openPasskey({ account: "ada", id })).toEqual({ root: "sealed root", signIn: "sealed sign-in" });
   // One that was removed has the root key: with the id it would be in again.
   expect(JSON.stringify(await devices.list("ada", []))).not.toContain(id);

@@ -65,6 +65,24 @@ test("the keys have another path there, and nothing that is not listed is asked"
   expect(asked).toHaveLength(2);
 });
 
+test("a removed device's session is ended there, and no other; one it cannot find is refused", async () => {
+  const there = (count: number) => Array.from({ length: count }, (_, nth) => ({ id: `s${nth}`, token: `t${nth}` }));
+  answers = () => Response.json(asked.at(-1)!.method === "GET" ? there(3) : { status: true });
+  const mine = post({ claims: {} }, { authorization: "Bearer mine" });
+  await accounts.end(mine, "ada", { gone: ["s1", "ended already"], kept: ["s0"] }, "");
+  expect(asked.map(({ method, url }) => `${method} ${new URL(url).pathname}`)).toEqual([
+    "GET /api/auth/list-sessions",
+    "POST /api/auth/revoke-session",
+  ]);
+  expect(await asked[1]!.json()).toEqual({ token: "t1" });
+  expect(asked[1]!.headers.get("authorization")).toBe("Bearer mine");
+
+  answers = () => Response.json(there(100));
+  await expect(accounts.end(mine, "ada", { gone: ["the newest"], kept: [] }, "")).rejects.toMatchObject({
+    status: 429,
+  });
+});
+
 test("trouble there does not mean that somebody is signed out, or an account gone", async () => {
   const request = new Request(HERE);
   answers = () => Response.json(null);

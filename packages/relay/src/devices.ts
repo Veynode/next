@@ -11,6 +11,7 @@ import {
 } from "@veynode/protocol";
 import type { z } from "zod";
 
+import type { Ending } from "./accounts";
 import type { Database } from "./database";
 import { Refusal } from "./refusal";
 
@@ -81,9 +82,22 @@ export class Devices {
     return out || wiped > 0 || known?.name !== name || known.certificate !== saved;
   }
 
-  async remove({ account, root }: Member, removals: Removals): Promise<void> {
+  /** `end`: ends the sessions of those. */
+  async remove(
+    { account, session, root }: Member,
+    removals: Removals,
+    end: (sessions: Ending) => Promise<void>,
+  ): Promise<void> {
     if (!(await isSigned({ account, root }, removals))) throw new Refusal(403, "This device may not remove others");
     const { serial, ids } = removals.claims;
+    const members = await this.db.all<{ id: string; session: string }>(
+      "SELECT id, session FROM member WHERE account = ?",
+      account,
+    );
+    const sessionsOf = (areGone: boolean) =>
+      members.filter(({ id }) => ids.includes(id) === areGone).map((one) => one.session);
+    // First of all, as a computer has the root key itself: signed in, it could come back as another device.
+    await end({ gone: sessionsOf(true), kept: [session, ...sessionsOf(false)] });
     const changed = await this.db.run(
       "UPDATE directory SET removals = ?, serial = ? WHERE account = ? AND root = ? AND serial < ?",
       ...[JSON.stringify(removals), serial, account, root, serial],
@@ -102,8 +116,8 @@ export class Devices {
 
   async list(account: string, online: string[]): Promise<Directory> {
     const removals = await this.#removals(account);
-    const members = await this.db.all<{ certificate: string; name: string; session: string; seen: number }>(
-      "SELECT certificate, name, session, seen FROM member WHERE account = ? ORDER BY seen DESC",
+    const members = await this.db.all<{ certificate: string; name: string; seen: number }>(
+      "SELECT certificate, name, seen FROM member WHERE account = ? ORDER BY seen DESC",
       account,
     );
     const passkeys = await this.db.all<Directory["passkeys"][number]>(
@@ -112,7 +126,8 @@ export class Devices {
     );
     const devices = members.map((member) => {
       const certificate = JSON.parse(member.certificate) as Certificate;
-      return { ...member, certificate, online: online.includes(certificate.claims.id) };
+      // `session`: versions up to 0.2.0-beta.17 take no list without it.
+      return { ...member, certificate, online: online.includes(certificate.claims.id), session: "" };
     });
     // One may have come back while it was removed.
     const isIn = ({ certificate }: (typeof devices)[number]) =>

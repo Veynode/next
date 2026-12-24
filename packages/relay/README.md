@@ -8,12 +8,19 @@ It can read the email address, what the passkeys are called (by default as the b
 
 Everything is JSON, with the session's token in `Authorization: Bearer`. A refusal is `{ error, code? }`, or `{ message, code }` where better-auth says it. `AccountClient` of `@veynode/link` asks all of this.
 
-- `/api/auth/…`: signing up, in and out, the password, the sessions, login codes. The password is the half that a device makes of it, never the real one. A new session's token is in the header `set-auth-token`; no cookie goes either way.
+- `/api/auth/…`: signing up, in and out, the password, login codes. No device hears the token of another's session. The password is the half that a device makes of it, never the real one. A new session's token is in the header `set-auth-token`; no cookie goes either way.
 - `/api/keys/…`: the root key, in copies that only the password or the recovery code opens. `anchor` reads them. `bootstrap` keeps the first, `wrapped-root/pending` and then `wrapped-root/commit` replace the password's, `recovery-root` the recovery code's: what replaces one is signed by the root key. `reset` takes another root key, soon after the password was typed.
-- `/api/devices`: this device is there. It says so at least once a day, or the relay does not take it any more. `/remove` takes a list signed by the root key, `/leave` signs this one out. Each answers with the `Directory`.
+- `/api/devices`: this device is there. It says so at least once a day, or the relay does not take it any more. `/end` takes the list of the removed, signed by the root key, and ends their sessions first. `/leave` signs this one out. Each answers with the `Directory`.
 - `/api/passkeys/add`, `/remove`, `/sign-in`, `/open`: what a passkey opens, sealed with what only the passkey gives.
 - `/api/login/hand`, `/take`: a login code on its way from the page where a person lets a computer in to the `vn login` that waits there. It is sealed for a key of that computer, so the gateway cannot open it.
+- What programs from before ask to remove a device is refused with 410, and that they are too old for it.
 - `/api/relay`: a WebSocket, at an address that the device signed. Shapes, words and closing codes are in `account.ts` and `relay.ts` of `packages/protocol`.
+
+## What a removed device can still do
+
+A computer has the root key, and could certify itself again under another name. What keeps it out is that it has no session. So a gateway with accounts of its own ends with it every session that no listed device has, and every login code. The one at veynode.com ends only the session that the device is listed with: the others may be the Veynode before, which has the same accounts. A computer that somebody took on purpose can have made itself another one there.
+
+And at both a device or a passkey that it added while it was in the account stays. The person sees them in the lists, and can remove them too.
 
 ## What is where
 

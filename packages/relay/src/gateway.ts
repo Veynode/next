@@ -14,6 +14,9 @@ const HEADERS = {
   "x-content-type-options": "nosniff",
 };
 
+/** How a program from before removes a device: with the token of its session, which none gets any more. */
+const BEFORE = ["/api/auth/list-sessions", "/api/auth/revoke-session", "/api/devices/remove"];
+
 export type GatewayOptions = {
   accounts: Accounts;
   devices: Devices;
@@ -59,6 +62,11 @@ export class Gateway {
   }
 
   async #devices(request: Request, path: string, ip: string): Promise<unknown> {
+    if (BEFORE.includes(path))
+      throw new Refusal(
+        410,
+        "This Veynode is too old to remove a device. Update it, or in a browser close it and open it again",
+      );
     if (request.method !== "POST" || !Object.hasOwn(deviceRequests, path))
       throw new Refusal(404, "There is nothing here");
     const text = await request.text();
@@ -98,8 +106,10 @@ export class Gateway {
         await devices.leave(member, read(deviceRequests[what]));
         await changed();
         break;
-      case "/api/devices/remove":
-        await devices.remove(member, read(deviceRequests[what]));
+      case "/api/devices/end":
+        await devices.remove(member, read(deviceRequests[what]), (sessions) =>
+          accounts.end(request, member.account, sessions, ip),
+        );
         // Not `changed`: whoever removes a device has to know that it may still be connected.
         await relay(member.account).changed();
         break;

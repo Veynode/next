@@ -1,4 +1,4 @@
-import { createHandedKey } from "@veynode/crypto";
+import { certify, createHandedKey, createIdentity } from "@veynode/crypto";
 import { AccountClient, askOnPage, readAsking, relayPath, type SignedIn } from "@veynode/link";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -101,6 +101,36 @@ test("a person's devices sign in, find and reach one another, and one that is re
   await mini.client.signOut();
   expect(await line.closed).toBe(4401);
   expect((await mac.client.read())!.devices).toHaveLength(1);
+});
+
+test("a computer that was removed does not come back with a session or a login code it had put aside", async () => {
+  const [mac, stolen, phone] = [device("computer", "Mac"), device("computer", "Stolen"), device("browser", "Phone")];
+  const fay = "fay@example.com";
+  await mac.client.signUp({ email: fay, password });
+  await stolen.client.join(await mac.client.loginCode());
+  await phone.client.signIn({ email: fay, password });
+
+  const as = (token: string) => async (path: string, body: object) =>
+    await globalThis.fetch(url + path, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    });
+  const { token, identity, keys, account } = stolen.store.now()!;
+  const its = as(token);
+  const codeOf = async () => ((await (await its("/api/auth/login-code/guest", {})).json()) as { code: string }).code;
+  const spare = await its("/api/auth/login-code/redeem", { code: await codeOf() });
+  const code = await codeOf();
+
+  await mac.client.removeDevice({ id: identity.publicKey });
+  const another = await createIdentity();
+  const certificate = await certify((keys as { root: string }).root, {
+    ...{ account, id: another.publicKey, kind: "computer" },
+  });
+  const back = await as(spare.headers.get("set-auth-token")!)("/api/devices", { certificate, name: "n".repeat(20) });
+  expect(back.status).toBe(401);
+  expect((await its("/api/auth/login-code/redeem", { code })).status).toBe(401);
+  expect((await phone.client.read())!.devices.map(({ name }) => name).toSorted()).toEqual(["Mac", "Phone"]);
 });
 
 test("a computer that asks on the page gets a login code that no other one can open", async () => {
