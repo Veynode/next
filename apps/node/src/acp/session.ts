@@ -270,6 +270,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     // The node stopped in the middle of a turn, or while something was asked. That cannot be answered any more.
     if (record.session.status !== "idle") {
       const wasAsked = this.#closeQuestions();
+      this.apps.endComing();
       if (wasAsked || this.events.isInTurn) this.#logFailure({ kind: "restarted", agent: program.name });
       this.#setStatus("idle");
     }

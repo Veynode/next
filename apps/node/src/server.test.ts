@@ -11,6 +11,7 @@ import {
   type SessionEntry,
 } from "@veynode/protocol";
 import {
+  appendFileSync,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -888,6 +889,19 @@ test("sessions are still there after a restart and go on", async () => {
   expect((await ask("session/open", { sessionId, after: 0 })).events).toHaveLength(3);
   await ask("session/prompt", { sessionId, prompt: text("two") });
   expect(await entry("update")).toMatchObject({ update: { content: { text: "You said two" } } });
+});
+
+test("an App whose tool ran when the node stopped has no result any more", async () => {
+  const sessionId = await (await browser()).begin("wait");
+  await written("prompted");
+  await node.stop();
+  const app = { id: "slow", server: "prices", tool: "show", title: "Slow", input: {}, view: "v" };
+  const file = join(home, "data", "sessions", sessionId, "events.jsonl");
+  const seq = readFileSync(file, "utf8").trim().split("\n").length + 1;
+  appendFileSync(file, `${JSON.stringify({ seq, at: 1, type: "app", app })}\n`);
+  node = start();
+  const { events } = await (await browser()).ask("session/open", { sessionId, after: 0 });
+  expect(events.slice(1)).toMatchObject([{ type: "app" }, { type: "app_result", result: null }, { type: "error" }]);
 });
 
 test("a session is called what its agent says, until the person renames it", async () => {
