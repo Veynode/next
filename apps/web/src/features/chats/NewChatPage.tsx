@@ -3,7 +3,7 @@ import { AgentComposer } from "@veynode/chat"
 import { usePage, useStackState } from "@veynode/navigation/react"
 import { type Session, STORE_PROTOCOL } from "@veynode/protocol"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@veynode/ui"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 
 import { useDraft, useNode, useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
@@ -132,7 +132,11 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
   /** Without one there are only terminals. */
   const offered = agents.find(({ id }) => id === agentId) ?? agents[0]
   const agent = kind === "chat" ? offered : undefined
-  const { id: draft, state } = useDraft(place, agent?.id, cwd)
+  const { id: draft, state, refusal } = useDraft(place, agent?.id, cwd)
+  // Not only when the person has written it all and sends it.
+  useEffect(() => {
+    if (refusal) tell(refusal)
+  }, [refusal])
   const mentions = useMentions(place, draft)
   const folders = new Set(sessions.flatMap((session) => (session.noFolder ? [] : [session.cwd])))
   return (
