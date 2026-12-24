@@ -129,6 +129,27 @@ test("what is taken away is gone at once, and the node hears of it when it canno
   expect(store.view().sessions).toHaveLength(1)
 })
 
+test("an agent that was taken away can be brought back, and its chats show it meanwhile as one that was removed", async () => {
+  const { store, sockets } = setup()
+  store.subscribe(() => {})
+  const [socket] = sockets
+  socket!.hello()
+  const claude = { id: "claude", name: "Claude Code" }
+  const first = store.takeAway("agent", "claude")
+  expect(store.view()).toMatchObject({ agents: [], removedAgents: [claude] })
+  first.undo()
+  await first.done()
+  expect(store.view()).toMatchObject({ agents: [claude], removedAgents: [] })
+  expect(socket!.sent).toEqual([])
+
+  const done = store.takeAway("agent", "claude").done()
+  expect(socket!.sent).toMatchObject([{ method: "agent/remove", params: { id: "claude" } }])
+  socket!.say({ event: "agents", agents: [], removedAgents: [claude] })
+  socket!.say({ id: socket!.sent[0]!.id, result: null } as NodeMessage)
+  await done
+  expect(store.view()).toMatchObject({ agents: [], removedAgents: [claude] })
+})
+
 test("what was taken away stays away without a connection, and the next one is told if it is still there", async () => {
   jest.useFakeTimers()
   try {

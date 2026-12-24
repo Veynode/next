@@ -12,6 +12,8 @@ export function useInstallAgent(place: Place, { id }: Pick<StoreAgent, "id">) {
   const { mutate } = useMutation({
     mutationKey,
     mutationFn: async () => {
+      // It may be on its way out.
+      await place.node.settle()
       await place.node.request("agent/install", { id })
       return (await place.node.readAgents()).find((one) => one.id === id)
     },

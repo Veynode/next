@@ -13,6 +13,11 @@ export const storeQuery = (place: Place) =>
     queryFn: () => place.node.request("agent/store", {}),
     enabled: hasStore(place),
     placeholderData: (last) => last,
+    // One that was removed here is still there until that cannot be undone any more.
+    select: (listed) =>
+      listed.map((agent) =>
+        place.view.agents.some(({ id }) => id === agent.id) ? agent : { ...agent, installed: undefined },
+      ),
   })
 
 export const sizeQuery = (place: Place | undefined, id: string) =>

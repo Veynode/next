@@ -53,6 +53,9 @@ import { TerminalStore } from "./terminals"
 import { unsent } from "./unsent"
 import { WebStore } from "./web"
 
+/** What can be taken away, and brought back for a moment. */
+export type Leaving = "session" | "server" | "agent"
+
 /** What the node says of itself, for the lists. */
 export type NodeView = {
   status: LinkStatus
@@ -637,22 +640,26 @@ export class NodeStore {
   }
 
   /**
-   * Takes a chat or a server away here at once. The node hears of it with `done`; until then `undo` brings it back.
+   * Takes a chat, a server or an agent away here at once. The node hears of it with `done`; until then `undo` brings it back.
    * Without a connection by then it stays away, and the node hears of it with the next one.
    */
-  takeAway(kind: "session" | "server", id: string): { undo: () => void; done: () => Promise<void> } {
+  takeAway(kind: Leaving, id: string): { undo: () => void; done: () => Promise<void> } {
     const key = `${kind} ${id}`
     const back = () => {
       if (this.#leaving.delete(key)) this.#show({})
     }
     const isThere = () => {
-      return kind === "session" ? this.has(id) : this.#known.servers.some(({ name }) => name === id)
+      if (kind === "session") return this.has(id)
+      const { servers, agents } = this.#known
+      return kind === "server" ? servers.some(({ name }) => name === id) : agents.some((agent) => agent.id === id)
+    }
+    const remove = () => {
+      if (kind === "session") return this.request("session/remove", { sessionId: id })
+      return kind === "server" ? this.request("server/remove", { name: id }) : this.request("agent/remove", { id })
     }
     const ask = async (): Promise<void> => {
       try {
-        await (kind === "session"
-          ? this.request("session/remove", { sessionId: id })
-          : this.request("server/remove", { name: id }))
+        await remove()
       } catch (error) {
         if (!(error instanceof Disconnected)) throw error
         await new Promise<void>((resolve) => this.#waiting.push(resolve))
@@ -1042,7 +1049,8 @@ export class NodeStore {
 
   #show(change: Partial<NodeView>): void {
     this.#known = { ...this.#known, ...change }
-    const { sessions, servers } = this.#known
+    const { sessions, servers, agents, removedAgents } = this.#known
+    const isLeaving = ({ id }: Agent) => this.#leaving.has(`agent ${id}`)
     this.#view =
       this.#leaving.size === 0
         ? this.#known
@@ -1050,6 +1058,9 @@ export class NodeStore {
             ...this.#known,
             sessions: sessions.filter(({ id }) => !this.#leaving.has(`session ${id}`)),
             servers: servers.filter(({ name }) => !this.#leaving.has(`server ${name}`)),
+            agents: agents.filter((agent) => !isLeaving(agent)),
+            // Its chats still show its name and its mark.
+            removedAgents: [...removedAgents, ...agents.filter(isLeaving)],
           }
     for (const listener of this.#listeners) listener()
   }

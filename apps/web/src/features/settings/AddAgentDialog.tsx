@@ -53,6 +53,8 @@ function AgentForm({ place, close }: { place: Place; close: () => void }) {
   const [variables, setVariables] = useState("")
   const adding = useMutation({
     mutationFn: async (agent: Params<"agent/add">) => {
+      // One of this name may be on its way out.
+      await place.node.settle()
       await place.node.request("agent/add", agent)
       return (await place.node.readAgents()).find((one) => one.name === agent.name)
     },
