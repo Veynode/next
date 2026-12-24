@@ -1,37 +1,24 @@
 import {
-  Action,
-  Actions,
   ContextMenu,
   ContextMenuTrigger,
   Dialog,
   DialogContent,
   DialogSubject,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   fileSticker,
   Sticker,
   toast,
   useIsMobile,
 } from "@veynode/ui"
-import { CopyIcon, HistoryIcon, MessageSquarePlusIcon, Trash2Icon, Undo2Icon, UserPenIcon, XIcon } from "lucide-react"
+import { CopyIcon, HistoryIcon, MessageSquarePlusIcon, Trash2Icon, Undo2Icon, UserPenIcon } from "lucide-react"
 import { type ReactElement, type ReactNode, useRef, useState } from "react"
 
 import type { GitFile } from "../git"
+import { type Deed, DeedCards, DeedItems } from "./MoreMenu"
 import { act, addToContext, change, placeOf, read, type Scope, useView } from "./store"
 
 type File = Pick<GitFile, "path" | "kind"> & { version?: string }
 type FileProps = { file: File; scope: Scope }
-
-const ADD = "Add to Context"
-const COPY = "Copy path"
-const HISTORY = "Show history"
-const BLAME = "Blame"
-const DISCARD = "Discard changes"
-/** What cannot be taken back says what it does. */
-const forGood = ({ kind }: File) => (kind === "new" ? "Delete this file" : "Back to the last commit")
 
 const copyPath = ({ path }: File) =>
   // A page that did not come over HTTPS has no clipboard.
@@ -45,45 +32,43 @@ const showHistory = ({ path }: File, scope: Scope, blame = false) => {
 const discard = ({ path, version }: File) =>
   void act("discard", { path, version }).catch((error: Error) => toast.error(error.message))
 
-/** What the scope and the chat allow. */
-function useAllowed({ file: { path, kind }, scope }: FileProps) {
+/** What can be done with a file: what its kind, the scope and the chat allow. */
+function useFileDeeds({ file, scope }: FileProps): Deed[] {
+  const { path, kind } = file
   const { takesFiles } = useView()
   const now = scope === "uncommitted" || scope === "wholeBranch"
+  // One that is deleted is not there to be read, and one of a commit may be gone since.
+  const canAdd = takesFiles && kind !== "deleted" && (now || scope === "chat")
   // What the conversation tells of may be in no repository.
   const hasHistory = scope !== "chat" && !(kind === "new" && (scope === "uncommitted" || scope.startsWith("stash:")))
-  return {
-    // One that is deleted is not there to be read, and one of a commit may be gone since.
-    canAdd: takesFiles && kind !== "deleted" && (now || scope === "chat"),
-    // A conflict ends with one of its sides, which are called by their names there.
-    canDiscard: scope === "uncommitted" && kind !== "conflict",
-    hasHistory,
-    hasBlame: hasHistory && kind !== "deleted",
-    add: () => void addToContext([{ path: placeOf(path, scope) }]).catch((error: Error) => toast.error(error.message)),
-  }
+  // A conflict ends with one of its sides, which are called by their names there.
+  const canDiscard = scope === "uncommitted" && kind !== "conflict"
+  const isNew = kind === "new"
+  const add = () =>
+    void addToContext([{ path: placeOf(path, scope) }]).catch((error: Error) => toast.error(error.message))
+  return [
+    ...(canAdd ? [{ name: "Add to Context", icon: <MessageSquarePlusIcon />, onClick: add }] : []),
+    ...(hasHistory ? [{ name: "Show history", icon: <HistoryIcon />, onClick: () => showHistory(file, scope) }] : []),
+    ...(hasHistory && kind !== "deleted"
+      ? [{ name: "Blame", icon: <UserPenIcon />, onClick: () => showHistory(file, scope, true) }]
+      : []),
+    { name: "Copy path", icon: <CopyIcon />, onClick: () => copyPath(file) },
+    ...(canDiscard
+      ? [
+          {
+            name: "Discard changes",
+            icon: isNew ? <Trash2Icon /> : <Undo2Icon />,
+            // What cannot be taken back says what it does.
+            sure: isNew ? "Delete this file" : "Back to the last commit",
+            onClick: () => discard(file),
+          },
+        ]
+      : []),
+  ]
 }
 
-/** What can be done with a changed file, as the items of a menu. */
-function FileMenuItems({ file, scope }: FileProps) {
-  const { canAdd, canDiscard, hasHistory, hasBlame, add } = useAllowed({ file, scope })
-  return (
-    <>
-      {canAdd && <DropdownMenuItem onClick={add}>{ADD}</DropdownMenuItem>}
-      {hasHistory && <DropdownMenuItem onClick={() => showHistory(file, scope)}>{HISTORY}</DropdownMenuItem>}
-      {hasBlame && <DropdownMenuItem onClick={() => showHistory(file, scope, true)}>{BLAME}</DropdownMenuItem>}
-      <DropdownMenuItem onClick={() => copyPath(file)}>{COPY}</DropdownMenuItem>
-      {canDiscard && (
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>{DISCARD}</DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            <DropdownMenuItem variant="destructive" onClick={() => discard(file)}>
-              {forGood(file)}
-            </DropdownMenuItem>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-      )}
-    </>
-  )
-}
+/** Mounted only while the menu is open: not each row of a long list has to hear of what changes. */
+const FileMenuItems = (props: FileProps) => <DeedItems deeds={useFileDeeds(props)} />
 
 type FileMenuProps = FileProps & { row: ReactElement; children: ReactNode }
 
@@ -132,12 +117,7 @@ export function FileMenu({ file: now, scope, row, children }: FileMenuProps) {
 
 /** The same for a finger. */
 function FileChoices({ file, scope, close }: FileProps & { close: () => void }) {
-  const { canAdd, canDiscard, hasHistory, hasBlame, add } = useAllowed({ file, scope })
-  const [discarding, setDiscarding] = useState(false)
-  const last = (what: (file: File) => void) => () => {
-    close()
-    what(file)
-  }
+  const deeds = useFileDeeds({ file, scope })
   const cut = file.path.lastIndexOf("/")
   return (
     <>
@@ -146,44 +126,7 @@ function FileChoices({ file, scope, close }: FileProps & { close: () => void }) 
         name={file.path.slice(cut + 1)}
         place={file.path.slice(0, Math.max(cut, 0))}
       />
-      <div className="flex flex-col gap-3">
-        {discarding ? (
-          <>
-            <Actions destructive>
-              <Action
-                icon={file.kind === "new" ? <Trash2Icon /> : <Undo2Icon />}
-                name={forGood(file)}
-                onClick={last(discard)}
-              />
-            </Actions>
-            <Actions>
-              <Action icon={<XIcon />} name="Cancel" onClick={() => setDiscarding(false)} />
-            </Actions>
-          </>
-        ) : (
-          <>
-            <Actions>
-              {canAdd && <Action icon={<MessageSquarePlusIcon />} name={ADD} onClick={last(add)} />}
-              {hasHistory && (
-                <Action icon={<HistoryIcon />} name={HISTORY} onClick={last((which) => showHistory(which, scope))} />
-              )}
-              {hasBlame && (
-                <Action
-                  icon={<UserPenIcon />}
-                  name={BLAME}
-                  onClick={last((which) => showHistory(which, scope, true))}
-                />
-              )}
-              <Action icon={<CopyIcon />} name={COPY} onClick={last(copyPath)} />
-            </Actions>
-            {canDiscard && (
-              <Actions destructive>
-                <Action icon={<Undo2Icon />} name={DISCARD} onClick={() => setDiscarding(true)} />
-              </Actions>
-            )}
-          </>
-        )}
-      </div>
+      <DeedCards deeds={deeds} close={close} />
     </>
   )
 }

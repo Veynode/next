@@ -79,7 +79,8 @@ export function MoreMenu({ title, busy, deeds }: MoreMenuProps) {
   )
 }
 
-function DeedCards({ deeds, close }: { deeds: Deed[]; close: () => void }) {
+/** The same for a finger: cards of rows. What is asked first takes their place. */
+export function DeedCards({ deeds, close }: { deeds: Deed[]; close: () => void }) {
   const [asked, setAsked] = useState<Deed>()
   const row = ({ icon, onClick }: Deed, name: string) => (
     <Action
