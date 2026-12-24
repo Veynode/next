@@ -125,7 +125,7 @@ Read from the top and take the first row that fits.
 ### I. Overlays, menus, navigation
 
 - **I1** A keyboard in an overlay lifts only the overlay; the page behind does not move. `stack`
-- **I2** The maximum height of an overlay is worked out from the space left above the keyboard, so its buttons can always be reached. `stack` (`OverlayHost`, and `Dialog`, `Sheet`, `Drawer` in `packages/ui`)
+- **I2** The maximum height of an overlay is worked out from the space left above the keyboard, so its buttons can always be reached. One with a field over a list keeps its place and its height: the keyboard lies over the end of the list, which gets that much more room under it (`data-tall` on `DialogScroll`). `stack` (`OverlayHost`, and `Dialog`, `Sheet`, `Drawer` in `packages/ui`)
 - **I3** Opening a menu while the keyboard is up: if it needs no typing, put the keyboard away first and then position the menu, or keep the keyboard and open the menu only within the visible area. Do not position it while the keyboard is going down. `page`
 - **I4** Leaving a page, closing an overlay, switching tabs: blur first, and do not bring the keyboard back automatically on return. `stack`
 - **I5** Selecting text or dragging the caret handle does not trigger the edge swipe back. `stack`

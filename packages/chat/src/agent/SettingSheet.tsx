@@ -35,7 +35,7 @@ import {
 
 type SheetPage = {
   title: string
-  /** As high whatever is in it, and it scrolls by itself. */
+  /** With `SearchedRows`: as high whatever is in it, and it scrolls by itself. */
   tall?: boolean
   content: (close: () => void) => ReactNode
 }
@@ -83,9 +83,10 @@ export function Sheet({ trigger, title, pages = {}, onOpen, finalFocus, children
       {trigger}
       <DialogContent
         ref={popup}
+        data-tall={high ? "" : undefined}
         finalFocus={finalFocus}
         showCloseButton={!page}
-        className={cn("grow content-start gap-4 overflow-x-hidden", high && "h-[36rem] grid-rows-[auto_minmax(0,1fr)]")}
+        className={cn("grow content-start gap-4 overflow-x-hidden", high && "grid-rows-[auto_minmax(0,1fr)]")}
       >
         <DialogHeader className="min-h-6 flex-row items-center">
           {page && (
