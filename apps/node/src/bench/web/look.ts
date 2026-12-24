@@ -14,7 +14,7 @@ type Shown = PageSize & {
   content: { width: number; height: number; top: number; bottom: number };
 };
 /** Another `document` is another page, or the same one after it was loaded anew. */
-type Where = { url: string; document: string };
+export type Where = { url: string; document: string };
 type Frame = {
   id: string;
   parentId?: string;
@@ -114,11 +114,13 @@ export class Look {
   readonly #marks = new Map<string, Set<string>>();
   #document = "";
   /** The page itself, among its frames. */
-  #main = "";
+  main = "";
   /** When a frame in it last became another page, or was about to. */
   #changedAt = Date.now();
   readonly #said: BrowserEvent[] = [];
   readonly #contexts = new Map<number, Context>();
+  /** Who else listens: an agent's hand on it. */
+  onEvent: ((event: BrowserEvent) => void) | undefined;
   /** It has just been led to its address. */
   #isNew = false;
   #hasCrashed = false;
@@ -132,6 +134,7 @@ export class Look {
 
   hear(event: BrowserEvent): void {
     const { method, params } = event;
+    this.onEvent?.(event);
     if (/^Page\.frame(RequestedNavigation|StartedNavigating|Navigated|Attached|Detached)$/.test(method))
       this.#changedAt = Date.now();
     if (method === "Page.lifecycleEvent") {
@@ -139,7 +142,7 @@ export class Look {
       this.#marks.set(loaderId, (this.#marks.get(loaderId) ?? new Set()).add(name));
     } else if (method === "Page.frameNavigated") {
       const { frame } = params as { frame: Frame };
-      if (frame.parentId === undefined) [this.#main, this.#document] = [frame.id, frame.loaderId];
+      if (frame.parentId === undefined) [this.main, this.#document] = [frame.id, frame.loaderId];
     } else if (method === "Runtime.executionContextCreated") {
       const { id, origin, auxData } = params.context as { id: number; origin: string; auxData?: { frameId?: string } };
       this.#contexts.set(id, { origin, frameId: auxData?.frameId });
@@ -147,13 +150,18 @@ export class Look {
     else if (/^(Runtime\.(consoleAPICalled|exceptionThrown)|Log\.entryAdded)$/.test(method)) this.#said.push(event);
   }
 
+  /** The document there is now has come with all that it named. */
+  get isLoaded(): boolean {
+    return this.#marks.get(this.#document)?.has("load") === true;
+  }
+
   /** Leads a page that is empty to its address. One that was not there is tried again: its server may run by now. */
   async begin(url: string): Promise<void> {
-    await this.#ask("Page.enable");
-    await this.#ask("Page.setLifecycleEventsEnabled", { enabled: true });
+    await this.ask("Page.enable");
+    await this.ask("Page.setLifecycleEventsEnabled", { enabled: true });
     const { frame } = await this.#frameTree();
     this.#document = frame.loaderId;
-    this.#main = frame.id;
+    this.main = frame.id;
     const to = frame.unreachableUrl ?? (frame.url === EMPTY ? url : undefined);
     if (to === undefined) return;
     if (to === "") throw new Error("There is no page in this tab yet");
@@ -166,7 +174,7 @@ export class Look {
     const slow = new Error(
       `Nothing came from ${withoutSecrets(url)} yet. Its server may be slow the first time: try again`,
     );
-    const went = await this.#ask("Page.navigate", { url }, left, slow);
+    const went = await this.ask("Page.navigate", { url }, left, slow);
     const { errorText = "", loaderId } = went as { errorText?: string; loaderId?: string };
     // Who watches it may have led it somewhere meanwhile.
     if (errorText && errorText !== "net::ERR_ABORTED") throw notThere(url, errorText);
@@ -177,7 +185,7 @@ export class Look {
   async settled(): Promise<boolean> {
     for (;;) {
       // Also so that one that hangs is known at once.
-      const since = await this.#value<number>(SINCE_LOADED).catch((error: unknown) => {
+      const since = await this.value<number>(SINCE_LOADED).catch((error: unknown) => {
         // It is just becoming another one.
         if (error instanceof Hangs || this.#stopped()) throw error;
         return 0;
@@ -197,11 +205,11 @@ export class Look {
     if (!this.#isNew) {
       const { url, document } = await this.where();
       const [address = ""] = url.split("#");
-      await this.#ask("Network.enable");
-      await this.#ask("Network.setCacheDisabled", { cacheDisabled: true });
+      await this.ask("Network.enable");
+      await this.ask("Network.setCacheDisabled", { cacheDisabled: true });
       if (address === url || (await this.#isFromForm(address))) await this.#go(address);
       else {
-        await this.#ask("Page.reload", { ignoreCache: true });
+        await this.ask("Page.reload", { ignoreCache: true });
         while (this.#document === document) {
           const why = this.#stopped();
           if (why !== undefined) throw new Error(why);
@@ -215,7 +223,7 @@ export class Look {
   }
 
   async #isFromForm(address: string): Promise<boolean> {
-    const { currentIndex, entries } = (await this.#ask("Page.getNavigationHistory")) as {
+    const { currentIndex, entries } = (await this.ask("Page.getNavigationHistory")) as {
       currentIndex: number;
       entries: { url: string; transitionType: string }[];
     };
@@ -234,15 +242,15 @@ export class Look {
 
   /** How it is shown now. */
   async shown(): Promise<Shown> {
-    return await this.#value(SHOWN);
+    return await this.value(SHOWN);
   }
 
   /** The addresses of the frames that a picture of it has in it. */
   async frames(): Promise<string[]> {
     const isSeen = async ({ id }: { id: string }) => {
       try {
-        const { backendNodeId } = await this.#ask("DOM.getFrameOwner", { frameId: id });
-        const box = await this.#ask("DOM.getBoxModel", { backendNodeId }).catch(() => undefined);
+        const { backendNodeId } = await this.ask("DOM.getFrameOwner", { frameId: id });
+        const box = await this.ask("DOM.getBoxModel", { backendNodeId }).catch(() => undefined);
         const { width = 0, height = 0 } = (box?.model ?? {}) as { width?: number; height?: number };
         return width > 1 && height > 1;
       } catch {
@@ -250,14 +258,14 @@ export class Look {
         return true;
       }
     };
-    const frames = await this.#frames();
+    const frames = await this.inside();
     const seen = await Promise.all(frames.map(isSeen));
     return frames.filter((_, at) => seen[at]).map(({ url }) => url);
   }
 
   /** Does it while no frame in the page becomes another one: a picture would have in it what nobody was asked about. */
   async still<T>(does: () => Promise<T>): Promise<T> {
-    const hasFrames = (await this.#frames()).length > 0;
+    const hasFrames = (await this.inside()).length > 0;
     for (let tries = 0; tries < MOST_TRIES; tries++) {
       if (hasFrames) await Bun.sleep(Math.max(this.#changedAt + STILL_MS - Date.now(), 0));
       const before = this.#changedAt;
@@ -272,9 +280,9 @@ export class Look {
     const { url } = await this.where();
     const page = { url, nodes: await this.#nodesOf() };
     const frames = new Map<number, Framed>();
-    for (const { id, url, isApart, document } of await this.#frames()) {
+    for (const { id, url, isApart, document } of await this.inside()) {
       // One within a frame that runs by itself is in nothing that can be told here, and another is gone by now.
-      const owner = await this.#ask("DOM.getFrameOwner", { frameId: id }).catch(() => undefined);
+      const owner = await this.ask("DOM.getFrameOwner", { frameId: id }).catch(() => undefined);
       if (!owner) continue;
       const isTold = !isApart && mayTell(url);
       const nodes = isTold ? await this.#nodesIn(id, document) : undefined;
@@ -283,7 +291,7 @@ export class Look {
     const attributes = new Map<number, Record<string, string>>();
     const fields = [page, ...frames.values()].flatMap(({ nodes = [] }) => fieldsIn(nodes));
     const read = async (backendNodeId: number) => {
-      const { node } = await this.#ask("DOM.describeNode", { backendNodeId });
+      const { node } = await this.ask("DOM.describeNode", { backendNodeId });
       const { attributes: said = [] } = node as { attributes?: string[] };
       const pairs = said.flatMap((name, at) => (at % 2 === 0 ? [[name, said[at + 1]!]] : []));
       attributes.set(backendNodeId, Object.fromEntries(pairs) as Record<string, string>);
@@ -295,7 +303,7 @@ export class Look {
 
   async #nodesOf(frameId?: string): Promise<Node[]> {
     const tooLong = new Error("The page is too long to be read. screenshot_page shows how it looks");
-    return (await this.#ask("Accessibility.getFullAXTree", { frameId }, LOAD_MS, tooLong)).nodes as Node[];
+    return (await this.ask("Accessibility.getFullAXTree", { frameId }, LOAD_MS, tooLong)).nodes as Node[];
   }
 
   /** Those of a frame, unless it is another page by the time they are here: that may be one from anywhere. */
@@ -304,32 +312,34 @@ export class Look {
       if (error instanceof Hangs) throw error;
       return undefined;
     });
-    return (await this.#frames()).some((one) => one.id === id && one.document === document) ? nodes : undefined;
+    return (await this.inside()).some((one) => one.id === id && one.document === document) ? nodes : undefined;
   }
 
   /** What is seen of it now. Undefined: nothing, for in Veynode's window only the tab in front is drawn. */
-  async picture(): Promise<Picture | undefined> {
+  async picture(): Promise<(Picture & { height: number }) | undefined> {
     const notDrawn = new Error("The page is not drawn");
     const how = { format: "jpeg", quality: 90 };
-    const drawn = await this.#ask("Page.captureScreenshot", how, DRAW_MS, notDrawn).catch((error: unknown) => {
+    const drawn = await this.ask("Page.captureScreenshot", how, DRAW_MS, notDrawn).catch((error: unknown) => {
       if (error !== notDrawn) throw error;
     });
     if (!drawn) return undefined;
     const { data } = drawn;
-    const small = new Bun.Image(Buffer.from(data as string, "base64"))
+    const small = await new Bun.Image(Buffer.from(data as string, "base64"))
       .resize(MOST_PIXELS, MOST_PIXELS, { fit: "inside", withoutEnlargement: true })
-      .jpeg({ quality: QUALITY });
-    return pictureOf(await small.toBase64());
+      .jpeg({ quality: QUALITY })
+      .toBuffer();
+    const { height } = await new Bun.Image(small).metadata();
+    return { ...pictureOf(small.toString("base64")), height };
   }
 
   /** Scrolls through it, so that all of it is there. Only for a page that nobody watches, as is `whole`. */
   async walk(): Promise<void> {
-    await this.#value(WALK);
+    await this.value(WALK);
   }
 
   /** All of it, in pictures from its top to its end. `told`: how much of its height that is. */
   async whole(): Promise<{ pictures: Picture[]; height: number; told: number; hasFixed: boolean }> {
-    const { cssContentSize } = await this.#ask("Page.getLayoutMetrics");
+    const { cssContentSize } = await this.ask("Page.getLayoutMetrics");
     const { width, height } = cssContentSize as { width: number; height: number };
     const scale = Math.min(1, PART_WIDTH / width);
     const most = MOST_PIXELS / scale;
@@ -337,14 +347,14 @@ export class Look {
     const parts = Math.max(1, Math.ceil(height / most - 0.1));
     const part = parts > MOST_PARTS ? Math.floor(most) : Math.ceil(height / parts);
     const told = Math.min(height, part * MOST_PARTS);
-    const density = await this.#value<number>("devicePixelRatio");
+    const density = await this.value<number>("devicePixelRatio");
     const pictures: Picture[] = [];
     for (let y = 0; y < told; y += part) {
       const clip = { x: 0, y, width, height: Math.min(part, told - y), scale: scale / density };
       const how = { format: "jpeg", quality: QUALITY, captureBeyondViewport: true, clip };
-      pictures.push(pictureOf((await this.#ask("Page.captureScreenshot", how)).data as string));
+      pictures.push(pictureOf((await this.ask("Page.captureScreenshot", how)).data as string));
     }
-    return { pictures, height, told, hasFixed: await this.#value(HAS_FIXED) };
+    return { pictures, height, told, hasFixed: await this.value(HAS_FIXED) };
   }
 
   /**
@@ -352,18 +362,7 @@ export class Look {
    * frame from there belongs to it. `others`: how much those said that do not. `isCut`: something was said before that.
    */
   async console(mayTell: (url: string) => boolean): Promise<{ lines: Line[]; others: number; isCut: boolean }> {
-    // The answers come after all that was said until now.
-    await this.#ask("Runtime.enable");
-    await this.#ask("Log.enable");
-    const timeOf = ({ params }: BrowserEvent) => ((params.entry ?? params) as { timestamp?: number }).timestamp ?? 0;
-    const said = this.#said.toSorted((a, b) => timeOf(a) - timeOf(b));
-    const all = said.slice(said.findLastIndex(({ params }) => params.type === "clear") + 1);
-    // Of a request that failed nobody says whose it was, only where it went.
-    const others = new Set((await this.#frames()).filter(({ url }) => !mayTell(url)).map(({ url }) => originOf(url)));
-    const told = all.filter(({ params }) => {
-      const { entry } = params as { entry?: { url?: string } };
-      return entry ? !others.has(originOf(entry.url)) : this.#isTold(params, mayTell);
-    });
+    const { told, others } = await this.#printed(mayTell);
     await Promise.all(told.map((event) => this.#addPreviews(event)));
     const lines = new Map<string, Line>();
     for (const { method, params } of told) {
@@ -374,8 +373,30 @@ export class Look {
       lines.delete(key);
       lines.set(key, { ...line, times: times + 1 });
     }
-    const isCut = said.filter(({ params }) => !params.entry).length >= KEPT;
-    return { lines: [...lines.values()], others: all.length - told.length, isCut };
+    const isCut = this.#said.filter(({ params }) => !params.entry).length >= KEPT;
+    return { lines: [...lines.values()], others, isCut };
+  }
+
+  /** How much went wrong, as its console has it. */
+  async errors(mayTell: (url: string) => boolean): Promise<number> {
+    const { told } = await this.#printed(mayTell);
+    return told.filter(({ method, params }) => lineOf(method, params)?.level === "error").length;
+  }
+
+  async #printed(mayTell: (url: string) => boolean): Promise<{ told: BrowserEvent[]; others: number }> {
+    // The answers come after all that was said until now.
+    await this.ask("Runtime.enable");
+    await this.ask("Log.enable");
+    const timeOf = ({ params }: BrowserEvent) => ((params.entry ?? params) as { timestamp?: number }).timestamp ?? 0;
+    const said = this.#said.toSorted((a, b) => timeOf(a) - timeOf(b));
+    const all = said.slice(said.findLastIndex(({ params }) => params.type === "clear") + 1);
+    // Of a request that failed nobody says whose it was, only where it went.
+    const others = new Set((await this.inside()).filter(({ url }) => !mayTell(url)).map(({ url }) => originOf(url)));
+    const told = all.filter(({ params }) => {
+      const { entry } = params as { entry?: { url?: string } };
+      return entry ? !others.has(originOf(entry.url)) : this.#isTold(params, mayTell);
+    });
+    return { told, others: all.length - told.length };
   }
 
   /** Whether the page itself said it, or a frame that belongs to it. */
@@ -390,7 +411,7 @@ export class Look {
       stackTrace?: { callFrames: { url: string }[] };
     };
     const context = this.#contexts.get(thrown?.executionContextId ?? executionContextId ?? 0);
-    if (context && context.frameId === this.#main) return true;
+    if (context && context.frameId === this.main) return true;
     // A frame that is gone by now has none, and one that is kept apart says nothing of itself: then its script does.
     const script = thrown?.url ?? stackTrace?.callFrames[0]?.url;
     const from = context && URL.canParse(context.origin) ? context.origin : script;
@@ -410,7 +431,7 @@ export class Look {
     const how = { functionDeclaration: "function () { return this }", generatePreview: true };
     await Promise.all(
       objects.map(async (value) => {
-        const got = await this.#ask("Runtime.callFunctionOn", { objectId: value.objectId, ...how }).catch(
+        const got = await this.ask("Runtime.callFunctionOn", { objectId: value.objectId, ...how }).catch(
           () => undefined,
         );
         Object.assign(value, got && { preview: (got.result as Remote).preview });
@@ -418,14 +439,14 @@ export class Look {
     );
   }
 
-  /** Another `document` is another page. Of those that run apart it is not known. */
-  async #frames(): Promise<{ id: string; url: string; isApart: boolean; document?: string }[]> {
+  /** The frames in it. Another `document` is another page. Of those that run apart it is not known. */
+  async inside(): Promise<{ id: string; url: string; isApart: boolean; document?: string }[]> {
     const inside = ({ childFrames = [] }: FrameTree): Frame[] =>
       childFrames.flatMap((one) => [one.frame, ...inside(one)]);
     const own = inside(await this.#frameTree());
     // Those of other sites are programs of their own, each a target within another.
-    const { targetInfo } = (await this.#ask("Target.getTargetInfo")) as { targetInfo: Target };
-    const { targetInfos } = (await this.#ask("Target.getTargets")) as { targetInfos: Target[] };
+    const { targetInfo } = (await this.ask("Target.getTargetInfo")) as { targetInfo: Target };
+    const { targetInfos } = (await this.ask("Target.getTargets")) as { targetInfos: Target[] };
     const within = (parent: string): Target[] =>
       targetInfos
         .filter(({ type, parentId }) => type === "iframe" && parentId === parent)
@@ -437,20 +458,24 @@ export class Look {
   }
 
   async #frameTree(): Promise<FrameTree> {
-    return (await this.#ask("Page.getFrameTree")).frameTree as FrameTree;
+    return (await this.ask("Page.getFrameTree")).frameTree as FrameTree;
   }
 
-  async #value<T>(expression: string): Promise<T> {
-    const world = { frameId: this.#main, worldName: OWN_WORLD };
-    const { executionContextId: contextId } = await this.#ask("Page.createIsolatedWorld", world);
+  /** Where a look runs what it runs, in the page or in a frame of it. */
+  async world(frameId = this.main): Promise<number> {
+    return (await this.ask("Page.createIsolatedWorld", { frameId, worldName: OWN_WORLD })).executionContextId as number;
+  }
+
+  async value<T>(expression: string): Promise<T> {
+    const contextId = await this.world();
     const how = { expression, contextId, returnByValue: true, awaitPromise: true };
-    const { result, exceptionDetails } = await this.#ask("Runtime.evaluate", how);
+    const { result, exceptionDetails } = await this.ask("Runtime.evaluate", how);
     if (exceptionDetails) throw new Error("The page cannot be asked about itself");
     return (result as { value: T }).value;
   }
 
-  /** `silent`: what is wrong when no answer comes. */
-  async #ask(method: string, params: Fields = {}, ms = ANSWER_MS, silent: Error = new Hangs(SILENT)): Promise<Fields> {
+  /** Asks the browser about the page. `silent`: what is wrong when no answer comes. */
+  async ask(method: string, params: Fields = {}, ms = ANSWER_MS, silent: Error = new Hangs(SILENT)): Promise<Fields> {
     const { promise, resolve, reject } = Promise.withResolvers<Fields>();
     const late = Date.now() + ms;
     const check = () => {

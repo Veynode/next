@@ -38,7 +38,7 @@ import { computerTools, secretField } from "../mcp/computer-tools";
 import { Consent } from "../mcp/consent";
 import type { McpEntry } from "../mcp/entry";
 import { offer } from "../mcp/offer";
-import type { PageUser } from "../mcp/page-tools";
+import type { PageUser } from "../mcp/page-gate";
 import type { SecretTarget } from "../mcp/secret";
 import { ASKING_TOOLS, veynodeServer } from "../mcp/veynode";
 import { linkTo, type SessionRecord } from "../store/session-store";
@@ -54,6 +54,7 @@ import type { AgentConnection } from "./connection";
 import { failureIn, failureOf, onceMore, retryIn, sentenceOf } from "./failures";
 import { handoff } from "./handoff";
 import { lastWords } from "./last-words";
+import { OwnCalls } from "./own-calls";
 import {
   BYPASS,
   configOf,
@@ -148,6 +149,7 @@ export class AgentSession extends BaseSession {
   readonly #taken = new Map<string, PromptContent[]>();
   /** The tools it runs now, without those of its subagents. */
   readonly #tools = new Set<string>();
+  readonly #ownCalls = new OwnCalls();
   #steering: Promise<void> | undefined;
   #starting = false;
   readonly #background = new BackgroundTasks();
@@ -195,7 +197,7 @@ export class AgentSession extends BaseSession {
     this.#parent = parent;
     this.#computer = around.computer;
     this.#pages = {
-      ...{ web: around.web, isVeynode: around.isVeynode, consent: new Consent() },
+      ...{ web: around.web, isVeynode: around.isVeynode, consent: new Consent(), pointer: program },
       ask: (title, text, options) => this.#askInStep({ title }, text, options),
     };
     this.#entry = around.entry;
@@ -761,27 +763,29 @@ export class AgentSession extends BaseSession {
     // Not in the stable part of ACP yet.
     const { acp = false, http = false } = (capabilities.mcpCapabilities ?? {}) as { acp?: boolean; http?: boolean };
     const { bench, terminals, hidden } = this.#beside;
-    const own = veynodeServer({
-      bench,
-      terminals,
-      servers: this.servers,
-      pages: this.#pages,
-      onlyReads: this.#parent !== undefined,
-      hidden,
-      ...(!this.#parent && {
-        handOver: (takeover: Takeover) => this.#handOver(takeover),
-        askSecret: {
-          folder: this.session.cwd,
-          field: this.#computer.isOffered
-            ? (ref: string) => secretField(this.#computer, this.#computerUser(), ref)
-            : undefined,
-          show: (secret: Omit<SecretAsk, "place">, target: SecretTarget) => this.#askSecret(secret, target),
-        },
-        offerServer: (name: string, config: McpServerConfig) => void this.#offerServer(name, config),
+    const own = this.#ownCalls.of(
+      veynodeServer({
+        bench,
+        terminals,
+        servers: this.servers,
+        pages: this.#pages,
+        onlyReads: this.#parent !== undefined,
+        hidden,
+        ...(!this.#parent && {
+          handOver: (takeover: Takeover) => this.#handOver(takeover),
+          askSecret: {
+            folder: this.session.cwd,
+            field: this.#computer.isOffered
+              ? (ref: string) => secretField(this.#computer, this.#computerUser(), ref)
+              : undefined,
+            show: (secret: Omit<SecretAsk, "place">, target: SecretTarget) => this.#askSecret(secret, target),
+          },
+          offerServer: (name: string, config: McpServerConfig) => void this.#offerServer(name, config),
+        }),
+        ...(!this.#parent &&
+          this.#computer.isOffered && { computer: computerTools(this.#computer, this.#computerUser()) }),
       }),
-      ...(!this.#parent &&
-        this.#computer.isOffered && { computer: computerTools(this.#computer, this.#computerUser()) }),
-    });
+    );
     const entry = () => {
       if (!http) return [];
       const { declaration, close } = this.#entry.open(own);
@@ -903,7 +907,8 @@ export class AgentSession extends BaseSession {
     if (this.#loading || update.sessionUpdate === "user_message_chunk") return;
     // It got through.
     this.#setRetrying(null);
-    const news = withoutRepeats(update);
+    const isCall = update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update";
+    const news = withoutRepeats(isCall ? this.#ownCalls.told(update) : update);
     if (news) this.log({ type: "update", update: news });
     // What it said is whole once it does something.
     if (update.sessionUpdate === "tool_call" && !isOfSubagent(update)) this.tellWords();
@@ -924,7 +929,8 @@ export class AgentSession extends BaseSession {
       this.#steering ??= this.#steer().finally(() => (this.#steering = undefined));
   }
 
-  async #askPermission({ toolCall, options }: RequestPermissionRequest): Promise<RequestPermissionResponse> {
+  async #askPermission({ toolCall: asked, options }: RequestPermissionRequest): Promise<RequestPermissionResponse> {
+    const toolCall = this.#ownCalls.told(asked);
     // To begin with the work, after a plan.
     const before = this.events.about(toolCall.toolCallId);
     if (this.#parent && kindOf(toolCall, before) === "switch_mode") return { outcome: { outcome: "cancelled" } };

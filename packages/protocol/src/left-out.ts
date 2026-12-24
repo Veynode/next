@@ -1,4 +1,5 @@
 import type { ToolCallContent, ToolKind } from "./acp";
+import { stepPictureOf } from "./pictures";
 
 /**
  * What a tool brought back can be a whole file, and is seldom looked at. Once a call has ended a page gets and keeps
@@ -45,9 +46,9 @@ export function withoutLong(content: ToolCallContent[]): { content: ToolCallCont
   let more = false;
   const kept = content.flatMap((part): ToolCallContent[] => {
     if (part.type === "terminal") return [part];
-    // Pictures and files are for the agent: no page draws them.
+    // Other pictures and files are for the agent: no page draws them.
     if (part.type === "content" && part.content.type !== "text")
-      return part.content.type === "resource_link" ? [part] : [];
+      return part.content.type === "resource_link" || stepPictureOf(part) ? [part] : [];
     if (!isLong(part.type === "diff" ? (part.oldText?.length ?? 0) + part.newText.length : textOf(part).length))
       return [part];
     more = true;

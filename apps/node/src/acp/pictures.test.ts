@@ -10,6 +10,8 @@ import {
   pictureName,
   pictureSize,
   type SessionEvent,
+  stepPicture,
+  type SessionUpdate,
 } from "@veynode/protocol";
 
 import { Log } from "./log";
@@ -65,6 +67,25 @@ test("a page gets the large pictures by their names, and each one with its name"
   log.add({ seq: 3, at: 0, type: "prompt", content: [other] });
   expect(pictureIn(log, [], pictureName(other.data))).toBe(other);
   expect(() => pictureIn(log, [], "another")).toThrow("not in the chat");
+});
+
+test("a picture that a tool of Veynode's own gave has its name too, beside what the tool said", () => {
+  const log = new Log("/nowhere/events.jsonl");
+  const said = { type: "content" as const, content: text };
+  const update: SessionUpdate = {
+    sessionUpdate: "tool_call_update",
+    toolCallId: "a",
+    content: [stepPicture(large as never), said],
+  };
+  const event: SessionEvent = { seq: 1, at: 0, type: "update", update };
+  log.add(event);
+  const [shown] = withoutPictures([event], { events: log, session: { cwd: "/nowhere" } });
+  const [first, second] = (shown as { update: { content: { content: ContentBlock }[] } }).update.content;
+  expect(first!.content).toMatchObject({ data: "" });
+  expect(second).toBe(said);
+  const named = namedPictureOf(first!.content)!;
+  expect(named).toMatchObject({ width: 400, height: 300 });
+  expect(pictureIn(log, [], named.name)).toBe(large);
 });
 
 test("with an answer comes how large the pictures are that it shows from the disk", () => {

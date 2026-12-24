@@ -20,6 +20,8 @@ import { InDialogContext, useLineTab } from "../parts/in-dialog"
 import { useKept } from "../parts/kept"
 import { FileChange } from "./FileChange"
 import { PermissionCard } from "./PermissionCard"
+import { pictureId } from "./pictures"
+import { MadePictures, type OnPicture } from "./PictureTiles"
 import { fileId } from "./rows"
 import { editsIn, shorten, textOf, wordsOf } from "./steps"
 import type { ToolItem } from "./timeline"
@@ -31,6 +33,7 @@ export type ToolStepProps = {
   /** The session's folder: paths in it are shown from there. */
   cwd: string
   onAnswer: OnAnswer
+  onPicture: OnPicture
   /** It opens in a dialog, unless it waits for the person: see `AgentTranscript`. */
   onSteps?: ((line: string) => void) | undefined
   /** What a subagent said and did, when this call started one. */
@@ -44,7 +47,7 @@ export type ToolStepProps = {
  * them that it still runs. Changed files are their diffs instead, a plan to agree to is its text, and what the agent
  * may not do unasked has the question under it.
  */
-export function ToolStep({ item, cwd, onAnswer, onSteps, children, waiting = false }: ToolStepProps) {
+export function ToolStep({ item, cwd, onAnswer, onPicture, onSteps, children, waiting = false }: ToolStepProps) {
   // Undefined until the person opens or closes it: then a question keeps it open, except one about a
   // command, whose card shows the command.
   const [chosen, setChosen] = useKept<boolean | undefined>(`${item.id} open`, undefined)
@@ -75,7 +78,7 @@ export function ToolStep({ item, cwd, onAnswer, onSteps, children, waiting = fal
   )
   if (item.app && drawApp) return drawApp(item.app)
 
-  const opens = !plan && (command !== undefined || text !== "" || Boolean(children))
+  const opens = !plan && (command !== undefined || text !== "" || item.pictures !== undefined || Boolean(children))
 
   return (
     <div data-slot="tool-step" className="flex w-full max-w-2xl min-w-0 flex-col gap-2 wrap-break-word">
@@ -104,7 +107,7 @@ export function ToolStep({ item, cwd, onAnswer, onSteps, children, waiting = fal
                 {line}
               </TraceCollapsibleTrigger>
               <TraceCollapsibleContent className="flex flex-col gap-2">
-                <ToolDetails item={calls[0] ?? item} error={error}>
+                <ToolDetails item={calls[0] ?? item} onPicture={onPicture} error={error}>
                   {children}
                 </ToolDetails>
               </TraceCollapsibleContent>
@@ -148,9 +151,10 @@ export const isAsking = ({ ask, status }: ToolItem) =>
 /** What came of a call: `item` with its long texts, as far as they are here. `children`: as in a `ToolStep`. */
 export function ToolDetails({
   item,
+  onPicture,
   error,
   children,
-}: Pick<ToolStepProps, "item" | "children"> & {
+}: Pick<ToolStepProps, "item" | "onPicture" | "children"> & {
   /** Why the rest of a long text is not here. */
   error: string | undefined
 }) {
@@ -161,6 +165,12 @@ export function ToolDetails({
   const inDialog = use(InDialogContext)
   return (
     <>
+      {item.pictures && (
+        <MadePictures
+          pictures={item.pictures.map((image, i) => ({ id: pictureId(item.id, i), image }))}
+          onOpen={onPicture}
+        />
+      )}
       {command !== undefined && inDialog ? (
         <>
           <CodeBlock code={command} language="sh" label="Command" named />

@@ -122,7 +122,7 @@ const requestSchemas = {
   "session/earlier": z.object({ sessionId, before: z.number().int() }),
   /** The part that begins with an entry, for a page that let go of what is from there on. */
   "session/later": z.object({ sessionId, from: z.number().int() }),
-  /** Of all that is before such an entry only the calls that changed files, what was said with pictures, or the Apps. */
+  /** Of all that is before such an entry only the calls that changed files, what has pictures, or the Apps. */
   "session/pick": z.object({ sessionId, before: z.number().int(), what: z.enum(["edits", "pictures", "apps"]) }),
   /**
    * A picture of the session, in parts: the one from byte `from` on comes on `channel`, just before the answer.

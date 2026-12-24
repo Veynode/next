@@ -1,7 +1,7 @@
 import type { Earlier, LaterPart, LogPart, Params, SessionEvent } from "@veynode/protocol";
 
 import type { Log } from "./log";
-import { changedIn, earlierOf, joined, outline } from "./outline";
+import { callIn, changedIn, earlierOf, joined, outline } from "./outline";
 
 /**
  * So many entries are a part of a log, or some more. A page puts all it has together again for every few words that
@@ -97,7 +97,13 @@ export function logFrom(log: Log, from: number): LaterPart {
 /** Of all before that entry only what is about one thing: see `session/pick`. */
 export function pick(log: Log, { before, what }: Omit<Params<"session/pick">, "sessionId">): SessionEvent[] {
   const end = log.indexOf(before);
-  if (what === "pictures") return [...log.only(["picture"], 0, end)];
+  if (what === "pictures") {
+    const all = [...log.only(["picture"], 0, end)];
+    // One in a step is where the step began.
+    const calls = new Set(all.flatMap((event) => callIn(event)?.toolCallId ?? []));
+    const steps = [...calls].flatMap((id) => outline(log.about(id), 0));
+    return [...all.filter((event) => !callIn(event)), ...steps].sort((a, b) => a.seq - b.seq);
+  }
   // Without the agent's calls, which say no more about them.
   if (what === "apps") return [...log.only(["app", "app_result"], 0, end)];
   const edits: SessionEvent[][] = [];

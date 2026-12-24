@@ -298,7 +298,9 @@ function Alone({ line, editOf, ...row }: AloneProps) {
       {(commandOf(item) === undefined || item.purpose !== undefined) && (
         <Subject>{file === undefined ? wordsOf(item, cwd) : shorten(file, cwd)}</Subject>
       )}
-      <LoneTool item={item}>{nested.length > 0 && <Nested nested={nested} {...row} />}</LoneTool>
+      <LoneTool item={item} onPicture={row.onPicture}>
+        {nested.length > 0 && <Nested nested={nested} {...row} />}
+      </LoneTool>
     </>
   )
 }
@@ -307,10 +309,14 @@ function Alone({ line, editOf, ...row }: AloneProps) {
 const Subject = ({ children }: { children: string }) => <p data-slot="steps-subject">{children}</p>
 
 /** The beginning of a long text is there until all of it is. */
-function LoneTool({ item, children }: { item: ToolItem; children: ReactNode }) {
+function LoneTool({
+  item,
+  onPicture,
+  children,
+}: Pick<RowProps, "onPicture"> & { item: ToolItem; children: ReactNode }) {
   const { calls, error } = useWhole(item.id, [item], true)
   return (
-    <ToolDetails item={calls[0] ?? item} error={error}>
+    <ToolDetails item={calls[0] ?? item} onPicture={onPicture} error={error}>
       {children}
     </ToolDetails>
   )

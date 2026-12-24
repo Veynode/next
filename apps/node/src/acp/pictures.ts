@@ -7,7 +7,9 @@ import {
   type PicturePart,
   pictureName,
   type SessionEvent,
+  type SessionUpdate,
   type SessionState,
+  stepPictureOf,
   withLinkedSizes,
   withoutPicture,
 } from "@veynode/protocol";
@@ -40,11 +42,26 @@ type From = { events: Log; session: { cwd: string } };
 export const withoutPictures = (events: SessionEvent[], from: From): SessionEvent[] =>
   events.map((event) => {
     if (event.type === "prompt") return { ...event, content: event.content.map(withoutPicture) };
-    if (event.type !== "update" || event.update.sessionUpdate !== "agent_message_chunk") return event;
+    if (event.type !== "update") return event;
+    if (picturesInStep(event.update).length > 0) return { ...event, update: withoutStepPictures(event.update) };
+    if (event.update.sessionUpdate !== "agent_message_chunk") return event;
     const sizes = sizesIn(event, from);
     const content = sizes ? withLinkedSizes(event.update.content, sizes) : withoutPicture(event.update.content);
     return content === event.update.content ? event : { ...event, update: { ...event.update, content } };
   });
+
+const partsIn = (update: SessionUpdate) =>
+  update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update" ? (update.content ?? []) : [];
+
+const picturesInStep = (update: SessionUpdate) => partsIn(update).flatMap((part) => stepPictureOf(part) ?? []);
+
+const withoutStepPictures = (update: SessionUpdate) => {
+  const content = partsIn(update).map((part) => {
+    const picture = stepPictureOf(part);
+    return picture ? { ...part, content: withoutPicture(picture) } : part;
+  });
+  return { ...update, content } as SessionUpdate;
+};
 
 function sizesIn(event: SessionEvent, { events: log, session }: From): LinkedSizes | undefined {
   const words = wordsOf(event);
@@ -107,9 +124,11 @@ export function pictureIn(log: Log, queue: SessionState["queue"], name: string):
   const inLog =
     said?.type === "prompt"
       ? said.content
-      : said?.type === "update" && said.update.sessionUpdate === "agent_message_chunk"
-        ? [said.update.content]
-        : [];
+      : said?.type !== "update"
+        ? []
+        : said.update.sessionUpdate === "agent_message_chunk"
+          ? [said.update.content]
+          : picturesInStep(said.update);
   const picture = [...queue.flatMap(({ content }) => content), ...inLog].find(isIt);
   if (!picture) throw new Error("This picture is not in the chat any more");
   return picture;

@@ -19,7 +19,7 @@ The design system: shadcn components, AI Elements, stickers and Bot faces, token
 | `composer/` | The input of a chat: a capsule with a + (`add` gives it its menu or dialog) and a round send, which becomes two lines when one is not enough (`useComposerStacked`). Enter sends, except on a keyboard on the screen (`enterSends`). Words that do something when they are sent have the colours of `Shine` (`shining`), but not while the field scrolls (`use-shine.ts`) | `<Composer placeholder="Ask" onSend={send} />` |
 | `diff/` | Changes: `line-diff.ts` (Myers line diff, inline change marks, hunks with context and folding; has tests), `DiffView` (lines), `FileDiff` (one file: sticker, path, +/− line counts, expand), `CodeLine` (a line of a file with its number); `highlight.ts` colors code with shiki, loaded on demand | `<FileDiff path="a.py" oldText={a} newText={b} />` |
 | `motion/` | The entry point for Motion and the motion parameters (`transitions`, `ease`, `duration`), the same numbers as the CSS variables; `MotionProvider` goes at the outermost level of the app | `<motion.div layout transition={transitions.morph} />` |
-| `styles/` | `shadcn` → `theme` (colours and scales) → `paper` (paper) → `components` (rules by data-slot) → `hardware` (keys, trackpad, scroll stick) → `composer` → `motion` (motion verbs) → `ai` → `terminal-themes` → `shell` → `diff` → `picture` → `face` | |
+| `styles/` | `shadcn` → `theme` (colours and scales) → `paper` (paper) → `components` (rules by data-slot) → `hardware` (keys, trackpad, scroll stick, an agent's pointer) → `composer` → `motion` (motion verbs) → `ai` → `terminal-themes` → `shell` → `diff` → `picture` → `face` | |
 
 ## How components are split
 

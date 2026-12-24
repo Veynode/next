@@ -3,6 +3,7 @@ import {
   pictureName,
   type SessionEvent,
   type SessionUpdate,
+  stepPictureOf,
   type ToolCallUpdate,
 } from "@veynode/protocol";
 
@@ -322,6 +323,10 @@ export class Log {
     if (status === "completed" || status === "failed") this.#running.delete(id);
     else if (status || isNew) this.#running.add(id);
     if (outlivesTurn(call)) this.#outlive.add(id);
+    for (const part of call.content ?? []) {
+      const picture = stepPictureOf(part);
+      if (picture) this.#takePicture(i, picture.data);
+    }
     if (call.kind === "edit" || call.content?.some(({ type }) => type === "diff")) this.#mark(i, "file");
   }
 

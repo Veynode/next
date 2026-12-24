@@ -27,6 +27,8 @@ const CONTROLS = new Set([
   ...["progressbar", "meter", "tab", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "treeitem"],
   ...["DisclosureTriangle", "ColorWell", "Date", "DateTime", "InputTime", "image", "Canvas"],
 ]);
+/** These are only to be seen. What else is told in a line of its own can be acted on, and has a mark for that. */
+const SHOWN = new Set(["progressbar", "meter", "image"]);
 /** What is around others is told where the page has given it a name. */
 const AROUND = new Set([
   ...["navigation", "region", "dialog", "alertdialog", "alert", "group", "form", "toolbar", "menu", "menubar"],
@@ -48,9 +50,16 @@ const MOST_OPTIONS = 12;
 /** What is shorter signs nobody in, and is in many a word. */
 const LEAST_SECRET = 4;
 
+/** The browser's own number of an element is its mark. In one program of a browser no two elements ever have the same. */
+const markOf = (element: number): string => `e${element}`;
+export const elementOf = (mark: string): number => Number(mark.slice(1));
+/** What a role is called here. */
+export const roleName = (role: string): string => CALLED[role] ?? role;
+
 const roleOf = (node: Node) => (node.ignored ? "none" : (node.role?.value ?? "none"));
 const wordsOf = (node: Node) => (node.name?.value ?? "").replace(/\s+/g, " ").trim();
 const propertyOf = (node: Node, name: string) => node.properties?.find((one) => one.name === name)?.value;
+const marked = ({ backendDOMNodeId: id }: Node) => (id === undefined ? "" : `[${markOf(id)}]`);
 const indented = (lines: string[]) => lines.map((line) => `  ${line}`);
 /** Something can be written in it, whatever the page says that it is. */
 const isField = (node: Node) =>
@@ -61,8 +70,9 @@ export const fieldsIn = (nodes: Node[]): number[] =>
   nodes.flatMap((node) => (isField(node) ? (node.backendDOMNodeId ?? []) : []));
 
 /**
- * A page as lines: headings, texts, links with where they lead, fields with what is in them. `frames`: by the element
- * each is in. `attributes`: those of `fieldsIn`. The value of a field without them is not told.
+ * A page as lines: headings, texts, links with where they lead, fields with what is in them, and a mark behind all that
+ * can be acted on. `frames`: by the element each is in. `attributes`: those of `fieldsIn`. The value of a field without
+ * them is not told.
  */
 export function textOf(
   { url, nodes = [] }: Framed,
@@ -117,7 +127,7 @@ export function textOf(
       if (inline === undefined) {
         end();
         lines.push(...linesOf(one));
-      } else line += line.endsWith(")") && inline.startsWith("[") ? ` ${inline}` : inline;
+      } else line += /[)\]]$/.test(line) && inline.startsWith("[") ? ` ${inline}` : inline;
     }
     end();
     return lines.filter((one) => one.trim() !== "");
@@ -164,8 +174,9 @@ export function textOf(
     // Browsers have 0.4000000059604645 where a page says 0.4.
     const said = typeof value === "string" ? JSON.stringify(value) : Number(value.toFixed(3));
     const words = [
-      CONTROLS.has(role) ? (CALLED[role] ?? role) : "textbox",
+      CONTROLS.has(role) ? roleName(role) : "textbox",
       name && JSON.stringify(name),
+      !SHOWN.has(role) && marked(node),
       value !== "" && `= ${isHidden ? "(hidden)" : said}`,
       !isHidden && optionsOf(node),
       statesOf(node),
@@ -185,8 +196,8 @@ export function textOf(
 
   const linkOf = (node: Node): string => {
     const to = String(propertyOf(node, "url")?.value ?? "");
-    const states = statesOf(node);
-    return `[${nameOf(node)}](${/^javascript:/i.test(to) ? "" : shortUrl(to)})${states && ` ${states}`}`;
+    const link = `[${nameOf(node)}](${/^javascript:/i.test(to) ? "" : shortUrl(to)})`;
+    return [link, marked(node), statesOf(node)].filter(Boolean).join(" ");
   };
   const shortUrl = (to: string): string => {
     const plain = withoutSecrets(to);

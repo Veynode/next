@@ -33,3 +33,16 @@ test("allowed after the agent has given up is allowed for its next call, and for
   await expect(get(0)).rejects.toThrow("has not answered yet");
   expect(answers).toHaveLength(2);
 });
+
+test("what is asked each time is not allowed by an answer from before, nor by one that was not offered", async () => {
+  const { consent, answers } = setup();
+  const press: Need = { ...need, once: "always" };
+  const ask: Ask = () => new Promise((resolve) => answers.push(resolve));
+  const first = consent.get(ask, press);
+  answers[0]!("once");
+  await first;
+  const second = consent.get(ask, press);
+  answers[1]!("always");
+  await expect(second).rejects.toThrow("did not allow");
+  expect(answers).toHaveLength(2);
+});

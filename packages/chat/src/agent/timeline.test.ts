@@ -1,6 +1,14 @@
 import { expect, test } from "bun:test"
-import type { SecretAsk, SessionEntry, SessionEvent, SessionUpdate } from "@veynode/protocol"
+import {
+  type SecretAsk,
+  type SessionEntry,
+  type SessionEvent,
+  type SessionUpdate,
+  stepPicture,
+  type ToolCallContent,
+} from "@veynode/protocol"
 
+import { picturesOf } from "./pictures"
 import { rowsOf } from "./rows"
 import {
   atRest,
@@ -43,6 +51,20 @@ test("a prompt has its pictures and files beside its words", () => {
       files: [{ name: "prices.xlsx", size: 48_200 }],
     },
   ])
+})
+
+test("a step has the pictures of Veynode's own tools, also once it has ended, and not those of others", () => {
+  const image = { type: "image" as const, data: "AA==", mimeType: "image/png" }
+  const ended = (toolCallId: string, content: ToolCallContent[]) => [
+    update({ sessionUpdate: "tool_call", toolCallId, title: "Look", content }),
+    update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed" }),
+  ]
+  const timeline = read(...ended("own", [stepPicture(image)]), ...ended("other", [{ type: "content", content: image }]))
+  expect(timeline.items.map((item) => item.kind === "tool" && item.pictures)).toEqual([
+    [{ data: "AA==", mimeType: "image/png", named: undefined }],
+    undefined,
+  ])
+  expect(picturesOf(timeline).map(({ id }) => id)).toEqual(["own.0"])
 })
 
 test("what a command printed goes to the command, also in a message of its own", () => {

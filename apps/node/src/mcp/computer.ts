@@ -43,7 +43,7 @@ const ACT_MS = 50_000;
 const IDLE_MS = 60_000;
 /** The pointer is only there to be seen: nothing waits longer for it. */
 const POINTER_MS = 3000;
-const POINTER_COLOR = "#328cff";
+export const POINTER_COLOR = "#328cff";
 /** What agent-desktop keeps for Veynode has this name. */
 const SESSION = "veynode";
 

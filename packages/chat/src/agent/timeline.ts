@@ -24,6 +24,7 @@ import {
   linkedSizesOf,
   namedPictureOf,
   outlivesTurn,
+  stepPictureOf,
   withoutLong,
 } from "@veynode/protocol"
 import type { StickerKind } from "@veynode/ui"
@@ -135,6 +136,8 @@ export type ToolItem = Base & {
   /** When it began, or was allowed to. */
   startedAt: number
   content: ToolCallContent[]
+  /** Those that one of Veynode's own tools gave. */
+  pictures?: Picture[] | undefined
   locations: ToolCallLocation[]
   /** The command it runs, when it runs one. */
   command?: string | undefined
@@ -240,7 +243,10 @@ const goesOn = (item: TimelineItem) => waits(item) || (item.kind === "tool" && i
 /** What the node picks of all of a chat (`pick` of its `acp/parts.ts`), of what the page has itself. */
 export const isAbout = {
   edits: (item: TimelineItem) => item.kind === "tool" && item.content.some(({ type }) => type === "diff"),
-  pictures: (item: TimelineItem) => item.kind === "image" || (item.kind === "prompt" && item.images.length > 0),
+  pictures: (item: TimelineItem) =>
+    item.kind === "image" ||
+    (item.kind === "prompt" && item.images.length > 0) ||
+    (item.kind === "tool" && item.pictures !== undefined),
   apps: (item: TimelineItem) => item.kind === "tool" && item.app !== undefined,
 }
 const isPicked = (item: TimelineItem) => Object.values(isAbout).some((is) => is(item))
@@ -661,6 +667,7 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
             : old.status,
     written: writtenOf(said.rawInput) ?? old.written,
     content: said.content ?? old.content,
+    pictures: said.content ? picturesIn(said.content) : old.pictures,
     locations: said.locations ?? old.locations,
     command: commandOf(said.rawInput) ?? old.command,
     purpose: purposeOf(said.rawInput) ?? old.purpose,
@@ -768,6 +775,11 @@ const serverOf = ({ items, earlier }: Timeline, title: string): string =>
 const pictureOf = (block: Extract<ContentBlock, { type: "image" }>): Picture => {
   const { data, mimeType } = block
   return { data, mimeType, named: namedPictureOf(block) }
+}
+
+function picturesIn(content: ToolCallContent[]): Picture[] | undefined {
+  const pictures = content.flatMap((part) => stepPictureOf(part) ?? [])
+  return pictures.length > 0 ? pictures.map(pictureOf) : undefined
 }
 
 /** A block as the Markdown it is written into. */

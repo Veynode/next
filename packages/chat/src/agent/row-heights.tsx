@@ -418,7 +418,7 @@ function heightInside(
         : 0
       if (diffs > 0 && status !== "failed") return asks || plan ? undefined : by.files(diffs)
       if (plan) return sum([by.agreed(text), card])
-      const opens = command !== undefined || text !== "" || nested.length > 0
+      const opens = command !== undefined || text !== "" || item.pictures !== undefined || nested.length > 0
       // What it is about is open above the question, unless the card shows it.
       if (asks && opens && command === undefined) return undefined
       return sum([opens ? by.opens : by.line, card])

@@ -17,9 +17,12 @@ type Heard = {
 }
 export type Opened = { wire: Wire; engine: string }
 
+type Said = { id?: number; result?: never; error?: { message: string }; method: string; params: object }
+const decoder = new TextDecoder()
+const read = (payload: Uint8Array) => JSON.parse(decoder.decode(payload)) as Said
+
 /** To the page that the node of a session's computer has for a tab. */
 export async function openThere(web: WebStore, sessionId: string, tabId: string, on: Heard): Promise<Opened> {
-  const decoder = new TextDecoder()
   const waiting = new Map<number, { resolve: (result: never) => void; reject: (error: Error) => void }>()
   let last = 0
   const stop = (why: string) => {
@@ -29,13 +32,7 @@ export async function openThere(web: WebStore, sessionId: string, tabId: string,
   const channel = web.open(sessionId, tabId, undefined, {
     hear: (kind, payload) => {
       if (kind !== WEB.text) return on.picture(kind, payload)
-      const said = JSON.parse(decoder.decode(payload)) as {
-        id?: number
-        result?: never
-        error?: { message: string }
-        method: string
-        params: object
-      }
+      const said = read(payload)
       if (said.id === undefined) return on.event(said.method, said.params)
       const one = waiting.get(said.id)
       waiting.delete(said.id)
@@ -72,7 +69,7 @@ export async function openThere(web: WebStore, sessionId: string, tabId: string,
   }
 }
 
-/** To a page that this window has in a webview, by the id of that. The node only hears which one it is. */
+/** To a page that this window has in a webview, by the id of that. The node hears which one it is, and tells of an agent. */
 export async function openHere(
   bridge: WindowBridge,
   page: number,
@@ -81,7 +78,14 @@ export async function openHere(
   tabId: string,
   on: Heard,
 ): Promise<Opened> {
-  const { opened, close } = web.open(sessionId, tabId, page, { ...on, hear: () => {} })
+  const { opened, close } = web.open(sessionId, tabId, page, {
+    ...on,
+    hear: (kind, payload) => {
+      if (kind !== WEB.text) return
+      const { method, params } = read(payload)
+      on.event(method, params)
+    },
+  })
   const forget = bridge.listen((said) => {
     if ("page" in said && said.page === page) on.event(said.method, said.params)
   })

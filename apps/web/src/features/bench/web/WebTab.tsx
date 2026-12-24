@@ -27,6 +27,7 @@ import { paramOf } from "../tab-menu"
 import { useOpenTab } from "../use-tabs"
 import { useTalk } from "../use-talk"
 import { AddressBar } from "./AddressBar"
+import { AgentPointer } from "./AgentPointer"
 import { Asks } from "./Asks"
 import { Debug, type DebugPart } from "./Debug"
 import { NoBrowser } from "./NoBrowser"
@@ -276,6 +277,7 @@ function Shown({
         <Stage tabId={tab.id} page={page} isHere={isHere} isSeen={isSeen} dark={dark}>
           {(drawn) => (
             <>
+              <AgentPointer page={page} drawn={drawn} />
               {isEmpty && <div className="absolute inset-0 bg-background" />}
               {problem !== undefined && (
                 <div className="absolute inset-0 flex bg-background pb-[var(--page-foot,0px)]">
@@ -298,6 +300,7 @@ function Shown({
               {asks && (
                 <Asks
                   asks={asks}
+                  takesKeys={() => !page.isAgents && (areKeysFree() || document.activeElement?.id === tab.id)}
                   onAnswer={(given) => {
                     page.answer(given)
                     focusPage()

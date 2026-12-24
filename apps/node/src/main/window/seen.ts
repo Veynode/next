@@ -21,8 +21,9 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { askInApp, browsing, HERE, PARTITION } from "./browsing";
+import { ask } from "./ask";
+import { isActedOn, letGo, wrote } from "./hand";
 import { openContextMenu } from "./menus";
-import { ask } from "./sessions";
 
 const IS_MAC = process.platform === "darwin";
 const USUAL = { width: 1280, height: 860 };
@@ -92,6 +93,9 @@ export async function openWindow(url: string, onTell: Tell): Promise<void> {
   page.on("did-attach-webview", (_event, guest) => keepTab(guest));
   page.on("render-process-gone", () => setTimeout(() => window === opened && page.reload(), 1000));
   page.on("context-menu", (_event, about) => openContextMenu(opened, page, about));
+  page.on("input-event", (_event, { type }) => {
+    if (type === "rawKeyDown") wrote();
+  });
   opened.once("ready-to-show", () => opened.show());
   opened.on("close", () => writePlace(opened));
   opened.on("closed", () => {
@@ -106,6 +110,9 @@ export async function openWindow(url: string, onTell: Tell): Promise<void> {
   });
 }
 
+/** More than a mouse that moves over it. */
+const USES = /^(mouseDown|mouseUp|mouseWheel|rawKeyDown|char|touchStart|gestureScrollBegin|gestureTap)$/;
+
 /** A page of a tab, in the app's own window. */
 function keepTab(guest: WebContents): void {
   keep(guest, () => window);
@@ -118,6 +125,12 @@ function keepTab(guest: WebContents): void {
     if (method.startsWith("Page.javascriptDialog")) tell(method, { ...params, targetId: String(guest.id) });
   });
   guest.on("input-event", (_event, { type }) => {
+    if (isActedOn(guest)) return;
+    // An agent lets the person go first.
+    if (USES.test(type)) {
+      tell("Veynode.used", { targetId: String(guest.id) });
+      letGo(guest);
+    }
     if (type === "mouseUp" || type === "rawKeyDown") say({ page: guest.id, method: "Veynode.pressed", params: {} });
   });
 }
@@ -133,7 +146,7 @@ function keep(page: WebContents, over: () => BrowserWindow | undefined): void {
   });
   page.on("context-menu", (_event, about) => {
     const at = over();
-    if (at) openContextMenu(at, page, about);
+    if (at && !isActedOn(page)) openContextMenu(at, page, about);
   });
 }
 

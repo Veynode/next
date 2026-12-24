@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { askInApp, browsing, HERE } from "./browsing";
 import type { Command, Pipe } from "./pipe";
 import { guestWith } from "./seen";
+import { ask } from "./ask";
 import { Sessions } from "./sessions";
 
 /** `sessionId`: of who watches it. */
@@ -67,6 +68,11 @@ export class Unseen {
       return { sessionId: await this.#sessions.attach(page) };
     }
     if (method === "Target.detachFromTarget") return await this.#sessions.detach(params.sessionId as string);
+    if (method === "Veynode.answer") {
+      const { accept, promptText } = params;
+      const answer = { accept, ...(promptText !== undefined && { promptText }) };
+      return await ask(guestWith(Number(targetId)), "Page.handleJavaScriptDialog", answer);
+    }
     if (!method.startsWith("Veynode.")) {
       if (method === "Page.startScreencast") wake(this.#sessions.of(sessionId));
       return await this.#sessions.send(command);

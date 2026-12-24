@@ -56,7 +56,7 @@ const ask = (title: string) => {
 
 async function call(name: string, url: string, args = {}) {
   const bench = new Bench([{ id: "w", kind: "web", url }], () => {});
-  const tools = pageTools(bench, { web, isVeynode, consent, ask });
+  const tools = pageTools(bench, { web, isVeynode, consent, ask, pointer: { name: "Agent" } });
   const { content, isError = false } = await runTool(tools, name, { tab: "w", ...args });
   return { text: content.map((part) => (part.type === "text" ? part.text : part.type)).join("\n"), isError };
 }
@@ -123,7 +123,7 @@ test("a page that a site has made by itself is that site's, and a file is only i
 
 test("a page that went to another site is not loaded anew before that is allowed", async () => {
   [answer, places] = ["no", ["https://shop.example/pay"]];
-  const user = { web, isVeynode, consent, ask };
+  const user = { web, isVeynode, consent, ask, pointer: { name: "Agent" } };
   await expect(reloadPage(user, "w", "http://localhost:5173/")).rejects.toThrow("did not allow");
   expect([asked, opened]).toEqual([["Read shop.example"], []]);
 });

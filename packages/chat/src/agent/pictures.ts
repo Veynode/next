@@ -45,7 +45,14 @@ const extensionOf = ({ mimeType }: Picture) => /^image\/([a-z]+)/.exec(mimeType)
 export function picturesOf({ items }: Timeline): (ViewerPicture & Pick<Picture, "named">)[] {
   return items
     .flatMap((item) => {
-      const pictures = item.kind === "prompt" ? item.images : item.kind === "image" ? [item.image] : []
+      const pictures =
+        item.kind === "prompt"
+          ? item.images
+          : item.kind === "image"
+            ? [item.image]
+            : item.kind === "tool"
+              ? (item.pictures ?? [])
+              : []
       return pictures.map((picture, i) => ({ id: pictureId(item.id, i), picture }))
     })
     .map(({ id, picture }, i) => {

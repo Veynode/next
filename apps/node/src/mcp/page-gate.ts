@@ -1,0 +1,85 @@
+import { type BenchTab, isLocalAddress } from "@veynode/protocol";
+
+import type { Bench } from "../bench";
+import type { Look } from "../bench/web/look";
+import type { WebPages } from "../bench/web/pages";
+import type { Ask, Consent, Need } from "./consent";
+
+/** The web pages in the tabs of a session, and the person who lets its agent see and use them. */
+export type PageUser = {
+  web: Pick<WebPages, "isOpen" | "look" | "lookApart" | "reload" | "act" | "asks" | "answer">;
+  /** Of Veynode's own, where the other chats are. */
+  isVeynode: (url: string) => boolean;
+  consent: Consent;
+  ask: Ask;
+  /** How the person sees in the page who does something there. `color`: as #rrggbb. */
+  pointer: { name: string; color?: string | undefined };
+};
+
+/** An agent gives up after a minute, and a page has to be there first. */
+const ANSWER_MS = 40_000;
+
+/** What the person has allowed for one call, and until when it can wait for them. */
+export type Call = { allowed: Set<string>; until: number };
+export const begin = (): Call => ({ allowed: new Set(), until: Date.now() + ANSWER_MS });
+export const leftOf = ({ until }: Call): number => Math.max(until - Date.now(), 0);
+
+/**
+ * What the person lets the agent see, or use (`acts`). A page of this computer is what agents build. Any other can have
+ * in it what only the person is to see, for they may be signed in there.
+ */
+export function gateOf({ consent, ask, isVeynode }: PageUser, call: Call, acts = false) {
+  const isOurs = (url: string) => {
+    const by = madeBy(url);
+    return isLocalAddress(by) && !isVeynode(by);
+  };
+  const isFree = (url: string) => isOurs(url) || call.allowed.has(siteOf(url));
+  const allow = async (url: string) => {
+    // It could allow itself there whatever it is asked about.
+    if (acts && isVeynode(madeBy(url))) throw new Error("Veynode's own pages are only the person's to use");
+    if (isFree(url)) return;
+    const site = siteOf(url);
+    // Who may use it may see it.
+    const need = acts || consent.has(using(site).id) ? using(site) : reading(site);
+    await consent.get(ask, need, leftOf(call));
+    call.allowed.add(site);
+  };
+  /** Where the page is, once that is allowed. It goes on while the person thinks about it. */
+  const enter = async (look: Look) => {
+    let there = await look.where();
+    while (!isFree(there.url)) {
+      await allow(there.url);
+      there = await look.where();
+    }
+    return there;
+  };
+  return { isOurs, isFree, allow, enter };
+}
+
+/** A page can make another one by itself, which is as much its own: `blob:https://example.com/…`. */
+const madeBy = (url: string) =>
+  url.startsWith("blob:") && URL.canParse(new URL(url).origin) ? new URL(url).origin : url;
+/** One without a host, such as a file, is a site by itself. */
+export const siteOf = (url: string): string => new URL(madeBy(url)).host || url.replace(/#.*/s, "");
+/** What a page writes into a frame by itself, or a frame that has nothing in it yet: that one's address is `:`. */
+export const isOwn = (url: string): boolean => !URL.canParse(url) || url.startsWith("about:");
+
+const reading = (site: string): Need => ({
+  id: site,
+  title: `Read ${nameOf(site)}`,
+  text: `The agent wants to see the pages of ${nameOf(site)} that are open in the tabs here, with all that is on them for you when you are signed in there.`,
+  once: true,
+});
+const using = (site: string): Need => ({
+  id: `use ${site}`,
+  title: `Use ${nameOf(site)}`,
+  text: `The agent wants to see the pages of ${nameOf(site)} that are open in the tabs here, and to click, scroll and type in them, as you when you are signed in there. Before it buys, sends, publishes or deletes something it asks you again.`,
+  once: true,
+});
+export const nameOf = (site: string): string => (site.length > 100 ? `${site.slice(0, 100)}…` : site);
+
+export function webTabOf(bench: Bench, id: string): BenchTab & { kind: "web" } {
+  const tab = bench.state.tabs.find((one) => one.id === id);
+  if (tab?.kind !== "web") throw new Error("There is no web tab with this id. list_tabs has those there are");
+  return tab;
+}

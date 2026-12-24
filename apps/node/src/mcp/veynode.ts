@@ -9,7 +9,8 @@ import type { Hidden } from "../bench/hidden";
 import { plainText } from "../bench/plain-text";
 import type { Terminals } from "../bench/terminals";
 import { COMPUTER_INSTRUCTIONS } from "./computer-tools";
-import { PAGE_INSTRUCTIONS, pageTools, type PageUser, reloadPage } from "./page-tools";
+import type { PageUser } from "./page-gate";
+import { PAGE_INSTRUCTIONS, pageTools, reloadPage } from "./page-tools";
 import { ASK_SECRET, askSecretTool, type SecretPlaces } from "./secret";
 import { isFor } from "./server";
 import { type McpServers, VEYNODE } from "./servers";
@@ -20,7 +21,8 @@ export type OwnServer = {
   name: string;
   instructions: string;
   tools: Tool[];
-  call: (name: string, args: Record<string, unknown>) => Promise<CallToolResult>;
+  /** `toolCallId`: what the agent calls this call in the chat, where it says so. */
+  call: (name: string, args: Record<string, unknown>, toolCallId?: string) => Promise<CallToolResult>;
 };
 
 /** `onlyReads`: for the agent of a side chat, which must not get in the way of the work. */
@@ -258,6 +260,7 @@ export function answerOwn(
   revision: string,
   method: string,
   params: Record<string, unknown>,
+  toolCallId?: string,
 ): Promise<object> | object | undefined {
   const about = { capabilities: { tools: {} }, serverInfo: { name, title: "Veynode", version }, instructions };
   const { arguments: args } = params;
@@ -272,7 +275,7 @@ export function answerOwn(
     case "tools/list":
       return { tools, ...FRESH };
     case "tools/call":
-      return call(String(params.name), args !== null && typeof args === "object" ? { ...args } : {});
+      return call(String(params.name), args !== null && typeof args === "object" ? { ...args } : {}, toolCallId);
     default:
       return undefined;
   }

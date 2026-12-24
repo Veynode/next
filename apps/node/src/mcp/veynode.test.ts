@@ -51,7 +51,10 @@ function setup({ onlyReads = false, output = undefined as string | undefined } =
         return Promise.resolve([{ name: "roll", inputSchema: { type: "object" } }]);
       },
     },
-    pages: { web: {} as WebPages, isVeynode: () => false, consent: new Consent(), ask: () => Promise.resolve("no") },
+    pages: {
+      ...{ web: {} as WebPages, isVeynode: () => false, consent: new Consent(), pointer: { name: "Agent" } },
+      ask: () => Promise.resolve("no"),
+    },
     onlyReads,
     hidden,
     ...(!onlyReads && {

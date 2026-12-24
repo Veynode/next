@@ -249,11 +249,13 @@ export function serve(options: ServerOptions) {
     },
   });
 
-  /** On whatever name of this computer: an App's leads to a port of these too. */
-  const isVeynode = (url: string) =>
-    [`http://localhost:${server.port}`, ...origins, options.gateway]
-      .filter(isLocalAddress)
-      .some((own) => new URL(own).port === new URL(url).port);
+  /** On whatever name of this computer: an App's leads to a port of these too. The gateway has the app as well. */
+  const isVeynode = (url: string) => {
+    const { port, host } = new URL(url);
+    return [`http://localhost:${server.port}`, ...origins, options.gateway].some((own) =>
+      isLocalAddress(own) ? new URL(own).port === port : URL.canParse(own) && new URL(own).host === host,
+    );
+  };
 
   const live = new LiveLog(
     (sessionId, entries) =>
@@ -385,7 +387,10 @@ export function serve(options: ServerOptions) {
       socket.send(packFrame(channel, part));
       return picture;
     },
-    "session/call": (params) => callOf(sessions.get(params.sessionId).events, params.toolCallId),
+    "session/call": (params) => {
+      const session = sessions.get(params.sessionId);
+      return withoutPictures(callOf(session.events, params.toolCallId), session);
+    },
     "session/leave": (params, { data }) => {
       data.open.delete(params.sessionId);
       return null;

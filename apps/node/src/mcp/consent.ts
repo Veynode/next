@@ -2,8 +2,8 @@ import type { PermissionOption } from "@veynode/protocol";
 
 /** Asks the person in the conversation: the option they chose, or undefined when nobody answered. */
 export type Ask = (title: string, text: string, options: PermissionOption[]) => Promise<string | undefined>;
-/** `once`: it can be allowed for this time only. */
-export type Need = { id: string; title: string; text: string; once: boolean };
+/** `once`: it can be allowed for this time only. `always`: and for no longer than that. */
+export type Need = { id: string; title: string; text: string; once: boolean | "always" };
 
 /** Agents give up a call after a minute. They are told before that, so that they know how it stands. */
 const ANSWER_MS = 45_000;
@@ -20,6 +20,8 @@ export class Consent {
   /** Allowed for one time, by an answer that came when no call waited for it any more. */
   readonly #kept = new Set<string>();
   readonly #asking = new Map<string, { answer: Promise<Answer>; waiting: number }>();
+  /** How many turns of the chat are over. */
+  turns = 0;
 
   /** Whether it is allowed in this chat, and not only once. */
   has(id: string): boolean {
@@ -48,15 +50,24 @@ export class Consent {
   #ask(ask: Ask, { id, title, text, once }: Need): { answer: Promise<Answer>; waiting: number } {
     const answer = ask(title, text, [
       ...(once ? [{ optionId: "once", name: "Allow", kind: "allow_once" as const }] : []),
-      { optionId: "always", name: once ? "Always in this chat" : "Allow in this chat", kind: "allow_always" },
+      ...(once === "always"
+        ? []
+        : [
+            {
+              optionId: "always",
+              name: once ? "Always in this chat" : "Allow in this chat",
+              kind: "allow_always" as const,
+            },
+          ]),
       { optionId: "no", name: "Decline", kind: "reject_once" },
     ])
       .then((chosen): Answer => {
         if (chosen === undefined) return "closed";
-        if (chosen === "always") this.#allowed.add(id);
-        else if (chosen !== "once") this.#declined.add(id);
+        const isAllowed = chosen === "once" || (chosen === "always" && once !== "always");
+        if (!isAllowed) this.#declined.add(id);
+        else if (chosen === "always") this.#allowed.add(id);
         else if (asked.waiting === 0) this.#kept.add(id);
-        return chosen === "always" || chosen === "once" ? "allowed" : "declined";
+        return isAllowed ? "allowed" : "declined";
       })
       .finally(() => this.#asking.delete(id));
     const asked = { answer, waiting: 0 };
@@ -66,6 +77,7 @@ export class Consent {
 
   /** The turn is over: what was declined may be asked for again. */
   release(): void {
+    this.turns++;
     this.#declined.clear();
     this.#kept.clear();
   }

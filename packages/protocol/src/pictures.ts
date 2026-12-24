@@ -1,4 +1,4 @@
-import type { ContentBlock } from "./acp";
+import type { ContentBlock, ToolCallContent } from "./acp";
 
 export type Size = { width: number; height: number };
 
@@ -53,6 +53,21 @@ export function withoutPicture(block: ContentBlock): ContentBlock {
   const picture: NamedPicture = { name: pictureName(block.data), ...pictureSize(block.data) };
   return { ...block, data: "", _meta: { ...block._meta, veynode: { picture } } };
 }
+
+type Image = Extract<ContentBlock, { type: "image" }>;
+
+/** In what a call brought back, a picture that the chat shows. One of Veynode's own tools gave it. */
+export const stepPicture = (content: Image): ToolCallContent => ({
+  type: "content",
+  content,
+  _meta: { veynode: { shown: true } },
+});
+
+/** The picture, if this part is such a one. Those of other tools are for the agent alone. */
+export const stepPictureOf = (part: ToolCallContent): Image | undefined =>
+  part.type === "content" && part.content.type === "image" && (part._meta?.veynode as { shown?: true })?.shown
+    ? part.content
+    : undefined;
 
 /**
  * How large a picture is, from its first bytes: PNG, JPEG, GIF and WebP. Undefined for others and for one that is

@@ -110,7 +110,7 @@ test("what a secret field has in it is in no name either, whatever the page says
   );
   expect(lines).toEqual([
     'checkbox "Use (hidden) for all"',
-    ...["textbox = (hidden)", "textbox = (hidden)", "combobox = (hidden)"],
+    ...["textbox [e1] = (hidden)", "textbox [e1] = (hidden)", "combobox [e1] = (hidden)"],
   ]);
 });
 

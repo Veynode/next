@@ -9,7 +9,8 @@ import { type Viewer, WebPages } from "./pages";
 
 /**
  * Says what it is told, and answers as a browser does. `Test.end`: the page closes itself. `Test.alert`: it asks.
- * `Test.hang`: a script in it runs without an end.
+ * `Test.twice`: it asks, and once more after the answer. `Test.hang`: a script in it runs without an end.
+ * It says `Test.sized` when it is told a size after a key.
  */
 const BROWSER = `
 import { appendFileSync } from "node:fs";
@@ -18,6 +19,8 @@ const to = Bun.file(4).writer();
 const say = (said) => { to.write(JSON.stringify(said) + "\\0"); to.flush(); };
 let count = 0;
 let hangs = false;
+let more = 0;
+let isPressed = false;
 let url = "about:blank";
 const answers = {
   "Target.createTarget": () => ({ targetId: "page" + ++count }),
@@ -25,6 +28,10 @@ const answers = {
   "Test.end": () => say({ method: "Target.targetDestroyed", params: { targetId: "page" + (count - 1) } }),
   "Test.alert": (sessionId) =>
     say({ method: "Page.javascriptDialogOpening", params: { url, type: "alert", message: "Sure?" }, sessionId }),
+  "Test.twice": (sessionId) => { more = 1; answers["Test.alert"](sessionId); },
+  "Page.handleJavaScriptDialog": (sessionId) => void (more-- > 0 && answers["Test.alert"](sessionId)),
+  "Input.dispatchKeyEvent": () => void (isPressed = true),
+  "Emulation.setDeviceMetricsOverride": (sessionId) => void (isPressed && say({ method: "Test.sized", params: {}, sessionId })),
   "Test.hang": () => void (hangs = true),
   "Page.getFrameTree": () => ({ frameTree: { frame: { id: "f", url, loaderId: "l" } } }),
   "Page.navigate": (sessionId, params) => {
@@ -89,12 +96,37 @@ test.if(published() !== undefined)("a page that has ended by itself is not shown
 test.if(published() !== undefined)("who comes next finds a page that waits for no answer", async () => {
   await open().opened;
   await open().opened;
+  // The new one listens before the old one is gone.
   expect(ofPages().slice(4)).toEqual([
     "Page.handleJavaScriptDialog",
-    "Target.detachFromTarget",
     "Target.attachToTarget",
+    "Page.enable",
+    "Target.detachFromTarget",
   ]);
 });
+
+test.if(published() !== undefined)("nor for the answer to what it asks right after that", async () => {
+  const asks = Promise.withResolvers<void>();
+  const { watching, opened } = pages.open("tab", false, { send: () => asks.resolve(), closed: () => {} });
+  await opened;
+  watching.type(command("Test.twice"));
+  await asks.promise;
+  await open().opened;
+  expect(ofPages().filter((line) => line === "Page.handleJavaScriptDialog")).toHaveLength(2);
+});
+
+test.if(published() !== undefined)(
+  "a page is told its size again after a key, which may have cost it that",
+  async () => {
+    const sized = Promise.withResolvers<void>();
+    const send = (_kind: number, payload: Uint8Array) =>
+      void (new TextDecoder().decode(payload).includes("Test.sized") && sized.resolve());
+    const { watching, opened } = pages.open("tab", false, { send, closed: () => {} });
+    await opened;
+    watching.type(command("Input.dispatchKeyEvent"));
+    await sized.promise;
+  },
+);
 
 test.if(published() !== undefined)("a page that hangs is there for who comes back to it", async () => {
   const { watching, opened } = open();

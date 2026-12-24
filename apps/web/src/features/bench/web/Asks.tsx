@@ -3,10 +3,16 @@ import { type ReactNode, useState } from "react"
 
 import type { Ask } from "./page"
 
-type AsksProps = { asks: Ask; onAnswer: (given: string | number | undefined) => void }
+type AsksProps = {
+  asks: Ask
+  /** The keys go to it as it comes: not while the person writes somewhere else. */
+  takesKeys: () => boolean
+  onAnswer: (given: string | number | undefined) => void
+}
 
 /** What a page asks for in a window of the browser's own, which only its computer would show. */
-export function Asks({ asks, onAnswer }: AsksProps) {
+export function Asks({ asks, takesKeys, onAnswer }: AsksProps) {
+  const [hasKeys] = useState(takesKeys)
   if (asks.kind === "select")
     return (
       <Card label="Choose" onCancel={() => onAnswer(undefined)}>
@@ -19,9 +25,10 @@ export function Asks({ asks, onAnswer }: AsksProps) {
         </div>
       </Card>
     )
-  if (asks.kind === "picks") return <Value type={asks.type} value={asks.value} onAnswer={onAnswer} />
+  if (asks.kind === "picks") return <Value type={asks.type} value={asks.value} hasKeys={hasKeys} onAnswer={onAnswer} />
   const { type, message, value } = asks
-  if (type === "prompt") return <Value type="text" value={value} message={message} onAnswer={onAnswer} />
+  if (type === "prompt")
+    return <Value type="text" value={value} message={message} hasKeys={hasKeys} onAnswer={onAnswer} />
   return (
     <Card label="The page asks" onCancel={() => onAnswer(type === "alert" ? "" : undefined)}>
       <p className="max-h-60 overflow-y-auto px-1 text-sm wrap-anywhere whitespace-pre-wrap">
@@ -42,7 +49,7 @@ export function Asks({ asks, onAnswer }: AsksProps) {
             Cancel
           </Button>
         )}
-        <Button autoFocus onClick={() => onAnswer("")}>
+        <Button autoFocus={hasKeys} onClick={() => onAnswer("")}>
           {label}
         </Button>
       </div>
@@ -55,11 +62,13 @@ function Value({
   type,
   value: first,
   message,
+  hasKeys,
   onAnswer,
 }: {
   type: string
   value: string
   message?: string
+  hasKeys: boolean
   onAnswer: AsksProps["onAnswer"]
 }) {
   const [value, setValue] = useState(first)
@@ -76,7 +85,7 @@ function Value({
         <Input
           type={type}
           aria-label={message ?? "Value"}
-          autoFocus
+          autoFocus={hasKeys}
           value={value}
           onChange={(e) => setValue(e.target.value)}
         />

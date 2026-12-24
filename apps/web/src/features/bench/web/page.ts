@@ -1,9 +1,18 @@
-import { addressOf, isLocalAddress, phoneAgent, WEB, type WebShow, type WindowBridge } from "@veynode/protocol"
+import {
+  addressOf,
+  isLocalAddress,
+  phoneAgent,
+  WEB,
+  type WebPointer,
+  type WebShow,
+  type WindowBridge,
+} from "@veynode/protocol"
 import { type ConsoleLine, cut, lineOf, MOST_TEXT, print, type RemoteValue } from "@veynode/protocol/printed"
 import { toast } from "@veynode/ui"
 
 import type { NodeStore } from "../../../data/node"
 import { type Foot, footOf, isField, selected, settle, TELL, type Told, watch } from "./in-page"
+import { sightOf } from "./pick"
 import { openHere, openThere, type Opened, type Wire } from "./wire"
 
 /** Something in the console. `asked` is what the person wrote there, and `answer` what came of it. */
@@ -96,6 +105,8 @@ export class LivePage {
   /** A page that wants another one: in a tab of its own. */
   onWindow: ((url: string) => void) | undefined
   onPicture: ((kind: number, bytes: Uint8Array) => void) | undefined
+  /** An agent's hand is on it. Here, and not in the view: nothing else of the tab has to be drawn anew for that. */
+  onPointer: ((pointer: WebPointer) => void) | undefined
   /** Another device has it, it broke, or its tab is closed: there is nothing to show any more, and it would go on. */
   onGone: (() => void) | undefined
   readonly #node: NodeStore
@@ -580,6 +591,7 @@ export class LivePage {
     },
     // The window says so of a page that it has itself.
     "Veynode.pressed": () => this.#pressed(),
+    "Veynode.pointer": (pointer: WebPointer) => void this.#point(pointer),
     "Page.javascriptDialogOpening": ({ type, message, defaultPrompt: value = "" }: Dialog) => {
       // Before it leaves a page, a window asks by itself.
       if (!this.#isHere || type !== "beforeunload") this.#show({ asks: { kind: "dialog", type, message, value } })
@@ -655,6 +667,25 @@ export class LivePage {
   #tookOf({ requestId, timestamp }: { requestId: string; timestamp: number }): number {
     const at = this.#view.loads.find(({ id }) => id === requestId)?.at ?? 0
     return Math.max(0, Math.round((timestamp - this.#began) * 1000) - at)
+  }
+
+  #pointedAt = 0
+  /** Who last did something there is an agent: what the page asks then takes the keyboard from nobody. */
+  get isAgents(): boolean {
+    return this.#pointedAt > this.#pressedAt
+  }
+
+  async #point(pointer: WebPointer): Promise<void> {
+    this.#pointedAt = Date.now()
+    // One that is here does not tell by itself how large it is shown.
+    const zoom =
+      this.#isHere && this.isTouched
+        ? await sightOf(this).then(
+            ({ scale }) => scale,
+            () => 1,
+          )
+        : this.zoom
+    this.onPointer?.({ ...pointer, x: pointer.x * zoom, y: pointer.y * zoom })
   }
 
   #drawing = false

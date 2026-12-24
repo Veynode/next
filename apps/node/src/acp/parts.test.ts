@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { SessionEntry, SessionUpdate, ToolCallUpdate } from "@veynode/protocol";
+import { type SessionEntry, type SessionUpdate, stepPicture, type ToolCallUpdate } from "@veynode/protocol";
 
 import { Log } from "./log";
 import { joined, outline } from "./outline";
@@ -166,9 +166,15 @@ test("of what a page does not have it can ask for the files that changed, the pi
       },
     },
     { type: "prompt", content: [image] },
+    call({ toolCallId: "look", title: "Take a picture" }, "tool_call"),
+    call({ toolCallId: "look", status: "completed", content: [stepPicture(image)] }),
+    call({ toolCallId: "other", title: "Look" }, "tool_call"),
+    call({ toolCallId: "other", status: "completed", content: [{ type: "content", content: image }] }),
   );
   expect(pick(events, { before: 9, what: "edits" }).map(({ seq }) => seq)).toEqual([4, 5]);
   expect(pick(events, { before: 9, what: "pictures" }).map(({ seq }) => seq)).toEqual([1, 6]);
+  // One in a step comes with all there is of the step. That of a tool which is not Veynode's is for the agent.
+  expect(pick(events, { before: 14, what: "pictures" }).map(({ seq }) => seq)).toEqual([1, 6, 9, 10, 11]);
   expect(pick(events, { before: 9, what: "apps" }).map(({ seq }) => seq)).toEqual([8]);
 });
 

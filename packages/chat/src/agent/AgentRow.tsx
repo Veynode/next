@@ -1,15 +1,15 @@
-import { linkedPicture, type Size } from "@veynode/protocol"
-import { Bubble, BubbleContent, Message, MessageContent, RoomPicture, ShiningText } from "@veynode/ui"
+import { linkedPicture } from "@veynode/protocol"
+import { Bubble, BubbleContent, Message, MessageContent, ShiningText } from "@veynode/ui"
 import { type DrawLinked, DrawLinkedContext, MessageResponse } from "@veynode/ui/markdown"
-import { type CSSProperties, memo, use, useCallback } from "react"
+import { memo, use, useCallback } from "react"
 
 import { ThinkingLine } from "../parts/ThinkingLine"
 import { TimeMark } from "../parts/TimeMark"
 import { AttachedFile } from "./AttachedFile"
 import { FailureCard, NoticeLine } from "./NoticeLine"
 import { useKept } from "../parts/kept"
-import { columnsOf, rowOf, sizeAt, UNKNOWN } from "./picture-size"
-import { DrawLinkedPictureContext, DrawPictureContext, pictureId, shownOf } from "./pictures"
+import { DrawLinkedPictureContext, pictureId } from "./pictures"
+import { MadePictures, type OnPicture, Picture } from "./PictureTiles"
 import { PlanList } from "./PlanList"
 import { QuestionCard } from "./QuestionCard"
 import type { Row } from "./rows"
@@ -20,21 +20,11 @@ import { ShowMore } from "./ShowMore"
 import { StepRun } from "./StepRun"
 import { TakeoverStep } from "./TakeoverStep"
 import { ThinkingContext } from "./thinking"
-import {
-  type ImageItem,
-  type Picture,
-  type PromptItem,
-  type TextItem,
-  type ThoughtItem,
-  type TimelineItem,
-  waits,
-  isWorkflow,
-} from "./timeline"
+import { isWorkflow, type PromptItem, type TextItem, type ThoughtItem, type TimelineItem, waits } from "./timeline"
 import { ToolStep } from "./ToolStep"
 import { ShiningContext } from "./ultracode"
 import type { OnAnswer } from "./types"
 import { useBeside } from "./use-background"
-import { useDensity } from "./use-density"
 import { WorkflowCard } from "./WorkflowCard"
 
 const AGENT = { sticker: "terminal" } as const
@@ -48,8 +38,7 @@ export type AgentRowProps = Pick<Row, "item" | "nested" | "live" | "running"> & 
   time?: string | undefined
   cwd: string
   onAnswer: OnAnswer
-  /** A picture was pressed, by its id in `picturesOf`. */
-  onPicture?: ((id: string) => void) | undefined
+  onPicture?: OnPicture
   /** A line of steps leads to a dialog: see `AgentTranscript`. */
   onSteps?: ((line: string) => void) | undefined
 }
@@ -81,7 +70,12 @@ export const AgentRow = memo((props: AgentRowProps) => {
         </Message>
       )
     case "image":
-      return <Made items={pictures ?? [item]} onPicture={onPicture} />
+      return (
+        <MadePictures
+          pictures={(pictures ?? [item]).map(({ id, image }) => ({ id: pictureId(id), image }))}
+          onOpen={onPicture}
+        />
+      )
     case "thought":
       return <Thought item={item} streaming={running && item.endedAt === undefined} onSteps={onSteps} />
     case "plan":
@@ -97,7 +91,7 @@ export const AgentRow = memo((props: AgentRowProps) => {
     case "tool":
       if (isWorkflow(item)) return <WorkflowCard item={item} onSteps={onSteps} />
       return (
-        <ToolStep item={item} cwd={cwd} onAnswer={onAnswer} onSteps={onSteps} waiting={nested.some(waits)}>
+        <ToolStep {...{ item, cwd, onAnswer, onPicture, onSteps }} waiting={nested.some(waits)}>
           {nested.length > 0 && <Nested {...{ nested, live, running, cwd, onAnswer, onPicture, onSteps }} />}
         </ToolStep>
       )
@@ -189,57 +183,5 @@ function Prompt({ item, time, onPicture }: Pick<AgentRowProps, "time" | "onPictu
         </MessageContent>
       </Message>
     </div>
-  )
-}
-
-/** What the agent shows as pictures by themselves, not in its words. */
-function Made({ items, onPicture }: Pick<AgentRowProps, "onPicture"> & { items: ImageItem[] }) {
-  const density = useDensity()
-  const { ratios, height } = rowOf(items.map(({ image }) => sizeAt(image, density)))
-  const isGrid = items.length > 2
-  const layout = isGrid ? { "--columns": columnsOf(items.length) } : { "--tile-height": height }
-  return (
-    <div data-slot="made-pictures">
-      <div data-grid={isGrid || undefined} style={layout as CSSProperties}>
-        {items.map(({ id, image }, i) => (
-          <Picture
-            key={id}
-            id={pictureId(id)}
-            image={image}
-            unknown={UNKNOWN.made}
-            style={isGrid ? undefined : { aspectRatio: ratios[i] }}
-            onOpen={onPicture}
-          />
-        ))}
-      </div>
-    </div>
-  )
-}
-
-type PictureProps = {
-  id: string
-  image: Picture
-  /** Its size, if nobody knows it. */
-  unknown?: Size
-  style?: CSSProperties | undefined
-  onOpen: AgentRowProps["onPicture"]
-}
-
-/** One in a tile. How they stand beside each other is in styles.css, and how high that is in picture-size.ts. */
-function Picture({ id, image, unknown = UNKNOWN.sent, style, onOpen }: PictureProps) {
-  const size = sizeAt(image, useDensity()) ?? unknown
-  const draw = use(DrawPictureContext)
-  const room = { alt: "Picture", size }
-  return (
-    <button
-      type="button"
-      data-slot="picture-tile"
-      data-picture={id}
-      aria-label="Open the picture"
-      style={style}
-      onClick={() => onOpen?.(id)}
-    >
-      {image.named && draw ? draw(image.named, room) : <RoomPicture {...room} src={shownOf(image).src} />}
-    </button>
   )
 }
