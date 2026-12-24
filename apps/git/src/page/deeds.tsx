@@ -17,7 +17,15 @@ import {
   UploadIcon,
 } from "lucide-react"
 
-import { CONFLICTS, type GitCommit, type GitCommitDetail, type GitStash, type GitStatus, type Moved } from "../git"
+import {
+  CONFLICTS,
+  LEAVES,
+  type GitCommit,
+  type GitCommitDetail,
+  type GitStash,
+  type GitStatus,
+  type Moved,
+} from "../git"
 import type { Deed } from "./MoreMenu"
 import type { Naming } from "./NameDialog"
 import type { Goal } from "./ResetDialog"
@@ -81,12 +89,24 @@ export const mergeHere = (ref: string, { branch }: Pick<GitStatus, "branch">): P
 export const rebaseOnto = (ref: string, { branch }: Pick<GitStatus, "branch">): Promise<void> =>
   bring("rebase", { ref, on: branch }, move(`Rebased ${branch} onto ${nameOf(ref)}`, "rebase", { ref, on: branch }))
 
+/** Goes to another branch. Commits that are on none stay behind, so the person is asked first. */
+async function go(tool: string, args: Record<string, unknown>): Promise<void> {
+  try {
+    await act(tool, args)
+  } catch (error) {
+    const { message } = error as Error
+    if (!message.startsWith(LEAVES)) throw error
+    const leave = () => void act(tool, { ...args, sure: true }).catch((failed: Error) => toast.error(failed.message))
+    toast.offer(message, "Switch anyway", leave, { detail: "A new branch keeps them" })
+  }
+}
+
 /** `from`: a commit or a branch, for Git and for the person. What is not committed comes along. */
 export const newBranch = (from?: { ref: string; name: string }): Naming => ({
   title: "New branch",
   at: from && `From ${from.name}`,
   verb: "Create",
-  onName: (branch) => act("switch", { branch, create: true, from: from?.ref }),
+  onName: (branch) => go("switch", { branch, create: true, from: from?.ref }),
 })
 
 export const renameBranch = (branch: string): Naming => ({
@@ -129,10 +149,10 @@ async function newMessage(on: string | null, hash: string, before?: string): Pro
 }
 
 /** Goes to a branch, given in full. */
-export const switchTo = (ref: string): Promise<unknown> =>
+export const switchTo = (ref: string): Promise<void> =>
   ref.startsWith("refs/heads/")
-    ? act("switch", { branch: nameOf(ref), create: false })
-    : act("switch_remote", { branch: nameOf(ref) })
+    ? go("switch", { branch: nameOf(ref), create: false })
+    : go("switch_remote", { branch: nameOf(ref) })
 
 /** What can be done with a commit, and with the tags it has. */
 export function commitDeeds(

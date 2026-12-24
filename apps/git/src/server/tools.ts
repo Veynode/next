@@ -38,6 +38,7 @@ const lines = z.tuple([line, line]);
 const block = z.object({ old: lines, new: lines });
 const part = z.object({ path, version: z.string(), blocks: z.array(block).min(1) });
 const on = z.string().nullable().optional().describe("The branch it is meant for, null for none");
+const leaves = z.boolean().optional().describe("Also if commits are on no branch after it");
 const stays = z.boolean().optional().describe("With its conflicts, for the person to resolve them");
 
 /** For the page. An agent has Git itself. */
@@ -233,14 +234,14 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
   change(
     "switch",
     "Goes to a branch, or makes one, from here or `from` elsewhere",
-    { branch, create: z.boolean(), from: z.union([hash, ref]).optional() },
-    (repository, { branch: to, create, from }) => repository.switchTo(to, create, from),
+    { branch, create: z.boolean(), from: z.union([hash, ref]).optional(), sure: leaves },
+    (repository, { branch: to, create, from, sure }) => repository.switchTo(to, create, from, sure),
   );
   change(
     "switch_remote",
     "Goes to a branch of a remote, by one here that follows it",
-    { branch },
-    (repository, { branch: to }) => repository.switchToRemote(to),
+    { branch, sure: leaves },
+    (repository, { branch: to, sure }) => repository.switchToRemote(to, sure),
   );
   change("fetch", "Asks the remotes what is new", {}, (repository) => repository.fetch());
   change(

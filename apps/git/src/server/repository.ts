@@ -18,7 +18,7 @@ import type {
   GitText,
   Moved,
 } from "../git";
-import { BOTH_NEW, CONFLICTS, TAKES_ALONG } from "../git";
+import { BOTH_NEW, CONFLICTS, LEAVES, TAKES_ALONG } from "../git";
 import { existsSync, type Stats } from "node:fs";
 import { lstat, mkdir, mkdtemp, readFile, readlink, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -492,17 +492,24 @@ export class Repository {
     return this.#change(() => this.#git(["fetch", "--all"], { timeout: LONG_MS }));
   }
 
-  /** `from`: where a new one starts, if not here. It follows no other branch: it would be pushed there. */
-  switchTo(branch: string, create: boolean, from?: string): Promise<void> {
+  /**
+   * `from`: where a new one starts, if not here. It follows no other branch: it would be pushed there. `sure`: also if
+   * commits are on no branch after it.
+   */
+  switchTo(branch: string, create: boolean, from?: string, sure = false): Promise<void> {
     const how = create
       ? ["--create", branch, ...(from === undefined ? [] : ["--no-track", from])]
       : ["--no-guess", branch];
-    return this.#change(() => this.#switch(how));
+    return this.#change(async () => {
+      if (!sure && !(create && from === undefined)) await this.#refuseToLeave(from);
+      await this.#switch(how);
+    });
   }
 
   /** Goes to a remote's branch, such as `origin/main`: to the one of its name here, or to a new one that follows it. */
-  switchToRemote(branch: string): Promise<void> {
+  switchToRemote(branch: string, sure = false): Promise<void> {
     return this.#change(async () => {
+      if (!sure) await this.#refuseToLeave();
       const remote = (await this.#lines(["remote"])).find((name) => branch.startsWith(`${name}/`));
       if (remote === undefined) throw new Error("No remote has this branch");
       const name = branch.slice(remote.length + 1);
@@ -510,6 +517,16 @@ export class Repository {
       const how = here ? ["--no-guess", name] : ["--create", name, "--track", `refs/remotes/${branch}`];
       await this.#switch(how);
     });
+  }
+
+  /** Commits made while no branch is checked out: nobody finds them after that. `to`: where it goes, if not to a branch. */
+  async #refuseToLeave(to?: string): Promise<void> {
+    const { commit, branch } = await this.#head();
+    // While a rebase waits Git goes nowhere, and says so.
+    if (!commit || branch !== null || (await this.#waits())) return;
+    const others = ["--branches", "--remotes", "--tags", ...(to === undefined ? [] : [to])];
+    const count = Number(await this.#line(["rev-list", "--count", commit, "--not", ...others]));
+    if (count > 0) throw new Error(`${LEAVES}${count} ${count === 1 ? "commit" : "commits"} on no branch`);
   }
 
   /** Only one whose commits are all somewhere else: Git refuses any other. */

@@ -45,6 +45,9 @@ export const CONFLICTS = "Conflicts in ";
 /** How a refusal begins to take back what waits, because of other files. Who is `sure` can still do it. */
 export const TAKES_ALONG = "This would also take back ";
 
+/** How a refusal begins to go to another branch, because of commits that are on none. As above. */
+export const LEAVES = "This would leave ";
+
 /** How a refusal to pull ends when there are commits on both sides. The person then says how they come together. */
 export const BOTH_NEW = "both have new commits";
 

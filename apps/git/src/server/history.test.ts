@@ -312,6 +312,26 @@ test("a remote's branch is asked for, and gets one here that follows it", async 
   await expect(run("rev-parse", "--abbrev-ref", "@{upstream}")).rejects.toThrow("no upstream");
 });
 
+test("commits that are on no branch are only left by who is sure", async () => {
+  await firstCommit();
+  const repository = await open();
+  await run("switch", "--quiet", "--detach");
+  await repository.switchTo("main", false);
+  await run("switch", "--quiet", "--detach");
+  put("a.txt", "an hour of work\n");
+  await repository.commit({ message: "Work", paths: null });
+  const work = await run("rev-parse", "HEAD");
+  await expect(repository.switchTo("main", false)).rejects.toThrow("This would leave 1 commit on no branch");
+  await expect(repository.switchTo("other", true, "refs/heads/main")).rejects.toThrow("would leave 1 commit");
+  expect(await run("rev-parse", "HEAD")).toBe(work);
+  await repository.switchTo("main", false, undefined, true);
+  await run("switch", "--quiet", "--detach", work);
+  // They come along to a new one from here, and are on that then.
+  await repository.switchTo("kept", true);
+  await repository.switchTo("main", false);
+  expect(await run("rev-parse", "kept")).toBe(work);
+});
+
 test("a branch is only deleted when its commits are somewhere else", async () => {
   const repository = await twoSides();
   await repository.switchTo("same", true);
