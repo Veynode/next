@@ -1515,7 +1515,7 @@ test("Git can be uninstalled, which takes its tab from every session, and instal
   expect(later.hello.ownApps).toEqual({ git: false });
   const fresh = await later.begin("hello");
   expect((await benchOf(later, fresh)).tabs).toEqual([]);
-  await expect(later.ask("bench/open", { sessionId: fresh, kind: "own", app: "git" })).rejects.toThrow("not installed");
+  await expect(later.ask("bench/open", { sessionId: fresh, kind: "own", app: "git" })).rejects.toThrow("switched off");
   await later.ask("own_app/set", { app: "git", installed: true });
   expect(await later.ask("bench/open", { sessionId: fresh, kind: "own", app: "git" })).toBe("git");
 });

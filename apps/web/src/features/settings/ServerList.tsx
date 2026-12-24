@@ -1,53 +1,50 @@
 import { useMutation } from "@tanstack/react-query"
-import type { McpServerInfo } from "@veynode/protocol"
-import { Button, DropdownMenuItem, Spinner, Switch } from "@veynode/ui"
+import { EDIT_SERVER_PROTOCOL, type McpServerInfo } from "@veynode/protocol"
+import { Button, DropdownMenuItem, Spinner, Sticker, Switch } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { PlusIcon } from "lucide-react"
 
-import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { AppIcon } from "../../shell/AppIcon"
 import { appMicrophonesAtom, microphoneKey } from "../../shell/app-microphones"
-import { Empty } from "../../shell/Page"
 import { useServerSignIn } from "../../shell/server-sign-in"
 import { takeAway } from "../../shell/take-away"
 import { PerComputer } from "./PerComputer"
-import { Row, RowActions, Rows } from "./Rows"
+import { NoRowActions, Row, RowActions, Rows } from "./Rows"
 
-/** The MCP servers of each computer, which all agents there have. */
-export function ServerList() {
-  const isOnly = useNodes().places.length === 1
+/** The MCP servers of each computer: Git, which is there from the start, and those the person added. */
+export const ServerList = () => (
+  <PerComputer action={(place) => <AddTo place={place} label={`Add an MCP server to ${place.name}`} />}>
+    {(place) => (
+      <Rows>
+        <Git place={place} />
+        {place.view.servers.map((server) => (
+          <Server key={server.name} place={place} server={server} />
+        ))}
+      </Rows>
+    )}
+  </PerComputer>
+)
+
+/** Beside the page's title. The Store has the way to one's own too. */
+export function OpenApps() {
+  const navigator = useAppNavigator()
   return (
-    <PerComputer action={(place) => <AddTo place={place} label={`Add an MCP server to ${place.name}`} />}>
-      {(place) => {
-        const { servers } = place.view
-        if (servers.length === 0)
-          return isOnly ? (
-            <Empty title="No MCP servers" />
-          ) : (
-            <p className="px-3 text-sm text-muted-foreground">No MCP servers</p>
-          )
-        return (
-          <Rows>
-            {servers.map((server) => (
-              <Server key={server.name} place={place} server={server} />
-            ))}
-          </Rows>
-        )
-      }}
-    </PerComputer>
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label="Get more Apps"
+      title="Get more Apps"
+      onClick={() => navigator.openOverlay("store", { param: "apps" })}
+    >
+      <PlusIcon />
+    </Button>
   )
 }
 
-/** Beside the page's title. Where there are several computers each has its own, beside its name. */
-export function AddServer() {
-  const [place, ...others] = useNodes().places
-  if (place?.view.status !== "online" || others.length > 0) return null
-  return <AddTo place={place} label="Add an MCP server" />
-}
-
+/** A server of one's own, where there are several computers: beside the name of each. */
 function AddTo({ place, label }: { place: Place; label: string }) {
   const navigator = useAppNavigator()
   return (
@@ -63,9 +60,26 @@ function AddTo({ place, label }: { place: Place; label: string }) {
   )
 }
 
+/** It cannot be removed, as nobody could add it again: its program is a part of Veynode. */
+function Git({ place }: { place: Place }) {
+  const set = useMutation(nodeMutation("own_app/set", place.node))
+  return (
+    <Row icon={<Sticker kind="git" size="row" />} name="Git">
+      <Switch
+        aria-label="Use Git"
+        checked={place.view.ownApps.git}
+        disabled={set.isPending}
+        onCheckedChange={(installed) => set.mutate({ app: "git", installed })}
+      />
+      <NoRowActions />
+    </Row>
+  )
+}
+
 function Server({ place, server }: { place: Place; server: McpServerInfo }) {
   const { isHere, node } = place
   const { name, target, status, error, switchedOff = false } = server
+  const navigator = useAppNavigator()
   const connect = useMutation(nodeMutation("server/connect", node))
   const set = useMutation(nodeMutation("server/switch", node))
   const { signIn, isPending } = useServerSignIn()
@@ -107,6 +121,13 @@ function Server({ place, server }: { place: Place; server: McpServerInfo }) {
         onCheckedChange={(on) => set.mutate({ name, on })}
       />
       <RowActions of={name}>
+        {place.view.protocol >= EDIT_SERVER_PROTOCOL && (
+          <DropdownMenuItem
+            onClick={() => navigator.openOverlay("server-edit", { param: `${placeKey(place)} ${name}` })}
+          >
+            Edit
+          </DropdownMenuItem>
+        )}
         {!switchedOff && <DropdownMenuItem onClick={() => connect.mutate({ name })}>Connect again</DropdownMenuItem>}
         {mayListen !== undefined && (
           <DropdownMenuItem onClick={() => setMicrophones({ ...microphones, [key]: !mayListen })}>

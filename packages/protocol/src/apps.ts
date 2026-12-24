@@ -23,6 +23,8 @@ export type McpServerInfo = {
   name: string;
   /** The program it is, or its address. Without what is secret: variables and headers stay on the node. */
   target: string;
+  /** The names of its variables or headers. A node before 45 does not say. */
+  pairs?: string[] | undefined;
   /** `off`: it does not run now, and starts when it is needed. `sign_in`: it wants the person to sign in. */
   status: "off" | "connecting" | "ready" | "failed" | "sign_in";
   error?: string | undefined;

@@ -109,6 +109,7 @@ export type Results = {
   "computer_use/run": ScreenAnswer;
   "computer_use/release": null;
   "server/add": null;
+  "server/edit": null;
   "server/remove": null;
   "server/switch": null;
   /** The page to sign in on, for a browser on that computer. Null: it wants a client first (`needsClient`). */

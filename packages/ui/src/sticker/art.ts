@@ -71,6 +71,9 @@ const CHIP = "M19 10h26a9 9 0 0 1 9 9v26a9 9 0 0 1-9 9H19a9 9 0 0 1-9-9V19a9 9 0
 const FOUR =
   "M28 11Q31 7 36 7L42.5 7Q47.5 7 47.5 12L47.5 35Q47.5 37 49.5 37L52 37Q56 37 56 41L56 45.5Q56 49.5 52 49.5L49.5 49.5Q47.5 49.5 47.5 51.5L47.5 53.8Q47.5 58 43 58L38 58Q33.5 58 33.5 53.8L33.5 51.5Q33.5 49.5 31.5 49.5L13 49.5Q8 49.5 8 44.5L8 43Q8 38 11 34ZM32.3 37Q33.5 37 33.5 35.8L33.5 23.1Q33.5 21.5 32.6 22.8L23.4 35.7Q22.5 37 24.1 37Z"
 
+const BAG =
+  "M14 20h6v-2a12 12 0 0 1 24 0v2h6a4 4 0 0 1 4 3.7l2 25.8a6 6 0 0 1-6 6.5H14a6 6 0 0 1-6-6.5l2-25.8A4 4 0 0 1 14 20Z"
+
 export type Drawing = { tilt: number; sil: string; art: (p: Paint) => string }
 
 const filesTo = <Of>(of: (mark: (typeof fileMarks)[FileKind], nth: number) => Of) =>
@@ -318,6 +321,15 @@ export const drawings = {
       `<path d="M21 32h22 M21 32c11 0 9-12 21-12 M21 32c11 0 9 12 21 12" fill="none" stroke="${ink}" stroke-width="3.6" stroke-linecap="round"/>` +
       `<circle cx="20" cy="32" r="5.4" fill="${ink}"/><circle cx="43" cy="20" r="4.4" fill="${ink}"/><circle cx="44" cy="32" r="4.4" fill="${ink}"/><circle cx="43" cy="44" r="4.4" fill="${ink}"/>`,
   },
+  store: {
+    tilt: 5,
+    sil: BAG,
+    art: ([m, s, l, ink]) =>
+      `<path d="M20 24v-6a12 12 0 0 1 24 0v6h-5v-6a7 7 0 0 0-14 0v6Z" fill="${l}"/>` +
+      `<path d="M14 20h36a4 4 0 0 1 4 3.7l2 25.8a6 6 0 0 1-6 6.5H14a6 6 0 0 1-6-6.5l2-25.8A4 4 0 0 1 14 20Z" fill="${m}"/>` +
+      `<path d="M8.3 46h47.4l.3 3.5a6 6 0 0 1-6 6.5H14a6 6 0 0 1-6-6.5Z" fill="${s}"/>${pill(15, 24)}` +
+      line("M23 32a9 9 0 0 0 18 0", ink),
+  },
   /** It was refused. */
   stop: {
     tilt: -5,
@@ -368,5 +380,6 @@ export const defaultColor: Record<StickerKind, StickerColor> = {
   git: "orange",
   gear: "slate",
   newChat: "sage",
+  store: "steel",
   four: "blue",
 }

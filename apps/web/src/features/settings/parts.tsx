@@ -2,7 +2,6 @@ import {
   BellIcon,
   BotIcon,
   GlobeIcon,
-  LayoutGridIcon,
   LaptopIcon,
   type LucideIcon,
   MousePointerClickIcon,
@@ -18,11 +17,10 @@ import { NotConnected } from "../../shell/NotConnected"
 import { AccountView } from "./AccountView"
 import { AgentList, OpenStore } from "./AgentList"
 import { Appearance } from "./Appearance"
-import { AppList } from "./AppList"
 import { ComputerList, OpenAddComputer } from "./ComputerList"
 import { ComputerUse } from "./ComputerUse"
 import { Notifications } from "./Notifications"
-import { AddServer, ServerList } from "./ServerList"
+import { OpenApps, ServerList } from "./ServerList"
 import { WebBrowser } from "./WebBrowser"
 
 type Part = {
@@ -44,8 +42,7 @@ export const parts: Record<SettingsPart, Part> = {
   agents: { title: "Agents", icon: BotIcon, View: AgentList, Action: OpenStore },
   "computer-use": { title: "Computer use", icon: MousePointerClickIcon, View: ComputerUse },
   web: { title: "Browser", icon: GlobeIcon, View: WebBrowser },
-  apps: { title: "MCP Apps", icon: LayoutGridIcon, View: AppList },
-  servers: { title: "MCP servers", icon: PlugIcon, View: ServerList, Action: AddServer },
+  servers: { title: "MCP servers", icon: PlugIcon, View: ServerList, Action: OpenApps },
 }
 export const partNames = Object.keys(parts) as SettingsPart[]
 

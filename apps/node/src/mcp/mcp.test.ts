@@ -241,7 +241,9 @@ test("a server is tried when it is added, and what is secret stays on the node",
       : undefined,
   );
   expect(ready).toMatchObject({ name: "prices", status: "ready" });
-  expect(JSON.stringify(ready)).not.toContain("TOKEN");
+  // Its name is told, so that the person can change it. Its value is not.
+  expect(ready.pairs).toEqual(["TOKEN"]);
+  expect(JSON.stringify(ready)).not.toContain('"!"');
   expect(statSync(join(home, "data", "mcp-servers.json")).mode & 0o077).toBe(0);
   await ask("server/add", { name: "broken", config: { command: "/not/there", env: {} } });
   const failed = await find((message) =>
@@ -509,8 +511,8 @@ test("an App of Veynode's own needs no question, works only in the chat's folder
 
   await ask("own_app/set", { app: "git", installed: false });
   await find((message) => ("event" in message && message.event === "own_apps" ? true : undefined));
-  expect(await refusal(call("look", true))).toContain("not installed");
-  expect(await refusal(ask("app/open", { sessionId, appId: "git" }))).toContain("not installed");
+  expect(await refusal(call("look", true))).toContain("switched off");
+  expect(await refusal(ask("app/open", { sessionId, appId: "git" }))).toContain("switched off");
 });
 
 test("an agent has the tabs beside its own session", async () => {

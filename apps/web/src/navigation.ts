@@ -98,7 +98,6 @@ export const settingsPages = {
   agents: "/settings/agents",
   "computer-use": "/settings/computer-use",
   web: "/settings/web",
-  apps: "/settings/apps",
   servers: "/settings/servers",
 } as const satisfies Record<string, PageName>
 export type SettingsPart = keyof typeof settingsPages

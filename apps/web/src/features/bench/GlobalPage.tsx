@@ -7,7 +7,7 @@ import { type Place, placeKey, showsDesktop } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { NotConnected } from "../../shell/NotConnected"
 import { BackButton, Empty } from "../../shell/Page"
-import { BlankPage, Offers } from "./BlankPage"
+import { BlankPage, MoreApps, Offers } from "./BlankPage"
 import { carry, land, putBack } from "./carry"
 import { contentOf, type FromAbove, offeredAlone } from "./kinds"
 import { useLinks } from "./links"
@@ -102,6 +102,7 @@ function Blank() {
         {those.map((place) => (
           <OffersOf key={placeKey(place)} place={place} title={those.length > 1 ? place.name : undefined} />
         ))}
+        {those.length > 1 && <MoreApps />}
       </BlankPage>
     )
   if (online.length === 0) return <NotConnected main />

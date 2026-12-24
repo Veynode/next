@@ -3,6 +3,7 @@ import { Button, Spinner, Sticker } from "@veynode/ui"
 import type { ReactNode } from "react"
 
 import { SessionAppIcon } from "../../shell/AppIcon"
+import { useAppNavigator } from "../../navigation"
 import type { Offer } from "./kinds"
 import type { AppOffer } from "./offered-apps"
 
@@ -46,7 +47,7 @@ export function Offers({
           onClick={() => onChoose(what)}
         />
       ))}
-      {title === undefined && apps.length > 0 && <h2 className={`${HEADING} pt-4`}>Apps</h2>}
+      {title === undefined && <h2 className={`${HEADING} pt-4`}>Apps</h2>}
       {apps.map((app) => (
         <Row
           key={`${app.server} ${app.tool}`}
@@ -57,7 +58,21 @@ export function Offers({
           onClick={() => onChoose({ kind: app.kind, server: app.server, tool: app.tool })}
         />
       ))}
+      {title === undefined && <MoreApps />}
     </div>
+  )
+}
+
+/** Where there are several computers it is below all of them, as the Store is for all. */
+export function MoreApps() {
+  const navigator = useAppNavigator()
+  return (
+    <Row
+      icon={<Sticker kind="store" size={32} />}
+      title="More Apps"
+      detail="From the Store"
+      onClick={() => navigator.openOverlay("store", { param: "apps" })}
+    />
   )
 }
 

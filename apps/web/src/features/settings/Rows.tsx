@@ -114,3 +114,8 @@ export function RowActions({ of, children }: { of: string; children: ReactNode }
     </DropdownMenu>
   )
 }
+
+/** The room of a menu, in a row that has none among rows that do: what is before it stays in line with theirs. */
+export const NoRowActions = () => (
+  <Button variant="ghost" size="icon" className="invisible -mr-2 max-md:-mr-3" disabled aria-hidden />
+)

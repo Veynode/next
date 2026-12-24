@@ -71,7 +71,7 @@ export class McpServers {
 
   /** The server of an App that comes with Veynode. No agent gets it, and it is in no list. */
   own(app: OwnApp): McpServer {
-    if (!this.#ownApps.has(app)) throw new Error("This App is not installed. Settings has it");
+    if (!this.#ownApps.has(app)) throw new Error("This App is switched off in Settings, MCP servers");
     const known = this.#own.get(app);
     if (known) return known;
     const command = this.#programs[app].map((word) => JSON.stringify(word)).join(" ");
@@ -85,7 +85,7 @@ export class McpServers {
     return server;
   }
 
-  /** It was uninstalled: its program ends. */
+  /** It was switched off: its program ends. */
   endOwn(app: OwnApp): void {
     void this.#own.get(app)?.close();
     this.#own.delete(app);
@@ -104,6 +104,32 @@ export class McpServers {
     this.#tell("servers");
     // So that the person sees at once whether it works.
     this.#look(name);
+  }
+
+  /** Whether it is switched on stays, and its sign-in while the address does. */
+  edit({ name, config }: Params<"server/edit">): void {
+    const before = this.get(name);
+    const { switchedOff, signIn } = this.#store.all()[name] ?? {};
+    const had = "url" in before.config ? before.config.headers : before.config.env;
+    const filled = (pairs: Record<string, string | null>) =>
+      Object.fromEntries(
+        Object.entries(pairs).map(([key, value]) => {
+          const now = value ?? (Object.hasOwn(had, key) ? had[key] : undefined);
+          if (now === undefined) throw new Error(`${key} has no value yet. Write one`);
+          return [key, now];
+        }),
+      );
+    const next: McpServerConfig =
+      "url" in config
+        ? { url: config.url, headers: filled(config.headers) }
+        : { command: config.command, env: filled(config.env) };
+    const isSameService = "url" in next && "url" in before.config && next.url === before.config.url;
+    const kept: KeptServer = { ...next, switchedOff, ...(isSameService && { signIn }) };
+    this.#store.set(name, kept);
+    this.#servers.set(name, this.#make(name, kept));
+    void before.close();
+    this.#tell("servers");
+    if (!switchedOff) this.#look(name);
   }
 
   remove(name: string): void {

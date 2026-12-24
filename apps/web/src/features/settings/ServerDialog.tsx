@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
-import type { Params } from "@veynode/protocol"
+import type { McpServerInfo } from "@veynode/protocol"
 import {
   Button,
   CodeBlock,
@@ -20,7 +20,7 @@ import { type Place, placeKey } from "../../data/nodes"
 import { Labeled } from "../../shell/Labeled"
 import { useServerSignIn } from "../../shell/server-sign-in"
 import { useShake } from "../../shell/use-shake"
-import { pairsOf } from "./pairs"
+import { changedPairs, keptPairs, pairsOf } from "./pairs"
 
 const field: ComponentProps<"input"> = {
   autoCapitalize: "none",
@@ -43,28 +43,61 @@ export const ServerDialog: OverlayComponent = ({ overlay, close }) => {
       <DialogHeader className="pr-10">
         <DialogTitle className="leading-normal">{title}</DialogTitle>
       </DialogHeader>
-      {place && <ServerForm node={place.node} onAdded={close} />}
+      {place && <ServerForm node={place.node} onDone={close} />}
     </>
   )
 }
 
-function ServerForm({ node, onAdded }: { node: Place["node"]; onAdded: () => void }) {
-  const [name, setName] = useState("")
-  const [target, setTarget] = useState("")
-  const [more, setMore] = useState("")
-  const remote = /^https?:\/\//i.test(target.trim())
+/** Changes one that is there: `param` is its computer and its name. That stays, as chats know its Apps by it. */
+export const EditServerDialog: OverlayComponent = ({ overlay, close }) => {
+  const { places } = useNodes()
+  const [at = "", ...words] = (overlay.param ?? "").split(" ")
+  const name = words.join(" ")
+  const place = places.find((one) => placeKey(one) === at)
+  const server = place?.view.servers.find((one) => one.name === name)
+  return (
+    <>
+      <DialogHeader className="pr-10">
+        <DialogTitle className="leading-normal">{server ? `Edit ${name}` : `${name} is not here`}</DialogTitle>
+      </DialogHeader>
+      {place && server && <ServerForm node={place.node} server={server} onDone={close} />}
+    </>
+  )
+}
+
+type ServerFormProps = {
+  node: Place["node"]
+  /** The one to change. */
+  server?: McpServerInfo
+  onDone: () => void
+}
+
+const isAddress = (target: string) => /^https?:\/\//i.test(target.trim())
+
+function ServerForm({ node, server, onDone }: ServerFormProps) {
+  const [name, setName] = useState(server?.name ?? "")
+  const [target, setTarget] = useState(server?.target ?? "")
+  const [more, setMore] = useState(() => keptPairs(server?.pairs ?? [], isAddress(target)))
+  const remote = isAddress(target)
 
   const adding = useMutation({
-    mutationFn: async (server: Params<"server/add">) => {
+    mutationFn: async (pairs: Record<string, string>) => {
+      const at = target.trim()
+      if (server) {
+        const changed = changedPairs(pairs)
+        const config = remote ? { url: at, headers: changed } : { command: at, env: changed }
+        return await node.request("server/edit", { name: server.name, config })
+      }
       // One of this name may be on its way out.
       await node.settle()
-      return await node.request("server/add", server)
+      const config = remote ? { url: at, headers: pairs } : { command: at, env: pairs }
+      return await node.request("server/add", { name: name.trim(), config })
     },
-    onSuccess: onAdded,
+    onSuccess: onDone,
   })
   const busy = adding.isPending
-  // What the node refuses is a name that is taken.
-  const nameField = useShake(adding.error)
+  // What the node refuses is a name that is taken, or a value that is missing.
+  const refused = useShake(adding.error)
   const moreField = useRef<HTMLTextAreaElement>(null)
   const add = () => {
     if (!name.trim() || !target.trim() || busy) return
@@ -76,8 +109,7 @@ function ServerForm({ node, onAdded }: { node: Place["node"]; onAdded: () => voi
       })
       return shake(moreField.current!)
     }
-    const config = remote ? { url: target.trim(), headers: pairs } : { command: target.trim(), env: pairs }
-    adding.mutate({ name: name.trim(), config })
+    adding.mutate(pairs)
   }
   return (
     <form
@@ -87,13 +119,16 @@ function ServerForm({ node, onAdded }: { node: Place["node"]; onAdded: () => voi
         add()
       }}
     >
-      <Labeled label="Name">
-        {(id) => <Input {...field} ref={nameField} id={id} value={name} onChange={(e) => setName(e.target.value)} />}
-      </Labeled>
+      {!server && (
+        <Labeled label="Name">
+          {(id) => <Input {...field} ref={refused} id={id} value={name} onChange={(e) => setName(e.target.value)} />}
+        </Labeled>
+      )}
       <Labeled label="Command or address">
         {(id) => (
           <Input
             {...field}
+            ref={server && refused}
             id={id}
             placeholder="npx -y some-server"
             value={target}
@@ -117,7 +152,7 @@ function ServerForm({ node, onAdded }: { node: Place["node"]; onAdded: () => voi
       </Labeled>
       <Button type="submit" size="lg" disabled={!name.trim() || !target.trim() || busy}>
         {busy && <Spinner />}
-        Add
+        {server ? "Save" : "Add"}
       </Button>
     </form>
   )

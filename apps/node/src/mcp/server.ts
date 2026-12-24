@@ -84,6 +84,7 @@ export class McpServer {
     return {
       name: this.name,
       target: "url" in this.config ? this.config.url : this.config.command,
+      pairs: Object.keys("url" in this.config ? this.config.headers : this.config.env),
       status: this.#status,
       error: this.#error,
       ...(this.#switchedOff && { switchedOff: true }),

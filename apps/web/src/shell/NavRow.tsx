@@ -5,18 +5,23 @@ import { SidebarMenuButton, SidebarMenuItem } from "@veynode/ui"
 import { isGlobal, isSession, type PageName, useAppNavigator } from "../navigation"
 
 type NavRowProps = {
-  page: PageName
-  to: string
   icon: ReactNode
   label: string
-  /** The dialog that a wide screen opens instead, over the page that is there. */
-  overlay?: string
   /** How many things are there. None is not said. */
   count?: number
   ref?: Ref<HTMLLIElement>
-}
+} & (
+  | {
+      page: PageName
+      to: string
+      /** The dialog that a wide screen opens instead, over the page that is there. */
+      overlay?: string
+    }
+  /** It has no page: a dialog everywhere. */
+  | { page?: never; to?: never; overlay: string }
+)
 
-/** A list's row that leads to a page, marked while that page is open beside the list. */
+/** A list's row that leads to a page or a dialog, marked while that page is open beside the list. */
 export function NavRow({ page, to, icon, label, overlay, count = 0, ref }: NavRowProps) {
   const navigator = useAppNavigator()
   const wide = useMode() !== "stack"
@@ -30,7 +35,11 @@ export function NavRow({ page, to, icon, label, overlay, count = 0, ref }: NavRo
         tooltip={label}
         isActive={wide && open}
         render={
-          wide && overlay ? <button type="button" onClick={() => navigator.openOverlay(overlay)} /> : <Link to={to} />
+          overlay && (wide || to === undefined) ? (
+            <button type="button" onClick={() => navigator.openOverlay(overlay)} />
+          ) : (
+            <Link to={to!} />
+          )
         }
       >
         {icon}

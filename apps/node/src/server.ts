@@ -776,6 +776,10 @@ export function serve(options: ServerOptions) {
       servers.add(params.name, params.config);
       return null;
     },
+    "server/edit": (params) => {
+      servers.edit(params);
+      return null;
+    },
     "server/remove": (params) => {
       servers.remove(params.name);
       return null;

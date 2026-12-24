@@ -77,6 +77,12 @@ const serverConfig = z.union([
   z.object({ url: z.url({ protocol: /^https?$/ }), headers: pairs }),
 ]);
 export type McpServerConfig = z.infer<typeof serverConfig>;
+/** Null: the value it has. The page does not know it, as it may be a secret. */
+const changedPairs = z.record(z.string().min(1), z.string().nullable());
+const changedConfig = z.union([
+  z.object({ command: z.string().trim().min(1), env: changedPairs }),
+  z.object({ url: z.url({ protocol: /^https?$/ }), headers: changedPairs }),
+]);
 
 const terminalConfig = z.object({
   theme: z.enum(TERMINAL_THEMES),
@@ -398,6 +404,8 @@ const requestSchemas = {
   /** The turn of that agent is over, and another one may. `stopped`: the person ended it, so what still runs is given up. */
   "computer_use/release": z.object({ sessionId, stopped: z.boolean() }),
   "server/add": z.object({ name: serverName, config: serverConfig }),
+  /** All of what it is now. Its name stays: chats know its Apps by it. */
+  "server/edit": z.object({ name: serverName, config: changedConfig }),
   "server/remove": z.object({ name: serverName }),
   /** Off, it does not run, and no agent gets it. */
   "server/switch": z.object({ name: serverName, on: z.boolean() }),

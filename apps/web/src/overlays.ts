@@ -74,11 +74,15 @@ export const overlays = {
   "server-client": {
     view: later(async () => (await import("./features/settings/ServerDialog")).ServerClientDialog, WAITING),
   },
+  "server-edit": {
+    view: later(async () => (await import("./features/settings/ServerDialog")).EditServerDialog, WAITING),
+  },
   settings: {
     view: later(async () => (await import("./features/settings/SettingsDialog")).SettingsDialog, WAITING_PAGES),
     paged: true,
   },
   steps: { view: later(async () => (await import("./features/bench/chat/StepsOverlay")).StepsOverlay, WAITING) },
+  "store-app": { view: later(async () => (await import("./features/store/StoreAppDialog")).StoreAppDialog, WAITING) },
   tab: { view: later(async () => (await import("./features/bench/TabDialog")).TabDialog, WAITING) },
   store: {
     view: later(async () => (await import("./features/store/StoreDialog")).StoreDialog, WAITING_PAGES),

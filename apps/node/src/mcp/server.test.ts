@@ -130,6 +130,28 @@ test("a server is asked at the start when an older Veynode did not keep which of
   await servers.close();
 });
 
+test("a changed server keeps what the page does not know, and its sign-in only at the same address", async () => {
+  const store = new McpConfigStore(home);
+  const signIn = { client: { client_id: "c" } } as never;
+  store.set("mail", { url: "https://a.test/mcp", headers: { "X-Key": "secret" }, switchedOff: true, signIn });
+  const servers = new McpServers(store, new OwnAppStore(home), { git: [] });
+  expect(servers.get("mail").info.pairs).toEqual(["X-Key"]);
+  const edit = (url: string, headers: Record<string, string | null>) =>
+    servers.edit({ name: "mail", config: { url, headers } });
+
+  edit("https://a.test/mcp", { "X-Key": null, "X-Team": "red" });
+  expect(store.all().mail).toEqual({
+    ...{ url: "https://a.test/mcp", headers: { "X-Key": "secret", "X-Team": "red" } },
+    ...{ switchedOff: true, signIn },
+  });
+  expect(() => edit("https://a.test/mcp", { "X-Other": null })).toThrow("X-Other has no value");
+
+  edit("https://b.test/mcp", {});
+  expect(store.all().mail?.signIn).toBeUndefined();
+  expect(servers.get("mail").info).toMatchObject({ target: "https://b.test/mcp", pairs: [], switchedOff: true });
+  await servers.close();
+});
+
 test("a program is started once to know its icon, which is kept", async () => {
   const store = new McpConfigStore(home);
   store.set("apps", { command: `"${process.execPath}" "${join(home, "apps.cjs")}"`, env: {} });
