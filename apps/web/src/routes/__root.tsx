@@ -40,6 +40,10 @@ export const Route = createRootRoute({
         name: "viewport",
         content: "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover",
       },
+      {
+        name: "description",
+        content: "Your coding agents, terminals and desktops, on all your computers, in one place.",
+      },
       { title: titleOf(matches.at(-1)?.staticData.page?.title, matches.at(-1)?.params) },
       // On an iPhone's home screen. The page is drawn under the status bar, whose words are black or white by what is
       // there (iOS 27.3). iOS keeps the style from when the page was put there. `--stack-window` in app.css goes with it.
@@ -98,7 +102,7 @@ function App() {
   const [isSeen, setSeen] = useState(false)
   return (
     <MotionProvider>
-      {started && <Live />}
+      {started && <Live isSeen={isSeen} />}
       {!isSeen && <Splash started={started} onGone={() => setSeen(true)} />}
     </MotionProvider>
   )
@@ -116,7 +120,8 @@ const Notices = later(async () => (await import("../shell/notices")).Notices, nu
 /** The window of `vn desktop` shows web pages itself, over the tabs they are in. */
 const WebViews = later(async () => (await import("../features/bench/web/WebViews")).WebViews, null)
 
-function Live() {
+/** `isSeen`: the logo has made way for the page. */
+function Live({ isSeen }: { isSeen: boolean }) {
   const router = useRouter()
   const [navigator] = useState(() => createAppNavigator(router, { base: BASE, overlays }))
   const [queries] = useState(() => createQueryClient(tell))
@@ -145,7 +150,12 @@ function Live() {
   // Each has to be seen to its end, also by whoever is signed in and has computers.
   const isLed = useAtomValue(mailedLink) !== undefined
   const hasNewCode = useAtomValue(newRecoveryCode) !== undefined
-  useEffect(loadTheRest, [])
+  const isAtGate = HOSTED && (computers.length === 0 || isLed || hasNewCode)
+  // On a slow line the rest would hold up the sign-in, which needs none of it.
+  const wantsRest = !isAtGate || isSeen
+  useEffect(() => {
+    if (wantsRest) loadTheRest()
+  }, [wantsRest])
   useEffect(() => {
     const settle = () => nodes.view().places.forEach(({ node }) => void node.settle())
     window.addEventListener("pagehide", settle)
@@ -158,7 +168,7 @@ function Live() {
         breakpoint={MOBILE_BREAKPOINT}
         title={({ notFound, stack }) => titleOf(notFound ? undefined : stack.at(-1)?.title, stack.at(-1)?.params)}
       >
-        {Gate && (computers.length === 0 || isLed || hasNewCode) ? <Gate /> : <Shell />}
+        {Gate && isAtGate ? <Gate /> : <Shell />}
         {windowBridge() && <WebViews />}
         <LinkMenu />
         <Notices />

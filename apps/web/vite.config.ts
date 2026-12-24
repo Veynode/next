@@ -128,6 +128,9 @@ const policyOf = (scripts: Iterable<string>) =>
 /** Cloudflare leaves out a longer line of `_headers`, and then nothing holds the page to its policy. */
 const MOST_OF_A_LINE = 2000
 
+/** What Cloudflare says of a file by itself. */
+const REVALIDATE = "public, max-age=0, must-revalidate"
+
 /**
  * Writes that policy: for veynode.com/next/ into `_headers`, beside install.sh and install.ps1, which are there too. And else into
  * `gateway-policy`, for a gateway of one's own: it sends the same files as a computer (apps/node/src/server/web.ts).
@@ -159,8 +162,15 @@ const policy: Plugin = {
         "X-Content-Type-Options: nosniff",
         "Referrer-Policy: no-referrer",
         "Strict-Transport-Security: max-age=31536000",
+        // Else Cloudflare writes the script of its statistics into the pages, where the policy stops it.
+        `Cache-Control: ${REVALIDATE}, no-transform`,
       ]
-      await writeFile(join(out, "_headers"), ["/next/*", line, ...others.map((one) => `  ${one}`), ""].join("\n"))
+      // Cloudflare compresses nothing that has it, so the scripts and styles go without.
+      const assets = ["/next/assets/*", "  ! Cache-Control", `  Cache-Control: ${REVALIDATE}`]
+      await writeFile(
+        join(out, "_headers"),
+        ["/next/*", line, ...others.map((one) => `  ${one}`), ...assets, ""].join("\n"),
+      )
       for (const script of ["install.sh", "install.ps1"]) await copyFile(join("hosted", script), join(out, script))
     },
   },
