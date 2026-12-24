@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { listDisplays } from "./displays";
+import { isSpeech, Speech } from "./speech";
 import type { Watching } from "./terminal";
 import { listWindows, pictureOfScreen, pictureOfWindow } from "./windows";
 
@@ -196,13 +197,21 @@ export class Desktop {
       });
       return shown;
     };
+    const pass = (message: Uint8Array<ArrayBuffer>) =>
+      void (socket?.readyState === WebSocket.OPEN && socket.send(message));
+    const speech = new Speech(pass);
     const watching: Watching = {
-      type: (message) => void (socket?.readyState === WebSocket.OPEN && socket.send(new Uint8Array(message))),
+      type: (message) => {
+        const own = new Uint8Array(message);
+        if (isSpeech(own)) speech.add(own);
+        else pass(own);
+      },
       // A page says by itself which pictures it has drawn, and the screen keeps its size.
       ack: () => {},
       resize: () => {},
       leave: () => {
         left = true;
+        speech.end();
         this.#controls.delete(watching);
         if (this.#last === watching) {
           // One that went before it had the control has not taken it from the one that has it, or is waited for.
