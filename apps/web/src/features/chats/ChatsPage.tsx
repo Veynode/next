@@ -1,7 +1,9 @@
 import { useMode } from "@veynode/navigation/react"
 import { motion, SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu, Sticker } from "@veynode/ui"
 
+import { usePageIsOld } from "../../data/new-page"
 import { useNode, useNodes } from "../../data/node"
+import { hasUpdate } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { computerUser } from "../../shell/computer-use"
 import { later } from "../../shell/later"
@@ -17,6 +19,8 @@ const SessionList = later(async () => (await import("../agents/SessionList")).Se
 /** Seldom there. */
 const UsedComputers = later(async () => (await import("./UsedComputers")).UsedComputers, null)
 
+const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNotice, null)
+
 /** With `layoutScroll` a chat that is dragged stays under the pointer while the list scrolls. */
 const Content = motion.create(SidebarContent)
 
@@ -30,6 +34,7 @@ export function ChatsPage() {
   const navigator = useAppNavigator()
   const { status } = useNode()
   const { places, sessions } = useNodes()
+  const pageIsOld = usePageIsOld()
   // On a wide screen the page beside the list says it.
   const phone = useMode() === "stack"
   const start = useNeverStarted() && phone
@@ -78,6 +83,7 @@ export function ChatsPage() {
         )}
       </Content>
       {places.some(computerUser) && <UsedComputers />}
+      {(pageIsOld || places.some(hasUpdate)) && <UpdateNotice />}
       {offline && sessions.length > 0 && (
         <SidebarFooter
           role="status"

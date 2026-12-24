@@ -1,10 +1,14 @@
+import { closeSync, openSync, writeSync } from "node:fs";
 import { getCACertificates } from "node:tls";
 
 /** It comes to its end however slowly, but not when nothing has come for so long. */
 const SILENT_MS = 30_000;
 
-/** What is at an address, whole. */
-export async function bytesAt(url: URL, headers: Record<string, string> = {}): Promise<Uint8Array> {
+/** What is at an address, part after part as it comes. `size`: of all of it, where that is known. */
+async function* partsAt(
+  url: URL,
+  headers: Record<string, string> = {},
+): AsyncGenerator<{ part: Uint8Array; size: number | undefined }> {
   const stuck = new AbortController();
   const watch = setTimeout(() => stuck.abort(new Error("nothing came any more")), SILENT_MS);
   try {
@@ -12,13 +16,43 @@ export async function bytesAt(url: URL, headers: Record<string, string> = {}): P
     const tls = { ca: [...getCACertificates("default"), ...getCACertificates("system")] };
     const response = await fetch(url, { headers, signal: stuck.signal, tls });
     if (!response.ok) throw new Error(`the answer was ${response.status}`);
-    const parts: Uint8Array[] = [];
+    const size = Number(response.headers.get("content-length")) || undefined;
     for await (const part of response.body!) {
-      parts.push(part);
+      yield { part, size };
       watch.refresh();
     }
-    return Buffer.concat(parts);
   } finally {
     clearTimeout(watch);
   }
+}
+
+/** What is at an address, whole. */
+export async function bytesAt(url: URL, headers: Record<string, string> = {}): Promise<Uint8Array> {
+  const parts: Uint8Array[] = [];
+  for await (const { part } of partsAt(url, headers)) parts.push(part);
+  return Buffer.concat(parts);
+}
+
+/** Puts what is at an address into a file, as it comes. It answers with its hash. */
+export async function fileAt(
+  url: URL,
+  file: string,
+  algorithm: "sha256" | "sha512",
+  onShare: (share: number) => void = () => {},
+): Promise<Buffer> {
+  const hasher = new Bun.CryptoHasher(algorithm);
+  const output = openSync(file, "w");
+  let length = 0;
+  try {
+    for await (const { part, size } of partsAt(url)) {
+      hasher.update(part);
+      // All of it: a disk may take less than it was given.
+      for (let at = 0; at < part.length;) at += writeSync(output, part, at);
+      length += part.length;
+      if (size !== undefined) onShare(Math.min(1, length / size));
+    }
+  } finally {
+    closeSync(output);
+  }
+  return hasher.digest();
 }

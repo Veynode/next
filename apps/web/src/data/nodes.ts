@@ -27,6 +27,9 @@ export const YOURS_SINCE = 35
 export const yoursAt = ({ view }: Place): { id: string; name: string } | undefined =>
   view.webEngines && view.protocol >= YOURS_SINCE ? yoursOf(view.webEngines, view.config.web) : undefined
 
+/** Whether a newer version than its own waits for this computer. */
+export const hasUpdate = ({ view }: Place): boolean => view.status === "online" && view.update?.next !== undefined
+
 /** In place of an id, of the computer this page comes from. */
 export const OWN = "main"
 

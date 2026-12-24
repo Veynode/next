@@ -32,6 +32,7 @@ import {
   type Session,
   type SessionEvent,
   type SessionState,
+  type Update,
   type WebEngines,
   ASKED_AGAIN_PROTOCOL,
 } from "@veynode/protocol"
@@ -80,6 +81,8 @@ export type NodeView = {
   computers: Computer[]
   /** What can show web pages there. Undefined: it has no tabs for them. */
   webEngines: WebEngines | undefined
+  /** Its version, and a newer one. Undefined: it cannot update itself, as in development and before 49. */
+  update: Update | undefined
   /** Undefined: it said nothing yet, or is of an older version, which has no tabs there. */
   global: GlobalTabs | undefined
 }
@@ -123,6 +126,7 @@ const nothingYet: NodeView = {
   hasDesktop: undefined,
   computers: [],
   webEngines: undefined,
+  update: undefined,
   global: undefined,
 }
 const notLoaded: SessionView = {
@@ -941,6 +945,7 @@ export class NodeStore {
           hasDesktop: event.hasDesktop,
           computers: event.computers,
           webEngines: event.webEngines,
+          update: event.update,
           global: event.global,
         })
         if (event.global) this.#keepBench(event.global.session.id, event.global.bench.tabs)
@@ -984,6 +989,8 @@ export class NodeStore {
         return this.#show({ webEngines: event.webEngines })
       case "own_apps":
         return this.#show({ ownApps: event.ownApps })
+      case "update":
+        return this.#show({ update: event.update })
       case "config":
         return this.#show({ config: event.config })
       case "computers":

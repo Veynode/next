@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 48;
+export const PROTOCOL_VERSION = 49;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 24;
 /** Since this one, `session/prompt` and `session/unqueue` can be asked again when nobody knows whether they arrived. */
@@ -14,6 +14,8 @@ export const QUOTA_PROTOCOL = 44;
 export const EDIT_SERVER_PROTOCOL = 45;
 /** Since this one a chat can have the screen of another computer beside it: the tab `screen`. */
 export const SCREEN_PROTOCOL = 48;
+/** Since this one a computer gets its own updates: `update/check`, `update/now`. */
+export const UPDATE_PROTOCOL = 49;
 /** The code a node closes a socket with whose page did not say its key: it hears and says nothing. */
 export const LOCKED = 4001;
 
@@ -39,5 +41,6 @@ export { NO_ZOOM } from "./no-zoom";
 export { type AppCsp, sandboxDocument, sandboxResponse, sandboxUrl, sharedSandboxResponse } from "./sandbox";
 export * from "./session";
 export * from "./selection";
+export * from "./update";
 export * from "./web";
 export * from "./window";

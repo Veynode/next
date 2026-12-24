@@ -50,6 +50,7 @@ import { Notices } from "./server/notices";
 import { isPushService, MOST_PUSHED, push } from "./server/push";
 import { Others } from "./server/others";
 import { RelayLine } from "./server/relay-line";
+import { type Updater, Updates } from "./server/updates";
 import { webApp } from "./server/web";
 import type { AccountStore } from "./store/account-store";
 import type { ConfigStore } from "./store/config";
@@ -120,6 +121,8 @@ export type ServerOptions = {
   config: ConfigStore;
   /** Where the other computers in the local network connect. */
   peers: Pick<DevicesOptions, "port" | "addresses">;
+  /** Undefined in development: there is nothing to put another version in the place of. */
+  updater?: Updater | undefined;
 };
 
 /**
@@ -131,6 +134,11 @@ const ONLY_HERE = /^(account|window)\/|^server\/sign_in$/;
 
 /** This often the gateway hears that this computer is there. It connects none that did not say so for a day. */
 const CONFIRM_MS = 12 * 3600_000;
+
+/** No update by itself this shortly before a prompt that the person chose a time for. */
+const DUE_MS = 15 * 60_000;
+/** They take long, and nothing else says that they go on. */
+const INSTALLS = /^(agent\/(install|add)|web\/install)$/;
 
 /** What Global can open by itself. An App only by its entry: the others are of a conversation. */
 const ALONE: ReadonlySet<Params<"bench/open">["kind"]> = new Set(["entry", "web", "terminal", "desktop"]);
@@ -433,6 +441,28 @@ export function serve(options: ServerOptions) {
     () => toAll({ event: "web_engines", webEngines: pages.engines }),
     (tabId) => sessions.hasWebTab(tabId),
   );
+
+  /** Agents or a browser that are being installed. */
+  let installing = 0;
+  const updates =
+    options.updater &&
+    new Updates({
+      updater: options.updater,
+      isAutomatic: () => config.get().autoUpdate,
+      interrupted: () => sessions.atWork().map(({ id, title }) => ({ sessionId: id, title: title || "New chat" })),
+      // The window would close, and come back over what the person does.
+      isInUse: () =>
+        pages.hasWindow ||
+        desktop.isControlled ||
+        computer.using !== null ||
+        installing > 0 ||
+        sessions.isDueWithin(DUE_MS),
+      tell: (update) => toAll({ event: "update", update }),
+    });
+  const updating = () => {
+    if (!updates) throw new Error("This Veynode was not installed, but runs from its source");
+    return updates;
+  };
 
   let called = name();
   config.onChange(() => {
@@ -878,15 +908,24 @@ export function serve(options: ServerOptions) {
     },
     "notices/attend": ({ ago }, { data }) => {
       data.attendedAt = ago === null ? undefined : Date.now() - ago;
+      if (ago !== null) updates?.used(Date.now() - ago);
       notices.look();
       return null;
     },
+    "update/check": () => done(updating().check()),
+    "update/now": ({ anyway }) => updating().change(anyway),
   };
 
   async function answer<M extends Method>(method: M, params: Params<M>, socket: Socket): Promise<Results[M]> {
     if (socket.data.remote && ONLY_HERE.test(method))
       throw new Error("Only Veynode on that computer itself can do this");
-    return await answers[method](params, socket);
+    if (!INSTALLS.test(method)) return await answers[method](params, socket);
+    installing += 1;
+    try {
+      return await answers[method](params, socket);
+    } finally {
+      installing -= 1;
+    }
   }
 
   function begin(socket: Socket): void {
@@ -908,6 +947,7 @@ export function serve(options: ServerOptions) {
       name: thisComputer(),
       hasDesktop: hasDesktop(),
       webEngines: pages.engines,
+      update: updates?.now,
       computers: socket.data.remote ? [] : devices.list(),
     });
   }
@@ -920,6 +960,7 @@ export function serve(options: ServerOptions) {
     if (typeof message !== "string") {
       if (message.length < 4) return socket.close(1007, "Not a channel's message");
       const { channel, payload } = readFrame(message);
+      updates?.used();
       // One that was closed a moment ago may still get some.
       return socket.data.channels.get(channel)?.type(payload);
     }
@@ -972,6 +1013,7 @@ export function serve(options: ServerOptions) {
       config.close();
       drafts.close();
       notices.stop();
+      updates?.stop();
       sessions.close();
       const ended = agentsEnded();
       options.terminals.close();

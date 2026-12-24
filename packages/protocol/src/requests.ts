@@ -97,6 +97,7 @@ const computerName = z.string().trim().min(1).max(100);
 export const settings = z.object({
   terminal: terminalConfig,
   computerUse: z.boolean(),
+  autoUpdate: z.boolean(),
   web: webConfig,
   icon: chosenIcon.optional(),
   name: computerName.optional(),
@@ -516,6 +517,13 @@ const requestSchemas = {
    * it there. Said again and again, as they may just walk away.
    */
   "notices/attend": z.object({ ago: z.number().min(0).nullable() }),
+  /** Looks now whether there is a newer version. It is also looked for every few hours. */
+  "update/check": z.object({}),
+  /**
+   * Changes to the newer version, which ends this connection for some seconds. While chats are at work it does nothing
+   * but say which, until it is asked with `anyway`.
+   */
+  "update/now": z.object({ anyway: z.boolean() }),
 };
 
 export type Method = keyof typeof requestSchemas;

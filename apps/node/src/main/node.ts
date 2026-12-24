@@ -25,6 +25,7 @@ import { type Here, pageOf, portIsTaken } from "./background";
 import { placeHolder } from "./holder";
 import { ownGateway, portTaken, usualGateway } from "./own-gateway";
 import { lasting } from "./service";
+import { updaterFor } from "./updater";
 
 type Options = Here & {
   dev: boolean;
@@ -126,6 +127,15 @@ export async function runNode(here: Options): Promise<void> {
   /** Whoever starts the window from the Dock has not set it. */
   const inFolder = process.env.VEYNODE_HOME === undefined ? [] : ["/usr/bin/env", `VEYNODE_HOME=${root}`];
 
+  const web = new WebPages({
+    home,
+    own: join(root, "electron"),
+    program: built("window"),
+    agentBrowser: agentBrowser(),
+    command: compiled ? [...inFolder, lasting(process.execPath), "desktop"] : undefined,
+    alone: process.platform === "darwin" ? [...itself, "alone", "--"] : undefined,
+    page: pageOf(here),
+  });
   const options: ServerOptions = {
     port,
     origins,
@@ -151,15 +161,8 @@ export async function runNode(here: Options): Promise<void> {
             ...(existsSync(displays) && { displays }),
           },
     ),
-    web: new WebPages({
-      home,
-      own: join(root, "electron"),
-      program: built("window"),
-      agentBrowser: agentBrowser(),
-      command: compiled ? [...inFolder, lasting(process.execPath), "desktop"] : undefined,
-      alone: process.platform === "darwin" ? [...itself, "alone", "--"] : undefined,
-      page: pageOf(here),
-    }),
+    web,
+    updater: updaterFor(here, isBackground, () => web.hasWindow),
     agentDesktop: agentDesktopProgram,
     holder: holder === undefined ? undefined : { program: holder, guide: join(brought, "permission-guide") },
     holdOffSleep,

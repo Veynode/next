@@ -26,6 +26,8 @@ export type Config = {
   computerUse: boolean;
   /** The browser that is a tab beside a session. */
   web: WebConfig;
+  /** Whether it changes to a new version by itself, while nobody and no agent uses it. */
+  autoUpdate: boolean;
   /** This computer's, wherever it is shown. Without one it has the usual one of its kind. */
   icon?: ChosenIcon | undefined;
   /** What the person calls this computer, wherever it is shown. Without it, it is called as its system says. */
@@ -37,5 +39,6 @@ export type Config = {
 export const defaultConfig: Config = {
   terminal: { theme: "Default", fontFamily: "JetBrains Mono", fontSize: 13 },
   computerUse: true,
+  autoUpdate: true,
   web: { engine: AUTO_ENGINE, closedToAgents: [] },
 };

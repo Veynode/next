@@ -10,10 +10,11 @@ import type { Download } from "./registry";
 const INSTALL_MS = 30 * 60_000;
 const NPM = "https://registry.npmjs.org";
 
-const npm = () => (process.env.VEYNODE_REGISTRY || NPM).replace(/\/$/, "");
+/** The registry that packages come from, without a `/` at its end. */
+export const npm = () => (process.env.VEYNODE_REGISTRY || NPM).replace(/\/$/, "");
 
 /** Puts all of it at `folder`, or nothing. */
-async function whole<T>(folder: string, fill: (at: string) => Promise<T>): Promise<T> {
+export async function whole<T>(folder: string, fill: (at: string) => Promise<T>): Promise<T> {
   const at = `${folder}.new-${crypto.randomUUID()}`;
   mkdirSync(at, { recursive: true });
   try {

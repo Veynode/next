@@ -17,6 +17,8 @@ npm dist-tag add @veynode/cli@0.1.9 latest   # new installs get this one again
 npm deprecate @veynode/cli@0.2.0 "Broken: install 0.2.1"
 ```
 
+Computers update themselves within hours of `latest` (one with a beta follows `next` too). Those that have the broken one do not go back to a lower number, so do not wait with the next step.
+
 Then release what was good under a higher number. One that npm has seen is gone, also after `npm unpublish`.
 
 ## What is at veynode.com/next/

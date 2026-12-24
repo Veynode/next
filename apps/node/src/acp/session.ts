@@ -765,6 +765,20 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#disconnect(this.#working && this.#cancelled ? "hangs" : undefined);
   }
 
+  /**
+   * The end of this process would break something off: the agent's work, what it does in the background, a question, or
+   * a wakeup, which only its process knows of.
+   */
+  get isAtWork(): boolean {
+    const { status, takeover } = this.session;
+    return this.#isBusy || this.#works || status !== "idle" || takeover !== undefined || this.#timers.hasWakeup;
+  }
+
+  /** Something that the person chose a time for is due within so many ms. */
+  isDueWithin(ms: number): boolean {
+    return this.#later.isWithin(ms);
+  }
+
   /** Whether the agent works: on what the person asked, or on something it began itself. */
   get #works(): boolean {
     return this.#working || this.#unlisted.turns > 0;

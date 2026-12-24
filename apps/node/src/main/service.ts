@@ -15,7 +15,7 @@ const TRIES = 40;
 /** By which a program finds the desktop of a Linux computer. */
 const DESKTOP = ["DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY"];
 /** The link that install.sh makes. */
-const LINK = join(homedir(), ".local/bin/vn");
+export const LINK = join(homedir(), ".local/bin/vn");
 
 type Service = { command: string[]; log: string };
 

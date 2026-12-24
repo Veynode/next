@@ -628,6 +628,11 @@ export class WebPages {
     this.#endPage(tab, stays);
   }
 
+  /** Whether the window with the web app is open. */
+  get hasWindow(): boolean {
+    return this.#hasWindow;
+  }
+
   /** Opens the window with the web app, or brings it to the front. */
   async openWindow(): Promise<void> {
     if (!hasDesktop())

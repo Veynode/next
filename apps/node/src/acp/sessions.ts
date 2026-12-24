@@ -51,7 +51,7 @@ export class Sessions {
       },
       onSideGone: (id) => this.#sessions.has(id) && this.remove(id),
     };
-    const agentsOf = () => [...this.#sessions.values()].filter((one) => one instanceof AgentSession);
+    const agentsOf = () => this.#agentSessions();
     const letters = new Letters(
       (id) => agentsOf().find(({ session }) => session.id === id),
       agentsOf,
@@ -193,6 +193,21 @@ export class Sessions {
     return [this.global, ...this.#sessions.values()].some(
       ({ isAsking, session }) => isAsking && (session.agent !== undefined || isOpen(session.id)),
     );
+  }
+
+  /** The chats that a restart would break into. A side chat goes by the one it is beside. */
+  atWork(): Session[] {
+    const working = this.#agentSessions().filter(({ isAtWork }) => isAtWork);
+    return [...new Set(working.map(({ session }) => this.get(session.parentSessionId ?? session.id).session))];
+  }
+
+  /** Whether one of them sends something within so many ms. */
+  isDueWithin(ms: number): boolean {
+    return this.#agentSessions().some((one) => one.isDueWithin(ms));
+  }
+
+  #agentSessions(): AgentSession[] {
+    return [...this.#sessions.values()].filter((one) => one instanceof AgentSession);
   }
 
   find(id: string): AgentSession | TerminalSession | Global | undefined {

@@ -60,8 +60,13 @@ export class Later {
 
   /** Whether something is to be done before long, so that the computer should not fall asleep. */
   get isSoon(): boolean {
+    return this.isWithin(SOON_MS);
+  }
+
+  /** Whether something is to be done within so many ms. */
+  isWithin(ms: number): boolean {
     const next = this.#next();
-    return next !== undefined && next - Date.now() <= SOON_MS;
+    return next !== undefined && next - Date.now() <= ms;
   }
 
   add(prompt: LaterPrompt): void {

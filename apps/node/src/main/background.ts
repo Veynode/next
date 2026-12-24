@@ -105,6 +105,7 @@ export async function start(here: Here): Promise<string> {
     if (Date.now() < until && (child?.exitCode ?? null) === null) continue;
     // Else the system would try again and again.
     if (!child) await endService();
+    else child.kill("SIGKILL");
     const all = readFileSync(log);
     // It may have been cut meanwhile.
     const written = all.subarray(all.length < size ? 0 : size).toString();

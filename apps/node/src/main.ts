@@ -85,7 +85,7 @@ async function answer({ name, words, options }: Command): Promise<string | undef
       const here = findHere();
       return await (await import("./main/commands")).desktop(here, () => run(here, false));
     }
-    // Four that are not for a person. What the system starts, or `vn start` where that cannot:
+    // Five that are not for a person. What the system starts, or `vn start` where that cannot:
     case "run": {
       const here = findHere();
       const { cutLog, logOf, sayWhen, shellEnvironment } = await import("./main/background");
@@ -103,6 +103,13 @@ async function answer({ name, words, options }: Command): Promise<string | undef
     // `words`: the program it becomes.
     case "alone":
       return (await import("./main/alone")).becomeAlone(words);
+    // `words`: the version that takes the place of this one, and whether the window was open.
+    case "replace": {
+      const { sayWhen } = await import("./main/background");
+      sayWhen();
+      await (await import("./main/updater")).replace(findHere(), words[0]!, words[1] === "window");
+      return process.exit();
+    }
     default:
       return await (await import("./main/commands")).COMMANDS[name](findHere(), { words, options });
   }

@@ -22,6 +22,7 @@ import type {
   SessionState,
   StoreAgent,
 } from "./session";
+import type { Interrupted, Update } from "./update";
 import type { WebEngines } from "./web";
 
 /** What each request answers. */
@@ -150,6 +151,9 @@ export type Results = {
   "notices/set": null;
   "notices/remove": null;
   "notices/attend": null;
+  "update/check": null;
+  /** Those that it would break into: then it did nothing. */
+  "update/now": Interrupted;
 };
 
 /** `bytes`: how many all of it has. */
@@ -235,6 +239,8 @@ export type NodeMessage =
       hasDesktop: boolean;
       /** Undefined from a node that has no tabs with web pages. */
       webEngines?: WebEngines;
+      /** Undefined from a node before 49, and from one in development. */
+      update?: Update | undefined;
       /** The others of the person's account. Only a page on the computer itself hears of them. */
       computers: Computer[];
     }
@@ -251,6 +257,7 @@ export type NodeMessage =
   | { event: "servers"; servers: McpServerInfo[] }
   | { event: "own_apps"; ownApps: OwnApps }
   | { event: "config"; config: Config }
+  | { event: "update"; update: Update }
   /** The agent of a chat that this page has open changes how the page looks, as the person asked it to. */
   | { event: "appearance"; appearance: Appearance }
   | { event: "computers"; computers: Computer[] }

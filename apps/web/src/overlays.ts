@@ -95,6 +95,7 @@ export const overlays = {
     view: later(async () => (await import("./features/store/StoreAgentDialog")).StoreAgentDialog, WAITING),
   },
   tabs: { view: later(async () => (await import("./features/bench/grid/TabsOverlay")).TabsOverlay, null), bare: true },
+  update: { view: later(async () => (await import("./features/settings/UpdateDialog")).UpdateDialog, WAITING) },
   "terminal-icon": {
     view: later(async () => (await import("./features/agents/TerminalIconDialog")).TerminalIconDialog, WAITING),
   },
