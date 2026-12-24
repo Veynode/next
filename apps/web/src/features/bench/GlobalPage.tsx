@@ -11,7 +11,7 @@ import { BlankPage, MoreApps, Offers } from "./BlankPage"
 import { carry, land, putBack } from "./carry"
 import { contentOf, type FromAbove, offeredAlone } from "./kinds"
 import { useLinks } from "./links"
-import { titleOf } from "./look"
+import { TabPanel } from "./grid/TabPanel"
 import { offeredApps } from "./offered-apps"
 import { MOVE_TO_CHAT } from "./tab-menu"
 import { TabBar } from "./TabBar"
@@ -34,6 +34,7 @@ export function GlobalPage(fromAbove: FromAbove) {
     >
       <TabBar
         label="Tabs"
+        about={undefined}
         back={phone && backTo && <BackButton onClick={goBack} />}
         tabs={tabs}
         active={front?.key}
@@ -43,14 +44,6 @@ export function GlobalPage(fromAbove: FromAbove) {
         onClose={global.close}
         onMove={global.move}
         onReopen={global.reopen}
-        onMenu={
-          phone
-            ? (key) => {
-                // Android tells of one long press twice.
-                if (navigator.getState().overlays.length === 0) navigator.openOverlay("tab", { param: key })
-              }
-            : undefined
-        }
         places={
           phone
             ? undefined
@@ -71,7 +64,13 @@ export function GlobalPage(fromAbove: FromAbove) {
         }
         onLand={() => land(() => held.current !== undefined && global.letGo(held.current))}
       />
-      {isComing ? <Waiting /> : front && !isBlank(front.key) ? <InTab {...front} fromAbove={fromAbove} /> : <Blank />}
+      {isComing ? (
+        <Waiting />
+      ) : front && !isBlank(front.key) ? (
+        <InTab {...front} key={front.key} fromAbove={fromAbove} />
+      ) : (
+        <Blank />
+      )}
     </div>
   )
 }
@@ -79,9 +78,9 @@ export function GlobalPage(fromAbove: FromAbove) {
 function InTab({ sessionId, tab, fromAbove }: GlobalTab & { fromAbove: FromAbove }) {
   const session = usePlace(sessionId).view.global?.session
   return (
-    <div role="tabpanel" aria-label={titleOf(sessionId, tab)} className="flex min-h-0 flex-1 flex-col">
+    <TabPanel sessionId={sessionId} tab={tab}>
       {session && contentOf(tab, session, fromAbove)}
-    </div>
+    </TabPanel>
   )
 }
 

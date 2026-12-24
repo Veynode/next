@@ -6,6 +6,10 @@ export type Painter = {
   close: () => void
 }
 
+const lasts = new WeakMap<HTMLCanvasElement, VideoFrame | ImageBitmap>()
+/** What a painter has drawn last on this canvas: it cannot be read from there, WebGL keeps nothing after a frame. */
+export const lastOn = (canvas: HTMLCanvasElement) => lasts.get(canvas)
+
 const CORNERS = `#version 300 es
 out vec2 at;
 void main() {
@@ -84,6 +88,7 @@ export function painterOn(canvas: HTMLCanvasElement): Painter {
       if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height })
       last?.close()
       last = picture
+      lasts.set(canvas, picture)
       draw()
     },
     copy: async () => {
@@ -98,6 +103,7 @@ export function painterOn(canvas: HTMLCanvasElement): Painter {
       canvas.removeEventListener("webglcontextrestored", restored)
       last?.close()
       last = undefined
+      lasts.delete(canvas)
       forget?.()
     },
   }

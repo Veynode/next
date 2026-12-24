@@ -3,7 +3,7 @@ import type { ComponentProps, ReactNode } from "react"
 
 import { contentOf, type FromAbove } from "./kinds"
 import { useLinks } from "./links"
-import { titleOf } from "./look"
+import { TabPanel } from "./grid/TabPanel"
 import { TabBar } from "./TabBar"
 import { useGit } from "./use-git"
 
@@ -29,7 +29,7 @@ export function BenchPane({
   empty: ReactNode
   /** The person does something in it. */
   onUse: () => void
-} & Omit<ComponentProps<typeof TabBar>, "tabs" | "active">) {
+} & Omit<ComponentProps<typeof TabBar>, "about" | "tabs" | "active">) {
   const changes = useGit(
     session.id,
     tabs.some(({ id }) => id === "git"),
@@ -44,6 +44,7 @@ export function BenchPane({
     >
       <TabBar
         {...bar}
+        about={session.id}
         tabs={tabs.map((tab) => ({
           key: tab.id,
           sessionId: session.id,
@@ -55,9 +56,9 @@ export function BenchPane({
       {notice}
       <div data-content="" className="flex min-h-0 flex-1 flex-col">
         {front && front.kind !== "blank" ? (
-          <div role="tabpanel" aria-label={titleOf(session.id, front)} className="flex min-h-0 flex-1 flex-col">
+          <TabPanel key={front.id} sessionId={session.id} tab={front}>
             {contentOf(front, session, fromAbove)}
-          </div>
+          </TabPanel>
         ) : (
           empty
         )}

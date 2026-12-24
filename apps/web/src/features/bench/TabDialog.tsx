@@ -1,4 +1,4 @@
-import type { OverlayComponent } from "@veynode/navigation/react"
+import { type OverlayComponent, useStackState } from "@veynode/navigation/react"
 import type { BenchTab } from "@veynode/protocol"
 import { Action, Actions, DialogHeader, DialogSubject, DialogTitle, Spinner } from "@veynode/ui"
 import { AppWindowIcon, ArrowRightToLineIcon, CopyXIcon, MessageSquareShareIcon, Undo2Icon, XIcon } from "lucide-react"
@@ -22,6 +22,9 @@ import {
 import { isBlank, useGlobalTabs } from "./use-global"
 import { useBenchTabs } from "./use-tabs"
 
+/** Over the grid the page goes on to another tab only once that is left. */
+const useIsInGrid = () => useStackState().overlays.some(({ id }) => id === "tabs")
+
 type About = { param: string; close: () => void }
 
 /** What can be done with a tab, for a phone. The overlay is about `<session>:<tab>`, or the blank one of Global. */
@@ -33,13 +36,14 @@ export const TabDialog: OverlayComponent = ({ overlay: { param = "" }, close }) 
 }
 
 function InGlobal({ param, close }: About) {
-  const { tabs, canReopen, close: closeTabs, reopen } = useGlobalTabs()
+  const { tabs, canReopen, close: closeTabs, closeInGrid, reopen } = useGlobalTabs()
+  const isInGrid = useIsInGrid()
   const now = {
     tabs: tabs.map(({ key, ...tab }) => ({ id: key, ...tab })),
     canReopen,
     canLeave: !isBlank(param),
   }
-  return <Choices id={param} now={now} close={close} onClose={closeTabs} onReopen={reopen} />
+  return <Choices id={param} now={now} close={close} onClose={isInGrid ? closeInGrid : closeTabs} onReopen={reopen} />
 }
 
 function InBench({ param, close }: About) {
@@ -47,6 +51,7 @@ function InBench({ param, close }: About) {
   const { status } = usePlace(sessionId).view
   const loaded = useOfSession(sessionId, (view) => view.loaded)
   const bench = useBenchTabs(sessionId)
+  const isInGrid = useIsInGrid()
   const now = {
     tabs: bench.tabs.map((tab) => ({ id: tab.id, sessionId, tab })),
     canReopen: bench.canReopen,
@@ -58,7 +63,7 @@ function InBench({ param, close }: About) {
       now={now}
       waiting={loaded ? undefined : status === "online" ? "Tab" : "Not connected"}
       close={close}
-      onClose={bench.close}
+      onClose={isInGrid ? bench.closeInGrid : bench.close}
       onReopen={bench.reopen}
       toGlobal={() => bench.toGlobal(tabId)}
     />

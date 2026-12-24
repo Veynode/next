@@ -155,11 +155,12 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
     if (frontId !== undefined) lastFront.set(sessionId, frontId)
   }, [sessionId, frontId])
 
-  const select = (tab: string) =>
+  /** Without a tab it is a blank page. */
+  const select = (tab: string | undefined) =>
     navigator.to(
       sessionPages.bench,
       { sessionId },
-      { search: { tab }, replace: navigator.getState().stack.some(isBench) },
+      { ...(tab !== undefined && { search: { tab } }), replace: navigator.getState().stack.some(isBench) },
     )
   const bring = useBringTab(sessionId)
   const put = (next: Arrangement, id: string) => {
@@ -192,9 +193,7 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
       const after = arrange(closing, left, undefined)
       next = panesOf(after.layout).find(({ id }) => id === after.used)?.front
     }
-    // Without a tab it is a blank page.
-    if (page && next === undefined) navigator.to(sessionPages.bench, { sessionId }, { replace: true })
-    else if (page && next !== undefined && next !== front?.id) select(next)
+    if (page && (next === undefined || next !== front?.id)) select(next)
   }
   const panes = panesOf(layout).map((pane) => ({
     id: pane.id,
@@ -240,6 +239,10 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
       if (!connected(there)) return
       goOnWithout(ids)
       there.closeTabs(sessionId, ids).catch(tell)
+    },
+    /** The same, and the address stays: the grid is over the bench, and says itself where to go on. */
+    closeInGrid: (ids: string[]) => {
+      if (connected(there)) there.closeTabs(sessionId, ids).catch(tell)
     },
     /** These go to another session, which the caller sees to. */
     letGo: goOnWithout,

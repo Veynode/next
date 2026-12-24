@@ -111,6 +111,21 @@ export function useGlobalTabs() {
     const next = nextTab(keysOf(tabs), frontKey, keys)
     if (next !== frontKey) go(next)
   }
+  /** Those of them that can be closed now, by computer. */
+  const closable = (keys: string[]) =>
+    places.flatMap((place) => {
+      const closing = tabsOf(place).filter(({ key }) => keys.includes(key))
+      return closing.length > 0 && connected(place.node) ? [{ node: place.node, closing }] : []
+    })
+  const drop = (keys: string[]) => {
+    if (keys.some(isBlank)) setBlank(false)
+    for (const { node, closing } of closable(keys)) {
+      const { sessionId } = closing[0]!
+      lastClosed = sessionId
+      const ids = closing.map(({ tab }) => tab.id)
+      node.closeTabs(sessionId, ids).catch(tell)
+    }
+  }
   const closers = places.filter(({ view }) => view.global?.bench.canReopen)
   const closer = closers.find(({ view }) => view.global?.session.id === lastClosed) ?? closers[0]
   return {
@@ -124,24 +139,11 @@ export function useGlobalTabs() {
       go(BLANK.key)
     },
     close: (keys: string[]) => {
-      const there = places.flatMap((place) => {
-        const closing = tabsOf(place).filter(({ key }) => keys.includes(key))
-        return closing.length > 0 && connected(place.node) ? [{ node: place.node, closing }] : []
-      })
-      const isBlankToo = keys.some(isBlank)
-      goOnWithout([...there.flatMap(({ closing }) => keysOf(closing)), ...(isBlankToo ? [BLANK.key] : [])])
-      if (isBlankToo) setBlank(false)
-      for (const { node, closing } of there) {
-        const { sessionId } = closing[0]!
-        lastClosed = sessionId
-        node
-          .closeTabs(
-            sessionId,
-            closing.map(({ tab }) => tab.id),
-          )
-          .catch(tell)
-      }
+      goOnWithout([...closable(keys).flatMap(({ closing }) => keysOf(closing)), ...keys.filter(isBlank)])
+      drop(keys)
     },
+    /** The same, and the address stays: the grid is over the page, and says itself where to go on. */
+    closeInGrid: drop,
     reopen: () => {
       const sessionId = closer?.view.global?.session.id
       if (!closer || sessionId === undefined || !connected(closer.node)) return

@@ -1,5 +1,5 @@
 import { type BenchTab, isLocalAddress, type OwnApp, type PageIcon } from "@veynode/protocol"
-import { fileSticker, Sticker, type StickerKind } from "@veynode/ui"
+import { defaultColor, fileSticker, paintOf, paints, Sticker, type StickerKind } from "@veynode/ui"
 
 import { nodes, usePlace } from "../../data/node"
 import type { Place } from "../../data/nodes"
@@ -50,6 +50,13 @@ export function titleOf(sessionId: string, tab: BenchTab): string {
     if (isInGlobal(place, sessionId)) return place.name
   }
   return lookOf(tab).title(tab as never)
+}
+
+/** The colour of a tab's sticker, for what lies under it. */
+export function tintOf(tab: BenchTab): string {
+  if (tab.kind === "app") return paintOf(tab.server)[0]
+  const kind = lookOf(tab).sticker(tab as never)
+  return kind ? paints[defaultColor[kind]][0] : "transparent"
 }
 
 /** A tab's icon. A blank one has none. */

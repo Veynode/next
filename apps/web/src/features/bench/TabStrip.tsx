@@ -48,7 +48,6 @@ export function TabStrip({
   onClose,
   onMove,
   onReopen,
-  onMenu,
   places,
   onCarry,
   onLand,
@@ -62,15 +61,13 @@ export function TabStrip({
   onClose: (ids: string[]) => void
   onMove: (id: string, to: number) => void
   onReopen: () => void
-  /** Its menu is asked for, and shown elsewhere: on a phone. */
-  onMenu?: ((id: string) => void) | undefined
   /** Where else a tab can go, for its menu. */
   places?: ((id: string) => { label: string; onChoose: () => void }[]) | undefined
   /** A tab is held outside the strip, here in the window. Without a place it is not any more. */
   onCarry?: ((id: string, at: { x: number; y: number } | undefined) => void) | undefined
   /** It is let go there. True if it found a place. */
   onLand?: (() => boolean) | undefined
-  /** Stands right after the last tab: the + button. On a phone it stays at the end of the line. */
+  /** Stands right after the last tab: the + button. */
   children: ReactNode
 }) {
   const line = useRef<HTMLDivElement>(null)
@@ -205,17 +202,13 @@ export function TabStrip({
   const layout = JSON.stringify([drawn.map(({ id, title, count }) => [id, title, count]), held])
 
   return (
-    <div
-      ref={line}
-      className="flex h-full min-w-0 flex-1 items-center gap-1 max-md:gap-0"
-      onPointerLeave={() => setHeld(null)}
-    >
+    <div ref={line} className="flex h-full min-w-0 flex-1 items-center gap-1" onPointerLeave={() => setHeld(null)}>
       <motion.div
         ref={strip}
         layoutScroll
         // It cuts off what leaves it: so it is as high as its line and 3px wider than the tabs, for the shadow of one
-        // that is lifted. On a phone it fills the line, and fades out before the way back and before the + button.
-        className="-mx-[3px] flex h-full min-w-0 items-center overflow-x-auto overscroll-x-contain px-[3px] [scrollbar-width:none] max-md:mx-0 max-md:flex-1 max-md:px-2 max-md:mask-x-from-[calc(100%-8px)]"
+        // that is lifted.
+        className="-mx-[3px] flex h-full min-w-0 items-center overflow-x-auto overscroll-x-contain px-[3px] [scrollbar-width:none]"
       >
         <Reorder.Group
           ref={list}
@@ -246,7 +239,6 @@ export function TabStrip({
               onClose={() => onClose([tab.id])}
               onCloseWithX={() => closeWithX(tab.id)}
               onKeyDown={(e) => key(e, tab.id)}
-              onMenu={onMenu && (() => onMenu(tab.id))}
             >
               <DropdownMenuItem onClick={() => onClose([tab.id])}>{CLOSE}</DropdownMenuItem>
               <DropdownMenuItem disabled={tabs.length === 1} onClick={() => onClose(othersOf(tabs, tab.id))}>
@@ -294,8 +286,7 @@ type TabProps = {
   onClose: () => void
   onCloseWithX: () => void
   onKeyDown: (e: KeyboardEvent) => void
-  onMenu: (() => void) | undefined
-  /** Its menu, where `onMenu` does not show it. */
+  /** Its menu. */
   children: ReactNode
 }
 
@@ -316,12 +307,10 @@ function Tab(props: TabProps) {
     onClose,
     onCloseWithX,
     onKeyDown,
-    onMenu,
   } = props
   const controls = useDragControls()
   const press = useRef<{ x: number; timer: number } | null>(null)
   const kept = useRef(true)
-  const held = useRef(false)
   const [up, setUp] = useState(false)
 
   const lift = (is: boolean) => {
@@ -371,16 +360,7 @@ function Tab(props: TabProps) {
   }
 
   return (
-    <ContextMenu
-      onOpenChange={(opens, details) => {
-        if (!opens) return
-        cancel()
-        if (!onMenu) return
-        held.current = true
-        details.cancel()
-        onMenu()
-      }}
-    >
+    <ContextMenu onOpenChange={(opens) => opens && cancel()}>
       <ContextMenuTrigger
         render={
           <Reorder.Item
@@ -412,7 +392,7 @@ function Tab(props: TabProps) {
         title={tab.title}
         tabIndex={selected ? 0 : -1}
         className={[
-          "group/tab relative flex max-w-[178px] min-w-0 flex-none items-center pr-1.5 pl-2 text-sm max-md:text-base",
+          "group/tab relative flex max-w-[178px] min-w-0 flex-none items-center pr-1.5 pl-2 text-sm",
           "cursor-default outline-none select-none [-webkit-touch-callout:none]",
           selected || up ? "bg-muted" : "text-muted-foreground hover:bg-muted/60",
           up ? "shadow-sm" : "",
@@ -420,11 +400,6 @@ function Tab(props: TabProps) {
         ].join(" ")}
         style={{ flex: width ? `0 0 ${width}px` : undefined }}
         onPointerDown={down}
-        onTouchStart={() => {
-          held.current = false
-        }}
-        // The finger that opened the menu does not select as well.
-        onTouchEnd={(e) => held.current && e.preventDefault()}
         // A finger that moves before the tab is lifted scrolls the strip.
         onPointerMove={(e) => press.current && !up && Math.abs(e.clientX - press.current.x) > SLOP && letGo()}
         onPointerUp={letGo}

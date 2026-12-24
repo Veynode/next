@@ -99,10 +99,6 @@ export function BenchPage(fromAbove: FromAbove) {
     return () => window.removeEventListener("blur", left)
   })
 
-  const showMenu = (id: string) => {
-    // Android tells of one long press twice.
-    if (navigator.getState().overlays.length === 0) navigator.openOverlay("tab", { param: paramOf(sessionId, id) })
-  }
   const places = (id: string) => {
     const from = paneWith({ layout, used }, id)?.id ?? used
     const sides = sidesOf(id, from)
@@ -221,7 +217,6 @@ export function BenchPage(fromAbove: FromAbove) {
                     onClose={bench.close}
                     onMove={bench.move}
                     onReopen={bench.reopen}
-                    onMenu={phone ? showMenu : undefined}
                     places={phone ? undefined : places}
                     onCarry={
                       phone

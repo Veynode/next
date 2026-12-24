@@ -1,0 +1,123 @@
+/* A phone's tabs as cards, on the app's paper. It fills the screen, as a page does, and lies under a dialog. */
+[data-slot="tab-grid"] {
+  position: fixed;
+  z-index: calc(var(--layer-overlay) - 1);
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  outline: none;
+  background: var(--paper-color);
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+/* Where Safari's bars lie over the page, each overlay has a layer of its own, over all dialogs (`OverlayHost`). */
+div:has(> div > [data-slot="tab-grid"]) {
+  z-index: calc(var(--layer-overlay) - 1) !important;
+}
+[data-slot="tab-grid-room"] {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: 4px 16px calc(24px + var(--stack-inset-bottom, 0px));
+
+  > ul {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px 12px;
+  }
+}
+[data-slot="tab-grid"] li {
+  position: relative;
+  min-width: 0;
+
+  /* Over the others while it is held, or on its way to the page. */
+  &[data-lifted],
+  &:has([data-flies]) {
+    z-index: 1;
+  }
+}
+[data-slot="tab-grid"] [data-card] {
+  position: relative;
+  touch-action: pan-y;
+
+  > button:first-child {
+    display: block;
+    width: 100%;
+    outline: none;
+
+    > span:last-child {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 6px;
+      font-size: 14px;
+      font-weight: 500;
+      transition: opacity var(--dur-tint) var(--ease-out);
+    }
+  }
+  /* What a finger can press is larger than what is seen. */
+  > [data-close] {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    transition: opacity var(--dur-tint) var(--ease-out);
+
+    > span {
+      display: grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      border-radius: var(--corner-round);
+      background: rgb(60 60 67 / 0.55);
+      color: #fff;
+    }
+    svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+  &[data-flies] > :is([data-close], button:first-child > span:last-child),
+  &[data-flies] > button:first-child > span:last-child {
+    opacity: 0;
+  }
+}
+[data-slot="tab-grid"] [data-frame] {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  aspect-ratio: var(--ratio);
+  border-radius: var(--corner-card);
+  background: color-mix(in srgb, var(--tint) 14%, var(--raised));
+  box-shadow: var(--shadow-small);
+  transform-origin: 0 0;
+
+  > img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
+  }
+  [aria-current="true"] > & {
+    box-shadow: 0 0 0 2px var(--primary);
+  }
+  button:focus-visible > & {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+  [data-lifted] & {
+    box-shadow: var(--shadow-float);
+    scale: 1.03;
+    transition: scale var(--dur-tint) var(--ease-out);
+  }
+}
