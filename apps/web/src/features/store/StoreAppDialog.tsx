@@ -9,6 +9,7 @@ import { ComputerIcon } from "../../shell/ComputerIcon"
 import { takeAway } from "../../shell/take-away"
 import { apps, serverOf, stateOf, type StoreApp } from "./apps"
 import { StoreAppIcon } from "./AppShelf"
+import { Facts } from "./parts"
 import { useInstallApp } from "./use-install-app"
 
 /** One App of the store, `overlay.param`, and the computers it can be on. */
@@ -33,7 +34,7 @@ export const StoreAppDialog: OverlayComponent = ({ overlay }) => {
       {servers.some((server) => server && stateOf(server) === "Installed") && (
         <p className="text-sm text-muted-foreground">Ask an agent for it in a chat.</p>
       )}
-      <dl className="divide-y text-sm max-md:text-base [&>div]:flex [&>div]:justify-between [&>div]:gap-4 [&>div]:py-2.5 [&_dd]:min-w-0 [&_dd]:truncate [&_dt]:text-muted-foreground">
+      <Facts>
         {needs && (
           <div>
             <dt>Needs</dt>
@@ -54,7 +55,7 @@ export const StoreAppDialog: OverlayComponent = ({ overlay }) => {
             </a>
           </dd>
         </div>
-      </dl>
+      </Facts>
       <p className="text-sm text-muted-foreground">
         {isProgram
           ? "It runs on that computer with all your rights there, as any program you install."

@@ -13,6 +13,7 @@ import { startWith } from "../../shell/new-chat"
 import { agentsQuery } from "../agents/queries"
 import { KnownAgentButton } from "./KnownAgentButton"
 import { isKnown, makerOf } from "./known-agents"
+import { Facts } from "./parts"
 import { hasStore, sizeQuery, storeQuery } from "./queries"
 import { useInstallAgent } from "./use-install-agent"
 
@@ -113,7 +114,7 @@ function Listed({ id, first, there }: AboutProps) {
           )}
         </div>
       )}
-      <dl className="divide-y text-sm max-md:text-base [&>div]:flex [&>div]:justify-between [&>div]:gap-4 [&>div]:py-2.5 [&_dd]:min-w-0 [&_dd]:truncate [&_dt]:text-muted-foreground">
+      <Facts>
         <div>
           <dt>Version</dt>
           <dd>{version}</dd>
@@ -139,7 +140,7 @@ function Listed({ id, first, there }: AboutProps) {
             </dd>
           </div>
         )}
-      </dl>
+      </Facts>
       <p className="text-sm text-muted-foreground">
         {isElsewhere
           ? "Veynode cannot install this one. Once you have it, add it with its command: Store, Add your own."

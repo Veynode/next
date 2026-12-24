@@ -1,5 +1,4 @@
-import { AppSticker, Button, Spinner } from "@veynode/ui"
-import { PlusIcon } from "lucide-react"
+import { AppSticker, Button, ROW_MARK, Spinner } from "@veynode/ui"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
@@ -7,10 +6,12 @@ import { useAppNavigator } from "../../navigation"
 import { AppIcon } from "../../shell/AppIcon"
 import { NotConnected } from "../../shell/NotConnected"
 import { foundApps, serverOf, stateOf, type StoreApp } from "./apps"
+import { Line, OwnLine } from "./parts"
 import { useInstallApp } from "./use-install-app"
 
 /** The MCP Apps of the Store. Those with a picture come first. */
 export function AppShelf({ query }: { query: string }) {
+  const navigator = useAppNavigator()
   const there = useNodes().places.filter(({ view }) => view.status === "online")
   const [first] = there
   if (!first) return <NotConnected />
@@ -33,7 +34,7 @@ export function AppShelf({ query }: { query: string }) {
                 height={660}
                 className="aspect-[3/2] w-full rounded-lg border object-cover object-top"
               />
-              <Line app={app} there={there} only={only} />
+              <AppLine app={app} there={there} only={only} />
             </li>
           ))}
         </ul>
@@ -42,12 +43,15 @@ export function AppShelf({ query }: { query: string }) {
         <ul className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
           {showsOwn && (
             <li className="relative border-b">
-              <OwnLine place={first} />
+              <OwnLine
+                detail="Any MCP server"
+                onOpen={() => navigator.openOverlay("server", { param: placeKey(first) })}
+              />
             </li>
           )}
           {others.map((app) => (
             <li key={app.id} className="relative border-b">
-              <Line app={app} there={there} only={only} />
+              <AppLine app={app} there={there} only={only} />
             </li>
           ))}
         </ul>
@@ -56,49 +60,21 @@ export function AppShelf({ query }: { query: string }) {
   )
 }
 
-function OwnLine({ place }: { place: Place }) {
-  const navigator = useAppNavigator()
-  return (
-    <div className="flex h-15 items-center gap-3 max-md:h-16">
-      <span className="grid size-8 shrink-0 place-items-center">
-        <PlusIcon className="size-5" />
-      </span>
-      <div className="min-w-0 flex-1 text-sm max-md:text-base">
-        <button
-          type="button"
-          className="block max-w-full truncate font-medium after:absolute after:inset-0"
-          onClick={() => navigator.openOverlay("server", { param: placeKey(place) })}
-        >
-          Add your own
-        </button>
-        <span className="block truncate text-muted-foreground max-md:text-sm">Any MCP server</span>
-      </div>
-    </div>
-  )
-}
-
-type LineProps = { app: StoreApp; there: Place[]; only: Place | undefined }
+type AppLineProps = { app: StoreApp; there: Place[]; only: Place | undefined }
 
 /** A press on it, or on its picture, says more. Of several computers the person chooses there. */
-function Line({ app, there, only }: LineProps) {
+function AppLine({ app, there, only }: AppLineProps) {
   const navigator = useAppNavigator()
   const more = () => navigator.openOverlay("store-app", { param: app.id })
   return (
-    <div className="flex h-15 items-center gap-3 max-md:h-16">
-      <StoreAppIcon app={app} there={there} size={32} />
-      <div className="min-w-0 flex-1 text-sm max-md:text-base">
-        {/* As large as all of it. */}
-        <button
-          type="button"
-          className="block max-w-full truncate font-medium after:absolute after:inset-0"
-          onClick={more}
-        >
-          {app.name}
-        </button>
-        <span className="block truncate text-muted-foreground max-md:text-sm">{app.what}</span>
-      </div>
+    <Line
+      icon={<StoreAppIcon app={app} there={there} size={ROW_MARK} />}
+      name={app.name}
+      detail={app.what}
+      onOpen={more}
+    >
       {only && <Get app={app} place={only} more={more} />}
-    </div>
+    </Line>
   )
 }
 
