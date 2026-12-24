@@ -7,7 +7,7 @@ import type { Ask, Consent, Need } from "./consent";
 
 /** The web pages in the tabs of a session, and the person who lets its agent see and use them. */
 export type PageUser = {
-  web: Pick<WebPages, "isOpen" | "look" | "lookApart" | "reload" | "act" | "asks" | "answer">;
+  web: Pick<WebPages, "isOpen" | "isClosed" | "look" | "lookApart" | "reload" | "act" | "asks" | "answer">;
   /** Of Veynode's own, where the other chats are. */
   isVeynode: (url: string) => boolean;
   consent: Consent;
@@ -19,6 +19,8 @@ export type PageUser = {
 /** An agent gives up after a minute, and a page has to be there first. */
 const ANSWER_MS = 40_000;
 
+const CLOSED = "The person keeps this site from all agents. Do not ask for it, go on without it";
+
 /** What the person has allowed for one call, and until when it can wait for them. */
 export type Call = { allowed: Set<string>; until: number };
 export const begin = (): Call => ({ allowed: new Set(), until: Date.now() + ANSWER_MS });
@@ -28,7 +30,7 @@ export const leftOf = ({ until }: Call): number => Math.max(until - Date.now(), 
  * What the person lets the agent see, or use (`acts`). A page of this computer is what agents build. Any other can have
  * in it what only the person is to see, for they may be signed in there.
  */
-export function gateOf({ consent, ask, isVeynode }: PageUser, call: Call, acts = false) {
+export function gateOf({ web, consent, ask, isVeynode }: PageUser, call: Call, acts = false) {
   const isOurs = (url: string) => {
     const by = madeBy(url);
     return isLocalAddress(by) && !isVeynode(by);
@@ -37,6 +39,9 @@ export function gateOf({ consent, ask, isVeynode }: PageUser, call: Call, acts =
   const allow = async (url: string) => {
     // It could allow itself there whatever it is asked about.
     if (acts && isVeynode(madeBy(url))) throw new Error("Veynode's own pages are only the person's to use");
+    if (isOurs(url)) return;
+    // Also one that they allowed before, in this chat or for this call.
+    if (web.isClosed(new URL(madeBy(url)).hostname)) throw new Error(`${siteOf(url)}: ${CLOSED}`);
     if (isFree(url)) return;
     const site = siteOf(url);
     // Who may use it may see it.

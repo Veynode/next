@@ -1,6 +1,7 @@
 import {
   engineOf,
   isLocalAddress,
+  isOfSite,
   OWN_ENGINE,
   phoneAgent,
   type Results,
@@ -14,7 +15,7 @@ import {
   type WebShow,
 } from "@veynode/protocol";
 import { plainText } from "@veynode/protocol/printed";
-import { mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { hasDesktop } from "../displays";
@@ -124,7 +125,7 @@ export class WebPages {
   /** By their sessions too. */
   readonly #looks = new Map<string, Look>();
   #hasWindow = false;
-  #config: () => WebConfig = () => ({ engine: "" });
+  #config: () => WebConfig = () => ({ engine: "", closedToAgents: [] });
   #onChange: () => void = () => {};
 
   constructor(options: WebOptions) {
@@ -167,6 +168,32 @@ export class WebPages {
       rmSync(kept, { recursive: true, force: true });
     };
     await Promise.all(ids.map((id) => this.#endBrowser(id, () => forget(id))));
+  }
+
+  /** The sites that may know who the person is. Only Veynode's own browser can say that. */
+  async sites(): Promise<string[]> {
+    // Without what the pages have kept there is none, and nothing has to start for that.
+    if (!this.#own.told.isInstalled || !existsSync(join(this.#profile(OWN_ENGINE), "Partitions"))) return [];
+    const { sites } = await this.#ofOwn("Veynode.sites");
+    return sites as string[];
+  }
+
+  async signOut(site: string): Promise<void> {
+    await this.#ofOwn("Veynode.signOut", { site });
+  }
+
+  async #ofOwn(method: string, params: Fields = {}): Promise<Fields> {
+    const { process } = await this.#browser(OWN_ENGINE);
+    try {
+      return await process.send(method, params);
+    } finally {
+      this.#rest(OWN_ENGINE);
+    }
+  }
+
+  /** The person has said that agents never get to see it. */
+  isClosed(host: string): boolean {
+    return this.#config().closedToAgents.some((site) => isOfSite(host, site));
   }
 
   /**

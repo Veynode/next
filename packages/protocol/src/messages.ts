@@ -76,6 +76,8 @@ export type Results = {
   "web/install": null;
   "web/uninstall": null;
   "web/clear": null;
+  "web/sites": { sites: string[] };
+  "web/sign_out": null;
   "window/open": null;
   "channel/ack": null;
   "channel/close": null;

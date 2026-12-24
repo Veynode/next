@@ -80,7 +80,8 @@ const terminalConfig = z.object({
   fontFamily: z.string().min(1).max(200),
   fontSize: z.number().min(8).max(32),
 });
-const webConfig = z.object({ engine: z.string().min(1).max(40) });
+const site = z.string().min(1).max(300);
+const webConfig = z.object({ engine: z.string().min(1).max(40), closedToAgents: z.array(site).max(1000) });
 const webAddress = z.string().max(4000);
 const computerName = z.string().trim().min(1).max(100);
 /** What the person sets, in Settings or by hand in `config.json`. A new one is a line here, in `Config` and in its default. */
@@ -280,6 +281,10 @@ const requestSchemas = {
   "web/uninstall": z.object({}),
   /** Forgets the cookies, sign-ins and files of all pages in all of its browsers. */
   "web/clear": z.object({}),
+  /** The sites that may know who the person is, in Veynode's own browser. */
+  "web/sites": z.object({}),
+  /** Forgets the cookies, the sign-in and the files of one of them. */
+  "web/sign_out": z.object({ site }),
   /** Opens the window of `vn desktop`. */
   "window/open": z.object({}),
   /** So many bytes more are dealt with. The node sends only a little ahead of this. */

@@ -4,7 +4,15 @@ import { join } from "node:path";
 
 import { browsing } from "./browsing";
 
-type Cookie = { name: string; session: boolean; expires: number };
+/** As the DevTools have it, with more that is only passed on. */
+export type Cookie = {
+  name: string;
+  domain: string;
+  path: string;
+  httpOnly: boolean;
+  session: boolean;
+  partitionKey?: object;
+};
 
 /** One sign-in is several cookies, which come one after another. */
 const SOON_MS = 500;
@@ -13,12 +21,15 @@ const SOON_MS = 500;
 let tools: Debugger | undefined;
 let page: WebContentsView | undefined;
 
-async function ask(method: string, params: object = {}): Promise<object> {
+export async function ask(method: string, params: object = {}): Promise<object> {
   page ??= new WebContentsView({ webPreferences: { session: browsing() } });
   tools ??= page.webContents.debugger;
   if (!tools.isAttached()) tools.attach("1.3");
   return (await tools.sendCommand(method, params)) as object;
 }
+
+export const cookiesOf = async (): Promise<Cookie[]> =>
+  ((await ask("Network.getAllCookies")) as { cookies: Cookie[] }).cookies;
 
 /** Beside the other cookies, so it goes with them. */
 const file = () => join(browsing().storagePath!, "session-cookies.json");
@@ -45,8 +56,9 @@ export async function bringSignIns(): Promise<void> {
 }
 
 export async function keepSignIns(): Promise<void> {
-  const { cookies } = (await ask("Network.getAllCookies")) as { cookies: Cookie[] };
-  const kept = cookies.filter(({ session }) => session).map((cookie) => ({ ...cookie, expires: undefined }));
+  const kept = (await cookiesOf())
+    .filter(({ session }) => session)
+    .map((cookie) => ({ ...cookie, expires: undefined }));
   const written = `${file()}.new`;
   writeFileSync(written, JSON.stringify(kept), { mode: 0o600 });
   renameSync(written, file());

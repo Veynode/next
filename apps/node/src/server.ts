@@ -584,6 +584,11 @@ export function serve(options: ServerOptions) {
       await pages.clear();
       return null;
     },
+    "web/sites": async () => ({ sites: await pages.sites() }),
+    "web/sign_out": async ({ site }) => {
+      await pages.signOut(site);
+      return null;
+    },
     "window/open": async () => {
       await pages.openWindow();
       return null;

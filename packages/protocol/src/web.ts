@@ -6,7 +6,12 @@ export const OWN_ENGINE = "electron";
 export type WebConfig = {
   /** `auto`, `electron` or one of `WebEngines.found`. */
   engine: string;
+  /** The sites whose pages agents never get to see, whatever the chat. */
+  closedToAgents: string[];
 };
+
+/** Whether a host is one of a site's: `mail.example.com` is of `example.com`. */
+export const isOfSite = (host: string, site: string): boolean => host === site || host.endsWith(`.${site}`);
 
 /** The browsers of a computer that can show a page. */
 export type WebEngines = {
@@ -17,7 +22,7 @@ export type WebEngines = {
 };
 
 /** What shows the pages of a computer now. Undefined: it has none, and one has to be installed first. */
-export function engineOf(engines: WebEngines, { engine }: WebConfig): string | undefined {
+export function engineOf(engines: WebEngines, { engine }: Pick<WebConfig, "engine">): string | undefined {
   const there = [...(engines.own.isInstalled ? [OWN_ENGINE] : []), ...engines.found.map(({ id }) => id)];
   return there.includes(engine) ? engine : there[0];
 }

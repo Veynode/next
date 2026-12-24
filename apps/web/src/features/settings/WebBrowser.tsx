@@ -1,7 +1,8 @@
-import { useMutation } from "@tanstack/react-query"
-import { AUTO_ENGINE, engineOf, OWN_ENGINE, type WebEngines } from "@veynode/protocol"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { AUTO_ENGINE, engineOf, isLocalAddress, isOfSite, OWN_ENGINE, type WebEngines } from "@veynode/protocol"
 import {
   Button,
+  DropdownMenuItem,
   Progress,
   Select,
   SelectContent,
@@ -17,11 +18,21 @@ import type { Place } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { windowBridge } from "../../data/web"
 import { PerComputer } from "./PerComputer"
-import { Row, Rows } from "./Rows"
+import { sitesQuery } from "./queries"
+import { Row, RowActions, Rows, Section } from "./Rows"
 
 /** What shows the web pages of the tabs beside the chats, on each computer. */
 export function WebBrowser() {
-  return <PerComputer>{(place) => <Browser place={place} />}</PerComputer>
+  return (
+    <PerComputer>
+      {(place) => (
+        <div className="flex flex-col gap-3">
+          <Browser place={place} />
+          <Sites place={place} />
+        </div>
+      )}
+    </PerComputer>
+  )
 }
 
 const nameOf = ({ found }: WebEngines, id: string | undefined) =>
@@ -128,8 +139,10 @@ function OwnBrowser({ place, own }: { place: Place; own: WebEngines["own"] }) {
 function ClearData({ place }: { place: Place }) {
   const [asks, setAsks] = useState(false)
   const phone = useMediaQuery("(max-width: 767px)")
+  const queries = useQueryClient()
   const clear = useMutation({
     ...nodeMutation("web/clear", place.node),
+    onSuccess: () => queries.setQueryData(sitesQuery(place).queryKey, { sites: [] }),
     onSettled: () => setAsks(false),
   })
   return (
@@ -143,6 +156,64 @@ function ClearData({ place }: { place: Place }) {
       >
         {clear.isSuccess ? "Cleared" : asks ? "Clear all" : "Clear"}
       </Button>
+    </Row>
+  )
+}
+
+/** Where the person is signed in, as far as anybody can tell that from outside. */
+function Sites({ place }: { place: Place }) {
+  const { data } = useQuery(sitesQuery(place))
+  // One that the person keeps from agents stays here without a sign-in too, or they could not take that back.
+  const all = [...new Set([...(data?.sites ?? []), ...(place.view.config.web.closedToAgents ?? [])])].sort()
+  if (!data || all.length === 0) return null
+  return (
+    <Section name="Sites" note="They may know who you are">
+      <Rows>
+        {all.map((site) => (
+          <Site key={site} place={place} site={site} hasSomething={data.sites.includes(site)} />
+        ))}
+      </Rows>
+    </Section>
+  )
+}
+
+function Site({ place, site, hasSomething }: { place: Place; site: string; hasSomething: boolean }) {
+  const { node, view } = place
+  const { closedToAgents } = view.config.web
+  const queries = useQueryClient()
+  const set = useMutation(nodeMutation("config/set", node))
+  const signOut = useMutation({
+    ...nodeMutation("web/sign_out", node),
+    // Not asked again: one that is open somewhere may keep something new at once, of nobody in particular.
+    onSuccess: () =>
+      queries.setQueryData(
+        sitesQuery(place).queryKey,
+        (was) => was && { sites: was.sites.filter((one) => one !== site) },
+      ),
+  })
+  // An agent sees the pages of this computer without a question: it is what builds them.
+  const isOurs = isLocalAddress(`http://${site}`)
+  const isClosed = closedToAgents.some((one) => isOfSite(site, one))
+  const close = () => [...closedToAgents.filter((one) => !isOfSite(one, site)), site]
+  const open = () => closedToAgents.filter((one) => !isOfSite(site, one))
+  return (
+    <Row
+      icon={<GlobeIcon />}
+      name={site}
+      detail={isOurs ? undefined : isClosed ? "Kept from agents" : "Agents ask you in each chat"}
+    >
+      <RowActions of={site}>
+        {!isOurs && (
+          <DropdownMenuItem onClick={() => set.mutate({ web: { closedToAgents: isClosed ? open() : close() } })}>
+            {isClosed ? "Let agents ask" : "Keep from agents"}
+          </DropdownMenuItem>
+        )}
+        {hasSomething && (
+          <DropdownMenuItem variant="destructive" disabled={signOut.isPending} onClick={() => signOut.mutate({ site })}>
+            Sign out
+          </DropdownMenuItem>
+        )}
+      </RowActions>
     </Row>
   )
 }

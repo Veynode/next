@@ -14,6 +14,8 @@ let lines: string[];
 let asked: string[];
 let opened: string[];
 let answer: string;
+/** What the person keeps from all agents. */
+let closed: string[];
 /** Whether the page runs already. */
 let isOpen: boolean;
 let consent: Consent;
@@ -39,6 +41,7 @@ const look = {
 } as unknown as Look;
 const web = {
   isOpen: () => isOpen,
+  isClosed: (host: string) => closed.includes(host),
   look: (_id: string, url: string, does: (look: Look) => Promise<unknown>) => {
     opened.push(url);
     return does(look);
@@ -64,7 +67,16 @@ async function call(name: string, url: string, args = {}) {
 beforeEach(() => {
   isOpen = false;
   [frames, lines, asked, opened, answer] = [[], ["Secret plans"], [], [], "always"];
-  [title, said, consent] = ["Shop", [], new Consent()];
+  [title, said, consent, closed] = ["Shop", [], new Consent(), []];
+});
+
+test("what the person keeps from agents is not asked for, also when it was allowed before", async () => {
+  places = ["https://bank.example/"];
+  expect((await call("read_page", places[0]!)).text).toContain("Secret plans");
+  closed = ["bank.example"];
+  const { text, isError } = await call("read_page", places[0]!);
+  expect([isError, asked]).toEqual([true, ["Read bank.example"]]);
+  expect(text).toContain("The person keeps this site from all agents");
 });
 
 test("what agents build is free, and any other site is asked for once in a chat", async () => {

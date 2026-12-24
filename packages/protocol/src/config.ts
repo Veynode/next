@@ -29,5 +29,5 @@ export type Config = {
 export const defaultConfig: Config = {
   terminal: { theme: "Default", fontFamily: "JetBrains Mono", fontSize: 13 },
   computerUse: true,
-  web: { engine: AUTO_ENGINE },
+  web: { engine: AUTO_ENGINE, closedToAgents: [] },
 };
