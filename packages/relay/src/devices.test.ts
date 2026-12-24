@@ -81,6 +81,13 @@ test("a device goes with its session, and one that signs in meanwhile stays", as
   expect((await listed()).toSorted()).toEqual([mac.publicKey, tablet.publicKey].toSorted());
 });
 
+test("no other session takes the place of a device that is there", async () => {
+  await register(phone);
+  expect(await statusOf(register(phone, { ...ada, session: "two" }))).toBe(403);
+  await devices.leave(ada, { id: phone.publicKey });
+  expect(await statusOf(register(phone, { ...ada, session: "two" }))).toBe(200);
+});
+
 test("a device is removed by the root key, for good, and by a newer list than the last", async () => {
   await register(mac);
   await register(phone, { ...ada, session: "two" });

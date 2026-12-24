@@ -73,12 +73,14 @@ export class Devices {
     );
     if (!known && all!.count >= MOST_DEVICES) throw new Refusal(429, "The account has too many devices");
     const saved = JSON.stringify(certificate);
-    await this.db.run(
+    // A device has one session as long as it is there. Another one would hide behind its name, and stay when its own goes.
+    const written = await this.db.run(
       `INSERT INTO member (account, id, certificate, name, session, seen) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT DO UPDATE SET certificate = excluded.certificate, name = excluded.name, session = excluded.session,
-       seen = excluded.seen`,
+       ON CONFLICT DO UPDATE SET certificate = excluded.certificate, name = excluded.name,
+       seen = excluded.seen WHERE session = excluded.session`,
       ...[account, id, saved, name, session, this.now()],
     );
+    if (written === 0) throw new Refusal(403, "This device is signed in already");
     return out || wiped > 0 || known?.name !== name || known.certificate !== saved;
   }
 

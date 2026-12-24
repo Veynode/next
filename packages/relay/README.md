@@ -27,6 +27,6 @@ And at both a device or a passkey that it added while it was in the account stay
 - `src/gateway.ts`: the addresses, and who may ask.
 - `src/accounts.ts`: `Accounts` is what a gateway needs of them, `OwnAccounts` has them itself, on better-auth, with `src/login-codes.ts` and `src/roots.ts` (the copies of the root key). It sends no mail: whoever runs it gets the link to a new password.
 - `src/upstream.ts`: `accountsOf` asks the Veynode before for them, where they stay. Its links in mails lead to `/verified` and `/reset` of the web app here.
-- `src/devices.ts`: the devices and passkeys. A device goes when its session ends, when it is removed, or when the account has another root key.
+- `src/devices.ts`: the devices and passkeys. A device is there with one session, and no other one can take its place. A device goes when its session ends, when it is removed, or when the account has another root key.
 - `src/relay.ts`: the relay for one account, on the sockets that the host has. A computer that wants to be reached keeps one open, its line. A device that calls it waits until it has opened another one for the call; from then on each message goes from one to the other as it is.
 - `src/database.ts`: the little it needs of SQLite, and the tables.
