@@ -71,6 +71,7 @@ export {
   sharedSandboxResponse,
 } from "./sandbox";
 export * from "./session";
+export * from "./told-icons";
 export * from "./selection";
 export * from "./update";
 export * from "./web";

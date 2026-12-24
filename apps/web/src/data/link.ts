@@ -7,8 +7,10 @@ import {
   OLDEST_PROTOCOL,
   PROTOCOL_VERSION,
   readFrame,
+  putInIcons,
   RelayEnd,
   type Results,
+  type ToldIcons,
 } from "@veynode/protocol"
 
 /** `outdated`: this page and the node speak different versions. `locked`: it wants its key, see link-key.ts. */
@@ -62,6 +64,7 @@ export class Link {
   #waiting = new Map<number, Waiting>()
   #lastId = 0
   #retry = FIRST_RETRY_MS
+  #icons: ToldIcons = new Map()
   #again: ReturnType<typeof setTimeout> | undefined
 
   constructor(
@@ -131,10 +134,15 @@ export class Link {
     if ("event" in message) {
       if (message.event === "hello") {
         this.#retry = FIRST_RETRY_MS
+        this.#icons = new Map()
         if (message.protocol < OLDEST_PROTOCOL || PROTOCOL_VERSION < message.oldest) return this.#become("outdated")
         this.status = "online"
       }
-      if (this.status === "online") this.on.event(message)
+      if (this.status === "online") {
+        const has = message.event === "state" ? message.state : message.event === "hello" ? message.global : message
+        if (has && "bench" in has && has.bench) has.bench = putInIcons(has.bench, this.#icons)
+        this.on.event(message)
+      }
       return
     }
     const waiting = this.#waiting.get(message.id)

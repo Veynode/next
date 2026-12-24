@@ -248,6 +248,7 @@ export type NodeMessage =
   /** A session is new or its line in the list changed. */
   | { event: "session"; session: Session }
   | { event: "session_removed"; sessionId: string }
+  /** Its icons, and those of `state` and `hello`, may be left out: see `told-icons.ts`. */
   | { event: "global"; bench: Bench }
   /** All of them, after one changed. */
   | { event: "folder_icons"; folderIcons: FolderIcons }
