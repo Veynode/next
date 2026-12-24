@@ -200,7 +200,11 @@ export class Connection {
       if (!this.on.ready(this.#key, said)) this.close();
       return;
     }
-    if (kind & PACKED) payload = await unpacked(payload);
+    if (kind & PACKED) {
+      // Of one that was closed here on the way only the end is left, which does not unpack.
+      if (!this.#streams.has(id)) return;
+      payload = await unpacked(payload);
+    }
     // It may have been closed meanwhile.
     const stream = this.#streams.get(id);
     switch (kind & ~PACKED) {

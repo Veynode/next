@@ -1,5 +1,6 @@
 import { createIdentity } from "@veynode/crypto";
 import { expect, setSystemTime, spyOn, test } from "bun:test";
+import { randomBytes } from "node:crypto";
 
 import { Connection, type Events, MOST_AT_ONCE, type Stream, type Wire } from "./connection";
 
@@ -138,6 +139,26 @@ test("one that cannot unpack gets a long text as it is", async () => {
   } finally {
     old.mockRestore();
   }
+});
+
+test("a packed message whose stream is closed on the way leaves the other streams alone", async () => {
+  const { a, b, one } = connect(side(), side(), undefined, deflate);
+  await Promise.all([a.until("ready Server"), b.until("ready Laptop")]);
+  const [cut, whole] = [one.open("cut"), one.open("whole")];
+  // Random, so that it is more than one part when it is packed too.
+  const text = randomBytes(1_500_000).toString("hex");
+  cut.send(text);
+  whole.send(text);
+  whole.send("end");
+  await b.until("stream cut");
+  b.streams[0]!.close();
+  await b.until("end");
+  expect(b.said.slice(1).map((what) => (what === text ? "the text" : what))).toEqual([
+    "stream cut",
+    "stream whole",
+    "the text",
+    "end",
+  ]);
 });
 
 test("a short message that would unpack to more than there may be ends the connection", async () => {
