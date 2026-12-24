@@ -1266,17 +1266,13 @@ html[data-stack-tight] [data-slot="chat-room"] {
     inset: -6px 0 0;
   }
 }
-/* While the person types on the screen there is only the composer. The line keeps its place and the room lowers it
-   out of the pane: were it taken out, the transcript would hear of the other height only after the move with the
-   keyboard has begun. It stays with a hardware keyboard, and behind a sheet that has the field. */
+/* While the person types on the screen in a chat there is only the composer. The line keeps its place and the room
+   lowers it out of the pane: were it taken out, the transcript would hear of the other height only after the move with
+   the keyboard has begun. It stays with a hardware keyboard, and behind a sheet that has the field. */
 html[data-stack-keyboard=""] :not(:is([inert], [aria-hidden="true"], [data-stack-behind]) *) {
-  &[data-slot="config-bar"] {
+  &[data-slot="chat-room"] [data-slot="config-bar"] {
     opacity: 0;
     visibility: hidden; /* its buttons follow this one a little later */
-  }
-  /* Without a room there is no transcript to tell: what is under it moves up. */
-  &[data-slot="config-bar"]:not([data-slot="chat-room"] *) {
-    display: none;
   }
   &[data-slot="chat-room"]:has([data-slot="config-bar"]) {
     --composer-lowered: calc(26px - var(--config-bar-closer)); /* its height and margins */
@@ -1302,6 +1298,10 @@ html[data-stack-keyboard="leaving"]
 html[data-stack-tight]
   [data-slot="chat-room"]:has([data-slot="question"] :is(input, textarea):focus)
   :is([data-slot="chat-compose"], [data-slot="scroll-to-end"]) {
+  display: none;
+}
+/* Without a room, where a chat begins, the line stays: that is when one chooses. Only here it has no place. */
+html[data-stack-tight] [data-slot="config-bar"]:not([data-slot="chat-room"] *) {
   display: none;
 }
 html[data-stack-tight] [data-slot="transcript-viewport"] {
