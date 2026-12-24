@@ -365,6 +365,8 @@ export function useHands({
       if (e.code === "CapsLock") return
       if (goesWithOthers ? !modifiers.change(e.code, down, isHeard) : !isHeard) return
       if (down && !goesWithOthers) tellModifiers(e)
+      // Told only that it is down a Mac does not repeat it.
+      if (e.repeat && !goesWithOthers && system === "mac") tell({ type: "key", down: false, key: known })
       tell({ type: "key", down, key: known })
       // A Mac does not say when a key is let go while Command is held.
       if (!down && e.key === "Meta") releaseAll()
