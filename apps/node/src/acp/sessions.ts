@@ -497,6 +497,8 @@ export class Sessions {
     session.end();
     this.#store.remove(id);
     this.#onRemoved(id);
+    // It may be a run that was not over: its own end tells nobody.
+    this.#around.scheduled.rests(id);
     for (const [side, { session: one }] of this.#sessions) if (one.parentSessionId === id) this.remove(side);
   }
 

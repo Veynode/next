@@ -827,6 +827,25 @@ test("a run that leaves a command running is over after a while, and the next on
   expect(run).toMatchObject({ state: "done", said: expect.stringMatching(/^You said tests/) });
 });
 
+test("a run whose chat is deleted is over, and the next one can begin", async () => {
+  await withoutModes();
+  const { ask, until } = await browser();
+  const when = { kind: "daily" as const, days: [1], time: "09:00" };
+  const task = { name: "Wait", text: "wait", agent: "fake", cwd: home, zone: "UTC", changes: "ask" as const, when };
+  const id = await ask("scheduled/set", { task });
+  await ask("scheduled/run", { id });
+  const { id: sessionId } = await until((m) =>
+    "event" in m && m.event === "session" && m.session.run ? m.session : undefined,
+  );
+  await written("prompted");
+  await ask("session/remove", { sessionId });
+  expect((await browser()).hello.scheduled).toMatchObject([
+    { id, runs: [{ state: "stopped", said: "Its chat was deleted" }] },
+  ]);
+  await ask("scheduled/run", { id });
+  expect((await browser()).hello.scheduled).toMatchObject([{ id, runs: [{ state: "running" }, { state: "stopped" }] }]);
+});
+
 test("a run that the end of the node broke off has failed, and its task is still there", async () => {
   await withoutModes();
   const before = await browser();
