@@ -3,6 +3,7 @@ import { type AppPage, sandboxDocument } from "@veynode/protocol"
 
 import { AppBridge, type AppHandlers, type ChatApp, type ChatEdit, textOf } from "./bridge"
 import { firstHeight, heightInTalk, MOST } from "./inline"
+import { withStorage } from "./storage"
 
 /** The spec's CSS variables, filled from our tokens, so an app that uses them looks at home. */
 const variables: Record<string, string> = {
@@ -33,7 +34,7 @@ const SILENT_MS = 2000
 const LATE_MS = 10_000
 /** It has said how high it is when it has said nothing else for so long: as it starts it is often still empty. */
 const SETTLED_MS = 300
-/** One that is seen and does not say it for so long never does. */
+/** It is looked at this often while it has not said it. */
 const MUTE_MS = 2000
 
 const NO_ORIGIN = "null"
@@ -73,6 +74,8 @@ export type AppSource = Omit<
   ) => ReturnType<AppHandlers["onCall"]>
   /** The App's page, and the address of the sandbox it runs in. */
   onOpen: () => Promise<AppPage>
+  /** What was kept for it (`onStored`), once it is open. Undefined: nothing is. */
+  stored?: (() => Record<string, string>) | undefined
   /** Where the sandbox with that address is for this page. Undefined: nowhere, so the frame has it in itself. */
   sandbox: (url: string) => string | undefined
   /**
@@ -311,9 +314,16 @@ export class AppHost {
       this.post({
         jsonrpc: "2.0",
         method: "ui/notifications/sandbox-resource-ready",
-        params: { html: this.page?.html ?? "" },
+        params: { html: this.html() },
       })
     } else void this.bridge.receive(e.data)
+  }
+
+  /** With an origin of its own it has the browser's storage. */
+  private html(): string {
+    const { html = "" } = this.page ?? {}
+    const stored = this.isItsOwn ? undefined : this.source.stored?.()
+    return stored ? withStorage(html, stored) : html
   }
 
   private place() {

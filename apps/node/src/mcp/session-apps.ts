@@ -70,6 +70,11 @@ export class SessionApps {
   /** The one call of each App's tool that the person is asked about. */
   readonly #asked = new Map<string, { appId: string; args: string; run: Promise<AppResult>; gone: AbortController }>();
 
+  /** What the agent's calls bring to Apps that show already. */
+  readonly #coming = new Map<string, Promise<CallToolResult | null>>();
+  /** Those that have started, and have not asked for what the agent's call brought. */
+  readonly #started = new Set<string>();
+
   constructor(servers: McpServers, session: AppsSession) {
     this.#servers = servers;
     this.#session = session;
@@ -162,6 +167,7 @@ export class SessionApps {
       return { server: own.name, view: await own.view(uri) };
     }
     const { server, view } = this.#app(appId);
+    this.#started.add(appId);
     return { server, view: this.#session.readView(view) };
   }
 
@@ -197,6 +203,8 @@ export class SessionApps {
       // One that keeps itself up to date would fill the conversation, and so would each touch of a live screen.
       return pressed && !isLive(tool) ? this.#callLogged(app, tool, args) : server.call(name, args);
     }
+    const brought = !pressed && (await this.#broughtTo(app, tool, args));
+    if (brought) return brought;
     if (unasked) throw new Error("The person has to allow this, and has not used the App yet");
     const mine = JSON.stringify([appId, name]);
     const same = JSON.stringify(args);
@@ -302,17 +310,33 @@ export class SessionApps {
     this.#session.onNotes(this.notes);
   }
 
+  /**
+   * Many Apps call the very tool that brought them as they start, though the spec hands them its result. They get that
+   * one: nothing runs twice, and there is nothing to ask. Once for each start, as later they want to know what is new.
+   */
+  async #broughtTo(app: AppCall, tool: Tool, args: Record<string, unknown>): Promise<AppResult | undefined> {
+    if (!this.#started.has(app.id) || tool.name !== app.tool) return undefined;
+    if (!Bun.deepEquals(withDefaults(tool, args), withDefaults(tool, app.input))) return undefined;
+    const result = await (this.#coming.get(app.id) ?? resultIn(this.#session.events("app_result"), app.id)?.result);
+    if (!result || result.isError) return undefined;
+    this.#started.delete(app.id);
+    return result;
+  }
+
   async #show(call: Omit<AppCall, "view">, reading: Promise<AppView>, calling: Promise<CallToolResult>): Promise<void> {
     // Its failure is the agent's to hear; here it only means that there is no result to show.
     const ended = calling.catch(() => null);
+    this.#coming.set(call.id, ended);
     try {
       const view = this.#session.keepView(await reading);
       this.#session.log({ type: "app", app: { ...call, view } });
     } catch (error) {
+      this.#coming.delete(call.id);
       // Then the call is a line like any other.
       return console.warn(`The App of ${call.server}/${call.tool} cannot be shown:`, error);
     }
     this.#session.log({ type: "app_result", appId: call.id, result: await ended });
+    this.#coming.delete(call.id);
   }
 
   #app(appId: string): AppCall {
@@ -325,6 +349,13 @@ export class SessionApps {
 function resultIn(events: Iterable<SessionEvent>, appId: string) {
   for (const event of events) if (event.type === "app_result" && event.appId === appId) return event;
   return undefined;
+}
+
+/** With what the server takes for all that a call does not say. */
+function withDefaults({ inputSchema }: Tool, args: Record<string, unknown>): Record<string, unknown> {
+  const known = Object.entries((inputSchema.properties ?? {}) as Record<string, { default?: unknown }>);
+  const usual = known.flatMap(([name, schema]) => (schema.default === undefined ? [] : [[name, schema.default]]));
+  return { ...Object.fromEntries(usual), ...args };
 }
 
 const keyOf = (server: string, tool: string) => JSON.stringify([server, tool]);

@@ -27,7 +27,11 @@ const SERVER = `
 const ui = (more) => ({ ui: { resourceUri: "ui://prices/view", ...more } });
 const tool = (name, more) => ({ name, inputSchema: { type: "object" }, ...more });
 const tools = [
-  tool("preview", { title: "Price preview", _meta: ui() }),
+  tool("preview", {
+    title: "Price preview",
+    inputSchema: { type: "object", properties: { discount: { type: "number" }, currency: { default: "EUR" } } },
+    _meta: ui(),
+  }),
   tool("plain"),
   // An agent has it too, so that it says it is live changes nothing.
   tool("apply", { title: "Apply", _meta: { "veynode/live": true } }),
@@ -435,6 +439,22 @@ test("the person opens an App by themselves where its server declares it, and no
   await node.stop();
   node = start();
   expect(await (await browser()).find(known)).toMatchObject({ entries, status: "off" });
+});
+
+test("an App that starts with the call that brought it gets its result, once, and nothing runs again", async () => {
+  const { ask, heard, forget, sessionId, appId } = await withApp();
+  const call = (args: Record<string, unknown>, tool = "preview") =>
+    ask("app/call", { sessionId, appId, tool, arguments: args, pressed: false, unasked: true });
+  // It has not started.
+  expect(await refusal(call({ discount: 20 }))).toContain("has not used the App");
+  await ask("app/open", { sessionId, appId });
+  forget();
+  expect(await refusal(call({ discount: 30, currency: "EUR" }))).toContain("has not used the App");
+  expect(await refusal(call({ discount: 20 }, "apply"))).toContain("has not used the App");
+  // What the server takes for what is not said is the same.
+  expect(await call({ discount: 20, currency: "EUR" })).toMatchObject({ structuredContent: { shown: true } });
+  expect(heard.some((message) => "event" in message && message.event === "log")).toBe(false);
+  expect(await refusal(call({ discount: 20 }))).toContain("has not used the App");
 });
 
 test("a question of an App goes with its tab, and what is always allowed is still that after a restart", async () => {

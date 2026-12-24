@@ -46,6 +46,8 @@ export type AppHandlers = {
   given?: (() => Json) | undefined
   /** A field in it has got the focus, or lost it. Only Veynode's own Apps say so. */
   onTyping?: ((typing: boolean) => void) | undefined
+  /** It has no storage of its own, and this is a change to what we keep for it. Null: the text is gone, or all of them. */
+  onStored?: ((key: string | null, value: string | null) => void) | undefined
   /** The texts of what the agent changed in a file. Undefined: this App is told of no changes. */
   onEdits?: ((path: string) => Promise<ChatEdit[]> | undefined) | undefined
   /** The person gives these to the chat. Undefined: from this App they cannot. */
@@ -53,6 +55,8 @@ export type AppHandlers = {
 }
 
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v)
+
+const isTextOrNull = (v: unknown): v is string | null => v === null || typeof v === "string"
 
 const NOT_FOUND = -32601
 const INVALID = -32602
@@ -139,10 +143,12 @@ export class AppBridge {
     else this.notify("ui/notifications/tool-cancelled", {})
   }
 
-  private notified(method: string, { typing, height }: Json) {
+  private notified(method: string, { typing, height, key, value }: Json) {
     if (method === "ui/notifications/size-changed" && typeof height === "number") this.handlers.onSize?.(height)
     // Not of the spec: any other host takes no notice.
     if (method === "veynode/notifications/typing" && typeof typing === "boolean") this.handlers.onTyping?.(typing)
+    if (method === "veynode/notifications/stored" && isTextOrNull(key) && isTextOrNull(value))
+      this.handlers.onStored?.(key, value)
     if (method === "ui/notifications/initialized" && !this.ready) {
       this.ready = true
       this.told = false

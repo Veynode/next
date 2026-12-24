@@ -40,6 +40,7 @@ import { AppStore } from "./apps"
 import { DesktopStore } from "./desktop"
 import { HOSTED } from "./hosted"
 import type { KeptChats } from "./kept-chats"
+import { type AppStorage, storageOf } from "./app-storage"
 import { type KeptTalks, talksOf } from "./kept-talks"
 import { Disconnected, Link, type LinkSocket, type LinkStatus, type NodeEvent, PageSocket } from "./link"
 import { judgeKey, linkAddress } from "./link-key"
@@ -269,10 +270,7 @@ type Draft = { agent: string; cwd: string | undefined; id: Promise<string> }
 
 /** Everything the page knows of a computer's node, kept up to date by what the node sends. */
 export class NodeStore {
-  readonly apps = new AppStore(
-    (method, params) => this.request(method, params),
-    (sessionId) => this.#agentOf(sessionId) !== undefined,
-  )
+  readonly apps: AppStore
   readonly terminals = new TerminalStore(
     (method, params) => this.request(method, params),
     (channel, payload) => this.#link.send(channel, payload),
@@ -310,13 +308,19 @@ export class NodeStore {
 
   /**
    * `kept`: its chats as they were when it was last connected, until it says what there is now. `talks`: what was said in
-   * some of them.
+   * some of them. `storage`: what its Apps keep in this browser.
    */
   constructor(
     connect: () => LinkSocket,
     kept?: KeptChats,
     private readonly talks?: KeptTalks,
+    storage?: AppStorage,
   ) {
+    this.apps = new AppStore(
+      (method, params) => this.request(method, params),
+      (sessionId) => this.#agentOf(sessionId) !== undefined,
+      storage,
+    )
     if (kept) this.#known = this.#view = { ...nothingYet, ...kept }
     this.#link = new Link(connect, {
       status: () => {
@@ -1094,7 +1098,7 @@ const connectTo = (computerId?: string) => (): LinkSocket => {
  * The node that serves this page, or in development the one behind Vite: whose settings the pages show. A gateway's page
  * has none, and plays it itself.
  */
-export const node = new NodeStore(connectTo(), undefined, talksOf(OWN))
+export const node = new NodeStore(connectTo(), undefined, talksOf(OWN), storageOf(OWN))
 // A phone drops the connections of a page nobody looks at: they are made again at once, not with the next try.
 if (typeof window !== "undefined") {
   const back = () => {
@@ -1113,7 +1117,7 @@ if (typeof window !== "undefined") {
 /** That one and the other computers', whose chats the pages show too. */
 export const nodes = new Nodes(
   node,
-  (computerId, kept) => new NodeStore(connectTo(computerId), kept, talksOf(computerId)),
+  (computerId, kept) => new NodeStore(connectTo(computerId), kept, talksOf(computerId), storageOf(computerId)),
   HOSTED ? undefined : () => isOwnHost(location.hostname),
 )
 

@@ -356,7 +356,8 @@ const requestSchemas = {
    * unless it is only for the App and no agent has it; in an App that comes with Veynode their press is enough.
    * `pressed`: the person has just pressed something in the App. Without that it acts by itself, and does not ask
    * again for what was declined. `unasked`: it runs in the conversation, and nobody has touched it yet. What needs a
-   * question is then refused, and the person is not asked.
+   * question is then refused, and the person is not asked. An App that asks as it starts for just what the agent's call
+   * brought it gets that, and nothing runs.
    */
   "app/call": z.object({
     sessionId,

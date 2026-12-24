@@ -3,6 +3,7 @@ import type { BenchTab, Method, Params, Results } from "@veynode/protocol"
 
 import { BASE, HOSTED } from "./hosted"
 import { Disconnected } from "./link"
+import type { AppStorage } from "./app-storage"
 import { isOwnHost } from "./nodes"
 import { NEW_CHAT, unsent } from "./unsent"
 
@@ -38,6 +39,7 @@ export class AppStore {
   /** An App wants to use it. The app's root asks the person. */
   onAskToListen: (server: string) => void = () => {}
   readonly #request: Request
+  readonly #storage: AppStorage | undefined
   /** Not a terminal, nor Global. */
   readonly #hasAgent: (sessionId: string) => boolean
   /** The one looked at last is the last. */
@@ -50,7 +52,8 @@ export class AppStore {
   readonly #heights = new Map<string, number | null>()
   readonly #listeners = new Set<() => void>()
 
-  constructor(request: Request, hasAgent: (sessionId: string) => boolean) {
+  constructor(request: Request, hasAgent: (sessionId: string) => boolean, storage?: AppStorage) {
+    this.#storage = storage
     this.#request = request
     this.#hasAgent = hasAgent
   }
@@ -83,8 +86,15 @@ export class AppStore {
       this.#heights.set(key, height)
       for (const listener of this.#listeners) listener()
     }
+    // Ours keeps nothing by itself.
+    const storage = own ? undefined : this.#storage
     const host = new AppHost(app, {
-      onOpen: () => this.#request("app/open", at),
+      onOpen: async () => {
+        const [page] = await Promise.all([this.#request("app/open", at), storage?.open(app.server)])
+        return page
+      },
+      stored: storage && (() => storage.of(app.server)),
+      onStored: (key, value) => storage?.change(app.server, key, value),
       // It is an address of this computer's own (`*.localhost`), on a phone too. The policy of the hosted page is also
       // that of what is put into a frame, so there the service has it.
       sandbox: (url) =>
