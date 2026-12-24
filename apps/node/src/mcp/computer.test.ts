@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
-import type { ComputerUse, Params } from "@veynode/protocol";
+import type { ComputerUse } from "@veynode/protocol";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -347,16 +347,15 @@ function fromMac(patience = 0) {
     });
   /** What this computer runs for it. */
   const mini = { forOthers: start(), restart: () => void (mini.forOthers = start()) };
-  const answerTo = async (method: string, params: unknown) => {
-    if (method !== "computer_use/run") return mini.forOthers.release(params as Params<"computer_use/release">);
-    const answer = await mini.forOthers.run(mac.line, params as Params<"computer_use/run">);
-    mac.meanwhile();
-    return answer;
+  const other: OtherComputer = {
+    ...{ id: "mini", name: "Mini", said: "Mini", look: async () => undefined },
+    run: async (params) => {
+      const answer = await mini.forOthers.run(mac.line, params);
+      mac.meanwhile();
+      return answer;
+    },
+    release: (params) => mini.forOthers.release(params),
   };
-  const other = {
-    ...{ id: "mini", name: "Mini", look: async () => undefined },
-    ...{ ask: answerTo, tell: (method: string, params: unknown) => void answerTo(method, params) },
-  } as OtherComputer;
   const own = new Computer({ program: undefined, isOn: () => false, held: () => undefined, onChange: () => {} });
   const screens = new Screens({
     ...{ own, name: () => mac.name, others: () => (mac.others ? [other] : []) },

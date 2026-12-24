@@ -45,14 +45,14 @@ export class Others {
         name,
         said,
         look: async () => (online ? await this.#line(id).look() : NOT_CONNECTED),
-        ask: async (method, params) => {
+        run: async (params) => {
           if (!online) throw new Error(`${name} ${NOT_CONNECTED}`);
-          return await this.#line(id).ask(method, params);
+          return await this.#line(id).ask("computer_use/run", params);
         },
-        tell: (method, params) => {
+        release: (params) => {
           if (online && (this.#lines.has(id) || this.#lost.has(id)))
             this.#line(id)
-              .ask(method, params)
+              .ask("computer_use/release", params)
               .catch(() => {});
         },
       };

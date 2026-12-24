@@ -128,11 +128,11 @@ export class Screens {
     this.#options
       .others()
       .find((one) => one.id === id)
-      ?.tell("computer_use/release", { sessionId, stopped });
+      ?.release({ sessionId, stopped });
   }
 
   async #runThere(
-    { id, name, look, ask }: OtherComputer,
+    { id, name, look, run }: OtherComputer,
     { sessionId, pointer, ask: askPerson }: OwnUser,
     tool: { name: string; args: Record<string, unknown>; acts: boolean },
   ): Promise<CallToolResult["content"]> {
@@ -150,7 +150,7 @@ export class Screens {
     let until = untilFree();
     for (;;) {
       if (isStopped()) throw new Error(STOPPED);
-      const said = await ask("computer_use/run", {
+      const said = await run({
         ...{ sessionId, at: name, tool: tool.name, args: tool.args, allowed },
         pointer: { name: pointer.name, color: pointer.color },
         // A page there may show what the person does or is asked here.
