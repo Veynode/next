@@ -49,7 +49,10 @@ export function History({ status, onAdd }: HistoryProps) {
   const whole = found === undefined && of.path === undefined && !busy
   const graph = useMemo(() => (whole && commits ? graphOf(commits) : undefined), [whole, commits])
   const own = useMemo(() => (whole && commits ? ancestorsOf(commit, commits) : undefined), [whole, commits, commit])
-  const isOwn = (hash: string) => (of.ref !== null && isHere(of.ref, status)) || own?.has(hash) === true
+  const isOwn = (hash: string) =>
+    (of.ref !== null && isHere(of.ref, status)) ||
+    own?.has(hash) === true ||
+    commits?.some((commit) => commit.hash === hash && commit.isOwn) === true
   const means = { status, onName, onReset, isOwn }
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">

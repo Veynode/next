@@ -145,6 +145,8 @@ export type GitCommit = {
   refs: string[];
   /** The first line of its message. */
   subject: string;
+  /** The branch here has it too. Only said of some commits of all branches: a whole list says it by their parents. */
+  isOwn?: true;
 };
 
 /** What a history is of, and what is looked for in it. */

@@ -33,8 +33,12 @@ export async function readLog(run: Run, of: GitLogOf, skip: number, most: number
   // A rebase makes many in one second: by their time alone a parent could come before its child, and the graph would
   // have no line between them.
   if (!query && path === undefined) return cut(await log(skip, most + 1, "--date-order"), most);
+  const some = async (commits: GitCommit[]) => {
+    const found = cut(commits.slice(skip), most);
+    return ref === null ? { ...found, commits: await markOwn(run, found.commits) } : found;
+  };
   // What Git skips of a file's are commits of any file.
-  if (!query) return cut((await log(0, skip + most + 1)).slice(skip), most);
+  if (!query) return some(await log(0, skip + most + 1));
 
   // Git finds what has both, and here one of them is enough. So each is asked for from its start.
   const words = (where: string) =>
@@ -46,7 +50,17 @@ export async function readLog(run: Run, of: GitLogOf, skip: number, most: number
   ]);
   const found = new Map([...said, ...by].toSorted((a, b) => b.at - a.at).map((commit) => [commit.hash, commit]));
   if (named) found.delete(named.hash);
-  return cut([...(named ? [named] : []), ...found.values()].slice(skip), most);
+  return some([...(named ? [named] : []), ...found.values()]);
+}
+
+/** Says of each whether the branch here has it. */
+async function markOwn(run: Run, commits: GitCommit[]): Promise<GitCommit[]> {
+  if (commits.length === 0) return commits;
+  const said = await run(["rev-list", ...commits.map(({ hash }) => hash), "^HEAD"]).catch(() => undefined);
+  // Without a commit here none is its own.
+  if (!said) return commits;
+  const others = new Set(said.toString().split("\n"));
+  return commits.map((commit) => (others.has(commit.hash) ? commit : { ...commit, isOwn: true }));
 }
 
 /** A commit by any of its names. Undefined when there is none, or several begin like this. */

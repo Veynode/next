@@ -83,6 +83,20 @@ test("a commit is found by its message, its author or its name, and a file's by 
   const elsewhere = (await run("rev-parse", "HEAD")).slice(0, 8);
   await run("switch", "--quiet", "main");
   expect(await found({ query: elsewhere })).toEqual([]);
+  // Of all branches the list does not say by itself which commits the one here has.
+  const ofAll = async (of: { query?: string; path?: string }) =>
+    (await repository.log({ ref: null, ...of }, 0, 10)).commits.map(({ subject, isOwn }) => [subject, isOwn]);
+  expect(await ofAll({ query: "veynode" })).toEqual(
+    expect.arrayContaining([
+      ["Elsewhere", undefined],
+      ["Second", true],
+      ["first", true],
+    ]),
+  );
+  expect(await ofAll({ path: "src/b.txt" })).toEqual([
+    ["Second", true],
+    ["first", true],
+  ]);
 });
 
 test("a commit is shown with what it changed, the first one and a merge too", async () => {
