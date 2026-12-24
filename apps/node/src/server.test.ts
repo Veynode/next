@@ -364,13 +364,8 @@ async function browser() {
 
 /** The agent's processes, whether they still run or not. */
 const pids = () => readFileSync(join(home, "pids"), "utf8").trim().split("\n").map(Number);
-const runs = (pid: number) => {
-  try {
-    return process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-};
+/** Not one that has ended and that Bun has not heard of: see `ended` of programs.ts. */
+const runs = (pid: number) => /^[^Z]/.test(Bun.spawnSync(["ps", "-o", "stat=", "-p", `${pid}`]).stdout.toString());
 /** Waits for what no message tells. */
 async function eventually(holds: () => boolean): Promise<void> {
   while (!holds()) await Bun.sleep(20);

@@ -72,6 +72,26 @@ export async function answerOf(
   }
 }
 
+/** From being killed to being gone. */
+const KILLED_MS = 500;
+
+/**
+ * Resolves when a program that was told to end has ended. After `ms` it is killed, and then nobody waits much longer:
+ * on a Mac with much to do Bun can miss that a program has ended, and `exited` never resolves.
+ */
+export function ended(child: Pick<Bun.Subprocess, "exited" | "kill">, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const late = setTimeout(() => {
+      child.kill("SIGKILL");
+      setTimeout(resolve, KILLED_MS);
+    }, ms);
+    void child.exited.then(() => {
+      clearTimeout(late);
+      resolve();
+    });
+  });
+}
+
 export function endGroup(child: Bun.Subprocess): void {
   try {
     process.kill(-child.pid, "SIGKILL");

@@ -15,7 +15,7 @@ import { MCP_MESSAGE_METHOD, type McpMessageParams, McpOverAcpProvider } from "@
 import type { BackgroundTask } from "@veynode/protocol";
 
 import { version } from "../../package.json";
-import { endGroup } from "../programs";
+import { ended, endGroup } from "../programs";
 import { type AgentProgram, checkAgent, environment } from "./agents";
 import { CLAUDE_MESSAGE, type ClaudeContext, type ClaudeMessage } from "./claude-context";
 import { TASKS, tasksOf, type Unlisted, withoutTaskUpdates } from "./claude-tasks";
@@ -132,9 +132,7 @@ export async function connectAgent(
       process.once("exit", end);
       return void setTimeout(end, GRACE_MS);
     }
-    const force = setTimeout(() => child.kill("SIGKILL"), GRACE_MS);
-    void child.exited.then(() => clearTimeout(force));
-    isEnding(child.exited);
+    isEnding(ended(child, GRACE_MS));
   };
   signal.addEventListener("abort", close, { once: true });
   // Either one ends the other.

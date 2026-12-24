@@ -1,5 +1,7 @@
 import { closeSync } from "node:fs";
 
+import { ended } from "../../programs";
+
 export type Fields = Record<string, unknown>;
 type Said = {
   id?: number;
@@ -76,9 +78,7 @@ export class BrowserProcess {
   async end(): Promise<void> {
     if (this.#over) return;
     void this.send("Browser.close").catch(() => {});
-    const late = setTimeout(() => this.#child.kill("SIGKILL"), END_MS);
-    await this.#child.exited;
-    clearTimeout(late);
+    await ended(this.#child, END_MS);
   }
 
   #end(): void {
