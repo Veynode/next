@@ -372,6 +372,20 @@ test("an App calls only its own tools, and the person is asked before one that c
   expect(await turn(sessionId, "prompt")).toEqual(["prompt"]);
 });
 
+test("an App that is only opened on another device does not talk over what the person did in it", async () => {
+  const { ask, turn, sessionId, appId } = await withApp();
+  const note = (text: string | null, pressed: boolean) => ask("app/note", { sessionId, appId, text, pressed });
+  await note("nothing is chosen", false);
+  await note("20% is chosen", true);
+  await note("nothing is chosen", false);
+  await note(null, false);
+  const heard = async () => ((await turn(sessionId, "prompt")) as string[]).at(-1);
+  expect(await heard()).toContain("20% is chosen");
+  // The agent has heard that.
+  await note("nothing is chosen", false);
+  expect(await heard()).toContain("nothing is chosen");
+});
+
 test("what the person does live in an App goes to its server, and into neither the log nor the next prompt", async () => {
   const { ask, heard, forget, turn, sessionId, appId } = await withApp();
   forget();

@@ -60,8 +60,10 @@ export type AppHostView = { status: "off" | "loading" | "ready" | "failed"; erro
 
 export type AppSource = Omit<
   AppHandlers,
-  "onReady" | "onCall" | "onEdits" | "onTyping" | "onSize" | "onExpand" | "given"
+  "onReady" | "onCall" | "onNote" | "onEdits" | "onTyping" | "onSize" | "onExpand" | "given"
 > & {
+  /** What the agent is to know. `pressed`: the person has pressed something in the App since its page loaded. */
+  onNote: (text: string | null, pressed: boolean) => void
   /**
    * `pressed`: the person has just pressed something in the App, so it does not act by itself. `unasked`: it runs in
    * the conversation, and nobody has touched it yet. `starting`: since its page loaded the tool has not answered it.
@@ -125,6 +127,8 @@ export class AppHost {
   private readonly answered = new Set<string>()
   /** Since then it has all it needs to draw what it is: see `firstHeight`. */
   private drawsFrom = 0
+  /** The person has pressed something in it since its page loaded, wherever it was shown. */
+  private pressed = false
   /** What it wants the agent to know since it started, though nobody has touched it. */
   private untold: { text: string | null } | undefined
   /** So high it was the last time it said it, wherever it was shown. */
@@ -179,7 +183,7 @@ export class AppHost {
         },
         onNote: (text) => {
           if (this.isUntouched()) this.untold = { text }
-          else source.onNote(text)
+          else source.onNote(text, (this.pressed ||= this.isPressed()))
         },
         onLink: (url) => {
           this.mustBeTouched()
@@ -394,6 +398,7 @@ export class AppHost {
     this.said = undefined
     this.answered.clear()
     this.untold = undefined
+    this.pressed = false
     clearTimeout(this.revealing)
     clearTimeout(this.late)
     clearTimeout(this.measuring)
@@ -446,14 +451,16 @@ export class AppHost {
 
   /** The focus went somewhere else: into the App, if somebody pressed it there. */
   private left = () => {
-    if (this.isPressed()) this.used()
+    if (!this.isPressed()) return
+    this.pressed = true
+    this.used()
   }
   /** From now on there is something in it to lose, and what it says is the person's doing. */
   private used() {
     this.frame?.removeAttribute("data-unused")
     const { untold } = this
     this.untold = undefined
-    if (untold) this.source.onNote(untold.text)
+    if (untold) this.source.onNote(untold.text, this.pressed)
   }
   /** It started by itself in the conversation, and nobody has done anything in it: it is only to be looked at. */
   private isUntouched = () => this.frame?.dataset.unused !== undefined

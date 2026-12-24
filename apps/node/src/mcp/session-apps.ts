@@ -36,8 +36,11 @@ export type AppsSession = {
   name: string;
 };
 
-/** `said`: in the App's own words. `did`: what it had done since the agent last heard. */
-type Note = { title: string; server: string; said: string | null; did: string[] };
+/**
+ * `said`: in the App's own words. `did`: what it had done since the agent last heard. `pressed`: the person did something
+ * in the copy of the App that said it.
+ */
+type Note = { title: string; server: string; said: string | null; did: string[]; pressed?: boolean };
 
 const ALWAYS = "always";
 const DECLINED = "The person did not allow this";
@@ -229,10 +232,14 @@ export class SessionApps {
     return server.read(uri);
   }
 
-  note(appId: string, text: string | null): void {
+  /** `pressed`: undefined from a page that does not know. */
+  note(appId: string, text: string | null, pressed?: boolean): void {
     const { title, server } = this.#app(appId);
+    const before = this.#notes.get(appId);
+    // It was only opened, as on a second device, and says how it starts.
+    if (pressed === false && before?.pressed) return;
     if (text === null) this.#notes.delete(appId);
-    else this.#notes.set(appId, { title, server, did: this.#notes.get(appId)?.did ?? [], said: text });
+    else this.#notes.set(appId, { title, server, did: before?.did ?? [], said: text, pressed: pressed === true });
     this.#session.onNotes(this.notes);
   }
 
