@@ -623,6 +623,10 @@ export function serve(options: ServerOptions) {
       }
       if (params.kind === "details" || params.kind === "files" || params.kind === "desktop")
         return bench.open({ id: params.kind, kind: params.kind }, params.instead);
+      if (params.kind === "screen") {
+        const { of, name } = params;
+        return bench.open({ id: `screen-${of}`, kind: "screen", of, name });
+      }
       if (params.kind === "file") return session.openFile(params.path);
       if (params.kind === "terminal") return terminals.add(params.instead);
       if (params.kind === "chat") return sessions.openSide(params.sessionId, params);

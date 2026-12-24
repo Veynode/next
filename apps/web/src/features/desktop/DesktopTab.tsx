@@ -1,16 +1,29 @@
 import { useMode, usePage } from "@veynode/navigation/react"
-import { type Session, tabOfTakeover } from "@veynode/protocol"
+import { type BenchTab, type Session, tabOfTakeover } from "@veynode/protocol"
 
-import { usePlace } from "../../data/node"
-import { showsDesktop } from "../../data/nodes"
+import { usePlace, usePlaceWith } from "../../data/node"
+import { type Place, showsDesktop } from "../../data/nodes"
 import { Empty } from "../../shell/Page"
+import { computerUser } from "../../shell/computer-use"
 import { TakeoverNotice } from "../../shell/TakeoverNotice"
 import { useTalk } from "../bench/use-talk"
 import { Desktop } from "./Desktop"
 
-/** The screen of the computer a session is on, in a tab beside it, or in Global. */
-export function DesktopTab({ session }: { session: Session }) {
-  const place = usePlace(session.id)
+type Screen = Extract<BenchTab, { kind: "screen" }>
+
+/** The screen of the computer a session is on, in a tab beside it, or in Global. `screen`: the one of another. */
+export function DesktopTab({ session, screen }: { session: Session; screen?: Screen }) {
+  const own = usePlace(session.id)
+  return screen ? <OtherScreen session={session} screen={screen} /> : <InTab session={session} place={own} />
+}
+
+function OtherScreen({ session, screen }: { session: Session; screen: Screen }) {
+  const place = usePlaceWith(screen.of)
+  if (!place) return <Empty title={`${screen.name} is not connected`} />
+  return <InTab session={session} place={place} isOther />
+}
+
+function InTab({ session, place, isOther = false }: { session: Session; place: Place; isOther?: boolean }) {
   const { goBack } = usePage()
   const phone = useMode() === "stack"
   const talk = useTalk()
@@ -20,15 +33,20 @@ export function DesktopTab({ session }: { session: Session }) {
   const { global, sessions } = place.view
   const isInGlobal = global?.session.id === session.id
   /** Its agent wants the person to do something there. In Global that is any of that computer. */
-  const asks = (isInGlobal ? sessions : [session]).find(({ takeover }) => takeover && !tabOfTakeover(takeover))
+  const asks = (isInGlobal ? sessions : isOther ? [] : [session]).find(
+    ({ takeover }) => takeover && !tabOfTakeover(takeover),
+  )
   const hasAgent = session.agent !== undefined
+  // The agent beside another computer's screen is there only while it uses that one.
+  const user = computerUser(place)
+  const works = isOther ? user?.sessionId === session.id && !user.isBlocked : session.status === "running"
   return (
     <>
       <Desktop
         place={place}
         beside={{
-          title: isInGlobal ? undefined : place.name,
-          agentWorks: hasAgent && session.status === "running" && !asks,
+          title: isInGlobal || isOther ? undefined : place.name,
+          agentWorks: hasAgent && works && !asks,
           chat: hasAgent ? { id: session.id, show: talk.show } : undefined,
         }}
         notice={

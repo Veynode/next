@@ -1,3 +1,19 @@
+/* An agent that uses a computer can be stopped on the row of its chat. */
+[data-chat-row][data-uses] {
+  > [data-slot="sidebar-menu-sub-button"] {
+    padding-right: 64px;
+  }
+  [data-part="stop"] {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    translate: 0 -50%;
+    > * {
+      --control: 24px;
+    }
+  }
+}
+
 /* The chats of a folder on a phone, whose list is the overview as well: a card on the paper, and in each row what its
    agent said last, or the button for what it waits for. A row is as high whatever its chat does, and each part has its
    place: when a chat starts to ask, or was answered, nothing moves. */
@@ -90,6 +106,18 @@
       }
     }
 
+    &[data-uses] {
+      > [data-slot="sidebar-menu-sub-button"] {
+        padding-right: 100px;
+      }
+      [data-part="stop"] {
+        right: 14px;
+        > * {
+          min-width: 76px;
+          --control: 36px;
+        }
+      }
+    }
     &[data-asks] {
       > [data-slot="sidebar-menu-sub-button"] {
         padding-right: 100px;

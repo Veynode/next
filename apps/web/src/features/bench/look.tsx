@@ -1,7 +1,7 @@
 import { type BenchTab, isLocalAddress, type OwnApp, type PageIcon } from "@veynode/protocol"
 import { defaultColor, fileSticker, paintOf, paints, Sticker, type StickerKind } from "@veynode/ui"
 
-import { nodes, usePlace } from "../../data/node"
+import { nodes, usePlace, usePlaceWith } from "../../data/node"
 import type { Place } from "../../data/nodes"
 import { SessionAppIcon } from "../../shell/AppIcon"
 import { ComputerIcon } from "../../shell/ComputerIcon"
@@ -32,6 +32,7 @@ const looks: {
   file: { title: ({ path }) => splitPath(path)[0], sticker: ({ path }) => fileSticker(path) },
   files: { title: () => "Files", sticker: () => "folder" },
   desktop: { title: () => "Desktop", sticker: () => "monitor" },
+  screen: { title: ({ name }) => name, sticker: () => "monitor" },
   web: { title: ({ url, title }) => title || hostOf(url) || "Browser", sticker: () => "globe" },
   own: { title: ({ app }) => ownApps[app].title, sticker: ({ app }) => ownApps[app].sticker },
   // Its server's icon: see `TabIcon`.
@@ -49,6 +50,10 @@ export function titleOf(sessionId: string, tab: BenchTab): string {
     const place = nodes.of(sessionId)
     if (isInGlobal(place, sessionId)) return place.name
   }
+  if (tab.kind === "screen") {
+    const place = nodes.of(tab.of)
+    if (place.node.has(tab.of)) return place.name
+  }
   return lookOf(tab).title(tab as never)
 }
 
@@ -63,6 +68,7 @@ export function tintOf(tab: BenchTab): string {
 export function TabIcon({ sessionId, tab, size }: { sessionId: string; tab: BenchTab; size: number }) {
   if (tab.kind === "app") return <SessionAppIcon sessionId={sessionId} server={tab.server} size={size} />
   if (tab.kind === "desktop") return <DesktopIcon sessionId={sessionId} size={size} />
+  if (tab.kind === "screen") return <ScreenIcon of={tab.of} size={size} />
   // The page's own as soon as it is known, in the place of the globe.
   if (tab.kind === "web" && tab.icon) return <SiteIcon icon={tab.icon} size={size} />
   const kind = lookOf(tab).sticker(tab as never)
@@ -87,6 +93,11 @@ function SiteIcon({ icon: { png, ink }, size }: { icon: PageIcon; size: number }
       style={{ width: size, height: size, padding: size / 10 }}
     />
   )
+}
+
+function ScreenIcon({ of, size }: { of: string; size: number }) {
+  const place = usePlaceWith(of)
+  return place ? <ComputerIcon place={place} size={size} /> : <Sticker kind="monitor" size={size} flat={false} />
 }
 
 function DesktopIcon({ sessionId, size }: { sessionId: string; size: number }) {

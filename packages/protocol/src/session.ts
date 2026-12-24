@@ -254,6 +254,11 @@ export type BenchTab =
   | { id: string; kind: "files" }
   /** The screen of the session's computer. */
   | { id: string; kind: "desktop" }
+  /**
+   * The screen of another computer, which only the page connects to. `of`: the id of that one's Global, by which every
+   * page finds it. `name`: what it was called, for when it is away.
+   */
+  | { id: string; kind: "screen"; of: string; name: string }
   /** `path`: from the root of that computer. `brought`: from a session that may read it, so this one may too. */
   | { id: string; kind: "file"; path: string; brought?: true }
   /**
@@ -274,7 +279,7 @@ export type BenchTab =
 
 /** Whether it can go to another session, or to Global. The other kinds are about the session they are beside. */
 export const canMove = ({ kind }: BenchTab): boolean =>
-  kind === "app" || kind === "web" || kind === "terminal" || kind === "file" || kind === "desktop";
+  kind === "app" || kind === "web" || kind === "terminal" || kind === "file" || kind === "desktop" || kind === "screen";
 
 /**
  * What the page Tabs has of this computer: the tabs that belong to no chat. In the code they are Global, as each chat has

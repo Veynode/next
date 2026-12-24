@@ -108,6 +108,7 @@ export function veynodeServer(beside: Beside): OwnServer {
     const { id } = tab;
     if (tab.kind === "own") return { id, kind: tab.app };
     if (tab.kind === "file") return { id, kind: tab.kind, title: tab.path };
+    if (tab.kind === "screen") return { id, kind: tab.kind, title: `The screen of ${tab.name}` };
     if (tab.kind === "web") {
       // One that has just been opened may have no address yet.
       const hostname = URL.canParse(tab.url) ? new URL(madeBy(tab.url)).hostname : "";

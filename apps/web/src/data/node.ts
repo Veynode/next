@@ -693,11 +693,11 @@ export class NodeStore {
 
   /** Takes a tab to another session, where it is the last. */
   async sendTab(sessionId: string, tabId: string, to: string): Promise<string> {
-    const tabs = this.#tabsOf(sessionId)
+    const tabs = this.tabsOf(sessionId)
     const was = tabs.findIndex(({ id }) => id === tabId)
     const tab = tabs[was]
     // There can be one Desktop in each.
-    const hadOne = this.#tabsOf(to).some(({ id }) => id === tabId)
+    const hadOne = this.tabsOf(to).some(({ id }) => id === tabId)
     if (tab) this.#pass(tab, sessionId, to)
     try {
       return await this.request("bench/send", { sessionId, tabId, to })
@@ -715,7 +715,7 @@ export class NodeStore {
     this.#showTabs(from, (tabs) => tabs.filter(({ id }) => id !== tab.id))
   }
 
-  #tabsOf(sessionId: string): BenchTab[] {
+  tabsOf(sessionId: string): BenchTab[] {
     const { global } = this.#known
     return global?.session.id === sessionId ? global.bench.tabs : this.session(sessionId).state.bench.tabs
   }
@@ -1153,6 +1153,15 @@ export function useOwnName(): { isHere: boolean; name: string } {
 /** The computer a session is on, whose node is asked about it. */
 export function usePlace(sessionId: string): Place {
   const read = () => nodes.of(sessionId)
+  return useSyncExternalStore(nodes.subscribe, read, read)
+}
+
+/** The same, but undefined where no computer that is there has it. */
+export function usePlaceWith(sessionId: string): Place | undefined {
+  const read = () => {
+    const place = nodes.of(sessionId)
+    return place.node.has(sessionId) ? place : undefined
+  }
   return useSyncExternalStore(nodes.subscribe, read, read)
 }
 

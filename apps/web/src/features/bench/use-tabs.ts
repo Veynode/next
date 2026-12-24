@@ -10,6 +10,7 @@ import { connected } from "../../shell/connected"
 import { tell } from "../../shell/tell"
 import { nextTab, placeAmongAll } from "./next-tab"
 import { usePoint } from "./pointed"
+import { globalOf, sendTab } from "./send-tab"
 import {
   afterClosing,
   arrange,
@@ -40,6 +41,7 @@ const KINDS: Record<BenchTab["kind"], true> = {
   details: true,
   files: true,
   desktop: true,
+  screen: true,
   web: true,
   file: true,
   own: true,
@@ -77,13 +79,20 @@ export function useBringTab(sessionId: string) {
 /** Takes a tab from its session, or from Global, to a chat, and goes there. */
 export function useSendTab() {
   const navigator = useAppNavigator()
-  return (from: string, tab: string, to: string) => {
+  return (from: string, tab: BenchTab, to: string) => {
     const { node } = nodes.of(from)
     if (!connected(node)) return
-    node.sendTab(from, tab, to).catch(tell)
-    const { stack } = navigator.getState()
-    const isThere = stack.some(({ params }) => params.sessionId === to)
-    navigator.to(sessionPages.bench, { sessionId: to }, { search: { tab }, replace: isThere && stack.some(isBench) })
+    const go = (id: string) => {
+      const { stack } = navigator.getState()
+      const isThere = stack.some(({ params }) => params.sessionId === to)
+      const replace = isThere && stack.some(isBench)
+      navigator.to(sessionPages.bench, { sessionId: to }, { search: { tab: id }, replace })
+    }
+    const sent = sendTab(from, tab, to)
+    // On another computer it is a new one, which has yet to be there.
+    if (nodes.of(to).node !== node) return void sent.then(go).catch(tell)
+    sent.catch(tell)
+    go(tab.id)
   }
 }
 
@@ -249,9 +258,13 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
     /** To Global, or to another chat. An older Veynode takes it nowhere. */
     canLeave: (id: string) => view.global !== undefined && all.some((tab) => tab.id === id && canMove(tab)),
     toGlobal: (id: string) => {
-      if (!view.global || !connected(there)) return
-      goOnWithout([id])
-      there.sendTab(sessionId, id, view.global.session.id).catch(tell)
+      const tab = all.find((one) => one.id === id)
+      const to = tab && globalOf(sessionId, tab)
+      if (to === undefined || !connected(there)) return
+      const isScreen = tab?.kind === "screen"
+      if (!isScreen) goOnWithout([id])
+      // Its computer may be away, and then it stays.
+      sendTab(sessionId, tab!, to).then(() => isScreen && goOnWithout([id]), tell)
     },
   }
 }

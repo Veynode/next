@@ -268,6 +268,8 @@ const requestSchemas = {
     z.object({ sessionId, kind: z.literal("files"), instead }),
     /** Only its tab: what is in it comes with `desktop/open`. */
     z.object({ sessionId, kind: z.literal("desktop"), instead }),
+    /** The screen of another computer, beside a chat. */
+    z.object({ sessionId, kind: z.literal("screen"), of: sessionId, name: z.string().max(200) }),
     z.object({ sessionId, kind: z.literal("file"), path: z.string().min(1) }),
     /** Each is a new one, but not for a page that has a tab. Without `url` the person says it there. */
     z.object({ sessionId, kind: z.literal("web"), url: webAddress.optional(), instead }),

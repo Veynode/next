@@ -1,4 +1,4 @@
-import { type BenchTab, canMove } from "@veynode/protocol"
+import type { BenchTab } from "@veynode/protocol"
 import { atom, getDefaultStore } from "jotai"
 import { useEffect, useLayoutEffect, useRef } from "react"
 
@@ -95,13 +95,6 @@ export function land(leave?: () => void): boolean {
   drop.land()
   store.set(carriedAtom, { held, drop, isLanding: true })
   return true
-}
-
-/** Whether a tab can go to that session. Not to one on another computer: what runs in it runs there. */
-export function canGo({ sessionId, tab }: Held, to: string): boolean {
-  const { node, view } = nodes.of(sessionId)
-  // An older Veynode takes no tab anywhere.
-  return canMove(tab) && sessionId !== to && view.global !== undefined && nodes.of(to).node === node
 }
 
 export const isIn = ({ x, y }: Point, { left, top, width, height }: Box): boolean =>

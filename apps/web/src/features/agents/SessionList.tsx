@@ -17,21 +17,24 @@ import {
 } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useAtom } from "jotai"
-import { ArchiveIcon, ChevronDownIcon } from "lucide-react"
+import { ArchiveIcon, ChevronDownIcon, MousePointerClickIcon } from "lucide-react"
 import { type KeyboardEvent, memo, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { useNodes } from "../../data/node"
 import type { Place } from "../../data/nodes"
 import { isSession, useAppNavigator } from "../../navigation"
+import { computerUser } from "../../shell/computer-use"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { later } from "../../shell/later"
 import { RowMenu } from "../../shell/RowMenu"
-import { canGo, isIn, useDropZone } from "../bench/carry"
+import { isIn, useDropZone } from "../bench/carry"
+import { canTake } from "../bench/send-tab"
 import { useSendTab } from "../bench/use-tabs"
 import { folderName, NO_FOLDER } from "./folder-name"
 import { FoldedFolders } from "./FoldedFolders"
 import { AnswerButton } from "./AnswerButton"
-import { type Folder, statusOf } from "./folders"
+import { ComputerUseButton } from "./ComputerUseButton"
+import { type Folder, keyOf, statusOf } from "./folders"
 import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
 import { closedAtom, inOrder, movedTo, orderAtom, reordered } from "./order"
 import { SessionMenuItems } from "./SessionActions"
@@ -49,9 +52,6 @@ const FirstTalk = later(
   async () => (await import("./FirstTalk").catch(() => ({ FirstTalk: () => null }))).FirstTalk,
   null,
 )
-
-/** Each session without a folder has one of its own; to the person they are together. */
-const keyOf = ({ cwd, noFolder }: Session) => (noFolder ? NO_FOLDER : cwd)
 
 /** A dropped row goes to its place in about 150ms, without swinging. */
 const DROP = { bounceStiffness: 900, bounceDamping: 60 }
@@ -113,22 +113,29 @@ export function SessionList() {
     )
     const to = row?.dataset.session
     if (!row || to === undefined) return undefined
-    if (!canGo(held, to)) return null
+    if (!canTake(held.sessionId, held.tab, to)) return null
     return {
       key: `chat ${to}`,
       look: "row",
       box: row.getBoundingClientRect(),
       leaves: true,
-      land: () => send(held.sessionId, held.tab.id, to),
+      land: () => send(held.sessionId, held.tab, to),
     }
   })
 
   const placeOf = new Map(places.flatMap((place) => place.view.sessions.map(({ id }) => [id, place] as const)))
+  /** The computers that agents use, by the chat. */
+  const used = new Map(
+    places.toReversed().flatMap((place) => {
+      const user = computerUser(place)
+      return user ? [[user.sessionId, place] as const] : []
+    }),
+  )
   const byKey = new Map<string, Folder>()
   for (const session of sessions) {
     if (isArchived(session)) continue
     const place = placeOf.get(session.id)!
-    const key = `${place.id ?? ""} ${keyOf(session)}`
+    const key = keyOf(place, session)
     const folder = byKey.get(key)
     if (folder) folder.inside.push(session)
     else byKey.set(key, { key, place, inside: [session] })
@@ -200,6 +207,7 @@ export function SessionList() {
             layout={layout}
             hands={hands}
             linkTo={linkTo}
+            used={used}
           />
         ))}
       </SidebarMenu>
@@ -240,6 +248,7 @@ function FolderGroup(props: {
   layout: string
   hands: Hands
   linkTo: ReturnType<typeof useSessionLink>
+  used: Map<string, Place>
 }) {
   const { folder, layout, hands, closed } = props
   const { place, inside } = folder
@@ -293,6 +302,8 @@ function FolderGroup(props: {
                   online: place.view.status === "online",
                   open: props.open === session.id,
                   folder: folder.key,
+                  // Its own page says it, when that is beside the list.
+                  uses: props.open === session.id ? undefined : props.used.get(session.id),
                   layout,
                 }))}
                 samples={samples}
@@ -317,6 +328,8 @@ const SessionRow = memo(function SessionRow(props: {
   node: Place["node"]
   online: boolean
   open: boolean
+  /** The computer that its agent uses, or has no permission for. */
+  uses: Place | undefined
   folder: string
   /** How many are in its list. */
   count: number
@@ -325,7 +338,7 @@ const SessionRow = memo(function SessionRow(props: {
   hands: Hands
   linkTo: ReturnType<typeof useSessionLink>
 }) {
-  const { session, node, online, open, folder, hands, linkTo } = props
+  const { session, node, online, open, uses, folder, hands, linkTo } = props
   const phone = useMode() === "stack"
   // What it does now, nobody knows without the node.
   const status = online ? session.status : "idle"
@@ -355,6 +368,7 @@ const SessionRow = memo(function SessionRow(props: {
           {...lift.handle}
           data-chat-row
           data-asks={asks || undefined}
+          data-uses={(uses && !asks) || undefined}
           className={CHAT_ROW}
           onKeyDown={key}
           render={
@@ -404,12 +418,26 @@ const SessionRow = memo(function SessionRow(props: {
             {session.title}
           </span>
         )}
-        {phone ? <Lines session={session} status={status} /> : status !== "idle" && <StatusMark status={status} />}
+        {phone ? (
+          <Lines session={session} status={status} />
+        ) : uses ? (
+          <MousePointerClickIcon
+            className="text-muted-foreground"
+            aria-label={`Uses ${uses.isHere ? "this computer" : uses.name}`}
+          />
+        ) : (
+          status !== "idle" && <StatusMark status={status} />
+        )}
       </SidebarMenuSubButton>
       {asks && (
         // A finger on it does not lift the row.
         <span data-part="answer" onPointerDown={(press) => press.stopPropagation()}>
           <AnswerButton session={session} to={linkTo(session.id)} />
+        </span>
+      )}
+      {uses && !asks && (
+        <span data-part="stop" onPointerDown={(press) => press.stopPropagation()}>
+          <ComputerUseButton place={uses} />
         </span>
       )}
     </RowMenu>

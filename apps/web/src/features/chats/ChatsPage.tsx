@@ -4,17 +4,18 @@ import { motion, SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu, Stick
 import { useNode, useNodes } from "../../data/node"
 import { useAppNavigator } from "../../navigation"
 import { computerUser } from "../../shell/computer-use"
-import { ComputerUseNotice } from "../../shell/ComputerUseNotice"
 import { later } from "../../shell/later"
 import { NavRow } from "../../shell/NavRow"
 import { StartVeynode, useNeverStarted } from "../../shell/NotConnected"
-import { useOpenSession } from "../agents/session-link"
 import { SessionListSkeleton } from "../agents/SessionListSkeleton"
 import { Computers } from "../bench/Computers"
 import { GlobalRow } from "../bench/GlobalRow"
 
 /** With what a long list needs, which the first script has no room for. */
 const SessionList = later(async () => (await import("../agents/SessionList")).SessionList, <SessionListSkeleton />)
+
+/** Seldom there. */
+const UsedComputers = later(async () => (await import("./UsedComputers")).UsedComputers, null)
 
 /** With `layoutScroll` a chat that is dragged stays under the pointer while the list scrolls. */
 const Content = motion.create(SidebarContent)
@@ -32,12 +33,6 @@ export function ChatsPage() {
   // On a wide screen the page beside the list says it.
   const phone = useMode() === "stack"
   const start = useNeverStarted() && phone
-  // That chat's own page says it, when it is beside the list.
-  const open = useOpenSession()
-  const used = places.filter((place) => {
-    const user = computerUser(place)
-    return user && (phone || user.sessionId !== open)
-  })
   // Also while only another computer has not said yet what it has.
   const coming =
     status === "connecting" || (status === "online" && places.some(({ view }) => view.status === "connecting"))
@@ -82,13 +77,7 @@ export function ChatsPage() {
           </p>
         )}
       </Content>
-      {used.length > 0 && (
-        <SidebarFooter className="flex-none px-2 pb-[calc(8px+var(--stack-inset-bottom,0px))] group-data-[collapsible=icon]:hidden">
-          {used.map((place) => (
-            <ComputerUseNotice key={place.id ?? ""} place={place} />
-          ))}
-        </SidebarFooter>
-      )}
+      {places.some(computerUser) && <UsedComputers />}
       {offline && sessions.length > 0 && (
         <SidebarFooter
           role="status"

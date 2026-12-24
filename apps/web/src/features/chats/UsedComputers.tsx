@@ -1,0 +1,42 @@
+import { useMode } from "@veynode/navigation/react"
+import { SidebarFooter } from "@veynode/ui"
+import { useAtomValue } from "jotai"
+
+import { useNodes } from "../../data/node"
+import { placeKey } from "../../data/nodes"
+import { computerUser } from "../../shell/computer-use"
+import { ComputerUseNotice } from "../../shell/ComputerUseNotice"
+import { keyOf } from "../agents/folders"
+import { closedAtom } from "../agents/order"
+import { useOpenSession } from "../agents/session-link"
+import { isArchived } from "../agents/use-archive"
+
+/**
+ * The computers that agents use, under the list. The row of a chat says it itself: here is only what is on no row, such
+ * as that of a folded folder, for there has to be a way to end it.
+ */
+export function UsedComputers() {
+  const { places } = useNodes()
+  const phone = useMode() === "stack"
+  const open = useOpenSession()
+  const closed = useAtomValue(closedAtom)
+  const hasRow = (sessionId: string) =>
+    places.some((place) => {
+      const chat = place.view.sessions.find(({ id }) => id === sessionId)
+      // On a phone the button of a chat that asks is in that place.
+      return chat && !isArchived(chat) && !closed.includes(keyOf(place, chat)) && !(phone && chat.status === "waiting")
+    })
+  const used = places.filter((place) => {
+    const user = computerUser(place)
+    // That chat's own page says it, when it is beside the list.
+    return user && (phone || user.sessionId !== open) && !hasRow(user.sessionId)
+  })
+  if (used.length === 0) return null
+  return (
+    <SidebarFooter className="flex-none px-2 pb-[calc(8px+var(--stack-inset-bottom,0px))] group-data-[collapsible=icon]:hidden">
+      {used.map((place) => (
+        <ComputerUseNotice key={placeKey(place)} place={place} />
+      ))}
+    </SidebarFooter>
+  )
+}

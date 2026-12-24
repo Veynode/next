@@ -20,7 +20,7 @@ const WebTab = later(
 )
 
 /** What a feature over the bench draws in it. The bench may not import that: the page gets it from its route. */
-export type FromAbove = { Desktop: ComponentType<{ session: Session }> }
+export type FromAbove = { Desktop: ComponentType<{ session: Session; screen?: Tab<"screen"> }> }
 
 /** What is in a tab of each kind. What it is called is in `look.tsx`. */
 const contents: { [K in BenchTab["kind"]]: (tab: Tab<K>, session: Session, fromAbove: FromAbove) => ReactNode } = {
@@ -30,6 +30,7 @@ const contents: { [K in BenchTab["kind"]]: (tab: Tab<K>, session: Session, fromA
   file: ({ id, path }, session) => <FileTab key={`${session.id}-${id}`} session={session} path={path} isTab />,
   files: (_, session) => <FilesTab key={session.id} session={session} />,
   desktop: (_, session, { Desktop }) => <Desktop key={session.id} session={session} />,
+  screen: (tab, session, { Desktop }) => <Desktop key={`${session.id}-${tab.id}`} session={session} screen={tab} />,
   web: (tab, session) => (
     <>
       <TabTakeover session={session} tabId={tab.id} />
