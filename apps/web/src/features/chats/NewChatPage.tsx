@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { AgentComposer } from "@veynode/chat"
-import { usePage } from "@veynode/navigation/react"
+import { usePage, useStackState } from "@veynode/navigation/react"
+import type { Session } from "@veynode/protocol"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@veynode/ui"
 import { type ReactNode, useState } from "react"
 
@@ -40,8 +41,16 @@ export function NewChatPage() {
 /** On which computer, where there are several. The words that are written stay when it is another one. */
 function Start() {
   const { places, sessions } = useNodes()
+  // `/clear` in a chat leads here, for one like it.
+  const { search } = useStackState()
+  const [like] = useState(() => {
+    const id = new URLSearchParams(search).get("like")
+    return sessions.find((session) => session.id === id)
+  })
   // As last time, if that one is connected, until the person says otherwise.
   const [chosen, setChosen] = useState(() => {
+    const itsPlace = like && places.find(({ node }) => node.has(like.id))
+    if (itsPlace) return itsPlace.id
     const online = places.filter(({ view }) => view.status === "online")
     return (online.find(({ node }) => sessions[0] && node.has(sessions[0].id)) ?? online[0])?.id
   })
@@ -49,19 +58,32 @@ function Start() {
   const [kind, setKind] = useState<Kind>()
   const place = places.find(({ id }) => id === chosen) ?? places[0]!
   return (
-    <StartOn key={place.id ?? ""} place={place} chosen={kind} onKind={setKind}>
+    <StartOn
+      key={place.id ?? ""}
+      place={place}
+      like={like && place.node.has(like.id) ? like : undefined}
+      chosen={kind}
+      onKind={setKind}
+    >
       {places.length > 1 && <ComputerPicker places={places} value={place} onChange={setChosen} />}
     </StartOn>
   )
 }
 
-type StartOnProps = { place: Place; chosen: Kind | undefined; onKind: (kind: Kind) => void; children: ReactNode }
+type StartOnProps = {
+  place: Place
+  /** The chat whose agent and folder it begins with. Default: the last ones. */
+  like: Session | undefined
+  chosen: Kind | undefined
+  onKind: (kind: Kind) => void
+  children: ReactNode
+}
 
 /**
  * A chat, with which agent, how it is set, and the first words; or a terminal, and what runs in it. In which folder, for
  * both. `children`: what is chosen before.
  */
-function StartOn({ place, chosen, onKind, children }: StartOnProps) {
+function StartOn({ place, like, chosen, onKind, children }: StartOnProps) {
   const navigator = useAppNavigator()
   const linkTo = useSessionLink()
   const { agents, sessions } = place.view
@@ -69,7 +91,7 @@ function StartOn({ place, chosen, onKind, children }: StartOnProps) {
   const openPicture = useOpenPicture(NEW_CHAT)
   const queries = useQueryClient()
   // As last time, until the person says otherwise. A chat started elsewhere meanwhile changes nothing here.
-  const [last] = useState(sessions[0])
+  const [last] = useState(like ?? sessions[0])
   // The first agent was installed in one, to chat with it.
   const [hadNone] = useState(agents.length === 0)
   // What was written and not sent is to be seen again. It stays the chat when that is deleted.
@@ -78,7 +100,7 @@ function StartOn({ place, chosen, onKind, children }: StartOnProps) {
   const kind = chosen ?? (last && last.agent === undefined && !hadNone && !hasWritten ? "terminal" : "chat")
   // The person may come back from a terminal where one was installed.
   useQuery({ ...agentsQuery(place), enabled: usePage().active })
-  const [agentId, setAgentId] = useState(() => sessions.find(({ agent }) => agent !== undefined)?.agent)
+  const [agentId, setAgentId] = useState(() => like?.agent ?? sessions.find(({ agent }) => agent !== undefined)?.agent)
   const [cwd, setCwd] = useState(last?.noFolder ? undefined : last?.cwd)
   /** Without one there are only terminals. */
   const offered = agents.find(({ id }) => id === agentId) ?? agents[0]
@@ -126,6 +148,8 @@ function StartOn({ place, chosen, onKind, children }: StartOnProps) {
                 unsent.drop(NEW_CHAT)
               })
             }}
+            // It is one already.
+            onAfresh={(words) => written[1]((now) => ({ ...now, text: words }))}
             onConfigure={(configId, value) =>
               void place.node.configureDraft(agent.id, cwd, configId, value).catch(tell)
             }

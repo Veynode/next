@@ -9,7 +9,7 @@ import { AddMenu, type Source } from "./AddMenu"
 import { AttachedFile } from "./AttachedFile"
 import { attach, MOST_BYTES, PICTURE_TYPES, sizeOf, weightOf } from "./attachments"
 import type { OnConfigure } from "./choices"
-import { withCommand } from "./commands"
+import { askedAfresh, withCommand } from "./commands"
 import { ConfigBar, type ConfigBarProps } from "./ConfigBar"
 import { shownOf, unsentId } from "./pictures"
 import { askedAside } from "./prompt-text"
@@ -38,6 +38,11 @@ export type AgentComposerProps = {
    * empty. Rejected as `onSend`. Without this there is no such command.
    */
   onAside?: ((prompt: PromptContent[]) => Promise<unknown>) | undefined
+  /**
+   * Takes `/clear`, with the words behind it: a session cannot lose its context, so another one has to begin. Without
+   * this the agent gets it.
+   */
+  onAfresh?: ((words: string) => void) | undefined
   /** Asks when to send what is in the composer. */
   onLater?: (() => void) | undefined
   onStop?: (() => void) | undefined
@@ -58,6 +63,7 @@ export type AgentComposerProps = {
 
 const notKnown = { details: null }
 const ASIDE: AvailableCommand = { name: "btw", description: "Ask in a side chat, without disturbing the work" }
+const AFRESH: AvailableCommand = { name: "clear", description: "Start afresh in a new chat, and keep this one" }
 
 /** The composer of an agent's session: files and skills behind the +, its commands after a slash, its settings. */
 export function AgentComposer({
@@ -68,6 +74,7 @@ export function AgentComposer({
   running = false,
   onSend,
   onAside,
+  onAfresh,
   onLater,
   onStop,
   onTakeBack,
@@ -84,13 +91,18 @@ export function AgentComposer({
   const box = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const hasAside = onAside !== undefined
-  const commands = useMemo(
-    () => (hasAside ? [ASIDE, ...state.commands.filter(({ name }) => name !== ASIDE.name)] : state.commands),
-    [hasAside, state.commands],
-  )
+  const hasAfresh = onAfresh !== undefined
+  const commands = useMemo(() => {
+    const own = hasAside ? [ASIDE, ...state.commands.filter(({ name }) => name !== ASIDE.name)] : state.commands
+    return hasAfresh && !own.some(({ name }) => name === AFRESH.name) ? [...own, AFRESH] : own
+  }, [hasAside, hasAfresh, state.commands])
   const menu = useCommandMenu(commands, text, setText)
   /** What the words ask on the side, if they do. */
   const asideIn = (words: string) => (onAside ? askedAside(words) : undefined)
+
+  const afreshIn = (words: string) => (onAfresh ? askedAfresh(words, state.commands) : undefined)
+  /** Not for the turn that runs, nor for a later one. */
+  const isApart = asideIn(text) !== undefined || afreshIn(text) !== undefined
 
   const tooMuch = () =>
     void toast.error("Too much for one message", {
@@ -143,6 +155,12 @@ export function AgentComposer({
   })
 
   const send = async (words: string) => {
+    const afresh = afreshIn(words)
+    if (afresh !== undefined) {
+      // Files stay: they were for this chat.
+      setText("")
+      return onAfresh?.(afresh)
+    }
     const aside = asideIn(words)
     const to = aside === undefined || !onAside ? onSend : onAside
     const prompt = promptOf({ text: aside ?? words, attached })
@@ -175,7 +193,7 @@ export function AgentComposer({
     else if (key === "Enter" && withControl && running && (waits || canSend)) {
       // Both in one go: the turn that is stopped is the one that runs now.
       if (canSend) void send(text.trim())
-      if (asideIn(text) === undefined) onStop?.()
+      if (!isApart) onStop?.()
     } else return
     event.preventDefault()
   }
@@ -215,8 +233,7 @@ export function AgentComposer({
               button={button}
               hasFolder={onFolder !== undefined}
               onSource={choose}
-              // What is asked on the side is for now.
-              later={onLater && { onOpen: onLater, disabled: !canSend || asideIn(text) !== undefined }}
+              later={onLater && { onOpen: onLater, disabled: !canSend || isApart }}
               config={state.config}
               onConfigure={onConfigure}
               commands={state.commands}

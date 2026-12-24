@@ -22,7 +22,7 @@ import { type Place, placeKey } from "../../../data/nodes"
 import { keepSent } from "../../../data/pictures"
 import { nodeMutation } from "../../../data/queries"
 import { readingPlace } from "../../../data/reading"
-import { unsent, useUnsent } from "../../../data/unsent"
+import { NEW_CHAT, unsent, useUnsent } from "../../../data/unsent"
 import { sessionPages, useAppNavigator } from "../../../navigation"
 import { AgentIcon } from "../../../shell/AgentIcon"
 import { SessionAppIcon } from "../../../shell/AppIcon"
@@ -82,10 +82,18 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
   // It may not be installed any more.
   const { agent: agentId = "" } = session
   const agent = agents.find(({ id }) => id === agentId) ?? { id: agentId, name: agentId }
-  const bringTab = useBringTab(sessionId)
+  // A side chat is itself a tab beside its chat, and so is what it leads to.
+  const beside = session.parentSessionId ?? sessionId
+  const bringTab = useBringTab(beside)
   const askAside = async (prompt: PromptContent[]) => {
     const bring = bringTab()
-    bring(await there.request("bench/open", { sessionId, kind: "chat", ...(prompt.length > 0 && { prompt }) }))
+    bring(await there.request("bench/open", { sessionId: beside, kind: "chat", ...(prompt.length > 0 && { prompt }) }))
+  }
+  /** A new chat with the same agent in the same folder, or a new side chat beside the same one. */
+  const startAfresh = (words: string) => {
+    if (isSide) return void askAside(words ? [{ type: "text", text: words }] : []).catch(tell)
+    if (words) unsent.add(NEW_CHAT, words)
+    navigator.to("/new", {}, { search: { like: sessionId } })
   }
   /** What was selected waits in a new side chat for what the person asks about it. */
   const quoteAside = async (text: string) => {
@@ -101,8 +109,7 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
       tell(error as Error)
     }
   }
-  // A side chat is itself a tab beside its chat, and so is what it leads to.
-  const openTab = useOpenTab(session.parentSessionId ?? sessionId)
+  const openTab = useOpenTab(beside)
   const openFile = useOpenFile(session, session.parentSessionId)
   const openSteps = useOpenSteps(sessionId)
   const takeovers = useTakeovers(session, place, state.bench.tabs)
@@ -134,6 +141,7 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
                 return there.prompt(sessionId, prompt)
               }}
               onAside={isSide ? undefined : askAside}
+              onAfresh={startAfresh}
               onStop={() => stop.mutate({ sessionId })}
               onLater={state.later && (() => navigator.openOverlay("send-later", { param: sessionId }))}
               onTakeBack={takeQueue}
