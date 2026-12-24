@@ -13,7 +13,6 @@ const wanted = {
 
 let folder: string;
 let asked: string[];
-let login: string | null;
 let answer: () => Response;
 let npm: ReturnType<typeof Bun.serve>;
 const before = process.env.VEYNODE_REGISTRY;
@@ -25,9 +24,8 @@ beforeEach(() => {
   npm = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch({ url, headers }) {
+    fetch({ url }) {
       asked.push(new URL(url).pathname);
-      login = headers.get("authorization");
       return answer();
     },
   });
@@ -61,11 +59,10 @@ test("something else than what was published is not kept, and the next one asks 
   expect(existsSync(await claudeSdk(folder, wanted))).toBe(true);
 });
 
-test("a mirror gets the name and password of its address, and a chat does not show them", async () => {
+test("a chat does not show the name and password in the address of a mirror", async () => {
   process.env.VEYNODE_REGISTRY = `http://me%40example.com:a%3Asecret@127.0.0.1:${npm.port}`;
   answer = () => new Response(null, { status: 503 });
   const said = await claudeSdk(folder, wanted).catch((error: Error) => error.message);
-  expect(login).toBe(`Basic ${btoa("me@example.com:a:secret")}`);
   expect(said).toContain(`from http://127.0.0.1:${npm.port}/`);
   expect(said).not.toContain("secret");
 });

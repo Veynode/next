@@ -162,7 +162,7 @@ test("a zip is unpacked, and is not taken for the program", async () => {
   }
 });
 
-test("a package whose names are all for one script has a program", async () => {
+test("a package comes from a mirror at any address, and has a program when its names are all for one script", async () => {
   const folder = mkdtempSync(join(tmpdir(), "veynode-install-"));
   const about = { name: "@some/cli", version: "1.0.0", bin: { some: "run.js", other: "run.js" } };
   const tarball = await new Bun.Archive(
@@ -174,14 +174,16 @@ test("a package whose names are all for one script has a program", async () => {
     fetch: ({ url }): Response =>
       url.endsWith(".tgz")
         ? new Response(tarball)
-        : Response.json({
-            name: about.name,
-            "dist-tags": { latest: "1.0.0" },
-            versions: { "1.0.0": { ...about, dist: { tarball: `${server.url.href}cli.tgz` } } },
-          }),
+        : !url.includes("/mirror/npm/")
+          ? new Response(null, { status: 404 })
+          : Response.json({
+              name: about.name,
+              "dist-tags": { latest: "1.0.0" },
+              versions: { "1.0.0": { ...about, dist: { tarball: `${server.url.href}cli.tgz` } } },
+            }),
   });
   const before = process.env.VEYNODE_REGISTRY;
-  process.env.VEYNODE_REGISTRY = server.url.href;
+  process.env.VEYNODE_REGISTRY = `${server.url.href}mirror/npm`;
   try {
     const got = await install(join(folder, "1"), {
       kind: "npm",

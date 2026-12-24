@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { bytesAt } from "./download";
+import { answerFrom, bytesAt } from "../store/download";
 
 const REGISTRY = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
 /** It changes every hour at most. */
@@ -125,7 +125,7 @@ export class AgentRegistry {
 
 async function iconAt(url: string): Promise<string | undefined> {
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(ICON_MS) });
+    const response = await answerFrom(new URL(url), { signal: AbortSignal.timeout(ICON_MS) });
     const picture = await response.arrayBuffer();
     if (!response.ok || picture.byteLength > LARGEST_ICON) return undefined;
     return `data:image/svg+xml;base64,${Buffer.from(picture).toString("base64")}`;

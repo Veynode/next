@@ -3,10 +3,10 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { version as own } from "../../package.json";
-import { bytesAt, fileAt } from "../acp/download";
 import { npm, whole } from "../acp/install";
 import { answerOf, isWindows, ofWindows } from "../programs";
 import type { Updater } from "../server/updates";
+import { bytesAt, fileAt } from "../store/download";
 import { removeFolder, tidyAway } from "../store/held";
 import { readJson, replaceFile } from "../store/json-file";
 import { askNode } from "./ask-node";

@@ -3,16 +3,20 @@ import { dirname, join, resolve, sep } from "node:path";
 
 import { answerOf, find, isWindows, ofWindows, withSearchPath } from "../programs";
 import type { InstalledProgram } from "../store/added-agents";
+import { answerFrom, bytesAt } from "../store/download";
 import { moveFolder, removeFolder, tidyAway } from "../store/held";
-import { bytesAt } from "./download";
 import type { Download } from "./registry";
 
 /** Some are 300 MB, and a line may be slow. */
 const INSTALL_MS = 30 * 60_000;
 const NPM = "https://registry.npmjs.org";
 
-/** The registry that packages come from, without a `/` at its end. */
-export const npm = () => (process.env.VEYNODE_REGISTRY || NPM).replace(/\/$/, "");
+/** The registry that packages come from, without a `/` at its end. A mirror's may have a name and a password in it. */
+export function npm(): string {
+  const registry = (process.env.VEYNODE_REGISTRY || NPM).replace(/\/$/, "");
+  if (URL.canParse(registry)) return registry;
+  throw new Error("VEYNODE_REGISTRY has to be an address, such as https://npm.example.com");
+}
 
 /** Puts all of it at `folder`, or nothing. */
 export async function whole<T>(folder: string, fill: (at: string) => Promise<T>): Promise<T> {
@@ -38,7 +42,8 @@ async function addPackage(at: string, name: string, version: string): Promise<vo
   const env = {
     ...withSearchPath(process.env),
     BUN_BE_BUN: "1",
-    ...(npm() !== NPM && { npm_config_registry: npm() }),
+    // Without the `/` Bun leaves out the last part of its path.
+    ...(npm() !== NPM && { npm_config_registry: `${npm()}/` }),
   };
   const said = await answerOf(command, env, INSTALL_MS, { cwd: at, argv0: "bun" });
   if (said?.code !== 0)
@@ -115,14 +120,14 @@ async function unpack(at: string, bytes: Uint8Array): Promise<void> {
 type Published = { dist?: { unpackedSize?: number }; optionalDependencies?: Record<string, string> };
 
 const publishedAs = async (name: string, version: string, signal: AbortSignal) =>
-  (await (await fetch(`${npm()}/${name}/${version}`, { signal })).json()) as Published;
+  (await (await answerFrom(new URL(`${npm()}/${name}/${version}`), { signal })).json()) as Published;
 
 /** How large it is on the disk without what it shares with others, or on the way for a single file. */
 export async function sizeOf(download: Download): Promise<number | null> {
   const signal = AbortSignal.timeout(10_000);
   try {
     if (download.kind === "file") {
-      const { ok, headers } = await fetch(download.url, { method: "HEAD", signal });
+      const { ok, headers } = await answerFrom(new URL(download.url), { method: "HEAD", signal });
       return (ok && Number(headers.get("content-length"))) || null;
     }
     const { dist, optionalDependencies = {} } = await publishedAs(download.name, download.version, signal);
