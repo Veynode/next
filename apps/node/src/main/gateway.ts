@@ -98,7 +98,9 @@ export function serveGateway({ port, host, url, isOpen, trustsProxy, home, web }
       }
       if (pathname === SHARED_SANDBOX && request.method === "GET") return sharedSandboxResponse(new URL(request.url));
       if (!pathname.startsWith("/api/"))
-        return web === undefined ? new Response("Not found", { status: 404 }) : gatewayApp(web, pathname);
+        return web === undefined
+          ? new Response("Not found", { status: 404 })
+          : gatewayApp(web, pathname, request.headers.get("accept-encoding") ?? "");
       const peer = bun.requestIP(request)?.address ?? "";
       const passedOn = trustsProxy || LOOPBACK.test(peer) ? request.headers.get("x-forwarded-for") : null;
       return await gateway.answer(request, pathname, passedOn?.split(",").at(-1)?.trim() || peer);

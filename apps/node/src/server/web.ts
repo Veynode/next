@@ -23,12 +23,30 @@ export async function webApp(folder: string, pathname: string, policy = POLICY):
   });
 }
 
-/** The same app for a page that has no computer of its own, but a gateway: see `hosted.ts` of apps/web. */
-export async function gatewayApp(folder: string, pathname: string): Promise<Response> {
+/** What gets much smaller. Pictures and fonts are packed as they are. */
+const PACKS = /\.(js|css|svg|wasm|webmanifest)$/;
+/** What was asked for, packed, by the hash of what it is: one file has many addresses, such as with `//`. */
+const packed = new Map<number | bigint, Uint8Array<ArrayBuffer>>();
+
+/**
+ * The same app for a page that has no computer of its own, but a gateway: see `hosted.ts` of apps/web. Phones ask for it
+ * over the internet, so it goes packed to a browser that `accepts` it, which what stands in front may not do.
+ */
+export async function gatewayApp(folder: string, pathname: string, accepts = ""): Promise<Response> {
   // One line, which the build has written for this: what such a page may load.
   const policy = (await Bun.file(join(folder, "gateway-policy")).text()).trim();
   const response = await webApp(folder, pathname, policy);
-  if (!response.headers.get("content-type")?.startsWith("text/html")) return response;
-  const html = (await response.text()).replace("<head>", '<head><meta name="veynode-gateway">');
-  return new Response(html, { headers: response.headers });
+  const { headers } = response;
+  const isPage = headers.get("content-type")?.startsWith("text/html");
+  if (!response.ok || !(isPage || PACKS.test(pathname))) return response;
+  const body = isPage
+    ? (await response.text()).replace("<head>", '<head><meta name="veynode-gateway">')
+    : await response.bytes();
+  headers.set("vary", "accept-encoding");
+  if (!/\bgzip\b/.test(accepts)) return new Response(body, { headers });
+  headers.set("content-encoding", "gzip");
+  const hash = Bun.hash(body);
+  const known = packed.get(hash) ?? Bun.gzipSync(body);
+  packed.set(hash, known);
+  return new Response(known, { headers });
 }
