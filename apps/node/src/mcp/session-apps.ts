@@ -13,6 +13,7 @@ import {
   type SessionEntry,
   type SessionEvent,
 } from "@veynode/protocol";
+import { beginning } from "@veynode/protocol/printed";
 
 import type { AppView } from "../store/session-store";
 import type { RunTool } from "./offer";
@@ -125,7 +126,7 @@ export class SessionApps {
     const uri = tool && viewOf(tool);
     if (!uri || !isEntry(tool)) throw new Error(`${name} does not have this App any more`);
     const [page, result] = await Promise.all([server.view(uri), server.call(toolName, {})]);
-    if (result.isError) throw new Error(textOf(result).slice(0, LONGEST_REASON));
+    if (result.isError) throw new Error(beginning(textOf(result), LONGEST_REASON));
     const id = crypto.randomUUID();
     const view = this.#session.keepView(page);
     const app = { id, server: name, tool: toolName, title: titleOf(tool), input: {}, view };
@@ -423,7 +424,7 @@ function brief(text: string): string {
   const said = text.replace(/[\w+/=-]+/g, (word) =>
     word.length > LONGEST_WORD ? `(${word.length} characters of data)` : word,
   );
-  return said.length > TOLD ? `${said.slice(0, TOLD)}… (${said.length - TOLD} more characters)` : said;
+  return said.length > TOLD ? `${beginning(said, TOLD)}… (${said.length - TOLD} more characters)` : said;
 }
 
 /** In marks of its own, so that the agent does not take it for the person's words. */

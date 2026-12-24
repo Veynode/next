@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { McpConfigStore } from "../mcp/config";
-import { readJson } from "./json-file";
+import { keyIn, readJson } from "./json-file";
 
 let home: string;
 beforeEach(() => void (home = mkdtempSync(join(tmpdir(), "veynode-json-"))));
@@ -23,6 +23,14 @@ test("a file with a mistake in it is still there after the next change", () => {
   const aside = readdirSync(home).find((name) => name.startsWith("mcp-servers.json.broken-"))!;
   expect(readFileSync(join(home, aside), "utf8")).toBe(mistaken);
   warn.mockRestore();
+});
+
+test("a key stays the same, but one that a crash has left empty is made anew", () => {
+  const file = join(home, "key");
+  writeFileSync(file, "");
+  const key = keyIn(file, "hex");
+  expect(key).toMatch(/^[\da-f]{64}$/);
+  expect(keyIn(file, "hex")).toBe(key);
 });
 
 test("a server that is not written as one is left out, and the others are there with all they had", () => {

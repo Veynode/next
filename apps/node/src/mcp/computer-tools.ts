@@ -1,3 +1,4 @@
+import { beginning } from "@veynode/protocol/printed";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -450,7 +451,7 @@ function copiedOf(said: unknown): string {
   const { text, found } = (said ?? {}) as { text?: unknown; found?: boolean };
   if (text === "" || found === false) return "There is no text on the clipboard";
   if (typeof text !== "string") throw new Error("What is on the clipboard could not be read as text");
-  return text.length <= MOST_TEXT ? text : `${text.slice(0, MOST_TEXT)}\n(Cut off here)`;
+  return text.length <= MOST_TEXT ? text : `${beginning(text, MOST_TEXT)}\n(Cut off here)`;
 }
 
 function windowsOf(windows: Window[]): string {
@@ -475,4 +476,4 @@ function outcomeOf(said: unknown): string {
 const short = (text: string): string =>
   text.length <= MOST_TEXT
     ? text
-    : `${text.slice(0, MOST_TEXT)}\n(Cut off here. Use computer_find, or computer_look with \`inside\`)`;
+    : `${beginning(text, MOST_TEXT)}\n(Cut off here. Use computer_find, or computer_look with \`inside\`)`;

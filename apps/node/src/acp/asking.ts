@@ -1,5 +1,6 @@
 import { ALWAYS_FOR_TASK, type Allowance } from "@veynode/protocol";
 import type { Asking, SessionEntry, SessionEvent, ToolCallUpdate, ToolKind } from "@veynode/protocol";
+import { beginning } from "@veynode/protocol/printed";
 
 import { relative, resolve, sep } from "node:path";
 
@@ -116,6 +117,6 @@ export function allowanceOf(toolCall: ToolCallUpdate, events: SessionEvent[], fo
 export function cut(text: string): string {
   const lines = text.trim().split("\n");
   const short = lines.slice(0, MOST_LINES).join("\n");
-  if (short.length > LONGEST) return `${short.slice(0, LONGEST).trimEnd()}…`;
+  if (short.length > LONGEST) return `${beginning(short, LONGEST).trimEnd()}…`;
   return lines.length > MOST_LINES ? `${short}…` : short;
 }

@@ -53,3 +53,13 @@ export function replaceFile(file: string, text: string): void {
   // Whoever reads it at this moment holds it.
   onceFreeSync(() => renameSync(`${file}.new`, file));
 }
+
+/** A key of this computer's own, made when it is first asked for. */
+export function keyIn(file: string, encoding: "hex" | "base64url"): string {
+  // An empty one, as a crash may leave, would let everybody in.
+  const kept = existsSync(file) && readFileSync(file, "utf8").trim();
+  if (kept) return kept;
+  const key = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString(encoding);
+  replaceFile(file, `${key}\n`);
+  return key;
+}

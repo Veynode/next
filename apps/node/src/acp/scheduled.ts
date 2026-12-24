@@ -1,4 +1,5 @@
 import { type Allowance, repeatText, type ScheduledConfig, type ScheduledTask } from "@veynode/protocol";
+import { beginning } from "@veynode/protocol/printed";
 
 import type { KeptRun, KeptTask, ScheduledStore } from "../store/scheduled-store";
 import { cut } from "./asking";
@@ -183,7 +184,7 @@ export class Scheduled {
     return `<veynode_context>
 This is a scheduled task of the person's, “${task.name}” (${repeatText(task.when)}). Nobody watches while you do it: decide yourself what you can, and finish it in this turn. ${HOW[task.changes]}${task.cwd === undefined ? " It has no folder: each run gets a new, empty one, so files of an earlier run are not here." : ""}
 Your last message is what the person reads, maybe on a phone: all that came of it, in the language of the task, with what matters most in a short first line. Say so when something could not be done. If there is nothing they would want to know, answer with these words alone: ${NOTHING_NEW}
-${last?.text ? `What came of it last time, on ${new Date(last.at).toString()}:\n${last.text.slice(0, LONGEST_BEFORE)}` : "Nothing was found before."}
+${last?.text ? `What came of it last time, on ${new Date(last.at).toString()}:\n${beginning(last.text, LONGEST_BEFORE)}` : "Nothing was found before."}
 </veynode_context>`;
   }
 

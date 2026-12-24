@@ -1,4 +1,5 @@
 import type { Workflow, WorkflowAgent } from "@veynode/protocol";
+import { beginning } from "@veynode/protocol/printed";
 
 import { endOf } from "./background-tasks";
 
@@ -89,5 +90,5 @@ function agentIn(id: number, entry: Entry): WorkflowAgent {
 function cut(text: unknown): string | undefined {
   if (typeof text !== "string") return undefined;
   const line = text.replace(/\s+/g, " ").trim();
-  return line.length > LONGEST ? `${line.slice(0, LONGEST)}…` : line || undefined;
+  return line.length > LONGEST ? `${beginning(line, LONGEST)}…` : line || undefined;
 }

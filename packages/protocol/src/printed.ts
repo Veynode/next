@@ -21,7 +21,9 @@ type Preview = {
 
 /** So much of what a page says is kept. */
 export const MOST_TEXT = 20_000;
-export const cut = (text: string, most: number): string => (text.length > most ? `${text.slice(0, most)}\n…` : text);
+/** Of its end only so much that no half of an emoji is left, which strict readers of JSON refuse. */
+export const beginning = (text: string, most: number): string => text.slice(0, most).replace(/[\ud800-\udbff]$/, "");
+export const cut = (text: string, most: number): string => (text.length > most ? `${beginning(text, most)}\n…` : text);
 
 const quoted = (text: string) => JSON.stringify(text);
 
