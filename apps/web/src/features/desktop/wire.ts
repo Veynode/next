@@ -121,19 +121,20 @@ export function inputOf(input: Input, generation: number): Uint8Array {
   return new Uint8Array(view.buffer)
 }
 
-type Wheel = Pick<WheelEvent, "deltaX" | "deltaY" | "deltaMode"> & {
+type Wheel = Pick<WheelEvent, "deltaX" | "deltaY" | "deltaMode" | "ctrlKey"> & {
   wheelDeltaX?: number | undefined
   wheelDeltaY?: number | undefined
 }
 /**
  * How many notches a wheel or a trackpad has gone. A Mac scrolls by one line for each, and there it goes as far as here.
  * Others take one as a click of a wheel, about three lines. A mouse on a Mac says few px for that, but `wheelDelta` is 120.
+ * Two fingers that pinch come as a wheel with Control, and each bit of that says 120 too.
  */
 export function notchesOf(e: Wheel, system: DesktopSystem): { x: number; y: number } {
   const inPixels = e.deltaMode === 0
   const of = (delta: number, told = 0) => {
     if (system === "mac") return inPixels ? delta / LINE_PX : delta
-    if (told !== 0) return -told / 120
+    if (told !== 0 && !e.ctrlKey) return -told / 120
     return delta / (inPixels ? NOTCH_PX : NOTCH_LINES)
   }
   return { x: of(e.deltaX, e.wheelDeltaX), y: of(e.deltaY, e.wheelDeltaY) }

@@ -43,7 +43,10 @@ test("sound comes and goes as screen-relay says it", () => {
 })
 
 test("a wheel goes as far there as here, by a line on a Mac and by a click of a wheel elsewhere", () => {
-  const wheel = (deltaY: number, wheelDeltaY?: number, deltaMode = 0) => ({ deltaX: 0, deltaY, deltaMode, wheelDeltaY })
+  const wheel = (deltaY: number, wheelDeltaY?: number, deltaMode = 0) => ({
+    ...{ deltaX: 0, deltaY, deltaMode, wheelDeltaY },
+    ctrlKey: false,
+  })
   const down = (e: ReturnType<typeof wheel>) => [notchesOf(e, "mac").y, notchesOf(e, "linux").y]
   // The trackpad of a Mac, and a mouse there that is turned slowly.
   expect(down(wheel(80, -240))).toEqual([10, 2])
@@ -52,6 +55,8 @@ test("a wheel goes as far there as here, by a line on a Mac and by a click of a 
   // In Firefox, which may say lines.
   expect(down(wheel(3, undefined, 1))).toEqual([3, 1])
   expect(down(wheel(200))).toEqual([25, 2])
+  // A bit of a pinch.
+  expect(down({ ...wheel(2, -120), ctrlKey: true })).toEqual([0.25, 0.02])
 })
 
 test("Command on a Mac's keyboard is Control on another system", () => {
