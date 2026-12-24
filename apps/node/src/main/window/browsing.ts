@@ -8,6 +8,8 @@ export const PARTITION = "persist:browser";
 /** What a page may do without a question. Nobody could be asked who watches from elsewhere. */
 const ALLOWED = new Set(["fullscreen", "pointerLock", "clipboard-sanitized-write"]);
 
+/** What Electron says by itself: the names of the app and of Electron too. */
+const HONEST = app.userAgentFallback;
 /** Some sites turn away what does not look like a browser. */
 app.userAgentFallback = app.userAgentFallback.replace(/ (?:Electron|Veynode)\/\S+/g, "");
 
@@ -40,6 +42,13 @@ export function browsing(): Session {
     if (resourceType === "mainFrame" || from === undefined || isNear(from)) answer({});
     // A dev server can have a name of its own, which leads here: what that asks is its own business.
     else void leadsNear(url).then(async (isSo) => answer({ cancel: isSo && !(await leadsNear(from)) }));
+  });
+  // Google's sign-in is the other way round: it turns away what says that it is Chrome and is not.
+  prepared.webRequest.onBeforeSendHeaders({ urls: ["https://accounts.google.com/*"] }, ({ requestHeaders }, answer) => {
+    // As a phone the page says more of itself, which would not go with this.
+    const isPhone = requestHeaders["User-Agent"] !== app.userAgentFallback;
+    const kept = Object.entries(requestHeaders).filter(([name]) => !isPhone || !/^sec-ch-ua/i.test(name));
+    answer({ requestHeaders: { ...Object.fromEntries(kept), "User-Agent": HONEST } });
   });
   return prepared;
 }

@@ -2,6 +2,7 @@ import { app } from "electron";
 
 import { version } from "../../../package.json";
 import { browsing, forget } from "./browsing";
+import { bringSignIns, keepSignIns } from "./kept";
 import { Pipe } from "./pipe";
 import { closeWindow, isOpen, openWindow, setMenu } from "./seen";
 import { Unseen } from "./unseen";
@@ -27,18 +28,25 @@ let over = false;
 async function end(): Promise<void> {
   if (over) return;
   over = true;
+  await keepSignIns().catch(console.error);
   browsing().flushStorageData();
   await browsing().cookies.flushStore();
   app.exit(0);
 }
 
+/** Before the first page opens. */
+const ready = app.whenReady().then(bringSignIns);
+
 const pipe: Pipe = new Pipe(
   async (command) => {
-    await app.whenReady();
+    await ready;
     const { method, params } = command;
     if (method === "Browser.getVersion") return { product: `Chrome/${process.versions.chrome}` };
     if (method === "Browser.close") return void (await end());
-    if (method === "Veynode.clear") return void (await forget());
+    if (method === "Veynode.clear") {
+      await forget();
+      return void (await keepSignIns());
+    }
     if (method === "Veynode.openWindow") {
       const { url } = params as { url: string };
       return void (await openWindow(url, (method, params) => pipe.tell(method, params)));
