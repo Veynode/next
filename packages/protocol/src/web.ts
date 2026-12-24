@@ -25,8 +25,11 @@ export type WebEngines = {
    * itself, as that might open a window.
    */
   found: { id: string; name: string; onlyYours?: boolean | undefined }[];
-  /** Veynode's own. `coming`: how much of it is here, from 0 to 1. `bytes`: how large it is to get. */
-  own: { isInstalled: boolean; coming?: number | undefined; bytes: number };
+  /**
+   * Veynode's own. `coming`: how much of it is here, from 0 to 1. `bytes`: how large it is to get. `isBlocked`: Linux did
+   * not let it start. The person allows it there once, in the terminal that `bench/open` has `for` that.
+   */
+  own: { isInstalled: boolean; coming?: number | undefined; bytes: number; isBlocked?: boolean | undefined };
   /** How it stands with the person's own, when that is chosen. Undefined: nobody has wanted a page of it yet. */
   link?: WebLink | undefined;
 };

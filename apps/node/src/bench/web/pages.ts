@@ -21,12 +21,13 @@ import {
   yoursOf,
 } from "@veynode/protocol";
 import { plainText } from "@veynode/protocol/printed";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
 import { removeFolder } from "../../store/held";
 import { hasDesktop } from "../displays";
 import type { Watching } from "../terminal";
+import { allowing, NotAllowed } from "./allow";
 import { type Dialog, Hand, type Held } from "./act";
 import { develop, Film, type Filmed, type FilmRights } from "./film";
 import { type FilmMaker, filmPage } from "./film-page";
@@ -171,6 +172,8 @@ export class WebPages {
   /** By their sessions too. */
   readonly #looks = new Map<string, Pick<Look, "hear">>();
   readonly agentBrowser: AgentBrowser | undefined;
+  /** Linux did not let its own browser start. */
+  #isBlocked = false;
   #hasWindow = false;
   /** How it stands with the person's own browser, and what gives up on it while it asks them. */
   #link: WebLink | undefined;
@@ -201,7 +204,15 @@ export class WebPages {
   get engines(): WebEngines {
     const found = this.#found().map(({ id, name, onlyYours }) => ({ id, name, onlyYours }));
     const link = yoursOf({ found }, this.#config()) && this.#link;
-    return { found, own: this.#own.told, ...(link && { link }) };
+    const own = { ...this.#own.told, ...(this.#isBlocked && { isBlocked: true }) };
+    return { found, own, ...(link && { link }) };
+  }
+
+  /** What the person runs as root on this computer, once, so that its own browser may start. */
+  get allowing(): string {
+    const [program] = this.#own.command() ?? [];
+    if (program === undefined) throw new Error("This browser is not installed any more");
+    return allowing(realpathSync(program), process.getuid?.() ?? 0);
   }
 
   /** Connects with the person's own browser, if that is chosen, or ends it. Their tabs there stay. */
@@ -222,6 +233,12 @@ export class WebPages {
   async #unlink(but?: string): Promise<void> {
     const ids = [...this.#browsers.keys()].filter((id) => isYours(id) && id !== but);
     await Promise.all(ids.map((id) => this.#endBrowser(id)));
+  }
+
+  #tellBlocked(isBlocked: boolean): void {
+    if (this.#isBlocked === isBlocked) return;
+    this.#isBlocked = isBlocked;
+    this.#onChange();
   }
 
   #tellLink(link: WebLink | undefined): void {
@@ -1168,8 +1185,17 @@ export class WebPages {
       },
     );
     const running: Running = { id, process, known: new Set(), opening: 0, films: records !== undefined };
-    await process.start();
-    if (isOwn) return running;
+    if (!isOwn) await process.start();
+    else {
+      await process.start().catch((error: unknown) => {
+        this.#tellBlocked(error instanceof NotAllowed);
+        if (!(error instanceof NotAllowed)) throw error;
+        // The tab has a button for it. An agent and `vn desktop` have only this.
+        throw new Error(`${error.message}. Allow it there once: ${this.allowing}`, { cause: error });
+      });
+      this.#tellBlocked(false);
+      return running;
+    }
     try {
       if (records !== undefined) await loadRecorder(process, records);
     } catch (error) {
