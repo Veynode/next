@@ -163,6 +163,7 @@
   outline-offset: -2px;
 }
 /* Floating panels are 16px, and all have one shadow; a menu's items sit inside 6px of padding, so their corner is 16 - 6 = 10. */
+[data-slot="panel"],
 [data-slot="select-content"],
 [data-slot="popover-content"],
 [data-slot="dropdown-menu-content"],
@@ -510,7 +511,7 @@
   box-shadow: var(--shadow-dialog);
 }
 /* In the dark what floats is lighter than a page, and so are the surfaces on it. The page behind goes darker. */
-.dark :is([data-slot="dialog-content"], [data-slot="drawer-popup"]) {
+.dark :is([data-slot="dialog-content"], [data-slot="drawer-popup"], [data-slot="panel"]) {
   --surface: #2c2c30;
   --surface-2: #35353a;
   --raised: #323237;

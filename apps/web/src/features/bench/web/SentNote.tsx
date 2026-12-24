@@ -78,7 +78,8 @@ export function SentNote({
     <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-2 pb-[calc(8px+var(--page-foot,0px))]">
       <div
         role="status"
-        className="pointer-events-auto flex max-w-md min-w-0 items-center gap-1 rounded-2xl bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-border"
+        data-slot="panel"
+        className="pointer-events-auto flex max-w-md min-w-0 items-center gap-1 bg-popover p-1 text-popover-foreground"
       >
         {onTalk ? (
           <button type="button" title="Show the chat" className={line} onClick={onTalk}>

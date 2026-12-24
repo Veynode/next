@@ -281,8 +281,9 @@ function CommentCard({
   const what = element?.source?.split("/").at(-1) ?? element?.component ?? picked.name
   return (
     <form
+      data-slot="panel"
       aria-label="Comment on this element"
-      className="absolute flex flex-col gap-2 rounded-2xl bg-popover p-2 text-popover-foreground shadow-lg ring-1 ring-border in-data-stack-keyboard:mb-5"
+      className="absolute flex flex-col gap-2 bg-popover p-2 text-popover-foreground in-data-stack-keyboard:mb-5"
       style={fits ? place : { left: 0, right: 0, bottom: above(0) }}
       onSubmit={(e) => {
         e.preventDefault()
