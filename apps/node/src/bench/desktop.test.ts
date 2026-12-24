@@ -64,6 +64,37 @@ test("who controls the desktop chooses the display, and who only watches does no
   }
 });
 
+test("a page that has gone while the displays are listed changes nothing for the others", async () => {
+  const home = mkdtempSync(join(tmpdir(), "veynode-desktop-"));
+  const program = (name: string, code: string) => {
+    writeFileSync(join(home, name), `#!${process.execPath}\n${code}`, { mode: 0o755 });
+    return join(home, name);
+  };
+  const displays = program("displays", 'console.log(\'[{"id":"1","name":"Main"},{"id":"2","name":"Other"}]\')');
+  const engine = program(
+    "engine",
+    `Bun.serve({
+      hostname: "127.0.0.1",
+      port: Number(process.argv[process.argv.indexOf("--port") + 1]),
+      fetch: (request, server) => (server.upgrade(request) ? undefined : new Response("")),
+      websocket: { message() {} },
+    });`,
+  );
+  const desktop = new Desktop(home, () => engine, undefined, { displays, hands: [] });
+  let ended = false;
+  try {
+    await desktop.watch(true, { send: () => {}, closed: () => (ended = true) }, { display: "1" }).opened;
+    const short = desktop.watch(true, { send: () => {}, closed: () => {} }, { display: "2" });
+    short.watching.leave();
+    expect(await short.opened).toMatchObject({ display: "1" });
+    expect(ended).toBe(false);
+    expect(desktop.isControlled).toBe(true);
+  } finally {
+    desktop.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("a display that is chosen while the engine starts for another one stays", async () => {
   const home = mkdtempSync(join(tmpdir(), "veynode-desktop-"));
   const program = (name: string, code: string) => {

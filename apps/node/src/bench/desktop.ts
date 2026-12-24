@@ -154,6 +154,7 @@ export class Desktop {
         throw new Error("Another page has the control");
       }
       const displays = await listDisplays(this.#displays);
+      if (left) return { displays, display: this.#display };
       const [main] = displays;
       const wanted = displays.find(({ id }) => id === display)?.id;
       // Who only watches sees what is shown, and does not change it for the one that controls it.
