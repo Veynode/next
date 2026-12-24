@@ -6,17 +6,45 @@
   display: flex;
   flex-direction: column;
   outline: none;
-  background: var(--paper-color);
+  /* As the page it comes from. */
+  background: var(--background);
   pointer-events: auto;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+[data-ground] {
+  position: absolute;
+  inset: 0;
+  background: var(--paper-color);
+}
+/* The page on its way to its card: see flight.ts. */
+[data-sky] {
+  position: absolute;
+  bottom: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+[data-flyer] {
+  transform-origin: 0 0;
+  will-change: transform;
+
+  :is([data-flyer-pane], [data-flyer-sheet]) {
+    height: 100%;
+    overflow: hidden;
+    will-change: transform;
+  }
+  :is(canvas, img) {
+    display: block;
+    width: 100%;
+  }
 }
 /* Where Safari's bars lie over the page, each overlay has a layer of its own, over all dialogs (`OverlayHost`). */
 div:has(> div > [data-slot="tab-grid"]) {
   z-index: calc(var(--layer-overlay) - 1) !important;
 }
 [data-slot="tab-grid-room"] {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -26,6 +54,7 @@ div:has(> div > [data-slot="tab-grid"]) {
 
   > ul {
     position: relative;
+    transform-origin: 0 0;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
     gap: 10px 12px;
@@ -35,9 +64,8 @@ div:has(> div > [data-slot="tab-grid"]) {
   position: relative;
   min-width: 0;
 
-  /* Over the others while it is held, or on its way to the page. */
-  &[data-lifted],
-  &:has([data-flies]) {
+  /* Over the others while it is held. */
+  &[data-lifted] {
     z-index: 1;
   }
 }
@@ -90,26 +118,47 @@ div:has(> div > [data-slot="tab-grid"]) {
   &[data-flies] > :is([data-close], button:first-child > span:last-child),
   &[data-flies] > button:first-child > span:last-child {
     opacity: 0;
+    transition: none;
+  }
+  &[data-flies] [data-frame] {
+    visibility: hidden;
   }
 }
 [data-slot="tab-grid"] [data-frame] {
+  position: relative;
   display: grid;
   place-items: center;
-  overflow: hidden;
   aspect-ratio: var(--ratio);
   border-radius: var(--corner-card);
   background: color-mix(in srgb, var(--tint) 14%, var(--raised));
   box-shadow: var(--shadow-small);
   transform-origin: 0 0;
 
-  > img {
+  /* Higher than the card, which it must not stretch. */
+  > [data-sight] {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
     object-position: top;
+    border-radius: inherit;
   }
-  [aria-current="true"] > & {
-    box-shadow: 0 0 0 2px var(--primary);
+  /* It comes once the page has become this card. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border-radius: calc(var(--corner-card) + 2px);
+    border: 2px solid var(--primary);
+    opacity: 0;
+    transition: opacity var(--dur-tint) var(--ease-out);
+  }
+  [aria-current="true"] > &::after {
+    opacity: 1;
+  }
+  [data-flies] &::after {
+    opacity: 0;
   }
   button:focus-visible > & {
     outline: 2px solid var(--ring);

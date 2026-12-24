@@ -1,11 +1,13 @@
 import type { BenchTab } from "@veynode/protocol"
-import { Button, duration, ease, motion } from "@veynode/ui"
+import { Button, duration, motion } from "@veynode/ui"
 import { CheckIcon, PlusIcon, XIcon } from "lucide-react"
 import { type CSSProperties, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { BackButton } from "../../../shell/Page"
 import { TabIcon, tintOf, titleOf } from "../look"
-import { RATIO, useSight } from "./sights"
+import { paramOf } from "../tab-menu"
+import { fly } from "./flight"
+import { letGoOfPage, pageBox, pageOf, RATIO, useSight } from "./sights"
 import "./tab-grid.css"
 
 export type GridTab = { key: string; sessionId: string; tab: BenchTab }
@@ -63,46 +65,56 @@ export function TabGrid({
   const cardOf = (key: string | undefined) =>
     key === undefined ? null : list.current?.querySelector<HTMLElement>(`[data-card="${CSS.escape(key)}"]`)
 
-  const isOpen = useRef(false)
-  const latest = useRef({ current, onGone })
+  const flight = useRef<ReturnType<typeof fly>>(undefined)
+  const latest = useRef({ tabs, current, onGone })
   useLayoutEffect(() => {
-    latest.current = { current, onGone }
+    latest.current = { tabs, current, onGone }
   })
-  // From the page to the card, and back. Only transforms and opacity: the phone's graphics do all of it.
+  /** From the page to the card of the tab that is in front, or back. */
+  const begin = (isLeaving: boolean) => {
+    const one = latest.current.tabs.find(({ key }) => key === latest.current.current)
+    const card = cardOf(one?.key)
+    const frame = card?.querySelector<HTMLElement>("[data-frame]")
+    if (!one || !card || !frame || !root.current || !room.current || !list.current) return undefined
+    if (!isLeaving) card.scrollIntoView({ block: "center" })
+    // An App says nothing of itself, and has no place there then: it fills what is under the title.
+    const page = pageBox() ?? room.current.getBoundingClientRect()
+    const picture = pageOf(paramOf(one.sessionId, one.tab.id))
+    flown.current = one.key
+    return fly({ root: root.current, list: list.current, card, frame, page, picture }, isLeaving)
+  }
+  const flown = useRef<string>(undefined)
+  const isNew = useRef(false)
   useLayoutEffect(() => {
-    const [ground, area] = [root.current, room.current]
-    if (!ground || !area || (!closing && isOpen.current)) return
-    isOpen.current = true
-    const gone = () => {
-      if (closing) latest.current.onGone()
+    root.current?.focus({ preventScroll: true })
+    if (!isStill()) flight.current = begin(false)
+    return () => {
+      flight.current?.cancel()
+      letGoOfPage()
     }
-    const card = cardOf(latest.current.current)
-    if (!closing) {
-      card?.scrollIntoView({ block: "center" })
-      ground.focus({ preventScroll: true })
+  }, [])
+  useLayoutEffect(() => {
+    if (!closing) return
+    let isCurrent = true
+    const gone = () => {
+      if (isCurrent) latest.current.onGone()
     }
     if (isStill()) return gone()
-    const how = {
-      duration: duration.travel * 1000,
-      easing: `cubic-bezier(${ease.morph.join()})`,
-      fill: closing ? "forwards" : "none",
-    } as const
-    const direction = closing ? "normal" : "reverse"
-    const moves = [ground.animate({ opacity: [1, 1, 0] }, { ...how, direction })]
-    const frame = card?.querySelector<HTMLElement>("[data-frame]")
-    if (card && frame) {
-      const [from, to] = [frame.getBoundingClientRect(), area.getBoundingClientRect()]
-      const scale = to.width / from.width
-      const there = `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${scale})`
-      card.dataset.flies = ""
-      const flight = frame.animate({ transform: ["none", there] }, { ...how, direction })
-      if (!closing) flight.onfinish = () => delete card.dataset.flies
-      moves.push(flight)
+    // Still on its way here: then it turns round.
+    const isUnderway = flight.current?.isUnderway() && flown.current === latest.current.current && !isNew.current
+    if (!isUnderway) {
+      flight.current?.cancel()
+      // A new one has no card yet that could become the page.
+      flight.current = isNew.current ? undefined : begin(true)
     }
-    if (closing) moves[0]!.onfinish = gone
+    const fade = () => root.current!.animate({ opacity: [1, 0] }, { duration: 160, fill: "forwards" }).finished
+    void (flight.current?.land() ?? fade()).then(gone, () => {})
+    const ground = root.current
+    // Opened again before it was gone: it stands there as it did.
     return () => {
-      for (const move of moves) move.cancel()
-      if (card) delete card.dataset.flies
+      isCurrent = false
+      flight.current?.cancel()
+      ground?.getAnimations().forEach((one) => one.cancel())
     }
   }, [closing])
 
@@ -225,16 +237,25 @@ export function TabGrid({
         onLeave()
       }}
     >
-      <header className="flex-none pt-[var(--stack-inset-top,0px)]">
+      <div data-ground="" data-arrives="" />
+      <header className="relative flex-none pt-[var(--stack-inset-top,0px)]">
         <div className="flex h-(--title-bar) items-center px-2">
           <BackButton onClick={onLeave} />
-          <h2 className="min-w-0 flex-1 truncate px-2 font-medium">
+          <h2 data-arrives="" className="min-w-0 flex-1 truncate px-2 font-medium">
             {tabs.length === 1 ? "1 tab" : `${tabs.length} tabs`}
           </h2>
-          <Button variant="ghost" size="icon" aria-label="New tab" onClick={onNew}>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="New tab"
+            onClick={() => {
+              isNew.current = true
+              onNew()
+            }}
+          >
             <PlusIcon />
           </Button>
-          <Button size="icon" aria-label="Done" onClick={onLeave}>
+          <Button data-arrives="" size="icon" aria-label="Done" onClick={onLeave}>
             <CheckIcon />
           </Button>
         </div>
@@ -304,7 +325,7 @@ function Frame({ id, sessionId, tab }: { id: string; sessionId: string; tab: Ben
   return (
     <span data-frame="" style={{ "--ratio": 1 / RATIO, "--tint": tintOf(tab) } as CSSProperties}>
       {src ? (
-        <img src={src} alt="" draggable={false} decoding="async" />
+        <img data-sight="" src={src} alt="" draggable={false} decoding="async" />
       ) : tab.kind === "blank" ? (
         <PlusIcon className="size-7 text-muted-foreground" />
       ) : (
