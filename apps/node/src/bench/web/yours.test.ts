@@ -21,6 +21,8 @@ let targets: Page[];
 /** The person says whether a program may connect. */
 let allow: () => Promise<boolean>;
 let browser: Bun.Server<undefined>;
+/** Whether the tab is there in Veynode. */
+let hasTab: boolean;
 let sockets: Set<Bun.ServerWebSocket<undefined>>;
 
 const say = (said: object) => {
@@ -52,6 +54,7 @@ beforeEach(async () => {
   [asked, links, sockets] = [[], [], new Set()];
   targets = [{ targetId: "bank", type: "page", url: "https://bank.example/" }];
   allow = () => Promise.resolve(true);
+  hasTab = true;
   web = { engine: "brave", closedToAgents: [] };
   browser = Bun.serve({
     port: 0,
@@ -77,7 +80,7 @@ beforeEach(async () => {
   pages.begin(
     () => web,
     () => void links.push(pages.engines.link),
-    () => true,
+    () => hasTab,
   );
 });
 afterEach(async () => {
@@ -152,6 +155,20 @@ test("nothing is done to the browser itself, nor to the tabs that are the person
   await watch().opened;
   expect(targets).toHaveLength(3);
   expect(asked.filter((method) => /^(Browser|Storage)\.|Cookies/.test(method))).toEqual([]);
+});
+
+test("a tab closed for good here is closed there too, also when nobody has looked at it for long", async () => {
+  const { opened } = watch();
+  await opened;
+  pages.gone("tab");
+  expect(targets).toHaveLength(2);
+  // It rests there, as it does after a while without anybody.
+  await pages.link(false);
+  await pages.link(true);
+  hasTab = false;
+  pages.gone("tab");
+  while (targets.length > 1) await new Promise(setImmediate);
+  expect(targets.map(({ targetId }) => targetId)).toEqual(["bank"]);
 });
 
 test("a tab that the person closes in their browser is gone here too", async () => {

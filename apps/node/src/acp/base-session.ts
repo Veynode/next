@@ -85,7 +85,7 @@ export abstract class BaseSession {
 
   /** `main`: the terminal it is, and what is typed into that first. */
   constructor(
-    { store, servers, ownApps, terminals, listener }: Around,
+    { store, servers, ownApps, terminals, web, listener }: Around,
     record: SessionRecord,
     main?: { id: string; first: string | undefined },
   ) {
@@ -106,7 +106,11 @@ export abstract class BaseSession {
         this.apps.keep(now);
         this.#keepBench(now);
       },
-      (tab) => (tab.kind === "chat" ? listener.onSideGone(tab.sessionId) : this.terminals.end(tab.id)),
+      (tab) => {
+        if (tab.kind === "chat") listener.onSideGone(tab.sessionId);
+        else if (tab.kind === "web") web.gone(tab.id);
+        else this.terminals.end(tab.id);
+      },
     );
     this.terminals = new Terminals(
       cwd,

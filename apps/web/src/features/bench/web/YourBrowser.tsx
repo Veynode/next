@@ -12,7 +12,7 @@ export function YoursAsks({ place, yours }: Props) {
   return (
     <Said title={`${yours} asks whether Veynode may connect`} actions={<ShowScreen place={place} isMain />}>
       Allow it in {yours} on {place.isHere ? "this computer" : place.name}. It does not ask again until {yours} or
-      Veynode is started anew there.
+      Veynode restarts.
     </Said>
   )
 }

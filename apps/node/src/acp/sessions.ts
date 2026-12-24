@@ -327,6 +327,7 @@ export class Sessions {
     if (session === this.global) throw new Error("Tabs cannot be removed");
     this.#sessions.delete(id);
     session.terminals.endAll();
+    for (const tab of session.bench.all) if (tab.kind === "web") this.#around.web.gone(tab.id);
     session.end();
     this.#store.remove(id);
     this.#onRemoved(id);

@@ -341,6 +341,17 @@ export class WebPages {
     else this.#drop(tabId);
   }
 
+  /** The tab was closed for good, so its page is too, also where the person has it among their own. */
+  gone(tabId: string): void {
+    const tab = this.#tabs.get(tabId);
+    if (!tab || this.#hasTab(tabId)) return;
+    const { left, engine = "" } = tab;
+    this.#drop(tabId);
+    if (left === undefined) return;
+    const running = this.#browsers.get(engine);
+    running?.then(({ process }) => process.send(...closing(left))).catch(() => {});
+  }
+
   /** In their own browser the person finds it as any other: not as wide as a phone, and it asks them for a file again. */
   #giveBack(tab: Tab): void {
     const given = (tab.showing ?? Promise.resolve()).then(async () => {
