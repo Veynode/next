@@ -104,8 +104,8 @@ export function Context({ used, size, details, failed = false, limits, onOpen }:
           {ring}
         </DialogTrigger>
         <DialogContent className="gap-0">
-          <DialogHeader className="pr-10">
-            <DialogTitle className="leading-normal">{title}</DialogTitle>
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
             <DialogDescription className="tabular-nums">{amount}</DialogDescription>
           </DialogHeader>
           {content}

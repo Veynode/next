@@ -1,4 +1,4 @@
-import type { Method, Params, Results } from "@veynode/protocol";
+import type { Params, ScreenAnswer } from "@veynode/protocol";
 
 /** Another computer of the person's, as the agents of this one see it. */
 export type OtherComputer = {
@@ -9,9 +9,10 @@ export type OtherComputer = {
   said: string;
   /** Asks it whether agents may use its apps: why not, in words that follow its name, or undefined when they may. */
   look: () => Promise<string | undefined>;
-  ask: <M extends Method>(method: M, params: Params<M>) => Promise<Results[M]>;
-  /** The same for what it needs to know only if it still has something of an agent here. */
-  tell: <M extends Method>(method: M, params: Params<M>) => void;
+  /** Has it do something with one of its apps for an agent here. */
+  run: (params: Params<"computer_use/run">) => Promise<ScreenAnswer>;
+  /** An agent here is done there. It is told only if it may still have something of one. */
+  release: (params: Params<"computer_use/release">) => void;
 };
 
 /** The one with this name. Undefined: this computer, `own`. */

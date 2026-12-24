@@ -22,7 +22,7 @@
   // Where two overrides set the same rule, the later one counts alone: it repeats what it keeps.
   "overrides": [
     {
-      "files": ["packages/**", "apps/web/src/**"],
+      "files": ["packages/**", "apps/web/src/**", "apps/git/src/page/**"],
       "rules": { "no-restricted-globals": ["error", "Bun", "Buffer"] }
     },
     {

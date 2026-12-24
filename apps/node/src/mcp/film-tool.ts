@@ -9,11 +9,8 @@ import { define, type OwnTool, words } from "./tool";
 
 export const RECORD_PAGE = "record_page";
 
-export const FILM_INSTRUCTIONS = `What only shows in motion, such as an animation, a game or a way through several steps, \
-show the person as a short video: ${RECORD_PAGE} with "start", do it once with use_page, and ${RECORD_PAGE} with "stop". \
-Try it before you record it, and then get the page as new: open_tab with \`reload\`. When a step goes wrong in the \
-recording, get it as new again and start anew, so that the person sees it done once and right. For what stands still a \
-picture is enough.`;
+export const FILM_INSTRUCTIONS = `What only shows in motion, such as an animation or a way through several steps, show the \
+person as a short video with ${RECORD_PAGE}.`;
 
 /** What the tool needs beside a page. */
 export type Filming = {
@@ -31,10 +28,13 @@ export function filmTool(bench: Bench, user: PageUser, { web, keep, mustSee }: F
     title: "Record a web page",
     description:
       "Makes a video of the web page of a tab, without sound, and shows it to the person in the conversation. Only that " +
-      "page is in it, with your pointer. Where nothing happens, as while you think, is left out. A minute at most.",
+      "page is in it, with your pointer. Where nothing happens, as while you think, is left out. A minute at most. " +
+      'Call it with "start", do it once with use_page, and call it with "stop". Try it before you record it, and then get ' +
+      "the page as new: open_page with `reload`. When a step goes wrong in the recording, get it as new again and start " +
+      "anew, so that the person sees it done once and right. For what stands still a picture is enough.",
     reads: false,
     input: z.object({
-      tab: z.string().describe("The id of a web tab, from list_tabs or open_tab"),
+      tab: z.string().describe("The id of a web tab, from list_tabs or open_page"),
       do: z.enum(["start", "stop"]).describe("Start anew when it went wrong: what was recorded is dropped then"),
       title: words(80).optional().describe("With stop: what it shows, in a few words of the person's language"),
     }),

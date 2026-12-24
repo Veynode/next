@@ -1,17 +1,13 @@
-import { Spinner } from "@veynode/ui"
-import { UnplugIcon } from "lucide-react"
+import { Button, Spinner } from "@veynode/ui"
+import { PlusIcon, UnplugIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
+import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { Row, Rows, Section } from "./Rows"
-
-/** For the row of a computer whose Veynode this page cannot speak with. */
-export const OTHER_VERSION = {
-  problem: "Other version",
-  reason: "This page and Veynode there are different versions. Update Veynode, then reload.",
-}
+import { otherVersion } from "./updates"
 
 type PerComputerProps = {
   /** What one of them has. It is connected. */
@@ -46,6 +42,22 @@ export function PerComputer({ children, action }: PerComputerProps) {
   )
 }
 
+/** As its `action`: adds one of the person's own there. */
+export function AddTo({ place, overlay, label }: { place: Place; overlay: "add-agent" | "server"; label: string }) {
+  const navigator = useAppNavigator()
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={label}
+      title={label}
+      onClick={() => navigator.openOverlay(overlay, { param: placeKey(place) })}
+    >
+      <PlusIcon />
+    </Button>
+  )
+}
+
 function Away({ place }: { place: Place }) {
   const { view, reach } = place
   return (
@@ -53,7 +65,7 @@ function Away({ place }: { place: Place }) {
       {view.status === "connecting" || reach === "lapse" || reach === "reconnecting" ? (
         <Row icon={<Spinner />} name={view.status === "connecting" ? "Connecting" : "Reconnecting"} />
       ) : (
-        <Row icon={<UnplugIcon />} name="Not connected" {...(view.status === "outdated" && OTHER_VERSION)} />
+        <Row icon={<UnplugIcon />} name="Not connected" {...otherVersion(place)} />
       )}
     </Rows>
   )

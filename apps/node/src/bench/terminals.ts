@@ -71,7 +71,8 @@ export class Terminals {
   run(tabId: string): void {
     if (!this.#bench.state.tabs.some(({ id }) => id === tabId)) throw new Error("This terminal is closed");
     const first = this.#first.get(tabId);
-    if (first === undefined) throw new Error("The command is in the terminal already. Press Return there");
+    if (first === undefined)
+      throw new Error("The command is in the terminal already. If it has not run, press Return there");
     if (!first.endsWith("\r")) this.#first.set(tabId, `${first}\r`);
   }
 

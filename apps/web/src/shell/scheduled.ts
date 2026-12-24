@@ -1,6 +1,6 @@
 import { type ScheduledRun, type ScheduledTask, type Session } from "@veynode/protocol"
 
-import type { Place } from "../data/nodes"
+import { isGone, type Place } from "../data/nodes"
 
 /** A task on the computer that does it. */
 export type Scheduled = {
@@ -26,8 +26,9 @@ export const scheduledOn = (places: Place[]): Scheduled[] =>
     )
     .toSorted((a, b) => (a.task.next ?? Infinity) - (b.task.next ?? Infinity) || a.task.createdAt - b.task.createdAt)
 
-export const isAsking = ({ run, session }: Scheduled): boolean =>
-  run?.state === "running" && (session?.status === "waiting" || session?.takeover !== undefined)
+/** Whether it waits for the person. Of a computer that is gone nobody knows, and no answer would reach it. */
+export const isAsking = ({ place, run, session }: Scheduled): boolean =>
+  !isGone(place) && run?.state === "running" && (session?.status === "waiting" || session?.takeover !== undefined)
 
 /** What is to be said of one before it is opened. */
 export function lookOf(one: Scheduled): "asks" | "failed" | "new" | undefined {

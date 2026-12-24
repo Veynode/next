@@ -73,7 +73,7 @@ export class Film {
       ...{ format: "jpeg", quality: QUALITY, maxWidth: MOST_PIXELS, maxHeight: MOST_PIXELS },
     });
     const late = setTimeout(
-      () => this.#first.reject(new Error("The page is not drawn: its tab has to be in front, as open_tab has it")),
+      () => this.#first.reject(new Error("The page is not drawn: its tab has to be in front, as open_page has it")),
       FIRST_MS,
     );
     await this.#first.promise.finally(() => clearTimeout(late));

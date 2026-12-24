@@ -1,4 +1,4 @@
-import { RELAY, RelayEnd, sharedSandboxResponse } from "@veynode/protocol";
+import { RELAY, RelayEnd, SHARED_SANDBOX, sharedSandboxResponse } from "@veynode/protocol";
 import { accountsOf, Gateway } from "@veynode/relay";
 
 import { devicesIn } from "./devices";
@@ -17,8 +17,6 @@ export type Env = {
 
 /** Where this and the web app are at veynode.com. */
 const UNDER = "/next";
-/** The page that Apps run in, for the web app: see `sandbox.ts` of the protocol. */
-const SANDBOX = "/api/app";
 /** So many accounts it looks at in a day. There, one address may ask for 30 in a minute. */
 const MOST_LOOKED_AT = 20;
 
@@ -30,7 +28,7 @@ export default {
       return Response.redirect(url.href, 301);
     }
     const path = url.pathname.startsWith(`${UNDER}/`) ? url.pathname.slice(UNDER.length) : url.pathname;
-    if (path === SANDBOX && request.method === "GET") return sharedSandboxResponse(url);
+    if (path === SHARED_SANDBOX && request.method === "GET") return sharedSandboxResponse(url);
     if (path === RELAY && request.headers.get("upgrade") === "websocket") return await relay(request, url, env);
     return (
       toOld(path) ??

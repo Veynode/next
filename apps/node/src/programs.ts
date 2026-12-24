@@ -84,28 +84,43 @@ export async function responsibleProgram(): Promise<string | undefined> {
  */
 export const OWN_GROUP = !isWindows;
 
+/** Until it is known how a program ended, after all it had to say. */
+const SAID_MS = 1000;
+
+/** How a program ended, asked once its output has. Undefined when Bun has missed that: see `ended`. */
+export async function codeOf(child: Pick<Bun.Subprocess, "exited">): Promise<number | undefined> {
+  let timer: Timer | undefined;
+  const missed = new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), SAID_MS)));
+  return await Promise.race([child.exited, missed]).finally(() => clearTimeout(timer));
+}
+
 /**
  * What a program prints when it is asked something, and how it ends. Undefined when it cannot be started, or has not
- * answered after `ms`: then it is ended. `alone`: what it started and left behind is ended too.
+ * answered after `ms`: then it is ended. `out`: without its errors. `alone`: what it started and left behind is ended too.
  */
 export async function answerOf(
   command: string[],
   env: Record<string, string | undefined>,
   ms = 10_000,
-  { alone, ...how }: { cwd?: string; argv0?: string; alone?: boolean } = {},
-): Promise<{ text: string; code: number } | undefined> {
+  { alone, input, ...how }: { cwd?: string; argv0?: string; alone?: boolean; input?: string } = {},
+): Promise<{ text: string; out: string; code: number | undefined } | undefined> {
   let timer: Timer | undefined;
   try {
     const options = { cwd: homedir(), ...how, env, detached: OWN_GROUP } as const;
-    const child = Bun.spawn(command, { ...options, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    const child = Bun.spawn(command, {
+      ...options,
+      stdin: input === undefined ? "ignore" : Buffer.from(input),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
     // At once: it may hold the output open.
     if (alone) void child.exited.then(() => endGroup(child));
-    const answer = Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+    const answer = Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
     // Not only its own end: one it started may hold the output open.
     const late = new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), ms)));
     const said = await Promise.race([answer, late]);
-    if (!said) endGroup(child);
-    return said && { text: said[0] + said[1], code: said[2] };
+    if (!said) return void endGroup(child);
+    return { text: said[0] + said[1], out: said[0], code: await codeOf(child) };
   } catch {
     return undefined;
   } finally {

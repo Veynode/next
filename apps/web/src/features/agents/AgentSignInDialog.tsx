@@ -4,31 +4,29 @@ import type { AgentSignIn } from "@veynode/protocol"
 import { Action, Actions, Button, DialogDescription, DialogHeader, DialogTitle, Spinner } from "@veynode/ui"
 import { SquareTerminalIcon, UserIcon } from "lucide-react"
 
-import { useNode, useNodes } from "../../data/node"
-import { type Place, placeKey } from "../../data/nodes"
+import type { Place } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
+import { Missing } from "../../shell/Missing"
+import { newsOf } from "../../shell/reach"
+import { usePlaceOf } from "../../shell/use-place-of"
 import { agentsQuery, signInsQuery } from "./queries"
 import { useSessionLink } from "./session-link"
 
 /** The ways to sign in to an agent that was added. The overlay is about `<agent>:<computer>`. */
 export const AgentSignInDialog: OverlayComponent = ({ overlay, close }) => {
   const [id = "", computer] = (overlay.param ?? "").split(":")
-  const { status } = useNode()
-  const { places } = useNodes()
-  const place = places.find((one) => placeKey(one) === computer)
+  const { place, missing } = usePlaceOf(computer)
   const agent = place?.view.agents.find((one) => one.id === id)
+  if (!place || !agent)
+    return (
+      <Missing>{place?.view.status === "online" ? "This agent is not on that computer any more" : missing}</Missing>
+    )
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">
-          {agent
-            ? `Sign in to ${agent.name}`
-            : status === "online"
-              ? "This agent is not on that computer any more"
-              : "Not connected"}
-        </DialogTitle>
+      <DialogHeader>
+        <DialogTitle>Sign in to {agent.name}</DialogTitle>
       </DialogHeader>
-      {place && agent && <Ways place={place} agent={agent} close={close} />}
+      <Ways place={place} agent={agent} close={close} />
     </>
   )
 }
@@ -39,7 +37,7 @@ function Ways({ place, agent: { id, name }, close }: WaysProps) {
   const navigator = useAppNavigator()
   const linkTo = useSessionLink()
   const queries = useQueryClient()
-  const { data: ways, error } = useQuery(signInsQuery(place, id))
+  const { data: ways, error, isPaused } = useQuery(signInsQuery(place, id))
   const signIn = useMutation({
     mutationFn: (way: AgentSignIn) => {
       place.node.forgetSignInPage(id)
@@ -72,7 +70,12 @@ function Ways({ place, agent: { id, name }, close }: WaysProps) {
       </>
     )
   if (error) return <p className="text-sm wrap-anywhere text-destructive">{error.message}</p>
-  if (!ways) return <Spinner className="mx-auto my-6" />
+  if (!ways)
+    return isPaused ? (
+      <DialogDescription>{newsOf(place) ?? "Not connected"}</DialogDescription>
+    ) : (
+      <Spinner className="mx-auto my-6" />
+    )
   if (ways.length === 0) return <DialogDescription>{name} does not say how. Look at its website.</DialogDescription>
   return (
     <Actions isRead>

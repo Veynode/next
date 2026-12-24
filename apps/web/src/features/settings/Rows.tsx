@@ -1,5 +1,4 @@
 import {
-  Badge,
   Button,
   DropdownMenu,
   DropdownMenuContent,
@@ -10,12 +9,11 @@ import {
   ItemDescription,
   ItemMedia,
   ItemTitle,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
 } from "@veynode/ui"
 import { EllipsisIcon } from "lucide-react"
 import type { ReactNode } from "react"
+
+import { Problem } from "../../shell/Problem"
 
 /** Things of one kind in one card. The page's title says what they are. */
 export { Actions as Rows } from "@veynode/ui"
@@ -71,27 +69,7 @@ export function Row({ icon, name, detail, value, problem, reason, children }: Ro
         </ItemContent>
         <ItemActions className="flex-none">
           {value && <span className="text-muted-foreground">{value}</span>}
-          {problem && (
-            <Popover>
-              <PopoverTrigger
-                data-tone="attention"
-                render={
-                  <Badge
-                    render={<button type="button" />}
-                    className="relative cursor-pointer overflow-visible after:absolute after:-inset-[11px]"
-                  />
-                }
-              >
-                {problem}
-              </PopoverTrigger>
-              <PopoverContent
-                align="end"
-                className="w-auto max-w-72 px-3 py-2 text-sm wrap-anywhere whitespace-pre-wrap"
-              >
-                <p>{reason}</p>
-              </PopoverContent>
-            </Popover>
-          )}
+          {problem && <Problem reason={reason}>{problem}</Problem>}
           {children}
         </ItemActions>
       </Item>

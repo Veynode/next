@@ -36,6 +36,7 @@ import type {
   Workflow,
 } from "@veynode/protocol";
 import { ALWAYS_FOR_TASK, type Letter, nameOfSelection, readLetter, readSelection } from "@veynode/protocol";
+import { beginning } from "@veynode/protocol/printed";
 import { resolve } from "node:path";
 
 import { runOnce } from "../bench/run-once";
@@ -44,7 +45,7 @@ import { Consent } from "../mcp/consent";
 import type { McpEntry } from "../mcp/entry";
 import { offer } from "../mcp/offer";
 import { modelNamed, type Office, type Work } from "../mcp/letter-tools";
-import type { House } from "../mcp/person-tools";
+import { DELETE_CHATS, type House } from "../mcp/person-tools";
 import type { PageUser } from "../mcp/page-gate";
 import type { Screens } from "../mcp/screens";
 import type { SecretTarget } from "../mcp/secret";
@@ -52,7 +53,7 @@ import { ASKING_TOOLS, veynodeServer } from "../mcp/veynode";
 import { linkTo, type SessionRecord } from "../store/session-store";
 import type { AgentProgram } from "./agents";
 import type { KnownAgents } from "./known-agents";
-import { allowanceOf, askingOf, isOwnTool, kindOf } from "./asking";
+import { allowanceOf, askingOf, isAllowedBy, isOwnTool, kindOf } from "./asking";
 import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
 import { type Around, BaseSession } from "./base-session";
@@ -61,12 +62,22 @@ import { STOP_TASK, TASKS_WANTED, type Unlisted } from "./claude-tasks";
 import { ClaudeTimers } from "./claude-timers";
 import { type ClaudeTaskNews, workflowAfter } from "./claude-workflow";
 import type { AgentConnection } from "./connection";
-import { failureIn, failureOf, isUnanswered, onceMore, resetIn, retryIn, sentenceOf, wantsSignIn } from "./failures";
+import {
+  failureIn,
+  failureOf,
+  isUnanswered,
+  onceMore,
+  resetIn,
+  retryIn,
+  sentenceOf,
+  wantsSignIn,
+  wouldFailToo,
+} from "./failures";
 import { handoff, LEFT_OUT, transcriptOf } from "./handoff";
 import { lastMessage, lastWords } from "./last-words";
 import type { Correspondent } from "./letters";
 import { Later } from "./later";
-import { markMentions, type Mentionable, mentionedIn } from "./mentions";
+import { markMentions, type Mentionable, mentionedIn, withAgentsWords } from "./mentions";
 import { OwnCalls } from "./own-calls";
 import { readQuota } from "./quota";
 import { suggestTitle } from "./suggest-title";
@@ -85,14 +96,17 @@ import {
   ONLY_ANSWERS,
   ONLY_TELLS,
   onlyReading,
+  readsNever,
   sameModel,
   type Setting,
   stateChange,
   withBypass,
   withModels,
   withoutRepeats,
+  type State,
 } from "./session-state";
 
+type Beside = Pick<BaseSession, "bench" | "terminals" | "hidden">;
 /** What a side chat needs of the session it belongs to. */
 export type Parent = {
   /** Its id in the side chat's agent, once that has it for good. */
@@ -101,8 +115,8 @@ export type Parent = {
   missed: () => Iterable<SessionEvent> | undefined;
   /** Where the files sent to it are. */
   files: string;
-  /** Its tabs, which are those beside the side chat too. */
-  beside: () => Pick<BaseSession, "bench" | "terminals" | "hidden">;
+  /** Its tabs, which are those beside the side chat too. Not there before it is read from disk, or once it is removed. */
+  beside: () => Beside | undefined;
 };
 
 /**
@@ -114,7 +128,7 @@ type Asked = {
   give: (answer: Given) => void;
   by: By;
   asking: Asking;
-  takeover?: (Takeover & { runs?: true }) | undefined;
+  takeover?: (Takeover & { runs?: true | undefined }) | undefined;
   /** Puts a secret in its place. It is gone once the person gave one. */
   put?: ((secret: string) => Promise<void>) | undefined;
 };
@@ -134,6 +148,8 @@ export type Offer = { models?: SessionConfigOption };
  * prompt starts it again.
  */
 const IDLE_MS = 30 * 60_000;
+/** Until an agent that ended by itself is started again for what it is to do at a time. */
+const AGAIN_MS = 60_000;
 /** Of the ids of prompts. */
 const MOST_HEARD = 50;
 /** A phone that was put away comes back within this, mostly. The files in it are some MB. */
@@ -175,6 +191,12 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** Tells those who asked it for something that it waits for the person. Once for each time it is asked. */
   #tellsWaiting: Timer | undefined;
   #toldWaiting = false;
+  /** Says how it stands while a command it left running goes on, or once it said nothing about its end. */
+  #tellsRest: Timer | undefined;
+  /** Where its log ended when that while was over. */
+  #waitedAt: number | undefined;
+  /** What it had in the background has just ended: an agent mostly begins a turn about that, but only a little later. */
+  #mayGoOn = false;
   readonly #logOf: Around["logOf"];
   readonly #appear: Around["appear"];
   /** The chats the person named here with an @, since the node was started: the agent may read them. */
@@ -199,6 +221,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   readonly #tools = new Set<string>();
   readonly #ownCalls = new OwnCalls();
   #steering: Promise<void> | undefined;
+  /** The commands the person runs here. */
+  readonly #shells = new Set<AbortController>();
   #starting = false;
   readonly #background = new BackgroundTasks();
   /** Those of its tasks that are workflows, also when they are over: what is said last may come late. */
@@ -287,12 +311,15 @@ export class AgentSession extends BaseSession implements Correspondent {
     // The node stopped in the middle of a turn, or while something was asked. That cannot be answered any more.
     if (record.session.status !== "idle") {
       const wasAsked = this.#closeQuestions();
-      if (wasAsked || this.events.isInTurn) this.#logFailure({ kind: "restarted", agent: program.name });
+      this.apps.endComing();
+      // The log does not have where a turn begins that the agent began by itself.
+      const wasAtWork = record.session.status === "running" && !this.events.hasFailed;
+      if (wasAsked || wasAtWork || this.events.isInTurn) this.#logFailure({ kind: "restarted", agent: program.name });
       this.#setStatus("idle");
     }
   }
 
-  get state(): SessionState {
+  get state(): State {
     const { state } = this.record;
     // Its own list is of when its agent last ran. The agent may have been updated since.
     const config = this.#agentSessionId ? state.config : withModels(state.config, this.#offer.models);
@@ -370,6 +397,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.record.timers = known?.timers;
     this.#timers = this.#timersOf(this.record);
     this.#program = program;
+    this.#pages.pointer = program;
     this.#offer = offer;
     this.#window = windowOf(this.record.state);
     this.#wanted = [];
@@ -388,34 +416,56 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (this.#draft) this.prepare();
   }
 
+  /** Its agent was removed, or its code was changed: then it starts anew once it rests. */
+  agentChanged(): void {
+    if (this.#program.installed?.() !== false) return this.serversChanged();
+    // Nor is what it waits for to wake it.
+    this.#letters.forget(this.session.id);
+    if (this.#works) this.cancel().catch(() => {});
+    else {
+      // Not `cancel`: at rest that sends what waits, which is the person's to say.
+      this.#screens.stop(this.session.id);
+      this.#dropQuestions("agent", "app", "takeover", "secret", "server");
+    }
+    this.#disconnect();
+  }
+
   /** Sends a prompt now. While the agent works it waits, for `#steer` or the end of the turn. */
   prompt(content: PromptContent[], id?: string): void {
     if (id !== undefined && this.hasHeard(id)) return;
     // First: if a file cannot be kept or is not there, nothing was sent.
     const kept = this.#kept(content);
-    if (!content.some(isLetter)) {
+    // A letter from another chat is not the person's word.
+    const isFromChat = content.some(isLetter);
+    if (!isFromChat) {
       this.#letters.personWrote(this.session.id);
       // It is theirs now, also when it could not begin as the other agent wanted.
       this.#toBegin = undefined;
+      this.#later.stay();
+      if (this.#background.goOn()) this.#tellTasks();
     }
-    this.#later.stay();
-    if (this.#background.goOn()) this.#tellTasks();
     if (id !== undefined) this.#heard = [...this.#heard.slice(1 - MOST_HEARD), id];
     if (this.#draft) {
       this.#draft = false;
       this.record.session = { ...this.session, createdAt: Date.now() };
       this.save();
     }
+    // Before the limit is over a letter would only fail, with all that waits, and then be what is asked for once more.
+    const isHeld =
+      this.#later.goesOnAt !== null ||
+      (isFromChat && wouldFailToo(this.events) && (resetIn(this.events) ?? Infinity) > Date.now());
     // After what waits since before the node was started again, in the same turn.
-    if (this.#working || this.#queue.length > 0) {
+    if (this.#working || this.#queue.length > 0 || isHeld) {
       this.#setQueue([...this.#queue, { id: id ?? crypto.randomUUID(), content: kept }]);
-      if (!this.#working) this.#work = this.#workOn();
+      if (!this.#working && !isHeld) this.#work = this.#workOn();
     } else {
       // Also for a node that is started again before the page has its answer. One that waits is gone then.
       if (id !== undefined) {
         this.record.lastPrompt = id;
         this.save();
       }
+      // It is about something else now.
+      this.record.failedFor = undefined;
       this.#work = this.#workOn(kept);
     }
   }
@@ -458,9 +508,14 @@ export class AgentSession extends BaseSession implements Correspondent {
     // It is at work now: nothing is told before that is done.
     if (asker !== undefined) this.record.askers = [...new Set([...this.askers, asker])];
     this.save();
+    // Or it waits until the person has done something, which whoever asks is to know.
+    this.reportBack();
   }
 
   release(asker?: string): void {
+    const { failedFor } = this.record;
+    if (asker !== undefined && ![...this.askers, ...(failedFor ?? [])].includes(asker)) return;
+    this.record.failedFor = asker === undefined ? undefined : failedFor?.filter((id) => id !== asker);
     this.record.askers = asker === undefined ? undefined : this.askers.filter((id) => id !== asker);
     clearTimeout(this.#tellsWaiting);
     this.#tellsWaiting = undefined;
@@ -468,34 +523,95 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.save();
   }
 
-  /** It has done all there was to do: those who asked for it get what it said last. */
+  /**
+   * It has done all there was to do: those who asked for it get what it said last, and the scheduled task it is a run of
+   * knows how it came out. Of a command it left running, such as a dev server, nobody knows whether it ever ends. So
+   * that counts after a while too, and those who asked hear again only of what it says after that, for which it has as
+   * long once the command has ended.
+   */
   reportBack(): void {
-    if (this.askers.length === 0) return;
-    const { how, text } = this.outcome(LONGEST_REPORT) ?? {};
-    if (how === "failed") this.#letters.report(this, how, text ?? "", true);
-    else if (how === "stopped")
-      this.#letters.report(
-        this,
-        how,
-        `The person has stopped it.${text === undefined ? "" : ` Before that it said:\n${text}`}`,
-        true,
-      );
-    else if (how)
-      this.#letters.report(this, how, text ?? "It ended without a word. read_chat has how far it came", true);
+    const { id } = this.session;
+    // First: its log may have to be read.
+    if (this.askers.length === 0 && !this.#scheduled.waitsFor(id)) return;
+    const at = this.#restsAt;
+    if (at === undefined) return;
+    if (!this.#isSettled(at))
+      this.#tellsRest ??= setTimeout(() => {
+        this.#waitAnew(false);
+        this.#waitedAt = this.#restsAt;
+        this.reportBack();
+      }, WAITING_MS).unref();
+    else if (this.askers.length > 0) this.#tellAskers(at);
+    this.#scheduled.rests(id);
+  }
+
+  #tellAskers(at: number): void {
+    const { askers } = this;
+    const { failedFor = [], toldAt } = this.record;
+    const { running } = this.#background;
+    const isOver = !this.#isBusy;
+    if (toldAt === at) {
+      if (isOver) this.release();
+      return;
+    }
+    const outcome = this.outcome(LONGEST_REPORT);
+    if (!outcome) return;
+    const { how, text } = outcome;
+    const words =
+      how === "stopped"
+        ? `The person has stopped it.${text === undefined ? "" : ` Before that it said:\n${text}`}`
+        : (text ?? "It ended without a word. read_chat has how far it came");
+    if (isOver) this.#letters.report(this, how, words, true);
+    else {
+      this.record.toldAt = at;
+      this.save();
+      const left = running.map(({ title }) => title).join(", ") || "a command";
+      this.#letters.report(this, how, `${words}\n\n(It left this running in the background: ${left})`, false);
+    }
+    if (isOver && how === "failed") {
+      this.record.failedFor = [...new Set([...failedFor, ...askers])];
+      this.save();
+    }
   }
 
   /** How its work came out, with what its agent said last or why it failed. Undefined while there is something to do. */
   outcome(most: number): Outcome | undefined {
-    if (this.#draft || this.over || this.#isBusy) return undefined;
-    // It goes on when the limit is over, or when the person has answered.
-    if (this.session.status !== "idle" || this.#queue.length > 0 || this.#later.goesOnAt !== null) return undefined;
+    const at = this.#restsAt;
+    if (at === undefined || !this.#isSettled(at)) return undefined;
     const { events } = this;
-    const at = events.last(["prompt", "turn_end", "error"]);
-    if (at === undefined) return undefined;
-    const last = events.at(at);
+    const last = events.at(events.last(["prompt", "turn_end", "error"])!);
     if (last.type === "error") return { how: "failed", text: last.message };
     const isStopped = last.type === "turn_end" && last.stopReason === "cancelled";
     return { how: isStopped ? "stopped" : "done", text: lastMessage(events, most) };
+  }
+
+  /** Where its log ends, once it has nothing left to do but a command in the background. Undefined before that. */
+  get #restsAt(): number | undefined {
+    if (this.#draft || this.over || this.#works) return undefined;
+    // It goes on by itself when an agent of its own is done.
+    if (this.#background.running.some(({ kind }) => kind !== "command")) return undefined;
+    // It goes on when the limit is over, or when the person has answered.
+    if (this.session.status !== "idle" || this.#later.goesOnAt !== null) return undefined;
+    const { events } = this;
+    const at = events.last(["prompt", "turn_end", "error"]);
+    if (at === undefined) return undefined;
+    // After a failure what waits does not go by itself.
+    if (this.#queue.length > 0 && events.at(at).type !== "error") return undefined;
+    // It may have said more since, in a turn that it began by itself.
+    return events.seqOf(events.last(["words", "prompt", "turn_end", "error"]) ?? at);
+  }
+
+  /** Nothing of it runs any more, or it had its while to say something about that. */
+  #isSettled(at: number): boolean {
+    return this.#waitedAt === at || (!this.#isBusy && !this.#mayGoOn);
+  }
+
+  /** What was to be told in a while is not how it stands any more. */
+  #waitAnew(mayGoOn: boolean): void {
+    clearTimeout(this.#tellsRest);
+    this.#tellsRest = undefined;
+    this.#waitedAt = undefined;
+    this.#mayGoOn = mayGoOn;
   }
 
   /** The task it is a run of, for as long as the person has not gone on with it themselves. */
@@ -518,8 +634,13 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** Runs a command of the person's, and gives the agent what it printed, in the marks of Claude Code. */
   async runShell(command: string): Promise<void> {
     if (this.#draft) throw new Error("This chat has not begun yet");
-    const { stdout, stderr } = await runOnce(command, this.session.cwd);
-    if (this.over) return;
+    const shell = new AbortController();
+    const { signal } = shell;
+    this.#shells.add(shell);
+    const { stdout, stderr } = await runOnce(command, this.session.cwd, { signal }).finally(() =>
+      this.#shells.delete(shell),
+    );
+    if (this.over || signal.aborted) return;
     const marked = (what: string, text: string) => `<bash-${what}>${text}</bash-${what}>`;
     const text = marked("input", command) + marked("stdout", escaped(stdout)) + marked("stderr", escaped(stderr));
     this.prompt([{ type: "text", text }]);
@@ -634,7 +755,10 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** Whether it does that by itself when the limit is over that its last turn reached. */
   goOnAfterLimit(on: boolean): void {
-    if (!on) return this.#later.stay();
+    if (!on) {
+      this.#later.stay();
+      return this.reportBack();
+    }
     const resetsAt = this.#working ? undefined : resetIn(this.events);
     if (resetsAt === undefined) throw new Error("There is no limit to wait for");
     this.#later.goOnAfter(resetsAt);
@@ -654,16 +778,26 @@ export class AgentSession extends BaseSession implements Correspondent {
     return content;
   }
 
-  /** Stops the turn that is running. What waits is next then. `goesOn`: it only begins once more. */
+  /**
+   * Stops the turn that is running, or what the person runs with a `!` while there is none, or both. What waits is next
+   * then. `goesOn`: it only begins once more.
+   */
   async cancel(goesOn = false): Promise<void> {
     this.#anew = false;
+    if (!this.#works && this.#shells.size > 0) return this.#endShells();
     // With something in the queue they only want that to be read at once.
-    if (!goesOn && this.#queue.length === 0) this.#letters.forget(this.session.id);
+    if (!goesOn && this.#queue.length === 0) {
+      this.#endShells();
+      this.#letters.forget(this.session.id);
+    }
     if (!this.#works) {
       // Something the agent does in the background may have come after its turn.
       this.#screens.stop(this.session.id);
       this.#dropQuestions("agent", "app", "takeover", "secret", "server");
-      if (this.#queue.length > 0) this.#work = this.#workOn();
+      if (this.#queue.length > 0) {
+        this.#later.stay();
+        this.#work = this.#workOn();
+      }
       return;
     }
     if (this.#working && this.#cancelled) return;
@@ -676,6 +810,10 @@ export class AgentSession extends BaseSession implements Correspondent {
     const connection = await this.#connection?.catch(() => undefined);
     const sessionId = this.#agentSessionId;
     if (connection && sessionId) await connection.agent.notify(methods.agent.session.cancel, { sessionId });
+  }
+
+  #endShells(): void {
+    for (const shell of this.#shells) shell.abort();
   }
 
   override answer(requestId: string, answer: Answer): void {
@@ -695,13 +833,17 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.terminals.run(terminal.tabId);
     asked.takeover = { ...asked.takeover, runs: true };
     this.#setStatus(this.session.status);
-    this.terminals
+    void this.terminals
       .isOver(terminal.tabId, () => this.#asked.get(requestId) === asked)
-      .then(
-        (isOver) => isOver && asked.give({ kind: "handed_back", done: true, ended: true }),
-        // Its tab was closed. The person can still say how it went.
-        () => {},
-      );
+      // Its tab was closed.
+      .catch(() => false)
+      .then((isOver) => {
+        if (isOver) return asked.give({ kind: "handed_back", done: true, ended: true });
+        if (this.#asked.get(requestId) !== asked) return;
+        // Nobody knows when it ends. The person can still say how it went.
+        asked.takeover = { ...asked.takeover!, runs: undefined };
+        this.#setStatus(this.session.status);
+      });
   }
 
   /** Puts a secret where the question says, once. An error says why it is not there. */
@@ -792,7 +934,9 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   override end(): void {
     clearTimeout(this.#tellsWaiting);
+    clearTimeout(this.#tellsRest);
     this.#endWorkflows([]);
+    this.#endShells();
     super.end();
     this.#later.close();
     this.#stayAwake();
@@ -808,7 +952,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /** The session its tabs are of. */
-  get #beside(): ReturnType<Parent["beside"]> {
+  get #beside(): Beside {
     return this.#parent?.beside() ?? this;
   }
 
@@ -820,12 +964,13 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /**
-   * The end of this process would break something off: the agent's work, what it does in the background, a question, or
-   * a wakeup, which only its process knows of.
+   * The end of this process would break something off: the agent's work, what it does in the background, a command of
+   * the person's, a question, or a wakeup, which only its process knows of.
    */
   get isAtWork(): boolean {
     const { status, takeover } = this.session;
-    return this.#isBusy || this.#works || status !== "idle" || takeover !== undefined || this.#timers.hasWakeup;
+    const isBusy = this.#isBusy || this.#works || this.#shells.size > 0;
+    return isBusy || status !== "idle" || takeover !== undefined || this.#timers.hasWakeup;
   }
 
   /** Something that the person chose a time for is due within so many ms. */
@@ -850,15 +995,23 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** `content`: before what waits. */
   async #workOn(content?: ContentBlock[], how?: "again"): Promise<void> {
     this.#working = true;
+    this.#waitAnew(false);
+    const { failedFor } = this.record;
+    if (failedFor) {
+      this.record.askers = [...new Set([...this.askers, ...failedFor])];
+      this.record.failedFor = undefined;
+      this.save();
+    }
     this.#stayAwake();
     this.#use();
     try {
       if (content) await this.#turns([content], how);
-      for (;;) {
+      for (let isFirst = !content; ; isFirst = false) {
         // It may bring back what the turn did not take any more.
         await this.#steering;
         const next = this.#next();
-        if (next.length === 0) break;
+        // Then what waits goes with what is asked next, or when the person says so.
+        if (next.length === 0 || (!isFirst && wouldFailToo(this.events))) break;
         this.#setQueue(this.#queue.slice(next.length));
         await this.#turns(
           next.map((prompt) => prompt.content),
@@ -952,7 +1105,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       asking: undefined,
       updatedAt: Date.now(),
     });
-    const { titles, blocks } = this.apps.takeNotes();
+    const { titles, blocks, putBack } = this.apps.takeNotes();
     let missed: ContentBlock | undefined;
     let failed: { error: unknown } | undefined;
     try {
@@ -1016,15 +1169,17 @@ export class AgentSession extends BaseSession implements Correspondent {
       });
       const failure = this.#cancelled ? undefined : failureIn(_meta, this.#program.name, this.#retrying);
       isAnew = goesAnew();
-      if (isAnew) return [...content, ...blocks];
+      if (isAnew || (failure && isUnanswered(this.events, this.#askedAt))) putBack();
+      if (isAnew) return content;
       if (failure) this.#logFailure(failure);
       else this.log({ type: "turn_end", stopReason });
     } catch (error) {
       isAnew = goesAnew();
+      if (isAnew || (!this.#cancelled && isUnanswered(this.events, this.#askedAt))) putBack();
       if (this.#cancelled && !isAnew) this.log({ type: "turn_end", stopReason: "cancelled" });
       else if (!isAnew) this.#logFailure(await this.#explain(error, connection));
       if (hasDied(error)) this.#disconnect();
-      if (isAnew) return [...content, ...blocks];
+      if (isAnew) return content;
     } finally {
       clearTimeout(this.#overdue);
       this.#setRetrying(null);
@@ -1129,11 +1284,13 @@ export class AgentSession extends BaseSession implements Correspondent {
         void this.#connection?.then(
           (current) => {
             if (current !== mine) return;
-            this.#use();
-            this.#connection = undefined;
             this.#dropQuestions("agent");
-            this.#setUnlisted(NONE);
-            this.#setTasks([]);
+            // A turn that the person asked for says so itself. Before the status: whoever hears that it rests hears why.
+            if (!this.#working && !this.#cancelled && this.#unlisted.turns > 0 && !this.events.hasFailed)
+              this.#logFailure({ kind: "stopped", agent: this.#program.name });
+            this.#letGo();
+            // What it is to do at a time is in its process. Not at once: it may end again and again.
+            setTimeout(() => this.over || !this.#timers.hasTasks || this.prepare(), AGAIN_MS).unref();
           },
           () => undefined,
         );
@@ -1297,7 +1454,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** Without this a side chat does not start: it must not get in the way of the work. */
   async #onlyRead(agent: AgentConnection["agent"]): Promise<void> {
     const mode = onlyReading(this.record.state.config);
-    if (!mode) throw new Error(`${this.#program.name} has no mode that only reads, which a side chat needs`);
+    if (!mode) throw readsNever(this.#program.name);
     if (!mode.isSet) await this.#setConfig(agent, mode.id, mode.value);
   }
 
@@ -1388,7 +1545,9 @@ export class AgentSession extends BaseSession implements Correspondent {
     const before = this.events.about(toolCall.toolCallId);
     if (this.#parent && kindOf(toolCall, before) === "switch_mode") return { outcome: { outcome: "cancelled" } };
     const [once, another] = options.filter(({ kind }) => kind === "allow_once");
-    const asksItself = () => ASKING_TOOLS.some((name) => isOwnTool(name, toolCall, before));
+    const isOwn = (name: string) => isOwnTool(name, toolCall, before);
+    // A run that may only read deletes nothing, so it does not wait for an answer to that either.
+    const asksItself = () => ASKING_TOOLS.some(isOwn) && !(this.#task?.changes === "never" && isOwn(DELETE_CHATS));
     // Which of two ways of it is the person's to say.
     const isAllowed = this.#isBypassed && !another;
     if (once && !this.#parent && !this.#isStopping && (isAllowed || asksItself()))
@@ -1400,7 +1559,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     }
     // Which way of it, only the person can say.
     const allowance = task && once && !another ? allowanceOf(toolCall, before, this.session.cwd) : undefined;
-    const isKnown = task?.allowed.some(({ id }) => id === allowance?.id);
+    const isKnown = task && isAllowedBy(task.allowed, allowance);
     if (once && !another && (task?.changes === "allowed" || isKnown))
       return { outcome: { outcome: "selected", optionId: once.optionId } };
     const offered: PermissionOption[] = task
@@ -1442,7 +1601,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     void this.#ask((requestId) => ({ type: "takeover", requestId, takeover }), "takeover").then((answer) => {
       const isDone = answer.kind === "handed_back" && answer.done;
       if (takeover.terminal && !isDone) this.terminals.takeBack(takeover.terminal.tabId);
-      if (answer.kind !== "cancelled") this.prompt([{ type: "text", text: handedBack(takeover, answer) }]);
+      if (answer.kind !== "cancelled") this.prompt(handedBack(takeover, answer));
     });
   }
 
@@ -1467,7 +1626,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     };
     void this.#ask((requestId) => ({ type: "secret", requestId, secret }), "secret", undefined, put).then((answer) => {
       stopped.abort();
-      if (answer.kind !== "cancelled") this.prompt([{ type: "text", text: secretGiven(secret, answer, went) }]);
+      if (answer.kind !== "cancelled") this.prompt([withAgentsWords(secretGiven(secret, answer, went))]);
     });
   }
 
@@ -1496,7 +1655,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     await this.#work;
     if (this.#cancelled || this.over) return;
     const tools = this.#outdated ? "You get its tools once nothing of yours runs in the background" : HAS_TOOLS;
-    this.prompt([{ type: "text", text: went.replace(HAS_TOOLS, tools) }]);
+    this.prompt([withAgentsWords(went.replace(HAS_TOOLS, tools))]);
   }
 
   async #offerAgent(name: string, command: string): Promise<string> {
@@ -1522,7 +1681,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (!chosen) return;
     const went = chosen === "add" ? await this.#addAgent(name, command) : `I do not want the agent ${name}`;
     await this.#work;
-    if (!this.#cancelled && !this.over) this.prompt([{ type: "text", text: went }]);
+    if (!this.#cancelled && !this.over) this.prompt([withAgentsWords(went)]);
   }
 
   #addAgent(name: string, command: string): Promise<string> {
@@ -1632,6 +1791,12 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   #disconnect(why?: "hangs"): void {
+    this.#letGo();
+    this.#process?.abort(why);
+  }
+
+  /** Its process is gone, or is to go now. */
+  #letGo(): void {
     this.#use();
     this.#connection = undefined;
     this.#outdated = false;
@@ -1644,7 +1809,6 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#timers.ended();
     if (this.#starting) this.#setStarting(false);
     this.#setTasks([]);
-    this.#process?.abort(why);
   }
 
   /** Its agent is not idle any more. */
@@ -1655,7 +1819,6 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   #restWhenIdle(): void {
     this.reportBack();
-    this.#scheduled.rests(this.session.id);
     this.#use();
     if (!this.#connection || this.#isBusy) return;
     if (this.#outdated && !this.#timers.hasWakeup) {
@@ -1758,6 +1921,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   #setTasks(tasks: BackgroundTask[]): void {
     if (tasks.length === 0 && this.#background.running.length === 0) return;
     this.#background.set(tasks, Date.now());
+    // Not when its process is gone: that says nothing more.
+    if (tasks.length === 0 && this.#connection && !this.#works) this.#waitAnew(true);
     this.#endWorkflows(tasks);
     this.#tellTasks();
     this.#restWhenIdle();
@@ -1816,6 +1981,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#unlisted = now;
     const does = now.turns > 0;
     if (did !== does) {
+      if (does) this.#waitAnew(false);
       if (!this.#working) {
         clearTimeout(this.#overdue);
         // Stop was said to what is over now, or to a turn before this one.
@@ -1896,7 +2062,7 @@ function titleOf(content: ContentBlock[]): string {
       )
       .filter(Boolean)
       .join(", ");
-  return words.replace(/\s+/g, " ").trim().slice(0, TITLE_LENGTH) || "New chat";
+  return beginning(words.replace(/\s+/g, " ").trim(), TITLE_LENGTH) || "New chat";
 }
 
 /** In a line, not a block: that breaks, so that all of it is seen. */
@@ -1906,12 +2072,13 @@ function asCode(text: string): string {
   return `${ticks} ${text} ${ticks}`;
 }
 
-/** What the person says when they give it back, as they would write it. */
-function handedBack({ task }: Takeover, answer: Given): string {
-  if (answer.kind !== "handed_back") return `Find another way, please: ${task}`;
-  if ("ended" in answer) return `The command has ended: ${task}\n\nLook in the terminal how it went`;
+/** What the person says when they give it back, as they would write it. Only their note is in their own words. */
+function handedBack({ task }: Takeover, answer: Given): PromptContent[] {
+  if (answer.kind !== "handed_back") return [withAgentsWords(`Find another way, please: ${task}`)];
+  if ("ended" in answer) return [withAgentsWords(`The command has ended: ${task}\n\nLook in the terminal how it went`)];
   const note = answer.note?.trim();
-  return `${answer.done ? "Done" : "I could not do it"}: ${task}${note ? `\n\n${note}` : ""}`;
+  const went = `${answer.done ? "Done" : "I could not do it"}: ${task}`;
+  return note ? [withAgentsWords(`${went}\n`), { type: "text", text: note }] : [withAgentsWords(went)];
 }
 
 /** What the person says of a secret they were asked for, without it. */

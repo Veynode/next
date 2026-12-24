@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { type Asking, wordOfKey } from "@veynode/link"
-import { Button, Spinner, Sticker } from "@veynode/ui"
+import { Button, Sticker } from "@veynode/ui"
 
 import { account } from "../../data/far/account"
 import { accountQuery } from "../../shell/account"
@@ -19,7 +19,7 @@ export function LetIn({ asking: { key, name }, email, onDone }: LetInProps) {
     return (
       <>
         <Sticker kind="laptop" size={88} />
-        <Heading title="Go back to the terminal">{name} is being added to your account.</Heading>
+        <Heading title="Go back to the terminal">Say yes there if it asks, and {name} is in your account.</Heading>
         <Button variant="outline" size="lg" onClick={onDone}>
           Open Veynode here
         </Button>
@@ -36,8 +36,7 @@ export function LetIn({ asking: { key, name }, email, onDone }: LetInProps) {
         {wordOfKey(key)}
       </code>
       <div className="flex w-full max-w-sm flex-col gap-1">
-        <Button size="lg" disabled={adding.isPending} onClick={() => adding.mutate()}>
-          {adding.isPending && <Spinner />}
+        <Button size="lg" busy={adding.isPending} onClick={() => adding.mutate()}>
           Add computer
         </Button>
         <Button variant="ghost" size="lg" disabled={adding.isPending} onClick={onDone}>

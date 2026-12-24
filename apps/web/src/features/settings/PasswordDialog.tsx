@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { passwordProblem } from "@veynode/link"
 import type { OverlayComponent } from "@veynode/navigation/react"
-import { Button, Checkbox, DialogHeader, DialogTitle, shake, Spinner, toast } from "@veynode/ui"
+import { Button, Checkbox, DialogHeader, DialogTitle, shake, toast } from "@veynode/ui"
 import { useRef, useState } from "react"
 
 import { accountQuery } from "../../shell/account"
@@ -26,8 +26,8 @@ export const PasswordDialog: OverlayComponent = ({ close }) => {
   }
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">Change password</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>Change password</DialogTitle>
       </DialogHeader>
       <form
         className="flex flex-col gap-4"
@@ -57,8 +57,7 @@ export const PasswordDialog: OverlayComponent = ({ close }) => {
           <Checkbox checked={others} onCheckedChange={setOthers} />
           Sign out other browsers
         </label>
-        <Button type="submit" size="lg" disabled={changing.isPending}>
-          {changing.isPending && <Spinner />}
+        <Button type="submit" size="lg" busy={changing.isPending}>
           Change password
         </Button>
       </form>

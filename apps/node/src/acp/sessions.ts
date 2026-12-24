@@ -1,4 +1,4 @@
-import type { PromptContent, ScheduledTask, Session } from "@veynode/protocol";
+import type { Params, PromptContent, ScheduledTask, Session } from "@veynode/protocol";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
@@ -13,7 +13,7 @@ import type { Told } from "./history";
 import type { KnownAgents } from "./known-agents";
 import { Letters } from "./letters";
 import { AgentSession, type Offer, type Start } from "./session";
-import { modelsIn, type Setting } from "./session-state";
+import { modelsIn, onlyReading, readsNever, type Setting } from "./session-state";
 import { TerminalSession } from "./terminal-session";
 
 /** `onRemoved`: also for the side chats that went with a session, or with their tab. */
@@ -26,6 +26,9 @@ const APART_MS = 250;
 /** So many prompts come back with the arrows, from this chat and so many others. */
 const MOST_RECALLED = 100;
 const MOST_RECALLED_CHATS = 5;
+
+/** What Global can open by itself. An App only by its entry: the others are of a conversation. */
+const ALONE: ReadonlySet<Params<"bench/open">["kind"]> = new Set(["entry", "web", "terminal", "desktop"]);
 
 /** All sessions of this computer. */
 export class Sessions {
@@ -86,6 +89,9 @@ export class Sessions {
     };
     servers.onChange((which) => {
       if (which === "servers") this.serversChanged();
+    });
+    agents.onChange((stale) => {
+      for (const one of agentsOf()) if (stale !== undefined && one.session.agent === stale) one.agentChanged();
     });
     const records = store.all();
     this.global = new Global(this.#around, records.find(({ isSidebar }) => isSidebar) ?? this.#newGlobal());
@@ -157,7 +163,7 @@ export class Sessions {
           idIn: () => this.withAgent(parentSessionId).idIn(program.id),
           missed: () => this.withAgent(parentSessionId).missedBy(program.id),
           files: this.#store.filesOf(parentSessionId),
-          beside: () => this.get(parentSessionId),
+          beside: () => this.find(parentSessionId),
         },
       }),
     });
@@ -340,24 +346,23 @@ export class Sessions {
   }
 
   /** A session that is a terminal. `agent`: the one whose own program is started in it. */
-  createTerminal(agent: string | undefined, folder: string | undefined, isToInstall = false): Session {
+  createTerminal(agent: string | undefined, folder: string | undefined): Session {
     const program = agent === undefined ? undefined : this.#programOf(agent);
-    if (isToInstall && !program?.install) throw new Error("Nothing here knows how to install that");
-    if (program && !isToInstall && !isInTerminal(program))
-      throw new Error(`${program.name} is not installed for the terminal`);
-    // What installs something is started by the person, who sees it first.
-    const first = isToInstall ? program?.install : program?.cli && `${lineOf(program.cli)}\r`;
-    return this.#typeInTerminal(
-      program ? `${isToInstall ? "Install " : ""}${program.name}` : "Terminal",
-      first,
-      folder,
-    );
+    if (program && !isInTerminal(program)) throw new Error(`${program.name} is not installed for the terminal`);
+    return this.#typeInTerminal(program?.name ?? "Terminal", program?.cli && `${lineOf(program.cli)}\r`, folder);
+  }
+
+  /** `line` installs the agent. The person starts it, who sees it first. */
+  install(agent: string, line: string): Session {
+    return this.#typeInTerminal(`Install ${this.#nameOf(agent)}`, line);
   }
 
   signIn(agent: string, line: string): Session {
-    return this.#typeInTerminal(`Sign in to ${this.#around.agents.find(agent)?.name ?? agent}`, line, undefined, {
-      signsInTo: agent,
-    });
+    return this.#typeInTerminal(`Sign in to ${this.#nameOf(agent)}`, line, undefined, { signsInTo: agent });
+  }
+
+  #nameOf(agent: string): string {
+    return this.#around.agents.find(agent)?.name ?? agent;
   }
 
   /** A session that is a terminal, with a line typed into it. */
@@ -387,6 +392,34 @@ export class Sessions {
     return session;
   }
 
+  /** Opens a tab beside a session, or goes to the one that is there. */
+  openTab(params: Params<"bench/open">): string | Promise<string> {
+    const session = this.get(params.sessionId);
+    const { bench, apps, terminals } = session;
+    if (session === this.global && !ALONE.has(params.kind)) throw new Error("This needs a chat");
+    if (params.kind === "blank") return bench.open({ id: `blank-${crypto.randomUUID()}`, kind: "blank" });
+    if (params.kind === "own") {
+      const { app, instead } = params;
+      this.#around.servers.own(app);
+      return bench.open({ id: app, kind: "own", app }, instead);
+    }
+    if (params.kind === "details" || params.kind === "files" || params.kind === "desktop")
+      return bench.open({ id: params.kind, kind: params.kind }, params.instead);
+    if (params.kind === "screen") {
+      const { of, name } = params;
+      return bench.open({ id: `screen-${of}`, kind: "screen", of, name });
+    }
+    if (params.kind === "file") return session.openFile(params.path, params.instead);
+    if (params.kind === "terminal")
+      return terminals.add(params.instead, params.for === "browser" ? this.#around.web.allowing : undefined);
+    if (params.kind === "chat") return this.openSide(params.sessionId, params);
+    const show = (appId: string, instead?: string) =>
+      bench.open({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }, instead);
+    if (params.kind === "app") return show(params.appId);
+    if (params.kind === "web") return bench.openWeb(params.url, params.instead);
+    return apps.open(params.server, params.tool).then((appId) => show(appId, params.instead));
+  }
+
   /**
    * Opens a side chat in a tab of its own beside a session. Its agent starts with the first prompt, and knows what was
    * said up to then.
@@ -398,6 +431,8 @@ export class Sessions {
     const { session: parent, state, bench } = this.withAgent(parentId);
     const program = this.#agents.find(parent.agent ?? "");
     if (!program || parent.parentSessionId !== undefined) throw new Error("A side chat has none of its own");
+    // Else it would fail with the first question. Until the agent has started nobody knows.
+    if (state.config.length > 0 && !onlyReading(state.config)) throw readsNever(program.name);
     const now = Date.now();
     const id = crypto.randomUUID();
     const record: SessionRecord = {
@@ -496,6 +531,8 @@ export class Sessions {
     session.end();
     this.#store.remove(id);
     this.#onRemoved(id);
+    // It may be a run that was not over: its own end tells nobody.
+    this.#around.scheduled.rests(id);
     for (const [side, { session: one }] of this.#sessions) if (one.parentSessionId === id) this.remove(side);
   }
 

@@ -49,7 +49,7 @@ export const fileQuery = (sessionId: string, path: string, which: "copy" | "whol
         sessionId,
         path,
         known: before?.version,
-        ...(which === "copy" ? { within: COPY } : { media: true }),
+        ...(which === "copy" && { within: COPY }),
       })
       return now ?? before!
     },

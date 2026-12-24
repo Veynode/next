@@ -17,7 +17,7 @@ test("a command tells what it printed and how it failed", async () => {
 });
 
 test("one that does not end is stopped, and what it printed until then is kept", async () => {
-  const { stdout, stderr } = await runOnce("echo here; sleep 60", tmpdir(), 500);
+  const { stdout, stderr } = await runOnce("echo here; sleep 60", tmpdir(), { ms: 500 });
   expect(stdout).toBe("here\n");
   expect(stderr).toStartWith("Stopped after");
 });

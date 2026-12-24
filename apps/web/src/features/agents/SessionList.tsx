@@ -26,7 +26,9 @@ import { isSession, useAppNavigator } from "../../navigation"
 import { computerUser } from "../../shell/computer-use"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { later } from "../../shell/later"
+import { NEW_CHAT_HERE, startIn } from "../../shell/new-chat"
 import { RowMenu } from "../../shell/RowMenu"
+import { useLift } from "../../shell/use-lift"
 import { isIn, useDropZone } from "../bench/carry"
 import { canTake } from "../bench/send-tab"
 import { useSendTab } from "../bench/use-tabs"
@@ -45,7 +47,6 @@ import { StartedToggle } from "./StartedToggle"
 import { TitleField } from "./TitleField"
 import { isArchived } from "./use-archive"
 import { useHop } from "./use-hop"
-import { useLift } from "./use-lift"
 import { whenOf } from "./when"
 
 /** Out of sight, so nothing waits for it, and the list is there without it. */
@@ -284,7 +285,7 @@ function FolderGroup(props: {
   const { folder, layout, hands, closed } = props
   const { place, inside, under } = folder
   const chats = useRef<HTMLDivElement>(null)
-  const lift = useLift({ onLift: () => hands.lift(FOLDERS), onDrop: (keep) => hands.drop(FOLDERS, keep) })
+  const lift = useLift({ axis: "y", onLift: () => hands.lift(FOLDERS), onDrop: (keep) => hands.drop(FOLDERS, keep) })
   const ids = props.shown.map(({ id }) => id)
   const isOpenInside = inside.some(({ id }) => id === props.open)
   return (
@@ -391,7 +392,7 @@ const SessionRow = memo(function SessionRow(props: {
   const status = online ? session.status : "idle"
   const asks = phone && status === "waiting"
   const [renaming, setRenaming] = useState(false)
-  const lift = useLift({ onLift: () => hands.lift(folder), onDrop: (keep) => hands.drop(folder, keep) })
+  const lift = useLift({ axis: "y", onLift: () => hands.lift(folder), onDrop: (keep) => hands.drop(folder, keep) })
   const icon = useHop(online ? Number(session.status === "waiting") : undefined)
   // As a tab of the bench is moved, but up and down.
   const key = (e: KeyboardEvent) => {
@@ -568,9 +569,14 @@ function FolderRow(props: {
         />
       }
       items={
-        <DropdownMenuItem onClick={() => navigator.openOverlay("folder", { param: session.id })}>
-          Change icon
-        </DropdownMenuItem>
+        <>
+          <DropdownMenuItem disabled={place.view.status !== "online"} onClick={() => startIn(navigator, place, cwd)}>
+            {NEW_CHAT_HERE}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => navigator.openOverlay("folder", { param: session.id })}>
+            Change icon
+          </DropdownMenuItem>
+        </>
       }
     >
       {inside}

@@ -4,6 +4,7 @@ import { appendFileSync, closeSync, openSync, readSync, statSync } from "node:fs
 /** So much is read at once, or a line that is longer. */
 const AT_ONCE = 1024 * 1024;
 const NEWLINE = 10;
+const SOON_MS = 1000;
 
 /**
  * The log of a session on the disk, one entry per line, only ever added to. It can be larger than what a computer has
@@ -14,8 +15,9 @@ export class LogFile {
   /** Where each entry begins, in bytes, up to where this knows the file. */
   readonly #places: number[] = [];
   #end = 0;
-  /** The entries after those. They are only there for longer when the disk takes nothing, as when it is full. */
+  /** The entries after those. They are there for longer than `SOON_MS` only when the disk takes nothing, as when it is full. */
   #unwritten: SessionEvent[] = [];
+  #soon: Timer | undefined;
   /** Up to there it is known to end with a whole line. */
   #isWhole = false;
   #warned = false;
@@ -84,8 +86,18 @@ export class LogFile {
     this.#unwritten.push(event);
   }
 
+  /**
+   * Writes it a little later, with what comes until then. An agent says some words forty times a second, and to add a few
+   * letters to a file costs the disk as much as many.
+   */
+  writeSoon(): void {
+    this.#soon ??= setTimeout(() => this.write(), SOON_MS);
+  }
+
   /** The session goes on when this cannot be written: it is tried again with what comes next. */
   write(): void {
+    clearTimeout(this.#soon);
+    this.#soon = undefined;
     if (this.isWritten) return;
     const lines = this.#unwritten.map((event) => `${JSON.stringify(event)}\n`);
     try {

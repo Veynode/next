@@ -1,25 +1,31 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { type AgentInfo, STORE_PROTOCOL } from "@veynode/protocol"
+import { useQuery } from "@tanstack/react-query"
+import type { AgentInfo } from "@veynode/protocol"
 import { Button, DropdownMenuItem, Spinner } from "@veynode/ui"
 import { PlusIcon, TriangleAlertIcon } from "lucide-react"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
-import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { AgentIcon } from "../../shell/AgentIcon"
+import { takeAway } from "../../shell/take-away"
 import { agentsQuery } from "../agents/queries"
 import { useInstall } from "../agents/use-install"
-import { PerComputer } from "./PerComputer"
+import { AddTo, PerComputer } from "./PerComputer"
 import { Row, RowActions, Rows } from "./Rows"
 
 /** The agents of each computer: whether each is installed, in which version, and signed in. */
-export const AgentList = () => <PerComputer>{(place) => <Agents place={place} />}</PerComputer>
+export const AgentList = () => (
+  <PerComputer
+    action={(place) => <AddTo place={place} overlay="add-agent" label={`Add your own agent to ${place.name}`} />}
+  >
+    {(place) => <Agents place={place} />}
+  </PerComputer>
+)
 
 /** Beside the page's title. */
 export function OpenStore() {
   const navigator = useAppNavigator()
-  if (!useNodes().places.some(({ view }) => view.protocol >= STORE_PROTOCOL)) return null
+  if (!useNodes().places.some(({ view }) => view.understood)) return null
   return (
     <Button
       variant="ghost"
@@ -35,7 +41,9 @@ export function OpenStore() {
 
 function Agents({ place }: { place: Place }) {
   const { agents } = place.view
-  const { data: found, error } = useQuery(agentsQuery(place))
+  const { data, error } = useQuery(agentsQuery(place))
+  // One that was removed is not asked for again, and may still be brought back.
+  const found = data?.filter(({ id, added }) => !added || agents.some((one) => one.id === id))
   return (
     <Rows>
       {found
@@ -56,12 +64,7 @@ function Agents({ place }: { place: Place }) {
 function AgentRow({ place, agent }: { place: Place; agent: AgentInfo }) {
   const { id, name, version, installed, installs, signedIn, signIn, added } = agent
   const navigator = useAppNavigator()
-  const queries = useQueryClient()
   const { install, canInstall } = useInstall(place)
-  const remove = useMutation({
-    ...nodeMutation("agent/remove", place.node),
-    onSuccess: () => queries.invalidateQueries(agentsQuery(place)),
-  })
   const openSignIn = () => navigator.openOverlay("agent-sign-in", { param: `${id}:${placeKey(place)}` })
   return (
     <Row
@@ -91,7 +94,7 @@ function AgentRow({ place, agent }: { place: Place; agent: AgentInfo }) {
       {added && (
         <RowActions of={name}>
           {signedIn !== false && <DropdownMenuItem onClick={openSignIn}>Sign in</DropdownMenuItem>}
-          <DropdownMenuItem variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate({ id })}>
+          <DropdownMenuItem variant="destructive" onClick={() => takeAway("agent", id, name, place.node)}>
             Remove
           </DropdownMenuItem>
         </RowActions>

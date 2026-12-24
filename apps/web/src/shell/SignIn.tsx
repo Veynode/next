@@ -29,6 +29,10 @@ type Step = "in" | "up" | "verify" | "forgot" | "mailed" | "reset" | "lost" | "o
 /** What the fields say, by their names. */
 type Written = { email?: string; password?: string; gateway?: string; code?: string }
 
+/** Only a gateway's page can be asked for it, as the mailed link leads there. So the others never load it. */
+const resetPassword = async (chosen: { token: string; email: string; password: string }) =>
+  await (await import("../data/far/account")).account.reset(chosen)
+
 /** Empty, it is the usual one. */
 const at = ({ gateway }: Written) => (gateway?.trim() ? { gateway: readGateway(gateway.trim()) } : {})
 const signIn = async ({ email = "", password = "", ...rest }: Written) =>
@@ -53,6 +57,7 @@ export function SignIn({ onDone, token }: SignInProps) {
 
   const ending = useMutation({ mutationFn: () => queries.invalidateQueries(accountQuery), onSuccess: onDone })
   const goOn = (said: SignedInAs) => {
+    toast.clearErrors()
     if (said.state === "taken") {
       toast.error("This email has an account already. Sign in to it")
       setStep("in")
@@ -210,8 +215,7 @@ export function SignIn({ onDone, token }: SignInProps) {
           <Form
             {...formOf(
               "Save",
-              async ({ email = "", password = "" }) =>
-                await node.request("account/reset", { token: token ?? "", email, password }),
+              async ({ email = "", password = "" }) => await resetPassword({ token: token ?? "", email, password }),
             )}
           >
             {email()}
@@ -318,8 +322,7 @@ const Form = ({ action, destructive = false, busy, onSend, children }: FormProps
     }}
   >
     {children}
-    <Button type="submit" size="lg" variant={destructive ? "destructive" : "default"} disabled={busy}>
-      {busy && <Spinner />}
+    <Button type="submit" size="lg" variant={destructive ? "destructive" : "default"} busy={busy}>
       {action}
     </Button>
   </form>

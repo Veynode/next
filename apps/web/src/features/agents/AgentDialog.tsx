@@ -11,10 +11,8 @@ export const AgentDialog: OverlayComponent = ({ overlay, close }) => {
   const choice = useAgentChoice(session)
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">
-          {choice ? "Agent" : session ? "This computer has no other agent" : missing}
-        </DialogTitle>
+      <DialogHeader>
+        <DialogTitle>{choice ? "Agent" : session ? "This computer has no other agent" : missing}</DialogTitle>
       </DialogHeader>
       {choice && (
         <Actions>

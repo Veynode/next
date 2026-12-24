@@ -1,5 +1,6 @@
 import { ALWAYS_FOR_TASK, type Allowance } from "@veynode/protocol";
 import type { Asking, SessionEntry, SessionEvent, ToolCallUpdate, ToolKind } from "@veynode/protocol";
+import { beginning } from "@veynode/protocol/printed";
 
 import { relative, resolve, sep } from "node:path";
 
@@ -113,9 +114,23 @@ export function allowanceOf(toolCall: ToolCallUpdate, events: SessionEvent[], fo
   return server && name ? { id: `tool ${tool}`, text: `${name} of ${server}` } : undefined;
 }
 
+/** What tools of Veynode's were before they were parted. */
+const PARTED: Record<string, string> = {
+  open_page: "open_tab",
+  rename_chat: "change_chats",
+  archive_chats: "change_chats",
+};
+
+/** Whether the person has allowed this for a task. What they allowed when it was a part of another tool still holds. */
+export function isAllowedBy(allowed: Allowance[], wanted: Allowance | undefined): boolean {
+  const own = `tool mcp__${VEYNODE}__`;
+  const before = wanted?.id.startsWith(own) ? PARTED[wanted.id.slice(own.length)] : undefined;
+  return allowed.some(({ id }) => id === wanted?.id || (before !== undefined && id === own + before));
+}
+
 export function cut(text: string): string {
   const lines = text.trim().split("\n");
   const short = lines.slice(0, MOST_LINES).join("\n");
-  if (short.length > LONGEST) return `${short.slice(0, LONGEST).trimEnd()}…`;
+  if (short.length > LONGEST) return `${beginning(short, LONGEST).trimEnd()}…`;
   return lines.length > MOST_LINES ? `${short}…` : short;
 }

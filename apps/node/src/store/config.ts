@@ -3,14 +3,17 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 
-import { replaceFile } from "./json-file";
+import { readJson, replaceFile } from "./json-file";
 
 type Fields = Record<string, unknown>;
 const isFields = (value: unknown): value is Fields =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** What the file says. Each setting that is not right is left out and named. While nothing can be read, `before` holds. */
-export function readConfig(text: string, before: Config = defaultConfig): Config {
+/**
+ * What the file says. Each setting that is not right is left out and named. While nothing can be read, `before` holds.
+ * `usual`: what holds where it says nothing.
+ */
+export function readConfig(text: string, before: Config = defaultConfig, usual: Config = defaultConfig): Config {
   let said: unknown;
   try {
     said = JSON.parse(text);
@@ -19,22 +22,32 @@ export function readConfig(text: string, before: Config = defaultConfig): Config
   }
   if (!isFields(said)) return { ...before, problem: 'It has to look like { "terminal": { … } }' };
   const problems: string[] = [];
+  /** What is right of a list. One mistake in it is not to cost the others, such as the sites kept from agents. */
+  const rightOf = ({ element }: z.ZodArray, list: unknown, name: string): unknown =>
+    !Array.isArray(list)
+      ? list
+      : list.filter((value) => {
+          const { error } = z.safeParse(element, value);
+          if (error) problems.push(`${name}: ${JSON.stringify(value)}: ${error.issues[0]?.message}`);
+          return !error;
+        });
   /** What is right of these, and what holds without the others. A group of settings is read one by one. */
-  const read = (fields: Fields, shape: z.ZodRawShape, usual: Fields, at = ""): Fields => {
-    const right = { ...usual };
+  const read = (fields: Fields, shape: z.ZodRawShape, held: Fields, at = ""): Fields => {
+    const right = { ...held };
     for (const [key, value] of Object.entries(fields)) {
+      const name = `${at}${key}`;
       const schema = Object.hasOwn(shape, key) ? shape[key] : undefined;
-      if (schema instanceof z.ZodObject && isFields(value) && isFields(usual[key])) {
-        right[key] = read(value, schema.shape, usual[key], `${at}${key}.`);
+      if (schema instanceof z.ZodObject && isFields(value) && isFields(held[key])) {
+        right[key] = read(value, schema.shape, held[key], `${name}.`);
         continue;
       }
-      const one = schema && z.safeParse(schema, value);
+      const one = schema && z.safeParse(schema, schema instanceof z.ZodArray ? rightOf(schema, value, name) : value);
       if (one?.success) right[key] = one.data;
-      else problems.push(`${at}${key}: ${one?.error.issues[0]?.message ?? "There is no such setting"}`);
+      else problems.push(`${name}: ${one?.error.issues[0]?.message ?? "There is no such setting"}`);
     }
     return right;
   };
-  const right = read(said, settings.shape, defaultConfig) as Config;
+  const right = read(said, settings.shape, usual) as Config;
   return { ...right, ...(problems.length > 0 && { problem: problems.join("\n") }) };
 }
 
@@ -42,11 +55,17 @@ export function readConfig(text: string, before: Config = defaultConfig): Config
 export class ConfigStore {
   readonly #file: string;
   readonly #looking: Timer;
-  #config = defaultConfig;
+  readonly #usual: Config;
+  #config: Config;
   #onChange: () => void = () => {};
 
   constructor(home: string) {
     this.#file = join(home, "config.json");
+    // Until 0.2.0-beta.17 this one was in a file of its own. It stays there for that version, which an update that fails
+    // goes back to.
+    const { git } = readJson<{ git?: unknown }>(join(home, "own-apps.json")) ?? {};
+    this.#usual = { ...defaultConfig, ...(typeof git === "boolean" && { git }) };
+    this.#config = this.#usual;
     this.#config = this.#read();
     // Not watched: editors put a new file in its place, and it may be a link to one elsewhere.
     this.#looking = setInterval(() => this.#look(), 1000);
@@ -103,7 +122,8 @@ export class ConfigStore {
 
   #read(): Config {
     try {
-      return existsSync(this.#file) ? readConfig(readFileSync(this.#file, "utf8"), this.#config) : defaultConfig;
+      if (!existsSync(this.#file)) return this.#usual;
+      return readConfig(readFileSync(this.#file, "utf8"), this.#config, this.#usual);
     } catch (error) {
       return { ...this.#config, problem: (error as Error).message };
     }

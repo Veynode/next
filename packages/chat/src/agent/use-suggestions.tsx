@@ -1,4 +1,4 @@
-import type { AvailableCommand } from "@veynode/protocol"
+import type { Command } from "@veynode/protocol"
 import { fileSticker, Sticker } from "@veynode/ui"
 import { cn } from "cn"
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react"
@@ -23,7 +23,7 @@ const MOST_CHATS = 8
 /** `text`: what stands in the words when it is taken. */
 type Suggestion = { id: string; name: string; detail?: string | undefined; icon?: ReactNode; text: string }
 
-const commandRow = ({ name, description }: AvailableCommand): Suggestion => ({
+const commandRow = ({ name, description }: Command): Suggestion => ({
   id: `/${name}`,
   name: `/${name}`,
   detail: description,
@@ -42,12 +42,15 @@ function pathRow(path: string): Suggestion {
   return { id: `@/${path}`, name, detail: folder, icon, text: pathMention(path) }
 }
 
+/** As it is compared: macOS may keep a letter and its accent apart. */
+const plain = (text: string) => text.normalize("NFC").toLowerCase()
+
 type Options = {
   text: string
   caret: number
   /** All there are at the start of the words, and those of them that the agent knows by name elsewhere. */
-  commands: AvailableCommand[]
-  named: AvailableCommand[]
+  commands: Command[]
+  named: Command[]
   mentions: Mentions | undefined
   /** Puts it in the place of what is between the two. */
   onTake: (from: number, to: number, words: string) => void
@@ -64,10 +67,11 @@ export function useSuggestions({ text, caret, commands, named, mentions, onTake 
   const onSearch = mentions?.onSearch
   useEffect(() => onSearch?.(wanted), [onSearch, wanted])
 
-  const has = (name: string) => name.toLowerCase().includes(words ?? "")
+  const typed = plain(words ?? "")
+  const has = (name: string) => plain(name).includes(typed)
   /** Those that begin with the words are before those that only have them. */
   const best = <T extends { name: string }>(all: T[]) => {
-    const begins = ({ name }: T) => name.toLowerCase().startsWith(words ?? "")
+    const begins = ({ name }: T) => plain(name).startsWith(typed)
     return all.filter(({ name }) => has(name)).toSorted((a, b) => Number(begins(b)) - Number(begins(a)))
   }
   const found: Suggestion[] = !asked

@@ -2,6 +2,11 @@
 export type GitStatus = {
   /** Where it is on this computer. The paths of its files begin there. */
   top: string;
+  /**
+   * Where the folder it was asked for is in it: with a slash at the end, or empty for its top. The web app marks the
+   * files of a chat's folder with it.
+   */
+  folder: string;
   /** The last one. Null before the first. */
   commit: string | null;
   /** All that it says. Empty before the first. */
@@ -22,6 +27,11 @@ export type GitStatus = {
   /** Commits that are only here, and those that are only on the remote as of the last time it was asked. */
   ahead: number;
   behind: number;
+  /**
+   * With commits on both sides: the remote's last one was on this branch once, so those here were made again, as by an
+   * amend. False: somebody else has pushed. Undefined where Git does not remember.
+   */
+  wasHere?: boolean | undefined;
   /** What was put aside, the last first. The list ends at some length. */
   stashes: GitStash[];
   /** It is the branch that others start from. */
@@ -44,6 +54,12 @@ export const CONFLICTS = "Conflicts in ";
 
 /** How a refusal begins to take back what waits, because of other files. Who is `sure` can still do it. */
 export const TAKES_ALONG = "This would also take back ";
+
+/** How a refusal begins to go to another branch, because of commits that are on none. As above. */
+export const LEAVES = "This would leave ";
+
+/** How a refusal to push begins, because the branch would go to one of another name. It can get one of its own there. */
+export const FOLLOWS = "This branch follows another one, ";
 
 /** How a refusal to pull ends when there are commits on both sides. The person then says how they come together. */
 export const BOTH_NEW = "both have new commits";
@@ -107,6 +123,8 @@ export type GitCommitOf = {
   parts?: GitPart[] | undefined;
   /** The last commit, if this takes its place. */
   amend?: string | undefined;
+  /** The branch it is meant for, null for none. */
+  on?: string | null | undefined;
 };
 
 /** Changes that were put aside. Git keeps them as a commit. */
@@ -132,6 +150,8 @@ export type GitCommit = {
   refs: string[];
   /** The first line of its message. */
   subject: string;
+  /** The branch here has it too. Only said of some commits of all branches: a whole list says it by their parents. */
+  isOwn?: true;
 };
 
 /** What a history is of, and what is looked for in it. */

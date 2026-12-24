@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { AccountStore } from "../store/account-store";
-import { Devices } from "./devices";
+import { Devices, pack } from "./devices";
 
 const ends: (() => unknown)[] = [];
 afterEach(async () => {
@@ -74,7 +74,7 @@ async function account() {
     const store = new AccountStore(home);
     const signIn = (members: { name: string; certificate: Certificate }[]) => {
       const directory = {
-        devices: members.map((one) => ({ ...one, seen: 0, online: false, session: "" })),
+        devices: members.map((one) => ({ ...one, seen: 0, online: false })),
         removals: null,
         passkeys: [],
       };
@@ -109,7 +109,11 @@ async function account() {
     );
     return one;
   };
-  return { add, called: () => called };
+  /** Until nothing goes through the relay any more. */
+  const quiet = async () => {
+    while (relay.pendingWebSockets > 0) await Bun.sleep(1);
+  };
+  return { add, called: () => called, quiet };
 }
 /** What these computers hear of the account. */
 const tell = (computers: One[], members: One[]) =>
@@ -129,8 +133,8 @@ function page(from: One, to: One, words: string) {
   return { closed, first: Promise.race([answer, closed]) };
 }
 
-test("two computers find each other through the relay, and from then on in the local network", async () => {
-  const { add, called } = await account();
+test("two computers find each other through the relay, and are in the local network from then on", async () => {
+  const { add, called, quiet } = await account();
   const [mac, mini] = [await add("Mac"), await add("Mini")];
   await tell([mac, mini], [mac, mini]);
   // Where it was before it moved.
@@ -141,6 +145,10 @@ test("two computers find each other through the relay, and from then on in the l
     "Mini aside",
     "Mini to 7: hi",
   ]);
+  expect(called()).toBe(1);
+  // Those that are open too.
+  await quiet();
+  expect(await page(mac, mini, "more").first).toBe("Mini to 7: more");
   expect(called()).toBe(1);
   expect(await page(mini, mac, "back").first).toBe("Mac to 7: back");
   expect(called()).toBe(1);
@@ -209,4 +217,13 @@ test("pages hear of the other computers when something of them changes", async (
   await mac.devices.changed();
   expect(mac.devices.list()[0]).toMatchObject({ name: "Mini", online: true });
   expect(mac.told()).toBe(before + 1);
+});
+
+test("a message with an address that signs somebody in is not packed, and one with any other is", () => {
+  const isPacked = (...urls: string[]) =>
+    pack(new TextEncoder().encode(JSON.stringify(urls.map((url) => ({ kind: "web", url }))))) !== undefined;
+  expect(isPacked("https://a.test/", "https://a.test/?page=2#top")).toBe(true);
+  expect(isPacked("https://a.test/hidden?q=overflow+hidden", "https://a.test/#")).toBe(true);
+  expect(isPacked("https://a.test/", "http://localhost:8888/tree?token=1f")).toBe(false);
+  expect(isPacked("https://ann:1f@a.test/")).toBe(false);
 });

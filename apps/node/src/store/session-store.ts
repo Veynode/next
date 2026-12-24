@@ -1,5 +1,6 @@
 import type {
   AppCsp,
+  AvailableCommand,
   BenchTab,
   ContentBlock,
   LaterPrompt,
@@ -28,7 +29,10 @@ export type AppView = {
 type AgentRecord = {
   /** The agent's own id for it, to go on with it in a new process. */
   agentSessionId: string | null;
-  state: Omit<SessionState, "queue" | "later" | "goesOnAt" | "starting" | "tasks" | "endedTasks" | "notes" | "bench">;
+  state: Omit<
+    SessionState,
+    "commands" | "queue" | "later" | "goesOnAt" | "starting" | "tasks" | "endedTasks" | "notes" | "bench"
+  > & { commands: AvailableCommand[] };
   /** The last entry of the log the agent knows of. Without it the agent knows all. */
   seen?: number | undefined;
   /** The tasks that Claude Code does at a time while it runs, by id, and when each is over for sure. */
@@ -56,6 +60,10 @@ export type SessionRecord = AgentRecord & {
   linked?: string[];
   /** Those that wait to hear when it is done. */
   askers?: string[] | undefined;
+  /** The last entry of its log when they heard of it, while something it had left running went on. */
+  toldAt?: number | undefined;
+  /** Those that heard that it failed: they hear how it ends if it goes on with the same. */
+  failedFor?: string[] | undefined;
   /** The id that a page gave the last prompt the agent began with. */
   lastPrompt?: string;
 };
@@ -220,9 +228,7 @@ export class SessionStore {
   keepView(id: string, view: AppView): string {
     const text = JSON.stringify(view);
     const name = createHash("sha256").update(text).digest("hex").slice(0, 32);
-    const folder = join(this.#folder, id, "views");
-    mkdirSync(folder, { recursive: true, mode: 0o700 });
-    writeFileSync(join(folder, `${name}.json`), text, { mode: 0o600 });
+    replaceFile(join(this.#folder, id, "views", `${name}.json`), text);
     return name;
   }
 

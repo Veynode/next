@@ -90,8 +90,9 @@ function Popup({ popup, onEnd, ...around }: Around & { popup: WebPopup; onEnd: (
     <div className="absolute inset-0 grid place-items-center bg-foreground/10 p-3 pb-[calc(12px+var(--page-foot,0px))]">
       <div
         role="dialog"
+        data-slot="panel"
         aria-label={host ? `A window of ${host}` : "A window of the page"}
-        className="flex size-full flex-col overflow-hidden rounded-2xl bg-popover text-popover-foreground shadow-lg ring-1 ring-border"
+        className="flex size-full flex-col overflow-hidden bg-popover text-popover-foreground"
         style={{ maxWidth: popup.width, maxHeight: popup.height }}
       >
         <div className="flex h-10 flex-none items-center gap-2 border-b pr-1 pl-3 text-sm max-md:h-12">

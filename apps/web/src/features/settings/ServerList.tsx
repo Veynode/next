@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query"
-import { EDIT_SERVER_PROTOCOL, type McpServerInfo } from "@veynode/protocol"
+import type { McpServerInfo } from "@veynode/protocol"
 import { Button, DropdownMenuItem, Spinner, Sticker, Switch } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { PlusIcon } from "lucide-react"
@@ -11,12 +11,14 @@ import { AppIcon } from "../../shell/AppIcon"
 import { appMicrophonesAtom, microphoneKey } from "../../shell/app-microphones"
 import { canSignIn, useServerSignIn } from "../../shell/server-sign-in"
 import { takeAway } from "../../shell/take-away"
-import { PerComputer } from "./PerComputer"
+import { AddTo, PerComputer } from "./PerComputer"
 import { NoRowActions, Row, RowActions, Rows } from "./Rows"
 
 /** The MCP servers of each computer: Git, which is there from the start, and those the person added. */
 export const ServerList = () => (
-  <PerComputer action={(place) => <AddTo place={place} label={`Add an MCP server to ${place.name}`} />}>
+  <PerComputer
+    action={(place) => <AddTo place={place} overlay="server" label={`Add an MCP server to ${place.name}`} />}
+  >
     {(place) => (
       <Rows>
         <Git place={place} />
@@ -44,32 +46,16 @@ export function OpenApps() {
   )
 }
 
-/** A server of one's own, where there are several computers: beside the name of each. */
-function AddTo({ place, label }: { place: Place; label: string }) {
-  const navigator = useAppNavigator()
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={label}
-      title={label}
-      onClick={() => navigator.openOverlay("server", { param: placeKey(place) })}
-    >
-      <PlusIcon />
-    </Button>
-  )
-}
-
 /** It cannot be removed, as nobody could add it again: its program is a part of Veynode. */
 function Git({ place }: { place: Place }) {
-  const set = useMutation(nodeMutation("own_app/set", place.node))
+  const set = useMutation(nodeMutation("config/set", place.node))
   return (
     <Row icon={<Sticker kind="git" size="row" />} name="Git">
       <Switch
         aria-label="Use Git"
-        checked={place.view.ownApps.git}
+        checked={place.view.config.git}
         disabled={set.isPending}
-        onCheckedChange={(installed) => set.mutate({ app: "git", installed })}
+        onCheckedChange={(git) => set.mutate({ git })}
       />
       <NoRowActions />
     </Row>
@@ -121,13 +107,9 @@ function Server({ place, server }: { place: Place; server: McpServerInfo }) {
         onCheckedChange={(on) => set.mutate({ name, on })}
       />
       <RowActions of={name}>
-        {place.view.protocol >= EDIT_SERVER_PROTOCOL && (
-          <DropdownMenuItem
-            onClick={() => navigator.openOverlay("server-edit", { param: `${placeKey(place)} ${name}` })}
-          >
-            Edit
-          </DropdownMenuItem>
-        )}
+        <DropdownMenuItem onClick={() => navigator.openOverlay("server-edit", { param: `${placeKey(place)} ${name}` })}>
+          Edit
+        </DropdownMenuItem>
         {!switchedOff && <DropdownMenuItem onClick={() => connect.mutate({ name })}>Connect again</DropdownMenuItem>}
         {mayListen !== undefined && (
           <DropdownMenuItem onClick={() => setMicrophones({ ...microphones, [key]: !mayListen })}>

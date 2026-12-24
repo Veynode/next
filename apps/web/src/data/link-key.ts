@@ -41,6 +41,15 @@ export function judgeKey(isRight: boolean): void {
   }
 }
 
+/** Whether a node let this browser in before: there is one on this computer, or was. */
+export function hasKey(): boolean {
+  try {
+    return localStorage.getItem(KEY) !== null
+  } catch {
+    return false
+  }
+}
+
 /** Where the node is, and through it the other computers. Read for each connection: another tab may have got the key. */
 export function linkAddress(computer?: string): string {
   let key = taken

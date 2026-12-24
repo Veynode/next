@@ -3,11 +3,11 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { version as own } from "../../package.json";
-import { bytesAt, fileAt } from "../acp/download";
-import { npm, whole } from "../acp/install";
+import { npm } from "../acp/install";
 import { answerOf, isWindows, ofWindows } from "../programs";
 import type { Updater } from "../server/updates";
-import { removeFolder, tidyAway } from "../store/held";
+import { bytesAt, fileAt } from "../store/download";
+import { removeFolder, tidyAway, whole } from "../store/held";
 import { readJson, replaceFile } from "../store/json-file";
 import { askNode } from "./ask-node";
 import { end, find, type Here, logOf, start } from "./background";
@@ -65,7 +65,8 @@ async function unpackAt(folder: string, name: string, about: About, sum?: string
   if (!isRight) throw new Error("What came is not what was published");
   const said = await answerOf([tar, "-xzf", file, "-C", folder, "--strip-components", "1"], process.env, UNPACK_MS);
   await removeFolder(file);
-  if (said?.code !== 0) throw new Error(`It could not be unpacked: ${said?.text.trim() ?? "it took too long"}`);
+  if (said?.code !== 0)
+    throw new Error(`It could not be unpacked: ${said?.text.trim() || "tar is missing or did not end as it should"}`);
 }
 
 /** Has a version ready in its folder, all of it or nothing. */
@@ -176,11 +177,11 @@ export async function replace(here: Here, version: string, hasWindow: boolean): 
     await end(here).catch(() => {});
     placed?.undo();
     await start(here);
-    if (hasWindow) await openDesktop(askNode(here));
+    if (hasWindow) await openDesktop(askNode(here, true));
     return;
   }
   placed.keep();
-  if (hasWindow) await openDesktop(askNode(here));
+  if (hasWindow) await openDesktop(askNode(here, true));
 }
 
 async function staysUp(here: Here, version: string): Promise<void> {

@@ -1,17 +1,22 @@
 import {
   LOCKED,
   type Method,
+  NEVER_CHANGES,
   type NodeMessage,
   packFrame,
   type Params,
-  OLDEST_PROTOCOL,
-  PROTOCOL_VERSION,
   readFrame,
+  putInIcons,
   RelayEnd,
   type Results,
+  speaksWith,
+  type ToldIcons,
 } from "@veynode/protocol"
 
-/** `outdated`: this page and the node speak different versions. `locked`: it wants its key, see link-key.ts. */
+/**
+ * `outdated`: this page and the node speak different versions, and only of an update. `locked`: it wants its key, see
+ * link-key.ts.
+ */
 export type LinkStatus = "connecting" | "online" | "offline" | "outdated" | "locked"
 export type NodeEvent = Extract<NodeMessage, { event: string }>
 
@@ -62,6 +67,7 @@ export class Link {
   #waiting = new Map<number, Waiting>()
   #lastId = 0
   #retry = FIRST_RETRY_MS
+  #icons: ToldIcons = new Map()
   #again: ReturnType<typeof setTimeout> | undefined
 
   constructor(
@@ -114,7 +120,7 @@ export class Link {
 
   request<M extends Method>(method: M, params: Params<M>): Promise<Results[M]> {
     const socket = this.#socket
-    if (!socket || this.status !== "online") return Promise.reject(new Disconnected())
+    if (!socket || !this.#understands(method)) return Promise.reject(new Disconnected())
     const id = ++this.#lastId
     return new Promise((resolve, reject) => {
       this.#waiting.set(id, { resolve, reject })
@@ -127,14 +133,24 @@ export class Link {
     if (this.status === "online") this.#socket?.send(packFrame(channel, payload))
   }
 
+  /** Whether the two of them mean the same by it. */
+  #understands(name: string): boolean {
+    return this.status === "online" || (this.status === "outdated" && NEVER_CHANGES.has(name))
+  }
+
   #hear(message: NodeMessage): void {
     if ("event" in message) {
       if (message.event === "hello") {
         this.#retry = FIRST_RETRY_MS
-        if (message.protocol < OLDEST_PROTOCOL || PROTOCOL_VERSION < message.oldest) return this.#become("outdated")
-        this.status = "online"
+        this.#icons = new Map()
+        this.status = speaksWith(message) ? "online" : "outdated"
       }
-      if (this.status === "online") this.on.event(message)
+      if (this.status === "online") {
+        const has = message.event === "state" ? message.state : message.event === "hello" ? message.global : message
+        if (has && "bench" in has && has.bench) has.bench = putInIcons(has.bench, this.#icons)
+      }
+      if (this.#understands(message.event)) this.on.event(message)
+      if (message.event === "hello" && this.status === "outdated") this.on.status()
       return
     }
     const waiting = this.#waiting.get(message.id)

@@ -1,6 +1,5 @@
 import { expect, jest, test } from "bun:test"
 import {
-  ASKED_AGAIN_PROTOCOL,
   type GlobalTabs,
   type BenchTab,
   defaultConfig,
@@ -9,6 +8,7 @@ import {
   PROTOCOL_VERSION,
   type Session,
   type SessionEvent,
+  type Update,
 } from "@veynode/protocol"
 
 import type { KeptTalk, KeptTalks } from "./kept-talks"
@@ -57,14 +57,16 @@ class FakeSocket {
       protocol,
       oldest,
       agents: [{ id: "claude", name: "Claude Code" }],
+      removedAgents: [],
       sessions,
       folderIcons: {},
       servers: [],
-      ownApps: { git: true },
       config: defaultConfig,
       computerUse: null,
+      hasScreen: true,
       name: "Laptop",
       hasDesktop: true,
+      scheduled: [],
       computers: [],
       ...(global && { global }),
     })
@@ -103,6 +105,18 @@ test("it connects when someone wants to know, and shows what the node says", () 
   expect(store.view().sessions).toEqual([])
 })
 
+test("a computer that does not have every setting yet is shown with the usual ones for the others", () => {
+  const { store, sockets } = setup()
+  store.subscribe(() => {})
+  sockets[0]!.hello()
+  // As 0.2.0-beta.4 says them, and one of later whose group has less in it.
+  const { web: _, autoUpdate: __, ...early } = { ...defaultConfig, computerUse: false }
+  sockets[0]!.say({ event: "config", config: early } as unknown as NodeMessage)
+  expect(store.view().config).toEqual({ ...defaultConfig, computerUse: false })
+  sockets[0]!.say({ event: "config", config: { ...early, web: { engine: "electron" } } } as unknown as NodeMessage)
+  expect(store.view().config.web).toEqual({ engine: "electron", closedToAgents: [] })
+})
+
 test("what is taken away is gone at once, and the node hears of it when it cannot be undone any more", async () => {
   const { store, sockets } = setup()
   store.subscribe(() => {})
@@ -127,6 +141,27 @@ test("what is taken away is gone at once, and the node hears of it when it canno
   socket!.say({ id: socket!.sent[0]!.id, error: "No" } as unknown as NodeMessage)
   expect(await done.catch((error: Error) => error.message)).toBe("No")
   expect(store.view().sessions).toHaveLength(1)
+})
+
+test("an agent that was taken away can be brought back, and its chats show it meanwhile as one that was removed", async () => {
+  const { store, sockets } = setup()
+  store.subscribe(() => {})
+  const [socket] = sockets
+  socket!.hello()
+  const claude = { id: "claude", name: "Claude Code" }
+  const first = store.takeAway("agent", "claude")
+  expect(store.view()).toMatchObject({ agents: [], removedAgents: [claude] })
+  first.undo()
+  await first.done()
+  expect(store.view()).toMatchObject({ agents: [claude], removedAgents: [] })
+  expect(socket!.sent).toEqual([])
+
+  const done = store.takeAway("agent", "claude").done()
+  expect(socket!.sent).toMatchObject([{ method: "agent/remove", params: { id: "claude" } }])
+  socket!.say({ event: "agents", agents: [], removedAgents: [claude] })
+  socket!.say({ id: socket!.sent[0]!.id, result: null } as NodeMessage)
+  await done
+  expect(store.view()).toMatchObject({ agents: [], removedAgents: [claude] })
 })
 
 test("what was taken away stays away without a connection, and the next one is told if it is still there", async () => {
@@ -194,14 +229,6 @@ test("a prompt whose answer was lost is asked for again with the next connection
     expect(ended).toHaveLength(1)
     await pass(6000)
     expect(ended).toEqual(["one arrived", "two did not"])
-    // A node that would write it down twice.
-    last().hello(ASKED_AGAIN_PROTOCOL - 1)
-    send("three")
-    lose()
-    await pass(3000)
-    last().hello(ASKED_AGAIN_PROTOCOL - 1)
-    await settled()
-    expect([ended.at(-1), last().sent]).toEqual(["three did not", []])
   } finally {
     jest.useRealTimers()
   }
@@ -257,6 +284,44 @@ test("a node of another version is listened to if one of the two still speaks th
   expect(statusWith(PROTOCOL_VERSION + 1, PROTOCOL_VERSION + 1)).toBe("outdated")
   expect(statusWith(PROTOCOL_VERSION + 1, PROTOCOL_VERSION)).toBe("online")
   expect(statusWith(OLDEST_PROTOCOL - 1, 1)).toBe("outdated")
+})
+
+test("a computer away for an update is known as one that this page understood, or did not", () => {
+  const { store, sockets } = setup()
+  store.subscribe(() => {})
+  const [socket] = sockets
+  const awayAfter = (protocol: number, oldest: number) => {
+    socket!.hello(protocol, [session], oldest)
+    socket!.onclose!({ code: 1006 })
+    return store.view()
+  }
+  expect(awayAfter(PROTOCOL_VERSION, OLDEST_PROTOCOL)).toMatchObject({ status: "offline", understood: true })
+  expect(awayAfter(OLDEST_PROTOCOL - 1, 1)).toMatchObject({ status: "offline", understood: false })
+  expect(awayAfter(PROTOCOL_VERSION + 1, PROTOCOL_VERSION + 1)).toMatchObject({ status: "offline", understood: false })
+})
+
+test("a computer that is too old is told to update, and asked for nothing else", async () => {
+  const { store, sockets } = setup()
+  store.subscribe(() => {})
+  const [socket] = sockets
+  // As 0.2.0-beta.12 begins before it has looked for a newer one. The rest could mean anything.
+  const early = { version: "0.2.0-beta.12", stage: "found" }
+  socket!.say({ event: "hello", protocol: 1, oldest: 1, name: "Mini", update: early } as unknown as NodeMessage)
+  expect(store.view()).toMatchObject({ status: "outdated", protocol: 1, name: "Mini", update: early })
+  await expect(store.request("agent/list", {})).rejects.toThrow("not connected")
+
+  const updating = store.update(true)
+  expect(socket!.sent).toMatchObject([{ method: "update/check", params: {} }])
+  const update = { ...early, next: "0.2.0-beta.13" } as Update
+  socket!.say({ event: "update", update })
+  socket!.say({ id: socket!.sent[0]!.id, result: null })
+  await settled()
+  expect(socket!.sent[1]).toMatchObject({ method: "update/now", params: { anyway: true } })
+  socket!.say({ id: socket!.sent[1]!.id, result: [] })
+  expect(await updating).toEqual([])
+  socket!.say({ event: "session_removed", sessionId: "s" })
+  socket!.say({ event: "update", update: { ...update, stage: "starting" } })
+  expect(store.view()).toMatchObject({ status: "outdated", update: { stage: "starting" } })
 })
 
 test("what is said while a session opens is not lost", async () => {
@@ -476,7 +541,7 @@ test("a long session is read from its end, and what is before that when the read
   store.subscribeSession("s", () => {})
   const [socket] = sockets
   socket!.hello()
-  expect(socket!.sent).toMatchObject([{ method: "session/open", params: { after: 0, part: {} } }])
+  expect(socket!.sent).toMatchObject([{ method: "session/open", params: { after: 0 } }])
   socket!.say({ id: 1, result: { state, events: [say(11, "end")], earlier: earlier(11) } })
   await settled()
   void store.readEarlier("s")
@@ -514,7 +579,7 @@ test("a session that got long is read again without its beginning, but not under
   place.onAtEndChange?.(true)
   socket!.say({ event: "log", sessionId: "s", entries: texts(811, 1) })
   await drawn()
-  expect(socket!.sent.slice(1)).toMatchObject([{ method: "session/open", params: { after: 0, part: {} } }])
+  expect(socket!.sent.slice(1)).toMatchObject([{ method: "session/open", params: { after: 0 } }])
   // What comes meanwhile is not lost, and all of it is there until the answer is.
   socket!.say({ event: "log", sessionId: "s", entries: texts(812, 1) })
   await drawn()
@@ -568,7 +633,7 @@ test("a reader who is further up has only so much of a session, and its end agai
   await drawn()
   expect(seqsOf(store).at(-1)).toBe(9000)
   place.onAtEndChange?.(true)
-  expect(sockets[1]!.sent.slice(1)).toMatchObject([{ method: "session/open", params: { after: 0, part: {} } }])
+  expect(sockets[1]!.sent.slice(1)).toMatchObject([{ method: "session/open", params: { after: 0 } }])
   sockets[1]!.say({
     id: sockets[1]!.sent[1]!.id,
     result: { state, events: texts(9801, 203), earlier: earlier(9801) },
@@ -679,29 +744,57 @@ test("they stay also when the reader leaves and comes back, when their list is g
   place.onAtEndChange?.(true)
 })
 
-test("a reader further up reads on in a session of a node that has no parts", async () => {
-  const { store, sockets } = setup()
-  store.subscribeSession("s", () => {})
-  const [socket] = sockets
+test("a part that could not be read is asked for again by itself, while the reader is there", async () => {
+  jest.useFakeTimers()
   const place = readingPlace("s")
-  socket!.hello()
-  place.onAtEndChange?.(false)
-  place.onPositionChange?.({ key: "100", top: 0, seen: undefined })
-  socket!.say({ id: 1, result: { state, events: texts(1, 1000) } })
-  await settled()
-  socket!.say({ event: "log", sessionId: "s", entries: texts(1001, 8000) })
-  await drawn()
-  expect(seqsOf(store).at(-1)).toBe(5000)
-  void store.readLater("s", seeing("100"))
-  socket!.say({ id: 2, error: "Unknown method" })
-  await settled()
-  expect(socket!.sent.at(-1)).toMatchObject({ method: "session/open", params: { after: 0 } })
-  socket!.say({ id: 3, result: { state, events: texts(1, 9000) } })
-  await drawn()
-  // It is not let go again, or the reader would never get past that place.
-  expect(seqsOf(store).at(-1)).toBe(9000)
-  place.onPositionChange?.(undefined)
-  place.onAtEndChange?.(true)
+  try {
+    const { store, sockets } = setup()
+    const stop = store.subscribeSession("s", () => {})
+    const [socket] = sockets
+    const pass = async (ms: number) => {
+      for (let left = ms; left > 0; left -= 500) {
+        await settled()
+        jest.advanceTimersByTime(500)
+      }
+      await settled()
+    }
+    const last = () => socket!.sent.at(-1)!
+    const fail = () => socket!.say({ id: last().id, error: "The log could not be read" })
+    socket!.hello()
+    socket!.say({ id: 1, result: { state, events: texts(9001, 1000), earlier: earlier(9001) } })
+    await settled()
+    place.onAtEndChange?.(false)
+    const rows = seeing("100")
+    void store.readEarlier("s", rows)
+    fail()
+    await pass(500)
+    expect(socket!.sent).toHaveLength(2)
+    await pass(500)
+    expect(last()).toMatchObject({ id: 3, method: "session/earlier", params: { before: 9001 } })
+    // The next time it waits longer.
+    fail()
+    await pass(1500)
+    expect(socket!.sent).toHaveLength(3)
+    await pass(500)
+    expect(last()).toMatchObject({ id: 4, method: "session/earlier", params: { before: 9001 } })
+    socket!.say({ id: 4, result: { events: texts(1, 9000) } })
+    await settled()
+    const from = seqsOf(store).at(-1)! + 1
+    void store.readLater("s", rows)
+    fail()
+    await pass(1000)
+    expect(socket!.sent.slice(4)).toMatchObject([
+      { method: "session/later", params: { from } },
+      { method: "session/later", params: { from } },
+    ])
+    fail()
+    stop()
+    await pass(60_000)
+    expect(socket!.sent.slice(6)).toMatchObject([{ method: "session/leave" }])
+  } finally {
+    place.onAtEndChange?.(true)
+    jest.useRealTimers()
+  }
 })
 
 test("what a reader sees who is further up stays, however much comes before it or behind it", async () => {
@@ -752,7 +845,7 @@ test("what was read of a beginning stays when a session was opened twice meanwhi
   expect(seqsOf(store)[0]).toBe(1)
   socket!.say({ id: second!, result: { state, events: texts(1201, 9) } })
   await settled()
-  expect(socket!.sent.at(-1)).toMatchObject({ method: "session/open", params: { after: 0, part: { from: 1 } } })
+  expect(socket!.sent.at(-1)).toMatchObject({ method: "session/open", params: { after: 0, from: 1 } })
   expect(seqsOf(store)[0]).toBe(1)
   place.onAtEndChange?.(true)
 })
@@ -797,7 +890,7 @@ test("what is sent from further up is there, also when the reader scrolls on mea
   }
   const sent = store.prompt("s", [{ type: "text", text: "Go on" }])
   expect(socket!.sent.slice(3)).toMatchObject([
-    { id: 4, method: "session/open", params: { after: 0, part: {} } },
+    { id: 4, method: "session/open", params: { after: 0 } },
     { id: 5, method: "session/prompt" },
   ])
   place.onPositionChange?.({ key: "4100", top: 0, seen: undefined })

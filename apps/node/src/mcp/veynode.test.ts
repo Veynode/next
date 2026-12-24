@@ -1,17 +1,21 @@
 import { expect, test } from "bun:test";
 import type { BenchTab, McpServerConfig, SecretPlace, Takeover } from "@veynode/protocol";
+import { z } from "zod";
 
 import { Bench } from "../bench";
 import { Hidden } from "../bench/hidden";
 import type { WebPages } from "../bench/web/pages";
 import { Consent } from "./consent";
+import type { Office } from "./letter-tools";
+import type { House } from "./person-tools";
 import { McpServer } from "./server";
+import { define } from "./tool";
 import { veynodeServer } from "./veynode";
 
 // A computer with a desktop: on Linux it has one by this name.
 process.env.DISPLAY ||= ":0";
 
-function setup({ onlyReads = false, output = undefined as string | undefined } = {}) {
+function setup({ onlyReads = false, isWhole = false, output = undefined as string | undefined } = {}) {
   const tabs: BenchTab[] = [
     { id: "t1", kind: "terminal", title: "Terminal", ended: false },
     { id: "c1", kind: "chat", title: "Why?", sessionId: "s2" },
@@ -42,7 +46,9 @@ function setup({ onlyReads = false, output = undefined as string | undefined } =
       own: () => {
         throw new Error("This App is not installed");
       },
-      all: () => [new McpServer("dice", { command: "node /dice.js", env: { KEY: "secret" } }, () => {})],
+      all: () => [
+        new McpServer("dice", { command: "node /dice.js --token made-up", env: { KEY: "secret" } }, () => {}),
+      ],
       mustBeFree: (name) => {
         if (name === "dice") throw new Error("There is already a server called dice");
       },
@@ -53,8 +59,12 @@ function setup({ onlyReads = false, output = undefined as string | undefined } =
     },
     pages: {
       ...{
-        web: { isClosed: (host: string) => host === "bank.example" } as unknown as WebPages,
+        web: {
+          isClosed: (host: string) => host === "bank.example",
+          ...(isWhole && { agentBrowser: {}, film: () => {}, develop: () => {} }),
+        } as unknown as WebPages,
         cwd: "/",
+        ...(isWhole && { keep: () => "" }),
         isVeynode: () => false,
         isTaken: () => false,
         consent: new Consent(),
@@ -69,6 +79,12 @@ function setup({ onlyReads = false, output = undefined as string | undefined } =
       askSecret: { folder: "/", show: (_: object, { place }: { place: SecretPlace }) => places.push(place) },
       handOver: (takeover: Takeover) => handed.push(takeover),
       offerServer: (name: string, config: McpServerConfig) => offered.push([name, config]),
+    }),
+    // What they do is tested elsewhere.
+    ...(isWhole && {
+      house: { all: {} as House, own: "s1" },
+      office: {} as Office,
+      computer: [define({ name: "a", title: "A", description: "", reads: true, input: z.object({}), run: () => "" })],
     }),
   });
   const call = async (name: string, args = {}) => {
@@ -106,11 +122,20 @@ test("an agent opens and closes tabs, but not the person's side chats", async ()
     ["close_tab", { tab: "t1" }],
     ["open_tab", { kind: "git" }],
     ["open_tab", { kind: "chat" }],
+    ["open_page", {}],
     ["read_terminal", {}],
   ] as const)
     expect(await call(name, args)).toMatchObject({ isError: true });
+  expect(await call("open_tab", { kind: "web" })).toMatchObject({ text: expect.stringContaining("open_page") });
   expect(bench.state.tabs).toHaveLength(4);
   bench.end();
+});
+
+test("all that an agent is told arrives, where Claude Code cuts it off after 4,096 characters", () => {
+  const { instructions } = setup({ isWhole: true }).server;
+  // The last part of them.
+  expect(instructions).toContain("add_agent");
+  expect(instructions.length).toBeLessThan(4096);
 });
 
 test("a side chat's agent only looks", async () => {
@@ -122,25 +147,32 @@ test("a side chat's agent only looks", async () => {
   expect(bench.state.tabs).toHaveLength(2);
 });
 
-test("the person gets a terminal with a command that is one line they can read", async () => {
+test("the person is offered a command that is one line they can read", async () => {
   const { bench, call, typed, handed } = setup();
-  const said = { task: "Enter your password", reason: "It is yours", until: "It is installed" };
-  const terminal = { ...said, place: "terminal" };
   const hidden = [0x0a, 0x0d, 0x202e, 0x200b, 0x2028].map((code) => `sudo ls${String.fromCodePoint(code)}ls`);
   for (const command of [...hidden, "  "])
-    expect(await call("hand_over", { ...terminal, command })).toMatchObject({ isError: true });
-  expect(await call("hand_over", { ...said, place: "desktop", command: "sudo ls" })).toMatchObject({ isError: true });
+    expect(await call("offer_command", { task: "List", command })).toMatchObject({ isError: true });
   expect([bench.state.tabs.length, handed]).toEqual([2, []]);
-  await call("hand_over", { ...terminal, command: "sudo brew services start nginx" });
-  await call("hand_over", { ...said, place: "desktop" });
+  await call("offer_command", { task: "Start nginx", command: "sudo brew services start nginx" });
   expect(typed).toEqual(["sudo brew services start nginx"]);
+  const terminal = { tabId: "t2", title: "Terminal", command: "sudo brew services start nginx" };
+  expect(handed).toMatchObject([{ task: "Start nginx", terminal }]);
+});
+
+test("the person does by hand what is on the screen, in a page or in a terminal, and nothing is left out in silence", async () => {
+  const { bench, call, handed } = setup();
+  const said = { task: "Enter your password", reason: "It is yours", until: "It is installed" };
+  // As it was before there was offer_command.
+  const { text, isError } = await call("hand_over", { ...said, place: "terminal", command: "sudo ls" });
+  expect([isError, text]).toEqual([true, expect.stringContaining("command")]);
+  expect(await call("hand_over", { ...said, tab: "c1" })).toMatchObject({ isError: true });
+  expect(handed).toEqual([]);
   // The person reads where a page is, and that is not the agent's to say.
   const page = bench.open({ id: "w1", kind: "web", url: "https://shop.example/login?next=/", title: "bank.example" });
-  expect(await call("hand_over", { ...said, place: "web", tab: "t1" })).toMatchObject({ isError: true });
-  await call("hand_over", { ...said, place: "web", tab: page });
+  for (const tab of [undefined, "t1", page]) await call("hand_over", { ...said, tab });
   expect(handed).toEqual([
-    { ...said, terminal: { tabId: "t2", title: "Terminal", command: "sudo brew services start nginx" } },
     said,
+    { ...said, terminal: { tabId: "t1", title: "Terminal" } },
     { ...said, web: { tabId: "w1", site: "shop.example" } },
   ]);
 });
@@ -196,10 +228,12 @@ test("the person is asked for a new server they can read, and not again for one 
     ["cards", { command: "node /cards.js", env: {} }],
     ["shop", { url: "https://xn--shp-ted.example/mcp", headers: {} }],
   ]);
-  const { text } = await add("dice", "node /dice.js");
+  const { text } = await add("dice", "node /dice.js --token made-up");
   expect(text).toContain("roll");
   expect(text).not.toContain("secret");
-  expect([offered.length, restarted]).toEqual([2, ["dice"]]);
+  // As the agent has read it.
+  await add("dice", "node /dice.js --token (hidden)");
+  expect([offered.length, restarted]).toEqual([2, ["dice", "dice"]]);
 });
 
 test("a terminal is read from its end", async () => {

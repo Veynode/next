@@ -1,4 +1,5 @@
 import type { ContentBlock, PromptContent, SessionEvent } from "@veynode/protocol";
+import { beginning } from "@veynode/protocol/printed";
 
 import { isOfSubagent } from "./session-state";
 
@@ -70,7 +71,8 @@ function shortenedTo(parts: Part[], share: number): string {
   const lines = parts.map(({ by, text }) => {
     const half = LONGEST_WORDS / 2;
     const isLong = text.length > LONGEST_WORDS;
-    return written({ by, text: isLong ? `${text.slice(0, half)}\n${LEFT_OUT}\n${text.slice(-half)}` : text });
+    const end = text.slice(-half).replace(/^[\udc00-\udfff]/, "");
+    return written({ by, text: isLong ? `${beginning(text, half)}\n${LEFT_OUT}\n${end}` : text });
   });
   const chosen = new Set<number>();
   let used = 0;
@@ -110,6 +112,8 @@ function partsOf(events: Iterable<SessionEvent>, keep: Keep): Part[] {
       add("Person", Object.values(event.answer.content).flat().join(", "));
     else if (event.type === "turn_end" && event.stopReason === "cancelled") add("Step", "The person stopped the agent");
     else if (event.type === "error") add("Step", `The agent failed: ${shortened(event.message)}`);
+    // What comes after it is another message.
+    if (event.type === "turn_end") open = undefined;
     if (event.type !== "update" || isOfSubagent(event.update)) continue;
     const { update } = event;
     if (update.sessionUpdate === "agent_message_chunk") {
@@ -142,5 +146,5 @@ function wordsOf(block: ContentBlock, keep: Keep): string {
 
 function shortened(text: string): string {
   const line = text.replace(/\s+/g, " ").trim();
-  return line.length > LONGEST_STEP ? `${line.slice(0, LONGEST_STEP)}…` : line;
+  return line.length > LONGEST_STEP ? `${beginning(line, LONGEST_STEP)}…` : line;
 }

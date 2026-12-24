@@ -6,6 +6,7 @@ import { type House, houseTools } from "./person-tools";
 import { runTool } from "./tool";
 
 const DAY = 24 * 3600_000;
+const DIED = "node /dice.js --token S3CRET is not there";
 
 function setup(answer = "once", shownOn = 1) {
   const chat = (id: string, days: number, more: Partial<Session> = {}): Session => ({
@@ -61,15 +62,25 @@ function setup(answer = "once", shownOn = 1) {
       },
     },
     servers: {
-      list: () => [{ name: "dice", target: "node /dice.js", status: "off", switchedOff: true }],
+      list: () => [
+        {
+          ...{ name: "dice", target: "node /dice.js --token S3CRET", pairs: [], switchedOff: true },
+          ...{ status: "failed", error: DIED },
+        },
+      ],
       switch: (name, on) => void did.push(`switch ${name} ${on}`),
     },
     agents: {
       installed: () => [{ id: "claude", name: "Claude Code" }],
+      builtIn: () => [
+        { id: "claude", name: "Claude Code", isHere: true, install: "get claude" },
+        { id: "codex", name: "Codex", isHere: false, install: "get codex" },
+      ],
       store: () =>
         Promise.resolve([{ id: "gemini", name: "Gemini CLI", by: "Google", version: "2", canInstall: true }]),
+      isInstalling: (id) => did.includes(`install ${id}`),
       install: (id) => {
-        did.push(`install ${id}`);
+        if (!did.includes(`install ${id}`)) did.push(`install ${id}`);
         return installing.promise;
       },
     },
@@ -96,7 +107,7 @@ function setup(answer = "once", shownOn = 1) {
     return { text: content[0]?.type === "text" ? content[0].text : "", isError };
   };
   const task = (one: ScheduledTask) => ((tasks = [one]), () => tasks[0]!);
-  return { call, did, asked, waiting, installing, task, config: () => config };
+  return { call, did, asked, waiting, installing, agents: house.agents, task, config: () => config };
 }
 
 test("lists the chats nobody used for long, without side chats and archived ones", async () => {
@@ -107,31 +118,39 @@ test("lists the chats nobody used for long, without side chats and archived ones
 
 test("archives without a question, and says which it could not", async () => {
   const { call, did, asked } = setup();
-  const { text } = await call("change_chats", { do: "archive", chats: ["old", "busy"] });
+  const { text } = await call("archive_chats", { chats: ["old", "busy"] });
   expect(text).toStartWith("Done for 1 of 2\n“Chat busy”");
   expect([did, asked]).toEqual([["archive old"], []]);
 });
 
 test("deletes only what the person has read the titles of, and never its own chat", async () => {
   const yes = setup();
-  expect((await yes.call("change_chats", { do: "delete", chats: ["old", "own"] })).isError).toBe(true);
+  expect((await yes.call("delete_chats", { chats: ["old", "own"] })).isError).toBe(true);
   expect(yes.asked).toEqual([]);
-  await yes.call("change_chats", { do: "delete", chats: ["old", "new"] });
+  await yes.call("delete_chats", { chats: ["old", "new"] });
   expect(yes.asked[0]).toContain("“Chat old”, “Chat new”");
   expect(yes.did).toEqual(["remove old", "remove new"]);
 
   const no = setup("no");
-  expect((await no.call("change_chats", { do: "delete", chats: ["old"] })).isError).toBe(true);
+  expect((await no.call("delete_chats", { chats: ["old"] })).isError).toBe(true);
   expect(no.did).toEqual([]);
+});
+
+test("the settings do not say what signs a server in", async () => {
+  const { text } = await setup().call("read_settings");
+  expect((JSON.parse(text) as { servers: object[] }).servers).toMatchObject([
+    { target: "node /dice.js --token (hidden)", error: "node /dice.js --token (hidden) is not there" },
+  ]);
 });
 
 test("asks only for a setting that lets agents do more", async () => {
   const free = setup("no");
   await free.call("change_settings", {
     terminal: { fontSize: 16 },
-    web: { closedToAgents: ["bank.example", "mail.example"] },
+    web: { closedToAgents: ["https://Bank.example", "mail.example"] },
   });
   expect([free.asked, free.config().terminal.fontSize]).toEqual([[], 16]);
+  expect(free.config().web.closedToAgents).toEqual(["bank.example", "mail.example"]);
 
   for (const more of [{ computerUse: true }, { web: { closedToAgents: [] } }, { servers: { dice: true } }]) {
     const { call, asked, did } = setup("no");
@@ -140,15 +159,43 @@ test("asks only for a setting that lets agents do more", async () => {
   }
 });
 
+test("does not say that it changed a setting it does not know", async () => {
+  for (const wrong of [{ autoUpdates: false }, { terminal: { size: 16 } }, { web: { home: "x" } }]) {
+    const { call, did } = setup();
+    expect((await call("change_settings", wrong)).isError).toBe(true);
+    expect(did).toEqual([]);
+  }
+});
+
+test("an agent that Veynode knows by itself is here, or has a command for the person to run", async () => {
+  const { call, asked } = setup();
+  expect((await call("install_agent", { agent: "claude code" })).text).toBe("Claude Code is here already");
+  expect((await call("install_agent", { agent: "codex" })).text).toContain("get codex");
+  expect((await call("install_agent", { agent: "cod" })).text).toBe(
+    "Which of these: Claude Code (claude), Codex (codex)",
+  );
+  expect((await call("install_agent", { agent: "what" })).text).toContain("Codex (codex), Gemini CLI (gemini)");
+  expect(asked).toEqual([]);
+});
+
 test("installs an agent once, after the person said yes", async () => {
   const { call, asked, did, installing } = setup();
-  expect((await call("install_agent", { agent: "google" })).text).toContain("Gemini CLI (gemini)");
+  expect((await call("install_agent", { agent: "google gemini" })).text).toBe("Which of these: Gemini CLI (gemini)");
   const first = call("install_agent", { agent: "Gemini CLI" });
   while (did.length === 0) await Promise.resolve();
   const second = call("install_agent", { agent: "gemini" });
   installing.resolve();
   expect((await Promise.all([first, second])).map(({ isError }) => isError)).toEqual([false, false]);
   expect([asked.length, did]).toEqual([1, ["install gemini"]]);
+});
+
+test("an agent that the person is installing already is waited for without a question", async () => {
+  const { call, asked, agents, installing } = setup();
+  void agents.install("gemini");
+  const waits = call("install_agent", { agent: "gemini" });
+  installing.resolve();
+  expect((await waits).text).toStartWith("Gemini CLI is installed");
+  expect(asked).toEqual([]);
 });
 
 test("a message for later waits for a time to come, in the time of this computer", async () => {

@@ -12,6 +12,8 @@ const BETWEEN_MS = 1000;
 const REST = 4;
 /** Where folders cannot be watched as a whole. */
 const POLL_MS = 3000;
+/** With more names than this it is looked at once, and not first whether Git ignores them all. */
+const MOST_NAMES = 20_000;
 
 /**
  * What Git writes for itself. What a command changed shows in the other files of `.git`, but for the stashes: all but
@@ -31,6 +33,8 @@ export class RepositoryWatch {
   #took = 0;
   #lookedAt = -Infinity;
   #last = "";
+  /** What has changed since the last look. Undefined: it has to be looked, whatever it was. */
+  #names: Set<string> | undefined = new Set();
   #over = false;
 
   constructor(repository: Repository, say: (status: GitStatus) => void, pollMs = POLL_MS) {
@@ -45,7 +49,7 @@ export class RepositoryWatch {
           // The others are Git's own folders, elsewhere.
           const said = name?.replaceAll(sep, "/");
           const path = folder === repository.folders[0] ? said : `.git/${said}`;
-          if (!said || !isNoise(path ?? "")) this.#soon();
+          if (!said || !isNoise(path ?? "")) this.#soon(said && path);
         });
         watcher.on("error", () => this.#startPolling());
         this.#watchers.push(watcher);
@@ -74,6 +78,15 @@ export class RepositoryWatch {
     return status;
   }
 
+  /** A log, a build or an install may write all the time where Git does not look. */
+  async #lookIfSeen(): Promise<void> {
+    const names = this.#names;
+    this.#names = new Set();
+    this.#lookedAt = performance.now();
+    if (names && (await this.#repository.ignores([...names]))) return;
+    if (!this.#over) await this.look();
+  }
+
   stop(): void {
     this.#over = true;
     clearTimeout(this.#timer);
@@ -81,13 +94,16 @@ export class RepositoryWatch {
     for (const watcher of this.#watchers.splice(0)) watcher.close();
   }
 
-  #soon(): void {
+  /** `name`: what has changed, if it is known. */
+  #soon(name?: string): void {
     if (this.#over) return;
+    if (!name || name.startsWith(".git/") || this.#names?.size === MOST_NAMES) this.#names = undefined;
+    else this.#names?.add(name);
     this.#timer ??= setTimeout(
       () => {
         this.#timer = undefined;
         // In the middle of a command it may fail. What the command does last brings another look.
-        this.look().catch(() => undefined);
+        this.#lookIfSeen().catch(() => undefined);
       },
       Math.max(SETTLE_MS, this.#took * REST, this.#lookedAt + BETWEEN_MS - performance.now()),
     );

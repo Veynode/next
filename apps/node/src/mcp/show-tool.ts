@@ -10,9 +10,8 @@ import { define, type OwnTool, words } from "./tool";
 
 export const SHOW_RESULT = "show_result";
 
-export const SHOW_INSTRUCTIONS = `When what the person asked for can be looked at or listened to, show it when it is \
-done, and do not only say where it is: show_result puts a picture, a video, a sound, a text file or a web page into the \
-conversation. The one that matters, not each file you wrote.`;
+export const SHOW_INSTRUCTIONS = `What the person asked for and can be looked at or listened to, show with \
+show_result, and do not only say where it is: the one that matters, not each file you wrote.`;
 
 /** In the talk a picture stands as it is, and is in the log. A larger one, or one that is no photo or drawing, has a card. */
 const MOST_PICTURE = 4 * 1024 * 1024;
@@ -49,7 +48,7 @@ export function showTool(folder: string): OwnTool {
       if (isElsewhere(path)) throw new Error("This is on another computer. Copy it here first");
       if (/\.x?html?$/i.test(path))
         throw new Error("The person would see its code. Serve it at localhost and give the url");
-      const found = (await readFile(path, undefined, { media: true }))!;
+      const found = (await readFile(path))!;
       if (found.kind === "missing") throw new Error(`There is no file ${path}`);
       if (found.kind === "other")
         throw new Error(

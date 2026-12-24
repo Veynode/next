@@ -139,8 +139,9 @@ export function Card({ label, onCancel, children }: { label: string; onCancel: (
     >
       <div
         role="dialog"
+        data-slot="panel"
         aria-label={label}
-        className="flex w-full max-w-80 flex-col gap-4 rounded-2xl bg-popover p-3 text-popover-foreground shadow-lg ring-1 ring-border"
+        className="flex w-full max-w-80 flex-col gap-4 bg-popover p-3 text-popover-foreground"
         onKeyDown={(e) => {
           if (e.key !== "Escape") return
           e.stopPropagation()

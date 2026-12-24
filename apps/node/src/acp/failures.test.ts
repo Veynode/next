@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { failureIn, failureOf, onceMore, retryIn, wantsSignIn } from "./failures";
+import { failureIn, failureOf, NotStarted, onceMore, retryIn, wantsSignIn } from "./failures";
 import { Log } from "./log";
 
 const meta = (category: string, actions: string[] = [], severity = "error") => ({
@@ -29,6 +29,8 @@ test("what the adapters sort only by what helps is told apart, also in an error,
   const both = new RequestError(-32003, "Used up", { resetsAt, _meta: meta("limit") });
   expect(failureOf(both, "A")).toMatchObject({ ...usedUp, words: "Said" });
   expect(failureOf(new Error("Not installed"), "A")).toBeUndefined();
+  const words = "A did not start: 67 | code\nError: it broke";
+  expect(failureOf(new NotStarted(words), "A")).toEqual({ kind: "other", agent: "A", words });
 
   const warning = (category: string): SessionUpdate => ({
     sessionUpdate: "session_info_update",

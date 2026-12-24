@@ -75,7 +75,7 @@ function BranchMenu(props: ShapeProps) {
   const { button, children, status, first, local, remote, more = [], value, onChoose, align, searched } = props
   const items = (choices: Choice[]) =>
     choices.map(({ id, name }) => (
-      <DropdownMenuRadioItem key={id} value={id} closeOnClick className="pointer-coarse:min-h-11">
+      <DropdownMenuRadioItem key={id} value={id} closeOnClick>
         <span className="truncate" title={name}>
           {name}
         </span>
@@ -84,7 +84,7 @@ function BranchMenu(props: ShapeProps) {
   const all = (
     <>
       {more.map(({ name, end, onClick }) => (
-        <DropdownMenuItem key={name} onClick={onClick} className="pointer-coarse:min-h-11">
+        <DropdownMenuItem key={name} onClick={onClick}>
           {name}
           {end && <span className="ml-auto">{end}</span>}
         </DropdownMenuItem>
@@ -155,8 +155,8 @@ function BranchSheet(props: ShapeProps) {
     >
       <DialogTrigger render={button}>{children}</DialogTrigger>
       <DialogContent>
-        <DialogHeader className="pr-10">
-          <DialogTitle className="leading-normal">{title}</DialogTitle>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <div className="flex flex-col gap-3">
           {searched && (

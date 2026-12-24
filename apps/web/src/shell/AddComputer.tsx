@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query"
 import type { MyAccount } from "@veynode/protocol"
-import { Button, Spinner, toast, useCopy } from "@veynode/ui"
+import { Button, Spinner, useCopy } from "@veynode/ui"
 import { useEffect, useState } from "react"
 
 import { node } from "../data/node"
@@ -97,7 +97,7 @@ type LineProps = {
 
 /** One line for a terminal. Its code is shown shortened, and copied whole, also by hand. */
 function Line({ what, code, around }: LineProps) {
-  const [copied, copy] = useCopy()
+  const [copied, copy] = useCopy("Could not copy. Select the line instead")
   const whole = code === undefined ? undefined : around(code)
   return (
     <li className="flex flex-col gap-1.5">
@@ -107,10 +107,7 @@ function Line({ what, code, around }: LineProps) {
           variant="outline"
           size="sm"
           disabled={whole === undefined}
-          onClick={() =>
-            // A page that did not come over HTTPS has no clipboard.
-            whole !== undefined && void copy(whole).catch(() => toast.error("Could not copy. Select the line instead"))
-          }
+          onClick={() => whole !== undefined && void copy(whole)}
         >
           {copied ? "Copied" : "Copy"}
         </Button>

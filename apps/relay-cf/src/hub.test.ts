@@ -25,7 +25,7 @@ const accounts = Bun.serve({
     const account = request.headers.get("authorization")?.slice("Bearer ".length) as Account;
     const { pathname } = new URL(request.url);
     if (pathname === "/mesh/v1/anchor") return Response.json({ rootPublicKey: roots[account].publicKey });
-    const session = { id: "session" };
+    const session = { id: "session", token: account };
     return Response.json(pathname === "/api/auth/list-sessions" ? [session] : { session, user: { id: account } });
   },
 });
@@ -185,7 +185,7 @@ test("a device reaches a computer of its account, and nobody else does", async (
   // Removed from the account: its call ends, and the computer hears who is left.
   const claims = { account: "ann", serial: 1, ids: [phone.publicKey] };
   const removals = await signRemovals(roots.ann.privateKey, claims);
-  expect((await post("/api/devices/remove", removals, "ann")).status).toBe(200);
+  expect((await post("/api/devices/end", removals, "ann")).status).toBe(200);
   expect(await here.end()).toBe(RelayEnd.signedOut);
   expect(await there.end()).toBe(RelayEnd.over);
   expect(await newer.news("directory")).toMatchObject({ devices: [{ certificate: mac.certificate }], removals });

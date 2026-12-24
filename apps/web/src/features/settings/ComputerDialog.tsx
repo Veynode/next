@@ -22,8 +22,8 @@ export const ComputerDialog: OverlayComponent = ({ close }) => {
   }, [isAdded, close])
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">Add a computer</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>Add a computer</DialogTitle>
         {account === null && (
           <DialogDescription>Sign in here first. All computers of one account are connected.</DialogDescription>
         )}

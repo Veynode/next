@@ -1,4 +1,4 @@
-import { RELAY, RELAY_PING, RELAY_PONG, RelayEnd, sharedSandboxResponse } from "@veynode/protocol";
+import { RELAY, RELAY_PING, RELAY_PONG, RelayEnd, SHARED_SANDBOX, sharedSandboxResponse } from "@veynode/protocol";
 import {
   ACCOUNT_TABLES,
   type Database as Tables,
@@ -11,10 +11,11 @@ import {
   Relay,
 } from "@veynode/relay";
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { gatewayApp } from "../server/web";
+import { keyIn } from "../store/json-file";
 
 export type GatewayOptions = {
   port: number;
@@ -35,8 +36,6 @@ export type GatewayOptions = {
 type Data = { account: string; device: string; kind: string | number; heard: number };
 type Socket = Bun.ServerWebSocket<Data>;
 
-/** The page that MCP Apps run in: see `sandbox.ts` of the protocol. */
-const SANDBOX = "/api/app";
 const LOOPBACK = /^(::1|(::ffff:)?127\..*)$/;
 
 /** The accounts, the list of devices and the relay, for whoever does not want them at veynode.com. */
@@ -75,7 +74,8 @@ export function serveGateway({ port, host, url, isOpen, trustsProxy, home, web }
   const accounts = new OwnAccounts({
     database,
     db,
-    secret: secretIn(home),
+    // Signs the sessions.
+    secret: keyIn(join(home, "gateway-secret"), "hex"),
     origin: url,
     signUp: isOpen ? "open" : "first",
     onReset: (email, link) => console.log(`A new password for ${email} is chosen here, within an hour: ${link}`),
@@ -98,9 +98,11 @@ export function serveGateway({ port, host, url, isOpen, trustsProxy, home, web }
         const data = { account: ask?.account ?? "", device: ask?.from ?? "", kind, heard: Date.now() };
         return bun.upgrade(request, { data }) ? undefined : new Response("Not a WebSocket", { status: 426 });
       }
-      if (pathname === SANDBOX && request.method === "GET") return sharedSandboxResponse(new URL(request.url));
+      if (pathname === SHARED_SANDBOX && request.method === "GET") return sharedSandboxResponse(new URL(request.url));
       if (!pathname.startsWith("/api/"))
-        return web === undefined ? new Response("Not found", { status: 404 }) : gatewayApp(web, pathname);
+        return web === undefined
+          ? new Response("Not found", { status: 404 })
+          : gatewayApp(web, pathname, request.headers.get("accept-encoding") ?? "");
       const peer = bun.requestIP(request)?.address ?? "";
       const passedOn = trustsProxy || LOOPBACK.test(peer) ? request.headers.get("x-forwarded-for") : null;
       return await gateway.answer(request, pathname, passedOn?.split(",").at(-1)?.trim() || peer);
@@ -152,13 +154,4 @@ function openDatabase(file: string): Database {
   if (isNew) database.transaction(() => database.run(ACCOUNT_TABLES + DEVICE_TABLES))();
   database.run(LOGIN_TABLE);
   return database;
-}
-
-/** Signs the sessions. */
-function secretIn(home: string): string {
-  const file = join(home, "gateway-secret");
-  if (existsSync(file)) return readFileSync(file, "utf8").trim();
-  const secret = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex");
-  writeFileSync(file, secret, { mode: 0o600 });
-  return secret;
 }

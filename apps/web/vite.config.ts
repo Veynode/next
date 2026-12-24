@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url"
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackStart } from "@tanstack/react-start/plugin/vite"
 import react from "@vitejs/plugin-react"
-import { defineConfig, isRunnableDevEnvironment, type Plugin, transformWithOxc } from "vite"
+import { defineConfig, isRunnableDevEnvironment, type Plugin, type Rolldown, transformWithOxc } from "vite"
 
 /** The stack reads the route table once, when the page opens, so a change to it needs a fresh page. */
 const reloadOnRouteChange: Plugin = {
@@ -33,21 +33,43 @@ const oneVite: Plugin = {
   },
 }
 
-/** Every page waits for the first script, and one import too many brings a whole chat into it unseen. */
-const FIRST_SCRIPT_KB = 1150
+/**
+ * Each in a file of its own. A file's name is its content, and what imports it has that name in it: with all in one, a
+ * word changed in the app gave nearly every file another name, and a new build was fetched whole.
+ */
+const codeSplitting: Rolldown.CodeSplittingOptions = {
+  groups: [
+    // What the first page needs of the packages, and Vite's own part that these import: it must not import the app.
+    { name: "vendor", test: /\/node_modules\//, tags: ["$initial"], priority: 3 },
+    // Without what its files import besides, which no first page uses: that would bring zod.
+    { name: "app", tags: ["$initial"], priority: 2, includeDependenciesRecursively: false },
+    // What reads Markdown and measures it. These bring the rest of it with them, and no grammars or formulas.
+    { name: "markdown", test: /\/node_modules\/(streamdown|@streamdown\/cjk|@chenglou\/pretext)\//, priority: 1 },
+  ],
+}
+
+/** Every page waits for the first script and what it imports, and one import too many brings a whole chat there unseen. */
+const FIRST_SCRIPT_KB = 1100
 const firstScript: Plugin = {
   name: "veynode:first-script",
   apply: "build",
   generateBundle(_, bundle) {
     if (this.environment.name !== "client") return
-    for (const chunk of Object.values(bundle)) {
-      if (chunk.type !== "chunk" || !chunk.isEntry || chunk.code.length < FIRST_SCRIPT_KB * 1000) continue
-      const kb = Math.round(chunk.code.length / 1000)
-      this.error(
-        `The first script has ${kb} kB, more than ${FIRST_SCRIPT_KB}. Load what not every page needs with later() of ` +
-          "src/shell/later.tsx, and take what is known of a chat from @veynode/chat/log.",
-      )
+    const first = new Set<string>()
+    let length = 0
+    const add = (name: string) => {
+      const chunk = bundle[name]
+      if (chunk?.type !== "chunk" || first.has(name)) return
+      first.add(name)
+      length += chunk.code.length
+      chunk.imports.forEach(add)
     }
+    for (const chunk of Object.values(bundle)) if (chunk.type === "chunk" && chunk.isEntry) add(chunk.fileName)
+    if (length < FIRST_SCRIPT_KB * 1000) return
+    this.error(
+      `The first script has ${Math.round(length / 1000)} kB with what it imports, more than ${FIRST_SCRIPT_KB}. Load what ` +
+        "not every page needs with later() of src/shell/later.tsx, and take what is known of a chat from @veynode/chat/log.",
+    )
   },
 }
 
@@ -195,6 +217,7 @@ const nth = Number(process.env.VEYNODE_DEV ?? 0)
 export default defineConfig({
   // Not `--outDir`: the pages are written by a second Vite, which only reads this file. See scripts/check.ts.
   build: { outDir: process.env.VEYNODE_WEB_OUT ?? "dist" },
+  environments: { client: { build: { rolldownOptions: { output: { codeSplitting } } } } },
   plugins: [
     tanstackStart({
       client: { entry: "router/client.tsx" },

@@ -152,9 +152,12 @@
     }
   }
 }
-/* On glass the app would be seen under it. */
-html[data-glass] body:has([data-slot="splash"]:not([data-leaves])) > :not([data-slot="splash"]) {
-  opacity: 0;
+/* On glass the app would be seen under it. The body knows and what is in it asks: see `bare` below. */
+body:has(> [data-slot="splash"]:not([data-leaves])) {
+  --under-splash: 0;
+}
+html[data-glass] body > :not([data-slot="splash"]) {
+  opacity: var(--under-splash, revert-layer);
 }
 @keyframes splash-nearer {
   to {
@@ -171,7 +174,8 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
 @custom-variant sideways (@media (pointer: coarse) and (min-width: 560px) and (max-height: 500px));
 
 /* What another computer's screen is in (features/desktop), when that needs all of the page: there, or when the person
-   wants it so. */
+   wants it so. For the box itself, not for what is in it: `:has(…)` and then something inside has a browser style the
+   whole page anew with every row or word that comes. */
 @custom-variant bare {
   @media (pointer: coarse) and (min-width: 560px) and (max-height: 500px) {
     &:has([data-remote-screen]) {
@@ -182,12 +186,25 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
     @slot;
   }
 }
+/* What stands before such a box. */
+@custom-variant before-bare {
+  @media (pointer: coarse) and (min-width: 560px) and (max-height: 500px) {
+    &:has(~ * [data-remote-screen]) {
+      @slot;
+    }
+  }
+  &:has(~ * [data-remote-screen="full"]) {
+    @slot;
+  }
+}
 [data-slot="sidebar-wrapper"] {
-  @variant bare {
-    > [data-slot="sidebar"] {
+  > [data-slot="sidebar"] {
+    @variant before-bare {
       display: none;
     }
-    > [data-slot="sidebar-inset"] {
+  }
+  > [data-slot="sidebar-inset"] {
+    @variant bare {
       margin: 0;
       border-radius: 0;
       box-shadow: none;
@@ -195,22 +212,22 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
   }
 }
 /* Also in a tab: then the chat beside it goes, and the tabs. */
-[data-sheet]:has([data-pane] [data-remote-screen]) {
-  @variant bare {
-    > :not(:has([data-remote-screen])) {
+[data-sheet] {
+  > * {
+    @variant before-bare {
       display: none;
     }
-    > div,
-    > div > div:has([data-remote-screen]) {
+  }
+  > div,
+  > div > div {
+    @variant bare {
       width: 100%;
     }
   }
 }
-[data-pane] {
-  @variant bare {
-    > header {
-      display: none;
-    }
+[data-pane] > header {
+  @variant before-bare {
+    display: none;
   }
 }
 /* The bar of one that fills the screen. It stays a moment, to be seen, and while something of it is open. */

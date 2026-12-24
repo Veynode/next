@@ -4,7 +4,7 @@ import { readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
-import { find } from "../programs";
+import { answerOf, find } from "../programs";
 import { isInside } from "./file";
 
 /** They are Git's and the Finder's. */
@@ -71,6 +71,9 @@ async function folderIn(root: string, path: string): Promise<Listed | undefined>
   }
 }
 
+/** From so many on, Git is asked twice: for fewer to start it once more takes longer than that saves. */
+const MANY_PATHS = 500;
+
 /** Those that Git ignores. Each repository is asked for its own: one inside another refuses to speak of it. */
 async function ignoredOf(folders: Listed[]): Promise<Set<string>> {
   const asked = new Map<string, string[]>();
@@ -80,7 +83,16 @@ async function ignoredOf(folders: Listed[]): Promise<Set<string>> {
     asked.set(top, [...(asked.get(top) ?? []), ...entries.map(({ name }) => join(at, name))]);
   }
   const said = await Promise.all(
-    [...asked].map(async ([top, paths]) => (await git(top, ["check-ignore", "-z", "--stdin"], paths.join("\0"))) ?? []),
+    [...asked].map(async ([top, paths]) => {
+      // With the index Git goes through all of that for each path, so of many only those that match the rules are asked.
+      const some =
+        paths.length < MANY_PATHS
+          ? paths
+          : await git(top, ["check-ignore", "--no-index", "-z", "--stdin"], paths.join("\0"));
+      if (!some?.length) return [];
+      // What is in the index is not ignored, whatever the rules say.
+      return (await git(top, ["check-ignore", "-z", "--stdin"], some.join("\0"))) ?? [];
+    }),
   );
   return new Set(said.flat());
 }
@@ -102,18 +114,11 @@ export function repositoryOf(folder: string): string | undefined {
 async function git(cwd: string, args: string[], input = ""): Promise<string[] | undefined> {
   const program = find("git");
   if (!program) return undefined;
-  const child = Bun.spawn([program, "--no-optional-locks", ...args], {
-    cwd,
-    // Set while Git runs one of its hooks. They would turn it to that repository.
-    env: { ...process.env, GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_INDEX_FILE: undefined },
-    stdin: Buffer.from(input),
-    stdout: "pipe",
-    stderr: "ignore",
-    timeout: 10_000,
-  });
-  const [said, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+  // Set while Git runs one of its hooks. They would turn it to that repository.
+  const env = { ...process.env, GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_INDEX_FILE: undefined };
+  const said = await answerOf([program, "--no-optional-locks", ...args], env, 10_000, { cwd, input });
   // 1 is for "none of these".
-  return code === 0 || code === 1 ? said.split("\0").filter(Boolean) : undefined;
+  return said?.code === 0 || said?.code === 1 ? said.out.split("\0").filter(Boolean) : undefined;
 }
 
 /** The files in a folder with all of these words in their path. */

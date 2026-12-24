@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query"
 import { inFolder } from "@veynode/protocol"
-import { Spinner } from "@veynode/ui"
 import { useEffect, useRef } from "react"
 
 import { Empty } from "../../../shell/Page"
 import { callsOn, editingCalls, outputText } from "../chat-edits"
+import { Pending } from "../Pending"
 import { fileQuery, useFollowed } from "../queries"
 import { useAll } from "../use-all"
 import { useWholeCalls } from "../whole-calls"
@@ -19,7 +19,7 @@ import { TextFile } from "./TextFile"
 export function FileTab(props: FileProps) {
   const { session, path } = props
   const { data, error } = useQuery({ ...fileQuery(session.id, path), ...useFollowed() })
-  if (!data) return error ? <Nothing {...props} why={error.message} /> : <Waiting {...props} />
+  if (!data) return <Nothing {...props} error={error} />
   if (data.kind === "missing") return <Gone {...props} />
   const file = {
     ...props,
@@ -59,26 +59,13 @@ function Gone(file: FileProps) {
     last.current = text
   }, [text])
   if (text) return <TextFile {...file} text={text} note="This file is gone. This is how the agent left it." />
-  return error || (loaded && ready) ? (
-    <Nothing {...file} why="This file is not there any more" />
-  ) : (
-    <Waiting {...file} />
-  )
+  return <Nothing {...file} why={error || (loaded && ready) ? "This file is not there any more" : undefined} />
 }
 
-const Nothing = ({ why, ...file }: FileProps & { why: string }) => (
+/** Without a reason it is on its way. */
+const Nothing = ({ why, error, ...file }: FileProps & { why?: string | undefined; error?: Error | null }) => (
   <>
     <FileBar {...file} />
-    <Empty title={why} />
-  </>
-)
-
-/** Mostly it is here in a moment: a spinner would only flash. */
-const Waiting = (file: FileProps) => (
-  <>
-    <FileBar {...file} />
-    <div className="grid flex-1 animate-in place-items-center delay-300 fill-mode-both fade-in">
-      <Spinner />
-    </div>
+    {why === undefined ? <Pending sessionId={file.session.id} error={error} /> : <Empty title={why} />}
   </>
 )

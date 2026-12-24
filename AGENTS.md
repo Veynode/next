@@ -33,7 +33,7 @@ Code imports from its own layer and the ones below it: never upwards, never side
 
 ## Where a change goes
 
-- **A request to the node**: its schema in `packages/protocol/src/requests.ts`, then `bun run typecheck` names the next file (`Results` in `messages.ts`, the answer in `server.ts`). Pages read what the node keeps telling with the hooks of `data/node.ts`; what they ask once is a query in the `queries.ts` of their feature, or a `nodeMutation` of `data/queries.ts` (react-query).
+- **A request to the node**: its schema in `packages/protocol/src/requests.ts`, then `bun run typecheck` names the next file (`Results` in `messages.ts`, the answer in `server.ts`). It raises `PROTOCOL_VERSION`; what changes a request or an event that is there, `OLDEST_PROTOCOL` too: [README](packages/protocol/README.md#messages). Pages read what the node keeps telling with the hooks of `data/node.ts`; what they ask once is a query in the `queries.ts` of their feature, or a `nodeMutation` of `data/queries.ts` (react-query).
 - **A setting of the computer**: `Config` and its default in `packages/protocol/src/config.ts`, a line in `settings` of `requests.ts`, a row in `features/settings/`.
 - **State**: what one component uses is its `useState`. What several share is a jotai atom beside them; one that is still there next time is a `savedAtom` of `shell/use-saved.ts`.
 - **A page**: a file in `routes/` like `overview.tsx`, or like `new.tsx` for one with a chat, a bench, a screen or settings in it: its code then loads after the first script, which every page waits for. The page itself is in `features/`. Then `bun run --cwd apps/web build` writes `routeTree.gen.ts`; never edit that by hand.

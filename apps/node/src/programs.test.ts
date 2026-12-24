@@ -1,6 +1,6 @@
 import { afterEach, expect, jest, test } from "bun:test";
 
-import { ended } from "./programs";
+import { codeOf, ended } from "./programs";
 
 afterEach(() => {
   jest.useRealTimers();
@@ -26,4 +26,12 @@ test("a program that ends in time is not killed", async () => {
   await ended({ exited: Promise.resolve(0), kill, pid: 1 }, 3000);
   jest.advanceTimersByTime(5000);
   expect(kill).not.toHaveBeenCalled();
+});
+
+test("how a program ended is not waited for without an end if Bun misses it", async () => {
+  jest.useFakeTimers();
+  expect(await codeOf({ exited: Promise.resolve(3) })).toBe(3);
+  const missed = codeOf({ exited: new Promise(() => {}) });
+  jest.advanceTimersByTime(1000);
+  expect(await missed).toBeUndefined();
 });

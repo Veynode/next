@@ -142,11 +142,11 @@ function DropdownMenuSubContent({
   )
 }
 
-/** Every word that was typed, in any order. */
+/** Every word that was typed, in any order. A letter and its accent may be kept apart. */
 export function hasWords(text: string, typed: string) {
-  const all = text.toLowerCase()
-  return typed
-    .toLowerCase()
+  const plain = (words: string) => words.normalize("NFC").toLowerCase()
+  const all = plain(text)
+  return plain(typed)
     .split(/[\s/]+/)
     .every((word) => all.includes(word))
 }

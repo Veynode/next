@@ -1,11 +1,16 @@
 import { expect, test } from "bun:test"
 import {
+  type Failure,
+  inputOf,
   type SecretAsk,
   type SessionEntry,
   type SessionEvent,
   type SessionUpdate,
   stepPicture,
   type ToolCallContent,
+  type ToolCallUpdate,
+  toldCall,
+  type ToolKind,
 } from "@veynode/protocol"
 
 import { picturesOf } from "./pictures"
@@ -24,6 +29,7 @@ import {
   wholeOf,
   waits,
 } from "./timeline"
+import { commandOf } from "./ToolStep"
 
 /* The updates are cut from recorded sessions of Claude Code and Codex. */
 
@@ -151,6 +157,43 @@ test("Claude's command: the output replaces what there was, and the exit code co
   })
 })
 
+test("a call that has ended is drawn the same from what a page is told of it", () => {
+  const drawn = (kind: ToolKind, title: string, whole: ToolCallUpdate[]) => {
+    const itemOf = (calls: ToolCallUpdate[]) =>
+      read(...calls.map((said) => update({ sessionUpdate: "tool_call_update", ...said }))).items[0]
+    const commands = new Set(whole.flatMap(({ rawInput }) => inputOf(rawInput).command ?? []))
+    const told = whole.map((said) => toldCall(said, { kind, title, commands }))
+    expect(JSON.stringify(told).length).toBeLessThan(JSON.stringify(whole).length)
+    const [all, short] = [itemOf(whole), itemOf(told)]
+    if (all?.kind !== "tool" || short?.kind !== "tool") throw new Error("It is no step")
+    expect(commandOf(short)).toBe(commandOf(all))
+    expect({ ...short, command: undefined }).toEqual({ ...all, command: undefined })
+    return short
+  }
+  const claudeCode = { toolName: "Bash", parentToolUseId: "agent" }
+  const step = drawn("execute", "bun test", [
+    { toolCallId: "t", kind: "execute", title: "Terminal", status: "pending", _meta: { claudeCode } },
+    // Only the first one says the kind.
+    {
+      toolCallId: "t",
+      title: "bun test",
+      rawInput: { command: "bun test", description: "Run the tests", timeout: 1000 },
+      _meta: { claudeCode, terminal_info: { terminal_id: "t" } },
+    },
+    { toolCallId: "t", _meta: { terminal_output: { data: "1 pass", terminal_id: "t" } } },
+    { toolCallId: "t", status: "completed", _meta: { terminal_exit: { exit_code: 0, signal: null } } },
+  ])
+  expect(step).toMatchObject({ parent: "agent", purpose: "Run the tests", output: "1 pass", exitCode: 0 })
+  // The agent corrected it while the call was prepared.
+  drawn("execute", "ls -la", [
+    { toolCallId: "c", kind: "execute", title: "ls", rawInput: { command: "ls", timeout: 1000 } },
+    { toolCallId: "c", title: "ls -la", rawInput: { command: "ls -la", timeout: 1000 } },
+    { toolCallId: "c", status: "completed" },
+  ])
+  const rawInput = { command: "tail -f log", description: "Errors in the log", persistent: true }
+  drawn("other", "Monitor", [{ toolCallId: "m", kind: "other", title: "Monitor", rawInput, status: "completed" }])
+})
+
 test("Codex's command: the output is added to what there was, and its shell is not shown", () => {
   const { items } = read(
     update({
@@ -227,6 +270,17 @@ test("a question has its fields, then its answer", () => {
     ],
     answer: { question_0: "MIT" },
   })
+})
+
+test("a failure of a kind that this version does not know says what the node says of it", () => {
+  const failure = { kind: "of_tomorrow", agent: "Claude" } as unknown as Failure
+  const { items } = read(prompt, { type: "error", message: "Out of paper", failure })
+  expect(items[1]).toMatchObject({ kind: "notice", tone: "error", title: "Out of paper" })
+})
+
+test("words after the end of a turn are a message of their own, also from an agent without message ids", () => {
+  const { items } = read(prompt, say("Done.", null), end, say("Build ", null), say("finished.", null), end)
+  expect(items.map((item) => item.kind === "text" && item.text)).toEqual([false, "Done.", "Build finished."])
 })
 
 test("a plan changes where it stands, and the next turn has its own", () => {

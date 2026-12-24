@@ -1,7 +1,7 @@
 import { Button, Input, Spinner, Sticker, Terminal } from "@veynode/ui"
 import { useState } from "react"
 
-import { keyIn, openWith } from "../data/link-key"
+import { hasKey, keyIn, openWith } from "../data/link-key"
 import { useNode, useOwnName } from "../data/node"
 import { InstallSteps } from "./InstallSteps"
 
@@ -45,15 +45,25 @@ function Unlock() {
   )
 }
 
-/** The first thing a person sees who has not started Veynode yet: how to. It goes by itself when the node is there. */
+/**
+ * The first thing a person sees who has not started Veynode yet: how to. Who had it running before needs no more than
+ * its command. It goes by itself when the node is there.
+ */
 export function StartVeynode() {
   const { name } = useOwnName()
+  const [wasThere, setWasThere] = useState(hasKey)
   if (useNode().status === "locked") return <Unlock />
   return (
     <div className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center gap-6 px-4 py-6">
       <Sticker kind="laptop" size={88} />
       <h2 className="text-center text-xl font-semibold">Start Veynode on {name}</h2>
-      <InstallSteps />
+      <InstallSteps onlyStart={wasThere} />
+      {/* The key stays when Veynode goes. */}
+      {wasThere && (
+        <Button variant="ghost" onClick={() => setWasThere(false)}>
+          How to install it
+        </Button>
+      )}
       <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
         <Spinner />
         This page connects as soon as it runs

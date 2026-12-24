@@ -1,22 +1,13 @@
-import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { version } from "../../package.json";
-import { replaceFile } from "./json-file";
+import { keyIn } from "./json-file";
 
 /**
  * What a page has to know to connect. Which page it is, a browser says truthfully, but any other program can say
  * anything: one of another account on this computer, or in a container. Only the person's account can read this.
  */
-export function linkKey(home: string): string {
-  const file = join(home, "link-key");
-  // An empty one, as a crash may leave, would let everybody in.
-  const kept = existsSync(file) && readFileSync(file, "utf8").trim();
-  if (kept) return kept;
-  const key = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
-  replaceFile(file, `${key}\n`);
-  return key;
-}
+export const linkKey = (home: string): string => keyIn(join(home, "link-key"), "base64url");
 
 const proofOf = (key: string, nonce: string) => new Bun.CryptoHasher("sha256", key).update(nonce).digest("hex");
 

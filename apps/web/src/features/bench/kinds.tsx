@@ -1,4 +1,4 @@
-import { type BenchTab, OWN_APPS, type OwnApp, type OwnApps, type Session } from "@veynode/protocol"
+import { type BenchTab, OWN_APPS, type Config, type OwnApp, type Session } from "@veynode/protocol"
 import { Spinner, type StickerKind } from "@veynode/ui"
 import type { ComponentType, ReactNode } from "react"
 
@@ -91,16 +91,16 @@ export const offeredAlone = ({ hasDesktop, hasWeb }: { hasDesktop: boolean; hasW
 ]
 
 /**
- * What a blank page can become. A side chat needs an agent, a desktop one that can be shown here, and an older Veynode on
- * the session's computer has no pages.
+ * What a blank page can become. A side chat needs an agent, a desktop one that can be shown here, and pages
+ * something there that shows them.
  */
 export const offered = (
-  installed: OwnApps,
+  config: Pick<Config, OwnApp>,
   { hasAgent, hasDesktop, hasWeb }: { hasAgent: boolean; hasDesktop: boolean; hasWeb: boolean },
 ): Offer[] => [
   { what: { kind: "details" }, title: "Details", sticker: "info" },
   { what: { kind: "files" }, title: "Files", sticker: "folder" },
-  ...OWN_APPS.filter((app) => installed[app]).map((app) => ({ what: { kind: "own" as const, app }, ...ownApps[app] })),
+  ...OWN_APPS.filter((app) => config[app]).map((app) => ({ what: { kind: "own" as const, app }, ...ownApps[app] })),
   terminal,
   ...(hasWeb ? [web] : []),
   ...(hasDesktop ? [desktop] : []),

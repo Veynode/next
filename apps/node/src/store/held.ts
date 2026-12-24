@@ -1,4 +1,4 @@
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { rename, rm } from "node:fs/promises";
 
 /**
@@ -26,7 +26,9 @@ export async function onceFree<T>(act: () => Promise<T>, windows = process.platf
 
 /** For a file, where whoever writes it cannot wait. */
 export function onceFreeSync<T>(act: () => T, windows = process.platform === "win32"): T {
-  for (const until = Date.now() + HELD_SYNC_MS; ; Bun.sleepSync(LOOK_SYNC_MS))
+  // Not Bun's: the window runs on Electron.
+  const sleep = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOOK_SYNC_MS);
+  for (const until = Date.now() + HELD_SYNC_MS; ; sleep())
     try {
       return act();
     } catch (error) {
@@ -46,4 +48,18 @@ export function tidyAway(path: string, windows = process.platform === "win32"): 
   }
 }
 
-export const moveFolder = (from: string, to: string): Promise<void> => onceFree(() => rename(from, to));
+const moveFolder = (from: string, to: string): Promise<void> => onceFree(() => rename(from, to));
+
+/** Puts all of it at `folder`, or nothing. */
+export async function whole<T>(folder: string, fill: (at: string) => Promise<T>): Promise<T> {
+  const at = `${folder}.new-${crypto.randomUUID()}`;
+  mkdirSync(at, { recursive: true });
+  try {
+    const made = await fill(at);
+    await removeFolder(folder);
+    await moveFolder(at, folder);
+    return made;
+  } finally {
+    tidyAway(at);
+  }
+}

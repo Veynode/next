@@ -10,6 +10,14 @@ export const agentsQuery = (place: Place) =>
     refetchOnWindowFocus: true,
   })
 
+/** Which agents there are on that computer, for whoever shows nothing else of them: for the above all are started. */
+export const installedAgentsQuery = (place: Place) =>
+  queryOptions({
+    queryKey: ["installed-agents", placeKey(place)],
+    queryFn: () => place.node.readAgents(true),
+    refetchOnWindowFocus: true,
+  })
+
 /** How the person can sign in to an agent there. It starts for that. */
 export const signInsQuery = ({ id, node }: Place, agent: string) =>
   queryOptions({

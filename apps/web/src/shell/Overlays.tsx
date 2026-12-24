@@ -31,8 +31,8 @@ export function Overlays() {
 function DialogError({ reset }: { reset: () => void }) {
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">This dialog stopped working</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>This dialog stopped working</DialogTitle>
       </DialogHeader>
       <Button size="lg" onClick={reset}>
         Try again

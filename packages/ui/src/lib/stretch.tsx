@@ -1,7 +1,7 @@
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react"
 
 /** So many lines are drawn together. */
-const LINES = 50
+export const LINES = 50
 /** This far from what can be seen a stretch is drawn, so that a scroll shows it with its colours. */
 const AHEAD = 800
 

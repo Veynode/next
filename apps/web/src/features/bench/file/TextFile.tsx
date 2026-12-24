@@ -3,7 +3,6 @@ import {
   CodeLine,
   type Coloured,
   languageOf,
-  toast,
   Toggle,
   tokensOf,
   useCopy,
@@ -63,7 +62,7 @@ export function TextFile({ text, note, ...file }: TextFileProps) {
           size="icon-sm"
           aria-label={copied ? "Copied" : "Copy"}
           title="Copy"
-          onClick={() => copy(text).catch(() => toast.error("Could not copy"))}
+          onClick={() => void copy(text)}
         >
           {copied ? <CheckIcon /> : <CopyIcon />}
         </Button>

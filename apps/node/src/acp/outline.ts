@@ -1,12 +1,16 @@
 import {
   beginningOf,
+  type CallMeta,
   type ContentBlock,
+  inputOf,
   isLong,
+  metaOf,
   outlivesTurn,
   patchIn,
   type SessionEvent,
   type SessionState,
   type SessionUpdate,
+  toldCall,
   type ToolCallContent,
   type ToolCallUpdate,
   type ToolKind,
@@ -24,6 +28,8 @@ type Call = {
   ended: boolean;
   outlivesTurn: boolean;
   kind: ToolKind | undefined;
+  title: string | undefined;
+  commands: Set<string>;
   completed: boolean;
   path: string | undefined;
   written: string | undefined;
@@ -145,15 +151,22 @@ export function joined(events: SessionEvent[]): SessionEvent[] {
   return all;
 }
 
-/** The log after `after`, without the long texts of the calls that have ended (see `left-out.ts` of the protocol). */
+/**
+ * The log after `after`, without what a page does not read of the calls that have ended (see `left-out.ts` of the
+ * protocol), nor of the summary that takes the place of earlier messages.
+ */
 export function outline(events: SessionEvent[], after: number): SessionEvent[] {
   const calls = callsOf(events);
-  return events.flatMap((event) => {
+  return events.flatMap((event): SessionEvent[] => {
     const said = callIn(event);
     const call = said && calls.get(said.toolCallId);
     // The text of a plan is always shown.
     const short = said && call?.ended && call.kind !== "switch_mode" ? withoutLongTexts(said, call) : undefined;
     if (event.seq <= after) return [];
+    if (event.type === "update" && event.update.sessionUpdate === "compaction_update") {
+      const { summary: _, ...update } = event.update;
+      return [{ ...event, update }];
+    }
     if (!short) return [event];
     if (event.type === "permission") return [{ ...event, toolCall: short }];
     if (event.type !== "update") return [event];
@@ -181,6 +194,8 @@ function callsOf(events: SessionEvent[]): Map<string, Call> {
         ended: false,
         outlivesTurn: false,
         kind: undefined,
+        title: undefined,
+        commands: new Set(),
         completed: false,
         path: undefined,
         written: undefined,
@@ -194,10 +209,12 @@ function callsOf(events: SessionEvent[]): Map<string, Call> {
       open.add(call);
     }
     call.kind = said.kind ?? call.kind;
+    call.title = said.title || call.title;
     call.outlivesTurn ||= outlivesTurn(said);
     if (said.locations) call.path = said.locations[0]?.path;
-    const { content } = record(said.rawInput);
-    if (typeof content === "string") call.written = content;
+    const { command, content: written } = inputOf(said.rawInput);
+    if (command !== undefined) call.commands.add(command);
+    call.written = written ?? call.written;
     call.content = said.content ?? call.content;
     if (said.status) {
       call.completed = said.status === "completed";
@@ -215,9 +232,9 @@ function callsOf(events: SessionEvent[]): Map<string, Call> {
 }
 
 function withoutLongTexts(all: ToolCallUpdate, call: Call): ToolCallUpdate {
-  const { rawOutput: _, rawInput, content, ...said } = all;
+  const { rawInput, content, _meta, ...said } = toldCall(all, call);
   const short: ToolCallUpdate = { ...said };
-  const meta = { ...said._meta };
+  const meta: CallMeta = { ..._meta };
   let left = false;
   if (rawInput !== undefined) short.rawInput = withoutLongInput(rawInput);
   if (content) {
@@ -225,47 +242,37 @@ function withoutLongTexts(all: ToolCallUpdate, call: Call): ToolCallUpdate {
     short.content = kept;
     left = more;
   }
-  const { whole, more } = printedIn(said);
+  const { whole, more } = printedIn(all);
   if (isLong(call.printed) || isLong(whole?.length ?? 0)) {
     if (whole !== undefined) {
       const data = beginningOf(whole);
       call.sent = data.length;
-      meta.terminal_output = { ...record(meta.terminal_output), data };
+      meta.terminal_output = { data };
       left = true;
     } else if (more !== undefined) {
       const data = beginningOf(more, call.sent);
       call.sent += data.length;
-      meta.terminal_output_delta = { ...record(meta.terminal_output_delta), data };
+      meta.terminal_output_delta = { data };
       left = true;
     }
   }
-  if (left) meta.veynode = { ...record(meta.veynode), more: true };
-  if (left || said._meta) short._meta = meta;
+  if (left) meta.veynode = { ...meta.veynode, more: true };
+  if (left || _meta) short._meta = meta;
   return short;
 }
 
 /** The command is on its card and its line: that stays as it is. */
-function withoutLongInput(input: unknown): unknown {
-  if (input === null || typeof input !== "object" || Array.isArray(input)) return undefined;
-  return Object.fromEntries(
-    Object.entries(input).filter(([name, value]) => name === "command" || !isLong(JSON.stringify(value)?.length ?? 0)),
+const withoutLongInput = (input: unknown) =>
+  Object.fromEntries(
+    Object.entries(inputOf(input)).filter(([name, text]) => name === "command" || !isLong(text.length)),
   );
-}
 
 /** What a command printed, in the adapters' own fields: all of it, or what came to it. */
 function printedIn({ _meta }: ToolCallUpdate): { whole: string | undefined; more: string | undefined } {
-  const [whole, more] = [record(_meta?.terminal_output).data, record(_meta?.terminal_output_delta).data];
-  return {
-    whole: typeof whole === "string" ? whole : undefined,
-    more: typeof more === "string" ? more : undefined,
-  };
+  const { terminal_output, terminal_output_delta } = metaOf(_meta);
+  return { whole: terminal_output?.data, more: terminal_output_delta?.data };
 }
-
-const record = (value: unknown): Record<string, unknown> =>
-  value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
 
 /** The call a subagent does this for (as `parentOf` of the chat's `timeline.ts`). */
-export function parentOf({ _meta }: { _meta?: { [key: string]: unknown } | null | undefined }): string | undefined {
-  const id = record(_meta?.claudeCode).parentToolUseId;
-  return typeof id === "string" ? id : undefined;
-}
+export const parentOf = ({ _meta }: Pick<ToolCallUpdate, "_meta">): string | undefined =>
+  metaOf(_meta).claudeCode?.parentToolUseId;

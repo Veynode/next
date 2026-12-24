@@ -15,7 +15,8 @@ import {
 } from "@veynode/protocol";
 
 import { Log } from "./log";
-import { partOf, pictureIn, withoutPictures, withoutPicturesIn } from "./pictures";
+import { partOf, pictureIn, withoutPictures } from "./pictures";
+import { toldState } from "./session-state";
 
 /** Noise, so that it weighs something. */
 function png(width: number, height: number): string {
@@ -58,7 +59,7 @@ test("a page gets the large pictures by their names, and each one with its name"
   const named = namedPictureOf(prompt.content[1]!)!;
   expect(named).toMatchObject({ width: 400, height: 300 });
   expect(said.update).toMatchObject({ content: prompt.content[1]! });
-  expect(JSON.stringify(withoutPicturesIn({ queue: [{ id: "b", content: [large] }] })).length).toBeLessThan(500);
+  expect(JSON.stringify(toldState({ queue: [{ id: "b", content: [large] }] })).length).toBeLessThan(500);
 
   expect(pictureIn(log, [{ id: "b", content: [large] }], named.name)).toBe(large);
   for (const event of events) log.add(event);

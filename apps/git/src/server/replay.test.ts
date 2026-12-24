@@ -138,6 +138,17 @@ test("a branch goes back to a commit with the files of now or of then, and forwa
   expect(await run("status", "--porcelain")).toBe("?? .gitignore\n?? new.txt");
 });
 
+test("what a sparse checkout leaves out is not gone after a reset and back", async () => {
+  const first = await commit("first", { "a.txt": "a\n" });
+  const last = await commit("last", { "c.txt": "c\n" });
+  await run("sparse-checkout", "set", "--no-cone", "/a.txt");
+  const repository = await open();
+  await repository.reset(last, first, true);
+  await repository.reset(first, last, true);
+  expect(existsSync(join(top, "c.txt"))).toBe(false);
+  expect(brief((await repository.status()).uncommitted)).toEqual([]);
+});
+
 test("a commit that a hook or somebody else makes meanwhile is not lost", async () => {
   const { repository, first, last } = await twoBranches();
   // As late as it gets: when the branch is about to move.
@@ -206,11 +217,23 @@ test("when a file cannot be written, those before it are as they were", async ()
   expect(read("only.txt") + read("mine.txt")).toBe("o\nmine");
 });
 
-test("only the branch that the person saw is moved", async () => {
+test("only the branch that the person saw is moved, committed to or pushed", async () => {
   const { repository, last } = await twoBranches();
   await run("switch", "--quiet", "--create", "agent");
   await expect(repository.rebase("refs/heads/main", "work")).rejects.toThrow("on another branch by now");
   await expect(repository.reset(last, "HEAD~", true, "work")).rejects.toThrow("on another branch by now");
+  put("a.txt", "for work\n");
+  const seen = "work";
+  await expect(repository.commit({ message: "For work", paths: null, on: seen })).rejects.toThrow("another branch");
+  await run("restore", "a.txt");
+  for (const act of [
+    () => repository.push(seen),
+    () => repository.forcePush(seen),
+    () => repository.merge("refs/heads/main", false, seen),
+    () => repository.cherryPick("main", false, seen),
+    () => repository.revert("HEAD", false, seen),
+  ])
+    await expect(act()).rejects.toThrow("on another branch by now");
   expect(await run("rev-parse", "agent", "work")).toBe(`${last}\n${last}`);
 });
 

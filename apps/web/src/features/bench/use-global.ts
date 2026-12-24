@@ -63,7 +63,7 @@ export function useBringGlobalTab() {
   )
 }
 
-/** The screen of a computer, in its tab there. Undefined where its Veynode is too old for that. */
+/** The screen of a computer, in its tab there. Undefined until it was heard of. */
 export function useScreenTab({ node, view }: Place) {
   const hrefOf = useGlobalHref()
   const bring = useBringGlobalTab()

@@ -25,7 +25,6 @@ import {
   type McpServerInfo,
   type Method,
   type Notice,
-  type OwnApps,
   type Params,
   type PromptContent,
   type Results,
@@ -35,7 +34,6 @@ import {
   type SessionState,
   type Update,
   type WebEngines,
-  ASKED_AGAIN_PROTOCOL,
 } from "@veynode/protocol"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 
@@ -54,6 +52,9 @@ import { TerminalStore } from "./terminals"
 import { unsent } from "./unsent"
 import { WebStore } from "./web"
 
+/** What can be taken away, and brought back for a moment. */
+export type Leaving = "session" | "server" | "agent"
+
 /**
  * How far a connection is that went. `lapse`: a moment ago, and most are back before anybody has to hear of it.
  * `reconnecting`: it takes longer. `away`: so long that it may not come back by itself soon. `off`: its computer is known
@@ -67,8 +68,10 @@ const PATIENCE_MS = 20_000
 export type NodeView = {
   status: LinkStatus
   reach: Reach
-  /** The version it speaks, which may be an older one. 0 until it said so. */
+  /** The version it speaks. 0 until it said so. */
   protocol: number
+  /** It was there, and its last hello was in a version that this page speaks with. It stays so while it is away. */
+  understood: boolean
   agents: Agent[]
   /** Those whose chats are still there. */
   removedAgents: Agent[]
@@ -80,7 +83,6 @@ export type NodeView = {
   sides: Session[]
   folderIcons: FolderIcons
   servers: McpServerInfo[]
-  ownApps: OwnApps
   config: Config
   /** The session whose agent uses that computer's apps now. */
   computerUse: ComputerUse | null
@@ -90,13 +92,13 @@ export type NodeView = {
   hasDesktop: boolean | undefined
   /** The others of the person's account, told only to its own pages. */
   computers: Computer[]
-  /** What can show web pages there. Undefined: it has no tabs for them. */
+  /** What can show web pages there. Undefined until it said so. */
   webEngines: WebEngines | undefined
-  /** Its version, and a newer one. Undefined: it cannot update itself, as in development and before 49. */
+  /** Its version, and a newer one. Undefined: it cannot update itself, as in development and before 0.2.0-beta.12. */
   update: Update | undefined
-  /** What agents do there at set times. Undefined: it said nothing yet, or is of an older version. */
+  /** What agents do there at set times. Undefined until it said so. */
   scheduled: ScheduledTask[] | undefined
-  /** Undefined: it said nothing yet, or is of an older version, which has no tabs there. */
+  /** Undefined until it said so. */
   global: GlobalTabs | undefined
 }
 
@@ -122,10 +124,13 @@ const EMPTY_STATE: SessionState = {
   notes: [],
   bench: { tabs: [], canReopen: false },
 }
+/** Of one that the node did not start. */
+const REFUSED_STATE: SessionState = { ...EMPTY_STATE, starting: false }
 const nothingYet: NodeView = {
   status: "connecting",
   reach: "there",
   protocol: 0,
+  understood: false,
   agents: [],
   removedAgents: [],
   signInPages: {},
@@ -133,7 +138,6 @@ const nothingYet: NodeView = {
   sides: [],
   folderIcons: {},
   servers: [],
-  ownApps: { git: true },
   config: defaultConfig,
   computerUse: null,
   name: "",
@@ -144,6 +148,12 @@ const nothingYet: NodeView = {
   scheduled: undefined,
   global: undefined,
 }
+/** What a browser keeps of its own may be from an older version, without every setting. Then the usual one holds. */
+const wholeConfig = (config: Config): Config => ({
+  ...defaultConfig,
+  ...config,
+  web: { ...defaultConfig.web, ...config.web },
+})
 const notLoaded: SessionView = {
   timeline: emptyTimeline,
   state: EMPTY_STATE,
@@ -282,6 +292,9 @@ async function awake(ms: number): Promise<false> {
   for (let left = ms; left > 0; left -= 500) await new Promise((resolve) => setTimeout(resolve, 500))
   return false
 }
+/** A part of a log that could not be read is asked for again after so long, and each time after twice that, up to this. */
+const PART_MS = 1000
+const MOST_PART_MS = 30_000
 /** `randomUUID` is only there over HTTPS. */
 const madeId = () => crypto.getRandomValues(new Uint32Array(4)).join("-")
 
@@ -348,8 +361,9 @@ export class NodeStore {
     if (kept) this.#known = this.#view = { ...nothingYet, ...kept }
     this.#link = new Link(connect, {
       status: () => {
+        const before = this.#known.status
         this.#show({ status: this.#link.status })
-        this.#follow()
+        this.#follow(before)
         if (this.#link.status === "locked") judgeKey(false)
         // Nobody says now what is new in them.
         if (this.#link.status !== "online") for (const opened of this.#opened.values()) this.#showKept(opened)
@@ -383,6 +397,20 @@ export class NodeStore {
     return [...sessions, ...sides].find(({ id }) => id === sessionId)?.agent
   }
 
+  /** Has its computer change to the newest version, or answers with the chats that this would break into. */
+  async update(anyway: boolean): Promise<Results["update/now"]> {
+    // Up to 0.2.0-beta.17 a computer knows of none before it has looked.
+    if (this.#known.update?.next === undefined)
+      await this.request("update/check", {}).catch((error: Error) => {
+        throw error instanceof Disconnected
+          ? error
+          : new Error(`That computer could not ask for a newer version: ${error.message}`)
+      })
+    // Only now it says that it cannot, and how the person does it.
+    if (this.#known.update?.byHand) return []
+    return await this.request("update/now", { anyway })
+  }
+
   /** Connects now, if it waits to try again. `isAsked`: the person wants it, and sees at once that it is tried. */
   hurry(isAsked = false): void {
     if (!this.#started) return
@@ -391,12 +419,13 @@ export class NodeStore {
   }
 
   /** The link has another status. While it tries again and again, that is still the same wait. */
-  #follow(): void {
+  #follow(before: LinkStatus): void {
     const { status, away } = this.#link
     if (status !== "offline") {
       clearTimeout(this.#patience)
       this.#show({ reach: status === "outdated" || status === "locked" ? "away" : "there" })
-    } else if (away || this.#known.reach === "there") this.#wait("lapse")
+      // Of another version it was there all the same, until now: it may only be on its way to a newer one.
+    } else if (away || this.#known.reach === "there" || before === "outdated") this.#wait("lapse")
   }
 
   #wait(reach: "lapse" | "reconnecting"): void {
@@ -500,6 +529,23 @@ export class NodeStore {
   session = (sessionId: string): SessionView => this.#opened.get(sessionId)?.view ?? notLoaded
 
   /**
+   * Asks for a part of a session's log until the node can read it: the list says only once that its reader is near.
+   * Nothing comes when the session was left or opened again meanwhile, as opening it asks for the part, too.
+   */
+  async #part<M extends "session/earlier" | "session/later">(method: M, params: Params<M>, opened: Opened) {
+    const { times } = opened
+    for (let wait = PART_MS; ; wait = Math.min(2 * wait, MOST_PART_MS)) {
+      try {
+        return await this.request(method, params)
+      } catch (error) {
+        if (error instanceof Disconnected) return undefined
+      }
+      await awake(wait)
+      if (times !== opened.times || this.#opened.get(params.sessionId) !== opened) return undefined
+    }
+  }
+
+  /**
    * Reads the part of a session's log that is before its timeline. Unless the reader `isClose` to the first item, it is
    * for a fling, and there may be enough for that.
    */
@@ -512,21 +558,18 @@ export class NodeStore {
     opened.wantsEarlier = true
     /** The end alone does not fill the page, as where the agent did much and said little. */
     const isShort = !isFurtherUp(sessionId)
-    try {
-      const part = await this.request("session/earlier", { sessionId, before: start })
-      opened.wantsEarlier = false
-      const { view } = opened
-      // It may have been read again meanwhile, and begin elsewhere.
-      if (view.timeline.earlier?.seq !== start) return
-      opened.starts.push(view.timeline.earlier!)
-      const timeline = precede(view.timeline, part)
-      opened.view = { ...view, timeline: inBounds(sessionId, opened, timeline) }
-      // Or it would be read again without that, and then ask for it again.
-      if (isShort && !isFurtherUp(sessionId)) opened.most = Math.max(opened.most, 2 * timeline.items.length)
-      this.#drawNow()
-    } catch {
-      // The connection went. It is asked for with the next one.
-    }
+    const part = await this.#part("session/earlier", { sessionId, before: start }, opened)
+    if (!part) return
+    opened.wantsEarlier = false
+    const { view } = opened
+    // It may have been read again meanwhile, and begin elsewhere.
+    if (view.timeline.earlier?.seq !== start) return
+    opened.starts.push(view.timeline.earlier!)
+    const timeline = precede(view.timeline, part)
+    opened.view = { ...view, timeline: inBounds(sessionId, opened, timeline) }
+    // Or it would be read again without that, and then ask for it again.
+    if (isShort && !isFurtherUp(sessionId)) opened.most = Math.max(opened.most, 2 * timeline.items.length)
+    this.#drawNow()
   }
 
   /** Reads the part of a session's log that was left out after its timeline. */
@@ -536,43 +579,34 @@ export class NodeStore {
     if (!opened || from === undefined || opened.wantsLater) return
     opened.wantsLater = true
     opened.around = rows ?? opened.around
-    try {
-      const part = await this.request("session/later", { sessionId, from })
-      // Its log is read again just now, and this part may know more than what is here. It is asked for after that.
-      if (!opened.ready) return
-      opened.wantsLater = false
-      // What came until then may be in it, and be about what is in it.
-      this.#drawNow()
-      const { view } = opened
-      // More was left out meanwhile.
-      if (view.timeline.later !== from) return void this.readLater(sessionId)
-      // It is about something that was let go before the timeline.
-      const older = goesBack({ ...view.timeline, cut: undefined }, part.events, opened.strangers)
-      if (older !== undefined) return await this.#open(sessionId, opened, true, older)
-      let timeline = follow(view.timeline, part)
-      const { items } = timeline
-      const { later } = part
-      if (later) opened.starts = [later, ...opened.starts.filter(({ seq }) => seq < later.seq)]
-      // What is far above them goes, or it would be all of it in the end.
-      const first = items.length > mostOf(opened) ? items[around(items, sessionId, opened)?.from ?? -1] : undefined
-      const start = first && opened.starts.find(({ seq }) => seq <= first.seq)
-      if (start && start.seq > startOf(timeline)) {
-        timeline = lastPart(timeline, start)
-        opened.starts = opened.starts.filter(({ seq }) => seq > start.seq)
-      }
-      // What this part changed before that is not in the last part of the log.
-      delete opened.base
-      // It is no news, however late the reader comes to it.
-      opened.view = { ...view, timeline, history: Math.max(view.history, timeline.seq) }
-      this.#drawNow()
-    } catch (error) {
-      // As above.
-      if (error instanceof Disconnected) return
-      opened.wantsLater = false
-      // A node of an older version gives only all of it. So nothing of that is let go while they read it.
-      opened.most = Infinity
-      if (opened.listeners.size > 0) await this.#open(sessionId, opened, true)
+    const part = await this.#part("session/later", { sessionId, from }, opened)
+    // Its log is read again just now, and this part may know more than what is here. It is asked for after that.
+    if (!part || !opened.ready) return
+    opened.wantsLater = false
+    // What came until then may be in it, and be about what is in it.
+    this.#drawNow()
+    const { view } = opened
+    // More was left out meanwhile.
+    if (view.timeline.later !== from) return void this.readLater(sessionId)
+    // It is about something that was let go before the timeline.
+    const older = goesBack({ ...view.timeline, cut: undefined }, part.events, opened.strangers)
+    if (older !== undefined) return await this.#open(sessionId, opened, true, older)
+    let timeline = follow(view.timeline, part)
+    const { items } = timeline
+    const { later } = part
+    if (later) opened.starts = [later, ...opened.starts.filter(({ seq }) => seq < later.seq)]
+    // What is far above them goes, or it would be all of it in the end.
+    const first = items.length > mostOf(opened) ? items[around(items, sessionId, opened)?.from ?? -1] : undefined
+    const start = first && opened.starts.find(({ seq }) => seq <= first.seq)
+    if (start && start.seq > startOf(timeline)) {
+      timeline = lastPart(timeline, start)
+      opened.starts = opened.starts.filter(({ seq }) => seq > start.seq)
     }
+    // What this part changed before that is not in the last part of the log.
+    delete opened.base
+    // It is no news, however late the reader comes to it.
+    opened.view = { ...view, timeline, history: Math.max(view.history, timeline.seq) }
+    this.#drawNow()
   }
 
   /** The reader sees the end or is about to, or not any more. */
@@ -647,8 +681,7 @@ export class NodeStore {
         if (most !== undefined && tried === MOST_TRIES) throw error
         const isBack = new Promise<true>((resolve) => this.#waiting.push(() => resolve(true)))
         const isThere = most === undefined ? await isBack : await Promise.race([isBack, awake(most)])
-        // An older one would do it twice.
-        if (!isThere || this.#known.protocol < ASKED_AGAIN_PROTOCOL) throw error
+        if (!isThere) throw error
       }
     }
   }
@@ -657,9 +690,9 @@ export class NodeStore {
     return this.#link.request(method, params)
   }
 
-  /** How the agents are now. One that was installed since can be chosen from here on. */
-  async readAgents(): Promise<AgentInfo[]> {
-    const found = await this.request("agent/list", {})
+  /** How the agents are now. One that was installed since can be chosen from here on. `quick`: only which there are. */
+  async readAgents(quick = false): Promise<AgentInfo[]> {
+    const found = await this.request("agent/list", { quick })
     this.#show({
       agents: found.flatMap(({ id, name, installed, inTerminal = false, icon }) =>
         installed ? [{ id, name, inTerminal, icon }] : [],
@@ -675,22 +708,26 @@ export class NodeStore {
   }
 
   /**
-   * Takes a chat or a server away here at once. The node hears of it with `done`; until then `undo` brings it back.
+   * Takes a chat, a server or an agent away here at once. The node hears of it with `done`; until then `undo` brings it back.
    * Without a connection by then it stays away, and the node hears of it with the next one.
    */
-  takeAway(kind: "session" | "server", id: string): { undo: () => void; done: () => Promise<void> } {
+  takeAway(kind: Leaving, id: string): { undo: () => void; done: () => Promise<void> } {
     const key = `${kind} ${id}`
     const back = () => {
       if (this.#leaving.delete(key)) this.#show({})
     }
     const isThere = () => {
-      return kind === "session" ? this.has(id) : this.#known.servers.some(({ name }) => name === id)
+      if (kind === "session") return this.has(id)
+      const { servers, agents } = this.#known
+      return kind === "server" ? servers.some(({ name }) => name === id) : agents.some((agent) => agent.id === id)
+    }
+    const remove = () => {
+      if (kind === "session") return this.request("session/remove", { sessionId: id })
+      return kind === "server" ? this.request("server/remove", { name: id }) : this.request("agent/remove", { id })
     }
     const ask = async (): Promise<void> => {
       try {
-        await (kind === "session"
-          ? this.request("session/remove", { sessionId: id })
-          : this.request("server/remove", { name: id }))
+        await remove()
       } catch (error) {
         if (!(error instanceof Disconnected)) throw error
         await new Promise<void>((resolve) => this.#waiting.push(resolve))
@@ -911,7 +948,7 @@ export class NodeStore {
         sessionId,
         after: before.seq,
         at: before.at,
-        part: { from },
+        from,
       })
       const { events, earlier } = part
       // It also begins anew when the log is shorter than what is here: it was put back to a day before.
@@ -969,17 +1006,20 @@ export class NodeStore {
         // It went with the connection it was made on.
         this.#draft = undefined
         clearTimeout(this.#patience)
+        // The rest may mean something else there.
+        if (this.#link.status === "outdated")
+          return this.#show({ protocol: event.protocol, understood: false, name: event.name, update: event.update })
         this.#show({
           status: "online",
           reach: "there",
           protocol: event.protocol,
+          understood: true,
           agents: event.agents,
-          removedAgents: event.removedAgents ?? [],
+          removedAgents: event.removedAgents,
           ...inLists(event.sessions),
           folderIcons: event.folderIcons,
           servers: event.servers,
-          ownApps: event.ownApps,
-          config: event.config,
+          config: wholeConfig(event.config),
           computerUse: event.computerUse,
           name: event.name,
           hasDesktop: event.hasDesktop,
@@ -1011,7 +1051,7 @@ export class NodeStore {
         return this.#show(inLists(others))
       }
       case "agents":
-        return this.#show({ agents: event.agents, removedAgents: event.removedAgents ?? [] })
+        return this.#show({ agents: event.agents, removedAgents: event.removedAgents })
       case "agent_sign_in":
         return this.#show({ signInPages: { ...this.#known.signInPages, [event.agent]: event.url } })
       case "servers":
@@ -1028,14 +1068,12 @@ export class NodeStore {
         return this.web.ended(event.channel, event.taken, event.why)
       case "web_engines":
         return this.#show({ webEngines: event.webEngines })
-      case "own_apps":
-        return this.#show({ ownApps: event.ownApps })
       case "update":
         return this.#show({ update: event.update })
       case "scheduled":
         return this.#show({ scheduled: event.scheduled })
       case "config":
-        return this.#show({ config: event.config })
+        return this.#show({ config: wholeConfig(event.config) })
       case "computers":
         return this.#show({ computers: event.computers })
       case "computer_use":
@@ -1085,7 +1123,8 @@ export class NodeStore {
 
   #show(change: Partial<NodeView>): void {
     this.#known = { ...this.#known, ...change }
-    const { sessions, servers } = this.#known
+    const { sessions, servers, agents, removedAgents } = this.#known
+    const isLeaving = ({ id }: Agent) => this.#leaving.has(`agent ${id}`)
     this.#view =
       this.#leaving.size === 0
         ? this.#known
@@ -1093,6 +1132,9 @@ export class NodeStore {
             ...this.#known,
             sessions: sessions.filter(({ id }) => !this.#leaving.has(`session ${id}`)),
             servers: servers.filter(({ name }) => !this.#leaving.has(`server ${name}`)),
+            agents: agents.filter((agent) => !isLeaving(agent)),
+            // Its chats still show its name and its mark.
+            removedAgents: [...removedAgents, ...agents.filter(isLeaving)],
           }
     for (const listener of this.#listeners) listener()
   }
@@ -1269,22 +1311,28 @@ function useSessionOn<T>(
   )
 }
 
-/** The session that is about to be started there, its id once it has one, with this agent in this folder. */
+/**
+ * The session that is about to be started there, its id once it has one, with this agent in this folder. `refusal`: why
+ * there is none, such as a folder that is gone.
+ */
 export function useDraft({ node: there, view }: Place, agent: string | undefined, cwd: string | undefined) {
   const online = view.status === "online"
   const [draft, setDraft] = useState<string>()
+  const [refusal, setRefusal] = useState<Error>()
   useEffect(() => {
     if (!online || agent === undefined) return
     let current = true
     there.draft(agent, cwd).then(
       (id) => current && setDraft(id),
-      // The connection went, and the next one makes another; or the folder is gone, which sending tells.
-      () => {},
+      // When the connection went, the next one makes another.
+      (error: Error) => current && !(error instanceof Disconnected) && setRefusal(error),
     )
     return () => {
       current = false
       setDraft(undefined)
+      setRefusal(undefined)
     }
   }, [there, online, agent, cwd])
-  return { id: draft, state: useSessionOn(there, draft, stateOf) }
+  const state = useSessionOn(there, draft, stateOf)
+  return { id: draft, state: refusal ? REFUSED_STATE : state, refusal }
 }

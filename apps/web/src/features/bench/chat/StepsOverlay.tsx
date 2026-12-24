@@ -7,7 +7,9 @@ import { DialogHeader, DialogTitle, Spinner } from "@veynode/ui"
 import { useCallback, useMemo } from "react"
 
 import { useOfSession, usePlace, useSession } from "../../../data/node"
+import { isGone } from "../../../data/nodes"
 import { useAppNavigator } from "../../../navigation"
+import { newsOf } from "../../../shell/reach"
 import { useWhyMissing } from "../../../shell/use-session-of"
 import { followLinks } from "../follow-links"
 import { useLinks } from "../links"
@@ -57,8 +59,8 @@ function Instead({ children }: { children?: string | undefined }) {
       </>
     )
   return (
-    <DialogHeader className="pr-10">
-      <DialogTitle className="leading-normal">{children}</DialogTitle>
+    <DialogHeader>
+      <DialogTitle>{children}</DialogTitle>
     </DialogHeader>
   )
 }
@@ -66,10 +68,12 @@ function Instead({ children }: { children?: string | undefined }) {
 function Steps({ session, line, close }: { session: Session; line: string; close: () => void }) {
   const { id: chat, parentSessionId } = session
   const { timeline, loaded, readable } = useSession(chat)
-  const { status } = usePlace(chat).view
+  const place = usePlace(chat)
   const tasks = useOfSession(chat, ({ state }) => state.tasks)
   // As in the talk, which this lies over.
-  const shown = useMemo(() => (readable && !loaded ? atRest(timeline) : timeline), [timeline, loaded, readable])
+  const gone = isGone(place)
+  const isOld = readable && (!loaded || gone)
+  const shown = useMemo(() => (isOld ? atRest(timeline) : timeline), [timeline, isOld])
   const own = { ...useRowParts(session), line, onAsked: close }
   const openFile = useOpenFile(session, parentSessionId)
   const drawApp = (app: ChatApp) => <SessionApp sessionId={chat} app={app} onLeave={close} />
@@ -87,13 +91,9 @@ function Steps({ session, line, close }: { session: Session; line: string; close
         <StepsDialog
           {...own}
           timeline={shown}
-          tasks={loaded ? tasks : undefined}
+          tasks={loaded && !gone ? tasks : undefined}
           missing={
-            loaded ? (
-              <FurtherBack {...own} chat={chat} timeline={timeline} />
-            ) : (
-              <Instead>{status === "connecting" || status === "online" ? undefined : "Not connected"}</Instead>
-            )
+            loaded ? <FurtherBack {...own} chat={chat} timeline={timeline} /> : <Instead>{newsOf(place)}</Instead>
           }
         />
       </AppsContext>

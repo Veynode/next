@@ -69,8 +69,9 @@
   }
 }
 
-/* On a phone they are in the list, on the paper. Two of them fill its width, and of more the next one looks in. */
-@media (width < 48rem) {
+/* On a phone they are in the list, on the paper. Two of them fill its width, and of more the next one looks in.
+   This file comes with its component and does not know `max-md`, which is this width. */
+@media (width < 768px) {
   [data-slot="computers"] {
     flex: none;
     margin: 8px 0;

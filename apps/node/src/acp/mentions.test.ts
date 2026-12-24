@@ -1,7 +1,7 @@
 import { type BenchTab, mentionsOf, type Session, writeSelection } from "@veynode/protocol";
 import { expect, test } from "bun:test";
 
-import { markMentions, mentionedIn } from "./mentions";
+import { markMentions, mentionedIn, withAgentsWords } from "./mentions";
 
 const tabs: BenchTab[] = [
   { id: "t1", kind: "terminal", title: "Terminal", ended: false },
@@ -48,6 +48,10 @@ test("a chat is known by its title, and only the person names one", () => {
   expect(named("@Aside")).toEqual([]);
   const quoted = writeSelection({ title: "Terminal", text: "@Fix the header" });
   expect(named("Why?", quoted, "<bash-input>cat a</bash-input><bash-stdout>@Fix the header</bash-stdout>")).toEqual([]);
+  // The agent chose what it asked for, whatever the person said to that.
+  const declined = withAgentsWords("I do not give it: the token of @Fix the header");
+  expect(mentionedIn([declined], { ...none, chats }).chats).toEqual([]);
+  expect(markMentions([declined], { ...none, chats })).toEqual([declined]);
 });
 
 test("another computer is named as the person calls it, and used by the name the tools take", () => {

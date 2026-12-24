@@ -1,4 +1,4 @@
-import type { AvailableCommand, SessionConfigOption } from "@veynode/protocol"
+import type { Command, SessionConfigOption } from "@veynode/protocol"
 import {
   Actions,
   DialogTrigger,
@@ -21,7 +21,7 @@ import {
 import { type ReactElement, useRef } from "react"
 
 import { Choices, modeNameOf, modeTitleOf, type OnConfigure, type Select, settingOf, SubTrigger } from "./choices"
-import { commandIn, skillsOf } from "./commands"
+import { commandIn } from "./commands"
 import { ChoiceRows, SearchedRows, SettingRows, Sheet } from "./SettingSheet"
 import type { Mention } from "./use-suggestions"
 
@@ -52,7 +52,7 @@ export type AddMenuProps = {
   later?: Later | undefined
   config: SessionConfigOption[]
   onConfigure: OnConfigure
-  commands: AvailableCommand[]
+  commands: Command[]
   /** The agent is on its way, and tells its mode and its commands when it is here. */
   starting: boolean
   /** The words that are written: one of the commands may be in them. */
@@ -80,7 +80,7 @@ export function AddMenu(props: AddMenuProps) {
   const sources: Source[] = [...(touch ? (["camera"] as const) : []), "photos", "files"]
   if (hasFolder) sources.push("folder")
 
-  const skills = skillsOf(commands)
+  const skills = commands.filter(({ isSkill }) => isSkill)
   const [kind, offered] = skills.length > 0 ? (["skill", skills] as const) : (["command", commands] as const)
   const shared: SharedProps = {
     button,

@@ -115,8 +115,7 @@ const Running = memo(function Running({
   host: AppHost
 }) {
   const navigator = useAppNavigator()
-  const { goBack } = usePage()
-  const covers = useRef<HTMLSpanElement>(null)
+  const talk = useTalk()
   const there = usePlace(session.id).node
   // The tool may still be working.
   useEffect(() => app && host.update(app), [host, app])
@@ -126,15 +125,11 @@ const Running = memo(function Running({
   const answer = useMutation(nodeMutation("session/answer", there))
   return (
     <div className="relative min-h-0 flex-1">
-      {/* It is there only where the bench hides the conversation. */}
-      <span ref={covers} className="absolute @min-[720px]:hidden" />
+      {talk.mark}
       <AppSlot
         host={host}
         // To the composer, where its words are now.
-        onMessage={() => {
-          if (!hasAgent) navigator.to("/new")
-          else if (covers.current && getComputedStyle(covers.current).display !== "none") goBack()
-        }}
+        onMessage={() => (hasAgent ? talk.show() : navigator.to("/new"))}
       />
       <SwipeEdge />
       {call && requestId !== undefined && (

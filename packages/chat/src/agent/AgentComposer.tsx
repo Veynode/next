@@ -1,4 +1,4 @@
-import type { AvailableCommand, PromptContent, SessionState } from "@veynode/protocol"
+import type { Command, PromptContent, SessionState } from "@veynode/protocol"
 import { Spinner, toast } from "@veynode/ui"
 import { XIcon } from "lucide-react"
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
@@ -48,7 +48,7 @@ export type AgentComposerProps = {
   onAfresh?: ((words: string) => void) | undefined
   /**
    * Runs what is written after a `!` in the chat's folder, and gives the agent what it printed. Done when it is over,
-   * rejected as `onSend`. Without this the agent gets the words.
+   * rejected as `onSend`. `onStop` ends it too. Without this the agent gets the words.
    */
   onShell?: ((command: string) => Promise<unknown>) | undefined
   /** What was asked before, the newest at the end, for the arrows: asked for anew each time they begin. */
@@ -74,8 +74,8 @@ export type AgentComposerProps = {
 }
 
 const notKnown = { details: null }
-const ASIDE: AvailableCommand = { name: "btw", description: "Ask in a side chat, without disturbing the work" }
-const AFRESH: AvailableCommand = { name: "clear", description: "Start afresh in a new chat, and keep this one" }
+const ASIDE: Command = { name: "btw", description: "Ask in a side chat, without disturbing the work" }
+const AFRESH: Command = { name: "clear", description: "Start afresh in a new chat, and keep this one" }
 
 /** The composer of an agent's session: files and skills behind the +, its commands after a slash, its settings. */
 export function AgentComposer({
@@ -246,6 +246,7 @@ export function AgentComposer({
   const canSend =
     shell === undefined ? reading.length === 0 && (text.trim() !== "" || attached.length > 0) : shell !== ""
   const waits = state.queue.length > 0
+  const canStop = running || shells.length > 0
 
   /**
    * The keys of Claude Code: up takes back what waits, or else brings back what was asked before; Escape stops, Enter with
@@ -266,7 +267,7 @@ export function AgentComposer({
     } else if (key === "j" && event.ctrlKey && !event.metaKey) replace(from, to, "\n")
     else if (key === "Enter" && !withControl && !event.shiftKey && from === to && text[from - 1] === "\\")
       replace(from - 1, to, "\n")
-    else if (key === "Escape" && running) onStop?.()
+    else if (key === "Escape" && canStop) onStop?.()
     else if (key === "Enter" && withControl && running && (waits || canSend)) {
       // Both in one go: the turn that is stopped is the one that runs now.
       if (canSend) void send(text.trim())
@@ -296,7 +297,7 @@ export function AgentComposer({
             void send(words)
           }}
           // Not while the person waits for a file to send it: Send would be Stop under their finger.
-          onStop={running && reading.length === 0 ? onStop : undefined}
+          onStop={canStop && reading.length === 0 ? onStop : undefined}
           onKeyDown={onKeyDown}
           onCaretChange={setCaret}
           list={menu.open}
@@ -337,7 +338,7 @@ export function AgentComposer({
                     className="h-14 max-w-56 rounded-lg border pr-3 pl-2.5"
                   />
                 ))}
-                {state.notes.map(({ appId, title, server = title }) => (
+                {state.notes.map(({ appId, title, server }) => (
                   <div key={appId} className="relative max-w-full min-w-0">
                     <AttachedFile app={server} name={title} className="h-14 max-w-56 rounded-lg border pr-6 pl-2.5" />
                     <button

@@ -9,10 +9,11 @@ import {
   type Stream,
   type Wire,
 } from "@veynode/link";
-import { type Computer, type Device, RelayEnd } from "@veynode/protocol";
+import { type Computer, type Device, RelayEnd, withoutSecrets } from "@veynode/protocol";
 import { hostname, networkInterfaces } from "node:os";
 
 import type { AccountStore } from "../store/account-store";
+import { nearWire } from "./near-wire";
 
 /** For all addresses in the local network together. Away from home nobody is there, or somebody else. */
 const NEAR_MS = 900;
@@ -110,7 +111,7 @@ export class Devices {
   /** A device calls through the relay, and this socket leads to it. */
   take(socket: WebSocket): void {
     const { wire, hear } = relayed(socket as Wire);
-    const connection = this.#answer(wire, this.#strangers.far);
+    const connection = this.#answer({ ...wire, pack }, this.#strangers.far);
     if (!connection) return socket.close();
     socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
       const heard = hear(plain(data));
@@ -198,27 +199,33 @@ export class Devices {
       if (to) stream.onMessage = (data) => to.onMessage(data);
       else stream.close();
     };
-    const near = store.addresses(id).map((address) => this.#dial(id, now, `ws://${address}/peer`, aside));
-    const found = await first(near, NEAR_MS);
+    const tryNear = (addresses: string[]) =>
+      first(
+        addresses.map((address) => this.#dial(id, now, `ws://${address}/peer`, aside)),
+        NEAR_MS,
+      );
+    const tried = store.addresses(id);
+    const found = await tryNear(tried);
     if (found) return found;
     const path = await relayPath(now.identity, { account: now.account, to: id });
     const far = await first([this.#dial(id, now, now.gateway.replace(/^http/, "ws") + path, aside, relayed)], FAR_MS);
     if (!far) throw new Error("The other computer cannot be reached");
-    return far;
+    // It has just said where it is, which may be in the same room.
+    const near = await tryNear(store.addresses(id).filter((address) => !tried.includes(address)));
+    // Not at once: that computer may not have heard yet that this is it, and would take it for gone in between.
+    if (near) setTimeout(() => far.close(), NEAR_MS);
+    return near ?? far;
   }
 
   /** `over`: for a socket that does not lead there straight. */
-  #dial(
-    id: string,
-    { identity }: SignedIn,
-    url: string,
-    stream: Events["stream"],
-    over: typeof relayed = (socket) => ({ wire: socket, hear: (data) => data }),
-  ): Try {
+  #dial(id: string, { identity }: SignedIn, url: string, stream: Events["stream"], over?: typeof relayed): Try {
     const { promise: ready, resolve, reject } = Promise.withResolvers<Connection>();
     const socket = new WebSocket(url);
     socket.binaryType = "arraybuffer";
-    const { wire, hear } = over(socket as Wire);
+    const { wire, hear } = over?.(socket as Wire) ?? {
+      wire: nearWire(socket as Wire, () => socket.bufferedAmount),
+      hear: (data: string | Uint8Array) => data,
+    };
     let connection: Connection | undefined;
     socket.onopen = () => {
       const on = this.#events(identity.publicKey, () => connection!, { stream, ready: resolve, closed: reject });
@@ -361,10 +368,11 @@ export class Devices {
         backpressureLimit: MAX_WAITING_BYTES,
         closeOnBackpressureLimit: true,
         open: (socket) => {
-          const wire = {
+          const bare = {
             send: (data: string | Uint8Array) => void socket.send(data),
             close: () => socket.close(),
           };
+          const wire = nearWire(bare, () => socket.getBufferedAmount());
           socket.data.connection = this.#answer(wire, this.#strangers.near);
           if (!socket.data.connection) socket.close();
         },
@@ -385,15 +393,32 @@ async function first(tries: Try[], ms: number): Promise<Connection | undefined> 
   return await found?.ready;
 }
 
+/**
+ * Nobody after this can: what is encrypted does not get shorter. A message stays as it is when a whole value in it is an
+ * address with a secret that its name gives away, as that of a tab or of an MCP server may be: see `rounded` in
+ * packages/link.
+ */
+export function pack(bytes: Uint8Array): Uint8Array | undefined {
+  const addresses = new TextDecoder().decode(bytes).match(/"https?:\/\/[^"\s\\]+"/g) ?? [];
+  if (addresses.some((quoted) => hasSecret(quoted.slice(1, -1)))) return undefined;
+  return Bun.deflateSync(bytes as Uint8Array<ArrayBuffer>, { library: "libdeflate" });
+}
+
+/** `withoutSecrets` also leaves out a bare # at the end, which is none. */
+const hasSecret = (url: string) => URL.canParse(url) && withoutSecrets(url) !== new URL(url).href.replace(/#$/, "");
+
 /** Copied: a socket may use its buffer again, and a frame waits for its turn. */
 const plain = (data: string | ArrayBuffer | Uint8Array) => (typeof data === "string" ? data : new Uint8Array(data));
 
-/** Its name in the local network first: that stays when its number changes. */
-function addressesHere(port: number): string[] {
-  const numbers = Object.values(networkInterfaces())
+/** This computer's numbers in the networks it is in. */
+export const numbersHere = (): string[] =>
+  Object.values(networkInterfaces())
     .flatMap((one) => one ?? [])
     .filter(({ family, internal, address }) => family === "IPv4" && !internal && !address.startsWith("169.254."))
     .map(({ address }) => address);
+
+/** Its name in the local network first: that stays when its number changes. */
+function addressesHere(port: number): string[] {
   const names = hostname().endsWith(".local") ? [hostname()] : [];
-  return [...names, ...numbers].slice(0, 8).map((host) => `${host}:${port}`);
+  return [...names, ...numbersHere()].slice(0, 8).map((host) => `${host}:${port}`);
 }

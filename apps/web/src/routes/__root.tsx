@@ -154,7 +154,7 @@ function Live({ isSeen }: { isSeen: boolean }) {
   // On a slow line the rest would hold up the sign-in, which needs none of it.
   const wantsRest = !isAtGate || isSeen
   useEffect(() => {
-    if (wantsRest) loadTheRest()
+    if (wantsRest) void loadTheRest()
   }, [wantsRest])
   useEffect(() => {
     const settle = () => nodes.view().places.forEach(({ node }) => void node.settle())

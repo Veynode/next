@@ -7,31 +7,34 @@ import { useState } from "react"
 
 import { loadAnew, usePageIsOld } from "../../data/new-page"
 import { useNodes } from "../../data/node"
-import { hasUpdate, type Place, placeKey } from "../../data/nodes"
-import { nodeMutation } from "../../data/queries"
+import { hasUpdate, type Place, placeKey, tooOld } from "../../data/nodes"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { Row, Rows } from "./Rows"
-import { whyByHand } from "./updates"
+import { ONCE_BY_HAND, whyByHand } from "./updates"
 
 /** The computers with a newer version, and what each says of it. */
 export const UpdateDialog: OverlayComponent = () => {
   const { places } = useNodes()
-  const pageIsOld = usePageIsOld()
+  const hasNewPage = usePageIsOld()
+  const pageIsOld = hasNewPage || places.some(({ view }) => tooOld(view) === "page")
   // One that was updated here stays, and says so.
   const [seen, setSeen] = useState<string[]>([])
   const more = places.filter((place) => hasUpdate(place) && !seen.includes(placeKey(place)))
   if (more.length > 0) setSeen([...seen, ...more.map(placeKey)])
   const shown = places.filter((place) => seen.includes(placeKey(place)))
-  const waits = shown.some(({ view }) => view.update?.next && !view.update.byHand && view.config.autoUpdate)
+  const waits = shown.some(
+    ({ view: { status, update, config } }) =>
+      // One that is too old does not say how it is set, and one that did not start is not tried again.
+      status === "online" && update?.next && !update.byHand && !update.failed?.isBack && config.autoUpdate,
+  )
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">
-          {shown.length > 0 || pageIsOld ? "Update Veynode" : "Veynode is up to date"}
-        </DialogTitle>
+      <DialogHeader>
+        <DialogTitle>{shown.length > 0 || pageIsOld ? "Update Veynode" : "Veynode is up to date"}</DialogTitle>
         {waits && (
           <DialogDescription>
-            Or leave it: it updates by itself once nobody has used it for ten minutes.
+            Or leave it: it waits until nobody and no agent has used that computer for ten minutes, and then updates by
+            itself. Update now does not wait.
           </DialogDescription>
         )}
       </DialogHeader>
@@ -58,11 +61,14 @@ export const UpdateDialog: OverlayComponent = () => {
 function ComputerUpdate({ place }: { place: Place }) {
   const { name, node, view } = place
   const { update } = view
-  const updating = useMutation(nodeMutation("update/now", node))
+  const isTooOld = tooOld(view) === "computer"
+  const updating = useMutation({ mutationFn: (anyway: boolean) => node.update(anyway) })
   /** The chats it would break into, after it was pressed once. */
   const chats = updating.data ?? []
   // It is away for some seconds, and its last word was that it starts.
-  const isStarting = update?.stage === "starting" || (view.status !== "online" && update?.next !== undefined)
+  const isStarting =
+    update?.stage === "starting" ||
+    (view.status !== "online" && view.status !== "outdated" && update?.next !== undefined)
   const isBusy = isStarting || update?.stage === "coming" || updating.isPending
   const asks = chats.length > 0 && !isBusy && update?.next !== undefined
   return (
@@ -72,7 +78,7 @@ function ComputerUpdate({ place }: { place: Place }) {
           icon={<ComputerIcon place={place} size="row" />}
           name={name}
           detail={update?.next ? `${update.version} → ${update.next}` : update?.version}
-          value={stateOf(update, isStarting)}
+          value={isTooOld && !isBusy ? "Too old" : stateOf(update, isStarting)}
         />
       </Rows>
       {!isBusy && update?.failed && (
@@ -85,6 +91,7 @@ function ComputerUpdate({ place }: { place: Place }) {
           <p className="line-clamp-4 whitespace-pre-wrap text-muted-foreground">{update.failed.why}</p>
         </div>
       )}
+      {isTooOld && !update && <p className="px-3 text-sm text-muted-foreground">{ONCE_BY_HAND}</p>}
       {update?.next && update.byHand && (
         <div className="flex flex-col gap-2">
           <p className="px-3 text-sm text-muted-foreground">
@@ -101,8 +108,8 @@ function ComputerUpdate({ place }: { place: Place }) {
           />
         </div>
       )}
-      {update?.next && !update.byHand && !isBusy && !asks && (
-        <Button variant="outline" size="lg" onClick={() => updating.mutate({ anyway: false })}>
+      {update && hasUpdate(place) && !update.byHand && !isBusy && !asks && (
+        <Button variant="outline" size="lg" onClick={() => updating.mutate(false)}>
           {update.failed ? "Try again" : "Update now"}
         </Button>
       )}
@@ -122,7 +129,7 @@ function ComputerUpdate({ place }: { place: Place }) {
             <Button variant="outline" size="lg" onClick={() => updating.reset()}>
               Not now
             </Button>
-            <Button variant="destructive" size="lg" onClick={() => updating.mutate({ anyway: true })}>
+            <Button variant="destructive" size="lg" onClick={() => updating.mutate(true)}>
               Stop and update
             </Button>
           </div>

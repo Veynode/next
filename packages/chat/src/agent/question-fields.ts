@@ -2,10 +2,19 @@ import type { ElicitationPropertySchema, ElicitationSchema } from "@veynode/prot
 
 type Choice = { value: string; label: string; description?: string | undefined }
 
-/** One field of what an agent asks. */
-export type Field = { name: string; label: string; description?: string | undefined; required: boolean } & (
+export type Value = string | number | boolean | string[]
+export type Values = Record<string, Value>
+
+/** One field of what an agent asks. `first`: what is in it before the person does anything. */
+export type Field = {
+  name: string
+  label: string
+  description?: string | undefined
+  required: boolean
+  first?: Value | undefined
+} & (
   | { type: "text" }
-  | { type: "number" }
+  | { type: "number"; whole: boolean; min?: number | undefined; max?: number | undefined }
   | { type: "boolean" }
   /** One of them, or any number of them. */
   | { type: "choice" | "choices"; choices: Choice[] }
@@ -31,13 +40,27 @@ export function fieldsOf(schema: ElicitationSchema): Field[] {
 }
 
 function typeOf(property: ElicitationPropertySchema) {
-  if (property.type === "boolean") return { type: "boolean" as const }
-  if (property.type === "number" || property.type === "integer") return { type: "number" as const }
-  if (property.type === "array") {
-    const items = property.items as { enum?: string[]; anyOf?: Option[] } | undefined
-    return { type: "choices" as const, choices: items?.anyOf?.map(choice) ?? items?.enum?.map(plain) ?? [] }
+  if (property.type === "boolean") return { type: "boolean" as const, first: property.default === true }
+  if (property.type === "number" || property.type === "integer") {
+    const {
+      minimum,
+      maximum,
+      default: first,
+    } = property as { [key in "minimum" | "maximum" | "default"]?: number | null }
+    const range = { min: minimum ?? undefined, max: maximum ?? undefined }
+    return { type: "number" as const, whole: property.type === "integer", ...range, first: first ?? undefined }
   }
-  const { oneOf, enum: values } = property as { oneOf?: Option[] | null; enum?: string[] | null }
+  if (property.type === "array") {
+    const { items, default: first } = property as { items?: { enum?: string[]; anyOf?: Option[] }; default?: string[] }
+    const choices = items?.anyOf?.map(choice) ?? items?.enum?.map(plain) ?? []
+    return { type: "choices" as const, choices, first: first?.filter((one) => isIn(choices, one)) }
+  }
+  type Said = { oneOf?: Option[] | null; enum?: string[] | null; default?: string | null }
+  const { oneOf, enum: values, default: said } = property as Said
+  const first = said ?? undefined
   const choices = oneOf?.map(choice) ?? values?.map(plain)
-  return choices ? { type: "choice" as const, choices } : { type: "text" as const }
+  if (!choices) return { type: "text" as const, first }
+  return { type: "choice" as const, choices, first: first !== undefined && isIn(choices, first) ? first : undefined }
 }
+
+const isIn = (choices: Choice[], value: string) => choices.some((one) => one.value === value)

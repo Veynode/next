@@ -145,7 +145,7 @@ async function copyAll(from: string, to: string): Promise<void> {
   if (isWindows) return cpSync(from, to, { recursive: true });
   // Not `cpSync`: links and rights stay as they are.
   const said = await answerOf(["cp", "-R", "-p", "-P", from, to], process.env, 5 * 60_000);
-  if (said?.code !== 0) throw new Error(said?.text.trim() ?? "it took too long");
+  if (said?.code !== 0) throw new Error(said?.text.trim() || "cp did not end as it should");
 }
 
 /** As `npm install -g` does it: the package is another one, at the same place. `cli`: its folder. */

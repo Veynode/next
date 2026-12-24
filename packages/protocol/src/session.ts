@@ -1,5 +1,4 @@
 import type {
-  AvailableCommand,
   ContentBlock,
   ElicitationSchema,
   PermissionOption,
@@ -28,7 +27,7 @@ export type AgentInfo = Agent & {
   signedIn?: boolean | undefined;
   /** How to sign in, in a terminal. */
   signIn: string;
-  /** It is not installed, and `terminal/create` can bring what installs it. */
+  /** It is not installed, and `agent/install` opens a terminal with what installs it. */
   installs?: true | undefined;
   /** The person got it from the Marketplace, or added a program of their own. Then it can be removed, and `agent/sign_in` works. */
   added?: "store" | "own" | undefined;
@@ -153,36 +152,38 @@ export type SecretPlace =
 /** A session the agent has from elsewhere, such as its own program in a terminal. */
 export type PastSession = { id: string; title: string; cwd: string; updatedAt: number };
 
+/** One that the agent knows after a slash. A long description is cut. `isSkill`: only some agents say it. */
+export type Command = { name: string; description: string; isSkill?: true | undefined };
+
 /** What a session is like now, for the page that shows it. It is replaced, not logged. */
 export type SessionState = {
   /** The agent is on its way, and says what it can be set to once it is here. */
   starting: boolean;
   /** The agent's own settings: model, mode, effort. */
   config: SessionConfigOption[];
-  commands: AvailableCommand[];
+  commands: Command[];
   usage: { used: number; size: number } | null;
   /**
    * Prompts written while it works. The agent reads them after the tools it runs now, or after this turn when it runs
    * none; its commands wait for the end of the turn in any case.
    */
   queue: { id: string; content: ContentBlock[] }[];
-  /** Prompts that are sent at a time the person chose, the next first. Older nodes have none. */
+  /** Prompts that are sent at a time the person chose, the next first. Undefined in a terminal, as the next ones. */
   later?: LaterPrompt[] | undefined;
   /**
    * After a turn that reached the limit: when the session goes on by itself, if the person said so (`session/go_on`).
-   * Null: it does not. Older nodes cannot, and say nothing.
+   * Null: it does not.
    */
   goesOnAt?: number | null | undefined;
   /** What the agent does in the background, as far as it tells: it goes on after the turn. */
   tasks: BackgroundTask[];
   /**
-   * Those that are over: until the person's next prompt, and those that failed also until they have looked at them. Older
-   * nodes do not say so.
+   * Those that are over: until the person's next prompt, and those that failed also until they have looked at them.
    */
   endedTasks?: EndedTask[] | undefined;
   /** What Apps want the agent to know. It goes with the next prompt. */
   notes: AppNote[];
-  /** The agent does not get through to its model, and tries again by itself. Older nodes do not say so. */
+  /** The agent does not get through to its model, and tries again by itself. */
   retrying?: "connection" | "service" | null | undefined;
   /** Only of a session that is a terminal. It is opened as one in a tab is, with this id. */
   terminal?: MainTerminal;
@@ -200,7 +201,7 @@ export type BackgroundTask = {
   title: string;
   kind: "command" | "agent" | "other";
   canStop: boolean;
-  /** When it began. Older nodes do not say so. */
+  /** When it began, if the agent says so. */
   startedAt?: number | undefined;
   /** Only of a workflow: how it goes. */
   workflow?: Workflow | undefined;
@@ -378,7 +379,7 @@ export type SessionEntry =
   | { type: "app"; app: AppCall }
   | { type: "app_result"; appId: string; result: AppResult | null }
   | { type: "turn_end"; stopReason: StopReason }
-  /** The turn failed. `message` says it to whoever does not know `failure`, which older nodes do not have. */
+  /** The turn failed. `message` is all that a log from before there was the `failure` has. */
   | { type: "error"; message: string; failure?: Failure };
 
 /** Why a turn ended before its work was done. */

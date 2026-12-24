@@ -27,14 +27,14 @@ export type Deed = { name: string; icon: ReactNode; sure?: string; onClick: () =
 export function DeedItems({ deeds }: { deeds: Deed[] }) {
   return deeds.map(({ name, sure, onClick }) =>
     sure === undefined ? (
-      <DropdownMenuItem key={name} onClick={onClick} className="pointer-coarse:min-h-11">
+      <DropdownMenuItem key={name} onClick={onClick}>
         <span className="truncate">{name}</span>
       </DropdownMenuItem>
     ) : (
       <DropdownMenuSub key={name}>
-        <DropdownMenuSubTrigger className="pointer-coarse:min-h-11">{name}</DropdownMenuSubTrigger>
+        <DropdownMenuSubTrigger>{name}</DropdownMenuSubTrigger>
         <DropdownMenuSubContent>
-          <DropdownMenuItem variant="destructive" onClick={onClick} className="pointer-coarse:min-h-11">
+          <DropdownMenuItem variant="destructive" onClick={onClick}>
             {sure}
           </DropdownMenuItem>
         </DropdownMenuSubContent>
@@ -70,8 +70,8 @@ export function MoreMenu({ title, busy, deeds }: MoreMenuProps) {
     <Dialog open={open} onOpenChange={(to) => setOpen(to)}>
       <DialogTrigger render={button}>{dots}</DialogTrigger>
       <DialogContent>
-        <DialogHeader className="pr-10">
-          <DialogTitle className="truncate leading-normal">{title}</DialogTitle>
+        <DialogHeader>
+          <DialogTitle className="truncate">{title}</DialogTitle>
         </DialogHeader>
         <DeedCards deeds={deeds} close={() => setOpen(false)} />
       </DialogContent>
@@ -79,7 +79,8 @@ export function MoreMenu({ title, busy, deeds }: MoreMenuProps) {
   )
 }
 
-function DeedCards({ deeds, close }: { deeds: Deed[]; close: () => void }) {
+/** The same for a finger: cards of rows. What is asked first takes their place. */
+export function DeedCards({ deeds, close }: { deeds: Deed[]; close: () => void }) {
   const [asked, setAsked] = useState<Deed>()
   const row = ({ icon, onClick }: Deed, name: string) => (
     <Action

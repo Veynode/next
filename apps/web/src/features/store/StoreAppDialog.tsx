@@ -1,6 +1,6 @@
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { useQuery } from "@tanstack/react-query"
-import { EDIT_SERVER_PROTOCOL, type McpServerInfo, type StoreApp } from "@veynode/protocol"
+import type { McpServerInfo, StoreApp } from "@veynode/protocol"
 import { Button, DialogSubject, Spinner } from "@veynode/ui"
 
 import { useNodes } from "../../data/node"
@@ -9,8 +9,9 @@ import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { canSignIn, useServerSignIn } from "../../shell/server-sign-in"
 import { takeAway } from "../../shell/take-away"
-import { serverOf } from "./apps"
+import { serverOf, stateOf, wantsSignIn } from "./apps"
 import { StoreAppIcon, StoreAppPicture } from "./AppShelf"
+import { Facts } from "./parts"
 import { appsQuery } from "./queries"
 import { useInstallApp } from "./use-install-app"
 
@@ -19,12 +20,13 @@ export const StoreAppDialog: OverlayComponent = ({ overlay }) => {
   const there = useNodes().places.filter(({ view }) => view.status === "online")
   const { data, error, isLoading } = useQuery(appsQuery(there))
   const app = data?.find(({ id }) => id === overlay.param)
+  if (there.length === 0) return <DialogSubject icon={null} name="Not connected" />
   if (isLoading) return <DialogSubject icon={null} name={<Spinner />} />
   if (error) return <DialogSubject icon={null} name={error.message} />
-  if (!app || there.length === 0)
-    return <DialogSubject icon={null} name={app ? "Not connected" : "This App is not in the Marketplace any more"} />
+  if (!app) return <DialogSubject icon={null} name="This App is not in the Marketplace any more" />
   const { name, by, what, hasPicture, website, license, needs } = app
   const isProgram = app.npm !== undefined
+  const servers = there.map((place) => serverOf(app, place))
   return (
     <>
       <DialogSubject icon={<StoreAppIcon app={app} there={there} size={40} />} name={name} place={by} />
@@ -35,7 +37,10 @@ export const StoreAppDialog: OverlayComponent = ({ overlay }) => {
           <OnComputer key={placeKey(place)} app={app} place={place} isOnly={there.length === 1} />
         ))}
       </div>
-      <dl className="divide-y text-sm max-md:text-base [&>div]:flex [&>div]:justify-between [&>div]:gap-4 [&>div]:py-2.5 [&_dd]:min-w-0 [&_dd]:truncate [&_dt]:text-muted-foreground">
+      {servers.some((server) => server && stateOf(server) === "Installed") && (
+        <p className="text-sm text-muted-foreground">Ask an agent for it in a chat.</p>
+      )}
+      <Facts>
         {needs && (
           <div>
             <dt>Needs</dt>
@@ -56,7 +61,7 @@ export const StoreAppDialog: OverlayComponent = ({ overlay }) => {
             </a>
           </dd>
         </div>
-      </dl>
+      </Facts>
       <p className="text-sm text-muted-foreground">
         {isProgram
           ? "It runs on that computer with all your rights there, as any program you install."
@@ -71,8 +76,7 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
   const server = serverOf(app, place)
   if (isOnly && !server)
     return (
-      <Button size="lg" disabled={isInstalling} onClick={install}>
-        {isInstalling && <Spinner />}
+      <Button size="lg" busy={isInstalling} onClick={install}>
         Install
       </Button>
     )
@@ -84,6 +88,7 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
         {server && (
           <span className="block text-muted-foreground wrap-anywhere max-md:text-sm" aria-live="polite">
             {stateOf(server)}
+            {server.switchedOff ? " in Settings, MCP servers" : server.status === "failed" && `: ${server.error}`}
           </span>
         )}
       </div>
@@ -94,10 +99,9 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
           size="sm"
           variant="outline"
           aria-label={`Install on ${place.name}`}
-          disabled={isInstalling}
+          busy={isInstalling}
           onClick={install}
         >
-          {isInstalling && <Spinner />}
           Install
         </Button>
       )}
@@ -105,35 +109,25 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
   )
 }
 
-function stateOf({ status, error, switchedOff }: McpServerInfo): string {
-  if (switchedOff) return "Switched off in Settings, MCP servers"
-  if (status === "sign_in") return "Not signed in"
-  if (status === "failed") return `Not working: ${error}`
-  // The first time it may have to be downloaded.
-  return status === "connecting" ? "Starting" : "Installed"
-}
-
 function Manage({ place, server }: { place: Place; server: McpServerInfo }) {
   const navigator = useAppNavigator()
   const { signIn, isPending } = useServerSignIn(place)
-  const { name, status, switchedOff } = server
+  const { name } = server
   return (
     <>
-      {status === "sign_in" && !switchedOff && canSignIn(place) && (
-        <Button size="sm" disabled={isPending} onClick={() => signIn(server)}>
+      {wantsSignIn(server) && canSignIn(place) && (
+        <Button size="sm" busy={isPending} onClick={() => signIn(server)}>
           Sign in
         </Button>
       )}
-      {place.view.protocol >= EDIT_SERVER_PROTOCOL && (
-        <Button
-          size="sm"
-          variant="outline"
-          aria-label={`Edit on ${place.name}`}
-          onClick={() => navigator.openOverlay("server-edit", { param: `${placeKey(place)} ${name}` })}
-        >
-          Edit
-        </Button>
-      )}
+      <Button
+        size="sm"
+        variant="outline"
+        aria-label={`Edit on ${place.name}`}
+        onClick={() => navigator.openOverlay("server-edit", { param: `${placeKey(place)} ${name}` })}
+      >
+        Edit
+      </Button>
       <Button
         size="sm"
         variant="outline"

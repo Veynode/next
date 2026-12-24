@@ -18,12 +18,12 @@ const TIMES = 5;
 /** With fewer places than this it may still not fill the screen, and is up to twice as long. */
 const FEW = 16;
 
-/** What a page that has the log up to `after` gets, and with `part` no more than it needs. */
-export function logAfter(log: Log, { after, at, part }: Omit<Params<"session/open">, "sessionId">): LogPart {
+/** What a page that has the log up to `after` gets: no more than it needs. */
+export function logAfter(log: Log, { after, at, from }: Omit<Params<"session/open">, "sessionId">): LogPart {
   // The log of a computer that was put back to a day before is another one: shorter, or with other entries since then.
   const isOther = after > log.seq || (at !== undefined && !log.hasTime(at));
   const known = isOther ? 0 : after;
-  const start = part ? partStart(log, { from: part.from }) : 0;
+  const start = partStart(log, { from });
   const earlier = earlierThan(log, start);
   // It goes on where the page is.
   if (!earlier || earlier.seq <= known + 1) return { events: joined(newsAfter(log, known)) };

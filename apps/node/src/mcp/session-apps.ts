@@ -13,6 +13,7 @@ import {
   type SessionEntry,
   type SessionEvent,
 } from "@veynode/protocol";
+import { beginning } from "@veynode/protocol/printed";
 
 import type { AppView } from "../store/session-store";
 import type { RunTool } from "./offer";
@@ -61,6 +62,8 @@ export class SessionApps {
   readonly #servers: McpServers;
   readonly #session: AppsSession;
   readonly #notes = new Map<string, Note>();
+  /** Those the person did something in. The agent may have heard of it: that is no reason to take it back. */
+  readonly #pressed = new Set<string>();
   /** Those with a tab. */
   #tabs = new Set<string>();
   /** Tools the person allows in this session without a question, once they were read from its log. */
@@ -123,7 +126,7 @@ export class SessionApps {
     const uri = tool && viewOf(tool);
     if (!uri || !isEntry(tool)) throw new Error(`${name} does not have this App any more`);
     const [page, result] = await Promise.all([server.view(uri), server.call(toolName, {})]);
-    if (result.isError) throw new Error(textOf(result).slice(0, LONGEST_REASON));
+    if (result.isError) throw new Error(beginning(textOf(result), LONGEST_REASON));
     const id = crypto.randomUUID();
     const view = this.#session.keepView(page);
     const app = { id, server: name, tool: toolName, title: titleOf(tool), input: {}, view };
@@ -144,12 +147,22 @@ export class SessionApps {
       this.#session.log({ type: "app", app: { ...app, toolCallId: undefined, view } });
       this.#session.log({ type: "app_result", appId, result: shown.result });
     }
+    if (from.#pressed.has(appId)) this.#pressed.add(appId);
     const note = from.#notes.get(appId);
     if (!note) return;
     from.#notes.delete(appId);
     this.#notes.set(appId, note);
     from.#session.onNotes(from.notes);
     this.#session.onNotes(this.notes);
+  }
+
+  /** The node was started again: what their tools still had to show does not come any more. */
+  endComing(): void {
+    const without = new Set<string>();
+    for (const event of this.#session.events("app", "app_result"))
+      if (event.type === "app") without.add(event.app.id);
+      else if (event.type === "app_result") without.delete(event.appId);
+    for (const appId of without) this.#session.log({ type: "app_result", appId, result: null });
   }
 
   /** The agent has ended, and with it what a server kept for it. */
@@ -229,21 +242,39 @@ export class SessionApps {
     return server.read(uri);
   }
 
-  note(appId: string, text: string | null): void {
+  /** See `app/note` in the protocol. */
+  note(appId: string, text: string | null, pressed?: boolean): void {
     const { title, server } = this.#app(appId);
+    if (pressed) this.#pressed.add(appId);
+    // It was only opened, as on a second device, and says how it starts.
+    else if (pressed === false && this.#pressed.has(appId)) return;
     if (text === null) this.#notes.delete(appId);
     else this.#notes.set(appId, { title, server, did: this.#notes.get(appId)?.did ?? [], said: text });
     this.#session.onNotes(this.notes);
   }
 
-  /** What goes with the next prompt, for the agent. After this it is told. */
-  takeNotes(): { titles: string[]; blocks: ContentBlock[] } {
-    const notes = [...this.#notes.values()];
+  /** What goes with the next prompt, for the agent. After this it is told: `putBack` is for when it did not hear it. */
+  takeNotes(): { titles: string[]; blocks: ContentBlock[]; putBack: () => void } {
+    const taken = [...this.#notes];
+    const notes = taken.map(([, note]) => note);
     this.#notes.clear();
     if (notes.length > 0) this.#session.onNotes([]);
     return {
       titles: notes.map(({ title }) => title),
       blocks: notes.map((note) => ({ type: "text", text: tell(note) })),
+      putBack: () => {
+        if (taken.length === 0) return;
+        for (const [appId, note] of taken.splice(0)) {
+          // The person may have gone on in it.
+          const { said = null, did = [] } = this.#notes.get(appId) ?? {};
+          this.#notes.set(appId, {
+            ...note,
+            said: said ?? note.said,
+            did: [...note.did, ...did].slice(-MOST_TOLD),
+          });
+        }
+        this.#session.onNotes(this.notes);
+      },
     };
   }
 
@@ -393,7 +424,7 @@ function brief(text: string): string {
   const said = text.replace(/[\w+/=-]+/g, (word) =>
     word.length > LONGEST_WORD ? `(${word.length} characters of data)` : word,
   );
-  return said.length > TOLD ? `${said.slice(0, TOLD)}… (${said.length - TOLD} more characters)` : said;
+  return said.length > TOLD ? `${beginning(said, TOLD)}… (${said.length - TOLD} more characters)` : said;
 }
 
 /** In marks of its own, so that the agent does not take it for the person's words. */

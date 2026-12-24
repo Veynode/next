@@ -1,7 +1,8 @@
 import type { OverlayComponent } from "@veynode/navigation/react"
-import { Action, Actions, DialogHeader, DialogSubject, DialogTitle, PageRow } from "@veynode/ui"
+import { Action, Actions, DialogSubject, PageRow } from "@veynode/ui"
 import { ArchiveIcon, ArchiveRestoreIcon, BotIcon, CopyIcon, PaletteIcon, PencilIcon, Trash2Icon } from "lucide-react"
 
+import { Missing } from "../../shell/Missing"
 import { useSessionOf } from "../../shell/use-session-of"
 import { useWhere } from "./folder-name"
 import { NAMES, useSessionActions } from "./SessionActions"
@@ -16,12 +17,7 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
   const choice = useAgentChoice(session)
   const archive = useArchive(session)
   const where = useWhere()
-  if (!session)
-    return (
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">{missing}</DialogTitle>
-      </DialogHeader>
-    )
+  if (!session) return <Missing>{missing}</Missing>
   return (
     <>
       <DialogSubject icon={<SessionIcon session={session} size={28} />} name={session.title} place={where(session)} />

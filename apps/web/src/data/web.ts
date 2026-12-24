@@ -35,7 +35,7 @@ export class WebStore {
     const channel = ++this.#lastChannel
     this.#viewers.set(channel, { sessionId, tabId, viewer })
     return {
-      opened: this.request("web/open", { sessionId, tabId, channel, here: here !== undefined, page: here }),
+      opened: this.request("web/open", { sessionId, tabId, channel, here }),
       send: (text: string) => {
         const bytes = encoder.encode(text)
         const payload = new Uint8Array(bytes.length + 1)

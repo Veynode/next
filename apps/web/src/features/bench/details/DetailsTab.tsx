@@ -15,7 +15,9 @@ import { AgentIcon } from "../../../shell/AgentIcon"
 import { AppIcon } from "../../../shell/AppIcon"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { FolderIcon } from "../../../shell/FolderIcon"
+import { Problem } from "../../../shell/Problem"
 import { canSignIn, useServerSignIn } from "../../../shell/server-sign-in"
+import { tell } from "../../../shell/tell"
 import { editingCalls, outputsOf } from "../chat-edits"
 import { splitPath } from "../paths"
 import { useAll } from "../use-all"
@@ -39,7 +41,8 @@ export function DetailsTab({ session }: { session: Session }) {
   const { id, cwd, noFolder } = session
   const place = usePlace(id)
   const {
-    view: { name, agents, servers },
+    name,
+    view: { agents, servers },
   } = place
   const state = useOfSession(id, (view) => view.state)
   const { all } = useAll(id, "edits")
@@ -141,25 +144,32 @@ export function DetailsTab({ session }: { session: Session }) {
 /** How full its context is, and what is left of the account its agent runs on. */
 function Usage({ session, context }: { session: Session; context: SessionState["usage"] }) {
   const { limits, asleep, isFetching, read } = useQuota(session, usePage().active)
+  const [checked, setChecked] = useState(false)
+  // Who has asked for it gets an answer.
+  const isUntold = checked && !asleep && (limits === null || limits?.length === 0)
   const lines = [...(context ? [contextInWords(context)] : []), ...(limits ?? []).map(limitInWords)]
-  if (lines.length === 0 && !asleep) return null
+  if (lines.length === 0 && !asleep && !isUntold) return null
   return (
     <Section title="Usage">
       <div className="py-1 max-md:*:text-base">
         <UsageLines lines={lines} />
       </div>
-      {asleep && (
+      {(asleep || isUntold) && (
         <div className="flex h-8 items-center justify-between text-sm max-md:h-12 max-md:text-base">
           Plan usage
-          <Button
-            variant="ghost"
-            size="sm"
-            className={`-mr-3 text-muted-foreground ${buttonLook}`}
-            disabled={isFetching}
-            onClick={() => void read()}
-          >
-            {isFetching ? <Spinner className="size-3.5" /> : "Check"}
-          </Button>
+          {isUntold ? (
+            <span className="text-muted-foreground">Not told by this agent</span>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              className={`-mr-3 text-muted-foreground ${buttonLook}`}
+              disabled={isFetching}
+              onClick={() => void read().then(() => setChecked(true), tell)}
+            >
+              {isFetching ? <Spinner className="size-3.5" /> : "Check"}
+            </Button>
+          )}
         </div>
       )}
     </Section>
@@ -175,8 +185,9 @@ function Server({ place, server }: ServerProps) {
   const connect = useMutation(nodeMutation("server/connect", place.node))
   const { signIn, isPending } = useServerSignIn(place)
   return (
-    <Row icon={<AppIcon place={place} server={name} size={20} />} name={name} title={error ?? target}>
+    <Row icon={<AppIcon place={place} server={name} size={20} />} name={name} title={target}>
       {status === "connecting" && <Spinner className="size-3.5 max-md:size-5" />}
+      {status === "failed" && <Problem reason={error}>Not working</Problem>}
       {status === "failed" && (
         <Button
           variant="ghost"

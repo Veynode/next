@@ -1,7 +1,7 @@
 import type { Tool } from "@modelcontextprotocol/client";
 import type { McpServerConfig, McpServerInfo, OwnApp, Params } from "@veynode/protocol";
 
-import type { OwnAppStore } from "../store/own-apps";
+import type { ConfigStore } from "../store/config";
 import type { KeptServer, McpConfigStore } from "./config";
 import { McpServer } from "./server";
 import { logoOf } from "./logo";
@@ -25,16 +25,16 @@ export class McpServers {
   /** The node's. Known once it listens. */
   port = 0;
   readonly #store: McpConfigStore;
-  readonly #ownApps: OwnAppStore;
+  readonly #config: Pick<ConfigStore, "get">;
   readonly #programs: OwnPrograms;
   readonly #servers = new Map<string, McpServer>();
   readonly #own = new Map<OwnApp, McpServer>();
   readonly #logos = new Map<string, Promise<string | null>>();
   readonly #listeners = new Set<(which: "status" | "servers") => void>();
 
-  constructor(store: McpConfigStore, ownApps: OwnAppStore, programs: OwnPrograms) {
+  constructor(store: McpConfigStore, config: Pick<ConfigStore, "get">, programs: OwnPrograms) {
     this.#store = store;
-    this.#ownApps = ownApps;
+    this.#config = config;
     this.#programs = programs;
     for (const [name, config] of Object.entries(store.all())) this.#servers.set(name, this.#make(name, config));
   }
@@ -71,7 +71,7 @@ export class McpServers {
 
   /** The server of an App that comes with Veynode. No agent gets it, and it is in no list. */
   own(app: OwnApp): McpServer {
-    if (!this.#ownApps.has(app)) throw new Error("This App is switched off in Settings, MCP servers");
+    if (!this.#config.get()[app]) throw new Error("This App is switched off in Settings, MCP servers");
     const known = this.#own.get(app);
     if (known) return known;
     const command = this.#programs[app].map((word) => JSON.stringify(word)).join(" ");

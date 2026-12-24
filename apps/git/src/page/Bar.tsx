@@ -4,7 +4,7 @@ import { useState } from "react"
 
 import { BOTH_NEW, type GitStatus } from "../git"
 import { BranchPicker } from "./BranchPicker"
-import { newBranch, renameBranch, switchTo } from "./deeds"
+import { newBranch, push, renameBranch, switchTo } from "./deeds"
 import { ForceDialog } from "./ForceDialog"
 import { useNaming } from "./NameDialog"
 import { PullDialog } from "./PullDialog"
@@ -79,9 +79,11 @@ function BranchControl({ status }: { status: GitStatus }) {
   const [pulling, setPulling] = useState(false)
   /** What Git is at. One thing at a time: each changes what the next would start from. */
   const [busy, setBusy] = useState<"push" | "other">()
-  const { branch, hasRemote, upstream, ahead, behind } = status
+  const { branch, hasRemote, upstream, ahead, behind, wasHere } = status
   // A plain push would be refused. One to a branch of another name is Git's to refuse.
-  const replaces = ahead > 0 && behind > 0 && upstream?.endsWith(`/${branch}`) === true
+  const refused = ahead > 0 && behind > 0 && upstream?.endsWith(`/${branch}`) === true
+  // What somebody else has pushed is never replaced.
+  const replaces = refused && wasHere !== false
   const run = (what: typeof busy, request: Promise<unknown>) => {
     setBusy(what)
     void request.catch((error: Error) => toast.error(error.message)).finally(() => setBusy(undefined))
@@ -99,7 +101,7 @@ function BranchControl({ status }: { status: GitStatus }) {
         status={status}
         open={forcing && replaces}
         onOpenChange={setForcing}
-        onForce={() => run("push", act("force_push"))}
+        onForce={() => run("push", act("force_push", { on: branch }))}
         onPull={() => run("other", pull())}
       />
       <PullDialog
@@ -152,7 +154,7 @@ function BranchControl({ status }: { status: GitStatus }) {
             title={`Push ${commits}`}
             aria-label={`Push ${commits}`}
             disabled={busy !== undefined}
-            onClick={() => (replaces ? setForcing(true) : run("push", act("push")))}
+            onClick={() => (replaces ? setForcing(true) : refused ? setPulling(true) : run("push", push(branch)))}
           >
             {busy === "push" ? <Spinner /> : <ArrowUpIcon className="text-muted-foreground" />}
             {/* A phone keeps the room for the branch's name. */}

@@ -2,8 +2,9 @@ import { type OverlayComponent, useMode } from "@veynode/navigation/react"
 import { DialogHeader, DialogScroll, DialogTitle, SearchInput, Spinner } from "@veynode/ui"
 import { useState } from "react"
 
-import { useNode, useNodes } from "../../data/node"
-import type { Place } from "../../data/nodes"
+import { OWN, type Place } from "../../data/nodes"
+import { Missing } from "../../shell/Missing"
+import { usePlaceOf } from "../../shell/use-place-of"
 import { PastChats, usePastChats } from "./PastChats"
 
 const PAGE = 50
@@ -12,18 +13,9 @@ const MOST = 5000
 
 /** All the chats an agent has from elsewhere. The overlay is about `<agent>`, or `<agent>:<another computer>`. */
 export const HistoryDialog: OverlayComponent = ({ overlay, close }) => {
-  const [agent = "", computerId] = (overlay.param ?? "").split(":")
-  const { status } = useNode()
-  const { places } = useNodes()
-  const place = places.find(({ id }) => id === computerId)
-  if (place) return <History place={place} agent={agent} close={close} />
-  return (
-    <DialogHeader className="pr-10">
-      <DialogTitle className="leading-normal">
-        {status === "online" ? "This computer is not in Settings any more" : "Not connected"}
-      </DialogTitle>
-    </DialogHeader>
-  )
+  const [agent = "", computer = OWN] = (overlay.param ?? "").split(":")
+  const { place, missing } = usePlaceOf(computer)
+  return place ? <History place={place} agent={agent} close={close} /> : <Missing>{missing}</Missing>
 }
 
 function History({ place, agent, close }: { place: Place; agent: string; close: () => void }) {
@@ -36,8 +28,8 @@ function History({ place, agent, close }: { place: Place; agent: string; close: 
   const name = place.view.agents.find(({ id }) => id === agent)?.name ?? "this agent"
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="truncate leading-normal">Earlier chats of {name}</DialogTitle>
+      <DialogHeader>
+        <DialogTitle className="truncate">Earlier chats of {name}</DialogTitle>
       </DialogHeader>
       <SearchInput
         label="Search by title or folder"

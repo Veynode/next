@@ -74,6 +74,7 @@
   --room: 252px;
   &:has(> :nth-child(3)) {
     --room: 356px;
+    --button-side: 10px; /* a phone of 360px has room for three of them */
   }
   position: absolute;
   z-index: var(--layer-page);
@@ -93,11 +94,7 @@
   }
   [data-slot="selection-bar"] [data-slot="button"] {
     --control: 40px;
-    padding-inline: 14px;
-  }
-  /* A phone of 360px has room for three of them. */
-  [data-slot="selection-bar"]:has(> :nth-child(3)) [data-slot="button"] {
-    padding-inline: 10px;
+    padding-inline: var(--button-side, 14px);
   }
   /* Over the composer's last row, as a part of it: the talk above it stays as it is, and what is attached too. */
   [data-slot="selection-bar"][data-seated] {

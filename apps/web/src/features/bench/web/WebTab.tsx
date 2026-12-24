@@ -31,7 +31,7 @@ import { AllowBrowser } from "./AllowBrowser"
 import { AgentPointer } from "./AgentPointer"
 import { Debug, type DebugPart } from "./Debug"
 import { NoBrowser } from "./NoBrowser"
-import { type LivePage, problemOf } from "./page"
+import { hostOf, type LivePage, problemOf } from "./page"
 import { pictureOfPage } from "./pick"
 import { OverPage } from "./OverPage"
 import { Picking } from "./Picking"
@@ -56,7 +56,6 @@ export function WebTab({ session, tab }: { session: Session; tab: Tab }) {
   // The person's own is another program, also for the window on that computer.
   const isHere = !yoursAt(place) && showsPages(place.isHere)
   if (status !== "online" && !isHere) return <NotConnected place={place} />
-  if (!isHere && !webEngines) return <Instead title={`Update Veynode on ${place.name} to see web pages`} />
   if (!isHere && webEngines && engineOf(webEngines, config.web) === undefined) return <NoBrowser place={place} />
   // Another browser has another page.
   return <Browser key={isHere ? "here" : config.web.engine} session={session} tab={tab} place={place} isHere={isHere} />
@@ -113,7 +112,7 @@ function Shown({
   isSeen: boolean
 }) {
   const view = usePageView(page)
-  const { url, isLoading, canGoBack, canGoForward, lines, loads, problem, isAudible, uses } = view
+  const { url, isLoading, canGoBack, canGoForward, lines, loads, problem, isLeaving, isAudible, uses } = view
   const yours = yoursAt(place)
   const open = useOpenTab(session.id)
   const talk = useTalk()
@@ -308,11 +307,15 @@ function Shown({
               {isEmpty && <div className="absolute inset-0 bg-background" />}
               {problem !== undefined && (
                 <div className="absolute inset-0 flex bg-background pb-[var(--page-foot,0px)]">
-                  <Empty title={problemOf(problem, url, place.isHere ? "this computer" : place.name)}>
-                    <Button variant="outline" onClick={() => page.reload()}>
-                      Try again
-                    </Button>
-                  </Empty>
+                  {isLeaving ? (
+                    <Empty title={`Loading ${hostOf(url)}`} />
+                  ) : (
+                    <Empty title={problemOf(problem, url, place.isHere ? "this computer" : place.name)}>
+                      <Button variant="outline" onClick={() => page.reload()}>
+                        Try again
+                      </Button>
+                    </Empty>
+                  )}
                 </div>
               )}
               {isPicking && !problem && (

@@ -22,9 +22,11 @@ import type {
 import {
   pathIn,
   beginningOf,
+  inputOf,
   isLong,
   linkedSizesOf,
   mentionsOf,
+  metaOf,
   namedPictureOf,
   outlivesTurn,
   patchIn,
@@ -629,9 +631,12 @@ function update(timeline: Growing, said: SessionUpdate, base: { id: string; seq:
       const text = textOf(content)
       if (!text) return
       const last = lastOf(timeline, parent)
-      // The same message goes on, unless something came between its parts.
       const sizes = linkedSizesOf(content)
-      if (last?.kind === "text" && (!messageId || !last.messageId || last.messageId === messageId))
+      // The same message goes on, unless something came between its parts: without a name for it, also the turn's end.
+      if (
+        last?.kind === "text" &&
+        (messageId && last.messageId ? last.messageId === messageId : last.turnEndedAt === undefined)
+      )
         return replace(timeline, last, {
           ...last,
           text: last.text + text,
@@ -699,7 +704,8 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
     locations: [],
   }
   const toolKind = said.kind ?? old.toolKind
-  const { app: byApp, workflow } = record(said._meta?.veynode)
+  const { app: byApp, workflow, more } = metaOf(said._meta).veynode ?? {}
+  const { command, content: written, description } = inputOf(said.rawInput)
   const item: ToolItem = {
     ...old,
     title: titleOf(said.title || old.title, toolKind, said.locations ?? old.locations),
@@ -713,23 +719,27 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
           : said.status
             ? "running"
             : old.status,
-    written: writtenOf(said.rawInput) ?? old.written,
+    written: written ?? old.written,
     content: said.content ?? old.content,
     pictures: said.content ? picturesIn(said.content) : old.pictures,
     locations: said.locations ?? old.locations,
-    command: commandOf(said.rawInput) ?? old.command,
-    purpose: purposeOf(said.rawInput) ?? old.purpose,
+    command: commandOf(command) ?? old.command,
+    // Claude has one for each command. Other tools have a field of this name for other things.
+    purpose: (toolKind === "execute" || command !== undefined ? description?.trim() : undefined) || old.purpose,
     ...terminalOf(said._meta, old.output),
     ...(ask && { ask }),
-    ...((known?.more !== undefined || record(said._meta?.veynode).more === true) && { more: base.seq }),
+    ...((known?.more !== undefined || more === true) && { more: base.seq }),
     ...(typeof byApp === "string" && { byApp }),
     ...(outlivesTurn(said) && { outlives: true }),
     ...(workflow !== undefined && { workflow: workflow as Workflow }),
   }
-  const { status, written, content } = item
+  const { status, content } = item
   const path = item.locations[0]?.path
   const patch = patchIn(said.rawOutput)
-  const diff = writtenDiff({ kind: toolKind, completed: status === "completed", path, written, patch }, content)
+  const diff = writtenDiff(
+    { kind: toolKind, completed: status === "completed", path, written: item.written, patch },
+    content,
+  )
   if (diff) item.content = [diff]
   if (known) timeline.items[place] = item
   else push(timeline, item, at)
@@ -838,40 +848,18 @@ function textOf(block: ContentBlock): string {
   return block.type === "resource" && "text" in block.resource ? block.resource.text : ""
 }
 
-const record = (value: unknown): Record<string, unknown> =>
-  value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {}
-
 type Meta = { [key: string]: unknown } | null | undefined
 
 /** Claude's adapter says so which subagent an update is from. */
-function parentOf(meta: Meta): string | undefined {
-  const id = record(meta?.claudeCode).parentToolUseId
-  return typeof id === "string" ? id : undefined
-}
+const parentOf = (meta: Meta): string | undefined => metaOf(meta).claudeCode?.parentToolUseId
 
-function writtenOf(input: unknown): string | undefined {
-  const { content } = record(input)
-  return typeof content === "string" ? content : undefined
-}
-
-function commandOf(input: unknown): string | undefined {
-  const { command } = record(input)
-  if (typeof command !== "string") return undefined
-  // Codex runs everything in a login shell. What it runs there is the title it gives.
-  return /^\S*\/(ba|z)?sh -lc /.test(command) ? undefined : command
-}
-
-/** Claude has one for each command. Other tools have a field of this name for other things. */
-function purposeOf(input: unknown): string | undefined {
-  const { command, description } = record(input)
-  return typeof command === "string" && typeof description === "string" ? description.trim() || undefined : undefined
-}
+/** Codex runs everything in a login shell. What it runs there is the title it gives. */
+const commandOf = (command: string | undefined): string | undefined =>
+  command === undefined || /^\S*\/(ba|z)?sh -lc /.test(command) ? undefined : command
 
 /** A command's output, in the adapters' own fields: a `delta` goes behind what there is, the other replaces it. */
 function terminalOf(meta: Meta, before: string | undefined): Pick<ToolItem, "output" | "exitCode"> {
-  const whole = record(meta?.terminal_output).data
-  const more = record(meta?.terminal_output_delta).data
-  const code = record(meta?.terminal_exit).exit_code
-  const output = typeof whole === "string" ? whole : typeof more === "string" ? (before ?? "") + more : undefined
-  return { ...(output !== undefined && { output }), ...(typeof code === "number" && { exitCode: code }) }
+  const { terminal_output: whole, terminal_output_delta: more, terminal_exit: exit } = metaOf(meta)
+  const output = whole?.data ?? (more && (before ?? "") + more.data)
+  return { ...(output !== undefined && { output }), ...(exit && { exitCode: exit.exit_code }) }
 }

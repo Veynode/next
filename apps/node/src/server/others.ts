@@ -1,13 +1,5 @@
 import type { Stream } from "@veynode/link";
-import {
-  type Computer,
-  type Method,
-  type NodeMessage,
-  OLDEST_PROTOCOL,
-  type Params,
-  PROTOCOL_VERSION,
-  type Results,
-} from "@veynode/protocol";
+import { type Computer, type Method, type NodeMessage, type Params, type Results, speaksWith } from "@veynode/protocol";
 
 import type { OtherComputer } from "../mcp/other-computer";
 
@@ -53,14 +45,14 @@ export class Others {
         name,
         said,
         look: async () => (online ? await this.#line(id).look() : NOT_CONNECTED),
-        ask: async (method, params) => {
+        run: async (params) => {
           if (!online) throw new Error(`${name} ${NOT_CONNECTED}`);
-          return await this.#line(id).ask(method, params);
+          return await this.#line(id).ask("computer_use/run", params);
         },
-        tell: (method, params) => {
+        release: (params) => {
           if (online && (this.#lines.has(id) || this.#lost.has(id)))
             this.#line(id)
-              .ask(method, params)
+              .ask("computer_use/release", params)
               .catch(() => {});
         },
       };
@@ -171,10 +163,8 @@ class Line {
     }
     switch (message.event) {
       case "hello": {
-        const { protocol, oldest, hasScreen, config } = message;
-        // One that says nothing of its screen is from before agents could use that of another computer.
-        const isOther = protocol < OLDEST_PROTOCOL || PROTOCOL_VERSION < oldest || hasScreen === undefined;
-        if (isOther) this.#never = "has another version of Veynode, and one of the two has to be updated";
+        const { hasScreen, config } = message;
+        if (!speaksWith(message)) this.#never = "has another version of Veynode, and one of the two has to be updated";
         else if (!hasScreen) this.#never = "has no apps that agents can use";
         this.#hear({ event: "config", config });
         return this.#ready.resolve();

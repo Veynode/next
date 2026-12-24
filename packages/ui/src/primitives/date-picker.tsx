@@ -46,8 +46,8 @@ export function DatePicker({ label, value, min, onChange }: MomentProps) {
       <Dialog open={open} onOpenChange={(to) => setOpen(to)}>
         <DialogTrigger render={button} />
         <DialogContent initialFocus={day}>
-          <DialogHeader className="pr-10">
-            <DialogTitle className="leading-normal">{label}</DialogTitle>
+          <DialogHeader>
+            <DialogTitle>{label}</DialogTitle>
           </DialogHeader>
           {calendar}
         </DialogContent>

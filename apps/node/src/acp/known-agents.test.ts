@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -55,7 +55,11 @@ const add = () => agents.add({ name: "Mine", command, env: {} });
 const only = async () => (await agents.list())[0]!;
 
 test("an agent of one's own is there from then on, and is signed in to in the browser", async () => {
-  expect(await add()).toBe(false);
+  const adding = add();
+  // No update of Veynode by itself meanwhile.
+  expect(agents.isInstalling()).toBe(true);
+  expect(await adding).toBe(false);
+  expect(agents.isInstalling()).toBe(false);
   expect(new KnownAgents([], home).installed()).toMatchObject([{ name: "Mine" }]);
   const { id, signedIn } = await only();
   expect(signedIn).toBe(false);
@@ -63,6 +67,22 @@ test("an agent of one's own is there from then on, and is signed in to in the br
   await expect(agents.signIn(id, "yes", () => {})).rejects.toThrow("nobody is signed in");
   expect(await agents.signIn(id, "browser", () => {})).toBeNull();
   expect((await only()).signedIn).toBeUndefined();
+});
+
+test("which agents there are is known without starting any", async () => {
+  const version = mock(() => Promise.resolve("1.0"));
+  agents.close();
+  agents = new KnownAgents([{ id: "own", name: "Own", command: () => ["own"], signIn: "", version }], home);
+  await add();
+  const [own, added] = await agents.list();
+  expect(own).toMatchObject({ id: "own", installed: true, version: "1.0" });
+  // It was signed in to since: whoever starts it sees that.
+  writeFileSync(join(home, "signed-in"), "");
+  expect(await agents.list(true)).toMatchObject([
+    { id: "own", installed: true },
+    { id: added!.id, installed: true, signedIn: false },
+  ]);
+  expect(version).toHaveBeenCalledTimes(1);
 });
 
 test("a sign-in in a terminal gets the agent's own command, and its variables", async () => {
@@ -92,6 +112,26 @@ test("a chat of one that was removed still finds it, and hears why it does not s
   await expect(checkAgent(program)).rejects.toThrow("Mine is not installed");
   await add();
   await checkAgent(program);
+});
+
+test("one whose files cannot be deleted yet is removed all the same, and its chats are told", async () => {
+  await add();
+  const { id } = await only();
+  const folder = join(home, "agents", id);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "in-use"), "");
+  chmodSync(folder, 0o500);
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  const stale: (string | undefined)[] = [];
+  agents.onChange((one) => stale.push(one));
+  try {
+    agents.remove(id);
+    expect(warn).toHaveBeenCalledTimes(1);
+  } finally {
+    chmodSync(folder, 0o700);
+    warn.mockRestore();
+  }
+  expect(stale).toEqual([id]);
 });
 
 test("the way to sign in from before it was in ACP is one in a terminal", () => {
@@ -142,7 +182,7 @@ test("a zip is unpacked, and is not taken for the program", async () => {
   }
 });
 
-test("a package whose names are all for one script has a program", async () => {
+test("a package comes from a mirror at any address, and has a program when its names are all for one script", async () => {
   const folder = mkdtempSync(join(tmpdir(), "veynode-install-"));
   const about = { name: "@some/cli", version: "1.0.0", bin: { some: "run.js", other: "run.js" } };
   const tarball = await new Bun.Archive(
@@ -154,14 +194,16 @@ test("a package whose names are all for one script has a program", async () => {
     fetch: ({ url }): Response =>
       url.endsWith(".tgz")
         ? new Response(tarball)
-        : Response.json({
-            name: about.name,
-            "dist-tags": { latest: "1.0.0" },
-            versions: { "1.0.0": { ...about, dist: { tarball: `${server.url.href}cli.tgz` } } },
-          }),
+        : !url.includes("/mirror/npm/")
+          ? new Response(null, { status: 404 })
+          : Response.json({
+              name: about.name,
+              "dist-tags": { latest: "1.0.0" },
+              versions: { "1.0.0": { ...about, dist: { tarball: `${server.url.href}cli.tgz` } } },
+            }),
   });
   const before = process.env.VEYNODE_REGISTRY;
-  process.env.VEYNODE_REGISTRY = server.url.href;
+  process.env.VEYNODE_REGISTRY = `${server.url.href}mirror/npm`;
   try {
     const got = await install(join(folder, "1"), {
       kind: "npm",

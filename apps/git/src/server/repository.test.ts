@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { GitStatus } from "../git";
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { explain, git } from "./command";
@@ -12,7 +12,8 @@ eachInItsOwn();
 
 test("a folder outside a repository has none, and one of Veynode's own does not take the one around it", async () => {
   expect(await Repository.of(home)).toBeNull();
-  expect(await (await Repository.of(join(top, "src")))?.status()).toMatchObject({ top });
+  expect(await (await Repository.of(join(top, "src")))?.status()).toMatchObject({ top, folder: "src/" });
+  expect(await (await open()).status()).toMatchObject({ top, folder: "" });
   expect(await Repository.of(join(top, "src"), true)).toBeNull();
   await expect(Repository.of(join(top, "nowhere"))).rejects.toThrow("not there any more");
 });
@@ -106,6 +107,23 @@ test("a branch is compared with where it left the main one", async () => {
   await expect(repository.switchTo("nowhere", false)).rejects.toThrow("nowhere");
 });
 
+test("only the files that differ are compared, and none of them is missed", async () => {
+  put("two words *.txt", "x\n");
+  await firstCommit();
+  await run("switch", "--quiet", "--create", "feature");
+  put("a.txt", "three\n");
+  put("src/b.txt", "c\n");
+  await run("commit", "--quiet", "--all", "--message=on the branch");
+  // As on the main branch again, but not committed.
+  put("a.txt", "one\ntwo\n");
+  put("two words *.txt", "y\n");
+  await run("rm", "--quiet", "gone.txt");
+  const { uncommitted, wholeBranch } = await (await open()).status();
+  const both = ["deleted gone.txt +0 -1", "changed two words *.txt +1 -1"];
+  expect(brief(uncommitted)).toEqual(["changed a.txt +2 -1", ...both]);
+  expect(brief(wholeBranch!)).toEqual([both[0]!, "changed src/b.txt +1 -1", both[1]!]);
+});
+
 test("a new branch is pushed to one of its name, and a pull brings what others pushed", async () => {
   await firstCommit();
   await withRemote();
@@ -139,7 +157,7 @@ test("a commit that is pushed can be replaced there too, but not one that was ne
   const there = () => git(home, ["--git-dir=remote.git", "log", "--format=%s", "main"]).then(String);
   await amend("Better");
   const status = await repository.status();
-  expect(status).toMatchObject({ upstream: "origin/main", ahead: 1, behind: 1 });
+  expect(status).toMatchObject({ upstream: "origin/main", ahead: 1, behind: 1, wasHere: true });
   const replaced = await repository.log({ ref: "refs/remotes/origin/main", without: "HEAD" }, 0, 5);
   expect(replaced.commits.map(({ subject }) => subject)).toEqual(["first"]);
   await expect(repository.push()).rejects.toThrow("rejected");
@@ -157,11 +175,12 @@ test("a commit that is pushed can be replaced there too, but not one that was ne
   await expect(repository.forcePush()).rejects.toThrow("never here. Nothing was pushed");
   // Also when the last fetch has brought them.
   await repository.fetch();
+  expect(await repository.status()).toMatchObject({ ahead: 1, behind: 2, wasHere: false });
   await expect(repository.forcePush()).rejects.toThrow("never here. Nothing was pushed");
   expect(await there()).toBe("Theirs\nBetter\n");
 });
 
-test("a branch that follows one of another name is not pushed to that", async () => {
+test("a branch that follows one of another name is not pushed to that, but to one of its own when asked", async () => {
   await firstCommit();
   await withRemote();
   const repository = await open();
@@ -169,9 +188,25 @@ test("a branch that follows one of another name is not pushed to that", async ()
   await run("switch", "--quiet", "--create", "feature", "--track", "origin/main");
   put("a.txt", "f\n");
   await repository.commit({ message: "Feature", paths: null });
-  await expect(repository.push()).rejects.toThrow("upstream branch");
+  await expect(repository.push()).rejects.toThrow("This branch follows another one, origin/main");
   await expect(repository.forcePush()).rejects.toThrow("none of its name");
+  await repository.push("feature", true);
+  expect(await repository.status()).toMatchObject({ upstream: "origin/feature", ahead: 0, behind: 0 });
   expect(await run("rev-parse", "origin/main")).toBe(await run("rev-parse", "main"));
+  // One made here follows none, also where Git is told to have it follow the one it starts from.
+  await run("config", "branch.autoSetupMerge", "always");
+  await repository.switchTo("another", true);
+  expect((await repository.status()).upstream).toBeNull();
+});
+
+test("a hook of a push runs in the locale of the person", async () => {
+  await firstCommit();
+  await withRemote();
+  const hook = `#!/bin/sh\n[ "$LC_ALL" = "${process.env.LC_ALL ?? ""}" ]\n`;
+  writeFileSync(join(top, ".git/hooks/pre-push"), hook, { mode: 0o755 });
+  const repository = await open();
+  await repository.push();
+  await repository.forcePush();
 });
 
 test("a branch whose name starts with a plus does not overwrite the one without it", async () => {
@@ -223,6 +258,30 @@ test("a change to a file or by a Git command is seen, and looking changes nothin
   }
 });
 
+test("what Git ignores is told from what it may show", async () => {
+  put(".gitignore", "dist\n*.log\n");
+  put("kept.log", "in a commit all the same\n");
+  mkdirSync(join(top, "dist"));
+  put("dist/kept.txt", "this too\n");
+  await run("add", "--force", "--all");
+  await firstCommit();
+  const repository = await open();
+  const inside = Array.from({ length: 1000 }, (_, i) => `apps/web/dist/${i % 100}/${i}.js`);
+  mkdirSync(join(top, "apps/web/dist"), { recursive: true });
+  expect(await repository.ignores(["dev.log", "dist/new.txt"])).toBe(true);
+  expect(await repository.ignores(inside)).toBe(true);
+  // With as many further out as are asked about at once.
+  mkdirSync(join(top, "apps/dist"));
+  expect(await repository.ignores([...inside.map((path) => path.replace("web/", "")), ...inside])).toBe(true);
+  for (const path of ["a.txt", "new.txt", "kept.log", "dist/kept.txt", "apps/web/new.ts"])
+    expect(await repository.ignores([path, ...inside])).toBe(false);
+  // It ignores itself, and with it goes what was seen before.
+  mkdirSync(join(top, "own"));
+  put("own/.gitignore", "*\n");
+  expect(await repository.ignores(["own/new.txt"])).toBe(true);
+  expect(await repository.ignores(["own/.gitignore"])).toBe(false);
+});
+
 test("a second worktree is watched where its branch is kept", async () => {
   await firstCommit();
   await run("worktree", "add", "--quiet", "../second");
@@ -235,6 +294,42 @@ test("what Git says is cut to what went wrong", () => {
   expect(
     explain("To example.com\n ! [rejected] main -> main (fetch first)\nerror: failed to push\nhint: pull first\n"),
   ).toBe("! [rejected] main -> main (fetch first)\nfailed to push");
+  expect(
+    explain(
+      "error: Your local changes to the following files would be overwritten by checkout:\n\ta.txt\n\tb.txt\n" +
+        "Please commit your changes or stash them before you switch branches.\nAborting\n",
+    ),
+  ).toBe("Your local changes to the following files would be overwritten by checkout:\na.txt\nb.txt");
+  // These lines alone say nothing of the reason.
+  const failed = "error: failed to push some refs to 'example.com'\n";
+  expect(explain(`$ lint\nsrc/a.ts:3 no-unused-vars\nerror: script "lint" exited with code 1\n`)).toBe(
+    '$ lint\nsrc/a.ts:3 no-unused-vars\nscript "lint" exited with code 1',
+  );
+  expect(
+    explain(
+      `remote: \nremote: A secret in a.txt        \nTo example.com\n ! [remote rejected] main -> main (hook declined)\n${failed}`,
+    ),
+  ).toBe(
+    "A secret in a.txt\n! [remote rejected] main -> main (hook declined)\nfailed to push some refs to 'example.com'",
+  );
+  expect(
+    explain(
+      "ssh: connect to host example.com port 22: Connection refused\nfatal: Could not read from remote repository.\n\n" +
+        "Please make sure you have the correct access rights\nand the repository exists.\n",
+    ),
+  ).toBe("ssh: connect to host example.com port 22: Connection refused\nCould not read from remote repository.");
+  expect(explain(failed, "2 of 10 tests failed\n")).toBe(
+    "2 of 10 tests failed\nfailed to push some refs to 'example.com'",
+  );
+  // A hook may have said it on either, or have had nothing against it.
+  const script = 'error: script "lint" exited with code 1\n';
+  expect(explain(`$ lint\n${script}${failed}`, "src/a.ts:3 no-unused-vars\n")).toBe(
+    "$ lint\nsrc/a.ts:3 no-unused-vars\nscript \"lint\" exited with code 1\nfailed to push some refs to 'example.com'",
+  );
+  const declined = "! [remote rejected] main -> main (hook declined)";
+  expect(explain(`remote: A secret in a.txt\n${declined}\n${failed}`, "10 of 10 tests passed\n")).toBe(
+    `A secret in a.txt\n${declined}\nfailed to push some refs to 'example.com'`,
+  );
   expect(explain("On branch main\nnothing to commit, working tree clean\n")).toBe(
     "On branch main\nnothing to commit, working tree clean",
   );

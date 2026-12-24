@@ -1,11 +1,11 @@
 import { Button, Spinner } from "@veynode/ui"
 
-import { useNode, useNodes, useOwnName } from "../data/node"
-import type { Place } from "../data/nodes"
+import { node, useNode, useNodes, useOwnName } from "../data/node"
+import { type Place, tooOld } from "../data/nodes"
 import { later } from "./later"
 import { HomeButton, Lost, LostButton } from "./Lost"
 import { Empty } from "./Page"
-import { newsOf, tryNow } from "./reach"
+import { newsOf, useWayBack } from "./reach"
 import { useWhyMissing } from "./use-session-of"
 
 /**
@@ -18,16 +18,14 @@ export function useNeverStarted(): boolean {
   return status === "locked" || (status === "offline" && name === "")
 }
 
-/** Most people never see it. */
+/** Most pages never need it, and the first script has no room for it. */
 export const StartVeynode = later(
   async () => (await import("./StartVeynode")).StartVeynode,
-  <div className="grid flex-1 place-items-center">
-    <Spinner />
-  </div>,
+  <Spinner className="m-auto" />,
 )
 
 type NotConnectedProps = {
-  /** Whose node it is. Without a word it is that of the computer the page comes from. */
+  /** Whose node it is. Without a word it is that of the computer the page comes from, or of one that is too old. */
   place?: Place | undefined
   /** It is what the person came for, not something beside it: there is room to say how Veynode is started. */
   main?: boolean
@@ -35,14 +33,18 @@ type NotConnectedProps = {
 
 /** In place of what only a computer's node can tell. */
 export function NotConnected({ place, main = false }: NotConnectedProps) {
-  const { status: own, reach: ownReach } = useNode()
-  const [first] = useNodes().places
+  const { places } = useNodes()
+  const ownView = useNode()
+  const own = ownView.status
   const ownName = useOwnName().name
   const neverStarted = useNeverStarted()
   // Without the node of the one the page comes from there is no way to another one's.
-  const other = own === "online" && place?.id !== undefined ? place : undefined
-  const name = other?.name ?? ownName
-  const status = other?.view.status ?? own
+  const which = place ?? places.find(({ view }) => view.status === "outdated")
+  const other = own === "online" && which?.id !== undefined ? which : undefined
+  const at = other ?? { name: ownName, isHere: places[0]?.isHere ?? false, reach: ownView.reach, view: ownView, node }
+  const back = useWayBack(at)
+  const { name, reach, view } = at
+  const { status } = view
   if (main && neverStarted) return <StartVeynode />
   if (status === "connecting")
     return (
@@ -50,8 +52,6 @@ export function NotConnected({ place, main = false }: NotConnectedProps) {
         <Spinner />
       </div>
     )
-  const reach = other?.reach ?? ownReach
-  const at = other ?? { name, isHere: first?.isHere ?? false, reach }
   if (reach === "lapse" || reach === "reconnecting")
     return (
       <div role="status" className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
@@ -59,27 +59,32 @@ export function NotConnected({ place, main = false }: NotConnectedProps) {
         {newsOf(at)}
       </div>
     )
+  const old = tooOld(view)
   const [title, detail] =
-    status === "outdated"
-      ? [`This page and Veynode on ${name} are different versions`, "Update Veynode, then reload."]
-      : status === "locked"
-        ? ["This browser does not know Veynode's key yet", "Run vn in a terminal, and open the address it prints."]
-        : [
-            newsOf(at) ?? "Not connected",
-            reach === "off"
-              ? "This page connects as soon as it is there."
-              : `${at.isHere ? "Veynode does not run on this computer" : `Veynode does not run on ${name}, or it cannot be reached`}. This page keeps trying.`,
+    old === "computer"
+      ? [`Veynode on ${name} is too old for this page`, "This page connects as soon as it is updated."]
+      : old === "page"
+        ? [
+            `This page is too old for Veynode on ${name}`,
+            "Reload it. If it stays as it is, update the computer or the gateway it comes from.",
           ]
-  const again = status === "offline" && reach !== "off" && (() => tryNow(place))
+        : status === "locked"
+          ? ["This browser does not know Veynode's key yet", "Run vn in a terminal, and open the address it prints."]
+          : [
+              newsOf(at) ?? "Not connected",
+              reach === "off"
+                ? "This page connects as soon as it is there."
+                : `${at.isHere ? "Veynode does not run on this computer" : `Veynode does not run on ${name}, or it cannot be reached`}. This page keeps trying.`,
+            ]
   return main ? (
     <Lost mood="inactive" title={title} detail={detail}>
-      {again && <LostButton onClick={again}>Try now</LostButton>}
+      {back && <LostButton onClick={back.act}>{back.label}</LostButton>}
     </Lost>
   ) : (
     <Empty title={`${title}. ${detail}`}>
-      {again && (
-        <Button variant="outline" onClick={again}>
-          Try now
+      {back && (
+        <Button size="sm" variant="outline" onClick={back.act}>
+          {back.label}
         </Button>
       )}
     </Empty>

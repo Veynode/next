@@ -1,4 +1,5 @@
 import type { McpServerInfo, Params, StoreApp } from "@veynode/protocol"
+import { hasWords } from "@veynode/ui"
 
 import type { Place } from "../../data/nodes"
 
@@ -16,11 +17,17 @@ export const serverOf = (app: StoreApp, place: Place): McpServerInfo | undefined
       : target.split(/\s+/).some((word) => word.replace(/(?<=.)@[^/@]*$/, "") === app.npm),
   )
 
-/** Those with all the words the person looks for. */
-export function foundApps(apps: StoreApp[], find: string): StoreApp[] {
-  const words = find.toLowerCase().split(/\s+/)
-  return apps.filter(({ name, by, what }) => {
-    const text = `${name} ${by} ${what}`.toLowerCase()
-    return words.every((word) => text.includes(word))
-  })
+export const wantsSignIn = ({ status, switchedOff }: McpServerInfo): boolean => status === "sign_in" && !switchedOff
+
+/** How that is, in a word or two. */
+export function stateOf({ status, switchedOff }: McpServerInfo) {
+  if (switchedOff) return "Switched off"
+  if (status === "sign_in") return "Not signed in"
+  if (status === "failed") return "Not working"
+  // The first time it may have to be downloaded.
+  return status === "connecting" ? "Starting" : "Installed"
 }
+
+/** Those with all the words the person looks for. */
+export const foundApps = (apps: StoreApp[], find: string): StoreApp[] =>
+  apps.filter(({ name, by, what }) => hasWords(`${name} ${by} ${what}`, find))

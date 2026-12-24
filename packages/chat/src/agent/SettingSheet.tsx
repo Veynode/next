@@ -93,7 +93,7 @@ export function Sheet({ trigger, title, pages = {}, onOpen, finalFocus, children
               <ChevronLeftIcon />
             </Button>
           )}
-          <DialogTitle className="relative min-w-0 leading-normal">
+          <DialogTitle className="relative min-w-0">
             <AnimatePresence initial={false} mode="popLayout">
               <motion.span
                 key={shown}

@@ -15,13 +15,9 @@ export const addPasskeyQuery = queryOptions({
   staleTime: Infinity,
 })
 
-/** The first version that answers this. */
-const SITES_SINCE = 35
-
 /** The sites that may know who the person is, in the browser of a computer. It may have to start for that. */
 export const sitesQuery = (place: Place) =>
   queryOptions({
     queryKey: ["web-sites", place.id],
     queryFn: (): Promise<Results["web/sites"]> => place.node.request("web/sites", {}),
-    enabled: place.view.protocol >= SITES_SINCE,
   })

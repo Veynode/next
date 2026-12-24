@@ -15,6 +15,14 @@ export type WebConfig = {
   closedToAgents: string[];
 };
 
+/** The name of the site that somebody wrote as a name, with a `*.` before it or as an address. It is as a page's host is. */
+export function siteIn(text: string): string | undefined {
+  const said = text.trim().replace(/^[a-z][a-z\d+.-]*:\/+/i, "");
+  const url = `http://${said.replace(/^\*?\.+/, "")}`;
+  const host = URL.canParse(url) ? new URL(url).hostname.replace(/\.$/, "") : "";
+  return /^([\w-]+(\.[\w-]+)*|\[[\da-f:]+\])$/.test(host) ? host : undefined;
+}
+
 /** Whether a host is one of a site's: `mail.example.com` is of `example.com`. */
 export const isOfSite = (host: string, site: string): boolean => host === site || host.endsWith(`.${site}`);
 
@@ -173,6 +181,9 @@ export function addressOf(text: string): string {
 export type PageIcon = { png: string; ink?: "dark" | "light" | undefined };
 /** So long it may be: each device gets those of all tabs with them. */
 export const MOST_ICON = 24_000;
+
+/** So long the address of a tab may be. */
+export const MOST_ADDRESS = 4000;
 
 /** An address on the computer itself, which another one does not reach. */
 export const isLocalAddress = (url: string): boolean =>

@@ -1,12 +1,22 @@
+import { loadAnew } from "../data/new-page"
 import { node } from "../data/node"
-import type { Place } from "../data/nodes"
+import { type Place, tooOld } from "../data/nodes"
+import { useAppNavigator } from "../navigation"
 
-type Reached = Pick<Place, "name" | "isHere" | "reach">
+/** Without a name it is the computer the page comes from. */
+type Reached = Pick<Place, "reach" | "view"> & Partial<Pick<Place, "name" | "isHere">>
 
-/** What is said of a connection that went. Nothing in the first moment, in which most are back. */
-export function newsOf({ name, isHere, reach }: Reached, isAll = false): string | undefined {
+/**
+ * What is said of a connection that went, or that is of no use as one of the two is too old for the other. Nothing in
+ * the first moment, in which most are back.
+ */
+export function newsOf({ name, isHere, reach, view }: Reached, isAll = false): string | undefined {
+  const old = tooOld(view)
+  const isNamed = !isHere && !isAll && !!name
+  if (old === "page") return "This page is too old"
+  if (old === "computer") return isNamed ? `${name} is too old for this page` : "Too old for this page"
   if (reach === "there" || reach === "lapse") return undefined
-  const to = isHere || isAll || name === "" ? "" : ` to ${name}`
+  const to = isNamed ? ` to ${name}` : ""
   return reach === "reconnecting" ? `Reconnecting${to}` : `Not connected${to}`
 }
 
@@ -20,7 +30,16 @@ export const stateOf = (place: Place): string =>
       : "Not connected")
 
 /** Does not wait for the next try. The way to another computer may lead over the one this page comes from. */
-export function tryNow(place: Place | undefined): void {
+function tryNow(there: Place["node"]): void {
   node.hurry(true)
-  if (place && place.node !== node) place.node.hurry(true)
+  if (there !== node) there.hurry(true)
+}
+
+/** What the person can do about it: the word on its button, and what that does. */
+export function useWayBack({ reach, view, node: there }: Pick<Place, "reach" | "view" | "node">) {
+  const navigator = useAppNavigator()
+  const old = tooOld(view)
+  if (old === "page") return { label: "Reload", act: loadAnew }
+  if (old === "computer") return { label: "Update", act: () => navigator.openOverlay("update") }
+  return reach === "away" && view.status !== "locked" ? { label: "Try now", act: () => tryNow(there) } : undefined
 }

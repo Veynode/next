@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { PermissionOption, SessionEvent, ToolCallUpdate } from "@veynode/protocol";
 
-import { allowanceOf, askingOf, isOwnTool } from "./asking";
+import { allowanceOf, askingOf, isAllowedBy, isOwnTool } from "./asking";
 
 const options: PermissionOption[] = [
   { optionId: "always", name: "Always", kind: "allow_always" },
@@ -93,4 +93,13 @@ test("what holds for all runs of a task is this command, files in its folder, or
   expect(edit()).toBeUndefined();
   expect(of({ kind: "delete", locations: [{ path: "/shop/a.ts" }] })).toBeUndefined();
   expect(of({ _meta: { claudeCode: { toolName: "mcp__mail__send" } } })).toBe("tool mcp__mail__send");
+});
+
+test("what a task was allowed holds for the tools that were parted from it since, and for no others", () => {
+  const tool = (name: string) => ({ id: `tool mcp__${name}`, text: name });
+  const isAllowed = (before: string, now: string) => isAllowedBy([tool(before)], tool(now));
+  expect(isAllowed("veynode__open_tab", "veynode__open_page")).toBe(true);
+  expect(isAllowed("veynode__open_page", "veynode__open_tab")).toBe(false);
+  expect(isAllowed("veynode__change_chats", "veynode__delete_chats")).toBe(false);
+  expect(isAllowed("veynode__open_tab", "other__open_page")).toBe(false);
 });

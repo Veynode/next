@@ -1,14 +1,18 @@
-import { endGroup, isWindows, OWN_GROUP, shell, shellCommand, withSearchPath } from "../programs";
+import { beginning } from "@veynode/protocol/printed";
+
+import { codeOf, endGroup, isWindows, OWN_GROUP, shell, shellCommand, withSearchPath } from "../programs";
 
 /** As long as Claude Code gives a command. */
 const MOST_MS = 120_000;
 /** So much of what it prints is kept of each: the agent has to read it. */
 const MOST = 30_000;
-/** Until it is known how it ended, after all it had to say. */
-const ENDED_MS = 1000;
 
 /** One command of the person's in their shell, and what it printed. For who waits for nothing it may ask. */
-export async function runOnce(command: string, cwd: string, ms = MOST_MS): Promise<{ stdout: string; stderr: string }> {
+export async function runOnce(
+  command: string,
+  cwd: string,
+  { ms = MOST_MS, signal }: { ms?: number; signal?: AbortSignal } = {},
+): Promise<{ stdout: string; stderr: string }> {
   // `detached`: what it started can be ended with it.
   const child = Bun.spawn(commandOf(command), {
     cwd,
@@ -17,16 +21,23 @@ export async function runOnce(command: string, cwd: string, ms = MOST_MS): Promi
   });
   const [stdout, stderr] = [new Kept(), new Kept()];
   let timer: Timer | undefined;
-  const late = new Promise<"late">((resolve) => (timer = setTimeout(() => resolve("late"), ms)));
+  const late = new Promise<"late">((resolve) => {
+    const end = () => {
+      // At once: the node may be about to stop.
+      endGroup(child);
+      resolve("late");
+    };
+    timer = setTimeout(end, ms);
+    signal?.addEventListener("abort", end, { once: true });
+  });
   const said = Promise.all([stdout.read(child.stdout), stderr.read(child.stderr)]);
   const isLate = (await Promise.race([said, late])) === "late";
   clearTimeout(timer);
   const notes: string[] = [];
   if (isLate) {
-    endGroup(child);
-    notes.push(`Stopped after ${Math.round(ms / 1000)} seconds`);
+    notes.push(signal?.aborted ? "Stopped" : `Stopped after ${Math.round(ms / 1000)} seconds`);
   } else {
-    const code = await Promise.race([child.exited, Bun.sleep(ENDED_MS)]);
+    const code = await codeOf(child);
     if (code) notes.push(`Exit code ${code}`);
   }
   return { stdout: stdout.text, stderr: [stderr.text, ...notes].filter(Boolean).join("\n") };
@@ -61,7 +72,7 @@ class Kept {
     for await (const chunk of stream) {
       if (this.text.length > MOST) continue;
       this.text += decoder.decode(chunk, { stream: true });
-      if (this.text.length > MOST) this.text = `${this.text.slice(0, MOST)}\n(The rest is left out)`;
+      if (this.text.length > MOST) this.text = `${beginning(this.text, MOST)}\n(The rest is left out)`;
     }
   }
 }

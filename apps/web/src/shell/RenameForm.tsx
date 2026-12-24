@@ -1,4 +1,4 @@
-import { Button, Input, Spinner } from "@veynode/ui"
+import { Button, Input } from "@veynode/ui"
 import { type ReactNode, type RefObject, useState } from "react"
 
 import { useShake } from "./use-shake"
@@ -51,8 +51,7 @@ export function RenameForm({ label, name, usual, maxLength, busy, error, onRenam
         />
         {inField && <div className="absolute inset-y-0 right-1.5 flex items-center">{inField(field, setWritten)}</div>}
       </div>
-      <Button type="submit" size="lg" disabled={!next || busy}>
-        {busy && <Spinner />}
+      <Button type="submit" size="lg" busy={busy} disabled={!next}>
         Rename
       </Button>
     </form>

@@ -1,3 +1,5 @@
+import { beginning } from "@veynode/protocol/printed";
+
 import { cut } from "./asking";
 import type { Log } from "./log";
 
@@ -25,7 +27,7 @@ export function lastMessage(events: Log, most: number): string | undefined {
   const asked = events.last(["prompt"]) ?? -1;
   for (const { at, text } of messagesBack(events, most)) {
     if (at < asked) return undefined;
-    if (text.trim()) return text.length > most ? `${text.slice(0, most)}…` : text;
+    if (text.trim()) return text.length > most ? `${beginning(text, most)}…` : text;
   }
   return undefined;
 }

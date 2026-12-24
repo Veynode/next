@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
-import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle, Spinner } from "@veynode/ui"
+import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle } from "@veynode/ui"
 
 import { accountQuery } from "../../shell/account"
 import { PasswordField } from "../../shell/Labeled"
@@ -17,8 +17,8 @@ export const DeleteAccountDialog: OverlayComponent = ({ close }) => {
   const field = useShake(deleting.error)
   if (deleting.data?.mailed)
     return (
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">Check your email</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>Check your email</DialogTitle>
         <DialogDescription className="wrap-anywhere">
           Open the link that was sent to {email}, and the account is deleted. It works for an hour.
         </DialogDescription>
@@ -33,7 +33,7 @@ export const DeleteAccountDialog: OverlayComponent = ({ close }) => {
       }}
     >
       <DialogHeader>
-        <DialogTitle className="leading-normal">Delete your account?</DialogTitle>
+        <DialogTitle>Delete your account?</DialogTitle>
         <DialogDescription>
           All your devices are signed out. Your chats stay on your computers. This cannot be undone.
         </DialogDescription>
@@ -41,8 +41,7 @@ export const DeleteAccountDialog: OverlayComponent = ({ close }) => {
       <Whose email={email} />
       <PasswordField ref={field} autoComplete="current-password" enterKeyHint="done" required />
       <DialogAnswers>
-        <Button type="submit" variant="destructive" size="lg" disabled={deleting.isPending}>
-          {deleting.isPending && <Spinner />}
+        <Button type="submit" variant="destructive" size="lg" busy={deleting.isPending}>
           Delete
         </Button>
       </DialogAnswers>

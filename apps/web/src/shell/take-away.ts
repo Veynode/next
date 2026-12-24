@@ -1,12 +1,17 @@
 import { toast } from "@veynode/ui"
 
-import { node } from "../data/node"
+import { type Leaving, node } from "../data/node"
 import { tell } from "./tell"
 
-/** Removes a chat or a server: for a few seconds it can be brought back. */
-export function takeAway(kind: "session" | "server", id: string, name: string, there = node): void {
+const SAID = {
+  session: ["Chat deleted", "cards"],
+  server: ["Server removed", "server"],
+  agent: ["Agent removed", "terminal"],
+} as const
+
+/** Removes a chat, a server or an agent: for a few seconds it can be brought back. */
+export function takeAway(kind: Leaving, id: string, name: string, there = node): void {
   const { undo, done } = there.takeAway(kind, id)
-  const [title, sticker] =
-    kind === "session" ? (["Chat deleted", "cards"] as const) : (["Server removed", "server"] as const)
+  const [title, sticker] = SAID[kind]
   toast.undo(title, undo, () => void done().catch(tell), { sticker, detail: name })
 }

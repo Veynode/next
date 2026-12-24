@@ -1,5 +1,5 @@
 import { AppHost, type ChatApp } from "@veynode/chat/log"
-import type { BenchTab, Method, Params, Results } from "@veynode/protocol"
+import { type BenchTab, type Method, type Params, type Results, SHARED_SANDBOX } from "@veynode/protocol"
 
 import { BASE, HOSTED } from "./hosted"
 import { Disconnected } from "./link"
@@ -110,7 +110,11 @@ export class AppStore {
       // It is an address of this computer's own (`*.localhost`), on a phone too. The policy of the hosted page is also
       // that of what is put into a frame, so there the service has it.
       sandbox: (url) =>
-        HOSTED ? `${BASE}api/app${new URL(url).search}` : isOwnHost(location.hostname) ? url : undefined,
+        HOSTED
+          ? `${BASE.slice(0, -1)}${SHARED_SANDBOX}${new URL(url).search}`
+          : isOwnHost(location.hostname)
+            ? url
+            : undefined,
       onCall: async (tool, args, how) => {
         try {
           return await this.#request("app/call", { ...at, tool, arguments: args, ...how })
@@ -121,7 +125,7 @@ export class AppStore {
         }
       },
       onRead: (uri) => this.#request("app/read", { ...at, uri }),
-      onNote: (text) => void this.#request("app/note", { ...at, text }).catch(() => {}),
+      onNote: (text, pressed) => void this.#request("app/note", { ...at, text, pressed }).catch(() => {}),
       // In the composer, where the person reads it, changes it and sends it. Without an agent that is a new chat's.
       onMessage: (text) => {
         if (this.#hasAgent(at.sessionId)) return unsent.add(at.sessionId, text)
@@ -209,7 +213,7 @@ export class AppStore {
       if (document.visibilityState !== "visible") return
       const inFront = [...this.#hosts.values()].flatMap(({ host, server }) => (server && host.inFront ? [server] : []))
       for (const name of new Set(inFront))
-        // An older node does not know this, and one that is away has nothing to keep.
+        // One that is away has nothing to keep.
         void this.#request("server/stay", { name }).catch(() => {})
     }, STAY_MS)
   }

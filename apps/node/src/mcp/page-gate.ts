@@ -1,7 +1,7 @@
 import { type BenchTab, isLocalAddress } from "@veynode/protocol";
 
 import type { Bench } from "../bench";
-import type { Look } from "../bench/web/look";
+import type { PageLook } from "../bench/web/look";
 import type { WebPages } from "../bench/web/pages";
 import type { Ask, Consent, Need } from "./consent";
 
@@ -70,7 +70,7 @@ export function gateOf(
     call.allowed.add(site);
   };
   /** Where the page is, once that is allowed. It goes on while the person thinks about it. */
-  const enter = async (look: Look) => {
+  const enter = async (look: PageLook) => {
     let there = await look.where();
     while (!isFree(there.url)) {
       await allow(there.url);
@@ -79,7 +79,7 @@ export function gateOf(
     return there;
   };
   /** Whether the agent may see all that is on the page now, without a question. */
-  const isSeen = async (look: Look): Promise<boolean> => {
+  const isSeen = async (look: PageLook): Promise<boolean> => {
     const isYours = web.isYours(tab);
     const has = (url: string) => {
       if (isFree(url)) return true;
@@ -92,6 +92,21 @@ export function gateOf(
     return has(url) && frames.every((one) => isOwn(one) || has(one) || siteOf(one) === siteOf(url));
   };
   return { isOurs, isFree, allow, enter, isSeen };
+}
+
+/** Has one call after another do something in a tab, whichever tool it is of. */
+export type InTurn = <T>(tab: string, does: () => Promise<T>) => Promise<T>;
+/** Two at once would press in what the other one has just opened. */
+export function inTurns(): InTurn {
+  const last = new Map<string, Promise<unknown>>();
+  return (tab, does) => {
+    const turn = (last.get(tab) ?? Promise.resolve()).then(does);
+    last.set(
+      tab,
+      turn.catch(() => {}),
+    );
+    return turn;
+  };
 }
 
 /** A page can make another one by itself, which is as much its own: `blob:https://example.com/…`. */

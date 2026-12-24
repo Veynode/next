@@ -69,7 +69,7 @@ class Computer {
       updatedAt: 1,
     }))
     const hello = { event: "hello", protocol: PROTOCOL_VERSION, oldest: PROTOCOL_VERSION, agents: [], sessions }
-    const rest = { folderIcons: {}, servers: [], ownApps: { git: true }, config: defaultConfig, computerUse: null }
+    const rest = { folderIcons: {}, servers: [], config: defaultConfig, computerUse: null }
     stream.onMessage = (data) => typeof data !== "string" && stream.send(data)
     stream.send(JSON.stringify({ ...hello, ...rest, name: this.name, hasDesktop: true, computers: [] }))
   }
@@ -239,7 +239,7 @@ async function signInWith(...mine: Computer[]): Promise<SignedIn> {
     claims: { account: "ann", id, kind, from: 0, until: Number.MAX_SAFE_INTEGER },
     signature: "",
   })
-  const rest = { seen: 1, online: true, session: "" }
+  const rest = { seen: 1, online: true }
   const devices = await Promise.all(
     mine.map(async ({ id, name }) => ({
       ...rest,

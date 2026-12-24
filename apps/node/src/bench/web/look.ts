@@ -100,6 +100,23 @@ const notThere = (url: string, why = "") => {
   return new Error(`There is no page at ${withoutSecrets(url)}${code && ` (${code})`}`);
 };
 
+/** What the tools of an agent need of it. */
+export type PageLook = Pick<
+  Look,
+  | "console"
+  | "errors"
+  | "frames"
+  | "isLoaded"
+  | "picture"
+  | "settled"
+  | "shown"
+  | "still"
+  | "text"
+  | "walk"
+  | "where"
+  | "whole"
+>;
+
 /**
  * An agent's look at a page, in a session of its own. Who watches the page is in another one, so what that has set and
  * what it hears stays as it is. The browser tells each new session what was said in the console since the page was

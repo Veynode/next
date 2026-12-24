@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { SessionState } from "@veynode/protocol";
 
-import { configOf, sameModel, stateChange, withBypass, withModels, withoutRepeats } from "./session-state";
+import { configOf, sameModel, stateChange, toldState, withBypass, withModels, withoutRepeats } from "./session-state";
 
 const modes = {
   currentModeId: "ask",
@@ -26,6 +26,28 @@ test("an agent with modes only gets them as a setting, and a mode update changes
   };
   expect(stateChange({ sessionUpdate: "current_mode_update", currentModeId: "code" }, state)?.config).toMatchObject([
     { id: "mode", currentValue: "code" },
+  ]);
+});
+
+test("a page gets the name and the words of a command, and which are the skills that Claude Code and Codex mark", () => {
+  const command = (name: string, air: object = {}) => ({
+    ...{ name, description: "Does it. ".repeat(100), input: { hint: "what" } },
+    _meta: { jetbrains: { air: { version: 1, ...air } } },
+  });
+  const { commands } = toldState({
+    commands: [
+      command("compact"),
+      command("pdf", { kind: "skill" }),
+      command("plan", { commandAction: "plan" }),
+      command("$deploy", { skillPath: "/skills/deploy/SKILL.md" }),
+    ],
+  });
+  const description = "Does it. ".repeat(100).slice(0, 400);
+  expect(commands).toEqual([
+    { name: "compact", description },
+    { name: "pdf", description, isSkill: true },
+    { name: "plan", description },
+    { name: "$deploy", description, isSkill: true },
   ]);
 });
 

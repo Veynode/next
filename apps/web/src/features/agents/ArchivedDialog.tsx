@@ -21,8 +21,8 @@ export const ArchivedDialog: OverlayComponent = ({ close }) => {
     .toSorted((a, b) => b.archivedAt! - a.archivedAt!)
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">Archived chats</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>Archived chats</DialogTitle>
       </DialogHeader>
       <DialogScroll className="max-h-[min(26rem,50dvh)] px-3">
         {chats.length === 0 ? (

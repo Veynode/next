@@ -45,7 +45,7 @@ test("a log is the same from the disk as while it was written, and has all of a 
       expect([...log.entries()]).toEqual(events);
       for (const id of ["background", "t0", "t150", "t299"]) expect(log.about(id)).toEqual(about(id));
       expect([...log.changes()].map(([first]) => first)).toHaveLength(301);
-      const { events: last, earlier } = logAfter(log, { after: 0, part: {} });
+      const { events: last, earlier } = logAfter(log, { after: 0 });
       expect(last.at(-1)?.seq).toBe(events.length);
       // It ends the call that began before all others, so what is before it goes with what is after.
       expect(logBefore(log, earlier!.seq).events[0]?.seq).toBe(1);

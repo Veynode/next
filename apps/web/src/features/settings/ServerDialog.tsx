@@ -8,17 +8,18 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
-  Spinner,
   Textarea,
   shake,
   toast,
 } from "@veynode/ui"
 import { type ComponentProps, useRef, useState } from "react"
 
-import { useNode, useNodes } from "../../data/node"
-import { type Place, placeKey } from "../../data/nodes"
+import { useNodes } from "../../data/node"
+import type { Place } from "../../data/nodes"
 import { Labeled } from "../../shell/Labeled"
+import { Missing } from "../../shell/Missing"
 import { useServerSignIn } from "../../shell/server-sign-in"
+import { usePlaceOf } from "../../shell/use-place-of"
 import { useShake } from "../../shell/use-shake"
 import { changedPairs, keptPairs, pairsOf } from "./pairs"
 
@@ -30,42 +31,39 @@ const field: ComponentProps<"input"> = {
 
 /** Adds an MCP server to a computer: a program there, or an address. */
 export const ServerDialog: OverlayComponent = ({ overlay, close }) => {
-  const { status } = useNode()
   const { places } = useNodes()
-  const place = places.find((one) => placeKey(one) === overlay.param)
-  const title = place
-    ? `Add an MCP server${places.length > 1 ? ` to ${place.isHere ? "this computer" : place.name}` : ""}`
-    : status === "online"
-      ? "This computer is not in Settings any more"
-      : "Not connected"
+  const { place, missing } = usePlaceOf(overlay.param)
+  if (!place) return <Missing>{missing}</Missing>
+  const where = places.length > 1 ? ` to ${place.isHere ? "this computer" : place.name}` : ""
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">{title}</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>Add an MCP server{where}</DialogTitle>
       </DialogHeader>
-      {place && <ServerForm node={place.node} onDone={close} />}
+      <ServerForm node={place.node} onDone={close} />
     </>
   )
 }
 
 /** What a dialog about a server is of: `param` is its computer and its name. */
 function useServerOf(param = "") {
-  const { places } = useNodes()
   const [at = "", ...words] = param.split(" ")
   const name = words.join(" ")
-  const place = places.find((one) => placeKey(one) === at)
-  return { name, place, server: place?.view.servers.find((one) => one.name === name) }
+  const { place, missing } = usePlaceOf(at)
+  const server = place?.view.servers.find((one) => one.name === name)
+  return { name, place, server, missing: place?.view.status === "online" ? `${name} is not here` : missing }
 }
 
 /** Changes one that is there. Its name stays, as chats know its Apps by it. */
 export const EditServerDialog: OverlayComponent = ({ overlay, close }) => {
-  const { name, place, server } = useServerOf(overlay.param)
+  const { name, place, server, missing } = useServerOf(overlay.param)
+  if (!place || !server) return <Missing>{missing}</Missing>
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">{server ? `Edit ${name}` : `${name} is not here`}</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>Edit {name}</DialogTitle>
       </DialogHeader>
-      {place && server && <ServerForm node={place.node} server={server} onDone={close} />}
+      <ServerForm node={place.node} server={server} onDone={close} />
     </>
   )
 }
@@ -101,7 +99,7 @@ function ServerForm({ node, server, onDone }: ServerFormProps) {
     onSuccess: onDone,
   })
   const busy = adding.isPending
-  // What the node refuses is a name that is taken, or a value that is missing.
+  // What the node refuses is mostly the name: it is taken, or has something in it that a name cannot have.
   const refused = useShake(adding.error)
   const moreField = useRef<HTMLTextAreaElement>(null)
   const add = () => {
@@ -155,8 +153,7 @@ function ServerForm({ node, server, onDone }: ServerFormProps) {
           />
         )}
       </Labeled>
-      <Button type="submit" size="lg" disabled={!name.trim() || !target.trim() || busy}>
-        {busy && <Spinner />}
+      <Button type="submit" size="lg" busy={busy} disabled={!name.trim() || !target.trim()}>
         {server ? "Save" : "Add"}
       </Button>
     </form>
@@ -165,16 +162,17 @@ function ServerForm({ node, server, onDone }: ServerFormProps) {
 
 /** For a service that signs people in only to apps it knows: the person makes one there, and says here which. */
 export const ServerClientDialog: OverlayComponent = ({ overlay, close }) => {
-  const { name, place, server } = useServerOf(overlay.param)
-  const address = server?.needsClient
+  const { name, place, server, missing } = useServerOf(overlay.param)
   const [id, setId] = useState("")
   const [secret, setSecret] = useState("")
   const { signInAs, isPending, error } = useServerSignIn(place, { onSuccess: close })
   const idField = useShake(error)
+  if (!place || !server) return <Missing>{missing}</Missing>
+  const address = server.needsClient
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">Sign in to {name}</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>Sign in to {name}</DialogTitle>
         <DialogDescription>
           This service only lets in apps that it knows. Create one in its developer settings, with the redirect address
           below, and enter its client ID here.
@@ -206,8 +204,7 @@ export const ServerClientDialog: OverlayComponent = ({ overlay, close }) => {
             />
           )}
         </Labeled>
-        <Button type="submit" size="lg" disabled={!id.trim() || isPending}>
-          {isPending && <Spinner />}
+        <Button type="submit" size="lg" busy={isPending} disabled={!id.trim()}>
           Sign in
         </Button>
       </form>

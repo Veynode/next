@@ -111,17 +111,6 @@ function openLink(log: Log, event: SessionEvent): string {
 
 const speakerOf = (event: SessionEvent) => (event.type === "update" ? parentOf(event.update) : undefined);
 
-/** The same for the prompts that wait. */
-export const withoutPicturesIn = <T extends Partial<SessionState>>(state: T): T => ({
-  ...state,
-  ...(state.queue && { queue: state.queue.map(withoutItsPictures) }),
-  ...(state.later && { later: state.later.map(withoutItsPictures) }),
-});
-const withoutItsPictures = <T extends { content: ContentBlock[] }>(prompt: T): T => ({
-  ...prompt,
-  content: prompt.content.map(withoutPicture),
-});
-
 /** The picture with this name, in the log or in a prompt that waits. */
 export function pictureIn(log: Log, waiting: SessionState["queue"], name: string): Image {
   const isIt = (block: ContentBlock): block is Image => block.type === "image" && pictureName(block.data) === name;

@@ -11,6 +11,8 @@ export type WaitingPromptsProps = {
   queue: SessionState["queue"]
   /** Those that are sent at a time. */
   later?: SessionState["later"]
+  /** When the session goes on after its limit: until then none of them is sent. */
+  goesOnAt?: SessionState["goesOnAt"]
   /** Takes all of the queue back into the composer. */
   onTakeBack?: (() => void) | undefined
   /** Stops the turn, so that they are sent at once. */
@@ -23,7 +25,14 @@ export type WaitingPromptsProps = {
  * What the person wrote and the agent did not read yet, grey under the talk: while it works, as in Claude Code, and what
  * they want sent at a time.
  */
-export function WaitingPrompts({ queue, later = [], onTakeBack, onSendNow, onTakeLater }: WaitingPromptsProps) {
+export function WaitingPrompts({
+  queue,
+  later = [],
+  goesOnAt,
+  onTakeBack,
+  onSendNow,
+  onTakeLater,
+}: WaitingPromptsProps) {
   return (
     <>
       {queue.length > 0 && (
@@ -37,7 +46,7 @@ export function WaitingPrompts({ queue, later = [], onTakeBack, onSendNow, onTak
         </Waiting>
       )}
       {later.map((prompt) => (
-        <LaterPrompt key={prompt.id} prompt={prompt} onEdit={() => onTakeLater?.(prompt.id)} />
+        <LaterPrompt key={prompt.id} prompt={prompt} goesOnAt={goesOnAt ?? 0} onEdit={() => onTakeLater?.(prompt.id)} />
       ))}
     </>
   )
@@ -45,12 +54,14 @@ export function WaitingPrompts({ queue, later = [], onTakeBack, onSendNow, onTak
 
 function LaterPrompt({
   prompt,
+  goesOnAt,
   onEdit,
 }: {
   prompt: SessionState["queue"][number] & { at: number }
+  goesOnAt: number
   onEdit: () => void
 }) {
-  const when = whenOf(prompt.at)
+  const when = prompt.at < goesOnAt ? `when the limit resets, ${whenOf(goesOnAt)}` : whenOf(prompt.at)
   return (
     <Waiting prompts={useMemo(() => [prompt], [prompt])} label={`To be sent ${when}`}>
       <span className="self-center px-2 text-xs text-muted-foreground">To be sent {when}</span>

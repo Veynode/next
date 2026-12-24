@@ -1,3 +1,5 @@
+import type { DesktopSystem } from "@veynode/protocol"
+
 import { type Frame, HEAD, MAGIC, readFrame } from "../../shell/frames"
 import type { Sound as Heard } from "../../shell/sound/player"
 
@@ -88,7 +90,13 @@ export type Input =
   | { type: "text"; character: number }
 
 const NOTCH = 120
-const MOST_NOTCHES = 10
+/** In one message. */
+export const MOST_NOTCHES = 10
+/** So many px of a wheel are one notch, and so many lines, where a browser does not say it. */
+const NOTCH_PX = 100
+const NOTCH_LINES = 3
+/** Fingers hold what they scroll. A notch moves that by one line on a Mac, which is so high on the page. */
+export const LINE_PX = 8
 
 /** One thing the person did, as the message that tells it. */
 export function inputOf(input: Input, generation: number): Uint8Array {
@@ -111,6 +119,41 @@ export function inputOf(input: Input, generation: number): Uint8Array {
     view.setUint16(HEAD + 10, unit(input.at.y))
   }
   return new Uint8Array(view.buffer)
+}
+
+type Wheel = Pick<WheelEvent, "deltaX" | "deltaY" | "deltaMode" | "ctrlKey"> & {
+  wheelDeltaX?: number | undefined
+  wheelDeltaY?: number | undefined
+}
+/**
+ * How many notches a wheel or a trackpad has gone. A Mac scrolls by one line for each, and there it goes as far as here.
+ * Others take one as a click of a wheel, about three lines. A mouse on a Mac says few px for that, but `wheelDelta` is 120.
+ * Two fingers that pinch come as a wheel with Control, and each bit of that says 120 too.
+ */
+export function notchesOf(e: Wheel, system: DesktopSystem): { x: number; y: number } {
+  const inPixels = e.deltaMode === 0
+  const of = (delta: number, told = 0) => {
+    if (system === "mac") return inPixels ? delta / LINE_PX : delta
+    if (told !== 0 && !e.ctrlKey) return -told / 120
+    return delta / (inPixels ? NOTCH_PX : NOTCH_LINES)
+  }
+  return { x: of(e.deltaX, e.wheelDeltaX), y: of(e.deltaY, e.wheelDeltaY) }
+}
+
+/** The key that does there what this one does here: ⌘ on a Mac's keyboard is Ctrl elsewhere. */
+export function keyThere(code: string, isMac: boolean, system: DesktopSystem): string {
+  return isMac && system !== "mac" ? code.replace("Meta", "Control") : code
+}
+
+/**
+ * What to tell when a key that is no modifier goes down here: down, or up. A Mac does not say when one is let go while
+ * Command is held, so it is let go at once, or it would repeat there. Told only that it is down, a Mac does not repeat it.
+ */
+export function tellsOf(e: Pick<KeyboardEvent, "repeat" | "metaKey">, isMac: boolean, system: DesktopSystem) {
+  const tells = [true]
+  if (e.repeat && system === "mac") tells.unshift(false)
+  if (isMac && e.metaKey) tells.push(false)
+  return tells
 }
 
 /** The keys by their place on the keyboard (`KeyboardEvent.code`), as USB numbers them. */

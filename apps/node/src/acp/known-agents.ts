@@ -77,11 +77,12 @@ export class KnownAgents {
   /** Has nothing else in it. */
   readonly #folder: string;
   readonly #programs = new Map<string, AgentProgram>();
-  readonly #installing = new Map<string, Promise<void>>();
+  /** Those that are on their way, or are tried for the first time. */
+  readonly #installing = new Map<string, Promise<unknown>>();
   readonly #ways = new Map<string, AuthMethod[]>();
   /** Ends the sign-in in the browser that somebody waits for. */
   readonly #signingIn = new Map<string, AbortController>();
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Set<(stale?: string) => void>();
 
   /** `own`: those Veynode knows by itself. `home`: the folder with the node's data. */
   constructor(own: AgentProgram[], home: string, registry = new AgentRegistry()) {
@@ -93,8 +94,8 @@ export class KnownAgents {
     this.#tidy();
   }
 
-  /** One came or went. */
-  onChange(listener: () => void): void {
+  /** One came or went. `stale`: the id of one that was removed or whose code was changed, so what runs of it is old. */
+  onChange(listener: (stale?: string) => void): void {
     this.#listeners.add(listener);
   }
 
@@ -112,6 +113,13 @@ export class KnownAgents {
     });
   }
 
+  /** Those Veynode knows by itself, which the registry here leaves out. `install`: the command that gets it. */
+  builtIn(): { id: string; name: string; isHere: boolean; install: string | undefined }[] {
+    return this.#own.map(({ id, name, installed, install: line }) => {
+      return { id, name, isHere: installed?.() !== false, install: line };
+    });
+  }
+
   /** Those the person removed, with what their chats show of them. */
   removed(): Agent[] {
     return Object.entries(this.#store.all()).flatMap(([id, { gone, name, icon }]) =>
@@ -119,20 +127,23 @@ export class KnownAgents {
     );
   }
 
-  async list(): Promise<AgentInfo[]> {
+  /** `quick`: only which there are. None is started for that. */
+  async list(quick = false): Promise<AgentInfo[]> {
     return await Promise.all([
-      ...this.#own.map(agentInfo),
-      ...[...this.#programs.values()].filter(({ installed }) => installed?.()).map((program) => this.#info(program)),
+      ...this.#own.map((program) => agentInfo(program, quick)),
+      ...[...this.#programs.values()]
+        .filter(({ installed }) => installed?.())
+        .map((program) => this.#info(program, quick)),
     ]);
   }
 
-  async #info(program: AgentProgram): Promise<AgentInfo> {
+  async #info(program: AgentProgram, quick: boolean): Promise<AgentInfo> {
     const { id } = program;
     // The person may have signed in since, in a terminal. What went wrong they hear in a chat.
-    if (this.#store.all()[id]?.signedOut) await this.#look(id).catch(() => undefined);
+    if (!quick && this.#store.all()[id]?.signedOut) await this.#look(id).catch(() => undefined);
     const now = this.#store.all()[id];
     return {
-      ...(await agentInfo(program)),
+      ...(await agentInfo(program, quick)),
       icon: now?.icon,
       added: now && "version" in now.program ? "store" : "own",
       ...(now?.signedOut && { signedIn: false }),
@@ -167,11 +178,20 @@ export class KnownAgents {
     return download ? await sizeOf(download) : null;
   }
 
+  /** This one, or without an `id` any. */
+  isInstalling(id?: string): boolean {
+    return id === undefined ? this.#installing.size > 0 : this.#installing.has(id);
+  }
+
   /** It is there when it is over, and has been started once. */
-  install(id: string): Promise<void> {
-    const doing = this.#installing.get(id) ?? this.#install(id).finally(() => this.#installing.delete(id));
-    this.#installing.set(id, doing);
-    return doing;
+  async install(id: string): Promise<void> {
+    await (this.#installing.get(id) ?? this.#during(id, this.#install(id)));
+  }
+
+  #during<T>(id: string, doing: Promise<T>): Promise<T> {
+    const known = doing.finally(() => this.#installing.delete(id));
+    this.#installing.set(id, known);
+    return known;
   }
 
   async #install(id: string): Promise<void> {
@@ -203,12 +223,16 @@ export class KnownAgents {
   /** Whether somebody is signed in to it. It fails when it does not start. */
   async add({ name, command, env }: Params<"agent/add">): Promise<boolean> {
     this.mustBeFree(name);
-    return await this.#keep(ownId(name), { name, program: { command, env } });
+    const id = ownId(name);
+    return await this.#during(id, this.#keep(id, { name, program: { command, env } }));
   }
 
   /** Starts one the person added once more, after its code was changed. */
   async again(name: string): Promise<boolean> {
-    return await this.#look(ownId(name));
+    const id = ownId(name);
+    const isSignedIn = await this.#look(id);
+    this.#tell(id);
+    return isSignedIn;
   }
 
   remove(id: string): void {
@@ -218,8 +242,14 @@ export class KnownAgents {
     const { name, icon } = known;
     // Its command may have a secret in it.
     this.#store.set(id, { name, icon, program: { command: "", env: {} }, gone: true });
-    tidyAway(join(this.#folder, id));
-    this.#tell();
+    // First: it ends in its chats, and Windows deletes no program that runs.
+    this.#tell(id);
+    try {
+      tidyAway(join(this.#folder, id));
+    } catch (error) {
+      // `#tidy` does it at the next start.
+      console.warn(`The files of ${name} cannot be deleted yet:`, error);
+    }
   }
 
   async signIns(id: string): Promise<AgentSignIn[]> {
@@ -370,8 +400,8 @@ export class KnownAgents {
     });
   }
 
-  #tell(): void {
-    for (const listener of this.#listeners) listener();
+  #tell(stale?: string): void {
+    for (const listener of this.#listeners) listener(stale);
   }
 
   /** Takes away the versions from before, which an agent may have run from until the node ended. */

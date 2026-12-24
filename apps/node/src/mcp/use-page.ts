@@ -4,11 +4,22 @@ import { z } from "zod";
 
 import type { Bench } from "../bench";
 import { type Dialog, type Hand, keyOf, type Place, type Thing } from "../bench/web/act";
-import { Hangs, type Look } from "../bench/web/look";
+import { Hangs, type PageLook } from "../bench/web/look";
 import { elementOf } from "../bench/web/page-text";
 import { POINTER_COLOR } from "./computer";
 import type { Need } from "./consent";
-import { begin, type Call, gateOf, isOwn, leftOf, nameOf, type PageUser, siteOf, webTabOf } from "./page-gate";
+import {
+  begin,
+  type Call,
+  gateOf,
+  type InTurn,
+  isOwn,
+  leftOf,
+  nameOf,
+  type PageUser,
+  siteOf,
+  webTabOf,
+} from "./page-gate";
 import { define, type OwnTool } from "./tool";
 
 /** What the agent has read of a page last. Its marks are good only there. */
@@ -20,9 +31,8 @@ const MOST_NEW = 4_000;
 const ANOTHER = "The page is another one now: read_page has the marks of this one";
 
 const place = z.object({ x: z.number(), y: z.number() });
-const on = z
-  .union([z.string().regex(/^e\d+$/), place])
-  .describe("A mark of read_page such as e42, or a place on what is seen of the page, in its px");
+/** What it is stands once, with the steps. */
+const on = z.union([z.string().regex(/^e\d+$/), place]);
 const step = z.discriminatedUnion("do", [
   z.object({ do: z.literal("click"), on, double: z.boolean().optional(), right: z.boolean().optional() }),
   z.object({
@@ -90,9 +100,7 @@ export function asksForKey(key: string, thing: Thing | undefined): boolean {
 }
 
 /** The tool by which an agent does something in the page of a tab, where the person sees it. */
-export function usePageTool(bench: Bench, user: PageUser, read: Map<string, Read>): OwnTool {
-  /** One after another: two at once would press in what the other one has just opened. */
-  const turns = new Map<string, Promise<unknown>>();
+export function usePageTool(bench: Bench, user: PageUser, read: Map<string, Read>, inTurn: InTurn): OwnTool {
   return define({
     name: "use_page",
     title: "Use a web page",
@@ -103,18 +111,17 @@ export function usePageTool(bench: Bench, user: PageUser, read: Map<string, Read
     reads: false,
     destroys: true,
     input: z.object({
-      tab: z.string().describe("The id of a web tab, from list_tabs or open_tab"),
-      steps: z.array(step).min(1).max(MOST_STEPS),
+      tab: z.string().describe("The id of a web tab, from list_tabs or open_page"),
+      steps: z
+        .array(step)
+        .min(1)
+        .max(MOST_STEPS)
+        .describe("`on` and `to`: a mark of read_page such as e42, or a place on what is seen of the page, in its px"),
     }),
     run: ({ tab, steps }) => {
       // Its time goes by from now on, and when the person stops the agent this one is not done either.
       const use = new Use(bench, user, read, tab, steps);
-      const turn = (turns.get(tab) ?? Promise.resolve()).then(() => use.run());
-      turns.set(
-        tab,
-        turn.catch(() => {}),
-      );
-      return turn;
+      return inTurn(tab, () => use.run());
     },
   });
 }
@@ -154,7 +161,7 @@ class Use {
     return await web.act(this.#tab, this.#url, who, (look, hand) => this.#on(look, hand, before));
   }
 
-  async #on(look: Look, hand: Hand, told: string[] | undefined): Promise<string> {
+  async #on(look: PageLook, hand: Hand, told: string[] | undefined): Promise<string> {
     await look.settled();
     const { url } = await this.#gate.enter(look);
     await hand.begin();
@@ -205,7 +212,7 @@ class Use {
   /** Whether a frame from there is told with the page at this address. */
   #tells = (page: string) => (url: string) => isOwn(url) || this.#gate.isFree(url) || siteOf(url) === siteOf(page);
 
-  async #step(step: Step, look: Look, hand: Hand): Promise<void> {
+  async #step(step: Step, look: PageLook, hand: Hand): Promise<void> {
     // Not that of the step before.
     hand.may = () => Promise.resolve();
     this.#goOn();
@@ -303,14 +310,14 @@ class Use {
 
   /** What has come of it: where the page is, what it wants, what went wrong in it, and what is on it that was not. */
   async #news(
-    look: Look,
+    look: PageLook,
     hand: Hand,
     { url, before, errors }: { url: string; before: string[]; errors: number },
   ): Promise<string[]> {
     await hand.rest();
     const { windows, files } = hand.came;
     const wanted = [
-      ...[...new Set(windows)].map((one) => `It opened a window: ${withoutSecrets(one)}. open_tab has it in a tab`),
+      ...[...new Set(windows)].map((one) => `It opened a window: ${withoutSecrets(one)}. open_page has it in a tab`),
       ...(files ? ["It asked for a file, which only the person can choose"] : []),
     ];
     const dialog = await this.#user.web.asks(this.#tab);

@@ -13,18 +13,20 @@ import { startWith } from "../../shell/new-chat"
 import { agentsQuery } from "../agents/queries"
 import { KnownAgentButton } from "./KnownAgentButton"
 import { isKnown, makerOf } from "./known-agents"
-import { hasStore, sizeQuery, storeQuery } from "./queries"
+import { Facts } from "./parts"
+import { sizeQuery, storeQuery } from "./queries"
 import { useInstallAgent } from "./use-install-agent"
 
 /** One agent of the Marketplace, `overlay.param`, and the computers it can be on. */
 export const StoreAgentDialog: OverlayComponent = ({ overlay }) => {
   const id = overlay.param ?? ""
-  const there = useNodes().places.filter(hasStore)
+  const there = useNodes().places.filter(({ view }) => view.status === "online")
   const [first] = there
   if (!first) return <DialogSubject icon={null} name="Not connected" />
   return <About id={id} first={first} there={there} />
 }
 
+/** `first`: of those `there`. */
 type AboutProps = { id: string; first: Place; there: Place[] }
 
 function About(props: AboutProps) {
@@ -55,7 +57,14 @@ function Known({ agent: { id, name, installed }, there }: { agent: AgentInfo; th
 function KnownOn({ place, id, isOnly }: { place: Place; id: string; isOnly: boolean }) {
   const { data } = useQuery(agentsQuery(place))
   const agent = data?.find((one) => one.id === id)
-  const button = agent ? <KnownAgentButton place={place} agent={agent} isLarge={isOnly} /> : <Spinner />
+  const button = agent ? (
+    <KnownAgentButton place={place} agent={agent} isLarge={isOnly} />
+  ) : data ? (
+    // The page knows an agent that Veynode there does not yet.
+    <span className="text-muted-foreground">Older version</span>
+  ) : (
+    <Spinner />
+  )
   return isOnly ? button : <OnComputer place={place}>{button}</OnComputer>
 }
 
@@ -72,8 +81,13 @@ function Listed({ id, first, there }: AboutProps) {
   const { data: size } = useQuery(sizeQuery(first, id))
   const agent = data?.find((one) => one.id === id)
   if (!agent)
-    return data || error ? (
-      <DialogSubject icon={null} name={error?.message ?? "This agent is not in the Marketplace any more"} />
+    return error ? (
+      <>
+        <DialogSubject icon={null} name="This agent cannot be shown now" />
+        <p className="text-sm wrap-anywhere text-muted-foreground max-md:text-base">{error.message}</p>
+      </>
+    ) : data ? (
+      <DialogSubject icon={null} name="This agent is not in the Marketplace any more" />
     ) : (
       <Spinner className="mx-auto my-6" />
     )
@@ -93,7 +107,7 @@ function Listed({ id, first, there }: AboutProps) {
           ))}
         </div>
       )}
-      <dl className="divide-y text-sm max-md:text-base [&>div]:flex [&>div]:justify-between [&>div]:gap-4 [&>div]:py-2.5 [&_dd]:min-w-0 [&_dd]:truncate [&_dt]:text-muted-foreground">
+      <Facts>
         <div>
           <dt>Version</dt>
           <dd>{version}</dd>
@@ -119,7 +133,7 @@ function Listed({ id, first, there }: AboutProps) {
             </dd>
           </div>
         )}
-      </dl>
+      </Facts>
       <p className="text-sm text-muted-foreground">
         {isElsewhere
           ? "Veynode cannot install this one. Once you have it, add it with its command: Marketplace, Add your own."
@@ -132,32 +146,37 @@ function Listed({ id, first, there }: AboutProps) {
 const inMegabytes = (bytes: number) => (bytes < 1e6 ? "Less than 1 MB" : `${Math.round(bytes / 1e6)} MB`)
 
 function Install({ place, id, isOnly }: { place: Place; id: string; isOnly: boolean }) {
-  const { data } = useQuery(storeQuery(place))
+  const { data, error, refetch } = useQuery(storeQuery(place))
   const agent: StoreAgent | undefined = data?.find((one) => one.id === id)
   const { install, isInstalling } = useInstallAgent(place, { id })
   const navigator = useAppNavigator()
   const { version, installed, canInstall = false } = agent ?? {}
   const isCurrent = installed !== undefined && installed === version
-  const what = !agent
-    ? "…"
-    : isCurrent
-      ? isOnly
-        ? "Start a chat"
-        : "Chat"
-      : !canInstall
-        ? "Not here"
-        : installed
-          ? "Update"
-          : "Install"
+  // That computer could not read the list.
+  const failed = !agent && error !== null
+  const what = failed
+    ? "Try again"
+    : !data
+      ? "…"
+      : isCurrent
+        ? isOnly
+          ? "Start a chat"
+          : "Chat"
+        : !canInstall
+          ? "Not here"
+          : installed
+            ? "Update"
+            : "Install"
   const button = (
     <Button
       size={isOnly ? "lg" : "sm"}
       variant={isOnly ? "default" : "outline"}
       aria-label={isOnly ? undefined : `${what} on ${place.name}`}
-      disabled={(!canInstall && !isCurrent) || isInstalling}
-      onClick={isCurrent ? () => startWith(navigator, place, id) : install}
+      title={failed ? error.message : undefined}
+      busy={isInstalling}
+      disabled={!canInstall && !isCurrent && !failed}
+      onClick={failed ? () => void refetch() : isCurrent ? () => startWith(navigator, place, id) : install}
     >
-      {isInstalling && <Spinner />}
       {what}
     </Button>
   )

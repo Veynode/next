@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { homely, pathFrom, withName } from "./paths"
+import { homely, pathFrom } from "./paths"
 
 test("a path leads on from its folder, from the home folder, or from the root", () => {
   const paths = {
@@ -22,9 +22,4 @@ test("on Windows a path starts at a disk, whichever way it is written", () => {
   expect(from("/C:/b/c.ts")).toBe("C:/b/c.ts")
   expect(from("~\\a.ts")).toBe("C:/Users/me/a.ts")
   expect(homely("C:/Users/me/a.ts")).toBe("~/a.ts")
-})
-
-test("a name alone is found by all of it, and the first one counts", () => {
-  expect(withName("rows.ts", ["src/grows.ts", "src/rows.tsx", "src/chat/rows.ts", "rows.ts"])).toBe("src/chat/rows.ts")
-  expect(withName("rows.ts", ["rows.ts/a.md"])).toBeUndefined()
 })

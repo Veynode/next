@@ -43,7 +43,7 @@ test("more are tiles", () => {
 })
 
 test("a copy of a high picture is as wide as a tile needs it", () => {
-  expect([shot, phone, { width: 390, height: 5000 }, {}].map((one) => copySize(one).height)).toEqual([
-    1200, 1301, 4000, 1200,
+  expect([shot, phone, { width: 390, height: 9000 }, {}].map((one) => copySize(one).height)).toEqual([
+    1200, 1301, 8000, 1200,
   ])
 })

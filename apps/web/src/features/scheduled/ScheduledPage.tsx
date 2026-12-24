@@ -4,6 +4,7 @@ import { Dot } from "../../shell/Dot"
 import { AgentIcon } from "../../shell/AgentIcon"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, Page } from "../../shell/Page"
+import { newsOf } from "../../shell/reach"
 import { hasScheduled, isAsking, lookOf, type Scheduled, scheduledOn } from "../../shell/scheduled"
 import { Action, Actions, Button } from "@veynode/ui"
 import { PlusIcon } from "lucide-react"
@@ -75,7 +76,7 @@ function TaskRow(one: Scheduled) {
   const detail = asks
     ? (session?.asking?.text ?? session?.takeover?.task)
     : run?.state === "running"
-      ? "Working"
+      ? (newsOf(place) ?? "Working")
       : task.paused === "failures"
         ? `Paused after 3 failures: ${run?.said ?? ""}`
         : look

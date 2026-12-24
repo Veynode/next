@@ -16,7 +16,7 @@ test("a task keeps its place when it ends", () => {
   const before = order(tasksOf(all))
   expect(before).toEqual(["a", "b", "c", "d"])
   expect(order(tasksOf([all[0]!, all[3]!], [ended("c", 2, "completed"), ended("b", 2, "failed")]))).toEqual(before)
-  // Older nodes do not say when they began.
+  // Not every agent says when they began.
   expect(order(tasksOf(["z", "y"].map((id) => ({ ...task(id, 0), startedAt: undefined }))))).toEqual(["z", "y"])
 })
 

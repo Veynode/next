@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, jest, test } from "bun:test"
 import type { NodeStore } from "../../../data/node"
 import { WebStore } from "../../../data/web"
 import { footOf } from "./in-page"
-import { LivePage, type Shape } from "./page"
+import { keptOf, LivePage, type Shape } from "./page"
 
 beforeEach(() => void jest.useFakeTimers())
 afterEach(() => void jest.useRealTimers())
@@ -39,7 +39,7 @@ async function open(stands: boolean) {
   )
   const node = { web, request: async () => ({}) } as unknown as NodeStore
   const page = new LivePage(node, "session", { id: "tab", url: "https://a.test/" })
-  page.shape(PHONE, "video")
+  void page.shape(PHONE, "video")
   await page.open()
   /** Another picture came, and what it has at its foot was read. */
   const comes = async (now: Partial<typeof foot>) => {
@@ -57,12 +57,12 @@ test("a page is drawn to the foot of the screen, and what changes there starts n
   const { page, shows, insets } = await open(false)
   expect(shows).toEqual([734])
   expect(insets).toEqual([34])
-  page.shape({ ...PHONE, height: 650, foot: 84 }, "video")
+  void page.shape({ ...PHONE, height: 650, foot: 84 }, "video")
   expect(insets).toEqual([34, 84])
   expect(shows).toEqual([734])
   // It was not shown meanwhile, so there is no video that would go on.
   page.hide()
-  page.shape({ ...PHONE, height: 650, foot: 84 }, "video")
+  void page.shape({ ...PHONE, height: 650, foot: 84 }, "video")
   await answered()
   page.close()
   expect(shows).toEqual([734, 734])
@@ -94,7 +94,7 @@ test("a video that breaks off again at once gives way to pictures, but not one t
   const { page, forms } = await open(false)
   page.hide()
   page.showAgain()
-  page.shape(PHONE, "video")
+  void page.shape(PHONE, "video")
   await answered()
   page.showAgain()
   await answered()
@@ -139,4 +139,43 @@ test("a page is loaded anew after a change, but not over the person's words, and
   expect(await page.renew(true)).toBe("renewed")
   page.close()
   expect(asked).toEqual(["Page.reload", "Page.reload", "Page.navigate http://localhost:3000/"])
+})
+
+test("an address that is too long for a tab is kept as one that still leads to its page", () => {
+  const [page, long] = ["https://play.test/a", "x".repeat(4000)]
+  expect(keptOf(`${page}?b=1#c`)).toBe(`${page}?b=1#c`)
+  expect(keptOf(`${page}?b=1#${long}`)).toBe(`${page}?b=1`)
+  expect(keptOf(`${page}?b=${long}#c`)).toBe(page)
+  expect(keptOf(`data:text/html,${long}`)).toBeUndefined()
+})
+
+test("what is said of an address that failed is not said of the next one while that loads", async () => {
+  let answer: (result: object) => void = () => {}
+  const web = new WebStore(
+    async () => ({ engine: "Brave" }) as never,
+    (to, payload) => {
+      const { id, method } = JSON.parse(new TextDecoder().decode(payload.subarray(1)))
+      const say = (result: object) =>
+        web.hear(to, new Uint8Array([WEB.text, ...new TextEncoder().encode(JSON.stringify({ id, result }))]))
+      if (method === "Page.navigate") answer = say
+      else if (method === "Page.getFrameTree") say({ frameTree: { frame: { id: "main", url: "", loaderId: "1" } } })
+      else say({ result: {}, currentIndex: 0, entries: [] })
+    },
+  )
+  const page = new LivePage({ web, request: async () => ({}) } as never, "session", { id: "tab", url: "" })
+  await page.open()
+  const seen = () => ({ problem: page.view().problem, isLeaving: page.view().isLeaving })
+  const refused = "net::ERR_CONNECTION_REFUSED"
+  page.go("localhost:3000")
+  answer({ errorText: refused })
+  await answered()
+  // Tried again by itself: the words stay.
+  page.reload()
+  expect(seen()).toEqual({ problem: refused, isLeaving: false })
+  page.go("localhost:5173")
+  expect(seen()).toEqual({ problem: refused, isLeaving: true })
+  answer({ errorText: refused })
+  await answered()
+  page.close()
+  expect(seen()).toEqual({ problem: refused, isLeaving: false })
 })

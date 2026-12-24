@@ -1,5 +1,6 @@
 import {
   closeSync,
+  copyFileSync,
   existsSync,
   fsyncSync,
   mkdirSync,
@@ -21,11 +22,21 @@ export function readJson<T>(file: string): T | undefined {
   try {
     return JSON.parse(readFileSync(file, "utf8")) as T;
   } catch (error) {
-    const aside = `${file}.broken-${Date.now()}`;
+    const aside = asideOf(file);
     renameSync(file, aside);
     console.warn(`${file} cannot be read and is now called ${basename(aside)}:`, error);
     return undefined;
   }
+}
+
+const asideOf = (file: string): string => `${file}.broken-${Date.now()}`;
+
+/** Leaves something out of a file for good. All that was in it is still there under another name. */
+export function leaveOut(file: string, what: string, rest: unknown): void {
+  const aside = asideOf(file);
+  copyFileSync(file, aside);
+  replaceFile(file, JSON.stringify(rest));
+  console.warn(`${what} in ${file} cannot be used and is left out. ${basename(aside)} still has it`);
 }
 
 /** Only the person's account reads it: these files have keys in them. */
@@ -41,4 +52,14 @@ export function replaceFile(file: string, text: string): void {
   }
   // Whoever reads it at this moment holds it.
   onceFreeSync(() => renameSync(`${file}.new`, file));
+}
+
+/** A key of this computer's own, made when it is first asked for. */
+export function keyIn(file: string, encoding: "hex" | "base64url"): string {
+  // An empty one, as a crash may leave, would let everybody in.
+  const kept = existsSync(file) && readFileSync(file, "utf8").trim();
+  if (kept) return kept;
+  const key = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString(encoding);
+  replaceFile(file, `${key}\n`);
+  return key;
 }

@@ -27,6 +27,7 @@ import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
+import { Missing } from "../../shell/Missing"
 import { scheduledOn } from "../../shell/scheduled"
 import { ComputerPicker } from "../agents/ComputerPicker"
 import { FolderPicker } from "../agents/FolderPicker"
@@ -64,13 +65,7 @@ export const TaskDialog: OverlayComponent = ({ overlay, close }) => {
   if (known && known.task !== last?.task) setLast(known)
   const able = places.filter(({ view }) => view.scheduled !== undefined && view.agents.length > 0)
   if (overlay.param ? !last : able.length === 0)
-    return (
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">
-          {overlay.param ? "This task is not here" : "No computer with an agent is connected"}
-        </DialogTitle>
-      </DialogHeader>
-    )
+    return <Missing>{overlay.param ? "This task is not here" : "No computer with an agent is connected"}</Missing>
   return <Form key={overlay.param ?? ""} able={able} at={last?.place} task={last?.task} close={close} />
 }
 
@@ -111,8 +106,8 @@ function Form({ able, at, task, close }: FormProps) {
   }
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">{task ? "Change the task" : "New task"}</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>{task ? "Change the task" : "New task"}</DialogTitle>
       </DialogHeader>
       <div className="flex flex-col gap-2.5">
         {task && (
@@ -193,7 +188,7 @@ function Form({ able, at, task, close }: FormProps) {
         <Choice name="Changes" of={CHANGES} value={draft.changes} onChange={(changes) => set({ changes })} />
       </Actions>
       <div className="flex flex-col gap-2">
-        <Button size="lg" disabled={!draft.text.trim() || agentId === undefined || save.isPending} onClick={submit}>
+        <Button size="lg" busy={save.isPending} disabled={!draft.text.trim() || agentId === undefined} onClick={submit}>
           {task ? "Save" : "Schedule"}
         </Button>
         <p className="text-center text-xs text-muted-foreground">

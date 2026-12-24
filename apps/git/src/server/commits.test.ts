@@ -278,6 +278,34 @@ test("discarding takes a file back to the last commit, and deletes one that is n
   expect(brief((await repository.status()).uncommitted)).toEqual(["changed src/b.txt +1 -1"]);
 });
 
+test("only what the person saw is discarded", async () => {
+  await firstCommit();
+  const repository = await open();
+  const seen = async (path: string) =>
+    (await repository.status()).uncommitted.files.find((file) => file.path === path)!.version;
+  put("a.txt", "one\n");
+  const version = await seen("a.txt");
+  put("a.txt", "one\nan hour of an agent's work\n");
+  await expect(repository.discard("a.txt", version)).rejects.toThrow("a.txt has changed meanwhile");
+  await repository.discard("a.txt", await seen("a.txt"));
+  expect(read("a.txt")).toBe("one\ntwo\n");
+
+  // Without its commit the file is a new one, which would be deleted.
+  put("src/b.txt", "B\n");
+  await run("commit", "--quiet", "--all", "--message=second");
+  put("src/b.txt", "changed\n");
+  const before = await seen("src/b.txt");
+  await run("reset", "--quiet", "--soft", "HEAD^");
+  await expect(repository.discard("src/b.txt", before)).rejects.toThrow("changed meanwhile");
+
+  // Where the disk takes both spellings for one file, it is there under the other one.
+  await run("config", "core.ignorecase", "true");
+  await run("mv", "a.txt", "A.txt");
+  put("A.txt", "work\n");
+  await expect(repository.discard("a.txt")).rejects.toThrow("a.txt is A.txt now");
+  expect(read("A.txt")).toBe("work\n");
+});
+
 test("files in conflict are marked, and are not committed by accident", async () => {
   await firstCommit();
   const repository = await open();

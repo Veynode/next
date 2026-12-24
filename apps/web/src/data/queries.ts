@@ -68,10 +68,6 @@ export const nodeMutation = <M extends Method>(
   ...[to = node]: M extends OfChat ? [to: NodeStore] : [to?: NodeStore]
 ) => mutationOptions({ mutationFn: (params: Params<M>) => to.request(method, params) })
 
-/** The first version that answers this. */
-const PICTURE_SINCE = 27
-/** Sharp enough for a card on any screen, and less than 100 KB. */
-const PIXELS = 800
 /** That computer takes a picture each time, so not more often than one can look. */
 const EVERY_MS = 60_000
 
@@ -82,8 +78,8 @@ const EVERY_MS = 60_000
 export const screenQuery = (place: Place, isSeen: boolean) =>
   queryOptions({
     queryKey: ["screen", place.id],
-    queryFn: () => place.node.request("desktop/picture", { most: PIXELS }),
-    enabled: isSeen && place.view.status === "online" && showsDesktop(place) && place.view.protocol >= PICTURE_SINCE,
+    queryFn: () => place.node.request("desktop/picture", {}),
+    enabled: isSeen && place.view.status === "online" && showsDesktop(place),
     refetchInterval: EVERY_MS,
     staleTime: EVERY_MS / 2,
   })

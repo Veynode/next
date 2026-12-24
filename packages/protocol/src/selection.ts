@@ -1,3 +1,5 @@
+import { beginning } from "./printed";
+
 /** Text the person selected in a terminal and sends with a prompt. `title` is the terminal's. */
 type TerminalSelection = { title: string; text: string };
 /**
@@ -33,7 +35,7 @@ export function pageElement(told: unknown): PageElement {
   const has = (typeof told === "object" && told !== null ? told : {}) as Record<string, unknown>;
   const text = (name: string, most: number) => {
     const said = has[name];
-    return typeof said === "string" ? said.slice(0, most) : undefined;
+    return typeof said === "string" ? beginning(said, most) : undefined;
   };
   const pair = (name: string) => {
     const said = has[name];

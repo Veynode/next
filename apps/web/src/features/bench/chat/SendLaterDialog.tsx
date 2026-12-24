@@ -63,10 +63,8 @@ export const SendLaterDialog: OverlayComponent = ({ overlay, close }) => {
 
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">
-          {!session ? missing : hadWords ? "Send later" : "Nothing is written yet"}
-        </DialogTitle>
+      <DialogHeader>
+        <DialogTitle>{!session ? missing : hadWords ? "Send later" : "Nothing is written yet"}</DialogTitle>
       </DialogHeader>
       {session && hadWords && (
         <>
@@ -117,17 +115,20 @@ const HOUR = 60 * 60_000
 
 const nextHour = (now: number) => new Date(now).setMinutes(120, 0, 0)
 
-/** What people say most often, the next first. */
+/** What people say most often, the next first, but before all of them the limit that is in the way. */
 function timesFrom(now: number, resetsAt = 0): [name: string, at: number][] {
   const today = new Date(now)
   const at = (days: number, hour: number) =>
     new Date(today.getFullYear(), today.getMonth(), today.getDate() + days, hour).getTime()
   const isNight = today.getHours() < 6
-  return [
-    // The limit is over a little later here than there.
-    ...(resetsAt > now ? [["When the limit resets", resetsAt + 30_000] as [string, number]] : []),
+  const usual: [name: string, at: number][] = [
     ["In an hour", now + HOUR],
     ...(today.getHours() < 19 ? [["This evening", at(0, 20)] as [string, number]] : []),
     [isNight ? "This morning" : "Tomorrow morning", at(isNight ? 0 : 1, 9)],
+  ]
+  return [
+    // The limit is over a little later here than there.
+    ...(resetsAt > now ? [["When the limit resets", resetsAt + 30_000] as [string, number]] : []),
+    ...usual.toSorted(([, a], [, b]) => a - b),
   ]
 }

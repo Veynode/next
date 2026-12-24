@@ -7,7 +7,7 @@ import type { Bench } from "../bench";
 import { type AgentBrowser, isAboutItself, mustBeOfPage } from "../bench/web/agent-browser";
 import { smallPicture } from "../bench/windows";
 import { POINTER_COLOR } from "./computer";
-import { begin, gateOf, isOwn, type PageUser, webTabOf } from "./page-gate";
+import { begin, gateOf, type InTurn, isOwn, type PageUser, webTabOf } from "./page-gate";
 import { define, type OwnTool } from "./tool";
 
 /** An agent gives up after a minute, in which the person may be asked too. */
@@ -15,10 +15,8 @@ const CALL_MS = 55_000;
 const LEAST_MS = 10_000;
 const MOST_PIXELS = 1400;
 
-export const BROWSER_INSTRUCTIONS = `agent_browser has all the commands of the program agent-browser for the page of a tab: \
-network requests, scripts, performance, React, files. Take read_page and use_page for what they do, and this \
-for the rest. Read ["skills", "get", "core"] once before you use it. Do not start agent-browser in a shell for a page in \
-a tab: it would open another browser.`;
+export const BROWSER_INSTRUCTIONS = `For the network requests, scripts, performance or React of such a \
+page there is agent_browser. Do not start agent-browser in a shell for that: it would open another browser.`;
 
 /** It would take https for an address without either, which no dev server has. */
 const LOCAL = /^(localhost|127(\.\d+){3}|\[::1\])(:\d+)?([/?#]|$)/i;
@@ -28,9 +26,7 @@ const withHttp = ([command = "", ...rest]: string[]): string[] => [
 ];
 
 /** The tool by which an agent does with the page of a tab whatever agent-browser can. */
-export function browserTool(bench: Bench, user: PageUser, browser: AgentBrowser): OwnTool {
-  /** One after another, as they would be in a terminal. */
-  const turns = new Map<string, Promise<unknown>>();
+export function browserTool(bench: Bench, user: PageUser, browser: AgentBrowser, inTurn: InTurn): OwnTool {
   const run = async (tab: string, args: string[], until: number) => {
     const { url } = webTabOf(bench, tab, user.isTaken);
     if (url === "") throw new Error("There is no page in this tab yet");
@@ -67,7 +63,7 @@ export function browserTool(bench: Bench, user: PageUser, browser: AgentBrowser)
     reads: false,
     destroys: true,
     input: z.object({
-      tab: z.string().optional().describe("The id of a web tab, from list_tabs or open_tab. Only skills needs none"),
+      tab: z.string().optional().describe("The id of a web tab, from list_tabs or open_page. Only skills needs none"),
       args: z
         .array(z.string().max(100_000))
         .min(1)
@@ -80,7 +76,7 @@ export function browserTool(bench: Bench, user: PageUser, browser: AgentBrowser)
       mustBeOfPage(args);
       if (isAboutItself(args)) return await browser.about(args, CALL_MS);
       if (tab === undefined) throw new Error("Say which `tab`");
-      const does = async () => {
+      return await inTurn(tab, async () => {
         if (args[0] !== "screenshot" || args.some((word) => /\.(png|jpe?g|webp)$/i.test(word)))
           return await run(tab, args, until);
         const folder = mkdtempSync(join(tmpdir(), "veynode-page-"));
@@ -94,13 +90,7 @@ export function browserTool(bench: Bench, user: PageUser, browser: AgentBrowser)
         } finally {
           rmSync(folder, { recursive: true, force: true });
         }
-      };
-      const turn = (turns.get(tab) ?? Promise.resolve()).then(does);
-      turns.set(
-        tab,
-        turn.catch(() => {}),
-      );
-      return await turn;
+      });
     },
   });
 }

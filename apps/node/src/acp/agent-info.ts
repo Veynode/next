@@ -3,11 +3,15 @@ import type { AgentInfo } from "@veynode/protocol";
 import { answerOf } from "../programs";
 import { type AgentProgram, environment, isInTerminal } from "./agents";
 
-/** How an agent is on this computer now. Of its account only whether there is one: the rest stays here. */
-export async function agentInfo(program: AgentProgram): Promise<AgentInfo> {
+/**
+ * How an agent is on this computer now. Of its account only whether there is one: the rest stays here. `quick`: without
+ * what it would have to be started for.
+ */
+export async function agentInfo(program: AgentProgram, quick = false): Promise<AgentInfo> {
   const { id, name, signIn, install } = program;
   if (program.installed?.() === false)
     return { id, name, signIn, installed: false, ...(install && { installs: true }) };
+  if (quick) return { id, name, signIn, installed: true, inTerminal: isInTerminal(program) };
   const [version, signedIn] = await Promise.all([program.version?.(), isSignedIn(program)]);
   return { id, name, signIn, installed: true, inTerminal: isInTerminal(program), version, signedIn };
 }

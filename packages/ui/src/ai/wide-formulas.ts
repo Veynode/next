@@ -1,11 +1,10 @@
-import { type RefObject, useLayoutEffect, useRef } from "react"
+import { type RefObject, useLayoutEffect } from "react"
 
 /**
  * A formula in a line breaks where TeX lets it. A part of it that is wider than the text by itself, such as a long
  * fraction on a phone, makes it scroll (`data-wide`), or the page would. Only the browser knows how wide one is.
  */
-export function useWideFormulas(some: boolean): RefObject<HTMLDivElement | null> {
-  const response = useRef<HTMLDivElement>(null)
+export function useWideFormulas(response: RefObject<HTMLElement | null>, some: boolean): void {
   // After each render: more of the answer may have come.
   useLayoutEffect(() => {
     if (some && response.current) mark(response.current)
@@ -16,8 +15,7 @@ export function useWideFormulas(some: boolean): RefObject<HTMLDivElement | null>
     const observer = new ResizeObserver(() => mark(element))
     observer.observe(element)
     return () => observer.disconnect()
-  }, [some])
-  return response
+  }, [response, some])
 }
 
 function mark(response: HTMLElement): void {

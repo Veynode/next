@@ -1,8 +1,8 @@
 import { isOfSite } from "@veynode/protocol";
 import { app, webContents } from "electron";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { readJson, replaceFile } from "../../store/json-file";
 import { browsing } from "./browsing";
 import { ask, type Cookie, cookiesOf } from "./kept";
 import { sitesWith } from "./site-names";
@@ -15,18 +15,11 @@ let opened: string[] | undefined;
 
 const file = () => join(browsing().storagePath!, "sites.json");
 
-function known(): string[] {
-  if (opened) return opened;
-  try {
-    opened = JSON.parse(readFileSync(file(), "utf8")) as string[];
-  } catch {
-    opened = [];
-  }
-  return opened;
-}
+const known = (): string[] => (opened ??= readJson<string[]>(file()) ?? []);
+
 function keep(origins: string[]): void {
   opened = origins.slice(-MOST);
-  writeFileSync(file(), JSON.stringify(opened), { mode: 0o600 });
+  replaceFile(file(), JSON.stringify(opened));
 }
 
 app.on("web-contents-created", (_event, page) => {

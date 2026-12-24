@@ -1,6 +1,8 @@
+import { beginning } from "@veynode/protocol/printed";
 import type { Server, ServerWebSocket } from "bun";
 import { tmpdir } from "node:os";
 
+import { codeOf } from "../../programs";
 import type { BrowserEvent, Fields } from "./cdp";
 
 /** What Veynode brings of agent-browser: the program, and the folder with what it tells agents of itself. */
@@ -203,8 +205,9 @@ export class AgentBrowser {
       .map((text) => text.trim())
       .filter(Boolean)
       .join("\n");
-    const text = said.length > MOST_TEXT ? `${said.slice(0, MOST_TEXT)}\n(Cut off here)` : said;
-    if ((await child.exited) !== 0) throw new Error(text || "agent-browser failed and did not say why");
+    const text = said.length > MOST_TEXT ? `${beginning(said, MOST_TEXT)}\n(Cut off here)` : said;
+    // Not known is no failure: it has said all it had to.
+    if ((await codeOf(child)) ?? 0) throw new Error(text || "agent-browser failed and did not say why");
     return text || "Done";
   }
 }
@@ -249,7 +252,7 @@ async function answer(line: Line, method: string, params: Fields, sessionId?: st
     case "Target.activateTarget":
       return {};
     case "Target.createTarget":
-      throw new Error("open_tab opens another page");
+      throw new Error("open_page opens another page");
     default:
       throw new Error(`${method} is not for the page of a tab`);
   }

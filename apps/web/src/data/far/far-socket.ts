@@ -6,6 +6,7 @@ export function playFar(socket: PageSocket, computerId: string): void {
   if (socket.isClosed) return
   const end = call(computerId, {
     ready: (connection) => {
+      // As the node reads it: from no other node, and for no page of one.
       const stream = connection.open("")
       stream.onMessage = (data) => socket.hear(data)
       stream.onClose = () => end()

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
-import { Button, DialogDescription, DialogHeader, DialogTitle, Input, Spinner } from "@veynode/ui"
+import { Button, DialogDescription, DialogHeader, DialogTitle, Input } from "@veynode/ui"
 import { useState } from "react"
 
 import { accountQuery } from "../../shell/account"
@@ -25,8 +25,8 @@ export const PasskeyDialog: OverlayComponent = ({ close }) => {
   })
   const isReady = addPasskey && name.trim() !== "" && !adding.isPending
   const header = (
-    <DialogHeader className="pr-10">
-      <DialogTitle className="leading-normal">Add a passkey</DialogTitle>
+    <DialogHeader>
+      <DialogTitle>Add a passkey</DialogTitle>
       <DialogDescription>
         {addPasskey === null
           ? "This browser cannot make one here."
@@ -60,8 +60,7 @@ export const PasskeyDialog: OverlayComponent = ({ close }) => {
         </Labeled>
         <Whose email={email} />
         <PasswordField autoComplete="current-password" enterKeyHint="done" required />
-        <Button type="submit" size="lg" disabled={!isReady}>
-          {adding.isPending && <Spinner />}
+        <Button type="submit" size="lg" busy={adding.isPending} disabled={!isReady}>
           Add
         </Button>
       </form>

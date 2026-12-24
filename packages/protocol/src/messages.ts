@@ -1,5 +1,5 @@
 import type { MyAccount, SignedInAs } from "./account";
-import type { AppPage, AppResult, McpServerInfo, OwnApps, StoreApp } from "./apps";
+import type { AppPage, AppResult, McpServerInfo, StoreApp } from "./apps";
 import type { ComputerUse, ComputerUseStatus, ScreenAnswer } from "./computer-use";
 import type { Computer } from "./computers";
 import type { Appearance, Config } from "./config";
@@ -31,7 +31,7 @@ export type Results = {
   "agent/list": AgentInfo[];
   "agent/store": StoreAgent[];
   "agent/size": number | null;
-  "agent/install": null;
+  "agent/install": Session | null;
   "agent/add": null;
   "agent/remove": null;
   "agent/sign_ins": AgentSignIn[];
@@ -84,15 +84,14 @@ export type Results = {
   "terminal/open": null;
   "terminal/resize": null;
   "terminal/restart": null;
-  /** Null from a node that does not know it. */
-  "desktop/open": DesktopShown | null;
+  "desktop/open": DesktopShown;
   "desktop/clipboard": string;
   "desktop/windows": DesktopWindow[];
   "desktop/capture": DesktopPicture;
   "desktop/picture": DesktopPicture;
   /** The name of the browser it is in. A page that is new there is empty, and has yet to go to its address. */
-  /** `popups`: see `WebPopup`. Without it a page has none there, and what it wants to open gets a tab. `isYours`: see `yoursOf`. */
-  "web/open": { engine: string; popups?: boolean; isYours?: boolean };
+  /** `isYours`: see `yoursOf`. */
+  "web/open": { engine: string; isYours: boolean };
   "web/moved": null;
   "web/icon": null;
   "web/install": null;
@@ -108,7 +107,6 @@ export type Results = {
   "app/call": AppResult;
   "app/read": AppResult;
   "app/note": null;
-  "own_app/set": null;
   "config/set": null;
   "computer_use/status": ComputerUseStatus;
   "computer_use/settings": null;
@@ -133,7 +131,6 @@ export type Results = {
   "account/recover": SignedInAs;
   "account/start_over": SignedInAs;
   "account/forgot": null;
-  "account/reset": SignedInAs;
   "account/login_code": { code: string; until: number };
   "account/peek": { email: string };
   "account/join": null;
@@ -178,7 +175,7 @@ export type FileContent =
   | { kind: "text"; version: string; text: string; cut: boolean }
   /** `data`: in base64. `of`: so large, in px, is the picture itself, where a copy would do. */
   | { kind: "picture"; version: string; mimeType: string; data: string; of?: Size | undefined }
-  /** A video or a sound, for who asked with `media`. What is in it comes with `file/part`. */
+  /** A video or a sound, which `within` changes nothing of. What is in it comes with `file/part`. */
   | { kind: "media"; version: string; mimeType: string; bytes: number }
   /** What a page cannot show: nothing of the above, or too large. */
   | { kind: "other"; version: string; why: "format" | "size" };
@@ -210,7 +207,7 @@ export type ScreenDisplay = { id: string; name: string };
  */
 export type DesktopShown = {
   windows?: boolean;
-  system?: DesktopSystem;
+  system: DesktopSystem;
   displays?: ScreenDisplay[];
   display?: string | undefined;
 };
@@ -230,46 +227,41 @@ export type NodeMessage =
       /** `OLDEST_PROTOCOL` of that node. */
       oldest: number;
       agents: Agent[];
-      /** Those that were removed: their chats are still there. Undefined from a node before 41. */
-      removedAgents?: Agent[];
+      /** Those that were removed: their chats are still there. */
+      removedAgents: Agent[];
       sessions: Session[];
-      /** Undefined from a node before 30. */
+      /** Undefined from a browser that is a device by itself: it has no tabs. */
       global?: GlobalTabs;
       folderIcons: FolderIcons;
       servers: McpServerInfo[];
-      ownApps: OwnApps;
       config: Config;
       computerUse: ComputerUse | null;
-      /**
-       * Whether it has what it takes for agents to use its apps. `config.computerUse` says whether they may. Undefined from
-       * a node that lets only its own agents.
-       */
-      hasScreen?: boolean;
+      /** Whether it has what it takes for agents to use its apps. `config.computerUse` says whether they may. */
+      hasScreen: boolean;
       /** What this computer's system calls it. The person may call it something else: `Config.name`. */
       name: string;
       /** Whether it has a desktop that `desktop/open` can show. */
       hasDesktop: boolean;
-      /** Undefined from a node that has no tabs with web pages. */
+      /** Undefined as `global`. */
       webEngines?: WebEngines;
-      /** Undefined from a node before 49, and from one in development. */
+      /** Undefined from a node before 0.2.0-beta.12, and from one in development. */
       update?: Update | undefined;
-      /** Undefined from a node before 51. */
-      scheduled?: ScheduledTask[];
+      scheduled: ScheduledTask[];
       /** The others of the person's account. Only a page on the computer itself hears of them. */
       computers: Computer[];
     }
   /** A session is new or its line in the list changed. */
   | { event: "session"; session: Session }
   | { event: "session_removed"; sessionId: string }
+  /** Its icons, and those of `state` and `hello`, may be left out: see `told-icons.ts`. */
   | { event: "global"; bench: Bench }
   /** All of them, after one changed. */
   | { event: "folder_icons"; folderIcons: FolderIcons }
   /** Those that are installed, after one came or went. */
-  | { event: "agents"; agents: Agent[]; removedAgents?: Agent[] }
+  | { event: "agents"; agents: Agent[]; removedAgents: Agent[] }
   /** The page on which the person signs in to an agent, as `agent/sign_in` asked. */
   | { event: "agent_sign_in"; agent: string; url: string }
   | { event: "servers"; servers: McpServerInfo[] }
-  | { event: "own_apps"; ownApps: OwnApps }
   | { event: "config"; config: Config }
   | { event: "update"; update: Update }
   /** All of them, after one changed or ran. */

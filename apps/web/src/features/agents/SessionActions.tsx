@@ -1,12 +1,12 @@
 import type { Session } from "@veynode/protocol"
 import {
+  copyText,
   DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
-  toast,
 } from "@veynode/ui"
 
 import { useAppNavigator } from "../../navigation"
@@ -37,9 +37,7 @@ export function useSessionActions({ replace = false } = {}) {
     changeAgent: open("chat-agent"),
     /** Of a terminal: a chat has its agent's. */
     changeIcon: open("terminal-icon"),
-    copyPath: ({ cwd }: Session) =>
-      // A page that did not come over HTTPS has no clipboard.
-      void (async () => globalThis.navigator.clipboard.writeText(cwd))().catch(() => toast.error("Could not copy")),
+    copyPath: ({ cwd }: Session) => void copyText(cwd),
     /** Asks first. */
     remove: open("delete-chat"),
   }

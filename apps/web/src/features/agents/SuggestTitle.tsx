@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query"
-import { type Session, SUGGEST_TITLE_PROTOCOL } from "@veynode/protocol"
+import type { Session } from "@veynode/protocol"
 import { Button, Spinner } from "@veynode/ui"
 import { SparklesIcon } from "lucide-react"
 import type { RefObject } from "react"
@@ -20,7 +20,7 @@ export function SuggestTitle({ session, field, onTitle, className = "" }: Sugges
   const { node, view } = usePlace(session.id)
   const agent = useNode().agents.find(({ id }) => id === session.agent)?.name ?? "the agent"
   const asking = useMutation(nodeMutation("session/suggest_title", node))
-  if (session.agent === undefined || view.status !== "online" || view.protocol < SUGGEST_TITLE_PROTOCOL) return null
+  if (session.agent === undefined || view.status !== "online") return null
   const ask = () => {
     const before = field.current?.value
     asking.mutate(

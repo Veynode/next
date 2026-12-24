@@ -1,5 +1,5 @@
 import { WEB } from "@veynode/protocol";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -10,8 +10,10 @@ import { type Viewer, WebPages } from "./pages";
 /**
  * Says what it is told, and answers as a browser does. `Test.end`: the page closes itself. `Test.alert`: it asks.
  * `Test.twice`: it asks, and once more after the answer. `Test.hang`: a script in it runs without an end.
- * It says `Test.sized` when it is told a size after a key. `Test.popup`: it opens a small window. `Test.login`: its site
- * asks for a name and a password. `Test.sound`: it plays 60 parts of a sound. It takes no extension.
+ * It says `Veynode.sized` when it is told a size after a key. `Test.popup`: it opens a small window. `Test.login`: its site
+ * asks for a name and a password. `Test.sound`: it plays 60 parts of a sound. `Test.window`: it opens a window, as an
+ * installed browser tells of it. A site named staging wants a name and a password. It takes no extension. `Test.busy`: it
+ * gives no picture until it goes somewhere else.
  */
 const BROWSER = `
 import { appendFileSync } from "node:fs";
@@ -24,6 +26,10 @@ let more = 0;
 let isPressed = false;
 let url = "about:blank";
 let page = "";
+let windows = [];
+let asksUs = false;
+let isBusy = false;
+let late;
 const answers = {
   "Target.createTarget": () => ({ targetId: (page = "page" + ++count) }),
   "Target.attachToTarget": () => ({ sessionId: "session" + ++count }),
@@ -31,6 +37,16 @@ const answers = {
   "Test.popup": () =>
     say({ method: "Veynode.popup", params: { targetId: "popup", opener: page, width: 480, height: 600 } }),
   "Test.login": () => say({ method: "Veynode.login", params: { targetId: page, id: 1, site: "staging.example" } }),
+  "Test.window": (sessionId, { targetId, features: windowFeatures }) => {
+    windows.push({ targetId, type: "page", openerId: page });
+    say({ method: "Page.windowOpen", params: { windowFeatures }, sessionId });
+    say({ method: "Target.targetCreated", params: { targetInfo: windows.at(-1) } });
+  },
+  "Target.getTargets": () => ({ targetInfos: windows }),
+  "Target.closeTarget": (_, { targetId }) => {
+    windows = windows.filter((one) => one.targetId !== targetId);
+    log("closed " + targetId);
+  },
   "Test.sound": (sessionId) => {
     for (let i = 0; i < 60; i++) say({ method: "Veynode.sound", params: { data: "AAAA" }, sessionId });
   },
@@ -39,16 +55,29 @@ const answers = {
   "Test.twice": (sessionId) => { more = 1; answers["Test.alert"](sessionId); },
   "Page.handleJavaScriptDialog": (sessionId) => void (more-- > 0 && answers["Test.alert"](sessionId)),
   "Input.dispatchKeyEvent": () => void (isPressed = true),
-  "Emulation.setDeviceMetricsOverride": (sessionId) => void (isPressed && say({ method: "Test.sized", params: {}, sessionId })),
+  "Emulation.setDeviceMetricsOverride": (sessionId) => void (isPressed && say({ method: "Veynode.sized", params: {}, sessionId })),
   "Test.hang": () => void (hangs = true),
+  "Test.busy": () => void (isBusy = true),
   "Page.getFrameTree": () => ({ frameTree: { frame: { id: "f", url, loaderId: "l" } } }),
   // Who listens later hears of it too.
   "Page.setLifecycleEventsEnabled": (sessionId) => {
     for (const name of url === "about:blank" ? [] : ["load", "networkIdle"])
       say({ method: "Page.lifecycleEvent", params: { loaderId: "l", name }, sessionId });
   },
+  "Fetch.enable": () => void (asksUs = true),
+  "Fetch.continueWithAuth": (_, { requestId, authChallengeResponse: { response, username, password } }) =>
+    log([requestId, response, username, password].join(" ")),
   "Page.navigate": (sessionId, params) => {
+    if (params.url.includes("staging")) {
+      if (!asksUs) return { loaderId: "l", errorText: "net::ERR_INVALID_AUTH_CREDENTIALS" };
+      const authChallenge = { origin: "https://staging.example" };
+      say({ method: "Fetch.authRequired", params: { requestId: "r1", authChallenge }, sessionId });
+    }
     url = params.url;
+    if (late) {
+      log("Page.rests");
+      say({ id: late, result: {} });
+    }
     answers["Page.setLifecycleEventsEnabled"](sessionId);
     return { loaderId: "l" };
   },
@@ -64,6 +93,10 @@ for await (const chunk of Bun.file(3).stream()) {
     log(method);
     if (method === "Extensions.loadUnpacked") {
       say({ id, error: { message: "Method not available" } });
+      continue;
+    }
+    if (isBusy && method === "Page.captureScreenshot") {
+      late = id;
       continue;
     }
     if (hangs && /^(Emulation|Runtime|Page\\.getFrameTree)/.test(method)) continue;
@@ -137,7 +170,7 @@ test.if(published() !== undefined)(
   async () => {
     const sized = Promise.withResolvers<void>();
     const send = (_kind: number, payload: Uint8Array) =>
-      void (new TextDecoder().decode(payload).includes("Test.sized") && sized.resolve());
+      void (new TextDecoder().decode(payload).includes("Veynode.sized") && sized.resolve());
     const { watching, opened } = pages.open("tab", false, { send, closed: () => {} });
     await opened;
     watching.type(command("Input.dispatchKeyEvent"));
@@ -150,7 +183,7 @@ test.if(published() !== undefined)("a page that hangs is there for who comes bac
   await opened;
   watching.type(command("Test.hang"));
   watching.leave();
-  expect(await open().opened).toEqual({ engine: "Veynode", popups: true });
+  expect(await open().opened).toEqual({ engine: "Veynode", isYours: false });
 });
 
 test.if(published() !== undefined)("a browser starts once the one before has ended", async () => {
@@ -239,6 +272,32 @@ test.if(published() !== undefined)("an agent and a person who come at the same t
   expect(ofPages().filter((line) => line === "Target.createTarget")).toHaveLength(1);
 });
 
+test.if(published() !== undefined)("a page that nobody watches rests, and draws again for an agent", async () => {
+  const { watching, opened } = open();
+  await opened;
+  watching.leave();
+  while (!ofPages().includes("Page.captureScreenshot")) await new Promise(setImmediate);
+  await look();
+  const drawn = ofPages().filter((line) => /Screen/.test(line));
+  expect(drawn).toEqual(["Page.captureScreenshot", "Page.startScreencast", "Page.stopScreencast"]);
+});
+
+test.if(published() !== undefined)("one that was too busy to rest until an agent came draws for it", async () => {
+  const { watching, opened } = open();
+  await opened;
+  watching.type(command("Test.busy"));
+  jest.useFakeTimers();
+  watching.leave();
+  while (!ofPages().includes("Page.captureScreenshot")) await new Promise(setImmediate);
+  // Nobody waits for it any longer.
+  jest.advanceTimersByTime(1000);
+  jest.useRealTimers();
+  await pages.look("tab", URL, async () => {
+    while (ofPages().lastIndexOf("Page.stopScreencast") < ofPages().indexOf("Page.rests"))
+      await new Promise(setImmediate);
+  });
+});
+
 test.if(published() !== undefined)("an agent hears at once what the page waits for", async () => {
   await look();
   const { watching, opened } = open();
@@ -252,6 +311,30 @@ test("a browser that takes no extension could not keep a page silent, and is sta
   pages = new WebPages({ home: join(folder, "home"), own: join(folder, "none"), program: "", page: "", found });
   await open().opened;
   expect(ofPages().filter((line) => /^(start|end)/.test(line))).toEqual(["start", "end", "start silent"]);
+});
+
+test("a small window is shown in such a browser too, and any other is closed", async () => {
+  const found = () => [{ id: "old", name: "Old", program, folder }];
+  pages = new WebPages({ home: join(folder, "home"), own: join(folder, "none"), program: "", page: "", found });
+  const { watching, opened, said } = heard("Veynode.popup");
+  expect(await opened).toEqual({ engine: "Old", isYours: false });
+  watching.type(command("Test.window", { targetId: "tab1", features: ["toolbar"] }));
+  while (!readFileSync(join(folder, "log"), "utf8").includes("closed tab1")) await new Promise(setImmediate);
+  watching.type(command("Test.window", { targetId: "small", features: ["width=300", "height=400"] }));
+  expect(await said).toEqual({ id: "tab/small", width: 300, height: 400 });
+  expect(readFileSync(join(folder, "log"), "utf8")).not.toContain("closed small");
+});
+
+test("a site that wants a password has who watches asked in such a browser too", async () => {
+  const found = () => [{ id: "old", name: "Old", program, folder }];
+  pages = new WebPages({ home: join(folder, "home"), own: join(folder, "none"), program: "", page: "", found });
+  const { watching, opened, said } = heard("Veynode.login");
+  await opened;
+  watching.type(command("Page.navigate", { url: "https://staging.example/" }));
+  expect(await said).toEqual({ id: 1, site: "staging.example" });
+  watching.type(command("Veynode.login", { id: 1, name: "ada", password: "secret" }));
+  while (!readFileSync(join(folder, "log"), "utf8").includes("r1 ProvideCredentials ada secret"))
+    await new Promise(setImmediate);
 });
 
 test("such a browser can be ended while it is started once more", async () => {

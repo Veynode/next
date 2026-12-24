@@ -11,6 +11,7 @@ type Preference =
   | "bench-share"
   | "bench-open"
   | "bench-splits"
+  | "bench-fronts"
   | "app-microphones"
   | "closed-apps"
   | "theme"

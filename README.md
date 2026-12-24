@@ -144,7 +144,7 @@ An agent in Veynode sees the tabs beside its chat and can use them. You see wher
 
 | Say | What it uses |
 | --- | --- |
-| "Build the page, try it, and show me how it looks" | `open_tab` `use_page` `read_console` `screenshot_page` |
+| "Build the page, try it, and show me how it looks" | `open_page` `use_page` `read_console` `screenshot_page` |
 | "Why is this request so slow?" | `agent_browser`: network, performance, React |
 | "The dev server says something odd, have a look" | `read_terminal` |
 | "Let Codex review this while you go on" | `start_chat` `send_to_chat` |
@@ -152,7 +152,7 @@ An agent in Veynode sees the tabs beside its chat and can use them. You see wher
 | "Deploy it", and it needs a token | `ask_secret`: you type it into a card, and the agent never sees it |
 | "Go on with the tests at 9" | `send_later` |
 | "Write me an App that shows our build times" | `add_server`: an MCP server, for all agents on this computer |
-| "Archive the old chats" | `list_chats` `change_chats` |
+| "Archive the old chats" | `list_chats` `archive_chats` |
 
 More agents come from the public registry of [ACP](https://agentclientprotocol.com), in the Marketplace. One that is not there needs a small bridge, which an agent can write and add with `add_agent`.
 
@@ -176,7 +176,7 @@ flowchart LR
   gateway <--> linux["Linux box<br/>OpenCode"]
 ```
 
-What they say to each other is encrypted from end to end, with keys that only your password or a passkey opens: the gateway between them can neither read along nor let another device in. So keep the recovery code that comes with the account. `vn logout` takes a computer out again.
+What they say to each other is encrypted from end to end, with keys that only your password or a passkey opens: the gateway between them can neither read along nor let another device in. It sees when they talk and roughly how much, never what. So keep the recovery code that comes with the account. `vn logout` takes a computer out again.
 
 ### A gateway of your own
 
@@ -271,7 +271,7 @@ The first time, `vn desktop` gets Electron (121 MB, 271 MB on the disk), which a
 <summary><b>The screen of a Linux computer</b></summary>
 <br>
 
-It needs X11 and one more program: run `npm install -g screen-relay && screen-relay install` there.
+It needs X11 and one more program: run `npm install -g screen-relay@0.2.0 && screen-relay install` there.
 
 </details>
 

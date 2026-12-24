@@ -22,8 +22,8 @@ export const ShortcutsDialog: OverlayComponent = ({ close }) => {
   const desktop = useAtomValue(openDesktopAtom)
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">{desktop ? "Shortcuts" : "No desktop is open"}</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>{desktop ? "Shortcuts" : "No desktop is open"}</DialogTitle>
       </DialogHeader>
       {desktop && <Shortcuts desktop={desktop} close={close} />}
     </>

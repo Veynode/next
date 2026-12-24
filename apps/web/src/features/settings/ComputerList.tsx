@@ -1,11 +1,11 @@
 import { stateOf } from "../../shell/reach"
 import { useMutation } from "@tanstack/react-query"
-import { UPDATE_PROTOCOL } from "@veynode/protocol"
 import { Button, DropdownMenuItem, Switch } from "@veynode/ui"
 import { PlusIcon } from "lucide-react"
 
+import { loadAnew } from "../../data/new-page"
 import { useNodes } from "../../data/node"
-import { hasUpdate, type Place, placeKey, showsDesktop } from "../../data/nodes"
+import { hasUpdate, type Place, placeKey, showsDesktop, tooOld } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
@@ -69,14 +69,9 @@ function ComputerRow({ place }: { place: Place }) {
   const { id, name, view } = place
   const navigator = useAppNavigator()
   const online = view.status === "online"
+  const old = tooOld(view)
   return (
-    <Row
-      icon={<ComputerIcon place={place} size="row" />}
-      name={name}
-      detail={stateOf(place)}
-      problem={online && view.protocol < UPDATE_PROTOCOL && "Older version"}
-      reason="It cannot update itself yet. Once by hand there: npm install -g @veynode/cli, and then vn restart."
-    >
+    <Row icon={<ComputerIcon place={place} size="row" />} name={name} detail={stateOf(place)}>
       {hasUpdate(place) && (
         <Button
           size="sm"
@@ -85,6 +80,11 @@ function ComputerRow({ place }: { place: Place }) {
           onClick={() => navigator.openOverlay("update")}
         >
           Update
+        </Button>
+      )}
+      {old === "page" && (
+        <Button size="sm" variant="outline" onClick={loadAnew}>
+          Reload
         </Button>
       )}
       {online && showsDesktop(place) && <Control place={place} />}

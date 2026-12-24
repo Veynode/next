@@ -44,7 +44,7 @@ function Menu({ link, isOpen, onClose }: { link: AskedLink; isOpen: boolean; onC
         {/* What a link says and where it leads are two things. */}
         <p className="line-clamp-2 px-2 py-1 text-xs break-all text-muted-foreground">{link.url}</p>
         {ways.map(({ name, icon, go }) => (
-          <DropdownMenuItem key={name} onClick={go} className="pointer-coarse:min-h-11">
+          <DropdownMenuItem key={name} onClick={go}>
             {icon}
             {name}
           </DropdownMenuItem>
@@ -63,8 +63,8 @@ export const LinkDialog: OverlayComponent = ({ close }) => {
   }, [asked, close])
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">Open this link?</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>Open this link?</DialogTitle>
         <DialogDescription className="line-clamp-3 break-all">{asked?.url}</DialogDescription>
       </DialogHeader>
       {asked && <Ways link={asked} onChosen={close} />}

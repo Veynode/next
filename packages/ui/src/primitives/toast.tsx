@@ -18,6 +18,8 @@ type Way = "up" | "left" | "right"
 type ToastData = Pick<ToastAbout, "sticker"> & { flicked?: Way; isBusy?: boolean }
 
 const manager = Toast.createToastManager<ToastData>()
+/** Those that say what went wrong, by their ids. */
+const errors = new Set<string>()
 
 /** What went wrong, and in the line below what can be done about it. */
 const sentencesOf = (message: string) => /^(.+?)\. (?=[A-Z])(.+)$/s.exec(message)?.slice(1) ?? [message]
@@ -34,8 +36,12 @@ export const toast = {
   error: (message: string, { sticker, detail }: ToastAbout = {}) => {
     const [title, description] = detail === undefined ? sentencesOf(message) : [message, detail]
     const id = `${message} ${detail}`
-    manager.add({ id, title, description, type: "error", priority: "high", data: { sticker } })
+    errors.add(id)
+    const onClose = () => errors.delete(id)
+    manager.add({ id, title, description, type: "error", priority: "high", onClose, data: { sticker } })
   },
+  /** What went wrong is right now. */
+  clearErrors: () => errors.forEach((id) => manager.close(id)),
   /** Something they asked for is done, and nothing on the page shows it. */
   done: (title: string, { sticker, detail }: ToastAbout = {}) => {
     manager.add({ id: `${title} ${detail}`, title, description: detail, data: { sticker } })

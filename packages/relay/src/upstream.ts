@@ -3,7 +3,7 @@ import { Refusal } from "./refusal";
 
 /** What of a request the other gateway has to see, and what of its answer who asked. No cookie either way. */
 const THERE = ["authorization", "content-type", "accept-language", "user-agent"];
-const BACK = ["content-type", "set-auth-token", "x-retry-after"];
+const BACK = ["content-type", "set-auth-token"];
 
 /** Where the links in its mails lead: to a page of the web app here. */
 const LINKS: Record<string, [name: string, page: string]> = {
@@ -51,6 +51,8 @@ export function accountsOf({ origin, pages, ask }: Upstream): Accounts {
     if (!answer.ok) throw new Error(`The accounts answer ${answer.status}`);
     return (await answer.json()) as T;
   };
+  const list = async (request: Request, ip: string) =>
+    await read<{ id: string; token: string }[]>(await send(request, "/api/auth/list-sessions", ip, "GET"));
   return {
     answer: async (request, path, ip) => {
       if (!isAsked(path)) throw new Refusal(404, "There is nothing here");
@@ -68,9 +70,22 @@ export function accountsOf({ origin, pages, ask }: Upstream): Accounts {
       return found && { account: found.user.id, id: found.session.id };
     },
     sessions: async (request, ip) => {
-      const answer = await send(request, "/api/auth/list-sessions", ip, "GET");
-      const found = (await read<{ id: string }[]>(answer)).map(({ id }) => id);
-      return found.length < MOST_SESSIONS ? found : null;
+      const found = await list(request, ip);
+      return found.length < MOST_SESSIONS ? found.map(({ id }) => id) : null;
+    },
+    // Not what no device here is listed with: that may be the Veynode before.
+    end: async ({ headers }, _, { gone }, ip) => {
+      const found = await list(new Request(origin, { headers }), ip);
+      if (found.length >= MOST_SESSIONS && gone.some((id) => !found.some((one) => one.id === id)))
+        throw new Refusal(
+          429,
+          "You are signed in too often to find this device. Change your password, and sign out the others",
+        );
+      for (const { id, token } of found) {
+        if (!gone.includes(id)) continue;
+        const asked = new Request(origin, { method: "POST", headers, body: JSON.stringify({ token }) });
+        await read(await send(asked, "/api/auth/revoke-session", ip));
+      }
     },
     root: async (request, _, ip) => {
       const answer = await send(request, "/mesh/v1/anchor", ip, "GET");

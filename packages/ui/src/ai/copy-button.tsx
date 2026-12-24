@@ -1,7 +1,7 @@
 import { CheckIcon, CopyIcon } from "lucide-react"
 
-import { useCopy } from "../hooks/use-copy"
 import { Button } from "../primitives/button"
+import { useCopy } from "../primitives/use-copy"
 
 /** Copies a panel's content, from its corner. It shows on hover, and always on a touch screen. */
 export function CopyButton({ content }: { content: string | (() => ClipboardItem) }) {

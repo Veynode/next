@@ -19,8 +19,6 @@ type Mentions = NonNullable<ComponentProps<typeof AgentComposer>["mentions"]>
 const SIZE = 20
 /** Of those not used for longer nobody knows the name. */
 const MOST_CHATS = 100
-/** The first version whose agents use the screens of other computers. */
-const OTHERS_SINCE = 42
 
 /**
  * What can be named with an @ in a chat: its Apps and MCP servers, its terminals and web pages, the computer's screen
@@ -73,10 +71,10 @@ export function useMentions(
       detail: "Apps on the computer's screen",
       icon: <Sticker kind="monitor" size={SIZE} flat={false} />,
     })
-  for (const other of isSide || view.protocol < OTHERS_SINCE ? [] : places) {
+  for (const other of isSide ? [] : places) {
     const name = computerMentionOf(other.name)
-    const { status, protocol, hasDesktop, config: its } = other.view
-    const isReady = status === "online" && protocol >= OTHERS_SINCE && hasDesktop !== false && its.computerUse
+    const { status, hasDesktop, config: its } = other.view
+    const isReady = status === "online" && hasDesktop !== false && its.computerUse
     if (!name || other.id === place.id || !isReady || offered.some((one) => one.name === name)) continue
     offered.push({ name, detail: "Another computer", icon: <ComputerIcon place={other} size={SIZE} /> })
   }
@@ -92,5 +90,7 @@ export function useMentions(
     }
     return [...all.values()]
   }, [sessions, sessionId])
-  return { offered, chats, paths, onSearch: setWords }
+  // Until it was heard of nobody knows which there are.
+  const isKnown = view.understood
+  return { offered: isKnown ? offered : [], chats: isKnown ? chats : [], paths, onSearch: setWords }
 }
