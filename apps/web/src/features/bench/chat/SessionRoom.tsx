@@ -200,7 +200,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                 }
                 onTakeBack={takeQueue}
                 onConfigure={(configId, value) => configure.mutate({ sessionId, configId, value })}
-                onForget={(appId) => note.mutate({ sessionId, appId, text: null, pressed: true })}
+                onForget={(appId) => note.mutate({ sessionId, appId, text: null })}
                 // What is chosen there goes to the chat the tab belongs to.
                 onFolder={isSide ? undefined : () => openTab({ kind: "files" })}
                 context={{

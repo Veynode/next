@@ -408,13 +408,14 @@ const requestSchemas = {
   /**
    * What the agent gets to know with the next prompt, in place of what this App said before. Null: nothing. Not
    * `pressed`: nobody has pressed anything in this copy of the App since it loaded, so what the person did in another one
-   * stays.
+   * stays. Without `pressed` it is not the App that says it: the person took the note away in the composer, and the App
+   * goes on as before.
    */
   "app/note": z.object({
     sessionId,
     appId,
     text: z.string().max(100_000).nullable(),
-    pressed: z.boolean(),
+    pressed: z.boolean().optional(),
   }),
   /**
    * Goes into `config.json`. What is not named stays. `icon`, `name`: null for the usual one. Without `git` its tab goes

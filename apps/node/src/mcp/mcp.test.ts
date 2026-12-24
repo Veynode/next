@@ -398,6 +398,15 @@ test("an App that is only opened on another device does not talk over what the p
   expect(await heard()).toContain("nothing is chosen");
 });
 
+test("an App whose note the person took away can still tell the agent something by itself", async () => {
+  const { ask, turn, sessionId, appId } = await withApp();
+  await ask("app/note", { sessionId, appId, text: "3 games are on", pressed: false });
+  await ask("app/note", { sessionId, appId, text: null });
+  expect(await turn(sessionId, "prompt")).toEqual(["prompt"]);
+  await ask("app/note", { sessionId, appId, text: "4 games are on", pressed: false });
+  expect(((await turn(sessionId, "prompt")) as string[]).at(-1)).toContain("4 games are on");
+});
+
 test("what the person does live in an App goes to its server, and into neither the log nor the next prompt", async () => {
   const { ask, heard, forget, turn, sessionId, appId } = await withApp();
   forget();
