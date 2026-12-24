@@ -1,5 +1,4 @@
 import { usePage } from "@veynode/navigation/react"
-import { tabOfTakeover } from "@veynode/protocol"
 import { Sticker } from "@veynode/ui"
 
 import { useNode, useNodes } from "../../data/node"
@@ -10,6 +9,7 @@ import { NotConnected } from "../../shell/NotConnected"
 import { HomeButton, Lost } from "../../shell/Lost"
 import { TitleBar } from "../../shell/Page"
 import { TakeoverNotice } from "../../shell/TakeoverNotice"
+import { asksOnScreen, chatOf } from "./asks"
 import { Desktop } from "./Desktop"
 
 /**
@@ -22,9 +22,8 @@ export function DesktopPage() {
   const { places } = useNodes()
   const place = places.find((one) => placeKey(one) === entry.params.computerId)
   const navigator = useAppNavigator()
-  /** Their agents want the person to do something there. */
-  const asking = place?.view.sessions.filter(({ takeover }) => takeover && !tabOfTakeover(takeover))
-  const asks = asking?.find(({ id }) => id === entry.params.sessionId) ?? asking?.[0]
+  /** Its agent wants the person to do something there. */
+  const asks = place && asksOnScreen(place.view, entry.params.sessionId)
   // No button leads here then, but an address may.
   const hasNone = place?.view.hasDesktop === false
   return (
@@ -52,9 +51,9 @@ export function DesktopPage() {
                 className="mx-3 mt-2 flex-none"
                 // To where the agent goes on with it. This page was only for that.
                 onSettled={() =>
-                  entry.params.sessionId === asks.id
+                  entry.params.sessionId === chatOf(asks)
                     ? goBack()
-                    : navigator.to(sessionPages.session, { sessionId: asks.id }, { replace: true })
+                    : navigator.to(sessionPages.session, { sessionId: chatOf(asks) }, { replace: true })
                 }
               />
             )

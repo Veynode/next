@@ -1,5 +1,5 @@
 import { useMode, usePage } from "@veynode/navigation/react"
-import { type BenchTab, type Session, tabOfTakeover } from "@veynode/protocol"
+import type { BenchTab, Session } from "@veynode/protocol"
 
 import { usePlace, usePlaceWith } from "../../data/node"
 import { type Place, showsDesktop } from "../../data/nodes"
@@ -7,6 +7,7 @@ import { Empty } from "../../shell/Page"
 import { computerUser } from "../../shell/computer-use"
 import { TakeoverNotice } from "../../shell/TakeoverNotice"
 import { useTalk } from "../bench/use-talk"
+import { asksOnScreen } from "./asks"
 import { Desktop } from "./Desktop"
 
 type Screen = Extract<BenchTab, { kind: "screen" }>
@@ -30,12 +31,9 @@ function InTab({ session, place, isOther = false }: { session: Session; place: P
   // The tabs are the same on every device, so it may have been opened on another one.
   if (place.isHere) return <Empty title="You are at this computer. Its screen shows here on your other devices." />
   if (!showsDesktop(place)) return <Empty title={`${place.name} has no desktop`} />
-  const { global, sessions } = place.view
-  const isInGlobal = global?.session.id === session.id
+  const isInGlobal = place.view.global?.session.id === session.id
   /** Its agent wants the person to do something there. In Global that is any of that computer. */
-  const asks = (isInGlobal ? sessions : isOther ? [] : [session]).find(
-    ({ takeover }) => takeover && !tabOfTakeover(takeover),
-  )
+  const asks = asksOnScreen(isInGlobal ? place.view : { sessions: isOther ? [] : [session], sides: [] })
   const hasAgent = session.agent !== undefined
   // The agent beside another computer's screen is there only while it uses that one.
   const user = computerUser(place)
