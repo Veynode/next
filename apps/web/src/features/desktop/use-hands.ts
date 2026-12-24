@@ -1,14 +1,11 @@
+import type { DesktopSystem } from "@veynode/protocol"
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { glide } from "./glide"
 import { isModifier, LostKeys, Modifiers } from "./lost-keys"
 import { reachOf, trackpad, type Way } from "./trackpad"
-import { codeOf, type Input, KEYS, type Place } from "./wire"
+import { codeOf, type Input, KEYS, LINE_PX, MOST_NOTCHES, notchesOf, type Place } from "./wire"
 
-/** So many px of a wheel are one notch. */
-const NOTCH_PX = 100
-/** The same for fingers, which hold what they scroll: a notch moves that by one line, which is so high on the page. */
-const LINE_PX = 8
 /** A finger on a button of the trackpad moves the pointer when it has gone so far. */
 const STILL_PX = 6
 /** Some soft keyboards tell nothing of a delete in an empty field. */
@@ -35,7 +32,7 @@ export type Stream = "opening" | "live" | "paused"
 
 /**
  * The person's mouse, fingers and keys on the picture of a screen. A mouse points where it is. Fingers use the picture
- * as a trackpad, and `pad` where there is one. `swipes`: three of them do what they do on a Mac's, and do not drag.
+ * as a trackpad, and `pad` where there is one. On a Mac three of them do what they do on its own, and do not drag.
  * `onPoint`: where the pointer is now. `onDrag`: a finger holds the button, or lets it go. What it returns is for what
  * is on the page: `hold` keeps a key down until the next key or click, which it is for, `press` presses some together,
  * and `roll` scrolls by px, as a finger does. `stream`: only a live one tells the computer.
@@ -46,7 +43,7 @@ export function useHands({
   field,
   active,
   stream,
-  swipes,
+  system,
   send,
   onPoint,
   onZoom,
@@ -57,7 +54,7 @@ export function useHands({
   field: RefObject<HTMLTextAreaElement | null>
   active: boolean
   stream: Stream
-  swipes: boolean
+  system: DesktopSystem
   send: (input: Input) => void
   onPoint: (at: Place) => void
   onZoom: (by: number) => void
@@ -120,7 +117,10 @@ export function useHands({
       rest.current[axis] += by / notch
       const notches = Math.trunc(rest.current[axis])
       rest.current[axis] -= notches
-      if (notches) send({ type: "wheel", sideways: axis === "x", notches, at: at.current })
+      for (let left = Math.abs(notches); left > 0; left -= MOST_NOTCHES) {
+        const some = Math.sign(notches) * Math.min(left, MOST_NOTCHES)
+        send({ type: "wheel", sideways: axis === "x", notches: some, at: at.current })
+      }
     }
   }
   const roll = (x: number, y: number) => scrollBy(x, y, LINE_PX)
@@ -197,7 +197,7 @@ export function useHands({
         button(down, 1)
         drag(down)
       },
-      swipe: swipes ? (way: Way) => tellSwipe(way) : undefined,
+      swipe: system === "mac" ? (way: Way) => tellSwipe(way) : undefined,
     }
     const fingers = trackpad(onTrackpad)
     /** Fingers on the buttons of the trackpad, which hold them while another one moves, or they do. */
@@ -269,8 +269,8 @@ export function useHands({
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
       tellModifiers(e)
-      const unit = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : NOTCH_PX
-      scroll(e.deltaX * unit, e.deltaY * unit, NOTCH_PX)
+      const { x, y } = notchesOf(e, system)
+      scroll(x, y, 1)
     }
     const menu = (e: Event) => e.preventDefault()
     // A phone does not always tell the surface that a finger has left. Whoever hears of it first ends it.
@@ -314,7 +314,7 @@ export function useHands({
       }
       el.removeEventListener("wheel", wheel)
     }
-  }, [active, swipes, canvas, pad, field])
+  }, [active, system, canvas, pad, field])
 
   useEffect(() => {
     const el = field.current

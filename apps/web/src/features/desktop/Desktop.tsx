@@ -170,7 +170,7 @@ export function Desktop({
     field,
     active,
     stream,
-    swipes: system === "mac",
+    system,
     send: (input) => screen.current?.send(input),
     onPoint: view.point,
     onZoom: view.zoom,
