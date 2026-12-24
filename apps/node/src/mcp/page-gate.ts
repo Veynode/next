@@ -7,7 +7,7 @@ import type { Ask, Consent, Need } from "./consent";
 
 /** The web pages in the tabs of a session, and the person who lets its agent see and use them. */
 export type PageUser = {
-  web: Pick<WebPages, "isOpen" | "isClosed" | "look" | "lookApart" | "reload" | "act" | "asks" | "answer">;
+  web: Pick<WebPages, "isOpen" | "isClosed" | "isYours" | "look" | "lookApart" | "reload" | "act" | "asks" | "answer">;
   /** Of Veynode's own, where the other chats are. */
   isVeynode: (url: string) => boolean;
   consent: Consent;
@@ -29,13 +29,14 @@ export const begin = (): Call => ({ allowed: new Set(), until: Date.now() + ANSW
 export const leftOf = ({ until }: Call): number => Math.max(until - Date.now(), 0);
 
 /**
- * What the person lets the agent see, or use (`acts`). A page of this computer is what agents build. Any other can have
- * in it what only the person is to see, for they may be signed in there.
+ * What the person lets the agent see, or use (`acts`), in a tab. A page of this computer is what agents build. Any other
+ * can have in it what only the person is to see, for they may be signed in there. In their own browser they are, so
+ * nothing in it is free, and what they allowed elsewhere does not count there.
  */
-export function gateOf({ web, consent, ask, isVeynode }: PageUser, call: Call, acts = false) {
+export function gateOf({ web, consent, ask, isVeynode }: PageUser, call: Call, tab: string, acts = false) {
   const isOurs = (url: string) => {
     const by = madeBy(url);
-    return isLocalAddress(by) && !isVeynode(by);
+    return isLocalAddress(by) && !isVeynode(by) && !web.isYours(tab);
   };
   const isFree = (url: string) => isOurs(url) || call.allowed.has(siteOf(url));
   const allow = async (url: string) => {
@@ -47,7 +48,8 @@ export function gateOf({ web, consent, ask, isVeynode }: PageUser, call: Call, a
     if (isFree(url)) return;
     const site = siteOf(url);
     // Who may use it may see it.
-    const need = acts || consent.has(using(site).id) ? using(site) : reading(site);
+    const isYours = web.isYours(tab);
+    const need = acts || consent.has(using(site, isYours).id) ? using(site, isYours) : reading(site, isYours);
     await consent.get(ask, need, leftOf(call));
     call.allowed.add(site);
   };
@@ -71,18 +73,19 @@ export const siteOf = (url: string): string => new URL(madeBy(url)).host || url.
 /** What a page writes into a frame by itself, or a frame that has nothing in it yet: that one's address is `:`. */
 export const isOwn = (url: string): boolean => !URL.canParse(url) || url.startsWith("about:");
 
-const reading = (site: string): Need => ({
-  id: site,
-  title: `Read ${nameOf(site)}`,
-  text: `The agent wants to see the pages of ${nameOf(site)} that are open in the tabs here, with all that is on them for you when you are signed in there.`,
+const reading = (site: string, isYours: boolean): Need => ({
+  id: isYours ? `yours ${site}` : site,
+  title: `Read ${nameOf(site)}${isYours ? YOURS : ""}`,
+  text: `The agent wants to see the pages of ${nameOf(site)} that are open in the tabs here, with all that is on them for you ${isYours ? "in your own browser, where you may be signed in" : "when you are signed in there"}.`,
   once: true,
 });
-const using = (site: string): Need => ({
-  id: `use ${site}`,
-  title: `Use ${nameOf(site)}`,
-  text: `The agent wants to see the pages of ${nameOf(site)} that are open in the tabs here, and to click, scroll and type in them, as you when you are signed in there. Before it buys, sends, publishes or deletes something it asks you again.`,
+const using = (site: string, isYours: boolean): Need => ({
+  id: `use ${isYours ? "yours " : ""}${site}`,
+  title: `Use ${nameOf(site)}${isYours ? YOURS : ""}`,
+  text: `The agent wants to see the pages of ${nameOf(site)} that are open in the tabs here, and to click, scroll and type in them, as you ${isYours ? "in your own browser, with your accounts" : "when you are signed in there"}. Before it buys, sends, publishes or deletes something it asks you again.`,
   once: true,
 });
+const YOURS = " in your own browser";
 export const nameOf = (site: string): string => (site.length > 100 ? `${site.slice(0, 100)}…` : site);
 
 export function webTabOf(bench: Bench, id: string, isTaken = (_id: string) => false): BenchTab & { kind: "web" } {

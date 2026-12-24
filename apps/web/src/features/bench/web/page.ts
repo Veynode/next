@@ -1,6 +1,7 @@
 import {
   addressOf,
   isLocalAddress,
+  isSmallWindow,
   phoneAgent,
   tabOf,
   WEB,
@@ -106,7 +107,6 @@ const MOVES_MS = 1_000
 const MISHAP_MS = 10_000
 
 type Frame = { id: string; parentId?: string; url: string; loaderId: string; unreachableUrl?: string }
-const inOwnWindow = (features: string[]) => !features.includes("toolbar")
 
 /**
  * The page of a tab, live: in this window as a webview, or in a browser on the session's computer. What it draws goes
@@ -651,7 +651,7 @@ export class LivePage {
       userGesture: boolean
     }) => {
       // It has opened by itself: in the app's own window as another one there, and elsewhere as `Veynode.popup` tells.
-      if ((this.#isHere || this.#opened?.popups) && inOwnWindow(windowFeatures)) return
+      if ((this.#isHere || this.#opened?.popups) && isSmallWindow(windowFeatures)) return
       if (userGesture) this.onWindow?.(url)
     },
     // A link that was pressed with the middle button, or with the key for that. A script can do as if, without end.

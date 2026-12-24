@@ -1,6 +1,6 @@
 import { sizeIn, WEB, type WebShow } from "@veynode/protocol";
 
-import type { BrowserEvent, BrowserProcess } from "./cdp";
+import type { BrowserEvent, BrowserLink } from "./cdp";
 import { Pictures } from "./pictures";
 
 /** Brings the picture of a page to who watches it, in one form or another. */
@@ -22,14 +22,14 @@ const MOST_TRIES = 40;
 
 /** One JPEG after another, which every browser has. */
 export class PictureCast implements Cast {
-  readonly #process: BrowserProcess;
+  readonly #process: BrowserLink;
   readonly #sessionId: string;
   readonly #show: WebShow;
   readonly #send: SendPicture;
   #pictures: Pictures | undefined;
   #isFirst = true;
 
-  constructor(process: BrowserProcess, sessionId: string, show: WebShow, send: SendPicture) {
+  constructor(process: BrowserLink, sessionId: string, show: WebShow, send: SendPicture) {
     this.#process = process;
     this.#sessionId = sessionId;
     this.#show = show;
@@ -157,14 +157,14 @@ export class VideoCast implements Cast {
 
 /** The video that Veynode's own browser makes: main/window/unseen.ts. */
 export class OwnCast implements Cast {
-  readonly #process: BrowserProcess;
+  readonly #process: BrowserLink;
   readonly #sessionId: string;
   readonly #show: WebShow;
   readonly #send: SendPicture;
   readonly #onEnd: () => void;
 
   /** `onEnd`: no other picture comes, though it began well. */
-  constructor(process: BrowserProcess, sessionId: string, show: WebShow, send: SendPicture, onEnd: () => void) {
+  constructor(process: BrowserLink, sessionId: string, show: WebShow, send: SendPicture, onEnd: () => void) {
     this.#process = process;
     this.#sessionId = sessionId;
     this.#show = show;

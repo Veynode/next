@@ -63,6 +63,7 @@ const hand = {
 const web = {
   isOpen: () => true,
   isClosed: () => false,
+  isYours: () => false,
   look: (_id: string, _url: string, does: (look: Look) => Promise<unknown>) => does(look),
   act: (_id: string, _url: string, _who: object, does: (look: Look, hand: Hand) => Promise<unknown>) =>
     does(look, hand),

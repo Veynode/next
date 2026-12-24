@@ -17,22 +17,58 @@ export type BrowserEvent = { method: string; params: Fields; sessionId: string |
 const START_MS = 20_000;
 const END_MS = 3_000;
 
-/**
- * A browser that this node has started and speaks the Chrome DevTools Protocol with, each message with a zero after it.
- * That goes through two pipes that it has as its files 3 and 4: through a port, any program of this computer could.
- */
-export class BrowserProcess {
-  readonly #child: Bun.Subprocess;
-  readonly #to: Bun.FileSink;
+/** Speaks the Chrome DevTools Protocol with a browser, whichever way that goes there. */
+export abstract class BrowserLink {
   readonly #waiting = new Map<number, { resolve: (result: Fields) => void; reject: (error: Error) => void }>();
   readonly #onEvent: (event: BrowserEvent) => void;
   #id = 0;
-  #over = false;
+  protected isOver = false;
+
+  constructor(onEvent: (event: BrowserEvent) => void) {
+    this.#onEvent = onEvent;
+  }
+
+  protected abstract put(text: string): void;
+  abstract end(): Promise<void>;
+
+  send(method: string, params: Fields = {}, sessionId?: string): Promise<Fields> {
+    if (this.isOver) return Promise.reject(new Error("The browser has ended"));
+    const id = ++this.#id;
+    return new Promise((resolve, reject) => {
+      this.#waiting.set(id, { resolve, reject });
+      this.put(JSON.stringify({ id, method, params, sessionId }));
+    });
+  }
+
+  /** No answer comes any more. */
+  protected finish(): void {
+    this.isOver = true;
+    for (const { reject } of this.#waiting.values()) reject(new Error("The browser has ended"));
+    this.#waiting.clear();
+  }
+
+  protected take(text: string): void {
+    const { id, method, params = {}, result, error, sessionId } = JSON.parse(text) as Said;
+    if (id === undefined) return void (method && this.#onEvent({ method, params, sessionId }));
+    const waiting = this.#waiting.get(id);
+    this.#waiting.delete(id);
+    if (error) waiting?.reject(new Error(error.message));
+    else waiting?.resolve(result ?? {});
+  }
+}
+
+/**
+ * One that this node has started, each message with a zero after it. That goes through two pipes that it has as its files
+ * 3 and 4: through a port, any program of this computer could.
+ */
+export class BrowserProcess extends BrowserLink {
+  readonly #child: Bun.Subprocess;
+  readonly #to: Bun.FileSink;
   #said = "";
 
   /** `onEnd`: it has ended, by `end` or by itself. */
   constructor(command: string[], onEvent: (event: BrowserEvent) => void, onEnd: () => void) {
-    this.#onEvent = onEvent;
+    super(onEvent);
     // It would be Node.js and no browser with the first one.
     const { ELECTRON_RUN_AS_NODE: _, NODE_OPTIONS: __, ...env } = process.env;
     const child = Bun.spawn(command, {
@@ -64,28 +100,21 @@ export class BrowserProcess {
     }
   }
 
-  send(method: string, params: Fields = {}, sessionId?: string): Promise<Fields> {
-    if (this.#over) return Promise.reject(new Error("The browser has ended"));
-    const id = ++this.#id;
-    return new Promise((resolve, reject) => {
-      this.#waiting.set(id, { resolve, reject });
-      void this.#to.write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
-      void this.#to.flush();
-    });
+  protected put(text: string): void {
+    void this.#to.write(`${text}\0`);
+    void this.#to.flush();
   }
 
   /** Lets it write what it has to keep, such as cookies. */
   async end(): Promise<void> {
-    if (this.#over) return;
+    if (this.isOver) return;
     void this.send("Browser.close").catch(() => {});
     await ended(this.#child, END_MS);
   }
 
   #end(): void {
-    if (this.#over) return;
-    this.#over = true;
-    for (const { reject } of this.#waiting.values()) reject(new Error("The browser has ended"));
-    this.#waiting.clear();
+    if (this.isOver) return;
+    this.finish();
     void Promise.resolve(this.#to.end()).catch(() => {});
   }
 
@@ -97,7 +126,7 @@ export class BrowserProcess {
         let start = 0;
         for (let end = chunk.indexOf(0); end >= 0; end = chunk.indexOf(0, start)) {
           const last = chunk.subarray(start, end);
-          this.#take(JSON.parse(decoder.decode(parts.length > 0 ? Buffer.concat([...parts, last]) : last)) as Said);
+          this.take(decoder.decode(parts.length > 0 ? Buffer.concat([...parts, last]) : last));
           parts = [];
           start = end + 1;
         }
@@ -112,14 +141,6 @@ export class BrowserProcess {
         // The stream has closed it.
       }
     }
-  }
-
-  #take({ id, method, params = {}, result, error, sessionId }: Said): void {
-    if (id === undefined) return void (method && this.#onEvent({ method, params, sessionId }));
-    const waiting = this.#waiting.get(id);
-    this.#waiting.delete(id);
-    if (error) waiting?.reject(new Error(error.message));
-    else waiting?.resolve(result ?? {});
   }
 }
 

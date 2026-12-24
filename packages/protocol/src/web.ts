@@ -4,7 +4,7 @@ export const AUTO_ENGINE = "auto";
 export const OWN_ENGINE = "electron";
 
 export type WebConfig = {
-  /** `auto`, `electron` or one of `WebEngines.found`. */
+  /** `auto`, `electron` or one of `WebEngines.found`: the person's own browser then, as it runs there. */
   engine: string;
   /** The sites whose pages agents never get to see, whatever the chat. */
   closedToAgents: string[];
@@ -19,9 +19,28 @@ export type WebEngines = {
   found: { id: string; name: string }[];
   /** Veynode's own. `coming`: how much of it is here, from 0 to 1. `bytes`: how large it is to get. */
   own: { isInstalled: boolean; coming?: number | undefined; bytes: number };
+  /** How it stands with the person's own, when that is chosen. Undefined: nobody has wanted a page of it yet. */
+  link?: WebLink | undefined;
 };
 
-/** What shows the pages of a computer now. Undefined: it has none, and one has to be installed first. */
+/**
+ * `off`: it does not run, or lets no other program in. `asks`: it asks the person on that computer whether Veynode may
+ * connect. `refused`: they did not want that. `on`: its pages can be shown.
+ */
+export type WebLink = "off" | "asks" | "refused" | "on";
+/** Where the person lets other programs into a browser of the Chromium kind. */
+export const LINK_PAGE = "chrome://inspect/#remote-debugging";
+
+/** The person's own browser, when that is to show the pages: with their sign-ins, in tabs of its own window. */
+export const yoursOf = (
+  { found }: Pick<WebEngines, "found">,
+  { engine }: Pick<WebConfig, "engine">,
+): { id: string; name: string } | undefined => found.find(({ id }) => id === engine);
+
+/**
+ * What shows the pages of a computer now. Undefined: it has none, and one has to be installed first. One that is found and
+ * not chosen (`yoursOf`) is started for Veynode alone, without a window and with nothing of the person's.
+ */
 export function engineOf(engines: WebEngines, { engine }: Pick<WebConfig, "engine">): string | undefined {
   const there = [...(engines.own.isInstalled ? [OWN_ENGINE] : []), ...engines.found.map(({ id }) => id)];
   return there.includes(engine) ? engine : there[0];
@@ -82,6 +101,9 @@ export type WebPointer = {
 export type WebPopup = { id: string; width: number; height: number };
 /** The tab that a page belongs to: of a small window, that of the page which has opened it. */
 export const tabOf = (id: string): string => id.split("/", 1)[0]!;
+
+/** Whether what a page opens is a small window and no tab, by the `windowFeatures` of `Page.windowOpen`. */
+export const isSmallWindow = (features: string[]): boolean => !features.includes("toolbar");
 
 /** A site asks for a name and a password before it shows anything: the event `Veynode.login`. */
 export type WebLogin = { id: number; site: string };

@@ -70,14 +70,15 @@ export type Results = {
   "desktop/capture": DesktopPicture;
   "desktop/picture": DesktopPicture;
   /** The name of the browser it is in. A page that is new there is empty, and has yet to go to its address. */
-  /** `popups`: see `WebPopup`. Without it a page has none there, and what it wants to open gets a tab. */
-  "web/open": { engine: string; popups?: boolean };
+  /** `popups`: see `WebPopup`. Without it a page has none there, and what it wants to open gets a tab. `isYours`: see `yoursOf`. */
+  "web/open": { engine: string; popups?: boolean; isYours?: boolean };
   "web/moved": null;
   "web/install": null;
   "web/uninstall": null;
   "web/clear": null;
   "web/sites": { sites: string[] };
   "web/sign_out": null;
+  "web/link": null;
   "window/open": null;
   "channel/ack": null;
   "channel/close": null;

@@ -43,10 +43,10 @@ export function pageTools(bench: Bench, user: PageUser): OwnTool[] {
   const see = <T>(id: string, does: (seen: Seen) => Promise<T>, size?: PageSize, call = begin()): Promise<T> => {
     const { url } = webTabOf(bench, id, user.isTaken);
     if (url === "") throw new Error("There is no page in this tab yet");
-    if (size) return seeAt(user, call, url, does, (look) => web.lookApart(id, url, size, look));
-    if (web.isOpen(id)) return seeAt(user, call, undefined, does, (look) => web.look(id, url, look));
+    if (size) return seeAt(user, id, call, url, does, (look) => web.lookApart(id, url, size, look));
+    if (web.isOpen(id)) return seeAt(user, id, call, undefined, does, (look) => web.look(id, url, look));
     const toldSo = (seen: Seen) => does({ ...seen, about: [...seen.about, ANEW] });
-    return seeAt(user, call, url, toldSo, (look) => web.look(id, url, look));
+    return seeAt(user, id, call, url, toldSo, (look) => web.look(id, url, look));
   };
   return [
     define({
@@ -175,7 +175,7 @@ type Seen = Pick<Awaited<ReturnType<Look["shown"]>>, "content"> & {
 
 /** Gets the page of a tab anew, if it is there. */
 export const reloadPage = (user: PageUser, id: string, url: string): Promise<void> =>
-  user.web.reload(id, url, gateOf(user, begin()).enter);
+  user.web.reload(id, url, gateOf(user, begin(), id).enter);
 
 /**
  * Does it with a page once the person lets the agent see it. `first`: where a page that has to be opened is to be. What
@@ -183,12 +183,13 @@ export const reloadPage = (user: PageUser, id: string, url: string): Promise<voi
  */
 function seeAt<T>(
   user: PageUser,
+  tab: string,
   call: Call,
   first: string | undefined,
   does: (seen: Seen) => Promise<T>,
   look: (does: (look: Look) => Promise<T>) => Promise<T>,
 ): Promise<T> {
-  const { isFree, allow, enter } = gateOf(user, call);
+  const { isFree, allow, enter } = gateOf(user, call, tab);
   const seen = async (look: Look): Promise<T> => {
     const isLoaded = await look.settled();
     const there = await enter(look);

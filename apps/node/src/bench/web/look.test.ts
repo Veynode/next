@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from "bun:test";
 
-import type { BrowserProcess, Fields } from "./cdp";
+import type { BrowserLink, Fields } from "./cdp";
 import { Look } from "./look";
 
 const URL = "http://localhost:5173/";
@@ -61,7 +61,7 @@ beforeEach(async () => {
     on[method]?.();
     return Promise.resolve(answers[method]?.(params) ?? {});
   };
-  look = new Look({ send } as unknown as BrowserProcess, "s", () => undefined);
+  look = new Look({ send } as unknown as BrowserLink, "s", () => undefined);
   await look.begin(URL);
 });
 

@@ -285,6 +285,8 @@ const requestSchemas = {
   "web/sites": z.object({}),
   /** Forgets the cookies, the sign-in and the files of one of them. */
   "web/sign_out": z.object({ site }),
+  /** Connects with the person's own browser, which asks them there, or ends that. For the one chosen in the settings. */
+  "web/link": z.object({ on: z.boolean() }),
   /** Opens the window of `vn desktop`. */
   "window/open": z.object({}),
   /** So many bytes more are dealt with. The node sends only a little ahead of this. */

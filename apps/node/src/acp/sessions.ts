@@ -112,6 +112,11 @@ export class Sessions {
     return session;
   }
 
+  /** Whether a web page still has its tab, or can get it back. */
+  hasWebTab(tabId: string): boolean {
+    return [this.global, ...this.#sessions.values()].some(({ bench }) => bench.all.some(({ id }) => id === tabId));
+  }
+
   /** Whether a side chat still has its tab. */
   #hasTab({ id, parentSessionId = "" }: Session): boolean {
     const tabs = this.#sessions.get(parentSessionId)?.bench.all ?? [];

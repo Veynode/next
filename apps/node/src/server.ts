@@ -326,6 +326,7 @@ export function serve(options: ServerOptions) {
   pages.begin(
     () => config.get().web,
     () => toAll({ event: "web_engines", webEngines: pages.engines }),
+    (tabId) => sessions.hasWebTab(tabId),
   );
 
   let { computerUse } = config.get();
@@ -333,6 +334,7 @@ export function serve(options: ServerOptions) {
   config.onChange(() => {
     const now = config.get();
     toAll({ event: "config", config: now });
+    void pages.configChanged();
     // The other devices hear it from the gateway.
     if (name() !== called) confirm();
     called = name();
@@ -589,6 +591,10 @@ export function serve(options: ServerOptions) {
     "web/sites": async () => ({ sites: await pages.sites() }),
     "web/sign_out": async ({ site }) => {
       await pages.signOut(site);
+      return null;
+    },
+    "web/link": async ({ on }) => {
+      await pages.link(on);
       return null;
     },
     "window/open": async () => {

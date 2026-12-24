@@ -18,6 +18,8 @@ let answer: string;
 let taken: string | undefined;
 /** What the person keeps from all agents. */
 let closed: string[];
+/** It is in the person's own browser. */
+let isYours = false;
 /** Whether the page runs already. */
 let isOpen: boolean;
 let consent: Consent;
@@ -44,6 +46,7 @@ const look = {
 const web = {
   isOpen: () => isOpen,
   isClosed: (host: string) => closed.includes(host),
+  isYours: () => isYours,
   look: (_id: string, url: string, does: (look: Look) => Promise<unknown>) => {
     opened.push(url);
     return does(look);
@@ -74,7 +77,7 @@ async function call(name: string, url: string, args = {}) {
 }
 
 beforeEach(() => {
-  isOpen = false;
+  isOpen = isYours = false;
   [frames, lines, asked, opened, answer] = [[], ["Secret plans"], [], [], "always"];
   [title, said, consent, closed, taken] = ["Shop", [], new Consent(), [], undefined];
 });
@@ -111,6 +114,23 @@ test("what agents build is free, and any other site is asked for once in a chat"
     expect(await call("read_page", url)).toMatchObject({ isError: false });
   }
   expect(asked).toEqual(["Read github.com", "Read gist.github.com", "Read localhost:11421"]);
+});
+
+test("nothing is free in the person's own browser, whatever they allowed elsewhere", async () => {
+  places = ["https://shop.example/"];
+  await call("read_page", places[0]!);
+  isYours = true;
+  await call("read_page", places[0]!);
+  await call("read_page", places[0]!);
+  places = ["http://localhost:5173/"];
+  answer = "no";
+  expect(await call("read_page", places[0]!)).toMatchObject({ isError: true });
+  expect(asked).toEqual([
+    "Read shop.example",
+    "Read shop.example in your own browser",
+    "Read localhost:5173 in your own browser",
+  ]);
+  expect(opened).toHaveLength(3);
 });
 
 test("a page that was declined is not even opened", async () => {

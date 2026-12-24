@@ -2,7 +2,7 @@ import { WEB, type WebShow } from "@veynode/protocol";
 import { join } from "node:path";
 
 import type { Cast, SendPicture } from "./casts";
-import type { BrowserEvent, BrowserProcess } from "./cdp";
+import type { BrowserEvent, BrowserLink } from "./cdp";
 
 /** What the extension is to record, in the address of its page: main/window/extension.ts. */
 export type Wanted = {
@@ -36,7 +36,7 @@ export const recorderSwitches = (program: string): string[] => [
 ];
 
 /** Rejects when this browser takes no extension. */
-export async function loadRecorder(process: BrowserProcess, program: string): Promise<void> {
+export async function loadRecorder(process: BrowserLink, program: string): Promise<void> {
   await process.send("Extensions.loadUnpacked", { path: folderIn(program) });
 }
 
@@ -48,7 +48,7 @@ let count = 0;
  * does that for every page that asks. The extension needs nobody, and no page can tell that it is there.
  */
 export class RecordedCast implements Cast {
-  readonly #process: BrowserProcess;
+  readonly #process: BrowserLink;
   readonly #url: string;
   readonly #open: (url: string) => Promise<string>;
   readonly #send: SendPicture;
@@ -66,7 +66,7 @@ export class RecordedCast implements Cast {
    * it began well.
    */
   constructor(
-    process: BrowserProcess,
+    process: BrowserLink,
     target: string,
     { width, height, scale, rate }: WebShow,
     { open, send, onEnd }: { open: (url: string) => Promise<string>; send: SendPicture; onEnd: () => void },

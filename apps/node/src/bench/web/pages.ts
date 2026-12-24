@@ -2,6 +2,7 @@ import {
   engineOf,
   isLocalAddress,
   isOfSite,
+  isSmallWindow,
   OWN_ENGINE,
   phoneAgent,
   type Results,
@@ -9,10 +10,12 @@ import {
   WEB,
   type WebConfig,
   type WebEngines,
+  type WebLink,
   type WebLogin,
   type WebPointer,
   type WebPopup,
   type WebShow,
+  yoursOf,
 } from "@veynode/protocol";
 import { plainText } from "@veynode/protocol/printed";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
@@ -22,11 +25,12 @@ import { hasDesktop } from "../displays";
 import type { Watching } from "../terminal";
 import { type Dialog, Hand, type Held } from "./act";
 import { type Cast, OwnCast, PictureCast, type SendPicture, VideoCast } from "./casts";
-import { type BrowserEvent, BrowserProcess, type Fields } from "./cdp";
+import { type BrowserEvent, type BrowserLink, BrowserProcess, type Fields } from "./cdp";
 import { OwnBrowser } from "./electron";
-import { foundBrowsers } from "./engines";
+import { type FoundBrowser, foundBrowsers } from "./engines";
 import { CRASHED, Hangs, Look, type PageSize } from "./look";
 import { loadRecorder, RecordedCast, recorderSwitches } from "./recorder";
+import { NotLinked, YourBrowser } from "./yours";
 
 /** Who shows the page of a tab. */
 export type Viewer = {
@@ -37,7 +41,7 @@ export type Viewer = {
 type Opened = Results["web/open"];
 type Running = {
   id: string;
-  process: BrowserProcess;
+  process: BrowserLink;
   /** The pages that this node has opened in it. */
   known: Set<string>;
   /** Pages that are being opened: they are heard of before the answer says which they are. */
@@ -61,12 +65,16 @@ type Page = State & {
   /** The site asks for a name and a password, and waits, also when who watches is away for a moment. */
   login?: WebLogin | undefined;
 };
-type Target = { targetId: string; type: string };
+type Target = { targetId: string; type: string; openerId?: string };
 /** `opener`: the page that has opened it. */
 type Popup = { targetId: string; opener: string; width: number; height: number };
 type Tab = {
   viewer?: Viewer | undefined;
   page?: Promise<Page> | undefined;
+  /** The browser of that. */
+  engine?: string;
+  /** The tab in the person's own browser that it had last, which goes on there. */
+  left?: string | undefined;
   /** It is in Veynode's own window, as the webview with this id. One of an earlier version did not say which. */
   here?: (State & { id: number | undefined }) | undefined;
   /** It is being shown to somebody, until this is through. */
@@ -90,10 +98,19 @@ const IDLE_MS = 30_000;
 const PLACE_MS = 25_000;
 /** A browser has the size of a page wrong some 20 ms after a key, and later when it is busy. */
 const RESIZED_MS = 100;
+/** The small windows that one page may have open in the person's own browser. More than a few at once is no sign-in. */
+const MOST_POPUPS = 4;
+/** What a page opens there is there a moment after it says so. */
+const OPENED = { tries: 20, ms: 50 };
 /** Of a page until who watches it gives it theirs. */
 const USUAL: PageSize = { width: 1280, height: 800, mobile: false };
 
 const GONE = "The page was closed";
+/** Before the id of a browser that is the person's own, as it runs, and not one that is started for Veynode alone. */
+const YOURS = "yours/";
+const isYours = (engine: string | undefined): boolean => engine?.startsWith(YOURS) === true;
+/** The cookies of all that the person is signed in to there are nobody's to ask for, and none of it is to be lost. */
+const NOT_OF_YOURS = /^(Storage|Fetch|CacheStorage)\.|^Network\.(\w*Cookies?|clearBrowserCache)$/;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -109,6 +126,8 @@ export type WebOptions = {
   command?: string[] | undefined;
   /** The address of the web app, which the window shows. */
   page: string;
+  /** The browsers that are installed, where a test has its own. */
+  found?: () => FoundBrowser[];
 };
 
 /** The web pages in the tabs beside the sessions, the browsers that show them, and the window of `vn desktop`. */
@@ -125,6 +144,10 @@ export class WebPages {
   /** By their sessions too. */
   readonly #looks = new Map<string, Look>();
   #hasWindow = false;
+  /** How it stands with the person's own browser, and what gives up on it while it asks them. */
+  #link: WebLink | undefined;
+  #linking: AbortController | undefined;
+  #hasTab: (tabId: string) => boolean = () => true;
   #config: () => WebConfig = () => ({ engine: "", closedToAgents: [] });
   #onChange: () => void = () => {};
 
@@ -133,14 +156,53 @@ export class WebPages {
     this.#own = new OwnBrowser(options.own, options.program, () => this.#onChange());
   }
 
-  /** `onChange`: `engines` says something else. */
-  begin(config: () => WebConfig, onChange: () => void): void {
+  /** `onChange`: `engines` says something else. `hasTab`: whether a tab is still there, beside any session. */
+  begin(config: () => WebConfig, onChange: () => void, hasTab: (tabId: string) => boolean): void {
     this.#config = config;
     this.#onChange = onChange;
+    this.#hasTab = hasTab;
+  }
+
+  #found(): FoundBrowser[] {
+    return (this.#options.found ?? foundBrowsers)();
   }
 
   get engines(): WebEngines {
-    return { found: foundBrowsers().map(({ id, name }) => ({ id, name })), own: this.#own.told };
+    const found = this.#found().map(({ id, name }) => ({ id, name }));
+    const link = yoursOf({ found }, this.#config()) && this.#link;
+    return { found, own: this.#own.told, ...(link && { link }) };
+  }
+
+  /** Connects with the person's own browser, if that is chosen, or ends it. Their tabs there stay. */
+  async link(on: boolean): Promise<void> {
+    const engine = this.#engine();
+    if (on && isYours(engine)) await this.#browser(engine);
+    if (!on) await this.#unlink();
+  }
+
+  /** Another one may be chosen now. */
+  async configChanged(): Promise<void> {
+    const { found } = this.engines;
+    const yours = yoursOf({ found }, this.#config());
+    await this.#unlink(yours && YOURS + yours.id);
+  }
+
+  async #unlink(but?: string): Promise<void> {
+    const ids = [...this.#browsers.keys()].filter((id) => isYours(id) && id !== but);
+    await Promise.all(ids.map((id) => this.#endBrowser(id)));
+  }
+
+  #tellLink(link: WebLink | undefined): void {
+    if (this.#link === link) return;
+    this.#link = link;
+    this.#onChange();
+  }
+
+  /** Whether the page of a tab is in the person's own browser, or will be. */
+  isYours(tabId: string): boolean {
+    const { here, page, engine } = this.#tabs.get(tabId) ?? {};
+    if (here) return false;
+    return page ? isYours(engine) : yoursOf(this.engines, this.#config()) !== undefined;
   }
 
   /** One of an earlier version does, too: the new one comes while it runs. */
@@ -153,15 +215,16 @@ export class WebPages {
     await this.#endBrowser(OWN_ENGINE, () => this.#own.remove());
   }
 
-  /** Forgets all that the pages have kept here: cookies, sign-ins, files. */
+  /** Forgets all that the pages have kept here: cookies, sign-ins, files. What is in the person's own browser stays. */
   async clear(): Promise<void> {
-    for (const [tabId, { viewer }] of this.#tabs) {
+    for (const [tabId, { viewer, engine }] of this.#tabs) {
+      if (isYours(engine)) continue;
       viewer?.closed(false, "Browsing data was cleared");
       this.#drop(tabId);
     }
     // The window goes on, so its browser forgets while it runs.
     if (this.#hasWindow) await (await this.#browsers.get(OWN_ENGINE))?.process.send("Veynode.clear");
-    const ids = [...(this.#hasWindow ? [] : [OWN_ENGINE]), ...foundBrowsers().map(({ id }) => id)];
+    const ids = [...(this.#hasWindow ? [] : [OWN_ENGINE]), ...this.#found().map(({ id }) => id)];
     const forget = (id: string) => {
       // The app has something in there, too: where its window was, and what it keeps for itself.
       const kept = id === OWN_ENGINE ? join(this.#profile(id), "Partitions") : this.#profile(id);
@@ -217,7 +280,7 @@ export class WebPages {
     const isShown = () => tab.viewer === viewer;
     // One after another: who comes and goes fast, or while an agent looks, would get a page of their own.
     const opened = here
-      ? Promise.resolve({ engine: nameOf(OWN_ENGINE) })
+      ? Promise.resolve({ engine: this.#nameOf(OWN_ENGINE) })
       : (tab.showing ?? Promise.resolve()).then(() => {
           if (this.#tabs.get(tabId) !== tab) throw new Error("This tab is closed");
           return this.#show(tab);
@@ -249,6 +312,7 @@ export class WebPages {
           void this.#command(tab, "Veynode.hide", {}).catch(() => {});
           // Nobody answers it any more, and the page would wait for ever.
           void this.#command(tab, "Page.handleJavaScriptDialog", { accept: false }).catch(() => {});
+          if (isYours(tab.engine)) this.#giveBack(tab);
           this.#restTab(tabId, tab);
         },
       },
@@ -268,7 +332,24 @@ export class WebPages {
   /** Nobody looks at it now. */
   #restTab(tabId: string, tab: Tab): void {
     clearTimeout(tab.rest);
-    if (this.#tabs.get(tabId) === tab) tab.rest = setTimeout(() => this.#drop(tabId), REST_MS);
+    if (this.#tabs.get(tabId) === tab) tab.rest = setTimeout(() => this.#letGo(tabId, tab), REST_MS);
+  }
+
+  /** The person may be at a page in their own browser by now: there it goes on, for as long as its tab is there. */
+  #letGo(tabId: string, tab: Tab): void {
+    if (isYours(tab.engine) && !tab.popup && this.#hasTab(tabId)) this.#endPage(tab, true);
+    else this.#drop(tabId);
+  }
+
+  /** In their own browser the person finds it as any other: not as wide as a phone, and it asks them for a file again. */
+  #giveBack(tab: Tab): void {
+    const given = (tab.showing ?? Promise.resolve()).then(async () => {
+      const page = await tab.page;
+      if (!page || tab.viewer) return;
+      page.size = {};
+      await this.#attachAnew(tab, page);
+    });
+    tab.showing = given.catch(() => {});
   }
 
   /** Whether the page of a tab runs, here or in Veynode's own window. */
@@ -287,7 +368,11 @@ export class WebPages {
     clearTimeout(tab.rest);
     let state: State | undefined;
     try {
-      const at = await inTime(this.#placeOf(tab));
+      const at = await inTime(this.#placeOf(tab), () =>
+        this.#link === "asks" && isYours(this.#engine())
+          ? `${this.#nameOf(this.#engine())} asks the person on this computer whether Veynode may connect. Tell them to allow it there, and try again then`
+          : "The browser of this tab does not answer",
+      );
       state = at[2];
       return await this.#lookAt(...at, url, does);
     } catch (error) {
@@ -435,13 +520,13 @@ export class WebPages {
     }
   }
 
-  #drop(tabId: string): void {
+  #drop(tabId: string, stays = false): void {
     const tab = this.#tabs.get(tabId);
     if (!tab) return;
     clearTimeout(tab.rest);
     tab.viewer = undefined;
     this.#tabs.delete(tabId);
-    this.#endPage(tab);
+    this.#endPage(tab, stays);
   }
 
   /** Opens the window with the web app, or brings it to the front. */
@@ -461,9 +546,22 @@ export class WebPages {
   }
 
   #engine(): string {
-    const engine = engineOf(this.engines, this.#config());
+    const { engines } = this;
+    const yours = yoursOf(engines, this.#config());
+    if (yours) return YOURS + yours.id;
+    const engine = engineOf(engines, this.#config());
     if (engine === undefined) throw new Error("There is no browser on this computer yet");
     return engine;
+  }
+
+  #nameOf(engine: string): string {
+    const id = isYours(engine) ? engine.slice(YOURS.length) : engine;
+    return id === OWN_ENGINE ? "Veynode" : (this.#found().find((one) => one.id === id)?.name ?? id);
+  }
+
+  #shownIn(engine: string): Opened {
+    const [popups, yours] = [engine === OWN_ENGINE, isYours(engine)];
+    return { engine: this.#nameOf(engine), popups: popups || yours, ...(yours && { isYours: true }) };
   }
 
   /** The page of a tab for who watches it now: the one there is, or a new one. */
@@ -472,18 +570,20 @@ export class WebPages {
     const there = await tab.page?.catch(() => undefined);
     if (there && there.browser.id !== engine) this.#endPage(tab);
     else if (there && tab.page) {
-      if (await this.#attachAnew(tab, there)) return shownIn(engine);
+      if (await this.#attachAnew(tab, there)) return this.#shownIn(engine);
       this.#endPage(tab);
     }
     // What has opened it would not know another one.
     if (tab.popup) throw new Error("This window has closed");
     await this.#begin(engine, tab);
-    return shownIn(engine);
+    return this.#shownIn(engine);
   }
 
+  /** `size`: it is only for a look, apart from the tab. */
   #begin(engine: string, tab: Tab, size?: PageSize): Promise<Page> {
     const page = this.#start(engine, tab, size);
     tab.page = page;
+    tab.engine = engine;
     page.catch(() => void (tab.page === page && (tab.page = undefined)));
     return page;
   }
@@ -515,16 +615,32 @@ export class WebPages {
     return true;
   }
 
-  async #start(engine: string, tab: Tab, size = USUAL): Promise<Page> {
+  async #start(engine: string, tab: Tab, size?: PageSize): Promise<Page> {
     const browser = await this.#browser(engine);
     this.#keep(engine);
-    // In a window of its own: one that shares it with another page gets the size of that window now and then.
-    const targetId = await openIn(browser, { url: "about:blank", newWindow: true });
-    const sessionId = await attach(browser, targetId);
+    const [targetId, sessionId] = await this.#place(browser, tab, size !== undefined);
     const page: Page = { browser, targetId, sessionId, size: {}, turn: Promise.resolve() };
     this.#pages.set(sessionId, { tab, page });
-    page.size = await shape(browser.process, sessionId, size);
+    // In the person's own browser it is as large as their window, until somebody watches it from elsewhere.
+    if (isYours(engine) && !size) await browser.process.send("Page.enable", {}, sessionId);
+    else page.size = await shape(browser.process, sessionId, size ?? USUAL);
     return page;
+  }
+
+  /** A page there for a tab, with a session of it. */
+  async #place(browser: Running, tab: Tab, isApart: boolean): Promise<[targetId: string, sessionId: string]> {
+    const { left } = tab;
+    tab.left = undefined;
+    if (left !== undefined && isYours(browser.id)) {
+      // Unless the person has closed it.
+      const again = await attach(browser, left).catch(() => undefined);
+      if (again) return [left, again];
+    }
+    // In a window of its own: one that shares it with another page gets the size of that window now and then. In the
+    // person's own browser it is one more tab, which does not come to the front.
+    const how = isYours(browser.id) ? (isApart ? { hidden: true } : { background: true }) : { newWindow: true };
+    const targetId = await openIn(browser, { url: "about:blank", ...how });
+    return [targetId, await attach(browser, targetId)];
   }
 
   /** What who watches a page asks of it. */
@@ -534,6 +650,11 @@ export class WebPages {
     // These are for all of the browser, and not for one page.
     if (/^(Browser|Extensions|Target)\.|^Veynode\.(?!(drawn|show|hide|login)$)/.test(method))
       throw new Error("A page has no such command");
+    if (isYours(page.browser.id)) {
+      if (NOT_OF_YOURS.test(method)) throw new Error("This is not for the person's own browser");
+      // One that is all at once on a phone may lose its sign-in, or have the person confirm it.
+      if (method === "Emulation.setUserAgentOverride") return {};
+    }
     if (method === "Emulation.setDeviceMetricsOverride") page.size = params;
     // Who only moves over it does nothing there.
     if (method.startsWith("Input.") && !(params.type === "mouseMoved" && !params.buttons)) tab.usedAt = Date.now();
@@ -592,6 +713,10 @@ export class WebPages {
       else if (method === "Target.targetDestroyed")
         this.#ended(browser, params.targetId as string, "The page has ended");
       else if (method === "Target.targetCrashed") this.#ended(browser, params.targetId as string, CRASHED);
+      else if (method === "Target.detachedFromTarget" && isYours(browser.id)) {
+        const { page, isOver } = this.#pages.get(params.sessionId as string) ?? {};
+        if (page && !isOver) this.#ended(browser, page.targetId, GONE);
+      }
       // Of one in the window: its own events go to the app there.
       else
         for (const tab of this.#tabs.values()) {
@@ -603,6 +728,14 @@ export class WebPages {
     }
     const { tab, page, isOver } = this.#pages.get(sessionId) ?? {};
     if (!tab || !page) return;
+    if (isYours(browser.id)) {
+      // With the cookies in them, which nobody here asks for.
+      if (/ExtraInfo$/.test(method)) return;
+      if (method === "Inspector.targetCrashed") return this.#ended(browser, page.targetId, CRASHED);
+      if (method === "Page.windowOpen") void this.#opened(browser, tab, page, params.windowFeatures as string[]);
+      if (method === "Page.frameRequestedNavigation" && params.disposition === "newTab")
+        void this.#opened(browser, tab, page);
+    }
     const answer = (accept: boolean) =>
       void process.send("Page.handleJavaScriptDialog", { accept }, sessionId).catch(() => {});
     if (isOver) return void (method === "Page.javascriptDialogOpening" && answer(false));
@@ -626,7 +759,7 @@ export class WebPages {
     if (!of?.viewer || tabId === undefined)
       return void browser.process.send("Target.closeTarget", { targetId }).catch(() => {});
     const told = { id: `${tabOf(tabId)}/${targetId}`, width, height };
-    const tab: Tab = { popup: { of, told } };
+    const tab: Tab = { popup: { of, told }, engine: browser.id };
     this.#tabs.set(told.id, tab);
     const size = { width, height, deviceScaleFactor: 0, mobile: false };
     tab.page = attach(browser, targetId).then((sessionId) => {
@@ -640,6 +773,34 @@ export class WebPages {
     } catch {
       // It has closed itself already.
       this.#drop(told.id);
+    }
+  }
+
+  /**
+   * A page in the person's own browser has opened another one there. A small window is shown over it, and any other is
+   * closed, as who watches opens a tab for it. All others in that browser are the person's: nothing happens to them.
+   */
+  async #opened(browser: Running, tab: Tab, page: Page, features: string[] = ["toolbar"]): Promise<void> {
+    const { process, known } = browser;
+    if (!tab.viewer && !tab.isActedOn) return;
+    try {
+      for (let tries = 0; tries < OPENED.tries; tries++) {
+        await Bun.sleep(OPENED.ms);
+        const { targetInfos } = await process.send("Target.getTargets", { filter: [{ type: "page" }] });
+        const isIt = ({ targetId, openerId }: Target) => openerId === page.targetId && !known.has(targetId);
+        const targetId = (targetInfos as Target[]).find(isIt)?.targetId;
+        if (targetId === undefined) continue;
+        known.add(targetId);
+        const popups = [...this.#tabs.values()].filter(({ popup }) => popup?.of === tab).length;
+        if (!isSmallWindow(features) || popups >= MOST_POPUPS)
+          return void (await process.send("Target.closeTarget", { targetId }));
+        const px = (name: string, usual: number) =>
+          Number(features.find((one) => one.startsWith(`${name}=`))?.slice(name.length + 1)) || usual;
+        const size = { width: px("width", 520), height: px("height", 640) };
+        return await this.#popup(browser, { targetId, opener: page.targetId, ...size });
+      }
+    } catch {
+      // It has ended meanwhile, or the browser has.
     }
   }
 
@@ -674,13 +835,14 @@ export class WebPages {
     }
   }
 
-  #endPage(tab: Tab): void {
+  /** `stays`: it goes on in the person's own browser, and only Veynode has nothing to do with it any more. */
+  #endPage(tab: Tab, stays = false): void {
     const { page } = tab;
     tab.page = undefined;
     for (const [id, { popup, viewer }] of this.#tabs) {
       if (popup?.of !== tab) continue;
       viewer?.closed(false, GONE);
-      this.#drop(id);
+      this.#drop(id, stays);
     }
     page
       ?.then(async (page) => {
@@ -689,7 +851,8 @@ export class WebPages {
         this.#pages.delete(sessionId);
         this.#rest(browser.id);
         void cast?.end();
-        await browser.process.send("Target.closeTarget", { targetId });
+        if (stays) tab.left = targetId;
+        await browser.process.send(...(stays ? leaving(sessionId) : closing(targetId)));
       })
       .catch(() => {});
   }
@@ -702,6 +865,8 @@ export class WebPages {
 
   #rest(id: string): void {
     this.#keep(id);
+    // It would ask the person again the next time, who may be elsewhere then.
+    if (isYours(id)) return;
     const isBusy = [...this.#pages.values()].some(({ page }) => page.browser.id === id);
     if (isBusy || (id === OWN_ENGINE && this.#hasWindow)) return;
     this.#idle.set(
@@ -713,6 +878,7 @@ export class WebPages {
   /** `after`: what is to be done before it can start again. */
   #endBrowser(id: string, after: () => void = () => {}): Promise<void> {
     this.#keep(id);
+    if (isYours(id)) this.#linking?.abort();
     const running = this.#browsers.get(id);
     this.#browsers.delete(id);
     const ended = Promise.all([running?.then(({ process }) => process.end()).catch(() => {}), this.#ending.get(id)]);
@@ -728,13 +894,56 @@ export class WebPages {
   #browser(id: string): Promise<Running> {
     const there = this.#browsers.get(id);
     if (there) return there;
-    const starting = this.#startBrowser(id, () => {
+    const onEnd = () => {
       // Another one may run by now.
       if (this.#browsers.get(id) === starting) this.#browsers.delete(id);
-    });
+    };
+    const starting = isYours(id) ? this.#linkBrowser(id, onEnd) : this.#startBrowser(id, onEnd);
     this.#browsers.set(id, starting);
     starting.catch(() => void (this.#browsers.get(id) === starting && this.#browsers.delete(id)));
     return starting;
+  }
+
+  /** The person's own, which runs already. */
+  async #linkBrowser(id: string, onEnd: () => void): Promise<Running> {
+    await this.#ending.get(id);
+    const found = this.#found().find((one) => YOURS + one.id === id);
+    if (!found) throw new Error("This browser is not installed any more");
+    const { signal } = (this.#linking = new AbortController());
+    let running: Running | undefined;
+    const on = {
+      asks: () => this.#tellLink("asks"),
+      event: (event: BrowserEvent) => running && this.#hear(running, event),
+      end: () => {
+        onEnd();
+        if (running) this.#over(running, `Veynode is not connected to ${found.name} any more`);
+        this.#tellLink(undefined);
+      },
+    };
+    try {
+      const process = await YourBrowser.link(found, on, signal);
+      running = { id, process, known: new Set(), opening: 0, films: false };
+      this.#tellLink("on");
+      return running;
+    } catch (error) {
+      this.#tellLink(error instanceof NotLinked && !signal.aborted ? error.link : undefined);
+      throw error;
+    }
+  }
+
+  /** It has ended, and all of its pages with it. */
+  #over(browser: Running, why: string): void {
+    for (const [sessionId, { tab, page }] of this.#pages) {
+      if (page.browser !== browser) continue;
+      this.#pages.delete(sessionId);
+      page.stopped = why;
+      tab.page = undefined;
+      // It goes on there, and is the tab's again with the next connection.
+      if (isYours(browser.id)) tab.left = page.targetId;
+      tab.viewer?.closed(false, why);
+      tab.viewer = undefined;
+      if (tab.popup) this.#tabs.delete(tab.popup.told.id);
+    }
   }
 
   async #startBrowser(id: string, onEnd: () => void): Promise<Running> {
@@ -745,7 +954,8 @@ export class WebPages {
     // It would open the pages again that were open when it ended, and nobody would know of them.
     if (!isOwn) rmSync(join(profile, "Default", "Sessions"), { recursive: true, force: true });
     const { program, command: opens } = this.#options;
-    const command = isOwn ? this.#own.command(opens) : headless(id, program);
+    const found = this.#found().find((one) => one.id === id);
+    const command = isOwn ? this.#own.command(opens) : found && headless(found.program, program);
     if (!command) throw new Error("This browser is not installed any more");
     const process = new BrowserProcess(
       [...command, `--user-data-dir=${profile}`],
@@ -753,15 +963,7 @@ export class WebPages {
       () => {
         onEnd();
         if (isOwn) this.#hasWindow = false;
-        for (const [sessionId, { tab, page }] of this.#pages) {
-          if (page.browser !== running) continue;
-          this.#pages.delete(sessionId);
-          page.stopped = "The browser has ended";
-          tab.page = undefined;
-          tab.viewer?.closed(false, "The browser has ended");
-          tab.viewer = undefined;
-          if (tab.popup) this.#tabs.delete(tab.popup.told.id);
-        }
+        this.#over(running, "The browser has ended");
       },
     );
     const running: Running = { id, process, known: new Set(), opening: 0, films: true };
@@ -794,8 +996,10 @@ async function attach({ id, process }: Running, targetId: string): Promise<strin
   const { sessionId } = (await process.send("Target.attachToTarget", { targetId, flatten: true })) as {
     sessionId: string;
   };
+  // In the background it draws nothing else, as nobody would see it there.
+  if (isYours(id)) await process.send("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId);
   // Veynode's own does this by itself.
-  if (id !== OWN_ENGINE) {
+  else if (id !== OWN_ENGINE) {
     await process.send("Security.enable", {}, sessionId);
     await process.send("Security.setOverrideCertificateErrors", { override: true }, sessionId);
   }
@@ -807,7 +1011,7 @@ async function attach({ id, process }: Running, targetId: string): Promise<strin
  * windows. The size it has then.
  */
 async function shape(
-  process: BrowserProcess,
+  process: BrowserLink,
   sessionId: string,
   { width, height, mobile, isDark }: PageSize,
 ): Promise<Fields> {
@@ -828,8 +1032,14 @@ async function shape(
   return size;
 }
 
+const closing = (targetId: string): [string, Fields] => ["Target.closeTarget", { targetId }];
+const leaving = (sessionId: string): [string, Fields] => ["Target.detachFromTarget", { sessionId }];
+
 const sizeAgain = ({ browser, sessionId, size }: Page): void =>
-  void browser.process.send("Emulation.setDeviceMetricsOverride", size, sessionId).catch(() => {});
+  void (
+    size.width !== undefined &&
+    browser.process.send("Emulation.setDeviceMetricsOverride", size, sessionId).catch(() => {})
+  );
 
 /**
  * After some keys, such as Escape, an installed browser draws a page as large as its window, and the page itself hears
@@ -837,10 +1047,10 @@ const sizeAgain = ({ browser, sessionId, size }: Page): void =>
  */
 const pressed = (page: Page): void => void setTimeout(() => sizeAgain(page), RESIZED_MS);
 
-/** The rest of what is asked of a page has a limit of its own. */
-async function inTime<T>(place: Promise<T>): Promise<T> {
+/** The rest of what is asked of a page has a limit of its own. `why`: it took too long. */
+async function inTime<T>(place: Promise<T>, why: () => string): Promise<T> {
   const late = Promise.withResolvers<never>();
-  const timer = setTimeout(() => late.reject(new Error("The browser of this tab does not answer")), PLACE_MS);
+  const timer = setTimeout(() => late.reject(new Error(why())), PLACE_MS);
   return await Promise.race([place, late.promise]).finally(() => clearTimeout(timer));
 }
 
@@ -859,21 +1069,11 @@ function ask(state: State, { method, params }: BrowserEvent): void {
 const tellOf = ({ viewer }: Tab, method: string, params: object): void =>
   viewer?.send(WEB.text, encoder.encode(JSON.stringify({ method, params })));
 
-const shownIn = (engine: string): Opened => ({ engine: nameOf(engine), popups: engine === OWN_ENGINE });
-
-const nameOf = (engine: string): string =>
-  engine === OWN_ENGINE ? "Veynode" : (foundBrowsers().find(({ id }) => id === engine)?.name ?? engine);
-
 /** Starts a browser of the person's without a window, and with nothing of what they have in it. `records`: with what. */
-function headless(id: string, records: string): string[] | undefined {
-  const browser = foundBrowsers().find((one) => one.id === id);
-  return (
-    browser && [
-      ...[browser.program, "--headless=new", "--remote-debugging-pipe", "--no-startup-window"],
-      ...["--no-first-run", "--no-default-browser-check", "--disable-default-apps"],
-      // Two px of a picture for each of the page's: what one asks for later does not make the pictures any sharper.
-      ...["--force-device-scale-factor=2", "--mute-audio", "--disable-sync"],
-      ...recorderSwitches(records),
-    ]
-  );
-}
+const headless = (browser: string, records: string): string[] => [
+  ...[browser, "--headless=new", "--remote-debugging-pipe", "--no-startup-window"],
+  ...["--no-first-run", "--no-default-browser-check", "--disable-default-apps"],
+  // Two px of a picture for each of the page's: what one asks for later does not make the pictures any sharper.
+  ...["--force-device-scale-factor=2", "--mute-audio", "--disable-sync"],
+  ...recorderSwitches(records),
+];

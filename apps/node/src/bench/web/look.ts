@@ -1,7 +1,7 @@
 import { withoutSecrets } from "@veynode/protocol";
 import { type ConsoleLine, lineOf, type RemoteValue } from "@veynode/protocol/printed";
 
-import type { BrowserEvent, BrowserProcess, Fields } from "./cdp";
+import type { BrowserEvent, BrowserLink, Fields } from "./cdp";
 import { fieldsIn, type Framed, type Node, textOf } from "./page-text";
 
 /** `mobile`: as on a phone, with fingers. `isDark`: the person has it dark, or light. */
@@ -106,7 +106,7 @@ const notThere = (url: string, why = "") => {
  * loaded, so nobody has to listen before somebody asks.
  */
 export class Look {
-  readonly #process: BrowserProcess;
+  readonly #process: BrowserLink;
   readonly #sessionId: string;
   readonly #stopped: () => string | undefined;
   readonly #until = Date.now() + LOAD_MS;
@@ -126,7 +126,7 @@ export class Look {
   #hasCrashed = false;
 
   /** `stopped`: why the page answers nothing now, if somebody knows. */
-  constructor(process: BrowserProcess, sessionId: string, stopped: () => string | undefined) {
+  constructor(process: BrowserLink, sessionId: string, stopped: () => string | undefined) {
     this.#process = process;
     this.#sessionId = sessionId;
     this.#stopped = () => (this.#hasCrashed ? CRASHED : stopped());
