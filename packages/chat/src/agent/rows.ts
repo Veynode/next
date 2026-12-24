@@ -61,6 +61,7 @@ export type Row = {
 const isNews = (item: TimelineItem) =>
   item.kind === "text" ||
   item.kind === "image" ||
+  item.kind === "shown" ||
   item.kind === "question" ||
   item.kind === "takeover" ||
   item.kind === "secret" ||

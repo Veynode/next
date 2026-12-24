@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { inOrder, movedTo, readOrder, reordered } from "./order"
+import { inOrder, movedTo, nested, readOrder, reordered } from "./order"
 
 test("what was never placed comes first, and what is gone leaves no gap", () => {
   expect(inOrder(["new", "a", "b", "c"], ["c", "gone", "a", "b"])).toEqual(["new", "c", "a", "b"])
@@ -20,6 +20,21 @@ test("one that is moved beyond an end is at it, and one that stays changes nothi
     ["c", "a", "b"],
   ])
   expect([movedTo(ids, "c", 9), movedTo(ids, "gone", 1)].every((same) => same === ids)).toBe(true)
+})
+
+test("a chat is moved with those it began, and these only among themselves", () => {
+  const under = new Map([
+    ["a1", "a"],
+    ["a2", "a"],
+  ])
+  const ids = nested(["a2", "b", "a", "c", "a1"], under)
+  expect(ids).toEqual(["b", "a", "a2", "a1", "c"])
+  // Not past its own.
+  expect([2, 3].every((place) => movedTo(ids, "a", place, under) === ids)).toBe(true)
+  expect(movedTo(ids, "a", 4, under)).toEqual(["b", "c", "a", "a2", "a1"])
+  expect(movedTo(ids, "c", 2, under)).toEqual(["b", "a", "a2", "a1", "c"])
+  expect(movedTo(ids, "c", 1, under)).toEqual(["b", "c", "a", "a2", "a1"])
+  expect(movedTo(ids, "a1", 0, under)).toEqual(["b", "a", "a1", "a2", "c"])
 })
 
 test("an order that cannot be read is none", () => {

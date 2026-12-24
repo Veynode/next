@@ -1,12 +1,48 @@
+/* What an agent began in other chats is under its own, one step in, behind a press at the end of its row. */
+[data-chat-row] {
+  --toggle: 0px;
+  &[data-started] {
+    --toggle: 40px;
+    > [data-slot="sidebar-menu-sub-button"] {
+      padding-right: calc(var(--toggle) + 4px);
+    }
+  }
+  &[data-under] > [data-slot="sidebar-menu-sub-button"] {
+    padding-left: 34px;
+  }
+  [data-part="started"] {
+    position: absolute;
+    inset: 0 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    width: var(--toggle);
+    border-radius: var(--radius-md);
+    color: var(--muted-foreground);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    &:hover {
+      color: var(--foreground);
+    }
+    > svg {
+      transition: rotate 150ms;
+    }
+    &[aria-expanded="false"] > svg {
+      rotate: -90deg;
+    }
+  }
+}
+
 /* An agent that uses a computer can be stopped on the row of its chat. */
 [data-chat-row][data-uses] {
   > [data-slot="sidebar-menu-sub-button"] {
-    padding-right: 64px;
+    padding-right: calc(var(--toggle) + 64px);
   }
   [data-part="stop"] {
     position: absolute;
     top: 50%;
-    right: 4px;
+    right: calc(var(--toggle) + 4px);
     translate: 0 -50%;
     > * {
       --control: 24px;
@@ -79,6 +115,18 @@
     &[data-lifted] > [data-slot="sidebar-menu-sub-button"] {
       border-radius: var(--corner-panel) !important;
     }
+    &[data-started] {
+      --toggle: 48px;
+      > [data-slot="sidebar-menu-sub-button"][data-size="md"] {
+        padding-right: var(--toggle);
+      }
+    }
+    &[data-under] > [data-slot="sidebar-menu-sub-button"][data-size="md"] {
+      padding-left: 38px;
+    }
+    [data-part="started"] {
+      font-size: 14px;
+    }
     [data-part="icon"] {
       grid-area: icon;
       align-self: center;
@@ -114,10 +162,10 @@
 
     &[data-uses] {
       > [data-slot="sidebar-menu-sub-button"] {
-        padding-right: 100px;
+        padding-right: calc(var(--toggle) + 100px);
       }
       [data-part="stop"] {
-        right: 14px;
+        right: calc(var(--toggle) + 14px);
         > * {
           min-width: 76px;
           --control: 36px;
@@ -126,7 +174,7 @@
     }
     &[data-asks] {
       > [data-slot="sidebar-menu-sub-button"] {
-        padding-right: 100px;
+        padding-right: calc(var(--toggle) + 100px);
         background-color: var(--asks);
       }
       [data-part="words"] {
@@ -135,7 +183,7 @@
       [data-part="answer"] {
         position: absolute;
         top: 16px;
-        right: 14px;
+        right: calc(var(--toggle) + 14px);
         > * {
           min-width: 76px;
           --control: 36px;

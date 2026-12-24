@@ -20,7 +20,11 @@ function setup(answers: string[], working = 0) {
       { id: "claude", name: "Claude Code" },
       { id: "codex", name: "Codex" },
     ],
-    begin: (agent, _, text) => `${did!.push(`begin ${agent} ${text}`)}`,
+    begin: (agent, _, text, { model }) => `${did!.push([`begin ${agent} ${text}`, model].filter(Boolean).join(" "))}`,
+    models: () => [
+      { id: "small", name: "Small 5" },
+      { id: "large", name: "Large 5" },
+    ],
     working: () => working,
     isLinked: (id) => linked!.includes(id),
     link: (id) => void linked!.push(id),
@@ -43,6 +47,23 @@ test("each chat is asked for, until the person allows them all", async () => {
   for (const message of ["one", "two", "three"]) await call("start_chat", { agent: "codex", message, title: "Look" });
   expect(asked).toHaveLength(2);
   expect(did).toEqual(["begin codex one", "begin codex two", "begin codex three"]);
+});
+
+test("to work without a question is asked for each time", async () => {
+  const { call, did, asked } = setup(["always", "once", "no"]);
+  for (const message of ["one", "two"]) await call("start_chat", { agent: "codex", message, title: "Look" });
+  for (const message of ["three", "four"])
+    await call("start_chat", { agent: "codex", message, title: "Do", changes: "allowed" });
+  expect(asked).toHaveLength(3);
+  expect(did).toEqual(["begin codex one", "begin codex two", "begin codex three"]);
+});
+
+test("a model is known by a part of its name, but not by one that several have", async () => {
+  const { call, did, asked } = setup(["once"]);
+  expect(await call("start_chat", { message: "one", title: "Look", model: "5" })).toContain("small (Small 5)");
+  await call("start_chat", { message: "one", title: "Look", model: "Smal" });
+  expect(asked).toHaveLength(1);
+  expect(did).toEqual(["begin claude one small"]);
 });
 
 test("nothing begins without a yes, an agent or room for it", async () => {

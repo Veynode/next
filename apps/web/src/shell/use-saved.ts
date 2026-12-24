@@ -7,6 +7,7 @@ type Preference =
   | "sidebar-open"
   | "chat-order"
   | "closed-folders"
+  | "unfolded-chats"
   | "bench-share"
   | "bench-open"
   | "bench-splits"

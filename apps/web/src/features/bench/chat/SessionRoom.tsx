@@ -59,6 +59,7 @@ import { MentionIcon } from "./MentionIcon"
 import { SideChatNotice } from "./SideChatNotice"
 import { useMentions } from "./use-mentions"
 import { useRowParts } from "./use-row-parts"
+import { useShownBeside } from "./use-shown-beside"
 
 /** The talk of a session, and where the person writes. */
 export function SessionRoom({ session, action }: { session: Session; action?: ReactNode }) {
@@ -301,6 +302,7 @@ function SessionTalk({
   const isOld = readable && (!loaded || gone)
   const shown = useMemo(() => (isOld ? atRest(timeline) : timeline), [timeline, isOld])
   const inTalk = useAppInTalk(sessionId, loaded ? timeline : undefined)
+  useShownBeside(sessionId, loaded ? timeline : undefined, talk.onShown)
   const height = inTalk?.height
   return (
     <AppInTalkContext value={inTalk}>

@@ -35,6 +35,8 @@ const IS = {
   secret: 1 << 17,
   /** Who says it, the agent or a subagent, begins a text with it. */
   opens: 1 << 18,
+  /** A file or a page that the agent shows. */
+  shown: 1 << 19,
 } satisfies { [T in SessionEvent["type"]]: number } & Record<string, number>;
 type What = keyof typeof IS;
 type Asked = Extract<SessionEvent, { type: "permission" | "question" | "takeover" | "secret" }>;
@@ -345,6 +347,7 @@ export class Log {
     const { content } = update;
     const isWords = sessionUpdate === "agent_message_chunk" && content.type === "text";
     if (isWords) this.#mark(i, "words");
+    if (content.type === "resource_link") this.#mark(i, "shown");
     if (sessionUpdate === "agent_message_chunk" && content.type === "image") this.#takePicture(i, content.data);
     const parent = parentOf(update);
     if (parent !== undefined) {
@@ -354,7 +357,7 @@ export class Log {
         this.#mark(i, "opens");
         this.#saying.add(parent);
       }
-    } else if (sessionUpdate === "agent_thought_chunk" || content.type === "image") this.#last = "other";
+    } else if (sessionUpdate === "agent_thought_chunk" || content.type !== "text") this.#last = "other";
     else if (!isWords || content.text) {
       if (isWords && this.#last !== "words") {
         this.#mark(i, "start");

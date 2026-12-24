@@ -46,6 +46,15 @@ test("a call of Veynode's own tool has its title, what it is about, and the pict
   expect(calls.told({ toolCallId: "b", status: "failed", content: [] })).toMatchObject({ content: [] });
 });
 
+test("what the agent shows is in the chat once, and the agent gets only the words", async () => {
+  const link = { type: "resource_link" as const, uri: "file:///a.mp4", name: "a.mp4" };
+  const calls = new OwnCalls();
+  const { call } = calls.of({ ...own, call: async () => ({ content: [link, image, text] }) });
+  expect(await call("show_result", {})).toEqual({ content: [text] });
+  expect(calls.takeShown()).toEqual([link, image]);
+  expect(calls.takeShown()).toEqual([]);
+});
+
 test("a picture that the agent shows is in the chat by itself, once, and not in its step", async () => {
   const calls = new OwnCalls();
   const { call } = calls.of(own);

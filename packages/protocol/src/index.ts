@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 52;
+export const PROTOCOL_VERSION = 53;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 24;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
@@ -46,7 +46,7 @@ export const SCREEN_PROTOCOL = 48;
 /** Since this one a computer gets its own updates: `update/check`, `update/now`. */
 export const UPDATE_PROTOCOL = 49;
 /** Since this one `session/cancel` also ends what the person runs with a `!`. */
-export const STOPS_SHELL_PROTOCOL = 52;
+export const STOPS_SHELL_PROTOCOL = 53;
 /** The code a node closes a socket with whose page did not say its key: it hears and says nothing. */
 export const LOCKED = 4001;
 

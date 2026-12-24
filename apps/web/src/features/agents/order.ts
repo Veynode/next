@@ -17,6 +17,9 @@ export const orderAtom = savedAtom("chat-order", readOrder, true)
 /** The folders whose chats are folded away, by their key. */
 export const closedAtom = savedAtom("closed-folders", strings, true)
 
+/** The chats under which those that they began are shown. */
+export const unfoldedAtom = savedAtom("unfolded-chats", strings, true)
+
 /** Those that were never placed come first, as they are given: they are the newest. */
 export function inOrder(ids: string[], order: string[]): string[] {
   const placed = new Set(order)
@@ -33,9 +36,26 @@ export function reordered(order: string[], shown: string[]): string[] {
   return all
 }
 
-/** The order with one of them in another place, its ends included, or the very same one if that is where it is. */
-export function movedTo(ids: string[], id: string, place: number): string[] {
+/** Those that another one began come right after it. `under`: whose each of them is. */
+export function nested(ids: string[], under: ReadonlyMap<string, string>): string[] {
+  const below = new Map<string, string[]>()
+  for (const id of ids) {
+    const top = under.get(id)
+    if (top !== undefined) below.set(top, [...(below.get(top) ?? []), id])
+  }
+  return ids.filter((id) => !under.has(id)).flatMap((id) => [id, ...(below.get(id) ?? [])])
+}
+
+const NONE: ReadonlyMap<string, string> = new Map()
+
+/**
+ * The order with one of them in another place, its ends included, or the very same one if that is where it is. One goes
+ * with those `under` it, and those stay there.
+ */
+export function movedTo(ids: string[], id: string, place: number, under = NONE): string[] {
   const from = ids.indexOf(id)
   const to = Math.max(0, Math.min(ids.length - 1, place))
-  return from < 0 || from === to ? ids : ids.toSpliced(from, 1).toSpliced(to, 0, id)
+  if (from < 0 || from === to) return ids
+  const now = nested(ids.toSpliced(from, 1).toSpliced(to, 0, id), under)
+  return now.every((one, i) => one === ids[i]) ? ids : now
 }

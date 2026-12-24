@@ -7,13 +7,13 @@ import { nextTitle } from "../bench/terminals";
 import { plainPath } from "../programs";
 import type { SessionRecord, SessionStore } from "../store/session-store";
 import { type AgentProgram, isInTerminal, lineOf } from "./agents";
-import type { Around, SessionListener } from "./base-session";
+import { type Around, isBusy, type SessionListener } from "./base-session";
 import { Global } from "./global";
 import type { Told } from "./history";
 import type { KnownAgents } from "./known-agents";
 import { Letters } from "./letters";
-import { AgentSession, type Offer } from "./session";
-import { onlyReading, readsNever, type Setting } from "./session-state";
+import { AgentSession, type Offer, type Start } from "./session";
+import { modelsIn, onlyReading, readsNever, type Setting } from "./session-state";
 import { TerminalSession } from "./terminal-session";
 
 /** `onRemoved`: also for the side chats that went with a session, or with their tab. */
@@ -66,11 +66,12 @@ export class Sessions {
       listener: this.#listener,
       chats: {
         list: () => this.list(),
-        archive: (id, archived) => this.withAgent(id).archive(archived),
+        archive: (id, archived) => this.archive(id, archived),
         rename: (id, title) => this.get(id).rename(title),
         remove: (id) => this.remove(id),
-        begin: (agent, folder, text, { title, by, reports }) => {
-          const { id } = this.create(agent, folder, []);
+        models: (agent) => this.#modelsOf(agent),
+        begin: (agent, folder, text, { title, by, reports, model, changes }) => {
+          const { id } = this.create(agent, folder, [], { startedBy: by }, { model, changes });
           try {
             const chat = this.withAgent(id);
             chat.receive([text, letters.letter("began", by, "It began this chat")], reports ? by : undefined);
@@ -149,7 +150,11 @@ export class Sessions {
     return record;
   }
 
-  #add(program: AgentProgram, record: SessionRecord, draft?: { wanted: Setting[] }): AgentSession {
+  #add(
+    program: AgentProgram,
+    record: SessionRecord,
+    draft?: { wanted: Setting[]; start?: Start | undefined },
+  ): AgentSession {
     const { id, parentSessionId } = record.session;
     const session = new AgentSession(program, this.#around, record, this.#offerOf(program.id), {
       ...(draft && { draft }),
@@ -189,6 +194,29 @@ export class Sessions {
     const offer = this.#offers.get(agent) ?? {};
     this.#offers.set(agent, offer);
     return offer;
+  }
+
+  /** What an agent offered last, here or in any chat. None are known before its first one. */
+  #modelsOf(agent: string): { id: string; name: string }[] {
+    const inChat = this.#agentSessions()
+      .filter(({ session }) => session.agent === agent)
+      .toSorted((a, b) => b.session.updatedAt - a.session.updatedAt)
+      .find(({ state }) => modelsIn(state.config).length > 0);
+    return modelsIn([this.#offerOf(agent).models ?? inChat?.state.config ?? []].flat());
+  }
+
+  /** Puts a chat away with those that it began and that rest, or takes them back together. */
+  archive(id: string, archived: boolean, at = Date.now()): void {
+    const chat = this.withAgent(id);
+    const { archivedAt } = chat.session;
+    chat.archive(archived, at);
+    for (const { session, draft } of this.#agentSessions()) {
+      if (session.startedBy !== id || draft) continue;
+      const goesAlong = archived
+        ? session.archivedAt === undefined && !isBusy(session)
+        : archivedAt !== undefined && session.archivedAt === archivedAt;
+      if (goesAlong) this.archive(session.id, archived, at);
+    }
   }
 
   /** The agents get other tools from now on. */
@@ -262,7 +290,7 @@ export class Sessions {
 
   /** Starts a run of a scheduled task. What it may do is the task's, which the chat asks for by itself. */
   beginRun({ id: task, agent, cwd, name, text }: ScheduledTask): string {
-    const { id } = this.create(agent, cwd, [], { task });
+    const { id } = this.create(agent, cwd, [], { run: { task } });
     const chat = this.withAgent(id);
     try {
       chat.prompt([{ type: "text", text }]);
@@ -294,7 +322,13 @@ export class Sessions {
   }
 
   /** A session without a prompt yet, its agent on the way. Whoever creates it drops it if none comes. */
-  create(agent: string, folder: string | undefined, wanted: Setting[], run?: Session["run"]): Session {
+  create(
+    agent: string,
+    folder: string | undefined,
+    wanted: Setting[],
+    of: Pick<Session, "run" | "startedBy"> = {},
+    start?: Start,
+  ): Session {
     const program = this.#programOf(agent);
     if (folder !== undefined) checkFolder(folder);
     const now = Date.now();
@@ -302,11 +336,11 @@ export class Sessions {
     const place =
       folder === undefined ? { cwd: plainPath(this.#store.makeFolder(id)), noFolder: true as const } : { cwd: folder };
     const record: SessionRecord = {
-      session: { id, agent, ...place, title: "", status: "idle", createdAt: now, updatedAt: now, ...(run && { run }) },
+      session: { id, agent, ...place, title: "", status: "idle", createdAt: now, updatedAt: now, ...of },
       agentSessionId: null,
       state: { config: [], commands: [], usage: null },
     };
-    const session = this.#add(program, record, { wanted });
+    const session = this.#add(program, record, { wanted, start });
     session.prepare();
     return session.session;
   }

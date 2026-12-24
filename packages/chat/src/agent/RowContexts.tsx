@@ -10,8 +10,9 @@ import {
   type DrawPicture,
   DrawPictureContext,
 } from "./pictures"
+import { OpenShownContext } from "./ShownCard"
 import { ThinkingContext, thinkingWord } from "./thinking"
-import type { Timeline } from "./timeline"
+import type { ShownItem, Timeline } from "./timeline"
 import type { OnAnswer } from "./types"
 import { type ReadWhole, WholeContext } from "./whole"
 
@@ -40,6 +41,8 @@ export type RowParts = {
   readWhole?: ReadWhole | undefined
   /** A video or a sound that was sent was pressed, by its path. Without it they are only named. Keep it the same function. */
   onMedia?: ((path: string) => void) | undefined
+  /** Something that the agent shows was pressed. Keep it the same function. */
+  onShown?: ((shown: ShownItem) => void) | undefined
   /** Draws a picture that the node only named (see `pictures.ts` of the protocol). Keep it the same function. */
   drawPicture?: DrawPicture | undefined
   /** Draws a picture that an answer shows from the disk. Without it that is a link. Keep it the same function. */
@@ -58,6 +61,7 @@ export function RowContexts({
   drawPicture,
   drawLinked,
   onMedia,
+  onShown,
   children,
 }: Pick<
   RowParts,
@@ -70,6 +74,7 @@ export function RowContexts({
   | "drawPicture"
   | "drawLinked"
   | "onMedia"
+  | "onShown"
 > & {
   items: Timeline["items"]
   children: ReactNode
@@ -85,7 +90,9 @@ export function RowContexts({
               <WholeContext value={readWhole ?? null}>
                 <DrawPictureContext value={drawPicture ?? null}>
                   <DrawLinkedPictureContext value={drawLinked ?? null}>
-                    <OpenMediaContext value={onMedia ?? null}>{children}</OpenMediaContext>
+                    <OpenMediaContext value={onMedia ?? null}>
+                      <OpenShownContext value={onShown ?? null}>{children}</OpenShownContext>
+                    </OpenMediaContext>
                   </DrawLinkedPictureContext>
                 </DrawPictureContext>
               </WholeContext>

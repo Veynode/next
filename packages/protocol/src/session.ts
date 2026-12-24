@@ -83,6 +83,8 @@ export type Session = {
   archivedAt?: number | undefined;
   /** A side chat of that session: it is in a tab there, and in no list. */
   parentSessionId?: string;
+  /** The agent of that chat began it, to give it work. That one may be gone. */
+  startedBy?: string | undefined;
   /** A run of that scheduled task: it is in no list either, until the person goes on with it. */
   run?: { task: string } | undefined;
 };

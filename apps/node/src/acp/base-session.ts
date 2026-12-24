@@ -25,6 +25,7 @@ import { Hidden } from "../bench/hidden";
 import type { TerminalClient } from "../bench/terminal-client";
 import { Terminals } from "../bench/terminals";
 import type { WebPages } from "../bench/web/pages";
+import type { Work } from "../mcp/letter-tools";
 import type { House } from "../mcp/person-tools";
 import type { McpEntry } from "../mcp/entry";
 import type { Screens } from "../mcp/screens";
@@ -40,7 +41,7 @@ import type { Letters } from "./letters";
 import type { KnownAgents } from "./known-agents";
 import { Log } from "./log";
 import { isNamed, isWhereItWorked, namedIn, whereIs } from "./named-files";
-import { sent, wrote } from "./outline";
+import { sent, wrote, showed } from "./outline";
 import type { Scheduled } from "./scheduled";
 
 /** What is known of a log that nobody asked for in this long is let go of. To read through one of 30 MB takes some 50 ms. */
@@ -64,12 +65,8 @@ export type Around = {
   config: ConfigStore;
   /** All sessions, for the agent that tidies them up. */
   chats: House["chats"] & {
-    begin: (
-      agent: string,
-      folder: string,
-      text: string,
-      how: { title: string; by: string; reports: boolean },
-    ) => string;
+    begin: (agent: string, folder: string, text: string, how: Work & { by: string }) => string;
+    models: (agent: string) => { id: string; name: string }[];
   };
   letters: Letters;
   /** What agents do at set times. */
@@ -91,7 +88,7 @@ export type Around = {
   listener: SessionListener;
 };
 
-const isBusy = ({ status, takeover }: Session): boolean => status !== "idle" || takeover !== undefined;
+export const isBusy = ({ status, takeover }: Session): boolean => status !== "idle" || takeover !== undefined;
 
 /** Of a text that goes on. */
 const isPiece = (entry: SessionEntry): boolean =>
@@ -219,12 +216,12 @@ export abstract class BaseSession {
   }
 
   /** Puts it away, or takes it back. */
-  archive(archived: boolean): void {
+  archive(archived: boolean, at = Date.now()): void {
     if (this.draft || this.session.parentSessionId !== undefined)
       throw new Error("Only a chat of the list can be archived");
     if (archived && isBusy(this.session)) throw new Error("This chat is still working or waits for you");
     if (archived !== (this.session.archivedAt !== undefined))
-      this.setSession({ archivedAt: archived ? Date.now() : undefined });
+      this.setSession({ archivedAt: archived ? at : undefined });
   }
 
   setIcon(icon: ChosenIcon | null): void {
@@ -252,7 +249,7 @@ export abstract class BaseSession {
   }
 
   /**
-   * One in its folder, or one elsewhere that its agent wrote, linked to or named (`filesIn`), that the person sent, or that was brought
+   * One in its folder, or one elsewhere that its agent wrote, showed, linked to or named (`filesIn`), that the person sent, or that was brought
    * here. No other is read for a page.
    */
   async mayRead(path: string): Promise<boolean> {
@@ -260,7 +257,7 @@ export abstract class BaseSession {
     if ((await isInside(path, cwd)) || this.#given.has(path) || this.isBrought(path)) return true;
     const { events, state } = this;
     const waiting = [...state.queue, ...(state.later ?? [])];
-    if (!sent(events, waiting, path) && !wrote(events, cwd, path)) {
+    if (!sent(events, waiting, path) && !wrote(events, cwd, path) && !showed(events, path)) {
       const names = namedIn(events);
       if (!isNamed(names, cwd, path) && !isWhereItWorked(events, names, cwd, path)) return false;
     }

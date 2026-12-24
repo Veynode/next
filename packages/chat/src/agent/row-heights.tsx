@@ -325,6 +325,7 @@ export const agentSamples = {
   }),
   turnEnd: heightSample(<TurnEnd words={[]} />),
   thought: heightSample(row({ kind: "thought", text: "Sample", startedAt: 0, endedAt: 1 })),
+  shown: heightSample(row({ kind: "shown", name: "sample.mp4" })),
   info,
   failed,
   plan,
@@ -389,6 +390,8 @@ function heightInside(
         ),
         width,
       )
+    case "shown":
+      return by.shown
     case "thought":
       return running && item.endedAt === undefined ? undefined : by.thought
     case "plan":

@@ -16,6 +16,7 @@ export {
   precede,
   type Timeline,
   type TimelineItem,
+  type ShownItem,
   type ToolItem,
   type Whole,
   wholeOf,

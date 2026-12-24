@@ -21,6 +21,7 @@ import { madeBy, type PageUser, siteOf, webTabOf } from "./page-gate";
 import { PAGE_INSTRUCTIONS, pageTools, reloadPage } from "./page-tools";
 import { type Office, OFFICE_INSTRUCTIONS, officeTools, SEND_TO_CHAT, START_CHAT } from "./letter-tools";
 import { type House, HOUSE_INSTRUCTIONS, houseTools, INSTALL_AGENT, SCHEDULE, SEND_LATER } from "./person-tools";
+import { SHOW_INSTRUCTIONS, showTool } from "./show-tool";
 import { ASK_SECRET, askSecretTool, type SecretPlaces } from "./secret";
 import { isFor } from "./server";
 import { type McpServers, VEYNODE } from "./servers";
@@ -212,6 +213,7 @@ export function veynodeServer(beside: Beside): OwnServer {
       run: ({ chat }) => readChat(chat),
     }),
     ...pageTools(bench, pages),
+    showTool(pages.cwd),
   ].filter(({ tool }) => !onlyReads || tool.annotations?.readOnlyHint);
 
   const tools = [
@@ -229,6 +231,7 @@ export function veynodeServer(beside: Beside): OwnServer {
   const about = [
     INSTRUCTIONS,
     PAGE_INSTRUCTIONS,
+    SHOW_INSTRUCTIONS,
     ...(pages.web.agentBrowser && !onlyReads ? [BROWSER_INSTRUCTIONS] : []),
     ...(handOver ? [HANDING_OVER] : []),
     ...(offerServer ? [ADDING] : []),

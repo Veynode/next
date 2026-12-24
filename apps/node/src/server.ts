@@ -656,7 +656,7 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "session/archive": (params) => {
-      sessions.withAgent(params.sessionId).archive(params.archived);
+      sessions.archive(params.sessionId, params.archived);
       return null;
     },
     "session/icon": (params) => {

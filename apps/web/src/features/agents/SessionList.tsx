@@ -36,13 +36,14 @@ import { folderName, NO_FOLDER } from "./folder-name"
 import { FoldedFolders } from "./FoldedFolders"
 import { AnswerButton } from "./AnswerButton"
 import { ComputerUseButton } from "./ComputerUseButton"
-import { type Folder, keyOf, statusOf } from "./folders"
+import { type Folder, keyOf, statusOf, underIn } from "./folders"
 import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
-import { closedAtom, inOrder, movedTo, orderAtom, reordered } from "./order"
+import { closedAtom, inOrder, movedTo, nested, orderAtom, reordered, unfoldedAtom } from "./order"
 import { SessionMenuItems } from "./SessionActions"
 import { SessionIcon } from "./SessionIcon"
 import { useSessionLink } from "./session-link"
 import { StatusMark } from "./StatusMark"
+import { StartedToggle } from "./StartedToggle"
 import { TitleField } from "./TitleField"
 import { isArchived } from "./use-archive"
 import { useHop } from "./use-hop"
@@ -79,6 +80,8 @@ type Hands = {
   drop: (list: string, keep: boolean) => void
   /** One place up (-1) or down. */
   step: (list: string, id: string, by: number) => void
+  /** Shows those that a chat began, or hides them. */
+  unfold: (id: string) => void
 }
 
 /**
@@ -93,6 +96,7 @@ export function SessionList() {
   const linkTo = useSessionLink()
   const [order, setOrder] = useAtom(orderAtom)
   const [closed, setClosed] = useAtom(closedAtom)
+  const [unfolded, setUnfolded] = useAtom(unfoldedAtom)
   /** The list a row is dragged in, and its order meanwhile. It is kept once, when the row is dropped. */
   const [drag, setDrag] = useState<{ list: string; ids: string[] }>()
   const box = useRef<HTMLDivElement>(null)
@@ -132,7 +136,7 @@ export function SessionList() {
       return user ? [[user.sessionId, place] as const] : []
     }),
   )
-  const byKey = new Map<string, Folder>()
+  const byKey = new Map<string, Pick<Folder, "key" | "place" | "inside">>()
   for (const session of sessions) {
     if (isArchived(session)) continue
     const place = placeOf.get(session.id)!
@@ -145,7 +149,9 @@ export function SessionList() {
   const folders = sorted(FOLDERS, [...byKey.keys()], order.folders).map((key): Folder => {
     const { place, inside } = byKey.get(key)!
     const byId = new Map(inside.map((session) => [session.id, session]))
-    return { key, place, inside: sorted(key, [...byId.keys()], order.chats[key] ?? []).map((id) => byId.get(id)!) }
+    const under = underIn(byId)
+    const ids = nested(sorted(key, [...byId.keys()], order.chats[key] ?? []), under)
+    return { key, place, under, inside: ids.map((id) => byId.get(id)!) }
   })
 
   const keep = (name: string, ids: string[]) =>
@@ -154,22 +160,37 @@ export function SessionList() {
         ? { ...order, folders: reordered(order.folders, ids) }
         : { ...order, chats: { ...order.chats, [name]: ids } },
     )
+  /** One whose page is open is there in any case. */
+  const shownIn = ({ inside, under }: Folder) =>
+    inside.filter(({ id }) => !under.has(id) || id === open || unfolded.includes(under.get(id)!))
   // Rows glide when their order changes, not when the page around them does. A lift measures them all again.
-  const layout = JSON.stringify([drag?.list, folders.map(({ key, inside }) => [key, inside.map(({ id }) => id)])])
+  const layout = JSON.stringify([
+    drag?.list,
+    folders.map((folder) => [folder.key, shownIn(folder).map(({ id }) => id)]),
+  ])
   const keys = folders.map(({ key }) => key)
   const idsIn = (name: string) =>
-    name === FOLDERS ? keys : (folders.find(({ key }) => key === name)?.inside.map(({ id }) => id) ?? [])
-  const drawn = useRef({ idsIn, keep })
+    name === FOLDERS
+      ? keys
+      : folders.filter(({ key }) => key === name).flatMap((one) => shownIn(one).map(({ id }) => id))
+  const move = (name: string, id: string, place: number) =>
+    movedTo(idsIn(name), id, place, folders.find(({ key }) => key === name)?.under)
+  const unfold = (id: string) =>
+    setUnfolded(
+      unfolded.includes(id)
+        ? unfolded.filter((one) => one !== id)
+        : [...unfolded.filter((one) => placeOf.has(one)), id],
+    )
+  const drawn = useRef({ idsIn, move, keep, unfold })
   useLayoutEffect(() => {
-    drawn.current = { idsIn, keep }
+    drawn.current = { idsIn, move, keep, unfold }
   })
   const [hands] = useState((): Hands => ({
     lift: (name) => setDrag({ list: name, ids: drawn.current.idsIn(name) }),
     order: (ids) => setDrag({ list: FOLDERS, ids }),
     over: (name, id, place) => {
-      const ids = drawn.current.idsIn(name)
-      const now = movedTo(ids, id, place)
-      if (now !== ids) setDrag({ list: name, ids: now })
+      const now = drawn.current.move(name, id, place)
+      if (now.join() !== drawn.current.idsIn(name).join()) setDrag({ list: name, ids: now })
     },
     drop: (name, kept) => {
       setDrag(undefined)
@@ -177,9 +198,13 @@ export function SessionList() {
     },
     step: (name, id, by) => {
       const ids = drawn.current.idsIn(name)
-      const now = movedTo(ids, id, ids.indexOf(id) + by)
-      if (now !== ids) drawn.current.keep(name, now)
+      // Past those under it, or under the next one.
+      for (let place = ids.indexOf(id) + by; place >= 0 && place < ids.length; place += by) {
+        const now = drawn.current.move(name, id, place)
+        if (now.join() !== ids.join()) return drawn.current.keep(name, now)
+      }
     },
+    unfold: (id) => drawn.current.unfold(id),
   }))
   if (isFolded)
     return (
@@ -199,6 +224,8 @@ export function SessionList() {
           <FolderGroup
             key={folder.key}
             folder={folder}
+            shown={shownIn(folder)}
+            unfolded={unfolded}
             open={wide ? open : undefined}
             closed={closed.includes(folder.key)}
             onClose={(closes) =>
@@ -240,6 +267,10 @@ function ArchivedRow({ count }: { count: number }) {
 /** A folder and its chats. A press on its name folds them away, and by it the folder is dragged with them. */
 function FolderGroup(props: {
   folder: Folder
+  /** Those of its chats that have a row. */
+  shown: Session[]
+  /** The chats that show those they began. */
+  unfolded: string[]
   /** The session whose page is open. */
   open: string | undefined
   closed: boolean
@@ -252,10 +283,11 @@ function FolderGroup(props: {
   used: Map<string, Place>
 }) {
   const { folder, layout, hands, closed } = props
-  const { place, inside } = folder
+  const { place, inside, under } = folder
   const chats = useRef<HTMLDivElement>(null)
   const lift = useLift({ axis: "y", onLift: () => hands.lift(FOLDERS), onDrop: (keep) => hands.drop(FOLDERS, keep) })
-  const ids = inside.map(({ id }) => id)
+  const ids = props.shown.map(({ id }) => id)
+  const isOpenInside = inside.some(({ id }) => id === props.open)
   return (
     <SidebarMenuItem
       className={lift.up ? "rounded-lg bg-(--raised) shadow-lg" : ""}
@@ -276,7 +308,7 @@ function FolderGroup(props: {
       <Collapsible open={!closed} onOpenChange={(opens) => props.onClose(!opens)}>
         <FolderRow
           folder={folder}
-          hides={closed ? { status: statusOf(folder), open: ids.includes(props.open ?? "") } : undefined}
+          hides={closed ? { status: statusOf(folder), open: isOpenInside } : undefined}
           lift={lift}
         />
         {/* It cuts off what is over its edges, so there is room in it for the ring and the shadow of a row. */}
@@ -296,9 +328,12 @@ function FolderGroup(props: {
               }
             >
               <VirtualList
-                items={inside.map((session) => ({
+                items={props.shown.map((session) => ({
                   id: session.id,
                   session,
+                  isUnder: under.has(session.id),
+                  ...startedIn(folder, session.id),
+                  isUnfolded: props.unfolded.includes(session.id),
                   node: place.node,
                   online: place.view.status === "online",
                   open: props.open === session.id,
@@ -320,12 +355,24 @@ function FolderGroup(props: {
   )
 }
 
+/** How many are under a chat, and what they do. */
+function startedIn({ place, inside, under }: Folder, id: string) {
+  const started = inside.filter((one) => under.get(one.id) === id)
+  return { started: started.length, startedStatus: statusOf({ place, inside: started }) }
+}
+
 /**
  * There can be hundreds, under the page on a phone too, and one has news each time its agent begins or ends: the others
  * are not drawn again for it. So what it gets stays the same object while nothing in it is another.
  */
 const SessionRow = memo(function SessionRow(props: {
   session: Session
+  /** It is one that the agent of another chat began. */
+  isUnder: boolean
+  /** How many it began itself, and what they do. */
+  started: number
+  startedStatus: SessionStatus
+  isUnfolded: boolean
   node: Place["node"]
   online: boolean
   open: boolean
@@ -370,6 +417,8 @@ const SessionRow = memo(function SessionRow(props: {
           data-chat-row
           data-asks={asks || undefined}
           data-uses={(uses && !asks) || undefined}
+          data-under={props.isUnder || undefined}
+          data-started={props.started > 0 || undefined}
           className={CHAT_ROW}
           onKeyDown={key}
           render={
@@ -440,6 +489,14 @@ const SessionRow = memo(function SessionRow(props: {
         <span data-part="stop" onPointerDown={(press) => press.stopPropagation()}>
           <ComputerUseButton place={uses} />
         </span>
+      )}
+      {props.started > 0 && (
+        <StartedToggle
+          count={props.started}
+          status={props.startedStatus}
+          isOpen={props.isUnfolded}
+          onPress={() => hands.unfold(session.id)}
+        />
       )}
     </RowMenu>
   )
