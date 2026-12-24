@@ -279,6 +279,15 @@ test("what Git says is cut to what went wrong", () => {
   expect(explain(failed, "2 of 10 tests failed\n")).toBe(
     "2 of 10 tests failed\nfailed to push some refs to 'example.com'",
   );
+  // A hook may have said it on either, or have had nothing against it.
+  const script = 'error: script "lint" exited with code 1\n';
+  expect(explain(`$ lint\n${script}${failed}`, "src/a.ts:3 no-unused-vars\n")).toBe(
+    "$ lint\nsrc/a.ts:3 no-unused-vars\nscript \"lint\" exited with code 1\nfailed to push some refs to 'example.com'",
+  );
+  const declined = "! [remote rejected] main -> main (hook declined)";
+  expect(explain(`remote: A secret in a.txt\n${declined}\n${failed}`, "10 of 10 tests passed\n")).toBe(
+    `A secret in a.txt\n${declined}\nfailed to push some refs to 'example.com'`,
+  );
   expect(explain("On branch main\nnothing to commit, working tree clean\n")).toBe(
     "On branch main\nnothing to commit, working tree clean",
   );

@@ -103,6 +103,7 @@ const ADVICE =
 /** What failed, but not why: a hook, the remote or SSH has said that before. */
 const VAGUE =
   /^(error: (failed to push some refs|could not fetch )|fatal: Could not read from remote|! \[remote rejected\]|.* exited with code \d)/;
+const NOT_PUSHED = /^error: failed to push some refs/;
 
 /** The lines that say what went wrong, without the advice for a terminal. `output`: a hook may have said it there. */
 export function explain(said: string, output = ""): string {
@@ -116,8 +117,14 @@ export function explain(said: string, output = ""): string {
   const isError = (line: string) => /^(error|fatal|!)/.test(line);
   const first = lines.findIndex(isError);
   if (first === -1) return cut(lines.slice(-5));
-  const isVague = lines.filter(isError).every((line) => VAGUE.test(line));
-  const reason = isVague ? (first > 0 ? lines.slice(0, first) : others).slice(-5) : [];
+  const errors = lines.filter(isError);
+  const before = lines.slice(0, first);
+  let reason: string[] = [];
+  if (errors.every((line) => VAGUE.test(line))) {
+    // Of all hooks only that of a push has an output of its own. Once the remote has answered it had nothing against it.
+    const isHook = errors.some((line) => NOT_PUSHED.test(line)) && !errors.some((line) => line.startsWith("!"));
+    reason = isHook && others.length > 0 ? [...before.slice(-3), ...others.slice(-5)] : before.slice(-5);
+  }
   // What follows an error belongs to it, such as the names of files.
   return cut([...reason, ...lines.slice(first)]);
 }
