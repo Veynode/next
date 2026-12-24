@@ -39,7 +39,7 @@ async function open(stands: boolean) {
   )
   const node = { web, request: async () => ({}) } as unknown as NodeStore
   const page = new LivePage(node, "session", { id: "tab", url: "https://a.test/" })
-  page.shape(PHONE, "video")
+  void page.shape(PHONE, "video")
   await page.open()
   /** Another picture came, and what it has at its foot was read. */
   const comes = async (now: Partial<typeof foot>) => {
@@ -57,12 +57,12 @@ test("a page is drawn to the foot of the screen, and what changes there starts n
   const { page, shows, insets } = await open(false)
   expect(shows).toEqual([734])
   expect(insets).toEqual([34])
-  page.shape({ ...PHONE, height: 650, foot: 84 }, "video")
+  void page.shape({ ...PHONE, height: 650, foot: 84 }, "video")
   expect(insets).toEqual([34, 84])
   expect(shows).toEqual([734])
   // It was not shown meanwhile, so there is no video that would go on.
   page.hide()
-  page.shape({ ...PHONE, height: 650, foot: 84 }, "video")
+  void page.shape({ ...PHONE, height: 650, foot: 84 }, "video")
   await answered()
   page.close()
   expect(shows).toEqual([734, 734])
@@ -94,7 +94,7 @@ test("a video that breaks off again at once gives way to pictures, but not one t
   const { page, forms } = await open(false)
   page.hide()
   page.showAgain()
-  page.shape(PHONE, "video")
+  void page.shape(PHONE, "video")
   await answered()
   page.showAgain()
   await answered()

@@ -10,11 +10,11 @@ import { usePageView } from "./use-page"
 /** The picture of a page that runs on the session's computer, with the person's pointer, fingers and keys on it. */
 export function RemotePage({
   page,
-  drawn: { height, scale },
+  drawn: { scale },
   active,
 }: {
   page: LivePage
-  drawn: { height: number; scale: number }
+  drawn: { scale: number }
   active: boolean
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -54,10 +54,10 @@ export function RemotePage({
     }
   }, [page])
 
-  // The keyboard took of the room, and what the person writes in may be under it.
+  // Not a frame of another site: the page would move under the press that has just gone into it.
   useEffect(() => {
-    if (inField) page.showField()
-  }, [page, inField, height])
+    if (inField === true) page.showField()
+  }, [page, inField])
 
   return (
     <>

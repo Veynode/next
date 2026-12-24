@@ -105,15 +105,19 @@ export function Stage({
   }, [tabId, isHere, isSeen, width, height, scale, inLeft, inRight, mobile])
   useLayoutEffect(() => (isHere && isSeen ? () => drawHere(tabId, undefined) : undefined), [tabId, isHere, isSeen])
 
+  const { inField } = usePageView(page)
+  const isCramped = room !== undefined && room.height < room.whole
   /** Nothing is on its way that it would have to wait for. */
   const isFirst = useRef(true)
   const shape = useEffectEvent(() => {
     const isTouched = matchMedia("(pointer: coarse)").matches
     const sharp = Math.min(SHARPEST, Math.max(1, devicePixelRatio * scale))
-    page.shape(
+    const shaped = page.shape(
       { width, height, foot, scale: sharp, mobile: size ? size.mobile : !isHere && isTouched, fits: !size, dark },
       isHere ? undefined : canDecode() ? "video" : "pictures",
     )
+    // The keyboard took of the room, and what the person writes in may be under it.
+    if (isCramped && inField) void shaped.then(() => page.showField())
   })
   useEffect(() => {
     if (!watches || width === 0) return
@@ -133,8 +137,7 @@ export function Stage({
   }, [page, isHere, watches])
 
   // Such a page is then higher than what is left, and what is written in is brought there.
-  const { inField } = usePageView(page)
-  const left = size && room && room.height < room.whole ? room.height : undefined
+  const left = size && isCramped ? room.height : undefined
   useEffect(() => {
     if (left === undefined || !stage || !inField) return
     void page.fieldAt().then(

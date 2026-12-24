@@ -196,7 +196,8 @@ export async function describe(element: Element, original: typeof originalOf): P
 export type Told =
   /** Of the pointer, and whether the person can write where the focus is. */
   | { cursor: string }
-  | { field: boolean }
+  /** `isApart`: it is a frame of another site, which may have a field there or none. */
+  | { field: boolean; isApart: boolean }
   /** What a browser opens a window of its own for, which nobody would see there. */
   | { select: { options: { name: string; disabled: boolean }[]; chosen: number } }
   | { picks: { type: string; value: string } }
@@ -219,7 +220,7 @@ export function watch(tellName: string): void {
   const say = (told: Told) =>
     (globalThis as unknown as Record<string, (text: string) => void>)[tellName]?.(JSON.stringify(told))
   let cursor = ""
-  let field = false
+  let [field, isApart] = [false, false]
   const world = globalThis as unknown as {
     veynodeAsked?: Element | undefined
     veynodeSignIn?: SignInFields | undefined
@@ -251,10 +252,12 @@ export function watch(tellName: string): void {
       at instanceof HTMLTextAreaElement ||
       (at instanceof HTMLInputElement &&
         !/^(button|checkbox|radio|submit|reset|file|range|color|image)$/.test(at.type)) ||
-      (at instanceof HTMLElement && at.isContentEditable) ||
-      // Of another site: nothing here is told what is in it, and it may be a field.
-      (at instanceof HTMLIFrameElement && !at.contentDocument)
-    if (isField !== field) say({ field: (field = isField) })
+      (at instanceof HTMLElement && at.isContentEditable)
+    // Of another site: nothing here is told what is in it, and it may be a field.
+    const isFrame = at instanceof HTMLIFrameElement && !at.contentDocument
+    if ((isField || isFrame) === field && isFrame === isApart) return
+    ;[field, isApart] = [isField || isFrame, isFrame]
+    say({ field, isApart })
   }
   const seen = (one: HTMLInputElement) =>
     !one.disabled &&

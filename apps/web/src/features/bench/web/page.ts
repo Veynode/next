@@ -102,8 +102,8 @@ export type PageView = {
   ground?: string | undefined
   /** It plays something, whether that is heard or not. */
   isAudible: boolean
-  /** The person can write where the focus is. */
-  inField: boolean
+  /** The person can write where the focus is, or maybe: then it is in a frame of another site. */
+  inField: boolean | "maybe"
   cursor: string
 }
 
@@ -534,13 +534,13 @@ export class LivePage {
     this.#end("ended", why)
   }
 
-  /** `watched`: its picture is to come here, in this form. */
-  shape(shape: Shape, watched?: WebShow["form"]): void {
+  /** `watched`: its picture is to come here, in this form. Resolves when the page has this shape. */
+  async shape(shape: Shape, watched?: WebShow["form"]): Promise<void> {
     this.#shape = shape
     this.#form = watched
     this.#isWatched = watched !== undefined
     this.#devices.watch(this.#isWatched)
-    if (this.#isReady) void this.#apply().catch(() => {})
+    if (this.#isReady) await this.#apply().catch(() => {})
   }
   #form: WebShow["form"] | undefined
   #isWatched = false
@@ -843,7 +843,7 @@ export class LivePage {
       if (called.name !== TELL) return
       const told = JSON.parse(called.payload) as Told
       if ("cursor" in told) return this.#show({ cursor: told.cursor })
-      if ("field" in told) return this.#show({ inField: told.field })
+      if ("field" in told) return this.#show({ inField: told.isApart ? "maybe" : told.field })
       if ("zoom" in told) return void (this.zoom = told.zoom || 1)
       if ("signIn" in told) {
         this.#pressedIn = told.signIn
