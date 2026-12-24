@@ -25,11 +25,11 @@ export async function buildWindow(folder: string): Promise<void> {
   await Bun.write(join(folder, "empty.html"), "<!doctype html>\n<title>Veynode</title>\n");
   // What records a page in a browser of the person: see bench/web/recorder.ts.
   const extension = join(folder, "extension");
-  await build(["extension", "silence"], extension, { target: "browser", format: "iife" });
+  await build(["extension"], extension, { target: "browser", format: "iife" });
   await Bun.write(join(extension, "page.html"), '<!doctype html>\n<script src="extension.js"></script>\n');
   const manifest = {
     ...{ manifest_version: 3, name: "Veynode", version: "1", permissions: ["tabCapture", "debugger"] },
-    background: { service_worker: "silence.js" },
+    background: { service_worker: "extension.js" },
     // The first one with `toBase64`, which its frames need. An older one does not take the extension.
     minimum_chrome_version: "140",
     // Its id comes from this: `ID` of recorder.ts.

@@ -1,5 +1,6 @@
 import type { Ready, Wanted } from "../../bench/web/recorder";
 import { drawnUpTo, record } from "./encoder";
+import { keepSilent } from "./silence";
 import { listen, recordSound } from "./sound";
 
 /** What Chrome has for extensions, as far as this needs it. */
@@ -42,5 +43,9 @@ async function begin(): Promise<void> {
   }
 }
 
-Object.assign(globalThis, { drawnUpTo, listen });
-void begin();
+// The background of the extension has no page.
+if (!("document" in globalThis)) keepSilent();
+else {
+  Object.assign(globalThis, { drawnUpTo, listen });
+  void begin();
+}

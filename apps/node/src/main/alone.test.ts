@@ -20,7 +20,7 @@ test.if(process.platform === "darwin")(
     });
     expect(symbols.responsibility_get_pid_responsible_for_pid(child.pid)).toBe(child.pid);
     const to = Bun.file((child.stdio as unknown as number[])[3]!).writer();
-    to.write("through the pipe");
+    void to.write("through the pipe");
     await to.flush();
     expect(await read()).toBe("through the pipe");
     child.kill();

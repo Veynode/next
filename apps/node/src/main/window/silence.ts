@@ -12,7 +12,8 @@ declare const chrome: {
  * Runs in the background of the same extension. Nobody sits at the pages of a browser without a window: who watches one
  * hears it, and its computer plays nothing of it. A browser that is told to play nothing at all has nothing to record.
  */
-const silence = ({ id }: Tab) => void chrome.tabs.update(id, { muted: true }).catch(() => {});
-
-chrome.tabs.onCreated.addListener(silence);
-void chrome.tabs.query({}).then((tabs) => tabs.forEach(silence));
+export function keepSilent(): void {
+  const silence = ({ id }: Tab) => void chrome.tabs.update(id, { muted: true }).catch(() => {});
+  chrome.tabs.onCreated.addListener(silence);
+  void chrome.tabs.query({}).then((tabs) => tabs.forEach(silence));
+}
