@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import type { AgentInfo, StoreAgent } from "@veynode/protocol"
-import { Button, ROW_MARK, Spinner, Terminal } from "@veynode/ui"
+import { Button, hasWords, ROW_MARK, Spinner, Terminal } from "@veynode/ui"
 
 import { useNodes } from "../../data/node"
 import { placeKey } from "../../data/nodes"
@@ -53,15 +53,14 @@ function Shelf({ place, isOnly, query }: ShelfProps) {
         <Spinner />
       </div>
     )
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const isFound = (name: string, by: string) => words.every((word) => `${name} ${by}`.toLowerCase().includes(word))
+  const isFound = (name: string, by: string) => hasWords(`${name} ${by}`, query)
   const known = (agents ?? []).filter((agent) => isKnown(agent) && isFound(agent.name, makerOf(agent.id)))
   const isLoading = !data && !error
   const listed = (data ?? []).filter(({ name, by }) => isFound(name, by))
   return (
     <ul className="grid grid-cols-1 content-start gap-x-8 md:grid-cols-2">
       {/* It is also what is left when no other is found. */}
-      {(words.length === 0 || (!isLoading && known.length + listed.length === 0)) && (
+      {(query.trim() === "" || (!isLoading && known.length + listed.length === 0)) && (
         <li className="relative border-b">
           <OwnLine
             detail="Any program that speaks ACP"

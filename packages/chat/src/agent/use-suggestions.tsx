@@ -42,6 +42,9 @@ function pathRow(path: string): Suggestion {
   return { id: `@/${path}`, name, detail: folder, icon, text: pathMention(path) }
 }
 
+/** As it is compared: macOS may keep a letter and its accent apart. */
+const plain = (text: string) => text.normalize("NFC").toLowerCase()
+
 type Options = {
   text: string
   caret: number
@@ -64,10 +67,11 @@ export function useSuggestions({ text, caret, commands, named, mentions, onTake 
   const onSearch = mentions?.onSearch
   useEffect(() => onSearch?.(wanted), [onSearch, wanted])
 
-  const has = (name: string) => name.toLowerCase().includes(words ?? "")
+  const typed = plain(words ?? "")
+  const has = (name: string) => plain(name).includes(typed)
   /** Those that begin with the words are before those that only have them. */
   const best = <T extends { name: string }>(all: T[]) => {
-    const begins = ({ name }: T) => name.toLowerCase().startsWith(words ?? "")
+    const begins = ({ name }: T) => plain(name).startsWith(typed)
     return all.filter(({ name }) => has(name)).toSorted((a, b) => Number(begins(b)) - Number(begins(a)))
   }
   const found: Suggestion[] = !asked
