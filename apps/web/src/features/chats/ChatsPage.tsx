@@ -4,13 +4,13 @@ import { motion, SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu, Stick
 import { useNode, useNodes } from "../../data/node"
 import { useAppNavigator } from "../../navigation"
 import { computerUser } from "../../shell/computer-use"
-import { Computers } from "../../shell/Computers"
 import { ComputerUseNotice } from "../../shell/ComputerUseNotice"
 import { later } from "../../shell/later"
 import { NavRow } from "../../shell/NavRow"
 import { StartVeynode, useNeverStarted } from "../../shell/NotConnected"
 import { useOpenSession } from "../agents/session-link"
 import { SessionListSkeleton } from "../agents/SessionListSkeleton"
+import { Computers } from "../bench/Computers"
 import { GlobalRow } from "../bench/GlobalRow"
 
 /** With what a long list needs, which the first script has no room for. */

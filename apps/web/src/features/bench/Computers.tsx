@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query"
-import { Link, useMode, usePage } from "@veynode/navigation/react"
+import { Link, usePage } from "@veynode/navigation/react"
+import { Spinner } from "@veynode/ui"
 
-import { type Place, placeKey, showsDesktop } from "../data/nodes"
-import { screenQuery } from "../data/queries"
-import { useAppNavigator } from "../navigation"
-import { ComputerIcon } from "./ComputerIcon"
+import { type Place, placeKey, showsDesktop } from "../../data/nodes"
+import { screenQuery } from "../../data/queries"
+import { ComputerIcon } from "../../shell/ComputerIcon"
+import { useScreenTab } from "./use-global"
 import "./computers.css"
 
 /**
@@ -18,21 +19,19 @@ export function Computers({ places }: { places: Place[] }) {
       {places
         .toSorted((a, b) => isAway(a) - isAway(b))
         .map((place) => (
-          <Computer key={place.id ?? ""} place={place} />
+          <Computer key={placeKey(place)} place={place} />
         ))}
     </ul>
   )
 }
 
-/** Its picture leads to its screen. Without one, as of the computer the person sits at, its icon is there. */
+/** Its picture leads to its screen, a tab of Global. Without one, as of the computer the person sits at, its icon is there. */
 function Computer({ place }: { place: Place }) {
-  const navigator = useAppNavigator()
-  const phone = useMode() === "stack"
+  const tab = useScreenTab(place)
   const { data, isError } = useQuery(screenQuery(place, usePage().active))
   const { isHere, name, view } = place
   const online = view.status === "online"
   const coming = view.status === "connecting"
-  const computerId = placeKey(place)
   const picture = online && !isError ? data : undefined
   const screen = picture ? (
     <img src={`data:${picture.mimeType};base64,${picture.data}`} alt="" decoding="sync" draggable={false} />
@@ -41,17 +40,23 @@ function Computer({ place }: { place: Place }) {
   )
   return (
     <li data-slot="computer" data-away={online || coming ? undefined : ""}>
-      {online && showsDesktop(place) ? (
-        <Link
-          // The way back is to where this is.
-          to={navigator.href(phone ? "/computers/$computerId" : "/overview/computers/$computerId", { computerId })}
-          data-part="screen"
-          aria-label={`Desktop of ${name}`}
-        >
+      {!online || !showsDesktop(place) || !tab ? (
+        <div data-part="screen">{screen}</div>
+      ) : tab.href !== undefined ? (
+        <Link to={tab.href} data-part="screen" aria-label={`Desktop of ${name}`}>
           {screen}
         </Link>
       ) : (
-        <div data-part="screen">{screen}</div>
+        <button
+          type="button"
+          data-part="screen"
+          data-opening={tab.isOpening ? "" : undefined}
+          aria-label={`Desktop of ${name}`}
+          onClick={() => !tab.isOpening && tab.open()}
+        >
+          {screen}
+          {tab.isOpening && <Spinner />}
+        </button>
       )}
       <span data-part="name">{name}</span>
       <span data-part="status">

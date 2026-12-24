@@ -1,4 +1,3 @@
-import { Link } from "@veynode/navigation/react"
 import { Button, DropdownMenuItem } from "@veynode/ui"
 import { PlusIcon } from "lucide-react"
 
@@ -6,6 +5,7 @@ import { useNodes } from "../../data/node"
 import { type Place, placeKey, showsDesktop } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
+import { useScreenTab } from "../bench/use-global"
 import { Row, RowActions, Rows } from "./Rows"
 
 /** The computer the page comes from and the others of the account: whether each is there, and the way to its screen. */
@@ -30,7 +30,7 @@ function ComputerRow({ place }: { place: Place }) {
       name={name}
       detail={isHere ? "This computer" : online ? "Connected" : "Not connected"}
     >
-      {online && showsDesktop(place) && <Control name={name} computerId={placeKey(place)} />}
+      {online && showsDesktop(place) && <Control place={place} />}
       {(online || id !== undefined) && (
         <RowActions of={name}>
           {online && (
@@ -57,15 +57,17 @@ function ComputerRow({ place }: { place: Place }) {
   )
 }
 
-function Control({ name, computerId }: { name: string; computerId: string }) {
-  const navigator = useAppNavigator()
+/** Opens its screen in a tab of Global. */
+function Control({ place }: { place: Place }) {
+  const tab = useScreenTab(place)
+  if (!tab) return null
   return (
     <Button
       size="sm"
       variant="outline"
-      aria-label={`Control ${name}`}
-      nativeButton={false}
-      render={<Link to={navigator.href("/settings/computers/$computerId", { computerId })} />}
+      aria-label={`Control ${place.name}`}
+      disabled={tab.isOpening}
+      onClick={tab.open}
     >
       Control
     </Button>

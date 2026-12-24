@@ -2,8 +2,8 @@ import { LINK_PAGE } from "@veynode/protocol"
 import { Button, Sticker, useCopy } from "@veynode/ui"
 import type { ReactNode } from "react"
 
-import { useAppNavigator } from "../../../navigation"
-import { type Place, placeKey, showsDesktop } from "../../../data/nodes"
+import { type Place, showsDesktop } from "../../../data/nodes"
+import { useScreenTab } from "../use-global"
 
 type Props = { place: Place; yours: string }
 
@@ -46,13 +46,10 @@ export function YoursOff({ place, yours, onRetry }: Props & { onRetry: () => voi
 
 /** Where the person is, there may be no way to press anything on that computer but this. */
 function ShowScreen({ place, isMain = false }: { place: Place; isMain?: boolean }) {
-  const navigator = useAppNavigator()
-  if (place.isHere || !showsDesktop(place)) return null
+  const tab = useScreenTab(place)
+  if (!showsDesktop(place) || !tab) return null
   return (
-    <Button
-      variant={isMain ? "default" : "outline"}
-      onClick={() => navigator.to("/computers/$computerId", { computerId: placeKey(place) })}
-    >
+    <Button variant={isMain ? "default" : "outline"} onClick={tab.open}>
       Show its screen
     </Button>
   )

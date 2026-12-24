@@ -1,3 +1,4 @@
+import { useMutation } from "@tanstack/react-query"
 import { type BenchTab, canMove } from "@veynode/protocol"
 import { useStackState } from "@veynode/navigation/react"
 import { atom, useAtom, useSetAtom } from "jotai"
@@ -5,6 +6,7 @@ import { useCallback, useEffect } from "react"
 
 import { useNodes } from "../../data/node"
 import type { Place } from "../../data/nodes"
+import { nodeMutation } from "../../data/queries"
 import { GLOBAL, isGlobal, useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
 import { tell } from "../../shell/tell"
@@ -59,6 +61,26 @@ export function useBringGlobalTab() {
     },
     [navigator, setBlank],
   )
+}
+
+/** The screen of a computer, in its tab there. Undefined where its Veynode is too old for that. */
+export function useScreenTab({ node, view }: Place) {
+  const hrefOf = useGlobalHref()
+  const bring = useBringGlobalTab()
+  const { mutate, isPending } = useMutation({
+    ...nodeMutation("bench/open", node),
+    onMutate: ({ sessionId }) => bring(sessionId),
+    onSuccess: (id, _params, bringIt) => bringIt(id),
+  })
+  if (!view.global) return undefined
+  const { session, bench } = view.global
+  const tab = bench.tabs.find(({ kind }) => kind === "desktop")
+  return {
+    /** Of the tab, when there is one already. */
+    href: tab && hrefOf(paramOf(session.id, tab.id)),
+    open: () => mutate({ sessionId: session.id, kind: "desktop" }),
+    isOpening: isPending,
+  }
 }
 
 /** The tabs of Global as one strip, and the one in front: the address says which. */

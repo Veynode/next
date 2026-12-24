@@ -53,8 +53,15 @@ export function createAppNavigator(
   const navigator = createNavigator(defineRoutes(pages, { overlays }), {
     history: routerHistory(history, base.slice(0, -1)),
     // Up to 0.2.0-beta.6 a phone had what it opened from Overview at an address under that.
+    // Up to 0.2.0-beta.8 the screen of a computer was a page under Overview, the list and Settings, and is now a tab.
     redirect: ({ path, search, notFound }) =>
-      notFound && path.startsWith("/overview/") ? path.slice(HOME.length) + (search && `?${search}`) : undefined,
+      !notFound
+        ? undefined
+        : path.startsWith("/overview/")
+          ? path.slice(HOME.length) + (search && `?${search}`)
+          : /^(\/settings)?\/computers\//.test(path)
+            ? GLOBAL
+            : undefined,
   })
   return navigator as unknown as AppNavigator
 }

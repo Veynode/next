@@ -13,8 +13,8 @@ import { TakeoverNotice } from "../../shell/TakeoverNotice"
 import { Desktop } from "./Desktop"
 
 /**
- * Remote control: the screen of a computer the person does not sit at. It has an address under each page that leads to it,
- * so that the way back is to that one.
+ * Remote control: the screen of a computer the person does not sit at, for what an agent asks them to do there. It has an
+ * address under the chat, so that the way back is to that. From anywhere else the screen opens in a tab of Global.
  */
 export function DesktopPage() {
   const { entry, backTo, goBack } = usePage()
