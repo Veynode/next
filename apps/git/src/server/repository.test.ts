@@ -139,7 +139,7 @@ test("a commit that is pushed can be replaced there too, but not one that was ne
   const there = () => git(home, ["--git-dir=remote.git", "log", "--format=%s", "main"]).then(String);
   await amend("Better");
   const status = await repository.status();
-  expect(status).toMatchObject({ upstream: "origin/main", ahead: 1, behind: 1 });
+  expect(status).toMatchObject({ upstream: "origin/main", ahead: 1, behind: 1, wasHere: true });
   const replaced = await repository.log({ ref: "refs/remotes/origin/main", without: "HEAD" }, 0, 5);
   expect(replaced.commits.map(({ subject }) => subject)).toEqual(["first"]);
   await expect(repository.push()).rejects.toThrow("rejected");
@@ -157,6 +157,7 @@ test("a commit that is pushed can be replaced there too, but not one that was ne
   await expect(repository.forcePush()).rejects.toThrow("never here. Nothing was pushed");
   // Also when the last fetch has brought them.
   await repository.fetch();
+  expect(await repository.status()).toMatchObject({ ahead: 1, behind: 2, wasHere: false });
   await expect(repository.forcePush()).rejects.toThrow("never here. Nothing was pushed");
   expect(await there()).toBe("Theirs\nBetter\n");
 });

@@ -149,16 +149,19 @@ export class Repository {
         : null;
     this.#bases = { uncommitted: base, ...(left && { wholeBranch: left }) };
     const uncommitted = this.#changes(base, head);
-    const [changes, wholeBranch, distance, message, underWay] = await Promise.all([
+    const [changes, wholeBranch, distance, message, underWay, wasHere] = await Promise.all([
       uncommitted,
       // Nothing is committed on it yet.
       left === base ? uncommitted : left ? this.#changes(left, head) : null,
       head.distance ?? this.#unpushed(head, hasRemote, refs.refs),
       commit ? this.#messageOf(commit) : "",
       this.#underWay(branch),
+      head.distance?.ahead && head.distance.behind
+        ? this.#once("wasHere", `${commit} ${branch} ${upstream} ${refs.refs}`, () => this.#wasHere(branch))
+        : undefined,
     ]);
     const isMain = branch !== null && branch === main?.name;
-    const now = { commit, message, branch, ...refs, hasRemote, upstream, ...distance, stashes, isMain };
+    const now = { commit, message, branch, ...refs, hasRemote, upstream, ...distance, wasHere, stashes, isMain };
     const conflicts = head.conflicts.size;
     return { top: this.#top, ...now, underWay, conflicts, uncommitted: changes, wholeBranch };
   }
@@ -1511,6 +1514,20 @@ export class Repository {
     if (!commit || !branch || !hasRemote) return { ahead: 0, behind: 0 };
     const count = () => this.#line(["rev-list", "--count", commit, "--not", "--remotes"]);
     return { ahead: Number(await this.#once("unpushed", `${commit} ${refs}`, count)), behind: 0 };
+  }
+
+  /** Whether Git would do a force push with `--force-if-includes`: it looks for the remote's commit in the branch's log. */
+  async #wasHere(branch: string | null): Promise<boolean | undefined> {
+    const log = ["log", "--walk-reflogs", "--format=%H", `refs/heads/${branch}`, "--"];
+    const been = new Set(await this.#lines(log).catch(() => []));
+    if (been.size === 0) return undefined;
+    const input = ["@{upstream}", ...[...been].map((hash) => `^${hash}`)].join("\n");
+    // Some of them may be gone by now.
+    const never = this.#line(["rev-list", "--ignore-missing", "--max-count=1", "--stdin"], { input });
+    return never.then(
+      (hash) => hash === "",
+      () => undefined,
+    );
   }
 
   /** `to`: a commit, or the files as they are now. */

@@ -22,6 +22,11 @@ export type GitStatus = {
   /** Commits that are only here, and those that are only on the remote as of the last time it was asked. */
   ahead: number;
   behind: number;
+  /**
+   * With commits on both sides: the remote's last one was on this branch once, so those here were made again, as by an
+   * amend. False: somebody else has pushed. Undefined where Git does not remember.
+   */
+  wasHere?: boolean | undefined;
   /** What was put aside, the last first. The list ends at some length. */
   stashes: GitStash[];
   /** It is the branch that others start from. */
