@@ -251,6 +251,14 @@ test("a file that has changed since it was resolved goes in as it is now", async
     }
 });
 
+test("a conflict is not ended by discarding the file: that would take a side without saying so", async () => {
+  const { repository } = await apart();
+  await run("switch", "--quiet", "side");
+  await repository.rebaseByHand("main");
+  await expect(repository.discard("a.txt")).rejects.toThrow("a.txt is in conflict");
+  expect((await repository.status()).conflicts).toBe(2);
+});
+
 test("what an agent stages or commits while a merge or a rebase waits is only lost to who is sure", async () => {
   put(".env", "example\n");
   put("other.txt", "1\n");

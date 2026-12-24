@@ -974,6 +974,8 @@ export class Repository {
 
   discard(path: string): Promise<void> {
     return this.#change(async () => {
+      // It would go back to one of the sides, which in a rebase is the other branch's.
+      if ((await this.#stagesOf(path)).size > 0) throw new Error(`${path} is in conflict. Choose a side of it instead`);
       // To have the file back Git would delete all that is in the folder. Or it is another repository.
       if ((await this.#at(path))?.isDirectory()) throw new Error(`${path} is a folder now, with files of its own`);
       if ((await this.#blob(`HEAD:${path}`)) !== null) {

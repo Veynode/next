@@ -49,7 +49,8 @@ function useAllowed({ file: { path, kind }, scope }: FileProps) {
   return {
     // One that is deleted is not there to be read, and one of a commit may be gone since.
     canAdd: takesFiles && kind !== "deleted" && (now || scope === "chat"),
-    canDiscard: scope === "uncommitted",
+    // A conflict ends with one of its sides, which are called by their names there.
+    canDiscard: scope === "uncommitted" && kind !== "conflict",
     hasHistory,
     hasBlame: hasHistory && kind !== "deleted",
     add: () => void addToContext([{ path: placeOf(path, scope) }]).catch((error: Error) => toast.error(error.message)),
