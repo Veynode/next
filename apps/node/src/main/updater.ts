@@ -65,7 +65,8 @@ async function unpackAt(folder: string, name: string, about: About, sum?: string
   if (!isRight) throw new Error("What came is not what was published");
   const said = await answerOf([tar, "-xzf", file, "-C", folder, "--strip-components", "1"], process.env, UNPACK_MS);
   await removeFolder(file);
-  if (said?.code !== 0) throw new Error(`It could not be unpacked: ${said?.text.trim() ?? "it took too long"}`);
+  if (said?.code !== 0)
+    throw new Error(`It could not be unpacked: ${said?.text.trim() || "tar is missing or did not end as it should"}`);
 }
 
 /** Has a version ready in its folder, all of it or nothing. */

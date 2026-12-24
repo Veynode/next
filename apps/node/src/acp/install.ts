@@ -97,7 +97,7 @@ async function unpack(at: string, bytes: Uint8Array): Promise<void> {
   rmSync(archive);
   if (said?.code !== 0)
     throw new Error(
-      `What was downloaded could not be unpacked: ${said?.text.trim() ?? `there is no ${command[0]} here`}`,
+      `What was downloaded could not be unpacked: ${said?.text.trim() || "tar is missing or did not end as it should"}`,
     );
 }
 

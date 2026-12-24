@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileAt, withoutLogin } from "../../store/download";
 import { removeFolder, tidyAway, whole } from "../../store/held";
 import { replaceFile } from "../../store/json-file";
+import { answerOf } from "../../programs";
 import { hasDesktop } from "../displays";
 import { unzip } from "./unzip";
 
@@ -169,7 +170,7 @@ export class OwnBrowser {
     };
     for (const [key, value] of Object.entries(names)) {
       const change = ["plutil", "-replace", key, "-string", value, join(app, "Contents/Info.plist")];
-      if ((await Bun.spawn(change, { stdout: "ignore", stderr: "ignore" }).exited) !== 0)
+      if ((await answerOf(change, process.env))?.code !== 0)
         throw new Error("Veynode's browser could not be given its name");
     }
   }

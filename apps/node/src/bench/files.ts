@@ -4,7 +4,7 @@ import { readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
-import { find } from "../programs";
+import { answerOf, find } from "../programs";
 import { isInside } from "./file";
 
 /** They are Git's and the Finder's. */
@@ -102,18 +102,11 @@ export function repositoryOf(folder: string): string | undefined {
 async function git(cwd: string, args: string[], input = ""): Promise<string[] | undefined> {
   const program = find("git");
   if (!program) return undefined;
-  const child = Bun.spawn([program, "--no-optional-locks", ...args], {
-    cwd,
-    // Set while Git runs one of its hooks. They would turn it to that repository.
-    env: { ...process.env, GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_INDEX_FILE: undefined },
-    stdin: Buffer.from(input),
-    stdout: "pipe",
-    stderr: "ignore",
-    timeout: 10_000,
-  });
-  const [said, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+  // Set while Git runs one of its hooks. They would turn it to that repository.
+  const env = { ...process.env, GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_INDEX_FILE: undefined };
+  const said = await answerOf([program, "--no-optional-locks", ...args], env, 10_000, { cwd, input });
   // 1 is for "none of these".
-  return code === 0 || code === 1 ? said.split("\0").filter(Boolean) : undefined;
+  return said?.code === 0 || said?.code === 1 ? said.out.split("\0").filter(Boolean) : undefined;
 }
 
 /** The files in a folder with all of these words in their path. */
