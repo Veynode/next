@@ -3,6 +3,7 @@ import {
   isLocalAddress,
   isSmallWindow,
   LENT,
+  MOST_ADDRESS,
   phoneAgent,
   tabOf,
   WEB,
@@ -713,12 +714,14 @@ export class LivePage {
           const told = `${url}\n${now.title}`
           // A small window is no tab, which would have an address and an icon.
           if (now.url === EMPTY || tabOf(this.#tabId) !== this.#tabId) return
+          const kept = keptOf(url)
+          if (kept === undefined) return
           if (told === this.#told) return this.#followIcon()
           this.#told = told
           const params = {
             sessionId: this.#sessionId,
             tabId: this.#tabId,
-            url: url.slice(0, 4000),
+            url: kept,
             title: now.title.slice(0, 500),
           }
           this.#node.request("web/moved", params).catch(() => {})
@@ -938,6 +941,12 @@ export class LivePage {
       for (const listener of this.#listeners) listener()
     }, DRAW_MS)
   }
+}
+
+/** What a tab keeps of an address. One that is too long is the same page as it begins, without what it was told to show. */
+export function keptOf(url: string): string | undefined {
+  const [address] = url.split("#", 1)
+  return [url, address!, address!.split("?", 1)[0]!].find(({ length }) => length <= MOST_ADDRESS)
 }
 
 export const hostOf = (url: string): string => (URL.canParse(url) ? new URL(url).host : url)

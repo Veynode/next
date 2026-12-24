@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, jest, test } from "bun:test"
 import type { NodeStore } from "../../../data/node"
 import { WebStore } from "../../../data/web"
 import { footOf } from "./in-page"
-import { LivePage, type Shape } from "./page"
+import { keptOf, LivePage, type Shape } from "./page"
 
 beforeEach(() => void jest.useFakeTimers())
 afterEach(() => void jest.useRealTimers())
@@ -139,6 +139,14 @@ test("a page is loaded anew after a change, but not over the person's words, and
   expect(await page.renew(true)).toBe("renewed")
   page.close()
   expect(asked).toEqual(["Page.reload", "Page.reload", "Page.navigate http://localhost:3000/"])
+})
+
+test("an address that is too long for a tab is kept as one that still leads to its page", () => {
+  const [page, long] = ["https://play.test/a", "x".repeat(4000)]
+  expect(keptOf(`${page}?b=1#c`)).toBe(`${page}?b=1#c`)
+  expect(keptOf(`${page}?b=1#${long}`)).toBe(`${page}?b=1`)
+  expect(keptOf(`${page}?b=${long}#c`)).toBe(page)
+  expect(keptOf(`data:text/html,${long}`)).toBeUndefined()
 })
 
 test("what is said of an address that failed is not said of the next one while that loads", async () => {
