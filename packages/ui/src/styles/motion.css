@@ -67,7 +67,8 @@
   [data-slot="textarea"],
   [data-slot="toggle"],
   [data-slot="tabs-trigger"],
-  [data-slot="copy-button"]
+  [data-slot="copy-button"],
+  [data-slot="calendar-day"]
 ) {
   transition-property: color, background-color, border-color, box-shadow, opacity, translate, scale;
   transition-duration: var(--dur-tint);

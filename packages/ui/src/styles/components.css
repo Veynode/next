@@ -315,6 +315,61 @@
     }
   }
 }
+/* A month. Its days are 36px, for a finger 44px, or as wide as a small phone has room for. */
+[data-slot="calendar"] {
+  --day: calc(36px + var(--finger));
+  max-width: calc(7 * var(--day));
+  margin-inline: auto;
+  font-size: var(--text-sm);
+  @variant max-md {
+    font-size: var(--text-base);
+  }
+  table {
+    width: calc(7 * var(--day));
+    max-width: 100%;
+    table-layout: fixed;
+    border-spacing: 0;
+  }
+  th {
+    height: 28px;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
+  td {
+    padding: 0;
+  }
+}
+[data-slot="calendar-day"] {
+  display: block;
+  width: 100%;
+  height: var(--day);
+  border-radius: calc(var(--day) / 2 - 6px);
+  font-variant-numeric: tabular-nums;
+  &[data-outside] {
+    color: var(--muted-foreground);
+  }
+  &[aria-current="date"] {
+    color: var(--link);
+    font-weight: 600;
+  }
+  &:disabled {
+    opacity: 0.4;
+  }
+  &:active {
+    background: var(--surface-2);
+  }
+  @media (hover: hover) {
+    &:hover:enabled {
+      background: var(--surface-2);
+    }
+  }
+  [aria-selected="true"] > &:enabled {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font-weight: 600;
+  }
+}
 /* What is empty until the person fills it: a line says where it is, for a grey ground hardly shows on white. A select
    says it with its words and its arrow. */
 :is([data-slot="input"], [data-slot="textarea"]),
