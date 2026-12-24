@@ -134,8 +134,8 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
       await there.request("session/shell", { sessionId, command })
     } catch (error) {
       if (!(error instanceof Disconnected) || status !== "online") throw error
-      // It has most likely arrived, and goes on without this page. Back in the composer it would be run twice.
-      toast.error("The connection was lost", {
+      // Nobody knows whether it arrived. Back in the composer by itself it would be run twice; gone, it is to be typed again.
+      toast.offer("The connection was lost", "Put back", () => unsent.add(sessionId, `!${command}`), {
         sticker: "laptop",
         detail: `This may still run, and its output then comes to the chat: ${command}`,
       })
