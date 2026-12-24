@@ -79,6 +79,21 @@ export function gateOf(
   return { isOurs, isFree, allow, enter };
 }
 
+/** Has one call after another do something in a tab, whichever tool it is of. */
+export type InTurn = <T>(tab: string, does: () => Promise<T>) => Promise<T>;
+/** Two at once would press in what the other one has just opened. */
+export function inTurns(): InTurn {
+  const last = new Map<string, Promise<unknown>>();
+  return (tab, does) => {
+    const turn = (last.get(tab) ?? Promise.resolve()).then(does);
+    last.set(
+      tab,
+      turn.catch(() => {}),
+    );
+    return turn;
+  };
+}
+
 /** A page can make another one by itself, which is as much its own: `blob:https://example.com/…`. */
 export const madeBy = (url: string) =>
   url.startsWith("blob:") && URL.canParse(new URL(url).origin) ? new URL(url).origin : url;

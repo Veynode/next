@@ -95,8 +95,8 @@ type Tab = {
   rest?: Timer | undefined;
   /** When the person last pressed, scrolled or wrote something in it. */
   usedAt?: number;
-  /** An agent does something in it now. */
-  isActedOn?: boolean;
+  /** So many agents do something in it now: those of more than one chat can. */
+  hands?: number;
   /** It is only for a look of an agent, and nobody sees it. */
   isApart?: boolean;
   /** Where its hand was last. */
@@ -462,7 +462,7 @@ export class WebPages {
       return tab.viewer !== undefined;
     };
     let isBegun = false;
-    tab.isActedOn = true;
+    tab.hands = (tab.hands ?? 0) + 1;
     try {
       return await this.look(tabId, url, async (look, state) => {
         if (isBegun) throw new Error("The page was opened anew somewhere else meanwhile: read_page says how it is now");
@@ -482,7 +482,7 @@ export class WebPages {
         return await does(look, new Hand(look, held));
       });
     } finally {
-      tab.isActedOn = false;
+      tab.hands--;
     }
   }
 
@@ -877,7 +877,7 @@ export class WebPages {
       if (method === "Inspector.targetCrashed") return this.#ended(browser, page.targetId, CRASHED);
       const isWindow = method === "Page.windowOpen";
       if (isWindow || (method === "Page.frameRequestedNavigation" && params.disposition === "newTab")) {
-        const isOurs = tab.isActedOn || (tab.viewer && Date.now() - (tab.usedAt ?? 0) < PRESSED_MS);
+        const isOurs = tab.hands || (tab.viewer && Date.now() - (tab.usedAt ?? 0) < PRESSED_MS);
         void this.#opened(
           browser,
           tab,
@@ -905,9 +905,9 @@ export class WebPages {
     if (method === "Page.windowOpen" && isEmpty(browser.id))
       void this.#opened(browser, tab, page, params.windowFeatures as string[]);
     /** Before it goes to another page, one that nobody watches is not asked, also when an agent leads it there. */
-    const isAsked = tab.viewer !== undefined || (tab.isActedOn === true && params.type !== "beforeunload");
+    const isAsked = tab.viewer !== undefined || (!!tab.hands && params.type !== "beforeunload");
     /** In their own browser the person sees it, and answers it there. */
-    const isTheirs = isYours(browser.id) && !tab.viewer && !tab.isActedOn && !tab.isApart;
+    const isTheirs = isYours(browser.id) && !tab.viewer && !tab.hands && !tab.isApart;
     if (isAsked || isTheirs || page.dialog) ask(page, event);
     if (method === "Security.certificateError") {
       const { eventId, requestURL } = params as { eventId: number; requestURL: string };
