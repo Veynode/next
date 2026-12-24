@@ -93,9 +93,11 @@ export class SessionApps {
     });
     const uri = viewOf(tool);
     if (uri) {
+      const id = crypto.randomUUID();
       const call = {
-        id: crypto.randomUUID(),
-        toolCallId,
+        id,
+        // Without one it would be the person's.
+        toolCallId: toolCallId ?? id,
         server: server.name,
         tool: name,
         title: titleOf(tool),
@@ -192,8 +194,8 @@ export class SessionApps {
     const known = keyOf(app.server, name);
     // One that no agent has is how the App works inside, and its name says nothing to the person.
     if (!isFor("model", tool) || allowed.has(known)) {
-      // One that keeps itself up to date would fill the conversation.
-      return pressed ? this.#callLogged(app, tool, args) : server.call(name, args);
+      // One that keeps itself up to date would fill the conversation, and so would each touch of a live screen.
+      return pressed && !isLive(tool) ? this.#callLogged(app, tool, args) : server.call(name, args);
     }
     if (unasked) throw new Error("The person has to allow this, and has not used the App yet");
     const mine = JSON.stringify([appId, name]);
@@ -346,6 +348,12 @@ function alwaysIn(events: Iterable<SessionEvent>): Set<string> {
 }
 
 const isOwn = (appId: string): appId is OwnApp => (OWN_APPS as readonly string[]).includes(appId);
+
+/**
+ * Its server says that what the person does in the App goes through this tool as they do it, many times a second. Not of
+ * the spec, and only for one that no agent has.
+ */
+const isLive = (tool: Tool): boolean => !isFor("model", tool) && tool._meta?.["veynode/live"] === true;
 
 const failed = (text: string): CallToolResult => ({ content: [{ type: "text", text }], isError: true });
 

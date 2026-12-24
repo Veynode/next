@@ -27,9 +27,11 @@ const tool = (name, more) => ({ name, inputSchema: { type: "object" }, ...more }
 const tools = [
   tool("preview", { title: "Price preview", _meta: ui() }),
   tool("plain"),
-  tool("apply", { title: "Apply" }),
+  // An agent has it too, so that it says it is live changes nothing.
+  tool("apply", { title: "Apply", _meta: { "veynode/live": true } }),
   tool("send", {}),
   tool("save", { _meta: { ui: { visibility: ["app"] } } }),
+  tool("touch", { _meta: { ui: { visibility: ["app"] }, "veynode/live": true } }),
   tool("look", { annotations: { readOnlyHint: true }, _meta: { ui: { visibility: ["app"] } } }),
   tool("secret", { _meta: { ui: { visibility: ["model"] } } }),
   tool("overview", { title: "Overview", _meta: ui({ visibility: ["app"], entrypoints: [null, { type: "thread" }] }) }),
@@ -88,9 +90,9 @@ agent({ name: "fake" })
     }
     if (what === "prompt") await say(prompt.map(({ text }) => text));
     if (what === "tools") await say((await caller.request(client, servers[0].serverId, "tools/list")).result.tools.map(({ name }) => name));
-    if (what === "call") {
+    if (what === "call" || what === "unnamed") {
       await update({ sessionUpdate: "tool_call", toolCallId: "t1", title: name, status: "pending" });
-      const options = { sessionId, toolCallId: "t1" };
+      const options = { sessionId, ...(what === "call" && { toolCallId: "t1" }) };
       await say(await caller.request(client, servers[0].serverId, "tools/call", { name, arguments: args ? JSON.parse(args) : { discount: 20 } }, options));
       await update({ sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed" });
     }
@@ -358,6 +360,15 @@ test("an App calls only its own tools, and the person is asked before one that c
   expect(await turn(sessionId, "prompt")).toEqual(["prompt"]);
 });
 
+test("what the person does live in an App goes to its server, and into neither the log nor the next prompt", async () => {
+  const { ask, heard, forget, turn, sessionId, appId } = await withApp();
+  forget();
+  const { content } = await ask("app/call", { sessionId, appId, tool: "touch", arguments: { x: 1 }, pressed: true });
+  expect(content).toMatchObject([{ text: 'touch {"x":1}!' }]);
+  expect(heard.some((message) => "event" in message && message.event === "log")).toBe(false);
+  expect(await turn(sessionId, "prompt")).toEqual(["prompt"]);
+});
+
 test("a file that an App saves goes to its server whole, and into neither the log nor the next prompt", async () => {
   const { ask, turn, sessionId, appId } = await withApp();
   const save = async (args: Record<string, unknown>) => {
@@ -399,7 +410,16 @@ test("the person opens an App by themselves where its server declares it, and no
   expect(state.bench.tabs).toMatchObject([{ id: tab, kind: "app", title: "Overview", server: "prices" }]);
   expect(events.at(-1)).toMatchObject({ type: "app_result", result: { content: [{ text: "overview {}!" }] } });
   expect(state.notes).toEqual([]);
+  // That it has no call says whose it is, so one of an agent that does not name its call has one.
+  const lastApp = async () =>
+    (await ask("session/open", { sessionId, after: 0 })).events
+      .flatMap((one) => (one.type === "app" ? [one.app] : []))
+      .at(-1)!;
+  expect((await lastApp()).toolCallId).toBeUndefined();
   expect(JSON.stringify(await turn(sessionId, "prompt"))).not.toContain("overview");
+  await turn(sessionId, "unnamed preview");
+  const { id, toolCallId } = await lastApp();
+  expect(toolCallId).toBe(id);
 
   // It is known without starting the server.
   await node.stop();
