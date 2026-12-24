@@ -2,7 +2,7 @@
 
 Read this before you write a field, an overlay or a bottom bar, or change this package. The API and options are in [REFERENCE.md](REFERENCE.md), the manual regression checklist in [TESTING.md](TESTING.md).
 
-**Who does it**: `stack` = `@veynode/keyboard` or `@veynode/navigation` already does it, so the page must not do it again; `page` = up to whoever writes the page or component; `gap` = should exist, but does not yet (collected in [section 6](#6-gaps-in-the-current-state)).
+**Who does it**: `stack` = `@veynode/keyboard` or `@veynode/navigation` already does it, so the page must not do it again; `page` = up to whoever writes the page or component.
 
 **Evidence**: `measured` = measured in Safari in the iOS 27.3 simulator, or on a real Pixel 6 (Android 17, Chrome 158) where it says so; `earlier` = measured before this package, also on a real Pixel 6; `simulated` = only automated tests against a simulated browser; `[n]` = source at the end; no mark means a design choice.
 
@@ -161,6 +161,8 @@ Read from the top and take the first row that fits.
 - **M3** With a larger system font size, the order in C2 must still hold. `page`
 - **M4** Link error text to its field with `aria-describedby`, and put it inside `data-field`. `page`
 
+The chat composer (`Composer` in `packages/ui`) already follows F3, H3, H5 and H6 and can be used as a model. The styles in `packages/ui` keep the font size of every field at 16 px or more on iOS (H1), so single components need not deal with it.
+
 ## 5. Similar solutions
 
 | Solution | How it works | What we learned / do not copy |
@@ -176,17 +178,7 @@ Read from the top and take the first row that fits.
 
 We found no web solution that handles pages, chats, overlays and switching fields together, so we keep using our own controller.
 
-## 6. Gaps in the current state
-
-Checked against `packages/*` and `apps/web` on 2026-12-22.
-
-| # | Rule | Current state | Effect |
-| --- | --- | --- | --- |
-| 1 | L | The terminal and remote desktop are not built yet | Follow section L when work starts |
-
-The chat composer (`Composer` in `packages/ui`) already follows F3, H3, H5 and H6 and can be used as a model. The styles in `packages/ui` keep the font size of every field at 16 px or more on iOS (H1), so single components need not deal with it.
-
-## 7. Acceptance
+## 6. Acceptance
 
 After changing keyboard code, run `bun run test packages/keyboard` and name the items of [TESTING.md](TESTING.md) that the change can affect. Going through all of them, with at least every column here, is for the person, before a release:
 
