@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react"
 
+import { transitions } from "../motion"
+
 const ONE_LINE = 37
 /** Of the words, without the field's padding. */
 const MOST = 148
@@ -36,26 +38,29 @@ export function useComposerStacked(editor: RefObject<HTMLTextAreaElement | null>
   useLayoutEffect(() => {
     const words = editor.current
     if (!words) return
+    const { height } = words.style
     words.style.height = "auto"
+    const written = words.value
+    let next = stacked
+    if (!stacked) {
+      pillWidth.current = words.clientWidth
+      next = written !== "" && (text.includes("\n") || words.scrollHeight > ONE_LINE)
+      if (next) stackedAt.current = written.length
+    } else if (!written) {
+      next = false
+    } else if (written.length < stackedAt.current && !text.includes("\n")) {
+      next = lineWidth(words) >= pillWidth.current - 28
+    }
+    if (next !== stacked) {
+      words.style.height = height // the move to the other shape starts from this one as it is seen
+      // iOS draws the caret where the words will be, or were: it is gone until they are there.
+      words.animate({ caretColor: ["transparent", "transparent"] }, transitions.morph.duration * 1000)
+      setStacked(next)
+      return
+    }
     const { paddingTop, paddingBottom } = getComputedStyle(words)
     const most = MOST + parseFloat(paddingTop) + parseFloat(paddingBottom)
     words.style.height = `${Math.min(words.scrollHeight, most)}px`
-    const written = words.value
-    if (!stacked) {
-      pillWidth.current = words.clientWidth
-      if (written && (text.includes("\n") || words.scrollHeight > ONE_LINE)) {
-        stackedAt.current = written.length
-        setStacked(true)
-      }
-    } else if (!written) {
-      setStacked(false)
-    } else if (
-      written.length < stackedAt.current &&
-      !text.includes("\n") &&
-      lineWidth(words) < pillWidth.current - 28
-    ) {
-      setStacked(false)
-    }
   }, [editor, text, stacked, width])
 
   return stacked

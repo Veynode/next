@@ -511,8 +511,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     else if (options.reveal !== false) {
       const el = field();
       if (!el || release) return; // while it is held near the top its place says nothing
-      const mine = el.getBoundingClientRect();
-      const box = mine.height < layoutHeight() - shown ? mine : (caretLine(el, atStart) ?? mine);
+      const box = partToShow(el, layoutHeight() - shown);
       const scrollable = scrollersOf(el).reduce((sum, a) => sum + roomBelow(a), 0);
       const up = windowPan();
       panned = panFor({
@@ -746,11 +745,13 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     if (options.scroll === undefined || options.scroll === "auto") documentMode = pageScrolls();
   };
 
-  /** The field with its label if there is room for both, else the field, else the line being typed. */
+  /**
+   * The field with its label if there is room for both, else the field, else the line being typed. The box of both
+   * comes first also because it stands still: a field that glides to a new place in it is seen where it was.
+   */
   const partToShow = (el: HTMLElement, room: number): { top: number; bottom: number } => {
     const mine = el.getBoundingClientRect();
-    const block = el.closest("[data-field]")?.getBoundingClientRect() ?? mine;
-    const both = { top: Math.min(block.top, mine.top), bottom: Math.max(block.bottom, mine.bottom) };
+    const both = el.closest("[data-field]")?.getBoundingClientRect() ?? mine;
     if (both.bottom - both.top < room) return both;
     if (mine.bottom - mine.top < room) return mine;
     return caretLine(el, atStart) ?? mine;

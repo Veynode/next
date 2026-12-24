@@ -51,7 +51,8 @@ export type ComposerProps = {
  * The composer: one capsule, a round + on the left, the words, a round send on the right. When
  * the words no longer fit on one line they take the first row and the buttons drop to a second,
  * keeping the 22px corner. Which shape it takes is up to useComposerStacked; the move between
- * them is Motion's layout animation, 200ms, the form's height and every part together.
+ * them is Motion's layout animation, 200ms, the form's height and every part together. A line
+ * more or less is just there, as the caret and the chat above are.
  * Enter sends, Shift+Enter is a new line; on a keyboard on the screen Enter is a new line and the
  * button sends (enterSends).
  */
@@ -82,8 +83,8 @@ export function Composer({
   const empty = !(canSend ?? text.trim())
   const stops = empty && onStop !== undefined
 
-  // What it holds rearranges it. A page that gives it another width does not: it is just there, with the page.
-  const morph = { layoutDependency: `${stacked} ${Boolean(top)} ${text}`, transition: transitions.morph }
+  // Only another shape is a move. iOS draws the caret where the words will be, so words that glide leave it.
+  const morph = { layoutDependency: `${stacked} ${Boolean(top)}`, transition: transitions.morph }
 
   const send = () => {
     if (empty) return
@@ -94,7 +95,7 @@ export function Composer({
   }
 
   return (
-    // data-field: where the page scrolls, all of it is kept above the keyboard, the send button too.
+    // data-field: all of it is kept above the keyboard, the send button too, and this box does not move with the form.
     <div data-slot="composer-frame" data-field="" className={cn("relative", className)}>
       <motion.form
         ref={form}

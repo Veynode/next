@@ -39,7 +39,7 @@ Read from the top and take the first row that fits.
 | The field is in | What keeps it visible | What the page has to write |
 | --- | --- | --- |
 | A composer at the bottom of the page (chat) | The page gets shorter and the composer moves up by itself | Put it last in a vertical flex, without `position: fixed`; use `<PageScroll anchor="end">` for the list |
-| A page that scrolls (form, settings) | The controller scrolls every level it is in | Add `data-field` around the field, so the label and the error show with it |
+| A page that scrolls (form, settings) | The controller scrolls every level it is in | Add `data-field` around the field, so the label and the error show with it. One that an animation moves needs it on any page, on a box that stands still |
 | A bar stuck to the top or bottom (search field) | It is already visible; the list does not move | Use `position: sticky` |
 | A bottom sheet or centred dialog | `OverlayHost`, or the styles of `packages/ui`, keep the whole thing above the keyboard | Let only the body scroll; keep the title and buttons fixed at the two ends of the overlay |
 | A floating layer you position yourself (`position: fixed`) | Nothing | `bottom: var(--stack-keyboard, 0px)`, and subtract the same value from the maximum height |

@@ -1016,6 +1016,22 @@ describe("a layout that makes no room", () => {
     }
   });
 
+  test("a field that grew and glides to its new place is measured by its `data-field`, which stands there already", () => {
+    stop = installKeyboard();
+    const composer = document.createElement("div");
+    composer.setAttribute("data-field", "");
+    document.body.append(composer);
+    const room = () => parseFloat(cssVar("--stack-keyboard")) || 0;
+    movable(composer, { top: 640, bottom: 690 }, room);
+    const el = input("a", composer);
+    movable(el, { top: 640, bottom: 690 }, room);
+    el.focus();
+    raise(384);
+    const y = movable(el, { top: 640, bottom: 720 }, room);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(y()).toBe(0);
+  });
+
   test("a field its scroll area can bring up is left to the scroll area", () => {
     stop = installKeyboard();
     const list = scroller(document.body, { top: 0, bottom: 714, clientHeight: 714, scrollHeight: 1600 });
