@@ -498,18 +498,43 @@ test("a long session is read from its end, and what is before that when the read
   expect(sockets[1]!.sent).toHaveLength(2)
 })
 
-test("what is before the end of a session can be asked for again when the node could not read it", async () => {
-  const { store, sockets } = setup()
-  store.subscribeSession("s", () => {})
-  const [socket] = sockets
-  socket!.hello()
-  socket!.say({ id: 1, result: { state, events: [say(11, "end")], earlier: earlier(11) } })
-  await settled()
-  const asked = store.readEarlier("s")
-  socket!.say({ id: 2, error: "EIO" })
-  await asked
-  void store.readEarlier("s")
-  expect(socket!.sent.slice(1)).toMatchObject([{ method: "session/earlier" }, { method: "session/earlier" }])
+test("what is before the end of a session is asked for again until the node can read it", async () => {
+  jest.useFakeTimers()
+  try {
+    const { store, sockets } = setup()
+    const leave = store.subscribeSession("s", () => {})
+    const [socket] = sockets
+    const asked = () => socket!.sent.filter(({ method }) => method === "session/earlier")
+    const refuse = async () => {
+      socket!.say({ id: asked().at(-1)!.id, error: "EIO" })
+      await settled()
+    }
+    socket!.hello()
+    socket!.say({ id: 1, result: { state, events: [say(11, "end")], earlier: earlier(11) } })
+    await settled()
+    // The list of the reader asks only once.
+    void store.readEarlier("s")
+    await refuse()
+    expect(asked()).toHaveLength(1)
+    jest.advanceTimersByTime(2000)
+    expect(asked()).toHaveLength(2)
+    await refuse()
+    jest.advanceTimersByTime(2000)
+    expect(asked()).toHaveLength(2)
+    jest.advanceTimersByTime(2000)
+    expect(asked()).toHaveLength(3)
+    // Nobody waits for it any more.
+    await refuse()
+    leave()
+    jest.advanceTimersByTime(60_000)
+    expect(asked()).toHaveLength(3)
+    // Who comes back asks for it at once.
+    store.subscribeSession("s", () => {})
+    void store.readEarlier("s")
+    expect(asked()).toHaveLength(4)
+  } finally {
+    jest.useRealTimers()
+  }
 })
 
 test("a session that got long is read again without its beginning, but not under the eyes of who reads there", async () => {

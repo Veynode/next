@@ -164,6 +164,10 @@ const AROUND = MOST_AWAY / 2
  */
 const UNSEEN_MS = 3000
 
+/** The node could not read what is before a timeline: how long until it is asked again, at first and at most. */
+const FIRST_AGAIN_MS = 2000
+const LAST_AGAIN_MS = 30_000
+
 type Listener = () => void
 type Opened = {
   view: SessionView
@@ -195,6 +199,8 @@ type Opened = {
   /** The reader wants what is before the timeline, and it is not here yet. Or what was left out after it. */
   wantsEarlier: boolean
   wantsLater: boolean
+  /** The node could not read what is before it: it is asked again after this wait, a longer one each time. */
+  earlierAgain?: { timer: ReturnType<typeof setTimeout>; wait: number } | undefined
   /** Where the parts begin that the node gave, the last one first: its timeline may begin there again. */
   starts: Earlier[]
   /** What entries were about that is nowhere in the log: it is not read again for these. */
@@ -479,6 +485,7 @@ export class NodeStore {
     try {
       const part = await this.request("session/earlier", { sessionId, before: start })
       opened.wantsEarlier = false
+      delete opened.earlierAgain
       const { view } = opened
       // It may have been read again meanwhile, and begin elsewhere.
       if (view.timeline.earlier?.seq !== start) return
@@ -489,8 +496,16 @@ export class NodeStore {
       if (isShort && !isFurtherUp(sessionId)) opened.most = Math.max(opened.most, 2 * timeline.items.length)
       this.#drawNow()
     } catch (error) {
-      // When the connection went it is asked for with the next one, and else when the reader goes there again.
-      if (!(error instanceof Disconnected)) opened.wantsEarlier = false
+      // The connection went. It is asked for with the next one.
+      if (error instanceof Disconnected) return
+      // The list asks only once, and shows the reader that it is on its way.
+      const wait = Math.min(2 * (opened.earlierAgain?.wait ?? FIRST_AGAIN_MS / 2), LAST_AGAIN_MS)
+      const timer = setTimeout(() => {
+        opened.wantsEarlier = false
+        // Who comes back later asks for it anew.
+        if (opened.listeners.size > 0) void this.readEarlier(sessionId)
+      }, wait)
+      opened.earlierAgain = { timer, wait }
     }
   }
 
@@ -913,6 +928,7 @@ export class NodeStore {
       this.#drawNow()
       this.#keepTabs(sessionId, state)
       if (opened.wantsEarlier) {
+        clearTimeout(opened.earlierAgain?.timer)
         opened.wantsEarlier = false
         void this.readEarlier(sessionId)
       }
