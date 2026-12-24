@@ -157,6 +157,11 @@ agent({ name: "fake" })
       return { stopReason: "end_turn", _meta: { jetbrains: { air: { sessionFailure: {
         category: "limit", severity: "error", title: "Limit reached", resetsAt: "2026-12-24T10:00:00Z", actions: [],
       } } } } };
+    // A model that does not answer the first time.
+    if (text === "slow" && readFileSync(PROMPTED, "utf8").split(text).length === 2) {
+      await new Promise((resolve) => (cancelled = resolve));
+      return { stopReason: "cancelled" };
+    }
     // As Claude Code sets itself something for later.
     if (text === "loop") {
       const tell = (update) => client.notify(methods.client.session.update, { sessionId, update });
@@ -779,6 +784,21 @@ test("a turn that failed says of what, and the same is asked once more without a
     { type: "turn_end" },
   ]);
   await expect(ask("session/retry", { sessionId })).rejects.toThrow("nothing to try again");
+});
+
+test("what nothing came of is asked for anew, without an end in between", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("slow");
+  await ask("session/open", { sessionId, after: 0 });
+  await written("prompted");
+  await ask("session/retry", { sessionId });
+  await entry("turn_end");
+  expect((await ask("session/open", { sessionId, after: 0 })).events).toMatchObject([
+    { type: "prompt", content: text("slow") },
+    { type: "prompt", content: [], again: true },
+    { type: "update", update: { content: { text: "You said slow" } } },
+    { type: "turn_end", stopReason: "end_turn" },
+  ]);
 });
 
 test("a chat goes on by itself after a limit only as long as the person wants it", async () => {

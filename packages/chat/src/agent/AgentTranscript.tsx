@@ -7,10 +7,10 @@ import { type Said, Spoken } from "../transcript/Spoken"
 import { AgentRow } from "./AgentRow"
 import { tasksOf } from "./background"
 import { LastLine } from "./LastLine"
-import { detailOf } from "./NoticeLine"
+import { detailOf, type OnRetry } from "./NoticeLine"
 import { agentRowHeight, agentSamples } from "./row-heights"
 import { RowContexts, type RowParts } from "./RowContexts"
-import { isStill, rowsOf } from "./rows"
+import { isStill, isUnanswered, rowsOf } from "./rows"
 import { type Timeline, type TimelineItem, waits } from "./timeline"
 import type { TaskActions } from "./TaskRow"
 import { TurnEnd } from "./TurnEnd"
@@ -31,6 +31,8 @@ export type AgentTranscriptProps = ReadingPlace &
      * is there when the transcript opens is history in any case.
      */
     history?: number | undefined
+    /** Stops what nothing came of so far, and asks for the same anew. Without it nobody can. */
+    onAnew?: OnRetry | undefined
     /** Reads the part of the log before the timeline: see `MessageList`. */
     onEarlier?: ((around: Around, isClose: boolean) => void) | undefined
     /** Reads the part of the log after a timeline that was cut. */
@@ -86,6 +88,7 @@ export function AgentTranscript({
   onRetry,
   onSignIn,
   onChangeModel,
+  onAnew,
   goOn,
   onAnswer,
   onPicture,
@@ -190,6 +193,8 @@ export function AgentTranscript({
                       at={still ? timeline.at : undefined}
                       again={again}
                       arrives={end.item.kind === "prompt" && end.item.seq > opened && !again}
+                      // Why it takes long is said then.
+                      unanswered={!retrying && isUnanswered(timeline) ? { onChangeModel, onAnew } : undefined}
                       beside={background.words}
                     />
                     {waiting && <WaitingPrompts {...waiting} />}

@@ -54,7 +54,7 @@ import { STOP_TASK, TASKS_WANTED, type Unlisted } from "./claude-tasks";
 import { ClaudeTimers } from "./claude-timers";
 import { type ClaudeTaskNews, workflowAfter } from "./claude-workflow";
 import type { AgentConnection } from "./connection";
-import { failureIn, failureOf, onceMore, resetIn, retryIn, sentenceOf, wantsSignIn } from "./failures";
+import { failureIn, failureOf, isUnanswered, onceMore, resetIn, retryIn, sentenceOf, wantsSignIn } from "./failures";
 import { handoff } from "./handoff";
 import { lastWords } from "./last-words";
 import { Later } from "./later";
@@ -190,6 +190,10 @@ export class AgentSession extends BaseSession {
   /** By its name, what takes back the question about a server the agent wants. */
   readonly #offered = new Map<string, AbortController>();
   #cancelled = false;
+  /** The turn is stopped to ask for the same anew. */
+  #anew = false;
+  /** Where in the log what the agent does in its turn begins. */
+  #askedAt = 0;
   #retrying: SessionState["retrying"] = null;
   #idle: Timer | undefined;
   #overdue: Timer | undefined;
@@ -389,10 +393,15 @@ export class AgentSession extends BaseSession {
     return waits || this.#heard.includes(promptId) || this.record.lastPrompt === promptId;
   }
 
-  /** Asks once more for what the turn that failed last did not get done. */
-  retry(): void {
-    // Another page was faster.
-    if (this.#working) return;
+  /** Asks once more for what the turn that failed last did not get done, or that nothing came of so far. */
+  async retry(): Promise<void> {
+    if (this.#working) {
+      // Not when another page was faster, or the answer.
+      if (this.#cancelled || !isUnanswered(this.events, this.#askedAt)) return;
+      const stopped = this.cancel();
+      this.#anew = true;
+      return await stopped;
+    }
     if (!this.#again()) throw new Error("There is nothing to try again");
     this.#later.stay();
   }
@@ -428,6 +437,7 @@ export class AgentSession extends BaseSession {
 
   /** Stops the turn that is running. What waits is next then. */
   async cancel(): Promise<void> {
+    this.#anew = false;
     if (!this.#works) {
       this.#dropQuestions("agent", "app", "takeover", "secret", "server");
       if (this.#queue.length > 0) this.#work = this.#workOn();
@@ -566,14 +576,14 @@ export class AgentSession extends BaseSession {
     this.#stayAwake();
     this.#use();
     try {
-      if (content) await this.#turn([content], how);
+      if (content) await this.#turns([content], how);
       for (;;) {
         // It may bring back what the turn did not take any more.
         await this.#steering;
         const next = this.#next();
         if (next.length === 0) break;
         this.#setQueue(this.#queue.slice(next.length));
-        await this.#turn(
+        await this.#turns(
           next.map((prompt) => prompt.content),
           "waited",
         );
@@ -643,8 +653,16 @@ export class AgentSession extends BaseSession {
     this.#setQueue([...back, ...now.filter((prompt) => !before.includes(prompt))]);
   }
 
-  async #turn(prompts: ContentBlock[][], how?: "waited" | "again"): Promise<void> {
+  /** A turn, and another one when the person did not want to wait for that any more. */
+  async #turns(prompts: ContentBlock[][], how?: "waited" | "again"): Promise<void> {
+    let anew = await this.#turn(prompts, how);
+    while (anew) anew = await this.#turn([anew], "again");
+  }
+
+  /** What to ask for once more is what it gives back. */
+  async #turn(prompts: ContentBlock[][], how?: "waited" | "again"): Promise<ContentBlock[] | undefined> {
     this.#cancelled = false;
+    this.#anew = false;
     clearTimeout(this.#overdue);
     this.#tools.clear();
     const content = prompts.flat();
@@ -671,6 +689,9 @@ export class AgentSession extends BaseSession {
         ...(titles.length > 0 && i === prompts.length - 1 && { apps: titles }),
         ...(how && { [how]: true }),
       });
+    this.#askedAt = this.events.length;
+    const goesAnew = () => this.#anew && !this.over && isUnanswered(this.events, this.#askedAt);
+    let isAnew = false;
     // Not any more why the turn before it failed.
     this.tellWords();
     let connection: AgentConnection | undefined;
@@ -707,18 +728,23 @@ export class AgentSession extends BaseSession {
         return result;
       });
       const failure = this.#cancelled ? undefined : failureIn(_meta, this.#program.name, this.#retrying);
+      isAnew = goesAnew();
+      if (isAnew) return [...content, ...blocks];
       if (failure) this.#logFailure(failure);
       else this.log({ type: "turn_end", stopReason });
     } catch (error) {
-      if (this.#cancelled) this.log({ type: "turn_end", stopReason: "cancelled" });
-      else this.#logFailure(await this.#explain(error, connection));
+      isAnew = goesAnew();
+      if (this.#cancelled && !isAnew) this.log({ type: "turn_end", stopReason: "cancelled" });
+      else if (!isAnew) this.#logFailure(await this.#explain(error, connection));
       if (hasDied(error)) this.#disconnect();
+      if (isAnew) return [...content, ...blocks];
     } finally {
       clearTimeout(this.#overdue);
       this.#setRetrying(null);
       this.#dropQuestions("agent");
-      this.#setStatus(this.#asked.size > 0 ? "waiting" : this.#unlisted.turns > 0 ? "running" : "idle");
+      if (!isAnew) this.#setStatus(this.#asked.size > 0 ? "waiting" : this.#unlisted.turns > 0 ? "running" : "idle");
     }
+    return undefined;
   }
 
   /** What another agent did meanwhile, for the one that works now. The log says once that it is this one. */

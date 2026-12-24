@@ -527,9 +527,9 @@ html[data-stack-tight] [data-slot="chat-room"] {
     color: var(--failed);
   }
 }
-/* What goes on in the background, in the line under the talk: as high with these words as without. Its ground reaches out
+/* What goes on in the background, in the line under the talk, and what helps when no answer comes: as high with these words as without. Its ground reaches out
    of the column, so that the words stand in it. */
-[data-slot="background"] {
+:is([data-slot="background"], [data-slot="way-on"]) {
   position: relative;
   display: flex;
   flex: none;
@@ -574,6 +574,12 @@ html[data-stack-tight] [data-slot="chat-room"] {
       content: "";
     }
   }
+}
+/* It is there to be pressed, and among quiet words it has to look so. */
+[data-slot="way-on"] {
+  margin-inline: 0 -4px;
+  color: var(--foreground);
+  font-weight: 500;
 }
 /* A task: its sticker, what it is, how it stands. What stands at the end has one middle, a word or a mark. Among other
    rows it has their columns: `--task-icon`, `--task-gap` and `--task-end`. */

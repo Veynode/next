@@ -179,6 +179,20 @@ const busy = (item: TimelineItem | undefined) => (item?.kind === "tool" || item?
 export const isStill = ({ running, items, cut }: Timeline, end: Row | undefined): boolean =>
   running && !(end?.steps?.some(runs) ?? busy(end?.item)) && ![...items, ...(cut ?? [])].some(holdsUp)
 
+/**
+ * Whether nothing came yet of what the agent was asked, or asked anew. What it was told while it worked is only one more
+ * thing it knows: that is not waited for.
+ */
+export function isUnanswered({ running, items }: Timeline): boolean {
+  if (!running) return false
+  const newest = items.at(-1)
+  if (newest?.kind === "notice") return newest.past === true
+  if (newest?.kind !== "prompt") return false
+  if (!newest.waited) return true
+  const before = items.findLast(({ kind }) => kind !== "prompt")
+  return !before || ((before.kind === "text" || before.kind === "notice") && before.turnEndedAt !== undefined)
+}
+
 /** The rows of a session: its own items, with those of its subagents under the calls that started them. */
 export function rowsOf(timeline: Timeline): Row[] {
   const { items, running, earlier } = timeline

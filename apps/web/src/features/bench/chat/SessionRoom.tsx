@@ -13,7 +13,7 @@ import {
 } from "@veynode/chat"
 import { atRest } from "@veynode/chat/log"
 import { usePage } from "@veynode/navigation/react"
-import { type BenchTab, type PromptContent, type Session, tabOfTakeover } from "@veynode/protocol"
+import { type BenchTab, type PromptContent, type Session, STORE_PROTOCOL, tabOfTakeover } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 import { useAtomValue } from "jotai"
 import { type ComponentProps, type ReactNode, useCallback, useMemo, useRef, useState } from "react"
@@ -168,6 +168,8 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
             <TakeoversContext value={takeovers}>
               <SessionTalk
                 {...parts}
+                // An older node does nothing then.
+                onAnew={place.view.protocol >= STORE_PROTOCOL ? parts.onRetry : undefined}
                 onChangeModel={hasModels && status === "online" ? changeModel : undefined}
                 sessionId={sessionId}
                 waiting={{

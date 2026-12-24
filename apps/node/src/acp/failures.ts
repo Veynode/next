@@ -123,5 +123,9 @@ export function onceMore(log: Log): ContentBlock[] | undefined {
   return asked.length === 0 || [...log.only(["update"], first, end)].some(isWork) ? GO_ON : asked.flat();
 }
 
+/** Whether the agent has done nothing since that entry of the log, nor heard anything more. */
+export const isUnanswered = (log: Log, since: number): boolean =>
+  ![...log.entries(since)].some((event) => event.type !== "update" || isWork(event));
+
 const WORK = new Set(["agent_message_chunk", "agent_thought_chunk", "tool_call", "plan"]);
 const isWork = (event: SessionEvent) => event.type === "update" && WORK.has(event.update.sessionUpdate);

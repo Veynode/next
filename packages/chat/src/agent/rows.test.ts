@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { fileId, openedIn, rowsOf } from "./rows"
+import { fileId, isUnanswered, openedIn, rowsOf } from "./rows"
 import type { Timeline, TimelineItem } from "./timeline"
 
 const HOUR = 60 * 60 * 1000
@@ -28,6 +28,17 @@ test("that list is the same one until something in it changes", () => {
 test("a question is in the place of the call that asks it", () => {
   const rows = read([tool("t"), item("q", { kind: "question", toolCallId: "t" })])
   expect(rows.map(({ id }) => id)).toEqual(["q"])
+})
+
+test("an answer is waited for until something came of the prompt, and not of one that was read on the way", () => {
+  const waits = (...items: TimelineItem[]) => isUnanswered({ seq: 1, running: true, items } as Timeline)
+  const waited = prompt("2", 0, { waited: true })
+  expect(waits(prompt("1"))).toBe(true)
+  expect(waits(prompt("1"), item("a"))).toBe(false)
+  expect(waits(prompt("1"), tool("t"), waited)).toBe(false)
+  expect(waits(prompt("1"), item("a", { turnEndedAt: 1 }), waited)).toBe(true)
+  expect(waits(prompt("1"), item("n", { kind: "notice", past: true }))).toBe(true)
+  expect(isUnanswered({ seq: 1, running: false, items: [prompt("1")] } as Timeline)).toBe(false)
 })
 
 test("a line of steps is found by the id it was opened with, whatever the row has become", () => {
