@@ -51,6 +51,7 @@ import { AppInTalkContext, useAppInTalk } from "./app-in-talk"
 import { useOpenSteps } from "./StepsOverlay"
 import { Talk } from "./Talk"
 import { MentionIcon } from "./MentionIcon"
+import { SideChatNotice } from "./SideChatNotice"
 import { useIsAway } from "./use-away"
 import { useMentions } from "./use-mentions"
 import { useRowParts } from "./use-row-parts"
@@ -157,6 +158,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                 <TakeoverNotice session={session} className="mx-auto mb-2 w-full max-w-3xl" />
               )}
               <ComputersInUse sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
+              {!isSide && <SideChatNotice sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />}
               {isAway && showsTalk && (
                 <Notice className="mx-auto mb-2 w-full max-w-3xl">Not connected. This is how it was last.</Notice>
               )}
