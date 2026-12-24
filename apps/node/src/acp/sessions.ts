@@ -1,4 +1,4 @@
-import type { PromptContent, Session } from "@veynode/protocol";
+import type { Params, PromptContent, Session } from "@veynode/protocol";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
@@ -26,6 +26,9 @@ const APART_MS = 250;
 /** So many prompts come back with the arrows, from this chat and so many others. */
 const MOST_RECALLED = 100;
 const MOST_RECALLED_CHATS = 5;
+
+/** What Global can open by itself. An App only by its entry: the others are of a conversation. */
+const ALONE: ReadonlySet<Params<"bench/open">["kind"]> = new Set(["entry", "web", "terminal", "desktop"]);
 
 /** All sessions of this computer. */
 export class Sessions {
@@ -321,6 +324,33 @@ export class Sessions {
     this.#sessions.set(session.id, new TerminalSession(this.#around, record, first));
     this.#listener.onSession(session);
     return session;
+  }
+
+  /** Opens a tab beside a session, or goes to the one that is there. */
+  openTab(params: Params<"bench/open">): string | Promise<string> {
+    const session = this.get(params.sessionId);
+    const { bench, apps, terminals } = session;
+    if (session === this.global && !ALONE.has(params.kind)) throw new Error("This needs a chat");
+    if (params.kind === "blank") return bench.open({ id: `blank-${crypto.randomUUID()}`, kind: "blank" });
+    if (params.kind === "own") {
+      const { app, instead } = params;
+      this.#around.servers.own(app);
+      return bench.open({ id: app, kind: "own", app }, instead);
+    }
+    if (params.kind === "details" || params.kind === "files" || params.kind === "desktop")
+      return bench.open({ id: params.kind, kind: params.kind }, params.instead);
+    if (params.kind === "screen") {
+      const { of, name } = params;
+      return bench.open({ id: `screen-${of}`, kind: "screen", of, name });
+    }
+    if (params.kind === "file") return session.openFile(params.path, params.instead);
+    if (params.kind === "terminal") return terminals.add(params.instead);
+    if (params.kind === "chat") return this.openSide(params.sessionId, params);
+    const show = (appId: string, instead?: string) =>
+      bench.open({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }, instead);
+    if (params.kind === "app") return show(params.appId);
+    if (params.kind === "web") return bench.openWeb(params.url, params.instead);
+    return apps.open(params.server, params.tool).then((appId) => show(appId, params.instead));
   }
 
   /**
