@@ -3,7 +3,7 @@ import type { McpServerInfo, Params } from "@veynode/protocol"
 import { BASE } from "../../data/hosted"
 import type { Place } from "../../data/nodes"
 
-/** An MCP App that the Store has. Each was tried in Veynode before it came in here. */
+/** An MCP App that the Marketplace has. Each was tried in Veynode before it came in here. */
 export type StoreApp = {
   id: string
   /** Also what its server is called, once it is there. */

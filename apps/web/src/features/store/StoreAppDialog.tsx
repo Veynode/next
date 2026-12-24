@@ -11,12 +11,12 @@ import { apps, serverOf, type StoreApp } from "./apps"
 import { StoreAppIcon } from "./AppShelf"
 import { useInstallApp } from "./use-install-app"
 
-/** One App of the store, `overlay.param`, and the computers it can be on. */
+/** One App of the Marketplace, `overlay.param`, and the computers it can be on. */
 export const StoreAppDialog: OverlayComponent = ({ overlay }) => {
   const there = useNodes().places.filter(({ view }) => view.status === "online")
   const app = apps.find(({ id }) => id === overlay.param)
   if (!app || there.length === 0)
-    return <DialogSubject icon={null} name={app ? "Not connected" : "This App is not in the store any more"} />
+    return <DialogSubject icon={null} name={app ? "Not connected" : "This App is not in the Marketplace any more"} />
   const { name, by, what, picture, website, license, needs } = app
   const isProgram = app.npm !== undefined
   return (

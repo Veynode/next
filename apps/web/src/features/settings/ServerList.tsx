@@ -28,7 +28,7 @@ export const ServerList = () => (
   </PerComputer>
 )
 
-/** Beside the page's title. The Store has the way to one's own too. */
+/** Beside the page's title. The Marketplace has the way to one's own too. */
 export function OpenApps() {
   const navigator = useAppNavigator()
   return (

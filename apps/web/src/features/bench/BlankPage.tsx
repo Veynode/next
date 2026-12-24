@@ -63,14 +63,14 @@ export function Offers({
   )
 }
 
-/** Where there are several computers it is below all of them, as the Store is for all. */
+/** Where there are several computers it is below all of them, as the Marketplace is for all. */
 export function MoreApps() {
   const navigator = useAppNavigator()
   return (
     <Row
       icon={<Sticker kind="store" size={32} />}
       title="More Apps"
-      detail="From the Store"
+      detail="From the Marketplace"
       onClick={() => navigator.openOverlay("store", { param: "apps" })}
     />
   )

@@ -30,7 +30,7 @@ export type AgentInfo = Agent & {
   signIn: string;
   /** It is not installed, and `terminal/create` can bring what installs it. */
   installs?: true | undefined;
-  /** The person got it from the store, or added a program of their own. Then it can be removed, and `agent/sign_in` works. */
+  /** The person got it from the Marketplace, or added a program of their own. Then it can be removed, and `agent/sign_in` works. */
   added?: "store" | "own" | undefined;
 };
 

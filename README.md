@@ -154,7 +154,7 @@ An agent in Veynode sees the tabs beside its chat and can use them. You see wher
 | "Write me an App that shows our build times" | `add_server`: an MCP server, for all agents on this computer |
 | "Archive the old chats" | `list_chats` `change_chats` |
 
-More agents come from the public registry of [ACP](https://agentclientprotocol.com), in the Store. One that is not there needs a small bridge, which an agent can write and add with `add_agent`.
+More agents come from the public registry of [ACP](https://agentclientprotocol.com), in the Marketplace. One that is not there needs a small bridge, which an agent can write and add with `add_agent`.
 
 ## From anywhere, and with more computers
 

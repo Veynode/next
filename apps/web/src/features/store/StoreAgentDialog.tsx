@@ -16,7 +16,7 @@ import { isKnown, makerOf } from "./known-agents"
 import { hasStore, sizeQuery, storeQuery } from "./queries"
 import { useInstallAgent } from "./use-install-agent"
 
-/** One agent of the store, `overlay.param`, and the computers it can be on. */
+/** One agent of the Marketplace, `overlay.param`, and the computers it can be on. */
 export const StoreAgentDialog: OverlayComponent = ({ overlay }) => {
   const id = overlay.param ?? ""
   const there = useNodes().places.filter(hasStore)
@@ -73,7 +73,7 @@ function Listed({ id, first, there }: AboutProps) {
   const agent = data?.find((one) => one.id === id)
   if (!agent)
     return data || error ? (
-      <DialogSubject icon={null} name={error?.message ?? "This agent is not in the store any more"} />
+      <DialogSubject icon={null} name={error?.message ?? "This agent is not in the Marketplace any more"} />
     ) : (
       <Spinner className="mx-auto my-6" />
     )
@@ -122,7 +122,7 @@ function Listed({ id, first, there }: AboutProps) {
       </dl>
       <p className="text-sm text-muted-foreground">
         {isElsewhere
-          ? "Veynode cannot install this one. Once you have it, add it with its command: Store, Add your own."
+          ? "Veynode cannot install this one. Once you have it, add it with its command: Marketplace, Add your own."
           : "It runs on that computer with all your rights there, as any program you install."}
       </p>
     </>

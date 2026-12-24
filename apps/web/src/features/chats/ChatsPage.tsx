@@ -25,7 +25,7 @@ const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNo
 const Content = motion.create(SidebarContent)
 
 /**
- * The app's list: the sidebar on a wide screen, the first page on a phone. New, Overview, Tabs, Store and Settings,
+ * The app's list: the sidebar on a wide screen, the first page on a phone. New, Overview, Tabs, Marketplace and Settings,
  * then the conversations. A phone has no Overview: the same chats would be there twice. Its list has the computers, and each chat
  * what it said or asks. The sidebar can be folded to its icons, and then has the folders of the conversations
  * (`FoldedFolders`); what has no icon hides, with `group-data-[collapsible=icon]:hidden`.
@@ -59,7 +59,7 @@ export function ChatsPage() {
               />
             )}
             <GlobalRow />
-            <NavRow overlay="store" icon={<Sticker kind="store" size={24} />} label="Store" />
+            <NavRow overlay="store" icon={<Sticker kind="store" size={24} />} label="Marketplace" />
             <NavRow
               page="/settings"
               to={navigator.href("/settings")}

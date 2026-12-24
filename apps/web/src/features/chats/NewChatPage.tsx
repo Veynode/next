@@ -41,7 +41,7 @@ export function NewChatPage() {
   return <Page untitled>{isThere ? <Start key={asked} /> : <NotConnected place={waitsFor} main />}</Page>
 }
 
-/** The last chat the store led here for. It can be open over this very page, which then begins anew. */
+/** The last chat the Marketplace led here for. It can be open over this very page, which then begins anew. */
 function useAsked(): string {
   const { active } = usePage()
   const { search } = useStackState()

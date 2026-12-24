@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { readJson, replaceFile } from "./json-file";
 
-/** How an agent out of the store is started. All paths are in the folder of its version. */
+/** How an agent out of the Marketplace is started. All paths are in the folder of its version. */
 export type InstalledProgram = {
   /** A script for Node, or a program. */
   kind: "script" | "program";
@@ -17,7 +17,7 @@ export type AddedAgent = {
   name: string;
   /** Its mark, as a data URL. */
   icon?: string | undefined;
-  /** Out of the store, or the person's own command. */
+  /** Out of the Marketplace, or the person's own command. */
   program: ({ version: string } & InstalledProgram) | { command: string; env: Record<string, string> };
   /** Nobody was signed in when it was asked last. */
   signedOut?: boolean | undefined;

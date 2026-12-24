@@ -9,7 +9,7 @@ import { NotConnected } from "../../shell/NotConnected"
 import { foundApps, serverOf, type StoreApp } from "./apps"
 import { useInstallApp } from "./use-install-app"
 
-/** The MCP Apps of the Store. Those with a picture come first. */
+/** The MCP Apps of the Marketplace. Those with a picture come first. */
 export function AppShelf({ query }: { query: string }) {
   const there = useNodes().places.filter(({ view }) => view.status === "online")
   const [first] = there
