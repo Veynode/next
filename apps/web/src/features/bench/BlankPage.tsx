@@ -93,14 +93,14 @@ function Row({
     <Button
       data-wide
       variant="ghost"
-      className="h-auto w-full justify-start gap-3 px-3 py-2.5 text-left max-md:text-base"
+      className="h-auto w-full justify-start gap-3 px-3 py-2.5 text-left"
       aria-busy={busy}
       onClick={() => !busy && onClick()}
     >
       {icon}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate">{title}</span>
-        <span className="truncate font-normal text-muted-foreground max-md:text-sm">{detail}</span>
+        <span className="truncate font-normal text-muted-foreground">{detail}</span>
       </span>
       {busy && (
         // Most are there before that.
