@@ -397,7 +397,8 @@ export class AgentSession extends BaseSession implements Correspondent {
     // First: if a file cannot be kept or is not there, nothing was sent.
     const kept = this.#kept(content);
     // A letter from another chat is not the person's word.
-    if (!content.some(isLetter)) {
+    const isFromChat = content.some(isLetter);
+    if (!isFromChat) {
       this.#letters.personWrote(this.session.id);
       this.#later.stay();
       if (this.#background.goOn()) this.#tellTasks();
@@ -408,12 +409,14 @@ export class AgentSession extends BaseSession implements Correspondent {
       this.record.session = { ...this.session, createdAt: Date.now() };
       this.save();
     }
-    // Before the limit is over a letter would only fail, and then be what is asked for once more.
-    const goesOnLater = this.#later.goesOnAt !== null;
+    // Before the limit is over a letter would only fail, with all that waits, and then be what is asked for once more.
+    const isHeld =
+      this.#later.goesOnAt !== null ||
+      (isFromChat && wouldFailToo(this.events) && (resetIn(this.events) ?? Infinity) > Date.now());
     // After what waits since before the node was started again, in the same turn.
-    if (this.#working || this.#queue.length > 0 || goesOnLater) {
+    if (this.#working || this.#queue.length > 0 || isHeld) {
       this.#setQueue([...this.#queue, { id: id ?? crypto.randomUUID(), content: kept }]);
-      if (!this.#working && !goesOnLater) this.#work = this.#workOn();
+      if (!this.#working && !isHeld) this.#work = this.#workOn();
     } else {
       // Also for a node that is started again before the page has its answer. One that waits is gone then.
       if (id !== undefined) {
@@ -463,6 +466,8 @@ export class AgentSession extends BaseSession implements Correspondent {
     // It is at work now: nothing is told before that is done.
     if (asker !== undefined) this.record.askers = [...new Set([...this.askers, asker])];
     this.save();
+    // Or it waits until the person has done something, which whoever asks is to know.
+    this.reportBack();
   }
 
   release(asker?: string): void {
@@ -508,6 +513,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       return;
     }
     const { askers } = this;
+    const { failedFor = [] } = this.record;
     const tell = (kind: Letter["kind"], text: string) => {
       if (isOver) return this.#letters.report(this, kind, text, true);
       this.record.toldAt = toldAt;
@@ -522,7 +528,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       tell("stopped", `The person has stopped it.${said === undefined ? "" : ` Before that it said:\n${said}`}`);
     else tell("done", said ?? "It ended without a word. read_chat has how far it came");
     if (isOver && last.type === "error") {
-      this.record.failedFor = [...askers];
+      this.record.failedFor = [...new Set([...failedFor, ...askers])];
       this.save();
     }
   }

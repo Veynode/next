@@ -171,6 +171,10 @@ agent({ name: "fake" })
       return { stopReason: "end_turn", _meta: { jetbrains: { air: { sessionFailure: {
         category: "limit", severity: "error", title: "Limit reached", resetsAt: "2026-12-24T10:00:00Z", actions: [],
       } } } } };
+    if (text === "signed out" && readFileSync(PROMPTED, "utf8").split(text).length === 2)
+      return { stopReason: "end_turn", _meta: { jetbrains: { air: { sessionFailure: {
+        category: "access", severity: "error", title: "Not signed in",
+      } } } } };
     // A model that does not answer the first time.
     if (text === "slow" && readFileSync(PROMPTED, "utf8").split(text).length === 2) {
       await new Promise((resolve) => (cancelled = resolve));
@@ -897,6 +901,26 @@ test("a letter of another chat waits for the end of a limit as well, and does no
   expect(state.goesOnAt).toBeGreaterThan(0);
   expect(state.queue).toHaveLength(1);
   expect(events.at(-1)?.type).toBe("error");
+});
+
+test("a letter of another chat does not take what waits into a failure that only the person can put right", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("signed out");
+  await ask("session/prompt", { sessionId, prompt: text("next") });
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("error");
+  const worker = await begin("hello");
+  await ask("session/open", { sessionId: worker, after: 0 });
+  await entry("turn_end");
+  await restartFor(sessionId, worker);
+  const again = await browser();
+  await lettersTo(again, sessionId, 1);
+  const { state, events } = await again.ask("session/open", { sessionId, after: 0 });
+  expect(state.queue).toHaveLength(2);
+  expect(kinds(events)).toEqual(["prompt", "error"]);
+  await again.ask("session/retry", { sessionId });
+  await again.entry("turn_end", 2);
+  expect(readFileSync(join(home, "prompted"), "utf8")).toBe("signed out\nhello\nsigned out\nnext\n");
 });
 
 test("what waits is not sent into the limit that the turn before it reached, and goes after that was tried again", async () => {
