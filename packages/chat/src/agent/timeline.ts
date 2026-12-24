@@ -183,6 +183,8 @@ export type SentFile = {
   size?: number | undefined
   /** It is no file, but what an App said: the MCP server that is from. */
   app?: string | undefined
+  /** Where it is, of one that was sent: the node reads that for a page. */
+  at?: string | undefined
   /** Where it is, when it was only named. */
   path?: string | undefined
   /** It is no file, but a text the agent got, such as an element of a page. It opens to that. */
@@ -424,6 +426,9 @@ export function wholeOf(events: SessionEvent[]): Whole {
 const wordsOf = (content: ContentBlock[]) =>
   content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n")
 
+const pathOf = (uri: string) =>
+  uri.startsWith("file://") && URL.canParse(uri) ? decodeURIComponent(new URL(uri).pathname) : undefined
+
 /** What a prompt says, as it is drawn. */
 export function saidIn(content: ContentBlock[]): Pick<PromptItem, "text" | "short" | "images" | "files"> {
   const images = content.flatMap((block) => (block.type === "image" ? [pictureOf(block)] : []))
@@ -435,7 +440,9 @@ export function saidIn(content: ContentBlock[]): Pick<PromptItem, "text" | "shor
     files: [
       ...files,
       ...content.flatMap((block) =>
-        block.type === "resource_link" ? [{ name: block.name, size: block.size ?? undefined }] : [],
+        block.type === "resource_link"
+          ? [{ name: block.name, size: block.size ?? undefined, at: pathOf(block.uri) }]
+          : [],
       ),
     ],
   }

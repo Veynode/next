@@ -820,6 +820,10 @@ export function serve(options: ServerOptions) {
         () => sessions.get(sessionId).readFile(file),
         () => sockets.has(socket),
       ),
+    "file/part": async ({ sessionId, channel, ...which }, socket) => {
+      socket.send(packFrame(channel, await sessions.get(sessionId).readPart(which)));
+      return null;
+    },
     "file/list": (params, socket) =>
       news(sessions.get(params.sessionId).listFiles(params.folders, params.known), () => sockets.has(socket)),
     "file/find": (params) => sessions.get(params.sessionId).findFiles(params.text),

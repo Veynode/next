@@ -1,4 +1,5 @@
-import type { FileContent, Size } from "@veynode/protocol";
+import { type FileContent, mediaType, type Size } from "@veynode/protocol";
+import type { Stats } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 
@@ -7,6 +8,10 @@ import { shownOf } from "./picture-copy";
 /** Of a longer text a page gets the beginning. */
 const MOST_TEXT = 1024 * 1024;
 export const MOST_PICTURE = 16 * 1024 * 1024;
+/** A page has all of it in memory, a phone's too. */
+const MOST_MEDIA = 64 * 1024 * 1024;
+/** So much of one goes at once. */
+const PART = 1024 * 1024;
 
 /** The version of a file that is not there. */
 const MISSING = "missing";
@@ -23,8 +28,17 @@ const PICTURES: Record<string, string> = {
   ".webp": "image/webp",
 };
 
-/** What is in a file now. Null: it is still the `known` version. `within`: of a picture a copy will do (`shownOf`). */
-export async function readFile(path: string, known?: string, within?: Size): Promise<FileContent | null> {
+const versionOf = ({ mtimeMs, size, ino }: Stats) => [mtimeMs, size, ino].join("-");
+
+/**
+ * What is in a file now. Null: it is still the `known` version. `within`: of a picture a copy will do (`shownOf`).
+ * `media`: a video or a sound is told as one.
+ */
+export async function readFile(
+  path: string,
+  known?: string,
+  { within, media }: { within?: Size | undefined; media?: boolean | undefined } = {},
+): Promise<FileContent | null> {
   const about = await stat(path).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined;
     throw error;
@@ -32,8 +46,8 @@ export async function readFile(path: string, known?: string, within?: Size): Pro
   if (!about) return known === MISSING ? null : { kind: "missing", version: MISSING };
   // A pipe or a device would be read without end.
   if (!about.isFile()) throw new Error("This is not a file");
-  const { size, mtimeMs, ino } = about;
-  const version = [mtimeMs, size, ino].join("-");
+  const { size } = about;
+  const version = versionOf(about);
   if (version === known) return null;
   const file = Bun.file(path);
   const mimeType = PICTURES[extname(path).toLowerCase()];
@@ -47,11 +61,25 @@ export async function readFile(path: string, known?: string, within?: Size): Pro
     const { bytes: data, ...rest } = picture;
     return { kind: "picture", version, ...rest, data: data.toString("base64") };
   }
+  const played = media ? mediaType(path) : undefined;
+  if (played !== undefined && size > 0)
+    return size > MOST_MEDIA
+      ? { kind: "other", version, why: "size" }
+      : { kind: "media", version, mimeType: played, bytes: size };
   const bytes = await file.slice(0, MOST_TEXT).bytes();
   if (bytes.includes(0)) return { kind: "other", version, why: "format" };
   const cut = size > MOST_TEXT;
   // A character that the cut goes through is left out.
   return { kind: "text", version, text: new TextDecoder().decode(bytes, { stream: cut }), cut };
+}
+
+/** The next part of a file that is still this version. */
+export async function readPart(path: string, version: string, from: number): Promise<Uint8Array> {
+  const about = await stat(path).catch(() => undefined);
+  if (!about?.isFile() || versionOf(about) !== version) throw new Error("This file has changed");
+  return Bun.file(path)
+    .slice(from, from + PART)
+    .bytes();
 }
 
 /**

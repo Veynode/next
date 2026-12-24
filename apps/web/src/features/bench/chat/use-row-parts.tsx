@@ -9,6 +9,7 @@ import { useOfSession, usePlace } from "../../../data/node"
 import { placeKey } from "../../../data/nodes"
 import { useAppNavigator } from "../../../navigation"
 import { tell } from "../../../shell/tell"
+import { useOpenMedia } from "../file/FileMedia"
 import { wholeQuery } from "../queries"
 import { LinkedPicture } from "./LinkedPicture"
 import { NamedPicture } from "./NamedPicture"
@@ -72,6 +73,7 @@ export function useRowParts({ id: sessionId, cwd, agent }: Session): RowParts {
     onSignIn: status === "online" ? signIn : undefined,
     goOn: status === "online" ? goOn : undefined,
     onPicture: useOpenPicture(sessionId),
+    onMedia: useOpenMedia(sessionId),
     readWhole,
     drawPicture,
     drawLinked,

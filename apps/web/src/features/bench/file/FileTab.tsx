@@ -10,7 +10,9 @@ import { useAll } from "../use-all"
 import { useWholeCalls } from "../whole-calls"
 import { AddToContext } from "./AddToContext"
 import { FileBar, type FileProps } from "./FileBar"
+import { FileMedia } from "./FileMedia"
 import { FilePicture } from "./FilePicture"
+import { noPreview } from "./no-preview"
 import { TextFile } from "./TextFile"
 
 /** A file on the chat's computer, as it is there now: also after a command or the person has changed it. */
@@ -31,14 +33,15 @@ export function FileTab(props: FileProps) {
   }
   if (data.kind === "text")
     return <TextFile {...file} text={data.text} note={data.cut && "Only the first 1 MB is shown"} />
-  if (data.kind === "other")
-    return (
-      <Nothing {...file} why={data.why === "size" ? "This picture is too large to show" : "No preview for this file"} />
-    )
+  if (data.kind === "other") return <Nothing {...file} why={noPreview(data, path)!} />
   return (
     <>
       <FileBar {...file} />
-      <FilePicture sessionId={session.id} path={path} file={data} />
+      {data.kind === "media" ? (
+        <FileMedia sessionId={session.id} path={path} file={data} />
+      ) : (
+        <FilePicture sessionId={session.id} path={path} file={data} />
+      )}
     </>
   )
 }

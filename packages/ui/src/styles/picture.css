@@ -179,3 +179,38 @@
     display: none;
   }
 }
+/* A video or a sound, in its tab or in the room of the picture viewer: as large as there is room for, but no larger than
+   it is, with the browser's own controls. */
+[data-slot="media"] {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: var(--corner-notice);
+  outline: none;
+}
+audio[data-slot="media"] {
+  width: min(480px, 100%);
+}
+[data-slot="media-note"] {
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+[data-slot="media-stage"] {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  /* Clear of the bar above it and of the phone's line, where its controls are. */
+  padding: calc(60px + var(--stack-inset-top, 0px)) calc(8px + var(--stack-inset-right, 0px))
+    calc(16px + var(--stack-inset-bottom, 0px)) calc(8px + var(--stack-inset-left, 0px));
+  touch-action: manipulation;
+}
+[data-slot="picture-viewer"][data-closing] {
+  opacity: 0;
+  transition: opacity var(--dur-pop) var(--ease-out);
+  pointer-events: none;
+}

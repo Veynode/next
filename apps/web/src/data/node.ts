@@ -44,7 +44,7 @@ import { type KeptTalks, talksOf } from "./kept-talks"
 import { Disconnected, Link, type LinkSocket, type LinkStatus, type NodeEvent, PageSocket } from "./link"
 import { judgeKey, linkAddress } from "./link-key"
 import { isOwnHost, Nodes, OWN, type Place } from "./nodes"
-import { PictureParts } from "./picture-parts"
+import { Parts } from "./parts"
 import { isFurtherUp, placeOf } from "./reading"
 import { TerminalStore } from "./terminals"
 import { unsent } from "./unsent"
@@ -287,7 +287,7 @@ export class NodeStore {
   )
   /** Hears what `notices/set` asked for on this connection. */
   onNotice: (notice: Notice) => void = () => {}
-  readonly pictures = new PictureParts((method, params) => this.request(method, params))
+  readonly parts = new Parts((method, params) => this.request(method, params))
   /** What the node said last, and what the page shows of it: all but what is leaving. */
   #known = nothingYet
   #view = nothingYet
@@ -330,7 +330,7 @@ export class NodeStore {
         this.terminals.hear(channel, payload)
         this.desktop.hear(channel, payload)
         this.web.hear(channel, payload)
-        this.pictures.hear(channel, payload)
+        this.parts.hear(channel, payload)
       },
     })
   }

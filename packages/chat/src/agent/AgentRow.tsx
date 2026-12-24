@@ -1,4 +1,4 @@
-import { linkedPicture } from "@veynode/protocol"
+import { linkedPicture, mediaType } from "@veynode/protocol"
 import { Bubble, BubbleContent, Message, MessageContent, ShiningText } from "@veynode/ui"
 import { type DrawLinked, DrawLinkedContext, MessageResponse } from "@veynode/ui/markdown"
 import { memo, use, useCallback } from "react"
@@ -8,7 +8,7 @@ import { TimeMark } from "../parts/TimeMark"
 import { AttachedFile } from "./AttachedFile"
 import { FailureCard, NoticeLine } from "./NoticeLine"
 import { useKept } from "../parts/kept"
-import { DrawLinkedPictureContext, pictureId } from "./pictures"
+import { DrawLinkedPictureContext, OpenMediaContext, pictureId } from "./pictures"
 import { MadePictures, type OnPicture, Picture } from "./PictureTiles"
 import { PlanList } from "./PlanList"
 import { QuestionCard } from "./QuestionCard"
@@ -20,7 +20,15 @@ import { ShowMore } from "./ShowMore"
 import { StepRun } from "./StepRun"
 import { TakeoverStep } from "./TakeoverStep"
 import { ThinkingContext } from "./thinking"
-import { isWorkflow, type PromptItem, type TextItem, type ThoughtItem, type TimelineItem, waits } from "./timeline"
+import {
+  isWorkflow,
+  type PromptItem,
+  type SentFile,
+  type TextItem,
+  type ThoughtItem,
+  type TimelineItem,
+  waits,
+} from "./timeline"
 import { ToolStep } from "./ToolStep"
 import { ShiningContext } from "./ultracode"
 import type { OnAnswer } from "./types"
@@ -146,6 +154,24 @@ function Thought({ item, streaming, onSteps }: ThoughtProps) {
   )
 }
 
+/** A file that was sent. A press on a video or a sound plays it. */
+function SentFileCard({ at, ...sent }: Omit<SentFile, "opens" | "ran">) {
+  const open = use(OpenMediaContext)
+  const card = <AttachedFile {...sent} className="bg-muted py-2 pr-4 pl-2.5" />
+  if (!open || at === undefined || mediaType(at) === undefined) return card
+  return (
+    <button
+      type="button"
+      data-slot="sent-media"
+      aria-label={`Play ${sent.name}`}
+      className="max-w-full min-w-0 rounded-2xl text-left"
+      onClick={() => open(at)}
+    >
+      {card}
+    </button>
+  )
+}
+
 function Prompt({ item, time, onPicture }: Pick<AgentRowProps, "time" | "onPicture"> & { item: PromptItem }) {
   const [open, setOpen] = useKept(`${item.id} open`, false)
   const shining = use(ShiningContext)
@@ -167,7 +193,7 @@ function Prompt({ item, time, onPicture }: Pick<AgentRowProps, "time" | "onPictu
             ) : opens ? (
               <SentTextPart key={i} id={`${item.id} ${i}`} name={sent.name} {...opens} />
             ) : (
-              <AttachedFile key={i} {...sent} className="bg-muted py-2 pr-4 pl-2.5" />
+              <SentFileCard key={i} {...sent} />
             ),
           )}
           {item.text && (

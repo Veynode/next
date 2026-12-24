@@ -26,6 +26,9 @@ export type DrawLinkedPicture = (picture: LinkedPicture) => ReactNode
 
 export const DrawLinkedPictureContext = createContext<DrawLinkedPicture | null>(null)
 
+/** Opens a video or a sound that was sent, by its path. */
+export const OpenMediaContext = createContext<((path: string) => void) | null>(null)
+
 type Shown = Partial<Size> & { src?: string | undefined }
 /** A picture stays the same object, and its address is as long as the picture: written once. */
 const shown = new WeakMap<Picture, Shown>()

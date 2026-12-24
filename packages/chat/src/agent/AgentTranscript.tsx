@@ -96,6 +96,7 @@ export function AgentTranscript({
   readWhole,
   drawPicture,
   drawLinked,
+  onMedia,
   ...place
 }: AgentTranscriptProps) {
   const { cut } = timeline
@@ -165,6 +166,7 @@ export function AgentTranscript({
         readWhole,
         drawPicture,
         drawLinked,
+        onMedia,
       }}
     >
       <ShiningContext value={shining}>

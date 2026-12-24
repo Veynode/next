@@ -24,6 +24,7 @@ export * from "./computers";
 export * from "./config";
 export * from "./left-out";
 export * from "./links";
+export * from "./media";
 export * from "./messages";
 export * from "./notices";
 export * from "./pictures";

@@ -2,13 +2,16 @@ import { type QueryClient, queryOptions } from "@tanstack/react-query"
 import { copySize } from "@veynode/chat/log"
 import { type NamedPicture, namedPictureOf, type PromptContent, withoutPicture } from "@veynode/protocol"
 
+import { MEDIA } from "./media"
 import { nodes } from "./node"
 
 const PICTURE = "picture"
+/** The queries whose data are addresses of Blobs. */
+const BLOBS: unknown[] = [PICTURE, MEDIA]
 
 /**
  * The address of a picture that the node only named, or of a copy as large as it is drawn in the chat. The picture is
- * in a Blob, outside the page's own memory. It goes some time after nobody has shown it (`letGoOfPictures`).
+ * in a Blob, outside the page's own memory. It goes some time after nobody has shown it (`letGoOfBlobs`).
  */
 export const pictureQuery = (sessionId: string, named: NamedPicture, which: "copy" | "whole") =>
   queryOptions({
@@ -18,8 +21,8 @@ export const pictureQuery = (sessionId: string, named: NamedPicture, which: "cop
       const parts: Uint8Array<ArrayBuffer>[] = []
       // One after the other: on a slow line what else is asked has its turn between two of them.
       for (let from = 0; ;) {
-        const { pictures } = nodes.of(sessionId).node
-        const { mimeType, bytes, part } = await pictures.next({ sessionId, name: named.name, within, from })
+        const { node } = nodes.of(sessionId)
+        const { mimeType, bytes, part } = await node.parts.ofPicture({ sessionId, name: named.name, within, from })
         signal.throwIfAborted()
         parts.push(part)
         from += part.length
@@ -45,10 +48,10 @@ export function keepSent(queries: QueryClient, sessionId: string, prompt: Prompt
   }
 }
 
-/** Has a picture go a while after nobody has shown it, and its Blob with it. */
-export function letGoOfPictures(queries: QueryClient): void {
-  queries.setQueryDefaults([PICTURE], { gcTime: 60_000 })
+/** Has a picture, a video or a sound go a while after nobody has shown it, and its Blob with it. */
+export function letGoOfBlobs(queries: QueryClient): void {
+  for (const kind of BLOBS) queries.setQueryDefaults([kind], { gcTime: 60_000 })
   queries.getQueryCache().subscribe(({ type, query: { queryKey, state } }) => {
-    if (type === "removed" && queryKey[0] === PICTURE && state.data) URL.revokeObjectURL(state.data as string)
+    if (type === "removed" && BLOBS.includes(queryKey[0]) && state.data) URL.revokeObjectURL(state.data as string)
   })
 }

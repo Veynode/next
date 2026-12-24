@@ -1,10 +1,12 @@
 import {
   beginningOf,
+  type ContentBlock,
   filesIn,
   isLong,
   outlivesTurn,
   patchIn,
   type SessionEvent,
+  type SessionState,
   type SessionUpdate,
   type ToolCallContent,
   type ToolCallUpdate,
@@ -14,6 +16,7 @@ import {
 } from "@veynode/protocol";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import type { Log } from "./log";
 
@@ -59,6 +62,17 @@ export const changedIn = (about: SessionEvent[]): string[] =>
 /** Whether the agent made or changed this file in the conversation, as far as it says. */
 export function wrote(log: Log, cwd: string, path: string): boolean {
   for (const call of log.changes()) if (changedIn(call).some((file) => resolve(cwd, file) === path)) return true;
+  return false;
+}
+
+/** Whether the person sent this file with a prompt, or with one that waits. */
+export function sent(log: Log, waiting: SessionState["queue"], path: string): boolean {
+  const uri = pathToFileURL(path).href;
+  const isIn = ({ content }: { content: ContentBlock[] }) =>
+    content.some((block) => block.type === "resource_link" && block.uri === uri);
+  if (waiting.some(isIn)) return true;
+  for (const prompt of log.only(["prompt"]) as Generator<Extract<SessionEvent, { type: "prompt" }>>)
+    if (isIn(prompt)) return true;
   return false;
 }
 

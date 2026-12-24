@@ -460,6 +460,16 @@ const requestSchemas = {
     path: z.string().min(1),
     known: z.string().optional(),
     within,
+    /** The page can play a video or a sound. One that does not say so hears that there is nothing to show. */
+    media: z.boolean().optional(),
+  }),
+  /** The next part of such a file, on `channel`, just before the answer. An error once it is not that `version`. */
+  "file/part": z.object({
+    sessionId,
+    path: z.string().min(1),
+    version: z.string(),
+    from: z.number().int().min(0),
+    channel,
   }),
   /**
    * What is in some folders of the session's folder now. They are named from there, with `/`; empty: that folder itself.

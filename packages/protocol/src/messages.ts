@@ -137,6 +137,7 @@ export type Results = {
   "account/delete": { mailed: boolean };
   /** Null: it is still as `known` says. */
   "file/read": FileContent | null;
+  "file/part": null;
   "file/list": FileListing | null;
   "file/find": FoundFiles;
   "folder/list": Folder;
@@ -156,7 +157,9 @@ export type FileContent =
   | { kind: "text"; version: string; text: string; cut: boolean }
   /** `data`: in base64. `of`: so large, in px, is the picture itself, where a copy would do. */
   | { kind: "picture"; version: string; mimeType: string; data: string; of?: Size | undefined }
-  /** What a page cannot show: neither text nor a picture, or a picture that is too large. */
+  /** A video or a sound, for who asked with `media`. What is in it comes with `file/part`. */
+  | { kind: "media"; version: string; mimeType: string; bytes: number }
+  /** What a page cannot show: nothing of the above, or too large. */
   | { kind: "other"; version: string; why: "format" | "size" };
 
 /** A folder that was asked for and is not here cannot be opened, or is gone. */

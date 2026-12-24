@@ -10,7 +10,7 @@ import type { Method, Params } from "@veynode/protocol"
 
 import { node, nodes, type NodeStore } from "./node"
 import { type Place, showsDesktop } from "./nodes"
-import { letGoOfPictures } from "./pictures"
+import { letGoOfBlobs } from "./pictures"
 
 /**
  * For what is asked of the node once: the queries themselves are in the `queries.ts` of their features. What it keeps
@@ -44,7 +44,7 @@ export function createQueryClient(onFail: (error: Error) => void): QueryClient {
       mutations: { networkMode: "always" },
     },
   })
-  letGoOfPictures(client)
+  letGoOfBlobs(client)
   let online: unknown[] = []
   nodes.subscribe(() => {
     const now = nodes.view().places.filter(({ view }) => view.status === "online")

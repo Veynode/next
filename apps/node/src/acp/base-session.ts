@@ -18,7 +18,7 @@ import { resolve } from "node:path";
 
 import { Bench } from "../bench";
 import { isElsewhere } from "../bench/elsewhere";
-import { isInside, readFile } from "../bench/file";
+import { isInside, readFile, readPart } from "../bench/file";
 import { findFiles, listFiles } from "../bench/files";
 import { Hidden } from "../bench/hidden";
 import type { TerminalClient } from "../bench/terminal-client";
@@ -34,7 +34,7 @@ import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
 import type { KnownAgents } from "./known-agents";
 import { Log } from "./log";
-import { linkedTo, wrote } from "./outline";
+import { linkedTo, sent, wrote } from "./outline";
 
 /** What is known of a log that nobody asked for in this long is let go of. To read through one of 30 MB takes some 50 ms. */
 const FORGET_MS = 30 * 60_000;
@@ -189,21 +189,29 @@ export abstract class BaseSession {
   }
 
   /** What is in a file, if it may be read here. */
-  async readFile({ path, known, within }: Omit<Params<"file/read">, "sessionId">): Promise<FileContent | null> {
+  async readFile({ path, known, ...how }: Omit<Params<"file/read">, "sessionId">): Promise<FileContent | null> {
     const at = resolve(this.session.cwd, path);
-    if (within && isElsewhere(at)) throw new Error("This is on another computer");
+    if (how.within && isElsewhere(at)) throw new Error("This is on another computer");
     if (!(await this.mayRead(at))) throw new Error("This file is outside the chat's folder");
-    return readFile(at, known, within);
+    return readFile(at, known, how);
+  }
+
+  async readPart({ path, version, from }: Pick<Params<"file/part">, "path" | "version" | "from">): Promise<Uint8Array> {
+    const at = resolve(this.session.cwd, path);
+    if (!(await this.mayRead(at))) throw new Error("This file is outside the chat's folder");
+    return readPart(at, version, from);
   }
 
   /**
-   * One in its folder, or one elsewhere that its agent wrote, linked to or named (`filesIn`), or that was brought here. No
-   * other is read for a page.
+   * One in its folder, or one elsewhere that its agent wrote, linked to or named (`filesIn`), that the person sent, or that was brought
+   * here. No other is read for a page.
    */
   async mayRead(path: string): Promise<boolean> {
     const { cwd } = this.session;
     if ((await isInside(path, cwd)) || this.#given.has(path) || this.isBrought(path)) return true;
-    if (!linkedTo(this.events, cwd, path) && !wrote(this.events, cwd, path)) return false;
+    const { events, state } = this;
+    const waiting = [...state.queue, ...(state.later ?? [])];
+    if (!sent(events, waiting, path) && !linkedTo(events, cwd, path) && !wrote(events, cwd, path)) return false;
     this.#given.add(path);
     return true;
   }

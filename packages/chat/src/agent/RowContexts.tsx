@@ -3,7 +3,13 @@ import type { ReactNode } from "react"
 
 import { RETRYING } from "./failures"
 import { ChangeModelContext, type GoOn, GoOnContext, type OnRetry, RetryContext, SignInContext } from "./NoticeLine"
-import { type DrawLinkedPicture, DrawLinkedPictureContext, type DrawPicture, DrawPictureContext } from "./pictures"
+import {
+  OpenMediaContext,
+  type DrawLinkedPicture,
+  DrawLinkedPictureContext,
+  type DrawPicture,
+  DrawPictureContext,
+} from "./pictures"
 import { ThinkingContext, thinkingWord } from "./thinking"
 import type { Timeline } from "./timeline"
 import type { OnAnswer } from "./types"
@@ -32,6 +38,8 @@ export type RowParts = {
    * the same function.
    */
   readWhole?: ReadWhole | undefined
+  /** A video or a sound that was sent was pressed, by its path. Without it they are only named. Keep it the same function. */
+  onMedia?: ((path: string) => void) | undefined
   /** Draws a picture that the node only named (see `pictures.ts` of the protocol). Keep it the same function. */
   drawPicture?: DrawPicture | undefined
   /** Draws a picture that an answer shows from the disk. Without it that is a link. Keep it the same function. */
@@ -49,10 +57,19 @@ export function RowContexts({
   readWhole,
   drawPicture,
   drawLinked,
+  onMedia,
   children,
 }: Pick<
   RowParts,
-  "retrying" | "onRetry" | "onSignIn" | "onChangeModel" | "goOn" | "readWhole" | "drawPicture" | "drawLinked"
+  | "retrying"
+  | "onRetry"
+  | "onSignIn"
+  | "onChangeModel"
+  | "goOn"
+  | "readWhole"
+  | "drawPicture"
+  | "drawLinked"
+  | "onMedia"
 > & {
   items: Timeline["items"]
   children: ReactNode
@@ -67,7 +84,9 @@ export function RowContexts({
             <GoOnContext value={goOn ?? null}>
               <WholeContext value={readWhole ?? null}>
                 <DrawPictureContext value={drawPicture ?? null}>
-                  <DrawLinkedPictureContext value={drawLinked ?? null}>{children}</DrawLinkedPictureContext>
+                  <DrawLinkedPictureContext value={drawLinked ?? null}>
+                    <OpenMediaContext value={onMedia ?? null}>{children}</OpenMediaContext>
+                  </DrawLinkedPictureContext>
                 </DrawPictureContext>
               </WholeContext>
             </GoOnContext>

@@ -39,6 +39,10 @@ export const overlays = {
   "desktop-shortcuts": {
     view: later(async () => (await import("./features/desktop/ShortcutsDialog")).ShortcutsDialog, WAITING),
   },
+  "file-media": {
+    view: later(async () => (await import("./features/bench/file/FileMedia")).FileMediaOverlay, null),
+    bare: true,
+  },
   "file-picture": {
     view: later(async () => (await import("./features/bench/file/FilePicture")).FilePictureOverlay, null),
     bare: true,

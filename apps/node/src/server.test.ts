@@ -24,7 +24,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { version } from "../package.json";
 import type { AgentProgram } from "./acp/agents";
@@ -471,6 +471,27 @@ test("a file is kept for the agent to read, and the log only says where it is", 
   expect(kept().some((path) => path.startsWith(sessionId) && path.endsWith("..-价格 2027.txt"))).toBe(true);
   await ask("session/remove", { sessionId });
   expect(kept()).toEqual([]);
+});
+
+test("a file that was sent is read only in its own chat, also while its prompt waits", async () => {
+  const { ask, until } = await browser();
+  const cwd = join(home, "work");
+  mkdirSync(cwd);
+  const create = async () => (await ask("session/create", { agent: "fake", cwd, config: {} })).id;
+  const sessionId = await create();
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/prompt", { sessionId, prompt: text("wait") });
+  await ask("session/prompt", { sessionId, prompt: withFile("read", "a.mov", "a") });
+  const [waiting] = await until((m) =>
+    "event" in m && m.event === "state" && m.state.queue?.length ? m.state.queue : undefined,
+  );
+  const link = waiting?.content[1];
+  if (link?.type !== "resource_link") throw new Error("It is no file");
+  const path = fileURLToPath(link.uri);
+  expect(await ask("file/read", { sessionId, path, media: true })).toMatchObject({ kind: "media", bytes: 1 });
+  const other = await create();
+  await expect(ask("file/read", { sessionId: other, path })).rejects.toThrow("outside the chat's folder");
+  await ask("session/cancel", { sessionId });
 });
 
 test("a waiting prompt is taken back as it was sent, with its file and its picture", async () => {
