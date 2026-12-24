@@ -15,10 +15,13 @@ const STEPS: StepProps[] = import.meta.env.DEV
       { what: "Then start it", command: "vn" },
     ]
 
-/** How this computer gets Veynode. */
-export const InstallSteps = () => (
+/** Where it is installed already. */
+const START: StepProps = { what: "Run this in a terminal", command: STEPS.at(-1)!.command }
+
+/** How this computer gets Veynode. `onlyStart`: how it starts again. */
+export const InstallSteps = ({ onlyStart = false }: { onlyStart?: boolean }) => (
   <ul className="flex w-full flex-col gap-4">
-    {STEPS.map(({ what, command }) => (
+    {(onlyStart ? [START] : STEPS).map(({ what, command }) => (
       <li key={command} className="flex flex-col gap-1.5">
         <p className="px-3 text-sm text-muted-foreground">{what}</p>
         <Terminal command={command} output="" />
