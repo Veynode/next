@@ -163,8 +163,8 @@ function OpenedWorkflow({ item, onAsked }: { item: WorkflowItem; onAsked: (() =>
 function Head({ words, onAsked, ...state }: StateProps & { words: string; onAsked: (() => void) | undefined }) {
   const rise = useRise(words)
   return (
-    <DialogHeader className="pr-10">
-      <DialogTitle className="leading-normal">
+    <DialogHeader>
+      <DialogTitle>
         <span ref={rise} className="line-clamp-1">
           {words}
         </span>

@@ -17,10 +17,8 @@ export const ComputerNameDialog: OverlayComponent = ({ overlay, close }) => {
   const usual = place?.view.name
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">
-          {place ? "Rename computer" : "This computer is not in Settings any more"}
-        </DialogTitle>
+      <DialogHeader>
+        <DialogTitle>{place ? "Rename computer" : "This computer is not in Settings any more"}</DialogTitle>
       </DialogHeader>
       {place && (
         <RenameForm

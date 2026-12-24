@@ -25,8 +25,8 @@ export const PasskeyDialog: OverlayComponent = ({ close }) => {
   })
   const isReady = addPasskey && name.trim() !== "" && !adding.isPending
   const header = (
-    <DialogHeader className="pr-10">
-      <DialogTitle className="leading-normal">Add a passkey</DialogTitle>
+    <DialogHeader>
+      <DialogTitle>Add a passkey</DialogTitle>
       <DialogDescription>
         {addPasskey === null
           ? "This browser cannot make one here."

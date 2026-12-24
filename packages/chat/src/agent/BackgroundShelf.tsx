@@ -80,7 +80,7 @@ export function BackgroundShelf({
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent className="gap-3">
             <DialogHeader>
-              <DialogTitle className="leading-normal">{TITLE}</DialogTitle>
+              <DialogTitle>{TITLE}</DialogTitle>
             </DialogHeader>
             <ul data-slot="task-list" className="-mx-6">
               {rows}

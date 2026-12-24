@@ -40,8 +40,8 @@ export const ServerDialog: OverlayComponent = ({ overlay, close }) => {
       : "Not connected"
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">{title}</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
       </DialogHeader>
       {place && <ServerForm node={place.node} onDone={close} />}
     </>
@@ -57,8 +57,8 @@ export const EditServerDialog: OverlayComponent = ({ overlay, close }) => {
   const server = place?.view.servers.find((one) => one.name === name)
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">{server ? `Edit ${name}` : `${name} is not here`}</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>{server ? `Edit ${name}` : `${name} is not here`}</DialogTitle>
       </DialogHeader>
       {place && server && <ServerForm node={place.node} server={server} onDone={close} />}
     </>
@@ -168,8 +168,8 @@ export const ServerClientDialog: OverlayComponent = ({ overlay, close }) => {
   const idField = useShake(error)
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">Sign in to {name}</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>Sign in to {name}</DialogTitle>
         <DialogDescription>
           This service only lets in apps that it knows. Create one in its developer settings, with the redirect address
           below, and enter its client ID here.

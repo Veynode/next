@@ -104,8 +104,8 @@ function Choices({
   if (!one)
     return (
       <>
-        <DialogHeader className="pr-10">
-          <DialogTitle className="leading-normal">{waiting ?? "This tab was closed"}</DialogTitle>
+        <DialogHeader>
+          <DialogTitle>{waiting ?? "This tab was closed"}</DialogTitle>
         </DialogHeader>
         {waiting === "Tab" && <Spinner className="mx-auto" />}
       </>

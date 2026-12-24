@@ -63,10 +63,8 @@ export const SendLaterDialog: OverlayComponent = ({ overlay, close }) => {
 
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">
-          {!session ? missing : hadWords ? "Send later" : "Nothing is written yet"}
-        </DialogTitle>
+      <DialogHeader>
+        <DialogTitle>{!session ? missing : hadWords ? "Send later" : "Nothing is written yet"}</DialogTitle>
       </DialogHeader>
       {session && hadWords && (
         <>

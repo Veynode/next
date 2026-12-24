@@ -25,8 +25,8 @@ export const FolderDialog: OverlayComponent = ({ overlay }) => {
   const path = session?.cwd
   if (path === undefined)
     return (
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">{missing}</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>{missing}</DialogTitle>
       </DialogHeader>
     )
   return (

@@ -101,8 +101,8 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
   const where = useWhere()
   if (!session)
     return (
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">{missing}</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>{missing}</DialogTitle>
       </DialogHeader>
     )
   return (

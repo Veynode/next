@@ -63,8 +63,8 @@ export const LinkDialog: OverlayComponent = ({ close }) => {
   }, [asked, close])
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">Open this link?</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>Open this link?</DialogTitle>
         <DialogDescription className="line-clamp-3 break-all">{asked?.url}</DialogDescription>
       </DialogHeader>
       {asked && <Ways link={asked} onChosen={close} />}

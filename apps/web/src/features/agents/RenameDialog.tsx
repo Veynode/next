@@ -17,8 +17,8 @@ export const RenameDialog: OverlayComponent = ({ overlay, close }) => {
   })
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">
+      <DialogHeader>
+        <DialogTitle>
           {session ? (session.agent === undefined ? "Rename terminal" : "Rename chat") : missing}
         </DialogTitle>
       </DialogHeader>

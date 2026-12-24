@@ -16,7 +16,7 @@ export const RecoveryCodeDialog: OverlayComponent = ({ close }) => {
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="leading-normal">Make a new recovery code?</DialogTitle>
+        <DialogTitle>Make a new recovery code?</DialogTitle>
         <DialogDescription>
           It opens your account if you forget the password. The old one stops working.
         </DialogDescription>

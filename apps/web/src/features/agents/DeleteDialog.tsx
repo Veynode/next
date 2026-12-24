@@ -13,8 +13,8 @@ export const DeleteDialog: OverlayComponent = ({ overlay, close }) => {
   const { session, missing } = useSessionOf(overlay)
   if (!session)
     return (
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">{missing}</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>{missing}</DialogTitle>
       </DialogHeader>
     )
   const { id, title, agent } = session
@@ -28,7 +28,7 @@ export const DeleteDialog: OverlayComponent = ({ overlay, close }) => {
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="line-clamp-2 leading-normal wrap-anywhere">Delete “{title}”?</DialogTitle>
+        <DialogTitle className="line-clamp-2 wrap-anywhere">Delete “{title}”?</DialogTitle>
         <DialogDescription>
           Anything running in it stops.{agent !== undefined && " The agent may keep its own copy."}
         </DialogDescription>

@@ -26,8 +26,8 @@ export const PasswordDialog: OverlayComponent = ({ close }) => {
   }
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">Change password</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>Change password</DialogTitle>
       </DialogHeader>
       <form
         className="flex flex-col gap-4"

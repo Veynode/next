@@ -10,9 +10,7 @@ export const AppMicrophoneDialog: OverlayComponent = ({ overlay: { param = "" },
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="line-clamp-2 leading-normal wrap-anywhere">
-          Let “{serverOf(param)}” use the microphone?
-        </DialogTitle>
+        <DialogTitle className="line-clamp-2 wrap-anywhere">Let “{serverOf(param)}” use the microphone?</DialogTitle>
         <DialogDescription>
           Its App can listen while it is open. You can change this in Settings, under MCP servers.
         </DialogDescription>

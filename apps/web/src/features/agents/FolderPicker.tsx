@@ -116,8 +116,8 @@ function FolderChoices({
   const { folder, problem, go, creates, naming, setNaming } = useWalk(place, value)
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">Work in</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>Work in</DialogTitle>
       </DialogHeader>
       <DialogScroll className="flex scroll-pt-15 flex-col gap-3 *:flex-none">
         {recent.length > 0 && (

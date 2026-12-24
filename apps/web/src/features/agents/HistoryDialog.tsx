@@ -18,10 +18,8 @@ export const HistoryDialog: OverlayComponent = ({ overlay, close }) => {
   const place = places.find(({ id }) => id === computerId)
   if (place) return <History place={place} agent={agent} close={close} />
   return (
-    <DialogHeader className="pr-10">
-      <DialogTitle className="leading-normal">
-        {status === "online" ? "This computer is not in Settings any more" : "Not connected"}
-      </DialogTitle>
+    <DialogHeader>
+      <DialogTitle>{status === "online" ? "This computer is not in Settings any more" : "Not connected"}</DialogTitle>
     </DialogHeader>
   )
 }
@@ -36,8 +34,8 @@ function History({ place, agent, close }: { place: Place; agent: string; close: 
   const name = place.view.agents.find(({ id }) => id === agent)?.name ?? "this agent"
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="truncate leading-normal">Earlier chats of {name}</DialogTitle>
+      <DialogHeader>
+        <DialogTitle className="truncate">Earlier chats of {name}</DialogTitle>
       </DialogHeader>
       <SearchInput
         label="Search by title or folder"

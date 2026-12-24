@@ -9,7 +9,7 @@ import { Switch } from "./switch"
 /** The head of a dialog about one thing: its icon, its name and, quieter, where it is. */
 export function DialogSubject({ icon, name, place }: { icon: ReactNode; name: ReactNode; place?: ReactNode }) {
   return (
-    <DialogHeader className="flex-row items-center gap-3 pr-10 text-left">
+    <DialogHeader className="flex-row items-center gap-3 text-left">
       {icon}
       <div className="min-w-0">
         <DialogTitle className="truncate leading-6">{name}</DialogTitle>

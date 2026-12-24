@@ -19,8 +19,8 @@ export const AgentSignInDialog: OverlayComponent = ({ overlay, close }) => {
   const agent = place?.view.agents.find((one) => one.id === id)
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">
+      <DialogHeader>
+        <DialogTitle>
           {agent
             ? `Sign in to ${agent.name}`
             : status === "online"

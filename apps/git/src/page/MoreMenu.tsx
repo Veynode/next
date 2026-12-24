@@ -70,8 +70,8 @@ export function MoreMenu({ title, busy, deeds }: MoreMenuProps) {
     <Dialog open={open} onOpenChange={(to) => setOpen(to)}>
       <DialogTrigger render={button}>{dots}</DialogTrigger>
       <DialogContent>
-        <DialogHeader className="pr-10">
-          <DialogTitle className="truncate leading-normal">{title}</DialogTitle>
+        <DialogHeader>
+          <DialogTitle className="truncate">{title}</DialogTitle>
         </DialogHeader>
         <DeedCards deeds={deeds} close={() => setOpen(false)} />
       </DialogContent>

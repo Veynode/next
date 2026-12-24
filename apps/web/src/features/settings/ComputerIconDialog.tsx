@@ -14,8 +14,8 @@ export const ComputerIconDialog: OverlayComponent = ({ overlay }) => {
   const set = useMutation(nodeMutation("config/set", place?.node))
   if (!place)
     return (
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">This computer is not in Settings any more</DialogTitle>
+      <DialogHeader>
+        <DialogTitle>This computer is not in Settings any more</DialogTitle>
       </DialogHeader>
     )
   return (

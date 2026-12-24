@@ -25,10 +25,8 @@ export const UpdateDialog: OverlayComponent = () => {
   const waits = shown.some(({ view }) => view.update?.next && !view.update.byHand && view.config.autoUpdate)
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">
-          {shown.length > 0 || pageIsOld ? "Update Veynode" : "Veynode is up to date"}
-        </DialogTitle>
+      <DialogHeader>
+        <DialogTitle>{shown.length > 0 || pageIsOld ? "Update Veynode" : "Veynode is up to date"}</DialogTitle>
         {waits && (
           <DialogDescription>
             Or leave it: it updates by itself once nobody has used it for ten minutes.

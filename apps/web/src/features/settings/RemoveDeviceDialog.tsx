@@ -18,8 +18,8 @@ export const RemoveDeviceDialog: OverlayComponent = ({ overlay, close }) => {
   if (device && device !== shown) setShown(device)
   if (!shown)
     return (
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">
+      <DialogHeader>
+        <DialogTitle>
           {account === undefined ? "Remove a device" : "This device is not in your account any more"}
         </DialogTitle>
       </DialogHeader>
@@ -29,9 +29,7 @@ export const RemoveDeviceDialog: OverlayComponent = ({ overlay, close }) => {
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="line-clamp-2 leading-normal wrap-anywhere">
-          Remove “{name}” from your account?
-        </DialogTitle>
+        <DialogTitle className="line-clamp-2 wrap-anywhere">Remove “{name}” from your account?</DialogTitle>
         <DialogDescription>
           {kind === "computer"
             ? "Your other devices cannot reach it any more. Its chats stay on it."

@@ -13,8 +13,8 @@ export const AnswerDialog: OverlayComponent = ({ overlay, close }) => {
   const { session, missing } = useSessionOf(overlay)
   if (session) return <Question session={session} close={close} />
   return (
-    <DialogHeader className="pr-10">
-      <DialogTitle className="leading-normal">{missing}</DialogTitle>
+    <DialogHeader>
+      <DialogTitle>{missing}</DialogTitle>
     </DialogHeader>
   )
 }

@@ -155,8 +155,8 @@ function BranchSheet(props: ShapeProps) {
     >
       <DialogTrigger render={button}>{children}</DialogTrigger>
       <DialogContent>
-        <DialogHeader className="pr-10">
-          <DialogTitle className="leading-normal">{title}</DialogTitle>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <div className="flex flex-col gap-3">
           {searched && (

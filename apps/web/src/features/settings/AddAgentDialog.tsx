@@ -32,8 +32,8 @@ export const AddAgentDialog: OverlayComponent = ({ overlay, close }) => {
   const where = place && places.length > 1 ? ` to ${place.isHere ? "this computer" : place.name}` : ""
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">
+      <DialogHeader>
+        <DialogTitle>
           {place
             ? `Add your own agent${where}`
             : status === "online"
