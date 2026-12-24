@@ -8,7 +8,7 @@ import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useRef, 
 
 import type { Place } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
-import { computerUser, useStopComputerUse } from "../../shell/computer-use"
+import { computerUseQuery, computerUser, useStopComputerUse } from "../../shell/computer-use"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { areKeysFree } from "../../shell/keys-free"
 import { NotConnected } from "../../shell/NotConnected"
@@ -16,7 +16,6 @@ import { Empty, TitleBar } from "../../shell/Page"
 import { useIsVisible } from "../../shell/use-visible"
 import { FullScreenBar } from "./FullScreenBar"
 import { cssOf, Pointer, type Shape, shapeOf } from "./Pointer"
-import { permissionsQuery } from "./queries"
 import { type DesktopScreen, openScreen } from "./screen"
 import { ScrollStick } from "./ScrollStick"
 import { SoundPanel } from "./SoundPanel"
@@ -111,7 +110,7 @@ export function Desktop({
   const full = useFullScreen(isOpen && shown && error === undefined)
 
   // The engine needs the same permissions, and only says that it could not start.
-  const { data: use } = useQuery({ ...permissionsQuery(place), enabled: error !== undefined && online })
+  const { data: use } = useQuery({ ...computerUseQuery(place), enabled: error !== undefined && online })
 
   useEffect(() => {
     // Unseen it would go on in both computers. The last picture stays until the next one.
