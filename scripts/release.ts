@@ -85,7 +85,7 @@ async function pack(folder: string, kind: string | undefined, more: object): Pro
     ...{ name: nameOf(kind), version, license: "AGPL-3.0-only" },
     homepage: "https://veynode.com/next/",
     // As GitHub writes it: npm compares it to where a release comes from, letter by letter.
-    repository: { type: "git", url: "git+https://github.com/Veynode/next.git" },
+    repository: { type: "git", url: "git+https://github.com/Veynode/veynode.git" },
     ...more,
   };
   await Bun.write(join(folder, "package.json"), `${JSON.stringify(about, null, 2)}\n`);
