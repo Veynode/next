@@ -92,11 +92,23 @@ export function sentenceOf({ kind, agent, words, advice }: Failure): string {
   return words ?? `${agent} could not go on`;
 }
 
-/** When the limit is over that the last turn reached. Undefined when it reached none, or nobody knows. */
-export function resetIn(log: Log): number | undefined {
+/** Why the last turn failed, if it did. */
+function lastFailure(log: Log): Failure | undefined {
   if (!log.hasFailed) return undefined;
   const [event] = log.only(["error"], log.last(["error"]));
-  return event?.type === "error" && event.failure?.kind === "limit" ? event.failure.resetsAt : undefined;
+  return event?.type === "error" ? event.failure : undefined;
+}
+
+/** When the limit is over that the last turn reached. Undefined when it reached none, or nobody knows. */
+export function resetIn(log: Log): number | undefined {
+  const failure = lastFailure(log);
+  return failure?.kind === "limit" ? failure.resetsAt : undefined;
+}
+
+/** Whether another turn now would fail as the last one did, until the limit is over or the person has signed in. */
+export function wouldFailToo(log: Log): boolean {
+  const kind = lastFailure(log)?.kind;
+  return kind === "limit" || kind === "sign_in";
 }
 
 const GO_ON: ContentBlock[] = [{ type: "text", text: "Continue" }];

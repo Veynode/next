@@ -60,7 +60,17 @@ import { STOP_TASK, TASKS_WANTED, type Unlisted } from "./claude-tasks";
 import { ClaudeTimers } from "./claude-timers";
 import { type ClaudeTaskNews, workflowAfter } from "./claude-workflow";
 import type { AgentConnection } from "./connection";
-import { failureIn, failureOf, isUnanswered, onceMore, resetIn, retryIn, sentenceOf, wantsSignIn } from "./failures";
+import {
+  failureIn,
+  failureOf,
+  isUnanswered,
+  onceMore,
+  resetIn,
+  retryIn,
+  sentenceOf,
+  wantsSignIn,
+  wouldFailToo,
+} from "./failures";
 import { handoff, LEFT_OUT, transcriptOf } from "./handoff";
 import { lastMessage, lastWords } from "./last-words";
 import type { Correspondent } from "./letters";
@@ -454,12 +464,14 @@ export class AgentSession extends BaseSession implements Correspondent {
   reportBack(): void {
     if (this.askers.length === 0 || this.#draft || this.over || this.#isBusy) return;
     // It goes on when the limit is over, or when the person has answered.
-    if (this.session.status !== "idle" || this.#queue.length > 0 || this.#later.goesOnAt !== null) return;
+    if (this.session.status !== "idle" || this.#later.goesOnAt !== null) return;
     const { events } = this;
     const said = lastMessage(events, LONGEST_REPORT);
     const at = events.last(["prompt", "turn_end", "error"]);
     if (at === undefined) return;
     const last = events.at(at);
+    // After a failure what waits does not go by itself.
+    if (this.#queue.length > 0 && last.type !== "error") return;
     if (last.type === "error") this.#letters.report(this, "failed", last.message, true);
     else if (last.type === "turn_end" && last.stopReason === "cancelled")
       this.#letters.report(
@@ -809,11 +821,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#use();
     try {
       if (content) await this.#turns([content], how);
-      for (;;) {
+      for (let isFirst = !content; ; isFirst = false) {
         // It may bring back what the turn did not take any more.
         await this.#steering;
         const next = this.#next();
-        if (next.length === 0) break;
+        // Then what waits goes with what is asked next, or when the person says so.
+        if (next.length === 0 || (!isFirst && wouldFailToo(this.events))) break;
         this.#setQueue(this.#queue.slice(next.length));
         await this.#turns(
           next.map((prompt) => prompt.content),

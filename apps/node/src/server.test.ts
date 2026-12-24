@@ -883,6 +883,19 @@ test("a letter of another chat waits for the end of a limit as well, and does no
   expect(events.at(-1)?.type).toBe("error");
 });
 
+test("what waits is not sent into the limit that the turn before it reached, and goes after that was tried again", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("limit");
+  await ask("session/prompt", { sessionId, prompt: text("next") });
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("error");
+  expect((await ask("session/open", { sessionId, after: 0 })).state.queue).toMatchObject([{ content: text("next") }]);
+  await ask("session/retry", { sessionId });
+  await entry("turn_end", 2);
+  const { events } = await ask("session/open", { sessionId, after: 0 });
+  expect(kinds(events)).toEqual(["prompt", "error", "prompt", "update", "turn_end", "prompt", "update", "turn_end"]);
+});
+
 test("a prompt that finds the agent gone but not its adapter goes to a new one, as the first of a chat too", async () => {
   const { ask, begin, entry } = await browser();
   writeFileSync(join(home, "forgets"), "");
