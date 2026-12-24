@@ -260,6 +260,16 @@ test.if(published() !== undefined)("an agent and a person who come at the same t
   expect(ofPages().filter((line) => line === "Target.createTarget")).toHaveLength(1);
 });
 
+test.if(published() !== undefined)("a page that nobody watches rests, and draws again for an agent", async () => {
+  const { watching, opened } = open();
+  await opened;
+  watching.leave();
+  while (!ofPages().includes("Page.captureScreenshot")) await new Promise(setImmediate);
+  await look();
+  const drawn = ofPages().filter((line) => /Screen/.test(line));
+  expect(drawn).toEqual(["Page.captureScreenshot", "Page.startScreencast", "Page.stopScreencast"]);
+});
+
 test.if(published() !== undefined)("an agent hears at once what the page waits for", async () => {
   await look();
   const { watching, opened } = open();
