@@ -108,6 +108,10 @@ const RESIZED_MS = 100;
 const MOST_POPUPS = 4;
 /** A second of sound. */
 const MOST_UNHEARD = 50;
+/** Says to each document of a page that nobody watches it any more, also to one that comes later. */
+const LEAVES = { source: `globalThis.${LENT}?.leave()`, runImmediately: true };
+/** A page that hangs never says that it has heard so. */
+const LEAVE_MS = 1000;
 /** What a page opens there is there a moment after it says so. */
 const OPENED = { tries: 20, ms: 50 };
 /** Of a page until who watches it gives it theirs. */
@@ -329,9 +333,8 @@ export class WebPages {
           void this.#command(tab, "Veynode.hide", {}).catch(() => {});
           // Nobody answers it any more, and the page would wait for ever.
           void this.#command(tab, "Page.handleJavaScriptDialog", { accept: false }).catch(() => {});
-          // Each document of it, also one that comes later. For the next one who watches there is a session without it.
-          const leaves = { source: `globalThis.${LENT}?.leave()`, runImmediately: true };
-          void this.#command(tab, "Page.addScriptToEvaluateOnNewDocument", leaves).catch(() => {});
+          // For the next one who watches there is a session without it.
+          void this.#command(tab, "Page.addScriptToEvaluateOnNewDocument", LEAVES).catch(() => {});
           if (isYours(tab.engine)) this.#giveBack(tab);
           this.#restTab(tabId, tab);
         },
@@ -925,13 +928,26 @@ export class WebPages {
     if (isYours(id)) this.#linking?.abort();
     const running = this.#browsers.get(id);
     this.#browsers.delete(id);
-    const ended = Promise.all([running?.then(({ process }) => process.end()).catch(() => {}), this.#ending.get(id)]);
+    const end = async (browser: Running) => {
+      if (isYours(id)) await this.#leaveAll(browser);
+      await browser.process.end();
+    };
+    const ended = Promise.all([running?.then(end).catch(() => {}), this.#ending.get(id)]);
     const through = ended.then(after);
     this.#ending.set(
       id,
       through.catch(() => {}),
     );
     return through;
+  }
+
+  /** The pages of the person's own browser stay there, and those that are watched would wait for who does. */
+  async #leaveAll({ id, process }: Running): Promise<void> {
+    const watched = [...this.#pages.values()].filter(({ tab, page }) => page.browser.id === id && tab.viewer);
+    const told = watched.map(({ page }) =>
+      process.send("Page.addScriptToEvaluateOnNewDocument", LEAVES, page.sessionId).catch(() => {}),
+    );
+    if (told.length > 0) await Promise.race([Promise.all(told), Bun.sleep(LEAVE_MS)]);
   }
 
   /** The browser with this id, started if it does not run. */

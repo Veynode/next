@@ -9,7 +9,7 @@ export type Wants = Pick<WebWants, "id" | "site" | "devices">
 type Waiting = Wants & {
   /** The document that asks. Of a page in this window that is not known. */
   from?: number
-  answer: (allowed: boolean, lasts: boolean) => Promise<void>
+  answer: (allowed: boolean, lasts: WebDevice[]) => Promise<void>
 }
 /** One that is open here, or will be again once the page is watched. */
 type Use = {
@@ -71,6 +71,8 @@ export class Devices {
   #isWatched = false
   /** Another number with each page: the browser may call a document of the next one as it did one of the last. */
   #era = 0
+  /** Another number each time the person takes back what they have allowed. */
+  #stops = 0
 
   constructor(page: Page, opens = OPENS) {
     this.#page = page
@@ -97,11 +99,12 @@ export class Devices {
     const devices = DEVICES.filter((device) => wanted.devices.includes(device))
     const site = await this.#siteOf(from)
     if (era !== this.#era) return
-    const answer = async (isAllowed: boolean, lasts: boolean) => {
-      if (isAllowed) await this.#open(devices, from, this.#keyOf(site), camera)
-      if (era === this.#era) await this.#call(from, "answer", [want, isAllowed, lasts]).catch(() => this.left(from))
+    const answer = async (isAllowed: boolean, lasts: WebDevice[]) => {
+      const has = isAllowed && (await this.#open(devices, from, this.#keyOf(site), camera))
+      const given = [want, has, has === isAllowed ? lasts : []]
+      if (era === this.#era) await this.#call(from, "answer", given).catch(() => this.left(from))
     }
-    if (!site.startsWith("https://") && !isLocalAddress(site)) return answer(false, true)
+    if (!site.startsWith("https://") && !isLocalAddress(site)) return answer(false, devices)
     this.#ask({ id: ++count, site, devices, from, answer })
   }
   async #has(from: number, device: WebDevice): Promise<void> {
@@ -116,7 +119,7 @@ export class Devices {
 
   /** A page in this window wants them. */
   askedHere({ id, site, devices }: WebWants): void {
-    const answer = async (isAllowed: boolean, lasts: boolean) => {
+    const answer = async (isAllowed: boolean, lasts: WebDevice[]) => {
       const { refused } = await this.#page.ask<{ refused?: WebDevice }>("Veynode.allow", {
         id,
         allowed: isAllowed,
@@ -166,9 +169,13 @@ export class Devices {
     this.#drop(isAnswered)
     for (const one of answered) void this.#answer(one, isAllowed)
   }
-  async #answer({ devices, answer }: Waiting, isAllowed: boolean | undefined): Promise<void> {
+  async #answer({ site, devices, answer }: Waiting, isAllowed: boolean | undefined): Promise<void> {
+    const known = allowed.get(this.#keyOf(site))
+    // Who wants no camera in a call that hears them already goes on being heard.
+    const others = devices.filter((device) => !known?.has(device))
+    const blocked = others.length > 0 ? others : devices
     try {
-      await answer(isAllowed === true, isAllowed !== undefined)
+      await answer(isAllowed === true, isAllowed === undefined ? [] : isAllowed ? devices : blocked)
     } catch (error) {
       // The page can be another one by then.
       if (!isAllowed) return
@@ -176,21 +183,24 @@ export class Devices {
       const which = devices.join(" and the ")
       if (name === "NotAllowedError") toast.error(`This browser does not let Veynode use the ${which}`)
       else toast.error(`The ${which} could not be used`, { detail: message })
-      await answer(false, false).catch(() => {})
+      await answer(false, []).catch(() => {})
     }
     this.#page.changed()
   }
 
-  async #open(devices: WebDevice[], from: number, key: string, camera: MediaTrackConstraints): Promise<void> {
+  /** Whether the page has them then: the person can have taken them back meanwhile. */
+  async #open(devices: WebDevice[], from: number, key: string, camera: MediaTrackConstraints): Promise<boolean> {
     if (!("mediaDevices" in navigator)) throw new Error("Veynode itself has to be open with https for that")
-    const era = this.#era
-    const had = devices.filter((device) => this.#uses.get(device)?.by.has(from))
+    const [era, stops] = [this.#era, this.#stops]
+    const isOver = () => era !== this.#era || stops !== this.#stops
+    const added: WebDevice[] = []
     try {
       if (this.#isWatched && devices.length > 1 && !devices.some((device) => this.#uses.has(device)))
         await this.#opens.askForBoth(camera)
       for (const device of devices) {
-        if (era !== this.#era) return
+        if (isOver()) return false
         const use = this.#useOf(device, camera)
+        if (!use.by.has(from)) added.push(device)
         use.by.set(from, key)
         if (device === "camera" && JSON.stringify(use.camera) !== JSON.stringify(camera)) {
           // It may be the other side of the phone that it wants now.
@@ -200,15 +210,17 @@ export class Devices {
         await this.#start(device, use)
       }
     } catch (error) {
-      if (era !== this.#era) return
-      for (const device of devices) {
-        if (!had.includes(device)) this.#leave(device, from)
-        // It was closed to be opened anew for this one.
-        const use = this.#uses.get(device)
-        if (use && !use.stop) this.#end(device)
-      }
+      if (isOver()) return false
+      for (const device of added) this.#leave(device, from)
+      // It was closed to be opened anew for this one.
+      for (const device of devices) if (this.#isWatched && !this.#uses.get(device)?.stop) this.#end(device)
       throw error
     }
+    const has = (device: WebDevice) => {
+      const use = this.#uses.get(device)
+      return use?.by.has(from) && (!this.#isWatched || use.opened)
+    }
+    return !isOver() && devices.every(has)
   }
 
   async #start(device: WebDevice, use: Use): Promise<void> {
@@ -229,11 +241,14 @@ export class Devices {
         ended: () => isOver || this.#end(device),
       })
     } catch (error) {
-      if (isOver) return
+      if (isOver) return use.opened
       use.opened = use.stop = undefined
       throw error
     }
-    if (isOver) end()
+    if (!isOver) return
+    end()
+    // Who has waited for this one waits for the one that is opened in its place.
+    return use.opened
   }
 
   #send(use: Use, device: WebDevice, given: unknown[]): void {
@@ -290,6 +305,7 @@ export class Devices {
   }
   /** The person takes back what they have allowed. */
   stop(): void {
+    this.#stops++
     for (const { by } of this.#uses.values()) for (const key of by.values()) allowed.delete(key)
     for (const device of this.used) this.#end(device, true)
   }

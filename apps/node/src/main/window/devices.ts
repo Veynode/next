@@ -45,7 +45,8 @@ export function askForDevices(
   waiting.set(id, async ({ allowed, lasts }) => {
     let refused: WebDevice | undefined;
     if (allowed) for (const kind of mediaTypes) if (!refused && !(await systemLets(kind))) refused = NAMES[kind];
-    if (lasts && !refused) for (const kind of mediaTypes) saidIn(page).set(`${site} ${kind}`, allowed);
+    const about = refused ? [] : mediaTypes.filter((kind) => lasts.includes(NAMES[kind]));
+    for (const kind of about) saidIn(page).set(`${site} ${kind}`, allowed);
     answer(allowed && !refused);
     return refused ? { refused } : {};
   });

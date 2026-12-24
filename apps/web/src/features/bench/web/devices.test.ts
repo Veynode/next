@@ -50,8 +50,8 @@ test("a site that the person has allowed is not asked about again, until they ta
   await decide(true)
   await wants(1, 2, "microphone")
   expect(told).toEqual([
-    ["answer", 1, true, true],
-    ["answer", 2, true, true],
+    ["answer", 1, true, ["microphone"]],
+    ["answer", 2, true, ["microphone"]],
   ])
   // Another device, and another site in the same page.
   await wants(1, 3, "microphone", "camera")
@@ -60,9 +60,10 @@ test("a site that the person has allowed is not asked about again, until they ta
   await decide(false)
   expect(devices.wants).toMatchObject({ site: "https://b.test" })
   await decide(undefined)
+  // It is still heard: what it may not is only the camera.
   expect(told.slice(2)).toEqual([
-    ["answer", 3, false, true],
-    ["answer", 1, false, false],
+    ["answer", 3, false, ["camera"]],
+    ["answer", 1, false, []],
   ])
   devices.stop()
   expect(devices.used).toEqual([])
@@ -78,8 +79,8 @@ test("an answer is for the question that was read, and for the same one that was
   const read = devices.wants!
   await decide(true)
   expect(told).toEqual([
-    ["answer", 1, true, true],
-    ["answer", 2, true, true],
+    ["answer", 1, true, ["microphone"]],
+    ["answer", 2, true, ["microphone"]],
   ])
   // The second press of two.
   devices.decide(read, true)
@@ -98,8 +99,8 @@ test("a local address is another site in each session, and one that anybody on t
   await second.wants(3, 1, "camera")
   expect(second.devices.wants).toBeUndefined()
   expect(second.told.slice(1)).toEqual([
-    ["answer", 1, false, true],
-    ["answer", 1, false, true],
+    ["answer", 1, false, ["camera"]],
+    ["answer", 1, false, ["camera"]],
   ])
 })
 
@@ -150,7 +151,7 @@ test("a camera that fails takes nothing from a page that hears the person alread
   await decide(true)
   await wants(1, 2, "microphone", "camera")
   await decide(true)
-  expect(told.at(-1)).toEqual(["answer", 2, false, false])
+  expect(told.at(-1)).toEqual(["answer", 2, false, []])
   expect([opened, devices.used]).toEqual([["microphone"], ["microphone"]])
 })
 
@@ -162,8 +163,64 @@ test("who asks while a device is being opened hears how that went", async () => 
   await wants(1, 2, "microphone")
   await decide(true)
   expect(told).toEqual([
-    ["answer", 1, false, false],
-    ["answer", 2, false, false],
+    ["answer", 1, false, []],
+    ["answer", 2, false, []],
   ])
   expect(devices.used).toEqual([])
+})
+
+test("what is taken back while more is being opened stays off", async () => {
+  const { devices, told, opened, gate, wants, decide } = open("1", { 1: "https://i.test" })
+  devices.watch(true)
+  await wants(1, 1, "camera")
+  await decide(true)
+  // The microphone is on its way.
+  await wants(1, 2, "microphone", "camera")
+  devices.decide(devices.wants!, true)
+  devices.stop()
+  for (let i = 0; i < 5; i++) await settled()
+  expect(told.at(-1)).toEqual(["answer", 2, false, []])
+  expect([opened, devices.used]).toEqual([[], []])
+  // The browser is still asking for both, and only the other question has got something.
+  const asked = Promise.withResolvers<void>()
+  gate.asked = asked.promise
+  await wants(1, 3, "microphone", "camera")
+  await wants(1, 4, "microphone")
+  await decide(true)
+  expect(opened).toEqual(["microphone"])
+  devices.stop()
+  asked.resolve()
+  for (let i = 0; i < 5; i++) await settled()
+  expect(told.at(-1)).toEqual(["answer", 3, false, []])
+  expect([opened, devices.used]).toEqual([[], []])
+})
+
+test("a question for both that fails takes nothing from another one of the same page", async () => {
+  const { devices, told, opened, gate, wants, decide } = open("1", { 1: "https://j.test" })
+  const asked = Promise.withResolvers<void>()
+  gate.asked = asked.promise
+  devices.watch(true)
+  await wants(1, 1, "microphone", "camera")
+  await wants(1, 2, "microphone")
+  await decide(true)
+  asked.reject(new Error("There is no camera"))
+  for (let i = 0; i < 5; i++) await settled()
+  expect(told).toEqual([
+    ["answer", 2, true, ["microphone"]],
+    ["answer", 1, false, []],
+  ])
+  expect([opened, devices.used]).toEqual([["microphone"], ["microphone"]])
+})
+
+test("who looks away while a device is being opened, and back, hears how the second try went", async () => {
+  const { devices, told, opened, missing, wants } = open("1", { 1: "https://k.test" })
+  devices.watch(true)
+  await wants(1, 1, "microphone")
+  missing.add("microphone")
+  devices.decide(devices.wants!, true)
+  devices.watch(false)
+  devices.watch(true)
+  for (let i = 0; i < 5; i++) await settled()
+  expect(told.at(-1)).toEqual(["answer", 1, false, []])
+  expect([opened, devices.used]).toEqual([[], []])
 })

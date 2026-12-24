@@ -18,8 +18,8 @@ export type Lent = {
   begin: () => void
   /** Nobody does any more: what was lent is silent. After a while it is as if it was unplugged. */
   leave: () => void
-  /** Whether it gets what it wanted. `lasts`: that is so for as long as the page is there. */
-  answer: (want: number, allowed: boolean, lasts: boolean) => void
+  /** Whether it gets what it wanted. `lasts`: of which that is so for as long as the page is there. */
+  answer: (want: number, allowed: boolean, lasts: WebDevice[]) => void
   /** PCM of 48 kHz, mono, 16 bit, in base64. */
   hear: (pcm: string) => void
   /** A frame of VP8, in base64. */
@@ -198,7 +198,7 @@ export function lend(wantName: string, lentName: string): void {
       if (want === 0 && !allowed) for (const device of DEVICES) end(device)
       const one = waiting.get(want)
       waiting.delete(want)
-      if (one && lasts) for (const device of one.devices) states[device] = allowed ? "granted" : "denied"
+      for (const device of lasts) states[device] = allowed ? "granted" : "denied"
       one?.settle(allowed)
       // It may have hung up meanwhile, and then they were opened for nobody.
       for (const device of DEVICES) giveBack(device)

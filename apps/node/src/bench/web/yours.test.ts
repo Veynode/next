@@ -184,3 +184,11 @@ test("a tab that the person closes in their browser is gone here too", async () 
   void command("Test.closed");
   expect(await ended).toBe("The page was closed");
 });
+
+test("a page that is watched there hears that nobody does any more, before the connection ends", async () => {
+  const { opened } = watch();
+  await opened;
+  const before = asked.length;
+  await pages.link(false);
+  expect(asked.slice(before)).toEqual(["Page.addScriptToEvaluateOnNewDocument"]);
+});

@@ -130,8 +130,8 @@ export type WebDevice = "microphone" | "camera";
 export const LENT = "veynodeLent";
 /** A site wants to hear or to see the person: the event `Veynode.wants`, of a page in the app's own window. */
 export type WebWants = { id: number; site: string; devices: WebDevice[] };
-/** `lasts`: it is the person's answer for as long as the page is there. */
-export type WebAllow = { id: number; allowed: boolean; lasts: boolean };
+/** `lasts`: of which it is the person's answer for as long as the page is there. */
+export type WebAllow = { id: number; allowed: boolean; lasts: WebDevice[] };
 
 /** How a page is told that it is on a phone, or on a tablet: for `Emulation.setUserAgentOverride`. `version`: Chrome's. */
 export function phoneAgent(version: string, width: number): object {
