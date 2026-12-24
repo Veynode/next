@@ -172,8 +172,11 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
             unsent={written}
             first
             onSend={async (prompt) => {
+              const from = navigator.getState().stack.at(-1)?.key
               const sessionId = await place.node.begin(agent.id, cwd, prompt)
               keepSent(queries, sessionId, prompt)
+              // Who has gone elsewhere meanwhile stays there. It is in the list.
+              if (navigator.getState().stack.at(-1)?.key !== from) return unsent.drop(NEW_CHAT)
               // In place of this page: going back leads to the list.
               startTransition(() => {
                 navigator.navigate(linkTo(sessionId), { replace: true })
