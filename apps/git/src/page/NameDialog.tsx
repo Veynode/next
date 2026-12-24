@@ -1,4 +1,15 @@
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, Spinner, Textarea, toast } from "@veynode/ui"
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  Spinner,
+  Textarea,
+  toast,
+} from "@veynode/ui"
 import { type ReactNode, useState } from "react"
 
 /** Something that gets a name: a new branch or tag, or a branch that has one. Or a commit, which gets a message. */
@@ -58,9 +69,9 @@ function Name({
   }
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">{title}</DialogTitle>
-        {at !== undefined && <p className="truncate text-sm text-muted-foreground">{at}</p>}
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        {at !== undefined && <DialogDescription className="truncate">{at}</DialogDescription>}
       </DialogHeader>
       <form
         className="flex flex-col gap-4"

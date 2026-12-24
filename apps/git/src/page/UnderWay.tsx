@@ -1,4 +1,13 @@
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Spinner, toast } from "@veynode/ui"
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  Spinner,
+  toast,
+} from "@veynode/ui"
 import { useState } from "react"
 
 import { type GitUnderWay, TAKES_ALONG } from "../git"
@@ -43,11 +52,11 @@ export function UnderWay({ conflicts, ...sides }: GitUnderWay & { conflicts: num
       </div>
       <Dialog open={asked} onOpenChange={(to) => setAsked(to)}>
         <DialogContent>
-          <DialogHeader className="pr-10">
-            <DialogTitle className="leading-normal">Abort the {what}</DialogTitle>
-            <p className="text-sm text-muted-foreground">
+          <DialogHeader>
+            <DialogTitle>Abort the {what}</DialogTitle>
+            <DialogDescription>
               The files go back to how they were before it. What you resolved is lost.
-            </p>
+            </DialogDescription>
           </DialogHeader>
           <Button
             variant="destructive"

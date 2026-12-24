@@ -1,4 +1,4 @@
-import { Button, Checkbox, Dialog, DialogContent, DialogHeader, DialogTitle } from "@veynode/ui"
+import { Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@veynode/ui"
 import { useState } from "react"
 
 import type { GitStatus } from "../git"
@@ -37,11 +37,11 @@ function Force({
   }
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">Force push</DialogTitle>
-        <p className="text-sm text-muted-foreground">
+      <DialogHeader>
+        <DialogTitle>Force push</DialogTitle>
+        <DialogDescription>
           Replaces {behind} {behind === 1 ? "commit" : "commits"} on {upstream}
-        </p>
+        </DialogDescription>
       </DialogHeader>
       <CommitList of={`refs/remotes/${upstream}`} without="HEAD" count={behind} />
       {isMain && (
