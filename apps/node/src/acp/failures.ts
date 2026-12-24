@@ -21,6 +21,9 @@ type Said = {
   actions?: string[];
 };
 
+/** An agent ended before it was ready. The message has what it wrote then, which may be pages of code. */
+export class NotStarted extends Error {}
+
 export const AUTH_REQUIRED = -32000;
 const USED_UP = -32003;
 
@@ -60,8 +63,9 @@ export function failureIn(meta: unknown, agent: string, retrying?: SessionState[
 export const wantsSignIn = ({ kind, words = "" }: Failure): boolean =>
   kind === "sign_in" || (kind === "other" && /\b(sign|log)(ged)?[ -]?in\b/i.test(words));
 
-/** What an agent's refusal to answer a request is about. Undefined for an error that is none of the agent's. */
+/** What an agent's error is about, as it refused to answer a request. Undefined for one that is none of the agent's. */
 export function failureOf(error: unknown, agent: string): Failure | undefined {
+  if (error instanceof NotStarted) return { kind: "other", agent, words: error.message };
   if (!(error instanceof RequestError)) return undefined;
   if (error.code === AUTH_REQUIRED) return { kind: "sign_in", agent };
   const data = (error.data ?? {}) as { _meta?: unknown; details?: unknown; resetsAt?: unknown };
