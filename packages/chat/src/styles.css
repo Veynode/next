@@ -632,6 +632,27 @@ html[data-stack-tight] [data-slot="chat-room"] {
     }
   }
 }
+/* One of many of the same kind, such as the agents of a workflow, has no sticker. */
+[data-slot="task-row"]:not(:has(> [data-slot="task-icon"])) {
+  grid-template-columns: minmax(0, 1fr) 52px;
+}
+[data-slot="task-group"] {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px var(--side) 2px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+[data-slot="task-list"] > :first-child > [data-slot="task-group"] {
+  padding-top: 0;
+}
+[data-slot="task-list"] [data-slot="show-more"] {
+  padding: 8px var(--side) 12px;
+  color: var(--muted-foreground);
+}
 [data-slot="task-icon"] {
   display: grid;
   place-items: center;
@@ -886,6 +907,10 @@ html[data-stack-tight] [data-slot="chat-room"] {
 /* In a window, too, all of it scrolls under the title, which stays. */
 [data-slot="dialog-content"]:has([data-slot="steps"]) {
   grid-template-rows: auto minmax(0, 1fr);
+}
+:is([data-slot="dialog-content"], [data-slot="dialog-body"]):has([data-slot="steps"][data-tall]) {
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 36rem;
 }
 [data-slot="steps"][data-alone] {
   display: flex;

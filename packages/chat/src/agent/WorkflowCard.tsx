@@ -5,26 +5,29 @@ import { spent, useSeconds } from "../parts/Elapsed"
 import { useKept } from "../parts/kept"
 import { StateMark } from "../parts/StateMark"
 import { TalkCard, TalkCardFoot } from "../parts/TalkCard"
-import { ShowMore } from "./ShowMore"
-import type { ToolItem } from "./timeline"
-import { type Phase, standingOf, TasksContext } from "./workflow"
-
-/** Of a phase, unless the person wants to see all of them. */
-const MOST_AGENTS = 10
+import type { WorkflowItem } from "./timeline"
+import { useSomeAgents } from "./use-some-agents"
+import { type Phase, TasksContext, useStanding } from "./workflow"
 
 /**
  * How a workflow goes, in the place of the call that started it: a row for each phase, with a piece of its strip for each
  * agent. It is as high at its end as it was at its beginning.
  */
-export function WorkflowCard({ item }: { item: ToolItem & { workflow: NonNullable<ToolItem["workflow"]> } }) {
-  const [open, setOpen] = useKept(`${item.id} open`, false)
+export function WorkflowCard({
+  item,
+  onSteps,
+}: {
+  item: WorkflowItem
+  /** Its agents are not shown in the card but where this leads, by the id of the call. */
+  onSteps?: ((line: string) => void) | undefined
+}) {
+  const [chosen, setOpen] = useKept(`${item.id} open`, false)
+  const open = chosen && !onSteps
   const [stopping, setStopping] = useState(false)
-  const tasks = use(TasksContext)
-  const task = tasks?.all.find(({ workflow }) => workflow?.toolCallId === item.id)
-  const { status, phases, failed, line, since } = standingOf(item.workflow, task?.workflow, tasks !== null)
+  const { status, phases, failed, line, since, task } = useStanding(item)
   const seconds = useSeconds(since)
   const digits = String(Math.max(...phases.map(({ agents }) => agents.length))).length
-  const stop = tasks?.onStop
+  const stop = use(TasksContext)?.onStop
   return (
     <TalkCard
       sticker="workflow"
@@ -54,7 +57,14 @@ export function WorkflowCard({ item }: { item: ToolItem & { workflow: NonNullabl
         ))}
       </div>
       <TalkCardFoot>
-        <Button data-wide="" variant="ghost" size="lg" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Button
+          data-wide=""
+          variant="ghost"
+          size="lg"
+          {...(onSteps
+            ? { "aria-haspopup": "dialog", onClick: () => onSteps(item.id) }
+            : { "aria-expanded": open, onClick: () => setOpen(!open) })}
+        >
           {open ? "Hide agents" : "Show agents"}
         </Button>
         {task?.canStop && status === "running" && stop && (
@@ -77,8 +87,7 @@ export function WorkflowCard({ item }: { item: ToolItem & { workflow: NonNullabl
 }
 
 function Agents({ id, phase: { agents } }: { id: string; phase: Phase }) {
-  const [all, setAll] = useKept(`${id} all`, false)
-  const shown = all ? agents : agents.slice(0, MOST_AGENTS)
+  const { shown, more } = useSomeAgents(id, agents)
   return (
     <div data-slot="workflow-agents">
       {shown.map(({ id, label, state, says, took }) => (
@@ -89,7 +98,7 @@ function Agents({ id, phase: { agents } }: { id: string; phase: Phase }) {
           <span>{took !== undefined && state !== "running" && spent(Math.round(took / 1000))}</span>
         </div>
       ))}
-      {agents.length > MOST_AGENTS && <ShowMore open={all} onOpenChange={setAll} />}
+      {more}
     </div>
   )
 }

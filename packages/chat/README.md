@@ -42,7 +42,7 @@ What went wrong is said where it happened, by these rules (`agent/failures.ts`, 
 - **`Try again` (`onRetry`) is there unless the same would only fail again.** The card goes then, and the agent works in its place: no second bubble, no old failure above an answer. The talk above stays where it is (`holdsRoom` of `MessageList`): what comes fills the room the card had, and what is left of that goes with the next message.
 - **What the agent still tries is no failure.** While it does not get through to its model, the line for thinking says so (`retrying`): "Reconnecting…".
 
-A workflow, many agents that one tool call starts, is a card (`WorkflowCard`) where that call is, with a row for each of its phases. They are all there from the beginning, so it is as high at its end: only the strips fill. How it stands comes with the session's tasks while it runs (`TasksContext`), and from the log when it is over (`agent/workflow.ts`). Its agents open at a press.
+A workflow, many agents that one tool call starts, is a card (`WorkflowCard`) where that call is, with a row for each of its phases. They are all there from the beginning, so it is as high at its end: only the strips fill. How it stands comes with the session's tasks while it runs (`TasksContext`), and from the log when it is over (`agent/workflow.ts`). Its agents open in the card at a press, and with `onSteps` in the dialog, in the rows of the background tasks (`WorkflowAgents`). While it runs that is as high from the beginning, as more of them come with each phase.
 
 Words that make the agent work in another way, as "ultracode" does, shine (`agent/ultracode.ts`): in the composer, in what was sent, and on the button of the model.
 

@@ -1,7 +1,8 @@
 import type { BackgroundTask, Workflow, WorkflowAgent } from "@veynode/protocol"
-import { createContext } from "react"
+import { createContext, use } from "react"
 
 import { spent } from "../parts/Elapsed"
+import type { WorkflowItem } from "./timeline"
 
 /** What the agent does in the background now, and how one of that is stopped. Null: nobody knows, as its computer is away. */
 export type Tasks = { all: BackgroundTask[]; onStop: ((taskId: string) => Promise<void>) | undefined }
@@ -40,6 +41,13 @@ export function rowsOfWorkflow({ phases, agents }: Workflow): { id: number; titl
   const known = new Set(phases.map(({ id }) => id))
   const isFree = agents.some(({ phase }) => phase === undefined || !known.has(phase))
   return isFree || phases.length === 0 ? [{ id: -1, title: "Agents" }, ...phases] : phases
+}
+
+/** How the workflow of a card stands, and its task while it is one. */
+export function useStanding({ id, workflow: logged }: WorkflowItem): Standing & { task: BackgroundTask | undefined } {
+  const tasks = use(TasksContext)
+  const task = tasks?.all.find(({ workflow }) => workflow?.toolCallId === id)
+  return { ...standingOf(logged, task?.workflow, tasks !== null), task }
 }
 
 /** How a workflow stands. `now`: how it goes, while it is among the tasks. `isHere`: what these are is known. */

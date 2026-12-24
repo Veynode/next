@@ -161,6 +161,11 @@ export type ToolItem = Base & {
   workflow?: Workflow | undefined
 }
 
+/** A call that started a workflow. */
+export type WorkflowItem = ToolItem & { workflow: Workflow }
+export const isWorkflow = (item: TimelineItem): item is WorkflowItem =>
+  item.kind === "tool" && item.workflow !== undefined
+
 /** `named`: it is not here, and this is what to ask for it with. */
 export type Picture = { data: string; mimeType: string; named?: NamedPicture | undefined }
 export type SentFile = {

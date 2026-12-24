@@ -9,7 +9,7 @@ import {
   useRise,
 } from "@veynode/ui"
 import { ReasoningText } from "@veynode/ui/markdown"
-import type { ToolKind } from "@veynode/protocol"
+import type { BackgroundTask, ToolKind } from "@veynode/protocol"
 import { type ReactNode, type RefObject, use, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { Counts } from "../parts/Counts"
@@ -35,14 +35,18 @@ import {
   wordsOf,
 } from "./steps"
 import { ThinkingContext } from "./thinking"
-import { atRest, type Timeline, type ToolItem, waits } from "./timeline"
+import { atRest, isWorkflow, type Timeline, type ToolItem, waits, type WorkflowItem } from "./timeline"
 import { commandOf, editAt, isAsking, outcomeOf, ToolDetails } from "./ToolStep"
 import { useWhole } from "./whole"
+import { TasksContext, useStanding } from "./workflow"
+import { WorkflowAgents } from "./WorkflowAgents"
 
 export type StepsDialogProps = RowParts & {
   timeline: Timeline
   /** What the line gave to `onSteps`. */
   line: string
+  /** What runs in the background: how a workflow goes. Without them that is not known. */
+  tasks?: BackgroundTask[] | undefined
   /** In place of steps that are not in the timeline. */
   missing: ReactNode
   /** Back to the talk, where something waits for the person. */
@@ -53,24 +57,29 @@ export type StepsDialogProps = RowParts & {
  * What a line of steps leads to where it does not open in place: all that is in a dialog, which goes on as the work does.
  * What is there alone is seen at once, and of several each is a line that opens.
  */
-export function StepsDialog({ timeline, line, missing, onAsked, ...parts }: StepsDialogProps) {
+export function StepsDialog({ timeline, line, tasks, missing, onAsked, ...parts }: StepsDialogProps) {
   const now = useMemo(() => openedIn(rowsOf(timeline), line), [timeline, line])
   // A page lets go of the beginning of a long talk. Then it stays as it was, and nobody hears any more how it goes on.
   const last = useRef(timeline)
   if (now) last.current = timeline
   const known = last.current
   const before = useMemo(() => (now ? undefined : openedIn(rowsOf(atRest(known)), line)), [now, known, line])
+  const background = useMemo(() => (tasks ? { all: tasks, onStop: undefined } : null), [tasks])
   const opened = now ?? before
   if (!opened) return missing
   const { cwd, onAnswer, onPicture, ...drawn } = parts
+  const asked = timeline.items.some(waits) ? onAsked : undefined
+  const workflow = opened.steps.map(({ item }) => item).find(isWorkflow)
   return (
     <RowContexts items={timeline.items} {...drawn}>
       <InDialogContext value={true}>
-        <Opened
-          opened={opened}
-          {...{ cwd, onAnswer, onPicture }}
-          onAsked={timeline.items.some(waits) ? onAsked : undefined}
-        />
+        {workflow ? (
+          <TasksContext value={background}>
+            <OpenedWorkflow item={workflow} onAsked={asked} />
+          </TasksContext>
+        ) : (
+          <Opened opened={opened} {...{ cwd, onAnswer, onPicture }} onAsked={asked} />
+        )}
       </InDialogContext>
     </RowContexts>
   )
@@ -97,23 +106,7 @@ function Opened({ opened, onAsked, ...row }: RowProps & { opened: OpenedLine; on
   }))
   return (
     <KeptContext value={kept}>
-      <DialogHeader className="pr-10">
-        <Title lines={lines} running={running} />
-        <div data-slot="steps-state">
-          {onAsked ? (
-            <Button
-              size="sm"
-              className="after:absolute after:-inset-2.5"
-              aria-label="Needs your answer"
-              onClick={onAsked}
-            >
-              Answer
-            </Button>
-          ) : (
-            <State {...state} />
-          )}
-        </div>
-      </DialogHeader>
+      <Head words={useTitle(lines, running)} onAsked={onAsked} {...state} />
       <DialogScroll ref={area}>
         <div data-slot="steps" data-alone={alone ? "" : undefined}>
           {alone ? (
@@ -140,26 +133,66 @@ function Opened({ opened, onAsked, ...row }: RowProps & { opened: OpenedLine; on
   )
 }
 
-/** In a word or two: what several steps did is in their list, and what one did is under this. */
-function Title({ lines, running }: { lines: StepLine[]; running: boolean }) {
-  const thinking = use(ThinkingContext)
-  const [line] = lines as [StepLine]
-  const words =
-    lines.length > 1
-      ? `${lines.length} steps`
-      : line.step
-        ? kindOf(line.step, running ? thinking : undefined)
-        : isNew(line)
-          ? "Write"
-          : "Edit"
+/**
+ * The agents of a workflow. More of them come with each phase: the dialog is as high from the beginning if it runs as it
+ * opens, and stays so.
+ */
+function OpenedWorkflow({ item, onAsked }: { item: WorkflowItem; onAsked: (() => void) | undefined }) {
+  const { status, phases, failed, since } = useStanding(item)
+  const [tall] = useState(status === "running")
+  return (
+    <>
+      <Head
+        words="Workflow"
+        onAsked={onAsked}
+        since={since}
+        outcome={failed > 0 ? `${failed} failed` : status === "failed" ? "Failed" : undefined}
+        failed
+      />
+      <DialogScroll>
+        <div data-slot="steps" data-alone="" data-tall={tall ? "" : undefined}>
+          <Subject>{item.workflow.title}</Subject>
+          <WorkflowAgents id={item.id} phases={phases} runs={status === "running"} />
+        </div>
+      </DialogScroll>
+    </>
+  )
+}
+
+/** `words`: one or two. What several steps did is in their list, and what one did is under this. */
+function Head({ words, onAsked, ...state }: StateProps & { words: string; onAsked: (() => void) | undefined }) {
   const rise = useRise(words)
   return (
-    <DialogTitle className="leading-normal">
-      <span ref={rise} className="line-clamp-1">
-        {words}
-      </span>
-    </DialogTitle>
+    <DialogHeader className="pr-10">
+      <DialogTitle className="leading-normal">
+        <span ref={rise} className="line-clamp-1">
+          {words}
+        </span>
+      </DialogTitle>
+      <div data-slot="steps-state">
+        {onAsked ? (
+          <Button
+            size="sm"
+            className="after:absolute after:-inset-2.5"
+            aria-label="Needs your answer"
+            onClick={onAsked}
+          >
+            Answer
+          </Button>
+        ) : (
+          <State {...state} />
+        )}
+      </div>
+    </DialogHeader>
   )
+}
+
+function useTitle(lines: StepLine[], running: boolean): string {
+  const thinking = use(ThinkingContext)
+  const [line] = lines as [StepLine]
+  if (lines.length > 1) return `${lines.length} steps`
+  if (line.step) return kindOf(line.step, running ? thinking : undefined)
+  return isNew(line) ? "Write" : "Edit"
 }
 
 const KINDS: Record<ToolKind, string> = {

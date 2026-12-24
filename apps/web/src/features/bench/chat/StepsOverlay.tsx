@@ -6,7 +6,7 @@ import type { Session } from "@veynode/protocol"
 import { DialogHeader, DialogTitle, Spinner } from "@veynode/ui"
 import { useCallback, useMemo } from "react"
 
-import { usePlace, useSession } from "../../../data/node"
+import { useOfSession, usePlace, useSession } from "../../../data/node"
 import { useAppNavigator } from "../../../navigation"
 import { useWhyMissing } from "../../../shell/use-session-of"
 import { followLinks } from "../follow-links"
@@ -67,6 +67,7 @@ function Steps({ session, line, close }: { session: Session; line: string; close
   const { id: chat, parentSessionId } = session
   const { timeline, loaded, readable } = useSession(chat)
   const { status } = usePlace(chat).view
+  const tasks = useOfSession(chat, ({ state }) => state.tasks)
   // As in the talk, which this lies over.
   const shown = useMemo(() => (readable && !loaded ? atRest(timeline) : timeline), [timeline, loaded, readable])
   const own = { ...useRowParts(session), line, onAsked: close }
@@ -86,6 +87,7 @@ function Steps({ session, line, close }: { session: Session; line: string; close
         <StepsDialog
           {...own}
           timeline={shown}
+          tasks={loaded ? tasks : undefined}
           missing={
             loaded ? (
               <FurtherBack {...own} chat={chat} timeline={timeline} />

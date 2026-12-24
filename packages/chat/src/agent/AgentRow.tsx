@@ -28,6 +28,7 @@ import {
   type ThoughtItem,
   type TimelineItem,
   waits,
+  isWorkflow,
 } from "./timeline"
 import { ToolStep } from "./ToolStep"
 import { ShiningContext } from "./ultracode"
@@ -94,7 +95,7 @@ export const AgentRow = memo((props: AgentRowProps) => {
     case "notice":
       return fails ? <FailureCard item={item} /> : <NoticeLine item={item} />
     case "tool":
-      if (item.workflow) return <WorkflowCard item={{ ...item, workflow: item.workflow }} />
+      if (isWorkflow(item)) return <WorkflowCard item={item} onSteps={onSteps} />
       return (
         <ToolStep item={item} cwd={cwd} onAnswer={onAnswer} onSteps={onSteps} waiting={nested.some(waits)}>
           {nested.length > 0 && <Nested {...{ nested, live, running, cwd, onAnswer, onPicture, onSteps }} />}
