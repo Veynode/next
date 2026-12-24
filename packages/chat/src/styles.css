@@ -238,9 +238,19 @@ html[data-stack-tight] [data-slot="chat-room"] {
   max-width: min(600px, 100%);
   border-radius: var(--corner-panel);
   background: var(--muted);
-}
-[data-slot="sent-text"][data-open] {
-  width: 100%;
+
+  &[data-open] {
+    width: 100%;
+  }
+  /* The ring of the keyboard follows the card, which would cut its corners. */
+  > [data-slot="collapsible-trigger"] {
+    border-radius: inherit;
+  }
+  /* The card is as wide as its head while this rolls up. */
+  > [data-slot="collapsible-content"] {
+    width: 0;
+    min-width: 100%;
+  }
 }
 [data-slot="sent-text"] :is([data-slot="terminal"], [data-slot="code-block"]) {
   border-top: 1px solid var(--border);
