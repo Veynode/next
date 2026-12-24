@@ -9,7 +9,7 @@ import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { AppIcon } from "../../shell/AppIcon"
 import { appMicrophonesAtom, microphoneKey } from "../../shell/app-microphones"
-import { useServerSignIn } from "../../shell/server-sign-in"
+import { canSignIn, useServerSignIn } from "../../shell/server-sign-in"
 import { takeAway } from "../../shell/take-away"
 import { PerComputer } from "./PerComputer"
 import { NoRowActions, Row, RowActions, Rows } from "./Rows"
@@ -77,21 +77,21 @@ function Git({ place }: { place: Place }) {
 }
 
 function Server({ place, server }: { place: Place; server: McpServerInfo }) {
-  const { isHere, node } = place
+  const { node } = place
   const { name, target, status, error, switchedOff = false } = server
   const navigator = useAppNavigator()
   const connect = useMutation(nodeMutation("server/connect", node))
   const set = useMutation(nodeMutation("server/switch", node))
-  const { signIn, isPending } = useServerSignIn()
+  const { signIn, isPending } = useServerSignIn(place)
   const [microphones, setMicrophones] = useAtom(appMicrophonesAtom)
   const key = microphoneKey(place, name)
   const mayListen = microphones[key]
   const wantsSignIn = status === "sign_in" && !switchedOff
-  // A sign-in ends at an address of that computer's own.
+  const isPossible = canSignIn(place)
   const [problem, reason] =
     status === "failed"
       ? ["Not working", error]
-      : wantsSignIn && !isHere
+      : wantsSignIn && !isPossible
         ? ["Not signed in", `Open Veynode on ${place.name} itself to sign in.`]
         : []
   return (
@@ -103,7 +103,7 @@ function Server({ place, server }: { place: Place; server: McpServerInfo }) {
       problem={problem}
       reason={reason}
     >
-      {wantsSignIn && isHere && (
+      {wantsSignIn && isPossible && (
         <Button
           size="sm"
           variant="outline"

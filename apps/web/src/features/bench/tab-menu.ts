@@ -6,8 +6,7 @@ export const REOPEN = "Reopen closed tab"
 export const MOVE_TO_GLOBAL = "Move to Tabs"
 export const MOVE_TO_CHAT = "Move to chat"
 
-/** What the overlays are about that are about a tab. */
-export const paramOf = (sessionId: string, tabId: string) => `${sessionId}:${tabId}`
+export { paramOf } from "../../shell/tab-param"
 export function tabIn(param: string | undefined): { sessionId: string; tabId: string } {
   const [sessionId = "", ...rest] = (param ?? "").split(":")
   return { sessionId, tabId: rest.join(":") }

@@ -15,7 +15,7 @@ import { AgentIcon } from "../../../shell/AgentIcon"
 import { AppIcon } from "../../../shell/AppIcon"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { FolderIcon } from "../../../shell/FolderIcon"
-import { useServerSignIn } from "../../../shell/server-sign-in"
+import { canSignIn, useServerSignIn } from "../../../shell/server-sign-in"
 import { editingCalls, outputsOf } from "../chat-edits"
 import { splitPath } from "../paths"
 import { useAll } from "../use-all"
@@ -173,7 +173,7 @@ type ServerProps = { place: Place; server: McpServerInfo }
 function Server({ place, server }: ServerProps) {
   const { name, target, status, error } = server
   const connect = useMutation(nodeMutation("server/connect", place.node))
-  const { signIn, isPending } = useServerSignIn()
+  const { signIn, isPending } = useServerSignIn(place)
   return (
     <Row icon={<AppIcon place={place} server={name} size={20} />} name={name} title={error ?? target}>
       {status === "connecting" && <Spinner className="size-3.5 max-md:size-5" />}
@@ -188,8 +188,7 @@ function Server({ place, server }: ServerProps) {
         </Button>
       )}
       {status === "sign_in" &&
-        // It ends at an address of that computer's own.
-        (place.isHere ? (
+        (canSignIn(place) ? (
           <Button
             variant="ghost"
             size="sm"

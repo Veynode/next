@@ -48,13 +48,18 @@ export const ServerDialog: OverlayComponent = ({ overlay, close }) => {
   )
 }
 
-/** Changes one that is there: `param` is its computer and its name. That stays, as chats know its Apps by it. */
-export const EditServerDialog: OverlayComponent = ({ overlay, close }) => {
+/** What a dialog about a server is of: `param` is its computer and its name. */
+function useServerOf(param = "") {
   const { places } = useNodes()
-  const [at = "", ...words] = (overlay.param ?? "").split(" ")
+  const [at = "", ...words] = param.split(" ")
   const name = words.join(" ")
   const place = places.find((one) => placeKey(one) === at)
-  const server = place?.view.servers.find((one) => one.name === name)
+  return { name, place, server: place?.view.servers.find((one) => one.name === name) }
+}
+
+/** Changes one that is there. Its name stays, as chats know its Apps by it. */
+export const EditServerDialog: OverlayComponent = ({ overlay, close }) => {
+  const { name, place, server } = useServerOf(overlay.param)
   return (
     <>
       <DialogHeader className="pr-10">
@@ -160,11 +165,11 @@ function ServerForm({ node, server, onDone }: ServerFormProps) {
 
 /** For a service that signs people in only to apps it knows: the person makes one there, and says here which. */
 export const ServerClientDialog: OverlayComponent = ({ overlay, close }) => {
-  const name = overlay.param ?? ""
-  const address = useNode().servers.find((server) => server.name === name)?.needsClient
+  const { name, place, server } = useServerOf(overlay.param)
+  const address = server?.needsClient
   const [id, setId] = useState("")
   const [secret, setSecret] = useState("")
-  const { signInAs, isPending, error } = useServerSignIn({ onSuccess: close })
+  const { signInAs, isPending, error } = useServerSignIn(place, { onSuccess: close })
   const idField = useShake(error)
   return (
     <>
