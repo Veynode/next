@@ -1,6 +1,7 @@
 import type { DesktopSystem } from "@veynode/protocol"
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react"
 
+import { fillField, softKeyOf } from "../../shell/soft-keyboard"
 import { glide } from "./glide"
 import { isModifier, LostKeys, Modifiers } from "./lost-keys"
 import { reachOf, trackpad, type Way } from "./trackpad"
@@ -8,8 +9,6 @@ import { codeOf, type Input, KEYS, keyThere, LINE_PX, MOST_NOTCHES, notchesOf, t
 
 /** A finger on a button of the trackpad moves the pointer when it has gone so far. */
 const STILL_PX = 6
-/** Some soft keyboards tell nothing of a delete in an empty field. */
-const FILLED = "  "
 
 const pressed: Record<number, number> = { 0: 1, 1: 2, 2: 3 }
 /**
@@ -333,10 +332,6 @@ export function useHands({
       el.addEventListener("keydown", typed)
       return () => el.removeEventListener("keydown", typed)
     }
-    const fill = () => {
-      el.value = FILLED
-      el.setSelectionRange(1, 1)
-    }
     /**
      * Whether the word of an input method is for the computer. To look for it is no rest, however long it takes. One that
      * was begun while nobody listened is not.
@@ -381,22 +376,21 @@ export function useHands({
     const input = (e: InputEvent) => {
       if (e.isComposing) return
       e.preventDefault()
-      if (e.inputType === "deleteContentBackward") tellKeys(["Backspace"])
-      else if (e.inputType === "deleteContentForward") tellKeys(["Delete"])
-      else if (e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") tellKeys(["Enter"])
+      const softKey = softKeyOf(e.inputType)
+      if (softKey) tellKeys([softKey])
       else tellText(e.data ?? e.dataTransfer?.getData("text/plain") ?? "")
     }
     const composed = (e: CompositionEvent) => {
       composes()
       if (isWordHeard) tellText(e.data)
       isWordHeard = true
-      fill()
+      fillField(el)
     }
     const blur = () => {
       releaseAll()
       modifiers.forget()
     }
-    fill()
+    fillField(el)
     el.addEventListener("keydown", key)
     el.addEventListener("keyup", key)
     el.addEventListener("beforeinput", input)

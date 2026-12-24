@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useEffectEvent, useState } from "react"
 
+import { fillField } from "../../../shell/soft-keyboard"
 import { fingersOn, type Point } from "./fingers"
 import { modifiersOf, pressOf, softPressOf } from "./keys"
 import type { LivePage } from "./page"
@@ -8,8 +9,6 @@ import { usePageView } from "./use-page"
 const BUTTONS = ["left", "middle", "right", "back", "forward"]
 const CLICKS_MS = 400
 const CLICKS_PX = 4
-/** Some soft keyboards tell nothing of a delete in an empty field. */
-const FILLED = "  "
 const LINE_PX = 40
 
 /**
@@ -162,10 +161,6 @@ export function useRemoteInput({
     const el = field.current
     if (!el || !active) return
     const isMac = /Mac|iP(hone|ad|od)/.test(navigator.userAgent)
-    const fill = () => {
-      el.value = FILLED
-      el.setSelectionRange(1, 1)
-    }
     const write = (text: string) => void (text && page.tell("Input.insertText", { text }))
     const press = (down: boolean, e: Parameters<typeof pressOf>[1], held = modifiersOf(e, isMac, page.isMac)) =>
       page.tell("Input.dispatchKeyEvent", pressOf(down, e, held, page.isMac))
@@ -213,11 +208,11 @@ export function useRemoteInput({
       page.tell("Input.imeSetComposition", { text: e.data, selectionStart: e.data.length, selectionEnd: e.data.length })
     const composed = (e: CompositionEvent) => {
       write(e.data)
-      fill()
+      fillField(el)
     }
     const focus = () => setWriting(true)
     const blur = () => setWriting(false)
-    fill()
+    fillField(el)
     el.addEventListener("keydown", key)
     el.addEventListener("keyup", key)
     el.addEventListener("beforeinput", input)
