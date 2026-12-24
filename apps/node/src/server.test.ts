@@ -286,6 +286,22 @@ agent({ name: "fake" })
       });
       await say(client, sessionId, "Answer: " + outcome.optionId);
     }
+    // As Claude Code asks for a tool of the server it has from Veynode.
+    else if (text.startsWith("mcp__veynode__")) {
+      const { outcome } = await client.request(methods.client.session.requestPermission, {
+        sessionId,
+        toolCall: {
+          toolCallId: "t1",
+          title: text,
+          _meta: { claudeCode: { toolName: text, mcpServer: { name: "veynode", source: "dynamic" } } },
+        },
+        options: [
+          { optionId: "yes", name: "Yes", kind: "allow_once" },
+          { optionId: "no", name: "No", kind: "reject_once" },
+        ],
+      });
+      await say(client, sessionId, "Answer: " + outcome.optionId);
+    }
     else if (text === "ask") {
       const { outcome } = await client.request(methods.client.session.requestPermission, {
         sessionId,
@@ -797,6 +813,24 @@ test("a scheduled run is a chat of its own that asks, and what is allowed for it
   const after = (await browser()).hello;
   expect(after.sessions.map((one) => [one.id, one.run])).toEqual([[chat.id, undefined]]);
   expect(after.scheduled).toEqual([]);
+});
+
+test("a scheduled run that may only read cannot ask the person to delete chats", async () => {
+  const { ask, until } = await browser();
+  const when = { kind: "daily" as const, days: [1], time: "09:00" };
+  const changes = "never" as const;
+  const said = async (tool: string) => {
+    const task = { name: tool, text: `mcp__veynode__${tool}`, agent: "fake", cwd: home, zone: "UTC", changes, when };
+    const id = await ask("scheduled/set", { task });
+    await ask("scheduled/run", { id });
+    const run = await until((m) => {
+      const one = "event" in m && m.event === "scheduled" ? m.scheduled.find((task) => task.id === id) : undefined;
+      return one?.runs[0] && one.runs[0].state !== "running" ? one.runs[0] : undefined;
+    });
+    return run.said;
+  };
+  expect(await said("delete_chats")).toBe("Answer: no");
+  expect(await said("hand_over")).toBe("Answer: yes");
 });
 
 test("a run that leaves a command running is over after a while, and the next one can begin", async () => {

@@ -45,7 +45,7 @@ import { Consent } from "../mcp/consent";
 import type { McpEntry } from "../mcp/entry";
 import { offer } from "../mcp/offer";
 import { modelNamed, type Office, type Work } from "../mcp/letter-tools";
-import type { House } from "../mcp/person-tools";
+import { DELETE_CHATS, type House } from "../mcp/person-tools";
 import type { PageUser } from "../mcp/page-gate";
 import type { Screens } from "../mcp/screens";
 import type { SecretTarget } from "../mcp/secret";
@@ -1534,7 +1534,9 @@ export class AgentSession extends BaseSession implements Correspondent {
     const before = this.events.about(toolCall.toolCallId);
     if (this.#parent && kindOf(toolCall, before) === "switch_mode") return { outcome: { outcome: "cancelled" } };
     const [once, another] = options.filter(({ kind }) => kind === "allow_once");
-    const asksItself = () => ASKING_TOOLS.some((name) => isOwnTool(name, toolCall, before));
+    const isOwn = (name: string) => isOwnTool(name, toolCall, before);
+    // A run that may only read deletes nothing, so it does not wait for an answer to that either.
+    const asksItself = () => ASKING_TOOLS.some(isOwn) && !(this.#task?.changes === "never" && isOwn(DELETE_CHATS));
     // Which of two ways of it is the person's to say.
     const isAllowed = this.#isBypassed && !another;
     if (once && !this.#parent && !this.#isStopping && (isAllowed || asksItself()))
