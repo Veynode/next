@@ -19,7 +19,7 @@ import { tell } from "../../shell/tell"
 import { agentsQuery } from "../agents/queries"
 import { PastChatsButton } from "../agents/PastChatsButton"
 import { useSessionLink } from "../agents/session-link"
-import { wantedIn } from "../../shell/new-chat"
+import { likeIn, wantedIn } from "../../shell/new-chat"
 import { startTransition } from "../agents/start-transition"
 import { useOpenPicture } from "../bench/chat/PictureOverlay"
 import { useMentions } from "../bench/chat/use-mentions"
@@ -41,13 +41,13 @@ export function NewChatPage() {
   return <Page untitled>{isThere ? <Start key={asked} /> : <NotConnected place={waitsFor} main />}</Page>
 }
 
-/** The last chat the store led here for. It can be open over this very page, which then begins anew. */
+/** The last chat that the store or a folder led here for. Both can be beside this very page, which then begins anew. */
 function useAsked(): string {
   const { active } = usePage()
   const { search } = useStackState()
   // While another page is over this one the address is that one's.
   const wanted = active ? wantedIn(search) : undefined
-  const now = wanted && `${wanted.agent} ${wanted.on}`
+  const now = wanted ? `${wanted.agent} ${wanted.on}` : active ? likeIn(search) : undefined
   const [asked, setAsked] = useState(now ?? "")
   if (now && now !== asked) setAsked(now)
   return asked
@@ -59,9 +59,9 @@ function Start() {
   const { search } = useStackState()
   // The store leads here, for a chat with an agent of it.
   const [wanted] = useState(() => wantedIn(search))
-  // `/clear` in a chat leads here, for one like it.
+  // `/clear` in a chat leads here, for one like it, and so does a folder.
   const [like] = useState(() => {
-    const id = new URLSearchParams(search).get("like")
+    const id = likeIn(search)
     return sessions.find((session) => session.id === id)
   })
   // As last time, if that one is connected, until the person says otherwise.
@@ -82,7 +82,7 @@ function Start() {
       place={place}
       like={like && place.node.has(like.id) ? like : undefined}
       wanted={wanted && placeKey(place) === wanted.on ? wanted.agent : undefined}
-      chosen={kind ?? (wanted && "chat")}
+      chosen={kind ?? ((wanted ?? like) && "chat")}
       onKind={setKind}
     >
       {places.length > 1 && <ComputerPicker places={places} value={place} onChange={setChosen} />}

@@ -38,6 +38,7 @@ import { AgentIcon } from "../../../shell/AgentIcon"
 import { SessionAppIcon } from "../../../shell/AppIcon"
 import { connected } from "../../../shell/connected"
 import { ComputersInUse } from "../../../shell/ComputerUseNotice"
+import { startLike } from "../../../shell/new-chat"
 import { NotConnected } from "../../../shell/NotConnected"
 import { TakeoverNotice } from "../../../shell/TakeoverNotice"
 import { tell } from "../../../shell/tell"
@@ -116,7 +117,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   const startAfresh = (words: string) => {
     if (isSide) return void askAside(words ? [{ type: "text", text: words }] : []).catch(tell)
     if (words) unsent.add(NEW_CHAT, words)
-    navigator.to("/new", {}, { search: { like: sessionId } })
+    startLike(navigator, sessionId)
   }
   /** What was selected waits in a new side chat for what the person asks about it. */
   const quoteAside = async (text: string) => {
