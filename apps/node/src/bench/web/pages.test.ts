@@ -1,5 +1,5 @@
 import { WEB } from "@veynode/protocol";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -12,7 +12,8 @@ import { type Viewer, WebPages } from "./pages";
  * `Test.twice`: it asks, and once more after the answer. `Test.hang`: a script in it runs without an end.
  * It says `Veynode.sized` when it is told a size after a key. `Test.popup`: it opens a small window. `Test.login`: its site
  * asks for a name and a password. `Test.sound`: it plays 60 parts of a sound. `Test.window`: it opens a window, as an
- * installed browser tells of it. A site named staging wants a name and a password. It takes no extension.
+ * installed browser tells of it. A site named staging wants a name and a password. It takes no extension. `Test.busy`: it
+ * gives no picture until it goes somewhere else.
  */
 const BROWSER = `
 import { appendFileSync } from "node:fs";
@@ -27,6 +28,8 @@ let url = "about:blank";
 let page = "";
 let windows = [];
 let asksUs = false;
+let isBusy = false;
+let late;
 const answers = {
   "Target.createTarget": () => ({ targetId: (page = "page" + ++count) }),
   "Target.attachToTarget": () => ({ sessionId: "session" + ++count }),
@@ -54,6 +57,7 @@ const answers = {
   "Input.dispatchKeyEvent": () => void (isPressed = true),
   "Emulation.setDeviceMetricsOverride": (sessionId) => void (isPressed && say({ method: "Veynode.sized", params: {}, sessionId })),
   "Test.hang": () => void (hangs = true),
+  "Test.busy": () => void (isBusy = true),
   "Page.getFrameTree": () => ({ frameTree: { frame: { id: "f", url, loaderId: "l" } } }),
   // Who listens later hears of it too.
   "Page.setLifecycleEventsEnabled": (sessionId) => {
@@ -70,6 +74,10 @@ const answers = {
       say({ method: "Fetch.authRequired", params: { requestId: "r1", authChallenge }, sessionId });
     }
     url = params.url;
+    if (late) {
+      log("Page.rests");
+      say({ id: late, result: {} });
+    }
     answers["Page.setLifecycleEventsEnabled"](sessionId);
     return { loaderId: "l" };
   },
@@ -85,6 +93,10 @@ for await (const chunk of Bun.file(3).stream()) {
     log(method);
     if (method === "Extensions.loadUnpacked") {
       say({ id, error: { message: "Method not available" } });
+      continue;
+    }
+    if (isBusy && method === "Page.captureScreenshot") {
+      late = id;
       continue;
     }
     if (hangs && /^(Emulation|Runtime|Page\\.getFrameTree)/.test(method)) continue;
@@ -268,6 +280,22 @@ test.if(published() !== undefined)("a page that nobody watches rests, and draws 
   await look();
   const drawn = ofPages().filter((line) => /Screen/.test(line));
   expect(drawn).toEqual(["Page.captureScreenshot", "Page.startScreencast", "Page.stopScreencast"]);
+});
+
+test.if(published() !== undefined)("one that was too busy to rest until an agent came draws for it", async () => {
+  const { watching, opened } = open();
+  await opened;
+  watching.type(command("Test.busy"));
+  jest.useFakeTimers();
+  watching.leave();
+  while (!ofPages().includes("Page.captureScreenshot")) await new Promise(setImmediate);
+  // Nobody waits for it any longer.
+  jest.advanceTimersByTime(1000);
+  jest.useRealTimers();
+  await pages.look("tab", URL, async () => {
+    while (ofPages().lastIndexOf("Page.stopScreencast") < ofPages().indexOf("Page.rests"))
+      await new Promise(setImmediate);
+  });
 });
 
 test.if(published() !== undefined)("an agent hears at once what the page waits for", async () => {

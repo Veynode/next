@@ -69,14 +69,17 @@ type Page = State & {
   size: Fields;
   /** What shows it to who watches. Without one nobody does. */
   cast?: Cast | undefined;
+  /** Begins that once more. */
+  showAgain?: () => Promise<void>;
   /** How they hear it. */
   form?: WebListen["form"];
   /** So many parts of the sound are on their way to them. */
   unheard: number;
   /** That is being started or stopped, until this is through. */
   turn: Promise<void>;
-  /** It draws nothing: see `drawing`. */
+  /** It draws nothing: see `drawing`. `isDrawingAnew`: that is changing just now, which a busy page takes its time for. */
   isAtRest?: boolean;
+  isDrawingAnew?: boolean;
   /** The site asks for a name and a password, and waits, also when who watches is away for a moment. */
   login?: WebLogin | undefined;
   /** What waits for that in an installed browser, which knows no `Veynode.login`: a request that it has stopped. */
@@ -509,7 +512,7 @@ export class WebPages {
   async #drawn(tab: Tab): Promise<void> {
     const page = await tab.page?.catch(() => undefined);
     // It is as it should be, and a picture that is just beginning may take long.
-    if (!page || (tab.uses && !page.isAtRest)) return;
+    if (!page || (tab.uses && !page.isAtRest && !page.isDrawingAnew)) return;
     page.turn = page.turn.then(() => this.#drawNow(tab, page));
     await page.turn;
   }
@@ -517,11 +520,20 @@ export class WebPages {
   /** One that moves would keep this computer busy for nobody. In their own browser the person has it before them. */
   async #drawNow(tab: Tab, page: Page): Promise<void> {
     const isAtRest = !page.cast && !tab.uses;
-    if (isAtRest === (page.isAtRest ?? false) || isYours(page.browser.id)) return;
+    // After two at once a page of Veynode's own browser could never be put to rest again.
+    if (page.isDrawingAnew || isAtRest === (page.isAtRest ?? false) || isYours(page.browser.id)) return;
     // While it asks something it does not move, and would answer nothing.
     if (isAtRest && page.dialog) return;
-    page.isAtRest = isAtRest;
-    await Promise.race([drawing(page, !isAtRest).catch(() => {}), Bun.sleep(LEAVE_MS)]);
+    page.isDrawingAnew = true;
+    const change = async () => {
+      await drawing(page, !isAtRest).catch(() => {});
+      page.isAtRest = isAtRest;
+      page.isDrawingAnew = false;
+      // Somebody may have come while it was busy, and a video of a page ends as it goes to rest.
+      const next = () => (page.isAtRest && page.cast ? page.showAgain?.() : this.#drawNow(tab, page));
+      page.turn = page.turn.then(next).catch(() => {});
+    };
+    await Promise.race([change(), Bun.sleep(LEAVE_MS)]);
   }
 
   /** The page of a tab that is open, for a program that speaks the DevTools protocol itself. `who`: whose pointer it has. */
@@ -852,14 +864,16 @@ export class WebPages {
   /** Has the page send its picture like this, or not at all. One after another: who is overtaken would never have one. */
   #picture(tab: Tab, page: Page, show: WebShow | undefined): Promise<void> {
     const { viewer } = tab;
-    const turn = page.turn.then(async () => {
+    const now = async () => {
+      page.showAgain = now;
       await page.cast?.end();
       // Somebody else may have it by now, who asks for another one.
       page.cast = show && tab.viewer === viewer ? this.#cast(tab, page, show) : undefined;
       if (page.cast) await this.#drawNow(tab, page);
       page.cast?.listen(page.form);
       await page.cast?.begin();
-    });
+    };
+    const turn = page.turn.then(now);
     page.turn = turn.catch(() => {});
     return turn;
   }
@@ -1295,21 +1309,30 @@ async function shape(
  * Has a page draw nothing, or go on with it. All else in it goes on: its timers, and what it hears from its server.
  * Veynode's own browser has no word for that. But once it was asked for a picture of a part of a page, it draws that page
  * only once a second until somebody records it. So it is with Electron 45, and is to be looked at again with the next one:
- * where it is over, a page draws on for nobody.
+ * where it is over, a page draws on for nobody. In a session of its own: when that of who watches ends before the page has
+ * answered, it could never be put to rest again.
  */
-async function drawing({ browser, targetId, sessionId }: Page, draws: boolean): Promise<void> {
+async function drawing(page: Page, draws: boolean): Promise<void> {
+  const { browser, targetId } = page;
   const { id, process } = browser;
   const px = { format: "jpeg", quality: 1 };
   if (id !== OWN_ENGINE) {
     const { windowId } = await process.send("Browser.getWindowForTarget", { targetId });
     const bounds = { windowState: draws ? "normal" : "minimized" };
     await process.send("Browser.setWindowBounds", { windowId, bounds });
-  } else if (draws) {
-    await process.send("Page.startScreencast", { ...px, maxWidth: 1, maxHeight: 1 }, sessionId);
-    await process.send("Page.stopScreencast", {}, sessionId);
-  } else {
-    const clip = { x: 0, y: 0, width: 1, height: 1, scale: 1 };
-    await process.send("Page.captureScreenshot", { ...px, clip }, sessionId);
+    return;
+  }
+  const sessionId = await attach(browser, targetId);
+  try {
+    if (draws) {
+      await process.send("Page.startScreencast", { ...px, maxWidth: 1, maxHeight: 1 }, sessionId);
+      await process.send("Page.stopScreencast", {}, sessionId);
+    } else {
+      const clip = { x: 0, y: 0, width: 1, height: 1, scale: 1 };
+      await process.send("Page.captureScreenshot", { ...px, clip }, sessionId);
+    }
+  } finally {
+    void process.send(...leaving(sessionId)).catch(() => {});
   }
 }
 
