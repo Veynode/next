@@ -40,7 +40,7 @@ import { AppStore } from "./apps"
 import { DesktopStore } from "./desktop"
 import { HOSTED } from "./hosted"
 import type { KeptChats } from "./kept-chats"
-import { type AppStorage, storageOf } from "./app-storage"
+import type { AppStorage } from "./app-storage"
 import { type KeptTalks, talksOf } from "./kept-talks"
 import { Disconnected, Link, type LinkSocket, type LinkStatus, type NodeEvent, PageSocket } from "./link"
 import { judgeKey, linkAddress } from "./link-key"
@@ -314,7 +314,7 @@ export class NodeStore {
     connect: () => LinkSocket,
     kept?: KeptChats,
     private readonly talks?: KeptTalks,
-    storage?: AppStorage,
+    storage?: () => Promise<AppStorage>,
   ) {
     this.apps = new AppStore(
       (method, params) => this.request(method, params),
@@ -1093,6 +1093,8 @@ const connectTo = (computerId?: string) => (): LinkSocket => {
   play().catch(() => socket.lose())
   return socket
 }
+
+const storageOf = (computerId: string) => async () => (await import("./app-storage")).storageOf(computerId)
 
 /**
  * The node that serves this page, or in development the one behind Vite: whose settings the pages show. A gateway's page

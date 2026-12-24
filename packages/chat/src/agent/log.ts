@@ -23,5 +23,5 @@ export {
 export { haveRead, haveSent, nothingUnsent, promptOf, sendAll, sendingBack, type Unsent } from "./unsent"
 export type { ChatApp, ChatEdit } from "../apps/bridge"
 export { AppHost } from "../apps/host"
-export { MOST_STORED } from "../apps/storage"
+export { MOST_STORED } from "../apps/bridge"
 export type { Around, ReadingPlace } from "../transcript/MessageList"

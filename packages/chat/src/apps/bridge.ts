@@ -24,6 +24,9 @@ type GivenFile = { path: string; text?: undefined } | FileSelection
 /** An edit the agent made in the conversation: the part of a file it changed, or all of it. */
 export type ChatEdit = { oldText: string | null; newText: string }
 
+/** What an App may keep, in characters: names and texts together. */
+export const MOST_STORED = 1_000_000
+
 type Json = Record<string, unknown>
 
 export type AppHandlers = {

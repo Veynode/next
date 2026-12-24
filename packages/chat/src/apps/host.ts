@@ -3,7 +3,6 @@ import { type AppPage, sandboxDocument } from "@veynode/protocol"
 
 import { AppBridge, type AppHandlers, type ChatApp, type ChatEdit, textOf } from "./bridge"
 import { firstHeight, heightInTalk, MOST } from "./inline"
-import { withStorage } from "./storage"
 
 /** The spec's CSS variables, filled from our tokens, so an app that uses them looks at home. */
 const variables: Record<string, string> = {
@@ -105,6 +104,8 @@ export type AppSource = Omit<
 export class AppHost {
   private frame: HTMLIFrameElement | undefined
   private page: AppPage | undefined
+  /** Loaded with the first App that needs it. */
+  private withStorage: typeof import("./storage").withStorage | undefined
   /** What the frame may do, by the spec's names. */
   private given: Record<string, object> = {}
   /** As messages from the frame name it. */
@@ -284,7 +285,17 @@ export class AppHost {
     this.show({ status: "loading" })
     window.addEventListener("message", this.listen)
     window.addEventListener("blur", this.left)
-    this.source.onOpen().then(
+    const open = async () => {
+      const page = await this.source.onOpen()
+      if (this.source.stored && this.source.sandbox(page.url) !== page.url)
+        // Without it the App runs all the same, and keeps nothing.
+        this.withStorage = await import("./storage").then(
+          (storage) => storage.withStorage,
+          () => undefined,
+        )
+      return page
+    }
+    open().then(
       (page) => {
         if (this.stopped) return
         this.page = page
@@ -330,7 +341,7 @@ export class AppHost {
   private html(): string {
     const { html = "" } = this.page ?? {}
     const stored = this.isItsOwn ? undefined : this.source.stored?.()
-    return stored ? withStorage(html, stored) : html
+    return stored && this.withStorage ? this.withStorage(html, stored) : html
   }
 
   private place() {

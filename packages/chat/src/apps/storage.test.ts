@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test"
 import { runInNewContext } from "node:vm"
 
-import { MOST_STORED, withStorage } from "./storage"
+import { MOST_STORED } from "./bridge"
+import { withStorage } from "./storage"
 
 /** Runs what is put into the page, as a page without an origin would. */
 function run(stored: Record<string, string>) {

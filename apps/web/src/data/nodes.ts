@@ -1,7 +1,6 @@
 import { type Computer, type Session, yoursOf } from "@veynode/protocol"
 
 import { type KeptChats, keptChats } from "./kept-chats"
-import { onlyAppsOf } from "./app-storage"
 import { onlyTalksOf } from "./kept-talks"
 import type { NodeStore, NodeView } from "./node"
 import { unsent } from "./unsent"
@@ -103,7 +102,10 @@ export class Nodes {
       const ids = computers.map(({ id }) => id)
       keptChats.only(ids)
       void onlyTalksOf([OWN, ...ids])
-      void onlyAppsOf([OWN, ...ids])
+      void import("./app-storage").then(
+        ({ onlyAppsOf }) => onlyAppsOf([OWN, ...ids]),
+        () => {},
+      )
       // Whoever uses this browser next has nothing to do with what was written to computers that are gone.
       if (ids.length === 0 && !this.#isOpenHere) unsent.clear()
     }

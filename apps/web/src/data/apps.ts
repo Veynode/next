@@ -39,7 +39,10 @@ export class AppStore {
   /** An App wants to use it. The app's root asks the person. */
   onAskToListen: (server: string) => void = () => {}
   readonly #request: Request
-  readonly #storage: AppStorage | undefined
+  /** What the Apps keep in this browser. It is loaded with the first of them. */
+  readonly #load: (() => Promise<AppStorage>) | undefined
+  #loading: Promise<AppStorage> | undefined
+  #storage: AppStorage | undefined
   /** Not a terminal, nor Global. */
   readonly #hasAgent: (sessionId: string) => boolean
   /** The one looked at last is the last. */
@@ -52,8 +55,8 @@ export class AppStore {
   readonly #heights = new Map<string, number | null>()
   readonly #listeners = new Set<() => void>()
 
-  constructor(request: Request, hasAgent: (sessionId: string) => boolean, storage?: AppStorage) {
-    this.#storage = storage
+  constructor(request: Request, hasAgent: (sessionId: string) => boolean, load?: () => Promise<AppStorage>) {
+    this.#load = load
     this.#request = request
     this.#hasAgent = hasAgent
   }
@@ -87,14 +90,23 @@ export class AppStore {
       for (const listener of this.#listeners) listener()
     }
     // Ours keeps nothing by itself.
-    const storage = own ? undefined : this.#storage
+    const keeps = !own && this.#load !== undefined
+    const openStorage = async () => {
+      // Two may start at once, and share it.
+      this.#storage = await (this.#loading ??= this.#load?.())
+      await this.#storage?.open(app.server)
+    }
     const host = new AppHost(app, {
       onOpen: async () => {
-        const [page] = await Promise.all([this.#request("app/open", at), storage?.open(app.server)])
+        const [page] = await Promise.all([
+          this.#request("app/open", at),
+          // Without it the App runs all the same.
+          keeps && openStorage().catch(() => {}),
+        ])
         return page
       },
-      stored: storage && (() => storage.of(app.server)),
-      onStored: (key, value) => storage?.change(app.server, key, value),
+      stored: keeps ? () => this.#storage?.of(app.server) ?? {} : undefined,
+      onStored: (key, value) => this.#storage?.change(app.server, key, value),
       // It is an address of this computer's own (`*.localhost`), on a phone too. The policy of the hosted page is also
       // that of what is put into a frame, so there the service has it.
       sandbox: (url) =>

@@ -1,5 +1,4 @@
-/** What an App may keep, in characters: names and texts together. */
-export const MOST_STORED = 1_000_000
+import { MOST_STORED } from "./bridge"
 
 /**
  * Where an App has no origin, a browser throws as soon as it touches `localStorage`. So it gets one of ours before its own
