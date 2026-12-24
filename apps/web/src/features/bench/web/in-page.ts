@@ -251,7 +251,9 @@ export function watch(tellName: string): void {
       at instanceof HTMLTextAreaElement ||
       (at instanceof HTMLInputElement &&
         !/^(button|checkbox|radio|submit|reset|file|range|color|image)$/.test(at.type)) ||
-      (at instanceof HTMLElement && at.isContentEditable)
+      (at instanceof HTMLElement && at.isContentEditable) ||
+      // Of another site: nothing here is told what is in it, and it may be a field.
+      (at instanceof HTMLIFrameElement && !at.contentDocument)
     if (isField !== field) say({ field: (field = isField) })
   }
   const seen = (one: HTMLInputElement) =>
@@ -298,6 +300,9 @@ export function watch(tellName: string): void {
   )
   addEventListener("focusin", look, true)
   addEventListener("focusout", () => setTimeout(look), true)
+  // All that is heard when the focus goes to a frame, or comes back from there.
+  addEventListener("blur", () => setTimeout(look))
+  addEventListener("focus", () => setTimeout(look))
 
   const ask = (e: Event) => {
     const select = within(e).closest?.("select")
