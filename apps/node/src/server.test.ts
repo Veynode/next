@@ -1613,6 +1613,40 @@ test("a command of the person's ends when they stop it, without a word to the ag
   expect((await ask("session/open", { sessionId, after: 0 })).events).toHaveLength(3);
 });
 
+test("a command of the person's goes on when they send at once what waits for the turn", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("wait");
+  await ask("session/open", { sessionId, after: 0 });
+  await written("prompted");
+  const [begun, ends] = [join(home, "begun"), join(home, "ends")];
+  const command = `echo > ${begun}; until [ -e ${ends} ]; do sleep 0.05; done; echo RESULT`;
+  const ran = ask("session/shell", { sessionId, command });
+  await written("begun");
+  await ask("session/prompt", { sessionId, prompt: text("next") });
+  await ask("session/cancel", { sessionId });
+  await entry("turn_end", 2);
+  writeFileSync(ends, "");
+  await ran;
+  const { content } = await entry("prompt", 2);
+  expect(content).toMatchObject([{ text: expect.stringContaining("<bash-stdout>RESULT") }]);
+});
+
+test("a command of the person's that they stop is all that ends in a chat that waits for its limit", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("limit");
+  await ask("session/prompt", { sessionId, prompt: text("next") });
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("error");
+  await ask("session/go_on", { sessionId, on: true });
+  const ran = ask("session/shell", { sessionId, command: `echo > ${join(home, "begun")}; sleep 60` });
+  await written("begun");
+  await ask("session/cancel", { sessionId });
+  await ran;
+  const { state } = await ask("session/open", { sessionId, after: 0 });
+  expect(state.goesOnAt).toBeGreaterThan(0);
+  expect(state.queue).toHaveLength(1);
+});
+
 test("the bench is the same on every page, and is there after a restart", async () => {
   const [one, other] = [await browser(), await browser()];
   const sessionId = await one.begin("hello");

@@ -693,17 +693,17 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /**
-   * Stops the turn that is running, and what the person runs with a `!`. What waits is next then. `goesOn`: it only
-   * begins once more.
+   * Stops the turn that is running, or what the person runs with a `!` while there is none, or both. What waits is next
+   * then. `goesOn`: it only begins once more.
    */
   async cancel(goesOn = false): Promise<void> {
     this.#anew = false;
-    if (!goesOn && this.#shells.size > 0) {
-      this.#endShells();
-      if (!this.#works && this.#queue.length === 0) return;
-    }
+    if (!this.#works && this.#shells.size > 0) return this.#endShells();
     // With something in the queue they only want that to be read at once.
-    if (!goesOn && this.#queue.length === 0) this.#letters.forget(this.session.id);
+    if (!goesOn && this.#queue.length === 0) {
+      this.#endShells();
+      this.#letters.forget(this.session.id);
+    }
     if (!this.#works) {
       // Something the agent does in the background may have come after its turn.
       this.#screens.stop(this.session.id);
