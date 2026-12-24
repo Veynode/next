@@ -17,7 +17,7 @@ export { tasksOf } from "./agent/background"
 export { TaskRow } from "./agent/TaskRow"
 export { type OnSecret, SecretContext } from "./agent/SecretCard"
 export { type Takeovers, TakeoversContext } from "./agent/TakeoverStep"
-export { modelNameOf, SettingButton } from "./agent/choices"
+export { modelNameOf, openModels, SettingButton } from "./agent/choices"
 export {
   type DrawLinkedPicture,
   type DrawPicture,

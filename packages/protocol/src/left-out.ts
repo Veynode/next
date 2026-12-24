@@ -26,19 +26,70 @@ export const beginningOf = (text: string, before = 0): string =>
 export const leftOutOf = (part: ToolCallContent): LeftOut | undefined =>
   (part._meta?.veynode as { leftOut?: LeftOut } | undefined)?.leftOut;
 
-/** OpenCode gives no diff of a file it made, only what it wrote. Of one it wrote over, nobody says what was there. */
-export function createdDiff(
+/** What a file was before a patch made `now` of it. Undefined when the two do not belong together. */
+export function beforePatch(now: string, patch: string): string | undefined {
+  const [, ...hunks] = patch.split(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@.*\n/m);
+  if (hunks.length === 0) return undefined;
+  const lines = now.split("\n");
+  const before: string[] = [];
+  let at = 0;
+  for (let i = 0; i < hunks.length; i += 3) {
+    const [first, count = "1", hunk = ""] = hunks.slice(i, i + 3);
+    // Without lines of its own a hunk names the line before it.
+    const start = Number(first) - (count === "0" ? 0 : 1);
+    before.push(...lines.slice(at, start));
+    at = start;
+    const said = hunk.split("\n").filter((line) => /^[-+ ]/.test(line));
+    // OpenCode takes away the indentation that all the lines have.
+    const known = said.filter((line) => !line.startsWith("-"));
+    const some = known.findIndex((line) => line.slice(1).trim() !== "");
+    const whole = lines[start + some] ?? "";
+    const indent = some < 0 ? "" : whole.slice(0, Math.max(0, whole.length - known[some]!.length + 1));
+    for (const line of said) {
+      const text = line.slice(1);
+      const full = text.trim() === "" ? text : indent + text;
+      if (line.startsWith("-")) before.push(full);
+      else {
+        const is = lines[at++];
+        if (is?.trim() !== text.trim()) return undefined;
+        if (line.startsWith(" ")) before.push(is);
+      }
+    }
+  }
+  return [...before, ...lines.slice(at)].join("\n");
+}
+
+/** The patch that OpenCode's relatives have beside what a call brought back. */
+export function patchIn(rawOutput: unknown): string | undefined {
+  const { diff } = (rawOutput as { metadata?: { diff?: unknown } } | null | undefined)?.metadata ?? {};
+  return typeof diff === "string" ? diff : undefined;
+}
+
+/**
+ * OpenCode gives no diff of a file it made or wrote over, only what it wrote. What was there before only Kilo says, with
+ * a patch.
+ */
+export function writtenDiff(
   {
     kind,
     completed,
     path,
     written,
-  }: { kind: ToolKind | undefined; completed: boolean; path: string | undefined; written: string | undefined },
+    patch,
+  }: {
+    kind: ToolKind | undefined;
+    completed: boolean;
+    path: string | undefined;
+    written: string | undefined;
+    patch: string | undefined;
+  },
   content: ToolCallContent[],
 ): ToolCallContent | undefined {
   if (kind !== "edit" || !completed || !path || written === undefined) return undefined;
-  const made = content.some((part) => textOf(part).startsWith("Created file"));
-  return made && content.every(({ type }) => type !== "diff") ? { type: "diff", path, newText: written } : undefined;
+  if (content.some(({ type }) => type === "diff")) return undefined;
+  if (content.some((part) => textOf(part).startsWith("Created file"))) return { type: "diff", path, newText: written };
+  const oldText = patch === undefined ? undefined : beforePatch(written, patch);
+  return oldText === undefined ? undefined : { type: "diff", path, oldText: oldText || null, newText: written };
 }
 
 /** What a call brought back without its long texts. `more`: there were some. */

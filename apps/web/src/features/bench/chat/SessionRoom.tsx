@@ -9,13 +9,14 @@ import {
   type Takeovers,
   TakeoversContext,
   wordsThatShine,
+  openModels,
 } from "@veynode/chat"
 import { atRest } from "@veynode/chat/log"
 import { usePage } from "@veynode/navigation/react"
 import { type BenchTab, type PromptContent, type Session, tabOfTakeover } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 import { useAtomValue } from "jotai"
-import { type ComponentProps, type ReactNode, useCallback, useMemo, useState } from "react"
+import { type ComponentProps, type ReactNode, useCallback, useMemo, useRef, useState } from "react"
 
 import { useOfSession, usePlace, useSession } from "../../../data/node"
 import { type Place, placeKey } from "../../../data/nodes"
@@ -46,7 +47,7 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
   const { id: sessionId } = session
   const place = usePlace(sessionId)
   const { node: there } = place
-  const { status, agents } = place.view
+  const { status, agents, removedAgents } = place.view
   const state = useOfSession(sessionId, (view) => view.state)
   const readable = useOfSession(sessionId, (view) => view.readable)
   const loaded = useOfSession(sessionId, (view) => view.loaded)
@@ -58,6 +59,9 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
   const onNearEndChange = useCallback((near: boolean) => there.seesEnd(sessionId, near), [there, sessionId])
   const parts = useRowParts(session)
   // Not a mutation: react-query keeps what those are given.
+  const composer = useRef<HTMLDivElement>(null)
+  const hasModels = state.config.some(({ category }) => category === "model")
+  const changeModel = useCallback(() => openModels(composer.current), [])
   const onSecret = useCallback<OnSecret>(
     (requestId, secret) => there.request("session/secret", { sessionId, requestId, secret }).then(() => {}, tell),
     [there, sessionId],
@@ -81,7 +85,7 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
   const isSide = session.parentSessionId !== undefined
   // It may not be installed any more.
   const { agent: agentId = "" } = session
-  const agent = agents.find(({ id }) => id === agentId) ?? { id: agentId, name: agentId }
+  const agent = [...agents, ...removedAgents].find(({ id }) => id === agentId) ?? { id: agentId, name: agentId }
   // A side chat is itself a tab beside its chat, and so is what it leads to.
   const beside = session.parentSessionId ?? sessionId
   const bringTab = useBringTab(beside)
@@ -125,7 +129,7 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
         key={sessionId}
         chat={sessionId}
         composer={
-          <div>
+          <div ref={composer}>
             {above}
             {takeovers.isHere && isOnScreen && takeovers.taken === session.takeover?.requestId && (
               <TakeoverNotice session={session} className="mx-auto mb-2 w-full max-w-3xl" />
@@ -164,6 +168,7 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
             <TakeoversContext value={takeovers}>
               <SessionTalk
                 {...parts}
+                onChangeModel={hasModels && status === "online" ? changeModel : undefined}
                 sessionId={sessionId}
                 waiting={{
                   queue: state.queue,

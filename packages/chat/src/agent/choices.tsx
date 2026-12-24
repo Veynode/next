@@ -23,8 +23,14 @@ export const choicesOf = (option: Select): SessionConfigSelectOption[] =>
 export const nameOf = (option: Select) =>
   choicesOf(option).find(({ value }) => value === option.currentValue)?.name ?? option.currentValue
 
-/** What an agent calls its mode: how much it does without asking. */
-export const PERMISSIONS = "Permissions"
+const ASKS_LESS = /permission|approv|access|bypass|yolo|(accept|auto)[ _-]?edit/i
+
+/**
+ * What its mode is called. Mostly that is how much an agent does without asking. With some it is a role, such as to plan
+ * or to find errors, which says nothing of that.
+ */
+export const modeTitleOf = (mode: Select) =>
+  choicesOf(mode).some(({ value, name }) => ASKS_LESS.test(`${value} ${name}`)) ? "Permissions" : "Mode"
 
 /** The mode that is chosen, beside that word: "Bypass permissions" does not say it again. */
 export const modeNameOf = (mode: Select) => nameOf(mode).replace(/ permissions$/i, "")
@@ -62,17 +68,28 @@ export function SettingButton({ className, ...props }: ComponentProps<typeof But
   )
 }
 
-type SettingTriggerProps = { label: string; sheet?: boolean; className?: string | undefined; children: ReactNode }
+type SettingTriggerProps = {
+  label: string
+  /** For `openModels`. */
+  isModel?: boolean | undefined
+  sheet?: boolean
+  className?: string | undefined
+  children: ReactNode
+}
 
 /** What opens a setting's menu, or its sheet. */
-export function SettingTrigger({ label, sheet = false, className, children }: SettingTriggerProps) {
+export function SettingTrigger({ label, isModel = false, sheet = false, className, children }: SettingTriggerProps) {
   const Trigger = sheet ? DialogTrigger : DropdownMenuTrigger
   return (
-    <Trigger aria-label={label} render={<SettingButton className={className} />}>
+    <Trigger aria-label={label} data-models={isModel ? "" : undefined} render={<SettingButton className={className} />}>
       {children}
     </Trigger>
   )
 }
+
+/** As if the person had pressed the button with the model under this composer. */
+export const openModels = (composer: HTMLElement | null) =>
+  composer?.querySelector<HTMLElement>("[data-models]")?.click()
 
 /** The items of one setting, for inside a menu. */
 export function Choices({

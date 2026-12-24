@@ -54,7 +54,7 @@ import { STOP_TASK, TASKS_WANTED, type Unlisted } from "./claude-tasks";
 import { ClaudeTimers } from "./claude-timers";
 import { type ClaudeTaskNews, workflowAfter } from "./claude-workflow";
 import type { AgentConnection } from "./connection";
-import { failureIn, failureOf, onceMore, resetIn, retryIn, sentenceOf } from "./failures";
+import { failureIn, failureOf, onceMore, resetIn, retryIn, sentenceOf, wantsSignIn } from "./failures";
 import { handoff } from "./handoff";
 import { lastWords } from "./last-words";
 import { Later } from "./later";
@@ -68,6 +68,8 @@ import {
   MODE,
   modelOf,
   onlyReading,
+  sameModel,
+  type Setting,
   stateChange,
   withBypass,
   withModels,
@@ -108,7 +110,6 @@ type Waiting = SessionState["queue"][number];
 export type Offer = { models?: SessionConfigOption };
 
 /** A setting's id and value. */
-export type Setting = readonly [id: string, value: string | boolean];
 
 /**
  * An agent nobody has used for this long is stopped, unless it still does something in the background. The next
@@ -472,6 +473,8 @@ export class AgentSession extends BaseSession {
       throw new Error("A side chat only reads");
     try {
       await this.#withSession(({ agent }) => this.#setConfig(agent, configId, value));
+      const model = this.record.state.config.find(({ id, category }) => id === configId && category === "model");
+      if (model && typeof value === "string") this.#program.keepModel?.(value);
     } finally {
       this.#restWhenIdle();
     }
@@ -745,7 +748,11 @@ export class AgentSession extends BaseSession {
     const { name: agent, signIn: advice, isAdded: canSignIn } = this.#program;
     if (typeof why === "string") return this.log({ type: "error", message: why, failure: { kind: "other", agent } });
     if (why.kind === "sign_in") this.#program.onSignedOut?.();
-    const failure = why.kind === "sign_in" ? { ...why, advice, canSignIn } : why;
+    const failure = {
+      ...why,
+      ...(why.kind === "sign_in" && { advice }),
+      ...(canSignIn && wantsSignIn(why) && { canSignIn }),
+    };
     this.log({ type: "error", message: sentenceOf(failure), failure });
     if (failure.kind === "limit") this.#later.limited(failure.resetsAt);
   }
@@ -907,7 +914,9 @@ export class AgentSession extends BaseSession {
       }
     } else throw new Error(`${this.#program.name} cannot go on with an earlier session. Start a new chat.`);
     if (sessionId) this.#agentSessionId = sessionId;
-    for (const [id, value] of wanted) {
+    // A new chat begins with the model of the last one, if there still is that. What was chosen for this one comes after.
+    const model = sessionId || from ? undefined : sameModel(this.record.state.config, this.#program.lastModel?.());
+    for (const [id, value] of model ? [model, ...wanted] : wanted) {
       const now = this.record.state.config.find((option) => option.id === id);
       if (now && now.currentValue !== value)
         await this.#setConfig(agent, id, value).catch((error: unknown) =>

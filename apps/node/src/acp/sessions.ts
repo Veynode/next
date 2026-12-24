@@ -10,7 +10,8 @@ import type { Around, SessionListener } from "./base-session";
 import { Global } from "./global";
 import type { Told } from "./history";
 import type { KnownAgents } from "./known-agents";
-import { AgentSession, type Offer, type Setting } from "./session";
+import { AgentSession, type Offer } from "./session";
+import type { Setting } from "./session-state";
 import { TerminalSession } from "./terminal-session";
 
 /** `onRemoved`: also for the side chats that went with a session, or with their tab. */

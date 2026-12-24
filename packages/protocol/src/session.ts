@@ -366,7 +366,7 @@ export type Failure = {
   words?: string | undefined;
   /** What the person can do about it. */
   advice?: string | undefined;
-  /** Nobody is signed in, and `agent/sign_in` can change that. */
+  /** Nobody is signed in, or the model needs it, and `agent/sign_in` can change that. */
   canSignIn?: true | undefined;
   /** When there is more of what is used up. */
   resetsAt?: number | undefined;

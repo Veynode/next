@@ -7,6 +7,7 @@ import { useNodes } from "../../data/node"
 import { placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { AgentMark } from "../../shell/AgentIcon"
+import { startWith } from "../../shell/new-chat"
 import { NotConnected } from "../../shell/NotConnected"
 import { hasStore, storeQuery } from "./queries"
 import { useInstallAgent } from "./use-install-agent"
@@ -99,9 +100,18 @@ function Line({ place, isOnly, agent }: Omit<ShelfProps, "query"> & { agent: Sto
         </button>
         <span className="block truncate text-muted-foreground max-md:text-sm">{by}</span>
       </div>
-      {isOnly && (isCurrent || !canInstall) && (
-        <span className="text-sm text-muted-foreground">{isCurrent ? "Installed" : "On its website"}</span>
+      {isOnly && isCurrent && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="relative"
+          aria-label={`Start a chat with ${name}`}
+          onClick={() => startWith(navigator, place, id)}
+        >
+          Chat
+        </Button>
       )}
+      {isOnly && !isCurrent && !canInstall && <span className="text-sm text-muted-foreground">On its website</span>}
       {isOnly && !isCurrent && canInstall && (
         <Button
           size="sm"

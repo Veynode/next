@@ -150,7 +150,7 @@ export function serve(options: ServerOptions) {
   const servers = new McpServers(mcpServers, ownApps, ownPrograms);
   servers.onChange(() => toAll({ event: "servers", servers: servers.list() }));
 
-  agents.onChange(() => toAll({ event: "agents", agents: agents.installed() }));
+  agents.onChange(() => toAll({ event: "agents", agents: agents.installed(), removedAgents: agents.removed() }));
 
   const computer = new Computer({
     program: options.agentDesktop,
@@ -743,6 +743,7 @@ export function serve(options: ServerOptions) {
       protocol: PROTOCOL_VERSION,
       oldest: OLDEST_PROTOCOL,
       agents: agents.installed(),
+      removedAgents: agents.removed(),
       sessions: sessions.list(),
       global: { session: sessions.global.session, bench: sessions.global.bench.state },
       folderIcons: folderIcons.all(),

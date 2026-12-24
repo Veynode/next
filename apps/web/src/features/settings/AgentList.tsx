@@ -90,7 +90,7 @@ function AgentRow({ place, agent }: { place: Place; agent: AgentInfo }) {
       )}
       {added && (
         <RowActions of={name}>
-          {signedIn !== false && <DropdownMenuItem onClick={openSignIn}>Sign in again</DropdownMenuItem>}
+          {signedIn !== false && <DropdownMenuItem onClick={openSignIn}>Sign in</DropdownMenuItem>}
           <DropdownMenuItem variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate({ id })}>
             Remove
           </DropdownMenuItem>

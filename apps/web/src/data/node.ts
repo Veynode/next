@@ -55,6 +55,8 @@ export type NodeView = {
   /** The version it speaks, which may be an older one. 0 until it said so. */
   protocol: number
   agents: Agent[]
+  /** Those whose chats are still there. */
+  removedAgents: Agent[]
   /** By agent: the page on which the person signs in to it, while they do. */
   signInPages: Record<string, string>
   /** The newest first, without the side chats. */
@@ -105,6 +107,7 @@ const nothingYet: NodeView = {
   status: "connecting",
   protocol: 0,
   agents: [],
+  removedAgents: [],
   signInPages: {},
   sessions: [],
   sides: [],
@@ -917,6 +920,7 @@ export class NodeStore {
           status: "online",
           protocol: event.protocol,
           agents: event.agents,
+          removedAgents: event.removedAgents ?? [],
           ...inLists(event.sessions),
           folderIcons: event.folderIcons,
           servers: event.servers,
@@ -951,7 +955,7 @@ export class NodeStore {
         return this.#show(inLists(others))
       }
       case "agents":
-        return this.#show({ agents: event.agents })
+        return this.#show({ agents: event.agents, removedAgents: event.removedAgents ?? [] })
       case "agent_sign_in":
         return this.#show({ signInPages: { ...this.#known.signInPages, [event.agent]: event.url } })
       case "servers":
@@ -1117,7 +1121,8 @@ export const useNodes = () => useSyncExternalStore(nodes.subscribe, nodes.view, 
 export function useAgentMark(agent: string | undefined): string | undefined {
   const read = () => {
     for (const { view } of nodes.view().places)
-      for (const { id, icon } of view.agents) if (id === agent && icon !== undefined) return icon
+      for (const { id, icon } of [...view.agents, ...view.removedAgents])
+        if (id === agent && icon !== undefined) return icon
     return undefined
   }
   return useSyncExternalStore(nodes.subscribe, read, read)

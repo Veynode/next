@@ -196,6 +196,8 @@ export type NodeMessage =
       /** `OLDEST_PROTOCOL` of that node. */
       oldest: number;
       agents: Agent[];
+      /** Those that were removed: their chats are still there. Undefined from a node before 41. */
+      removedAgents?: Agent[];
       sessions: Session[];
       /** Undefined from a node before 30. */
       global?: GlobalTabs;
@@ -220,7 +222,7 @@ export type NodeMessage =
   /** All of them, after one changed. */
   | { event: "folder_icons"; folderIcons: FolderIcons }
   /** Those that are installed, after one came or went. */
-  | { event: "agents"; agents: Agent[] }
+  | { event: "agents"; agents: Agent[]; removedAgents?: Agent[] }
   /** The page on which the person signs in to an agent, as `agent/sign_in` asked. */
   | { event: "agent_sign_in"; agent: string; url: string }
   | { event: "servers"; servers: McpServerInfo[] }

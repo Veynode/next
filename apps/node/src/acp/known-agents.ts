@@ -94,6 +94,13 @@ export class KnownAgents {
     });
   }
 
+  /** Those the person removed, with what their chats show of them. */
+  removed(): Agent[] {
+    return Object.entries(this.#store.all()).flatMap(([id, { gone, name, icon }]) =>
+      gone ? [{ id, name, icon }] : [],
+    );
+  }
+
   async list(): Promise<AgentInfo[]> {
     return await Promise.all([
       ...this.#own.map(agentInfo),
@@ -275,6 +282,11 @@ export class KnownAgents {
       signIn: "Sign in to it in Settings, Agents.",
       installed: () => !now().gone,
       onSignedOut: () => this.#mark(id, true),
+      lastModel: () => now().model,
+      keepModel: (model) => {
+        const known = this.#here(id);
+        if (known && known.model !== model) this.#store.set(id, { ...known, model });
+      },
       version: async () => {
         const { program } = now();
         return "version" in program ? program.version : undefined;
@@ -303,7 +315,8 @@ export class KnownAgents {
   /** Keeps it if it starts. Whether somebody is signed in to it. */
   async #keep(id: string, agent: AddedAgent): Promise<boolean> {
     const isSignedIn = await this.#try(this.#startedAs(id, () => agent));
-    this.#store.set(id, { ...agent, signedOut: !isSignedIn });
+    // An update changes nothing the person chose.
+    this.#store.set(id, { ...agent, model: this.#here(id)?.model, signedOut: !isSignedIn });
     if (!this.#programs.has(id)) this.#programs.set(id, this.#programOf(id));
     this.#ways.delete(id);
     this.#tell();

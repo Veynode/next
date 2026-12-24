@@ -38,6 +38,9 @@ export const RetryContext = createContext<OnRetry | null>(null)
 /** Leads to where the person signs in to the agent. */
 export const SignInContext = createContext<(() => void) | null>(null)
 
+/** Opens what chooses the model. */
+export const ChangeModelContext = createContext<(() => void) | null>(null)
+
 /**
  * Whether the session goes on by itself when its limit resets. `at`: when, or null. It is over as `OnRetry`. Keep it the
  * same as long as `at` is.
@@ -116,6 +119,8 @@ export function FailureCard({ item }: { item: NoticeItem }) {
   const retries = retry !== null && canRetry(item)
   const signIn = use(SignInContext)
   const signsIn = signIn !== null && item.canSignIn === true
+  const changeModel = use(ChangeModelContext)
+  const changesModel = changeModel !== null && item.needsModel === true
   const isPast = useIsPast(item.resetsAt)
   const detail = isPast ? "You can go on now" : detailOf(item)
   return (
@@ -127,7 +132,7 @@ export function FailureCard({ item }: { item: NoticeItem }) {
           </CollapsibleContent>
         )}
         {item.resetsAt !== undefined && <GoOnChoice resetsAt={item.resetsAt} isPast={isPast} />}
-        {(words || signsIn || retries) && (
+        {(words || signsIn || changesModel || retries) && (
           <TalkCardFoot>
             {words && (
               <CollapsibleTrigger render={<Button data-wide="" variant="ghost" size="lg" />}>
@@ -135,14 +140,25 @@ export function FailureCard({ item }: { item: NoticeItem }) {
               </CollapsibleTrigger>
             )}
             {signsIn && (
-              <Button data-wide="" data-way-on="" variant="ghost" size="lg" onClick={signIn}>
+              <Button
+                data-wide=""
+                data-way-on={changesModel ? undefined : ""}
+                variant="ghost"
+                size="lg"
+                onClick={signIn}
+              >
                 Sign in
+              </Button>
+            )}
+            {changesModel && (
+              <Button data-wide="" data-way-on="" variant="ghost" size="lg" onClick={changeModel}>
+                Change model
               </Button>
             )}
             {retries && (
               <Button
                 data-wide=""
-                data-way-on={signsIn ? undefined : ""}
+                data-way-on={signsIn || changesModel ? undefined : ""}
                 variant="ghost"
                 size="lg"
                 disabled={asking}

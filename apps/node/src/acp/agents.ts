@@ -45,6 +45,9 @@ export type AgentProgram = Agent & {
   isAdded?: true;
   /** It did not answer in a chat, as nobody is signed in. */
   onSignedOut?: () => void;
+  /** The model the person chose last. An agent of Veynode's own keeps that itself. */
+  lastModel?: () => string | undefined;
+  keepModel?: (model: string) => void;
   /** Whether this computer has it. Without this it always does. */
   installed?: () => boolean;
   /** What is in a session's context. */

@@ -56,6 +56,10 @@ export function failureIn(meta: unknown, agent: string, retrying?: SessionState[
   return { kind: kind === "service" ? (retrying ?? kind) : kind, agent, words, resetsAt: timeOf(said.resetsAt) };
 }
 
+/** Some models of an agent need an account, though the agent does without. Nothing but its words says so. */
+export const wantsSignIn = ({ kind, words = "" }: Failure): boolean =>
+  kind === "sign_in" || (kind === "other" && /\b(sign|log)(ged)?[ -]?in\b/i.test(words));
+
 /** What an agent's refusal to answer a request is about. Undefined for an error that is none of the agent's. */
 export function failureOf(error: unknown, agent: string): Failure | undefined {
   if (!(error instanceof RequestError)) return undefined;
@@ -65,7 +69,8 @@ export function failureOf(error: unknown, agent: string): Failure | undefined {
   const failure = said ?? {
     kind: error.code === USED_UP ? "limit" : "other",
     agent,
-    words: typeof data.details === "string" ? data.details : error.message,
+    // ACP's library begins with what only a program wants to know.
+    words: typeof data.details === "string" ? data.details : error.message.replace(/^Internal error: /, ""),
   };
   return { ...failure, resetsAt: failure.resetsAt ?? timeOf(data.resetsAt) };
 }

@@ -1,15 +1,16 @@
 import {
   beginningOf,
-  createdDiff,
   filesIn,
   isLong,
   outlivesTurn,
+  patchIn,
   type SessionEvent,
   type SessionUpdate,
   type ToolCallContent,
   type ToolCallUpdate,
   type ToolKind,
   withoutLong,
+  writtenDiff,
 } from "@veynode/protocol";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
@@ -25,9 +26,10 @@ type Call = {
   completed: boolean;
   path: string | undefined;
   written: string | undefined;
+  patch: string | undefined;
   content: ToolCallContent[];
-  /** Of a file it made OpenCode has no diff, only what it wrote: the diff that goes in the place of what it says. */
-  created: Map<ToolCallContent[], ToolCallContent[]>;
+  /** Of a file it wrote OpenCode has no diff (see `writtenDiff`): the one that goes in the place of what it says. */
+  diffs: Map<ToolCallContent[], ToolCallContent[]>;
   /** How much its command printed, and how much of that a page gets. */
   printed: number;
   sent: number;
@@ -50,8 +52,8 @@ export function callOf(log: Log, toolCallId: string): SessionEvent[] {
 
 /** The files that a call which has gone through made or changed, as far as the agent says. `about`: all there is of it. */
 export const changedIn = (about: SessionEvent[]): string[] =>
-  [...callsOf(about).values()].flatMap(({ completed, content, created }) =>
-    completed ? (created.get(content) ?? content).flatMap((part) => (part.type === "diff" ? [part.path] : [])) : [],
+  [...callsOf(about).values()].flatMap(({ completed, content, diffs }) =>
+    completed ? (diffs.get(content) ?? content).flatMap((part) => (part.type === "diff" ? [part.path] : [])) : [],
   );
 
 /** Whether the agent made or changed this file in the conversation, as far as it says. */
@@ -172,8 +174,9 @@ function callsOf(events: SessionEvent[]): Map<string, Call> {
         completed: false,
         path: undefined,
         written: undefined,
+        patch: undefined,
         content: [],
-        created: new Map(),
+        diffs: new Map(),
         printed: 0,
         sent: 0,
       };
@@ -192,8 +195,9 @@ function callsOf(events: SessionEvent[]): Map<string, Call> {
       if (call.ended) open.delete(call);
       else open.add(call);
     }
-    const created = call.created.has(call.content) ? undefined : createdDiff(call, call.content);
-    if (created) call.created.set(call.content, [created]);
+    call.patch = patchIn(said.rawOutput) ?? call.patch;
+    const diff = call.diffs.has(call.content) ? undefined : writtenDiff(call, call.content);
+    if (diff) call.diffs.set(call.content, [diff]);
     const { whole, more } = printedIn(said);
     call.printed = whole?.length ?? call.printed + (more?.length ?? 0);
   }
@@ -207,7 +211,7 @@ function withoutLongTexts(all: ToolCallUpdate, call: Call): ToolCallUpdate {
   let left = false;
   if (rawInput !== undefined) short.rawInput = withoutLongInput(rawInput);
   if (content) {
-    const { content: kept, more } = withoutLong(call.created.get(content) ?? content);
+    const { content: kept, more } = withoutLong(call.diffs.get(content) ?? content);
     short.content = kept;
     left = more;
   }

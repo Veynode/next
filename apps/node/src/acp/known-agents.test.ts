@@ -83,8 +83,11 @@ test("a chat of one that was removed still finds it, and hears why it does not s
   await add();
   const { id } = await only();
   const program = agents.find(id)!;
+  program.keepModel?.("free");
+  expect(new KnownAgents([], home).find(id)?.lastModel?.()).toBe("free");
   agents.remove(id);
   expect(agents.installed()).toEqual([]);
+  expect(agents.removed()).toMatchObject([{ id, name: "Mine" }]);
   expect(readFileSync(join(home, "agents.json"), "utf8")).not.toContain("agent.ts");
   await expect(checkAgent(program)).rejects.toThrow("Mine is not installed");
   await add();

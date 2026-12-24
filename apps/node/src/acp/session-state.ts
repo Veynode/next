@@ -1,9 +1,20 @@
 import type { SessionModeState, SessionUpdate, ToolCallUpdate } from "@agentclientprotocol/sdk";
 import type { SessionConfigOption, SessionState } from "@veynode/protocol";
 
+/** One setting of an agent, and what it is set to. */
+export type Setting = readonly [id: string, value: string | boolean];
+
 /** The model it is set to: how much context there is depends on it. */
 export const modelOf = ({ config }: Pick<SessionState, "config">) =>
   config.find(({ category }) => category === "model")?.currentValue;
+
+/** The model chosen last in another chat, as a setting of this one. Undefined when it is not offered any more. */
+export function sameModel(config: SessionConfigOption[], last: string | undefined): Setting | undefined {
+  const model = config.find(({ category }) => category === "model");
+  if (model?.type !== "select" || last === undefined) return undefined;
+  const values = model.options.flatMap((option) => ("options" in option ? option.options : [option]));
+  return values.some(({ value }) => value === last) ? [model.id, last] : undefined;
+}
 
 /** The settings with the models of `offered`, unless the one that is chosen is not among them. */
 export function withModels(config: SessionConfigOption[], offered: SessionConfigOption | undefined) {

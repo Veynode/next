@@ -13,9 +13,9 @@ import type { ReactNode } from "react"
 
 import {
   modeNameOf,
+  modeTitleOf,
   nameOf,
   type OnConfigure,
-  PERMISSIONS,
   type Select,
   Setting,
   settingOf,
@@ -77,12 +77,12 @@ export function ConfigBar({ state, onConfigure, context, end }: ConfigBarProps) 
 function ModeMenu({ mode, onConfigure }: { mode: Select; onConfigure: OnConfigure }) {
   return (
     <DropdownMenu>
-      <SettingTrigger label={`${PERMISSIONS}: ${modeNameOf(mode)}`}>
+      <SettingTrigger label={`${modeTitleOf(mode)}: ${modeNameOf(mode)}`}>
         <span className="truncate">{modeNameOf(mode)}</span>
         <ChevronDownIcon />
       </SettingTrigger>
       <DropdownMenuContent side="top" className="w-72">
-        <Setting label={PERMISSIONS} option={mode} onConfigure={onConfigure} />
+        <Setting label={modeTitleOf(mode)} option={mode} onConfigure={onConfigure} />
       </DropdownMenuContent>
     </DropdownMenu>
   )

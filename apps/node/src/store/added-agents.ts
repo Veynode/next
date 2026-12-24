@@ -21,6 +21,8 @@ export type AddedAgent = {
   program: ({ version: string } & InstalledProgram) | { command: string; env: Record<string, string> };
   /** Nobody was signed in when it was asked last. */
   signedOut?: boolean | undefined;
+  /** What the person chose last in one of its chats. */
+  model?: string | undefined;
   /** It was removed. Its chats still say what it was called. */
   gone?: boolean | undefined;
 };

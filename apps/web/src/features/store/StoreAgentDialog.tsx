@@ -5,8 +5,10 @@ import { Button, DialogSubject, Spinner } from "@veynode/ui"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
+import { useAppNavigator } from "../../navigation"
 import { AgentMark } from "../../shell/AgentIcon"
 import { ComputerIcon } from "../../shell/ComputerIcon"
+import { startWith } from "../../shell/new-chat"
 import { hasStore, sizeQuery, storeQuery } from "./queries"
 import { useInstallAgent } from "./use-install-agent"
 
@@ -87,16 +89,27 @@ function Install({ place, id, isOnly }: { place: Place; id: string; isOnly: bool
   const { data } = useQuery(storeQuery(place))
   const agent: StoreAgent | undefined = data?.find((one) => one.id === id)
   const { install, isInstalling } = useInstallAgent(place, { id })
+  const navigator = useAppNavigator()
   const { version, installed, canInstall = false } = agent ?? {}
   const isCurrent = installed !== undefined && installed === version
-  const what = !agent ? "…" : isCurrent ? "Installed" : !canInstall ? "Not here" : installed ? "Update" : "Install"
+  const what = !agent
+    ? "…"
+    : isCurrent
+      ? isOnly
+        ? "Start a chat"
+        : "Chat"
+      : !canInstall
+        ? "Not here"
+        : installed
+          ? "Update"
+          : "Install"
   const button = (
     <Button
       size={isOnly ? "lg" : "sm"}
       variant={isOnly ? "default" : "outline"}
       aria-label={isOnly ? undefined : `${what} on ${place.name}`}
-      disabled={!canInstall || isCurrent || isInstalling}
-      onClick={install}
+      disabled={(!canInstall && !isCurrent) || isInstalling}
+      onClick={isCurrent ? () => startWith(navigator, place, id) : install}
     >
       {isInstalling && <Spinner />}
       {what}

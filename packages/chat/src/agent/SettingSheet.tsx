@@ -125,15 +125,16 @@ export function Sheet({ trigger, title, tall = false, pages = {}, onOpen, finalF
 
 export type SettingSheetProps = Pick<SheetProps, "title" | "pages" | "children"> & {
   label: string
+  isModel?: boolean | undefined
   /** What is in the button that opens it, and how that gives way where there is little room. */
   button: ReactNode
   className?: string
 }
 
 /** The sheet of a button under the composer. */
-export function SettingSheet({ label, button, className, ...sheet }: SettingSheetProps) {
+export function SettingSheet({ label, isModel, button, className, ...sheet }: SettingSheetProps) {
   const trigger = (
-    <SettingTrigger sheet label={label} className={className}>
+    <SettingTrigger sheet label={label} isModel={isModel} className={className}>
       {button}
     </SettingTrigger>
   )

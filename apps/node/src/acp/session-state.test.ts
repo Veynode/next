@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { SessionState } from "@veynode/protocol";
 
-import { configOf, stateChange, withBypass, withModels, withoutRepeats } from "./session-state";
+import { configOf, sameModel, stateChange, withBypass, withModels, withoutRepeats } from "./session-state";
 
 const modes = {
   currentModeId: "ask",
@@ -27,6 +27,16 @@ test("an agent with modes only gets them as a setting, and a mode update changes
   expect(stateChange({ sessionUpdate: "current_mode_update", currentModeId: "code" }, state)?.config).toMatchObject([
     { id: "mode", currentValue: "code" },
   ]);
+});
+
+test("a new chat gets the model chosen last, as long as the agent still has it", () => {
+  const options = [{ group: "g", name: "G", options: [{ value: "free", name: "Free" }] }];
+  const config = [
+    { id: "m", name: "Model", category: "model", type: "select" as const, currentValue: "paid", options },
+  ];
+  expect(sameModel(config, "free")).toEqual(["m", "free"]);
+  expect(sameModel(config, "gone")).toBeUndefined();
+  expect(sameModel([], "free")).toBeUndefined();
 });
 
 test("the mode that asks for nothing stays among the agent's own, until the person or the agent chooses another", () => {

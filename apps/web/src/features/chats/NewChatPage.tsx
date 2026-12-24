@@ -6,7 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@veynode/ui"
 import { type ReactNode, useState } from "react"
 
 import { useDraft, useNode, useNodes } from "../../data/node"
-import type { Place } from "../../data/nodes"
+import { type Place, placeKey } from "../../data/nodes"
 import { keepSent } from "../../data/pictures"
 import { NEW_CHAT, unsent, useUnsent } from "../../data/unsent"
 import { useAppNavigator } from "../../navigation"
@@ -19,6 +19,7 @@ import { tell } from "../../shell/tell"
 import { agentsQuery } from "../agents/queries"
 import { PastChatsButton } from "../agents/PastChatsButton"
 import { useSessionLink } from "../agents/session-link"
+import { wantedIn } from "../../shell/new-chat"
 import { startTransition } from "../agents/start-transition"
 import { useOpenPicture } from "../bench/chat/PictureOverlay"
 import { AgentsToGet } from "./AgentsToGet"
@@ -41,8 +42,10 @@ export function NewChatPage() {
 /** On which computer, where there are several. The words that are written stay when it is another one. */
 function Start() {
   const { places, sessions } = useNodes()
-  // `/clear` in a chat leads here, for one like it.
   const { search } = useStackState()
+  // The store leads here, for a chat with an agent of it.
+  const [wanted] = useState(() => wantedIn(search))
+  // `/clear` in a chat leads here, for one like it.
   const [like] = useState(() => {
     const id = new URLSearchParams(search).get("like")
     return sessions.find((session) => session.id === id)
@@ -51,6 +54,8 @@ function Start() {
   const [chosen, setChosen] = useState(() => {
     const itsPlace = like && places.find(({ node }) => node.has(like.id))
     if (itsPlace) return itsPlace.id
+    const wantedPlace = places.find((one) => placeKey(one) === wanted?.on)
+    if (wantedPlace) return wantedPlace.id
     const online = places.filter(({ view }) => view.status === "online")
     return (online.find(({ node }) => sessions[0] && node.has(sessions[0].id)) ?? online[0])?.id
   })
@@ -62,7 +67,8 @@ function Start() {
       key={place.id ?? ""}
       place={place}
       like={like && place.node.has(like.id) ? like : undefined}
-      chosen={kind}
+      wanted={wanted && placeKey(place) === wanted.on ? wanted.agent : undefined}
+      chosen={kind ?? (wanted && "chat")}
       onKind={setKind}
     >
       {places.length > 1 && <ComputerPicker places={places} value={place} onChange={setChosen} />}
@@ -74,6 +80,8 @@ type StartOnProps = {
   place: Place
   /** The chat whose agent and folder it begins with. Default: the last ones. */
   like: Session | undefined
+  /** The agent it begins with, before that. */
+  wanted: string | undefined
   chosen: Kind | undefined
   onKind: (kind: Kind) => void
   children: ReactNode
@@ -83,7 +91,7 @@ type StartOnProps = {
  * A chat, with which agent, how it is set, and the first words; or a terminal, and what runs in it. In which folder, for
  * both. `children`: what is chosen before.
  */
-function StartOn({ place, like, chosen, onKind, children }: StartOnProps) {
+function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps) {
   const navigator = useAppNavigator()
   const linkTo = useSessionLink()
   const { agents, sessions, protocol } = place.view
@@ -104,7 +112,7 @@ function StartOn({ place, like, chosen, onKind, children }: StartOnProps) {
   // Who has just signed in to an agent wants to chat with it.
   const [agentId, setAgentId] = useState(() => {
     const recent = sessions.find(({ agent, signsInTo }) => agent !== undefined || signsInTo !== undefined)
-    return like?.agent ?? recent?.agent ?? recent?.signsInTo
+    return wanted ?? like?.agent ?? recent?.agent ?? recent?.signsInTo
   })
   const [cwd, setCwd] = useState(last?.noFolder ? undefined : last?.cwd)
   /** Without one there are only terminals. */

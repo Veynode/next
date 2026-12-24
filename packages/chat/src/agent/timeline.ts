@@ -19,13 +19,14 @@ import type {
 } from "@veynode/protocol"
 import {
   beginningOf,
-  createdDiff,
   isLong,
   linkedSizesOf,
   namedPictureOf,
   outlivesTurn,
+  patchIn,
   stepPictureOf,
   withoutLong,
+  writtenDiff,
 } from "@veynode/protocol"
 import type { StickerKind } from "@veynode/ui"
 
@@ -99,6 +100,8 @@ export type NoticeItem = Base & {
   /** When there is more of what is used up. */
   /** The person can sign in to the agent from here. */
   canSignIn?: true | undefined
+  /** Another model may work. */
+  needsModel?: true | undefined
   resetsAt?: number | undefined
   /** The turn went on after all: it is not shown any more. */
   past?: true | undefined
@@ -688,9 +691,10 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
     ...(workflow !== undefined && { workflow: workflow as Workflow }),
   }
   const { status, written, content } = item
-  const made = { kind: toolKind, completed: status === "completed", path: item.locations[0]?.path, written }
-  const created = createdDiff(made, content)
-  if (created) item.content = [created]
+  const path = item.locations[0]?.path
+  const patch = patchIn(said.rawOutput)
+  const diff = writtenDiff({ kind: toolKind, completed: status === "completed", path, written, patch }, content)
+  if (diff) item.content = [diff]
   if (known) timeline.items[place] = item
   else push(timeline, item, at)
   timeline.places.set(id, known ? place : timeline.items.length - 1)

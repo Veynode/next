@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { failureIn, failureOf, onceMore, retryIn } from "./failures";
+import { failureIn, failureOf, onceMore, retryIn, wantsSignIn } from "./failures";
 import { Log } from "./log";
 
 const meta = (category: string, actions: string[] = [], severity = "error") => ({
@@ -40,6 +40,14 @@ test("what the adapters sort only by what helps is told apart, also in an error,
     "service",
     undefined,
   ]);
+});
+
+test("a model that needs an account is told apart from other errors by what the agent says", () => {
+  const said = (words: string) => failureOf(RequestError.internalError(undefined, words), "A")!;
+  const needed = said("You need to sign in to use this model.");
+  expect(needed).toMatchObject({ kind: "other", words: "You need to sign in to use this model." });
+  expect(wantsSignIn(needed)).toBe(true);
+  expect(wantsSignIn(said("Invalid design input"))).toBe(false);
 });
 
 test("the same is asked once more, all of it, until something was done of it", () => {

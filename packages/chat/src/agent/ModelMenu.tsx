@@ -74,7 +74,7 @@ export function ModelMenu(props: ModelMenuProps) {
   const extras = switches.map((option) => <SwitchItem key={option.id} option={option} onConfigure={onConfigure} />)
   return (
     <DropdownMenu>
-      <SettingTrigger label={label}>
+      <SettingTrigger label={label} isModel>
         <span className="truncate text-foreground">{models.name}</span>
         {how}
         <ChevronDownIcon />
@@ -157,6 +157,7 @@ function ModelSheet({
   return (
     <SettingSheet
       label={label}
+      isModel
       // It is the one that gives way: `how` goes first, as a whole, since the sheet has it. It wraps out of sight.
       className="shrink-99"
       button={
