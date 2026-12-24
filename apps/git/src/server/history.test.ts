@@ -83,6 +83,25 @@ test("a commit is found by its message, its author or its name, and a file's by 
   const elsewhere = (await run("rev-parse", "HEAD")).slice(0, 8);
   await run("switch", "--quiet", "main");
   expect(await found({ query: elsewhere })).toEqual([]);
+  // Of all branches the list does not say by itself which commits the one here has.
+  const ofAll = async (of: { query?: string; path?: string }) =>
+    (await repository.log({ ref: null, ...of }, 0, 10)).commits.map(({ subject, isOwn }) => [subject, isOwn]);
+  expect(await ofAll({ query: "veynode" })).toEqual(
+    expect.arrayContaining([
+      ["Elsewhere", undefined],
+      ["Second", true],
+      ["first", true],
+    ]),
+  );
+  expect(await ofAll({ path: "src/b.txt" })).toEqual([
+    ["Second", true],
+    ["first", true],
+  ]);
+});
+
+test("who asks who wrote a file that a branch does not have hears that", async () => {
+  await firstCommit();
+  await expect((await open()).blame("nowhere.txt", "refs/heads/main")).rejects.toThrow("This branch does not have");
 });
 
 test("a commit is shown with what it changed, the first one and a merge too", async () => {
@@ -310,6 +329,26 @@ test("a remote's branch is asked for, and gets one here that follows it", async 
   // One that starts there is not pushed there.
   await repository.switchTo("mine", true, "refs/remotes/origin/team/theirs");
   await expect(run("rev-parse", "--abbrev-ref", "@{upstream}")).rejects.toThrow("no upstream");
+});
+
+test("commits that are on no branch are only left by who is sure", async () => {
+  await firstCommit();
+  const repository = await open();
+  await run("switch", "--quiet", "--detach");
+  await repository.switchTo("main", false);
+  await run("switch", "--quiet", "--detach");
+  put("a.txt", "an hour of work\n");
+  await repository.commit({ message: "Work", paths: null });
+  const work = await run("rev-parse", "HEAD");
+  await expect(repository.switchTo("main", false)).rejects.toThrow("This would leave 1 commit on no branch");
+  await expect(repository.switchTo("other", true, "refs/heads/main")).rejects.toThrow("would leave 1 commit");
+  expect(await run("rev-parse", "HEAD")).toBe(work);
+  await repository.switchTo("main", false, undefined, true);
+  await run("switch", "--quiet", "--detach", work);
+  // They come along to a new one from here, and are on that then.
+  await repository.switchTo("kept", true);
+  await repository.switchTo("main", false);
+  expect(await run("rev-parse", "kept")).toBe(work);
 });
 
 test("a branch is only deleted when its commits are somewhere else", async () => {

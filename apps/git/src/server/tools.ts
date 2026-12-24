@@ -38,6 +38,7 @@ const lines = z.tuple([line, line]);
 const block = z.object({ old: lines, new: lines });
 const part = z.object({ path, version: z.string(), blocks: z.array(block).min(1) });
 const on = z.string().nullable().optional().describe("The branch it is meant for, null for none");
+const leaves = z.boolean().optional().describe("Also if commits are on no branch after it");
 const stays = z.boolean().optional().describe("With its conflicts, for the person to resolve them");
 
 /** For the page. An agent has Git itself. */
@@ -205,6 +206,7 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
       paths: z.array(path).nullable(),
       parts: z.array(part).optional(),
       amend: hash.optional().describe("The last commit, if this takes its place"),
+      on,
     },
     (repository, given) => repository.commit(given),
   );
@@ -221,44 +223,49 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
     (repository, { stash, drop }) => repository.unstash(stash, drop),
   );
   change("drop_stash", "Deletes a stash", { stash: hash }, (repository, { stash }) => repository.dropStash(stash));
-  change("push", "Pushes the branch", {}, (repository) => repository.push());
+  change(
+    "push",
+    "Pushes the branch, but not to one of another name. `asOwn`: to one of its own, which it follows then",
+    { on, asOwn: z.boolean().optional() },
+    (repository, given) => repository.push(given.on, given.asOwn),
+  );
   change(
     "force_push",
     "Pushes the branch in place of what the remote has, unless that has commits that were never here",
-    {},
-    (repository) => repository.forcePush(),
+    { on },
+    (repository, given) => repository.forcePush(given.on),
   );
   change("pull", "Pulls, when nothing has to be merged", {}, (repository) => repository.pull());
   change(
     "switch",
     "Goes to a branch, or makes one, from here or `from` elsewhere",
-    { branch, create: z.boolean(), from: z.union([hash, ref]).optional() },
-    (repository, { branch: to, create, from }) => repository.switchTo(to, create, from),
+    { branch, create: z.boolean(), from: z.union([hash, ref]).optional(), sure: leaves },
+    (repository, { branch: to, create, from, sure }) => repository.switchTo(to, create, from, sure),
   );
   change(
     "switch_remote",
     "Goes to a branch of a remote, by one here that follows it",
-    { branch },
-    (repository, { branch: to }) => repository.switchToRemote(to),
+    { branch, sure: leaves },
+    (repository, { branch: to, sure }) => repository.switchToRemote(to, sure),
   );
   change("fetch", "Asks the remotes what is new", {}, (repository) => repository.fetch());
   change(
     "merge",
     "Merges a branch into this one, or does nothing if there are conflicts",
-    { ref, stays },
-    (repository, given) => repository.merge(given.ref, given.stays),
+    { ref, stays, on },
+    (repository, given) => repository.merge(given.ref, given.stays, given.on),
   );
   change(
     "cherry_pick",
     "Makes a commit's change here too, or does nothing if there are conflicts",
-    { commit: hash, stays },
-    (repository, given) => repository.cherryPick(given.commit, given.stays),
+    { commit: hash, stays, on },
+    (repository, given) => repository.cherryPick(given.commit, given.stays, given.on),
   );
   change(
     "revert",
     "Takes a commit back with a new one, or does nothing if there are conflicts",
-    { commit: hash, stays },
-    (repository, given) => repository.revert(given.commit, given.stays),
+    { commit: hash, stays, on },
+    (repository, given) => repository.revert(given.commit, given.stays, given.on),
   );
   change(
     "rebase",
@@ -317,8 +324,8 @@ export function gitServer(folders: Folders, read: (file: string) => Promise<stri
   change(
     "discard",
     "Takes a file back to the last commit. One that is not in it is deleted",
-    { path },
-    (repository, { path: file }) => repository.discard(file),
+    { path, version: z.string().optional().describe("That of the file the person saw") },
+    (repository, { path: file, version }) => repository.discard(file, version),
   );
   return server;
 }

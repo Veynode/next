@@ -20,9 +20,9 @@ import { CopyIcon, HistoryIcon, MessageSquarePlusIcon, Trash2Icon, Undo2Icon, Us
 import { type ReactElement, type ReactNode, useRef, useState } from "react"
 
 import type { GitFile } from "../git"
-import { act, addToContext, change, placeOf, type Scope, useView } from "./store"
+import { act, addToContext, change, placeOf, read, type Scope, useView } from "./store"
 
-type File = Pick<GitFile, "path" | "kind">
+type File = Pick<GitFile, "path" | "kind"> & { version?: string }
 type FileProps = { file: File; scope: Scope }
 
 const ADD = "Add to Context"
@@ -36,9 +36,14 @@ const forGood = ({ kind }: File) => (kind === "new" ? "Delete this file" : "Back
 const copyPath = ({ path }: File) =>
   // A page that did not come over HTTPS has no clipboard.
   void (async () => navigator.clipboard.writeText(path))().catch(() => toast.error("Could not copy"))
-const showHistory = ({ path }: File, blame = false) =>
-  change({ scope: "history", log: { ref: "HEAD", path, blame }, opened: undefined })
-const discard = ({ path }: File) => void act("discard", { path }).catch((error: Error) => toast.error(error.message))
+/** On the branch where the person sees the file: that of the history a commit is in, or the one that is compared. */
+const showHistory = ({ path }: File, scope: Scope, blame = false) => {
+  const { log, opened } = read()
+  const ref = scope.startsWith("commit:") ? log.ref : scope.startsWith("compare:") ? opened : undefined
+  change({ scope: "history", log: { ref: ref === undefined ? "HEAD" : ref, path, blame }, opened: undefined })
+}
+const discard = ({ path, version }: File) =>
+  void act("discard", { path, version }).catch((error: Error) => toast.error(error.message))
 
 /** What the scope and the chat allow. */
 function useAllowed({ file: { path, kind }, scope }: FileProps) {
@@ -49,7 +54,8 @@ function useAllowed({ file: { path, kind }, scope }: FileProps) {
   return {
     // One that is deleted is not there to be read, and one of a commit may be gone since.
     canAdd: takesFiles && kind !== "deleted" && (now || scope === "chat"),
-    canDiscard: scope === "uncommitted",
+    // A conflict ends with one of its sides, which are called by their names there.
+    canDiscard: scope === "uncommitted" && kind !== "conflict",
     hasHistory,
     hasBlame: hasHistory && kind !== "deleted",
     add: () => void addToContext([{ path: placeOf(path, scope) }]).catch((error: Error) => toast.error(error.message)),
@@ -62,8 +68,8 @@ function FileMenuItems({ file, scope }: FileProps) {
   return (
     <>
       {canAdd && <DropdownMenuItem onClick={add}>{ADD}</DropdownMenuItem>}
-      {hasHistory && <DropdownMenuItem onClick={() => showHistory(file)}>{HISTORY}</DropdownMenuItem>}
-      {hasBlame && <DropdownMenuItem onClick={() => showHistory(file, true)}>{BLAME}</DropdownMenuItem>}
+      {hasHistory && <DropdownMenuItem onClick={() => showHistory(file, scope)}>{HISTORY}</DropdownMenuItem>}
+      {hasBlame && <DropdownMenuItem onClick={() => showHistory(file, scope, true)}>{BLAME}</DropdownMenuItem>}
       <DropdownMenuItem onClick={() => copyPath(file)}>{COPY}</DropdownMenuItem>
       {canDiscard && (
         <DropdownMenuSub>
@@ -82,8 +88,10 @@ function FileMenuItems({ file, scope }: FileProps) {
 type FileMenuProps = FileProps & { row: ReactElement; children: ReactNode }
 
 /** A file's row. What can be done with it comes with a right click or a long press: in a menu, on a phone in a dialog. */
-export function FileMenu({ file, scope, row, children }: FileMenuProps) {
+export function FileMenu({ file: now, scope, row, children }: FileMenuProps) {
   const phone = useIsMobile()
+  // As it was when the menu was opened: an agent may write on, and only what the person saw is to go.
+  const [file, setFile] = useState(now)
   const [open, setOpen] = useState(false)
   const held = useRef(false)
   return (
@@ -91,6 +99,7 @@ export function FileMenu({ file, scope, row, children }: FileMenuProps) {
       <ContextMenu
         onOpenChange={(opens, details) => {
           if (!opens) return
+          setFile(now)
           held.current = true
           if (!phone) return
           details.cancel()
@@ -155,9 +164,15 @@ function FileChoices({ file, scope, close }: FileProps & { close: () => void }) 
           <>
             <Actions>
               {canAdd && <Action icon={<MessageSquarePlusIcon />} name={ADD} onClick={last(add)} />}
-              {hasHistory && <Action icon={<HistoryIcon />} name={HISTORY} onClick={last(showHistory)} />}
+              {hasHistory && (
+                <Action icon={<HistoryIcon />} name={HISTORY} onClick={last((which) => showHistory(which, scope))} />
+              )}
               {hasBlame && (
-                <Action icon={<UserPenIcon />} name={BLAME} onClick={last((which) => showHistory(which, true))} />
+                <Action
+                  icon={<UserPenIcon />}
+                  name={BLAME}
+                  onClick={last((which) => showHistory(which, scope, true))}
+                />
               )}
               <Action icon={<CopyIcon />} name={COPY} onClick={last(copyPath)} />
             </Actions>

@@ -226,6 +226,39 @@ test("a merge can still be taken back when a file has changed since it was resol
   expect(await repository.status()).toMatchObject({ underWay: null, uncommitted: { total: 0 } });
 });
 
+test("a file that has changed since it was resolved goes in as it is now", async () => {
+  const { repository, side, ours } = await apart();
+  const resolve = async (a: GitTake) => {
+    for (const [path, take] of [["a.txt", a] as const, ["gone.txt", "ours"] as const])
+      await repository.resolve(path, (await repository.conflict(path)).version, take);
+    put("a.txt", "put together by an agent\n");
+  };
+  const begins = [
+    { on: "main", at: ours, begin: () => repository.merge("refs/heads/side", true) },
+    { on: "main", at: ours, begin: () => repository.cherryPick(side, true) },
+    { on: "side", at: side, begin: () => repository.rebaseByHand("main") },
+  ];
+  // With ours the file is as in the last commit, so Git lists nothing staged of it.
+  for (const take of ["theirPlaces", "ours"] as const)
+    for (const { on, at, begin } of begins) {
+      await run("switch", "--quiet", on);
+      await begin();
+      await resolve(take);
+      await repository.goOn("continue");
+      expect(await run("show", "HEAD:a.txt")).toBe("put together by an agent");
+      expect(await repository.status()).toMatchObject({ underWay: null, uncommitted: { total: 0 } });
+      await run("reset", "--quiet", "--hard", at);
+    }
+});
+
+test("a conflict is not ended by discarding the file: that would take a side without saying so", async () => {
+  const { repository } = await apart();
+  await run("switch", "--quiet", "side");
+  await repository.rebaseByHand("main");
+  await expect(repository.discard("a.txt")).rejects.toThrow("a.txt is in conflict");
+  expect((await repository.status()).conflicts).toBe(2);
+});
+
 test("what an agent stages or commits while a merge or a rebase waits is only lost to who is sure", async () => {
   put(".env", "example\n");
   put("other.txt", "1\n");
