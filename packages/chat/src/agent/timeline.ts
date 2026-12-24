@@ -79,6 +79,8 @@ export type TextItem = Base & {
   text: string
   /** Of the pictures it shows from the disk. */
   sizes?: LinkedSizes | undefined
+  /** The turn ended with it, and that was then. */
+  turnEndedAt?: number | undefined
 }
 export type ImageItem = Base & { kind: "image"; image: Picture }
 export type ThoughtItem = Base & { kind: "thought"; text: string; startedAt: number; endedAt?: number | undefined }
@@ -97,6 +99,8 @@ export type NoticeItem = Base & {
   resetsAt?: number | undefined
   /** The turn went on after all: it is not shown any more. */
   past?: true | undefined
+  /** As of a text. */
+  turnEndedAt?: number | undefined
 }
 export type QuestionItem = Base & {
   kind: "question"
@@ -134,6 +138,8 @@ export type ToolItem = Base & {
   locations: ToolCallLocation[]
   /** The command it runs, when it runs one. */
   command?: string | undefined
+  /** What that is for, in the agent's words. */
+  purpose?: string | undefined
   /** All it writes into a file, when it says so. */
   written?: string | undefined
   /** What the command printed. */
@@ -503,7 +509,7 @@ function add(timeline: Growing, event: SessionEvent): void {
       finish(timeline, event.at)
       const ending = ENDINGS[event.stopReason]
       if (ending) push(timeline, { ...base, kind: "notice", ...ending }, event.at)
-      return
+      return markEnd(timeline, event.at)
     }
     case "agent":
       return push(
@@ -513,7 +519,8 @@ function add(timeline: Growing, event: SessionEvent): void {
       )
     case "error":
       finish(timeline, event.at, true)
-      return push(timeline, { ...base, kind: "notice", ...noticeOf(event.message, event.failure) }, event.at)
+      push(timeline, { ...base, kind: "notice", ...noticeOf(event.message, event.failure) }, event.at)
+      return markEnd(timeline, event.at)
   }
 }
 
@@ -651,6 +658,7 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
     content: said.content ?? old.content,
     locations: said.locations ?? old.locations,
     command: commandOf(said.rawInput) ?? old.command,
+    purpose: purposeOf(said.rawInput) ?? old.purpose,
     ...terminalOf(said._meta, old.output),
     ...(ask && { ask }),
     ...((known?.more !== undefined || record(said._meta?.veynode).more === true) && { more: base.seq }),
@@ -713,6 +721,13 @@ function finish(timeline: Growing, at: number, all = false, status: ToolItem["st
       timeline.items[i] = { ...item, status }
     if (item.kind === "thought" && item.endedAt === undefined) timeline.items[i] = { ...item, endedAt: at }
   }
+}
+
+/** What is said last in a turn keeps when that ended: more may come before the next prompt, such as another agent. */
+function markEnd(timeline: Growing, at: number): void {
+  const last = lastOf(timeline, undefined)
+  if ((last?.kind === "text" || last?.kind === "notice") && last.turnEndedAt === undefined)
+    replace(timeline, last, { ...last, turnEndedAt: at })
 }
 
 const lastOf = (timeline: Timeline, parent: string | undefined) =>
@@ -778,6 +793,12 @@ function commandOf(input: unknown): string | undefined {
   if (typeof command !== "string") return undefined
   // Codex runs everything in a login shell. What it runs there is the title it gives.
   return /^\S*\/(ba|z)?sh -lc /.test(command) ? undefined : command
+}
+
+/** Claude has one for each command. Other tools have a field of this name for other things. */
+function purposeOf(input: unknown): string | undefined {
+  const { command, description } = record(input)
+  return typeof command === "string" && typeof description === "string" ? description.trim() || undefined : undefined
 }
 
 /** A command's output, in the adapters' own fields: a `delta` goes behind what there is, the other replaces it. */

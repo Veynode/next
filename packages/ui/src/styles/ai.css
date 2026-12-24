@@ -16,6 +16,9 @@
   position: relative;
   overflow: hidden;
   -webkit-text-fill-color: var(--foreground);
+  :is([data-slot="dialog-content"], [data-slot="drawer-popup"]) & {
+    --veil: color-mix(in srgb, var(--popover) 42%, transparent);
+  }
 
   &::after {
     content: "";
@@ -191,6 +194,27 @@
     opacity: 1;
   }
 }
+/* A panel under its name, which has the button beside it. */
+[data-slot="named-panel"] > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+  margin-bottom: 4px;
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  [data-slot="copy-button"] {
+    position: relative; /* where a finger may press lies round it */
+    inset: auto;
+    margin-right: -4px;
+    background: none;
+    opacity: 1;
+  }
+}
+/* Nothing is over the text then. */
+[data-slot="named-panel"] :is([data-slot="terminal-screen"], [data-slot="code-block"]) pre {
+  padding-right: 12px;
+}
 [data-slot="context"] {
   display: grid;
   place-items: center;
@@ -201,7 +225,7 @@
 }
 
 /* What is said in a chat is 15px, and on a phone 16px. The rest, such as steps, tables and code, is 14px on both. */
-[data-slot="transcript"] {
+:is([data-slot="transcript"], [data-slot="steps"]) {
   --text-base: 15px;
   --text-base--line-height: 24px;
   /* A question's fields. */
@@ -211,8 +235,11 @@
   }
 }
 
+/* A link, and the path of a file, which is one too (ai/paths.ts). */
 [data-slot="response"] a {
   color: var(--link);
+  text-decoration: underline 1px color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
 }
 
 /* An answer's code and tables: one flat panel each. Streamdown draws two frames around its code. */
@@ -227,15 +254,37 @@
   padding: 0;
   background: var(--surface);
 }
+/* Its language stands over it, in line with the button to copy. Without one there is nothing to say. */
 [data-slot="response"] [data-streamdown="code-block-header"] {
-  height: 30px;
+  height: 36px;
   padding: 4px 12px 0;
-  font-size: var(--text-sm);
+  font-size: 14px;
+
+  &[data-language=""] {
+    display: none;
+  }
+  > span {
+    margin-left: 0;
+  }
+}
+[data-slot="response"] [data-streamdown="code-block"] > :has(> [data-streamdown="code-block-actions"]) {
+  top: 6px;
+  right: 6px;
 }
 [data-slot="response"] [data-streamdown="code-block-actions"] {
   border: 0;
+  padding: 0;
   background: none;
   backdrop-filter: none;
+}
+/* On a ground, or code that scrolls under it would be read through it. */
+[data-slot="response"] [data-streamdown="code-block-copy-button"] {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--corner-inner);
+  background: var(--surface);
 }
 [data-slot="response"] [data-streamdown="code-block-body"] {
   border: 0;
@@ -243,6 +292,16 @@
   background: none;
   font-size: 14px;
   line-height: 20px;
+
+  /* The button is beside it. */
+  &[data-language=""] {
+    padding: 12px 48px 12px 12px;
+  }
+  /* A long line goes on in the next one: nothing is out of sight at the side. */
+  pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
 }
 /* Code that is still empty is one line high, before its colours come and after. */
 [data-slot="response"] [data-streamdown="code-block-body"] code {
@@ -251,7 +310,8 @@
 }
 [data-slot="response-table"] {
   position: relative;
-  margin-block: 12px;
+  container-type: inline-size;
+  margin-block: 12px 20px;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--corner-notice);
@@ -268,10 +328,35 @@
 }
 [data-slot="response-table"] :is(th, td) {
   padding: 8px 12px;
-  font-size: inherit;
+  vertical-align: top;
 }
 [data-slot="response-table"] th {
   background: var(--surface);
+  font-weight: 600;
+  text-align: start;
+}
+/* A column is as wide as what is in it, so numbers and names stay whole. Only the last one has the rest of the width and
+   wraps. One with a lot in it is 60% wide at most, and leaves room for the last one beside it on a phone: 10em, with the
+   24px of its own padding. */
+[data-slot="response-cell"] {
+  display: inline-block;
+  width: max-content;
+  max-width: max(6em, min(60cqi, 100cqi - 10em) - 24px);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+[data-slot="response-table"] td:last-child {
+  min-width: 9em;
+
+  > [data-slot="response-cell"] {
+    width: 100%;
+    max-width: none;
+  }
+}
+/* A number stays in one line whatever it takes: the table is scrolled then. */
+[data-slot="response-cell"][data-number] {
+  max-width: none;
+  white-space: nowrap;
 }
 /* Room for the copy button. */
 [data-slot="response-table"] th:last-child {
@@ -280,13 +365,41 @@
 [data-slot="response-table"] td {
   border-top: 1px solid var(--border);
 }
+/* A head that is wider than the frame goes under the button, and ends there softly. */
 [data-slot="response-table"] [data-slot="copy-button"] {
   background: var(--surface);
+  box-shadow:
+    0 0 0 6px var(--surface),
+    -8px 0 6px 4px var(--surface);
 }
+/* A list belongs to the words before it: it is closer to them than to what comes after it. In it every line is as far
+   from the one before, however deep it is. */
 [data-slot="response"] :is(ul, ol) {
-  margin-block: 8px;
+  margin-block: 0;
   padding-left: 22px;
   list-style-position: outside;
+}
+/* Room for a number of two digits. */
+[data-slot="response"] ol {
+  padding-left: 1.75em;
+}
+[data-slot="response"] > div > :is(ul, ol) {
+  margin-bottom: 22px;
+}
+[data-slot="response"] > div > p:has(+ :is(ul, ol)) {
+  margin-bottom: 10px;
+}
+[data-slot="response"] li {
+  padding-block: 0;
+}
+[data-slot="response"] :is(li + li, li > :is(ul, ol)) {
+  margin-top: 6px;
+}
+[data-slot="response"] :is(ul, ol) ul {
+  list-style-type: circle;
+}
+[data-slot="response"] :is(ul, ol) :is(ul, ol) ul {
+  list-style-type: square;
 }
 /* An item of paragraphs shows them as such: Streamdown runs them into one line. */
 [data-slot="response"] li > p {
@@ -296,8 +409,32 @@
 [data-slot="response"] li > p:first-child {
   margin-top: 0;
 }
-[data-slot="response"] li > p:last-child {
+[data-slot="response"] li > p:is(:last-child, :has(+ :is(ul, ol))) {
   margin-bottom: 0;
+}
+/* A task: its box is where the mark of an item is. What is done is struck (ai/done-tasks.ts). */
+[data-slot="response"] li:has(> input, > p > input) {
+  position: relative;
+  list-style: none;
+}
+[data-slot="response"] :is(li > input, li > p > input) {
+  position: absolute;
+  top: calc((1lh - 14px) / 2);
+  left: -21px;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+[data-slot="response"] input:checked ~ del {
+  color: var(--muted-foreground);
+}
+/* A quote is upright, as Chinese always is: the bar and the colour say what it is. */
+[data-slot="response"] blockquote {
+  font-style: normal;
+
+  > * + * {
+    margin-top: 10px;
+  }
 }
 /* A picture by itself, which is a link here, has no paragraph around it. */
 [data-slot="response"] > div > a {
@@ -380,18 +517,26 @@
     padding-left: 24px;
   }
 }
-/* Headings inside an answer part the text; they are not a page's: they are as large as it, and stand out by weight and
-   the room above them. */
+/* Headings inside an answer part the text; they are not a page's: they are as large as it, but for the first level, and
+   stand out by weight and the room above them, which says how much they part. */
 [data-slot="response"] :is(h1, h2, h3, h4, h5, h6) {
-  margin-block: 18px 6px;
+  margin-block: 1.25em 0.5em;
   font-size: var(--text-base);
   line-height: var(--text-base--line-height);
   font-weight: 600;
 }
-[data-slot="response"] :is(h1, h2) {
-  margin-top: 24px;
-  font-weight: 700;
+[data-slot="response"] h2 {
+  margin-top: 1.5em;
 }
+[data-slot="response"] h1 {
+  margin-top: 1.68em;
+  font-size: calc(var(--text-base) * 1.13);
+}
+[data-slot="response"] :is(blockquote, li) > :is(h1, h2, h3, h4, h5, h6):first-child,
 [data-slot="response"] > div > :first-child {
   margin-top: 0;
+}
+/* What comes after an answer is as far from it whatever it ends with. */
+[data-slot="response"] > div > :last-child {
+  margin-bottom: 0;
 }

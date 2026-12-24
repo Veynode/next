@@ -2,7 +2,7 @@ import type { Element, Root, RootContent } from "hast"
 import { find, html as names } from "property-information"
 import { defaultRehypePlugins, registerRawHtmlPlugin } from "streamdown/core"
 
-import { harden } from "./harden"
+import { fileLinks, harden } from "./harden"
 
 /** On an element of the Markdown's own tree in the HTML that is parsed: which one it is. */
 const MARK = "data-veynode-node"
@@ -71,5 +71,5 @@ function propertiesOf(el: globalThis.Element): Element["properties"] {
 
 registerRawHtmlPlugin(rawHtml)
 
-/** Streamdown's own, with HTML. */
-export const rehypePlugins = [rawHtml, ...Object.values({ ...defaultRehypePlugins, harden })]
+/** Streamdown's own, with HTML and links to files. */
+export const rehypePlugins = [rawHtml, fileLinks, ...Object.values({ ...defaultRehypePlugins, harden })]

@@ -27,7 +27,7 @@ const contents: { [K in BenchTab["kind"]]: (tab: Tab<K>, session: Session, fromA
   // What it can become is the page's to say.
   blank: () => null,
   details: (_, session) => <DetailsTab key={session.id} session={session} />,
-  file: ({ id, path }, session) => <FileTab key={`${session.id}-${id}`} session={session} path={path} />,
+  file: ({ id, path }, session) => <FileTab key={`${session.id}-${id}`} session={session} path={path} isTab />,
   files: (_, session) => <FilesTab key={session.id} session={session} />,
   desktop: (_, session, { Desktop }) => <Desktop key={session.id} session={session} />,
   web: (tab, session) => <WebTab key={`${session.id}-${tab.id}`} session={session} tab={tab} />,

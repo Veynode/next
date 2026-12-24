@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { rowsOf } from "./rows"
+import { fileId, openedIn, rowsOf } from "./rows"
 import type { Timeline, TimelineItem } from "./timeline"
 
 const HOUR = 60 * 60 * 1000
@@ -28,6 +28,31 @@ test("that list is the same one until something in it changes", () => {
 test("a question is in the place of the call that asks it", () => {
   const rows = read([tool("t"), item("q", { kind: "question", toolCallId: "t" })])
   expect(rows.map(({ id }) => id)).toEqual(["q"])
+})
+
+test("a line of steps is found by the id it was opened with, whatever the row has become", () => {
+  const found = (items: TimelineItem[], id: string) => {
+    const line = openedIn(read(items), id)
+    return line && [line.isFolded, line.steps.map(({ item }) => item.id).join(" "), line.file]
+  }
+  const diff = (path: string) => ({ type: "diff", path, oldText: null, newText: "a" })
+  const two = tool("b", { content: [diff("/x"), diff("/y")] })
+  expect(found([prompt("1"), two], "b")).toEqual([false, "b", undefined])
+  expect(found([prompt("1"), two], fileId("b", 1))).toEqual([false, "b", 1])
+  // Another one came after it, and more of the log before it.
+  expect(found([two, tool("c")], fileId("b", 1))).toEqual([true, "b c", undefined])
+  expect(found([tool("a"), two, tool("c")], "b")).toEqual([true, "a b c", undefined])
+  // A subagent's is by itself, also when what started it is one of several.
+  const nested = [tool("a"), two, tool("c", { parent: "a" }), item("d", { parent: "a" })]
+  expect(found(nested, "c")).toEqual([false, "c", undefined])
+  // One that fails tells of no files any more, and says why under the same line.
+  expect(found([tool("b", { status: "failed" })], fileId("b", 1))).toEqual([false, "b", undefined])
+  // Words are no steps, and one id may be the beginning of another.
+  expect([found(nested, "d"), found([tool("t1")], "t"), found([tool("t")], "t 1")]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ])
 })
 
 test("a turn that begins or ends changes only its own rows", () => {
@@ -114,12 +139,73 @@ test("bubbles that follow each other meet, paragraphs keep apart", () => {
     [0, "below"],
     [4, "above below"],
     [4, "above"],
-    [12, undefined],
+    [20, undefined],
     [20, undefined],
   ])
   const file = read([prompt("1"), prompt("2", 0, { files: [{ name: "a" }] })])
   expect(file.map(({ above, joins }) => [above, joins])).toEqual([
     [0, undefined],
-    [12, undefined],
+    [16, undefined],
   ])
+})
+
+test("the air above a row goes by the one before it, once steps are one line", () => {
+  const airOf = (items: TimelineItem[], more: object = {}) =>
+    rowsOf({ seq: 1, running: false, items, ...more } as Timeline).map(({ above }) => above)
+  const work = [item("t", { kind: "thought" }), tool("a"), tool("b")]
+  expect(airOf([prompt("1"), ...work, item("c"), tool("d"), item("e")])).toEqual([0, 20, 16, 16, 16])
+  // The next turn stands apart, by as much with the row at the end of an answer as without it.
+  expect(airOf([prompt("1"), item("a"), prompt("2"), tool("b"), prompt("3")])).toEqual([0, 20, 16, 20, 40])
+  // The time above a prompt has some of that in it.
+  expect(airOf([prompt("1"), item("a"), prompt("2", 2 * HOUR), tool("b"), prompt("3", 4 * HOUR)])).toEqual([
+    0, 20, 8, 20, 32,
+  ])
+  // What is before the first one is not here.
+  expect(airOf([item("a")], { earlier: { seq: 5, at: 0, running: true } })).toEqual([16])
+})
+
+test("a turn that is over ends with what was said last in it", () => {
+  const endsOf = (items: TimelineItem[], more: object = {}) =>
+    rowsOf({ seq: 1, running: false, items, ...more } as Timeline).flatMap(({ id, ends, endedAt, latest }) =>
+      ends ? [[id, ends.map((one) => one.id).join(" "), endedAt, latest === true]] : [],
+    )
+  const over = { turnEndedAt: 7 }
+  const first = [prompt("1"), item("a"), tool("b"), item("c"), item("d", over)]
+  const next = prompt("2", 0, { waited: true })
+  expect(endsOf(first)).toEqual([["d", "c d", 7, true]])
+  expect(endsOf([...first, next, item("e")], { running: true })).toEqual([["d", "c d", 7, true]])
+  expect(endsOf([...first, next, item("e", over)])).toEqual([
+    ["d", "c d", 7, false],
+    ["e", "e", 7, true],
+  ])
+  // What was said of the turn is under its words, and what came after it is not of it.
+  const stopped = item("s", { kind: "notice", tone: "info", ...over })
+  expect(endsOf([prompt("1"), item("a"), stopped, item("n", { kind: "notice", tone: "info" })])).toEqual([
+    ["s", "a", 7, true],
+  ])
+  // Without words after its last step there is nothing to copy.
+  expect(endsOf([prompt("1"), item("a"), tool("b"), stopped])).toEqual([])
+  expect(endsOf([prompt("1"), item("a"), tool("t"), item("q", { kind: "question", toolCallId: "t" })])).toEqual([])
+})
+
+test("where the log does not say that a turn ended, nobody knows when, and it may still go on", () => {
+  const endsOf = (items: TimelineItem[], more: object = {}) =>
+    rowsOf({ seq: 1, running: false, items, ...more } as Timeline).map(({ ends, endedAt }) => [
+      ends !== undefined,
+      endedAt,
+    ])
+  const over = [true, undefined]
+  const not = [false, undefined]
+  expect(endsOf([prompt("1"), item("a"), prompt("2"), item("b")])).toEqual([not, over, not, over])
+  // The agent read this one while it worked.
+  expect(endsOf([prompt("1"), item("a"), prompt("2", 0, { waited: true }), item("b")])).toEqual([not, not, not, over])
+  expect(endsOf([prompt("1"), item("a")], { running: true })).toEqual([not, not])
+  expect(endsOf([prompt("1"), item("a")], { cut: [item("b")] })).toEqual([not, not])
+})
+
+test("the end of a turn is the same until its words change", () => {
+  const items = [prompt("1"), item("a"), item("b", { turnEndedAt: 7 })]
+  const before = read(items)[2]!.ends
+  expect(read([...items, prompt("2")], true)[2]!.ends).toBe(before)
+  expect(read([items[0]!, item("a"), items[2]!])[2]!.ends).not.toBe(before)
 })

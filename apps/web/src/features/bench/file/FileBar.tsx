@@ -6,6 +6,8 @@ import { homely, inFolder } from "../paths"
 export type FileProps = {
   session: Session
   path: string
+  /** It is a tab by itself, where a link points at lines of it. */
+  isTab?: boolean | undefined
   /** Before its path. */
   start?: ReactNode
   /** After what can be done with every file. */

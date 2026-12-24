@@ -3,6 +3,7 @@ import type { SecretAsk, SessionEntry, SessionEvent, SessionUpdate } from "@veyn
 
 import { rowsOf } from "./rows"
 import {
+  atRest,
   cutAfter,
   emptyTimeline,
   extend,
@@ -108,7 +109,7 @@ test("Claude's command: the output replaces what there was, and the exit code co
       sessionUpdate: "tool_call_update",
       toolCallId: "t",
       title: "bun test",
-      rawInput: { command: "bun test" },
+      rawInput: { command: "bun test", description: "Run the tests" },
     }),
     update({ sessionUpdate: "tool_call_update", toolCallId: "t", _meta: { terminal_output: { data: "1 pa" } } }),
     update({ sessionUpdate: "tool_call_update", toolCallId: "t", _meta: { terminal_output: { data: "1 pass" } } }),
@@ -119,7 +120,13 @@ test("Claude's command: the output replaces what there was, and the exit code co
       _meta: { terminal_exit: { exit_code: 0 } },
     }),
   )
-  expect(items[1]).toMatchObject({ title: "bun test", command: "bun test", output: "1 pass", exitCode: 0 })
+  expect(items[1]).toMatchObject({
+    title: "bun test",
+    command: "bun test",
+    purpose: "Run the tests",
+    output: "1 pass",
+    exitCode: 0,
+  })
 })
 
 test("Codex's command: the output is added to what there was, and its shell is not shown", () => {
@@ -266,6 +273,35 @@ test("the end of a turn stops what still ran, and says so when it is not the usu
   expect(both.items[1]).toMatchObject({ status: "stopped" })
   const broken = read(prompt, { type: "error", message: "Claude Code is not signed in." })
   expect(broken).toMatchObject({ running: false, items: [{}, { kind: "notice", tone: "error" }] })
+})
+
+test("what was said last in a turn keeps when that ended", () => {
+  const at = ({ items }: Timeline) => items.map((item) => ("turnEndedAt" in item ? item.turnEndedAt : undefined))
+  const agent: SessionEntry = { type: "agent", agent: "codex", name: "Codex" }
+  const events = log(prompt, say("One"), end, agent, prompt, say("Two"))
+  const whole = extend(emptyTimeline, events)
+  // Another agent goes on after it, and the turn that runs has no end yet.
+  expect(at(whole)).toEqual([undefined, 3000, undefined, undefined, undefined])
+  expect(at(atRest(whole))).toEqual(at(whole))
+  expect(at(read(prompt, say("One"), { type: "turn_end", stopReason: "cancelled" }))).toEqual([
+    undefined,
+    undefined,
+    3000,
+  ])
+  expect(at(read(prompt, say("One"), { type: "error", message: "Gone" }))).toEqual([undefined, undefined, 3000])
+  // The end of a turn whose words were left out is not that of the words before them.
+  const two = [prompt, say("One"), say("Two", "m2")]
+  const cut = extend(cutAfter(read(...two), 2), log(...two, end))
+  expect(at(cut)).toEqual([undefined, undefined])
+  expect(cut.cut).toMatchObject([{ text: "Two", turnEndedAt: 4000 }])
+  // Nor does a subagent that works on have it.
+  const child = update({
+    sessionUpdate: "agent_message_chunk",
+    messageId: "c",
+    content: { type: "text", text: "Found" },
+    _meta: { claudeCode: { parentToolUseId: "task" } },
+  })
+  expect(at(read(prompt, say("One"), child, end))).toEqual([undefined, 4000, undefined])
 })
 
 test("a turn that failed can go on while nothing came after it, and then nothing is said of it any more", () => {

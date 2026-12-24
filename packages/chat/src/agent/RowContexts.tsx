@@ -1,0 +1,61 @@
+import type { SessionState } from "@veynode/protocol"
+import type { ReactNode } from "react"
+
+import { RETRYING } from "./failures"
+import { type OnRetry, RetryContext } from "./NoticeLine"
+import { type DrawLinkedPicture, DrawLinkedPictureContext, type DrawPicture, DrawPictureContext } from "./pictures"
+import { ThinkingContext, thinkingWord } from "./thinking"
+import type { Timeline } from "./timeline"
+import type { OnAnswer } from "./types"
+import { type ReadWhole, WholeContext } from "./whole"
+
+/** What the page gives for the rows of a session, in the talk and in a dialog over it. */
+export type RowParts = {
+  /** The session's folder: paths in it are shown from there. */
+  cwd: string
+  /** The agent does not get through to its model, and tries again. */
+  retrying?: SessionState["retrying"]
+  /** Asks once more for what a turn that failed did not get done. Without it nobody can. */
+  onRetry?: OnRetry | undefined
+  /** Keep it the same function: every item gets it. */
+  onAnswer: OnAnswer
+  /** A picture was pressed, by its id in `picturesOf`. Keep it the same function, too. */
+  onPicture?: ((id: string) => void) | undefined
+  /**
+   * Reads the long texts of a call that has ended, when the person opens it (see `ToolItem.more` and `wholeOf`). Keep it
+   * the same function.
+   */
+  readWhole?: ReadWhole | undefined
+  /** Draws a picture that the node only named (see `pictures.ts` of the protocol). Keep it the same function. */
+  drawPicture?: DrawPicture | undefined
+  /** Draws a picture that an answer shows from the disk. Without it that is a link. Keep it the same function. */
+  drawLinked?: DrawLinkedPicture | undefined
+}
+
+/** For what is deep in a row. */
+export function RowContexts({
+  items,
+  retrying,
+  onRetry,
+  readWhole,
+  drawPicture,
+  drawLinked,
+  children,
+}: Pick<RowParts, "retrying" | "onRetry" | "readWhole" | "drawPicture" | "drawLinked"> & {
+  items: Timeline["items"]
+  children: ReactNode
+}) {
+  const prompt = items.findLast(({ kind }) => kind === "prompt")
+  const word = retrying ? RETRYING[retrying] : thinkingWord(prompt?.kind === "prompt" ? prompt.at : 0)
+  return (
+    <ThinkingContext value={word}>
+      <RetryContext value={onRetry ?? null}>
+        <WholeContext value={readWhole ?? null}>
+          <DrawPictureContext value={drawPicture ?? null}>
+            <DrawLinkedPictureContext value={drawLinked ?? null}>{children}</DrawLinkedPictureContext>
+          </DrawPictureContext>
+        </WholeContext>
+      </RetryContext>
+    </ThinkingContext>
+  )
+}

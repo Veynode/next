@@ -55,17 +55,23 @@ export type ReasoningContentProps = ComponentProps<typeof CollapsibleContent> & 
 // Thinking is prose: CJK line breaking only, no code highlighting, maths or diagrams.
 const streamdownPlugins = { cjk }
 
+/** What was thought, without the line that opens to it. */
+export const ReasoningText = memo(({ children }: { children: string }) => (
+  <Streamdown plugins={streamdownPlugins} rehypePlugins={rehypePlugins}>
+    {children}
+  </Streamdown>
+))
+
 export const ReasoningContent = memo(({ className, children, ...props }: ReasoningContentProps) => (
   <CollapsibleContent
     data-slot="reasoning-content"
     className={cn("mt-2 text-sm leading-relaxed", "text-muted-foreground outline-none", className)}
     {...props}
   >
-    <Streamdown plugins={streamdownPlugins} rehypePlugins={rehypePlugins}>
-      {children}
-    </Streamdown>
+    <ReasoningText>{children}</ReasoningText>
   </CollapsibleContent>
 ))
 
 ReasoningTrigger.displayName = "ReasoningTrigger"
+ReasoningText.displayName = "ReasoningText"
 ReasoningContent.displayName = "ReasoningContent"

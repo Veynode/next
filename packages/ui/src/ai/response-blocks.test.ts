@@ -20,7 +20,7 @@ test("bold next to Chinese punctuation is bold", () => {
 
 test("code without the empty lines that are not drawn", () => {
   const [code] = responseBlocks("```\n\n\na\n\nb\n\n\n```")
-  expect(code).toMatchObject({ type: "code", value: "\na\n\nb" })
+  expect(code).toMatchObject({ type: "code", value: "\n\na\n\nb" })
 })
 
 test("formulas have to be drawn to know how high they are", () => {

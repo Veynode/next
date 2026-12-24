@@ -73,7 +73,7 @@ export abstract class BaseSession {
   /** The node is done with it: what still happens in it goes nowhere. */
   protected over = false;
   #events: Log | undefined;
-  /** Files outside its folder that its agent wrote or linked to, of those a page has asked for. */
+  /** Files outside its folder that its agent wrote, linked to or named, of those a page has asked for. */
   readonly #given = new Set<string>();
   #forget: Timer | undefined;
 
@@ -185,8 +185,8 @@ export abstract class BaseSession {
   }
 
   /**
-   * One in its folder, or one elsewhere that its agent wrote or linked to, or that was brought here. No other is read for
-   * a page.
+   * One in its folder, or one elsewhere that its agent wrote, linked to or named (`filesIn`), or that was brought here. No
+   * other is read for a page.
    */
   async mayRead(path: string): Promise<boolean> {
     const { cwd } = this.session;

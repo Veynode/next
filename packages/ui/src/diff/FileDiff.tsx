@@ -21,7 +21,10 @@ export type FileDiffProps = {
   busy?: boolean | undefined
   /** Shown in the place of the diff, such as why it is not here. */
   note?: string | undefined
-} & Pick<DiffViewProps, "unfolded" | "onUnfoldedChange">
+  /** Its line leads to a dialog (see `CollapsibleTrigger`). */
+  dialog?: boolean | undefined
+  tabIndex?: FileDiffHeaderProps["tabIndex"]
+} & Pick<DiffViewProps, "unfolded" | "onUnfoldedChange" | "wraps" | "whole" | "onWholeChange">
 
 export type FileDiffHeaderProps = {
   path: string
@@ -31,15 +34,16 @@ export type FileDiffHeaderProps = {
   deletions: number
   /** -1: the Tab key goes past it. */
   tabIndex?: number | undefined
+  dialog?: boolean | undefined
 }
 
 /** The line of a file that opens to its diff: its flat sticker, its folder (muted) and name, the lines added and removed. */
-export function FileDiffHeader({ path, kind, additions, deletions, tabIndex }: FileDiffHeaderProps) {
+export function FileDiffHeader({ path, kind, additions, deletions, tabIndex, dialog }: FileDiffHeaderProps) {
   const cut = path.lastIndexOf("/")
   const folder = cut >= 0 ? path.slice(0, cut + 1) : ""
   const name = path.slice(cut + 1)
   return (
-    <CollapsibleTrigger data-slot="file-diff-header" tabIndex={tabIndex}>
+    <CollapsibleTrigger data-slot="file-diff-header" tabIndex={tabIndex} dialog={dialog}>
       <Sticker kind={fileSticker(path)} size={18} />
       <span data-slot="file-diff-path" title={path}>
         {folder && <span data-slot="file-diff-folder">{folder}</span>}
@@ -66,18 +70,8 @@ export function FileDiffHeader({ path, kind, additions, deletions, tabIndex }: F
 }
 
 /** One file's edit, as a row that opens to the diff. */
-export function FileDiff({
-  path,
-  oldText,
-  newText,
-  open,
-  onOpenChange,
-  summary,
-  busy,
-  note,
-  unfolded,
-  onUnfoldedChange,
-}: FileDiffProps) {
+export function FileDiff(props: FileDiffProps) {
+  const { path, oldText, newText, open, onOpenChange, summary, busy, note, dialog, tabIndex = -1, ...view } = props
   const model = useMemo(() => fileDiff(oldText, newText), [oldText, newText])
   const sides = useHighlightedSides(path, oldText, newText)
   const line = summary ?? {
@@ -87,10 +81,10 @@ export function FileDiff({
   }
   return (
     <Collapsible data-slot="file-diff" aria-busy={busy} defaultOpen open={open} onOpenChange={onOpenChange}>
-      <FileDiffHeader path={path} {...line} tabIndex={-1} />
+      <FileDiffHeader path={path} {...line} tabIndex={tabIndex} dialog={dialog} />
       <CollapsibleContent data-slot="file-diff-content">
         {note === undefined ? (
-          <DiffView model={model} sides={sides} unfolded={unfolded} onUnfoldedChange={onUnfoldedChange} />
+          <DiffView model={model} sides={sides} {...view} />
         ) : (
           <p className="pt-0.5 pr-3 pb-3 pl-[38px] text-sm text-muted-foreground">{note}</p>
         )}

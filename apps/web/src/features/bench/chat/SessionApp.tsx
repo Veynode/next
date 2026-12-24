@@ -2,14 +2,24 @@ import { AppCard, InlineApp } from "@veynode/chat"
 import { type ChatApp } from "@veynode/chat/log"
 import { use } from "react"
 
-import { AppInTalkContext } from "../bench/chat/app-in-talk"
-import { useBenchTabs } from "../bench/use-tabs"
+import { useBenchTabs } from "../use-tabs"
+import { AppInTalkContext } from "./app-in-talk"
+
+type SessionAppProps = {
+  sessionId: string
+  app: ChatApp
+  /** Something lies over the conversation, and goes first. */
+  onLeave?: (() => void) | undefined
+}
 
 /** An App in a session's conversation, which leads to its tab in the bench. The last one runs in its place. */
-export function SessionApp({ sessionId, app }: { sessionId: string; app: ChatApp }) {
+export function SessionApp({ sessionId, app, onLeave }: SessionAppProps) {
   const { panes, open } = useBenchTabs(sessionId)
   const inTalk = use(AppInTalkContext)
-  const onOpen = () => open({ kind: "app", appId: app.id })
+  const onOpen = () => {
+    onLeave?.()
+    open({ kind: "app", appId: app.id })
+  }
   if (inTalk?.app.id === app.id) return <InlineApp {...inTalk} onOpen={onOpen} />
   return (
     <AppCard

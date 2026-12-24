@@ -2,7 +2,8 @@ import { expect, test } from "bun:test"
 import { withoutLong } from "@veynode/protocol"
 import { fileDiff } from "@veynode/ui"
 
-import { editsIn, filesOf, nowOf, type Step, summaryOf } from "./steps"
+import { editIn, editsIn, filesOf, linesOf, nowOf, type Step, summaryOf } from "./steps"
+import type { ToolItem } from "./timeline"
 
 const step = (toolKind: string, more: object = {}, nested: object[] = []) =>
   ({
@@ -29,24 +30,45 @@ test("a file that was changed more than once is there once, with all that change
   ])
 })
 
-test("the line says what was done, how often, and what was not", () => {
+test("each changed file is one line, where it was changed first, and each other step is one", () => {
+  const steps = [step("execute"), edit("/w/a", "1", "2"), step("read"), edit("/w/b", "x", "y"), edit("/w/a", "2", "3")]
+  const lines = linesOf(steps)
+  expect(lines.map(({ path }) => path)).toEqual([undefined, "/w/a", undefined, "/w/b"])
+  expect(lines[1]).toMatchObject({ calls: [steps[1]!.item, steps[4]!.item] })
+  expect(editIn("/w/a")([steps[1]!.item, steps[4]!.item] as ToolItem[])).toMatchObject({ oldText: "1", newText: "3" })
+})
+
+const read = (path: string) => step("read", { locations: [{ path }] })
+
+test("the line says what was done, how often, and what was not: files that were written first, the rest as it came", () => {
   const steps = [
-    edit("/w/a", "1", "2"),
-    edit("/w/a", "2", "3"),
+    read("/w/src/a.ts"),
+    read("/w/src/a.ts"),
+    read("/w/src/b.ts"),
     step("execute"),
+    edit("/w/src/b.ts", "1", "2"),
     step("execute", { status: "failed" }),
-    step("read", { locations: [{ path: "/w/a" }] }),
-    step("read", { locations: [{ path: "/w/a" }] }),
+    edit("/w/src/b.ts", "2", "3"),
     step("search"),
-    step("other", {}, [{}]),
-    edit("/w/b", "1", "2", { status: "failed" }),
+    edit("/w/c", "1", "2", { status: "failed" }),
     step("execute", { ask: { answer: "declined" } }),
   ]
   expect(summaryOf(steps, "/w")).toEqual({
-    did: "Edited 1 file, ran 2 commands, read 1 file, searched once, ran 1 subagent",
+    did: "Edited b.ts, read a.ts, ran 2 commands, ran a search",
     failed: "2 failed, 1 declined",
   })
-  expect(summaryOf([step("execute", { title: "cat /w/a" })], "/w")).toEqual({ did: "cat a", failed: undefined })
+})
+
+test("from five kinds on, the line writes out three and counts what was done of the others", () => {
+  const steps = [step("fetch"), read("/w/a"), read("/w/b"), step("execute"), step("search"), step("other", {}, [{}])]
+  expect(summaryOf(steps, "/w").did).toBe("Opened a page, read 2 files, ran a command, and 2 more actions")
+})
+
+test("one call says itself what it was, and one about a file only its name, not too long", () => {
+  const did = (one: Step) => summaryOf([one], "/w").did
+  expect(did(step("execute", { title: "cat /w/a" }))).toBe("cat a")
+  expect(did(edit("/w/a", "1", "2", { title: "Edit a", status: "failed" }))).toBe("Edit a")
+  expect(did(read("/w/src/a-file-with-a-name-that-is-long.test.ts"))).toBe("Read a-file-wi…ng.test.ts")
 })
 
 test("while it works, the line is what runs, or ran last", () => {

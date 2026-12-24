@@ -1,4 +1,5 @@
 import { QueueItemContent, Spinner } from "@veynode/ui"
+import { cn } from "cn"
 import { CheckIcon } from "lucide-react"
 
 import type { PlanItem } from "./timeline"
@@ -23,10 +24,13 @@ export function PlanList({ entries, running }: { entries: PlanItem["entries"]; r
               ) : status === "in_progress" && running ? (
                 <Spinner className="size-3.5" />
               ) : (
-                <span data-state-dot="idle" />
+                <span data-state-dot={status === "in_progress" ? "begun" : "idle"} />
               )}
             </span>
-            <QueueItemContent completed={status === "completed"} className="line-clamp-none min-w-0">
+            <QueueItemContent
+              completed={status === "completed"}
+              className={cn("line-clamp-none min-w-0", status === "in_progress" && "text-foreground")}
+            >
               {content}
             </QueueItemContent>
           </li>

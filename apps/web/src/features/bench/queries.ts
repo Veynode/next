@@ -1,5 +1,14 @@
 import { type Query, queryOptions } from "@tanstack/react-query"
-import { emptyTimeline, extend, type Timeline, type ToolItem, type Whole, wholeOf } from "@veynode/chat/log"
+import {
+  emptyTimeline,
+  extend,
+  hasSteps,
+  precede,
+  type Timeline,
+  type ToolItem,
+  type Whole,
+  wholeOf,
+} from "@veynode/chat/log"
 import { usePage } from "@veynode/navigation/react"
 import type { FileContent, FileListing, Params, Session } from "@veynode/protocol"
 
@@ -79,6 +88,23 @@ export const pickQuery = (
     // The log before that stays as it is.
     staleTime: Number.POSITIVE_INFINITY,
     ...(cut && { gcTime: 0 }),
+  })
+
+/** A chat back to where a line of steps is, for its dialog: the page has only the last part of a long one. */
+export const backToQuery = (sessionId: string, timeline: Timeline, line: string) =>
+  queryOptions({
+    queryKey: ["back-to", sessionId, line],
+    // Null: it is nowhere in the chat.
+    queryFn: async () => {
+      let all = timeline
+      while (all.earlier && !hasSteps(all, line)) {
+        const before = all.earlier.seq
+        all = precede(all, await nodes.of(sessionId).node.request("session/earlier", { sessionId, before }))
+      }
+      return hasSteps(all, line) ? all : null
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
   })
 
 /** The long texts of a tool call that has ended, which a page only gets when someone looks (see `ToolItem.more`). */

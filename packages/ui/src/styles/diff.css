@@ -272,6 +272,23 @@
   white-space: pre;
   padding-right: 12px;
 }
+/* A line that is too long goes on in the next row, under its own words. Those away from the view break in the same places,
+   so they are as high. */
+[data-slot="diff-scroll"][data-wraps] {
+  grid-template-columns: minmax(0, 1fr);
+  & [data-slot="diff-line"] {
+    grid-template-columns: var(--no) var(--no) var(--sign) minmax(0, 1fr);
+  }
+  & > [data-far],
+  & [data-slot="diff-text"] {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+/* The first lines of a long one, when they are long themselves: no more of them than 30 rows. */
+[data-slot="diff-scroll"][data-first] {
+  max-height: 604px;
+}
 [data-slot="diff-line"][data-kind="add"] {
   --tint: var(--diff-add);
   background: var(--tint);
@@ -330,6 +347,32 @@
 [data-slot="diff-fold"]:last-child {
   margin-bottom: 0;
 }
+/* Under the first lines of a long one, and then under all of them. */
+[data-slot="diff-more"] {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 40px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 calc(var(--corner-inner) - 1px) calc(var(--corner-inner) - 1px);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: default;
+  transition: background var(--dur-tint) var(--ease-out);
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+  /* 44px for a finger: the rest is the room under the last line. */
+  @media (pointer: coarse) {
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -5px 0 0;
+    }
+  }
+}
 /* A file, line by line, from edge to edge. */
 [data-slot="code-line"] {
   display: grid;
@@ -348,6 +391,9 @@
   [data-slot="diff-fold"]:hover {
     background: var(--accent);
     color: var(--foreground);
+  }
+  [data-slot="diff-more"]:hover {
+    background: var(--muted);
   }
 }
 @media (max-width: 599px) {

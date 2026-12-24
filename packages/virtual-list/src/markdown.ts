@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { heightOf, type Sample } from "./sample";
-import { blockOf, linesOf, px, type Run, type TextBlock, widthOf, WORDS } from "./text";
+import { blockOf, linesOf, px, roomIn, type Run, styleOf, type TextBlock, widthOf, WORDS } from "./text";
 
 /** What the heights need of a Markdown tree. Those of remark (mdast) are such. */
 export interface MarkdownNode {
@@ -11,10 +11,14 @@ export interface MarkdownNode {
   readonly ordered?: boolean | null | undefined;
   readonly spread?: boolean | null | undefined;
   readonly checked?: boolean | null | undefined;
+  readonly lang?: string | null | undefined;
+  /** Of a table's cell: it stays in one line, however wide that is. */
+  readonly whole?: boolean | undefined;
 }
 
 const INLINE = "sample **sample** *sample* ~~sample~~ `sample` [sample](https://example.com/)";
-const CODE = "```ts\nsample\nsample\n```";
+/** With a language, which may be written over it, and without one. */
+const CODE = "```ts\nsample\nsample\n```\n\n```\nsample\nsample\n```";
 const LISTS = "- sample\n- sample\n- sample\n\n1. sample\n2. sample\n3. sample";
 
 /** One of each block, also inside a list and a quote. What is not in here is drawn to know its height. */
@@ -23,11 +27,13 @@ const SAMPLE = [
   INLINE,
   `# ${INLINE}`,
   ...[2, 3, 4, 5, 6].map((depth) => `${"#".repeat(depth)} sample`),
+  // Before a list a paragraph may have other margins, and the first one may too: so it takes three to know it.
+  "sample",
   "- sample\n- sample\n- sample",
   "1. sample\n2. sample\n3. sample",
   "* [ ] sample\n* sample",
-  ["+ sample", "sample", LISTS, "> sample", CODE].join("\n\n").replace(/\n(?=.)/g, "\n  "),
-  [WORDS, LISTS, CODE].join("\n\n").replace(/^/gm, "> "),
+  ["+ sample", "sample", "sample", LISTS, "> sample", CODE].join("\n\n").replace(/\n(?=.)/g, "\n  "),
+  [WORDS, "sample", "sample", LISTS, CODE].join("\n\n").replace(/^/gm, "> "),
   CODE,
   "---",
   "| sample | sample |\n| --- | --- |\n| s | s |\n| s | s |\n| s | s |",
@@ -39,6 +45,8 @@ interface Edges {
   readonly bottom: number;
   readonly first: number;
   readonly last: number;
+  /** Below it, where a list comes next. */
+  beforeList?: number;
 }
 
 /** What is around the blocks inside another one. */
@@ -58,30 +66,38 @@ interface Reading {
   /** The blocks inside. */
   readonly inside?: Blocks;
   readonly item?: Reading;
-  readonly code?: {
-    height: number;
-    lines: number;
-    line: number;
-    most: number;
-    bar: number;
-    room: number;
-    font: TextBlock;
-  };
+  readonly code?: Code;
   readonly table?: Table;
   readonly height?: number;
 }
 
 type Blocks = Map<string, Reading>;
 
+interface Code {
+  /** How high it is with this many lines, and the most it gets. */
+  readonly height: number;
+  readonly lines: number;
+  readonly most: number;
+  /** How much less wide its lines are than what it is in. */
+  readonly inset: number;
+  readonly font: TextBlock;
+}
+
 interface Table {
   readonly around: number;
+  /** Rows of one line each. */
   readonly head: number;
   /** Borders between rows are shared: the last row has its own. */
   readonly row: number;
   readonly last: number;
-  readonly room: number;
+  /** How much less wide it is than what it is in. */
+  readonly inset: number;
   readonly th: TextBlock;
   readonly td: TextBlock;
+  /** The most room a cell's words get in a column that is as wide as what is in it. */
+  readonly most: number;
+  /** The least that the last column takes. */
+  readonly least: number;
   /** The padding of the cells in a column: of a head cell, of the others, and of the last column's. */
   readonly pads: readonly { readonly th: number; readonly td: number }[];
 }
@@ -98,13 +114,25 @@ const unknown = (): never => {
 };
 
 const kindOf = (node: MarkdownNode): string =>
-  node.type === "heading" ? `heading${node.depth}` : node.type === "list" ? (node.ordered ? "ol" : "ul") : node.type;
+  node.type === "heading"
+    ? `heading${node.depth}`
+    : node.type === "list"
+      ? node.ordered
+        ? "ol"
+        : "ul"
+      : node.type === "code" && !node.lang
+        ? "code without a language"
+        : node.type;
 const isBlock = (node: MarkdownNode): boolean => node.type !== "definition";
 const isLoose = (list: MarkdownNode): boolean => !!list.spread || !!list.children?.some((item) => item.spread);
 
 /**
- * For rows of Markdown: paragraphs, headings, lists, quotes, code, rules, and tables whose cells do not
- * wrap. For anything else the height is `undefined`, and the list draws the row to know.
+ * For rows of Markdown: paragraphs, headings, lists, quotes, code, rules and tables. For anything else the
+ * height is `undefined`, and the list draws the row to know.
+ *
+ * Long lines of code wrap. In a table each column is as wide as what is in it, up to the `max-width` of the
+ * element that its words are in, and only the last one has the rest of the width, or its `min-width`. A cell that is
+ * `whole` is as wide as it is.
  *
  * `draw` draws a row with the Markdown it is given, `parse` gives the same tree that is drawn there. All
  * sizes are read from the drawn sample. Inline code may be padded and in another font if its CSS says
@@ -233,6 +261,7 @@ function readBlocks(
     const kind = kindOf(node);
     // A paragraph comes first in the sample and then again, since the margins of the first may be its own.
     const before = i === 1 ? undefined : blocks.get(kind);
+    if (before && nodes[i + 1]?.type === "list") before.edges.beforeList = margin(el, "Bottom");
     const holds = kind === "ul" || kind === "ol" || kind === "blockquote";
     const edges = before?.edges ?? edgesOf(el, !holds);
     const children = node.children ?? [];
@@ -256,7 +285,7 @@ function readBlocks(
     } else if (kind === "blockquote") {
       blocks.set(kind, before ?? { edges, frame: frameOf(el), inside: readBlocks(children, el, edgesOf) });
     } else if (before) return;
-    else if (kind === "code") blocks.set(kind, { edges, code: readCode(node, el) });
+    else if (node.type === "code") blocks.set(kind, { edges, code: readCode(node, el) });
     else if (kind === "table") blocks.set(kind, { edges, table: readTable(el) });
     else if (kind === "thematicBreak") blocks.set(kind, { edges, height: outerHeight(el) });
     // A paragraph that flows on in the line of the one before is not one we know.
@@ -265,36 +294,27 @@ function readBlocks(
   return blocks;
 }
 
+/** The room it takes in its line. */
 const roomOf = (el: HTMLElement): number => {
   const css = getComputedStyle(el);
+  if (css.position === "absolute") return 0;
   return el.offsetWidth + px(css.marginLeft) + px(css.marginRight);
 };
 
-function readCode(node: MarkdownNode, el: Element): NonNullable<Reading["code"]> {
+function readCode(node: MarkdownNode, el: Element): Code {
   const pre = el.querySelector("pre") ?? el;
   let area: Element = pre;
   while (area !== el && getComputedStyle(area).maxHeight === "none") area = area.parentElement!;
   const most = parseFloat(getComputedStyle(area).maxHeight);
   const height = outerHeight(el);
-  // How much room a scroll bar takes, where it takes any.
-  const scrolls = pre.closest<HTMLElement>("*")!;
-  let wide: HTMLElement = scrolls;
-  while (wide !== el && !/auto|scroll/.test(getComputedStyle(wide).overflowX)) wide = wide.parentElement!;
-  const was = wide.style.overflowX;
-  wide.style.overflowX = "scroll";
-  const bar = outerHeight(el) - height;
-  wide.style.overflowX = was;
-  const font = blockOf(pre);
-  if (font.whiteSpace !== "normal" || !getComputedStyle(pre).whiteSpace.startsWith("pre"))
-    throw new Error("virtual-list: code in a sample must not wrap");
+  const font = { ...blockOf(pre), ...styleOf(getComputedStyle(pre.querySelector("code") ?? pre)) };
+  if (font.whiteSpace !== "pre-wrap") throw new Error("virtual-list: code in a sample has to wrap");
   return {
     height,
     lines: node.value!.split("\n").length,
-    line: font.lineHeight,
     most: Number.isNaN(most) ? Infinity : height + most - outerHeight(area),
-    bar,
-    room: font.inside,
-    font: { ...font, whiteSpace: "pre-wrap" },
+    inset: roomIn(el.parentElement!) - font.inside,
+    font,
   };
 }
 
@@ -308,14 +328,18 @@ function readTable(el: Element): Table {
     th: frameOf(head!.cells[column]!).inset,
     td: frameOf(first!.cells[column]!).inset,
   }));
+  const most = parseFloat(getComputedStyle(first!.cells[0]!.firstElementChild ?? first!.cells[0]!).maxWidth);
   return {
     around: outerHeight(el) - head!.height - 2 * first!.height - last!.height,
     head: head!.height,
     row: first!.height,
     last: last!.height,
-    room: px(getComputedStyle(table).width),
+    // Not from the table's own width: on a narrow page the sample's may already be wider than its room.
+    inset: roomIn(el.parentElement!) - roomIn(table.parentElement!),
     th: blockOf(head!.cells[0]!),
     td: blockOf(first!.cells[0]!),
+    most: Number.isNaN(most) ? Infinity : most,
+    least: px(getComputedStyle(first!.cells[1]!).minWidth),
     pads,
   };
 }
@@ -370,7 +394,9 @@ function stack(
     const reading = blocks.get(kindOf(node)) ?? unknown();
     const box = boxOf(node, reading, blocks, width, inline, i === 0 ? prefix : undefined);
     const above = i === 0 ? reading.edges.first : reading.edges.top;
-    const below = i === nodes.length - 1 ? reading.edges.last : reading.edges.bottom;
+    const next = nodes[i + 1];
+    const { bottom: other, beforeList = other, last } = reading.edges;
+    const below = next === undefined ? last : next.type === "list" ? beforeList : other;
     if (i === 0) top = Math.max(above, box.top);
     else height += Math.max(bottom, above, box.top);
     height += box.height;
@@ -400,9 +426,9 @@ function boxOf(
       const content = (li.children ?? [])
         .filter(isBlock)
         .map((child) => (!loose && child.type === "paragraph" ? { ...child, type: "text" } : child));
-      const box = typeof li.checked === "boolean" ? { width: (inner.get("box") ?? unknown()).height! } : undefined;
+      const box = typeof li.checked === "boolean" ? (inner.get("box") ?? unknown()).height! : 0;
       if (content.length === 0 || (box && !/^(text|paragraph)$/.test(content[0]!.type))) unknown();
-      const one = framed(stack(content, inner, inside, inline, box), item.frame!);
+      const one = framed(stack(content, inner, inside, inline, box ? { width: box } : undefined), item.frame!);
       const above = Math.max(i === 0 ? item.edges.first : item.edges.top, one.top);
       if (i === 0) top = above;
       else height += Math.max(bottom, above);
@@ -416,13 +442,8 @@ function boxOf(
       stack((node.children ?? []).filter(isBlock), reading.inside, width - reading.frame!.inset, inline),
       reading.frame!,
     );
-  if (reading.code) {
-    const { height, lines, line, most, bar, font } = reading.code;
-    const value = node.value ?? "";
-    const long = bar > 0 && widthOf([{ text: value.replace(/\t/g, "    "), ...font }], font) > font.inside;
-    return flat(Math.min(most, height + (value.split("\n").length - lines) * line + (long ? bar : 0)));
-  }
-  if (reading.table) return flat(tableHeight(node, reading.table, inline));
+  if (reading.code) return flat(codeHeight(node.value ?? "", reading.code, width));
+  if (reading.table) return flat(tableHeight(node, reading.table, width, inline));
   return flat(reading.height ?? unknown());
 }
 
@@ -433,23 +454,53 @@ const framed = ({ top, height, bottom }: Box, { before, after }: Frame): Box => 
   bottom: after ? 0 : bottom,
 });
 
-function tableHeight(node: MarkdownNode, table: Table, inline: Map<string, Inline>): number {
-  const [head, ...rows] = node.children!.map((row) => row.children ?? []);
-  if (!head || rows.length === 0) return unknown();
-  let wide = 0;
-  head.forEach((_, column) => {
-    const pad = table.pads[column === head.length - 1 ? 1 : 0]!;
-    const widths = [head, ...rows].map((row, i) => {
-      const [first, ...more] = runsOf(row[column]?.children ?? [], i === 0 ? table.th : table.td, inline);
-      if (more.length > 0) unknown();
-      return widthOf(first!, table.td) + (i === 0 ? pad.th : pad.td);
-    });
-    wide += Math.max(...widths);
+function codeHeight(value: string, { height, lines, most, inset, font }: Code, width: number): number {
+  const heightAt = (count: number) => height + (count - lines) * font.lineHeight;
+  // So many lines that it does not matter whether some of them wrap.
+  if (heightAt(value.split("\n").length) >= most) return most;
+  // Tabs before a line are as wide as their spaces.
+  const text = value.replace(/^[ \t]+/gm, (indent) => {
+    let column = 0;
+    for (const char of indent) column += char === "\t" ? font.tabSize - (column % font.tabSize) : 1;
+    return " ".repeat(column);
   });
-  // Columns share the room in the browser's own way as soon as a cell wraps, and a row without words is lower.
-  const empty = [head, ...rows].some((row) => row.every((cell) => !cell.children?.length));
-  if (wide > table.room - 1 || empty) unknown();
-  return table.around + table.head + (rows.length - 1) * table.row + table.last;
+  // Without any code it is one line high.
+  return Math.min(most, heightAt(linesOf([{ text: text || " ", ...font }], font, width - inset) ?? unknown()));
+}
+
+function tableHeight(node: MarkdownNode, table: Table, width: number, inline: Map<string, Inline>): number {
+  const rows = node.children!.map((row, i) => ({ cells: row.children ?? [], block: i === 0 ? table.th : table.td }));
+  const [head, ...others] = rows;
+  if (!head || others.length === 0) return unknown();
+  const wide = (cell: MarkdownNode | undefined, block: TextBlock) =>
+    Math.min(cell?.whole ? Infinity : table.most, widthOf(runsOf(cell?.children ?? [], block, inline)[0]!, block));
+  const [pad, lastPad] = table.pads as [{ th: number; td: number }, { th: number; td: number }];
+  const end = head.cells.length - 1;
+  let first = 0;
+  for (let column = 0; column < end; column++)
+    first += Math.max(...rows.map(({ cells, block }, i) => wide(cells[column], block) + (i === 0 ? pad.th : pad.td)));
+  const last = Math.max(
+    width - table.inset - first,
+    table.least,
+    wide(head.cells[end], table.th) + lastPad.th,
+    ...others.map(({ cells, block }) => (cells[end]?.whole ? wide(cells[end], block) + lastPad.td : 0)),
+  );
+  // How much higher than a row of one line.
+  const more = ({ cells, block }: (typeof rows)[number], i: number) => {
+    const heights = head.cells.map((_, column) =>
+      textHeight(
+        cells[column]?.children ?? [],
+        block,
+        cells[column]?.whole ? Infinity : column === end && i > 0 ? last - lastPad.td : table.most,
+        inline,
+      ),
+    );
+    return Math.max(...heights) - block.lineHeight;
+  };
+  return rows.reduce(
+    (sum, row, i) => sum + more(row, i),
+    table.around + table.head + (others.length - 1) * table.row + table.last,
+  );
 }
 
 function textHeight(

@@ -7,6 +7,7 @@ import { type RefCallback, useCallback, useMemo, useState } from "react"
 
 import { usePlace } from "../../../data/node"
 import { srcOf, useOpenFilePicture } from "../file/FilePicture"
+import { fileHref } from "../follow-links"
 import { fileQuery } from "../queries"
 import { NO_PICTURE } from "./no-picture"
 
@@ -39,7 +40,7 @@ export function LinkedPicture({ chat, path, address, name, told }: { chat: strin
   // Nobody asks for it then. A picture that came nevertheless would move all that is around it.
   if (told !== null && "why" in told)
     return (
-      <a href={address} target="_blank" rel="noreferrer">
+      <a href={fileHref(address)} target="_blank" rel="noreferrer">
         <BrokenPicture name={name} why={NO_PICTURE[told.why]} />
       </a>
     )
@@ -61,7 +62,7 @@ export function LinkedPicture({ chat, path, address, name, told }: { chat: strin
     <>
       {seen && <Asked chat={chat} path={path} />}
       {why ? (
-        <a ref={place} href={address} target="_blank" rel="noreferrer">
+        <a ref={place} href={fileHref(address)} target="_blank" rel="noreferrer">
           {room}
         </a>
       ) : (

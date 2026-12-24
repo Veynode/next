@@ -4,7 +4,7 @@ import { ChevronsUpDownIcon } from "lucide-react"
 import { Stretch, stretchesOf } from "../lib/stretch"
 import { Checkbox } from "../primitives/checkbox"
 import { type HighlightedSides, tokensOf } from "./highlight"
-import { fileDiff, type DiffLine, type FileDiffModel } from "./line-diff"
+import { fileDiff, type DiffLine, type FileDiffModel, firstLines } from "./line-diff"
 import { LineText } from "./LineText"
 
 /**
@@ -43,6 +43,11 @@ export type DiffViewProps = Picks & {
   /** The unchanged stretches that are shown, by their place. Without it, it keeps them by itself. */
   unfolded?: ReadonlySet<number> | undefined
   onUnfoldedChange?: ((unfolded: ReadonlySet<number>) => void) | undefined
+  /** Long lines wrap. Without it they scroll sideways, all together. */
+  wraps?: boolean | undefined
+  /** Whether a long one shows all of its lines, or the first ones over a button. Without it, it has no button. */
+  whole?: boolean | undefined
+  onWholeChange?: ((whole: boolean) => void) | undefined
   /** What it is drawn in, to look for its selected lines (`selectedLines`). */
   ref?: Ref<HTMLDivElement> | undefined
 }
@@ -166,11 +171,12 @@ function Fold({ count, onOpen }: { count: number; onOpen: () => void }) {
 /**
  * A file's changes, line by line: two columns of line numbers, a sign, the line; the characters
  * that changed inside a replaced line marked, in the file's syntax colours when they have loaded. Unchanged stretches are folded; each fold opens on
- * its own. Long lines scroll sideways rather than wrap, so the columns stay in line. With `picks` each change can be
+ * its own. Long lines scroll sideways, so the columns stay in line, unless it `wraps`. With `picks` each change can be
  * chosen or left, by its box or line by line at its numbers, or with what is `over` it, and what is left is pale.
  */
 export function DiffView(props: DiffViewProps) {
   const { oldText, newText, model, sides, unfolded, onUnfoldedChange, picks, onPick, over, versus, note, ref } = props
+  const { wraps, whole, onWholeChange } = props
   const diff = useMemo(() => model ?? fileDiff(oldText, newText), [model, oldText, newText])
   const [own, setOwn] = useState<ReadonlySet<number>>(() => new Set())
   const open = unfolded ?? own
@@ -211,23 +217,31 @@ export function DiffView(props: DiffViewProps) {
         />,
       )
   }
+  const last = diff.hunks.length
+  const first = whole === undefined ? undefined : firstLines(diff)
+  const until = whole || first === undefined ? diff.lines.length : first
   let end = 0
   diff.hunks.forEach((hunk, i) => {
+    if (hunk.start >= until) return
     if (hunk.hiddenBefore) {
       if (open.has(i)) show(end, hunk.start)
       else parts.push(<Fold key={`fold${i}`} count={hunk.hiddenBefore} onOpen={() => openFold(i)} />)
     }
-    end = hunk.start + hunk.lines.length
+    end = Math.min(hunk.start + hunk.lines.length, until)
     show(hunk.start, end)
   })
-  if (diff.hiddenAfter) {
-    const last = diff.hunks.length
+  if (diff.hiddenAfter && until === diff.lines.length) {
     if (open.has(last)) show(end, diff.lines.length)
     else parts.push(<Fold key="fold-end" count={diff.hiddenAfter} onOpen={() => openFold(last)} />)
   }
 
-  const last = diff.lines.at(-1)
-  const digits = String(Math.max(last?.oldNo ?? 0, last?.newNo ?? 0)).length
+  /** All that are there once it is whole: without those in a fold that is closed. */
+  const count = diff.hunks.reduce(
+    (sum, { lines, hiddenBefore }, i) => sum + lines.length + (open.has(i) ? hiddenBefore : 0),
+    open.has(last) ? diff.hiddenAfter : 0,
+  )
+  const final = diff.lines.at(-1)
+  const digits = String(Math.max(final?.oldNo ?? 0, final?.newNo ?? 0)).length
   return (
     <div ref={ref} data-slot="diff" role="table" aria-label="Changes">
       <div
@@ -235,10 +249,17 @@ export function DiffView(props: DiffViewProps) {
         data-picks={picks && onPick && ""}
         data-versus={versus && ""}
         data-notes={note && ""}
+        data-wraps={wraps && ""}
+        data-first={first !== undefined && !whole ? "" : undefined}
         style={{ "--digits": digits } as CSSProperties}
       >
         {parts}
       </div>
+      {first !== undefined && (
+        <button type="button" data-slot="diff-more" aria-expanded={whole} onClick={() => onWholeChange?.(!whole)}>
+          {whole ? "Show less" : count === 1 ? "Show the whole line" : `Show all ${count} lines`}
+        </button>
+      )}
     </div>
   )
 }

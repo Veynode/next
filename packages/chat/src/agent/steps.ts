@@ -20,6 +20,9 @@ export const textOf = (item: ToolItem) =>
 /** Paths in the session's folder, from that folder. */
 export const shorten = (text: string, cwd: string) => text.replaceAll(`${cwd}/`, "")
 
+/** What a call does. Of a command that is what it is for: most are too long to read in a line. */
+export const wordsOf = ({ purpose, title }: ToolItem, cwd: string) => shorten(purpose ?? title, cwd)
+
 const NO_EDITS: FileEdit[] = []
 
 /** The diffs in a call, also in one that failed. */
@@ -71,13 +74,63 @@ export function filesOf(steps: Step[]): FileEdit[] {
   return [...files.values()]
 }
 
-const count = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
+/** One line of what several steps open to: a file they changed, with all the calls that did, or a step. */
+export type StepLine = { path: string; calls: ToolItem[]; step?: undefined } | { step: Step; path?: undefined }
 
-/** What was done, in a few words: "Edited 6 files, ran 4 commands". And what did not come about. */
+/** Each file is there once, where it was changed first. */
+export function linesOf(steps: Step[]): StepLine[] {
+  const files = new Map<string, ToolItem[]>()
+  return steps.flatMap((step): StepLine[] => {
+    const { item } = step
+    // What a subagent changed is inside its own line.
+    const paths = step.nested.length > 0 ? [] : [...new Set(editsOf(step).map(({ path }) => path))]
+    if (item.kind !== "tool" || paths.length === 0) return [{ step }]
+    return paths.flatMap((path) => {
+      const calls = files.get(path)
+      if (calls) {
+        calls.push(item)
+        return []
+      }
+      const first = [item]
+      files.set(path, first)
+      return [{ path, calls: first }]
+    })
+  })
+}
+
+/** All that some calls changed in one file. */
+export const editIn = (path: string) => (calls: ToolItem[]) =>
+  filesOf(calls.map((item) => ({ item, nested: [] }))).find((file) => file.path === path)
+
+/** What was done: the word for it, what one of them is called, and several. */
+const KINDS = {
+  edit: ["edited", "a file", "files"],
+  command: ["ran", "a command", "commands"],
+  read: ["read", "a file", "files"],
+  search: ["ran", "a search", "searches"],
+  page: ["opened", "a page", "pages"],
+  agent: ["ran", "a subagent", "subagents"],
+  tool: ["used", "a tool", "tools"],
+} as const
+type Kind = keyof typeof KINDS
+
+/** With more kinds than this, the last ones are only counted. */
+const MOST_KINDS = 4
+/** A longer name of a file is cut in its middle: on a phone it would hide what else was done. */
+const LONGEST_NAME = 20
+
+function nameOf(path: string): string {
+  const name = path.split("/").findLast(Boolean) ?? path
+  return name.length > LONGEST_NAME ? `${name.slice(0, LONGEST_NAME - 11)}…${name.slice(-10)}` : name
+}
+
+/** What was done in a few words: "Edited store.ts, ran 4 commands". And what did not come about. */
 export function summaryOf(steps: Step[], cwd: string): { did: string; failed: string | undefined } {
   const calls = steps.flatMap(({ item, nested }) => (item.kind === "tool" ? [{ item, nested }] : []))
-  const [edited, read] = [new Set<string>(), new Set<string>()]
-  const times = { command: 0, search: 0, page: 0, agent: 0, tool: 0, failed: 0, declined: 0 }
+  /** By kind: the paths of files, each once, or the calls. */
+  const done = new Map<Kind, Set<string | ToolItem>>()
+  const add = (kind: Kind, what: string | ToolItem) => done.set(kind, (done.get(kind) ?? new Set()).add(what))
+  const times = { failed: 0, declined: 0 }
   for (const { item, nested } of calls) {
     if (item.ask?.answer === "declined") {
       times.declined++
@@ -86,39 +139,39 @@ export function summaryOf(steps: Step[], cwd: string): { did: string; failed: st
     const failed = item.status === "failed"
     if (failed) times.failed++
     const edits = editsOf({ item, nested })
-    const about = item.locations[0]?.path ?? item.title
-    if (nested.length > 0) times.agent++
-    else if (edits.length > 0) for (const { path } of edits) edited.add(path)
-    else if (item.toolKind === "execute") times.command++
-    else if (item.toolKind === "read") read.add(about)
-    else if (item.toolKind === "search") times.search++
-    else if (item.toolKind === "fetch") times.page++
+    const file = item.locations[0]?.path ?? item
+    if (nested.length > 0) add("agent", item)
+    else if (edits.length > 0) for (const { path } of edits) add("edit", path)
+    else if (item.toolKind === "execute") add("command", item)
+    else if (item.toolKind === "read") add("read", file)
+    else if (item.toolKind === "search") add("search", item)
+    else if (item.toolKind === "fetch") add("page", item)
     else if (item.toolKind === "edit" || item.toolKind === "delete" || item.toolKind === "move") {
-      if (!failed) edited.add(about)
-    } else times.tool++
+      if (!failed) add("edit", file)
+    } else add("tool", item)
   }
-  const did = [
-    edited.size && `edited ${count(edited.size, "file")}`,
-    times.command && `ran ${count(times.command, "command")}`,
-    read.size && `read ${count(read.size, "file")}`,
-    times.search && (times.search === 1 ? "searched once" : `searched ${times.search} times`),
-    times.page && `opened ${count(times.page, "page")}`,
-    times.agent && `ran ${count(times.agent, "subagent")}`,
-    times.tool && `used ${count(times.tool, "tool")}`,
-  ]
-    .filter(Boolean)
-    .join(", ")
+  // Who writes a file has read it, and its name is there already.
+  for (const file of done.get("edit") ?? []) done.get("read")?.delete(file)
+  if (done.get("read")?.size === 0) done.delete("read")
+  // Files that were written come first, the others in the order in which they happened.
+  const kinds = [...done]
+    .sort(([one], [other]) => Number(other === "edit") - Number(one === "edit"))
+    .map(([kind, all]) => {
+      const [first] = all
+      const [did, one, several] = KINDS[kind]
+      const name = all.size === 1 && typeof first === "string" ? nameOf(first) : undefined
+      return { name, count: all.size, words: `${did} ${name ?? (all.size === 1 ? one : `${all.size} ${several}`)}` }
+    })
+  const written = kinds.splice(0, kinds.length > MOST_KINDS ? MOST_KINDS - 1 : MOST_KINDS)
+  const others = kinds.reduce((sum, { count }) => sum + count, 0)
+  const did = [...written.map(({ words }) => words), ...(others > 0 ? [`and ${others} more actions`] : [])].join(", ")
   const failed = [times.failed && `${times.failed} failed`, times.declined && `${times.declined} declined`]
     .filter(Boolean)
     .join(", ")
+  // One call says itself what it was, unless that is a file.
+  const only = calls.length === 1 && !written.some(({ name }) => name) ? calls[0] : undefined
   return {
-    // One call says itself what it was.
-    did:
-      calls.length === 1
-        ? shorten(calls[0]!.item.title, cwd)
-        : did
-          ? did.charAt(0).toUpperCase() + did.slice(1)
-          : count(calls.length, "step"),
+    did: only ? wordsOf(only.item, cwd) : did ? did.charAt(0).toUpperCase() + did.slice(1) : `${calls.length} steps`,
     failed: failed || undefined,
   }
 }
@@ -132,5 +185,5 @@ export function nowOf(steps: Step[], cwd: string): { words: string | undefined; 
   if (last?.item.kind === "thought" && runs(last)) return { words: undefined, since: last.item.startedAt }
   const calls = steps.flatMap((step) => (step.item.kind === "tool" ? [{ item: step.item, busy: runs(step) }] : []))
   const { item, busy } = calls.findLast((call) => call.busy) ?? calls.at(-1) ?? {}
-  return { words: item ? shorten(item.title, cwd) : "", since: busy ? item?.startedAt : undefined }
+  return { words: item ? wordsOf(item, cwd) : "", since: busy ? item?.startedAt : undefined }
 }

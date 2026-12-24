@@ -36,6 +36,31 @@ export type FileDiffModel = {
   kind: "new" | "deleted" | "changed" | "unchanged"
 }
 
+/** A long diff shows so many lines at first, */
+const FIRST_LINES = 12
+/** and is a long one if that hides so many: a button is as high as two of them. */
+const LEAST_HIDDEN = 4
+/** So is one whose few lines have so many characters, such as a file that is all in one line: the styles cut that. */
+const MANY_CHARACTERS = 3600
+
+/**
+ * Before which place in its lines a diff ends while only its first lines are shown. Undefined for one that is short enough
+ * to be shown whole. What a fold opens onto does not count, or opening one would hide what comes after it.
+ */
+export function firstLines({ hunks }: Pick<FileDiffModel, "hunks">): number | undefined {
+  const shown = hunks.flatMap(({ lines }) => lines)
+  const characters = shown.reduce((sum, { text }) => sum + text.length, 0)
+  if (shown.length < FIRST_LINES + LEAST_HIDDEN && characters < MANY_CHARACTERS) return undefined
+  let left = FIRST_LINES
+  const last = hunks.find(({ lines }) => {
+    if (lines.length >= left) return true
+    left -= lines.length
+    return false
+  })
+  const end = hunks.at(-1)
+  return last ? last.start + left : end && end.start + end.lines.length
+}
+
 type Op = { kind: DiffLineKind; a?: number; b?: number }
 
 /** Unchanged stretches this short are shown, not folded: a fold of 2 lines saves nothing. */

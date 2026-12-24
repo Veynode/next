@@ -1,13 +1,21 @@
-import { runs, type Step, textOf } from "./steps"
-import { type ImageItem, type Timeline, type TimelineItem, waits } from "./timeline"
+import { editsIn, runs, type Step, textOf } from "./steps"
+import { type ImageItem, type TextItem, type Timeline, type TimelineItem, waits } from "./timeline"
 
 /** A prompt this long after the one before has its time above it. */
 const PAUSE = 60 * 60 * 1000
 
-/** The air above a row. A paragraph after a paragraph has more, a prompt right after a prompt less. */
-const GAP = 12
+/**
+ * The air above a row, by the one before it. A paragraph after a paragraph has more than words and work, and so has what
+ * comes of a prompt. A prompt right after a prompt has less. The next turn stands apart: by 48px, of which the row at the
+ * end of an answer has 32 (`TurnEnd`), and by 40 where there is none.
+ */
+const GAP = 16
 const PARAGRAPH = 20
+const ANSWER = 20
+const TURN = 40
 const RUN = 4
+/** Of that the time above a prompt brings so much itself (`TimeMark`). */
+const TIME = 8
 
 /** One line of the list. The list draws a row again only when a field of it is another one. */
 export type Row = {
@@ -26,6 +34,15 @@ export type Row = {
   running: boolean
   /** So does this line of steps, though none of them runs: when the last thing came. */
   still?: number | undefined
+  /**
+   * Its turn ended with it, and this is what the agent said last in that: from the last thing it did on. Under it is the
+   * row to copy that.
+   */
+  ends?: TextItem[] | undefined
+  /** When that was, if the log says it. */
+  endedAt?: number | undefined
+  /** No answer comes after that one. */
+  latest?: boolean | undefined
   /** The space before it, in px. */
   above: number
   /** The sides on which its bubble meets another one: "above", "below" or both. */
@@ -52,7 +69,7 @@ const isNews = (item: TimelineItem) =>
 
 const NONE: TimelineItem[] = []
 
-/** The last list of what is in a call, or beside a picture: the same one again while nothing in it changed. */
+/** The last list of what is in a call, beside a picture or before words: the same one again while nothing in it changed. */
 const lists = new WeakMap<TimelineItem, TimelineItem[]>()
 function listOf<T extends TimelineItem>(call: TimelineItem, now: T[]): T[] {
   const last = lists.get(call)
@@ -110,6 +127,48 @@ function folded(rows: Row[]): Row[] {
   return all
 }
 
+const isWords = ({ item }: Row) => item.kind === "text" || item.kind === "notice"
+
+/**
+ * Finds the rows that turns end with. Only words have something to copy, and what is said of the turn under them, as that
+ * it was stopped. What comes after a step, or after an answer of the person's, is what the agent said last.
+ */
+function endTurns(rows: Row[], isOver: boolean): Row | undefined {
+  let words: TextItem[] = []
+  let latest: Row | undefined
+  const end = (row: Row | undefined, at?: number) => {
+    const last = words.at(-1)
+    if (row && last && isWords(row)) {
+      row.ends = listOf(last, words)
+      row.endedAt = at
+      latest = row
+    }
+    words = []
+  }
+  for (const [i, row] of rows.entries()) {
+    const { item } = row
+    // It began a turn, so the one before is over, also where the log does not say when. One that waited may have come in
+    // the middle of a turn.
+    if (item.kind === "prompt" && !item.waited) end(rows[i - 1])
+    if (item.kind === "text") words.push(item)
+    else if (row.steps || item.kind === "tool" || item.kind === "question" || item.kind === "prompt") words = []
+    if ((item.kind === "text" || item.kind === "notice") && item.turnEndedAt !== undefined) end(row, item.turnEndedAt)
+  }
+  if (isOver) end(rows.at(-1))
+  return latest
+}
+
+/** The air between a row and what the agent does next. */
+export const airUnder = (row: Row | undefined) => (row?.item.kind === "prompt" ? ANSWER : GAP)
+
+function airAbove({ item, time, joins }: Row, before: Row | undefined): number {
+  if (item.kind === "text" && before?.item.kind === "text") return PARAGRAPH
+  if (item.kind !== "prompt") return airUnder(before)
+  if (joins?.startsWith("above")) return RUN
+  const air = !before || before.ends || before.item.kind === "prompt" ? GAP : TURN
+  return time === undefined ? air : air - TIME
+}
+
 /** The agent does nothing until it is answered. What the person does by hand, or is asked to give, is beside its work. */
 const holdsUp = (item: TimelineItem) => item.kind !== "takeover" && item.kind !== "secret" && waits(item)
 
@@ -160,7 +219,7 @@ export function rowsOf(timeline: Timeline): Row[] {
       time: undefined,
       live: false,
       running: false,
-      above: GAP,
+      above: 0,
       joins: undefined,
       news: isNews(item),
     }
@@ -168,13 +227,10 @@ export function rowsOf(timeline: Timeline): Row[] {
       if (item.at - before > PAUSE) row.time = timeOf(item.at)
       before = item.at
       if (last?.item.kind === "prompt" && !row.time && !item.images.length && !item.files.length) {
-        row.above = RUN
         row.joins = "above"
         if (last.item.text) last.joins = last.joins ? "above below" : "below"
       }
-    } else if (item.kind === "text" && last?.item.kind === "text") row.above = PARAGRAPH
-    // With more before it, it is not the first one.
-    if (!last && !earlier) row.above = 0
+    }
     rows.push(row)
   }
   for (const row of rows) {
@@ -191,12 +247,64 @@ export function rowsOf(timeline: Timeline): Row[] {
       ),
     ))
       row.running = true
+  // Where the rows stop before the end, nobody can see here how that turn goes on, or what the last answer is.
+  const latest = endTurns(all, !running && !timeline.cut)
+  if (latest && !timeline.cut) latest.latest = true
+  // The first one has none, unless there is more before it.
+  for (const [i, row] of all.entries()) if (i > 0 || earlier) row.above = airAbove(row, all[i - 1])
   const last = all.at(-1)
   if (last) last.live = running
   if (last?.item.kind === "notice" && last.item.about !== undefined && !running && !timeline.cut) last.fails = true
   if (last?.steps && isStill(timeline, last)) last.still = timeline.at
   return all
 }
+
+/** One of the files that a call changed, where it changed several: each has a line of its own. */
+export const fileId = (itemId: string, index: number) => `${itemId} ${index}`
+
+/** What a line of steps stands for. */
+export type OpenedLine = Pick<Row, "live" | "running" | "still"> & {
+  /** Several that are one line, or one that is a line by itself. */
+  steps: Step[]
+  isFolded: boolean
+  /** Which of the files of its call it is about. */
+  file?: number | undefined
+}
+
+/**
+ * The line that has a step in it, by the id the step was opened with (`onSteps`): its item's, or a `fileId`. A step that
+ * was by itself may be one of several by now, and not the first of them, as when more of the log was read. One of a
+ * subagent stays by itself.
+ */
+export function openedIn(rows: Row[], id: string): OpenedLine | undefined {
+  const isIt = (item: TimelineItem) => item.id === id || fileOf(item, id) !== undefined || hadFile(item, id)
+  for (const { item, nested, steps, live, running, still } of rows) {
+    const own = steps ?? (isStep(item) ? [{ item, nested }] : [])
+    const at = { live, running, still }
+    const step = own.find((one) => isIt(one.item))
+    if (step)
+      return { ...at, steps: own, isFolded: steps !== undefined, file: steps ? undefined : fileOf(step.item, id) }
+    const inner = own.flatMap((one) => one.nested).find(isIt)
+    if (inner && isStep(inner))
+      return { ...at, steps: [{ item: inner, nested: NONE }], isFolded: false, file: fileOf(inner, id) }
+  }
+  return undefined
+}
+
+/** Whether the timeline has the steps of a line in it. */
+export const hasSteps = (timeline: Timeline, id: string): boolean => openedIn(rowsOf(timeline), id) !== undefined
+
+const isStep = (item: TimelineItem): item is Step["item"] => item.kind === "tool" || item.kind === "thought"
+
+function fileOf(item: TimelineItem, id: string): number | undefined {
+  if (item.kind !== "tool" || !id.startsWith(item.id)) return undefined
+  const index = editsIn(item).findIndex((_, i) => fileId(item.id, i) === id)
+  return index === -1 ? undefined : index
+}
+
+/** A call that fails tells of no files any more. */
+const hadFile = (item: TimelineItem, id: string): boolean =>
+  item.kind === "tool" && item.status === "failed" && id.replace(/ \d+$/, "") === item.id
 
 const MINUTE = 60_000
 let made: { at: number; timeOf: (at: number) => string } | undefined

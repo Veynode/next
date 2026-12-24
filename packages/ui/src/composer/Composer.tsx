@@ -26,7 +26,10 @@ export type ComposerProps = {
   onValueChange?: ((text: string) => void) | undefined
   /** It can be sent as it is. Default: when there are words. */
   canSend?: boolean | undefined
-  /** Someone is at work: while there is nothing to send, the send button stops them instead. */
+  /**
+   * Someone is at work: while there is nothing to send, the send button stops them instead. With something to send a
+   * finger has a button for each, as a keyboard on the screen has no Escape.
+   */
   onStop?: (() => void) | undefined
   /** Hears each key first; `preventDefault` keeps it from the composer. */
   onKeyDown?: KeyboardEventHandler<HTMLTextAreaElement> | undefined
@@ -49,6 +52,8 @@ export type ComposerProps = {
   typesOnScreen?: (() => boolean) | undefined
   className?: string | undefined
 }
+
+const STOP = <SquareIcon className="size-3.5" fill="currentColor" />
 
 /**
  * The composer: one capsule, a round + on the left, the words, a round send on the right. When
@@ -190,6 +195,12 @@ export function Composer({
             onMouseDown={(e) => e.preventDefault()}
             data-stack-keep-keyboard=""
           >
+            {/* Only drawn for a finger: styles/composer.css. */}
+            {onStop && !stops && (
+              <button type="button" data-slot="composer-stop" aria-label="Stop" onClick={onStop}>
+                {STOP}
+              </button>
+            )}
             <button
               type={stops ? "button" : "submit"}
               data-slot="composer-send"
@@ -199,7 +210,7 @@ export function Composer({
               style={sendColor ? { background: empty ? undefined : sendColor } : undefined}
             >
               {stops ? (
-                <SquareIcon className="size-3.5" fill="currentColor" />
+                STOP
               ) : (
                 <ArrowUpIcon key={sent} data-sent={sent > 0 || undefined} className="size-5" strokeWidth={2.4} />
               )}

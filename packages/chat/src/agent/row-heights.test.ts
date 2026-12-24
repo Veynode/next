@@ -23,6 +23,7 @@ const by: Parameters<typeof agentRowHeight>[2] = {
   workflow: (phases) => 600 + phases,
   app: 500,
   appFrame: 40,
+  turnEnd: 32,
 }
 const heightOf = (item: object, more: object = {}) =>
   agentRowHeight(
@@ -66,6 +67,12 @@ test("words", () => {
 test("the space above a row is part of it, also of one that is drawn to know", () => {
   expect(heightOf({ kind: "text", text: "abc" }, { above: 12 })).toBe(15)
   expect(heightOf({ kind: "text", text: "<b>" }, { above: 12 })).toBeUndefined()
+})
+
+test("the row at the end of an answer is part of it, also under words whose height is known already", () => {
+  const item = { kind: "text", text: "abc" }
+  expect([heightOf(item), heightOf(item, { ends: [item] }), heightOf(item)]).toEqual([3, 35, 3])
+  expect(heightOf({ kind: "notice", tone: "info", title: "ab" }, { ends: [item] })).toBe(34)
 })
 
 test("what still grows is drawn", () => {

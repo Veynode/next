@@ -3,8 +3,6 @@ import {
   AgentComposer,
   AppIconContext,
   ChatRoom,
-  type DrawLinkedPicture,
-  type DrawPicture,
   type OnSecret,
   putBack,
   SecretContext,
@@ -12,14 +10,13 @@ import {
   TakeoversContext,
   wordsThatShine,
 } from "@veynode/chat"
-import { atRest, type ToolItem } from "@veynode/chat/log"
+import { atRest } from "@veynode/chat/log"
 import { usePage } from "@veynode/navigation/react"
-import type { Answer, BenchTab, PromptContent, Session } from "@veynode/protocol"
+import type { BenchTab, PromptContent, Session } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 import { useAtomValue } from "jotai"
 import { type ComponentProps, type ReactNode, useCallback, useMemo, useState } from "react"
 
-import { Disconnected } from "../../../data/link"
 import { useOfSession, usePlace, useSession } from "../../../data/node"
 import { type Place, placeKey } from "../../../data/nodes"
 import { keepSent } from "../../../data/pictures"
@@ -35,14 +32,14 @@ import { ComputerUseNotice } from "../../../shell/ComputerUseNotice"
 import { NotConnected } from "../../../shell/NotConnected"
 import { TakeoverNotice } from "../../../shell/TakeoverNotice"
 import { tell } from "../../../shell/tell"
-import { contextQuery, wholeQuery } from "../queries"
+import { contextQuery } from "../queries"
+import { useOpenFile } from "../use-open-file"
 import { useBringTab, useOpenTab } from "../use-tabs"
 import { shownItemAtom, useTaskActions } from "../use-tasks"
 import { AppInTalkContext, useAppInTalk } from "./app-in-talk"
-import { LinkedPicture } from "./LinkedPicture"
-import { NamedPicture } from "./NamedPicture"
-import { useOpenPicture } from "./PictureOverlay"
+import { useOpenSteps } from "./StepsOverlay"
 import { Talk } from "./Talk"
+import { useRowParts } from "./use-row-parts"
 
 /** The talk of a session, and where the person writes. */
 export function SessionRoom({ session, above }: { session: Session; above?: ReactNode }) {
@@ -59,41 +56,15 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
   const note = useMutation(nodeMutation("app/note", there))
   const context = useQuery(contextQuery(session))
   const onNearEndChange = useCallback((near: boolean) => there.seesEnd(sessionId, near), [there, sessionId])
-  const onAnswer = useCallback(
-    // What was answered comes back in the log. An answer nobody waits for any more is nothing to tell.
-    (requestId: string, answer: Answer) =>
-      void there.request("session/answer", { sessionId, requestId, answer }).catch((error: Error) => {
-        if (error instanceof Disconnected) tell(error)
-      }),
-    [there, sessionId],
-  )
+  const parts = useRowParts(session)
   // Not a mutation: react-query keeps what those are given.
   const onSecret = useCallback<OnSecret>(
     (requestId, secret) => there.request("session/secret", { sessionId, requestId, secret }).then(() => {}, tell),
     [there, sessionId],
   )
   const queries = useQueryClient()
-  const readWhole = useCallback(
-    (call: ToolItem) => queries.fetchQuery(wholeQuery(sessionId, call)),
-    // Another function when the connection is back: what is open and did not come is asked for again.
-    // oxlint-disable-next-line react/exhaustive-deps
-    [queries, sessionId, status],
-  )
-  const retry = useCallback(
-    () => there.request("session/retry", { sessionId }).then(() => {}, tell),
-    [there, sessionId],
-  )
   const { onStop: onStopTask, onSee: onSeeTasks } = useTaskActions(sessionId)
   const shows = useAtomValue(shownItemAtom)
-  const openPicture = useOpenPicture(sessionId)
-  const drawPicture = useCallback<DrawPicture>(
-    (named, room) => <NamedPicture {...room} chat={sessionId} named={named} />,
-    [sessionId],
-  )
-  const drawLinked = useCallback<DrawLinkedPicture>(
-    (picture) => <LinkedPicture {...picture} chat={sessionId} />,
-    [sessionId],
-  )
   const drawAppIcon = useCallback(
     (server: string, size: number) => <SessionAppIcon sessionId={sessionId} server={server} size={size} />,
     [sessionId],
@@ -130,6 +101,8 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
   }
   // A side chat is itself a tab beside its chat, and so is what it leads to.
   const openTab = useOpenTab(session.parentSessionId ?? sessionId)
+  const openFile = useOpenFile(session, session.parentSessionId)
+  const openSteps = useOpenSteps(sessionId)
   const takeovers = useTakeovers(session, place, state.bench.tabs)
   // A side chat only reads, so there is no mode to choose.
   const shown = useMemo(
@@ -169,7 +142,7 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
                 failed: context.isPaused || (context.isError && !context.isFetching),
                 onOpen: () => void context.refetch(),
               }}
-              onPicture={openPicture}
+              onPicture={parts.onPicture}
             />
           </div>
         }
@@ -178,15 +151,13 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
           <SecretContext value={onSecret}>
             <TakeoversContext value={takeovers}>
               <SessionTalk
+                {...parts}
                 sessionId={sessionId}
                 waiting={{
                   queue: state.queue,
                   onTakeBack: () => void takeBack(),
                   onSendNow: () => stop.mutate({ sessionId }),
                 }}
-                cwd={session.cwd}
-                retrying={state.retrying}
-                onRetry={status === "online" ? retry : undefined}
                 shining={wordsThatShine(state.config)}
                 tasks={state.tasks}
                 endedTasks={state.endedTasks}
@@ -194,16 +165,12 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
                 onSeeTasks={onSeeTasks}
                 agentIcon={<AgentIcon agent={agentId} />}
                 shows={shows?.sessionId === sessionId ? shows : undefined}
-                onAnswer={onAnswer}
-                onPicture={openPicture}
-                onFile={(path) => openTab({ kind: "file", path })}
+                onSteps={openSteps}
+                onFile={openFile}
                 quoting={{
                   onAdd: (text) => unsent.addSelection(sessionId, { from: "chat", text }),
                   onAside: isSide ? undefined : (text) => void quoteAside(text),
                 }}
-                readWhole={readWhole}
-                drawPicture={drawPicture}
-                drawLinked={drawLinked}
                 {...readingPlace(sessionId, () => there.readEnd(sessionId))}
                 onNearEndChange={onNearEndChange}
               />

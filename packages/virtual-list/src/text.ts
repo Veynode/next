@@ -50,6 +50,12 @@ function framed(css: CSSStyleDeclaration, a: "Top" | "Left", b: "Bottom" | "Righ
   return px(css[`padding${a}`]) + px(css[`padding${b}`]) + px(css[`border${a}Width`]) + px(css[`border${b}Width`]);
 }
 
+/** How wide what is in it can be. */
+export function roomIn(el: Element): number {
+  const css = getComputedStyle(el);
+  return px(css.width) - framed(css, "Left", "Right");
+}
+
 export function blockOf(el: Element): TextBlock {
   const css = getComputedStyle(el);
   const lineHeight = px(css.lineHeight);
@@ -57,7 +63,7 @@ export function blockOf(el: Element): TextBlock {
   return {
     ...styleOf(css),
     lineHeight,
-    inside: px(css.width) - framed(css, "Left", "Right"),
+    inside: roomIn(el),
     whiteSpace: css.whiteSpace.startsWith("pre-wrap") ? "pre-wrap" : "normal",
     wordBreak: css.wordBreak === "keep-all" ? "keep-all" : "normal",
     tabSize: px(css.tabSize),

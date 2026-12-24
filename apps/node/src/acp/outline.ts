@@ -1,9 +1,8 @@
 import {
   beginningOf,
   createdDiff,
+  filesIn,
   isLong,
-  linkedFile,
-  linksIn,
   outlivesTurn,
   type SessionEvent,
   type SessionUpdate,
@@ -12,6 +11,7 @@ import {
   type ToolKind,
   withoutLong,
 } from "@veynode/protocol";
+import { homedir } from "node:os";
 import { resolve } from "node:path";
 
 import type { Log } from "./log";
@@ -60,18 +60,15 @@ export function wrote(log: Log, cwd: string, path: string): boolean {
   return false;
 }
 
-/** Whether the agent has linked to this file in what it said. A link may have come in pieces. */
+/** Whether the agent has linked to this file in what it said, or has its path in backticks. Either may have come in pieces. */
 export function linkedTo(log: Log, cwd: string, path: string): boolean {
   /** By who said it: a subagent may say something while the agent does. */
   const said = new Map<string | undefined, string>();
   for (const { update } of log.only(["words"]) as Generator<Extract<SessionEvent, { type: "update" }>>)
     if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text")
       said.set(parentOf(update), (said.get(parentOf(update)) ?? "") + update.content.text);
-  const isIt = (href: string) => {
-    const file = linkedFile(href);
-    return file !== undefined && resolve(cwd, file) === path;
-  };
-  return [...said.values()].some((text) => linksIn(text).some(isIt));
+  const isIt = (file: string) => resolve(cwd, file.replace(/^~(?=\/)/, homedir())) === path;
+  return [...said.values()].some((text) => filesIn(text).some(isIt));
 }
 
 /**

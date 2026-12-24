@@ -1,4 +1,4 @@
-import { responseBlocks } from "@veynode/ui/markdown"
+import { responseBlocks, responseBlocksWithPaths } from "@veynode/ui/markdown"
 import { heightOf, heightSample, type Readings, type Sample } from "@veynode/virtual-list"
 import { markdownSample } from "@veynode/virtual-list/markdown"
 import { blockOf, linesOf, px, textIn, type TextReading, WORDS } from "@veynode/virtual-list/text"
@@ -27,6 +27,7 @@ import {
 import type { Row } from "./rows"
 import { givenOf } from "./SecretCard"
 import { textOf } from "./steps"
+import { TurnEnd } from "./TurnEnd"
 import { rowsOfWorkflow } from "./workflow"
 
 /**
@@ -314,7 +315,11 @@ const SAMPLE_APP = { id: "sample", title: "Sample", server: "Sample", input: {} 
 
 export const agentSamples = {
   prompt,
-  answer: markdownSample({ draw: (text) => row({ kind: "text", messageId: null, text }), parse: responseBlocks }),
+  answer: markdownSample({
+    draw: (text) => row({ kind: "text", messageId: null, text }),
+    parse: responseBlocksWithPaths,
+  }),
+  turnEnd: heightSample(<TurnEnd row="" words={[]} />),
   thought: heightSample(row({ kind: "thought", text: "Sample", startedAt: 0, endedAt: 1 })),
   info,
   failed,
@@ -343,7 +348,7 @@ export const agentRowHeight = (
   by: Readings<typeof agentSamples>,
   /** Apps are drawn as cards (see `AppsContext`). */
   apps: boolean,
-): number | undefined => sum([row.above, heightInside(row, width, by, apps)])
+): number | undefined => sum([row.above, heightInside(row, width, by, apps), row.ends ? by.turnEnd : 0])
 
 type HeightOf = Readings<typeof agentSamples>["answer"]
 

@@ -89,6 +89,69 @@ html[data-stack-tight] [data-slot="chat-room"] {
   border-radius: 0;
   padding: 0;
 }
+/* Under the last words of a turn that is over. With a mouse it is there for the answer the pointer is on, and for the
+   last one. */
+[data-slot="turn-end"] {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  margin-left: -8px; /* the button's symbol stands under the words */
+  padding-top: 8px;
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  line-height: 24px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  user-select: none;
+
+  > button {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 24px;
+    border-radius: 8px;
+  }
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+  > time {
+    padding-inline: 6px;
+  }
+  @media (hover: hover) {
+    transition: opacity var(--dur-tint) var(--ease-out);
+    &:not([data-latest], :has(:focus-visible), [data-row]:hover > *) {
+      opacity: 0;
+    }
+    > button {
+      transition: background var(--dur-tint) var(--ease-out);
+      &:hover {
+        background: var(--surface-2);
+      }
+    }
+  }
+  /* 44px for a finger, in the room around it: up to the words, and over half of that to the next row. */
+  @media (pointer: coarse) {
+    > button::after {
+      content: "";
+      position: absolute;
+      inset: -8px -6px -12px;
+    }
+  }
+}
+/* The air above a row lies over the end of the row before it. A finger goes through it to what reaches down there. */
+@media (pointer: coarse) {
+  [data-slot="transcript-content"] > [role="list"] {
+    > [role="listitem"],
+    [data-row] {
+      pointer-events: none;
+    }
+    [data-row] > * {
+      pointer-events: auto;
+    }
+  }
+}
 [data-later] {
   animation: chat-later var(--dur-glide) var(--ease-out) backwards;
 }
@@ -135,7 +198,7 @@ html[data-stack-tight] [data-slot="chat-room"] {
 [data-slot="bubble"] [data-slot="terminal-command"] ~ pre {
   color: var(--muted-foreground);
 }
-[data-slot="bubble"] [data-slot="copy-button"] {
+[data-slot="bubble"] :is([data-slot="terminal"], [data-slot="code-block"]) [data-slot="copy-button"] {
   display: none;
 }
 /* Pictures in the talk: see picture-size.ts, which has the same numbers and says how high they are. */
@@ -746,6 +809,144 @@ html[data-stack-tight] [data-slot="chat-room"] {
   overflow-y: auto;
 }
 
+/* All of a line that opens can be pressed, not only its words. `--press`: how far around the line. For a mouse that is
+   28px, all of it upwards: what is under the line lies over it. For a finger it is up to the words above it and down to
+   what it opens to, 44px. */
+[data-slot="transcript"] {
+  --press: -6px 0 0;
+  @media (pointer: coarse) {
+    --press: -12px 0 -8px;
+  }
+}
+:is([data-slot="trace-collapsible-trigger"], [data-slot="reasoning-trigger"]) {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: var(--press, 0px);
+  }
+}
+
+/* What a line of steps opens to is one card, with a cell for each of them. */
+[data-slot="step-card"] {
+  margin-bottom: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--corner-panel);
+  /* All of its cell. */
+  --press: -9px -12px;
+
+  > * + * {
+    border-top: 1px solid var(--border);
+  }
+  > :is([data-slot="tool-step"], [data-slot="reasoning"]) {
+    padding: 9px 12px;
+  }
+  /* A changed file fills its cell, whose ground and corners are those of the card. */
+  > [data-slot="file-diff"] {
+    border-radius: 0;
+    background: none;
+    [data-slot="file-diff-content"] > [data-slot="diff"] {
+      margin: 0 12px 10px;
+    }
+  }
+}
+/* What a subagent did, under the step that started it: lines without cards, close to one another. */
+[data-slot="subagent"] {
+  --press: -6px 0;
+  /* What is pressed of its last line would count for the height that the panel around it opens to. */
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* What the lines of a dialog are is what is in the dialog: no card in it. They reach its edges, and what one opens to is
+   as wide as its title. */
+[data-slot="steps"] {
+  --press: -10px -1.5rem;
+
+  &:not([data-alone]) > * {
+    padding-block: 10px;
+    + * {
+      border-top: 1px solid var(--border);
+    }
+  }
+  /* The arrows are one below the other, as those of the files are. */
+  :is([data-slot="trace-collapsible-trigger"], [data-slot="reasoning-trigger"]) {
+    width: 100%;
+    > [data-chevron] {
+      margin-left: auto;
+    }
+  }
+  /* The dialog scrolls, and nothing in it by itself: a finger that pulls there would take hold of the dialog. */
+  :is([data-slot="terminal-screen"], [data-slot="code-block"] pre) {
+    max-height: none;
+  }
+}
+/* In a window, too, all of it scrolls under the title, which stays. */
+[data-slot="dialog-content"]:has([data-slot="steps"]) {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+[data-slot="steps"][data-alone] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+[data-slot="steps-subject"] {
+  font-size: var(--text-base);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+/* In line with the title, across from what closes the dialog, so nothing under it moves as it comes and goes. In a
+   window that is in this corner. */
+[data-slot="dialog-header"]:has(> [data-slot="steps-state"]) {
+  position: relative;
+}
+[data-slot="steps-state"] {
+  position: absolute;
+  top: 0;
+  right: 2.5rem;
+  display: flex;
+  align-items: center;
+  height: 1.5rem;
+  max-width: 7rem;
+  text-align: right;
+  line-height: 1.25;
+  [data-slot="dialog-body"] & {
+    right: 0;
+  }
+}
+/* A changed file where there are no cards is a line as the others are. */
+:is([data-slot="subagent"], [data-slot="steps"]) {
+  [data-slot="file-diff"] {
+    overflow: visible;
+    border-radius: 0;
+    background: none;
+  }
+  [data-slot="file-diff"] > [data-slot="file-diff-header"] {
+    position: relative;
+    padding: 0;
+    background: none;
+    &::after {
+      content: "";
+      position: absolute;
+      inset: var(--press);
+    }
+    @media (hover: hover) {
+      &:hover {
+        color: var(--foreground);
+      }
+    }
+  }
+  [data-slot="file-diff-content"] > [data-slot="diff"] {
+    margin: 8px 0 0;
+  }
+}
+/* Nothing that was printed runs under the button that copies it, where that is in its corner. */
+:is([data-slot="tool-step"], [data-slot="steps"]) [data-slot="terminal"]:not([data-slot="named-panel"] > *) pre {
+  padding-right: 24px;
+}
+
 /* An agent's session. The list of what to do and the plan to agree to are flat surfaces, like a tool's row. */
 [data-slot="agent-plan"],
 [data-slot="agent-plan-text"],
@@ -755,6 +956,11 @@ html[data-stack-tight] [data-slot="chat-room"] {
   padding: 12px;
   border-radius: var(--corner-panel);
   background: var(--surface);
+}
+/* One that was begun, where the turn ended before it was done. */
+[data-slot="agent-plan"] [data-state-dot="begun"] {
+  border: 1.5px solid var(--foreground);
+  background: linear-gradient(to right, var(--foreground) 50%, transparent 50%);
 }
 [data-slot="agent-plan-text"] {
   padding: 14px 16px;
@@ -835,7 +1041,7 @@ html[data-stack-tight] [data-slot="chat-room"] {
 
 /* What the agent has not read yet is grey, and turns blue in the talk when it has. */
 [data-slot="waiting-prompts"] {
-  margin-top: 12px;
+  margin-top: calc(32px - var(--text-sm--line-height)); /* where it will stand in the talk: 48px under an answer */
 }
 [data-slot="waiting-prompts"] [data-slot="bubble-content"] {
   --shine-here: var(--shine);

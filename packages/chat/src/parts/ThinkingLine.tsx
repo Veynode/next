@@ -5,7 +5,10 @@ import type { ReactNode } from "react"
 
 import type { ChatThought } from "../model"
 import { Elapsed, spent } from "./Elapsed"
+import { useLineTab } from "./in-dialog"
 import { isAgent, SpeakerMark, type ChatSpeaker } from "./SpeakerMark"
+
+export const thoughtFor = (seconds: number) => `Thought for ${spent(seconds)}`
 
 /**
  * "Thought for 4s", opens to what it thought. A Bot has its thinking face before it. An agent has a star there and the
@@ -18,6 +21,7 @@ export function ThinkingLine({
   beside,
   open,
   onOpenChange,
+  dialog,
 }: {
   thought: ChatThought
   bot: ChatSpeaker
@@ -27,7 +31,10 @@ export function ThinkingLine({
   beside?: ReactNode
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** What it thought comes in a dialog, and not under the line. */
+  dialog?: boolean | undefined
 }) {
+  const tabIndex = useLineTab()
   return (
     <Reasoning
       open={open}
@@ -35,13 +42,13 @@ export function ThinkingLine({
       // Under a Bot's bubble, in line with its words.
       className={isAgent(bot) ? undefined : "px-3"}
     >
-      {/* The Tab key goes past what only folds, here and in tool steps and diffs, to what can be answered. */}
-      <div className="flex items-center gap-1.5">
+      <div className="flex min-w-0 items-center gap-1.5">
         <ReasoningTrigger
-          tabIndex={-1}
+          tabIndex={tabIndex}
+          dialog={dialog}
           isStreaming={still !== undefined}
-          words={still?.word ?? `Thought for ${spent(thought.seconds)}`}
-          className="whitespace-nowrap"
+          words={still?.word ?? thoughtFor(thought.seconds)}
+          className={beside ? "whitespace-nowrap" : "w-full whitespace-nowrap"}
           icon={isAgent(bot) ? still && <TraceSpark /> : <SpeakerMark speaker={bot} mood="thinking" size={18} />}
         >
           {still && <Elapsed since={still.since} />}

@@ -68,6 +68,7 @@ export const overlays = {
     view: later(async () => (await import("./features/settings/SettingsDialog")).SettingsDialog, WAITING_PAGES),
     paged: true,
   },
+  steps: { view: later(async () => (await import("./features/bench/chat/StepsOverlay")).StepsOverlay, WAITING) },
   tab: { view: later(async () => (await import("./features/bench/TabDialog")).TabDialog, WAITING) },
   "terminal-icon": { view: TerminalIconDialog },
 }

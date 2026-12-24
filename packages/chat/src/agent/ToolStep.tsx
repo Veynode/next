@@ -1,4 +1,5 @@
 import {
+  CodeBlock,
   Terminal,
   Trace,
   TraceCollapsible,
@@ -15,10 +16,12 @@ import { type ReactNode, use } from "react"
 
 import { AppsContext } from "../apps/AppCard"
 import { Elapsed } from "../parts/Elapsed"
+import { InDialogContext, useLineTab } from "../parts/in-dialog"
 import { useKept } from "../parts/kept"
 import { FileChange } from "./FileChange"
 import { PermissionCard } from "./PermissionCard"
-import { editsIn, shorten, textOf } from "./steps"
+import { fileId } from "./rows"
+import { editsIn, shorten, textOf, wordsOf } from "./steps"
 import type { ToolItem } from "./timeline"
 import type { OnAnswer } from "./types"
 import { useWhole } from "./whole"
@@ -28,6 +31,8 @@ export type ToolStepProps = {
   /** The session's folder: paths in it are shown from there. */
   cwd: string
   onAnswer: OnAnswer
+  /** It opens in a dialog, unless it waits for the person: see `AgentTranscript`. */
+  onSteps?: ((line: string) => void) | undefined
   /** What a subagent said and did, when this call started one. */
   children?: ReactNode
   /** Something in `children` waits for the person. */
@@ -39,45 +44,29 @@ export type ToolStepProps = {
  * them that it still runs. Changed files are their diffs instead, a plan to agree to is its text, and what the agent
  * may not do unasked has the question under it.
  */
-export function ToolStep({ item, cwd, onAnswer, children, waiting = false }: ToolStepProps) {
+export function ToolStep({ item, cwd, onAnswer, onSteps, children, waiting = false }: ToolStepProps) {
   // Undefined until the person opens or closes it: then a question keeps it open, except one about a
   // command, whose card shows the command.
   const [chosen, setChosen] = useKept<boolean | undefined>(`${item.id} open`, undefined)
   const drawApp = use(AppsContext)
+  const inDialog = use(InDialogContext)
+  const tabIndex = useLineTab()
   const { ask } = item
-  const asks = ask !== undefined && ask.answer === undefined && item.status !== "stopped" && item.status !== "unknown"
+  const asks = isAsking(item)
+  const onDialog = asks || waiting ? undefined : onSteps
   const edits = editsIn(item)
   const text = textOf(item)
   const plan = item.toolKind === "switch_mode" && text !== ""
-  const command = item.toolKind === "execute" ? (item.command ?? item.title) : undefined
-  const wanted = chosen ?? ((asks && command === undefined) || waiting)
-  const {
-    calls: [whole = item],
-    open,
-    error,
-  } = useWhole(item.id, [item], wanted)
-  const said = textOf(whole)
-
-  const details = (
-    <>
-      {command !== undefined ? (
-        <Terminal command={command} output={whole.output ?? said} streaming={item.status === "running"} />
-      ) : (
-        said && <ToolText kind={item.toolKind} text={said} />
-      )}
-      {error !== undefined && (
-        <p className="text-sm text-muted-foreground">This is only the beginning. The rest did not come: {error}</p>
-      )}
-      {children}
-    </>
-  )
-  const title = shorten(item.title, cwd)
+  const command = commandOf(item)
+  const wanted = !onDialog && (chosen ?? ((asks && command === undefined) || waiting))
+  const { calls, open, error } = useWhole(item.id, [item], wanted)
+  const title = wordsOf(item, cwd)
   const words = useRise(title)
   const line = (
     <TraceLine {...statusOf(item, asks)}>
       <TraceTitle ref={words}>{title}</TraceTitle>
       {item.status === "running" && !asks && <Elapsed since={item.startedAt} />}
-      {outcome(item) && <TraceDescription>{outcome(item)}</TraceDescription>}
+      {outcomeOf(item) && <TraceDescription>{outcomeOf(item)}</TraceDescription>}
       {/* Without motion there is no light over the words. */}
       {item.status === "running" && !asks && (
         <TraceDescription className="hidden motion-reduce:inline">Running</TraceDescription>
@@ -98,18 +87,27 @@ export function ToolStep({ item, cwd, onAnswer, children, waiting = false }: Too
             name={`${item.id} ${i} ${asks}`}
             path={shorten(edit.path, cwd)}
             calls={[item]}
-            editOf={([call]) => call && editsIn(call)[i]}
-            open={asks}
+            editOf={editAt(i)}
+            asks={asks}
+            onDialog={onDialog && (() => onDialog(edits.length > 1 ? fileId(item.id, i) : item.id))}
           />
         ))
       ) : (
         <Trace>
           {opens ? (
-            <TraceCollapsible aria-busy={open !== wanted} open={open} onOpenChange={() => setChosen(!wanted)}>
-              <TraceCollapsibleTrigger tabIndex={-1} className="">
+            <TraceCollapsible
+              aria-busy={open !== wanted}
+              open={open}
+              onOpenChange={() => (onDialog ? onDialog(item.id) : setChosen(!wanted))}
+            >
+              <TraceCollapsibleTrigger tabIndex={tabIndex} dialog={onDialog !== undefined}>
                 {line}
               </TraceCollapsibleTrigger>
-              <TraceCollapsibleContent className="ml-0 flex flex-col gap-2">{details}</TraceCollapsibleContent>
+              <TraceCollapsibleContent className="flex flex-col gap-2">
+                <ToolDetails item={calls[0] ?? item} error={error}>
+                  {children}
+                </ToolDetails>
+              </TraceCollapsibleContent>
             </TraceCollapsible>
           ) : (
             line
@@ -121,7 +119,8 @@ export function ToolStep({ item, cwd, onAnswer, children, waiting = false }: Too
           <MessageResponse>{text}</MessageResponse>
         </div>
       )}
-      {ask && asks && (
+      {/* Over the talk there is no second one: it is answered there. */}
+      {ask && asks && !inDialog && (
         <PermissionCard
           ask={ask}
           kind={item.toolKind}
@@ -131,6 +130,52 @@ export function ToolStep({ item, cwd, onAnswer, children, waiting = false }: Too
         />
       )}
     </div>
+  )
+}
+
+/** Which of the diffs in a call it is. */
+export const editAt =
+  (index: number) =>
+  ([call]: ToolItem[]) =>
+    call && editsIn(call)[index]
+
+export const commandOf = (item: ToolItem) => (item.toolKind === "execute" ? (item.command ?? item.title) : undefined)
+
+/** Its question waits for the person. Nobody waits for the answer once the turn is over. */
+export const isAsking = ({ ask, status }: ToolItem) =>
+  ask !== undefined && ask.answer === undefined && status !== "stopped" && status !== "unknown"
+
+/** What came of a call: `item` with its long texts, as far as they are here. `children`: as in a `ToolStep`. */
+export function ToolDetails({
+  item,
+  error,
+  children,
+}: Pick<ToolStepProps, "item" | "children"> & {
+  /** Why the rest of a long text is not here. */
+  error: string | undefined
+}) {
+  const command = commandOf(item)
+  const said = textOf(item)
+  const output = item.output ?? said
+  const isRunning = item.status === "running"
+  const inDialog = use(InDialogContext)
+  return (
+    <>
+      {command !== undefined && inDialog ? (
+        <>
+          <CodeBlock code={command} language="sh" label="Command" named />
+          {output.trim() !== "" && <Terminal output={output} heading="Output" streaming={isRunning} />}
+        </>
+      ) : command !== undefined ? (
+        <Terminal command={command} output={output} streaming={isRunning} />
+      ) : (
+        said && <ToolText kind={item.toolKind} text={said} />
+      )}
+      {error !== undefined && (
+        <p className="text-sm text-muted-foreground">This is only the beginning. The rest did not come: {error}</p>
+      )}
+      {children && <div data-slot="subagent">{children}</div>}
+    </>
   )
 }
 
@@ -146,7 +191,7 @@ function statusOf(item: ToolItem, asks: boolean) {
 }
 
 /** What a line says of its end, when it is not simply done. */
-function outcome(item: ToolItem): string | undefined {
+export function outcomeOf(item: ToolItem): string | undefined {
   if (item.ask?.answer === "declined") return "Declined"
   if (item.status === "stopped") return "Stopped"
   if (item.exitCode) return `Exit code ${item.exitCode}`

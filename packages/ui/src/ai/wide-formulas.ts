@@ -25,7 +25,7 @@ function mark(response: HTMLElement): void {
   // All are measured before one is changed, so that the browser lays them out once.
   const wide = formulas.map((formula) => {
     const parts = [...formula.querySelectorAll<HTMLElement>(":scope > .katex-html > .katex-base")]
-    const line = formula.parentElement?.closest("p, li, h1, h2, h3, h4, h5, h6")
+    const line = formula.parentElement?.closest("p, li, h1, h2, h3, h4, h5, h6, [data-slot=response-cell]")
     return !!line && parts.some((part) => part.offsetWidth > line.clientWidth)
   })
   formulas.forEach((formula, i) => formula.toggleAttribute("data-wide", wide[i]))

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { changedSpan, diffLines, fileDiff, splitLines } from "./line-diff"
+import { changedSpan, diffLines, fileDiff, firstLines, splitLines } from "./line-diff"
 
 const kinds = (a: string[], b: string[]) =>
   diffLines(a, b)
@@ -80,4 +80,15 @@ describe("fileDiff", () => {
     expect([d.kind, d.additions, d.deletions, d.hunks.length]).toEqual(["new", 2, 0, 1])
   })
   test("trailing newline is not a line", () => expect(splitLines("a\nb\n")).toEqual(["a", "b"]))
+  test("a long one ends after 12 of the lines that show, and one that would hide less than 4 is whole", () => {
+    const lines = (count: number) => Array.from({ length: count }, (_, i) => `line ${i}`)
+    expect(firstLines(fileDiff(null, lines(15).join("\n")))).toBeUndefined()
+    expect(firstLines(fileDiff(null, lines(16).join("\n")))).toBe(12)
+    // Changes at 10 and 90, of 8 lines each with what is around them, and at 50: the 12th is the 4th of the second one.
+    const changed = lines(100).map((line, i) => (i === 10 || i === 50 || i === 90 ? "other" : line))
+    const far = fileDiff(lines(100).join("\n"), changed.join("\n"))
+    expect(firstLines(far)).toBe(far.hunks[1]!.start + 4)
+    // One line that fills many screens is long as well.
+    expect(firstLines(fileDiff(null, "x".repeat(20_000)))).toBe(1)
+  })
 })

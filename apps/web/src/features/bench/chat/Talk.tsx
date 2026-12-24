@@ -1,5 +1,6 @@
 import { AgentTranscript, type AgentTranscriptProps } from "@veynode/chat"
 import { usePage } from "@veynode/navigation/react"
+import type { FileLink } from "@veynode/protocol"
 import { lacksMath, useMathWait } from "@veynode/ui/markdown"
 import { useEffect, useState } from "react"
 
@@ -41,7 +42,7 @@ export function Talk({
   /** Its timeline is here. */
   readable: boolean
   /** A link to a file was pressed. */
-  onFile: (path: string) => void
+  onFile: (file: FileLink) => void
 }) {
   const [painted, setPainted] = useState(() => drawnBefore || isStarting())
   const { active } = usePage()
@@ -62,7 +63,7 @@ export function Talk({
   return (
     <div
       className={`flex min-h-0 flex-1 flex-col ${waited ? "transition-opacity duration-(--dur-tint) starting:opacity-0" : ""}`}
-      onClickCapture={followLinks(onFile)}
+      {...followLinks(onFile)}
     >
       <AgentTranscript {...transcript} />
     </div>

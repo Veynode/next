@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import type { SessionEntry, SessionEvent, SessionUpdate, ToolCallUpdate } from "@veynode/protocol";
+import { homedir } from "node:os";
+import { join } from "node:path";
 
 import { Log } from "./log";
 import { callOf, joined, linkedTo, outline, outlineOf, wrote } from "./outline";
@@ -102,6 +104,30 @@ test("a file counts as linked to where the agent says so, also in pieces, and no
   );
   const files = ["/tmp/a.png", "/tmp/b.png", "/tmp/c.png", "/d.ts", "/tmp/e.png"];
   expect(files.filter((path) => linkedTo(logOf(events), "/w", path))).toEqual(["/tmp/c.png", "/d.ts"]);
+});
+
+test("a file counts as linked to however its link or its path in backticks is written", () => {
+  const says = (words: string) =>
+    log({ type: "update", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: words } } });
+  const isLinked = (words: string, path: string) => linkedTo(logOf(says(words)), "/w", path);
+  for (const words of [
+    "[a](file:///tmp/a.ts)",
+    "[a](/tmp/a.ts:12-20)",
+    "[a](/tmp/a.ts#L12)",
+    "`/tmp/a.ts`",
+    "`../tmp/a.ts:3`",
+  ])
+    expect([words, isLinked(words, "/tmp/a.ts")]).toEqual([words, true]);
+  expect(isLinked("See `~/a 100%.md`", join(homedir(), "a 100%.md"))).toBe(true);
+  for (const words of [
+    "/tmp/a.ts",
+    "```\n/tmp/a.ts\n```",
+    "`cat /tmp/a.ts`",
+    "[a](https://b.c/tmp/a.ts)",
+    "[a](file://tmp/a.ts)",
+    "`/tmp`",
+  ])
+    expect([words, isLinked(words, "/tmp/a.ts")]).toEqual([words, false]);
 });
 
 test("what still runs or waits, and a plan, stays whole", () => {

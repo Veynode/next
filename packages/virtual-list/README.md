@@ -103,8 +103,9 @@ const samples = {
 </VirtualList>;
 ```
 
-- **`undefined`** is for a row that has to be drawn to know: a card, a wide table. The list draws such rows out of sight, a few at a time, those next to the reader first, while nobody scrolls. So their heights are known ahead too, only a little later.
-- `textSample` and `markdownSample` give `undefined` by themselves where a line's end is too close to tell, and for Markdown they do not know: HTML, footnotes, a table whose cells wrap.
+- **`undefined`** is for a row that has to be drawn to know: a card, a formula. The list draws such rows out of sight, a few at a time, those next to the reader first, while nobody scrolls. So their heights are known ahead too, only a little later.
+- `textSample` and `markdownSample` give `undefined` by themselves where a line's end is too close to tell, and for Markdown they do not know: HTML, footnotes, a block that the sample does not have in that place, such as a table in a list.
+- `markdownSample` asks two things of the CSS. Code wraps (`white-space: pre-wrap`). In a table every column but the last is as wide as what is in it: its cells have one element inside, `width: max-content`, with a `max-width` if a column is not to push the others away. A cell with `whole` in the tree stays in one line, however wide (`white-space: nowrap; max-width: none`). The last one has the rest of the width, or its `min-width`, and its words wrap anywhere.
 - `parse` gives the tree that is drawn, as remark makes it, with the same plugins.
 - For a row of several parts write the sample yourself: `{ node, read: (drawn) => (item) => px }`, with `textIn(drawn)` for the texts in it, which show `WORDS`.
 - In development the console says when a row is not as high as its `height`. The list then goes by what was drawn.

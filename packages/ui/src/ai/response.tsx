@@ -5,9 +5,11 @@ import { type ControlsConfig, Streamdown } from "streamdown/core"
 
 import { codeHighlighter } from "../diff/highlight"
 import { withFormulas } from "./formulas"
+import { hrefOf } from "./harden"
+import { withoutOpenPath } from "./paths"
 import { rehypePlugins } from "./raw-html"
-import { pictureName } from "./response-blocks"
-import { ResponseTable } from "./response-table"
+import { pictureName, remarkPlugins, remarkPluginsWithPaths } from "./response-blocks"
+import { ResponseCell, ResponseHead, ResponseTable } from "./response-table"
 import { useMath } from "./use-math"
 import { useWideFormulas } from "./wide-formulas"
 
@@ -34,7 +36,7 @@ function Linked({ src, alt }: ComponentProps<"img">) {
   const drawn = address === undefined ? undefined : draw?.(address, name)
   if (drawn === undefined)
     return (
-      <a href={address} target="_blank" rel="noreferrer">
+      <a href={address && hrefOf(address)} target="_blank" rel="noreferrer">
         {name}
       </a>
     )
@@ -50,6 +52,8 @@ function Linked({ src, alt }: ComponentProps<"img">) {
 const components = {
   img: Linked,
   table: ({ children }: ComponentProps<"table">) => <ResponseTable>{children}</ResponseTable>,
+  th: ResponseHead,
+  td: ResponseCell,
 }
 
 export type MessageResponseProps = {
@@ -57,6 +61,8 @@ export type MessageResponseProps = {
   children: string
   /** More is coming: what is still open (a fence, a bold word) is drawn as if it were closed. */
   streaming?: boolean | undefined
+  /** The path of a file in inline code is a link to it (see paths.ts). Where a link can open one. */
+  paths?: boolean | undefined
   className?: string | undefined
 }
 
@@ -71,30 +77,34 @@ function withoutHalfTable(text: string): string {
 }
 
 /** AI Elements' MessageResponse: an answer in Markdown, with our colours for code and no diagrams. */
-export const MessageResponse = memo(({ children, streaming = false, className }: MessageResponseProps) => {
-  const written = withFormulas(children, streaming)
-  const math = useMath(written.some)
-  const plugins = math ? { ...plain, math } : plain
-  const response = useWideFormulas(math !== undefined)
-  // Without what draws them, formulas are as they were written.
-  const text = math ? written.text : children
-  return (
-    <div ref={response} data-slot="response" className={cn("min-w-0", className)}>
-      <Streamdown
-        // Not "static" at the end: that draws all of it anew, a little apart from where it was.
-        mode="streaming"
-        parseIncompleteMarkdown={streaming}
-        isAnimating={streaming}
-        plugins={plugins}
-        rehypePlugins={rehypePlugins}
-        controls={controls}
-        components={components}
-        linkSafety={{ enabled: false }}
-        lineNumbers={false}
-      >
-        {streaming ? withoutHalfTable(text) : text}
-      </Streamdown>
-    </div>
-  )
-})
+export const MessageResponse = memo(
+  ({ children, streaming = false, paths = false, className }: MessageResponseProps) => {
+    const written = withFormulas(children, streaming)
+    const math = useMath(written.some)
+    const plugins = math ? { ...plain, math } : plain
+    const response = useWideFormulas(math !== undefined)
+    // Without what draws them, formulas are as they were written.
+    const text = math ? written.text : children
+    const soFar = streaming ? withoutHalfTable(text) : text
+    return (
+      <div ref={response} data-slot="response" className={cn("min-w-0", className)}>
+        <Streamdown
+          // Not "static" at the end: that draws all of it anew, a little apart from where it was.
+          mode="streaming"
+          parseIncompleteMarkdown={streaming}
+          isAnimating={streaming}
+          plugins={plugins}
+          remarkPlugins={paths ? remarkPluginsWithPaths : remarkPlugins}
+          rehypePlugins={rehypePlugins}
+          controls={controls}
+          components={components}
+          linkSafety={{ enabled: false }}
+          lineNumbers={false}
+        >
+          {streaming && paths ? withoutOpenPath(soFar) : soFar}
+        </Streamdown>
+      </div>
+    )
+  },
+)
 MessageResponse.displayName = "MessageResponse"

@@ -49,14 +49,16 @@ export type AgentRowProps = Pick<Row, "item" | "nested" | "live" | "running"> & 
   onAnswer: OnAnswer
   /** A picture was pressed, by its id in `picturesOf`. */
   onPicture?: ((id: string) => void) | undefined
+  /** A line of steps leads to a dialog: see `AgentTranscript`. */
+  onSteps?: ((line: string) => void) | undefined
 }
 
 /** One thing in an agent's session. How high it is, is worked out in row-heights.tsx: what changes here may change there. */
 export const AgentRow = memo((props: AgentRowProps) => {
-  const { item, steps, still, fails, pictures, nested, time, live, running, cwd, onAnswer, onPicture } = props
+  const { item, steps, still, fails, pictures, nested, time, live, running, cwd, onAnswer, onPicture, onSteps } = props
   if (steps)
     return (
-      <StepRun id={item.id} steps={steps} live={live} still={still} cwd={cwd}>
+      <StepRun id={item.id} steps={steps} live={live} still={still} cwd={cwd} onSteps={onSteps}>
         {(step) => (
           <AgentRow {...step} live={false} running={running} cwd={cwd} onAnswer={onAnswer} onPicture={onPicture} />
         )}
@@ -80,7 +82,7 @@ export const AgentRow = memo((props: AgentRowProps) => {
     case "image":
       return <Made items={pictures ?? [item]} onPicture={onPicture} />
     case "thought":
-      return <Thought item={item} streaming={running && item.endedAt === undefined} />
+      return <Thought item={item} streaming={running && item.endedAt === undefined} onSteps={onSteps} />
     case "plan":
       return <PlanList entries={item.entries} running={running} />
     case "question":
@@ -94,25 +96,20 @@ export const AgentRow = memo((props: AgentRowProps) => {
     case "tool":
       if (item.workflow) return <WorkflowCard item={{ ...item, workflow: item.workflow }} />
       return (
-        <ToolStep item={item} cwd={cwd} onAnswer={onAnswer} waiting={nested.some(waits)}>
-          {nested.length > 0 &&
-            nested.map((step) => (
-              <AgentRow
-                key={step.id}
-                item={step}
-                nested={NONE}
-                live={live && step === nested.at(-1)}
-                running={running}
-                cwd={cwd}
-                onAnswer={onAnswer}
-                onPicture={onPicture}
-              />
-            ))}
+        <ToolStep item={item} cwd={cwd} onAnswer={onAnswer} onSteps={onSteps} waiting={nested.some(waits)}>
+          {nested.length > 0 && <Nested {...{ nested, live, running, cwd, onAnswer, onPicture, onSteps }} />}
         </ToolStep>
       )
   }
 })
 AgentRow.displayName = "AgentRow"
+
+/** What a subagent did, one after the other. */
+export function Nested({ nested, live, ...row }: Omit<AgentRowProps, "item">) {
+  return nested.map((step) => (
+    <AgentRow key={step.id} {...row} item={step} nested={NONE} live={live && step === nested.at(-1)} />
+  ))
+}
 
 function Answer({ item: { text, sizes }, live }: { item: TextItem; live: boolean }) {
   const draw = use(DrawLinkedPictureContext)
@@ -126,23 +123,30 @@ function Answer({ item: { text, sizes }, live }: { item: TextItem; live: boolean
   )
   return (
     <DrawLinkedContext value={drawLinked}>
-      <MessageResponse streaming={live}>{text}</MessageResponse>
+      <MessageResponse streaming={live} paths>
+        {text}
+      </MessageResponse>
     </DrawLinkedContext>
   )
 }
 
-function Thought({ item, streaming }: { item: ThoughtItem; streaming: boolean }) {
+export const secondsOf = ({ startedAt, endedAt = startedAt }: ThoughtItem) =>
+  Math.max(1, Math.round((endedAt - startedAt) / 1000))
+
+type ThoughtProps = Pick<AgentRowProps, "onSteps"> & { item: ThoughtItem; streaming: boolean }
+
+function Thought({ item, streaming, onSteps }: ThoughtProps) {
   const [open, setOpen] = useKept(`${item.id} open`, false)
   const word = use(ThinkingContext)
-  const seconds = Math.max(1, Math.round(((item.endedAt ?? item.startedAt) - item.startedAt) / 1000))
   return (
     <ThinkingLine
       bot={AGENT}
-      thought={{ seconds, text: item.text }}
+      thought={{ seconds: secondsOf(item), text: item.text }}
       still={streaming ? { word, since: item.startedAt } : undefined}
       beside={useBeside(item.id, streaming)}
-      open={open}
-      onOpenChange={setOpen}
+      open={open && !onSteps}
+      onOpenChange={onSteps ? () => onSteps(item.id) : setOpen}
+      dialog={onSteps !== undefined}
     />
   )
 }

@@ -9,6 +9,7 @@ import { isBench, sessionPages, useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
 import { tell } from "../../shell/tell"
 import { nextTab, placeAmongAll } from "./next-tab"
+import { usePoint } from "./pointed"
 import {
   afterClosing,
   arrange,
@@ -97,9 +98,13 @@ export function useOpeningTab(sessionId: string) {
     onMutate: useBringTab(sessionId),
     onSuccess: (id, _params, bring) => bring(id),
   })
+  const point = usePoint()
   const open = useCallback(
-    (what: Wanted) => mutate({ sessionId, ...what } as Params<"bench/open">),
-    [mutate, sessionId],
+    (what: Wanted) => {
+      if (what.kind === "file") point(sessionId, what.path)
+      mutate({ sessionId, ...what } as Params<"bench/open">)
+    },
+    [mutate, sessionId, point],
   )
   return { open, opening: isPending ? variables : undefined }
 }
