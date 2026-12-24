@@ -3,12 +3,10 @@ import { cn } from "cn"
 import { useId } from "react"
 
 import { useKept } from "../parts/kept"
-import type { Field } from "./question-fields"
+import type { Field, Value, Values } from "./question-fields"
+import { askedIn, askedOf, contentOf, defaultsOf } from "./question-form"
 import type { QuestionItem } from "./timeline"
 import type { OnAnswer } from "./types"
-
-type Value = string | number | boolean | string[]
-type Values = Record<string, Value>
 
 /**
  * What is filled in and not sent, by question. The page goes when the person goes back or turns the phone, and what a
@@ -16,22 +14,20 @@ type Values = Record<string, Value>
  */
 const unsent = new Map<string, Values>()
 
-const isEmpty = (value: Value | undefined) => value === undefined || value === "" || (Array.isArray(value) && !value[0])
-
 /** What the agent wants to know: its fields to fill in, then what was answered. */
 export function QuestionCard({ item, onAnswer }: { item: QuestionItem; onAnswer: OnAnswer }) {
-  const [values, setValues] = useKept(`${item.id} values`, unsent.get(item.id) ?? {})
+  const [values, setValues] = useKept(`${item.id} values`, unsent.get(item.id) ?? defaultsOf(item.fields))
   if (item.answer !== undefined) return <Answered fields={item.fields} answer={item.answer} />
 
-  const filled = Object.fromEntries(Object.entries(values).filter(([, value]) => !isEmpty(value)))
-  const ready = Object.keys(filled).length > 0 && item.fields.every((f) => !f.required || f.name in filled)
+  const content = contentOf(item.fields, values)
+  const asked = askedIn(item.fields)
   return (
     <form
       data-slot="question"
       className="wrap-anywhere"
       onSubmit={(event) => {
         event.preventDefault()
-        if (ready) onAnswer(item.id, { kind: "form", content: filled })
+        if (content) onAnswer(item.id, { kind: "form", content })
       }}
     >
       <div className="flex items-center gap-2 text-sm font-semibold">
@@ -42,6 +38,7 @@ export function QuestionCard({ item, onAnswer }: { item: QuestionItem; onAnswer:
         <QuestionField
           key={field.name}
           field={field}
+          asked={asked(field)}
           value={values[field.name]}
           onChange={(value) =>
             setValues((before) => {
@@ -56,7 +53,7 @@ export function QuestionCard({ item, onAnswer }: { item: QuestionItem; onAnswer:
         <Button type="button" variant="outline" onClick={() => onAnswer(item.id, { kind: "decline" })}>
           Skip
         </Button>
-        <Button type="submit" disabled={!ready}>
+        <Button type="submit" disabled={!content}>
           Answer
         </Button>
       </div>
@@ -66,10 +63,12 @@ export function QuestionCard({ item, onAnswer }: { item: QuestionItem; onAnswer:
 
 function QuestionField({
   field,
+  asked,
   value,
   onChange,
 }: {
   field: Field
+  asked: string
   value: Value | undefined
   onChange: (value: Value) => void
 }) {
@@ -97,11 +96,12 @@ function QuestionField({
     return (
       <FieldSet className="min-w-0 gap-1.5">
         <FieldLegend id={id} variant="label" className="mb-1.5 font-normal">
-          {askedOf(field)}
+          {asked}
         </FieldLegend>
         {field.type === "choice" ? (
           <RadioGroup
             aria-labelledby={id}
+            aria-required={field.required}
             className="gap-1.5"
             value={chosen[0] ?? null}
             onValueChange={(choice) => onChange(String(choice))}
@@ -118,7 +118,7 @@ function QuestionField({
   return (
     <div data-field="" className={cn("flex gap-1.5", toggles ? "items-center justify-between" : "flex-col")}>
       <Label htmlFor={id} className="text-sm font-normal text-muted-foreground">
-        {field.label}
+        {asked}
       </Label>
       {toggles ? (
         <Switch id={id} checked={value === true} onCheckedChange={onChange} />
@@ -126,6 +126,17 @@ function QuestionField({
         <Input
           id={id}
           type={field.type}
+          aria-required={field.required}
+          {...(field.type === "number" && {
+            min: field.min,
+            max: field.max,
+            step: "any",
+            // The browser says it as it does the others, at the field. With a step it would count from what was there.
+            ref: (input: HTMLInputElement | null) =>
+              input?.setCustomValidity(
+                field.whole && typeof value === "number" && !Number.isInteger(value) ? "Enter a whole number" : "",
+              ),
+          })}
           placeholder={field.description}
           value={typeof value === "string" || typeof value === "number" ? value : ""}
           onChange={({ target }) =>
@@ -151,9 +162,6 @@ export function Answered({ fields, answer }: { fields: Field[]; answer: Values |
     </dl>
   )
 }
-
-/** The words that ask for it: a choice has a whole question, the others a name. */
-export const askedOf = (field: Field) => ("choices" in field ? (field.description ?? field.label) : field.label)
 
 export const answeredOf = (fields: Field[], answer: Values | null) =>
   fields.flatMap((field) => {

@@ -11,8 +11,9 @@ import { TakeoverCard } from "../parts/TakeoverCard"
 import { AgentRow, NONE } from "./AgentRow"
 import { labelOf } from "./option-label"
 import { madeHeight, sentHeight, sizeAt } from "./picture-size"
-import { answeredOf, askedOf } from "./QuestionCard"
+import { answeredOf } from "./QuestionCard"
 import type { Field } from "./question-fields"
+import { askedIn, askedOf } from "./question-form"
 import {
   type Picture,
   type PlanItem,
@@ -258,14 +259,17 @@ const question: Sample<(item: QuestionItem) => number | undefined> = {
     const toggled = textIn(toggle)
     const inputHeight = line(input)
     const end = heightOf(buttons)
-    const fieldHeight = (one: Field) => {
-      if ("choices" in one) return byType[one.type](askedOf(one), one.choices)
-      if (one.type !== "boolean") return inputHeight(one.label)
+    const fieldHeight = (one: Field, words: string) => {
+      if ("choices" in one) return byType[one.type](words, one.choices)
+      if (one.type !== "boolean") return inputHeight(words)
       const height = toggled.height(one.label)
       return height === undefined ? undefined : Math.max(least, height)
     }
-    return ({ message, fields }) =>
-      sum([around, gap * (fields.length + 1), messageHeight(message), ...fields.map(fieldHeight), end])
+    return ({ message, fields }) => {
+      const asked = askedIn(fields)
+      const heights = fields.map((one) => fieldHeight(one, asked(one)))
+      return sum([around, gap * (fields.length + 1), messageHeight(message), ...heights, end])
+    }
   },
 }
 
