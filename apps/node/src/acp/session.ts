@@ -368,6 +368,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.record.timers = known?.timers;
     this.#timers = this.#timersOf(this.record);
     this.#program = program;
+    this.#pages.pointer = program;
     this.#offer = offer;
     this.#window = windowOf(this.record.state);
     this.#wanted = [];
