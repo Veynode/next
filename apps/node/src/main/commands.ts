@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join, sep } from "node:path";
 
 import { TerminalClient } from "../bench/terminal-client";
+import { isWindows } from "../programs";
 import { thisComputer } from "../server/devices";
 import { AccountStore } from "../store/account-store";
 import type { Command, Options } from "./arguments";
@@ -41,7 +42,7 @@ export async function start(here: Here, options: Options): Promise<string | unde
   if (running && isForeground) throw new Error(`Veynode ${running.version} runs already. End it first: vn stop`);
   const isAnother = await keepGateway(here.home, options);
   if (isForeground) return undefined;
-  if (running && isAnother) await stop(running);
+  if (running && isAnother) await stop(here, running);
   const said = await startHere(here);
   // Later the person knows where it is, and a page that is open connects by itself.
   if (here.isFirst && process.stdout.isTTY) show(pageOf(here));
@@ -83,7 +84,10 @@ export const COMMANDS = {
   logs: async ({ home }: Here, { options }: Given) => {
     const log = logOf(home);
     if (!existsSync(log)) return "There is no log yet";
-    const command = ["tail", "-n", "100", ...(options.follow ? ["-F"] : []), log];
+    const last = `Get-Content -Encoding utf8 -Tail 100 ${options.follow ? "-Wait " : ""}-LiteralPath ${quoted(log)}`;
+    const command = isWindows
+      ? ["powershell.exe", "-NoProfile", "-Command", last]
+      : ["tail", "-n", "100", ...(options.follow ? ["-F"] : []), log];
     process.exitCode = await Bun.spawn(command, { stdio: ["ignore", "inherit", "inherit"] }).exited;
     return undefined;
   },
@@ -135,7 +139,7 @@ export const COMMANDS = {
       const ask = askNode(here);
       // Else it would stay in the list of the others, where nobody could reach it.
       if (await ask("account/read", {})) await ask("account/sign_out", {});
-      await stop(running);
+      await stop(here, running);
     }
     if (here.isUsual) await removeService();
     // They go on without it, and would do so for ever.
@@ -143,19 +147,21 @@ export const COMMANDS = {
     // It did not run, so nobody could tell the account.
     const left = new AccountStore(here.home).now();
     const programs = join(here.root, "program");
+    const gone = (...paths: string[]) =>
+      `${isWindows ? "Remove-Item -Recurse -Force" : "rm -r"} ${paths.map((path) => quoted(path)).join(isWindows ? ", " : " ")}`;
     const isFromScript = existsSync(programs) && process.execPath.startsWith(realpathSync(programs) + sep);
     // What `vn desktop` and the web pages run in.
     const browser = join(here.root, "electron");
     const signIns = join(here.home, "web");
     const remove = isFromScript
-      ? `rm -r ${quoted(programs)} ${quoted(join(homedir(), ".local/bin/vn"))}`
-      : "npm uninstall -g @veynode/cli";
+      ? gone(programs, ...(isWindows ? [] : [join(homedir(), ".local/bin/vn")]))
+      : `${isWindows ? "npm.cmd" : "npm"} uninstall -g @veynode/cli`;
     return [
       "Veynode has stopped, and does not start by itself any more",
       ...(left ? [`${left.email}'s account still lists this computer: remove it there, in Settings`] : []),
       `To remove it: ${remove}`,
-      ...(existsSync(browser) ? [`And the browser it got: rm -r ${quoted(browser)}`] : []),
-      ...(existsSync(signIns) ? [`And where web pages signed you in: rm -r ${quoted(signIns)}`] : []),
+      ...(existsSync(browser) ? [`And the browser it got: ${gone(browser)}`] : []),
+      ...(existsSync(signIns) ? [`And where web pages signed you in: ${gone(signIns)}`] : []),
       `Your chats stay in ${here.home}`,
     ].join("\n");
   },

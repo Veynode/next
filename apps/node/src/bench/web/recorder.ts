@@ -1,6 +1,7 @@
 import { WEB, type WebListen, type WebShow } from "@veynode/protocol";
 import { join } from "node:path";
 
+import { isWindows } from "../../programs";
 import type { Cast, SendPicture } from "./casts";
 import type { BrowserEvent, BrowserLink } from "./cdp";
 
@@ -37,7 +38,12 @@ export const recorderSwitches = (program: string): string[] => [
 
 /** Rejects when this browser takes no extension. */
 export async function loadRecorder(process: BrowserLink, program: string): Promise<void> {
-  await process.send("Extensions.loadUnpacked", { path: folderIn(program) });
+  const load = () => process.send("Extensions.loadUnpacked", { path: folderIn(program) });
+  await load();
+  if (!isWindows) return;
+  // There one that this profile had before stays turned off, without a word. As a new one it is on.
+  await process.send("Extensions.uninstall", { id: ID });
+  await load();
 }
 
 let count = 0;

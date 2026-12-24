@@ -1,4 +1,7 @@
 import type { ScreenDisplay } from "@veynode/protocol";
+import { dlopen, FFIType, ptr } from "bun:ffi";
+
+import { isWindows } from "../programs";
 
 const LOOK_MS = 3_000;
 
@@ -12,6 +15,7 @@ export function hasDesktop(system: string = process.platform, env = process.env)
 
 /** The displays to choose from, the main one first. `program`: scripts/build-displays.ts makes it, for a Mac. */
 export async function listDisplays(program: string | undefined): Promise<ScreenDisplay[]> {
+  if (isWindows) return displaysOfWindows();
   if (program === undefined) return [];
   try {
     const child = Bun.spawn([program], { stdin: "ignore", stderr: "ignore", timeout: LOOK_MS });
@@ -20,4 +24,29 @@ export async function listDisplays(program: string | undefined): Promise<ScreenD
   } catch {
     return [];
   }
+}
+
+/** Of a DISPLAY_DEVICEW: where its name and its state are, and how long it is. */
+const NAME_AT = 4;
+const NAME_LETTERS = 32;
+const STATE_AT = 324;
+const DEVICE_BYTES = 840;
+const ON_DESKTOP = 0x1;
+const MAIN = 0x4;
+
+/** By the names under which the engine knows them, such as `\\.\DISPLAY1`. */
+function displaysOfWindows(): ScreenDisplay[] {
+  const { symbols, close } = dlopen("user32.dll", {
+    EnumDisplayDevicesW: { args: [FFIType.ptr, FFIType.u32, FFIType.ptr, FFIType.u32], returns: FFIType.bool },
+  });
+  const found: (ScreenDisplay & { isMain: boolean })[] = [];
+  const device = Buffer.alloc(DEVICE_BYTES);
+  device.writeUInt32LE(DEVICE_BYTES);
+  for (let i = 0; symbols.EnumDisplayDevicesW(null, i, ptr(device), 0); i++) {
+    const state = device.readUInt32LE(STATE_AT);
+    const [id = ""] = device.toString("utf16le", NAME_AT, NAME_AT + NAME_LETTERS * 2).split("\0");
+    if (state & ON_DESKTOP) found.push({ id, name: `Display ${id.replace(/\D+/, "")}`, isMain: (state & MAIN) !== 0 });
+  }
+  close();
+  return found.sort((a, b) => Number(b.isMain) - Number(a.isMain)).map(({ id, name }) => ({ id, name }));
 }

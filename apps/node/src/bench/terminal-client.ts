@@ -2,13 +2,16 @@ import { packFrame, readFrame } from "@veynode/protocol";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+import { isWindows } from "../programs";
 import type { Grid, Watching } from "./terminal";
-import { HOST_VERSION, type HostMessage, type HostRequest } from "./terminal-host";
+import { addressOf, HOST_VERSION, type HostMessage, type HostRequest, meetingPlace } from "./terminal-host";
 
 const START_MS = 10_000;
 const TRY_MS = 25;
 /** A host that was lost sooner than this would only be lost again. */
 const SHORTEST_MS = 2000;
+/** One that was killed leaves its port behind, and whoever has that now may say nothing. */
+const HELLO_MS = 3000;
 
 /** A page that shows a terminal. */
 type Watch = Grid & { terminal: string; cwd: string; send: (output: Uint8Array) => void };
@@ -26,9 +29,9 @@ export class TerminalClient {
   #last = 0;
   #closed = false;
 
-  /** `command`: what starts the host. It gets the path of the socket as well. */
-  constructor(home: string, command: string[]) {
-    this.#path = join(home, "terminals.sock");
+  /** `command`: what starts the host. It gets the path where they meet as well. */
+  constructor(home: string, command: string[], place = meetingPlace(isWindows)) {
+    this.#path = join(home, place);
     this.#command = command;
   }
 
@@ -199,17 +202,27 @@ export class TerminalClient {
 
 /** Whether it is this program that its terminal listens to, and not one that it has started. */
 async function isInFront(pid: number): Promise<boolean> {
+  // The host has looked for that already.
+  if (isWindows) return true;
   const ps = Bun.spawn(["ps", "-o", "tpgid=", "-p", String(pid)], { stdin: "ignore", stderr: "ignore" });
   return Number(await new Response(ps.stdout).text()) === pid;
 }
 
 /** Nothing if no host answers. One of another version is ended first. */
 async function reach(path: string): Promise<WebSocket | undefined> {
-  const socket = new WebSocket(`ws+unix://${path}`);
+  let address: string;
+  try {
+    address = addressOf(path);
+  } catch {
+    return undefined;
+  }
+  const socket = new WebSocket(address);
   socket.binaryType = "arraybuffer";
   const gone = new Promise<undefined>((resolve) => (socket.onclose = () => resolve(undefined)));
   const hello = new Promise<string>((resolve) => (socket.onmessage = ({ data }) => resolve(String(data))));
+  const late = setTimeout(() => socket.close(), HELLO_MS);
   const said = await Promise.race([hello, gone]);
+  clearTimeout(late);
   if (said === undefined) return undefined;
   if ((JSON.parse(said) as { version?: number }).version === HOST_VERSION) return socket;
   socket.send(JSON.stringify({ do: "stop" } satisfies HostRequest));

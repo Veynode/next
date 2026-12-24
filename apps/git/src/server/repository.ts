@@ -81,6 +81,9 @@ type Refs = Pick<GitStatus, "branches" | "remoteBranches" | "otherBranches" | "r
   main: { ref: string; name: string; commit: string } | undefined;
 };
 
+/** As Git writes a path, also on Windows. */
+const slashed = (path: string) => (process.platform === "win32" ? path.replaceAll("\\", "/") : path);
+
 /** One repository on this computer. */
 export class Repository {
   readonly #top: string;
@@ -111,7 +114,7 @@ export class Repository {
         env: { LC_ALL: "C", ...(own && { GIT_CEILING_DIRECTORIES: dirname(cwd) }) },
       });
       const [top = cwd, folder = "", common = ""] = said.toString().split("\n");
-      return new Repository(top, folder, resolve(cwd, common));
+      return new Repository(top, folder, slashed(resolve(cwd, common)));
     } catch (error) {
       // In `.git` itself, or in a repository without files, there is nothing to show either.
       if (error instanceof GitError && /not a git repository|must be run in a work tree/.test(error.message))

@@ -14,6 +14,7 @@ const WAYS: Way[] = [
   ["Scroll", "Two fingers, or hold the ball and push it"],
   ["Zoom", "Pinch"],
 ]
+const DRAG: Way = ["Drag", "Hold Click and move, tap and move at once, or use three fingers"]
 /** What three fingers do depends on it. */
 const OWN: Record<DesktopSystem, Way[]> = {
   mac: [
@@ -22,7 +23,8 @@ const OWN: Record<DesktopSystem, Way[]> = {
     ["App windows", "Three fingers down"],
     ["Change space", "Three fingers left or right"],
   ],
-  linux: [["Drag", "Hold Click and move, tap and move at once, or use three fingers"]],
+  linux: [DRAG],
+  windows: [DRAG],
 }
 
 /** What fingers do on another computer's screen. On its side a phone has no trackpad: there the picture is one. */

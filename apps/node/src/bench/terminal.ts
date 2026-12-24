@@ -3,10 +3,11 @@ import type { Subprocess } from "bun";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 
-import { shell } from "../programs";
+import { isWindows, shellCommand } from "../programs";
 import { Hidden } from "./hidden";
 import { plainText } from "./plain-text";
 import { Tail } from "./tail";
+import { type Reading, readingOf } from "./windows-console";
 
 /** What a page may have on its way to it, not yet dealt with. */
 const WINDOW = 256 * 1024;
@@ -30,6 +31,11 @@ const ECHO = 0x8;
 const LINES = process.platform === "darwin" ? 0x100 : 0x2;
 /** Where sudo prints a star for each letter it reads, as a shell does with what it prints itself. */
 const SUDO = /^\[sudo\b/;
+/**
+ * On Windows most programs that ask for a secret read key by key, as one does that has the whole screen. So there the
+ * line has to say that it asks.
+ */
+const ASKS = /(password|passphrase|passcode|token|secret|\bpin\b|\bkey\b).*[:?]\s*\**$/i;
 const LAST_LINE = 1024;
 
 export type Grid = { cols: number; rows: number };
@@ -82,7 +88,7 @@ export class Terminal {
   readonly #hidden = new Hidden();
 
   /** `onEnd`: its shell ended as soon as it had started, and it takes `restart` to have another. */
-  constructor(cwd: string, onEnd: () => void, command = [shell(), "-l"], shortest = SHORTEST_MS) {
+  constructor(cwd: string, onEnd: () => void, command = shellCommand(), shortest = SHORTEST_MS) {
     this.#command = command;
     this.#cwd = cwd;
     this.#onEnd = onEnd;
@@ -139,24 +145,33 @@ export class Terminal {
 
   /** Where its output ends while a program in it reads what it does not show, such as a password. */
   get asksAt(): number | undefined {
-    const terminal = this.#process?.terminal;
-    if (!this.#running || !terminal) return undefined;
-    const flags = terminal.localFlags;
-    // Closed, or whatever is typed can be read there.
-    if (flags === 0 || flags & ECHO) return undefined;
+    const reading = this.#reading();
+    // Whatever is typed can be read there.
+    if (!reading || reading.echo) return undefined;
     const tail = this.#tail;
     // A shell that waits for a command prints itself what is typed, and so do editors.
-    if (!(flags & LINES)) {
+    if (!reading.lines) {
       const end = Buffer.from(tail.read(Math.max(tail.start, tail.end - LAST_LINE), LAST_LINE)).toString();
-      if (!SUDO.test(plainText(end).lines.at(-1) ?? "")) return undefined;
+      if (!(isWindows ? ASKS : SUDO).test(plainText(end).lines.at(-1) ?? "")) return undefined;
     }
     return tail.end;
   }
 
   /** The shell, while whoever reads here edits a line itself: it does so at its prompt, and so do full-screen programs. */
   get reader(): number | undefined {
-    const flags = this.#process?.terminal?.localFlags ?? 0;
-    return this.#running && flags !== 0 && !(flags & (ECHO | LINES)) ? this.#process?.pid : undefined;
+    const reading = this.#reading();
+    if (!reading || reading.lines || !reading.alone) return undefined;
+    // PowerShell leaves the echo on at its prompt, where it does nothing, and not while it reads a secret itself.
+    return (isWindows ? this.asksAt === undefined : !reading.echo) ? this.#process?.pid : undefined;
+  }
+
+  /** `alone` is only known on Windows. Undefined: it is closed. */
+  #reading(): Reading | undefined {
+    const process = this.#process;
+    if (!this.#running || !process?.terminal) return undefined;
+    if (isWindows) return readingOf(process.pid);
+    const flags = process.terminal.localFlags;
+    return flags === 0 ? undefined : { echo: (flags & ECHO) !== 0, lines: (flags & LINES) !== 0, alone: true };
   }
 
   /** Types it for the program that asked at that place. False: that one does not wait for it any more. */
@@ -178,8 +193,10 @@ export class Terminal {
     clearTimeout(this.#sending);
     clearTimeout(this.#nudge);
     this.#watchers.clear();
+    // An older Windows waits with the one until the other is over.
+    if (isWindows) this.#process?.kill();
     this.#process?.terminal?.close();
-    this.#process?.kill("SIGHUP");
+    if (!isWindows) this.#process?.kill("SIGHUP");
   }
 
   #startAgain(grid: Grid): void {

@@ -21,6 +21,7 @@ import { runningNode } from "../store/link-key";
 import { OwnAppStore } from "../store/own-apps";
 import { PushStore } from "../store/push-store";
 import { SessionStore } from "../store/session-store";
+import { isWindows } from "../programs";
 import { type Here, pageOf, portIsTaken } from "./background";
 import { greet } from "./greeting";
 import { placeHolder } from "./holder";
@@ -42,15 +43,15 @@ type Options = Here & {
 const compiled = Bun.isStandaloneExecutable;
 /** What this program's build put beside it. */
 const beside = (...path: string[]) => join(dirname(process.execPath), ...path);
+const EXE = isWindows ? ".exe" : "";
 
 /** The program for computer use, where there is one for this kind of computer. */
 function agentDesktop(): string | undefined {
-  const end = process.platform === "win32" ? ".exe" : "";
   const path = compiled
-    ? beside("computer", `agent-desktop${end}`)
+    ? beside("computer", `agent-desktop${EXE}`)
     : join(
         dirname(fileURLToPath(import.meta.resolve("agent-desktop/package.json"))),
-        `bin/agent-desktop-${process.platform}-${process.arch}${end}`,
+        `bin/agent-desktop-${process.platform}-${process.arch}${EXE}`,
       );
   return existsSync(path) ? path : undefined;
 }
@@ -58,7 +59,7 @@ function agentDesktop(): string | undefined {
 /** The program agent-browser, and what it tells agents of itself. */
 function agentBrowser(): AgentBrowserProgram | undefined {
   const found = (): AgentBrowserProgram => {
-    if (compiled) return { program: beside("browser", "agent-browser"), skills: beside("browser", "skills") };
+    if (compiled) return { program: beside("browser", `agent-browser${EXE}`), skills: beside("browser", "skills") };
     return agentBrowserIn(fileURLToPath(import.meta.resolve("agent-browser/package.json")));
   };
   try {
@@ -72,9 +73,12 @@ function agentBrowser(): AgentBrowserProgram | undefined {
 
 /** `about`: its package.json. The program for each kind of computer is a package of its own, which only that one knows. */
 function agentBrowserIn(about: string): AgentBrowserProgram {
-  const kind = `${process.platform}-${process.arch}${process.platform === "linux" ? "-gnu" : ""}`;
+  // For Windows there is one kind, which also runs on an ARM processor.
+  const kind = isWindows
+    ? "win32-x64-msvc"
+    : `${process.platform}-${process.arch}${process.platform === "linux" ? "-gnu" : ""}`;
   const own = createRequire(about).resolve(`@agent-browser/cli-${kind}/package.json`);
-  return { program: join(dirname(own), "bin/agent-browser"), skills: join(dirname(about), "skill-data") };
+  return { program: join(dirname(own), `bin/agent-browser${EXE}`), skills: join(dirname(about), "skill-data") };
 }
 
 async function start(options: ServerOptions, here: Options): Promise<ReturnType<typeof serve>> {
@@ -125,8 +129,8 @@ export async function runNode(here: Options): Promise<void> {
   const client = compiled ? join(import.meta.dir, "client") : undefined;
 
   const itself = [process.execPath, ...(compiled ? [] : [script])];
-  /** Whoever starts the window from the Dock has not set it. */
-  const inFolder = process.env.VEYNODE_HOME === undefined ? [] : ["/usr/bin/env", `VEYNODE_HOME=${root}`];
+  /** Whoever starts the window from the Dock has not set it. On Windows there is no program that would. */
+  const inFolder = process.env.VEYNODE_HOME === undefined || isWindows ? [] : ["/usr/bin/env", `VEYNODE_HOME=${root}`];
 
   const web = new WebPages({
     home,
@@ -186,6 +190,7 @@ export async function runNode(here: Options): Promise<void> {
       .stop()
       .then(() => gateway?.stop())
       .then(() => process.exit(0)));
+  options.onStop = stop;
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   // The terminal it runs in was closed. Without one it is there to stay, as with `nohup`: that has to be said, as the

@@ -30,6 +30,7 @@ import type { McpEntry } from "../mcp/entry";
 import type { Screens } from "../mcp/screens";
 import type { McpServers } from "../mcp/servers";
 import { SessionApps } from "../mcp/session-apps";
+import { plainPath } from "../programs";
 import type { ConfigStore } from "../store/config";
 import type { OwnAppStore } from "../store/own-apps";
 import type { SessionRecord, SessionStore } from "../store/session-store";
@@ -215,7 +216,7 @@ export abstract class BaseSession {
 
   /** The tab with a file: each has one. */
   openFile(path: string): string {
-    const at = resolve(this.session.cwd, path);
+    const at = plainPath(resolve(this.session.cwd, path));
     return this.bench.open({ id: `file-${Bun.hash(at).toString(36)}`, kind: "file", path: at });
   }
 

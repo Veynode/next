@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { commandFor, KIND, type Place, placeOf } from "./program-place";
+import { commandFor, KIND, moveAll, type Place, placeOf } from "./program-place";
 
 let root: string;
 const write = (file: string, text: string) => {
@@ -45,6 +45,28 @@ test("with install.sh the link leads to the new version, or back to the old one"
   expect(readFileSync(link, "utf8")).toBe("1.1.0");
   expect(placed.program).toBe(join(programs, "1.1.0/veynode"));
   expect(readdirSync(programs)).toEqual(["1.1.0"]);
+});
+
+test("with install.ps1 the link leads to the folder of the new version, and the command names it", async () => {
+  const programs = join(root, "veynode/program");
+  for (const version of ["1.0.0", "1.1.0"]) write(join(programs, version, "vn.exe"), version);
+  symlinkSync(join(programs, "1.0.0"), join(programs, "current"), "junction");
+  const at = placeOf(join(programs, "1.0.0/vn.exe"), join(root, "veynode"), undefined, true) as Place;
+  (await change(at, "1.1.0")).undo();
+  expect(readFileSync(join(programs, "current/vn.exe"), "utf8")).toBe("1.0.0");
+  const placed = await change(at, "1.1.0");
+  placed.keep();
+  expect(readFileSync(join(programs, "current/vn.exe"), "utf8")).toBe("1.1.0");
+  expect(readFileSync(join(programs, "bin/vn.cmd"), "utf8")).toContain("1.1.0");
+  expect(readdirSync(programs).sort()).toEqual(["1.1.0", "bin", "current"]);
+});
+
+test("on Windows a folder is moved file by file", () => {
+  write(join(root, "from/a/b.txt"), "b");
+  write(join(root, "from/c.txt"), "c");
+  moveAll(join(root, "from"), join(root, "to"), true);
+  expect(readFileSync(join(root, "to/a/b.txt"), "utf8")).toBe("b");
+  expect(readdirSync(root).sort()).toEqual(["to"]);
 });
 
 test("with npm the package is another one at the same place, or the old one again", async () => {

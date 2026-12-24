@@ -3,10 +3,10 @@ import type { ClientContext } from "@agentclientprotocol/sdk";
 import type { Agent, ContextReport } from "@veynode/protocol";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { devNull, homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { answerOf, find, searchPath } from "../programs";
+import { answerOf, find, isWindows, withSearchPath } from "../programs";
 import { antigravityQuota } from "./antigravity-quota";
 import type { Bridge } from "./bridge";
 import { type ClaudeContext, readClaudeContext } from "./claude-context";
@@ -68,7 +68,7 @@ const VERSION_MS = 3000;
 
 /** The version a program says it is. */
 async function versionOf(path: string): Promise<string | undefined> {
-  const said = await answerOf([path, "--version"], { ...process.env, PATH: searchPath() }, VERSION_MS);
+  const said = await answerOf([path, "--version"], withSearchPath(process.env), VERSION_MS);
   // One that breaks may name the version of something else.
   return said?.code === 0 ? VERSION.exec(said.text)?.[0] : undefined;
 }
@@ -139,9 +139,18 @@ export function codexUsesOpenAi(): boolean {
   }
 }
 
+/** What is typed to start it there. On Windows with its ending: see `installer`. */
+export const lineOf = (cli: string): string => (isWindows ? basename(find(cli) ?? cli) : cli);
+
 export const isInTerminal = ({ cli }: AgentProgram): boolean => cli !== undefined && find(cli) !== null;
 
 const agyVersion = () => versionOf(find("agy") ?? "agy");
+
+/**
+ * The line for the terminals here: those of Windows run PowerShell. There a program of npm has to be called with its
+ * `.cmd`: without that it is a script, and Windows runs none until the person allows it.
+ */
+const installer = (unix: string, windows: string) => (isWindows ? windows : unix);
 
 /** `root`: Veynode's folder. */
 export const agentsIn = (root: string): AgentProgram[] => [
@@ -160,7 +169,7 @@ export const agentsIn = (root: string): AgentProgram[] => [
     ),
     oldest: minimumClaudeCodeVersion,
     signIn: "Run `claude` in a terminal and sign in.",
-    install: "curl -fsSL https://claude.ai/install.sh | bash",
+    install: installer("curl -fsSL https://claude.ai/install.sh | bash", "irm https://claude.ai/install.ps1 | iex"),
     signInStatus: { args: ["auth", "status"], signedOut: /"loggedIn":\s*false/ },
     readContext: readClaudeContext,
   },
@@ -170,7 +179,10 @@ export const agentsIn = (root: string): AgentProgram[] => [
     color: "#7a9dff",
     ...adapter(() => import.meta.resolve("@agentclientprotocol/codex-acp"), "codex", "CODEX_PATH"),
     signIn: "Run `codex login` in a terminal.",
-    install: "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+    install: installer(
+      "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+      "irm https://chatgpt.com/codex/install.ps1 | iex",
+    ),
     signInStatus: { args: ["login", "status"], signedOut: /not logged in/i, needed: codexUsesOpenAi },
   },
   {
@@ -181,7 +193,7 @@ export const agentsIn = (root: string): AgentProgram[] => [
     command: () => [find("opencode") ?? "opencode", "acp"],
     // Without a sign-in it still has models, so whether there is one says nothing.
     signIn: "Choose a model of a provider you are signed in to, or run `opencode auth login` in a terminal.",
-    install: "curl -fsSL https://opencode.ai/v2/install | bash",
+    install: installer("curl -fsSL https://opencode.ai/v2/install | bash", "npm.cmd install -g opencode-ai"),
     version: async () => versionOf(find("opencode") ?? "opencode"),
     installed: () => find("opencode") !== null,
   },
@@ -194,7 +206,10 @@ export const agentsIn = (root: string): AgentProgram[] => [
     command: () => [find("agy") ?? "agy", "acp"],
     bypassIn: "auto",
     signIn: "Run `agy login` in a terminal.",
-    install: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+    install: installer(
+      "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+      "irm https://antigravity.google/cli/install.ps1 | iex",
+    ),
     version: agyVersion,
     bridge: { quota: antigravityQuota({ path: () => find("agy"), version: agyVersion, env: environment }) },
     installed: () => find("agy") !== null,
@@ -209,7 +224,6 @@ const PARENT_SESSION = /^(CLAUDECODE|CLAUDE_CODE_(ENTRYPOINT|SESSION_ID|SSE_PORT
 
 /** What an agent's own program has as its environment. */
 export const environment = (): Record<string, string | undefined> => ({
-  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !PARENT_SESSION.test(name))),
-  // What a package manager installed may be a script, which looks for its own runtime there.
-  PATH: searchPath(),
+  // What a package manager installed may be a script, which looks for its own runtime on the path.
+  ...withSearchPath(Object.fromEntries(Object.entries(process.env).filter(([name]) => !PARENT_SESSION.test(name)))),
 });

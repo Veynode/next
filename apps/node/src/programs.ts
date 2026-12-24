@@ -3,12 +3,38 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { delimiter, join } from "node:path";
 
+export const isWindows = process.platform === "win32";
+
 /** Where programs are put that a service started without a shell does not see. */
-const PLACES = [".opencode/bin", ".bun/bin", ".local/bin", ".claude/local"].map((place) => join(homedir(), place));
+const PLACES = [
+  ...[".opencode/bin", ".bun/bin", ".local/bin", ".claude/local"].map((place) => join(homedir(), place)),
+  ...(isWindows
+    ? // npm's, and where the installers of Codex and Antigravity put theirs.
+      [
+        [process.env.APPDATA, "npm"],
+        [process.env.LOCALAPPDATA, "Programs/OpenAI/Codex/bin"],
+        [process.env.LOCALAPPDATA, "agy/bin"],
+      ].flatMap(([base, place]) => (base ? [join(base, place!)] : []))
+    : ["/opt/homebrew/bin", "/usr/local/bin"]),
+];
 
 /** What a program started here has as its `PATH`. */
-export const searchPath = () =>
-  [process.env.PATH, ...PLACES, "/opt/homebrew/bin", "/usr/local/bin"].filter(Boolean).join(delimiter);
+const searchPath = () => [process.env.PATH, ...PLACES].filter(Boolean).join(delimiter);
+
+/** This environment with that path. Windows may call it `Path`, and a program that is given both takes either. */
+export const withSearchPath = (env: Record<string, string | undefined>): Record<string, string | undefined> => ({
+  ...Object.fromEntries(Object.entries(env).filter(([name]) => !isWindows || name.toUpperCase() !== "PATH")),
+  PATH: searchPath(),
+});
+
+/**
+ * A path as Veynode writes it: from the root on, and with `/` on Windows too, which takes both. So a page and Git, which
+ * know no other, need not ask which computer it is of.
+ */
+export const plainPath = (path: string, windows = isWindows): string => (windows ? path.replaceAll("\\", "/") : path);
+
+/** Of Windows itself: Git brings others of the same name, which know no `C:`. */
+export const ofWindows = (name: string) => join(process.env.SystemRoot ?? "C:\\Windows", "System32", name);
 
 /** A program the person installed. */
 export const find = (name: string) => Bun.which(name, { PATH: searchPath() });
@@ -20,6 +46,13 @@ export function shell(): string {
   const users = existsSync("/etc/passwd") ? readFileSync("/etc/passwd", "utf8").split("\n") : [];
   const own = users.map((line) => line.split(":")).find((fields) => fields[2] === String(uid))?.[6];
   return [own, "/bin/zsh", "/bin/bash"].find((file) => file && existsSync(file)) ?? "/bin/sh";
+}
+
+/** What starts it in a terminal, as the terminals of the system do. */
+export function shellCommand(): string[] {
+  if (!isWindows) return [shell(), "-l"];
+  const program = find("pwsh") ?? find("powershell");
+  return program ? [program, "-NoLogo"] : [process.env.ComSpec ?? ofWindows("cmd.exe")];
 }
 
 /** What the person allows for a program: of an app the app, not the program in it. */
@@ -46,6 +79,12 @@ export async function responsibleProgram(): Promise<string | undefined> {
 }
 
 /**
+ * For `detached`: it leads a group of its own, so that what it started can be ended with it. Windows has no groups, and
+ * there it would be without a console: each program that it starts would open a window.
+ */
+export const OWN_GROUP = !isWindows;
+
+/**
  * What a program prints when it is asked something, and how it ends. Undefined when it cannot be started, or has not
  * answered after `ms`: then it is ended. `alone`: what it started and left behind is ended too.
  */
@@ -57,8 +96,7 @@ export async function answerOf(
 ): Promise<{ text: string; code: number } | undefined> {
   let timer: Timer | undefined;
   try {
-    // `detached`: it leads a group of its own, so that what it started can be ended with it.
-    const options = { cwd: homedir(), ...how, env, detached: true } as const;
+    const options = { cwd: homedir(), ...how, env, detached: OWN_GROUP } as const;
     const child = Bun.spawn(command, { ...options, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
     // At once: it may hold the output open.
     if (alone) void child.exited.then(() => endGroup(child));
@@ -82,10 +120,12 @@ const KILLED_MS = 500;
  * Resolves when a program that was told to end has ended. After `ms` it is killed, and then nobody waits much longer:
  * on a Mac with much to do Bun can miss that a program has ended, and `exited` never resolves.
  */
-export function ended(child: Pick<Bun.Subprocess, "exited" | "kill">, ms: number): Promise<void> {
+export function ended(child: Pick<Bun.Subprocess, "exited" | "kill" | "pid">, ms: number): Promise<void> {
   return new Promise((resolve) => {
     const late = setTimeout(() => {
-      child.kill("SIGKILL");
+      // What npm installs is a `cmd` there, and the program itself would stay.
+      if (isWindows) endTree(child.pid);
+      else child.kill("SIGKILL");
       setTimeout(resolve, KILLED_MS);
     }, ms);
     void child.exited.then(() => {
@@ -95,11 +135,44 @@ export function ended(child: Pick<Bun.Subprocess, "exited" | "kill">, ms: number
   });
 }
 
+/**
+ * Windows lets a program that leads a group of its own, and all it starts, hear nothing of Ctrl+C. This takes that back,
+ * for the shells in the terminals.
+ */
+export function hearCtrlC(): void {
+  if (!isWindows) return;
+  const { symbols, close } = dlopen(ofWindows("kernel32.dll"), {
+    SetConsoleCtrlHandler: { args: ["ptr", "bool"], returns: "bool" },
+  });
+  symbols.SetConsoleCtrlHandler(null, false);
+  close();
+}
+
+/** Ends a program and all it started. Windows knows who started whom, for as long as that one runs. */
+export function endTree(pid: number): void {
+  Bun.spawnSync([ofWindows("taskkill.exe"), "/PID", String(pid), "/T", "/F"], {
+    stdio: ["ignore", "ignore", "ignore"],
+  });
+}
+
+/**
+ * Tells a program that listens on its input to end. Windows cannot tell it that, only kill it, and then what it has
+ * locked stays so: there it hears that nothing more comes.
+ */
+export function endProgram(child: Bun.Subprocess<"pipe", "pipe", "pipe">): void {
+  if (isWindows) void child.stdin.end();
+  else child.kill();
+}
+
 export function endGroup(child: Bun.Subprocess): void {
+  if (isWindows) {
+    endTree(child.pid);
+    return child.kill("SIGKILL");
+  }
   try {
     process.kill(-child.pid, "SIGKILL");
   } catch {
-    // Windows has no groups.
+    // It is over already.
     child.kill("SIGKILL");
   }
 }

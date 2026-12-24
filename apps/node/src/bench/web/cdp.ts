@@ -1,6 +1,7 @@
 import { closeSync } from "node:fs";
+import { connect, type NetConnectOpts } from "node:net";
 
-import { ended } from "../../programs";
+import { ended, isWindows } from "../../programs";
 
 export type Fields = Record<string, unknown>;
 type Said = {
@@ -63,7 +64,7 @@ export abstract class BrowserLink {
  */
 export class BrowserProcess extends BrowserLink {
   readonly #child: Bun.Subprocess;
-  readonly #to: Bun.FileSink;
+  readonly #to: { write: (text: string) => void; end: () => void };
   #said = "";
 
   /** `onEnd`: it has ended, by `end` or by itself. */
@@ -81,7 +82,7 @@ export class BrowserProcess extends BrowserLink {
     });
     this.#child = child;
     const [, , , to, from] = child.stdio as unknown as number[];
-    this.#to = Bun.file(to!).writer();
+    this.#to = writerOf(to!);
     void this.#hear(from!);
     const decoder = new TextDecoder();
     const hear = (bytes: Uint8Array) => void (this.#said = (this.#said + decoder.decode(bytes)).slice(-4000));
@@ -101,8 +102,7 @@ export class BrowserProcess extends BrowserLink {
   }
 
   protected put(text: string): void {
-    void this.#to.write(`${text}\0`);
-    void this.#to.flush();
+    this.#to.write(`${text}\0`);
   }
 
   /** Lets it write what it has to keep, such as cookies. */
@@ -115,14 +115,14 @@ export class BrowserProcess extends BrowserLink {
   #end(): void {
     if (this.isOver) return;
     this.finish();
-    void Promise.resolve(this.#to.end()).catch(() => {});
+    this.#to.end();
   }
 
   async #hear(from: number): Promise<void> {
     const decoder = new TextDecoder();
     let parts: Uint8Array[] = [];
     try {
-      for await (const chunk of Bun.file(from).stream()) {
+      for await (const chunk of isWindows ? pipeOf(from) : Bun.file(from).stream()) {
         let start = 0;
         for (let end = chunk.indexOf(0); end >= 0; end = chunk.indexOf(0, start)) {
           const last = chunk.subarray(start, end);
@@ -136,12 +136,34 @@ export class BrowserProcess extends BrowserLink {
       // It ends with the browser.
     } finally {
       try {
-        closeSync(from);
+        // A handle of Windows is not a number of a file, and its pipe has closed it.
+        if (!isWindows) closeSync(from);
       } catch {
         // The stream has closed it.
       }
     }
   }
+}
+
+/** On Windows what a child gives for its pipes are handles, which only `node:net` takes. */
+function pipeOf(handle: number) {
+  // It ends with the browser, which the process says itself.
+  return connect({ fd: handle } as unknown as NetConnectOpts).on("error", () => {});
+}
+
+function writerOf(to: number): { write: (text: string) => void; end: () => void } {
+  if (isWindows) {
+    const pipe = pipeOf(to);
+    return { write: (text) => void pipe.write(text), end: () => void pipe.destroy() };
+  }
+  const file = Bun.file(to).writer();
+  return {
+    write: (text) => {
+      void file.write(text);
+      void file.flush();
+    },
+    end: () => void Promise.resolve(file.end()).catch(() => {}),
+  };
 }
 
 /** What a browser prints when Linux does not let it start, in words that help. */

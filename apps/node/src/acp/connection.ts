@@ -16,7 +16,7 @@ import { MCP_MESSAGE_METHOD, type McpMessageParams, McpOverAcpProvider } from "@
 import type { BackgroundTask } from "@veynode/protocol";
 
 import { version } from "../../package.json";
-import { ended, endGroup } from "../programs";
+import { ended, endGroup, endProgram, OWN_GROUP } from "../programs";
 import { type AgentProgram, checkAgent, environment } from "./agents";
 import { bridged } from "./bridge";
 import { CLAUDE_MESSAGE, type ClaudeContext, type ClaudeMessage } from "./claude-context";
@@ -91,7 +91,7 @@ export async function connectAgent(
     stdout: "pipe",
     stderr: "pipe",
     // It leads a group of its own, so that an agent that hangs can be ended with it.
-    detached: true,
+    detached: OWN_GROUP,
   });
 
   let words = "";
@@ -131,7 +131,7 @@ export async function connectAgent(
 
   const close = () => {
     connection.close();
-    child.kill();
+    endProgram(child);
     // The adapter does end, and leaves behind an agent that listens to nobody. Only then: what a hook of the person's
     // started may be there to stay.
     if (signal.reason === "hangs") {
@@ -149,7 +149,7 @@ export async function connectAgent(
   // Either one ends the other.
   void child.exited.then(() => connection.close());
   void connection.closed.then(() => {
-    child.kill();
+    endProgram(child);
     handlers.onExit();
   });
   // A process the agent started may still hold the output open.

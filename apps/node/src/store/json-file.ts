@@ -10,6 +10,8 @@ import {
 } from "node:fs";
 import { basename, dirname } from "node:path";
 
+import { onceFreeSync } from "./held";
+
 /**
  * What a file of Veynode's says, or undefined when there is none. One that cannot be read, as after a change by hand
  * or by another account, is put aside under another name: the next `replaceFile` would lose all that is in it.
@@ -37,5 +39,6 @@ export function replaceFile(file: string, text: string): void {
   } finally {
     closeSync(next);
   }
-  renameSync(`${file}.new`, file);
+  // Whoever reads it at this moment holds it.
+  onceFreeSync(() => renameSync(`${file}.new`, file));
 }

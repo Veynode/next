@@ -20,6 +20,7 @@ import type {
   Workflow,
 } from "@veynode/protocol"
 import {
+  pathIn,
   beginningOf,
   isLong,
   linkedSizesOf,
@@ -437,8 +438,7 @@ export function wholeOf(events: SessionEvent[]): Whole {
 const wordsOf = (content: ContentBlock[]) =>
   content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n")
 
-const pathOf = (uri: string) =>
-  uri.startsWith("file://") && URL.canParse(uri) ? decodeURIComponent(new URL(uri).pathname) : undefined
+const pathOf = (uri: string) => (uri.startsWith("file://") && URL.canParse(uri) ? pathIn(uri) : undefined)
 
 /** What a prompt says, as it is drawn. */
 export function saidIn(content: ContentBlock[]): Pick<PromptItem, "text" | "short" | "images" | "files" | "mentions"> {

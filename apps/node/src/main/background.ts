@@ -1,12 +1,21 @@
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { version } from "../../package.json";
-import { endGroup, shell } from "../programs";
+import { endGroup, isWindows, ofWindows, shell } from "../programs";
 import { type Running, runningNode } from "../store/link-key";
-import { endService, hasService, startService } from "./service";
+import { endService, hasService, startAtLogin, startService, startUnseen } from "./service";
 
 /** The one Veynode that a command is about. */
 export type Here = {
@@ -26,7 +35,8 @@ export type Here = {
   program: string[];
 };
 
-const START_MS = 30_000;
+/** On Windows the virus scanner reads all of a new program first. */
+const START_MS = isWindows ? 90_000 : 30_000;
 /** It ends the agents and what they started, which may take a moment. */
 const STOP_MS = 25_000;
 const LOOK_MS = 100;
@@ -45,11 +55,14 @@ export const startsByItself = ({ isUsual }: Pick<Here, "isUsual">) => isUsual &&
 
 /**
  * Shows a page in the person's browser, where somebody sits at this computer. False: they have to open it themselves.
- * Only on a Mac: elsewhere the browser keeps the address among its arguments, which every account on the computer can
- * read, and one in a sandbox does not get at a file here that would lead to it.
+ * Not on Linux: there the browser keeps the address among its arguments, which every account on the computer can read,
+ * and one in a sandbox does not get at a file here that would lead to it.
  */
 export const show = (page: string): boolean =>
-  process.platform === "darwin" && !process.env.SSH_CONNECTION && Bun.spawnSync(["open", page]).success;
+  !process.env.SSH_CONNECTION &&
+  (process.platform === "darwin"
+    ? Bun.spawnSync(["open", page]).success
+    : isWindows && Bun.spawnSync([ofWindows("rundll32.exe"), "url.dll,FileProtocolHandler", page]).success);
 
 export const isTaken = (port: number, host = "127.0.0.1") =>
   new Promise<boolean>((resolve) => {
@@ -86,23 +99,37 @@ export async function start(here: Here): Promise<string> {
   let isService = here.isUsual;
   let note: string | undefined;
   let child: Bun.Subprocess | undefined;
+  if (isWindows && isService) {
+    // Windows starts it at the next login, and this now.
+    isService = false;
+    note = await startAtLogin([...here.program, "keep"]).then(
+      () => undefined,
+      (error: Error) => `It may not start by itself later: ${error.message}`,
+    );
+  }
   if (isService)
     note = await startService([...here.program, "run"], log).catch((error: Error) => {
       isService = false;
       return `It may not start by itself later: ${error.message}`;
     });
-  if (!isService) {
-    child = Bun.spawn([...here.program, "run"], {
+  let hasEnded = () => false;
+  if (isWindows) {
+    const its = await startUnseen([...here.program, "keep"]);
+    hasEnded = () => !isAlive(its);
+  } else if (!isService) {
+    const started = Bun.spawn([...here.program, "run"], {
       cwd: homedir(),
       stdio: ["ignore", output, output],
       // The end of this terminal is not its own.
       detached: true,
     });
+    child = started;
+    hasEnded = () => started.exitCode !== null;
     child.unref();
   }
   closeSync(output);
   for (const until = Date.now() + START_MS; !(await find(here)); await Bun.sleep(LOOK_MS)) {
-    if (Date.now() < until && (child?.exitCode ?? null) === null) continue;
+    if (Date.now() < until && !hasEnded()) continue;
     // Else the system would try again and again.
     if (!child) await endService();
     else child.kill("SIGKILL");
@@ -118,9 +145,11 @@ export async function start(here: Here): Promise<string> {
 }
 
 /** Ends it, and leaves its terminals. */
-export async function stop({ pid, version: its }: Running): Promise<void> {
+export async function stop({ port, origin, key }: Here, { pid, version: its }: Running): Promise<void> {
   if (pid === undefined) throw new Error(`Veynode ${its} runs in a terminal of yours. End it there, with Ctrl+C`);
-  process.kill(pid, "SIGTERM");
+  if (!isWindows) process.kill(pid, "SIGTERM");
+  // One that does not take it is killed below.
+  else await fetch(`http://127.0.0.1:${port}/link?key=${key}`, { method: "POST", headers: { origin } }).catch(() => {});
   for (const until = Date.now() + STOP_MS; isAlive(pid); await Bun.sleep(LOOK_MS)) {
     if (Date.now() < until) continue;
     // Else the system would start it again.
@@ -132,7 +161,7 @@ export async function stop({ pid, version: its }: Running): Promise<void> {
 /** Ends the one that runs here. False: there is none. */
 export async function end(here: Here): Promise<boolean> {
   const running = await find(here);
-  if (running) await stop(running);
+  if (running) await stop(here, running);
   if (running || !startsByItself(here)) return running !== undefined;
   const isThere = await isTaken(here.port);
   // It hangs, still starts, or fails again and again. The system knows it, and does not wait for it for ever.
@@ -160,21 +189,30 @@ export function cutLog(log: string, most = MOST_LOG_BYTES, kept = KEPT_LOG_BYTES
   writeFileSync(log, end.subarray(end.indexOf("\n") + 1));
 }
 
-/** Nobody sees when something is written to the log, so it says that itself. */
-export function sayWhen(): void {
+/**
+ * Nobody sees when something is written to the log, so it says that itself. On Windows it also writes it there: what goes
+ * to a console that nobody sees goes nowhere else.
+ */
+export function sayWhen(log: string): void {
   for (const kind of ["log", "warn", "error"] as const) {
-    const write = console[kind];
+    const write = isWindows
+      ? (...said: unknown[]) => appendFileSync(log, `${said.map(textOf).join(" ")}\n`)
+      : console[kind];
     console[kind] = (...said: unknown[]) => write(new Date().toISOString(), ...said);
   }
 }
 
+const textOf = (said: unknown) => (typeof said === "string" ? said : Bun.inspect(said));
+
 /**
  * What the person's shell sets when they open a terminal: a service is started without any of it, and the agents need
- * their `PATH`, keys and proxies. `program`: this one, which then prints what it was given.
+ * their `PATH`, keys and proxies. `program`: this one, which then prints what it was given. Windows keeps all of it for
+ * the person, and gives it to every program.
  */
 export async function shellEnvironment(program: string[]): Promise<Record<string, string>> {
+  if (isWindows) return {};
   const mark = crypto.randomUUID();
-  const command = [...program, "environment", mark].map(quoted).join(" ");
+  const command = [...program, "environment", mark].map((word) => quoted(word)).join(" ");
   const text = await between(mark, [shell(), "-i", "-l", "-c", command]);
   if (text === undefined) {
     console.warn(
@@ -208,6 +246,6 @@ async function between(mark: string, command: string[]): Promise<string | undefi
   return text;
 }
 
-/** A word for a shell. */
-export const quoted = (word: string): string =>
-  /^[\w./@:+-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
+/** A word for a shell, which on Windows is PowerShell. */
+export const quoted = (word: string, windows = isWindows): string =>
+  /^[\w./@:+-]+$/.test(word) ? word : `'${word.replaceAll("'", windows ? "''" : "'\\''")}'`;

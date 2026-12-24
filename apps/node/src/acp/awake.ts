@@ -1,4 +1,6 @@
-import { find } from "../programs";
+import { dlopen } from "bun:ffi";
+
+import { find, isWindows, ofWindows } from "../programs";
 
 /** Keeps the computer from falling asleep by itself, until it is called back. */
 export type Hold = () => () => void;
@@ -45,7 +47,7 @@ export class Awake {
   }
 }
 
-/** Programs of the system that hold it off as long as this process runs, however it ends. Windows has none. */
+/** Programs of the system that hold it off as long as this process runs, however it ends. */
 function command(): string[] | undefined {
   // Only the sleep of a computer nobody uses: the display still turns off.
   if (process.platform === "darwin") return ["/usr/bin/caffeinate", "-i", "-w", String(process.pid)];
@@ -55,11 +57,28 @@ function command(): string[] | undefined {
   return [inhibit, ...why, "tail", `--pid=${process.pid}`, "-f", "/dev/null"];
 }
 
+/** Of `SetThreadExecutionState`: what is said stays so, and it is that the computer is needed. The display still turns off. */
+const CONTINUOUS = 0x80000000;
+const SYSTEM_REQUIRED = 0x1;
+
+/** Windows holds it off for the thread that says so, until that takes it back or ends. */
+function holdOffWindows(): () => void {
+  const { symbols, close } = dlopen(ofWindows("kernel32.dll"), {
+    SetThreadExecutionState: { args: ["u32"], returns: "u32" },
+  });
+  symbols.SetThreadExecutionState((CONTINUOUS | SYSTEM_REQUIRED) >>> 0);
+  return () => {
+    symbols.SetThreadExecutionState(CONTINUOUS);
+    close();
+  };
+}
+
 /** The system's own way. Without one the computer sleeps when it likes, as it would without Veynode. */
 export const holdOffSleep: Hold = () => {
-  const program = command();
-  if (!program) return () => {};
   try {
+    if (isWindows) return holdOffWindows();
+    const program = command();
+    if (!program) return () => {};
     const holding = Bun.spawn(program, { stdio: ["ignore", "ignore", "ignore"] });
     // It does not keep the node running either.
     holding.unref();

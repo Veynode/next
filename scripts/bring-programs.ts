@@ -15,7 +15,9 @@ import { buildScreenRelay } from "./build-screen-relay";
 
 const dist = resolve(process.argv[2] ?? "");
 /** The kind of computer it is for, as in `VEYNODE_TARGET=bun-linux-x64-baseline`. */
-const kind = process.env.VEYNODE_TARGET?.replaceAll(/^bun-|-baseline$/g, "") || `${process.platform}-${process.arch}`;
+const kind =
+  process.env.VEYNODE_TARGET?.replaceAll(/^bun-|-baseline$/g, "").replace("windows", "win32") ||
+  `${process.platform}-${process.arch}`;
 const isMac = kind.startsWith("darwin-");
 const end = kind.startsWith("win32-") ? ".exe" : "";
 
@@ -41,8 +43,8 @@ if (!existsSync(join(to, `agent-desktop${end}`)))
 const browser = join(dist, "browser");
 rmSync(browser, { recursive: true, force: true });
 mkdirSync(browser, { recursive: true });
-await Bun.write(join(browser, "agent-browser"), await agentBrowser());
-chmodSync(join(browser, "agent-browser"), 0o755);
+await Bun.write(join(browser, `agent-browser${end}`), await agentBrowser());
+chmodSync(join(browser, `agent-browser${end}`), 0o755);
 cpSync(join(import.meta.dir, "../apps/node/node_modules/agent-browser/skill-data"), join(browser, "skills"), {
   recursive: true,
   dereference: true,
@@ -53,7 +55,9 @@ cpSync(join(import.meta.dir, "../apps/node/node_modules/agent-browser/skill-data
  * it comes from npm, as bun.lock has its sum.
  */
 async function agentBrowser(): Promise<Blob> {
-  const name = `@agent-browser/cli-${kind}${kind.startsWith("linux-") ? "-gnu" : ""}`;
+  // For Windows there is one kind, which also runs on an ARM processor.
+  const its = end ? "win32-x64-msvc" : `${kind}${kind.startsWith("linux-") ? "-gnu" : ""}`;
+  const name = `@agent-browser/cli-${its}`;
   const lock = readFileSync(join(import.meta.dir, "../bun.lock"), "utf8");
   const [, version, sum] = lock.match(new RegExp(`"${name}": \\["${name}@([^"]+)", "", .*"sha512-([^"]+)"\\]`)) ?? [];
   if (!version || !sum) throw new Error(`bun.lock has no ${name}`);
@@ -62,13 +66,13 @@ async function agentBrowser(): Promise<Blob> {
   const bytes = await response.bytes();
   if (new Bun.CryptoHasher("sha512").update(bytes).digest("base64") !== sum)
     throw new Error(`${name} is not what bun.lock says`);
-  const program = (await new Bun.Archive(bytes).files()).get("package/bin/agent-browser");
+  const program = (await new Bun.Archive(bytes).files()).get(`package/bin/agent-browser${end}`);
   if (!program) throw new Error(`${name} has no program`);
   return program;
 }
 
-if (isMac) await buildScreenRelay(join(dist, "screen-relay"));
-else console.warn("No engine for the desktop: it is only built for macOS yet. `screen-relay install` makes one");
+if (process.platform === "darwin" && (isMac || end)) await buildScreenRelay(join(dist, "screen-relay"), kind);
+else console.warn("No engine for the desktop: `screen-relay install` makes one");
 
 const identity = process.env.VEYNODE_SIGN_IDENTITY;
 if (isMac) await buildHolder(join(dist, "holder"), identity);

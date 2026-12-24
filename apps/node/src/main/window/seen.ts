@@ -69,6 +69,7 @@ export async function openWindow(url: string, onTell: Tell): Promise<void> {
       // The app has its paper clear in it (`data-glass`), and its sheet opaque.
       ...{ vibrancy: "hud", visualEffectState: "active", backgroundColor: "#00000000" },
     }),
+    ...(!IS_MAC && { icon: join(HERE, "icon.png") }),
     ...(!IS_MAC && { backgroundColor: nativeTheme.shouldUseDarkColors ? PAPER.dark : PAPER.light }),
     webPreferences: { preload: join(HERE, "preload.js"), webviewTag: true },
   });
@@ -181,6 +182,7 @@ function createWindow(wanted: BrowserWindowConstructorOptions): WebContents {
   const { webContents: made } = wanted as { webContents?: WebContents };
   const child = new BrowserWindow({
     ...{ width: width ?? 520, height: height ?? 640, autoHideMenuBar: true },
+    ...(!IS_MAC && { icon: join(HERE, "icon.png") }),
     ...(x !== undefined && y !== undefined && { x, y }),
     ...(webPreferences && { webPreferences }),
     ...(made && { webContents: made }),

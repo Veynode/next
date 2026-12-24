@@ -146,7 +146,7 @@ export const readEdits = async (path: string): Promise<ChatEdit[]> =>
 
 /** Where a file of a list is on the computer. The conversation says where in its folder, or all of it. */
 export const placeOf = (path: string, scope: Scope): string =>
-  scope !== "chat" ? `${view.status?.top}/${path}` : path.startsWith("/") ? path : `${where?.folder}/${path}`
+  scope !== "chat" ? `${view.status?.top}/${path}` : /^\/|^[a-z]:\//i.test(path) ? path : `${where?.folder}/${path}`
 
 /** Puts them into the chat's composer. */
 export const addToContext = async (files: Given[]): Promise<void> =>

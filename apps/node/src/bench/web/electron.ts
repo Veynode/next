@@ -1,9 +1,10 @@
 import type { WebEngines } from "@veynode/protocol";
-import { existsSync, readdirSync, rmSync } from "node:fs";
-import { mkdir, rename, rm } from "node:fs/promises";
+import { existsSync, readdirSync } from "node:fs";
+import { mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { getCACertificates } from "node:tls";
 
+import { moveFolder, removeFolder, tidyAway } from "../../store/held";
 import { replaceFile } from "../../store/json-file";
 import { hasDesktop } from "../displays";
 import { unzip } from "./unzip";
@@ -18,6 +19,8 @@ const PUBLISHED: Partial<Record<string, { sha256: string; bytes: number }>> = {
   "darwin-x64": { sha256: "5f24b6b10fdc4c40ca1ff4927cc4f7f29a3743f63230a4970d10c282f5b8ab2f", bytes: 125_430_584 },
   "linux-arm64": { sha256: "95495383472fad0dd0ad369db46ec53b59ec74b47ce44efc3f67011b8b31eecc", bytes: 125_209_705 },
   "linux-x64": { sha256: "fac4e412c83c71d4fe78c098aba46486db84e76e7511bce28dfe914ee2c737a3", bytes: 124_257_934 },
+  "win32-arm64": { sha256: "5d12016a128e277d8f765daccd6102ceae349f526b6f77879fb7b75fe8a55e94", bytes: 158_598_101 },
+  "win32-x64": { sha256: "995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3", bytes: 156_279_973 },
 };
 const GITHUB = "https://github.com/electron/electron/releases/download";
 /** It comes to its end however slowly, but not when nothing has come for so long. */
@@ -27,12 +30,13 @@ const TELL_MS = 250;
 
 const IS_MAC = process.platform === "darwin";
 const APP = "Veynode.app";
+const PROGRAM = IS_MAC ? `${APP}/Contents/MacOS/Electron` : process.platform === "win32" ? "electron.exe" : "electron";
 /** Beside the versions: what the app runs when the person starts it by itself (main/window/starter.ts). */
 const OPENS = "opens.json";
 
 type Published = { version: string; sha256: string; bytes: number };
 
-/** The one for this computer. Undefined: there is none, as for Windows, where Veynode does not run yet. */
+/** The one for this computer. Undefined: there is none. */
 export const published = (): Published | undefined => {
   const one = PUBLISHED[`${process.platform}-${process.arch}`];
   return one && { version: VERSION, ...one };
@@ -76,8 +80,7 @@ export class OwnBrowser {
       .find((one) => existsSync(one));
   }
 
-  readonly #programOf = (version: string) =>
-    join(this.#folder, version, IS_MAC ? `${APP}/Contents/MacOS/Electron` : "electron");
+  readonly #programOf = (version: string) => join(this.#folder, version, PROGRAM);
 
   get #isCurrent(): boolean {
     return this.#wanted !== undefined && this.program === this.#programOf(this.#wanted.version);
@@ -108,9 +111,9 @@ export class OwnBrowser {
     return this.#coming;
   }
 
-  remove(): void {
+  async remove(): Promise<void> {
     if (this.#coming) throw new Error("It is just being installed");
-    rmSync(this.#folder, { recursive: true, force: true });
+    await removeFolder(this.#folder);
     this.#onChange();
   }
 
@@ -128,7 +131,7 @@ export class OwnBrowser {
     });
     // Beside its place until it is whole.
     const next = join(this.#folder, `${wanted.version}.new`);
-    await rm(next, { recursive: true, force: true });
+    await removeFolder(next);
     await mkdir(next, { recursive: true, mode: 0o700 });
     await unzip(zip, next);
     if (IS_MAC) await this.#makeOurs(next);
@@ -137,14 +140,13 @@ export class OwnBrowser {
       await Bun.write(join(app, file), Bun.file(join(this.#window, "starter", file)));
     const place = join(this.#folder, wanted.version);
     // What is there is not whole, or it would not be got again.
-    await rm(place, { recursive: true, force: true });
-    await rename(next, place);
+    await removeFolder(place);
+    await moveFolder(next, place);
   }
 
   #tidy(): void {
     for (const other of readdirSync(this.#folder))
-      if (other !== this.#wanted?.version && other !== OPENS)
-        rmSync(join(this.#folder, other), { recursive: true, force: true });
+      if (other !== this.#wanted?.version && other !== OPENS) tidyAway(join(this.#folder, other));
   }
 
   /** The Dock and the menu bar call an app by what its bundle says. The programs in it stay as they were signed. */

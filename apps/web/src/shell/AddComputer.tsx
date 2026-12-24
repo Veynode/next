@@ -5,7 +5,7 @@ import { useEffect, useState } from "react"
 
 import { node } from "../data/node"
 import { accountQuery } from "./account"
-import { INSTALL } from "./InstallSteps"
+import { INSTALL, INSTALL_WINDOWS } from "./InstallSteps"
 
 /** While somebody looks here, a computer that has just joined is soon in the account. */
 const LOOK_MS = 3000
@@ -56,6 +56,11 @@ export function AddComputer() {
           what="Paste this in a terminal on that computer"
           code={code}
           around={(it) => `${INSTALL} VEYNODE_LOGIN_CODE='${it}' sh`}
+        />
+        <Line
+          what="On Windows, paste this in PowerShell"
+          code={code}
+          around={(it) => `$env:VEYNODE_LOGIN_CODE='${it}'; ${INSTALL_WINDOWS}`}
         />
         <Line what="Or this, if it has Veynode already" code={code} around={(it) => `vn login ${it}`} />
       </ul>

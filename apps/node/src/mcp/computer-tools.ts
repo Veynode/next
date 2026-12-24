@@ -1,9 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 
 import { smallPicture } from "../bench/windows";
+import { tidyAway } from "../store/held";
 import { type Act, type Computer, type ComputerUser, on, placeOf } from "./computer";
 import type { Need } from "./consent";
 import type { SecretTarget } from "./secret";
@@ -181,7 +182,7 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
             { type: "text", text: `The window ${one.id}, ${size.width} x ${size.height} px in this picture` },
           ];
         } finally {
-          rmSync(folder, { recursive: true, force: true });
+          tidyAway(folder);
         }
       },
     }),

@@ -1,6 +1,7 @@
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { tidyAway } from "../store/held";
 import { replaceFile } from "../store/json-file";
 import { bytesAt } from "./download";
 
@@ -51,6 +52,5 @@ async function get(folder: string, { version, integrity }: Published): Promise<v
       cause: error,
     });
   }
-  for (const other of readdirSync(folder))
-    if (other !== version) rmSync(join(folder, other), { recursive: true, force: true });
+  for (const other of readdirSync(folder)) if (other !== version) tidyAway(join(folder, other));
 }

@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { isElsewhere, remoteIn } from "./elsewhere";
+import { isElsewhere, isShare, remoteIn } from "./elsewhere";
 
 test("knows the disks of other computers from what the system says there is", () => {
   const mac = `/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)
@@ -40,4 +40,10 @@ test("finds out where a path leads without looking at another computer", () => {
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test("on Windows a path may name another computer itself", () => {
+  const others = ["\\\\nas\\a", "//nas/a", "\\\\?\\UNC\\nas\\a", "\\\\.\\pipe\\a"];
+  expect(others.filter(isShare)).toEqual(others);
+  expect(["C:\\a", "\\\\?\\C:\\a", "/a"].filter(isShare)).toEqual([]);
 });

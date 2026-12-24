@@ -23,7 +23,9 @@ const keysOf = (system: DesktopSystem): Key[] => [
         { code: "ControlLeft", name: "Control", label: "ctrl", holds: true as const },
         { code: "ShiftLeft", name: "Shift", label: "shift", holds: true as const },
         { code: "AltLeft", name: "Alt", label: "alt", holds: true as const },
-        { code: "MetaLeft", name: "Super", label: "super", holds: true as const },
+        system === "windows"
+          ? { code: "MetaLeft", name: "Windows", label: "win", holds: true as const }
+          : { code: "MetaLeft", name: "Super", label: "super", holds: true as const },
       ]),
   { code: "ArrowLeft", name: "Left", label: <ArrowLeft /> },
   { code: "ArrowUp", name: "Up", label: <ArrowUp /> },

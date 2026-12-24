@@ -8,7 +8,7 @@ import { useNodes } from "../../data/node"
 import { placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { AgentIcon, AgentMark } from "../../shell/AgentIcon"
-import { INSTALL } from "../../shell/InstallSteps"
+import { INSTALL, INSTALL_WINDOWS } from "../../shell/InstallSteps"
 import { startWith } from "../../shell/new-chat"
 import { NotConnected } from "../../shell/NotConnected"
 import { agentsQuery } from "../agents/queries"
@@ -36,6 +36,8 @@ const TooOld = ({ name }: { name: string }) => (
     <Terminal command="npm install -g @veynode/cli && vn restart" output="" />
     <p className="px-3 text-sm text-muted-foreground">Or without npm</p>
     <Terminal command={`${INSTALL} sh && vn restart`} output="" />
+    <p className="px-3 text-sm text-muted-foreground">On Windows, in PowerShell</p>
+    <Terminal command={`${INSTALL_WINDOWS}; vn restart`} output="" />
   </div>
 )
 

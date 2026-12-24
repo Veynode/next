@@ -36,10 +36,12 @@ export async function buildWindow(folder: string): Promise<void> {
     key: btoa("Veynode"),
   };
   await Bun.write(join(extension, "manifest.json"), JSON.stringify(manifest));
+  const icon = resolve(import.meta.dir, "../apps/web/public/icon-512.png");
+  // Of its window elsewhere.
+  await Bun.write(join(folder, "icon.png"), Bun.file(icon));
   if (process.platform !== "darwin") return;
   const icons = join(folder, "icon.iconset");
   mkdirSync(icons);
-  const icon = resolve(import.meta.dir, "../apps/web/public/icon-512.png");
   for (const size of [16, 32, 128, 256, 512])
     for (const scale of size === 512 ? [1] : [1, 2])
       await Bun.$`sips -z ${size * scale} ${size * scale} ${icon} --out ${join(icons, `icon_${size}x${size}${scale === 2 ? "@2x" : ""}.png`)}`.quiet();

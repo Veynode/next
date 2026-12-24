@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { readOutput } from "@veynode/protocol";
-import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -12,14 +12,14 @@ const GRID = { cols: 80, rows: 24 };
 const ends: (() => void)[] = [];
 afterEach(() => ends.splice(0).forEach((end) => end()));
 
-function setup() {
+function setup(place = "terminals.sock") {
   const home = mkdtempSync(join(tmpdir(), "veynode-terminals-"));
-  const socket = join(home, "terminals.sock");
+  const socket = join(home, place);
   const host = [process.execPath, join(import.meta.dir, "../main.ts"), "terminals"];
   // A host without its socket's folder has nobody to work for.
   ends.push(() => rmSync(home, { recursive: true, force: true }));
   const connect = () => {
-    const client = new TerminalClient(home, host);
+    const client = new TerminalClient(home, host, place);
     ends.unshift(() => {
       void client.keep([]);
       client.close();
@@ -114,3 +114,13 @@ function runs(pid: number): boolean {
     return false;
   }
 }
+
+test("over a port, as on Windows, only who can read the file gets in", async () => {
+  const { socket, connect, show } = setup("terminals.json");
+  const first = connect();
+  const kept = await (await show(first, "a")).pid("$$");
+  const { port } = JSON.parse(readFileSync(socket, "utf8")) as { port: number };
+  expect((await fetch(`http://127.0.0.1:${port}/`)).status).toBe(403);
+  first.close();
+  expect(await (await show(connect(), "a")).pid("$$")).toBe(kept);
+});

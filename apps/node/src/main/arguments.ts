@@ -37,6 +37,7 @@ const COMMANDS = {
   help: [],
   // Not for a person: see main.ts.
   run: [],
+  keep: [],
   environment: [],
   terminals: [],
   alone: [],

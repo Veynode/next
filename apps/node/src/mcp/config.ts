@@ -1,6 +1,7 @@
 import type { AppEntry, McpServerConfig } from "@veynode/protocol";
 import { join } from "node:path";
 
+import { isWindows } from "../programs";
 import { readJson, replaceFile } from "../store/json-file";
 import type { KeptSignIn } from "./sign-in";
 
@@ -47,9 +48,14 @@ export class McpConfigStore {
   }
 }
 
-/** A command's words, as a shell would part them. Nothing else of a shell: no variables, no pipes. */
-export function wordsOf(command: string): string[] {
-  const words = command.match(/(?:[^\s"'\\]|\\.|"(?:[^"\\]|\\.)*"|'[^']*')+/g) ?? [];
+/**
+ * A command's words, as a shell would part them. Nothing else of a shell: no variables, no pipes. On Windows a `\` outside
+ * of quotes is part of a path.
+ */
+export function wordsOf(command: string, windows = isWindows): string[] {
+  const plain = /("(?:[^"\\]|\\.)*"|'[^']*')|\\/g;
+  const said = windows ? command.replace(plain, (_, quoted?: string) => quoted ?? "\\\\") : command;
+  const words = said.match(/(?:[^\s"'\\]|\\.|"(?:[^"\\]|\\.)*"|'[^']*')+/g) ?? [];
   return words.map((word) =>
     word.replace(/"((?:[^"\\]|\\.)*)"|'([^']*)'|\\(.)/g, (_, double?: string, single?: string, escaped?: string) =>
       double !== undefined ? double.replace(/\\(["\\])/g, "$1") : (single ?? escaped ?? ""),

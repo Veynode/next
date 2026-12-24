@@ -14,4 +14,10 @@ test("a command is parted as a shell would part it", () => {
   ]);
   // No shell reads it.
   expect(wordsOf("run $HOME ; rm | cat")).toEqual(["run", "$HOME", ";", "rm", "|", "cat"]);
+  const path = String.raw`C:\tools\new.exe "C:\\My Files\\a.js" 'C:\it is'`;
+  expect(wordsOf(path, true)).toEqual([
+    String.raw`C:\tools\new.exe`,
+    String.raw`C:\My Files\a.js`,
+    String.raw`C:\it is`,
+  ]);
 });

@@ -3,6 +3,8 @@ import { Terminal } from "@veynode/ui"
 
 /** The same for every gateway: it is the program that is installed, and that is in one place. */
 export const INSTALL = `curl -fsSL ${GATEWAY}/install.sh |`
+/** In PowerShell, which every Windows has. */
+export const INSTALL_WINDOWS = `irm ${GATEWAY}/install.ps1 | iex`
 
 type StepProps = { what: string; command: string }
 
@@ -12,6 +14,7 @@ const STEPS: StepProps[] = import.meta.env.DEV
   : [
       { what: "Install it once, in a terminal", command: "npm install -g @veynode/cli" },
       { what: "Or without npm", command: `${INSTALL} sh` },
+      { what: "On Windows, in PowerShell", command: INSTALL_WINDOWS },
       { what: "Then start it", command: "vn" },
     ]
 

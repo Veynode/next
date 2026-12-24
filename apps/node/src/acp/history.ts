@@ -3,6 +3,7 @@ import type { PastSession, Results, SessionConfigOption, SessionEntry } from "@v
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 
+import { plainPath } from "../programs";
 import type { AgentProgram } from "./agents";
 import type { KnownAgents } from "./known-agents";
 import type { AgentConnection, AgentHandlers } from "./connection";
@@ -111,7 +112,12 @@ class AgentHistory {
       for (const { sessionId, cwd, title, updatedAt } of sessions)
         // An agent cannot go on in a folder that is gone.
         if (existsSync(cwd))
-          list.past.push({ id: sessionId, title: title ?? "", cwd, updatedAt: Date.parse(updatedAt ?? "") || 0 });
+          list.past.push({
+            id: sessionId,
+            title: title ?? "",
+            cwd: plainPath(cwd),
+            updatedAt: Date.parse(updatedAt ?? "") || 0,
+          });
     }
   }
 

@@ -54,6 +54,8 @@ const SYSTEMS: Partial<Record<string, string>> = {
   "darwin-x64": "darwin-x86_64",
   "linux-arm64": "linux-aarch64",
   "linux-x64": "linux-x86_64",
+  "win32-arm64": "windows-aarch64",
+  "win32-x64": "windows-x86_64",
 };
 
 /** npm knows its files by their content. Of any other file the registry has to say it, or anything could be in its place. */

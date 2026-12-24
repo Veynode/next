@@ -20,8 +20,9 @@ export type Update = {
 /**
  * `permission`: its files are not this account's to change. `terminal`: it runs in a terminal of the person's, who has to
  * start it there again. `unknown`: nobody knows how it was installed. `command`: what brings the newer one.
+ * `inPowerShell`: it is for that one of Windows, which knows no `&&`.
  */
-export type ByHand = { why: "permission" | "terminal" | "unknown"; command: string };
+export type ByHand = { why: "permission" | "terminal" | "unknown"; command: string; inPowerShell?: true | undefined };
 
 /** The chats that an update would break into, by their titles. */
 export type Interrupted = { sessionId: string; title: string }[];

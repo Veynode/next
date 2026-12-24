@@ -44,7 +44,7 @@ import { McpEntry } from "./mcp/entry";
 import { ForOthers } from "./mcp/for-others";
 import { Screens } from "./mcp/screens";
 import { McpServers, type OwnPrograms } from "./mcp/servers";
-import { responsibleProgram, toAllow } from "./programs";
+import { isWindows, responsibleProgram, toAllow } from "./programs";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { Notices } from "./server/notices";
 import { isPushService, MOST_PUSHED, push } from "./server/push";
@@ -89,6 +89,7 @@ type Local = Browser & { to?: string; stream?: Stream | undefined; isLocked: boo
 
 /** A prompt may have pictures and files in it: 40 MB as the composer counts, and a third more on the way. */
 const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
+const SYSTEM = isWindows ? "windows" : process.platform === "darwin" ? "mac" : "linux";
 
 export type ServerOptions = {
   port: number;
@@ -96,6 +97,8 @@ export type ServerOptions = {
   origins: string[];
   /** What a page has to know besides: see store/link-key.ts. Empty in development, when it need not. */
   key: string;
+  /** The person has told it to end, in a way that is no signal: see main/background.ts. */
+  onStop?: () => void;
   /** The folder with the web app. In development it comes from Vite. */
   client?: string | undefined;
   agents: KnownAgents;
@@ -164,6 +167,7 @@ export function serve(options: ServerOptions) {
     origins,
     key,
     client,
+    onStop,
     agents,
     store,
     folderIcons,
@@ -266,6 +270,12 @@ export function serve(options: ServerOptions) {
       if (!origins.includes(request.headers.get("origin") ?? "")) return new Response("Forbidden", { status: 403 });
       const to = url.searchParams.get("computer");
       const isLocked = key !== "" && url.searchParams.get("key") !== key;
+      // `vn stop` on Windows, where a program can only be killed and not told to end.
+      if (request.method === "POST") {
+        if (isLocked || key === "" || !onStop) return new Response("Forbidden", { status: 403 });
+        setTimeout(onStop);
+        return new Response(null, { status: 204 });
+      }
       const data: Local = { open: new Set(), channels: new Map(), isLocked };
       if (to !== null) data.to = to;
       if (bun.upgrade(request, { data })) return undefined;
@@ -712,7 +722,7 @@ export function serve(options: ServerOptions) {
       );
       data.channels.get(channel)?.leave();
       data.channels.set(channel, watching);
-      return { ...(await opened), system: process.platform === "darwin" ? "mac" : "linux" };
+      return { ...(await opened), system: SYSTEM };
     },
     "desktop/clipboard": async (params, { data }) => {
       const watching = data.channels.get(params.channel);

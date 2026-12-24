@@ -1,7 +1,9 @@
 import { packFrame, packOutput, readFrame } from "@veynode/protocol";
 import type { ServerWebSocket } from "bun";
-import { rmSync, statSync } from "node:fs";
+import { readFileSync, rmSync, statSync } from "node:fs";
 
+import { hearCtrlC } from "../programs";
+import { replaceFile } from "../store/json-file";
 import { type Grid, Terminal, type Watching } from "./terminal";
 
 /**
@@ -44,13 +46,29 @@ export type HostMessage = { version: number } | ({ id: number; error?: string } 
 const CHECK_MS = 30_000;
 const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
 
+/**
+ * Where a host is found: a socket in Veynode's folder. Windows has none that a program can look for like a file. There it
+ * is a port, and this a file with what has to be said to it, for any other account can reach a port.
+ */
+export const meetingPlace = (windows: boolean) => (windows ? "terminals.json" : "terminals.sock");
+const isPort = (path: string) => path.endsWith(".json");
+type Port = { port: number; token: string };
+
+/** It throws when the file is not whole. */
+export function addressOf(path: string): string {
+  if (!isPort(path)) return `ws+unix://${path}`;
+  const { port, token } = JSON.parse(readFileSync(path, "utf8")) as Port;
+  return `ws://127.0.0.1:${port}/${token}`;
+}
+
 type Client = ServerWebSocket<Map<number, Watching>>;
 
 /**
  * Runs the terminals in a process of their own, so that they go on when the node restarts. The node starts it and
- * speaks to it through a socket in Veynode's folder. It ends by itself when no shell runs and no page shows one.
+ * speaks to it at `path`: see `meetingPlace`. It ends by itself when no shell runs and no page shows one.
  */
 export function hostTerminals(path: string): void {
+  hearCtrlC();
   const terminals = new Map<string, Terminal>();
   const clients = new Set<Client>();
   const say = (client: Client, message: HostMessage) => void client.send(JSON.stringify(message));
@@ -122,10 +140,15 @@ export function hostTerminals(path: string): void {
   rmSync(path, { force: true });
   // Whoever can write to the socket can run programs here. The shells get the usual mask back.
   const mask = process.umask(0o177);
-  Bun.serve<Map<number, Watching>>({
-    unix: path,
-    fetch: (request, server) =>
-      server.upgrade(request, { data: new Map() }) ? undefined : new Response("This is a WebSocket", { status: 426 }),
+  const token = crypto.randomUUID() + crypto.randomUUID();
+  const { port } = Bun.serve<Map<number, Watching>>({
+    ...(isPort(path) ? { hostname: "127.0.0.1", port: 0 } : { unix: path }),
+    fetch(request: Request, server: Bun.Server<Map<number, Watching>>) {
+      if (isPort(path) && new URL(request.url).pathname !== `/${token}`)
+        return new Response("Forbidden", { status: 403 });
+      if (server.upgrade(request, { data: new Map() })) return undefined;
+      return new Response("This is a WebSocket", { status: 426 });
+    },
     websocket: {
       idleTimeout: 0,
       maxPayloadLength: MAX_MESSAGE_BYTES,
@@ -155,6 +178,7 @@ export function hostTerminals(path: string): void {
     },
   });
   process.umask(mask);
+  if (isPort(path)) replaceFile(path, JSON.stringify({ port: port!, token } satisfies Port));
 
   const { ino } = statSync(path);
   const isMine = () => statSync(path, { throwIfNoEntry: false })?.ino === ino;

@@ -1,5 +1,5 @@
 /**
- * What `npm install -g @veynode/cli` and apps/web/hosted/install.sh bring. .github/workflows/release.yml runs all of it
+ * What `npm install -g @veynode/cli`, and install.sh and install.ps1 of apps/web/hosted, bring. .github/workflows/release.yml runs all of it
  * for a tag; RELEASES.md says how. The version is the one in apps/node/package.json.
  *
  *     bun scripts/release.ts make      packs it for every kind of computer into dist: on a Mac with Apple silicon
@@ -24,9 +24,28 @@ const NODE = join(ROOT, "apps/node");
 const OUT = join(ROOT, "dist");
 const NAME = "@veynode/cli";
 /** By the names npm has for them, and for what Bun compiles. The Mac's is last: development uses what is left in dist. */
-const KINDS = { "linux-x64": "bun-linux-x64-baseline", "linux-arm64": "bun-linux-arm64", "darwin-arm64": "" };
+const KINDS = {
+  "linux-x64": "bun-linux-x64-baseline",
+  "linux-arm64": "bun-linux-arm64",
+  "win32-x64": "bun-windows-x64-baseline",
+  "win32-arm64": "bun-windows-arm64",
+  "darwin-arm64": "",
+};
 /** What the build makes that belongs to the program. */
-const PARTS = ["veynode", "adapters", "apps", "computer", "browser", "displays", "holder", "screen-relay", "window"];
+const PARTS = [
+  "veynode",
+  "veynode.exe",
+  "adapters",
+  "apps",
+  "computer",
+  "browser",
+  "displays",
+  "holder",
+  "screen-relay",
+  "window",
+];
+
+const isWindows = process.platform === "win32";
 
 const nameOf = (kind?: string) => (kind === undefined ? NAME : `${NAME}-${kind}`);
 const archive = (kind?: string) => join(OUT, `${nameOf(kind).slice(1).replace("/", "-")}-${version}.tgz`);
@@ -51,8 +70,9 @@ async function make(): Promise<void> {
       if (existsSync(join(NODE, "dist", part)))
         cpSync(join(NODE, "dist", part), join(folder, part), { recursive: true });
     const [os, cpu] = kind.split("-");
+    // For the engine of the desktop, which has x264 in it.
+    if (existsSync(join(folder, "screen-relay"))) cpSync(join(ROOT, "LICENSE-GPL"), join(folder, "LICENSE-GPL"));
     if (os === "darwin") {
-      cpSync(join(ROOT, "LICENSE-GPL"), join(folder, "LICENSE-GPL"));
       const signature = (await $`codesign -dvv ${join(folder, "veynode")}`.quiet()).stderr;
       if (signature.includes("Authority=") && !signature.includes("Authority=Developer ID Application"))
         throw new Error("It is signed with a certificate that has its owner's mail address in it");
@@ -74,7 +94,7 @@ async function make(): Promise<void> {
     type: "module",
     bin: { vn: "vn.js" },
     optionalDependencies: Object.fromEntries(Object.keys(KINDS).map((kind) => [nameOf(kind), version])),
-    // For install.sh.
+    // For install.sh and install.ps1.
     vn: { version, ...sums },
   });
 }
@@ -109,16 +129,27 @@ async function registry({ pathname, origin }: URL): Promise<Response> {
   return Response.json({ name: about.name, "dist-tags": { latest: version }, versions: { [version]: about } });
 }
 
-/** Nothing of this computer's own is touched, but the port has to be free. */
+/** Nothing of this computer's own is touched, but the port has to be free. On Windows the folder stays in the PATH. */
 async function tryIt(): Promise<void> {
   const home = mkdtempSync(join(tmpdir(), "veynode-try-"));
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (request) => registry(new URL(request.url)) });
   const from = `http://127.0.0.1:${server.port}`;
-  const env = { ...process.env, HOME: home, VEYNODE_HOME: join(home, ".veynode"), VEYNODE_REGISTRY: from };
+  const env = {
+    ...process.env,
+    HOME: home,
+    USERPROFILE: home,
+    VEYNODE_HOME: join(home, ".veynode"),
+    VEYNODE_REGISTRY: from,
+  };
   try {
     await $`npm install --global --prefix ${home}/npm --registry ${from} ${NAME}`.env(env).quiet();
-    await $`sh ${ROOT}/apps/web/hosted/install.sh`.env(env);
-    for (const vn of [`${home}/npm/bin/vn`, `${home}/.local/bin/vn`]) {
+    const script = `${ROOT}/apps/web/hosted/install`;
+    if (isWindows) await $`powershell -NoProfile -ExecutionPolicy Bypass -File ${script}.ps1`.env(env);
+    else await $`sh ${script}.sh`.env(env);
+    const installed = isWindows
+      ? [`${home}/npm/vn.cmd`, `${home}/.veynode/program/current/vn.exe`]
+      : [`${home}/npm/bin/vn`, `${home}/.local/bin/vn`];
+    for (const vn of installed) {
       const said = (await $`${vn} --version`.env(env).text()).trim();
       if (said !== version) throw new Error(`${vn} says ${said}`);
       const node = Bun.spawn([vn, "start", "--foreground"], { env, stdout: "pipe" });
@@ -127,7 +158,9 @@ async function tryIt(): Promise<void> {
       const text = await (await fetch(page)).text();
       const script = await fetch(new URL(/\/assets\/[\w-]+\.js/.exec(text)?.[0] ?? "/none.js", page));
       if (!script.ok) throw new Error(`${vn} shows no page`);
-      node.kill();
+      // Windows can only kill it, and the way of `vn stop` has to work there.
+      if (isWindows) await $`${vn} stop`.env(env).quiet();
+      else node.kill();
       if ((await node.exited) !== 0) throw new Error(`${vn} did not end well`);
     }
     // Neither npm nor tar may have changed what is signed.

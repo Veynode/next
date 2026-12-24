@@ -3,7 +3,7 @@ import { homedir, userInfo } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 
 import { hasDesktop } from "../bench/displays";
-import { answerOf } from "../programs";
+import { answerOf, isWindows, ofWindows } from "../programs";
 
 /** Not the names of the Veynode before this one, which may be installed beside it. */
 const LABEL = "com.veynode.vn";
@@ -14,8 +14,12 @@ const TRY_MS = 250;
 const TRIES = 40;
 /** By which a program finds the desktop of a Linux computer. */
 const DESKTOP = ["DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY"];
-/** The link that install.sh makes. */
-export const LINK = join(homedir(), ".local/bin/vn");
+/** The link that install.sh makes, and the one to a folder that install.ps1 makes. */
+const PROGRAMS = join(homedir(), ".veynode", "program");
+export const LINK = isWindows ? join(PROGRAMS, "current", "vn.exe") : join(homedir(), ".local/bin/vn");
+/** What Windows starts when the person logs in, without a right that only an administrator has. */
+const RUN = String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`;
+const RUN_NAME = "Veynode";
 
 type Service = { command: string[]; log: string };
 
@@ -45,6 +49,16 @@ export function launchdPlist({ command, log }: Service): string {
 </plist>
 `;
 }
+
+/**
+ * What starts a program on Windows without a window. With no console at all, each program that it starts would open one:
+ * this gives it one that nobody sees.
+ */
+const unseen = (command: string[]): string[] => [ofWindows("conhost.exe"), "--headless", ...command];
+
+/** A command as Windows keeps it, which is one text. No path there can have a quote in it. */
+export const windowsLine = (command: string[]): string =>
+  command.map((word) => (/^[\w./\\:-]+$/.test(word) ? word : `"${word}"`)).join(" ");
 
 /** `KillMode`: the terminals are a process of their own, and go on when Veynode stops. */
 export function systemdUnit({ command, log }: Service, env: Record<string, string>): string {
@@ -95,6 +109,8 @@ async function desktop(): Promise<Record<string, string>> {
  * the new one in the old one's place.
  */
 export function lasting(program: string): string {
+  // By the name of its folder: a session over SSH may not follow the link.
+  if (isWindows) return dirname(dirname(program)).toLowerCase() === PROGRAMS.toLowerCase() ? LINK : program;
   try {
     return realpathSync(LINK) === realpathSync(program) ? LINK : program;
   } catch {
@@ -102,7 +118,45 @@ export function lasting(program: string): string {
   }
 }
 
-export const hasService = () => existsSync(file());
+export const hasService = () =>
+  isWindows ? Bun.spawnSync([ofWindows("reg.exe"), "query", RUN, "/v", RUN_NAME]).success : existsSync(file());
+
+/**
+ * Starts it as Windows does at a login: that console ends at once when it is given an input that is empty, as a program
+ * without a terminal has it. It answers with the number of that console, which ends with what is in it.
+ */
+export async function startUnseen(command: string[]): Promise<number> {
+  const text = (words: string) => `'${words.replaceAll("'", "''")}'`;
+  const [program = "", ...words] = unseen(command);
+  const start = `(Start-Process -PassThru -WindowStyle Hidden -FilePath ${text(program)} -ArgumentList ${text(windowsLine(words))}).Id`;
+  return Number((await run("powershell.exe", "-NoProfile", "-Command", start)).trim());
+}
+
+const AGAIN_MS = 10_000;
+/**
+ * How a program ends there that was killed: by `vn stop`, taskkill or in the Task Manager, which is also how one of ours
+ * ends that cannot start, and by PowerShell.
+ */
+const KILLED = [1, 255];
+
+/**
+ * Runs this, and starts it again when it fails, as launchd and systemd do elsewhere: Windows does that only for the
+ * services of the whole computer. It is over when that one ends by itself, or was killed.
+ */
+export async function keepRunning(command: string[], ms = AGAIN_MS): Promise<void> {
+  for (;;) {
+    const code = await Bun.spawn(command, { stdio: ["ignore", "inherit", "inherit"] }).exited;
+    if (code === 0 || KILLED.includes(code)) return;
+    console.error(`Veynode ended with ${code}, and starts again`);
+    await Bun.sleep(ms);
+  }
+}
+
+/** Has Windows start this whenever the person logs in. It is not started by that now. */
+export async function startAtLogin([program = "", ...words]: string[]): Promise<void> {
+  const line = windowsLine(unseen([lasting(program), ...words]));
+  await run(ofWindows("reg.exe"), "add", RUN, "/v", RUN_NAME, "/t", "REG_SZ", "/d", line, "/f");
+}
 
 /**
  * Has the system start this now, and from then on whenever the person logs in. It fails where it cannot, and answers what
@@ -147,6 +201,8 @@ async function load(): Promise<void> {
 
 /** Ends it, if it runs. */
 export async function endService(): Promise<void> {
+  // Windows only starts it.
+  if (isWindows) return;
   const command = isMac ? ["launchctl", "bootout", `${domain()}/${LABEL}`] : ["systemctl", "--user", "stop", UNIT];
   await answerOf(command, process.env);
 }
@@ -154,6 +210,7 @@ export async function endService(): Promise<void> {
 /** Has it start no more. */
 export async function removeService(): Promise<void> {
   if (!hasService()) return;
+  if (isWindows) return void (await run(ofWindows("reg.exe"), "delete", RUN, "/v", RUN_NAME, "/f"));
   await endService();
   if (!isMac) await answerOf(["systemctl", "--user", "disable", UNIT], process.env);
   rmSync(file());

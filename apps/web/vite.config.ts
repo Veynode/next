@@ -129,7 +129,7 @@ const policyOf = (scripts: Iterable<string>) =>
 const MOST_OF_A_LINE = 2000
 
 /**
- * Writes that policy: for veynode.com/next/ into `_headers`, beside install.sh, which is there too. And else into
+ * Writes that policy: for veynode.com/next/ into `_headers`, beside install.sh and install.ps1, which are there too. And else into
  * `gateway-policy`, for a gateway of one's own: it sends the same files as a computer (apps/node/src/server/web.ts).
  */
 const policy: Plugin = {
@@ -161,7 +161,7 @@ const policy: Plugin = {
         "Strict-Transport-Security: max-age=31536000",
       ]
       await writeFile(join(out, "_headers"), ["/next/*", line, ...others.map((one) => `  ${one}`), ""].join("\n"))
-      await copyFile("hosted/install.sh", join(out, "install.sh"))
+      for (const script of ["install.sh", "install.ps1"]) await copyFile(join("hosted", script), join(out, script))
     },
   },
 }

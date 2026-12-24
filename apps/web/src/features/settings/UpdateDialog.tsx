@@ -93,7 +93,9 @@ function ComputerUpdate({ place }: { place: Place }) {
           </p>
           <Terminal
             command={
-              update.byHand.why === "terminal" ? update.byHand.command : `${update.byHand.command} && vn restart`
+              update.byHand.why === "terminal"
+                ? update.byHand.command
+                : `${update.byHand.command}${update.byHand.inPowerShell ? ";" : " &&"} vn restart`
             }
             output=""
           />

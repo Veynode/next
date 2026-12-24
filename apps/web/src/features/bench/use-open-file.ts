@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query"
-import type { FileLink, Session } from "@veynode/protocol"
+import { type FileLink, isWhole, type Session } from "@veynode/protocol"
 
 import { usePlace } from "../../data/node"
 import { pathFrom, withName } from "./paths"
@@ -31,7 +31,7 @@ export function useOpenFile({ id, cwd }: Session, beside = id) {
       open({ kind: "file", path })
       if (lines) point(beside, path, lines)
     }
-    if (folder === undefined && !/^~?\//.test(written)) void whereIs(written).then(go)
+    if (folder === undefined && !isWhole(written) && !/^~[\\/]/.test(written)) void whereIs(written).then(go)
     else go(written)
   }
 }

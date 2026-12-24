@@ -1,7 +1,7 @@
-import type { Session } from "@veynode/protocol"
+import { inFolder, type Session } from "@veynode/protocol"
 import type { ReactNode } from "react"
 
-import { homely, inFolder } from "../paths"
+import { homely } from "../paths"
 
 export type FileProps = {
   session: Session

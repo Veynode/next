@@ -275,10 +275,11 @@ let sleep: ("held off" | "let go")[];
 let node: ReturnType<typeof serve>;
 const sockets: WebSocket[] = [];
 
-const start = (port = 0, key = "") =>
+const start = (port = 0, key = "", onStop?: () => void) =>
   serve({
     port,
     key,
+    ...(onStop && { onStop }),
     origins: [ORIGIN],
     agents: new KnownAgents([program, { ...program, id: "other", name: "Other" }], join(home, "data")),
     store: new SessionStore(join(home, "data")),
@@ -420,6 +421,20 @@ test("without the key a page hears nothing, and nothing it says is done", async 
   // The second `vn` knows its own by that, and is told nothing by another's.
   expect(await runningNode(node.port!, ORIGIN, "secret")).toEqual({ version, pid: process.pid });
   expect(await runningNode(node.port!, ORIGIN, "of another account")).toBeUndefined();
+});
+
+test("only who has the key tells it to end, and no page of another site", async () => {
+  await node.stop();
+  const { promise: told, resolve } = Promise.withResolvers<string>();
+  let by = "nobody";
+  node = start(0, "secret", () => resolve(by));
+  const tell = async (key: string, origin: string) =>
+    (await fetch(`http://127.0.0.1:${node.port}/link?key=${key}`, { method: "POST", headers: { origin } })).status;
+  expect(await tell("of another account", ORIGIN)).toBe(403);
+  expect(await tell("secret", "https://example.com")).toBe(403);
+  by = "its own";
+  expect(await tell("secret", ORIGIN)).toBe(204);
+  expect(await told).toBe("its own");
 });
 
 test("a prompt is answered, and the log has both", async () => {

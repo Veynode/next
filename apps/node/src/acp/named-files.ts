@@ -1,10 +1,11 @@
-import { filesIn, type SessionEvent } from "@veynode/protocol";
+import { filesIn, isWhole, type SessionEvent } from "@veynode/protocol";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 import { isElsewhere } from "../bench/elsewhere";
 import { findFiles, repositoryOf } from "../bench/files";
+import { isWindows, plainPath } from "../programs";
 import type { Log } from "./log";
 import { callIn, parentOf } from "./outline";
 
@@ -12,9 +13,13 @@ import { callIn, parentOf } from "./outline";
 const MOST_PLACES = 300;
 const MOST_SEARCHED = 8;
 /** A path in a command: from the root, from the home folder, or out of the folder it runs in. */
-const PATH = /(?<![\p{L}\p{N}._+@%~/:-])(?:~|\.\.(?:\/\.\.)*)?(?:\/[\p{L}\p{N}._+@%~-]+)+/gu;
+const PATH = isWindows
+  ? /(?<![\p{L}\p{N}._+@%~/:-])(?:~|\.\.(?:\/\.\.)*|[a-z]:)(?:\/[\p{L}\p{N}._+@%~-]+)+/giu
+  : /(?<![\p{L}\p{N}._+@%~/:-])(?:~|\.\.(?:\/\.\.)*)?(?:\/[\p{L}\p{N}._+@%~-]+)+/gu;
 
-const atHome = (path: string) => path.replace(/^~(?=\/)/, homedir());
+/** All of the way to what is written so in this folder. */
+const wayTo = (cwd: string, written: string) =>
+  plainPath(resolve(cwd, plainPath(written).replace(/^~(?=\/)/, homedir())));
 const isFile = (path: string) => {
   try {
     return statSync(path).isFile();
@@ -37,13 +42,13 @@ export function namedIn(log: Log): string[] {
 
 /** Whether one of these names means this file, as it is written. */
 export const isNamed = (names: string[], cwd: string, path: string): boolean =>
-  names.some((name) => resolve(cwd, atHome(name)) === path);
+  names.some((name) => wayTo(cwd, name) === path);
 
 /** The files and folders that the agent's calls were about, the last one first, also those outside the chat's folder. */
 function placesIn(log: Log, cwd: string): string[] {
   const places = new Set<string>();
   const add = (path: string) => {
-    const place = resolve(cwd, atHome(path));
+    const place = wayTo(cwd, path);
     // The last time counts.
     places.delete(place);
     places.add(place);
@@ -54,7 +59,7 @@ function placesIn(log: Log, cwd: string): string[] {
     const input = (call.rawInput ?? {}) as Record<string, unknown>;
     for (const said of Object.values(typeof input === "object" ? input : {})) {
       const words = Array.isArray(said) ? said.join(" ") : said;
-      if (typeof words === "string") for (const [path] of words.matchAll(PATH)) add(path);
+      if (typeof words === "string") for (const [path] of plainPath(words).matchAll(PATH)) add(path);
     }
     for (const { path } of call.locations ?? []) add(path);
   }
@@ -69,9 +74,10 @@ function placesIn(log: Log, cwd: string): string[] {
  * worktree than the chat's folder, and then says `rfb.test.ts` or `src/rfb.test.ts`. Undefined: nowhere.
  */
 export async function whereIs(log: Log, cwd: string, written: string): Promise<string | undefined> {
-  const here = resolve(cwd, atHome(written));
-  if (/^(?:~?\/|\.\.\/)/.test(written)) return here;
-  const name = written.replace(/^(?:\.\/)+/, "");
+  const here = wayTo(cwd, written);
+  const plain = plainPath(written);
+  if (isWhole(plain) || /^(?:~|\.\.)\//.test(plain)) return here;
+  const name = plain.replace(/^(?:\.\/)+/, "");
   if (name.includes("/") && isFile(here)) return here;
   const places = placesIn(log, cwd);
   const worked = places.find((path) => endsWith(path, name) && isFile(path));
@@ -81,7 +87,7 @@ export async function whereIs(log: Log, cwd: string, written: string): Promise<s
   const search = async (folder: string) => {
     const { paths } = await findFiles(folder, name).catch(() => ({ paths: [] }));
     const found = paths.find((path) => endsWith(path, name));
-    return found === undefined ? undefined : join(folder, found);
+    return found === undefined ? undefined : `${folder}/${found}`;
   };
   const own = await search(cwd);
   if (own !== undefined) return own;
@@ -91,7 +97,7 @@ export async function whereIs(log: Log, cwd: string, written: string): Promise<s
     const top = repositoryOf(place);
     // From where it worked up to the top of that repository. Outside of one there is no telling where to stop.
     for (let folder = place; ; folder = dirname(folder)) {
-      if (isFile(join(folder, name))) return join(folder, name);
+      if (isFile(join(folder, name))) return plainPath(join(folder, name));
       if (top === undefined || folder === top) break;
     }
     if (top !== undefined && top !== cwd) tops.add(top);
@@ -105,7 +111,7 @@ export async function whereIs(log: Log, cwd: string, written: string): Promise<s
 
 /** Whether `whereIs` may have led here: the agent named a file so, and worked in this folder or repository. */
 export function isWhereItWorked(log: Log, names: string[], cwd: string, path: string): boolean {
-  if (!names.some((name) => endsWith(path, name.replace(/^(?:\.\/)+/, "")))) return false;
+  if (!names.some((name) => endsWith(path, plainPath(name).replace(/^(?:\.\/)+/, "")))) return false;
   const top = repositoryOf(dirname(path));
   return placesIn(log, cwd).some(
     (place) => path === place || path.startsWith(`${place}/`) || (top !== undefined && repositoryOf(place) === top),

@@ -4,7 +4,7 @@ import type { AppCsp, AppEntry, AppResult, McpServerConfig, McpServerInfo } from
 import { homedir } from "node:os";
 
 import { version } from "../../package.json";
-import { searchPath } from "../programs";
+import { endTree, isWindows, withSearchPath } from "../programs";
 import type { AppView } from "../store/session-store";
 import { wordsOf } from "./config";
 import { iconOf } from "./logo";
@@ -15,6 +15,8 @@ const UI = "io.modelcontextprotocol/ui";
 const APP_HTML = "text/html;profile=mcp-app";
 /** A first start may have to download the server. */
 const CONNECT_MS = 60_000;
+/** How long one has to end by itself, which is less than the SDK gives it. */
+const END_MS = 1500;
 /** A page shows a letter instead of the logo then. */
 const LOGO_MS = 6000;
 /** A tool may work for long. The agent, or the person, ends it before this. */
@@ -241,7 +243,11 @@ export class McpServer {
       },
     );
     this.#end = async () => {
+      const pid = "pid" in transport ? transport.pid : null;
+      // One that does not end by itself is killed by the SDK, and on Windows that is only the `cmd` around it.
+      const late = isWindows && pid !== null ? setTimeout(() => endTree(pid), END_MS) : undefined;
       await transport.close().catch(() => undefined);
+      clearTimeout(late);
       // A process the server started may still hold its output open: then nothing says that it is gone.
       stop.abort();
     };
@@ -311,12 +317,10 @@ async function transportTo(
 }
 
 /** The person's own, as a terminal has it. */
-const environment = (): Record<string, string> => ({
-  ...Object.fromEntries(
-    Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
-  ),
-  PATH: searchPath(),
-});
+const environment = (): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(withSearchPath(process.env)).filter((entry): entry is [string, string] => entry[1] !== undefined),
+  );
 
 const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};

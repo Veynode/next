@@ -1,8 +1,9 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 
-import { answerOf, find, searchPath } from "../programs";
+import { answerOf, find, isWindows, ofWindows, withSearchPath } from "../programs";
 import type { InstalledProgram } from "../store/added-agents";
+import { moveFolder, removeFolder, tidyAway } from "../store/held";
 import { bytesAt } from "./download";
 import type { Download } from "./registry";
 
@@ -19,11 +20,11 @@ export async function whole<T>(folder: string, fill: (at: string) => Promise<T>)
   mkdirSync(at, { recursive: true });
   try {
     const made = await fill(at);
-    rmSync(folder, { recursive: true, force: true });
-    renameSync(at, folder);
+    await removeFolder(folder);
+    await moveFolder(at, folder);
     return made;
   } finally {
-    rmSync(at, { recursive: true, force: true });
+    tidyAway(at);
   }
 }
 
@@ -35,8 +36,7 @@ async function addPackage(at: string, name: string, version: string): Promise<vo
   writeFileSync(join(at, "package.json"), '{ "private": true }');
   const command = [process.execPath, "add", "--ignore-scripts", "--exact", "--linker=hoisted", `${name}@${version}`];
   const env = {
-    ...process.env,
-    PATH: searchPath(),
+    ...withSearchPath(process.env),
     BUN_BE_BUN: "1",
     ...(npm() !== NPM && { npm_config_registry: npm() }),
   };
@@ -99,11 +99,11 @@ const isPacked = (bytes: Uint8Array) => isZip(bytes) || startsWith(bytes, "\x1f\
 async function unpack(at: string, bytes: Uint8Array): Promise<void> {
   const archive = join(at, ".archive");
   writeFileSync(archive, bytes);
-  // The tar of a Mac knows zip too, that of Linux does not.
+  // The tar of a Mac and of Windows knows zip too, that of Linux does not.
   const command =
     isZip(bytes) && process.platform === "linux"
       ? ["unzip", "-q", archive, "-d", at]
-      : ["tar", "-xf", archive, "-C", at];
+      : [isWindows ? ofWindows("tar.exe") : "tar", "-xf", archive, "-C", at];
   const said = await answerOf(command, process.env, INSTALL_MS);
   rmSync(archive);
   if (said?.code !== 0)
@@ -155,9 +155,9 @@ export async function runtimeFor(folder: string, node: string | undefined): Prom
 let coming: Promise<string> | undefined;
 
 function bun(folder: string): Promise<string> {
-  const name = `@oven/bun-${process.platform}-${process.arch === "arm64" ? "aarch64" : process.arch}`;
+  const name = `@oven/bun-${isWindows ? "windows" : process.platform}-${process.arch === "arm64" ? "aarch64" : process.arch}`;
   const at = join(folder, Bun.version);
-  const file = join(at, "node_modules", name, "bin/bun");
+  const file = join(at, "node_modules", name, isWindows ? "bin/bun.exe" : "bin/bun");
   if (existsSync(file)) return Promise.resolve(file);
   coming ??= whole(at, (part) => addPackage(part, name, Bun.version))
     .then(() => {

@@ -1,4 +1,4 @@
-import { type LeftOut, leftOutOf, linesChanged } from "@veynode/protocol"
+import { type LeftOut, leftOutOf, linesChanged, withoutFolder } from "@veynode/protocol"
 
 import type { ThoughtItem, TimelineItem, ToolItem } from "./timeline"
 
@@ -18,7 +18,7 @@ export const textOf = (item: ToolItem) =>
     .join("\n\n")
 
 /** Paths in the session's folder, from that folder. */
-export const shorten = (text: string, cwd: string) => text.replaceAll(`${cwd}/`, "")
+export const shorten = withoutFolder
 
 /** What a call does. Of a command that is what it is for: most are too long to read in a line. */
 export const wordsOf = ({ purpose, title }: ToolItem, cwd: string) => shorten(purpose ?? title, cwd)
@@ -120,7 +120,7 @@ const MOST_KINDS = 4
 const LONGEST_NAME = 20
 
 function nameOf(path: string): string {
-  const name = path.split("/").findLast(Boolean) ?? path
+  const name = path.split(/[/\\]/).findLast(Boolean) ?? path
   return name.length > LONGEST_NAME ? `${name.slice(0, LONGEST_NAME - 11)}…${name.slice(-10)}` : name
 }
 

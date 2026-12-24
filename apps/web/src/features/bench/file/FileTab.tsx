@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query"
+import { inFolder } from "@veynode/protocol"
 import { Spinner } from "@veynode/ui"
 import { useEffect, useRef } from "react"
 
 import { Empty } from "../../../shell/Page"
 import { callsOn, editingCalls, outputText } from "../chat-edits"
-import { inFolder } from "../paths"
 import { fileQuery, useFollowed } from "../queries"
 import { useAll } from "../use-all"
 import { useWholeCalls } from "../whole-calls"

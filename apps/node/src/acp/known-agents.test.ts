@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { checkAgent } from "./agents";
 import { install } from "./install";
-import { commandOf, KnownAgents } from "./known-agents";
+import { commandOf, KnownAgents, signInFile } from "./known-agents";
 
 /** It is signed in once there is a file `signed-in` beside it, which its sign-in in the browser makes. */
 const AGENT = `
@@ -177,4 +177,12 @@ test("a package whose names are all for one script has a program", async () => {
     await server.stop(true);
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test("a sign-in on Windows keeps its quotes and is no script that has to be allowed", () => {
+  const { text, line } = signInFile({ KEY: "it's $x" }, ["C:/a b/agent.exe", "login"], true);
+  expect(text).toBe("Set-Item -LiteralPath 'Env:KEY' -Value 'it''s $x'\n& 'C:/a b/agent.exe' 'login'\nexit\n");
+  expect(line("C:/o'n/sign-in.ps1")).toContain(
+    "Invoke-Expression (Get-Content -Raw -Encoding UTF8 -LiteralPath 'C:/o''n/",
+  );
 });

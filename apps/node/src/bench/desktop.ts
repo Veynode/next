@@ -1,8 +1,9 @@
 import type { DesktopPicture, DesktopShown, DesktopWindow } from "@veynode/protocol";
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { isWindows, ofWindows } from "../programs";
 import { listDisplays } from "./displays";
 import { isSpeech, Speech } from "./speech";
 import type { Watching } from "./terminal";
@@ -18,7 +19,7 @@ const START_MS = 8_000;
 const AWAY_MS = 15_000;
 /** Pages that ask for a picture of the screen within this get the same one. */
 const SAME_MS = 5_000;
-const PROGRAM = process.platform === "win32" ? "relay-engine.exe" : "relay-engine";
+const PROGRAM = isWindows ? "relay-engine.exe" : "relay-engine";
 /**
  * The engine's connection ends here, and the line to the page only begins. On Linux it would measure the one, take it for
  * the other, and wait after every few pictures. Behind a "proxy" it goes by what the page confirms, as on a Mac. Then it
@@ -274,7 +275,8 @@ export class Desktop {
       const folder = join(this.#home, "desktop");
       mkdirSync(folder, { recursive: true, mode: 0o700 });
       const tokenFile = join(folder, "token");
-      endLeft(tokenFile);
+      const pidFile = join(folder, "pid");
+      endLeft(tokenFile, pidFile);
       writeFileSync(tokenFile, `${token}\n`, { mode: 0o600 });
       // It does not start without a page of its own, which nobody opens here.
       for (const name of ["index.html", "viewer.js"]) writeFileSync(join(folder, name), "");
@@ -297,6 +299,7 @@ export class Desktop {
         },
       );
       child = started;
+      if (isWindows) writeFileSync(pidFile, String(started.pid));
       this.#process = started;
       const decoder = new TextDecoder();
       const hear = (bytes: Uint8Array) => void (said = (said + decoder.decode(bytes)).slice(-1000));
@@ -320,8 +323,19 @@ export class Desktop {
   }
 }
 
-/** A node that was killed could not end its engine. The file with the token, which is only ours, tells which that is. */
-function endLeft(tokenFile: string): void {
+/**
+ * A node that was killed could not end its engine. The file with the token, which is only ours, tells which that is. On
+ * Windows its number does: another program may have that by now, but no other engine.
+ */
+function endLeft(tokenFile: string, pidFile: string): void {
+  if (isWindows) {
+    if (!existsSync(pidFile)) return;
+    const which = [`PID eq ${readFileSync(pidFile, "utf8")}`, `IMAGENAME eq ${PROGRAM}`];
+    Bun.spawnSync([ofWindows("taskkill.exe"), "/F", ...which.flatMap((one) => ["/FI", one])], {
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    return;
+  }
   if (!Bun.which("pkill")) return;
   Bun.spawnSync(["pkill", "-f", "--", `--token-file ${tokenFile.replace(/[^\w/]/g, "\\$&")}`]);
 }

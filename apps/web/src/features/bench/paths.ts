@@ -1,9 +1,7 @@
-/** A path as a chat has it: one in the chat's folder starts there. */
-export const inFolder = (path: string, folder: string): string =>
-  path.startsWith(`${folder}/`) ? path.slice(folder.length + 1) : path
+import { isWhole, slashed } from "@veynode/protocol"
 
 /** With the home folder as people write it. */
-export const homely = (path: string): string => path.replace(/^\/(Users|home)\/[^/]+/, "~")
+export const homely = (path: string): string => path.replace(/^(?:[a-z]:)?\/(Users|home)\/[^/]+/i, "~")
 
 /** A path's own name, and where that is. */
 export function splitPath(path: string): [name: string, parent: string] {
@@ -17,11 +15,13 @@ export const withName = (name: string, paths: readonly string[]): string | undef
 
 /** Where a path that is written in a folder leads, from the root on. */
 export function pathFrom(folder: string, path: string, home?: string): string {
-  const whole = path.startsWith("/") ? path : home && path.startsWith("~/") ? home + path.slice(1) : `${folder}/${path}`
+  const from = isWhole(path) ? path : home && /^~[\\/]/.test(path) ? home + path.slice(1) : `${folder}/${path}`
+  // `file:///C:/a` has a `/` before the disk.
+  const whole = slashed(from.replace(/^\/(?=[a-z]:\/)/i, ""))
   const parts: string[] = []
   for (const part of whole.split("/")) {
     if (part === "..") parts.pop()
     else if (part !== "" && part !== ".") parts.push(part)
   }
-  return `/${parts.join("/")}`
+  return isWhole(`${parts[0]}/`) ? parts.join("/") : `/${parts.join("/")}`
 }

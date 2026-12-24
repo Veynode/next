@@ -21,9 +21,10 @@ import {
   yoursOf,
 } from "@veynode/protocol";
 import { plainText } from "@veynode/protocol/printed";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { removeFolder } from "../../store/held";
 import { hasDesktop } from "../displays";
 import type { Watching } from "../terminal";
 import { type Dialog, Hand, type Held } from "./act";
@@ -255,7 +256,7 @@ export class WebPages {
     const forget = (id: string) => {
       // The app has something in there, too: where its window was, and what it keeps for itself.
       const kept = id === OWN_ENGINE ? join(this.#profile(id), "Partitions") : this.#profile(id);
-      rmSync(kept, { recursive: true, force: true });
+      return removeFolder(kept);
     };
     await Promise.all(ids.map((id) => this.#endBrowser(id, () => forget(id))));
   }
@@ -1013,7 +1014,7 @@ export class WebPages {
   }
 
   /** `after`: what is to be done before it can start again. */
-  #endBrowser(id: string, after: () => void = () => {}): Promise<void> {
+  #endBrowser(id: string, after: () => void | Promise<void> = () => {}): Promise<void> {
     this.#keep(id);
     if (isYours(id)) this.#linking?.abort();
     const running = this.#browsers.get(id);
@@ -1103,7 +1104,7 @@ export class WebPages {
     mkdirSync(profile, { recursive: true, mode: 0o700 });
     const isOwn = id === OWN_ENGINE;
     // It would open the pages again that were open when it ended, and nobody would know of them.
-    if (!isOwn) rmSync(join(profile, "Default", "Sessions"), { recursive: true, force: true });
+    if (!isOwn) await removeFolder(join(profile, "Default", "Sessions"));
     const { program, command: opens, alone = [] } = this.#options;
     const found = this.#found().find((one) => one.id === id);
     const records = this.#noRecorder.has(id) ? undefined : program;

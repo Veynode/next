@@ -10,7 +10,7 @@ test("a program that was told to end is killed when it takes too long, and is no
   jest.useFakeTimers();
   const kill = jest.fn();
   let isOver = false;
-  void ended({ exited: new Promise(() => {}), kill }, 3000).then(() => (isOver = true));
+  void ended({ exited: new Promise(() => {}), kill, pid: 1 }, 3000).then(() => (isOver = true));
   jest.advanceTimersByTime(2999);
   expect(kill).not.toHaveBeenCalled();
   jest.advanceTimersByTime(1);
@@ -23,7 +23,7 @@ test("a program that was told to end is killed when it takes too long, and is no
 test("a program that ends in time is not killed", async () => {
   jest.useFakeTimers();
   const kill = jest.fn();
-  await ended({ exited: Promise.resolve(0), kill }, 3000);
+  await ended({ exited: Promise.resolve(0), kill, pid: 1 }, 3000);
   jest.advanceTimersByTime(5000);
   expect(kill).not.toHaveBeenCalled();
 });

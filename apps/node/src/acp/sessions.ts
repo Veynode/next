@@ -4,8 +4,9 @@ import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
 
 import { nextTitle } from "../bench/terminals";
+import { plainPath } from "../programs";
 import type { SessionRecord, SessionStore } from "../store/session-store";
-import { type AgentProgram, isInTerminal } from "./agents";
+import { type AgentProgram, isInTerminal, lineOf } from "./agents";
 import type { Around, SessionListener } from "./base-session";
 import { Global } from "./global";
 import type { Told } from "./history";
@@ -125,7 +126,15 @@ export class Sessions {
     const now = Date.now();
     const id = crypto.randomUUID();
     const record: SessionRecord = {
-      session: { id, cwd: homedir(), noFolder: true, title: "", status: "idle", createdAt: now, updatedAt: now },
+      session: {
+        id,
+        cwd: plainPath(homedir()),
+        noFolder: true,
+        title: "",
+        status: "idle",
+        createdAt: now,
+        updatedAt: now,
+      },
       agentSessionId: null,
       state: { config: [], commands: [], usage: null },
       isSidebar: true,
@@ -254,7 +263,8 @@ export class Sessions {
     if (folder !== undefined) checkFolder(folder);
     const now = Date.now();
     const id = crypto.randomUUID();
-    const place = folder === undefined ? { cwd: this.#store.makeFolder(id), noFolder: true as const } : { cwd: folder };
+    const place =
+      folder === undefined ? { cwd: plainPath(this.#store.makeFolder(id)), noFolder: true as const } : { cwd: folder };
     const record: SessionRecord = {
       session: { id, agent, ...place, title: "", status: "idle", createdAt: now, updatedAt: now },
       agentSessionId: null,
@@ -272,7 +282,7 @@ export class Sessions {
     if (program && !isToInstall && !isInTerminal(program))
       throw new Error(`${program.name} is not installed for the terminal`);
     // What installs something is started by the person, who sees it first.
-    const first = isToInstall ? program?.install : program?.cli && `${program.cli}\r`;
+    const first = isToInstall ? program?.install : program?.cli && `${lineOf(program.cli)}\r`;
     return this.#typeInTerminal(
       program ? `${isToInstall ? "Install " : ""}${program.name}` : "Terminal",
       first,
@@ -295,7 +305,7 @@ export class Sessions {
   ): Session {
     if (folder !== undefined) checkFolder(folder);
     const now = Date.now();
-    const place = folder === undefined ? { cwd: homedir(), noFolder: true as const } : { cwd: folder };
+    const place = folder === undefined ? { cwd: plainPath(homedir()), noFolder: true as const } : { cwd: folder };
     const beside = this.list().filter(({ cwd, noFolder }) => (noFolder ? undefined : cwd) === folder);
     const title = nextTitle(
       name,

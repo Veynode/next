@@ -1,7 +1,5 @@
 import type { ChatEdit, Timeline, ToolItem } from "@veynode/chat/log"
-import { type LeftOut, leftOutOf, linesChanged } from "@veynode/protocol"
-
-import { inFolder } from "./paths"
+import { inFolder, type LeftOut, leftOutOf, linesChanged } from "@veynode/protocol"
 
 /** A file the agent changed in a chat, as its line says it. `version`: another one has other texts. */
 export type ChatFile = { path: string; isNew: boolean; added: number; deleted: number; version: string }

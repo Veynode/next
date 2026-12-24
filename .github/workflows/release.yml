@@ -19,7 +19,7 @@ jobs:
   make:
     # The one job that needs a Mac: some of its programs are built with what only Apple has.
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
     environment: ${{ github.event_name == 'push' && 'release' || '' }}
     steps:
       - uses: actions/checkout@v4
@@ -32,6 +32,8 @@ jobs:
       - name: The tag is the version
         if: github.event_name == 'push'
         run: test "$GITHUB_REF_NAME" = "v$(jq -r .version apps/node/package.json)"
+      # For the engine of the desktop on Windows: scripts/build-screen-relay.ts.
+      - run: brew install zig@0.15 nasm ninja
       - run: bun install --frozen-lockfile
       - run: bun run check
       - name: Certificate
@@ -66,7 +68,7 @@ jobs:
     needs: make
     strategy:
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:

@@ -1,9 +1,11 @@
+import { isWhole } from "./paths";
+
 /**
  * The path of the file that a link in Markdown leads to, as it is written there: absolute, or from some folder on. Without
  * the line that agents add to it (`a.ts:12`, `a.ts#L12`). Undefined where it leads elsewhere, such as to the web.
  */
 export function linkedFile(href: string): string | undefined {
-  if (/^([a-z][a-z\d+.-]*:|\/\/)/i.test(href)) return undefined;
+  if (href.startsWith("//") || (/^[a-z][a-z\d+.-]*:/i.test(href) && !isWhole(href))) return undefined;
   return (
     decoded(
       href
@@ -77,7 +79,7 @@ const codeIn = (text: string): string[] =>
  */
 export const filesIn = (text: string): string[] => [
   ...linksIn(text).flatMap((href) => {
-    const address = href.replace(/^file:(?:\/\/(?:localhost)?)?(?=\/(?!\/))/i, "");
+    const address = href.replace(/^file:(?:\/\/(?:localhost)?)?(?=\/(?!\/))/i, "").replace(/^\/(?=[a-z]:\/)/i, "");
     return linkedFile(address) === undefined ? [] : (fileLink(address)?.path ?? []);
   }),
   ...codeIn(text).flatMap((code) => {

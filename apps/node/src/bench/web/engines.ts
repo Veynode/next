@@ -2,11 +2,11 @@ import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { find } from "../../programs";
+import { find, isWindows } from "../../programs";
 
 /**
- * `apps`: the bundles on a Mac. `programs`: elsewhere, by name or by place. `folders`: where it keeps what is the
- * person's, on a Mac and elsewhere. `onlyYours`: see `WebEngines`.
+ * `apps`: the bundles on a Mac. `programs`: on Linux, by name or by place. `folders`: where it keeps what is the
+ * person's, on a Mac and on Linux. On Windows both are in WINDOWS. `onlyYours`: see `WebEngines`.
  */
 type Known = {
   id: string;
@@ -64,8 +64,37 @@ const KNOWN: Known[] = [
   },
 ];
 
+/**
+ * On Windows: the folder of a browser, below that for programs, and below the person's own where what is theirs is
+ * beside it. `exe`: where it is not `chrome.exe`. Opera is at another place than the others, and Arc is an app of the
+ * Store, which nobody else may start.
+ */
+const WINDOWS: Partial<Record<string, { at: string; exe?: string }>> = {
+  chrome: { at: "Google/Chrome" },
+  edge: { at: "Microsoft/Edge", exe: "msedge.exe" },
+  brave: { at: "BraveSoftware/Brave-Browser", exe: "brave.exe" },
+  chromium: { at: "Chromium" },
+  "chrome-beta": { at: "Google/Chrome Beta" },
+  "chrome-dev": { at: "Google/Chrome Dev" },
+  "chrome-canary": { at: "Google/Chrome SxS" },
+  vivaldi: { at: "Vivaldi", exe: "vivaldi.exe" },
+};
+
+function foundOnWindows(): FoundBrowser[] {
+  const { ProgramFiles, LOCALAPPDATA = join(homedir(), "AppData", "Local") } = process.env;
+  const places = [ProgramFiles, process.env["ProgramFiles(x86)"], LOCALAPPDATA].filter((one) => one !== undefined);
+  return KNOWN.flatMap(({ id, name, onlyYours }) => {
+    const known = WINDOWS[id];
+    if (!known) return [];
+    const { at, exe = "chrome.exe" } = known;
+    const program = places.map((place) => join(place, at, "Application", exe)).find((file) => existsSync(file));
+    return program ? [{ id, name, program, folder: join(LOCALAPPDATA, at, "User Data"), onlyYours }] : [];
+  });
+}
+
 /** The browsers the person has installed that can show a page to Veynode. */
 export function foundBrowsers(): FoundBrowser[] {
+  if (isWindows) return foundOnWindows();
   const isMac = process.platform === "darwin";
   const kept = isMac
     ? join(homedir(), "Library", "Application Support")

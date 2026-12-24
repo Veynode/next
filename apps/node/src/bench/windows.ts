@@ -1,9 +1,10 @@
 import type { DesktopPicture, DesktopWindow } from "@veynode/protocol";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { answerOf } from "../programs";
+import { tidyAway } from "../store/held";
 
 /** What agent-desktop says of one. `visible`: not in another space or hidden, where it has no picture. */
 type Window = {
@@ -77,7 +78,7 @@ async function take(hands: string[], what: string, most: number, failed: string)
     await ask(hands, ["screenshot", what, path], failed);
     return await smallPicture(path, most);
   } finally {
-    rmSync(folder, { recursive: true, force: true });
+    tidyAway(folder);
   }
 }
 

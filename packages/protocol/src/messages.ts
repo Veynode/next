@@ -191,7 +191,7 @@ export type Folder = {
 export type FolderIcons = Record<string, ChosenIcon>;
 
 /** What a computer runs, for the names of its keys and what they do. */
-export type DesktopSystem = "mac" | "linux";
+export type DesktopSystem = "mac" | "linux" | "windows";
 export type ScreenDisplay = { id: string; name: string };
 /**
  * `displays`: those to choose from, the main one first, and none where all are shown as one. `display`: the one that is

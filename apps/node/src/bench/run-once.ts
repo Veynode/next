@@ -1,4 +1,4 @@
-import { endGroup, searchPath, shell } from "../programs";
+import { endGroup, isWindows, OWN_GROUP, shell, shellCommand, withSearchPath } from "../programs";
 
 /** As long as Claude Code gives a command. */
 const MOST_MS = 120_000;
@@ -10,10 +10,10 @@ const ENDED_MS = 1000;
 /** One command of the person's in their shell, and what it printed. For who waits for nothing it may ask. */
 export async function runOnce(command: string, cwd: string, ms = MOST_MS): Promise<{ stdout: string; stderr: string }> {
   // `detached`: what it started can be ended with it.
-  const child = Bun.spawn([shell(), "-l", "-c", command], {
+  const child = Bun.spawn(commandOf(command), {
     cwd,
-    env: { ...process.env, PATH: searchPath() },
-    ...{ stdin: "ignore", stdout: "pipe", stderr: "pipe", detached: true },
+    env: withSearchPath(process.env),
+    ...{ stdin: "ignore", stdout: "pipe", stderr: "pipe", detached: OWN_GROUP },
   });
   const [stdout, stderr] = [new Kept(), new Kept()];
   let timer: Timer | undefined;
@@ -30,6 +30,28 @@ export async function runOnce(command: string, cwd: string, ms = MOST_MS): Promi
     if (code) notes.push(`Exit code ${code}`);
   }
   return { stdout: stdout.text, stderr: [stderr.text, ...notes].filter(Boolean).join("\n") };
+}
+
+/**
+ * PowerShell writes in the old letters of the country, and says of a program that failed only that it did. Ended at once,
+ * it would also lose a table that it still lays out, and all after that: `Out-Default` waits for it.
+ */
+function commandOf(command: string): string[] {
+  if (!isWindows) return [shell(), "-l", "-c", command];
+  const [program = "", ...options] = shellCommand();
+  if (options.length === 0) return [program, "/d", "/s", "/c", command];
+  const before = "$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)\n. {";
+  const after =
+    "$veynodeDone = $? } | Out-Default\nif (-not $veynodeDone) { if ($LASTEXITCODE) { exit $LASTEXITCODE } exit 1 }";
+  return [
+    program,
+    ...options,
+    "-NonInteractive",
+    "-OutputFormat",
+    "Text",
+    "-Command",
+    [before, command, after].join("\n"),
+  ];
 }
 
 class Kept {

@@ -1,5 +1,6 @@
 import type { GitStatus } from "../git";
 import { type FSWatcher, watch } from "node:fs";
+import { sep } from "node:path";
 
 import type { Repository } from "./repository";
 
@@ -42,8 +43,9 @@ export class RepositoryWatch {
       for (const folder of repository.folders) {
         const watcher = watch(folder, { recursive: true }, (_, name) => {
           // The others are Git's own folders, elsewhere.
-          const path = folder === repository.folders[0] ? name : `.git/${name}`;
-          if (!name || !isNoise(path ?? "")) this.#soon();
+          const said = name?.replaceAll(sep, "/");
+          const path = folder === repository.folders[0] ? said : `.git/${said}`;
+          if (!said || !isNoise(path ?? "")) this.#soon();
         });
         watcher.on("error", () => this.#startPolling());
         this.#watchers.push(watcher);

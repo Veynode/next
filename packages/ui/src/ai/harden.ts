@@ -75,7 +75,7 @@ function fileAt(address: string): string | undefined {
   // `a.ts:12` and `Makefile:12` are a line in a file, and no protocol.
   const name = /^([^/?#:]+):\d+(?::\d+|-\d+)?$/.exec(own)?.[1]
   const hasLine = name !== undefined && (name.includes(".") || /^[A-Z]\w*file$/.test(name))
-  const isFile = hasLine || ROOT.test(own) || !/^[a-z][a-z\d+.-]*:/i.test(own)
+  const isFile = hasLine || ROOT.test(own) || /^[a-z]:[\\/]/i.test(own) || !/^[a-z][a-z\d+.-]*:/i.test(own)
   return isFile ? own.replace(/%3a/gi, ":") : undefined
 }
 

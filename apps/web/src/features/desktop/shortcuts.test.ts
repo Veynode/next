@@ -8,7 +8,9 @@ test("the keys of a shortcut are what the person reads", () => {
   expect(codesOf("Ctrl+Shift+Tab")).toEqual(["ControlLeft", "ShiftLeft", "Tab"])
   expect(codesOf("⇧⌘5")).toEqual(["ShiftLeft", "MetaLeft", "Digit5"])
   expect(codesOf("F11")).toEqual(["F11"])
-  const all = SHORTCUTS.flatMap(({ shortcuts }) => shortcuts.flatMap(({ mac, linux }) => [mac, linux]))
+  const all = SHORTCUTS.flatMap(({ shortcuts }) =>
+    shortcuts.flatMap(({ mac, linux, windows }) => [mac, linux, windows]),
+  )
   const codes = [...all.flatMap((keys) => (keys === undefined ? [] : keys.split(" ").flatMap(codesOf))), ...MORE_KEYS]
   expect(codes.filter((code) => KEYS[code] === undefined)).toEqual([])
 })

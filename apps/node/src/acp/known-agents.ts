@@ -1,12 +1,13 @@
 import { type AuthMethod, methods, RequestError } from "@agentclientprotocol/sdk";
 import type { Agent, AgentInfo, AgentSignIn, Params, StoreAgent } from "@veynode/protocol";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync } from "node:fs";
 import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { wordsOf } from "../mcp/config";
-import { find } from "../programs";
+import { find, isWindows } from "../programs";
 import { type AddedAgent, AddedAgentStore } from "../store/added-agents";
+import { removeFolder, tidyAway } from "../store/held";
 import { replaceFile } from "../store/json-file";
 import { agentInfo } from "./agent-info";
 import { type AgentProgram, isInTerminal } from "./agents";
@@ -50,6 +51,29 @@ export function commandOf(
 }
 
 const quoted = (word: string) => `'${word.replaceAll("'", `'\\''`)}'`;
+
+/** A file that runs this command with these variables and then ends the shell, and the line that runs it. */
+export function signInFile(env: Record<string, string | undefined>, command: string[], windows = isWindows) {
+  const variables = Object.entries(env);
+  if (!windows)
+    return {
+      name: "sign-in.sh",
+      text: `exec env ${[...variables.map(([name, value = ""]) => `${name}=${value}`), ...command].map(quoted).join(" ")}\n`,
+      line: (file: string) => `sh ${quoted(file)}\r`,
+    };
+  const word = (text: string) => `'${text.replaceAll("'", "''")}'`;
+  return {
+    name: "sign-in.ps1",
+    text: [
+      ...variables.map(([name, value = ""]) => `Set-Item -LiteralPath ${word(`Env:${name}`)} -Value ${word(value)}`),
+      `& ${command.map(word).join(" ")}`,
+      "exit",
+      "",
+    ].join("\n"),
+    // Read and not started: Windows runs no script until the person allows it.
+    line: (file: string) => `Invoke-Expression (Get-Content -Raw -Encoding UTF8 -LiteralPath ${word(file)})\r`,
+  };
+}
 
 /** All agents of this computer: those Veynode knows by itself, and those the person installed or added. */
 export class KnownAgents {
@@ -165,7 +189,7 @@ export class KnownAgents {
     try {
       await this.#keep(id, { name, icon, program });
     } catch (error) {
-      rmSync(folder, { recursive: true, force: true });
+      tidyAway(folder);
       throw error;
     }
   }
@@ -200,7 +224,7 @@ export class KnownAgents {
     const { name, icon } = known;
     // Its command may have a secret in it.
     this.#store.set(id, { name, icon, program: { command: "", env: {} }, gone: true });
-    rmSync(join(this.#folder, id), { recursive: true, force: true });
+    tidyAway(join(this.#folder, id));
     this.#tell();
   }
 
@@ -229,10 +253,10 @@ export class KnownAgents {
     const inTerminal = commandOf(way, program.command());
     if (inTerminal) {
       // In a file: a variable may be a secret, and the line stays readable.
-      const file = join(this.#folder, id, "sign-in.sh");
-      const variables = Object.entries({ ...env, ...inTerminal.env }).map(([name, value = ""]) => `${name}=${value}`);
-      replaceFile(file, `exec env ${[...variables, ...inTerminal.command].map(quoted).join(" ")}\n`);
-      return `sh ${quoted(file)}\r`;
+      const { name, text, line } = signInFile({ ...env, ...inTerminal.env }, inTerminal.command);
+      const file = join(this.#folder, id, name);
+      replaceFile(file, text);
+      return line(file);
     }
     this.#signingIn.get(id)?.abort();
     const stop = new AbortController();
@@ -374,7 +398,8 @@ export class KnownAgents {
     } finally {
       clearTimeout(late);
       process.abort();
-      rmSync(cwd, { recursive: true, force: true });
+      // The agent has only just been told to end.
+      void removeFolder(cwd).catch(() => {});
     }
   }
 
@@ -390,7 +415,7 @@ export class KnownAgents {
       const program = this.#here(id)?.program;
       const current = id === RUNTIME ? Bun.version : program && "version" in program ? program.version : undefined;
       for (const name of readdirSync(join(this.#folder, id)))
-        if (name !== current) rmSync(join(this.#folder, id, name), { recursive: true, force: true });
+        if (name !== current) tidyAway(join(this.#folder, id, name));
     }
   }
 }

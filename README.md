@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/@veynode/cli"><img src="https://img.shields.io/npm/v/@veynode/cli?style=flat-square&color=328cff" alt="Version on npm"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-00a562?style=flat-square" alt="Licence: AGPL-3.0"></a>
-  <img src="https://img.shields.io/badge/runs_on-macOS_%7C_Linux-5d6880?style=flat-square" alt="Runs on macOS and Linux">
+  <img src="https://img.shields.io/badge/runs_on-macOS_%7C_Linux_%7C_Windows-5d6880?style=flat-square" alt="Runs on macOS, Linux and Windows">
   <a href="https://agentclientprotocol.com"><img src="https://img.shields.io/badge/agents-ACP-a576ff?style=flat-square" alt="Agents over the Agent Client Protocol"></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/tools-MCP_Apps-ff7a18?style=flat-square" alt="Tools as MCP Apps"></a>
   <a href="https://veynode.com/llms.txt"><img src="https://img.shields.io/badge/for_AI-llms.txt-20bdb0?style=flat-square" alt="llms.txt"></a>
@@ -39,11 +39,11 @@ npm install -g @veynode/cli
 vn
 ```
 
-Or without npm: `curl -fsSL https://veynode.com/next/install.sh | sh`
+Or without npm: `curl -fsSL https://veynode.com/next/install.sh | sh`. On Windows, in PowerShell: `irm https://veynode.com/next/install.ps1 | iex`. There that is the better way, as PowerShell does not run what npm installs until you allow scripts.
 
 `vn` prints an address with a key. Open it in a browser on that computer, and start a chat. You can close the terminal: Veynode goes on in the background, and starts by itself when you log in.
 
-It is in beta, free, and runs on **macOS 13 or later with Apple silicon** and on **Linux** (x64 and arm64, with glibc). From Windows you can use those computers in a browser.
+It is in beta, free, and runs on **macOS 13 or later with Apple silicon**, on **Linux** (x64 and arm64, with glibc) and on **Windows 11** (x64 and arm64).
 
 ### Let your agent install it
 
@@ -53,6 +53,7 @@ Paste this into Claude Code, Codex or any other agent with a shell:
 Install Veynode on this computer: https://github.com/Veynode/veynode
 1. Run `npm install -g @veynode/cli`.
    Without npm: `curl -fsSL https://veynode.com/next/install.sh | sh`
+   On Windows, in PowerShell: `irm https://veynode.com/next/install.ps1 | iex`
 2. Run `vn start`. It goes on in the background and returns.
 3. Check with `vn status --json` that "running" is true. If not, read `vn logs`.
 4. Run `vn open`, which opens it in my browser.
@@ -66,7 +67,7 @@ Do not run `vn login`: I do that myself when I want to reach this computer from 
 <td width="33%" valign="top">
 <img src="https://raw.githubusercontent.com/Veynode/veynode/main/.github/readme/laptop.svg" width="44" height="44" alt=""><br>
 <b>All your computers</b><br>
-Your Macs and Linux machines in one list, with the chats of all of them. The code and the sign-ins stay where they are.
+Your Macs, Linux and Windows machines in one list, with the chats of all of them. The code and the sign-ins stay where they are.
 </td>
 <td width="33%" valign="top">
 <img src="https://raw.githubusercontent.com/Veynode/veynode/main/.github/readme/monitor.svg" width="44" height="44" alt=""><br>

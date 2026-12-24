@@ -1,22 +1,30 @@
-import { chmodSync, existsSync, mkdirSync, openSync, closeSync, readdirSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, mkdirSync, openSync, closeSync, readdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { version as own } from "../../package.json";
 import { bytesAt, fileAt } from "../acp/download";
 import { npm, whole } from "../acp/install";
-import { answerOf } from "../programs";
+import { answerOf, isWindows, ofWindows } from "../programs";
 import type { Updater } from "../server/updates";
+import { removeFolder, tidyAway } from "../store/held";
 import { readJson, replaceFile } from "../store/json-file";
 import { askNode } from "./ask-node";
 import { end, find, type Here, logOf, start } from "./background";
 import { openDesktop } from "./desktop";
 import { commandFor, KIND, type Place, placeOf } from "./program-place";
+import { startUnseen } from "./service";
 
 const NAME = "@veynode/cli";
 /** A program that starts and then fails does so before this. */
 const STAYS_MS = 5000;
 const UNPACK_MS = 5 * 60_000;
+/** The virus scanner of Windows reads all of a new program before it starts. */
+const TRY_MS = 60_000;
+/** More than another version takes to be put in place, or to be taken back. */
+const CHANGED_MS = 10 * 60_000;
+const LOOK_MS = 500;
+const NOT_PUT = "It could not be put in the place of this one";
 /** A version becomes the name of a folder. */
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
@@ -46,6 +54,8 @@ async function newest(now = own): Promise<string | undefined> {
 
 /** Gets a package of npm into a folder. `sum`: what its SHA-256 has to be, else npm's own is taken. */
 async function unpackAt(folder: string, name: string, about: About, sum?: string, onShare?: (share: number) => void) {
+  // Git brings another one, which takes `C:` for the name of a computer.
+  const tar = isWindows ? ofWindows("tar.exe") : "tar";
   mkdirSync(folder, { recursive: true });
   const file = join(folder, ".archive");
   const url = new URL(`${npm()}/${name}/-/${name.split("/")[1]}-${about.version}.tgz`);
@@ -53,8 +63,8 @@ async function unpackAt(folder: string, name: string, about: About, sum?: string
   const isRight =
     sum === undefined ? about.dist.integrity === `sha512-${hash.toString("base64")}` : hash.toString("hex") === sum;
   if (!isRight) throw new Error("What came is not what was published");
-  const said = await answerOf(["tar", "-xzf", file, "-C", folder, "--strip-components", "1"], process.env, UNPACK_MS);
-  rmSync(file);
+  const said = await answerOf([tar, "-xzf", file, "-C", folder, "--strip-components", "1"], process.env, UNPACK_MS);
+  await removeFolder(file);
   if (said?.code !== 0) throw new Error(`It could not be unpacked: ${said?.text.trim() ?? "it took too long"}`);
 }
 
@@ -64,7 +74,7 @@ async function get(place: Place, version: string, onShare: (share: number) => vo
   if (existsSync(folder)) return;
   // What was cut off, and with npm an earlier one that never got its turn.
   for (const name of existsSync(dirname(folder)) ? readdirSync(dirname(folder)) : [])
-    if (place.hasCommand || name.includes(".new-")) rmSync(join(dirname(folder), name), { recursive: true });
+    if (place.hasCommand || name.includes(".new-")) tidyAway(join(dirname(folder), name));
   const about = await aboutOf(version);
   const sum = about?.vn?.[KIND];
   if (!about || sum === undefined) throw new Error(`There is no ${version} for this kind of computer`);
@@ -76,8 +86,10 @@ async function get(place: Place, version: string, onShare: (share: number) => vo
       chmodSync(join(at, "vn.js"), 0o755);
     }
     await unpackAt(dirname(program), `${NAME}-${KIND}`, about, sum, onShare);
-    const said = await answerOf([program, "version"], process.env, 30_000);
+    const said = await answerOf([program, "version"], process.env, TRY_MS);
     if (said?.text.trim() !== version) throw new Error("It does not run on this computer");
+    // The command has this name, and the program looks for its parts beside itself.
+    if (isWindows && !place.hasCommand) linkSync(program, join(at, "vn.exe"));
   });
 }
 
@@ -93,15 +105,28 @@ export function updaterFor(here: Here, isBackground: boolean, hasWindow: () => b
     refused: readJson<Refused>(refusedFile(home)),
     newest: async () => {
       const version = await newest();
-      if (why !== undefined) updater.byHand = { why, command: commandFor(at, why, version ?? own, root) };
+      if (why !== undefined) {
+        const command = commandFor(at, why, version ?? own, root);
+        updater.byHand = { why, command, ...(isWindows && { inPowerShell: true }) };
+      }
       return version;
     },
     get: (version, onShare) => get(place as Place, version, onShare),
     change: async (version) => {
+      const words = ["replace", version, ...(hasWindow() ? ["window"] : [])];
+      const failed = () => readJson<Refused>(refusedFile(home))?.why;
+      if (isWindows) {
+        rmSync(refusedFile(home), { force: true });
+        // It writes the log itself, and nothing else says when it has ended.
+        await startUnseen([at, ...words]);
+        for (const until = Date.now() + CHANGED_MS; Date.now() < until && failed() === undefined;)
+          await Bun.sleep(LOOK_MS);
+        throw new Error(failed() ?? NOT_PUT);
+      }
       const log = openSync(logOf(home), "a", 0o600);
       const { VEYNODE_HOME: _, ...env } = process.env;
       // It ends this one, so it is none of its children: it goes on like the terminals do.
-      const child = Bun.spawn([at, "replace", version, ...(hasWindow() ? ["window"] : [])], {
+      const child = Bun.spawn([at, ...words], {
         cwd: homedir(),
         // The person's shell may name another folder than the one this runs on.
         env: here.isUsual ? env : { ...env, VEYNODE_HOME: root },
@@ -111,7 +136,7 @@ export function updaterFor(here: Here, isBackground: boolean, hasWindow: () => b
       child.unref();
       closeSync(log);
       await child.exited;
-      throw new Error(readJson<Refused>(refusedFile(home))?.why ?? "It could not be put in the place of this one");
+      throw new Error(failed() ?? NOT_PUT);
     },
   };
   return updater;

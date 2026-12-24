@@ -2,18 +2,25 @@ import type { ByHand } from "@veynode/protocol";
 import {
   accessSync,
   constants,
+  cpSync,
   existsSync,
   lstatSync,
+  mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
+  rmdirSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
+  writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
-import { answerOf } from "../programs";
+import { answerOf, isWindows } from "../programs";
+import { onceFreeSync, tidyAway } from "../store/held";
 import { LINK } from "./service";
 
 export const KIND = `${process.platform}-${process.arch}`;
@@ -77,40 +84,112 @@ const realpathOr = (file: string): string => {
   }
 };
 
+/** The names in there that are no version: see `install.ps1`. */
+const [CURRENT, BIN] = ["current", "bin"];
+
+/** As install.ps1 does it: each version in a folder of its own, a link to that folder, and a command that names it. */
+function fromPowerShell(programs: string, old: string): Place {
+  const folderOf = (version: string) => join(programs, version);
+  const current = join(programs, CURRENT);
+  const lead = (version: string) => {
+    // Only the link goes, and not where it leads.
+    if (lstatSync(current, { throwIfNoEntry: false })) onceFreeSync(() => unlinkSync(current));
+    // A junction takes no right that only an administrator has.
+    symlinkSync(folderOf(version), current, "junction");
+    mkdirSync(join(programs, BIN), { recursive: true });
+    const command = `@"%~dp0..\\${version}\\vn.exe" %* & exit /b\r\n`;
+    onceFreeSync(() => writeFileSync(join(programs, BIN, "vn.cmd"), command));
+  };
+  return {
+    ...{ folderOf, program: "veynode.exe", hasCommand: false },
+    prepare: async (version) => ({
+      put: () => {
+        lead(version);
+        const keep = () => {
+          // What still runs, as this one does, goes the next time.
+          for (const name of readdirSync(programs))
+            if (![version, CURRENT, BIN].includes(name)) tidyAway(join(programs, name));
+        };
+        return { program: join(folderOf(version), "vn.exe"), undo: () => lead(basename(dirname(old))), keep };
+      },
+    }),
+  };
+}
+
+/**
+ * Moves a folder. Windows moves none with a program in it that runs, but it does move that program: so there it goes file
+ * by file. All of it or nothing.
+ */
+export function moveAll(from: string, to: string, windows = isWindows): void {
+  if (!windows) return renameSync(from, to);
+  const moved: [string, string][] = [];
+  try {
+    for (const { name, parentPath } of readdirSync(from, { recursive: true, withFileTypes: true }).filter(
+      (entry) => !entry.isDirectory(),
+    )) {
+      const file = join(parentPath, name);
+      const there = join(to, relative(from, file));
+      mkdirSync(dirname(there), { recursive: true });
+      onceFreeSync(() => renameSync(file, there));
+      moved.push([file, there]);
+    }
+  } catch (error) {
+    for (const [file, there] of moved.reverse()) onceFreeSync(() => renameSync(there, file));
+    throw error;
+  }
+  // Only empty folders are left. One that somebody is in stays, which is in nobody's way.
+  tidyAway(from);
+}
+
+async function copyAll(from: string, to: string): Promise<void> {
+  if (isWindows) return cpSync(from, to, { recursive: true });
+  // Not `cpSync`: links and rights stay as they are.
+  const said = await answerOf(["cp", "-R", "-p", "-P", from, to], process.env, 5 * 60_000);
+  if (said?.code !== 0) throw new Error(said?.text.trim() ?? "it took too long");
+}
+
 /** As `npm install -g` does it: the package is another one, at the same place. `cli`: its folder. */
 function fromNpm(cli: string, updates: string, old: string): Place {
   const folderOf = (version: string) => join(updates, version);
   return {
-    ...{ folderOf, program: join("node_modules", `${NAME}-${KIND}`, "veynode"), hasCommand: true },
+    ...{
+      folderOf,
+      program: join("node_modules", `${NAME}-${KIND}`, `veynode${isWindows ? ".exe" : ""}`),
+      hasCommand: true,
+    },
     prepare: async (version) => {
       // By the names that npm itself gives to what it puts aside, and cleans up after.
       const beside = (what: string) => join(dirname(cli), `.cli-${what}${crypto.randomUUID().slice(0, 8)}`);
       const [coming, before] = [beside("n"), beside("o")];
-      // The other one may be on another disk. Not `cpSync`: links and rights stay as they are.
-      const said = await answerOf(["cp", "-R", "-p", "-P", folderOf(version), coming], process.env, 5 * 60_000);
-      if (said?.code !== 0) {
-        rmSync(coming, { recursive: true, force: true });
-        throw new Error(`It could not be put beside ${cli}: ${said?.text.trim() ?? "it took too long"}`);
+      // On Windows the program of an earlier update still ran, and could not go.
+      if (isWindows)
+        for (const name of readdirSync(dirname(cli))) if (name.startsWith(".cli-o")) tidyAway(join(dirname(cli), name));
+      try {
+        // The other one may be on another disk.
+        await copyAll(folderOf(version), coming);
+      } catch (error) {
+        tidyAway(coming);
+        throw new Error(`It could not be put beside ${cli}: ${(error as Error).message}`, { cause: error });
       }
       return {
         put: () => {
-          renameSync(cli, before);
+          moveAll(cli, before);
           try {
-            renameSync(coming, cli);
+            moveAll(coming, cli);
           } catch (error) {
-            renameSync(before, cli);
+            moveAll(before, cli);
             throw error;
           }
           return {
             program: old,
             undo: () => {
-              renameSync(cli, coming);
-              renameSync(before, cli);
-              rmSync(coming, { recursive: true, force: true });
+              moveAll(cli, coming);
+              moveAll(before, cli);
+              tidyAway(coming);
             },
             keep: () => {
-              rmSync(before, { recursive: true, force: true });
-              rmSync(updates, { recursive: true, force: true });
+              tidyAway(before);
+              tidyAway(updates);
             },
           };
         },
@@ -121,7 +200,9 @@ function fromNpm(cli: string, updates: string, old: string): Place {
 
 const mayWrite = (folder: string) => {
   try {
-    accessSync(folder, constants.W_OK);
+    // Windows only says there whether it is marked as read-only.
+    if (isWindows) rmdirSync(mkdtempSync(join(folder, ".vn-")));
+    else accessSync(folder, constants.W_OK);
     return true;
   } catch {
     return false;
@@ -137,10 +218,18 @@ const nameIn = (folder: string): unknown => {
 };
 
 /** `why`: another version cannot take its place. `root`: Veynode's folder. */
-export function placeOf(program: string, root: string, link = LINK): Place | { why: ByHand["why"] } {
+export function placeOf(
+  program: string,
+  root: string,
+  link = LINK,
+  windows = isWindows,
+): Place | { why: ByHand["why"] } {
   const old = realpathSync(program);
   const programs = join(root, "program");
-  if (isIn(old, programs)) return mayWrite(programs) ? fromScript(programs, old, link) : { why: "permission" };
+  if (isIn(old, programs)) {
+    if (!mayWrite(programs)) return { why: "permission" };
+    return windows ? fromPowerShell(programs, old) : fromScript(programs, old, link);
+  }
   // <cli>/node_modules/@veynode/cli-darwin-arm64/veynode: others than npm put the two side by side, or link them.
   const cli = resolve(dirname(old), "../../..");
   if (!cli.endsWith(join("node_modules", NAME)) || nameIn(cli) !== NAME) return { why: "unknown" };
@@ -150,8 +239,11 @@ export function placeOf(program: string, root: string, link = LINK): Place | { w
 /** What a person types for it. `at`: where this program is. */
 export function commandFor(at: string, why: ByHand["why"], version: string, root: string): string {
   const old = realpathOr(at);
-  if (isIn(old, join(root, "program"))) return "curl -fsSL https://veynode.com/next/install.sh | sh";
+  if (isIn(old, join(root, "program")))
+    return isWindows
+      ? "irm https://veynode.com/next/install.ps1 | iex"
+      : "curl -fsSL https://veynode.com/next/install.sh | sh";
   if (old.includes(`${sep}.bun${sep}`)) return `bun install -g ${NAME}@${version}`;
   if (old.includes(`${sep}.pnpm${sep}`)) return `pnpm add -g ${NAME}@${version}`;
-  return `${why === "permission" ? "sudo " : ""}npm install -g ${NAME}@${version}`;
+  return `${why === "permission" && !isWindows ? "sudo " : ""}npm install -g ${NAME}@${version}`;
 }

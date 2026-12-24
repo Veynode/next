@@ -90,9 +90,16 @@ async function answer({ name, words, options }: Command): Promise<string | undef
       const here = findHere();
       const { cutLog, logOf, sayWhen, shellEnvironment } = await import("./main/background");
       cutLog(logOf(home));
-      sayWhen();
+      sayWhen(logOf(home));
       Object.assign(process.env, await shellEnvironment(here.program));
       return void (await run(here, true));
+    }
+    // What Windows starts instead, which looks after that one.
+    case "keep": {
+      const { logOf, sayWhen } = await import("./main/background");
+      sayWhen(logOf(home));
+      await (await import("./main/service")).keepRunning([...findHere().program, "run"]);
+      return process.exit();
     }
     // What the shell that started it has set. It is between two marks, as that may say something too.
     case "environment":
@@ -105,8 +112,8 @@ async function answer({ name, words, options }: Command): Promise<string | undef
       return (await import("./main/alone")).becomeAlone(words);
     // `words`: the version that takes the place of this one, and whether the window was open.
     case "replace": {
-      const { sayWhen } = await import("./main/background");
-      sayWhen();
+      const { logOf, sayWhen } = await import("./main/background");
+      sayWhen(logOf(home));
       await (await import("./main/updater")).replace(findHere(), words[0]!, words[1] === "window");
       return process.exit();
     }
