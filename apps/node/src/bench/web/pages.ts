@@ -36,6 +36,7 @@ import { type BrowserEvent, type BrowserLink, BrowserProcess, type Fields } from
 import { AgentBrowser, type AgentBrowserProgram, type Reached } from "./agent-browser";
 import { OwnBrowser } from "./electron";
 import { type FoundBrowser, foundBrowsers } from "./engines";
+import { type Agent, agentFor, agentOf } from "./headless";
 import { CRASHED, Hangs, Look, type PageSize } from "./look";
 import { loadRecorder, RecordedCast, recorderSwitches } from "./recorder";
 import { NotLinked, YourBrowser } from "./yours";
@@ -56,6 +57,8 @@ type Running = {
   opening: number;
   /** Whether it makes a video of a page. */
   films: boolean;
+  /** What it says of itself, where it would say that it has no window. */
+  agent?: Agent | undefined;
 };
 /** What an agent that looks at a page has to know of it: why it answers nothing now, and what it asks if that is why. */
 type State = { stopped?: string | undefined; dialog?: Dialog | undefined };
@@ -790,7 +793,7 @@ export class WebPages {
     this.#pages.set(sessionId, { tab, page });
     // In the person's own browser it is as large as their window, until somebody watches it from elsewhere.
     if (isYours(engine) && !size) await browser.process.send("Page.enable", {}, sessionId);
-    else page.size = await shape(browser.process, sessionId, size ?? USUAL);
+    else page.size = await shape(browser, sessionId, size ?? USUAL);
     return page;
   }
 
@@ -840,7 +843,9 @@ export class WebPages {
     else if (method === "Veynode.show") await this.#picture(tab, page, params as WebShow);
     else if (method === "Veynode.hide") await this.#picture(tab, page, undefined);
     else {
-      const done = await page.browser.process.send(method, params, page.sessionId);
+      const { process, agent } = page.browser;
+      const asked = method === "Emulation.setUserAgentOverride" ? agentFor(agent, params) : params;
+      const done = await process.send(method, asked, page.sessionId);
       if (method === "Input.dispatchKeyEvent" && !params.text) pressed(page);
       return done;
     }
@@ -1206,6 +1211,8 @@ export class WebPages {
       await process.end();
       return await this.#startBrowser(id, onEnd);
     }
+    // Before it tells of new pages: this takes one for a moment.
+    running.agent = await agentOf(process, id);
     await process.send("Target.setDiscoverTargets", { discover: true });
     await process.send("Browser.setDownloadBehavior", { behavior: "deny" });
     return running;
@@ -1228,7 +1235,7 @@ async function openIn(browser: Running, how: Fields): Promise<string> {
   }
 }
 
-async function attach({ id, process }: Running, targetId: string): Promise<string> {
+async function attach({ id, process, agent }: Running, targetId: string): Promise<string> {
   const { sessionId } = (await process.send("Target.attachToTarget", { targetId, flatten: true })) as {
     sessionId: string;
   };
@@ -1238,6 +1245,8 @@ async function attach({ id, process }: Running, targetId: string): Promise<strin
   else if (id !== OWN_ENGINE) {
     await process.send("Security.enable", {}, sessionId);
     await process.send("Security.setOverrideCertificateErrors", { override: true }, sessionId);
+    // Each session has its own: with the one before, this went too.
+    if (agent) await process.send("Emulation.setUserAgentOverride", agent, sessionId);
   }
   return sessionId;
 }
@@ -1247,7 +1256,7 @@ async function attach({ id, process }: Running, targetId: string): Promise<strin
  * windows. The size it has then.
  */
 async function shape(
-  process: BrowserLink,
+  { process, agent }: Running,
   sessionId: string,
   { width, height, mobile, isDark }: PageSize,
 ): Promise<Fields> {
@@ -1264,7 +1273,7 @@ async function shape(
   const { product } = await process.send("Browser.getVersion");
   const [, version = ""] = /\/(\d+)/.exec(product as string) ?? [];
   await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-  await send("Emulation.setUserAgentOverride", { ...phoneAgent(version, width) });
+  await send("Emulation.setUserAgentOverride", agentFor(agent, { ...phoneAgent(version, width) }));
   return size;
 }
 
