@@ -138,6 +138,17 @@ test("a branch goes back to a commit with the files of now or of then, and forwa
   expect(await run("status", "--porcelain")).toBe("?? .gitignore\n?? new.txt");
 });
 
+test("what a sparse checkout leaves out is not gone after a reset and back", async () => {
+  const first = await commit("first", { "a.txt": "a\n" });
+  const last = await commit("last", { "c.txt": "c\n" });
+  await run("sparse-checkout", "set", "--no-cone", "/a.txt");
+  const repository = await open();
+  await repository.reset(last, first, true);
+  await repository.reset(first, last, true);
+  expect(existsSync(join(top, "c.txt"))).toBe(false);
+  expect(brief((await repository.status()).uncommitted)).toEqual([]);
+});
+
 test("a commit that a hook or somebody else makes meanwhile is not lost", async () => {
   const { repository, first, last } = await twoBranches();
   // As late as it gets: when the branch is about to move.

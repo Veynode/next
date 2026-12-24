@@ -985,7 +985,8 @@ export class Repository {
         const env = { GIT_INDEX_FILE: join(folder, "index") };
         if (existsSync(index)) await copyIndex(index, env.GIT_INDEX_FILE);
         const go = (here: string, there: string) => bring(this.#run, this.#top, here, there, env, folder);
-        await (files ? go(from, to) : this.#git(["read-tree", "--reset", "-i", to], { env, timeout: LONG_MS }));
+        // Not `read-tree`: that forgets which files a sparse checkout leaves out. With a path the branch stays where it is.
+        await (files ? go(from, to) : this.#git(["reset", "--quiet", to, "--", "."], { env, timeout: LONG_MS }));
         try {
           // A new branch at the same commit needs no lock.
           const on = await this.#line(["symbolic-ref", "--quiet", "HEAD"]).catch(() => "");
