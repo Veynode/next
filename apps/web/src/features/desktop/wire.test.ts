@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import { codecOf } from "../../shell/frames"
-import { ackOf, inputOf, KEYS, maskOf, notchesOf, readMessage, speechOf } from "./wire"
+import { ackOf, inputOf, KEYS, keyThere, maskOf, notchesOf, readMessage, speechOf } from "./wire"
 
 const hex = (bytes: Uint8Array) => bytes.toHex()
 const HEAD = "4e534c3101"
@@ -52,4 +52,14 @@ test("a wheel goes as far there as here, by a line on a Mac and by a click of a 
   // In Firefox, which may say lines.
   expect(down(wheel(3, undefined, 1))).toEqual([3, 1])
   expect(down(wheel(200))).toEqual([25, 2])
+})
+
+test("Command on a Mac's keyboard is Control on another system", () => {
+  expect(["MetaLeft", "MetaRight", "KeyC"].map((code) => keyThere(code, true, "linux"))).toEqual([
+    "ControlLeft",
+    "ControlRight",
+    "KeyC",
+  ])
+  expect(keyThere("MetaLeft", true, "mac")).toBe("MetaLeft")
+  expect(keyThere("MetaLeft", false, "linux")).toBe("MetaLeft")
 })

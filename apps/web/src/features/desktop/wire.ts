@@ -139,6 +139,11 @@ export function notchesOf(e: Wheel, system: DesktopSystem): { x: number; y: numb
   return { x: of(e.deltaX, e.wheelDeltaX), y: of(e.deltaY, e.wheelDeltaY) }
 }
 
+/** The key that does there what this one does here: ⌘ on a Mac's keyboard is Ctrl elsewhere. */
+export function keyThere(code: string, isMac: boolean, system: DesktopSystem): string {
+  return isMac && system !== "mac" ? code.replace("Meta", "Control") : code
+}
+
 /** The keys by their place on the keyboard (`KeyboardEvent.code`), as USB numbers them. */
 export const KEYS: Partial<Record<string, number>> = {}
 const number = (first: number, codes: string) => codes.split(" ").forEach((code, i) => (KEYS[code] = first + i))

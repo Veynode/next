@@ -4,7 +4,7 @@ import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "rea
 import { glide } from "./glide"
 import { isModifier, LostKeys, Modifiers } from "./lost-keys"
 import { reachOf, trackpad, type Way } from "./trackpad"
-import { codeOf, type Input, KEYS, LINE_PX, MOST_NOTCHES, notchesOf, type Place } from "./wire"
+import { codeOf, type Input, KEYS, keyThere, LINE_PX, MOST_NOTCHES, notchesOf, type Place } from "./wire"
 
 /** A finger on a button of the trackpad moves the pointer when it has gone so far. */
 const STILL_PX = 6
@@ -17,6 +17,7 @@ const pressed: Record<number, number> = { 0: 1, 1: 2, 2: 3 }
  * those of the app, and the space on the other side, which they pull in.
  */
 const SWIPES: Record<Way, string> = { up: "ArrowUp", down: "ArrowDown", left: "ArrowRight", right: "ArrowLeft" }
+const isMac = () => /Mac|iP(hone|ad|od)/.test(navigator.userAgent)
 const between = (value: number) => Math.max(0, Math.min(1, value))
 
 /** Where the picture is in the canvas's box, which it does not fill. */
@@ -137,7 +138,7 @@ export function useHands({
   const counts = useEffectEvent(() => lost.counts(live))
   /** Before a key or a click that goes together with them. */
   const tellModifiers = useEffectEvent((e: KeyboardEvent | MouseEvent) => {
-    if (live) for (const code of modifiers.missing(e)) key(code, true)
+    if (live) for (const code of modifiers.missing(e)) key(keyThere(code, isMac(), system), true)
   })
   const zoom = useEffectEvent(onZoom)
   const drag = useEffectEvent(onDrag)
@@ -344,9 +345,10 @@ export function useHands({
     }
     const key = (e: KeyboardEvent) => {
       const down = e.type === "keydown"
+      const known = KEYS[keyThere(e.code, isMac(), system)]
       // The keys of an input method make a word, which comes when it is done.
       if (e.isComposing || e.keyCode === 229) {
-        if (!down && modifiers.change(e.code, false, false)) tell({ type: "key", down, key: KEYS[e.code]! })
+        if (!down && modifiers.change(e.code, false, false)) tell({ type: "key", down, key: known! })
         return e.isComposing ? composes() : void counts()
       }
       // A Mac says "down" when Caps Lock goes on and "up" when it goes off, so what counts is the state.
@@ -357,7 +359,6 @@ export function useHands({
         if (locked !== capsLock.current) tellKeys(["CapsLock"])
         capsLock.current = locked
       }
-      const known = KEYS[e.code]
       if (known === undefined) return
       e.preventDefault()
       e.stopPropagation()
@@ -403,6 +404,6 @@ export function useHands({
       el.removeEventListener("blur", blur)
       blur()
     }
-  }, [active, field, lost, modifiers])
+  }, [active, system, field, lost, modifiers])
   return { held, hold, press, roll }
 }
