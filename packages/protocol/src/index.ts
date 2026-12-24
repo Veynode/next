@@ -2,16 +2,34 @@
 export const PROTOCOL_VERSION = 50;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 24;
+/*
+ * What a computer has since when, for the page of a newer one. At a merge that changes the version these change with it,
+ * and Git shows no conflict for them.
+ */
+/** Since this one a chat can have the screen of its computer beside it: the tab `desktop`. */
+export const DESKTOP_PROTOCOL = 25;
+/** Since this one a computer gives a picture of its screen: `desktop/picture`. */
+export const PICTURE_PROTOCOL = 27;
 /** Since this one, `session/prompt` and `session/unqueue` can be asked again when nobody knows whether they arrived. */
 export const ASKED_AGAIN_PROTOCOL = 28;
+/** Since this one pages are shown in the person's own browser. One before started another one of that kind. */
+export const YOURS_PROTOCOL = 35;
+/** Since this one a computer says which sites may know the person: `web/sites`. */
+export const SITES_PROTOCOL = 35;
 /** Since this one a computer can get agents that Veynode does not know by itself: `agent/store`, `agent/add`. */
 export const STORE_PROTOCOL = 41;
+/** Since this one agents use the screens of other computers. */
+export const OTHERS_PROTOCOL = 42;
 /** Since this one a computer can say when an agent waits or is done: `notices/set`, `notices/attend`. */
 export const NOTICES_PROTOCOL = 43;
 /** Since this one a computer says what is left of the account of an agent: `session/quota`. */
 export const QUOTA_PROTOCOL = 44;
 /** Since this one an MCP server can be changed: `server/edit`. */
 export const EDIT_SERVER_PROTOCOL = 45;
+/** Since this one a chat can be put away: `session/archive`. */
+export const ARCHIVE_PROTOCOL = 47;
+/** Since this one a computer makes a folder: `folder/create`. */
+export const CREATE_FOLDER_PROTOCOL = 47;
 /** Since this one a chat can have the screen of another computer beside it: the tab `screen`. */
 export const SCREEN_PROTOCOL = 48;
 /** Since this one a computer gets its own updates: `update/check`, `update/now`. */

@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { SettingButton } from "@veynode/chat"
 import { useMode } from "@veynode/navigation/react"
+import { CREATE_FOLDER_PROTOCOL } from "@veynode/protocol"
 import {
   Action,
   Actions,
@@ -34,9 +35,6 @@ import { FolderIcon } from "../../shell/FolderIcon"
 import { useShake } from "../../shell/use-shake"
 import { folderName, NO_FOLDER } from "./folder-name"
 import { folderQuery } from "./queries"
-
-/** The first version that makes a folder. */
-const CREATE_SINCE = 47
 
 export type FolderPickerProps = {
   /** The computer it is on. */
@@ -236,7 +234,7 @@ function useWalk(place: Place, from: string | undefined) {
     if (to === path) void asked.refetch()
     else setPath(to)
   }
-  return { folder, problem, go, creates: place.view.protocol >= CREATE_SINCE, naming, setNaming }
+  return { folder, problem, go, creates: place.view.protocol >= CREATE_FOLDER_PROTOCOL, naming, setNaming }
 }
 
 /** A new folder, as the first row of the list, with its name still to be written. Once it is made one is in it, and still has to choose it: the name may be wrong. */
