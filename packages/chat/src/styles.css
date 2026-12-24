@@ -34,14 +34,14 @@ html[data-stack-tight] [data-slot="chat-room"] {
   z-index: -1;
   left: 0;
   right: 0;
-  top: -4px;
-  bottom: calc(-18px - var(--stack-inset-bottom, 0px)); /* to the end of the pane */
+  top: var(--fade-top, -4px);
+  bottom: calc(var(--fade-end, -18px) - var(--stack-inset-bottom, 0px)); /* to the end of the pane */
   background: linear-gradient(to bottom, transparent 0, var(--composer-fade-color) var(--fade, 26px));
   pointer-events: none;
 }
 /* With the agent's settings under the composer, the end is that line further down. */
-[data-slot="chat-compose"]:has([data-slot="config-bar"]) [data-slot="composer-frame"]::before {
-  bottom: calc(var(--config-bar-closer) - 46px - var(--stack-inset-bottom, 0px));
+[data-slot="chat-compose"]:has([data-slot="config-bar"]) {
+  --fade-end: calc(var(--config-bar-closer) - 46px);
 }
 
 /* So do the words under a title bar that lies over the talk: they go from just below it, and are gone behind its title.
@@ -180,7 +180,7 @@ html[data-stack-tight] [data-slot="chat-room"] {
 }
 
 /* A command the person ran: the bubble is its panel. */
-[data-slot="bubble"][data-variant="muted"]:has([data-slot="terminal"]) [data-slot="bubble-content"] {
+[data-slot="bubble"][data-variant="muted"] [data-slot="bubble-content"]:has([data-slot="terminal"]) {
   padding-block: 8px;
 }
 :is([data-slot="bubble"], [data-slot="sent-text"]) :is([data-slot="terminal"], [data-slot="code-block"]) {
@@ -577,9 +577,9 @@ html[data-stack-tight] [data-slot="chat-room"] {
 }
 /* The talk fades from its upper edge on, and is gone where it always is, a little way down the composer: beside it too
    the words go on to that. */
-[data-slot="chat-compose"]:has([data-slot="background-shelf"][data-shown]) [data-slot="composer-frame"]::before {
+[data-slot="chat-compose"]:has([data-slot="background-shelf"][data-shown]) {
   --fade: 58px;
-  top: -36px;
+  --fade-top: -36px;
 }
 /* What helps when no answer comes, in the line under the talk: as high with these words as without. It is there to be
    pressed, and among quiet words it has to look so. Its ground reaches out of the column, so that the words stand in it. */
@@ -650,6 +650,7 @@ html[data-stack-tight] [data-slot="chat-room"] {
     color: var(--done);
   }
   > [data-slot="button"] {
+    z-index: 1; /* over the row, all of which may be a button */
     padding-inline: 10px;
     color: var(--muted-foreground);
   }
@@ -670,9 +671,6 @@ html[data-stack-tight] [data-slot="chat-room"] {
   &:has(p > button) {
     border-radius: var(--corner-inner);
 
-    > [data-slot="button"] {
-      z-index: 1;
-    }
     &:active {
       background: var(--muted);
     }
@@ -1312,24 +1310,27 @@ html[data-stack-tight] [data-slot="chat-room"] {
 [data-slot="chat-action"] {
   position: relative;
   gap: 6px;
+  max-width: var(--beside-news, none);
   padding-inline: 12px 14px;
   pointer-events: auto;
 }
-[data-slot="chat-room"]:has([data-slot="chat-action"]) [data-slot="scroll-to-end"] {
+[data-slot="chat-room"][data-action] [data-slot="scroll-to-end"] {
   inset-inline: max(16px, (100% - 48rem) / 2);
   bottom: calc(var(--composer-inset, 0px) - 36px);
   margin-inline-end: 0;
 }
 /* On a narrow phone its words make room for those of the other. */
-[data-slot="chat-room"]:has([data-news]) [data-slot="chat-action"] {
-  max-width: calc(100% - 163px);
-}
-[data-slot="chat-room"]:has([data-news="asks"]) [data-slot="chat-action"] {
-  max-width: calc(100% - 187px);
+[data-slot="chat-room"][data-action] {
+  &:has([data-news]) {
+    --beside-news: calc(100% - 163px);
+  }
+  &:has([data-news="asks"]) {
+    --beside-news: calc(100% - 187px);
+  }
 }
 /* For a finger, what can be done with a selection is in its place. */
 @media (pointer: coarse) {
-  [data-slot="transcript"]:has([data-slot="selection-bar"]) [data-slot="scroll-to-end"] {
+  [data-slot="scroll-to-end"]:has(~ * > [data-slot="selection-bar"]) {
     visibility: hidden;
   }
 }
@@ -1398,10 +1399,14 @@ html[data-stack-keyboard="leaving"]
 }
 /* On a phone on its side the keyboard leaves room for the words alone. Those of an answer to the agent's question, that
    is: the composer would be over them, and the button above it. */
-html[data-stack-tight]
-  [data-slot="chat-room"]:has([data-slot="question"] :is(input, textarea):focus)
-  :is([data-slot="chat-compose"], [data-slot="scroll-to-end"]) {
-  display: none;
+[data-slot="chat-room"]:has([data-slot="question"] :is(input, textarea):focus) {
+  --beside-answer: none;
+}
+html[data-stack-tight] [data-slot="chat-compose"] {
+  display: var(--beside-answer, block);
+}
+html[data-stack-tight] [data-slot="scroll-to-end"] {
+  display: var(--beside-answer, flex);
 }
 /* Without a room, where a chat begins, the line stays: that is when one chooses. Only here it has no place. */
 html[data-stack-tight] [data-slot="config-bar"]:not([data-slot="chat-room"] *) {

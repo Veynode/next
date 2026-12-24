@@ -52,6 +52,7 @@ export function ChatRoom({ children, composer, action, chat, fadeColor }: ChatRo
         ref={room}
         data-slot="chat-room"
         data-chat={chat}
+        data-action={action ? "" : undefined}
         className="relative flex min-h-0 flex-1 flex-col"
         style={fadeColor ? ({ "--composer-fade-color": fadeColor } as CSSProperties) : undefined}
       >

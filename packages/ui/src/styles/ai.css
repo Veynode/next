@@ -80,7 +80,7 @@
   border-radius: var(--corner-panel);
 }
 @media (hover: hover) {
-  [data-slot="tool"]:not(:has([data-slot="tool-header"][data-panel-open])) [data-slot="tool-header"]:hover {
+  [data-slot="tool-header"]:not([data-panel-open]):hover {
     background: var(--surface-2);
     border-radius: var(--corner-panel);
   }
