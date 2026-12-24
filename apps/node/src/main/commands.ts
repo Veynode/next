@@ -24,6 +24,7 @@ import {
   startsByItself,
   stop,
 } from "./background";
+import { greet } from "./greeting";
 import { login, logout, readWish } from "./login";
 import { gatewayWords, keepGateway, ownGateway, usualGateway } from "./own-gateway";
 import { isYes, person } from "./person";
@@ -44,7 +45,7 @@ export async function start(here: Here, options: Options): Promise<string | unde
   const said = await startHere(here);
   // Later the person knows where it is, and a page that is open connects by itself.
   if (here.isFirst && process.stdout.isTTY) show(pageOf(here));
-  return options.gateway ? `${said}\n${gatewayWords(ownGateway(here.home)!)}` : said;
+  return greet(options.gateway ? `${said}\n${gatewayWords(ownGateway(here.home)!)}` : said);
 }
 
 /** `run`: in this terminal, as from its source it is not a program of its own that the system could start. */

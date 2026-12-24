@@ -22,6 +22,7 @@ import { OwnAppStore } from "../store/own-apps";
 import { PushStore } from "../store/push-store";
 import { SessionStore } from "../store/session-store";
 import { type Here, pageOf, portIsTaken } from "./background";
+import { greet } from "./greeting";
 import { placeHolder } from "./holder";
 import { ownGateway, portTaken, usualGateway } from "./own-gateway";
 import { lasting } from "./service";
@@ -177,7 +178,7 @@ export async function runNode(here: Options): Promise<void> {
   const gateway = startGateway?.();
   // The log of a container or a service is read by others too: without the key.
   if (isBackground) console.log(`Veynode ${version} runs`);
-  else console.log(`Veynode runs: ${process.stdout.isTTY ? pageOf(here) : here.origin}\nCtrl+C ends it`);
+  else console.log(greet(`Veynode runs: ${process.stdout.isTTY ? pageOf(here) : here.origin}\nCtrl+C ends it`));
 
   let stopping: Promise<void> | undefined;
   const stop = () =>
