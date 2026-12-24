@@ -6,6 +6,7 @@ import { type House, houseTools } from "./person-tools";
 import { runTool } from "./tool";
 
 const DAY = 24 * 3600_000;
+const DIED = "node /dice.js --token S3CRET is not there";
 
 function setup(answer = "once", shownOn = 1) {
   const chat = (id: string, days: number, more: Partial<Session> = {}): Session => ({
@@ -61,7 +62,9 @@ function setup(answer = "once", shownOn = 1) {
       },
     },
     servers: {
-      list: () => [{ name: "dice", target: "node /dice.js", status: "off", switchedOff: true }],
+      list: () => [
+        { name: "dice", target: "node /dice.js --token S3CRET", status: "failed", error: DIED, switchedOff: true },
+      ],
       switch: (name, on) => void did.push(`switch ${name} ${on}`),
     },
     agents: {
@@ -128,6 +131,13 @@ test("deletes only what the person has read the titles of, and never its own cha
   const no = setup("no");
   expect((await no.call("change_chats", { do: "delete", chats: ["old"] })).isError).toBe(true);
   expect(no.did).toEqual([]);
+});
+
+test("the settings do not say what signs a server in", async () => {
+  const { text } = await setup().call("read_settings");
+  expect((JSON.parse(text) as { servers: object[] }).servers).toMatchObject([
+    { target: "node /dice.js --token (hidden)", error: "node /dice.js --token (hidden) is not there" },
+  ]);
 });
 
 test("asks only for a setting that lets agents do more", async () => {

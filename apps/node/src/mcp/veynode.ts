@@ -18,6 +18,7 @@ import type { Terminals } from "../bench/terminals";
 import { BROWSER_INSTRUCTIONS } from "./browser-tool";
 import { COMPUTER_INSTRUCTIONS } from "./computer-tools";
 import { madeBy, type PageUser, siteOf, webTabOf } from "./page-gate";
+import { plainError, plainTarget } from "./plain-target";
 import { PAGE_INSTRUCTIONS, pageTools, reloadPage } from "./page-tools";
 import { type Office, OFFICE_INSTRUCTIONS, officeTools, SEND_TO_CHAT, START_CHAT } from "./letter-tools";
 import { type House, HOUSE_INSTRUCTIONS, houseTools, INSTALL_AGENT, SCHEDULE, SEND_LATER } from "./person-tools";
@@ -322,15 +323,18 @@ function addServerTool(servers: Beside["servers"], offerServer: NonNullable<Besi
       const isRemote = /^https?:/i.test(server);
       // As a browser shows it: letters that only look like others are not in it.
       const target = isRemote ? new URL(server).href : server;
-      const known = servers.all().find((one) => one.name === name);
-      if (known?.info.target !== target) {
+      const known = servers.all().find((one) => one.name === name)?.info.target;
+      // As it is, or as read_settings has it.
+      if (known === undefined || (known !== target && plainTarget(known) !== target)) {
         servers.mustBeFree(name);
         offerServer(name, isRemote ? { url: target, headers: {} } : { command: target, env: {} });
         return "The person is asked now. End your turn: you go on by yourself when they have answered";
       }
-      const tools = (await servers.restart(name)).filter((tool) => isFor("model", tool));
-      const has = tools.map((tool) => tool.name).join(", ") || "no tools";
-      return `It runs, and has: ${has}. What you do not have of that yet is there after this turn`;
+      const has = await servers.restart(name).catch((error: Error) => {
+        throw new Error(plainError(error.message, known), { cause: error });
+      });
+      const names = has.filter((tool) => isFor("model", tool)).map((tool) => tool.name);
+      return `It runs, and has: ${names.join(", ") || "no tools"}. What you do not have of that yet is there after this turn`;
     },
   });
 }

@@ -42,7 +42,9 @@ function setup({ onlyReads = false, output = undefined as string | undefined } =
       own: () => {
         throw new Error("This App is not installed");
       },
-      all: () => [new McpServer("dice", { command: "node /dice.js", env: { KEY: "secret" } }, () => {})],
+      all: () => [
+        new McpServer("dice", { command: "node /dice.js --token made-up", env: { KEY: "secret" } }, () => {}),
+      ],
       mustBeFree: (name) => {
         if (name === "dice") throw new Error("There is already a server called dice");
       },
@@ -196,10 +198,12 @@ test("the person is asked for a new server they can read, and not again for one 
     ["cards", { command: "node /cards.js", env: {} }],
     ["shop", { url: "https://xn--shp-ted.example/mcp", headers: {} }],
   ]);
-  const { text } = await add("dice", "node /dice.js");
+  const { text } = await add("dice", "node /dice.js --token made-up");
   expect(text).toContain("roll");
   expect(text).not.toContain("secret");
-  expect([offered.length, restarted]).toEqual([2, ["dice"]]);
+  // As the agent has read it.
+  await add("dice", "node /dice.js --token (hidden)");
+  expect([offered.length, restarted]).toEqual([2, ["dice", "dice"]]);
 });
 
 test("a terminal is read from its end", async () => {

@@ -19,6 +19,7 @@ import { z } from "zod";
 import type { WebPages } from "../bench/web/pages";
 import type { ConfigStore } from "../store/config";
 import type { Ask, Consent } from "./consent";
+import { plainError, plainTarget } from "./plain-target";
 import type { McpServers } from "./servers";
 import { define, type OwnTool, words } from "./tool";
 
@@ -427,9 +428,9 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
           ...(own.isInstalled ? [{ id: "electron", is: "Veynode's own browser" }] : []),
           ...found.map((one) => ({ id: YOURS_ENGINE + one.id, is: `${one.name}, with the person's own sign-ins` })),
         ],
-        servers: servers.list().map((server) => ({
-          ...{ name: server.name, target: server.target, on: !server.switchedOff },
-          ...{ status: server.status, error: server.error },
+        servers: servers.list().map(({ name: called, target, switchedOff, status, error }) => ({
+          ...{ name: called, target: plainTarget(target), on: !switchedOff, status },
+          error: error && plainError(error, target),
         })),
         appearance: `Of each device by itself. theme: ${THEMES.join(", ")}. color: ${ACCENTS.join(", ")}`,
         agents: agents.installed().map(({ id, name: called }) => ({ id, name: called })),
