@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { GitStatus } from "../git";
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { explain, git } from "./command";
@@ -105,6 +105,23 @@ test("a branch is compared with where it left the main one", async () => {
   expect(brief(status.uncommitted)).toEqual(["new open.txt +1 -0"]);
   expect(await repository.text("wholeBranch", "a.txt")).toMatchObject({ oldText: "one\ntwo\n" });
   await expect(repository.switchTo("nowhere", false)).rejects.toThrow("nowhere");
+});
+
+test("only the files that differ are compared, and none of them is missed", async () => {
+  put("two words *.txt", "x\n");
+  await firstCommit();
+  await run("switch", "--quiet", "--create", "feature");
+  put("a.txt", "three\n");
+  put("src/b.txt", "c\n");
+  await run("commit", "--quiet", "--all", "--message=on the branch");
+  // As on the main branch again, but not committed.
+  put("a.txt", "one\ntwo\n");
+  put("two words *.txt", "y\n");
+  await run("rm", "--quiet", "gone.txt");
+  const { uncommitted, wholeBranch } = await (await open()).status();
+  const both = ["deleted gone.txt +0 -1", "changed two words *.txt +1 -1"];
+  expect(brief(uncommitted)).toEqual(["changed a.txt +2 -1", ...both]);
+  expect(brief(wholeBranch!)).toEqual([both[0]!, "changed src/b.txt +1 -1", both[1]!]);
 });
 
 test("a new branch is pushed to one of its name, and a pull brings what others pushed", async () => {
@@ -239,6 +256,30 @@ test("a change to a file or by a Git command is seen, and looking changes nothin
   } finally {
     watch.stop();
   }
+});
+
+test("what Git ignores is told from what it may show", async () => {
+  put(".gitignore", "dist\n*.log\n");
+  put("kept.log", "in a commit all the same\n");
+  mkdirSync(join(top, "dist"));
+  put("dist/kept.txt", "this too\n");
+  await run("add", "--force", "--all");
+  await firstCommit();
+  const repository = await open();
+  const inside = Array.from({ length: 1000 }, (_, i) => `apps/web/dist/${i % 100}/${i}.js`);
+  mkdirSync(join(top, "apps/web/dist"), { recursive: true });
+  expect(await repository.ignores(["dev.log", "dist/new.txt"])).toBe(true);
+  expect(await repository.ignores(inside)).toBe(true);
+  // With as many further out as are asked about at once.
+  mkdirSync(join(top, "apps/dist"));
+  expect(await repository.ignores([...inside.map((path) => path.replace("web/", "")), ...inside])).toBe(true);
+  for (const path of ["a.txt", "new.txt", "kept.log", "dist/kept.txt", "apps/web/new.ts"])
+    expect(await repository.ignores([path, ...inside])).toBe(false);
+  // It ignores itself, and with it goes what was seen before.
+  mkdirSync(join(top, "own"));
+  put("own/.gitignore", "*\n");
+  expect(await repository.ignores(["own/new.txt"])).toBe(true);
+  expect(await repository.ignores(["own/.gitignore"])).toBe(false);
 });
 
 test("a second worktree is watched where its branch is kept", async () => {

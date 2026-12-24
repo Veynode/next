@@ -246,10 +246,21 @@ export function amendLast(on: boolean): void {
     change({ message: status.message, amend: { commit: status.commit, was: status.message, draft: message } })
 }
 
+/** A file that is as before stays the same object, and is not drawn again: in a long list that takes a while. */
+function asKnown<Of extends GitChanges | null>(before: GitChanges | null | undefined, now: Of): Of {
+  if (!before || !now) return now
+  const known = new Map(before.files.map((file) => [JSON.stringify(file), file]))
+  return { ...now, files: now.files.map((file) => known.get(JSON.stringify(file)) ?? file) }
+}
+
 function hear(changes: Changes): void {
   if (changes.state === state && view.error === undefined) return
   state = changes.state
-  const { status } = changes
+  const status = changes.status && {
+    ...changes.status,
+    uncommitted: asKnown(view.status?.uncommitted, changes.status.uncommitted),
+    wholeBranch: asKnown(view.status?.wholeBranch, changes.status.wholeBranch),
+  }
   const { left, leftBlocks } = stillLeft(view, view.status, status)
   show({ status, hasGit: changes.hasGit !== false, error: undefined })
   // The page that sent it is gone, and the commit was made.

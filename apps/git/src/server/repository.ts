@@ -50,6 +50,15 @@ const MOST_FILES = 300;
 /** What Git calls the kind of a submodule. */
 const SUBMODULE = "160000";
 const MOST_BRANCHES = 200;
+/** So many files that differ are named to Git, which then looks at no others. */
+const MOST_NAMED = 300;
+/** All their names together: Windows takes 32,767 characters for a whole command. */
+const LONGEST_NAMES = 20_000;
+/** Whether Git ignores them it is asked of so many names at once, and so many times: with more a look may be quicker. */
+const MOST_ASKED = 50;
+const MOST_TIMES = 3;
+/** After a change to one of these Git may ignore other files than before. It may well ignore itself. */
+const SAYS_WHAT_IS_IGNORED = /(^|\/)\.git[^/]*$/;
 /** A text larger than this is not shown, and its lines are not counted. */
 const MOST_BYTES = 1024 * 1024;
 /** Where Git looks for a zero byte, too. */
@@ -75,6 +84,8 @@ type Head = {
   /** Against the branch it follows. Undefined when it follows none that is there. */
   distance: { ahead: number; behind: number } | undefined;
   untracked: string[];
+  /** Those Git knows that are not as in the last commit, conflicts too. */
+  changed: string[];
   conflicts: Set<string>;
 };
 
@@ -142,6 +153,28 @@ export class Repository {
     return [this.#top, ...[this.#folder, this.#common].filter((folder) => !folder.startsWith(`${this.#top}/`))];
   }
 
+  /**
+   * Git ignores all of these, so a change to them changes nothing here. False also when that would take long to find
+   * out. What it has in a commit it does not ignore, nor a folder with such a file.
+   */
+  async ignores(paths: string[]): Promise<boolean> {
+    let left = paths;
+    for (let times = 0; times < MOST_TIMES && left.length > 0; times++) {
+      const asked = outermost(left, MOST_ASKED);
+      // It does not take the option that all others get. That none is ignored is an error for it.
+      const how = ["--no-literal-pathspecs", "check-ignore", "-z", "--stdin"];
+      const said = await this.#git(how, { input: [...asked].join("\0") }).catch(() => "");
+      const ignored = new Set(said.toString().split("\0").filter(Boolean));
+      const folders = [...ignored].map((name) => `${name}/`);
+      const isSeen = (path: string) =>
+        (!ignored.has(path) || SAYS_WHAT_IS_IGNORED.test(path)) && !folders.some((folder) => path.startsWith(folder));
+      const seen = left.filter(isSeen);
+      if (seen.length === left.length || seen.some((path) => asked.has(path))) return false;
+      left = seen;
+    }
+    return left.length === 0;
+  }
+
   /** An agent may write all the time, and this is asked again after each time: only what may be another is read. */
   async status(): Promise<GitStatus> {
     await freeFromDead(`${join(this.#folder, "index")}.lock`);
@@ -160,11 +193,17 @@ export class Repository {
           )
         : null;
     this.#bases = { uncommitted: base, ...(left && { wholeBranch: left }) };
+    const since =
+      left && left !== base
+        ? await this.#once("since", `${left} ${base}`, () =>
+            this.#names(["diff-tree", "-r", "--name-only", "--no-renames", left, base]),
+          )
+        : [];
     const uncommitted = this.#changes(base, head);
     const [changes, wholeBranch, distance, message, underWay, wasHere] = await Promise.all([
       uncommitted,
       // Nothing is committed on it yet.
-      left === base ? uncommitted : left ? this.#changes(left, head) : null,
+      left === base ? uncommitted : left ? this.#changes(left, head, since) : null,
       head.distance ?? this.#unpushed(head, hasRemote, refs.refs),
       commit ? this.#messageOf(commit) : "",
       this.#underWay(branch),
@@ -1507,6 +1546,7 @@ export class Repository {
       upstream: null,
       distance: undefined,
       untracked: [],
+      changed: [],
       conflicts: new Set(),
     };
     for (const line of said.toString().split("\0")) {
@@ -1518,8 +1558,10 @@ export class Repository {
         head.distance = { ahead: Math.abs(Number(rest[0])), behind: Math.abs(Number(rest[1])) };
       // Another repository inside this one ends with a slash: its files are its own.
       if (mark === "?" && !line.endsWith("/")) head.untracked.push(line.slice(2));
+      if (mark === "1") head.changed.push(line.split(" ").slice(8).join(" "));
       if (mark === "u") head.conflicts.add(line.split(" ").slice(10).join(" "));
     }
+    head.changed.push(...head.conflicts);
     return head;
   }
 
@@ -1544,11 +1586,14 @@ export class Repository {
     );
   }
 
-  /** `to`: a commit, or the files as they are now. */
-  async #changes(base: string, to: { commit: string } | Head): Promise<GitChanges> {
+  /** `to`: a commit, or the files as they are now. `since`: what the last commit has changed after `base`. */
+  async #changes(base: string, to: { commit: string } | Head, since: string[] = []): Promise<GitChanges> {
     const { untracked, conflicts } = "untracked" in to ? to : { untracked: [], conflicts: new Set<string>() };
     const committed = "untracked" in to ? undefined : to.commit;
-    const said = await this.#git([
+    // Without their names Git compares every file there is, which status has done just now.
+    const named = "untracked" in to ? [...since, ...to.changed] : undefined;
+    const isFew = named && named.length <= MOST_NAMED && named.join(" ").length <= LONGEST_NAMES;
+    const how = [
       "diff",
       "--raw",
       "--no-abbrev",
@@ -1560,7 +1605,9 @@ export class Repository {
       base,
       ...(committed === undefined ? [] : [committed]),
       "--",
-    ]);
+      ...(isFew ? named : []),
+    ];
+    const said = named?.length === 0 ? "" : await this.#git(how);
     const { files, before, after } = readDiff(said.toString());
     for (const path of conflicts) files.set(path, { lines: null, ...files.get(path), path, kind: "conflict" });
     for (const path of untracked) files.set(path, { path, kind: "new", lines: null });
@@ -1634,6 +1681,21 @@ const isRemembered = (error: unknown) =>
 /** `on`: the branch that the person saw, null for none. An agent may have gone to another one since. */
 function refuseOther(on: string | null | undefined, branch: string | null): void {
   if (on !== undefined && on !== branch) throw new Error(OTHER_BRANCH);
+}
+
+/** These paths and the folders they are in, those furthest out first, up to so many. */
+function outermost(paths: string[], most: number): Set<string> {
+  const found = new Set<string>();
+  for (let depth = 1, isAll = false; !isAll; depth++) {
+    isAll = true;
+    for (const path of paths) {
+      const name = path.split("/", depth).join("/");
+      found.add(name);
+      if (found.size === most) return found;
+      if (name !== path) isAll = false;
+    }
+  }
+  return found;
 }
 
 const listOf = ([first, ...others]: string[]) => `${first}${others.length > 0 ? ` and ${others.length} more` : ""}`;
