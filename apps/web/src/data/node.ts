@@ -129,6 +129,12 @@ const nothingYet: NodeView = {
   update: undefined,
   global: undefined,
 }
+/** One of an older version does not say every setting. Then the usual one holds. */
+const wholeConfig = (config: Config): Config => ({
+  ...defaultConfig,
+  ...config,
+  web: { ...defaultConfig.web, ...config.web },
+})
 const notLoaded: SessionView = {
   timeline: emptyTimeline,
   state: EMPTY_STATE,
@@ -939,7 +945,7 @@ export class NodeStore {
           folderIcons: event.folderIcons,
           servers: event.servers,
           ownApps: event.ownApps,
-          config: event.config,
+          config: wholeConfig(event.config),
           computerUse: event.computerUse,
           name: event.name,
           hasDesktop: event.hasDesktop,
@@ -992,7 +998,7 @@ export class NodeStore {
       case "update":
         return this.#show({ update: event.update })
       case "config":
-        return this.#show({ config: event.config })
+        return this.#show({ config: wholeConfig(event.config) })
       case "computers":
         return this.#show({ computers: event.computers })
       case "computer_use":

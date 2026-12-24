@@ -103,6 +103,18 @@ test("it connects when someone wants to know, and shows what the node says", () 
   expect(store.view().sessions).toEqual([])
 })
 
+test("a computer that does not have every setting yet is shown with the usual ones for the others", () => {
+  const { store, sockets } = setup()
+  store.subscribe(() => {})
+  sockets[0]!.hello()
+  // As 0.2.0-beta.4 says them, and one of later whose group has less in it.
+  const { web: _, autoUpdate: __, ...early } = { ...defaultConfig, computerUse: false }
+  sockets[0]!.say({ event: "config", config: early } as unknown as NodeMessage)
+  expect(store.view().config).toEqual({ ...defaultConfig, computerUse: false })
+  sockets[0]!.say({ event: "config", config: { ...early, web: { engine: "electron" } } } as unknown as NodeMessage)
+  expect(store.view().config.web).toEqual({ engine: "electron", closedToAgents: [] })
+})
+
 test("what is taken away is gone at once, and the node hears of it when it cannot be undone any more", async () => {
   const { store, sockets } = setup()
   store.subscribe(() => {})
