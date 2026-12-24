@@ -44,12 +44,15 @@ export async function notices(): Promise<string> {
   ] as const) {
     const [, version] = [...found.keys()].find((name) => name.startsWith(`${program} `))!.split(" ");
     const lock = Bun.TOML.parse(await textAt(`${github}/vercel-labs/${program}/v${version}/${folder}Cargo.lock`));
-    await Promise.all(
-      // Those without a source are its own.
-      (lock as { package: (Package & { source?: string })[] }).package.map(async ({ name, version: its, source }) => {
-        if (source) found.set(`${name} ${its}, in ${program}`, await licenceOfCrate(name, its));
-      }),
-    );
+    // Those without a source are its own.
+    const crates = (lock as { package: (Package & { source?: string })[] }).package.filter(({ source }) => source);
+    // Hundreds at once, and crates.io closes the connection.
+    for (let from = 0; from < crates.length; from += 20)
+      await Promise.all(
+        crates.slice(from, from + 20).map(async ({ name, version: its }) => {
+          found.set(`${name} ${its}, in ${program}`, await licenceOfCrate(name, its));
+        }),
+      );
   }
   const line = "=".repeat(80);
   return [...found]
@@ -77,8 +80,12 @@ async function licenceOfCrate(name: string, version: string): Promise<string> {
   return [`Licence: ${license}`, ...(await Promise.all(texts))].join("\n\n");
 }
 
-async function at(url: string): Promise<Response> {
-  const response = await fetch(url);
+async function at(url: string, tries = 3): Promise<Response> {
+  const response = await fetch(url).catch(async (error: unknown) => {
+    if (tries === 1) throw error;
+    await Bun.sleep(1000);
+    return at(url, tries - 1);
+  });
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   return response;
 }
