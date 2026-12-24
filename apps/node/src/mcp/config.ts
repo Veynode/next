@@ -9,6 +9,8 @@ export type KeptServer = McpServerConfig & {
   switchedOff?: boolean | undefined;
   /** What it said last, so that nobody has to start it to know. */
   entries?: AppEntry[] | undefined;
+  /** Its own icon, as a data URL, or null when it has none. */
+  logo?: string | null | undefined;
   signIn?: KeptSignIn | undefined;
 };
 type Configs = Record<string, KeptServer>;
@@ -31,7 +33,7 @@ export class McpConfigStore {
   }
 
   /** Another thing about one of them. Nothing, when it is not there any more. */
-  change(name: string, change: Pick<KeptServer, "switchedOff" | "entries" | "signIn">): void {
+  change(name: string, change: Pick<KeptServer, "switchedOff" | "entries" | "logo" | "signIn">): void {
     const known = this.#configs[name];
     if (known) this.set(name, { ...known, ...change });
   }

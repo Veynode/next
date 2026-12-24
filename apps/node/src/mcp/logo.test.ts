@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { logoOf } from "./logo";
+import { iconOf, logoOf } from "./logo";
 
 const PNG = { "content-type": "image/png" };
 const page = (head: string) => new Response(`<html><head>${head}</head></html>`);
@@ -45,4 +45,19 @@ test("only a service with a name on the web is asked", async () => {
   await logoOf("https://mine.workers.dev/mcp", get);
   await logoOf("https://api.dev/mcp", get);
   expect(asked.filter((url) => !url.endsWith(".ico"))).toEqual(["https://mine.workers.dev/", "https://api.dev/"]);
+});
+
+test("a server's own icon comes with its name, and never leads to an address", async () => {
+  const drawing = "<svg xmlns='http://www.w3.org/2000/svg'/>";
+  const light = `data:image/svg+xml,${encodeURIComponent(drawing)}`;
+  const icons = [
+    { src: "https://example.com/icon.png" },
+    { src: `data:image/png;base64,${btoa("dark")}`, theme: "dark" },
+    { src: "data:text/html,page" },
+    { src: light },
+  ];
+  expect(await iconOf(icons)).toBe(`data:image/svg+xml;base64,${btoa(drawing)}`);
+  expect(await iconOf(icons.slice(0, 2))).toBe(`data:image/png;base64,${btoa("dark")}`);
+  expect(await iconOf(icons.slice(0, 1))).toBeNull();
+  expect(await iconOf()).toBeNull();
 });

@@ -7,6 +7,7 @@ import { version } from "../../package.json";
 import { searchPath } from "../programs";
 import type { AppView } from "../store/session-store";
 import { wordsOf } from "./config";
+import { iconOf } from "./logo";
 import type { SignIn } from "./sign-in";
 
 /** What Veynode says it can show. Without this a server offers no Apps. */
@@ -14,6 +15,8 @@ const UI = "io.modelcontextprotocol/ui";
 const APP_HTML = "text/html;profile=mcp-app";
 /** A first start may have to download the server. */
 const CONNECT_MS = 60_000;
+/** A page shows a letter instead of the logo then. */
+const LOGO_MS = 6000;
 /** A tool may work for long. The agent, or the person, ends it before this. */
 const CALL_MS = 30 * 60_000;
 
@@ -31,6 +34,9 @@ export type McpServerOptions = {
   /** What the person can open of it by themselves, as it was known last, and what keeps it when it is another. */
   entries?: AppEntry[] | undefined;
   keepEntries?: ((entries: AppEntry[]) => void) | undefined;
+  /** The same of its own icon. Null: it has none. */
+  logo?: string | null | undefined;
+  keepLogo?: ((logo: string | null) => void) | undefined;
   /** For one with an address. */
   signIn?: SignIn | undefined;
 };
@@ -52,6 +58,8 @@ export class McpServer {
   #switchedOff: boolean;
   #entries: AppEntry[];
   readonly #keepEntries: McpServerOptions["keepEntries"];
+  #logo: string | null | undefined;
+  readonly #keepLogo: McpServerOptions["keepLogo"];
   /** What is asked of it now. */
   #asked = 0;
   #idle: Timer | undefined;
@@ -68,6 +76,8 @@ export class McpServer {
     this.#switchedOff = options.switchedOff ?? false;
     this.#entries = options.entries ?? [];
     this.#keepEntries = options.keepEntries;
+    this.#logo = options.logo;
+    this.#keepLogo = options.keepLogo;
   }
 
   get info(): McpServerInfo {
@@ -124,7 +134,12 @@ export class McpServer {
 
   /** Its tools as they are now. */
   tools = async (): Promise<Tool[]> => {
-    const tools = await this.use(toolsOf);
+    const [tools, icons] = await this.use(async (client) => [await toolsOf(client), client.getServerVersion()?.icons]);
+    const logo = await iconOf(icons);
+    if (logo !== this.#logo) {
+      this.#logo = logo;
+      this.#keepLogo?.(logo);
+    }
     const entries = tools
       .filter(isEntry)
       .map((tool) => ({ tool: tool.name, title: titleOf(tool), alone: mayBeAlone(tool) }));
@@ -135,6 +150,14 @@ export class McpServer {
     }
     return tools;
   };
+
+  /** Its own icon, or null. A program that never said is asked now. */
+  async logo(): Promise<string | null> {
+    const mayAsk = "command" in this.config && this.isOn && (this.#status === "off" || this.#status === "connecting");
+    if (this.#logo === undefined && mayAsk)
+      await Promise.race([this.tools().catch(() => undefined), Bun.sleep(LOGO_MS)]);
+    return this.#logo ?? null;
+  }
 
   call = (name: string, args: Record<string, unknown>, options: CallOptions = {}): Promise<CallToolResult> =>
     this.use((client) =>

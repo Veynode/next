@@ -146,10 +146,15 @@ export class McpServers {
     return page;
   }
 
-  /** Asked once for each address, until the node ends. One that was not found is looked for again. */
+  /**
+   * Its own, or else the one of the service behind its address. That is asked once for each address, until the node ends.
+   * One that was not found is looked for again.
+   */
   async logo(name: string): Promise<string | null> {
-    const { config } = this.get(name);
-    if (!("url" in config)) return null;
+    const server = this.get(name);
+    const { config } = server;
+    const own = await server.logo();
+    if (own || !("url" in config)) return own;
     const { url } = config;
     const asked = this.#logos.get(url) ?? logoOf(url);
     this.#logos.set(url, asked);
@@ -193,6 +198,8 @@ export class McpServers {
       switchedOff: config.switchedOff,
       entries: config.entries,
       keepEntries: (entries) => this.#store.change(name, { entries }),
+      logo: config.logo,
+      keepLogo: (logo) => this.#store.change(name, { logo }),
       ...(isRemote ? {} : { idleMs: IDLE_MS }),
       ...(isRemote && !hasKey && { signIn: this.#signInTo(name, config.url) }),
     });

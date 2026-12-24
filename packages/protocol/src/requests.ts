@@ -335,7 +335,7 @@ const requestSchemas = {
   }),
   /** Connects again, and reads its tools again. */
   "server/connect": z.object({ name: serverName }),
-  /** The logo of the service behind its address, as a data URL. Null: it has none. */
+  /** Its own icon, or the logo of the service behind its address, as a data URL. Null: it has none. */
   "server/logo": z.object({ name: serverName }),
   /** One of its Apps is in front of the person: it is not to rest yet. Asked now and then. */
   "server/stay": z.object({ name: serverName }),

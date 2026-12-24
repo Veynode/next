@@ -36,7 +36,7 @@ const page = (type) => ({ ui: { resourceUri: "ui://apps/page", entrypoints: [{ t
 const tool = (name, more) => ({ name, title: name.toUpperCase(), inputSchema: { type: "object" }, ...more });
 const tools = [tool("board", { _meta: page("global") }), tool("beside", { _meta: page("thread") }), tool("send")];
 const answer = {
-  initialize: ({ protocolVersion }) => ({ protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "apps", version: "1" } }),
+  initialize: ({ protocolVersion }) => ({ protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "apps", version: "1", icons: [{ src: "data:image/png;base64,aWNvbg==" }] } }),
   "tools/list": () => ({ tools }),
 };
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
@@ -128,4 +128,17 @@ test("a server is asked at the start when an older Veynode did not keep which of
   expect(store.all().older?.entries?.[0]?.alone).toBe(true);
   expect(servers.get("newer").info.status).toBe("off");
   await servers.close();
+});
+
+test("a program is started once to know its icon, which is kept", async () => {
+  const store = new McpConfigStore(home);
+  store.set("apps", { command: `"${process.execPath}" "${join(home, "apps.cjs")}"`, env: {} });
+  const own = () => new McpServers(new McpConfigStore(home), new OwnAppStore(home), { git: [] });
+  const before = own();
+  expect(await before.logo("apps")).toBe("data:image/png;base64,aWNvbg==");
+  await before.close();
+  const after = own();
+  expect(await after.logo("apps")).toBe("data:image/png;base64,aWNvbg==");
+  expect(after.get("apps").info.status).toBe("off");
+  await after.close();
 });

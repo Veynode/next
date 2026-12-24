@@ -12,13 +12,13 @@ type AppIconProps = {
   size: number | "row"
 }
 
-/** The icon of an MCP server and its Apps: the logo of the service it is of, or a letter. */
+/** The icon of an MCP server and its Apps: its own, the logo of the service it is of, or a letter. */
 export function AppIcon({ place, server, size }: AppIconProps) {
   const target = place.view.servers.find(({ name }) => name === server)?.target ?? ""
   const { data: logo, isLoading } = useQuery({
     queryKey: ["logo", place.id ?? null, server, target],
     queryFn: () => place.node.request("server/logo", { name: server }),
-    enabled: target.startsWith("https://"),
+    enabled: target !== "",
     staleTime: Infinity,
     gcTime: Infinity,
     retryOnMount: false,

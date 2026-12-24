@@ -2,6 +2,7 @@
 const MOST = 150_000;
 const PATIENCE_MS = 6000;
 
+type Named = { src: string; theme?: string | undefined };
 type Get = (url: string, options: { signal: AbortSignal }) => Promise<Response>;
 type Icon = { href: string; rank: number };
 
@@ -23,6 +24,20 @@ export async function logoOf(address: string, get: Get = fetch): Promise<string 
     }
   } catch {
     // Not reached.
+  }
+  return null;
+}
+
+/**
+ * The icon that a server gives with its name, as a data URL. Null: it has none, or only at an address, and what is asked
+ * for there is not for a server to say.
+ */
+export async function iconOf(icons: Named[] = []): Promise<string | null> {
+  const given = icons.filter(({ src }) => /^data:/i.test(src));
+  // It is drawn on white.
+  for (const { src } of [...given.filter(({ theme }) => theme !== "dark"), ...given]) {
+    const icon = await read(new URL(src), fetch).catch(() => null);
+    if (icon) return icon;
   }
   return null;
 }
@@ -53,8 +68,8 @@ async function iconsIn(page: Response): Promise<Icon[]> {
   return icons.toSorted((a, b) => b.rank - a.rank);
 }
 
-async function read(url: URL, get: Get, signal: AbortSignal): Promise<string | null> {
-  if (url.protocol !== "https:") return null;
+async function read(url: URL, get: Get, signal = AbortSignal.timeout(PATIENCE_MS)): Promise<string | null> {
+  if (url.protocol !== "https:" && url.protocol !== "data:") return null;
   const answer = await get(url.href, { signal });
   const type = answer.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
   if (!answer.ok || !/^image\/[\w.+-]+$/.test(type)) return null;
