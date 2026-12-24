@@ -619,21 +619,26 @@ export class Repository {
         if (others.length > 0) throw new Error(`${TAKES_ALONG}${listOf(others)}`);
         await this.#forgetIntents();
         // Git leaves everything as it is because of these, unless they are staged.
-        if (since.length > 0)
-          await this.#git(["update-index", "-z", "--add", "--remove", "--stdin"], {
-            input: since.join("\0"),
-            timeout: LONG_MS,
-          });
+        await this.#stageAgain(since);
         return void (await this.#git([what, "--abort"], { timeout: LONG_MS }));
       }
       if (conflicts.size > 0) throw new Error("There are conflicts to resolve first");
+      const changed = await this.#names(["diff", "--name-only", "--no-renames", "--ignore-submodules=all", "--"]);
+      // Where ours was chosen nothing is staged, but Git remembers that there was a conflict.
+      const were = await this.#names(["ls-files", "--resolve-undo"]);
+      const ofIt = new Set([
+        ...(await this.#changedSince(conflicts)),
+        ...were.map((line) => line.slice(line.indexOf("\t") + 1)),
+      ]);
       if (what === "rebase") {
         if (await asksForMessage(this.#folder))
           throw new Error("A commit of this rebase is to get another message. Go on in a terminal");
-        const others = await this.#names(["diff", "--name-only", "--no-renames", "--ignore-submodules=all", "--"]);
+        const others = changed.filter((path) => !ofIt.has(path));
         if (others.length > 0)
           throw new Error(`Git goes on only when nothing else is changed here, such as ${listOf(others)}`);
       }
+      // As the page shows them. Git would take them as they were when they were resolved.
+      await this.#stageAgain(changed.filter((path) => ofIt.has(path)));
       // What was resolved may be as it was before: then there is no commit to make of it.
       const comesToNothing = async () =>
         what !== "merge" &&
@@ -666,6 +671,14 @@ export class Repository {
       this.#names(["diff", ...how, "--"]),
     ]);
     return changed.filter((path) => staged.includes(path) && !conflicts.has(path));
+  }
+
+  async #stageAgain(paths: string[]): Promise<void> {
+    if (paths.length > 0)
+      await this.#git(["update-index", "-z", "--add", "--remove", "--stdin"], {
+        input: paths.join("\0"),
+        timeout: LONG_MS,
+      });
   }
 
   /** What Git would take back with it that is not of it: somebody has changed that while it waits. */
