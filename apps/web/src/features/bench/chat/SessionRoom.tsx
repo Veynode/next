@@ -185,7 +185,10 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                 beside={beside}
                 isSide={isSide}
                 onStop={() => stop.mutate({ sessionId })}
-                onLater={state.later && (() => navigator.openOverlay("send-later", { param: sessionId }))}
+                // A side chat is for a question of now: nothing tells that one was answered hours later.
+                onLater={
+                  isSide ? undefined : state.later && (() => navigator.openOverlay("send-later", { param: sessionId }))
+                }
                 onTakeBack={takeQueue}
                 onConfigure={(configId, value) => configure.mutate({ sessionId, configId, value })}
                 onForget={(appId) => note.mutate({ sessionId, appId, text: null })}
