@@ -3,10 +3,8 @@ import { createElement } from "react"
 import { AgentDialog } from "./features/agents/AgentDialog"
 import { AnswerDialog } from "./features/agents/AnswerDialog"
 import { DeleteDialog } from "./features/agents/DeleteDialog"
-import { FolderDialog } from "./features/agents/FolderDialog"
 import { RenameDialog } from "./features/agents/RenameDialog"
 import { SessionDialog } from "./features/agents/SessionActions"
-import { TerminalIconDialog } from "./features/agents/TerminalIconDialog"
 import { later, WaitingDialog } from "./shell/later"
 
 const WAITING = createElement(WaitingDialog)
@@ -47,7 +45,7 @@ export const overlays = {
     view: later(async () => (await import("./features/bench/file/FilePicture")).FilePictureOverlay, null),
     bare: true,
   },
-  folder: { view: FolderDialog },
+  folder: { view: later(async () => (await import("./features/agents/FolderDialog")).FolderDialog, WAITING) },
   history: { view: later(async () => (await import("./features/agents/HistoryDialog")).HistoryDialog, WAITING) },
   link: { view: later(async () => (await import("./features/bench/LinkMenu")).LinkDialog, WAITING) },
   "move-tab": { view: later(async () => (await import("./features/agents/MoveTabDialog")).MoveTabDialog, WAITING) },
@@ -89,5 +87,7 @@ export const overlays = {
   "store-agent": {
     view: later(async () => (await import("./features/store/StoreAgentDialog")).StoreAgentDialog, WAITING),
   },
-  "terminal-icon": { view: TerminalIconDialog },
+  "terminal-icon": {
+    view: later(async () => (await import("./features/agents/TerminalIconDialog")).TerminalIconDialog, WAITING),
+  },
 }
