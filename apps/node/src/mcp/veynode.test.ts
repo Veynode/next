@@ -54,6 +54,7 @@ function setup({ onlyReads = false, output = undefined as string | undefined } =
     pages: {
       ...{
         web: { isClosed: (host: string) => host === "bank.example" } as unknown as WebPages,
+        cwd: "/",
         isVeynode: () => false,
         isTaken: () => false,
         consent: new Consent(),

@@ -37,7 +37,7 @@
     },
     "apps/node": {
       "name": "@veynode/node",
-      "version": "0.2.0-beta.6",
+      "version": "0.2.0-beta.8",
       "dependencies": {
         "@agentclientprotocol/claude-agent-acp": "0.119.0",
         "@agentclientprotocol/codex-acp": "2.16.1",
@@ -47,6 +47,7 @@
         "@veynode/link": "workspace:*",
         "@veynode/protocol": "workspace:*",
         "@veynode/relay": "workspace:*",
+        "agent-browser": "0.45.1",
         "agent-desktop": "1.4.1",
         "zod": "^4.6.7",
       },
@@ -248,6 +249,20 @@
     },
   },
   "packages": {
+    "@agent-browser/cli-darwin-arm64": ["@agent-browser/cli-darwin-arm64@0.45.1", "", { "os": "darwin", "cpu": "arm64" }, "sha512-aXZ6WQx0vTf+vnxytm1B7ycprkcJ82NA8PzCXj9XisvhTeD0OqlJGMeKxgXXtEdZWY1/CI0oEUbMotcX4p2mfg=="],
+
+    "@agent-browser/cli-darwin-x64": ["@agent-browser/cli-darwin-x64@0.45.1", "", { "os": "darwin", "cpu": "x64" }, "sha512-p8oXKsVm0upt1GrE0tWNouL4PtrBpW3GI0vfhzACjF8hDodB8kvEdDLj22OrolLUy+Gl0SskbbtAaKQ/hAWYJg=="],
+
+    "@agent-browser/cli-linux-arm64-gnu": ["@agent-browser/cli-linux-arm64-gnu@0.45.1", "", { "os": "linux", "cpu": "arm64" }, "sha512-9vX0bkQ/HbkJ5fkt/i2Yie2wM8uKZLE2jMn8PhhQwh/J8hTdSJu6yCmmmha2KJFHbefGtAfTu/AYk+8eN4T56A=="],
+
+    "@agent-browser/cli-linux-arm64-musl": ["@agent-browser/cli-linux-arm64-musl@0.45.1", "", { "os": "linux", "cpu": "arm64" }, "sha512-5nwemF2F+afFQLzGoK4q+M0KeyU/tbgA9eTWkOizjWPVDj8V8WWLygJHGeBY8t6ewsn9xqnVIy3UoDdZnzaiaQ=="],
+
+    "@agent-browser/cli-linux-x64-gnu": ["@agent-browser/cli-linux-x64-gnu@0.45.1", "", { "os": "linux", "cpu": "x64" }, "sha512-Qx8QtvN/t893L5IlOCPhM5N36k0687ER++Ha+z/80i7k9WiFbEwYM/uPbBuJIRntuoc6mHI5TSxeBNFm4RaQvA=="],
+
+    "@agent-browser/cli-linux-x64-musl": ["@agent-browser/cli-linux-x64-musl@0.45.1", "", { "os": "linux", "cpu": "x64" }, "sha512-pNTzP0ISDf6u1jhoyqTM9ISfeFp/nE29fx3paYp52kugjG4TiB6dbPAkwX/Dk33rotxGBuUw4+4cp7p+hBDB3A=="],
+
+    "@agent-browser/cli-win32-x64-msvc": ["@agent-browser/cli-win32-x64-msvc@0.45.1", "", { "os": "win32", "cpu": [ "x64", "arm64", ] }, "sha512-9sarQzsBXqY5RqMi1ub+8IdPe6vHQMH9WaLEr3LQt2hnddsIV81EKLtXkhriAH9NbA36OWk4kb7VgTu9zs2Ydw=="],
+
     "@agentclientprotocol/claude-agent-acp": ["@agentclientprotocol/claude-agent-acp@0.119.0", "", { "dependencies": { "@agentclientprotocol/sdk": "2.15.0", "@anthropic-ai/claude-agent-sdk": "0.3.353", "diff": "9.0.0", "zod": "4.6.7" }, "bin": { "claude-agent-acp": "dist/index.js" } }, "sha512-WNUv2JCsADNzQMbjTCGmmVc+ToMwQ3onGBgIIEs4Jbg7hlpmi5KkJensVFef8rHbwNfGYmuyH3INEWPZgBfJ5g=="],
 
     "@agentclientprotocol/codex-acp": ["@agentclientprotocol/codex-acp@2.16.1", "", { "dependencies": { "@agentclientprotocol/sdk": "~2.15.0", "@openai/codex": "^0.178.0", "cross-spawn": "^7.0.6", "diff": "^9.0.0", "open": "^11.0.1", "vscode-jsonrpc": "^9.0.1", "zod": "^4.0.0" }, "bin": { "codex-acp": "dist/index.js" } }, "sha512-N37j29uZeTTd56RZEIkAAMUy8ptRGstpopBOQAg6dVdlJcdp2DLsNSfa+SUw4EFcalQhJg75ZOOxd8xjvpn7uw=="],
@@ -985,6 +1000,8 @@
     "@wterm/ghostty": ["@wterm/ghostty@0.6.1", "", { "dependencies": { "@wterm/core": "0.6.1" } }, "sha512-cVettxrATTlL4yf/1d9dSoWYI1pLnCw8NjVW9jpDLEzCMFkOiOxNHvHTNr2jYVR8PkgibS0SPjRkh533cNvkKQ=="],
 
     "accepts": ["accepts@2.0.0", "", { "dependencies": { "mime-types": "^3.0.0", "negotiator": "^1.0.0" } }, "sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng=="],
+
+    "agent-browser": ["agent-browser@0.45.1", "", { "optionalDependencies": { "@agent-browser/cli-darwin-arm64": "0.45.1", "@agent-browser/cli-darwin-x64": "0.45.1", "@agent-browser/cli-linux-arm64-gnu": "0.45.1", "@agent-browser/cli-linux-arm64-musl": "0.45.1", "@agent-browser/cli-linux-x64-gnu": "0.45.1", "@agent-browser/cli-linux-x64-musl": "0.45.1", "@agent-browser/cli-win32-x64-msvc": "0.45.1" }, "bin": { "agent-browser": "./bin/agent-browser.js" } }, "sha512-Uqhols+f/lDzeUCIfbqlAFuDg2i0BoPRLruFN+hoXJVsGENUVfB77Cgs0MI5WgtqIw3Jp+dWFqsgsI+MyaM/6Q=="],
 
     "agent-desktop": ["agent-desktop@1.4.1", "", { "os": [ "linux", "win32", "darwin", ], "cpu": [ "x64", "arm64", ], "bin": { "agent-desktop": "bin/agent-desktop" } }, "sha512-LgqsrBxJlaSb7cFoBL1O5zKJLeCCUJ9h7geFGKCAAAlSKINBwvHy41aZGlTLJiKB2D9igg1T3PbbKt/TPa7Yaw=="],
 

@@ -7,7 +7,13 @@ import type { Ask, Consent, Need } from "./consent";
 
 /** The web pages in the tabs of a session, and the person who lets its agent see and use them. */
 export type PageUser = {
-  web: Pick<WebPages, "isOpen" | "isClosed" | "isYours" | "look" | "lookApart" | "reload" | "act" | "asks" | "answer">;
+  web: Pick<
+    WebPages,
+    "isOpen" | "isClosed" | "isYours" | "look" | "lookApart" | "reload" | "act" | "asks" | "answer" | "reach"
+  > &
+    Partial<Pick<WebPages, "agentBrowser">>;
+  /** The folder of the session, where files go that an agent has made of a page. */
+  cwd: string;
   /** Of Veynode's own, where the other chats are. */
   isVeynode: (url: string) => boolean;
   consent: Consent;
@@ -29,11 +35,17 @@ export const begin = (): Call => ({ allowed: new Set(), until: Date.now() + ANSW
 export const leftOf = ({ until }: Call): number => Math.max(until - Date.now(), 0);
 
 /**
- * What the person lets the agent see, or use (`acts`), in a tab. A page of this computer is what agents build. Any other
- * can have in it what only the person is to see, for they may be signed in there. In their own browser they are, so
- * nothing in it is free, and what they allowed elsewhere does not count there.
+ * What the person lets the agent see, or use (`acts`), in a tab. `all`: it does what it wants there, with agent-browser.
+ * A page of this computer is what agents build. Any other can have in it what only the person is to see, for they may be
+ * signed in there. In their own browser they are, so nothing in it is free, and what they allowed elsewhere does not
+ * count there.
  */
-export function gateOf({ web, consent, ask, isVeynode }: PageUser, call: Call, tab: string, acts = false) {
+export function gateOf(
+  { web, consent, ask, isVeynode }: PageUser,
+  call: Call,
+  tab: string,
+  acts: boolean | "all" = false,
+) {
   const isOurs = (url: string) => {
     const by = madeBy(url);
     return isLocalAddress(by) && !isVeynode(by) && !web.isYours(tab);
@@ -49,7 +61,9 @@ export function gateOf({ web, consent, ask, isVeynode }: PageUser, call: Call, t
     const site = siteOf(url);
     // Who may use it may see it.
     const isYours = web.isYours(tab);
-    const need = acts || consent.has(using(site, isYours).id) ? using(site, isYours) : reading(site, isYours);
+    const [all, some] = [controlling(site, isYours), using(site, isYours)];
+    const usual = acts || consent.has(some.id) ? some : reading(site, isYours);
+    const need = acts === "all" || consent.has(all.id) ? all : usual;
     await consent.get(ask, need, leftOf(call));
     call.allowed.add(site);
   };
@@ -83,6 +97,12 @@ const using = (site: string, isYours: boolean): Need => ({
   id: `use ${isYours ? "yours " : ""}${site}`,
   title: `Use ${nameOf(site)}${isYours ? YOURS : ""}`,
   text: `The agent wants to see the pages of ${nameOf(site)} that are open in the tabs here, and to click, scroll and type in them, as you ${isYours ? "in your own browser, with your accounts" : "when you are signed in there"}. Before it buys, sends, publishes or deletes something it asks you again.`,
+  once: true,
+});
+const controlling = (site: string, isYours: boolean): Need => ({
+  id: `all ${isYours ? "yours " : ""}${site}`,
+  title: `Control ${nameOf(site)}${isYours ? YOURS : ""}`,
+  text: `The agent wants to do anything in the pages of ${nameOf(site)} that are open in the tabs here: read all of them, run scripts, click and type, as you ${isYours ? "in your own browser, with your accounts" : "when you are signed in there"}. It does not ask you again before it buys, sends or deletes something.`,
   once: true,
 });
 const YOURS = " in your own browser";

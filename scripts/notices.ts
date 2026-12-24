@@ -38,14 +38,19 @@ export async function notices(): Promise<string> {
   const github = "https://raw.githubusercontent.com";
   found.set(`Bun ${Bun.version}`, await textAt(`${github}/oven-sh/bun/bun-v${Bun.version}/LICENSE.md`));
   found.set("Ghostty, in @wterm/ghostty", await textAt(`${github}/ghostty-org/ghostty/main/LICENSE`));
-  const [, version] = [...found.keys()].find((name) => name.startsWith("agent-desktop "))!.split(" ");
-  const lock = Bun.TOML.parse(await textAt(`${github}/vercel-labs/agent-desktop/v${version}/Cargo.lock`));
-  await Promise.all(
-    // Those without a source are its own.
-    (lock as { package: (Package & { source?: string })[] }).package.map(async ({ name, version: its, source }) => {
-      if (source) found.set(`${name} ${its}, in agent-desktop`, await licenceOfCrate(name, its));
-    }),
-  );
+  for (const [program, folder] of [
+    ["agent-desktop", ""],
+    ["agent-browser", "cli/"],
+  ] as const) {
+    const [, version] = [...found.keys()].find((name) => name.startsWith(`${program} `))!.split(" ");
+    const lock = Bun.TOML.parse(await textAt(`${github}/vercel-labs/${program}/v${version}/${folder}Cargo.lock`));
+    await Promise.all(
+      // Those without a source are its own.
+      (lock as { package: (Package & { source?: string })[] }).package.map(async ({ name, version: its, source }) => {
+        if (source) found.set(`${name} ${its}, in ${program}`, await licenceOfCrate(name, its));
+      }),
+    );
+  }
   const line = "=".repeat(80);
   return [...found]
     .toSorted(([a], [b]) => (a < b ? -1 : 1))

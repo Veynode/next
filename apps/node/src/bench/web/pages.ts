@@ -29,6 +29,7 @@ import type { Watching } from "../terminal";
 import { type Dialog, Hand, type Held } from "./act";
 import { type Cast, OwnCast, PictureCast, type SendPicture, VideoCast } from "./casts";
 import { type BrowserEvent, type BrowserLink, BrowserProcess, type Fields } from "./cdp";
+import { AgentBrowser, type AgentBrowserProgram, type Reached } from "./agent-browser";
 import { OwnBrowser } from "./electron";
 import { type FoundBrowser, foundBrowsers } from "./engines";
 import { CRASHED, Hangs, Look, type PageSize } from "./look";
@@ -141,6 +142,8 @@ export type WebOptions = {
   command?: string[] | undefined;
   /** On a Mac: what starts Veynode's own browser so that macOS asks the person in its name (main/alone.ts). */
   alone?: string[] | undefined;
+  /** The program agent-browser, by which agents do all there is in a page. */
+  agentBrowser?: AgentBrowserProgram | undefined;
   /** The address of the web app, which the window shows. */
   page: string;
   /** The browsers that are installed, where a test has its own. */
@@ -161,7 +164,8 @@ export class WebPages {
   /** The browsers that take no extension: they have only pictures of a page, and none of its sound. */
   readonly #noRecorder = new Set<string>();
   /** By their sessions too. */
-  readonly #looks = new Map<string, Look>();
+  readonly #looks = new Map<string, Pick<Look, "hear">>();
+  readonly agentBrowser: AgentBrowser | undefined;
   #hasWindow = false;
   /** How it stands with the person's own browser, and what gives up on it while it asks them. */
   #link: WebLink | undefined;
@@ -174,6 +178,7 @@ export class WebPages {
 
   constructor(options: WebOptions) {
     this.#options = options;
+    this.agentBrowser = options.agentBrowser && new AgentBrowser(options.agentBrowser);
     this.#own = new OwnBrowser(options.own, options.program, () => this.#onChange());
   }
 
@@ -464,6 +469,64 @@ export class WebPages {
     }
   }
 
+  /** The page of a tab that is open, for a program that speaks the DevTools protocol itself. `who`: whose pointer it has. */
+  async reach(
+    tabId: string,
+    who: Pick<WebPointer, "name" | "color">,
+    hear: (event: BrowserEvent) => void,
+  ): Promise<Reached> {
+    const tab = this.#tabs.get(tabId);
+    if (!tab) throw new Error(GONE);
+    const [{ process, id }, targetId] = await this.#placeOf(tab);
+    const own = new Set<string>();
+    const sessions = new Set<string>();
+    const add = (sessionId: string) => {
+      sessions.add(sessionId);
+      this.#looks.set(sessionId, listener);
+    };
+    const drop = (sessionId: string) => {
+      sessions.delete(sessionId);
+      this.#looks.delete(sessionId);
+    };
+    const listener = {
+      hear: (event: BrowserEvent) => {
+        // Of a frame that runs by itself, in a session within this one.
+        if (event.method === "Target.attachedToTarget") add(event.params.sessionId as string);
+        if (event.method === "Target.detachedFromTarget") drop(event.params.sessionId as string);
+        hear(event);
+      },
+    };
+    const point = ({ type, x, y }: Fields) => {
+      if (type === "mouseWheel") return;
+      const at = { x: Number(x), y: Number(y), by: "mouse" as const, isDown: type === "mousePressed", ms: 0 };
+      const said = { method: "Veynode.pointer", params: { ...at, ...who } satisfies WebPointer };
+      tab.viewer?.send(WEB.text, encoder.encode(JSON.stringify(said)));
+    };
+    return {
+      targetId,
+      isThere: async () =>
+        this.#tabs.get(tabId) === tab && !process.isOver && (await this.#placeOf(tab))[1] === targetId,
+      attach: async () => {
+        const said = await process.send("Target.attachToTarget", { targetId, flatten: true });
+        const sessionId = said.sessionId as string;
+        own.add(sessionId);
+        add(sessionId);
+        return sessionId;
+      },
+      send: async (method, params, sessionId) => {
+        if (!sessions.has(sessionId)) throw new Error("There is no such session");
+        if (isYours(id) && NOT_OF_YOURS.test(method)) throw new Error("This is not for the person's own browser");
+        if (method === "Input.dispatchMouseEvent") point(params);
+        return await process.send(method, params, sessionId);
+      },
+      leave: () => {
+        for (const sessionId of [...sessions]) drop(sessionId);
+        for (const sessionId of own) void process.send("Target.detachFromTarget", { sessionId }).catch(() => {});
+        own.clear();
+      },
+    };
+  }
+
   /** What the page of a tab asks with `alert` and the like, and waits for. */
   async asks(tabId: string): Promise<Dialog | undefined> {
     const { page, here } = this.#tabs.get(tabId) ?? {};
@@ -560,6 +623,7 @@ export class WebPages {
     if (!tab) return;
     clearTimeout(tab.rest);
     tab.viewer = undefined;
+    this.agentBrowser?.leave(tabId);
     this.#tabs.delete(tabId);
     this.#endPage(tab, stays);
   }
@@ -576,6 +640,7 @@ export class WebPages {
   }
 
   async stop(): Promise<void> {
+    this.agentBrowser?.stop();
     for (const { rest } of this.#tabs.values()) clearTimeout(rest);
     await Promise.all([...this.#browsers.keys()].map((id) => this.#endBrowser(id)));
   }

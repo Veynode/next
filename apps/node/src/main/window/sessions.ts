@@ -31,6 +31,10 @@ export class Sessions {
   #hear(page: WebContents): void {
     this.#heard.add(page);
     page.debugger.on("message", (_event, method, params: object, sessionId) => {
+      // A frame that runs by itself has a session within this one.
+      const { sessionId: child } = params as { sessionId?: string };
+      if (sessionId && child && method === "Target.attachedToTarget") this.#pages.set(child, page);
+      if (child && method === "Target.detachedFromTarget") this.#pages.delete(child);
       // Electron's own has an empty id.
       if (sessionId) this.#pipe.tell(method, params, sessionId);
     });

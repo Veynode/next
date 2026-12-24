@@ -1,11 +1,11 @@
 /**
- * Puts the programs that are not ours beside the compiled node: agent-desktop, for computer use, and the engine of
- * screen-relay, for the desktop. On a Mac also the program that holds the permissions for the two, and the one that
- * knows the displays. `bun scripts/bring-programs.ts <dist>`, after the node itself is built there.
+ * Puts the programs that are not ours beside the compiled node: agent-desktop, for computer use, agent-browser, for web
+ * pages, and the engine of screen-relay, for the desktop. On a Mac also the program that holds the permissions for
+ * computer use and the desktop, and the one that knows the displays. `bun scripts/bring-programs.ts <dist>`, after the node itself is built there.
  *
  * With `VEYNODE_SIGN_IDENTITY`, a "Developer ID Application" certificate in the keychain, it signs them all and the node.
  */
-import { chmodSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -38,6 +38,35 @@ for (const [name, called] of programs) {
 if (!existsSync(join(to, `agent-desktop${end}`)))
   console.warn(`No computer use on ${kind}: agent-desktop has no program for it`);
 
+const browser = join(dist, "browser");
+rmSync(browser, { recursive: true, force: true });
+mkdirSync(browser, { recursive: true });
+await Bun.write(join(browser, "agent-browser"), await agentBrowser());
+chmodSync(join(browser, "agent-browser"), 0o755);
+cpSync(join(import.meta.dir, "../apps/node/node_modules/agent-browser/skill-data"), join(browser, "skills"), {
+  recursive: true,
+  dereference: true,
+});
+
+/**
+ * The program for that kind of computer, which is a package of its own. Bun installs only the one for this computer, so
+ * it comes from npm, as bun.lock has its sum.
+ */
+async function agentBrowser(): Promise<Blob> {
+  const name = `@agent-browser/cli-${kind}${kind.startsWith("linux-") ? "-gnu" : ""}`;
+  const lock = readFileSync(join(import.meta.dir, "../bun.lock"), "utf8");
+  const [, version, sum] = lock.match(new RegExp(`"${name}": \\["${name}@([^"]+)", "", .*"sha512-([^"]+)"\\]`)) ?? [];
+  if (!version || !sum) throw new Error(`bun.lock has no ${name}`);
+  const response = await fetch(`https://registry.npmjs.org/${name}/-/${name.split("/")[1]}-${version}.tgz`);
+  if (!response.ok) throw new Error(`${name}: ${response.status}`);
+  const bytes = await response.bytes();
+  if (new Bun.CryptoHasher("sha512").update(bytes).digest("base64") !== sum)
+    throw new Error(`${name} is not what bun.lock says`);
+  const program = (await new Bun.Archive(bytes).files()).get("package/bin/agent-browser");
+  if (!program) throw new Error(`${name} has no program`);
+  return program;
+}
+
 if (isMac) await buildScreenRelay(join(dist, "screen-relay"));
 else console.warn("No engine for the desktop: it is only built for macOS yet. `screen-relay install` makes one");
 
@@ -59,6 +88,7 @@ if (isMac && identity) {
     Bun.$`codesign --force --options runtime ${identity === "-" ? "--timestamp=none" : "--timestamp"} --sign ${identity} ${more} ${join(dist, path)}`.quiet();
   await sign("computer/agent-desktop-macos-helper");
   await sign("computer/agent-desktop");
+  await sign("browser/agent-browser");
   await sign("screen-relay/relay-engine");
   await sign("veynode", "--entitlements", entitlements);
   rmSync(entitlements);

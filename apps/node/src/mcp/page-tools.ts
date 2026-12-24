@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { Bench } from "../bench";
 import type { Look, PageSize } from "../bench/web/look";
+import { browserTool } from "./browser-tool";
 import { begin, type Call, gateOf, isOwn, type PageUser, siteOf, webTabOf } from "./page-gate";
 import { define, type OwnTool } from "./tool";
 import { type Read, usePageTool } from "./use-page";
@@ -122,6 +123,7 @@ export function pageTools(bench: Bench, user: PageUser): OwnTool[] {
         }),
     }),
     usePageTool(bench, user, read),
+    ...(web.agentBrowser ? [browserTool(bench, user, web.agentBrowser)] : []),
   ];
 }
 

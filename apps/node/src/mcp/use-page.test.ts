@@ -82,7 +82,7 @@ function tools() {
   };
   const isVeynode = (at: string) => new URL(at).port === "11421";
   const all = pageTools(new Bench([{ id: "w", kind: "web", url }], () => {}), {
-    ...{ web, isVeynode, isTaken: () => false, consent, ask, pointer: { name: "Agent" } },
+    ...{ web, cwd: "/", isVeynode, isTaken: () => false, consent, ask, pointer: { name: "Agent" } },
   });
   return async (name: string, args = {}) => {
     const { content, isError = false } = await runTool(all, name, { tab: "w", ...args });

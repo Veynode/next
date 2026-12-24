@@ -215,7 +215,7 @@ export class AgentSession extends BaseSession {
     this.#screens = around.screens;
     this.#pages = {
       ...{ web: around.web, isVeynode: around.isVeynode, isTaken: around.isTaken },
-      ...{ consent: new Consent(), pointer: program },
+      ...{ consent: new Consent(), pointer: program, cwd: record.session.cwd },
       ask: (title, text, options) => this.#askInStep({ title }, text, options),
     };
     this.#entry = around.entry;

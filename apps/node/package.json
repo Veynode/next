@@ -13,6 +13,7 @@
     "@veynode/link": "workspace:*",
     "@veynode/protocol": "workspace:*",
     "@veynode/relay": "workspace:*",
+    "agent-browser": "0.45.1",
     "agent-desktop": "1.4.1",
     "zod": "^4.6.7"
   },

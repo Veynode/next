@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 import { version } from "../../package.json";
@@ -9,6 +10,7 @@ import { holdOffSleep } from "../acp/awake";
 import { Desktop, findEngine } from "../bench/desktop";
 import { hasDesktop } from "../bench/displays";
 import { TerminalClient } from "../bench/terminal-client";
+import type { AgentBrowserProgram } from "../bench/web/agent-browser";
 import { WebPages } from "../bench/web/pages";
 import { McpConfigStore } from "../mcp/config";
 import { serve, type ServerOptions } from "../server";
@@ -49,6 +51,28 @@ function agentDesktop(): string | undefined {
         `bin/agent-desktop-${process.platform}-${process.arch}${end}`,
       );
   return existsSync(path) ? path : undefined;
+}
+
+/** The program agent-browser, and what it tells agents of itself. */
+function agentBrowser(): AgentBrowserProgram | undefined {
+  const found = (): AgentBrowserProgram => {
+    if (compiled) return { program: beside("browser", "agent-browser"), skills: beside("browser", "skills") };
+    return agentBrowserIn(fileURLToPath(import.meta.resolve("agent-browser/package.json")));
+  };
+  try {
+    const brought = found();
+    return existsSync(brought.program) ? brought : undefined;
+  } catch {
+    // None is made for this kind of computer.
+    return undefined;
+  }
+}
+
+/** `about`: its package.json. The program for each kind of computer is a package of its own, which only that one knows. */
+function agentBrowserIn(about: string): AgentBrowserProgram {
+  const kind = `${process.platform}-${process.arch}${process.platform === "linux" ? "-gnu" : ""}`;
+  const own = createRequire(about).resolve(`@agent-browser/cli-${kind}/package.json`);
+  return { program: join(dirname(own), "bin/agent-browser"), skills: join(dirname(about), "skill-data") };
 }
 
 async function start(options: ServerOptions, here: Options): Promise<ReturnType<typeof serve>> {
@@ -131,6 +155,7 @@ export async function runNode(here: Options): Promise<void> {
       home,
       own: join(root, "electron"),
       program: built("window"),
+      agentBrowser: agentBrowser(),
       command: compiled ? [...inFolder, lasting(process.execPath), "desktop"] : undefined,
       alone: process.platform === "darwin" ? [...itself, "alone", "--"] : undefined,
       page: pageOf(here),

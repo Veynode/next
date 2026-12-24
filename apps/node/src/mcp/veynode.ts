@@ -15,6 +15,7 @@ import { hasDesktop } from "../bench/displays";
 import type { Hidden } from "../bench/hidden";
 import { plainText } from "../bench/plain-text";
 import type { Terminals } from "../bench/terminals";
+import { BROWSER_INSTRUCTIONS } from "./browser-tool";
 import { COMPUTER_INSTRUCTIONS } from "./computer-tools";
 import { madeBy, type PageUser, siteOf, webTabOf } from "./page-gate";
 import { PAGE_INSTRUCTIONS, pageTools, reloadPage } from "./page-tools";
@@ -197,6 +198,7 @@ export function veynodeServer(beside: Beside): OwnServer {
   const about = [
     INSTRUCTIONS,
     PAGE_INSTRUCTIONS,
+    ...(pages.web.agentBrowser && !onlyReads ? [BROWSER_INSTRUCTIONS] : []),
     ...(handOver ? [HANDING_OVER] : []),
     ...(offerServer ? [ADDING] : []),
     ...(computer.length > 0 ? [COMPUTER_INSTRUCTIONS] : []),
