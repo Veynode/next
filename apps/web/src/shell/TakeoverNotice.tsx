@@ -4,7 +4,7 @@ import type { Session } from "@veynode/protocol"
 
 import { usePlace } from "../data/node"
 import { nodeMutation } from "../data/queries"
-import { knowsNotices, offerNotices } from "./notices"
+import { offerNotices } from "./notices"
 
 /**
  * What an agent asked the person to do by hand, there where they do it, with what gives it back. Nothing once it is
@@ -26,7 +26,7 @@ export function TakeoverNotice({
     onSuccess: () => {
       onSettled?.()
       // Who sits at the computer sees it there.
-      if (!place.isHere && knowsNotices(place)) offerNotices()
+      if (!place.isHere) offerNotices()
     },
   })
   const { id: sessionId, takeover } = session

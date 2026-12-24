@@ -1,5 +1,5 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query"
-import { QUOTA_PROTOCOL, type Results, type Session } from "@veynode/protocol"
+import type { Results, Session } from "@veynode/protocol"
 import { useCallback } from "react"
 
 import { usePlace } from "../../data/node"
@@ -28,7 +28,7 @@ export const quotaQuery = (place: Place, { id: sessionId, agent }: Session, wake
 export function useQuota(session: Session, watch: boolean) {
   const place = usePlace(session.id)
   const queries = useQueryClient()
-  const tells = place.view.protocol >= QUOTA_PROTOCOL && session.agent !== undefined
+  const tells = place.view.understood && session.agent !== undefined
   const { data, isError, isPaused, isFetching } = useQuery({
     ...quotaQuery(place, session, false),
     enabled: tells && watch && place.view.status === "online",

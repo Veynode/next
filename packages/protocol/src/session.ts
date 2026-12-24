@@ -166,23 +166,22 @@ export type SessionState = {
    * none; its commands wait for the end of the turn in any case.
    */
   queue: { id: string; content: ContentBlock[] }[];
-  /** Prompts that are sent at a time the person chose, the next first. Older nodes have none. */
+  /** Prompts that are sent at a time the person chose, the next first. Undefined in a terminal, as the next ones. */
   later?: LaterPrompt[] | undefined;
   /**
    * After a turn that reached the limit: when the session goes on by itself, if the person said so (`session/go_on`).
-   * Null: it does not. Older nodes cannot, and say nothing.
+   * Null: it does not.
    */
   goesOnAt?: number | null | undefined;
   /** What the agent does in the background, as far as it tells: it goes on after the turn. */
   tasks: BackgroundTask[];
   /**
-   * Those that are over: until the person's next prompt, and those that failed also until they have looked at them. Older
-   * nodes do not say so.
+   * Those that are over: until the person's next prompt, and those that failed also until they have looked at them.
    */
   endedTasks?: EndedTask[] | undefined;
   /** What Apps want the agent to know. It goes with the next prompt. */
   notes: AppNote[];
-  /** The agent does not get through to its model, and tries again by itself. Older nodes do not say so. */
+  /** The agent does not get through to its model, and tries again by itself. */
   retrying?: "connection" | "service" | null | undefined;
   /** Only of a session that is a terminal. It is opened as one in a tab is, with this id. */
   terminal?: MainTerminal;
@@ -200,7 +199,7 @@ export type BackgroundTask = {
   title: string;
   kind: "command" | "agent" | "other";
   canStop: boolean;
-  /** When it began. Older nodes do not say so. */
+  /** When it began, if the agent says so. */
   startedAt?: number | undefined;
   /** Only of a workflow: how it goes. */
   workflow?: Workflow | undefined;
@@ -378,7 +377,7 @@ export type SessionEntry =
   | { type: "app"; app: AppCall }
   | { type: "app_result"; appId: string; result: AppResult | null }
   | { type: "turn_end"; stopReason: StopReason }
-  /** The turn failed. `message` says it to whoever does not know `failure`, which older nodes do not have. */
+  /** The turn failed. `message` is all that a log from before there was the `failure` has. */
   | { type: "error"; message: string; failure?: Failure };
 
 /** Why a turn ended before its work was done. */

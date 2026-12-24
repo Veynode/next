@@ -1,10 +1,10 @@
-import { NOTICES_PROTOCOL, type Notice } from "@veynode/protocol"
+import type { Notice } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 import { getDefaultStore, useAtomValue } from "jotai"
 import { useEffect } from "react"
 
 import { nodes, useNodes } from "../data/node"
-import { type Place, placeKey } from "../data/nodes"
+import { placeKey } from "../data/nodes"
 import { endPush, pushAddress } from "../data/push"
 import { windowBridge } from "../data/web"
 import { sessionPages, useAppNavigator } from "../navigation"
@@ -38,8 +38,7 @@ export async function allowNotices(): Promise<void> {
   if (!windowBridge()) await pushAddress()
 }
 
-export const knowsNotices = ({ view }: Place) => view.protocol >= NOTICES_PROTOCOL
-const reachable = () => nodes.view().places.filter((place) => place.view.status === "online" && knowsNotices(place))
+const reachable = () => nodes.view().places.filter(({ view }) => view.status === "online")
 
 export async function endNotices(): Promise<void> {
   const endpoint = windowBridge() ? undefined : await endPush()
@@ -51,7 +50,7 @@ export async function endNotices(): Promise<void> {
 function useRegister() {
   const { places } = useNodes()
   const wanted = useAtomValue(noticesAtom)
-  const there = places.filter((place) => place.view.status === "online" && knowsNotices(place))
+  const there = places.filter(({ view }) => view.status === "online")
   const names = there.map(placeKey).join(" ")
   useEffect(() => {
     if (wanted === "off" || names === "" || noNotices() || Notification.permission !== "granted") return

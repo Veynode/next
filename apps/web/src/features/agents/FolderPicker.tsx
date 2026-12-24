@@ -1,7 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { SettingButton } from "@veynode/chat"
 import { useMode } from "@veynode/navigation/react"
-import { CREATE_FOLDER_PROTOCOL } from "@veynode/protocol"
 import {
   Action,
   Actions,
@@ -114,7 +113,7 @@ function FolderChoices({
   recent: string[]
   onChoose: (path?: string) => void
 }) {
-  const { folder, problem, go, creates, naming, setNaming } = useWalk(place, value)
+  const { folder, problem, go, naming, setNaming } = useWalk(place, value)
   return (
     <>
       <DialogHeader>
@@ -137,19 +136,17 @@ function FolderChoices({
         {/* The rows fade away under its foot, which at rest is the space over them. */}
         <div className="sticky top-0 z-10 -mb-3 flex flex-none items-center gap-1 bg-[linear-gradient(to_top,transparent,var(--popover)_0.75rem)] pt-1 pb-3 pl-3.5">
           <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{folder?.path}</span>
-          {creates && (
-            <Button
-              variant="ghost"
-              size="icon-lg"
-              className="flex-none"
-              aria-label="New folder"
-              aria-expanded={naming}
-              disabled={!folder}
-              onClick={() => setNaming(!naming)}
-            >
-              <FolderPlusIcon />
-            </Button>
-          )}
+          <Button
+            variant="ghost"
+            size="icon-lg"
+            className="flex-none"
+            aria-label="New folder"
+            aria-expanded={naming}
+            disabled={!folder}
+            onClick={() => setNaming(!naming)}
+          >
+            <FolderPlusIcon />
+          </Button>
           <Button
             variant="ghost"
             size="icon-lg"
@@ -235,7 +232,7 @@ function useWalk(place: Place, from: string | undefined) {
     if (to === path) void asked.refetch()
     else setPath(to)
   }
-  return { folder, problem, go, creates: place.view.protocol >= CREATE_FOLDER_PROTOCOL, naming, setNaming }
+  return { folder, problem, go, naming, setNaming }
 }
 
 /** A new folder, as the first row of the list, with its name still to be written. Once it is made one is in it, and still has to choose it: the name may be wrong. */
@@ -326,25 +323,23 @@ function NewFolder({
 }
 
 function Walk({ place, from, onChoose }: { place: Place; from: string | undefined; onChoose: (path: string) => void }) {
-  const { folder, problem, go, creates, naming, setNaming } = useWalk(place, from)
+  const { folder, problem, go, naming, setNaming } = useWalk(place, from)
   return (
     <>
       <div className="-mx-1.5 flex flex-none items-center gap-1 border-b px-1.5 pb-1 pl-3.5">
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={folder?.path}>
           {folder?.path}
         </span>
-        {creates && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="New folder"
-            aria-expanded={naming}
-            disabled={!folder}
-            onClick={() => setNaming(!naming)}
-          >
-            <FolderPlusIcon />
-          </Button>
-        )}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="New folder"
+          aria-expanded={naming}
+          disabled={!folder}
+          onClick={() => setNaming(!naming)}
+        >
+          <FolderPlusIcon />
+        </Button>
         <Button
           variant="ghost"
           size="icon-sm"

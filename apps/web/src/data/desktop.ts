@@ -74,8 +74,8 @@ export class DesktopStore {
       void this.request("desktop/open", { channel, ...how, display }).then(
         (there) => {
           if (!this.#open.has(channel)) return
-          display = there?.display ?? display
-          viewer.opened(there ?? {})
+          display = there.display ?? display
+          viewer.opened(there)
         },
         (error: Error) => {
           // With the next connection the page opens it anew.

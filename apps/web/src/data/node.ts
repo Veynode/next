@@ -35,7 +35,6 @@ import {
   type SessionState,
   type Update,
   type WebEngines,
-  ASKED_AGAIN_PROTOCOL,
 } from "@veynode/protocol"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 
@@ -70,7 +69,7 @@ const PATIENCE_MS = 20_000
 export type NodeView = {
   status: LinkStatus
   reach: Reach
-  /** The version it speaks, which may be an older one. 0 until it said so. */
+  /** The version it speaks. 0 until it said so. */
   protocol: number
   /** It was there, and its last hello was in a version that this page speaks with. It stays so while it is away. */
   understood: boolean
@@ -95,13 +94,13 @@ export type NodeView = {
   hasDesktop: boolean | undefined
   /** The others of the person's account, told only to its own pages. */
   computers: Computer[]
-  /** What can show web pages there. Undefined: it has no tabs for them. */
+  /** What can show web pages there. Undefined until it said so. */
   webEngines: WebEngines | undefined
-  /** Its version, and a newer one. Undefined: it cannot update itself, as in development and before 49. */
+  /** Its version, and a newer one. Undefined: it cannot update itself, as in development and before 0.2.0-beta.12. */
   update: Update | undefined
-  /** What agents do there at set times. Undefined: it said nothing yet, or is of an older version. */
+  /** What agents do there at set times. Undefined until it said so. */
   scheduled: ScheduledTask[] | undefined
-  /** Undefined: it said nothing yet, or is of an older version, which has no tabs there. */
+  /** Undefined until it said so. */
   global: GlobalTabs | undefined
 }
 
@@ -152,7 +151,7 @@ const nothingYet: NodeView = {
   scheduled: undefined,
   global: undefined,
 }
-/** One of an older version does not say every setting. Then the usual one holds. */
+/** What a browser keeps of its own may be from an older version, without every setting. Then the usual one holds. */
 const wholeConfig = (config: Config): Config => ({
   ...defaultConfig,
   ...config,
@@ -685,8 +684,7 @@ export class NodeStore {
         if (most !== undefined && tried === MOST_TRIES) throw error
         const isBack = new Promise<true>((resolve) => this.#waiting.push(() => resolve(true)))
         const isThere = most === undefined ? await isBack : await Promise.race([isBack, awake(most)])
-        // An older one would do it twice.
-        if (!isThere || this.#known.protocol < ASKED_AGAIN_PROTOCOL) throw error
+        if (!isThere) throw error
       }
     }
   }
@@ -1020,7 +1018,7 @@ export class NodeStore {
           protocol: event.protocol,
           understood: true,
           agents: event.agents,
-          removedAgents: event.removedAgents ?? [],
+          removedAgents: event.removedAgents,
           ...inLists(event.sessions),
           folderIcons: event.folderIcons,
           servers: event.servers,
@@ -1057,7 +1055,7 @@ export class NodeStore {
         return this.#show(inLists(others))
       }
       case "agents":
-        return this.#show({ agents: event.agents, removedAgents: event.removedAgents ?? [] })
+        return this.#show({ agents: event.agents, removedAgents: event.removedAgents })
       case "agent_sign_in":
         return this.#show({ signInPages: { ...this.#known.signInPages, [event.agent]: event.url } })
       case "servers":

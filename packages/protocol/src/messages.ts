@@ -83,8 +83,7 @@ export type Results = {
   "terminal/open": null;
   "terminal/resize": null;
   "terminal/restart": null;
-  /** Null from a node that does not know it. */
-  "desktop/open": DesktopShown | null;
+  "desktop/open": DesktopShown;
   "desktop/clipboard": string;
   "desktop/windows": DesktopWindow[];
   "desktop/capture": DesktopPicture;
@@ -207,7 +206,7 @@ export type ScreenDisplay = { id: string; name: string };
  */
 export type DesktopShown = {
   windows?: boolean;
-  system?: DesktopSystem;
+  system: DesktopSystem;
   displays?: ScreenDisplay[];
   display?: string | undefined;
 };
@@ -227,31 +226,27 @@ export type NodeMessage =
       /** `OLDEST_PROTOCOL` of that node. */
       oldest: number;
       agents: Agent[];
-      /** Those that were removed: their chats are still there. Undefined from a node before 41. */
-      removedAgents?: Agent[];
+      /** Those that were removed: their chats are still there. */
+      removedAgents: Agent[];
       sessions: Session[];
-      /** Undefined from a node before 30. */
+      /** Undefined from a browser that is a device by itself: it has no tabs. */
       global?: GlobalTabs;
       folderIcons: FolderIcons;
       servers: McpServerInfo[];
       ownApps: OwnApps;
       config: Config;
       computerUse: ComputerUse | null;
-      /**
-       * Whether it has what it takes for agents to use its apps. `config.computerUse` says whether they may. Undefined from
-       * a node that lets only its own agents.
-       */
-      hasScreen?: boolean;
+      /** Whether it has what it takes for agents to use its apps. `config.computerUse` says whether they may. */
+      hasScreen: boolean;
       /** What this computer's system calls it. The person may call it something else: `Config.name`. */
       name: string;
       /** Whether it has a desktop that `desktop/open` can show. */
       hasDesktop: boolean;
-      /** Undefined from a node that has no tabs with web pages. */
+      /** Undefined as `global`. */
       webEngines?: WebEngines;
-      /** Undefined from a node before 49, and from one in development. */
+      /** Undefined from a node before 0.2.0-beta.12, and from one in development. */
       update?: Update | undefined;
-      /** Undefined from a node before 51. */
-      scheduled?: ScheduledTask[];
+      scheduled: ScheduledTask[];
       /** The others of the person's account. Only a page on the computer itself hears of them. */
       computers: Computer[];
     }
@@ -263,7 +258,7 @@ export type NodeMessage =
   /** All of them, after one changed. */
   | { event: "folder_icons"; folderIcons: FolderIcons }
   /** Those that are installed, after one came or went. */
-  | { event: "agents"; agents: Agent[]; removedAgents?: Agent[] }
+  | { event: "agents"; agents: Agent[]; removedAgents: Agent[] }
   /** The page on which the person signs in to an agent, as `agent/sign_in` asked. */
   | { event: "agent_sign_in"; agent: string; url: string }
   | { event: "servers"; servers: McpServerInfo[] }

@@ -128,7 +128,7 @@ const pushAddress = z.object({
 const requestSchemas = {
   /**
    * Every agent there could be on this computer, and how it is now. Each is asked, so this takes a second. `quick`: only
-   * which there are, without their versions and sign-ins. A node from before that says them all the same.
+   * which there are, without their versions and sign-ins.
    */
   "agent/list": z.object({ quick: z.boolean().optional() }),
   /** The agents there are to install, from the public registry of ACP. */
@@ -411,13 +411,13 @@ const requestSchemas = {
   /**
    * What the agent gets to know with the next prompt, in place of what this App said before. Null: nothing. Not
    * `pressed`: nobody has pressed anything in this copy of the App since it loaded, so what the person did in another one
-   * stays. Older pages do not say it.
+   * stays.
    */
   "app/note": z.object({
     sessionId,
     appId,
     text: z.string().max(100_000).nullable(),
-    pressed: z.boolean().optional(),
+    pressed: z.boolean(),
   }),
   /** Installs an App that comes with Veynode, or uninstalls it: then its tab goes from every session. */
   "own_app/set": z.object({ app: z.enum(OWN_APPS), installed: z.boolean() }),

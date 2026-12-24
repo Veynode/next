@@ -151,12 +151,12 @@ export class Desktop {
       after?: Watching | undefined;
       comesBack?: boolean | undefined;
     } = {},
-  ): { watching: Watching; opened: Promise<DesktopShown> } {
+  ): { watching: Watching; opened: Promise<Omit<DesktopShown, "system">> } {
     const { sound, display, after, comesBack = false } = how;
     const isTooLate = control && (after !== undefined || comesBack) && this.#last !== undefined && this.#last !== after;
     let socket: WebSocket | undefined;
     let left = false;
-    const open = async (): Promise<DesktopShown> => {
+    const open = async (): Promise<Omit<DesktopShown, "system">> => {
       if (isTooLate) {
         page.closed(true);
         throw new Error("Another page has the control");

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { AgentComposer } from "@veynode/chat"
 import { usePage, useStackState } from "@veynode/navigation/react"
-import { type Session, STORE_PROTOCOL } from "@veynode/protocol"
+import type { Session } from "@veynode/protocol"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@veynode/ui"
 import { type ReactNode, useEffect, useState } from "react"
 
@@ -112,8 +112,7 @@ type StartOnProps = {
 function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps) {
   const navigator = useAppNavigator()
   const linkTo = useSessionLink()
-  const { agents, sessions, protocol } = place.view
-  const hasStore = protocol >= STORE_PROTOCOL
+  const { agents, sessions } = place.view
   const written = useUnsent(NEW_CHAT)
   const openPicture = useOpenPicture(NEW_CHAT)
   const queries = useQueryClient()
@@ -194,11 +193,7 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
             onConfigure={(configId, value) =>
               void place.node.configureDraft(agent.id, cwd, configId, value).catch(tell)
             }
-            end={
-              (agents.length > 1 || hasStore) && (
-                <AgentPicker agents={agents} value={agent} onChange={setAgentId} hasStore={hasStore} />
-              )
-            }
+            end={<AgentPicker agents={agents} value={agent} onChange={setAgentId} />}
             onPicture={openPicture}
           />
           <div className="mt-6 flex px-1.5">

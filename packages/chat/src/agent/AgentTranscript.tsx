@@ -6,7 +6,7 @@ import { type Around, type Arrival, MessageList, type Quoting, type ReadingPlace
 import { type Said, Spoken } from "../transcript/Spoken"
 import { AgentRow } from "./AgentRow"
 import { LastLine } from "./LastLine"
-import { detailOf, type OnRetry } from "./NoticeLine"
+import { detailOf } from "./NoticeLine"
 import { agentRowHeight, agentSamples } from "./row-heights"
 import { RowContexts, type RowParts } from "./RowContexts"
 import { isStill, isUnanswered, rowsOf } from "./rows"
@@ -29,8 +29,6 @@ export type AgentTranscriptProps = ReadingPlace &
      * is there when the transcript opens is history in any case.
      */
     history?: number | undefined
-    /** Stops what nothing came of so far, and asks for the same anew. Without it nobody can. */
-    onAnew?: OnRetry | undefined
     /** Reads the part of the log before the timeline: see `MessageList`. */
     onEarlier?: ((around: Around, isClose: boolean) => void) | undefined
     /** Reads the part of the log after a timeline that was cut. */
@@ -77,7 +75,6 @@ export function AgentTranscript({
   onRetry,
   onSignIn,
   onChangeModel,
-  onAnew,
   goOn,
   onAnswer,
   onPicture,
@@ -175,7 +172,7 @@ export function AgentTranscript({
                     again={again}
                     arrives={end.item.kind === "prompt" && end.item.seq > opened && !again}
                     // Why it takes long is said then.
-                    unanswered={!retrying && isUnanswered(timeline) ? { onChangeModel, onAnew } : undefined}
+                    unanswered={!retrying && isUnanswered(timeline) ? { onChangeModel, onRetry } : undefined}
                   />
                   {waiting && <WaitingPrompts {...waiting} />}
                 </>

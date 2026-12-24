@@ -14,19 +14,19 @@ import { agentsQuery } from "../agents/queries"
 import { KnownAgentButton } from "./KnownAgentButton"
 import { isKnown, makerOf } from "./known-agents"
 import { Facts } from "./parts"
-import { hasStore, sizeQuery, storeQuery } from "./queries"
+import { sizeQuery, storeQuery } from "./queries"
 import { useInstallAgent } from "./use-install-agent"
 
 /** One agent of the Marketplace, `overlay.param`, and the computers it can be on. */
 export const StoreAgentDialog: OverlayComponent = ({ overlay }) => {
   const id = overlay.param ?? ""
   const there = useNodes().places.filter(({ view }) => view.status === "online")
-  const first = there.find(hasStore)
+  const [first] = there
   if (!first) return <DialogSubject icon={null} name="Not connected" />
   return <About id={id} first={first} there={there} />
 }
 
-/** `first`: of those `there`, the first that knows the registry. An older Veynode does not. */
+/** `first`: of those `there`. */
 type AboutProps = { id: string; first: Place; there: Place[] }
 
 function About(props: AboutProps) {
@@ -60,7 +60,8 @@ function KnownOn({ place, id, isOnly }: { place: Place; id: string; isOnly: bool
   const button = agent ? (
     <KnownAgentButton place={place} agent={agent} isLarge={isOnly} />
   ) : data ? (
-    <Older />
+    // The page knows an agent that Veynode there does not yet.
+    <span className="text-muted-foreground">Older version</span>
   ) : (
     <Spinner />
   )
@@ -74,8 +75,6 @@ const OnComputer = ({ place, children }: { place: Place; children: ReactNode }) 
     {children}
   </div>
 )
-
-const Older = () => <span className="text-muted-foreground">Older version</span>
 
 function Listed({ id, first, there }: AboutProps) {
   const { data, error } = useQuery(storeQuery(first))
@@ -103,15 +102,9 @@ function Listed({ id, first, there }: AboutProps) {
         </Button>
       ) : (
         <div className="flex flex-col gap-2">
-          {there.map((place) =>
-            hasStore(place) ? (
-              <Install key={placeKey(place)} place={place} id={id} isOnly={there.length === 1} />
-            ) : (
-              <OnComputer key={placeKey(place)} place={place}>
-                <Older />
-              </OnComputer>
-            ),
-          )}
+          {there.map((place) => (
+            <Install key={placeKey(place)} place={place} id={id} isOnly={there.length === 1} />
+          ))}
         </div>
       )}
       <Facts>

@@ -6,7 +6,7 @@ import {
   QueryClient,
   queryOptions,
 } from "@tanstack/react-query"
-import { type Method, type Params, PICTURE_PROTOCOL } from "@veynode/protocol"
+import type { Method, Params } from "@veynode/protocol"
 
 import { node, nodes, type NodeStore } from "./node"
 import { type Place, showsDesktop } from "./nodes"
@@ -81,7 +81,7 @@ export const screenQuery = (place: Place, isSeen: boolean) =>
   queryOptions({
     queryKey: ["screen", place.id],
     queryFn: () => place.node.request("desktop/picture", { most: PIXELS }),
-    enabled: isSeen && place.view.status === "online" && showsDesktop(place) && place.view.protocol >= PICTURE_PROTOCOL,
+    enabled: isSeen && place.view.status === "online" && showsDesktop(place),
     refetchInterval: EVERY_MS,
     staleTime: EVERY_MS / 2,
   })

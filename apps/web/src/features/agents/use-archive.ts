@@ -1,4 +1,4 @@
-import { ARCHIVE_PROTOCOL, type Session } from "@veynode/protocol"
+import type { Session } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 
 import { nodes, usePlace } from "../../data/node"
@@ -22,11 +22,11 @@ async function archive({ id }: Session, archived: boolean): Promise<boolean> {
 
 export const unarchive = (session: Session): void => void archive(session, false)
 
-/** Puts a chat away, or takes it back. Undefined for a terminal, whose shell goes on, and on an older computer. */
+/** Puts a chat away, or takes it back. Undefined for a terminal, whose shell goes on, and until its computer was heard of. */
 export function useArchive(session: Session | undefined) {
   const { view } = usePlace(session?.id ?? "")
   const leave = useLeaveSession()
-  if (session?.agent === undefined || view.protocol < ARCHIVE_PROTOCOL) return undefined
+  if (session?.agent === undefined || !view.understood) return undefined
   if (isArchived(session)) return { isArchived: true, isBusy: false, change: () => unarchive(session) }
   return {
     isArchived: false,

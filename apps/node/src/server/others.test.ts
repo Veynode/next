@@ -60,7 +60,6 @@ test("a computer says itself whether agents may use its apps, and why not", asyn
   for (const [more, why] of [
     [{ hasScreen: false }, "has no apps"],
     // From before agents could use another computer.
-    [{ hasScreen: undefined }, "another version"],
     [{ oldest: PROTOCOL_VERSION + 1 }, "another version"],
   ] as const) {
     ways.at(-1)!.stream.onClose();

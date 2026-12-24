@@ -1159,7 +1159,7 @@ test("what the person did in an App goes along again when nothing came of the pr
   node = start();
   const { ask, entry } = await browser();
   await ask("session/open", { sessionId, after: 0 });
-  await ask("app/note", { sessionId, appId: "a", text: "Rome" });
+  await ask("app/note", { sessionId, appId: "a", text: "Rome", pressed: true });
   await ask("session/prompt", { sessionId, prompt: text("limit") });
   await entry("error");
   await ask("session/retry", { sessionId });

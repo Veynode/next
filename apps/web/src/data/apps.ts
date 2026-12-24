@@ -213,7 +213,7 @@ export class AppStore {
       if (document.visibilityState !== "visible") return
       const inFront = [...this.#hosts.values()].flatMap(({ host, server }) => (server && host.inFront ? [server] : []))
       for (const name of new Set(inFront))
-        // An older node does not know this, and one that is away has nothing to keep.
+        // One that is away has nothing to keep.
         void this.#request("server/stay", { name }).catch(() => {})
     }, STAY_MS)
   }

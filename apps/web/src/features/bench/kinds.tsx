@@ -91,8 +91,8 @@ export const offeredAlone = ({ hasDesktop, hasWeb }: { hasDesktop: boolean; hasW
 ]
 
 /**
- * What a blank page can become. A side chat needs an agent, a desktop one that can be shown here, and an older Veynode on
- * the session's computer has no pages.
+ * What a blank page can become. A side chat needs an agent, a desktop one that can be shown here, and pages
+ * something there that shows them.
  */
 export const offered = (
   installed: OwnApps,

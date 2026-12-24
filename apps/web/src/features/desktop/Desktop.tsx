@@ -88,7 +88,6 @@ export function Desktop({
   const [display, setDisplay] = useState(() => chosen.get(place.id))
   /** What the computer has said of itself. */
   const [facts, setFacts] = useState<DesktopShown>()
-  // An older node does not say it, and is on a Mac.
   const system = facts?.system ?? "mac"
   /** What it can do with sound. */
   const [audio, setAudio] = useState<Audio>()

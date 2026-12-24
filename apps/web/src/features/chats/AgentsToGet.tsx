@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query"
-import { STORE_PROTOCOL } from "@veynode/protocol"
 import { Action, Actions } from "@veynode/ui"
 import { ChevronRightIcon, StoreIcon } from "lucide-react"
 
@@ -20,8 +19,7 @@ export function AgentsToGet({ place }: { place: Place }) {
   const toGet = agents
     .filter(({ installs }) => installs)
     .toSorted((a, b) => Number(b.id === RECOMMENDED) - Number(a.id === RECOMMENDED))
-  const hasStore = place.view.protocol >= STORE_PROTOCOL
-  if (toGet.length === 0 && !hasStore) return null
+  if (!place.view.understood) return null
   return (
     <section className="mb-4">
       <h2 className="mb-2 px-3 text-sm text-muted-foreground max-md:text-base">To chat, install an agent</h2>
@@ -37,14 +35,12 @@ export function AgentsToGet({ place }: { place: Place }) {
             onClick={() => install(id)}
           />
         ))}
-        {hasStore && (
-          <Action
-            icon={<StoreIcon />}
-            name="More agents"
-            end={<ChevronRightIcon className="size-4 text-muted-foreground" />}
-            onClick={() => navigator.openOverlay("store")}
-          />
-        )}
+        <Action
+          icon={<StoreIcon />}
+          name="More agents"
+          end={<ChevronRightIcon className="size-4 text-muted-foreground" />}
+          onClick={() => navigator.openOverlay("store")}
+        />
       </Actions>
     </section>
   )

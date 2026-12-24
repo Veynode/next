@@ -8,7 +8,7 @@ import { canTake, globalOf, sendTab } from "./send-tab"
 type Asked = [computer: string, what: string, ...rest: unknown[]]
 
 /** Two computers, each with a Global and a chat: `mac-global`, `mac-chat`. */
-function computers({ protocol = 48, fails = false } = {}) {
+function computers({ fails = false } = {}) {
   const asked: Asked[] = []
   const place = (name: string) =>
     ({
@@ -23,7 +23,7 @@ function computers({ protocol = 48, fails = false } = {}) {
           return "opened"
         },
       },
-      view: { status: "online", protocol, global: { session: { id: `${name}-global` } } },
+      view: { status: "online", global: { session: { id: `${name}-global` } } },
     }) as unknown as Place
   const places = [place("mac"), place("ubuntu")]
   const spy = spyOn(nodes, "of").mockImplementation((id) => places.find(({ node }) => node.has(id)) ?? places[0]!)
@@ -53,11 +53,10 @@ test("a screen goes to a chat of another computer, and from there only back to i
   ])
 })
 
-test("what runs on a computer stays there, and an older one gets no screen of another", () => {
-  computers({ protocol: 47 })
+test("what runs on a computer stays there", () => {
+  computers()
   expect(canTake("ubuntu-global", terminal, "ubuntu-chat")).toBe(true)
   expect(canTake("ubuntu-global", terminal, "mac-chat")).toBe(false)
-  expect(canTake("ubuntu-global", desktop, "mac-chat")).toBe(false)
   // Nobody knows this chat, and the first computer is not asked instead.
   expect(canTake("mac-global", desktop, "gone")).toBe(false)
 })

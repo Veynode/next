@@ -242,12 +242,12 @@ export class SessionApps {
     return server.read(uri);
   }
 
-  /** `pressed`: undefined from a page that does not know. */
-  note(appId: string, text: string | null, pressed?: boolean): void {
+  /** See `app/note` in the protocol. */
+  note(appId: string, text: string | null, pressed: boolean): void {
     const { title, server } = this.#app(appId);
     if (pressed) this.#pressed.add(appId);
     // It was only opened, as on a second device, and says how it starts.
-    else if (pressed === false && this.#pressed.has(appId)) return;
+    else if (this.#pressed.has(appId)) return;
     if (text === null) this.#notes.delete(appId);
     else this.#notes.set(appId, { title, server, did: this.#notes.get(appId)?.did ?? [], said: text });
     this.#session.onNotes(this.notes);

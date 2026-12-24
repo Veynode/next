@@ -7,6 +7,7 @@ import { type Offered, offeredBy, rowOf } from "./offered"
 const server = (name: string, title: string, more: Partial<McpServerInfo> = {}): McpServerInfo => ({
   name,
   target: "",
+  pairs: [],
   status: "off",
   entries: [{ tool: "open", title, alone: true }],
   ...more,

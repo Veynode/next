@@ -14,7 +14,7 @@ export type OwnApps = Record<OwnApp, boolean>;
 
 /**
  * A tool whose App the person can open by themselves, in a chat: its server says so (`_meta.ui.entrypoints`). `alone`:
- * without a chat too, in Global. A node before 30 does not say it.
+ * without a chat too, in Global. Undefined: it was kept before 0.2.0-beta.6, and the server was not asked since.
  */
 export type AppEntry = { tool: string; title: string; alone?: boolean };
 
@@ -23,8 +23,8 @@ export type McpServerInfo = {
   name: string;
   /** The program it is, or its address. Without what is secret: variables and headers stay on the node. */
   target: string;
-  /** The names of its variables or headers. A node before 45 does not say. */
-  pairs?: string[] | undefined;
+  /** The names of its variables or headers. */
+  pairs: string[];
   /** `off`: it does not run now, and starts when it is needed. `sign_in`: it wants the person to sign in. */
   status: "off" | "connecting" | "ready" | "failed" | "sign_in";
   error?: string | undefined;
@@ -61,9 +61,9 @@ export type AppPage = {
   html: string;
   /** It may put something into the clipboard. */
   mayCopy: boolean;
-  /** It asks for the microphone, which it gets only from the person. A node before 38 does not say. */
-  wantsMicrophone?: boolean;
+  /** It asks for the microphone, which it gets only from the person. */
+  wantsMicrophone: boolean;
 };
 
 /** What an App wants the agent to know with the next prompt. */
-export type AppNote = { appId: string; title: string; /** A node before 20 does not say. */ server?: string };
+export type AppNote = { appId: string; title: string; server: string };

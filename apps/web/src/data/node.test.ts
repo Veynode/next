@@ -1,6 +1,5 @@
 import { expect, jest, test } from "bun:test"
 import {
-  ASKED_AGAIN_PROTOCOL,
   type GlobalTabs,
   type BenchTab,
   defaultConfig,
@@ -58,14 +57,17 @@ class FakeSocket {
       protocol,
       oldest,
       agents: [{ id: "claude", name: "Claude Code" }],
+      removedAgents: [],
       sessions,
       folderIcons: {},
       servers: [],
       ownApps: { git: true },
       config: defaultConfig,
       computerUse: null,
+      hasScreen: true,
       name: "Laptop",
       hasDesktop: true,
+      scheduled: [],
       computers: [],
       ...(global && { global }),
     })
@@ -228,14 +230,6 @@ test("a prompt whose answer was lost is asked for again with the next connection
     expect(ended).toHaveLength(1)
     await pass(6000)
     expect(ended).toEqual(["one arrived", "two did not"])
-    // A node that would write it down twice.
-    last().hello(ASKED_AGAIN_PROTOCOL - 1)
-    send("three")
-    lose()
-    await pass(3000)
-    last().hello(ASKED_AGAIN_PROTOCOL - 1)
-    await settled()
-    expect([ended.at(-1), last().sent]).toEqual(["three did not", []])
   } finally {
     jest.useRealTimers()
   }

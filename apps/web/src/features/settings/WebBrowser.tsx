@@ -9,7 +9,6 @@ import {
   type WebEngines,
   type WebLink,
   YOURS_ENGINE,
-  YOURS_PROTOCOL,
 } from "@veynode/protocol"
 import {
   Button,
@@ -54,33 +53,21 @@ function Browser({ place }: { place: Place }) {
   const { webEngines, config, hasDesktop } = view
   const set = useMutation(nodeMutation("config/set", node))
   const open = useMutation(nodeMutation("window/open", node))
-  if (!webEngines)
-    return (
-      <Rows>
-        <Row
-          icon={<GlobeIcon />}
-          name="Browser"
-          problem="Older version"
-          reason="Update Veynode there to see web pages."
-        />
-      </Rows>
-    )
+  if (!webEngines) return null
   const { own, found } = webEngines
   const { engine } = config.web
   const automatic = engineOf(webEngines, { engine: AUTO_ENGINE })
   const auto = nameOf(webEngines, automatic)
   const yours = yoursAt(place)
-  // An earlier version starts one of its own of that kind.
-  const isTheirs = view.protocol >= YOURS_PROTOCOL
   // Where Veynode has none of its own yet, it starts one that is installed, without what the person has in theirs.
-  const isEmpty = isTheirs && found.some(({ id }) => id === automatic)
+  const isEmpty = found.some(({ id }) => id === automatic)
   const choices = [
     { id: AUTO_ENGINE, name: `Automatic (${isEmpty ? "empty " : ""}${auto})` },
     ...(own.isInstalled ? [{ id: OWN_ENGINE, name: "Veynode" }] : []),
-    ...found.map(({ id, name }) => (isTheirs ? { id: YOURS_ENGINE + id, name: `Your ${name}` } : { id, name })),
+    ...found.map(({ id, name }) => ({ id: YOURS_ENGINE + id, name: `Your ${name}` })),
     // As it was chosen in an earlier version.
     ...found
-      .filter(({ id, onlyYours }) => isTheirs && id === engine && !onlyYours)
+      .filter(({ id, onlyYours }) => id === engine && !onlyYours)
       .map(({ id, name }) => ({ id, name: `Empty ${name}` })),
   ]
   // One that was chosen and is not there any more.

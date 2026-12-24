@@ -32,14 +32,17 @@ class FakeSocket {
       protocol: PROTOCOL_VERSION,
       oldest: PROTOCOL_VERSION,
       agents: [],
+      removedAgents: [],
       sessions,
       folderIcons: {},
       servers: [],
       ownApps: { git: true },
       config: defaultConfig,
       computerUse: null,
+      hasScreen: true,
       name,
       hasDesktop,
+      scheduled: [],
       computers,
     })
   }

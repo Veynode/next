@@ -110,14 +110,17 @@ export function playOwn(socket: PageSocket): void {
       protocol: PROTOCOL_VERSION,
       oldest: OLDEST_PROTOCOL,
       agents: [],
+      removedAgents: [],
       sessions: [],
       folderIcons: {},
       servers: [],
       ownApps: { git: false },
       config: last.config,
       computerUse: null,
+      hasScreen: false,
       name: "This browser",
       hasDesktop: false,
+      scheduled: [],
       computers: said,
     })
     look()

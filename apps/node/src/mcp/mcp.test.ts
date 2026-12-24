@@ -340,7 +340,7 @@ test("an App calls only its own tools, and the person is asked before one that c
   expect(heard.some((message) => "event" in message && message.event === "log")).toBe(false);
   expect(text(await call("save"))).toBe('save {"a":1}!');
   expect((await entry("update")).update).toMatchObject({ sessionUpdate: "tool_call", title: "Price preview: save" });
-  await ask("app/note", { sessionId, appId, text: null });
+  await ask("app/note", { sessionId, appId, text: null, pressed: true });
 
   forget();
   const declined = call("apply").catch((error: Error) => error.message);
@@ -369,12 +369,12 @@ test("an App calls only its own tools, and the person is asked before one that c
   // What it goes on doing by itself does not fill the conversation.
   forget();
   expect(text(await call("apply", false))).toBe('apply {"a":1}!');
-  await ask("app/note", { sessionId, appId, text: null });
+  await ask("app/note", { sessionId, appId, text: null, pressed: true });
   expect(heard.some((message) => "event" in message && message.event === "log")).toBe(false);
   expect(text(await call("apply"))).toBe('apply {"a":1}!');
 
   // The agent hears of it once.
-  await ask("app/note", { sessionId, appId, text: "20% is chosen" });
+  await ask("app/note", { sessionId, appId, text: "20% is chosen", pressed: true });
   const [words, note] = (await turn(sessionId, "prompt")) as string[];
   expect(words).toBe("prompt");
   expect(note).toStartWith('<app name="Price preview" server="prices">\n20% is chosen\n');

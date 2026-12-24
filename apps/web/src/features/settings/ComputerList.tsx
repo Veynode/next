@@ -1,6 +1,5 @@
 import { stateOf } from "../../shell/reach"
 import { useMutation } from "@tanstack/react-query"
-import { UPDATE_PROTOCOL } from "@veynode/protocol"
 import { Button, DropdownMenuItem, Switch } from "@veynode/ui"
 import { PlusIcon } from "lucide-react"
 
@@ -12,7 +11,7 @@ import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { useScreenTab } from "../bench/use-global"
 import { Row, RowActions, Rows, Section } from "./Rows"
-import { ONCE_BY_HAND, whyByHand } from "./updates"
+import { whyByHand } from "./updates"
 
 /** The computer the page comes from and the others of the account: whether each is there, and the way to its screen. */
 export function ComputerList() {
@@ -72,13 +71,7 @@ function ComputerRow({ place }: { place: Place }) {
   const online = view.status === "online"
   const old = tooOld(view)
   return (
-    <Row
-      icon={<ComputerIcon place={place} size="row" />}
-      name={name}
-      detail={stateOf(place)}
-      problem={online && view.protocol < UPDATE_PROTOCOL && "Older version"}
-      reason={ONCE_BY_HAND}
-    >
+    <Row icon={<ComputerIcon place={place} size="row" />} name={name} detail={stateOf(place)}>
       {hasUpdate(place) && (
         <Button
           size="sm"

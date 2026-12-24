@@ -253,7 +253,7 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
     },
     /** These go to another session, which the caller sees to. */
     letGo: goOnWithout,
-    /** To Global, or to another chat. An older Veynode takes it nowhere. */
+    /** To Global, or to another chat. */
     canLeave: (id: string) => view.global !== undefined && all.some((tab) => tab.id === id && canMove(tab)),
     toGlobal: (id: string) => {
       const tab = all.find((one) => one.id === id)

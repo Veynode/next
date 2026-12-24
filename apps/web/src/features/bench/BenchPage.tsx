@@ -1,5 +1,5 @@
 import { useMode, usePage } from "@veynode/navigation/react"
-import { DESKTOP_PROTOCOL, tabOfTakeover } from "@veynode/protocol"
+import { tabOfTakeover } from "@veynode/protocol"
 import { Button, Notice, Spinner } from "@veynode/ui"
 import { useEffect, useRef } from "react"
 
@@ -47,7 +47,7 @@ export function BenchPage(fromAbove: FromAbove) {
   )
   const session = useAnySession(sessionId)
   const hasAgent = session?.agent !== undefined
-  const hasDesktop = showsDesktop(place) && place.view.protocol >= DESKTOP_PROTOCOL
+  const hasDesktop = showsDesktop(place)
   const hasWeb = webEngines !== undefined
   const offers = offered(ownApps, { hasAgent, hasDesktop, hasWeb })
   // Without an agent there is no conversation they could belong to.

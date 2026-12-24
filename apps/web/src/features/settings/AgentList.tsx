@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { type AgentInfo, STORE_PROTOCOL } from "@veynode/protocol"
+import type { AgentInfo } from "@veynode/protocol"
 import { Button, DropdownMenuItem, Spinner } from "@veynode/ui"
 import { PlusIcon, TriangleAlertIcon } from "lucide-react"
 
@@ -16,11 +16,7 @@ import { Row, RowActions, Rows } from "./Rows"
 /** The agents of each computer: whether each is installed, in which version, and signed in. */
 export const AgentList = () => (
   <PerComputer
-    action={(place) =>
-      place.view.protocol >= STORE_PROTOCOL && (
-        <AddTo place={place} overlay="add-agent" label={`Add your own agent to ${place.name}`} />
-      )
-    }
+    action={(place) => <AddTo place={place} overlay="add-agent" label={`Add your own agent to ${place.name}`} />}
   >
     {(place) => <Agents place={place} />}
   </PerComputer>
@@ -29,7 +25,7 @@ export const AgentList = () => (
 /** Beside the page's title. */
 export function OpenStore() {
   const navigator = useAppNavigator()
-  if (!useNodes().places.some(({ view }) => view.protocol >= STORE_PROTOCOL)) return null
+  if (!useNodes().places.some(({ view }) => view.understood)) return null
   return (
     <Button
       variant="ghost"

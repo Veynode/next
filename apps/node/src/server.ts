@@ -74,7 +74,7 @@ type Browser = {
   draft?: Draft;
   /** It is not on this computer, but on another one, whose node serves the sandbox to it at this port. 0: none does. */
   remote?: { port: number; device: string };
-  /** The icons it was told, if it keeps them. */
+  /** The icons it was told, on another computer. */
   icons?: ToldIcons | undefined;
   /** It wants to hear of the chats on this connection: see `notices/set`. */
   notices?: { done: boolean } | undefined;
@@ -1022,13 +1022,9 @@ export function serve(options: ServerOptions) {
     notices.look();
   }
 
-  function serveRemote(
-    stream: Stream,
-    { keepsIcons, ...remote }: NonNullable<Browser["remote"]> & { keepsIcons: boolean },
-    aside: (message: string) => void,
-  ): void {
+  function serveRemote(stream: Stream, remote: NonNullable<Browser["remote"]>, aside: (message: string) => void): void {
     const socket: Socket = {
-      data: { open: new Set(), channels: new Map(), remote, icons: keepsIcons ? new Map() : undefined },
+      data: { open: new Set(), channels: new Map(), remote, icons: new Map() },
       send: stream.send,
       aside,
       close: () => {

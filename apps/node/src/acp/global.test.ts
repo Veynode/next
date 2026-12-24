@@ -99,7 +99,7 @@ test("an App goes to a chat with what it showed and what its agent is to know, a
   const { global } = sessions;
   const { appId, tabId } = await openBoard();
   const beside = chat();
-  global.apps.note(appId, "Three are open");
+  global.apps.note(appId, "Three are open", true);
   await sessions.sendTab(idOf(global), tabId, idOf(beside));
   expect([global.bench.all, global.apps.notes]).toEqual([[], []]);
   expect(beside.bench.all).toMatchObject([{ id: tabId, kind: "app", appId, title: "board" }]);

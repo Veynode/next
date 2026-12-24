@@ -15,16 +15,7 @@ import {
 } from "@veynode/chat"
 import { atRest } from "@veynode/chat/log"
 import { usePage, useStackState } from "@veynode/navigation/react"
-import {
-  type BenchTab,
-  COMPOSER_PROTOCOL,
-  type Mention,
-  type PromptContent,
-  type Session,
-  STOPS_SHELL_PROTOCOL,
-  STORE_PROTOCOL,
-  tabOfTakeover,
-} from "@veynode/protocol"
+import { type BenchTab, type Mention, type PromptContent, type Session, tabOfTakeover } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -66,7 +57,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   const { id: sessionId } = session
   const place = usePlace(sessionId)
   const { node: there } = place
-  const { status, protocol, agents, removedAgents } = place.view
+  const { status, agents, removedAgents } = place.view
   const state = useOfSession(sessionId, (view) => view.state)
   const readable = useOfSession(sessionId, (view) => view.readable)
   const loaded = useOfSession(sessionId, (view) => view.loaded)
@@ -197,9 +188,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                 }}
                 onAside={isSide ? undefined : askAside}
                 onAfresh={startAfresh}
-                // An older node does not know it, and its agent gets the words. 0: it has not said yet which it is.
-                onShell={protocol > 0 && protocol < COMPOSER_PROTOCOL ? undefined : runShell}
-                stopsShell={protocol >= STOPS_SHELL_PROTOCOL}
+                onShell={runShell}
                 onRecall={() => there.request("session/prompts", { sessionId })}
                 place={place}
                 beside={beside}
@@ -211,7 +200,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                 }
                 onTakeBack={takeQueue}
                 onConfigure={(configId, value) => configure.mutate({ sessionId, configId, value })}
-                onForget={(appId) => note.mutate({ sessionId, appId, text: null })}
+                onForget={(appId) => note.mutate({ sessionId, appId, text: null, pressed: true })}
                 // What is chosen there goes to the chat the tab belongs to.
                 onFolder={isSide ? undefined : () => openTab({ kind: "files" })}
                 context={{
@@ -234,8 +223,6 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
               <TakeoversContext value={takeovers}>
                 <SessionTalk
                   {...parts}
-                  // An older node does nothing then.
-                  onAnew={place.view.protocol >= STORE_PROTOCOL ? parts.onRetry : undefined}
                   onChangeModel={hasModels && status === "online" ? changeModel : undefined}
                   sessionId={sessionId}
                   waiting={{

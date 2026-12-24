@@ -1,5 +1,3 @@
-import { KEEPS_ICONS } from "@veynode/protocol"
-
 import type { PageSocket } from "../link"
 import { call } from "./call"
 
@@ -9,7 +7,7 @@ export function playFar(socket: PageSocket, computerId: string): void {
   const end = call(computerId, {
     ready: (connection) => {
       // As the node reads it: from no other node, and for no page of one.
-      const stream = connection.open(`//${KEEPS_ICONS}`)
+      const stream = connection.open("")
       stream.onMessage = (data) => socket.hear(data)
       stream.onClose = () => end()
       socket.send = (data) => stream.send(data)
