@@ -87,6 +87,7 @@
   overflow: hidden;
   border-radius: var(--corner-card);
   background: var(--surface);
+  box-shadow: 0 1px 0 var(--emboss-dark);
 
   h2,
   p {
@@ -112,8 +113,9 @@
     pointer-events: none;
     content: "";
   }
+  /* Of the first only the light one: the card cuts the other off. */
   section:not(:has(li) ~ section) > ul > &:first-child::before {
-    content: none;
+    top: -1px;
   }
 
   &[data-status="waiting"] {
@@ -239,6 +241,7 @@
     overflow: visible;
     border-radius: 0;
     background: none;
+    box-shadow: none;
 
     h2 {
       display: block;
