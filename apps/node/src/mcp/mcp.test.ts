@@ -236,6 +236,14 @@ async function withApp() {
   return { ...page, sessionId, app, appId: app.id };
 }
 
+test("an App that comes when its chat was deleted leaves nothing on the disk", async () => {
+  const { ask, sessionId } = await withApp();
+  const opening = refusal(ask("bench/open", { sessionId, kind: "entry", server: "prices", tool: "overview" }));
+  await ask("session/remove", { sessionId });
+  expect(await opening).toContain("does not exist");
+  expect(existsSync(join(home, "data", "sessions", sessionId))).toBe(false);
+});
+
 test("a server is tried when it is added, and what is secret stays on the node", async () => {
   const { ask, find } = await browser();
   await addPrices(ask);

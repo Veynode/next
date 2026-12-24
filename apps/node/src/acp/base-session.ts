@@ -147,7 +147,11 @@ export abstract class BaseSession {
       events: (...types) => this.events.only(types),
       log: (entry) => this.log(entry),
       ask: (toolCall, options, signal) => this.askForApp(toolCall, options, signal),
-      keepView: (view) => store.keepView(id, view),
+      keepView: (view) => {
+        // It would make the folder of a chat again that was deleted.
+        if (this.over) throw new Error("This chat does not exist any more");
+        return store.keepView(id, view);
+      },
       readView: (view) => store.readView(id, view),
       onNotes: (notes) => this.over || listener.onState(id, { notes }),
       name: record.isSidebar ? "Tabs" : "this chat",
