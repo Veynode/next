@@ -68,20 +68,24 @@ const grid = { cols: z.number().int().min(2).max(1000), rows: z.number().int().m
 /** Its name is a part of its tools' names, as the agents see them. */
 export const serverName = z
   .string()
-  .regex(/^[A-Za-z0-9][\w .-]{0,39}$/, "A name has up to 40 letters, digits, spaces, - and _");
-export const agentName = z.string().trim().min(1).max(40);
+  .regex(
+    /^[A-Za-z0-9][\w .-]{0,39}$/,
+    "A name has up to 40 letters, digits, spaces, dots, - and _, and begins with a letter or a digit",
+  );
+export const agentName = z.string().trim().min(1, "It needs a name").max(40, "A name has up to 40 characters");
+const serverUrl = z.url({ protocol: /^https?$/, error: "This is not a web address" });
 const pairs = z.record(z.string().min(1), z.string());
 const serverConfig = z.union([
   /** A program on this computer, as in a terminal, but no shell runs it. */
   z.object({ command: z.string().trim().min(1), env: pairs }),
-  z.object({ url: z.url({ protocol: /^https?$/ }), headers: pairs }),
+  z.object({ url: serverUrl, headers: pairs }),
 ]);
 export type McpServerConfig = z.infer<typeof serverConfig>;
 /** Null: the value it has. The page does not know it, as it may be a secret. */
 const changedPairs = z.record(z.string().min(1), z.string().nullable());
 const changedConfig = z.union([
   z.object({ command: z.string().trim().min(1), env: changedPairs }),
-  z.object({ url: z.url({ protocol: /^https?$/ }), headers: changedPairs }),
+  z.object({ url: serverUrl, headers: changedPairs }),
 ]);
 
 const terminalConfig = z.object({
@@ -553,7 +557,11 @@ export function parseRequest(text: string): Request {
       `Veynode on that computer is of another version than this page, and cannot do this (${method})`,
     );
   const parsed = requestSchemas[method as Method].safeParse(params);
-  if (!parsed.success) throw new InvalidRequest(id, `Invalid params for ${method}: ${z.prettifyError(parsed.error)}`);
+  if (!parsed.success) {
+    // The person reads this too. What is wrong comes first, and then where.
+    const wrong = parsed.error.issues.map(({ message, path }) => `${message} (${[method, ...path].join(", ")})`);
+    throw new InvalidRequest(id, wrong.join("\n"));
+  }
   return { id, method, params: parsed.data } as Request;
 }
 

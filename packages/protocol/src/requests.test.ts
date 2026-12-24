@@ -35,6 +35,21 @@ test("what the version does not know is refused, with the id to answer to", () =
   }
 });
 
+test("what is wrong with a request begins with words for the person", () => {
+  const refused = (method: string, params: unknown) => {
+    try {
+      return parseRequest(request(method, params));
+    } catch (error) {
+      return (error as Error).message;
+    }
+  };
+  const config = { command: "npx files", env: {} };
+  expect(refused("server/add", { name: "@scope/files", config })).toMatch(/^A name has .* \(server\/add, name\)$/);
+  expect(refused("server/add", { name: "files", config: { url: "https://", headers: {} } })).toBe(
+    "This is not a web address (server/add, config, url)",
+  );
+});
+
 test("a secret that is refused is not in the error", () => {
   for (const secret of ["made-up\n", `made-up${"!".repeat(4000)}`])
     expect(() => parseRequest(request("session/secret", { sessionId: "a", requestId: "r", secret }))).toThrow(
