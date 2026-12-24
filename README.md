@@ -176,7 +176,7 @@ flowchart LR
   gateway <--> linux["Linux box<br/>OpenCode"]
 ```
 
-What they say to each other is encrypted from end to end, with keys that only your password or a passkey opens: the gateway between them can neither read along nor let another device in. So keep the recovery code that comes with the account. `vn logout` takes a computer out again.
+What they say to each other is encrypted from end to end, with keys that only your password or a passkey opens: the gateway between them can neither read along nor let another device in. It sees when they talk and roughly how much, never what. So keep the recovery code that comes with the account. `vn logout` takes a computer out again.
 
 ### A gateway of your own
 

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { AccountStore } from "../store/account-store";
-import { Devices } from "./devices";
+import { Devices, pack } from "./devices";
 
 const ends: (() => unknown)[] = [];
 afterEach(async () => {
@@ -217,4 +217,13 @@ test("pages hear of the other computers when something of them changes", async (
   await mac.devices.changed();
   expect(mac.devices.list()[0]).toMatchObject({ name: "Mini", online: true });
   expect(mac.told()).toBe(before + 1);
+});
+
+test("a message with an address that signs somebody in is not packed, and one with any other is", () => {
+  const isPacked = (...urls: string[]) =>
+    pack(new TextEncoder().encode(JSON.stringify(urls.map((url) => ({ kind: "web", url }))))) !== undefined;
+  expect(isPacked("https://a.test/", "https://a.test/?page=2#top")).toBe(true);
+  expect(isPacked("https://a.test/hidden?q=overflow+hidden", "https://a.test/#")).toBe(true);
+  expect(isPacked("https://a.test/", "http://localhost:8888/tree?token=1f")).toBe(false);
+  expect(isPacked("https://ann:1f@a.test/")).toBe(false);
 });
