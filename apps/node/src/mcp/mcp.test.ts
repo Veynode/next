@@ -572,8 +572,9 @@ test("what only the person can do is there after the turn, and how it went is th
     requestId,
     answer: { kind: "handed_back", done: false, note: "It wants a code" },
   });
-  const text = "I could not do it: Sign in to the shop\n\nIt wants a code";
-  await entry("prompt", ({ content }) => content[0]?.type === "text" && content[0].text === text);
+  // Apart: only the second is the person's own.
+  const texts = ["I could not do it: Sign in to the shop\n", "It wants a code"];
+  await entry("prompt", ({ content }) => content.map((one) => one.type === "text" && one.text).join() === texts.join());
   await entry("turn_end");
   expect((await until("idle")).takeover).toBeUndefined();
 

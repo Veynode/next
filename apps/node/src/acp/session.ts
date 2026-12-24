@@ -65,7 +65,7 @@ import { handoff, LEFT_OUT, transcriptOf } from "./handoff";
 import { lastMessage, lastWords } from "./last-words";
 import type { Correspondent } from "./letters";
 import { Later } from "./later";
-import { markMentions, type Mentionable, mentionedIn } from "./mentions";
+import { markMentions, type Mentionable, mentionedIn, withAgentsWords } from "./mentions";
 import { OwnCalls } from "./own-calls";
 import { readQuota } from "./quota";
 import {
@@ -1326,7 +1326,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     void this.#ask((requestId) => ({ type: "takeover", requestId, takeover }), "takeover").then((answer) => {
       const isDone = answer.kind === "handed_back" && answer.done;
       if (takeover.terminal && !isDone) this.terminals.takeBack(takeover.terminal.tabId);
-      if (answer.kind !== "cancelled") this.prompt([{ type: "text", text: handedBack(takeover, answer) }]);
+      if (answer.kind !== "cancelled") this.prompt(handedBack(takeover, answer));
     });
   }
 
@@ -1351,7 +1351,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     };
     void this.#ask((requestId) => ({ type: "secret", requestId, secret }), "secret", undefined, put).then((answer) => {
       stopped.abort();
-      if (answer.kind !== "cancelled") this.prompt([{ type: "text", text: secretGiven(secret, answer, went) }]);
+      if (answer.kind !== "cancelled") this.prompt([withAgentsWords(secretGiven(secret, answer, went))]);
     });
   }
 
@@ -1380,7 +1380,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     await this.#work;
     if (this.#cancelled || this.over) return;
     const tools = this.#outdated ? "You get its tools once nothing of yours runs in the background" : HAS_TOOLS;
-    this.prompt([{ type: "text", text: went.replace(HAS_TOOLS, tools) }]);
+    this.prompt([withAgentsWords(went.replace(HAS_TOOLS, tools))]);
   }
 
   async #offerAgent(name: string, command: string): Promise<string> {
@@ -1406,7 +1406,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (!chosen) return;
     const went = chosen === "add" ? await this.#addAgent(name, command) : `I do not want the agent ${name}`;
     await this.#work;
-    if (!this.#cancelled && !this.over) this.prompt([{ type: "text", text: went }]);
+    if (!this.#cancelled && !this.over) this.prompt([withAgentsWords(went)]);
   }
 
   #addAgent(name: string, command: string): Promise<string> {
@@ -1789,12 +1789,13 @@ function asCode(text: string): string {
   return `${ticks} ${text} ${ticks}`;
 }
 
-/** What the person says when they give it back, as they would write it. */
-function handedBack({ task }: Takeover, answer: Given): string {
-  if (answer.kind !== "handed_back") return `Find another way, please: ${task}`;
-  if ("ended" in answer) return `The command has ended: ${task}\n\nLook in the terminal how it went`;
+/** What the person says when they give it back, as they would write it. Only their note is in their own words. */
+function handedBack({ task }: Takeover, answer: Given): PromptContent[] {
+  if (answer.kind !== "handed_back") return [withAgentsWords(`Find another way, please: ${task}`)];
+  if ("ended" in answer) return [withAgentsWords(`The command has ended: ${task}\n\nLook in the terminal how it went`)];
   const note = answer.note?.trim();
-  return `${answer.done ? "Done" : "I could not do it"}: ${task}${note ? `\n\n${note}` : ""}`;
+  const went = `${answer.done ? "Done" : "I could not do it"}: ${task}`;
+  return note ? [withAgentsWords(`${went}\n`), { type: "text", text: note }] : [withAgentsWords(went)];
 }
 
 /** What the person says of a secret they were asked for, without it. */

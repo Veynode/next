@@ -33,9 +33,17 @@ export type Mentioned = {
   mentions: Mention[];
 };
 
-/** What a page, a file or a command says is not the person's word: it names nothing. */
-const isTheirs = (text: string) =>
-  !text.startsWith("<bash-input>") && readSelection(text) === undefined && readLetter(text) === undefined;
+type Text = Extract<ContentBlock, { type: "text" }>;
+
+/** A text that Veynode writes as the person, with words in it that the agent chose. */
+export const withAgentsWords = (text: string): Text => ({ type: "text", text, _meta: { veynode: { agents: true } } });
+
+/** What a page, a file, a command or the agent itself says is not the person's word: it names nothing. */
+const isTheirs = ({ text, _meta }: Text) =>
+  !(_meta?.veynode as { agents?: true } | undefined)?.agents &&
+  !text.startsWith("<bash-input>") &&
+  readSelection(text) === undefined &&
+  readLetter(text) === undefined;
 
 const NOTHING: Mentioned = { blocks: [], chats: [], mentions: [] };
 
@@ -83,7 +91,7 @@ export function mentionedIn(
   const pattern = mentionPattern(known.keys());
   const found = new Set(
     content.flatMap((block) =>
-      block.type === "text" && isTheirs(block.text)
+      block.type === "text" && isTheirs(block)
         ? [...block.text.matchAll(pattern)].map(([, name]) => name!.toLowerCase())
         : [],
     ),
