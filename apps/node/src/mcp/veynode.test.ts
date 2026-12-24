@@ -1,17 +1,21 @@
 import { expect, test } from "bun:test";
 import type { BenchTab, McpServerConfig, SecretPlace, Takeover } from "@veynode/protocol";
+import { z } from "zod";
 
 import { Bench } from "../bench";
 import { Hidden } from "../bench/hidden";
 import type { WebPages } from "../bench/web/pages";
 import { Consent } from "./consent";
+import type { Office } from "./letter-tools";
+import type { House } from "./person-tools";
 import { McpServer } from "./server";
+import { define } from "./tool";
 import { veynodeServer } from "./veynode";
 
 // A computer with a desktop: on Linux it has one by this name.
 process.env.DISPLAY ||= ":0";
 
-function setup({ onlyReads = false, output = undefined as string | undefined } = {}) {
+function setup({ onlyReads = false, isWhole = false, output = undefined as string | undefined } = {}) {
   const tabs: BenchTab[] = [
     { id: "t1", kind: "terminal", title: "Terminal", ended: false },
     { id: "c1", kind: "chat", title: "Why?", sessionId: "s2" },
@@ -55,7 +59,10 @@ function setup({ onlyReads = false, output = undefined as string | undefined } =
     },
     pages: {
       ...{
-        web: { isClosed: (host: string) => host === "bank.example" } as unknown as WebPages,
+        web: {
+          isClosed: (host: string) => host === "bank.example",
+          ...(isWhole && { agentBrowser: {} }),
+        } as unknown as WebPages,
         cwd: "/",
         isVeynode: () => false,
         isTaken: () => false,
@@ -71,6 +78,12 @@ function setup({ onlyReads = false, output = undefined as string | undefined } =
       askSecret: { folder: "/", show: (_: object, { place }: { place: SecretPlace }) => places.push(place) },
       handOver: (takeover: Takeover) => handed.push(takeover),
       offerServer: (name: string, config: McpServerConfig) => offered.push([name, config]),
+    }),
+    // What they do is tested elsewhere.
+    ...(isWhole && {
+      house: { all: {} as House, own: "s1" },
+      office: {} as Office,
+      computer: [define({ name: "a", title: "A", description: "", reads: true, input: z.object({}), run: () => "" })],
     }),
   });
   const call = async (name: string, args = {}) => {
@@ -115,6 +128,13 @@ test("an agent opens and closes tabs, but not the person's side chats", async ()
   expect(await call("open_tab", { kind: "web" })).toMatchObject({ text: expect.stringContaining("open_page") });
   expect(bench.state.tabs).toHaveLength(4);
   bench.end();
+});
+
+test("all that an agent is told arrives, where Claude Code cuts it off after 4,096 characters", () => {
+  const { instructions } = setup({ isWhole: true }).server;
+  // The last part of them.
+  expect(instructions).toContain("add_agent");
+  expect(instructions.length).toBeLessThan(4096);
 });
 
 test("a side chat's agent only looks", async () => {

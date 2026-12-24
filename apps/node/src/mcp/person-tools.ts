@@ -85,11 +85,10 @@ const MOST_MINUTES = 366 * 24 * 60;
 /** An agent gives up a call after a minute, in which the person is asked too. */
 const INSTALL_MS = 50_000;
 
-export const HOUSE_INSTRUCTIONS = `You can also look after Veynode itself, when the person asks for it: list_chats, \
-rename_chat, archive_chats and delete_chats for their chats, read_chat for what was said in one, \
-send_later for what is to be done once in this chat, schedule_task for what is to be done again and again (also to change or delete such a task), read_settings and change_settings for its settings, and \
-install_agent for other coding agents. Do it for them instead of saying where to click. What only they can do stands in \
-read_settings.`;
+export const HOUSE_INSTRUCTIONS = `You can look after Veynode itself when the person asks for it, instead of saying \
+where to click: their chats (list_chats, read_chat, rename_chat, archive_chats, delete_chats), its settings \
+(read_settings, change_settings), more coding agents (install_agent), what is to be done later in this chat \
+(send_later), and what again and again (schedule_task).`;
 
 const ONLY_THEIRS =
   "Only the person: the account, its devices and " +
@@ -450,7 +449,8 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
   return define({
     name: "read_settings",
     title: "Read the settings",
-    description: "Veynode's settings on this computer, its MCP servers and agents, and what each can be set to.",
+    description:
+      "Veynode's settings on this computer, its MCP servers and agents, what each can be set to, and what only the person can do.",
     reads: true,
     input: z.object({}),
     run: () => {
