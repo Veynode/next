@@ -132,3 +132,16 @@ test("a key is told as the browser wants it, and the clipboard's are not for an 
     expect(() => keyOf(written)).toThrow("There is no key");
   for (const written of ["Meta+V", "Control+c"]) expect(() => keyOf(written)).toThrow("clipboard");
 });
+
+test("a shortcut does what it says, by the key of either system where an agent may not know which it is", async () => {
+  const hand = await handOn();
+  const told: unknown[] = [];
+  answers["Input.dispatchKeyEvent"] = ({ type, commands }) => {
+    if (type !== "keyUp") told.push(commands);
+    return {};
+  };
+  for (const written of ["Meta+a", "Control+A", "Control+Shift+z", "Meta+Backspace"]) await hand.press(keyOf(written));
+  delete answers["Input.dispatchKeyEvent"];
+  const cleared = process.platform === "darwin" ? ["deleteToBeginningOfLine"] : undefined;
+  expect(told).toEqual([["selectAll"], ["selectAll"], ["redo"], cleared]);
+});
