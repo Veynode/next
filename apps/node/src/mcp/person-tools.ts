@@ -2,6 +2,11 @@ import {
   ACCENTS,
   type Appearance,
   type LaterPrompt,
+  repeatText,
+  type ScheduledConfig,
+  type Repeat,
+  scheduledConfig,
+  type ScheduledTask,
   type Params,
   type Session,
   settings,
@@ -46,6 +51,14 @@ export type House = {
     install(id: string): Promise<void>;
   };
   web: Pick<WebPages, "engines">;
+  /** What agents do at set times. */
+  scheduled: {
+    all(): ScheduledTask[];
+    set(config: ScheduledConfig, id?: string): string;
+    remove(id: string): void;
+  };
+  /** The agent that asks, and the folder it works in, if somebody chose one. */
+  here: { agent: string; folder: string | undefined };
   consent: Consent;
   ask: Ask;
 };
@@ -53,6 +66,7 @@ export type House = {
 /** Each is a question to the person itself. */
 export const INSTALL_AGENT = "install_agent";
 export const SEND_LATER = "send_later";
+export const SCHEDULE = "schedule_task";
 
 const MOST_CHATS = 200;
 /** The person reads all of their titles before they say yes. */
@@ -65,7 +79,7 @@ const INSTALL_MS = 50_000;
 
 export const HOUSE_INSTRUCTIONS = `You can also look after Veynode itself, when the person asks for it: list_chats and \
 change_chats for their chats (archive, rename, delete), read_chat for what was said in one, \
-send_later for what is to be done at a time, read_settings and change_settings for its settings, and \
+send_later for what is to be done once in this chat, schedule_task for what is to be done again and again (also to change or delete such a task), read_settings and change_settings for its settings, and \
 install_agent for other coding agents. Do it for them instead of saying where to click. What only they can do stands in \
 read_settings.`;
 
@@ -80,6 +94,7 @@ export function houseTools(house: House, own: string): OwnTool[] {
     listChats(house, own),
     changeChats(house, own),
     sendLater(house),
+    scheduleTask(house),
     readSettings(house),
     changeSettings(house),
     installAgent(house),
@@ -88,7 +103,7 @@ export function houseTools(house: House, own: string): OwnTool[] {
 
 /** Those a person sees in their list. A side chat is in a tab of another. */
 const inList = ({ chats }: House): Session[] =>
-  chats.list().filter(({ parentSessionId }) => parentSessionId === undefined);
+  chats.list().filter(({ parentSessionId, run }) => parentSessionId === undefined && !run);
 
 function listChats(house: House, own: string): OwnTool {
   return define({
@@ -250,6 +265,129 @@ function sendLater({ later, consent, ask }: House): OwnTool {
       return `It waits until ${whenIs(due)}`;
     },
   });
+}
+
+const DAY_NAMES = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
+const CHANGES = {
+  never: "It only reads",
+  ask: "It asks before it changes something",
+  allowed: "It may change things without asking",
+};
+
+function scheduleTask({ scheduled, agents, here, consent, ask }: House): OwnTool {
+  return define({
+    name: SCHEDULE,
+    title: "Schedule a task",
+    description:
+      "Sets up a task that an agent does by itself at set times, each time in a new chat: a brief in the morning, a look " +
+      "at the tests every night. The person is asked, and finds it in Scheduled, where they can change it and read what " +
+      "came of it. They hear when there is something to tell. With `change` it changes one that is there, which keeps its " +
+      "results, and with `remove` it deletes one with them. With nothing given it says which there are. For something that goes on in this conversation there is send_later.",
+    reads: false,
+    destroys: true,
+    input: z.object({
+      task: words(20_000)
+        .optional()
+        .describe(
+          "What to do each time, in a few sentences as the person would write it: they read it before they say yes. " +
+            "The agent that does it knows nothing of this conversation, but it is as able as you: name what it could " +
+            "not find out, not how to work or to report",
+        ),
+      name: words(100).optional().describe("A few words: Morning brief"),
+      repeat: z.enum(["once", "hourly", "daily", "weekdays", "weekly"]).optional().describe("Without it daily"),
+      time: z
+        .string()
+        .optional()
+        .describe("In the time of this computer: 09:00. Without it 09:00. For hourly the minute counts: 00:15"),
+      day: z.enum(DAY_NAMES).optional().describe("For weekly"),
+      date: z.string().optional().describe("For once: 2026-01-31"),
+      folder: z.string().optional().describe("The whole path. Without it the folder of this chat"),
+      agent: z.string().optional().describe("Its id, from read_settings. Without it the one you are"),
+      changes: z
+        .enum(["never", "ask", "allowed"])
+        .optional()
+        .describe(
+          "What it may change: nothing, after asking the person, or all it needs. Without it ask. never is best for what only tells",
+        ),
+      change: z.string().optional().describe("The id of one to change. What is not given stays as it is"),
+      remove: z.string().optional().describe("The id of one to delete"),
+    }),
+    run: async ({ task, name, folder, agent, changes, change, remove, ...time }) => {
+      if (remove !== undefined) {
+        const one = scheduled.all().find(({ id }) => id === remove);
+        if (!one) throw new Error("There is no task with this id");
+        await consent.get(ask, {
+          id: `unschedule ${remove}`,
+          title: `Delete the task ${one.name}`,
+          text: `${repeatText(one.when)}. What came of it so far goes with it.`,
+          once: "always",
+          yes: "Delete",
+        });
+        scheduled.remove(remove);
+        return "Deleted";
+      }
+      const before = scheduled.all().find(({ id }) => id === change);
+      if (change !== undefined && !before) throw new Error("There is no task with this id");
+      const isAnyGiven = [task, name, folder, agent, changes, ...Object.values(time)].some((one) => one !== undefined);
+      if (!isAnyGiven)
+        return JSON.stringify({
+          now: whenIs(Date.now()),
+          tasks: scheduled
+            .all()
+            .map(({ id, name: called, when, text, next, paused, agent: by, cwd, changes: may, runs }) => ({
+              ...{ id, name: called, when: repeatText(when), task: text, agent: by, folder: cwd, changes: may },
+              ...{ next: next && whenIs(next), paused: paused !== undefined || undefined, last: runs[0]?.said },
+            })),
+        });
+      const text = task ?? before?.text;
+      const called = name ?? before?.name;
+      if (text === undefined || called === undefined) throw new Error("Give it a `task` and a `name`");
+      const by = agent ?? before?.agent ?? here.agent;
+      const agentName = agents.installed().find(({ id }) => id === by)?.name;
+      if (agentName === undefined) throw new Error(`There is no agent ${by} here. read_settings has those there are`);
+      const cwd = folder ?? (before ? before.cwd : here.folder);
+      const may = changes ?? before?.changes ?? "ask";
+      const isSameTime = before && Object.values(time).every((one) => one === undefined);
+      const config = scheduledConfig.parse({
+        ...{ name: called, text, agent: by, changes: may, ...(cwd !== undefined && { cwd }) },
+        zone: isSameTime ? before.zone : Intl.DateTimeFormat().resolvedOptions().timeZone,
+        when: isSameTime ? before.when : repeatOf(time, before?.when),
+      });
+      const when = repeatText(config.when);
+      await consent.get(ask, {
+        id: `schedule ${change ?? ""} ${JSON.stringify(config)}`,
+        title: before ? `Change the task ${before.name}` : `Schedule ${called}`,
+        text:
+          (before && called !== before.name ? `Its new name is ${called}. ` : "") +
+          `${when}, with ${agentName}${cwd === undefined ? "" : ` in ${cwd}`}. ${CHANGES[may]}.\n\n${text}`,
+        once: "always",
+        yes: before ? "Change" : "Schedule",
+      });
+      const id = scheduled.set(config, change);
+      const next = scheduled.all().find((one) => one.id === id)?.next;
+      const first = next === undefined ? "" : `. The ${before ? "next" : "first"} time: ${whenIs(next)}`;
+      return `${before ? "Changed" : "It is in Scheduled"}, ${when}${first}`;
+    },
+  });
+}
+
+const EVERY = { daily: [1, 2, 3, 4, 5, 6, 7], weekdays: [1, 2, 3, 4, 5] };
+
+type Said = Partial<Record<"repeat" | "time" | "day" | "date", string | undefined>>;
+
+/** What an agent says of the time, and where it says nothing, what `before` was. scheduledConfig checks it. */
+function repeatOf({ repeat, time, day, date }: Said, before?: Repeat) {
+  const old = before?.kind === "hourly" ? `00:${String(before.minute).padStart(2, "0")}` : before?.time;
+  const at = time ?? old ?? "09:00";
+  const kind = repeat ?? (day ? "weekly" : date ? "once" : (before?.kind ?? "daily"));
+  if (kind === "once") return { kind, date: date ?? (before?.kind === "once" ? before.date : ""), time: at };
+  if (kind === "hourly") return { kind, minute: Number(at.split(":")[1]) };
+  const days = before?.kind === "daily" ? before.days : undefined;
+  // On other days than it was only when that is said.
+  if (repeat === undefined && !day) return { kind: "daily", days: days ?? EVERY.daily, time: at };
+  if (kind === "daily" || kind === "weekdays") return { kind: "daily", days: EVERY[kind], time: at };
+  const named = day ? [DAY_NAMES.findIndex((one) => one === day) + 1] : days?.length === 1 ? days : [1];
+  return { kind: "daily", days: named, time: at };
 }
 
 const textOf = ({ content }: LaterPrompt): string =>

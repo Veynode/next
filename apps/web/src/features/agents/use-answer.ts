@@ -11,7 +11,7 @@ type Given = { requestId: string; optionId: string; isAllowed: boolean }
 
 const keyOf = (sessionId: string) => ["answer-command", sessionId]
 
-/** Allows or denies the command that a chat waits to run. */
+/** Allows or denies the command that a chat waits to run. `always`: for all runs of its scheduled task. */
 export function useAnswer({ id, asking }: Session) {
   const { node } = usePlace(id)
   // That it was answered is in the session itself, which the node sends.
@@ -21,11 +21,12 @@ export function useAnswer({ id, asking }: Session) {
       node.request("session/answer", { sessionId: id, requestId, answer: { kind: "option", optionId } }),
   })
   const last = useRef(-TWICE_MS)
-  const give = (press: MouseEvent, isAllowed: boolean) => {
+  const give = (press: MouseEvent, isAllowed: boolean | "always") => {
     if (!asking?.command || press.timeStamp - last.current < TWICE_MS) return
     last.current = press.timeStamp
-    const { allow, reject } = asking.command
-    answer.mutate({ requestId: asking.requestId, optionId: isAllowed ? allow : reject, isAllowed })
+    const { allow, reject, always = allow } = asking.command
+    const optionId = isAllowed === "always" ? always : isAllowed ? allow : reject
+    answer.mutate({ requestId: asking.requestId, optionId, isAllowed: isAllowed !== false })
   }
   const isGiven = !answer.isError && answer.variables?.requestId === asking?.requestId
   return { give, isGiven: isGiven && asking !== undefined }

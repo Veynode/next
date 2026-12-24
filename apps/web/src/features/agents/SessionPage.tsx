@@ -5,7 +5,7 @@ import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "
 import { EllipsisIcon } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 
-import { useNodes, usePlace } from "../../data/node"
+import { useAnySession, usePlace } from "../../data/node"
 import { isBench, useAppNavigator } from "../../navigation"
 import { TitleBar } from "../../shell/Page"
 import { BenchToggle } from "../bench/BenchToggle"
@@ -28,13 +28,12 @@ export function SessionPage() {
   const benchOpen = useStackState().stack.some(isBench)
   useKeepBench(benchOpen)
   const sessionId = entry.params.sessionId ?? ""
-  const { sessions } = useNodes()
   const { node } = usePlace(sessionId)
   const { rename } = useSessionActions()
   const navigator = useAppNavigator()
   const phone = useMode() === "stack"
   const [renaming, setRenaming] = useState(false)
-  const session = sessions.find(({ id }) => id === sessionId)
+  const session = useAnySession(sessionId)
   const onLink = useLinks(sessionId)
   const drawApp = useCallback((app: ChatApp) => <SessionApp sessionId={sessionId} app={app} />, [sessionId])
 

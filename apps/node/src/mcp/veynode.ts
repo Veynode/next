@@ -20,7 +20,7 @@ import { COMPUTER_INSTRUCTIONS } from "./computer-tools";
 import { madeBy, type PageUser, siteOf, webTabOf } from "./page-gate";
 import { PAGE_INSTRUCTIONS, pageTools, reloadPage } from "./page-tools";
 import { type Office, OFFICE_INSTRUCTIONS, officeTools, SEND_TO_CHAT, START_CHAT } from "./letter-tools";
-import { type House, HOUSE_INSTRUCTIONS, houseTools, INSTALL_AGENT, SEND_LATER } from "./person-tools";
+import { type House, HOUSE_INSTRUCTIONS, houseTools, INSTALL_AGENT, SCHEDULE, SEND_LATER } from "./person-tools";
 import { ASK_SECRET, askSecretTool, type SecretPlaces } from "./secret";
 import { isFor } from "./server";
 import { type McpServers, VEYNODE } from "./servers";
@@ -78,6 +78,7 @@ export const ASKING_TOOLS = [
   START_CHAT,
   SEND_TO_CHAT,
   SEND_LATER,
+  SCHEDULE,
 ];
 
 const LINES = 200;

@@ -2,7 +2,6 @@ import { createElement } from "react"
 
 import { DeleteDialog } from "./features/agents/DeleteDialog"
 import { RenameDialog } from "./features/agents/RenameDialog"
-import { SessionDialog } from "./features/agents/SessionActions"
 import { later, WaitingDialog } from "./shell/later"
 
 const WAITING = createElement(WaitingDialog)
@@ -21,7 +20,7 @@ export const overlays = {
     view: later(async () => (await import("./features/bench/AppMicrophoneDialog")).AppMicrophoneDialog, WAITING),
   },
   archived: { view: later(async () => (await import("./features/agents/ArchivedDialog")).ArchivedDialog, WAITING) },
-  chat: { view: SessionDialog },
+  chat: { view: later(async () => (await import("./features/agents/SessionDialog")).SessionDialog, WAITING) },
   "chat-agent": { view: later(async () => (await import("./features/agents/AgentDialog")).AgentDialog, WAITING) },
   computer: {
     view: later(async () => (await import("./features/settings/ComputerDialog")).ComputerDialog, WAITING),
@@ -87,6 +86,10 @@ export const overlays = {
   steps: { view: later(async () => (await import("./features/bench/chat/StepsOverlay")).StepsOverlay, WAITING) },
   "store-app": { view: later(async () => (await import("./features/store/StoreAppDialog")).StoreAppDialog, WAITING) },
   tab: { view: later(async () => (await import("./features/bench/TabDialog")).TabDialog, WAITING) },
+  "delete-task": {
+    view: later(async () => (await import("./features/scheduled/DeleteTaskDialog")).DeleteTaskDialog, WAITING),
+  },
+  task: { view: later(async () => (await import("./features/scheduled/TaskDialog")).TaskDialog, WAITING) },
   store: {
     view: later(async () => (await import("./features/store/StoreDialog")).StoreDialog, WAITING_PAGES),
     paged: true,

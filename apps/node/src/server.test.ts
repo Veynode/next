@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
 import {
+  ALWAYS_FOR_TASK,
   LOCKED,
   type Method,
   type NodeMessage,
@@ -37,6 +38,7 @@ import { serve } from "./server";
 import { AccountStore } from "./store/account-store";
 import { ConfigStore } from "./store/config";
 import { FolderIconStore } from "./store/folder-icons";
+import { ScheduledStore } from "./store/scheduled-store";
 import { runningNode } from "./store/link-key";
 import { OwnAppStore } from "./store/own-apps";
 import { PushStore } from "./store/push-store";
@@ -251,6 +253,18 @@ agent({ name: "fake" })
       const allowed = mayRead.some((folder) => path.startsWith(folder + "/"));
       await say(client, sessionId, allowed + ": " + readFileSync(path, "utf8"));
     }
+    else if (text === "run the tests") {
+      const { outcome } = await client.request(methods.client.session.requestPermission, {
+        sessionId,
+        toolCall: { toolCallId: "t1", title: "Tests", kind: "execute", rawInput: { command: "bun test" } },
+        options: [
+          { optionId: "ever", name: "Always", kind: "allow_always" },
+          { optionId: "yes", name: "Yes", kind: "allow_once" },
+          { optionId: "no", name: "No", kind: "reject_once" },
+        ],
+      });
+      await say(client, sessionId, "Answer: " + outcome.optionId);
+    }
     else if (text === "ask") {
       const { outcome } = await client.request(methods.client.session.requestPermission, {
         sessionId,
@@ -284,6 +298,7 @@ const start = (port = 0, key = "", onStop?: () => void) =>
     agents: new KnownAgents([program, { ...program, id: "other", name: "Other" }], join(home, "data")),
     store: new SessionStore(join(home, "data")),
     folderIcons: new FolderIconStore(join(home, "data")),
+    scheduled: new ScheduledStore(join(home, "data")),
     pushes: new PushStore(join(home, "data")),
     mcpServers: new McpConfigStore(join(home, "data")),
     ownApps: new OwnAppStore(join(home, "data")),
@@ -693,6 +708,58 @@ test("an agent may do everything while the person has chosen that, but not in a 
   await ask("session/configure", { sessionId, configId: "mode", value: "work" });
   await ask("session/prompt", { sessionId, prompt: text("ask") });
   await asks(sessionId);
+});
+
+test("a scheduled run is a chat of its own that asks, and what is allowed for its task is not asked again", async () => {
+  const { ask, until } = await browser();
+  const task = {
+    ...{ name: "Tests", text: "run the tests", agent: "fake", cwd: home, zone: "UTC", changes: "ask" as const },
+    when: { kind: "daily" as const, days: [1], time: "09:00" },
+  };
+  const id = await ask("scheduled/set", { task });
+  await ask("scheduled/run", { id });
+  const { asking, ...chat } = await until((m) =>
+    "event" in m && m.event === "session" && m.session.status === "waiting" ? m.session : undefined,
+  );
+  expect(chat).toMatchObject({ run: { task: id }, title: "Tests" });
+  expect(asking).toMatchObject({ text: "bun test", command: { allow: "yes", reject: "no", always: ALWAYS_FOR_TASK } });
+  await expect(ask("scheduled/run", { id })).rejects.toThrow("running already");
+  const answer = { kind: "option" as const, optionId: ALWAYS_FOR_TASK };
+  await ask("session/answer", { sessionId: chat.id, requestId: asking!.requestId, answer });
+  const isOver = (runs: number) =>
+    until((m) => {
+      const one = "event" in m && m.event === "scheduled" ? m.scheduled[0] : undefined;
+      return one?.runs.length === runs && one.runs[0]?.state !== "running" ? one : undefined;
+    });
+  expect((await isOver(1)).runs[0]).toMatchObject({ state: "done", said: "Answer: yes" });
+  await ask("scheduled/run", { id });
+  const { runs, allowed } = await isOver(2);
+  expect([runs[0]?.said, allowed.map(({ text }) => text)]).toEqual(["Answer: yes", ["bun test"]]);
+
+  // Not one that only reads, whatever was allowed before: this agent has no mode for that.
+  await ask("scheduled/set", { id, task: { ...task, changes: "never" } });
+  await ask("scheduled/run", { id });
+  expect((await isOver(3)).runs[0]).toMatchObject({ state: "failed" });
+
+  // The person goes on with one: it stays when its task goes.
+  await ask("session/prompt", { sessionId: chat.id, prompt: text("Hello") });
+  await ask("scheduled/remove", { id });
+  const after = (await browser()).hello;
+  expect(after.sessions.map((one) => [one.id, one.run])).toEqual([[chat.id, undefined]]);
+  expect(after.scheduled).toEqual([]);
+});
+
+test("a run that the end of the node broke off has failed, and its task is still there", async () => {
+  const before = await browser();
+  const when = { kind: "hourly" as const, minute: 0 };
+  const task = { name: "Wait", text: "wait", agent: "fake", cwd: home, zone: "UTC", changes: "ask" as const, when };
+  const id = await before.ask("scheduled/set", { task });
+  await before.ask("scheduled/run", { id });
+  await written("prompted");
+  await node.stop();
+  node = start();
+  const { scheduled } = (await browser()).hello;
+  expect(scheduled).toMatchObject([{ id, name: "Wait", runs: [{ state: "failed" }] }]);
 });
 
 /** A session that runs two tools and asks about the second, with prompts that were written meanwhile. */

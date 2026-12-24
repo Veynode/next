@@ -12,9 +12,11 @@ import { Route as rootRouteImport } from "./routes/__root"
 import { Route as IndexRouteImport } from "./routes/index"
 import { Route as NewRouteImport } from "./routes/new"
 import { Route as OverviewRouteImport } from "./routes/overview"
+import { Route as ScheduledRouteImport } from "./routes/scheduled"
 import { Route as SettingsRouteImport } from "./routes/settings"
 import { Route as TabsRouteImport } from "./routes/tabs"
 import { Route as SSessionIdRouteImport } from "./routes/s.$sessionId"
+import { Route as ScheduledTaskIdRouteImport } from "./routes/scheduled.$taskId"
 import { Route as SettingsAccountRouteImport } from "./routes/settings.account"
 import { Route as SettingsAgentsRouteImport } from "./routes/settings.agents"
 import { Route as SettingsAppearanceRouteImport } from "./routes/settings.appearance"
@@ -41,6 +43,11 @@ const OverviewRoute = OverviewRouteImport.update({
   path: "/overview",
   getParentRoute: () => rootRouteImport,
 } as any)
+const ScheduledRoute = ScheduledRouteImport.update({
+  id: "/scheduled",
+  path: "/scheduled",
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: "/settings",
   path: "/settings",
@@ -55,6 +62,11 @@ const SSessionIdRoute = SSessionIdRouteImport.update({
   id: "/s/$sessionId",
   path: "/s/$sessionId",
   getParentRoute: () => rootRouteImport,
+} as any)
+const ScheduledTaskIdRoute = ScheduledTaskIdRouteImport.update({
+  id: "/$taskId",
+  path: "/$taskId",
+  getParentRoute: () => ScheduledRoute,
 } as any)
 const SettingsAccountRoute = SettingsAccountRouteImport.update({
   id: "/account",
@@ -112,9 +124,11 @@ export interface FileRoutesByFullPath {
   "/": typeof IndexRoute
   "/new": typeof NewRoute
   "/overview": typeof OverviewRoute
+  "/scheduled": typeof ScheduledRouteWithChildren
   "/settings": typeof SettingsRouteWithChildren
   "/tabs": typeof TabsRoute
   "/s/$sessionId": typeof SSessionIdRouteWithChildren
+  "/scheduled/$taskId": typeof ScheduledTaskIdRoute
   "/settings/account": typeof SettingsAccountRoute
   "/settings/agents": typeof SettingsAgentsRoute
   "/settings/appearance": typeof SettingsAppearanceRoute
@@ -130,9 +144,11 @@ export interface FileRoutesByTo {
   "/": typeof IndexRoute
   "/new": typeof NewRoute
   "/overview": typeof OverviewRoute
+  "/scheduled": typeof ScheduledRouteWithChildren
   "/settings": typeof SettingsRouteWithChildren
   "/tabs": typeof TabsRoute
   "/s/$sessionId": typeof SSessionIdRouteWithChildren
+  "/scheduled/$taskId": typeof ScheduledTaskIdRoute
   "/settings/account": typeof SettingsAccountRoute
   "/settings/agents": typeof SettingsAgentsRoute
   "/settings/appearance": typeof SettingsAppearanceRoute
@@ -149,9 +165,11 @@ export interface FileRoutesById {
   "/": typeof IndexRoute
   "/new": typeof NewRoute
   "/overview": typeof OverviewRoute
+  "/scheduled": typeof ScheduledRouteWithChildren
   "/settings": typeof SettingsRouteWithChildren
   "/tabs": typeof TabsRoute
   "/s/$sessionId": typeof SSessionIdRouteWithChildren
+  "/scheduled/$taskId": typeof ScheduledTaskIdRoute
   "/settings/account": typeof SettingsAccountRoute
   "/settings/agents": typeof SettingsAgentsRoute
   "/settings/appearance": typeof SettingsAppearanceRoute
@@ -169,9 +187,11 @@ export interface FileRouteTypes {
     | "/"
     | "/new"
     | "/overview"
+    | "/scheduled"
     | "/settings"
     | "/tabs"
     | "/s/$sessionId"
+    | "/scheduled/$taskId"
     | "/settings/account"
     | "/settings/agents"
     | "/settings/appearance"
@@ -187,9 +207,11 @@ export interface FileRouteTypes {
     | "/"
     | "/new"
     | "/overview"
+    | "/scheduled"
     | "/settings"
     | "/tabs"
     | "/s/$sessionId"
+    | "/scheduled/$taskId"
     | "/settings/account"
     | "/settings/agents"
     | "/settings/appearance"
@@ -205,9 +227,11 @@ export interface FileRouteTypes {
     | "/"
     | "/new"
     | "/overview"
+    | "/scheduled"
     | "/settings"
     | "/tabs"
     | "/s/$sessionId"
+    | "/scheduled/$taskId"
     | "/settings/account"
     | "/settings/agents"
     | "/settings/appearance"
@@ -224,6 +248,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   NewRoute: typeof NewRoute
   OverviewRoute: typeof OverviewRoute
+  ScheduledRoute: typeof ScheduledRouteWithChildren
   SettingsRoute: typeof SettingsRouteWithChildren
   TabsRoute: typeof TabsRoute
   SSessionIdRoute: typeof SSessionIdRouteWithChildren
@@ -252,6 +277,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof OverviewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    "/scheduled": {
+      id: "/scheduled"
+      path: "/scheduled"
+      fullPath: "/scheduled"
+      preLoaderRoute: typeof ScheduledRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     "/settings": {
       id: "/settings"
       path: "/settings"
@@ -272,6 +304,13 @@ declare module "@tanstack/react-router" {
       fullPath: "/s/$sessionId"
       preLoaderRoute: typeof SSessionIdRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    "/scheduled/$taskId": {
+      id: "/scheduled/$taskId"
+      path: "/$taskId"
+      fullPath: "/scheduled/$taskId"
+      preLoaderRoute: typeof ScheduledTaskIdRouteImport
+      parentRoute: typeof ScheduledRoute
     }
     "/settings/account": {
       id: "/settings/account"
@@ -346,6 +385,18 @@ declare module "@tanstack/react-router" {
   }
 }
 
+interface ScheduledRouteChildren {
+  ScheduledTaskIdRoute: typeof ScheduledTaskIdRoute
+}
+
+const ScheduledRouteChildren: ScheduledRouteChildren = {
+  ScheduledTaskIdRoute: ScheduledTaskIdRoute,
+}
+
+const ScheduledRouteWithChildren = ScheduledRoute._addFileChildren(
+  ScheduledRouteChildren,
+)
+
 interface SettingsRouteChildren {
   SettingsAccountRoute: typeof SettingsAccountRoute
   SettingsAgentsRoute: typeof SettingsAgentsRoute
@@ -390,6 +441,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   NewRoute: NewRoute,
   OverviewRoute: OverviewRoute,
+  ScheduledRoute: ScheduledRouteWithChildren,
   SettingsRoute: SettingsRouteWithChildren,
   TabsRoute: TabsRoute,
   SSessionIdRoute: SSessionIdRouteWithChildren,

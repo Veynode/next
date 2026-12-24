@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { PermissionOption, SessionEvent, ToolCallUpdate } from "@veynode/protocol";
 
-import { askingOf, isOwnTool } from "./asking";
+import { allowanceOf, askingOf, isOwnTool } from "./asking";
 
 const options: PermissionOption[] = [
   { optionId: "always", name: "Always", kind: "allow_always" },
@@ -79,4 +79,18 @@ test("a tool of Veynode's own server is not mistaken for another one", () => {
   expect(isOwnTool("hand_over", { toolCallId: "t1", title: "veynode: hand_over" }, own)).toBe(false);
   for (const tool of ["mcp__veynode__close_tab", "mcp__veynode__hand_over_all", "Bash"])
     expect(isOwnTool("hand_over", asks("veynode", "dynamic"), called(tool))).toBe(false);
+});
+
+test("what holds for all runs of a task is this command, files in its folder, or one tool", () => {
+  const of = (call: Partial<ToolCallUpdate>) => allowanceOf({ toolCallId: "t1", ...call }, [], "/shop")?.id;
+  const edit = (...paths: string[]) => of({ kind: "edit", locations: paths.map((path) => ({ path })) });
+  expect(of({ kind: "execute", rawInput: { command: "bun test" } })).toBe("run . bun test");
+  expect(of({ kind: "execute", rawInput: { command: "bun test", cwd: "/else" } })).toBe("run ../else bun test");
+  expect(of({ kind: "execute", rawInput: { command: "curl a.b", url: "https://a.b" } })).toBeUndefined();
+  expect(edit("/shop/a.ts", "src/b.ts")).toBe("edit");
+  expect(edit("/shop/a.ts", "/shop-2/b.ts")).toBeUndefined();
+  expect(edit("/shop/../.zshrc")).toBeUndefined();
+  expect(edit()).toBeUndefined();
+  expect(of({ kind: "delete", locations: [{ path: "/shop/a.ts" }] })).toBeUndefined();
+  expect(of({ _meta: { claudeCode: { toolName: "mcp__mail__send" } } })).toBe("tool mcp__mail__send");
 });

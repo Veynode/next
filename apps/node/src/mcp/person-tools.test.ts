@@ -1,4 +1,4 @@
-import { type Config, defaultConfig, type LaterPrompt, type Session } from "@veynode/protocol";
+import { type Config, defaultConfig, type LaterPrompt, type Session, type ScheduledTask } from "@veynode/protocol";
 import { expect, test } from "bun:test";
 
 import { Consent } from "./consent";
@@ -27,6 +27,7 @@ function setup(answer = "once", shownOn = 1) {
   };
   const [did, asked]: [string[], string[]] = [[], []];
   const waiting: LaterPrompt[] = [];
+  let tasks: ScheduledTask[] = [];
   const installing = Promise.withResolvers<void>();
   const house: House = {
     chats: {
@@ -74,6 +75,16 @@ function setup(answer = "once", shownOn = 1) {
     },
     web: { engines: { found: [], own: { isInstalled: false } } } as unknown as House["web"],
     consent: new Consent(),
+    here: { agent: "claude", folder: "/shop" },
+    scheduled: {
+      all: () => tasks,
+      set: (task, id) => {
+        if (id !== undefined) tasks = tasks.map((one) => (one.id === id ? { ...one, ...task } : one));
+        did.push(`schedule ${JSON.stringify([task.name, task.when, task.cwd, task.agent, task.changes])}`);
+        return "t1";
+      },
+      remove: () => {},
+    },
     ask: (title, text) => {
       asked.push(`${title}: ${text}`);
       return Promise.resolve(answer);
@@ -84,7 +95,8 @@ function setup(answer = "once", shownOn = 1) {
     const { content, isError = false } = await runTool(tools, name, args);
     return { text: content[0]?.type === "text" ? content[0].text : "", isError };
   };
-  return { call, did, asked, waiting, installing, config: () => config };
+  const task = (one: ScheduledTask) => ((tasks = [one]), () => tasks[0]!);
+  return { call, did, asked, waiting, installing, task, config: () => config };
 }
 
 test("lists the chats nobody used for long, without side chats and archived ones", async () => {
@@ -157,6 +169,46 @@ test("a message for later waits for a time to come, in the time of this computer
   expect(waiting[0]?.at).toBe(day.setHours(9, 0, 0, 0));
   await call("send_later", { cancel: "w1" });
   expect([waiting.length, asked.length]).toEqual([0, 2]);
+});
+
+test("schedules a task as the person reads it, and nothing without their yes", async () => {
+  const tests = { task: "Run the tests", name: "Tests", repeat: "weekdays", time: "08:30" };
+  const no = setup("no");
+  expect((await no.call("schedule_task", tests)).isError).toBe(true);
+  expect(no.asked[0]).toStartWith("Schedule Tests: Weekdays at 08:30, with Claude Code in /shop. It asks before");
+  const yes = setup();
+  await yes.call("schedule_task", tests);
+  expect(yes.did).toEqual([
+    `schedule ${JSON.stringify(["Tests", { kind: "daily", days: [1, 2, 3, 4, 5], time: "08:30" }, "/shop", "claude", "ask"])}`,
+  ]);
+  expect((await yes.call("schedule_task", { ...tests, time: "8.30" })).isError).toBe(true);
+  expect((await yes.call("schedule_task", { ...tests, agent: "nobody" })).isError).toBe(true);
+  expect(yes.did).toHaveLength(1);
+});
+
+test("changes of a task only what is said, and nothing without their yes", async () => {
+  const before: ScheduledTask = {
+    ...{ id: "t1", name: "Tests", text: "Run the tests", agent: "claude", cwd: "/cart", changes: "never" },
+    ...{ when: { kind: "daily", days: [1, 3], time: "08:30" }, zone: "Asia/Tokyo" },
+    ...{ createdAt: 1, allowed: [], runs: [] },
+  };
+  const no = setup("no");
+  const kept = no.task(before);
+  expect((await no.call("schedule_task", { change: "t1", time: "08:00" })).isError).toBe(true);
+  expect(no.asked[0]).toStartWith("Change the task Tests: ");
+  expect(kept()).toEqual(before);
+
+  const { call, task } = setup();
+  const now = task(before);
+  await call("schedule_task", { change: "t1", task: "Run them all" });
+  expect(now()).toEqual({ ...before, text: "Run them all" });
+  await call("schedule_task", { change: "t1", time: "08:00" });
+  expect(now()).toMatchObject({ when: { days: [1, 3], time: "08:00" }, cwd: "/cart", changes: "never" });
+  await call("schedule_task", { change: "t1", day: "friday" });
+  expect(now().when).toEqual({ kind: "daily", days: [5], time: "08:00" });
+  await call("schedule_task", { change: "t1", date: "2030-01-31" });
+  expect(now().when).toEqual({ kind: "once", date: "2030-01-31", time: "08:00" });
+  expect((await call("schedule_task", { change: "t2", time: "09:00" })).isError).toBe(true);
 });
 
 test("says when no device was there to look different", async () => {

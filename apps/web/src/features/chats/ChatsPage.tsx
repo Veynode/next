@@ -8,6 +8,7 @@ import { useAppNavigator } from "../../navigation"
 import { computerUser } from "../../shell/computer-use"
 import { later } from "../../shell/later"
 import { NavRow } from "../../shell/NavRow"
+import { hasScheduled, markOf, scheduledOn } from "../../shell/scheduled"
 import { StartVeynode, useNeverStarted } from "../../shell/NotConnected"
 import { SessionListSkeleton } from "../agents/SessionListSkeleton"
 import { Computers } from "../bench/Computers"
@@ -25,7 +26,7 @@ const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNo
 const Content = motion.create(SidebarContent)
 
 /**
- * The app's list: the sidebar on a wide screen, the first page on a phone. New, Overview, Tabs, Marketplace and Settings,
+ * The app's list: the sidebar on a wide screen, the first page on a phone. New, Overview, Tabs, Scheduled, Marketplace and Settings,
  * then the conversations. A phone has no Overview: the same chats would be there twice. Its list has the computers, and each chat
  * what it said or asks. The sidebar can be folded to its icons, and then has the folders of the conversations
  * (`FoldedFolders`); what has no icon hides, with `group-data-[collapsible=icon]:hidden`.
@@ -59,6 +60,15 @@ export function ChatsPage() {
               />
             )}
             <GlobalRow />
+            {hasScheduled(places) && (
+              <NavRow
+                page="/scheduled"
+                to={navigator.href("/scheduled")}
+                icon={<Sticker kind="calendar" size={24} />}
+                label="Scheduled"
+                mark={markOf(scheduledOn(places))}
+              />
+            )}
             <NavRow overlay="store" icon={<Sticker kind="store" size={24} />} label="Marketplace" />
             <NavRow
               page="/settings"

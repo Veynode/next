@@ -12,6 +12,7 @@ import { serve } from "../server";
 import { AccountStore } from "../store/account-store";
 import { ConfigStore } from "../store/config";
 import { FolderIconStore } from "../store/folder-icons";
+import { ScheduledStore } from "../store/scheduled-store";
 import { OwnAppStore } from "../store/own-apps";
 import { PushStore } from "../store/push-store";
 import { SessionStore } from "../store/session-store";
@@ -123,6 +124,7 @@ const start = (kind = "new") =>
     ),
     store: new SessionStore(join(home, "data")),
     folderIcons: new FolderIconStore(join(home, "data")),
+    scheduled: new ScheduledStore(join(home, "data")),
     pushes: new PushStore(join(home, "data")),
     ownApps: new OwnAppStore(join(home, "data")),
     ownPrograms: { git: [process.execPath, join(home, "server.cjs")] },

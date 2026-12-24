@@ -13,6 +13,7 @@ import { serve, type ServerOptions } from "../server";
 import { AccountStore } from "../store/account-store";
 import { ConfigStore } from "../store/config";
 import { FolderIconStore } from "../store/folder-icons";
+import { ScheduledStore } from "../store/scheduled-store";
 import { OwnAppStore } from "../store/own-apps";
 import { PushStore } from "../store/push-store";
 import { SessionStore } from "../store/session-store";
@@ -90,6 +91,7 @@ function computer(more: Partial<ServerOptions> = {}) {
     agents: new KnownAgents([], home),
     store: new SessionStore(home),
     folderIcons: new FolderIconStore(home),
+    scheduled: new ScheduledStore(home),
     pushes: new PushStore(home),
     mcpServers: new McpConfigStore(home),
     ownApps: new OwnAppStore(home),

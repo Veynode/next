@@ -102,13 +102,43 @@ export const ONLY_ANSWERS = {
   },
 };
 
-/** The setting that keeps it to reading. Undefined for an agent that has none. */
-export function onlyReading(config: SessionConfigOption[]): { id: string; value: string; isSet: boolean } | undefined {
+/** The same for a run of a scheduled task that is not to change anything. */
+export const ONLY_TELLS = {
+  options: {
+    planModeInstructions:
+      "This is a task that only reads. Do it, and say what came of it in the conversation. Make no plan: write no plan " +
+      "file, do not call ExitPlanMode, and do not offer to begin any work. When it is done, end your turn.",
+  },
+};
+
+/** What the agents call the mode in which they ask before they change something. */
+const ASKING_FIRST = ["default", "read-only"];
+
+const modesOf = (config: SessionConfigOption[]) => {
   const mode = config.find(({ category }) => category === "mode");
   if (mode?.type !== "select") return undefined;
   const values = mode.options.flatMap((option) => ("options" in option ? option.options : [option]));
-  const value = ONLY_READING.find((name) => values.some((option) => option.value === name));
-  return value === undefined ? undefined : { id: mode.id, value, isSet: mode.currentValue === value };
+  return { mode, values: values.map(({ value }) => value) };
+};
+
+/** The setting in which it asks first. Null: it has modes, but none of them is that. Undefined: it has none at all. */
+export function askingFirst(config: SessionConfigOption[]): Setting | null | undefined {
+  const { mode, values = [] } = modesOf(config) ?? {};
+  const value = ASKING_FIRST.find((name) => values.includes(name));
+  return mode && (value === undefined ? null : [mode.id, value]);
+}
+
+/** The setting in which it asks for nothing, where it has one. */
+export function askingNothing(config: SessionConfigOption[]): Setting | undefined {
+  const { mode, values = [] } = modesOf(config) ?? {};
+  return mode && values.includes(BYPASS) ? [mode.id, BYPASS] : undefined;
+}
+
+/** The setting that keeps it to reading. Undefined for an agent that has none. */
+export function onlyReading(config: SessionConfigOption[]): { id: string; value: string; isSet: boolean } | undefined {
+  const { mode, values = [] } = modesOf(config) ?? {};
+  const value = ONLY_READING.find((name) => values.includes(name));
+  return !mode || value === undefined ? undefined : { id: mode.id, value, isSet: mode.currentValue === value };
 }
 
 /**

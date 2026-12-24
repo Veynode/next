@@ -1,37 +1,29 @@
 import type { Session } from "@veynode/protocol"
-import type { OverlayComponent } from "@veynode/navigation/react"
 import {
-  Action,
-  Actions,
-  DialogHeader,
-  DialogSubject,
-  DialogTitle,
   DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
-  PageRow,
   toast,
 } from "@veynode/ui"
-import { ArchiveIcon, ArchiveRestoreIcon, BotIcon, CopyIcon, PaletteIcon, PencilIcon, Trash2Icon } from "lucide-react"
 
 import { useAppNavigator } from "../../navigation"
 import { AgentIcon } from "../../shell/AgentIcon"
-import { useSessionOf } from "../../shell/use-session-of"
-import { useWhere } from "./folder-name"
-import { SessionIcon } from "./SessionIcon"
 import { useAgentChoice } from "./use-agent-choice"
 import { useArchive } from "./use-archive"
 
-const RENAME = "Rename"
-const AGENT = "Agent"
-const ICON = "Change icon"
-const COPY = "Copy folder path"
-const ARCHIVE = "Archive"
-const UNARCHIVE = "Unarchive"
-const DELETE = "Delete"
+/** What each is called, in the menu and in the dialog. */
+export const NAMES = {
+  rename: "Rename",
+  agent: "Agent",
+  icon: "Change icon",
+  copy: "Copy folder path",
+  archive: "Archive",
+  unarchive: "Unarchive",
+  remove: "Delete",
+}
 
 /**
  * What can be done with a session, wherever it is offered. `replace`: from a dialog, which the next one takes the place
@@ -60,11 +52,11 @@ export function SessionMenuItems({ session, onRename }: { session: Session; onRe
   const archive = useArchive(session)
   return (
     <>
-      <DropdownMenuItem onClick={onRename}>{RENAME}</DropdownMenuItem>
+      <DropdownMenuItem onClick={onRename}>{NAMES.rename}</DropdownMenuItem>
       {choice && (
         <DropdownMenuSub>
           <DropdownMenuSubTrigger value={choice.agent.name} disabled={choice.isBusy}>
-            <span className="flex-none">{AGENT}</span>
+            <span className="flex-none">{NAMES.agent}</span>
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-52">
             <DropdownMenuRadioGroup value={choice.agent.id} onValueChange={(id: string) => choice.choose(id)}>
@@ -78,75 +70,18 @@ export function SessionMenuItems({ session, onRename }: { session: Session; onRe
           </DropdownMenuSubContent>
         </DropdownMenuSub>
       )}
-      {session.agent === undefined && <DropdownMenuItem onClick={() => changeIcon(session)}>{ICON}</DropdownMenuItem>}
-      <DropdownMenuItem onClick={() => copyPath(session)}>{COPY}</DropdownMenuItem>
+      {session.agent === undefined && (
+        <DropdownMenuItem onClick={() => changeIcon(session)}>{NAMES.icon}</DropdownMenuItem>
+      )}
+      <DropdownMenuItem onClick={() => copyPath(session)}>{NAMES.copy}</DropdownMenuItem>
       {archive && (
         <DropdownMenuItem disabled={archive.isBusy} onClick={archive.change}>
-          {archive.isArchived ? UNARCHIVE : ARCHIVE}
+          {archive.isArchived ? NAMES.unarchive : NAMES.archive}
         </DropdownMenuItem>
       )}
       <DropdownMenuItem variant="destructive" onClick={() => remove(session)}>
-        {DELETE}
+        {NAMES.remove}
       </DropdownMenuItem>
-    </>
-  )
-}
-
-/** As a dialog, for a phone. */
-export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
-  const { session, missing } = useSessionOf(overlay)
-  const { rename, changeAgent, changeIcon, copyPath, remove } = useSessionActions({ replace: true })
-  const choice = useAgentChoice(session)
-  const archive = useArchive(session)
-  const where = useWhere()
-  if (!session)
-    return (
-      <DialogHeader className="pr-10">
-        <DialogTitle className="leading-normal">{missing}</DialogTitle>
-      </DialogHeader>
-    )
-  return (
-    <>
-      <DialogSubject icon={<SessionIcon session={session} size={28} />} name={session.title} place={where(session)} />
-      <div className="flex flex-col gap-3">
-        <Actions>
-          <Action icon={<PencilIcon />} name={RENAME} onClick={() => rename(session)} />
-          {choice && (
-            <PageRow
-              icon={<BotIcon />}
-              name={AGENT}
-              value={choice.agent.name}
-              disabled={choice.isBusy}
-              onClick={() => changeAgent(session)}
-            />
-          )}
-          {session.agent === undefined && (
-            <Action icon={<PaletteIcon />} name={ICON} onClick={() => changeIcon(session)} />
-          )}
-          <Action
-            icon={<CopyIcon />}
-            name={COPY}
-            onClick={() => {
-              copyPath(session)
-              close()
-            }}
-          />
-          {archive && (
-            <Action
-              icon={archive.isArchived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
-              name={archive.isArchived ? UNARCHIVE : ARCHIVE}
-              disabled={archive.isBusy}
-              onClick={() => {
-                close()
-                archive.change()
-              }}
-            />
-          )}
-        </Actions>
-        <Actions destructive>
-          <Action icon={<Trash2Icon />} name={DELETE} onClick={() => remove(session)} />
-        </Actions>
-      </div>
     </>
   )
 }

@@ -6,6 +6,7 @@ import { LONGEST_COPY } from "./channels";
 import { COMPUTER_PERMISSIONS } from "./computer-use";
 import { type Config, TERMINAL_THEMES } from "./config";
 import type { PushAddress } from "./notices";
+import { scheduledConfig } from "./scheduled";
 import { MOST_ICON } from "./web";
 
 const sessionId = z.string().min(1);
@@ -522,6 +523,19 @@ const requestSchemas = {
    * it there. Said again and again, as they may just walk away.
    */
   "notices/attend": z.object({ ago: z.number().min(0).nullable() }),
+  /** A task that an agent does at set times. Without `id` it is a new one. Answers with its id. */
+  "scheduled/set": z.object({ id: z.string().optional(), task: scheduledConfig }),
+  /** Its runs go with it, but for the chats that the person went on with. */
+  "scheduled/remove": z.object({ id: z.string() }),
+  /** Now, beside its times. */
+  "scheduled/run": z.object({ id: z.string() }),
+  "scheduled/pause": z.object({ id: z.string(), paused: z.boolean() }),
+  /** The person has looked at what came of it. */
+  "scheduled/see": z.object({ id: z.string() }),
+  /** Takes back what was allowed for all of its runs, by the id of the `Allowance`. */
+  "scheduled/forbid": z.object({ id: z.string(), allowance: z.string() }),
+  /** All that the agent said last in one of its runs, or null when that is not there any more. */
+  "scheduled/result": z.object({ id: z.string(), run: z.string() }),
   /** Looks now whether there is a newer version. It is also looked for every few hours. */
   "update/check": z.object({}),
   /**

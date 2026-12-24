@@ -37,7 +37,7 @@ beforeEach(() => {
   notices = new Notices({
     pages: () => pages,
     find: () => session,
-    wasStopped: () => stopped,
+    isNothing: () => stopped,
     tell: ({ sessionId, body, take }, isDone) =>
       told.push(`${sessionId} ${isDone ? "done" : "asks"}: ${body}${take === undefined ? "" : ` at ${take}`}`),
   });

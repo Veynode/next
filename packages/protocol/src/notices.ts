@@ -4,6 +4,8 @@ export type Notice = {
   sessionId: string;
   title: string;
   body: string;
+  /** The scheduled task that this chat is a run of: its page has all that came of it. */
+  task?: string | undefined;
   /** The id of the request to do something by hand, for the page to go right to where that is done. */
   take?: string | undefined;
 };

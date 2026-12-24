@@ -5,6 +5,7 @@ import {
   LOCKED,
   type Method,
   type NodeMessage,
+  type Notice,
   packFrame,
   type Params,
   parseRequest,
@@ -29,6 +30,8 @@ import { LiveLog } from "./acp/live-log";
 import { callOf } from "./acp/outline";
 import { logAfter, logBefore, logFrom, pick } from "./acp/parts";
 import { partOf, pictureIn, withoutPictures, withoutPicturesIn } from "./acp/pictures";
+import { lastMessage } from "./acp/last-words";
+import { isNothing, Scheduled } from "./acp/scheduled";
 import { Sessions } from "./acp/sessions";
 import type { Desktop } from "./bench/desktop";
 import { hasDesktop } from "./bench/displays";
@@ -58,6 +61,7 @@ import type { FolderIconStore } from "./store/folder-icons";
 import { answerTo } from "./store/link-key";
 import type { OwnAppStore } from "./store/own-apps";
 import type { PushBrowser, PushStore } from "./store/push-store";
+import type { ScheduledStore } from "./store/scheduled-store";
 import type { SessionStore } from "./store/session-store";
 
 /** What one browser has open, the terminals by channel, and the session it is about to start. */
@@ -105,6 +109,7 @@ export type ServerOptions = {
   store: SessionStore;
   folderIcons: FolderIconStore;
   pushes: PushStore;
+  scheduled: ScheduledStore;
   mcpServers: McpConfigStore;
   ownApps: OwnAppStore;
   ownPrograms: OwnPrograms;
@@ -149,6 +154,8 @@ const ALONE: ReadonlySet<Params<"bench/open">["kind"]> = new Set(["entry", "web"
 /** What comes just before or after the answer to one of these belongs to it. */
 const IN_ORDER = /^session\/(open|later|picture)$/;
 const LONG = 32 * 1024;
+/** So much of what came of a scheduled task its page shows. The chat has all of it. */
+const MOST_READ = 50_000;
 /** This long after a push service could not be reached it is asked once more. */
 const PUSH_AGAIN_MS = 30_000;
 
@@ -342,22 +349,35 @@ export function serve(options: ServerOptions) {
   const notices = new Notices({
     pages: () => [...sockets].map(({ data }) => data),
     find: (sessionId) => sessions.find(sessionId)?.session,
-    wasStopped: (sessionId) => {
-      const { events } = sessions.get(sessionId);
+    isNothing: ({ id, run }) => {
+      const session = sessions.get(id);
+      if (run && isNothing(lastMessage(session.events, MOST_READ))) return true;
+      const { events } = session;
       const last = events.last(["prompt", "turn_end", "error"]);
       const end = last === undefined ? undefined : events.at(last);
       return end?.type === "turn_end" && end.stopReason === "cancelled";
     },
-    tell: (notice, isDone) => {
-      for (const socket of sockets) {
-        const { notices: wants } = socket.data;
-        if (wants && (wants.done || !isDone)) send(socket, { event: "notice", notice });
-      }
-      const text = JSON.stringify(notice);
-      if (Buffer.byteLength(text) > MOST_PUSHED) return;
-      for (const browser of pushes.all())
-        if (mayHear(browser) && (browser.done || !isDone)) void pushTo(browser, text, notice.sessionId);
-    },
+    tell: sendNotice,
+  });
+  function sendNotice(notice: Notice, isDone: boolean): void {
+    for (const socket of sockets) {
+      const { notices: wants } = socket.data;
+      if (wants && (wants.done || !isDone)) send(socket, { event: "notice", notice });
+    }
+    const text = JSON.stringify(notice);
+    if (Buffer.byteLength(text) > MOST_PUSHED) return;
+    for (const browser of pushes.all())
+      if (mayHear(browser) && (browser.done || !isDone)) void pushTo(browser, text, notice.task ?? notice.sessionId);
+  }
+
+  const scheduled = new Scheduled({
+    store: options.scheduled,
+    begin: (task) => sessions.beginRun(task),
+    outcomeOf: (id) => (sessions.find(id) ? sessions.withAgent(id).outcome(MOST_READ) : null),
+    drop: (id) => sessions.dropRun(id),
+    // No chat says it: there is none.
+    onFailed: ({ id, name }, why) => sendNotice({ sessionId: "", title: name, body: why, task: id }, true),
+    onChange: () => toAll({ event: "scheduled", scheduled: scheduled.told() }),
   });
 
   const sessions = new Sessions(
@@ -372,7 +392,7 @@ export function serve(options: ServerOptions) {
         screens,
         entry,
         awake,
-        idle: new IdleAgents(),
+        ...{ idle: new IdleAgents(), scheduled },
       },
       ...{ web: options.web, isVeynode },
       appear: (sessionId, appearance) => {
@@ -401,6 +421,9 @@ export function serve(options: ServerOptions) {
       },
     },
   );
+
+  sessions.adoptRuns((task) => scheduled.find(task) !== undefined);
+  scheduled.start();
 
   const drafts = new Drafts(sessions);
   const history = new History(agents);
@@ -466,7 +489,8 @@ export function serve(options: ServerOptions) {
         desktop.isControlled ||
         computer.using !== null ||
         installing > 0 ||
-        sessions.isDueWithin(DUE_MS),
+        sessions.isDueWithin(DUE_MS) ||
+        scheduled.isDueWithin(DUE_MS),
       tell: (update) => toAll({ event: "update", update }),
     });
   const updating = () => {
@@ -566,11 +590,14 @@ export function serve(options: ServerOptions) {
       const session = sessions.withAgent(sessionId);
       if (first && !(id && session.hasHeard(id)) && !drafts.claim(sessionId, data.draft?.id))
         throw new Error("This chat was begun from somewhere else");
+      session.adopt();
       session.prompt(prompt, id);
       return null;
     },
     "session/send_later": ({ sessionId, prompt, id, at }) => {
-      sessions.withAgent(sessionId).promptLater(prompt, id, at);
+      const session = sessions.withAgent(sessionId);
+      session.adopt();
+      session.promptLater(prompt, id, at);
       return null;
     },
     "session/unqueue": (params) => sessions.withAgent(params.sessionId).unqueue(params.promptId, params.again),
@@ -579,7 +606,9 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "session/shell": async ({ sessionId, command }) => {
-      await sessions.withAgent(sessionId).runShell(command);
+      const session = sessions.withAgent(sessionId);
+      session.adopt();
+      await session.runShell(command);
       return null;
     },
     "session/prompts": ({ sessionId }) => sessions.promptsFor(sessionId),
@@ -923,6 +952,28 @@ export function serve(options: ServerOptions) {
       notices.look();
       return null;
     },
+    "scheduled/set": ({ id, task }) => scheduled.set(task, id),
+    "scheduled/remove": ({ id }) => {
+      scheduled.remove(id);
+      return null;
+    },
+    "scheduled/run": ({ id }) => {
+      scheduled.run(id);
+      return null;
+    },
+    "scheduled/pause": ({ id, paused }) => {
+      scheduled.pause(id, paused);
+      return null;
+    },
+    "scheduled/see": ({ id }) => {
+      scheduled.see(id);
+      return null;
+    },
+    "scheduled/forbid": ({ id, allowance }) => {
+      scheduled.forbid(id, allowance);
+      return null;
+    },
+    "scheduled/result": ({ id, run }) => scheduled.resultOf(id, run),
     "update/check": () => done(updating().check()),
     "update/now": ({ anyway }) => updating().change(anyway),
   };
@@ -959,6 +1010,7 @@ export function serve(options: ServerOptions) {
       hasDesktop: hasDesktop(),
       webEngines: pages.engines,
       update: updates?.now,
+      scheduled: scheduled.told(),
       computers: socket.data.remote ? [] : devices.list(),
     });
   }
@@ -1025,6 +1077,7 @@ export function serve(options: ServerOptions) {
       drafts.close();
       notices.stop();
       updates?.stop();
+      scheduled.close();
       sessions.close();
       const ended = agentsEnded();
       options.terminals.close();
