@@ -21,7 +21,7 @@ import {
   YOURS_ENGINE,
   yoursOf,
 } from "@veynode/protocol";
-import { plainText } from "@veynode/protocol/printed";
+import { isRead, plainText } from "@veynode/protocol/printed";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -912,7 +912,9 @@ export class WebPages {
       // As a dev server has it that made its own.
       const action = isLocalAddress(requestURL) ? "continue" : "cancel";
       void process.send("Security.handleCertificateError", { eventId, action }, sessionId).catch(() => {});
-    } else if (tab.viewer) tab.viewer.send(WEB.text, encoder.encode(JSON.stringify({ method, params })));
+    } else if (tab.viewer) {
+      if (isRead(method)) tab.viewer.send(WEB.text, encoder.encode(JSON.stringify({ method, params })));
+    }
     // The page would wait for ever. When it goes, what was written there goes too, as in Veynode's own browser.
     else if (method === "Page.javascriptDialogOpening" && !isAsked && !isTheirs) answer(params.type === "beforeunload");
   }

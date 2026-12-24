@@ -10,7 +10,7 @@ import { type Viewer, WebPages } from "./pages";
 /**
  * Says what it is told, and answers as a browser does. `Test.end`: the page closes itself. `Test.alert`: it asks.
  * `Test.twice`: it asks, and once more after the answer. `Test.hang`: a script in it runs without an end.
- * It says `Test.sized` when it is told a size after a key. `Test.popup`: it opens a small window. `Test.login`: its site
+ * It says `Veynode.sized` when it is told a size after a key. `Test.popup`: it opens a small window. `Test.login`: its site
  * asks for a name and a password. `Test.sound`: it plays 60 parts of a sound. `Test.window`: it opens a window, as an
  * installed browser tells of it. A site named staging wants a name and a password. It takes no extension.
  */
@@ -52,7 +52,7 @@ const answers = {
   "Test.twice": (sessionId) => { more = 1; answers["Test.alert"](sessionId); },
   "Page.handleJavaScriptDialog": (sessionId) => void (more-- > 0 && answers["Test.alert"](sessionId)),
   "Input.dispatchKeyEvent": () => void (isPressed = true),
-  "Emulation.setDeviceMetricsOverride": (sessionId) => void (isPressed && say({ method: "Test.sized", params: {}, sessionId })),
+  "Emulation.setDeviceMetricsOverride": (sessionId) => void (isPressed && say({ method: "Veynode.sized", params: {}, sessionId })),
   "Test.hang": () => void (hangs = true),
   "Page.getFrameTree": () => ({ frameTree: { frame: { id: "f", url, loaderId: "l" } } }),
   // Who listens later hears of it too.
@@ -158,7 +158,7 @@ test.if(published() !== undefined)(
   async () => {
     const sized = Promise.withResolvers<void>();
     const send = (_kind: number, payload: Uint8Array) =>
-      void (new TextDecoder().decode(payload).includes("Test.sized") && sized.resolve());
+      void (new TextDecoder().decode(payload).includes("Veynode.sized") && sized.resolve());
     const { watching, opened } = pages.open("tab", false, { send, closed: () => {} });
     await opened;
     watching.type(command("Input.dispatchKeyEvent"));
