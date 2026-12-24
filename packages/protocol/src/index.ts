@@ -30,6 +30,8 @@ export const EDIT_SERVER_PROTOCOL = 45;
 export const ARCHIVE_PROTOCOL = 47;
 /** Since this one a computer makes a folder: `folder/create`. */
 export const CREATE_FOLDER_PROTOCOL = 47;
+/** Since this one a chat runs what is written after a `!` (`session/shell`), and its agent is told what a name after an @ is. */
+export const COMPOSER_PROTOCOL = 47;
 /** Since this one a chat can have the screen of another computer beside it: the tab `screen`. */
 export const SCREEN_PROTOCOL = 48;
 /** Since this one a computer gets its own updates: `update/check`, `update/now`. */

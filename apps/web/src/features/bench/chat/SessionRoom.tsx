@@ -17,6 +17,7 @@ import { atRest } from "@veynode/chat/log"
 import { usePage, useStackState } from "@veynode/navigation/react"
 import {
   type BenchTab,
+  COMPOSER_PROTOCOL,
   type Mention,
   type PromptContent,
   type Session,
@@ -58,7 +59,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   const { id: sessionId } = session
   const place = usePlace(sessionId)
   const { node: there } = place
-  const { status, agents, removedAgents } = place.view
+  const { status, protocol, agents, removedAgents } = place.view
   const state = useOfSession(sessionId, (view) => view.state)
   const readable = useOfSession(sessionId, (view) => view.readable)
   const loaded = useOfSession(sessionId, (view) => view.loaded)
@@ -172,7 +173,12 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                 }}
                 onAside={isSide ? undefined : askAside}
                 onAfresh={startAfresh}
-                onShell={(command) => there.request("session/shell", { sessionId, command })}
+                // An older node does not know it, and its agent gets the words. 0: it has not said yet which it is.
+                onShell={
+                  protocol > 0 && protocol < COMPOSER_PROTOCOL
+                    ? undefined
+                    : (command) => there.request("session/shell", { sessionId, command })
+                }
                 onRecall={() => there.request("session/prompts", { sessionId })}
                 place={place}
                 beside={beside}
