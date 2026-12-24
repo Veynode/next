@@ -108,7 +108,7 @@ const IDLE_MS = 30_000;
 const PLACE_MS = 25_000;
 /** A browser has the size of a page wrong some 20 ms after a key, and later when it is busy. */
 const RESIZED_MS = 100;
-/** The small windows that one page may have open in the person's own browser. More than a few at once is no sign-in. */
+/** The small windows that one page may have open in an installed browser. More than a few at once is no sign-in. */
 const MOST_POPUPS = 4;
 /** A second of sound. */
 const MOST_UNHEARD = 50;
@@ -123,6 +123,8 @@ const USUAL: PageSize = { width: 1280, height: 800, mobile: false };
 
 const GONE = "The page was closed";
 const isYours = (engine: string | undefined): boolean => engine?.startsWith(YOURS_ENGINE) === true;
+/** An installed browser that was started for Veynode alone. */
+const isEmpty = (engine: string): boolean => engine !== OWN_ENGINE && !isYours(engine);
 /** A page may open a window some time after it was pressed: browsers let it do so for as long. */
 const PRESSED_MS = 5_000;
 /** The cookies of all that the person is signed in to there are nobody's to ask for, and none of it is to be lost. */
@@ -662,8 +664,7 @@ export class WebPages {
   }
 
   #shownIn(engine: string): Opened {
-    const [popups, yours] = [engine === OWN_ENGINE, isYours(engine)];
-    return { engine: this.#nameOf(engine), popups: popups || yours, ...(yours && { isYours: true }) };
+    return { engine: this.#nameOf(engine), popups: true, ...(isYours(engine) && { isYours: true }) };
   }
 
   /** The page of a tab for who watches it now: the one there is, or a new one. */
@@ -873,6 +874,8 @@ export class WebPages {
     const answer = (accept: boolean) =>
       void process.send("Page.handleJavaScriptDialog", { accept }, sessionId).catch(() => {});
     if (isOver) return void (method === "Page.javascriptDialogOpening" && answer(false));
+    if (method === "Page.windowOpen" && isEmpty(browser.id))
+      void this.#opened(browser, tab, page, params.windowFeatures as string[]);
     /** Before it goes to another page, one that nobody watches is not asked, also when an agent leads it there. */
     const isAsked = tab.viewer !== undefined || (tab.isActedOn === true && params.type !== "beforeunload");
     /** In their own browser the person sees it, and answers it there. */
@@ -913,9 +916,9 @@ export class WebPages {
   }
 
   /**
-   * A page in the person's own browser has opened another one there. A small window is shown over it, and any other is
-   * closed, as who watches opens a tab for it. All others in that browser are the person's: nothing happens to them, nor
-   * to one without `features`, which the person has opened by a press in that browser itself.
+   * A page in an installed browser has opened another one there. A small window is shown over it, and any other is closed,
+   * as who watches opens a tab for it. All others in the person's own browser are theirs: nothing happens to them, nor to
+   * one without `features`, which the person has opened by a press in that browser itself.
    */
   async #opened(browser: Running, tab: Tab, page: Page, features: string[] | undefined): Promise<void> {
     const { process, known } = browser;
@@ -952,11 +955,14 @@ export class WebPages {
     tellOf(tab, "Veynode.login", page.login);
   }
 
-  /** Who watches hears of a window that a page wants (`Page.windowOpen`), and opens a tab for it. */
+  /** Who watches hears of a window that a page wants (`Page.windowOpen`), and opens a tab for it if it is no small one. */
   #sendAway(browser: Running, target: Target): void {
-    const { targetId, type } = target;
+    const { targetId, type, openerId } = target;
     if (type !== "page" || browser.known.has(targetId)) return;
     if (browser.opening > 0) return void setTimeout(() => this.#sendAway(browser, target), 50);
+    // `#opened` sees to it. Should that miss it, nobody else would know of it.
+    if (openerId !== undefined && this.#pageOf(browser, openerId)?.tab.viewer)
+      return void setTimeout(() => this.#sendAway(browser, { targetId, type }), 2 * OPENED.tries * OPENED.ms);
     void browser.process.send("Target.closeTarget", { targetId }).catch(() => {});
   }
 
