@@ -1,8 +1,8 @@
-import { Button, toast, useCopy } from "@veynode/ui"
+import { Button, useCopy } from "@veynode/ui"
 
 /** A recovery code that was just made, for the only time. Its title is up to who shows it. */
 export function RecoveryCode({ code, onSaved }: { code: string; onSaved: () => void }) {
-  const [copied, copy] = useCopy()
+  const [copied, copy] = useCopy("Could not copy. Select the code instead")
   return (
     <div className="flex w-full flex-col gap-4">
       <p className="text-center text-sm text-balance text-muted-foreground">
@@ -15,12 +15,7 @@ export function RecoveryCode({ code, onSaved }: { code: string; onSaved: () => v
         <Button size="lg" onClick={onSaved}>
           I saved it
         </Button>
-        <Button
-          variant="ghost"
-          size="lg"
-          // A page that did not come over HTTPS has no clipboard.
-          onClick={() => void copy(code).catch(() => toast.error("Could not copy. Select the code instead"))}
-        >
+        <Button variant="ghost" size="lg" onClick={() => void copy(code)}>
           {copied ? "Copied" : "Copy"}
         </Button>
       </div>

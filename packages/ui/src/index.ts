@@ -52,6 +52,7 @@ export * from "./primitives/toast"
 export * from "./primitives/toggle"
 export * from "./primitives/tooltip"
 export * from "./primitives/trace"
+export * from "./primitives/use-copy"
 
 // Objects: stickers and Bot faces.
 export * from "./sticker/art"
@@ -93,4 +94,3 @@ export * from "./ai/code-block"
 export * from "./ai/context"
 
 export { MOBILE_BREAKPOINT, SmallScreen, useIsMobile, useMediaQuery } from "./hooks/use-mobile"
-export { useCopy } from "./hooks/use-copy"

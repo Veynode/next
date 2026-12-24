@@ -3,6 +3,7 @@ import {
   Actions,
   ContextMenu,
   ContextMenuTrigger,
+  copyText,
   Dialog,
   DialogContent,
   DialogSubject,
@@ -33,9 +34,7 @@ const DISCARD = "Discard changes"
 /** What cannot be taken back says what it does. */
 const forGood = ({ kind }: File) => (kind === "new" ? "Delete this file" : "Back to the last commit")
 
-const copyPath = ({ path }: File) =>
-  // A page that did not come over HTTPS has no clipboard.
-  void (async () => navigator.clipboard.writeText(path))().catch(() => toast.error("Could not copy"))
+const copyPath = ({ path }: File) => void copyText(path)
 /** On the branch where the person sees the file: that of the history a commit is in, or the one that is compared. */
 const showHistory = ({ path }: File, scope: Scope, blame = false) => {
   const { log, opened } = read()

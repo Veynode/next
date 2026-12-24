@@ -1,4 +1,4 @@
-import { toast } from "@veynode/ui"
+import { copyText, toast } from "@veynode/ui"
 import {
   CherryIcon,
   CopyIcon,
@@ -176,15 +176,13 @@ export function commitDeeds(
   const isMerge = parents.length > 1
   const own = branch !== null && isOwn(hash)
   const tags = refs.filter((ref) => ref.startsWith("refs/tags/")).map((ref) => ref.slice("refs/tags/".length))
-  // A page that did not come over HTTPS has no clipboard.
-  const copy = () => void (async () => navigator.clipboard.writeText(hash))().catch(() => toast.error("Could not copy"))
   const amend = () => {
     change({ scope: "uncommitted", opened: undefined })
     amendLast(true)
   }
   return [
     ...(hash === commit ? [{ name: "Amend", icon: <PencilIcon />, onClick: amend }] : []),
-    { name: "Copy hash", icon: <CopyIcon />, onClick: copy },
+    { name: "Copy hash", icon: <CopyIcon />, onClick: () => void copyText(hash) },
     {
       name: "New branch from here",
       icon: <GitBranchPlusIcon />,

@@ -3,6 +3,7 @@ import type { OverlayComponent } from "@veynode/navigation/react"
 import {
   Action,
   Actions,
+  copyText,
   DialogHeader,
   DialogSubject,
   DialogTitle,
@@ -13,7 +14,6 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   PageRow,
-  toast,
 } from "@veynode/ui"
 import { ArchiveIcon, ArchiveRestoreIcon, BotIcon, CopyIcon, PaletteIcon, PencilIcon, Trash2Icon } from "lucide-react"
 
@@ -45,9 +45,7 @@ export function useSessionActions({ replace = false } = {}) {
     changeAgent: open("chat-agent"),
     /** Of a terminal: a chat has its agent's. */
     changeIcon: open("terminal-icon"),
-    copyPath: ({ cwd }: Session) =>
-      // A page that did not come over HTTPS has no clipboard.
-      void (async () => globalThis.navigator.clipboard.writeText(cwd))().catch(() => toast.error("Could not copy")),
+    copyPath: ({ cwd }: Session) => void copyText(cwd),
     /** Asks first. */
     remove: open("delete-chat"),
   }
