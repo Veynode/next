@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import type { Params } from "@veynode/protocol"
 import {
@@ -19,6 +19,7 @@ import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { Labeled } from "../../shell/Labeled"
 import { useShake } from "../../shell/use-shake"
+import { agentsQuery } from "../agents/queries"
 import { pairsOf } from "./pairs"
 
 const field = { autoCapitalize: "none", autoCorrect: "off", spellCheck: false } as const
@@ -48,6 +49,7 @@ export const AddAgentDialog: OverlayComponent = ({ overlay, close }) => {
 
 function AgentForm({ place, close }: { place: Place; close: () => void }) {
   const navigator = useAppNavigator()
+  const queries = useQueryClient()
   const [name, setName] = useState("")
   const [command, setCommand] = useState("")
   const [variables, setVariables] = useState("")
@@ -56,7 +58,7 @@ function AgentForm({ place, close }: { place: Place; close: () => void }) {
       // One of this name may be on its way out.
       await place.node.settle()
       await place.node.request("agent/add", agent)
-      return (await place.node.readAgents()).find((one) => one.name === agent.name)
+      return (await queries.fetchQuery(agentsQuery(place))).find((one) => one.name === agent.name)
     },
   })
   const nameField = useShake(adding.error)
