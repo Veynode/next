@@ -145,6 +145,17 @@ export function keyThere(code: string, isMac: boolean, system: DesktopSystem): s
   return isMac && system !== "mac" ? code.replace("Meta", "Control") : code
 }
 
+/**
+ * What to tell when a key that is no modifier goes down here: down, or up. A Mac does not say when one is let go while
+ * Command is held, so it is let go at once, or it would repeat there. Told only that it is down, a Mac does not repeat it.
+ */
+export function tellsOf(e: Pick<KeyboardEvent, "repeat" | "metaKey">, isMac: boolean, system: DesktopSystem) {
+  const tells = [true]
+  if (e.repeat && system === "mac") tells.unshift(false)
+  if (isMac && e.metaKey) tells.push(false)
+  return tells
+}
+
 /** The keys by their place on the keyboard (`KeyboardEvent.code`), as USB numbers them. */
 export const KEYS: Partial<Record<string, number>> = {}
 const number = (first: number, codes: string) => codes.split(" ").forEach((code, i) => (KEYS[code] = first + i))

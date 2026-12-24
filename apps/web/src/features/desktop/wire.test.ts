@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import { codecOf } from "../../shell/frames"
-import { ackOf, inputOf, KEYS, keyThere, maskOf, notchesOf, readMessage, speechOf } from "./wire"
+import { ackOf, inputOf, KEYS, keyThere, maskOf, notchesOf, readMessage, speechOf, tellsOf } from "./wire"
 
 const hex = (bytes: Uint8Array) => bytes.toHex()
 const HEAD = "4e534c3101"
@@ -67,4 +67,13 @@ test("Command on a Mac's keyboard is Control on another system", () => {
   ])
   expect(keyThere("MetaLeft", true, "mac")).toBe("MetaLeft")
   expect(keyThere("MetaLeft", false, "linux")).toBe("MetaLeft")
+})
+
+test("a key with Command is let go at once, and one that is held goes down again on a Mac", () => {
+  const [once, held] = [{ repeat: false }, { repeat: true }]
+  expect(tellsOf({ ...once, metaKey: true }, true, "linux")).toEqual([true, false])
+  expect(tellsOf({ ...held, metaKey: true }, true, "mac")).toEqual([false, true, false])
+  expect(tellsOf({ ...held, metaKey: false }, true, "mac")).toEqual([false, true])
+  // This keyboard says when it is let go.
+  expect(tellsOf({ ...held, metaKey: true }, false, "linux")).toEqual([true])
 })

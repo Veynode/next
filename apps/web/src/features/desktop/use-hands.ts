@@ -4,7 +4,7 @@ import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "rea
 import { glide } from "./glide"
 import { isModifier, LostKeys, Modifiers } from "./lost-keys"
 import { reachOf, trackpad, type Way } from "./trackpad"
-import { codeOf, type Input, KEYS, keyThere, LINE_PX, MOST_NOTCHES, notchesOf, type Place } from "./wire"
+import { codeOf, type Input, KEYS, keyThere, LINE_PX, MOST_NOTCHES, notchesOf, type Place, tellsOf } from "./wire"
 
 /** A finger on a button of the trackpad moves the pointer when it has gone so far. */
 const STILL_PX = 6
@@ -372,10 +372,9 @@ export function useHands({
       if (e.code === "CapsLock") return
       if (goesWithOthers ? !modifiers.change(e.code, down, isHeard) : !isHeard) return
       if (down && !goesWithOthers) tellModifiers(e)
-      // Told only that it is down a Mac does not repeat it.
-      if (e.repeat && !goesWithOthers && system === "mac") tell({ type: "key", down: false, key: known })
-      tell({ type: "key", down, key: known })
-      // A Mac does not say when a key is let go while Command is held.
+      const tells = down && !goesWithOthers ? tellsOf(e, isMac(), system) : [down]
+      for (const down of tells) tell({ type: "key", down, key: known })
+      // Nor does a Mac say it of a key that was down before Command.
       if (!down && e.key === "Meta") releaseAll()
       else if (!down) used()
     }
