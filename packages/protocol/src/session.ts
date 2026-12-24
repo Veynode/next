@@ -75,7 +75,11 @@ export type Takeover = {
   until: string;
   /** The tab where they do it. Without one it is on the screen of the session's computer. */
   terminal?: { tabId: string; title: string } | undefined;
+  /** The same, of a web page. `site`: where that was when the agent asked. */
+  web?: { tabId: string; site: string } | undefined;
 };
+/** The tab where that is done. Undefined: on the screen. */
+export const tabOfTakeover = ({ terminal, web }: Takeover): string | undefined => (terminal ?? web)?.tabId;
 
 /** A password or a key the agent needs and does not get to see: the person gives it, and the node puts it in its place. */
 export type SecretAsk = {

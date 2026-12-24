@@ -1,5 +1,5 @@
 import { useMode, usePage } from "@veynode/navigation/react"
-import type { Session } from "@veynode/protocol"
+import { type Session, tabOfTakeover } from "@veynode/protocol"
 
 import { usePlace } from "../../data/node"
 import { showsDesktop } from "../../data/nodes"
@@ -20,7 +20,7 @@ export function DesktopTab({ session }: { session: Session }) {
   const { global, sessions } = place.view
   const isInGlobal = global?.session.id === session.id
   /** Its agent wants the person to do something there. In Global that is any of that computer. */
-  const asks = (isInGlobal ? sessions : [session]).find(({ takeover }) => takeover && !takeover.terminal)
+  const asks = (isInGlobal ? sessions : [session]).find(({ takeover }) => takeover && !tabOfTakeover(takeover))
   const hasAgent = session.agent !== undefined
   return (
     <>

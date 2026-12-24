@@ -14,6 +14,8 @@ let lines: string[];
 let asked: string[];
 let opened: string[];
 let answer: string;
+/** The tab in which the person does something by hand. */
+let taken: string | undefined;
 /** What the person keeps from all agents. */
 let closed: string[];
 /** Whether the page runs already. */
@@ -59,7 +61,14 @@ const ask = (title: string) => {
 
 async function call(name: string, url: string, args = {}) {
   const bench = new Bench([{ id: "w", kind: "web", url }], () => {});
-  const tools = pageTools(bench, { web, isVeynode, consent, ask, pointer: { name: "Agent" } });
+  const tools = pageTools(bench, {
+    web,
+    isVeynode,
+    isTaken: (id) => taken === id,
+    consent,
+    ask,
+    pointer: { name: "Agent" },
+  });
   const { content, isError = false } = await runTool(tools, name, { tab: "w", ...args });
   return { text: content.map((part) => (part.type === "text" ? part.text : part.type)).join("\n"), isError };
 }
@@ -67,7 +76,16 @@ async function call(name: string, url: string, args = {}) {
 beforeEach(() => {
   isOpen = false;
   [frames, lines, asked, opened, answer] = [[], ["Secret plans"], [], [], "always"];
-  [title, said, consent, closed] = ["Shop", [], new Consent(), []];
+  [title, said, consent, closed, taken] = ["Shop", [], new Consent(), [], undefined];
+});
+
+test("a page is the person's alone while they sign in there", async () => {
+  places = ["http://localhost:5173/"];
+  taken = "w";
+  expect(await call("read_page", places[0]!)).toMatchObject({ isError: true });
+  expect((await call("read_page", places[0]!)).text).not.toContain("Secret plans");
+  taken = undefined;
+  expect((await call("read_page", places[0]!)).text).toContain("Secret plans");
 });
 
 test("what the person keeps from agents is not asked for, also when it was allowed before", async () => {
@@ -135,7 +153,7 @@ test("a page that a site has made by itself is that site's, and a file is only i
 
 test("a page that went to another site is not loaded anew before that is allowed", async () => {
   [answer, places] = ["no", ["https://shop.example/pay"]];
-  const user = { web, isVeynode, consent, ask, pointer: { name: "Agent" } };
+  const user = { web, isVeynode, isTaken: () => false, consent, ask, pointer: { name: "Agent" } };
   await expect(reloadPage(user, "w", "http://localhost:5173/")).rejects.toThrow("did not allow");
   expect([asked, opened]).toEqual([["Read shop.example"], []]);
 });

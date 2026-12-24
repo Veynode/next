@@ -22,7 +22,7 @@ export function TakeoverNotice({
   const { mutate } = useMutation({ ...nodeMutation("session/answer", node), onSuccess: () => onSettled?.() })
   const { id: sessionId, takeover } = session
   if (!takeover) return null
-  const { requestId, terminal } = takeover
+  const { requestId, terminal, web } = takeover
   const agent = view.agents.find(({ id }) => id === session.agent)?.name ?? session.agent ?? "The agent"
   return (
     <div className={className}>
@@ -30,7 +30,13 @@ export function TakeoverNotice({
         key={requestId}
         takeover={takeover}
         agent={agent}
-        sees={terminal ? `${agent} can read what is printed here` : "Computer use is paused until you are done"}
+        sees={
+          terminal
+            ? `${agent} can read what is printed here`
+            : web
+              ? `${agent} does not see this page until you are done`
+              : "Computer use is paused until you are done"
+        }
         onHandBack={(done, note) =>
           mutate({ sessionId, requestId, answer: { kind: "handed_back", done, ...(note && { note }) } })
         }

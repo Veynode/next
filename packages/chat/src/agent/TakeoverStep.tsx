@@ -21,16 +21,16 @@ export const TakeoversContext = createContext<Takeovers | null>(null)
 export function TakeoverStep({ item, onAnswer }: { item: TakeoverItem; onAnswer: OnAnswer }) {
   const { computer = "This computer", isHere = false, taken, onTake } = use(TakeoversContext) ?? {}
   const { id, answer } = item
-  const { terminal, ...said } = item.takeover
+  const { terminal, web, ...said } = item.takeover
   return (
     <TakeoverCard
       name={id}
       postpones={false}
-      away={terminal !== undefined || !isHere}
+      away={terminal !== undefined || web !== undefined || !isHere}
       takeover={{
         ...said,
-        place: terminal?.title ?? computer,
-        sticker: terminal ? "terminal" : "monitor",
+        place: terminal?.title ?? web?.site ?? computer,
+        sticker: terminal ? "terminal" : web ? "globe" : "monitor",
         state: answer ?? (taken === id ? "active" : "waiting"),
       }}
       onAction={(action) => (action === "skip" ? onAnswer(id, { kind: "decline" }) : onTake?.(item))}

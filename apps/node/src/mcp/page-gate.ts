@@ -12,6 +12,8 @@ export type PageUser = {
   isVeynode: (url: string) => boolean;
   consent: Consent;
   ask: Ask;
+  /** The person does something by hand in this tab now, such as a sign-in. */
+  isTaken: (tabId: string) => boolean;
   /** How the person sees in the page who does something there. `color`: as #rrggbb. */
   pointer: { name: string; color?: string | undefined };
 };
@@ -83,8 +85,13 @@ const using = (site: string): Need => ({
 });
 export const nameOf = (site: string): string => (site.length > 100 ? `${site.slice(0, 100)}…` : site);
 
-export function webTabOf(bench: Bench, id: string): BenchTab & { kind: "web" } {
+export function webTabOf(bench: Bench, id: string, isTaken = (_id: string) => false): BenchTab & { kind: "web" } {
   const tab = bench.state.tabs.find((one) => one.id === id);
   if (tab?.kind !== "web") throw new Error("There is no web tab with this id. list_tabs has those there are");
+  // It could see there what they write.
+  if (isTaken(id))
+    throw new Error(
+      "The person does something by hand in this tab. End your turn: their next message says how it went",
+    );
   return tab;
 }

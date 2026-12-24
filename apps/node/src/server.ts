@@ -15,6 +15,7 @@ import {
   sandboxResponse,
   sandboxUrl,
   tabOf,
+  tabOfTakeover,
 } from "@veynode/protocol";
 import { AccountClient, type Stream } from "@veynode/link";
 
@@ -155,7 +156,7 @@ export function serve(options: ServerOptions) {
     holder: options.holder?.program,
     isOn: () => config.get().computerUse,
     held: (acts) => {
-      if (desktop.isControlled || sessions.list().some(({ takeover }) => takeover && !takeover.terminal))
+      if (desktop.isControlled || sessions.list().some(({ takeover }) => takeover && !tabOfTakeover(takeover)))
         return "The person has taken over the screen";
       // Else an agent could press the answer itself.
       if (acts && sessions.isAsking((id) => [...sockets].some(isOpen(id))))
@@ -268,6 +269,7 @@ export function serve(options: ServerOptions) {
     {
       ...{ store, servers, ownApps, terminals: options.terminals, computer, entry, awake, idle: new IdleAgents() },
       ...{ web: options.web, isVeynode },
+      isTaken: (tabId) => sessions.list().some(({ takeover }) => takeover && tabOfTakeover(takeover) === tabId),
     },
     {
       onSession: (session) => {

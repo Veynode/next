@@ -52,7 +52,13 @@ function setup({ onlyReads = false, output = undefined as string | undefined } =
       },
     },
     pages: {
-      ...{ web: {} as WebPages, isVeynode: () => false, consent: new Consent(), pointer: { name: "Agent" } },
+      ...{
+        web: {} as WebPages,
+        isVeynode: () => false,
+        isTaken: () => false,
+        consent: new Consent(),
+        pointer: { name: "Agent" },
+      },
       ask: () => Promise.resolve("no"),
     },
     onlyReads,
@@ -110,7 +116,15 @@ test("the person gets a terminal with a command that is one line they can read",
   await call("hand_over", { ...terminal, command: "sudo brew services start nginx" });
   await call("hand_over", { ...said, place: "desktop" });
   expect(typed).toEqual(["sudo brew services start nginx"]);
-  expect(handed).toEqual([{ ...said, terminal: { tabId: "t2", title: "Terminal" } }, said]);
+  // The person reads where a page is, and that is not the agent's to say.
+  const page = bench.open({ id: "w1", kind: "web", url: "https://shop.example/login?next=/", title: "bank.example" });
+  expect(await call("hand_over", { ...said, place: "web", tab: "t1" })).toMatchObject({ isError: true });
+  await call("hand_over", { ...said, place: "web", tab: page });
+  expect(handed).toEqual([
+    { ...said, terminal: { tabId: "t2", title: "Terminal" } },
+    said,
+    { ...said, web: { tabId: "w1", site: "shop.example" } },
+  ]);
 });
 
 test("a secret has one place, which the person can read, and a terminal has to wait for it", async () => {

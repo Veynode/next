@@ -9,7 +9,7 @@ import type { Hidden } from "../bench/hidden";
 import { plainText } from "../bench/plain-text";
 import type { Terminals } from "../bench/terminals";
 import { COMPUTER_INSTRUCTIONS } from "./computer-tools";
-import type { PageUser } from "./page-gate";
+import { type PageUser, siteOf, webTabOf } from "./page-gate";
 import { PAGE_INSTRUCTIONS, pageTools, reloadPage } from "./page-tools";
 import { ASK_SECRET, askSecretTool, type SecretPlaces } from "./secret";
 import { isFor } from "./server";
@@ -60,8 +60,8 @@ these terminals. Open or close a tab only when the person asks for it or it clea
 
 const HANDING_OVER = `When something needs a password, a key or a token of the person's, call ask_secret, also instead of a \
 command of yours that would ask for one, such as sudo: they write it into a card, and it goes to its place without you \
-seeing it. What they have to do themselves, such as a sign-in with several steps, a passkey or a captcha, is for \
-hand_over. Never ask for a secret in the conversation or in a question: what they answer there is kept in its log.`;
+seeing it. What they have to do themselves, such as a sign-in with several steps or on a web page, a passkey or a \
+captcha, is for hand_over. Never ask for a secret in the conversation or in a question: what they answer there is kept in its log.`;
 
 const ADDING = `When the person wants an App or a tool of their own in Veynode, write an MCP server for it, try it, and call \
 add_server.`;
@@ -188,8 +188,12 @@ function handOverTool({ bench, terminals }: Beside, handOver: NonNullable<Beside
     reads: false,
     input: z.object({
       place: z
-        .enum(["terminal", "desktop"])
-        .describe("terminal: a new one beside the conversation. desktop: the screen of this computer, for an app"),
+        .enum(["terminal", "web", "desktop"])
+        .describe(
+          "terminal: a new one beside the conversation. web: a page in a web tab, also for a sign-in there. desktop: the " +
+            "screen of this computer, for an app",
+        ),
+      tab: z.string().optional().describe("For web: the id of that tab, where the page is that they need"),
       task: words(200).describe("What to do, short, as the person reads it: Enter your password to install nginx"),
       reason: words(500).describe("Why you cannot do it"),
       until: words(300).describe("What is so when it is done: The command ended without an error"),
@@ -200,7 +204,13 @@ function handOverTool({ bench, terminals }: Beside, handOver: NonNullable<Beside
             "that needs the password: sudo remembers it in that terminal only, not for your own commands",
         ),
     }),
-    run: ({ place, command, ...said }) => {
+    run: ({ place, command, tab: tabId, ...said }) => {
+      if (place === "web") {
+        if (command !== undefined) throw new Error("A command needs a terminal");
+        const { id, url } = webTabOf(bench, tabId ?? "");
+        handOver({ ...said, web: { tabId: id, site: siteOf(url) } });
+        return "The person sees it now, with that page, and it is theirs until they are done. End your turn";
+      }
       if (place === "desktop") {
         if (command !== undefined) throw new Error("A command needs a terminal");
         if (!hasDesktop()) throw new Error("This computer has no desktop. Ask for it in a terminal");

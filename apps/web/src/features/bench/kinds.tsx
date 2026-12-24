@@ -9,8 +9,8 @@ import { DetailsTab } from "./details/DetailsTab"
 import { FileTab } from "./file/FileTab"
 import { FilesTab } from "./files/FilesTab"
 import { ownApps, type Tab } from "./look"
+import { TabTakeover } from "./TabTakeover"
 import { TerminalTab } from "./terminal/TerminalTab"
-import { TerminalTakeover } from "./terminal/TerminalTakeover"
 
 const WebTab = later(
   async () => (await import("./web/WebTab")).WebTab,
@@ -30,7 +30,12 @@ const contents: { [K in BenchTab["kind"]]: (tab: Tab<K>, session: Session, fromA
   file: ({ id, path }, session) => <FileTab key={`${session.id}-${id}`} session={session} path={path} isTab />,
   files: (_, session) => <FilesTab key={session.id} session={session} />,
   desktop: (_, session, { Desktop }) => <Desktop key={session.id} session={session} />,
-  web: (tab, session) => <WebTab key={`${session.id}-${tab.id}`} session={session} tab={tab} />,
+  web: (tab, session) => (
+    <>
+      <TabTakeover session={session} tabId={tab.id} />
+      <WebTab key={`${session.id}-${tab.id}`} session={session} tab={tab} />
+    </>
+  ),
   own: (tab, session) => (
     <OwnTab key={`${session.id}-${tab.app}`} session={session} tab={tab} title={ownApps[tab.app].title} />
   ),
@@ -38,7 +43,7 @@ const contents: { [K in BenchTab["kind"]]: (tab: Tab<K>, session: Session, fromA
   chat: (tab, session) => <SideChatTab key={tab.id} session={session} tab={tab} />,
   terminal: (tab, session) => (
     <>
-      <TerminalTakeover session={session} tabId={tab.id} />
+      <TabTakeover session={session} tabId={tab.id} />
       <TerminalTab key={tab.id} session={session} tab={tab} />
     </>
   ),

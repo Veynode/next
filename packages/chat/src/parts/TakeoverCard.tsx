@@ -28,6 +28,9 @@ const labels: Record<TakeoverState, string> = {
   skipped: "Skipped",
 }
 
+/** What the person goes back to, by its sticker. */
+const PLACES: Partial<Record<ChatTakeover["sticker"], string>> = { terminal: "terminal", globe: "page" }
+
 function StateBadge({ state }: { state: TakeoverState }) {
   return (
     <Badge data-slot="takeover-state" data-state={state} variant="secondary" className="shrink-0 gap-1.5">
@@ -86,12 +89,14 @@ export function TakeoverCard({ takeover, name = "", postpones = true, away = tru
               Later
             </Button>
           )}
-          <Button onClick={() => onAction?.("take")}>Take over</Button>
+          <Button onClick={() => onAction?.("take")}>
+            {takeover.sticker === "globe" ? "Open the page" : "Take over"}
+          </Button>
         </div>
       )}
       {state === "active" && away && (
         <Button data-takeover-return variant="outline" className="w-full" onClick={() => onAction?.("take")}>
-          {takeover.sticker === "terminal" ? "Back to the terminal" : "Back to the screen"}
+          Back to the {PLACES[takeover.sticker] ?? "screen"}
         </Button>
       )}
       {/* As high as the buttons that were there. */}

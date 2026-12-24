@@ -12,7 +12,7 @@ import {
 } from "@veynode/chat"
 import { atRest } from "@veynode/chat/log"
 import { usePage } from "@veynode/navigation/react"
-import type { BenchTab, PromptContent, Session } from "@veynode/protocol"
+import { type BenchTab, type PromptContent, type Session, tabOfTakeover } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 import { useAtomValue } from "jotai"
 import { type ComponentProps, type ReactNode, useCallback, useMemo, useState } from "react"
@@ -104,6 +104,7 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
   const openFile = useOpenFile(session, session.parentSessionId)
   const openSteps = useOpenSteps(sessionId)
   const takeovers = useTakeovers(session, place, state.bench.tabs)
+  const isOnScreen = session.takeover !== undefined && tabOfTakeover(session.takeover) === undefined
   // A side chat only reads, so there is no mode to choose.
   const shown = useMemo(
     () => (isSide ? { ...state, config: state.config.filter(({ category }) => category !== "mode") } : state),
@@ -117,7 +118,7 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
         composer={
           <div>
             {above}
-            {takeovers.isHere && !session.takeover?.terminal && takeovers.taken === session.takeover?.requestId && (
+            {takeovers.isHere && isOnScreen && takeovers.taken === session.takeover?.requestId && (
               <TakeoverNotice session={session} className="mx-auto mb-2 w-full max-w-3xl" />
             )}
             {usesComputer && <ComputerUseNotice place={place} className="mx-auto mb-2 w-full max-w-3xl" />}
@@ -233,7 +234,7 @@ function useTakeovers({ id: sessionId, takeover }: Session, place: Place, tabs: 
   const { sessionId: page = sessionId } = usePage().entry.params
   const bringTab = useBringTab(sessionId)
   const [taken, setTaken] = useState<string>()
-  const tabId = takeover?.terminal?.tabId
+  const tabId = takeover && tabOfTakeover(takeover)
   // They can also close it. Then the card has its other answer again.
   const isGone = tabId !== undefined && !tabs.some(({ id }) => id === tabId)
   return useMemo(
@@ -241,11 +242,14 @@ function useTakeovers({ id: sessionId, takeover }: Session, place: Place, tabs: 
       computer: name,
       isHere,
       taken: isGone ? undefined : taken,
-      onTake: ({ id, takeover: { terminal } }) => {
+      onTake: ({ id, takeover }) => {
+        const { terminal, web } = takeover
         if (terminal && isGone)
           return toast.error("This terminal was closed", { sticker: "terminal", detail: terminal.title })
+        if (web && isGone) return toast.error("This page was closed", { detail: web.site })
         setTaken(id)
-        if (terminal) bringTab()(terminal.tabId)
+        const tabId = tabOfTakeover(takeover)
+        if (tabId !== undefined) bringTab()(tabId)
         else if (!isHere) navigator.to(sessionPages.computer, { sessionId: page, computerId }, { search: { take: id } })
       },
     }),

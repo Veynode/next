@@ -128,7 +128,7 @@ class Use {
     this.#user = user;
     this.#read = read;
     this.#tab = tab;
-    this.#url = webTabOf(bench, tab).url;
+    this.#url = webTabOf(bench, tab, user.isTaken).url;
     this.#steps = steps;
     this.#gate = gateOf(user, this.#call, true);
     this.#turn = user.consent.turns;

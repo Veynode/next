@@ -54,6 +54,7 @@ function start(): void {
       computer: {} as Computer,
       web: {} as WebPages,
       isVeynode: () => false,
+      isTaken: () => false,
       entry: new McpEntry(),
       awake: new Awake(() => () => {}),
       idle: new IdleAgents(),

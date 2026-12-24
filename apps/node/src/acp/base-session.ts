@@ -57,6 +57,8 @@ export type Around = {
   web: WebPages;
   /** Whether this address of this computer is one of Veynode's own. */
   isVeynode: (url: string) => boolean;
+  /** The person does something by hand in this tab now, for the agent of any session. */
+  isTaken: (tabId: string) => boolean;
   entry: McpEntry;
   awake: Awake;
   idle: IdleAgents;

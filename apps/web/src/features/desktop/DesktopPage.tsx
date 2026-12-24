@@ -1,4 +1,5 @@
 import { usePage } from "@veynode/navigation/react"
+import { tabOfTakeover } from "@veynode/protocol"
 import { Sticker } from "@veynode/ui"
 
 import { useNode, useNodes } from "../../data/node"
@@ -22,7 +23,7 @@ export function DesktopPage() {
   const place = places.find((one) => placeKey(one) === entry.params.computerId)
   const navigator = useAppNavigator()
   /** Its agent wants the person to do something there. */
-  const asks = place?.view.sessions.find(({ takeover }) => takeover && !takeover.terminal)
+  const asks = place?.view.sessions.find(({ takeover }) => takeover && !tabOfTakeover(takeover))
   // No button leads here then, but an address may.
   const hasNone = place?.view.hasDesktop === false
   return (
