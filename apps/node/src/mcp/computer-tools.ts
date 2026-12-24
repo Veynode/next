@@ -92,13 +92,13 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
       throw error;
     });
   const windows = async (args: Record<string, unknown>) => (await look("list_windows", args)) as Window[];
-  const clickAt = async (window: string, at: Place, button: string) => {
+  const clickAt = async (window: string, at: Place) => {
     const seen = pictured.get(window);
     if (!seen) throw new Error("`at` is a place in the picture of a window: take one with computer_screenshot first");
     const now = (await windows({})).find(({ id }) => id === window)?.bounds;
     if (now?.width !== seen.bounds.width || now.height !== seen.bounds.height)
       throw new Error("The window is not as it was in its picture. Take another one");
-    return act("mouse_click", { window_id: window, window_xy: placeIn(seen, at), button });
+    return act("mouse_click", { window_id: window, window_xy: placeIn(seen, at) });
   };
   return [
     define({
@@ -194,17 +194,18 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
       reads: true,
       input: z.object({
         app: app.optional(),
+        window: where.window.describe("With `text` or `opens`, where the app has several windows"),
         text: z.string().optional().describe("Until this shows in the app"),
         ref: ref.optional().describe("Until this can be clicked"),
         opens: z.enum(["menu", "sheet", "popover", "alert"]).optional().describe("Until the app has one open"),
         seconds: z.number().min(0.1).max(40).default(10).describe("How long at most"),
       }),
-      run: async ({ app, text, ref, opens, seconds }) => {
+      run: async ({ app, window: window_id, text, ref, opens, seconds }) => {
         const ms = Math.round(seconds * 1000);
         const all = [
-          ...(text === undefined ? [] : [{ app, text }]),
+          ...(text === undefined ? [] : [{ app, window_id, text }]),
           ...(ref === undefined ? [] : [{ element: ref, predicate: "actionable" }]),
-          ...(opens === undefined ? [] : [{ app, surface: opens }]),
+          ...(opens === undefined ? [] : [{ app, window_id, surface: opens }]),
         ];
         if (all.length > 1) throw new Error("Wait for one thing at a time: `text`, `ref` or `opens`");
         await look("wait", all[0] ? { ...all[0], timeout: ms } : { ms }, { ms: ms + 10_000 });
@@ -224,14 +225,15 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
           .object({ x: z.number().min(0), y: z.number().min(0) })
           .optional()
           .describe("Without a ref: a place in the last picture of that window, in its px"),
-        button: z.enum(["left", "right"]).default("left"),
+        button: z.enum(["left", "right"]).default("left").describe("right only with a ref"),
       }),
       run: ({ ref, window, at, button }) => {
         if (ref !== undefined && at === undefined)
           return click(button === "right" ? "right_click" : "click", { ref_id: ref });
         if (ref !== undefined || at === undefined || window === undefined)
           throw new Error("Say `ref`, or `window` and `at`");
-        return clickAt(window, at, button);
+        if (button === "right") throw new Error("A right click needs a `ref`: it does not work at a place");
+        return clickAt(window, at);
       },
     }),
     define({
@@ -250,7 +252,9 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
     define({
       name: "computer_press",
       title: "Press keys",
-      description: "Presses a key or a combination in an app: return, escape, tab, down, cmd+s, shift+tab.",
+      description:
+        "Presses a key or a combination in an app: return, escape, tab, down, shift+tab, cmd+s. One with cmd, ctrl or alt " +
+        "only reaches the app in front. In another one click the menu's item instead: computer_look with `part` menubar.",
       reads: false,
       input: z.object({ app, keys: z.string().min(1) }),
       run: ({ app, keys }) => act("press", { app, combo: keys }),
