@@ -375,19 +375,24 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (id !== undefined && this.hasHeard(id)) return;
     // First: if a file cannot be kept or is not there, nothing was sent.
     const kept = this.#kept(content);
-    if (!content.some(isLetter)) this.#letters.personWrote(this.session.id);
-    this.#later.stay();
-    if (this.#background.goOn()) this.#tellTasks();
+    // A letter from another chat is not the person's word.
+    if (!content.some(isLetter)) {
+      this.#letters.personWrote(this.session.id);
+      this.#later.stay();
+      if (this.#background.goOn()) this.#tellTasks();
+    }
     if (id !== undefined) this.#heard = [...this.#heard.slice(1 - MOST_HEARD), id];
     if (this.#draft) {
       this.#draft = false;
       this.record.session = { ...this.session, createdAt: Date.now() };
       this.save();
     }
+    // Before the limit is over a letter would only fail, and then be what is asked for once more.
+    const goesOnLater = this.#later.goesOnAt !== null;
     // After what waits since before the node was started again, in the same turn.
-    if (this.#working || this.#queue.length > 0) {
+    if (this.#working || this.#queue.length > 0 || goesOnLater) {
       this.#setQueue([...this.#queue, { id: id ?? crypto.randomUUID(), content: kept }]);
-      if (!this.#working) this.#work = this.#workOn();
+      if (!this.#working && !goesOnLater) this.#work = this.#workOn();
     } else {
       // Also for a node that is started again before the page has its answer. One that waits is gone then.
       if (id !== undefined) {
@@ -619,7 +624,10 @@ export class AgentSession extends BaseSession implements Correspondent {
       // Something the agent does in the background may have come after its turn.
       this.#screens.stop(this.session.id);
       this.#dropQuestions("agent", "app", "takeover", "secret", "server");
-      if (this.#queue.length > 0) this.#work = this.#workOn();
+      if (this.#queue.length > 0) {
+        this.#later.stay();
+        this.#work = this.#workOn();
+      }
       return;
     }
     if (this.#working && this.#cancelled) return;

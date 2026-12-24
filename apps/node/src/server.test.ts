@@ -6,6 +6,7 @@ import {
   packFrame,
   type Params,
   readFrame,
+  readLetter,
   readOutput,
   type Results,
   type SessionEntry,
@@ -389,6 +390,26 @@ async function eventually(holds: () => boolean): Promise<void> {
 /** The agent has written to its file. That is there a moment before what is in it. */
 const written = (name: string) =>
   eventually(() => existsSync(join(home, name)) && readFileSync(join(home, name), "utf8") !== "");
+/** Starts the node again, as if `asker` had given the work of this chat, and it was not told yet how it went. */
+async function restartFor(asker: string, sessionId: string): Promise<void> {
+  await node.stop();
+  const file = join(home, "data", "sessions", sessionId, "session.json");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), askers: [asker] }));
+  node = start();
+}
+/** What other chats wrote to this one, once there are so many letters. */
+async function lettersTo({ ask }: Awaited<ReturnType<typeof browser>>, sessionId: string, many: number) {
+  for (;;) {
+    const { events, state } = await ask("session/open", { sessionId, after: 0 });
+    const blocks = [
+      ...events.flatMap((e) => (e.type === "prompt" ? e.content : [])),
+      ...state.queue.flatMap((one) => one.content),
+    ];
+    const letters = blocks.flatMap((block) => (block.type === "text" ? (readLetter(block.text) ?? []) : []));
+    if (letters.length >= many) return letters;
+    await Bun.sleep(20);
+  }
+}
 const text = (words: string) => [{ type: "text" as const, text: words }];
 const kinds = (entries: SessionEntry[]) => entries.map(({ type }) => type);
 
@@ -842,6 +863,24 @@ test("a chat goes on by itself after a limit only as long as the person wants it
   expect((await again.ask("session/open", { sessionId, after: 0 })).state.goesOnAt).toBeGreaterThan(0);
   await again.ask("session/prompt", { sessionId, prompt: text("something else") });
   expect((await again.ask("session/open", { sessionId, after: 0 })).state.goesOnAt).toBeNull();
+});
+
+test("a letter of another chat waits for the end of a limit as well, and does not take back that the chat goes on then", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("limit");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("error");
+  await ask("session/go_on", { sessionId, on: true });
+  const worker = await begin("hello");
+  await ask("session/open", { sessionId: worker, after: 0 });
+  await entry("turn_end");
+  await restartFor(sessionId, worker);
+  const again = await browser();
+  expect(await lettersTo(again, sessionId, 1)).toMatchObject([{ kind: "done", text: "You said hello" }]);
+  const { state, events } = await again.ask("session/open", { sessionId, after: 0 });
+  expect(state.goesOnAt).toBeGreaterThan(0);
+  expect(state.queue).toHaveLength(1);
+  expect(events.at(-1)?.type).toBe("error");
 });
 
 test("a prompt that finds the agent gone but not its adapter goes to a new one, as the first of a chat too", async () => {
