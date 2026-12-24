@@ -969,7 +969,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       asking: undefined,
       updatedAt: Date.now(),
     });
-    const { titles, blocks } = this.apps.takeNotes();
+    const { titles, blocks, putBack } = this.apps.takeNotes();
     let missed: ContentBlock | undefined;
     let failed: { error: unknown } | undefined;
     try {
@@ -1026,15 +1026,17 @@ export class AgentSession extends BaseSession implements Correspondent {
       });
       const failure = this.#cancelled ? undefined : failureIn(_meta, this.#program.name, this.#retrying);
       isAnew = goesAnew();
-      if (isAnew) return [...content, ...blocks];
+      if (isAnew || (failure && isUnanswered(this.events, this.#askedAt))) putBack();
+      if (isAnew) return content;
       if (failure) this.#logFailure(failure);
       else this.log({ type: "turn_end", stopReason });
     } catch (error) {
       isAnew = goesAnew();
+      if (isAnew || (!this.#cancelled && isUnanswered(this.events, this.#askedAt))) putBack();
       if (this.#cancelled && !isAnew) this.log({ type: "turn_end", stopReason: "cancelled" });
       else if (!isAnew) this.#logFailure(await this.#explain(error, connection));
       if (hasDied(error)) this.#disconnect();
-      if (isAnew) return [...content, ...blocks];
+      if (isAnew) return content;
     } finally {
       clearTimeout(this.#overdue);
       this.#setRetrying(null);

@@ -236,14 +236,28 @@ export class SessionApps {
     this.#session.onNotes(this.notes);
   }
 
-  /** What goes with the next prompt, for the agent. After this it is told. */
-  takeNotes(): { titles: string[]; blocks: ContentBlock[] } {
-    const notes = [...this.#notes.values()];
+  /** What goes with the next prompt, for the agent. After this it is told: `putBack` is for when it did not hear it. */
+  takeNotes(): { titles: string[]; blocks: ContentBlock[]; putBack: () => void } {
+    const taken = [...this.#notes];
+    const notes = taken.map(([, note]) => note);
     this.#notes.clear();
     if (notes.length > 0) this.#session.onNotes([]);
     return {
       titles: notes.map(({ title }) => title),
       blocks: notes.map((note) => ({ type: "text", text: tell(note) })),
+      putBack: () => {
+        if (taken.length === 0) return;
+        for (const [appId, note] of taken.splice(0)) {
+          // The person may have gone on in it.
+          const { said = null, did = [] } = this.#notes.get(appId) ?? {};
+          this.#notes.set(appId, {
+            ...note,
+            said: said ?? note.said,
+            did: [...note.did, ...did].slice(-MOST_TOLD),
+          });
+        }
+        this.#session.onNotes(this.notes);
+      },
     };
   }
 

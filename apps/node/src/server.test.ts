@@ -12,6 +12,7 @@ import {
   type SessionEntry,
 } from "@veynode/protocol";
 import {
+  appendFileSync,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -968,6 +969,26 @@ test("an agent that ends by itself is started again for what it is to do at a ti
     jest.useRealTimers();
   }
   await eventually(() => runs(pids()[1]!));
+});
+
+test("what the person did in an App goes along again when nothing came of the prompt it went with", async () => {
+  const first = await browser();
+  const sessionId = await first.begin("hello");
+  await first.ask("session/open", { sessionId, after: 0 });
+  await first.entry("turn_end");
+  await node.stop();
+  const app = { id: "a", title: "Map", server: "maps", view: "v" };
+  const log = join(home, "data", "sessions", sessionId, "events.jsonl");
+  appendFileSync(log, `${JSON.stringify({ seq: 4, at: Date.now(), type: "app", app })}\n`);
+  node = start();
+  const { ask, entry } = await browser();
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("app/note", { sessionId, appId: "a", text: "Rome" });
+  await ask("session/prompt", { sessionId, prompt: text("limit") });
+  await entry("error");
+  await ask("session/retry", { sessionId });
+  const said = await entry("update");
+  expect(said).toMatchObject({ update: { content: { text: expect.stringContaining("Rome") } } });
 });
 
 test("a prompt that finds the agent gone but not its adapter goes to a new one, as the first of a chat too", async () => {
