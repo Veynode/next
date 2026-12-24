@@ -36,8 +36,8 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   if (name === "desktop_screenshot") copyFileSync(__dirname + "/picture.png", args.output_path);
   if (name === "desktop_mouse_click") appendFileSync(__dirname + "/clicked", args.window_id + " " + args.window_xy + "\\n");
   if (name === "desktop_set_value") appendFileSync(__dirname + "/set", args.value);
-  if (name.startsWith("desktop_cursor_overlay_") || name === "desktop_click")
-    appendFileSync(__dirname + "/screen", [name.split("_").at(-1), args.label, args.accent].filter(Boolean).join(" ") + "\\n");
+  if (name.startsWith("desktop_cursor_overlay_") || name === "desktop_click" || name === "desktop_scroll_to")
+    appendFileSync(__dirname + "/screen", [name.split("_").at(-1), args.label, args.accent, name === "desktop_scroll_to" && args.ref_id].filter(Boolean).join(" ") + "\\n");
   // This one never ends by itself.
   if (args.ref_id === "@s1:e9") return;
   // These are not done in a short time: one is known not to be, the other not.
@@ -258,6 +258,28 @@ test("the one who clicks has a pointer with its name, until its turn ends", asyn
   // The next programs have the same refs.
   await click("a");
   expect(readFileSync(join(folder, "sessions"), "utf8")).toBe("kept");
+});
+
+test("the one who only looks has a pointer too, on the frame of that window", async () => {
+  const button = (ref_id: string, more = {}) => ({ role: "button", ref_id, ...more });
+  const tree = {
+    role: "window",
+    children: [
+      { role: "scrollarea", children: [button("@s1:e1")] },
+      button("@s1:e2", { states: ["disabled"] }),
+      { role: "toolbar", children: [button("@s1:e3")] },
+    ],
+  };
+  writeFileSync(join(folder, "field"), JSON.stringify({ tree }));
+  await call("a", "computer_look", { window: "w-1" });
+  await click("a");
+  await computer.close();
+  expect(readFileSync(join(folder, "screen"), "utf8").trim().split("\n")).toEqual([
+    "enable Claude Code #d97757",
+    "to @s1:e3",
+    "click",
+    "disable",
+  ]);
 });
 
 test("while the person decides an agent only looks, and not even that while they have the screen", async () => {

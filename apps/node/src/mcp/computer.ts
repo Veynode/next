@@ -29,11 +29,15 @@ export type ComputerUser = OwnUser | FarUser;
 /** Undefined: it is on this one. */
 export const placeOf = (user: ComputerUser): string | undefined => ("at" in user ? user.at : undefined);
 
-/** `acts`: it does more than look. `real`: with the person's own mouse. `needs`: what the person allows by itself. */
+/**
+ * `acts`: it does more than look. `sees`: the window it looks at, where its pointer goes. `real`: with the person's own
+ * mouse. `needs`: what the person allows by itself.
+ */
 export type Act = {
   command: string;
   args: Record<string, unknown>;
   acts?: boolean;
+  sees?: { app?: string | undefined; window_id?: string | undefined };
   real?: boolean;
   needs?: Need | undefined;
   /** How long it may take. */
@@ -134,7 +138,7 @@ export class Computer {
   /** Does it once the person and the system let it, and answers what agent-desktop did. */
   async run(
     user: ComputerUser,
-    { command, args, acts = false, real = false, needs, ms = ACT_MS }: Act,
+    { command, args, acts = false, sees, real = false, needs, ms = ACT_MS }: Act,
   ): Promise<unknown> {
     const at = placeOf(user);
     if (!this.isThere) throw new Error(`${at ?? "This computer"} has no apps that agents can use`);
@@ -161,7 +165,9 @@ export class Computer {
         signal: AbortSignal.any([signal, late]),
       });
       const text = content[0]?.type === "text" ? content[0].text : "";
-      return this.#read(text);
+      const said = this.#read(text);
+      if (sees && this.#using?.sessionId === user.sessionId) this.#pointAt(user, sees);
+      return said;
     } catch (error) {
       if (signal.aborted) throw new Error(STOPPED, { cause: error });
       if (late.aborted)
@@ -229,7 +235,7 @@ export class Computer {
     await Promise.all([background?.close(), hand?.close()]);
   }
 
-  /** From its first click on, the one who has the screen has a pointer there with its name. */
+  /** From its first look at a window or click on, the one who has the screen has a pointer there with its name. */
   #showPointer({ pointer: { name, color = POINTER_COLOR } }: ComputerUser): Promise<void> {
     if (this.#isPointerOn) return this.#pointing;
     this.#isPointerOn = true;
@@ -243,14 +249,37 @@ export class Computer {
     void this.#point("disable", {});
   }
 
-  /** One after the other. What does not work here is no reason not to click. */
+  /**
+   * agent-desktop moves the pointer only to what it does something with. To bring into view what is there already does
+   * nothing but that, so it is something of the window's frame, which nothing scrolls.
+   */
+  #pointAt(user: ComputerUser, window: NonNullable<Act["sees"]>): void {
+    void this.#showPointer(user);
+    void this.#draw(async (call) => {
+      if (!this.#isPointerOn) return;
+      const { content } = await call("snapshot", { ...window, compact: true, max_depth: FRAME_DEPTH });
+      const { tree } = this.#read(content[0]?.type === "text" ? content[0].text : "") as { tree?: Part };
+      const ref = tree && inFrame(tree);
+      // With a short `timeout_ms` it would leave the pointer where it is.
+      if (ref !== undefined && this.#isPointerOn) await call("scroll_to", { ref_id: ref });
+    });
+  }
+
   #point(what: "enable" | "disable", args: Record<string, unknown>): Promise<void> {
+    return this.#draw((call) => call(`cursor_overlay_${what}`, args));
+  }
+
+  /** One after the other. What does not work here is no reason not to click. */
+  #draw(
+    how: (call: (command: string, args: Record<string, unknown>) => ReturnType<McpServer["call"]>) => Promise<unknown>,
+  ) {
     const programs = this.#start();
     this.#pointing = this.#pointing.then(async () => {
       try {
         const { background, session } = await programs;
         if (session === undefined) return;
-        await background.call(`desktop_cursor_overlay_${what}`, args, { signal: AbortSignal.timeout(POINTER_MS) });
+        const signal = AbortSignal.timeout(POINTER_MS);
+        await how((command, args) => background.call(`desktop_${command}`, args, { signal }));
       } catch {
         // Then nothing is seen of it.
       }
@@ -327,6 +356,21 @@ export class Computer {
     }, IDLE_MS);
     this.#idle.unref();
   }
+}
+
+type Part = { ref_id?: string; role?: string; states?: string[]; children?: Part[] };
+/** As deep as the buttons of a window's title and toolbar are. */
+const FRAME_DEPTH = 4;
+const SCROLLS = /scroll|web|table|outline|list|grid|browser/i;
+/** Something in a window that can be used and is in nothing that scrolls. */
+function inFrame({ ref_id, role = "", states, children = [] }: Part): string | undefined {
+  if (SCROLLS.test(role)) return undefined;
+  if (ref_id !== undefined && !states?.includes("disabled")) return ref_id;
+  for (const child of children) {
+    const found = inFrame(child);
+    if (found !== undefined) return found;
+  }
+  return undefined;
 }
 
 /** Behind what happens on another computer than the agent's. */
