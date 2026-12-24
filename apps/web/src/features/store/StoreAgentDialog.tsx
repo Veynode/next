@@ -19,12 +19,13 @@ import { useInstallAgent } from "./use-install-agent"
 /** One agent of the store, `overlay.param`, and the computers it can be on. */
 export const StoreAgentDialog: OverlayComponent = ({ overlay }) => {
   const id = overlay.param ?? ""
-  const there = useNodes().places.filter(hasStore)
-  const [first] = there
+  const there = useNodes().places.filter(({ view }) => view.status === "online")
+  const first = there.find(hasStore)
   if (!first) return <DialogSubject icon={null} name="Not connected" />
   return <About id={id} first={first} there={there} />
 }
 
+/** `first`: of those `there`, the first that knows the registry. An older Veynode does not. */
 type AboutProps = { id: string; first: Place; there: Place[] }
 
 function About(props: AboutProps) {
@@ -55,7 +56,13 @@ function Known({ agent: { id, name, installed }, there }: { agent: AgentInfo; th
 function KnownOn({ place, id, isOnly }: { place: Place; id: string; isOnly: boolean }) {
   const { data } = useQuery(agentsQuery(place))
   const agent = data?.find((one) => one.id === id)
-  const button = agent ? <KnownAgentButton place={place} agent={agent} isLarge={isOnly} /> : <Spinner />
+  const button = agent ? (
+    <KnownAgentButton place={place} agent={agent} isLarge={isOnly} />
+  ) : data ? (
+    <Older />
+  ) : (
+    <Spinner />
+  )
   return isOnly ? button : <OnComputer place={place}>{button}</OnComputer>
 }
 
@@ -66,6 +73,8 @@ const OnComputer = ({ place, children }: { place: Place; children: ReactNode }) 
     {children}
   </div>
 )
+
+const Older = () => <span className="text-muted-foreground">Older version</span>
 
 function Listed({ id, first, there }: AboutProps) {
   const { data, error } = useQuery(storeQuery(first))
@@ -88,9 +97,15 @@ function Listed({ id, first, there }: AboutProps) {
         </Button>
       ) : (
         <div className="flex flex-col gap-2">
-          {there.map((place) => (
-            <Install key={placeKey(place)} place={place} id={id} isOnly={there.length === 1} />
-          ))}
+          {there.map((place) =>
+            hasStore(place) ? (
+              <Install key={placeKey(place)} place={place} id={id} isOnly={there.length === 1} />
+            ) : (
+              <OnComputer key={placeKey(place)} place={place}>
+                <Older />
+              </OnComputer>
+            ),
+          )}
         </div>
       )}
       <dl className="divide-y text-sm max-md:text-base [&>div]:flex [&>div]:justify-between [&>div]:gap-4 [&>div]:py-2.5 [&_dd]:min-w-0 [&_dd]:truncate [&_dt]:text-muted-foreground">

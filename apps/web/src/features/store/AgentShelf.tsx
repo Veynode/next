@@ -20,9 +20,9 @@ import { useInstallAgent } from "./use-install-agent"
 /** The agents Veynode knows by itself, then those of the public registry of ACP. */
 export function AgentShelf({ query }: { query: string }) {
   const { places } = useNodes()
-  const there = places.filter(hasStore)
-  const [first] = there
-  const older = places.find(({ view }) => view.status === "online")
+  const there = places.filter(({ view }) => view.status === "online")
+  const first = there.find(hasStore)
+  const [older] = there
   if (!first) return older ? <TooOld name={older.name} /> : <NotConnected />
   return <Shelf key={placeKey(first)} place={first} isOnly={there.length === 1} query={query} />
 }
