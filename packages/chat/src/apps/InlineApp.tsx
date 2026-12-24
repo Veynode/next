@@ -1,5 +1,5 @@
 import { Button } from "@veynode/ui"
-import { ArrowUpRightIcon } from "lucide-react"
+import { ArrowUpRightIcon, XIcon } from "lucide-react"
 import { type ReactNode, use, useEffect, useRef, useState } from "react"
 
 import { AppCard, AppIconContext } from "./AppCard"
@@ -15,14 +15,16 @@ export type InlineAppProps = {
   height: number | undefined
   /** Brings it beside the chat. */
   onOpen: () => void
+  /** Ends it, and leaves its card. */
+  onClose: () => void
 }
 
 /** An App that runs in the conversation itself, under a line of ours that says which one it is, and from whom. */
-export function InlineApp({ app, host, height, onOpen }: InlineAppProps) {
+export function InlineApp({ app, host, height, onOpen, onClose }: InlineAppProps) {
   const shown = height !== undefined
   return (
     <div data-slot="app-inline" data-shown={shown || undefined}>
-      {shown ? <Bar app={app} onOpen={onOpen} /> : <AppCard app={app} onOpen={onOpen} />}
+      {shown ? <Bar app={app} onOpen={onOpen} onClose={onClose} /> : <AppCard app={app} onOpen={onOpen} />}
       <Room title={app.title} height={height ?? TRIAL} shown={shown}>
         <AppSlot host={host} onExpand={onOpen} />
       </Room>
@@ -37,7 +39,15 @@ export const InlineAppFrame = ({ app }: { app: ChatApp }) => (
   </div>
 )
 
-const Bar = ({ app: { title, server }, onOpen }: { app: ChatApp; onOpen?: () => void }) => (
+const Bar = ({
+  app: { title, server },
+  onOpen,
+  onClose,
+}: {
+  app: ChatApp
+  onOpen?: () => void
+  onClose?: () => void
+}) => (
   <div data-slot="app-bar">
     {use(AppIconContext)(server, 20)}
     <span className="min-w-0 flex-1 truncate">
@@ -52,6 +62,15 @@ const Bar = ({ app: { title, server }, onOpen }: { app: ChatApp; onOpen?: () => 
       onClick={onOpen}
     >
       <ArrowUpRightIcon />
+    </Button>
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      className="text-muted-foreground"
+      aria-label={`Close ${title}`}
+      onClick={onClose}
+    >
+      <XIcon />
     </Button>
   </div>
 )

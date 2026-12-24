@@ -11,6 +11,7 @@ type Preference =
   | "bench-open"
   | "bench-splits"
   | "app-microphones"
+  | "closed-apps"
   | "theme"
   | "accent"
   | "script"

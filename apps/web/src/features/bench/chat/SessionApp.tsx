@@ -1,9 +1,10 @@
 import { AppCard, InlineApp } from "@veynode/chat"
 import { type ChatApp } from "@veynode/chat/log"
+import { useSetAtom } from "jotai"
 import { use } from "react"
 
 import { useBenchTabs } from "../use-tabs"
-import { AppInTalkContext } from "./app-in-talk"
+import { AppInTalkContext, closeInTalkAtom } from "./app-in-talk"
 
 type SessionAppProps = {
   sessionId: string
@@ -16,11 +17,12 @@ type SessionAppProps = {
 export function SessionApp({ sessionId, app, onLeave }: SessionAppProps) {
   const { panes, open } = useBenchTabs(sessionId)
   const inTalk = use(AppInTalkContext)
+  const closeInTalk = useSetAtom(closeInTalkAtom)
   const onOpen = () => {
     onLeave?.()
     open({ kind: "app", appId: app.id })
   }
-  if (inTalk?.app.id === app.id) return <InlineApp {...inTalk} onOpen={onOpen} />
+  if (inTalk?.app.id === app.id) return <InlineApp {...inTalk} onOpen={onOpen} onClose={() => closeInTalk(app.id)} />
   return (
     <AppCard
       app={app}
