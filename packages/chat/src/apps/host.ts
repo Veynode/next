@@ -2,7 +2,7 @@ import { fieldMiddle, subscribeKeyboard, typingInFrame } from "@veynode/keyboard
 import { type AppPage, sandboxDocument } from "@veynode/protocol"
 
 import { AppBridge, type AppHandlers, type ChatApp, type ChatEdit, textOf } from "./bridge"
-import { heightInTalk, MOST } from "./inline"
+import { firstHeight, heightInTalk, MOST } from "./inline"
 
 /** The spec's CSS variables, filled from our tokens, so an app that uses them looks at home. */
 const variables: Record<string, string> = {
@@ -35,8 +35,6 @@ const LATE_MS = 10_000
 const SETTLED_MS = 300
 /** One that is seen and does not say it for so long never does. */
 const MUTE_MS = 2000
-/** What it asked its server for as it started is there after so long. Some leave a call open for as long as they run. */
-const ANSWERED_MS = 3000
 
 const NO_ORIGIN = "null"
 
@@ -119,7 +117,8 @@ export class AppHost {
   private measured = false
   /** So many of its calls have no answer yet. */
   private calls = 0
-  private readyAt = 0
+  /** Since then it has all it needs to draw what it is: see `firstHeight`. */
+  private drawsFrom = 0
   /** What it wants the agent to know since it started, though nobody has touched it. */
   private untold: { text: string | null } | undefined
   /** So high it was the last time it said it, wherever it was shown. */
@@ -140,7 +139,7 @@ export class AppHost {
       {
         ...source,
         onReady: () => {
-          this.readyAt = Date.now()
+          this.drawsFrom = Date.now()
           this.revealIn(DRAWN_MS)
           this.measureIn(MUTE_MS)
         },
@@ -390,19 +389,26 @@ export class AppHost {
         }
   }
 
-  /** What it said last counts. Without a word it is not for the conversation. */
+  /** What it said last counts. */
   private measureIn(ms: number) {
     clearTimeout(this.measuring)
     if (!this.slot?.inline || this.measured) return
     this.measuring = setTimeout(() => {
       const { inline } = this.slot ?? {}
-      const { said } = this
       if (!inline) return
-      // What it waits for may make it higher, or be refused.
-      const waits = this.calls > 0 && Date.now() - this.readyAt < ANSWERED_MS
-      if (waits || (said === undefined && (document.hidden || !inline.isSeen()))) return this.measureIn(ms)
+      const seen = !document.hidden && inline.isSeen()
+      const hasResult = this.app.result !== undefined
+      if (!seen || !hasResult) this.drawsFrom = Date.now()
+      const height = firstHeight({
+        said: this.said,
+        seen,
+        hasResult,
+        calls: this.calls > 0,
+        ms: Date.now() - this.drawsFrom,
+      })
+      if (height === "wait") return this.measureIn(ms)
       this.measured = true
-      this.source.onHeight?.(said === undefined ? null : heightInTalk(said))
+      this.source.onHeight?.(height)
     }, ms)
   }
 
