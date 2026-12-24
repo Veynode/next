@@ -114,3 +114,64 @@ test("a download with something else in it is not installed", async () => {
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test("a zip is unpacked, and is not taken for the program", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "veynode-install-"));
+  const zip = Buffer.from(
+    "UEsDBBQAAAAAAAAAIQCsKpPYAgAAAAIAAAAFAAAAYWdlbnRoaVBLAQIUAxQAAAAAAAAAIQCsKpPYAgAAAAIAAAAFAAAAAAAAAAAAAACAAQAAAABhZ2VudFBLBQYAAAAAAQABADMAAAAlAAAAAAA=",
+    "base64",
+  );
+  const server = Bun.serve({ port: 0, fetch: () => new Response(zip) });
+  const sha256 = new Bun.CryptoHasher("sha256").update(zip).digest("hex");
+  try {
+    await install(join(folder, "1"), {
+      kind: "file",
+      url: server.url.href,
+      sha256,
+      program: "./agent",
+      args: [],
+      env: {},
+    });
+    expect(readFileSync(join(folder, "1/agent"), "utf8")).toBe("hi");
+  } finally {
+    await server.stop(true);
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("a package whose names are all for one script has a program", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "veynode-install-"));
+  const about = { name: "@some/cli", version: "1.0.0", bin: { some: "run.js", other: "run.js" } };
+  const tarball = await new Bun.Archive(
+    { "package/package.json": JSON.stringify(about), "package/run.js": "" },
+    { compress: "gzip" },
+  ).bytes();
+  const server = Bun.serve({
+    port: 0,
+    fetch: ({ url }): Response =>
+      url.endsWith(".tgz")
+        ? new Response(tarball)
+        : Response.json({
+            name: about.name,
+            "dist-tags": { latest: "1.0.0" },
+            versions: { "1.0.0": { ...about, dist: { tarball: `${server.url.href}cli.tgz` } } },
+          }),
+  });
+  const before = process.env.VEYNODE_REGISTRY;
+  process.env.VEYNODE_REGISTRY = server.url.href;
+  try {
+    const got = await install(join(folder, "1"), {
+      kind: "npm",
+      name: about.name,
+      version: "1.0.0",
+      args: [],
+      env: {},
+    });
+    expect(got).toMatchObject({ kind: "script", file: "node_modules/@some/cli/run.js" });
+  } finally {
+    if (before === undefined) delete process.env.VEYNODE_REGISTRY;
+    else process.env.VEYNODE_REGISTRY = before;
+    await server.stop(true);
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

@@ -49,10 +49,9 @@ type Package = { bin?: string | Record<string, string>; engines?: { node?: strin
 /** What `npx` would start of it. */
 function scriptOf({ bin }: Package, name: string): string | undefined {
   if (typeof bin === "string") return bin;
-  const scripts = Object.entries(bin ?? {});
-  return (
-    scripts.find(([one]) => one === name.replace(/^@.*\//, "")) ?? (scripts.length === 1 ? scripts[0] : undefined)
-  )?.[1];
+  // Several names may be for one script.
+  const [script, ...others] = new Set(Object.values(bin ?? {}));
+  return bin?.[name.replace(/^@.*\//, "")] ?? (others.length === 0 ? script : undefined);
 }
 
 function inside(folder: string, path: string): string {
@@ -90,17 +89,26 @@ export function install(folder: string, download: Download): Promise<InstalledPr
   });
 }
 
-/** gzip and bzip2. Some are the program itself. */
-const isPacked = (bytes: Uint8Array) =>
-  (bytes[0] === 0x1f && bytes[1] === 0x8b) || new TextDecoder().decode(bytes.subarray(0, 3)) === "BZh";
+const startsWith = (bytes: Uint8Array, text: string) =>
+  Buffer.from(bytes.subarray(0, text.length)).equals(Buffer.from(text, "latin1"));
+const isZip = (bytes: Uint8Array) => startsWith(bytes, "PK\x03\x04");
+/** zip, gzip and bzip2. Some are the program itself. */
+const isPacked = (bytes: Uint8Array) => isZip(bytes) || startsWith(bytes, "\x1f\x8b") || startsWith(bytes, "BZh");
 
 async function unpack(at: string, bytes: Uint8Array): Promise<void> {
   const archive = join(at, ".archive");
   writeFileSync(archive, bytes);
-  const said = await answerOf(["tar", "-xf", archive, "-C", at], process.env, INSTALL_MS);
+  // The tar of a Mac knows zip too, that of Linux does not.
+  const command =
+    isZip(bytes) && process.platform === "linux"
+      ? ["unzip", "-q", archive, "-d", at]
+      : ["tar", "-xf", archive, "-C", at];
+  const said = await answerOf(command, process.env, INSTALL_MS);
   rmSync(archive);
   if (said?.code !== 0)
-    throw new Error(`What was downloaded could not be unpacked: ${said?.text.trim() ?? "no tar here"}`);
+    throw new Error(
+      `What was downloaded could not be unpacked: ${said?.text.trim() ?? `there is no ${command[0]} here`}`,
+    );
 }
 
 type Published = { dist?: { unpackedSize?: number }; optionalDependencies?: Record<string, string> };
