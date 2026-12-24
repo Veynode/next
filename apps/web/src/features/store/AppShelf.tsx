@@ -6,7 +6,7 @@ import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { AppIcon } from "../../shell/AppIcon"
 import { NotConnected } from "../../shell/NotConnected"
-import { foundApps, serverOf, type StoreApp } from "./apps"
+import { foundApps, serverOf, stateOf, type StoreApp } from "./apps"
 import { useInstallApp } from "./use-install-app"
 
 /** The MCP Apps of the Store. Those with a picture come first. */
@@ -104,7 +104,8 @@ function Line({ app, there, only }: LineProps) {
 
 function Get({ app, place, more }: { app: StoreApp; place: Place; more: () => void }) {
   const { install, isInstalling } = useInstallApp(app, place)
-  if (serverOf(app, place)) return <span className="text-sm text-muted-foreground">Installed</span>
+  const server = serverOf(app, place)
+  if (server) return <span className="text-sm text-muted-foreground">{stateOf(server)}</span>
   return (
     <Button
       size="sm"

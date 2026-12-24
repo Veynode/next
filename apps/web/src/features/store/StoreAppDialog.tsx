@@ -7,7 +7,7 @@ import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { takeAway } from "../../shell/take-away"
-import { apps, serverOf, type StoreApp } from "./apps"
+import { apps, serverOf, stateOf, type StoreApp } from "./apps"
 import { StoreAppIcon } from "./AppShelf"
 import { useInstallApp } from "./use-install-app"
 
@@ -19,6 +19,7 @@ export const StoreAppDialog: OverlayComponent = ({ overlay }) => {
     return <DialogSubject icon={null} name={app ? "Not connected" : "This App is not in the store any more"} />
   const { name, by, what, picture, website, license, needs } = app
   const isProgram = app.npm !== undefined
+  const servers = there.map((place) => serverOf(app, place))
   return (
     <>
       <DialogSubject icon={<StoreAppIcon app={app} there={there} size={40} />} name={name} place={by} />
@@ -29,6 +30,9 @@ export const StoreAppDialog: OverlayComponent = ({ overlay }) => {
           <OnComputer key={placeKey(place)} app={app} place={place} isOnly={there.length === 1} />
         ))}
       </div>
+      {servers.some((server) => server && stateOf(server) === "Installed") && (
+        <p className="text-sm text-muted-foreground">Ask an agent for it in a chat.</p>
+      )}
       <dl className="divide-y text-sm max-md:text-base [&>div]:flex [&>div]:justify-between [&>div]:gap-4 [&>div]:py-2.5 [&_dd]:min-w-0 [&_dd]:truncate [&_dt]:text-muted-foreground">
         {needs && (
           <div>
@@ -78,6 +82,7 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
         {server && (
           <span className="block text-muted-foreground wrap-anywhere max-md:text-sm" aria-live="polite">
             {stateOf(server)}
+            {server.switchedOff ? " in Settings, MCP servers" : server.status === "failed" && `: ${server.error}`}
           </span>
         )}
       </div>
@@ -97,13 +102,6 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
       )}
     </div>
   )
-}
-
-function stateOf({ status, error, switchedOff }: McpServerInfo): string {
-  if (switchedOff) return "Switched off in Settings, MCP servers"
-  if (status === "failed") return `Not working: ${error}`
-  // The first time it may have to be downloaded.
-  return status === "connecting" ? "Starting" : "Installed"
 }
 
 function Manage({ place, server: { name } }: { place: Place; server: McpServerInfo }) {
