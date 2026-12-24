@@ -177,8 +177,10 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** Tells those who asked it for something that it waits for the person. Once for each time it is asked. */
   #tellsWaiting: Timer | undefined;
   #toldWaiting = false;
-  /** Tells them how it stands while a command it left running goes on. */
+  /** Tells them how it stands while a command it left running goes on, or once it said nothing about its end. */
   #tellsRest: Timer | undefined;
+  /** What it had in the background has just ended: an agent mostly begins a turn about that, but only a little later. */
+  #mayGoOn = false;
   readonly #logOf: Around["logOf"];
   readonly #appear: Around["appear"];
   /** The chats the person named here with an @, since the node was started: the agent may read them. */
@@ -477,7 +479,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   /**
    * It has done all there was to do: those who asked for it get what it said last. Of a command it left running, such
    * as a dev server, nobody knows whether it ever ends. So they get that after a while too, and hear again only of what
-   * it says after that. `isLate`: that while is over.
+   * it says after that, for which it has as long once the command has ended. `isLate`: that while is over.
    */
   reportBack(isLate = false): void {
     if (this.askers.length === 0 || this.#draft || this.over || this.#works) return;
@@ -497,10 +499,10 @@ export class AgentSession extends BaseSession implements Correspondent {
     const toldAt = events.seqOf(events.last(["words", "prompt", "turn_end", "error"]) ?? at);
     const isTold = this.record.toldAt === toldAt;
     const isOver = !this.#isBusy;
-    if (!isOver && !isLate) {
-      if (!isTold)
+    if (!isLate && (!isOver || this.#mayGoOn)) {
+      if (!isTold || isOver)
         this.#tellsRest ??= setTimeout(() => {
-          this.#tellsRest = undefined;
+          this.#waitAnew(false);
           this.reportBack(true);
         }, WAITING_MS).unref();
       return;
@@ -523,6 +525,13 @@ export class AgentSession extends BaseSession implements Correspondent {
       this.record.failedFor = [...askers];
       this.save();
     }
+  }
+
+  /** What was to be told in a while is not how it stands any more. */
+  #waitAnew(mayGoOn: boolean): void {
+    clearTimeout(this.#tellsRest);
+    this.#tellsRest = undefined;
+    this.#mayGoOn = mayGoOn;
   }
 
   /** The person deletes it. */
@@ -881,6 +890,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** `content`: before what waits. */
   async #workOn(content?: ContentBlock[], how?: "again"): Promise<void> {
     this.#working = true;
+    this.#waitAnew(false);
     const { failedFor } = this.record;
     if (failedFor) {
       this.record.askers = [...new Set([...this.askers, ...failedFor])];
@@ -1733,6 +1743,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   #setTasks(tasks: BackgroundTask[]): void {
     if (tasks.length === 0 && this.#background.running.length === 0) return;
     this.#background.set(tasks, Date.now());
+    // Not when its process is gone: that says nothing more.
+    if (tasks.length === 0 && this.#connection && !this.#works) this.#waitAnew(true);
     this.#endWorkflows(tasks);
     this.#tellTasks();
     this.#restWhenIdle();
@@ -1791,6 +1803,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#unlisted = now;
     const does = now.turns > 0;
     if (did !== does) {
+      if (does) this.#waitAnew(false);
       if (!this.#working) {
         clearTimeout(this.#overdue);
         // Stop was said to what is over now, or to a turn before this one.
