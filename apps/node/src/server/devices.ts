@@ -396,12 +396,15 @@ async function first(tries: Try[], ms: number): Promise<Connection | undefined> 
 /** Copied: a socket may use its buffer again, and a frame waits for its turn. */
 const plain = (data: string | ArrayBuffer | Uint8Array) => (typeof data === "string" ? data : new Uint8Array(data));
 
-/** Its name in the local network first: that stays when its number changes. */
-function addressesHere(port: number): string[] {
-  const numbers = Object.values(networkInterfaces())
+/** This computer's numbers in the networks it is in. */
+export const numbersHere = (): string[] =>
+  Object.values(networkInterfaces())
     .flatMap((one) => one ?? [])
     .filter(({ family, internal, address }) => family === "IPv4" && !internal && !address.startsWith("169.254."))
     .map(({ address }) => address);
+
+/** Its name in the local network first: that stays when its number changes. */
+function addressesHere(port: number): string[] {
   const names = hostname().endsWith(".local") ? [hostname()] : [];
-  return [...names, ...numbers].slice(0, 8).map((host) => `${host}:${port}`);
+  return [...names, ...numbersHere()].slice(0, 8).map((host) => `${host}:${port}`);
 }

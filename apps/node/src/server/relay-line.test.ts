@@ -54,7 +54,7 @@ test("a computer hears on its line, takes calls, and says that it is there when 
   expect(lines.map(({ data }) => data.get("account"))).toEqual(["ann", "bob"]);
 });
 
-test("the relay is pinged however much is heard, and a line is lost when it is quiet or the computer slept", () => {
+test("the relay is pinged however much is heard, and a line is lost when it is quiet or the computer slept or moved", () => {
   const [start, time] = [1000, Date.UTC(2026, 0, 1)];
   const said = (pulse: Pulse, until: number, how: { hears?: boolean; clock?: number } = {}) => {
     const all: string[] = [];
@@ -71,4 +71,8 @@ test("the relay is pinged however much is heard, and a line is lost when it is q
   expect(said(new Pulse(start, time), 30_000, { hears: true, clock: -600_000 })).toEqual(["ping 30"]);
   // It slept: the other clock stood still.
   expect(new Pulse(start, time).look(start + 5000, time + 3_600_000)).toBe("lost");
+  // It is in another network. One that came beside it, as a VPN brings, ends nothing.
+  const moves = new Pulse(start, time, ["10.0.0.2"]);
+  expect(moves.look(start + 5000, time + 5000, ["10.0.0.2", "100.64.0.1"])).toBeUndefined();
+  expect(moves.look(start + 10_000, time + 10_000, ["100.64.0.1"])).toBe("lost");
 });
