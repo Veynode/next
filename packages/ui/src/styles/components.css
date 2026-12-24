@@ -649,10 +649,13 @@
 
 /* The keyboard on the screen covers what is fixed to the window: `--stack-keyboard` is how much of it, frame
    by frame (written by @veynode/keyboard; without it, 0). An overlay ends above the keyboard, and scrolls
-   inside when that leaves it too little room. */
+   inside when that leaves it too little room. At the top it keeps clear of what the app says is there
+   (`--stack-safe-top`, as in @veynode/navigation), or of the status bar. */
 [data-slot="dialog-content"] {
   top: calc((100% - var(--stack-keyboard, 0px)) / 2);
-  max-height: calc(100% - 2 * max(1rem, env(safe-area-inset-top, 0px)) - var(--stack-keyboard, 0px));
+  max-height: calc(
+    100% - 2 * max(1rem, var(--stack-safe-top, env(safe-area-inset-top, 0px))) - var(--stack-keyboard, 0px)
+  );
   overflow-y: auto;
 }
 /* The keyboard is for the dialog on top. One behind it stays as it is. */
@@ -680,7 +683,10 @@ html[data-stack-tight] [data-slot="dialog-content"] {
   --drawer-inset: 1rem;
   border-radius: var(--corner-drawer);
   bottom: calc(var(--drawer-below, 0px) + var(--stack-keyboard, 0px));
-  max-height: min(100dvh - 6rem, 100dvh - 2rem - env(safe-area-inset-top, 0px) - var(--stack-keyboard, 0px));
+  max-height: min(
+    100dvh - 6rem,
+    100dvh - 2rem - var(--stack-safe-top, env(safe-area-inset-top, 0px)) - var(--stack-keyboard, 0px)
+  );
 }
 /* Closed, it fades as it goes, together with what is behind it. It sets off slowly, as all that leaves: with a curve that
    is quick at first it was gone in three frames, and looked as if it had not moved at all. */

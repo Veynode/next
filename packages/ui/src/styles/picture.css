@@ -146,9 +146,10 @@
 [data-slot="picture-bar"] > :last-child {
   justify-self: end;
 }
-[data-slot="picture-bar"] button {
-  width: 44px;
-  height: 44px;
+/* `data-size`: over the size that components.css gives a button, which is not the same for all of these. */
+[data-slot="picture-bar"] button[data-size] {
+  width: var(--picture-button, 44px);
+  height: var(--picture-button, 44px);
   border-radius: var(--corner-round);
   pointer-events: auto;
 }

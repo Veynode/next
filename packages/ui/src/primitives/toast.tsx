@@ -77,7 +77,7 @@ export function Toaster({ picture }: ToasterProps) {
       <Toast.Portal>
         <Toast.Viewport
           data-slot="toaster"
-          className="pointer-events-none fixed inset-x-4 top-[calc(12px+env(safe-area-inset-top,0px))] z-(--layer-toast) mx-auto flex max-w-90 flex-col gap-2 outline-none"
+          className="pointer-events-none fixed inset-x-4 top-[calc(12px+var(--stack-safe-top,env(safe-area-inset-top,0px)))] z-(--layer-toast) mx-auto flex max-w-90 flex-col gap-2 outline-none"
         >
           <Toasts picture={picture} />
         </Toast.Viewport>

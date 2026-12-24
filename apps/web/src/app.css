@@ -38,9 +38,17 @@
   }
 }
 /* The window of `vn desktop` has no bar on a Mac: its three buttons are over the page, in the list's corner, and what is
-   empty at the top moves it. Everywhere else there is no such area, and this does nothing. */
+   empty at the top moves it. Everywhere else, and in full screen, there is no such area, and this does nothing. */
 :root {
   --window-top: max(env(titlebar-area-height, 0px), env(safe-area-inset-top, 0px));
+  /* How far they reach from the left, with as much air after them as before. */
+  --window-buttons: env(titlebar-area-x, 0px);
+}
+/* A length, so that it can be asked whether there are any. */
+@property --window-buttons {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
 }
 @variant max-md {
   :root {
@@ -58,6 +66,22 @@
   }
   [data-slot="sidebar"][data-collapsible="icon"] [data-slot="sidebar-inner"] {
     padding-left: max(0px, calc(env(titlebar-area-x, 0px) - 80px));
+  }
+}
+/* What covers all of the window has its bar beside them and on their line, however wide the window is. The middle of
+   that is at 21px: `trafficLightPosition` in seen.ts, and half of a button. */
+@container not style(--window-buttons: 0px) {
+  [data-slot="picture-bar"] {
+    --picture-button: 36px;
+    padding-top: calc(21px - var(--picture-button) / 2);
+    padding-left: var(--window-buttons);
+  }
+  [data-slot="picture-bar"]::before {
+    position: absolute;
+    inset: 0 0 auto;
+    height: env(titlebar-area-height, 0px);
+    content: "";
+    -webkit-app-region: drag;
   }
 }
 [data-slot="sidebar-container"]::before {

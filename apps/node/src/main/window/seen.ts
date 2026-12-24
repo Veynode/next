@@ -52,7 +52,7 @@ export async function openWindow(url: string, onClosed: () => void): Promise<voi
     ...lastPlace(),
     ...{ minWidth: 380, minHeight: 480, title: "Veynode", show: false },
     autoHideMenuBar: true,
-    // The page goes up to the edge there, and leaves room for the buttons.
+    // The page goes up to the edge there, and leaves room for the buttons. Their line is in app.css of the web app too.
     ...(IS_MAC && {
       ...{ titleBarStyle: "hiddenInset", trafficLightPosition: { x: 18, y: 14 } },
       // Tells the page how high that is: `titlebar-area-height`.
