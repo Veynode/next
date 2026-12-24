@@ -9,7 +9,7 @@ import type { Hidden } from "../bench/hidden";
 import { plainText } from "../bench/plain-text";
 import type { Terminals } from "../bench/terminals";
 import { COMPUTER_INSTRUCTIONS } from "./computer-tools";
-import { type PageUser, siteOf, webTabOf } from "./page-gate";
+import { madeBy, type PageUser, siteOf, webTabOf } from "./page-gate";
 import { PAGE_INSTRUCTIONS, pageTools, reloadPage } from "./page-tools";
 import { ASK_SECRET, askSecretTool, type SecretPlaces } from "./secret";
 import { isFor } from "./server";
@@ -70,6 +70,20 @@ add_server.`;
 export function veynodeServer(beside: Beside): OwnServer {
   const { bench, terminals, servers, pages, onlyReads, hidden, computer = [] } = beside;
   const { handOver, askSecret, offerServer } = beside;
+  /** A tab as the agent gets to know it, by the names `open_tab` has. */
+  const told = (tab: BenchTab): { id: string; kind: string; title?: string } => {
+    const { id } = tab;
+    if (tab.kind === "own") return { id, kind: tab.app };
+    if (tab.kind === "file") return { id, kind: tab.kind, title: tab.path };
+    if (tab.kind === "web") {
+      // One that has just been opened may have no address yet.
+      const hostname = URL.canParse(tab.url) ? new URL(madeBy(tab.url)).hostname : "";
+      // Its title may say who the person is, or what they have there.
+      const title = pages.web.isClosed(hostname) ? hostname : `${tab.title ?? ""} ${withoutSecrets(tab.url)}`.trim();
+      return { id, kind: tab.kind, title };
+    }
+    return "title" in tab ? { id, kind: tab.kind, title: tab.title } : { id, kind: tab.kind };
+  };
   const own = [
     define({
       name: "list_tabs",
@@ -301,12 +315,3 @@ function tabOf(bench: Bench, id: string): BenchTab {
 }
 
 const titleOf = (tab: BenchTab) => ("title" in tab && tab.title) || "Terminal";
-
-/** A tab as the agent gets to know it, by the names `open_tab` has. */
-function told(tab: BenchTab): { id: string; kind: string; title?: string } {
-  const { id } = tab;
-  if (tab.kind === "own") return { id, kind: tab.app };
-  if (tab.kind === "file") return { id, kind: tab.kind, title: tab.path };
-  if (tab.kind === "web") return { id, kind: tab.kind, title: `${tab.title ?? ""} ${withoutSecrets(tab.url)}`.trim() };
-  return "title" in tab ? { id, kind: tab.kind, title: tab.title } : { id, kind: tab.kind };
-}

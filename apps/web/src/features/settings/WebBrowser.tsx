@@ -8,6 +8,7 @@ import {
   OWN_ENGINE,
   type WebEngines,
   type WebLink,
+  YOURS_ENGINE,
 } from "@veynode/protocol"
 import {
   Button,
@@ -77,7 +78,11 @@ function Browser({ place }: { place: Place }) {
       name: `Automatic (${isTheirs && found.some(({ id }) => id === automatic) ? "empty " : ""}${auto})`,
     },
     ...(own.isInstalled ? [{ id: OWN_ENGINE, name: "Veynode" }] : []),
-    ...found.map(({ id, name }) => ({ id, name: isTheirs ? `Your ${name}` : name })),
+    ...found.map(({ id, name }) => (isTheirs ? { id: YOURS_ENGINE + id, name: `Your ${name}` } : { id, name })),
+    // As it was chosen in an earlier version.
+    ...found
+      .filter(({ id, onlyYours }) => isTheirs && id === engine && !onlyYours)
+      .map(({ id, name }) => ({ id, name: `Empty ${name}` })),
   ]
   // One that was chosen and is not there any more.
   const isThere = choices.some(({ id }) => id === engine)

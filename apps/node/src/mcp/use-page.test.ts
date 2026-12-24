@@ -28,6 +28,8 @@ let consent: Consent;
 let settled: Promise<void>;
 /** What the thing under the mouse is once that is over it. */
 let turned: Thing | undefined;
+/** Another page comes while that is read which something has come of. */
+let goesOn: boolean;
 
 const look = {
   settled: () => settled,
@@ -41,7 +43,10 @@ const look = {
   still: (does: () => Promise<unknown>) => does(),
   frames: () => Promise.resolve([]),
   errors: () => Promise.resolve(0),
-  text: () => Promise.resolve(["A shop", ...did]),
+  text: () => {
+    if (goesOn && did.length > 0) document = "b";
+    return Promise.resolve(["A shop", ...did]);
+  },
 } as unknown as Look;
 let focused: Thing | undefined;
 const hand = {
@@ -88,7 +93,7 @@ function tools() {
 beforeEach(() => {
   things = { 1: button, 2: { ...button, name: "Place order", called: 'button "Place order"' }, 3: field, 4: password };
   [url, document, asked, did, answer, focused, consent] = [SHOP, "a", [], [], "once", undefined, new Consent()];
-  [settled, turned] = [Promise.resolve(), undefined];
+  [settled, turned, goesOn] = [Promise.resolve(), undefined, false];
 });
 
 test("a site is asked for once, also for reading it, and what may buy something each time", async () => {
@@ -148,6 +153,16 @@ test("what may buy something is not pressed by another way, or when it says so o
   expect(did).toEqual([]);
 });
 
+test("what is read while another page comes is not told, as nobody has allowed that one", async () => {
+  const call = tools();
+  await call("read_page");
+  goesOn = true;
+  const { text } = await call("use_page", { steps: [{ do: "click", on: "e1" }] });
+  expect(did).toEqual(["pressed Look around"]);
+  expect(text).toContain("just become another one");
+  expect(text).not.toContain("pressed");
+});
+
 test("a mark of another document hits nothing", async () => {
   url = "http://localhost:5173/";
   const call = tools();
@@ -185,7 +200,21 @@ test("Veynode's own page is not for an agent to press in", async () => {
 test("what is asked about: a form that sends, and words that say it in any of the languages", () => {
   const called = (name: string, more: Partial<Thing> = {}) => asksToPress({ ...button, name, ...more });
   for (const name of [
-    ...["Pay now", "Buy", "Check out", "DELETE", "Jetzt kaufen", "Zahlungspflichtig bestellen", "Löschen", "Envoyer"],
+    ...[
+      "Pay now",
+      "Buy",
+      "Check out",
+      "DELETE",
+      "Reply",
+      "Sell BTC",
+      "Empty Trash",
+      "Close account",
+      "Antworten",
+      "Jetzt kaufen",
+      "Zahlungspflichtig bestellen",
+      "Löschen",
+      "Envoyer",
+    ],
     // The third has a letter in it that nobody sees.
     ...[
       "Supprimer",
@@ -199,10 +228,22 @@ test("what is asked about: a form that sends, and words that say it in any of th
       "注文を確定する",
       "送信",
       "削除",
+      "回复",
     ],
   ])
     expect([name, called(name)]).toEqual([name, true]);
-  for (const name of ["Next", "Payments overview", "Border", "Postcard", "Menü", "Suivant", "下一页", "次へ"])
+  for (const name of [
+    "Next",
+    "Payments overview",
+    "Border",
+    "Postcard",
+    "Trash",
+    "Close",
+    "Menü",
+    "Suivant",
+    "下一页",
+    "次へ",
+  ])
     expect([name, called(name)]).toEqual([name, false]);
   expect(called("Go", { submits: true, form: "post" })).toBe(true);
   expect(called("Go", { submits: true, form: "get" })).toBe(false);

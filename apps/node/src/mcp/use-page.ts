@@ -54,14 +54,21 @@ const GRAVE = new RegExp(
   [
     `(?<!\\p{L})(${[
       "pay|buy|order|purchase|check ?-?out|subscribe|donate|send|submit|post|publish|delete|remove|erase|transfer|confirm",
+      "reply|comment|repost|retweet|tweet|sell|bid|withdraw|book now|reserve|approve|merge|discard|empty|to (the )?(trash|bin)",
+      "(close|deactivate)( my| your| this)? account",
       "(jetzt )?(be)?zahlen|(zahlungs|kosten)pflichtig|kaufen|bestellen|kasse|abonnieren|(ab)?senden|abschicken|posten",
-      "veröffentlichen|löschen|entfernen|überweisen|bestätigen",
+      "veröffentlichen|löschen|entfernen|überweisen|bestätigen|antworten|kommentieren|verkaufen|bieten|auszahlen|buchen",
+      "reservieren|genehmigen|verwerfen|leeren|in den papierkorb|konto schließen|kündigen",
       "payer|acheter|commander|commande|abonner|envoyer|publier|supprimer|effacer|transférer|virement|confirmer|valider",
+      "répondre|commenter|vendre|enchérir|retirer|réserver|approuver|fusionner|vider|à la corbeille|résilier",
       "pagar|comprar|pedir|pedido|suscribir(se|me)?|enviar|publicar|eliminar|borrar|quitar|transferir|confirmar",
+      "responder|comentar|vender|pujar|retirar|reservar|aprobar|fusionar|vaciar|descartar|a la papelera",
     ].join("|")})(?!\\p{L})`,
     "支付|付款|付费|付費|购买|購買|结算|結算|结账|結帳|結賬|下单|下單|订购|訂購|订阅|訂閱|发送|發送|传送|傳送|发布|發布|發佈|发表|發表",
-    "提交|删除|刪除|移除|转账|轉帳|轉賬|汇款|匯款|确认|確認|确定|確定",
-    "支払|購入|注文|決済|レジに進む|購読|申し?込|送信|送る|投稿|公開|削除|消去|振込|振り込|送金",
+    "提交|删除|刪除|移除|转账|轉帳|轉賬|汇款|匯款|确认|確認|确定|確定|回复|回覆|评论|評論|转发|轉發|卖出|賣出|出售|提现|提現",
+    "预订|預訂|批准|合并|合併|清空|注销|註銷",
+    "支払|購入|注文|決済|レジに進む|購読|申し?込|送信|送る|投稿|公開|削除|消去|振込|振り込|送金|返信|コメント|売却|出金",
+    "予約|承認|空にする|退会|マージ|破棄",
   ].join("|"),
   "iu",
 );
@@ -319,6 +326,9 @@ class Use {
     const lines = await look.text(this.#tells(there.url));
     const { top, bottom, height } = (await look.shown()).content;
     const wrong = Math.max(0, (await look.errors(this.#tells(there.url))) - errors);
+    // What was read may be of the one that has come meanwhile, which nobody has allowed yet.
+    if ((await look.where()).document !== there.document)
+      return [...moved, "The page has just become another one: read_page says what is on it", ...wanted];
     this.#read.set(this.#tab, { document: there.document, lines });
     return [
       ...moved,

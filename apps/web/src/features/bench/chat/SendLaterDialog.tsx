@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query"
-import { timeOf, whenOf } from "@veynode/chat"
+import { timeOf, useIsPast, whenOf } from "@veynode/chat"
 import { promptOf, sendAll } from "@veynode/chat/log"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import {
@@ -15,7 +15,7 @@ import {
   ItemTitle,
   TimePicker,
 } from "@veynode/ui"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 
 import { usePlace, useOfSession } from "../../../data/node"
 import { keepSent } from "../../../data/pictures"
@@ -34,10 +34,16 @@ export const SendLaterDialog: OverlayComponent = ({ overlay, close }) => {
     const last = timeline.items.findLast(({ kind }) => kind === "notice" || kind === "prompt")
     return last?.kind === "notice" ? last.resetsAt : undefined
   })
-  const [now] = useState(Date.now)
-  const [at, setAt] = useState(() => nextHour(now))
+  const [now, setNow] = useState(Date.now)
+  const [chosen, setAt] = useState(() => nextHour(now))
   // The steps of the picker. The one that has begun is over.
   const soonest = (Math.floor(now / STEP) + 1) * STEP
+  const at = Math.max(chosen, soonest)
+  // It may stay open for hours, on a phone that was locked meanwhile.
+  const isOld = useIsPast(soonest)
+  useEffect(() => {
+    if (isOld) setNow(Date.now())
+  }, [isOld])
   // It is empty while the dialog leaves, too, and in a page that was loaded again it may come a moment later.
   const hasWords = text.trim() !== "" || attached.length > 0
   const [hadWords, setHadWords] = useState(hasWords)

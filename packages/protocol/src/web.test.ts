@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { addressOf, AUTO_ENGINE, engineOf, OWN_ENGINE, withoutSecrets } from "./web";
+import { addressOf, AUTO_ENGINE, engineOf, OWN_ENGINE, withoutSecrets, yoursOf } from "./web";
 
 test("what is an address is not looked for on the web", () => {
   const addresses = {
@@ -27,7 +27,7 @@ test("what is an address is not looked for on the web", () => {
     expect(addressOf(words)).toStartWith("https://www.google.com/search?q=");
 });
 
-test("a browser that Veynode may not start by itself shows pages only when it is chosen", () => {
+test("the person's own browser shows pages only when that is chosen, and not where an empty one was", () => {
   const own = { isInstalled: false, bytes: 0 };
   const [arc, brave] = [
     { id: "arc", name: "Arc", onlyYours: true },
@@ -36,7 +36,10 @@ test("a browser that Veynode may not start by itself shows pages only when it is
   const auto = { engine: AUTO_ENGINE };
   expect(engineOf({ found: [arc], own }, auto)).toBeUndefined();
   expect(engineOf({ found: [arc, brave], own }, auto)).toBe("brave");
-  expect(engineOf({ found: [arc, brave], own }, { engine: "arc" })).toBe("arc");
+  expect(engineOf({ found: [arc, brave], own }, { engine: "yours/arc" })).toBe("yours/arc");
+  expect(engineOf({ found: [arc, brave], own }, { engine: "arc" })).toBe("brave");
+  expect(engineOf({ found: [arc, brave], own }, { engine: "brave" })).toBe("brave");
+  expect(yoursOf({ found: [arc, brave] }, { engine: "brave" })).toBeUndefined();
   expect(engineOf({ found: [arc, brave], own: { ...own, isInstalled: true } }, auto)).toBe(OWN_ENGINE);
 });
 

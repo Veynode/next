@@ -2,9 +2,14 @@
 export const AUTO_ENGINE = "auto";
 /** Electron, which Veynode gets when the person wants it. The window of `vn desktop` is of it, too. */
 export const OWN_ENGINE = "electron";
+/** Before the id of an installed browser: the person's own then, as it runs there, and not an empty one of that kind. */
+export const YOURS_ENGINE = "yours/";
 
 export type WebConfig = {
-  /** `auto`, `electron` or one of `WebEngines.found`: the person's own browser then, as it runs there. */
+  /**
+   * `auto`, `electron`, or `yours/` and one of `WebEngines.found`. One of these without it is what up to 0.2.0-beta.7 could
+   * be chosen: it is started for Veynode alone.
+   */
   engine: string;
   /** The sites whose pages agents never get to see, whatever the chat. */
   closedToAgents: string[];
@@ -38,15 +43,16 @@ export const LINK_PAGE = "chrome://inspect/#remote-debugging";
 export const yoursOf = (
   { found }: Pick<WebEngines, "found">,
   { engine }: Pick<WebConfig, "engine">,
-): { id: string; name: string } | undefined => found.find(({ id }) => id === engine);
+): { id: string; name: string } | undefined => found.find(({ id }) => YOURS_ENGINE + id === engine);
 
 /**
  * What shows the pages of a computer now. Undefined: it has none, and one has to be installed first. One that is found and
  * not chosen (`yoursOf`) is started for Veynode alone, without a window and with nothing of the person's.
  */
 export function engineOf(engines: WebEngines, { engine }: Pick<WebConfig, "engine">): string | undefined {
-  if (yoursOf(engines, { engine })) return engine;
-  return engines.own.isInstalled ? OWN_ENGINE : engines.found.find(({ onlyYours }) => !onlyYours)?.id;
+  const empty = engines.found.filter(({ onlyYours }) => !onlyYours);
+  if (yoursOf(engines, { engine }) || empty.some(({ id }) => id === engine)) return engine;
+  return engines.own.isInstalled ? OWN_ENGINE : empty[0]?.id;
 }
 
 /**

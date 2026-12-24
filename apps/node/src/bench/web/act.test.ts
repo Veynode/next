@@ -10,13 +10,16 @@ let on: Record<string, () => Promise<void>>;
 let isMobile: boolean;
 /** What is on top at any place is a frame. */
 let isFrame: boolean;
+/** Something else is on top there. */
+let isCovered: boolean;
 let look: Look;
 let onShow: (isDown: boolean) => void;
 
 const button = { kind: "other", type: "button", submits: false, form: null, tag: "button", words: "Save" };
 /** By a word in what is run there. */
 const RUNS: [RegExp, () => unknown][] = [
-  [/isConnected|contains|=== this/, () => true],
+  [/isConnected/, () => true],
+  [/contains|=== this/, () => !isCovered],
   [/isDisabled/, () => ({ ...button, isDisabled: false, isPassword: false, isSearch: false })],
   [/fencedframe/, () => isFrame],
 ];
@@ -36,7 +39,7 @@ const answers: Record<string, (params: Fields) => Fields> = {
 };
 
 beforeEach(() => {
-  [did, on, isMobile, isFrame, onShow] = [[], {}, false, false, () => {}];
+  [did, on, isMobile, isFrame, isCovered, onShow] = [[], {}, false, false, false, () => {}];
   look = {
     main: "main",
     where: () => Promise.resolve({ url: "https://shop.example/", document: "a" }),
@@ -82,6 +85,14 @@ test("it is looked at again before each press", async () => {
   };
   await expect(hand.click(await hand.find(1), { ...once, double: true, isStill })).rejects.toThrow("something else");
   expect(did).toEqual(["mouseMoved", "mousePressed", "mouseReleased"]);
+});
+
+test("what comes up under the mouse is not pressed in the place of what was meant", async () => {
+  const hand = await handOn();
+  const thing = await hand.find(1);
+  on.mouseMoved = () => Promise.resolve(void (isCovered = true));
+  await expect(hand.click(thing, once)).rejects.toThrow("is covered by");
+  expect(did).toEqual(["mouseMoved"]);
 });
 
 test("a frame that runs apart is not pressed, neither at a place nor within a thing", async () => {

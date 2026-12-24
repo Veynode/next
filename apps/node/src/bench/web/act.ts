@@ -239,6 +239,8 @@ export function keyOf(written: string): Key {
 const ELSEWHERE = "a frame of another site, which use_page does not reach";
 
 type IsStill = (now: Thing) => void;
+/** An element as the browser describes it, with what is in it. */
+type Drawn = { backendNodeId: number; pseudoElements?: Drawn[]; children?: Drawn[]; shadowRoots?: Drawn[] };
 
 /** What a page may do that nobody asked for, and that an agent is to hear. */
 type Came = { windows: string[]; files: boolean };
@@ -422,11 +424,28 @@ export class Hand {
     if (!hit) return undefined;
     const { backendNodeId, frameId } = hit as { backendNodeId: number; frameId: string };
     const frame = (await this.#frames()).find(({ id }) => id === frameId);
-    const objectId = frame && (await this.#objectOf(backendNodeId, frame.id));
+    const objectId =
+      frame && ((await this.#objectOf(backendNodeId, frame.id)) ?? (await this.#drawsAt(backendNodeId, frame.id)));
     if (objectId === undefined) return undefined;
     const isFrame = await this.#ran<boolean>(objectId, IS_FRAME);
     await this.may();
     return { objectId, url: frame!.url, frame: frame!.id, isFrame };
+  }
+
+  /** What a `::before` or `::after` belongs to, such as a shade under the mouse: no script can have that itself. */
+  async #drawsAt(drawn: number, frame: string): Promise<string | undefined> {
+    const contextId = await this.#look.world(frame);
+    const { result } = await this.#look.ask("Runtime.evaluate", { expression: "document.documentElement", contextId });
+    const { objectId } = result as { objectId?: string };
+    if (objectId === undefined) return undefined;
+    const { node } = await this.#look.ask("DOM.describeNode", { objectId, depth: -1, pierce: true });
+    const all = [node as Drawn];
+    for (let one = all.pop(); one; one = all.pop()) {
+      if (one.pseudoElements?.some(({ backendNodeId }) => backendNodeId === drawn))
+        return await this.#objectOf(one.backendNodeId, frame);
+      all.push(...(one.children ?? []), ...(one.shadowRoots ?? []));
+    }
+    return undefined;
   }
 
   /** What is over it at this place, in words. Undefined: nothing. */
@@ -550,6 +569,13 @@ export class Hand {
     });
   }
 
+  /** The mouse may have brought something up there, such as the buttons of a row, and so may a first press. */
+  async #isOnTop(thing: Thing, place: Place): Promise<void> {
+    if (this.#isTouched || this.#tab.dialog()) return;
+    const over = await this.#over(thing, place);
+    if (over !== undefined) throw new Error(`${thing.called} is covered by ${over} now that the mouse is there`);
+  }
+
   /** `isStill`: throws when it is not to be pressed, now that the mouse is over it, or that it was pressed once. */
   async click(
     thing: Thing,
@@ -570,6 +596,7 @@ export class Hand {
     if (!this.#isTouched) await this.#begin(() => this.#mouse("mouseMoved", place));
     for (let clickCount = 1; clickCount <= (double ? 2 : 1); clickCount++) {
       if (isStill && !this.#tab.dialog()) isStill(await this.find(thing.element));
+      await this.#isOnTop(thing, place);
       const isSeen = await this.#show(place, true);
       const how = { button, clickCount };
       if (this.#isTouched) await this.#begin(() => this.#touch("touchStart", place));
@@ -696,6 +723,7 @@ export class Hand {
     this.#dragged = undefined;
     try {
       await this.#begin(() => this.#mouse("mouseMoved", from));
+      await this.#isOnTop(on, from);
       await this.#show(from, true);
       await this.#begin(() => this.#mouse("mousePressed", from, { button: "left", buttons: 1, clickCount: 1 }));
       let data: object | undefined;

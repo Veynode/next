@@ -66,7 +66,7 @@ export function gateOf({ web, consent, ask, isVeynode }: PageUser, call: Call, t
 }
 
 /** A page can make another one by itself, which is as much its own: `blob:https://example.com/…`. */
-const madeBy = (url: string) =>
+export const madeBy = (url: string) =>
   url.startsWith("blob:") && URL.canParse(new URL(url).origin) ? new URL(url).origin : url;
 /** One without a host, such as a file, is a site by itself. */
 export const siteOf = (url: string): string => new URL(madeBy(url)).host || url.replace(/#.*/s, "");

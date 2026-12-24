@@ -17,6 +17,7 @@ import {
   type WebPointer,
   type WebPopup,
   type WebShow,
+  YOURS_ENGINE,
   yoursOf,
 } from "@veynode/protocol";
 import { plainText } from "@veynode/protocol/printed";
@@ -90,6 +91,8 @@ type Tab = {
   usedAt?: number;
   /** An agent does something in it now. */
   isActedOn?: boolean;
+  /** It is only for a look of an agent, and nobody sees it. */
+  isApart?: boolean;
   /** Where its hand was last. */
   hand?: Held["last"];
   /** It is a small window that the page of this tab has opened. */
@@ -118,9 +121,9 @@ const OPENED = { tries: 20, ms: 50 };
 const USUAL: PageSize = { width: 1280, height: 800, mobile: false };
 
 const GONE = "The page was closed";
-/** Before the id of a browser that is the person's own, as it runs, and not one that is started for Veynode alone. */
-const YOURS = "yours/";
-const isYours = (engine: string | undefined): boolean => engine?.startsWith(YOURS) === true;
+const isYours = (engine: string | undefined): boolean => engine?.startsWith(YOURS_ENGINE) === true;
+/** A page may open a window some time after it was pressed: browsers let it do so for as long. */
+const PRESSED_MS = 5_000;
 /** The cookies of all that the person is signed in to there are nobody's to ask for, and none of it is to be lost. */
 const NOT_OF_YOURS = /^(Storage|Fetch|CacheStorage)\.|^Network\.(\w*Cookies?|clearBrowserCache)$/;
 
@@ -200,9 +203,7 @@ export class WebPages {
 
   /** Another one may be chosen now. */
   async configChanged(): Promise<void> {
-    const { found } = this.engines;
-    const yours = yoursOf({ found }, this.#config());
-    const id = yours && YOURS + yours.id;
+    const id = yoursOf(this.engines, this.#config()) && this.#config().engine;
     // How it stood with the one before says nothing of this one.
     if (id !== this.#linkedTo) this.#tellLink(undefined);
     await this.#unlink(id);
@@ -489,7 +490,7 @@ export class WebPages {
   async lookApart<T>(tabId: string, url: string, size: PageSize, does: (look: Look) => Promise<T>): Promise<T> {
     const beside = this.#tabs.get(tabId);
     const there = await beside?.page?.catch(() => undefined);
-    const tab: Tab = {};
+    const tab: Tab = { isApart: true };
     try {
       const page = await this.#begin(beside?.here ? OWN_ENGINE : (there?.browser.id ?? this.#engine()), tab, size);
       return await this.#lookAt(page.browser, page.targetId, page, url, does);
@@ -580,16 +581,13 @@ export class WebPages {
   }
 
   #engine(): string {
-    const { engines } = this;
-    const yours = yoursOf(engines, this.#config());
-    if (yours) return YOURS + yours.id;
-    const engine = engineOf(engines, this.#config());
+    const engine = engineOf(this.engines, this.#config());
     if (engine === undefined) throw new Error("There is no browser on this computer yet");
     return engine;
   }
 
   #nameOf(engine: string): string {
-    const id = isYours(engine) ? engine.slice(YOURS.length) : engine;
+    const id = isYours(engine) ? engine.slice(YOURS_ENGINE.length) : engine;
     return id === OWN_ENGINE ? "Veynode" : (this.#found().find((one) => one.id === id)?.name ?? id);
   }
 
@@ -669,7 +667,13 @@ export class WebPages {
     if (left !== undefined && isYours(browser.id)) {
       // Unless the person has closed it.
       const again = await attach(browser, left).catch(() => undefined);
-      if (again) return [left, again];
+      if (again) {
+        // What they have opened from it meanwhile is theirs.
+        const { targetInfos } = await browser.process.send("Target.getTargets", { filter: [{ type: "page" }] });
+        for (const { targetId, openerId } of targetInfos as Target[])
+          if (openerId === left) browser.known.add(targetId);
+        return [left, again];
+      }
     }
     // In a window of its own: one that shares it with another page gets the size of that window now and then. In the
     // person's own browser it is one more tab, which does not come to the front.
@@ -779,16 +783,31 @@ export class WebPages {
       // With the cookies in them, which nobody here asks for.
       if (method.endsWith("ExtraInfo")) return;
       if (method === "Inspector.targetCrashed") return this.#ended(browser, page.targetId, CRASHED);
-      if (method === "Page.windowOpen") void this.#opened(browser, tab, page, params.windowFeatures as string[]);
-      if (method === "Page.frameRequestedNavigation" && params.disposition === "newTab")
-        void this.#opened(browser, tab, page);
+      const isWindow = method === "Page.windowOpen";
+      if (isWindow || (method === "Page.frameRequestedNavigation" && params.disposition === "newTab")) {
+        const isOurs = tab.isActedOn || (tab.viewer && Date.now() - (tab.usedAt ?? 0) < PRESSED_MS);
+        void this.#opened(
+          browser,
+          tab,
+          page,
+          isOurs ? ((params.windowFeatures as string[]) ?? ["toolbar"]) : undefined,
+        );
+        if (!isOurs) return;
+      }
+    }
+    // Another page has come, and nobody waits for the answer to that one's question any more.
+    if (page.login && method === "Page.frameNavigated" && !(params.frame as { parentId?: string }).parentId) {
+      void process.send("Veynode.login", { id: page.login.id }).catch(() => {});
+      page.login = undefined;
     }
     const answer = (accept: boolean) =>
       void process.send("Page.handleJavaScriptDialog", { accept }, sessionId).catch(() => {});
     if (isOver) return void (method === "Page.javascriptDialogOpening" && answer(false));
     /** Before it goes to another page, one that nobody watches is not asked, also when an agent leads it there. */
     const isAsked = tab.viewer !== undefined || (tab.isActedOn === true && params.type !== "beforeunload");
-    if (isAsked || page.dialog) ask(page, event);
+    /** In their own browser the person sees it, and answers it there. */
+    const isTheirs = isYours(browser.id) && !tab.viewer && !tab.isActedOn && !tab.isApart;
+    if (isAsked || isTheirs || page.dialog) ask(page, event);
     if (method === "Security.certificateError") {
       const { eventId, requestURL } = params as { eventId: number; requestURL: string };
       // As a dev server has it that made its own.
@@ -796,7 +815,7 @@ export class WebPages {
       void process.send("Security.handleCertificateError", { eventId, action }, sessionId).catch(() => {});
     } else if (tab.viewer) tab.viewer.send(WEB.text, encoder.encode(JSON.stringify({ method, params })));
     // The page would wait for ever. When it goes, what was written there goes too, as in Veynode's own browser.
-    else if (method === "Page.javascriptDialogOpening" && !isAsked) answer(params.type === "beforeunload");
+    else if (method === "Page.javascriptDialogOpening" && !isAsked && !isTheirs) answer(params.type === "beforeunload");
   }
 
   /** A page has opened a small window, for who watches that. */
@@ -825,11 +844,11 @@ export class WebPages {
 
   /**
    * A page in the person's own browser has opened another one there. A small window is shown over it, and any other is
-   * closed, as who watches opens a tab for it. All others in that browser are the person's: nothing happens to them.
+   * closed, as who watches opens a tab for it. All others in that browser are the person's: nothing happens to them, nor
+   * to one without `features`, which the person has opened by a press in that browser itself.
    */
-  async #opened(browser: Running, tab: Tab, page: Page, features: string[] = ["toolbar"]): Promise<void> {
+  async #opened(browser: Running, tab: Tab, page: Page, features: string[] | undefined): Promise<void> {
     const { process, known } = browser;
-    if (!tab.viewer && !tab.isActedOn) return;
     try {
       for (let tries = 0; tries < OPENED.tries; tries++) {
         await Bun.sleep(OPENED.ms);
@@ -838,6 +857,7 @@ export class WebPages {
         const targetId = (targetInfos as Target[]).find(isIt)?.targetId;
         if (targetId === undefined) continue;
         known.add(targetId);
+        if (!features) return;
         const popups = [...this.#tabs.values()].filter(({ popup }) => popup?.of === tab).length;
         if (!isSmallWindow(features) || popups >= MOST_POPUPS)
           return void (await process.send("Target.closeTarget", { targetId }));
@@ -968,7 +988,7 @@ export class WebPages {
 
   /** The person's own, which runs already. */
   async #linkBrowser(id: string, onEnd: () => void): Promise<Running> {
-    const found = this.#found().find((one) => YOURS + one.id === id);
+    const found = this.#found().find((one) => YOURS_ENGINE + one.id === id);
     if (!found) throw new Error("This browser is not installed any more");
     const { signal } = (this.#linking = new AbortController());
     this.#linkedTo = id;

@@ -24,6 +24,8 @@ let browser: Bun.Server<undefined>;
 /** Whether the tab is there in Veynode. */
 let hasTab: boolean;
 let sockets: Set<Bun.ServerWebSocket<undefined>>;
+/** The last one of a page. */
+let session: string;
 
 const say = (said: object) => {
   for (const socket of sockets) socket.send(JSON.stringify(said));
@@ -34,7 +36,7 @@ const answers: Record<string, (params: Fields, sessionId?: string) => object | v
     targets.push({ targetId, type: "page", url: String(url) });
     return { targetId };
   },
-  "Target.attachToTarget": ({ targetId }) => ({ sessionId: `of ${String(targetId)} ${asked.length}` }),
+  "Target.attachToTarget": ({ targetId }) => ({ sessionId: (session = `of ${String(targetId)} ${asked.length}`) }),
   "Target.getTargets": () => ({ targetInfos: targets }),
   "Target.closeTarget": ({ targetId }) => void (targets = targets.filter((one) => one.targetId !== targetId)),
   /** What a page does that somebody pressed something in. */
@@ -55,7 +57,7 @@ beforeEach(async () => {
   targets = [{ targetId: "bank", type: "page", url: "https://bank.example/" }];
   allow = () => Promise.resolve(true);
   hasTab = true;
-  web = { engine: "brave", closedToAgents: [] };
+  web = { engine: "yours/brave", closedToAgents: [] };
   browser = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -134,7 +136,7 @@ test("it says why there is no connection", async () => {
   await expect(watch().opened).rejects.toThrow("Brave cannot be reached");
   expect(pages.engines.link).toBe("off");
   // That is not said of the next one.
-  web = { ...web, engine: "arc" };
+  web = { ...web, engine: "yours/arc" };
   await pages.configChanged();
   expect(pages.engines.link).toBeUndefined();
 });
@@ -144,23 +146,26 @@ test("nothing is done to the browser itself, nor to the tabs that are the person
   await opened;
   for (const method of ["Network.getAllCookies", "Network.clearBrowserCookies", "Storage.getCookies", "Browser.close"])
     expect((await command(method)).error).toBeDefined();
+  // What the person presses in that browser itself opens there.
+  await command("Test.open", { name: "theirs", features: ["toolbar"] });
+  await command("Input.dispatchMouseEvent", { type: "mousePressed" });
   // A tab that a page opens gets one in Veynode, and a small window is shown over it.
   await command("Test.open", { name: "tab", features: ["toolbar"] });
-  while (targets.some(({ openerId }) => openerId)) await new Promise(setImmediate);
+  while (targets.some(({ targetId }) => targetId === "tab of page1")) await new Promise(setImmediate);
   const popup = said("Veynode.popup");
   await command("Test.open", { name: "window", features: ["width=400", "height=300"] });
   expect(await popup).toEqual({ id: "tab/window of page1", width: 400, height: 300 });
   await pages.clear();
-  expect(targets.map(({ targetId }) => targetId)).toEqual(["bank", "page1", "window of page1"]);
+  expect(targets.map(({ targetId }) => targetId)).toEqual(["bank", "page1", "theirs of page1", "window of page1"]);
   // Another browser is chosen.
   web = { ...web, engine: OWN_ENGINE };
   await pages.configChanged();
   while (sockets.size > 0) await new Promise(setImmediate);
-  expect(targets).toHaveLength(3);
+  expect(targets).toHaveLength(4);
   // And that one again, which finds its tab.
-  web = { ...web, engine: "brave" };
+  web = { ...web, engine: "yours/brave" };
   await watch().opened;
-  expect(targets).toHaveLength(3);
+  expect(targets).toHaveLength(4);
   expect(asked.filter((method) => /^(Browser|Storage)\.|Cookies/.test(method))).toEqual([]);
 });
 
@@ -176,6 +181,19 @@ test("a tab closed for good here is closed there too, also when nobody has looke
   pages.gone("tab");
   while (targets.length > 1) await new Promise(setImmediate);
   expect(targets.map(({ targetId }) => targetId)).toEqual(["bank"]);
+});
+
+test("what a page asks while nobody watches it here is the person's to answer in their browser", async () => {
+  const { opened, watching } = watch();
+  await opened;
+  watching.leave();
+  // It has a session of its own from then on.
+  while (!asked.includes("Target.detachFromTarget")) await new Promise(setImmediate);
+  asked = [];
+  const params = { type: "beforeunload", message: "", url: "https://id.example/" };
+  say({ method: "Page.javascriptDialogOpening", params, sessionId: session });
+  while (!(await pages.asks("tab"))) await new Promise(setImmediate);
+  expect(asked).not.toContain("Page.handleJavaScriptDialog");
 });
 
 test("a tab that the person closes in their browser is gone here too", async () => {

@@ -23,18 +23,24 @@ const WANTED = 60
 export async function followIcon(ask: Ask, frameId: string, tell: (icon: PageIcon | null) => void): Promise<never> {
   let known: string | undefined
   let told: PageIcon | null | undefined
+  // Apart from what the page runs, which could say that it is one of this computer.
+  const contextId = await worldIn(ask, frameId)
   for (;;) {
     // The answer comes when there is something new to say. When the page becomes another one, this is what fails.
     const { result } = await ask<Evaluated<string>>("Runtime.evaluate", {
-      expression: `(${iconsOf.toString()})(${JSON.stringify(known)})`,
-      awaitPromise: true,
-      returnByValue: true,
+      ...{ expression: `(${iconsOf.toString()})(${JSON.stringify(known)})`, contextId },
+      ...{ awaitPromise: true, returnByValue: true },
     })
     known = result.value ?? "{}"
     const icon = await iconOf(ask, frameId, JSON.parse(known) as { at?: string; icons?: Named[] })
     if (icon !== undefined && (told === undefined || icon?.png !== told?.png)) tell((told = icon))
     await new Promise((done) => setTimeout(done, icon ? REST_MS : SOON_MS))
   }
+}
+
+async function worldIn(ask: Ask, frameId: string): Promise<number> {
+  const world = { frameId, worldName: "Veynode's icon" }
+  return (await ask<{ executionContextId: number }>("Page.createIsolatedWorld", world)).executionContextId
 }
 
 /** Undefined: there is no page to speak of. */
@@ -80,8 +86,7 @@ type Part = { data: string; base64Encoded?: boolean; eof: boolean }
 async function read(ask: Ask, frameId: string, url: string): Promise<PageIcon | null> {
   const file = url.startsWith("data:") ? url : await load(ask, frameId, url)
   if (!file) return null
-  const world = { frameId, worldName: "Veynode's icon" }
-  const { executionContextId: contextId } = await ask<{ executionContextId: number }>("Page.createIsolatedWorld", world)
+  const contextId = await worldIn(ask, frameId)
   const { result } = await ask<Evaluated<PageIcon | null>>("Runtime.evaluate", {
     ...{ expression: `(${drawIcon.toString()})(${JSON.stringify(file)})`, contextId },
     ...{ awaitPromise: true, returnByValue: true },

@@ -53,7 +53,7 @@ function setup({ onlyReads = false, output = undefined as string | undefined } =
     },
     pages: {
       ...{
-        web: {} as WebPages,
+        web: { isClosed: (host: string) => host === "bank.example" } as unknown as WebPages,
         isVeynode: () => false,
         isTaken: () => false,
         consent: new Consent(),
@@ -75,6 +75,17 @@ function setup({ onlyReads = false, output = undefined as string | undefined } =
   };
   return { bench, server, call, typed, handed, offered, restarted, places, hidden };
 }
+
+test("of a site that is kept from agents a tab says only where it is, and one without an address is told too", async () => {
+  const { bench, call } = setup();
+  for (const url of ["https://bank.example/ann", "blob:https://bank.example/1", undefined]) bench.openWeb(url);
+  const tabs = JSON.parse((await call("list_tabs")).text) as { kind: string; title: string }[];
+  expect(tabs.filter(({ kind }) => kind === "web").map(({ title }) => title)).toEqual([
+    "bank.example",
+    "bank.example",
+    "",
+  ]);
+});
 
 test("an agent opens and closes tabs, but not the person's side chats", async () => {
   const { bench, call } = setup();

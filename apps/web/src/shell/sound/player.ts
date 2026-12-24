@@ -36,6 +36,8 @@ function sayUse(idle: "auto" | "ambient" = "auto"): void {
 }
 
 let output: AudioContext | undefined
+/** Whether the browser has let it be heard. An iPhone does not for the end of a scroll, and wants the next press. */
+let isAwake = false
 /** The id of what it is played on: "" is the one of the system. */
 let speaker = ""
 
@@ -58,13 +60,16 @@ export function wakeSound(): AudioContext {
     output = new AudioContext({ latencyHint: "interactive", sampleRate: RATE })
     if (speaker) play(output)
   }
-  output.resume().catch(() => {})
+  output.resume().then(
+    () => (isAwake = true),
+    () => {},
+  )
   return output
 }
 
 /** The same for what may be heard later by itself: until then nothing is played, and what another app plays goes on. */
 export function readySound(): void {
-  if (output) return
+  if (isAwake) return
   sayUse("ambient")
   const context = wakeSound()
   context.resume().then(
