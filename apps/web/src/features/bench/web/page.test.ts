@@ -140,3 +140,34 @@ test("a page is loaded anew after a change, but not over the person's words, and
   page.close()
   expect(asked).toEqual(["Page.reload", "Page.reload", "Page.navigate http://localhost:3000/"])
 })
+
+test("what is said of an address that failed is not said of the next one while that loads", async () => {
+  let answer: (result: object) => void = () => {}
+  const web = new WebStore(
+    async () => ({ engine: "Brave" }) as never,
+    (to, payload) => {
+      const { id, method } = JSON.parse(new TextDecoder().decode(payload.subarray(1)))
+      const say = (result: object) =>
+        web.hear(to, new Uint8Array([WEB.text, ...new TextEncoder().encode(JSON.stringify({ id, result }))]))
+      if (method === "Page.navigate") answer = say
+      else if (method === "Page.getFrameTree") say({ frameTree: { frame: { id: "main", url: "", loaderId: "1" } } })
+      else say({ result: {}, currentIndex: 0, entries: [] })
+    },
+  )
+  const page = new LivePage({ web, request: async () => ({}) } as never, "session", { id: "tab", url: "" })
+  await page.open()
+  const seen = () => ({ problem: page.view().problem, isLeaving: page.view().isLeaving })
+  const refused = "net::ERR_CONNECTION_REFUSED"
+  page.go("localhost:3000")
+  answer({ errorText: refused })
+  await answered()
+  // Tried again by itself: the words stay.
+  page.reload()
+  expect(seen()).toEqual({ problem: refused, isLeaving: false })
+  page.go("localhost:5173")
+  expect(seen()).toEqual({ problem: refused, isLeaving: true })
+  answer({ errorText: refused })
+  await answered()
+  page.close()
+  expect(seen()).toEqual({ problem: refused, isLeaving: false })
+})

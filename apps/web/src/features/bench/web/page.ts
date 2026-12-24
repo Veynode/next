@@ -83,6 +83,8 @@ export type PageView = {
   canGoForward: boolean
   /** Why there is no page at the address, as Chromium calls it. */
   problem?: string | undefined
+  /** It is on its way to another address than that of `problem`, which says nothing of this one. */
+  isLeaving: boolean
   lines: readonly Line[]
   loads: readonly Load[]
   /** What the page asks, where a browser would open a window of its own for it. */
@@ -193,7 +195,7 @@ export class LivePage {
     this.#view = {
       ...{ status: "opening", url: tab.url, title: tab.title ?? "", isLoading: tab.url !== "" },
       ...{ canGoBack: false, canGoForward: false, lines: [], loads: [], uses: [], popups: [] },
-      ...{ isAudible: false, inField: false, cursor: "default" },
+      ...{ isAudible: false, inField: false, isLeaving: false, cursor: "default" },
     }
   }
 
@@ -326,14 +328,18 @@ export class LivePage {
 
   go(written: string): void {
     const url = addressOf(written)
-    this.#show({ url })
-    void this.#navigate(url).catch((error: Error) => this.#show({ problem: error.message, isLoading: false }))
+    const { url: before, problem, isLeaving } = this.#view
+    this.#show({ url, isLeaving: problem !== undefined && (isLeaving || url !== before) })
+    void this.#navigate(url).catch((error: Error) => this.#fail(error.message))
   }
   async #navigate(url: string): Promise<void> {
     this.#show({ isLoading: true })
     const { errorText } = await this.ask<{ errorText?: string }>("Page.navigate", { url })
     // Another one has taken its place, or it is a file to keep.
-    if (errorText && errorText !== "net::ERR_ABORTED") this.#show({ problem: errorText, isLoading: false })
+    if (errorText && errorText !== "net::ERR_ABORTED") this.#fail(errorText)
+  }
+  #fail(problem: string): void {
+    this.#show({ problem, isLeaving: false, isLoading: false })
   }
   reload(afresh = false): void {
     if (this.#view.problem !== undefined) return this.go(this.#view.url)
@@ -757,11 +763,11 @@ export class LivePage {
       this.#mainFrame = frame.id
       this.#document = frame.unreachableUrl === undefined ? frame.loaderId : undefined
       this.#isLeftAlone = false
-      const { lines, loads, problem } = this.#view
+      const { lines, loads } = this.#view
       this.#show({
         lines: lines.filter(({ id }) => id > this.#lastOfOld),
         loads: loads.filter(({ id }) => id === frame.loaderId),
-        problem: frame.unreachableUrl === undefined ? undefined : problem,
+        ...(frame.unreachableUrl === undefined && { problem: undefined, isLeaving: false }),
         ...{ inField: false, cursor: "default", asks: undefined, signIn: undefined },
       })
       this.#look()
@@ -774,7 +780,7 @@ export class LivePage {
     },
     "Page.frameStoppedLoading": ({ frameId }: { frameId: string }) => {
       if (frameId !== this.#mainFrame) return
-      this.#show({ isLoading: false })
+      this.#show({ isLoading: false, isLeaving: false })
       this.#look()
     },
     "Page.domContentEventFired": () => {
@@ -893,8 +899,7 @@ export class LivePage {
         took: this.#tookOf(ended),
         ...((!ended.canceled || !isAnswered) && { problem: ended.canceled ? "Cancelled" : ended.errorText }),
       })
-      if (ended.requestId === this.#documentId && !ended.canceled)
-        this.#show({ problem: ended.errorText, isLoading: false })
+      if (ended.requestId === this.#documentId && !ended.canceled) this.#fail(ended.errorText)
     },
   }
 
@@ -935,9 +940,11 @@ export class LivePage {
   }
 }
 
+export const hostOf = (url: string): string => (URL.canParse(url) ? new URL(url).host : url)
+
 /** In words, where there are some that help. `computer`: where the address was looked for. */
 export function problemOf(problem: string, url: string, computer: string): string {
-  const host = URL.canParse(url) ? new URL(url).host : url
+  const host = hostOf(url)
   if (/CONNECTION_(REFUSED|RESET|CLOSED)|EMPTY_RESPONSE|ADDRESS_UNREACHABLE/.test(problem))
     return isLocalAddress(url) ? `Nothing answers at ${host} on ${computer}` : `${host} does not answer`
   if (/BLOCKED_BY_CLIENT/.test(problem) && url.startsWith("file:")) return "Veynode's browser opens no files"

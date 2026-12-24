@@ -30,7 +30,7 @@ import { AddressBar } from "./AddressBar"
 import { AgentPointer } from "./AgentPointer"
 import { Debug, type DebugPart } from "./Debug"
 import { NoBrowser } from "./NoBrowser"
-import { type LivePage, problemOf } from "./page"
+import { hostOf, type LivePage, problemOf } from "./page"
 import { pictureOfPage } from "./pick"
 import { OverPage } from "./OverPage"
 import { Picking } from "./Picking"
@@ -110,7 +110,7 @@ function Shown({
   isSeen: boolean
 }) {
   const view = usePageView(page)
-  const { url, isLoading, canGoBack, canGoForward, lines, loads, problem, isAudible, uses } = view
+  const { url, isLoading, canGoBack, canGoForward, lines, loads, problem, isLeaving, isAudible, uses } = view
   const yours = yoursAt(place)
   const open = useOpenTab(session.id)
   const talk = useTalk()
@@ -305,11 +305,15 @@ function Shown({
               {isEmpty && <div className="absolute inset-0 bg-background" />}
               {problem !== undefined && (
                 <div className="absolute inset-0 flex bg-background pb-[var(--page-foot,0px)]">
-                  <Empty title={problemOf(problem, url, place.isHere ? "this computer" : place.name)}>
-                    <Button variant="outline" onClick={() => page.reload()}>
-                      Try again
-                    </Button>
-                  </Empty>
+                  {isLeaving ? (
+                    <Empty title={`Loading ${hostOf(url)}`} />
+                  ) : (
+                    <Empty title={problemOf(problem, url, place.isHere ? "this computer" : place.name)}>
+                      <Button variant="outline" onClick={() => page.reload()}>
+                        Try again
+                      </Button>
+                    </Empty>
+                  )}
                 </div>
               )}
               {isPicking && !problem && (
