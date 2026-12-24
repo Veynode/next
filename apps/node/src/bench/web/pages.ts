@@ -4,10 +4,13 @@ import {
   OWN_ENGINE,
   phoneAgent,
   type Results,
+  tabOf,
   WEB,
   type WebConfig,
   type WebEngines,
+  type WebLogin,
   type WebPointer,
+  type WebPopup,
   type WebShow,
 } from "@veynode/protocol";
 import { plainText } from "@veynode/protocol/printed";
@@ -54,8 +57,12 @@ type Page = State & {
   cast?: Cast | undefined;
   /** That is being started or stopped, until this is through. */
   turn: Promise<void>;
+  /** The site asks for a name and a password, and waits, also when who watches is away for a moment. */
+  login?: WebLogin | undefined;
 };
 type Target = { targetId: string; type: string };
+/** `opener`: the page that has opened it. */
+type Popup = { targetId: string; opener: string; width: number; height: number };
 type Tab = {
   viewer?: Viewer | undefined;
   page?: Promise<Page> | undefined;
@@ -70,6 +77,8 @@ type Tab = {
   isActedOn?: boolean;
   /** Where its hand was last. */
   hand?: Held["last"];
+  /** It is a small window that the page of this tab has opened. */
+  popup?: { of: Tab; told: WebPopup };
 };
 
 /** A page nobody looks at goes on for so long: what is written in its forms is still there. */
@@ -166,6 +175,7 @@ export class WebPages {
    * `id`: which of the pages of Veynode's own window it is then.
    */
   open(tabId: string, here: boolean, viewer: Viewer, id?: number): { watching: Watching; opened: Promise<Opened> } {
+    if (tabOf(tabId) !== tabId && !this.#tabs.has(tabId)) throw new Error("This window has closed");
     const tab: Tab = this.#tabs.get(tabId) ?? {};
     this.#tabs.set(tabId, tab);
     clearTimeout(tab.rest);
@@ -185,6 +195,8 @@ export class WebPages {
           if (this.#tabs.get(tabId) !== tab) throw new Error("This tab is closed");
           return this.#show(tab);
         });
+    // One that goes on from before has told of these already.
+    void opened.then(() => isShown() && this.#tellAgain(tab)).catch(() => {});
     tab.showing = opened.then(
       () => {},
       () => {},
@@ -214,6 +226,11 @@ export class WebPages {
         },
       },
     };
+  }
+
+  #tellAgain(tab: Tab): void {
+    for (const { popup } of this.#tabs.values()) if (popup?.of === tab) tellOf(tab, "Veynode.popup", popup.told);
+    void tab.page?.then(({ login }) => login && tellOf(tab, "Veynode.login", login));
   }
 
   #leaveHere(tab: Tab): void {
@@ -428,11 +445,13 @@ export class WebPages {
     const there = await tab.page?.catch(() => undefined);
     if (there && there.browser.id !== engine) this.#endPage(tab);
     else if (there && tab.page) {
-      if (await this.#attachAnew(tab, there)) return { engine: nameOf(engine) };
+      if (await this.#attachAnew(tab, there)) return shownIn(engine);
       this.#endPage(tab);
     }
+    // What has opened it would not know another one.
+    if (tab.popup) throw new Error("This window has closed");
     await this.#begin(engine, tab);
-    return { engine: nameOf(engine) };
+    return shownIn(engine);
   }
 
   #begin(engine: string, tab: Tab, size?: PageSize): Promise<Page> {
@@ -486,11 +505,12 @@ export class WebPages {
     const page = await tab.page;
     if (!page) throw new Error("This page is not open any more");
     // These are for all of the browser, and not for one page.
-    if (/^(Browser|Extensions|Target)\.|^Veynode\.(?!(drawn|show|hide)$)/.test(method))
+    if (/^(Browser|Extensions|Target)\.|^Veynode\.(?!(drawn|show|hide|login)$)/.test(method))
       throw new Error("A page has no such command");
     if (method === "Emulation.setDeviceMetricsOverride") page.size = params;
     // Who only moves over it does nothing there.
     if (method.startsWith("Input.") && !(params.type === "mouseMoved" && !params.buttons)) tab.usedAt = Date.now();
+    if (method === "Veynode.login") page.login = undefined;
     if (method === "Veynode.drawn") page.cast?.drawn(params.number as number);
     else if (method === "Veynode.show") await this.#picture(tab, page, params as WebShow);
     else if (method === "Veynode.hide") await this.#picture(tab, page, undefined);
@@ -539,6 +559,8 @@ export class WebPages {
         this.#hasWindow = false;
         this.#rest(browser.id);
       } else if (method === "Veynode.windowWanted") void this.openWindow().catch(console.error);
+      else if (method === "Veynode.popup") void this.#popup(browser, params as Popup);
+      else if (method === "Veynode.login") this.#login(browser, params as WebLogin & { targetId: string });
       else if (method === "Target.targetCreated") this.#sendAway(browser, params.targetInfo as Target);
       else if (method === "Target.targetDestroyed")
         this.#ended(browser, params.targetId as string, "The page has ended");
@@ -570,6 +592,41 @@ export class WebPages {
     else if (method === "Page.javascriptDialogOpening" && !isAsked) answer(params.type === "beforeunload");
   }
 
+  /** A page has opened a small window, for who watches that. */
+  async #popup(browser: Running, { targetId, opener, width, height }: Popup): Promise<void> {
+    const of = this.#pageOf(browser, opener)?.tab;
+    const [tabId] = [...this.#tabs].find(([, tab]) => tab === of) ?? [];
+    if (!of?.viewer || tabId === undefined)
+      return void browser.process.send("Target.closeTarget", { targetId }).catch(() => {});
+    const told = { id: `${tabOf(tabId)}/${targetId}`, width, height };
+    const tab: Tab = { popup: { of, told } };
+    this.#tabs.set(told.id, tab);
+    const size = { width, height, deviceScaleFactor: 0, mobile: false };
+    tab.page = attach(browser, targetId).then((sessionId) => {
+      const page: Page = { browser, targetId, sessionId, size, turn: Promise.resolve() };
+      this.#pages.set(sessionId, { tab, page });
+      return page;
+    });
+    try {
+      await tab.page;
+      tellOf(of, "Veynode.popup", told);
+    } catch {
+      // It has closed itself already.
+      this.#drop(told.id);
+    }
+  }
+
+  #pageOf(browser: Running, targetId: string): { tab: Tab; page: Page } | undefined {
+    return [...this.#pages.values()].find(({ page }) => page.browser === browser && page.targetId === targetId);
+  }
+
+  #login(browser: Running, { targetId, id, site }: WebLogin & { targetId: string }): void {
+    const { tab, page } = this.#pageOf(browser, targetId) ?? {};
+    if (!page || !tab?.viewer) return void browser.process.send("Veynode.login", { id }).catch(() => {});
+    page.login = { id, site };
+    tellOf(tab, "Veynode.login", page.login);
+  }
+
   /** Who watches hears of a window that a page wants (`Page.windowOpen`), and opens a tab for it. */
   #sendAway(browser: Running, target: Target): void {
     const { targetId, type } = target;
@@ -586,12 +643,18 @@ export class WebPages {
       this.#endPage(tab);
       tab.viewer?.closed(false, why);
       tab.viewer = undefined;
+      if (tab.popup) this.#tabs.delete(tab.popup.told.id);
     }
   }
 
   #endPage(tab: Tab): void {
     const { page } = tab;
     tab.page = undefined;
+    for (const [id, { popup, viewer }] of this.#tabs) {
+      if (popup?.of !== tab) continue;
+      viewer?.closed(false, GONE);
+      this.#drop(id);
+    }
     page
       ?.then(async (page) => {
         const { browser, targetId, sessionId, cast } = page;
@@ -670,6 +733,7 @@ export class WebPages {
           tab.page = undefined;
           tab.viewer?.closed(false, "The browser has ended");
           tab.viewer = undefined;
+          if (tab.popup) this.#tabs.delete(tab.popup.told.id);
         }
       },
     );
@@ -764,6 +828,11 @@ function ask(state: State, { method, params }: BrowserEvent): void {
     state.dialog = { type, message: words, url };
   } else if (method === "Page.javascriptDialogClosed") state.stopped = state.dialog = undefined;
 }
+
+const tellOf = ({ viewer }: Tab, method: string, params: object): void =>
+  viewer?.send(WEB.text, encoder.encode(JSON.stringify({ method, params })));
+
+const shownIn = (engine: string): Opened => ({ engine: nameOf(engine), popups: engine === OWN_ENGINE });
 
 const nameOf = (engine: string): string =>
   engine === OWN_ENGINE ? "Veynode" : (foundBrowsers().find(({ id }) => id === engine)?.name ?? engine);

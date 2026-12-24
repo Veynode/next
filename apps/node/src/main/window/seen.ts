@@ -1,4 +1,4 @@
-import type { WindowSaid } from "@veynode/protocol";
+import type { WebLoginAnswer, WindowSaid } from "@veynode/protocol";
 import {
   app,
   BrowserWindow,
@@ -23,6 +23,7 @@ import { join } from "node:path";
 import { askInApp, browsing, HERE, PARTITION } from "./browsing";
 import { ask } from "./ask";
 import { isActedOn, letGo, wrote } from "./hand";
+import { answerLogin, showsLogins } from "./logins";
 import { openContextMenu } from "./menus";
 
 const IS_MAC = process.platform === "darwin";
@@ -152,7 +153,7 @@ function keep(page: WebContents, over: () => BrowserWindow | undefined): void {
 
 /** The small windows of all pages. More than a few at once is no sign-in. */
 const popups = new Set<BrowserWindow>();
-const MOST_POPUPS = 4;
+export const MOST_POPUPS = 4;
 
 /** A small window of a page's own, as for a sign-in, says something back to it. Any other gets a tab from the app. */
 function popup({ disposition }: HandlerDetails): WindowOpenHandlerResponse {
@@ -180,6 +181,12 @@ function createWindow(wanted: BrowserWindowConstructorOptions): WebContents {
   return child.webContents;
 }
 
+showsLogins((page, login) => {
+  const isTab = window !== undefined && page.hostWebContents === window.webContents;
+  if (isTab) say({ page: page.id, method: "Veynode.login", params: login });
+  return isTab;
+});
+
 /** The page of a tab in the window. */
 export function guestWith(id: number): WebContents {
   const guest = webContents.fromId(id);
@@ -195,6 +202,7 @@ function guestOf({ senderFrame }: IpcMainEvent | IpcMainInvokeEvent, id: number)
 
 ipcMain.handle("send", async (event, id: number, method: string, params: object) => {
   const guest = guestOf(event, id);
+  if (method === "Veynode.login") return void answerLogin(params as WebLoginAnswer);
   if (!guest.debugger.isAttached()) guest.debugger.attach("1.3");
   return await ask(guest, method, params);
 });

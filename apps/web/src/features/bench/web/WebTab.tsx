@@ -28,11 +28,11 @@ import { useOpenTab } from "../use-tabs"
 import { useTalk } from "../use-talk"
 import { AddressBar } from "./AddressBar"
 import { AgentPointer } from "./AgentPointer"
-import { Asks } from "./Asks"
 import { Debug, type DebugPart } from "./Debug"
 import { NoBrowser } from "./NoBrowser"
 import { type LivePage, problemOf } from "./page"
 import { pictureOfPage } from "./pick"
+import { OverPage } from "./OverPage"
 import { Picking } from "./Picking"
 import { FIT, nameOfSize, SIZES, sizesAtom } from "./sizes"
 import { Stage } from "./Stage"
@@ -100,7 +100,7 @@ function Shown({
   isSeen: boolean
 }) {
   const view = usePageView(page)
-  const { url, isLoading, canGoBack, canGoForward, lines, loads, problem, asks } = view
+  const { url, isLoading, canGoBack, canGoForward, lines, loads, problem } = view
   const open = useOpenTab(session.id)
   const talk = useTalk()
   const phone = useMode() === "stack"
@@ -297,16 +297,14 @@ function Shown({
                   onEnd={() => setPicking(false)}
                 />
               )}
-              {asks && (
-                <Asks
-                  asks={asks}
-                  takesKeys={() => !page.isAgents && (areKeysFree() || document.activeElement?.id === tab.id)}
-                  onAnswer={(given) => {
-                    page.answer(given)
-                    focusPage()
-                  }}
-                />
-              )}
+              <OverPage
+                page={page}
+                node={place.node}
+                sessionId={session.id}
+                dark={dark}
+                takesKeys={() => !page.isAgents && (areKeysFree() || document.activeElement?.id === tab.id)}
+                onDone={focusPage}
+              />
             </>
           )}
         </Stage>

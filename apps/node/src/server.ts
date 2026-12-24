@@ -14,6 +14,7 @@ import {
   type Results,
   sandboxResponse,
   sandboxUrl,
+  tabOf,
 } from "@veynode/protocol";
 import { AccountClient, type Stream } from "@veynode/link";
 
@@ -550,7 +551,7 @@ export function serve(options: ServerOptions) {
     },
     "web/open": async (params, socket) => {
       const { channel, tabId, here, page } = params;
-      if (!sessions.get(params.sessionId).bench.all.some(({ id, kind }) => id === tabId && kind === "web"))
+      if (!sessions.get(params.sessionId).bench.all.some(({ id, kind }) => id === tabOf(tabId) && kind === "web"))
         throw new Error("This tab is closed");
       // On another computer it is one of a window there.
       const id = socket.data.remote ? undefined : page;

@@ -4,7 +4,7 @@ import { type ReactNode, useState } from "react"
 import type { Ask } from "./page"
 
 type AsksProps = {
-  asks: Ask
+  asks: Exclude<Ask, { kind: "login" }>
   /** The keys go to it as it comes: not while the person writes somewhere else. */
   takesKeys: () => boolean
   onAnswer: (given: string | number | undefined) => void
@@ -101,7 +101,7 @@ function Value({
 }
 
 /** Over the page only: the rest of the app goes on. */
-function Card({ label, onCancel, children }: { label: string; onCancel: () => void; children: ReactNode }) {
+export function Card({ label, onCancel, children }: { label: string; onCancel: () => void; children: ReactNode }) {
   return (
     <div
       className="absolute inset-0 grid place-items-center bg-foreground/10 p-4 pb-[calc(16px+var(--page-foot,0px))]"

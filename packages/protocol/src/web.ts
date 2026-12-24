@@ -25,7 +25,8 @@ export function engineOf(engines: WebEngines, { engine }: WebConfig): string | u
 /**
  * What goes over the channel of `web/open`: a byte that says what it is, and that. Texts are JSON of the Chrome DevTools
  * Protocol: commands one way, answers and events the other. The commands that a browser does not have are `Veynode.show`
- * (`WebShow`), `Veynode.hide` and `Veynode.drawn` (`{ number }`, of each picture that is dealt with).
+ * (`WebShow`), `Veynode.hide`, `Veynode.drawn` (`{ number }`, of each picture that is dealt with) and `Veynode.login`
+ * (`WebLoginAnswer`).
  */
 export const WEB = {
   text: 0,
@@ -67,6 +68,20 @@ export type WebPointer = {
   name: string;
   color: string;
 };
+
+/**
+ * A page has opened a small window of its own, as for a sign-in, and the two talk to each other: the event
+ * `Veynode.popup`, for who watches that page. It is shown as a tab is, with `web/open` and this id. When it closes
+ * itself, that channel ends.
+ */
+export type WebPopup = { id: string; width: number; height: number };
+/** The tab that a page belongs to: of a small window, that of the page which has opened it. */
+export const tabOf = (id: string): string => id.split("/", 1)[0]!;
+
+/** A site asks for a name and a password before it shows anything: the event `Veynode.login`. */
+export type WebLogin = { id: number; site: string };
+/** Without a name the person wants none of it, and gets what the site shows then. */
+export type WebLoginAnswer = { id: number; name?: string; password?: string };
 
 /** How a page is told that it is on a phone, or on a tablet: for `Emulation.setUserAgentOverride`. `version`: Chrome's. */
 export function phoneAgent(version: string, width: number): object {

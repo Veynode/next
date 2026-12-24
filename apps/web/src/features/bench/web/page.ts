@@ -2,8 +2,11 @@ import {
   addressOf,
   isLocalAddress,
   phoneAgent,
+  tabOf,
   WEB,
+  type WebLogin,
   type WebPointer,
+  type WebPopup,
   type WebShow,
   type WindowBridge,
 } from "@veynode/protocol"
@@ -11,7 +14,8 @@ import { type ConsoleLine, cut, lineOf, MOST_TEXT, print, type RemoteValue } fro
 import { toast } from "@veynode/ui"
 
 import type { NodeStore } from "../../../data/node"
-import { type Foot, footOf, isField, selected, settle, TELL, type Told, watch } from "./in-page"
+import { type Foot, footOf, goTo, isField, selected, settle, type SignIn, TELL, type Told, watch } from "./in-page"
+import { pressOf, softPressOf } from "./keys"
 import { sightOf } from "./pick"
 import { openHere, openThere, type Opened, type Wire } from "./wire"
 
@@ -41,6 +45,9 @@ export type Ask =
   | { kind: "dialog"; type: Dialog["type"]; message: string; value: string }
   | { kind: "select"; options: { name: string; disabled: boolean }[]; chosen: number }
   | { kind: "picks"; type: string; value: string }
+  | ({ kind: "login" } & WebLogin)
+/** What the person has written for a sign-in. */
+export type Given = { name?: string; password?: string; code?: string }
 
 type Dialog = { type: "alert" | "confirm" | "prompt" | "beforeunload"; message: string; defaultPrompt?: string }
 
@@ -59,6 +66,10 @@ export type PageView = {
   loads: readonly Load[]
   /** What the page asks, where a browser would open a window of its own for it. */
   asks?: Ask | undefined
+  /** The person has pressed a field of a sign-in with a finger: they are to have real ones, which their phone can fill. */
+  signIn?: SignIn | undefined
+  /** The small windows it has opened, the last one on top. */
+  popups: readonly WebPopup[]
   /** The color that the page would go on with below its foot, as soon as that is known. */
   ground?: string | undefined
   /** The person can write where the focus is. */
@@ -132,6 +143,8 @@ export class LivePage {
   #version = "0"
   /** Where the field is that the person gives a value: the page, or a frame in it. */
   #askedIn: number | undefined
+  /** The same of a sign-in. */
+  #signsIn: number | undefined
 
   constructor(node: NodeStore, sessionId: string, tab: { id: string; url: string; title?: string | undefined }) {
     this.#node = node
@@ -139,7 +152,8 @@ export class LivePage {
     this.#tabId = tab.id
     this.#view = {
       ...{ status: "opening", url: tab.url, title: tab.title ?? "", isLoading: tab.url !== "" },
-      ...{ canGoBack: false, canGoForward: false, lines: [], loads: [], inField: false, cursor: "default" },
+      ...{ canGoBack: false, canGoForward: false, lines: [], loads: [], popups: [] },
+      ...{ inField: false, cursor: "default" },
     }
   }
 
@@ -309,6 +323,61 @@ export class LivePage {
   }
   forgetLines(): void {
     this.#show({ lines: [] })
+  }
+
+  /** Gives a site the name and the password it asks for. Undefined: the person wants none of it. */
+  logIn(given: Given | undefined): void {
+    const { asks } = this.#view
+    if (asks?.kind !== "login") return
+    this.#show({ asks: undefined })
+    // At once: one that is opened again meanwhile is ready only when the site has its answer.
+    void this.#opened?.wire.send("Veynode.login", { id: asks.id, ...(given && { name: "", ...given }) }).catch(() => {})
+  }
+
+  /** What was pressed last, until the finger is lifted there: see `tapped`. */
+  #pressedIn: SignIn | undefined
+  #isTapped = false
+  /** The person wants to write in this page itself. */
+  #isLeftAlone = false
+  /** A finger is on the page. */
+  touched(): void {
+    this.#pressedIn = undefined
+    this.#isTapped = false
+  }
+  /** That was no scrolling. From far away the page may say only later what it was on. */
+  tapped(): void {
+    this.#isTapped = true
+    this.#offer()
+  }
+  #offer(): void {
+    if (this.#isTapped && this.#pressedIn && !this.#isLeftAlone) this.#show({ signIn: this.#pressedIn })
+  }
+  /** The person wants no other fields for it now, or none in this page. */
+  dropSignIn(inPage = false): void {
+    this.#isLeftAlone ||= inPage
+    this.#show({ signIn: undefined })
+  }
+  /** Writes it in the fields of the page, and sends that as Return does. */
+  async signIn(given: Given): Promise<void> {
+    this.#show({ signIn: undefined })
+    for (const which of ["name", "password", "code"] as const) {
+      const text = given[which]
+      if (!text) continue
+      const { result } = await this.ask<{ result: RemoteValue }>("Runtime.evaluate", {
+        expression: `(${goTo.toString()})(${JSON.stringify(which)})`,
+        ...(this.#signsIn !== undefined && { contextId: this.#signsIn }),
+        returnByValue: true,
+      })
+      if (result.value !== true) throw new Error("The page has changed meanwhile. Press its field once more")
+      await this.ask("Input.insertText", { text })
+    }
+    const enter = softPressOf("insertLineBreak")!
+    for (const down of [true, false]) await this.ask("Input.dispatchKeyEvent", pressOf(down, enter, 0, this.isMac))
+  }
+
+  /** It has closed, or the person closes it. */
+  dropPopup(id: string): void {
+    this.#show({ popups: this.#view.popups.filter((one) => one.id !== id) })
   }
 
   /** Answers a dialog, or gives a field its value. Undefined: the person wants none of it. */
@@ -519,7 +588,8 @@ export class LivePage {
             canGoForward: currentIndex < entries.length - 1,
           })
           const told = `${url}\n${now.title}`
-          if (now.url === EMPTY || told === this.#told) return
+          // A small window is no tab, which would have an address.
+          if (now.url === EMPTY || told === this.#told || tabOf(this.#tabId) !== this.#tabId) return
           this.#told = told
           const params = {
             sessionId: this.#sessionId,
@@ -545,12 +615,13 @@ export class LivePage {
     "Page.frameNavigated": ({ frame }: { frame: Frame }) => {
       if (frame.parentId !== undefined) return
       this.#mainFrame = frame.id
+      this.#isLeftAlone = false
       const { lines, loads, problem } = this.#view
       this.#show({
         lines: lines.filter(({ id }) => id > this.#lastOfOld),
         loads: loads.filter(({ id }) => id === frame.loaderId),
         problem: frame.unreachableUrl === undefined ? undefined : problem,
-        ...{ inField: false, cursor: "default", asks: undefined },
+        ...{ inField: false, cursor: "default", asks: undefined, signIn: undefined },
       })
       this.#look()
     },
@@ -579,8 +650,8 @@ export class LivePage {
       windowFeatures: string[]
       userGesture: boolean
     }) => {
-      // In the app's own window it has opened by itself: see `popup` of the node's main/window/seen.ts.
-      if (this.#isHere && inOwnWindow(windowFeatures)) return
+      // It has opened by itself: in the app's own window as another one there, and elsewhere as `Veynode.popup` tells.
+      if ((this.#isHere || this.#opened?.popups) && inOwnWindow(windowFeatures)) return
       if (userGesture) this.onWindow?.(url)
     },
     // A link that was pressed with the middle button, or with the key for that. A script can do as if, without end.
@@ -592,6 +663,11 @@ export class LivePage {
     // The window says so of a page that it has itself.
     "Veynode.pressed": () => this.#pressed(),
     "Veynode.pointer": (pointer: WebPointer) => void this.#point(pointer),
+    "Veynode.popup": (popup: WebPopup) => {
+      const others = this.#view.popups.filter(({ id }) => id !== popup.id)
+      this.#show({ popups: [...others, popup] })
+    },
+    "Veynode.login": (login: WebLogin) => this.#show({ asks: { kind: "login", ...login } }),
     "Page.javascriptDialogOpening": ({ type, message, defaultPrompt: value = "" }: Dialog) => {
       // Before it leaves a page, a window asks by itself.
       if (!this.#isHere || type !== "beforeunload") this.#show({ asks: { kind: "dialog", type, message, value } })
@@ -607,6 +683,11 @@ export class LivePage {
       if ("cursor" in told) return this.#show({ cursor: told.cursor })
       if ("field" in told) return this.#show({ inField: told.field })
       if ("zoom" in told) return void (this.zoom = told.zoom || 1)
+      if ("signIn" in told) {
+        this.#pressedIn = told.signIn
+        this.#signsIn = called.executionContextId
+        return this.#offer()
+      }
       this.#askedIn = called.executionContextId
       if ("select" in told) this.#show({ asks: { kind: "select", ...told.select } })
       else this.#show({ asks: { kind: "picks", ...told.picks } })

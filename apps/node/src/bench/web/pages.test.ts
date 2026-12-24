@@ -10,7 +10,8 @@ import { type Viewer, WebPages } from "./pages";
 /**
  * Says what it is told, and answers as a browser does. `Test.end`: the page closes itself. `Test.alert`: it asks.
  * `Test.twice`: it asks, and once more after the answer. `Test.hang`: a script in it runs without an end.
- * It says `Test.sized` when it is told a size after a key.
+ * It says `Test.sized` when it is told a size after a key. `Test.popup`: it opens a small window. `Test.login`: its site
+ * asks for a name and a password.
  */
 const BROWSER = `
 import { appendFileSync } from "node:fs";
@@ -22,10 +23,14 @@ let hangs = false;
 let more = 0;
 let isPressed = false;
 let url = "about:blank";
+let page = "";
 const answers = {
-  "Target.createTarget": () => ({ targetId: "page" + ++count }),
+  "Target.createTarget": () => ({ targetId: (page = "page" + ++count) }),
   "Target.attachToTarget": () => ({ sessionId: "session" + ++count }),
-  "Test.end": () => say({ method: "Target.targetDestroyed", params: { targetId: "page" + (count - 1) } }),
+  "Test.end": () => say({ method: "Target.targetDestroyed", params: { targetId: page } }),
+  "Test.popup": () =>
+    say({ method: "Veynode.popup", params: { targetId: "popup", opener: page, width: 480, height: 600 } }),
+  "Test.login": () => say({ method: "Veynode.login", params: { targetId: page, id: 1, site: "staging.example" } }),
   "Test.alert": (sessionId) =>
     say({ method: "Page.javascriptDialogOpening", params: { url, type: "alert", message: "Sure?" }, sessionId }),
   "Test.twice": (sessionId) => { more = 1; answers["Test.alert"](sessionId); },
@@ -137,7 +142,7 @@ test.if(published() !== undefined)("a page that hangs is there for who comes bac
   await opened;
   watching.type(command("Test.hang"));
   watching.leave();
-  expect(await open().opened).toEqual({ engine: "Veynode" });
+  expect(await open().opened).toEqual({ engine: "Veynode", popups: true });
 });
 
 test.if(published() !== undefined)("a browser starts once the one before has ended", async () => {
@@ -146,6 +151,44 @@ test.if(published() !== undefined)("a browser starts once the one before has end
   await open().opened;
   await cleared;
   expect(ofPages().filter((line) => /^(start|end)$/.test(line))).toEqual(["start", "end", "start"]);
+});
+
+/** What the page's viewer hears of `method`, first. */
+const heard = (method: string, id = "tab") => {
+  const said = Promise.withResolvers<object>();
+  const ended = Promise.withResolvers<string | undefined>();
+  const send = (_kind: number, payload: Uint8Array) => {
+    const one = JSON.parse(new TextDecoder().decode(payload)) as { method?: string; params: object };
+    if (one.method === method) said.resolve(one.params);
+  };
+  const { watching, opened } = pages.open(id, false, { send, closed: (_taken, why) => ended.resolve(why) });
+  return { watching, opened, said: said.promise, ended: ended.promise };
+};
+
+test.if(published() !== undefined)(
+  "a small window of a page is there for who comes later, and ends with it",
+  async () => {
+    const first = heard("Veynode.popup");
+    await first.opened;
+    first.watching.type(command("Test.popup"));
+    expect(await first.said).toEqual({ id: "tab/popup", width: 480, height: 600 });
+    const popup = heard("", "tab/popup");
+    await popup.opened;
+    const next = heard("Veynode.popup");
+    expect(await next.said).toMatchObject({ id: "tab/popup" });
+    next.watching.type(command("Test.end"));
+    expect(await popup.ended).toBe("The page was closed");
+    expect(() => heard("", "tab/popup")).toThrow("This window has closed");
+  },
+);
+
+test.if(published() !== undefined)("a site that waits for a password asks who comes back too", async () => {
+  const first = heard("Veynode.login");
+  await first.opened;
+  first.watching.type(command("Test.login"));
+  await first.said;
+  first.watching.leave();
+  expect(await heard("Veynode.login").said).toEqual({ id: 1, site: "staging.example" });
 });
 
 const URL = "http://localhost:5173/";

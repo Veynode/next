@@ -200,8 +200,16 @@ export type Told =
   /** What a browser opens a window of its own for, which nobody would see there. */
   | { select: { options: { name: string; disabled: boolean }[]; chosen: number } }
   | { picks: { type: string; value: string } }
+  /** What was pressed belongs to a sign-in. */
+  | { signIn: SignIn }
   /** One that knows no phones is shown smaller than it is, and the person can make a part of it larger. */
   | { zoom: number }
+
+/**
+ * What a sign-in in a page asks for: a name, a password or both, or a code. `site`: where it goes, which can be another
+ * one than the page's when it is in a frame. `name`: what is written there already.
+ */
+export type SignIn = { site: string; name?: string | undefined; password: boolean; code: boolean }
 
 /** The name of what `watch` tells with, and of the world it runs in, where the page does not see it. */
 export const TELL = "veynodeTell"
@@ -212,7 +220,10 @@ export function watch(tellName: string): void {
     (globalThis as unknown as Record<string, (text: string) => void>)[tellName]?.(JSON.stringify(told))
   let cursor = ""
   let field = false
-  const world = globalThis as unknown as { veynodeAsked?: Element | undefined }
+  const world = globalThis as unknown as {
+    veynodeAsked?: Element | undefined
+    veynodeSignIn?: SignInFields | undefined
+  }
   const within = (e: Event) => e.composedPath()[0] as Element
 
   if (window === top) {
@@ -243,6 +254,48 @@ export function watch(tellName: string): void {
       (at instanceof HTMLElement && at.isContentEditable)
     if (isField !== field) say({ field: (field = isField) })
   }
+  const seen = (one: HTMLInputElement) =>
+    !one.disabled &&
+    !one.readOnly &&
+    one.offsetWidth > 1 &&
+    one.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+    one.closest("[aria-hidden=true]") === null
+  const is = (one: HTMLInputElement, word: string) =>
+    (one.getAttribute("autocomplete") ?? "").toLowerCase().split(/\s+/).includes(word)
+  const signInWith = (at: Element): SignInFields | undefined => {
+    const field = at.closest("label")?.control ?? at
+    if (!(field instanceof HTMLInputElement) || !seen(field)) return undefined
+    if (is(field, "one-time-code")) return { code: field }
+    // Many have no form: then it is the least there is around it with a password in it.
+    let around: Element | null = field.form ?? field.parentElement
+    while (!field.form && around?.parentElement && !around.querySelector("input[type=password]"))
+      around = around.parentElement
+    const inputs = [...(around?.querySelectorAll("input") ?? [])].filter(seen)
+    const passwords = inputs.filter(({ type }) => type === "password")
+    // Two are for a new one, which no password manager knows yet.
+    if (passwords.length > 1 || passwords.some((one) => is(one, "new-password"))) return undefined
+    const [password] = passwords
+    const texts = inputs.filter(({ type }) => /^(text|email|tel)$/.test(type))
+    const name =
+      texts.find((one) => is(one, "username")) ??
+      (password && texts.findLast((one) => inputs.indexOf(one) < inputs.indexOf(password)))
+    return field === name || field === password ? { name, password } : undefined
+  }
+  addEventListener(
+    "pointerdown",
+    (e) => {
+      const at = within(e)
+      const fields = at instanceof Element ? signInWith(at) : undefined
+      world.veynodeSignIn = fields
+      const { host } = document.location
+      if (!fields || !host) return
+      const { name, password, code } = fields
+      say({
+        signIn: { site: host, name: name?.value, password: password !== undefined, code: code !== undefined },
+      })
+    },
+    { capture: true, passive: true },
+  )
   addEventListener("focusin", look, true)
   addEventListener("focusout", () => setTimeout(look), true)
 
@@ -279,6 +332,21 @@ export function settle(chosen: number | string): void {
   else if (asked instanceof HTMLInputElement) asked.value = String(chosen)
   asked?.dispatchEvent(new Event("input", { bubbles: true, composed: true }))
   asked?.dispatchEvent(new Event("change", { bubbles: true }))
+}
+
+type SignInFields = {
+  name?: HTMLInputElement | undefined
+  password?: HTMLInputElement | undefined
+  code?: HTMLInputElement | undefined
+}
+
+/** Goes to a field of the sign-in that was pressed last, for what the person has written for it. False: it is gone. */
+export function goTo(which: keyof SignInFields): boolean {
+  const field = (globalThis as unknown as { veynodeSignIn?: SignInFields }).veynodeSignIn?.[which]
+  if (!field?.isConnected) return false
+  field.focus()
+  field.select()
+  return (field.getRootNode() as Document | ShadowRoot).activeElement === field
 }
 
 /**

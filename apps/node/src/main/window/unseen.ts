@@ -1,15 +1,30 @@
-import type { WebShow } from "@veynode/protocol";
-import { BrowserWindow, ipcMain, session, type WebContents, webContents } from "electron";
+import type { WebLoginAnswer, WebShow } from "@veynode/protocol";
+import {
+  BrowserWindow,
+  type BrowserWindowConstructorOptions,
+  type HandlerDetails,
+  ipcMain,
+  session,
+  type WebContents,
+  webContents,
+  type WindowOpenHandlerResponse,
+} from "electron";
 import { join } from "node:path";
 
 import { askInApp, browsing, HERE } from "./browsing";
+import { answerLogin, showsLogins } from "./logins";
 import type { Command, Pipe } from "./pipe";
-import { guestWith } from "./seen";
+import { guestWith, MOST_POPUPS } from "./seen";
 import { ask } from "./ask";
 import { Sessions } from "./sessions";
 
-/** `sessionId`: of who watches it. */
-type Shown = { window: BrowserWindow; sessionId?: string | undefined; encoder?: BrowserWindow | undefined };
+/** `sessionId`: of who watches it. `opener`: the page that has opened it, of a small window. */
+type Shown = {
+  window: BrowserWindow;
+  sessionId?: string | undefined;
+  encoder?: BrowserWindow | undefined;
+  opener?: string;
+};
 
 const ENCODERS = "encoder";
 /** An encoder begins a new one with each size: more than this it does not have. */
@@ -45,6 +60,11 @@ export class Unseen {
         if (encoder?.webContents === sender)
           pipe.tell("Veynode.frame", { data: Buffer.from(bytes).toString("base64") }, sessionId);
     });
+    showsLogins((page, login) => {
+      const targetId = String(page.id);
+      if (this.#pages.has(targetId)) pipe.tell("Veynode.login", { ...login, targetId });
+      return this.#pages.has(targetId);
+    });
   }
 
   /** Who watches would not get what a page has them keep, and here it would be asked where to put it. */
@@ -73,6 +93,7 @@ export class Unseen {
       const answer = { accept, ...(promptText !== undefined && { promptText }) };
       return await ask(guestWith(Number(targetId)), "Page.handleJavaScriptDialog", answer);
     }
+    if (method === "Veynode.login") return answerLogin(params as WebLoginAnswer);
     if (!method.startsWith("Veynode.")) {
       if (method === "Page.startScreencast") wake(this.#sessions.of(sessionId));
       return await this.#sessions.send(command);
@@ -98,9 +119,15 @@ export class Unseen {
         disableHtmlFullscreenWindowResize: true,
       },
     });
+    await window.loadURL("about:blank");
+    return this.#take({ window });
+  }
+
+  #take(shown: Shown): string {
+    const { window } = shown;
     const { webContents: page } = window;
     const targetId = String(page.id);
-    this.#pages.set(targetId, { window });
+    this.#pages.set(targetId, shown);
     /** By itself. */
     const ended = (how: string) => {
       if (!this.#pages.has(targetId)) return;
@@ -113,14 +140,37 @@ export class Unseen {
     askInApp(page);
     // Nobody is here to be asked whether what they wrote there may go.
     page.on("will-prevent-unload", (event) => event.preventDefault());
-    // Who watches hears of it (`Page.windowOpen`) and opens a tab.
-    page.setWindowOpenHandler(() => ({ action: "deny" }));
-    await window.loadURL("about:blank");
+    page.setWindowOpenHandler((wanted) => this.#popup(targetId, wanted));
     page.debugger.attach("1.3");
     // The first makes the second count.
     for (const [method, params] of [["Page.enable"], ["Page.addScriptToEvaluateOnNewDocument", NO_PRINT]] as const)
       page.debugger.sendCommand(method, params).catch(() => {});
     return targetId;
+  }
+
+  /**
+   * A small window of a page's own says something back to it, as after a sign-in: so there is one, which who watches the
+   * page sees over it. Of any other they hear (`Page.windowOpen`), and it gets a tab.
+   */
+  #popup(opener: string, { disposition }: HandlerDetails): WindowOpenHandlerResponse {
+    const popups = [...this.#pages.values()].filter((page) => page.opener !== undefined);
+    if (disposition !== "new-window" || popups.length >= MOST_POPUPS) return { action: "deny" };
+    const createWindow = (wanted: BrowserWindowConstructorOptions) => {
+      const { width = 520, height = 640, webPreferences } = wanted;
+      // The page that Electron has made for it, which its types leave out.
+      const { webContents: made } = wanted as { webContents?: WebContents };
+      const window = new BrowserWindow({
+        ...SEEN_BY_NOBODY,
+        ...{ width, height, frame: false },
+        ...(webPreferences && { webPreferences }),
+        ...(made && { webContents: made }),
+      });
+      window.webContents.setBackgroundThrottling(false);
+      const targetId = this.#take({ window, opener });
+      this.#pipe.tell("Veynode.popup", { targetId, opener, width, height });
+      return window.webContents;
+    };
+    return { action: "allow", createWindow };
   }
 
   #close(targetId: string): void {

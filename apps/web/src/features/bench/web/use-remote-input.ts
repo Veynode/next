@@ -74,15 +74,18 @@ export function useRemoteInput({
       })
     /** Whether the finger is on something to write in, as soon as the page has said so. */
     let willWrite = false
+    let byFinger = false
     const isFinger = (e: PointerEvent) => e.pointerType === "touch" || page.isTouched
 
     const down = (e: PointerEvent) => {
       el.setPointerCapture(e.pointerId)
       settle()
+      byFinger = e.pointerType === "touch"
       if (isFinger(e)) {
         setTouched(e.pointerType === "touch")
         fingers.put(e.pointerId, at(e))
         willWrite = false
+        page.touched()
         if (e.pointerType === "touch")
           void page.isFieldAt(at(e)).then(
             (is) => (willWrite = is),
@@ -116,9 +119,10 @@ export function useRemoteInput({
         )
       if (!isFinger(e)) mouse("mouseReleased", e, { button: BUTTONS[e.button] ?? "left", clickCount: last.times })
     }
-    // In the tap itself, or iOS shows no keyboard.
+    // In the tap itself, or iOS shows no keyboard. Once it is there, the fields for a sign-in can take it over.
     const click = () => {
       if (willWrite) field.current?.focus({ preventScroll: true })
+      if (byFinger) page.tapped()
     }
     let [rollX, rollY] = [0, 0]
     const wheel = (e: WheelEvent) => {

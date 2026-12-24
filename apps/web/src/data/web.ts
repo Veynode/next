@@ -1,4 +1,4 @@
-import { type BenchTab, type Method, type Params, type Results, WEB, type WindowBridge } from "@veynode/protocol"
+import { type BenchTab, type Method, type Params, type Results, tabOf, WEB, type WindowBridge } from "@veynode/protocol"
 
 type Request = <M extends Method>(method: M, params: Params<M>) => Promise<Results[M]>
 type Send = (channel: number, payload: Uint8Array) => void
@@ -62,7 +62,7 @@ export class WebStore {
   /** These tabs are the session's now, whichever they came from. */
   adopt(sessionId: string, tabs: BenchTab[]): void {
     for (const one of this.#viewers.values()) {
-      if (one.sessionId === sessionId || !tabs.some(({ id }) => id === one.tabId)) continue
+      if (one.sessionId === sessionId || !tabs.some(({ id }) => id === tabOf(one.tabId))) continue
       one.sessionId = sessionId
       one.viewer.moved(sessionId)
     }
@@ -71,7 +71,7 @@ export class WebStore {
   /** Ends the session's pages that have no tab any more, whichever device closed it. */
   keep(sessionId: string, tabs: BenchTab[]): void {
     for (const [channel, one] of this.#viewers) {
-      if (one.sessionId !== sessionId || tabs.some(({ id }) => id === one.tabId)) continue
+      if (one.sessionId !== sessionId || tabs.some(({ id }) => id === tabOf(one.tabId))) continue
       this.#viewers.delete(channel)
       this.request("channel/close", { channel }).catch(() => {})
       one.viewer.gone()

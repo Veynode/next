@@ -46,7 +46,7 @@ export async function bringSignIns(): Promise<void> {
 
 export async function keepSignIns(): Promise<void> {
   const { cookies } = (await ask("Network.getAllCookies")) as { cookies: Cookie[] };
-  const kept = cookies.filter(({ session }) => session).map(({ expires: _, ...cookie }) => cookie);
+  const kept = cookies.filter(({ session }) => session).map((cookie) => ({ ...cookie, expires: undefined }));
   const written = `${file()}.new`;
   writeFileSync(written, JSON.stringify(kept), { mode: 0o600 });
   renameSync(written, file());
