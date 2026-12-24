@@ -108,7 +108,7 @@ type Asked = {
   give: (answer: Given) => void;
   by: By;
   asking: Asking;
-  takeover?: (Takeover & { runs?: true }) | undefined;
+  takeover?: (Takeover & { runs?: true | undefined }) | undefined;
   /** Puts a secret in its place. It is gone once the person gave one. */
   put?: ((secret: string) => Promise<void>) | undefined;
 };
@@ -660,13 +660,17 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.terminals.run(terminal.tabId);
     asked.takeover = { ...asked.takeover, runs: true };
     this.#setStatus(this.session.status);
-    this.terminals
+    void this.terminals
       .isOver(terminal.tabId, () => this.#asked.get(requestId) === asked)
-      .then(
-        (isOver) => isOver && asked.give({ kind: "handed_back", done: true, ended: true }),
-        // Its tab was closed. The person can still say how it went.
-        () => {},
-      );
+      // Its tab was closed.
+      .catch(() => false)
+      .then((isOver) => {
+        if (isOver) return asked.give({ kind: "handed_back", done: true, ended: true });
+        if (this.#asked.get(requestId) !== asked) return;
+        // Nobody knows when it ends. The person can still say how it went.
+        asked.takeover = { ...asked.takeover!, runs: undefined };
+        this.#setStatus(this.session.status);
+      });
   }
 
   /** Puts a secret where the question says, once. An error says why it is not there. */
