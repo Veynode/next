@@ -96,12 +96,17 @@ function whatIsWrong(
 function Permissions({ place }: { place: Place }) {
   const { data: status } = useQuery(computerUseQuery(place))
   const { isHere, view } = place
-  if (view.status !== "online" || !view.config.computerUse) return null
+  if (view.status !== "online") return null
   if (!status?.available || status.missing.length === 0 || status.program === undefined) return null
   const name = isHere ? "this computer" : place.name
   return (
     <section className="flex flex-col gap-2">
       <h3 className="px-3 text-sm font-medium max-md:text-base">Allow it on {name}</h3>
+      {!view.config.computerUse && (
+        <p className="px-3 text-sm text-muted-foreground">
+          Remote control needs this too, also while agents cannot use the apps there.
+        </p>
+      )}
       <Rows>
         {(["accessibility", "screen_recording"] as const).map((permission) => (
           <Permission
