@@ -7,8 +7,27 @@ import { TitleBar } from "./Page"
 
 const loads: (() => Promise<unknown>)[] = []
 
-/** Once the first page is drawn: gets the code of all the others, so that it is there when they are opened. */
-export const loadTheRest = () => loads.forEach((load) => void load().catch(() => {}))
+/** Only bars in the place of what is to come, or the page's own script is still on its way. */
+export const isWaiting = () => document.querySelector('[data-slot="skeleton"], [data-slot="waiting-page"]') !== null
+
+/** So long the rest waits for the first page, which may itself wait for a computer that does not answer. */
+const REST_MS = 10_000
+
+let restIsHere: () => void
+/** The rest has been loaded, as far as it could be. */
+export const theRest = new Promise<void>((resolve) => (restIsHere = resolve))
+
+/**
+ * Once the first page has what it shows: gets the code of all the others, so that it is there when they are opened.
+ * They are a hundred files, and on a slow line what the page waits for would come after them.
+ */
+export async function loadTheRest(): Promise<void> {
+  const latest = performance.now() + REST_MS
+  do await new Promise((done) => setTimeout(done, 100))
+  while (isWaiting() && performance.now() < latest)
+  await Promise.allSettled(loads.map((load) => load()))
+  restIsHere()
+}
 
 /**
  * A part of the app whose code is not in the first script. `waiting`: what is in its place until that is there.

@@ -1,5 +1,6 @@
 import { useMode } from "@veynode/navigation/react"
 import { motion, SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu, Sticker } from "@veynode/ui"
+import { useEffect } from "react"
 
 import { usePageIsOld } from "../../data/new-page"
 import { useNode, useNodes } from "../../data/node"
@@ -14,7 +15,8 @@ import { Computers } from "../bench/Computers"
 import { GlobalRow } from "../bench/GlobalRow"
 
 /** With what a long list needs, which the first script has no room for. */
-const SessionList = later(async () => (await import("../agents/SessionList")).SessionList, <SessionListSkeleton />)
+const getSessionList = async () => (await import("../agents/SessionList")).SessionList
+const SessionList = later(getSessionList, <SessionListSkeleton />)
 
 /** Seldom there. */
 const UsedComputers = later(async () => (await import("./UsedComputers")).UsedComputers, null)
@@ -35,6 +37,8 @@ export function ChatsPage() {
   const { status } = useNode()
   const { places, sessions } = useNodes()
   const pageIsOld = usePageIsOld()
+  // While the computers say what is in it, not after.
+  useEffect(() => void getSessionList().catch(() => {}), [])
   // On a wide screen the page beside the list says it.
   const phone = useMode() === "stack"
   const start = useNeverStarted() && phone

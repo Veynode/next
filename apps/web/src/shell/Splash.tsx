@@ -2,6 +2,7 @@ import { useSetAtom } from "jotai"
 import { useEffect, useState } from "react"
 
 import { useNode } from "../data/node"
+import { isWaiting } from "./later"
 import { Logo } from "./Logo"
 import { savedAtom, savedKey } from "./use-saved"
 
@@ -31,9 +32,6 @@ setTimeout(()=>delete root.dataset.hasScript,${GRACE_MS})}}catch{}`
  * Without the logo only so long that no bars flash up.
  */
 const WAIT_MS = { withLogo: 1500, without: 200 }
-
-/** Only bars in the place of what is to come, or the page's own script is still on its way. */
-const isWaiting = () => document.querySelector('[data-slot="skeleton"], [data-slot="waiting-page"]') !== null
 
 /**
  * The logo, which the build writes into every document: it is there until the app has started and the page has what it
