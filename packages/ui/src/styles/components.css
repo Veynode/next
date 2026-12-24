@@ -202,6 +202,9 @@
 [data-slot="dropdown-menu-label"] {
   padding-inline: 10px;
 }
+[data-slot="dropdown-menu-group"]:not(:first-child) {
+  padding-top: 6px;
+}
 /* In a searched menu the field keeps the focus: only this attribute says which row is meant. */
 [role^="menuitem"][data-slot^="dropdown-menu-"][data-highlighted] {
   background: var(--accent);

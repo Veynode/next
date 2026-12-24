@@ -41,11 +41,41 @@ test("a default that stands for no model in the list stays as it is", () => {
   expect(more).toEqual([])
 })
 
-test("a very long list is searched, and the menu itself has the chosen one", () => {
-  const many = Array.from({ length: 170 }, (_, i): [string, string] => [`lab/m${i}`, `Lab / Model ${i}`])
-  const { name, first, more, search } = modelsOf(model("lab/m99", many))
+const many = (name: (i: number) => string) =>
+  Array.from({ length: 170 }, (_, i): [string, string] => [`lab${i % 2}/m${i}`, name(i)])
+
+test("a very long list is searched, by provider, and the menu itself has the chosen one", () => {
+  const { name, first, more, search } = modelsOf(
+    model(
+      "lab1/m99",
+      many((i) => `Lab ${i % 2} / Model ${i}`),
+    ),
+  )
   expect(search).toBe(true)
   expect(name).toBe("Model 99")
-  expect(first).toEqual([{ value: "lab/m99", name: "Model 99", description: "Lab" }])
+  expect(first).toEqual([{ value: "lab1/m99", name: "Model 99", description: "Lab 1" }])
   expect(more).toHaveLength(170)
+  expect(more[1]).toEqual({ value: "lab1/m1", name: "Model 1", group: "Lab 1" })
+})
+
+test("of one provider they are by who made them, and those that choose by themselves come first", () => {
+  const all: [string, string][] = [
+    ["kilo/amazon", "Kilo Gateway/Amazon Ergo"],
+    ...many((i) => `Kilo Gateway/Lab ${i % 2}: Model ${i}`),
+    ["kilo/free", "Kilo Gateway/Auto Free"],
+  ]
+  const { name, first, more } = modelsOf(model("lab1/m99", all))
+  expect(name).toBe("Model 99")
+  expect(first).toEqual([
+    { value: "lab1/m99", name: "Model 99", description: "Lab 1" },
+    { value: "kilo/free", name: "Auto Free" },
+  ])
+  expect(more[0]).toEqual({ value: "kilo/free", name: "Auto Free" })
+  expect(more[1]).toEqual({ value: "lab0/m0", name: "Model 0", group: "Lab 0" })
+  expect(more.at(-1)).toEqual({ value: "kilo/amazon", name: "Amazon Ergo", group: "Others" })
+  expect(modelsOf(model("kilo/free", all)).first).toHaveLength(1)
+})
+
+test("a slash in a name is only one of a provider's when the model's id has it too", () => {
+  expect(modelsOf(model("a", [["a", "Fast/cheap"]])).name).toBe("Fast/cheap")
 })

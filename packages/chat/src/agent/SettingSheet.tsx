@@ -22,7 +22,16 @@ import { cn } from "cn"
 import { ChevronLeftIcon } from "lucide-react"
 import { type ComponentProps, type ReactNode, useLayoutEffect, useRef, useState } from "react"
 
-import { type Choice, choicesOf, nameOf, type OnConfigure, type Select, SettingTrigger, type Switch } from "./choices"
+import {
+  type Choice,
+  choicesOf,
+  inGroups,
+  nameOf,
+  type OnConfigure,
+  type Select,
+  SettingTrigger,
+  type Switch,
+} from "./choices"
 
 type SheetPage = {
   title: string
@@ -176,7 +185,22 @@ function useTurn(shown: string) {
 }
 
 /** The rows of one setting. */
-export function ChoiceRows({
+export function ChoiceRows(rows: Parameters<typeof Rows>[0]) {
+  const groups = inGroups(rows.choices)
+  if (groups.every(([group]) => group === undefined)) return <Rows {...rows} />
+  return (
+    <div className="flex flex-col gap-4">
+      {groups.map(([group = "", inside]) => (
+        <section key={group} className="flex flex-col gap-1.5">
+          {group && <h3 className="px-3.5 text-sm text-muted-foreground">{group}</h3>}
+          <Rows {...rows} choices={inside} />
+        </section>
+      ))}
+    </div>
+  )
+}
+
+function Rows({
   value,
   choices,
   brief = false,
@@ -262,10 +286,10 @@ type SeveralRowsProps = { options: SessionConfigOption[]; onConfigure: OnConfigu
 /** Those of a long list, under a field that leaves the ones with its words. */
 export function SearchedRows({ label, empty, ...rows }: Parameters<typeof ChoiceRows>[0] & SearchedProps) {
   const [words, setWords] = useState("")
-  const inName = ({ name }: Choice) => hasWords(name, words)
+  // What is only said about a choice may be cut off: it comes after the names and their headings.
+  const inName = ({ group = "", name }: Choice) => hasWords(`${group} ${name}`, words)
   const found = rows.choices
     .filter((choice) => inName(choice) || hasWords(`${choice.name} ${choice.description ?? ""}`, words))
-    // What is only said about a choice may be cut off: it comes after the names.
     .sort((a, b) => Number(inName(b)) - Number(inName(a)))
   return (
     <div className="flex min-h-0 flex-col gap-3">

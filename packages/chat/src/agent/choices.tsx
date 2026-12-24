@@ -2,6 +2,7 @@ import type { SessionConfigOption, SessionConfigSelectOption } from "@veynode/pr
 import {
   Button,
   DialogTrigger,
+  DropdownMenuGroup,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -39,18 +40,25 @@ export const modeNameOf = (mode: Select) => nameOf(mode).replace(/ permissions$/
 export const settingOf = (config: SessionConfigOption[], category: string): Select | undefined =>
   config.find((option): option is Select => option.type === "select" && option.category === category)
 
-/** What the model is called that the agent uses now. */
-export function modelNameOf(config: SessionConfigOption[]): string | undefined {
-  const model = settingOf(config, "model")
-  return model && nameOf(model)
-}
-
 export type Choice = {
   value: string
   name: string
   description?: string | null | undefined
   /** A word beside the name. */
   note?: string | undefined
+  /** What the ones beside it have in common with it, as a heading over them. */
+  group?: string | undefined
+}
+
+/** Those under one heading after another, in their order. */
+export function inGroups(choices: Choice[]): [group: string | undefined, choices: Choice[]][] {
+  const groups = new Map<string | undefined, Choice[]>()
+  for (const choice of choices) {
+    const known = groups.get(choice.group)
+    if (known) known.push(choice)
+    else groups.set(choice.group, [choice])
+  }
+  return [...groups]
 }
 
 /** A quiet button under the composer. */
@@ -107,25 +115,45 @@ export function Choices({
   brief?: boolean
   onChoose: (value: string) => void
 }) {
+  const items = (some: Choice[]) =>
+    some.map((choice) => <ChoiceItem key={choice.value} choice={choice} brief={brief} />)
   return (
     <DropdownMenuRadioGroup value={value} onValueChange={(chosen: string) => onChoose(chosen)}>
       {label && <DropdownMenuLabel>{label}</DropdownMenuLabel>}
-      {choices.map((choice) => (
-        <DropdownMenuRadioItem key={choice.value} value={choice.value} closeOnClick>
-          <span className="min-w-0">
-            <span className="flex gap-2">
-              <span className="truncate">{choice.name}</span>
-              {choice.note && <span className="flex-none text-muted-foreground">{choice.note}</span>}
-            </span>
-            {choice.description && (
-              <span className={cn("text-sm text-muted-foreground", brief ? "block truncate" : "line-clamp-3")}>
-                {choice.description}
-              </span>
-            )}
-          </span>
-        </DropdownMenuRadioItem>
-      ))}
+      {inGroups(choices).map(([group, inside]) =>
+        group === undefined ? (
+          items(inside)
+        ) : (
+          <DropdownMenuGroup key={group}>
+            <DropdownMenuLabel>{group}</DropdownMenuLabel>
+            {items(inside)}
+          </DropdownMenuGroup>
+        ),
+      )}
     </DropdownMenuRadioGroup>
+  )
+}
+
+function ChoiceItem({ choice, brief }: { choice: Choice; brief: boolean }) {
+  return (
+    <DropdownMenuRadioItem
+      value={choice.value}
+      // The heading is found with it.
+      label={choice.group && `${choice.group} ${choice.name}`}
+      closeOnClick
+    >
+      <span className="min-w-0">
+        <span className="flex gap-2">
+          <span className="truncate">{choice.name}</span>
+          {choice.note && <span className="flex-none text-muted-foreground">{choice.note}</span>}
+        </span>
+        {choice.description && (
+          <span className={cn("text-sm text-muted-foreground", brief ? "block truncate" : "line-clamp-3")}>
+            {choice.description}
+          </span>
+        )}
+      </span>
+    </DropdownMenuRadioItem>
   )
 }
 
