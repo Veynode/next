@@ -222,6 +222,8 @@ export function useHands({
       fingers.up(id, lost)
       rolls.leave()
     }
+    /** Of the mouse. When several were down, the end is told of the last one only. */
+    let clicked: number | undefined
     const down = (e: PointerEvent) => {
       if (!(e.currentTarget instanceof HTMLElement) || !(e.target instanceof Element)) return
       e.currentTarget.setPointerCapture(e.pointerId)
@@ -246,8 +248,11 @@ export function useHands({
       e.preventDefault()
       field.current?.focus({ preventScroll: true })
       follow(e)
+      // The computer knows no others, such as the one that goes back.
+      clicked = pressed[e.button]
+      if (clicked === undefined) return
       tellModifiers(e)
-      button(true, pressed[e.button] ?? 1)
+      button(true, clicked)
     }
     const move = (e: PointerEvent) => {
       movesAt = e.timeStamp
@@ -265,7 +270,9 @@ export function useHands({
     const up = (e: PointerEvent) => {
       if (isFinger(e)) return
       follow(e)
-      button(false, pressed[e.button] ?? 1)
+      if (clicked === undefined) return
+      button(false, clicked)
+      clicked = undefined
     }
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
