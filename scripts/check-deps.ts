@@ -81,9 +81,12 @@ function checkoutOf(path: string): string | undefined {
 const [asked] = process.argv.slice(2);
 // Without a file it is this one: a worktree is in the folder of another checkout.
 const ROOT = (asked !== undefined && checkoutOf(asked)) || resolve(import.meta.dir, "..");
-/** Static imports start a line, as oxfmt puts them, so comments and strings do not count. The last kind is CSS. */
+/**
+ * Static imports start a line, as oxfmt puts them, so comments and strings do not count. The last two are the file of a
+ * worker, and CSS.
+ */
 const IMPORT =
-  /^(?:import|export)\s*(?:[\w$*\s,]|\{[^}]*\})*?from\s*["']([^"']+)["']|^import\s*["']([^"']+)["']|\b(?:import|require)\(\s*["'`]([^"'`]+)["'`]|^@(?:import|source|reference)\s+["']([^"']+)["']/gm;
+  /^(?:import|export)\s*(?:[\w$*\s,]|\{[^}]*\})*?from\s*["']([^"']+)["']|^import\s*["']([^"']+)["']|\b(?:import(?:\.meta\.glob)?|require)\(\s*["'`]([^"'`]+)["'`]|\bnew URL\(\s*["']([^"']+)["'],\s*import\.meta\.url|^@(?:import|source|reference)\s+["']([^"']+)["']/gm;
 
 type Workspace = { short: string; dir: string; isApp: boolean; deps: string[]; exports: string[] };
 
@@ -156,7 +159,7 @@ for (const w of workspaces) {
         `${rel}/${file}: "${layer}" is no layer of ${w.short} (${order}). Put it in one of these, or ask first`,
       );
     for (const m of text.matchAll(IMPORT)) {
-      const spec = m[1] ?? m[2] ?? m[3] ?? m[4] ?? "";
+      const spec = m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? "";
       const where = `${rel}/${file}:${text.slice(0, m.index).split("\n").length}: "${spec}"`;
       for (const [what, place, instead] of FORBIDDEN)
         if (!isTest && what.test(spec) && place.test(`${rel}/${file}`))
