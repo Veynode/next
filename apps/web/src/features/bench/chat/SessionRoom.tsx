@@ -28,6 +28,7 @@ import { toast } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
+import { Disconnected } from "../../../data/link"
 import { useOfSession, usePlace, useSession } from "../../../data/node"
 import { type Place, placeKey } from "../../../data/nodes"
 import { keepSent } from "../../../data/pictures"
@@ -129,6 +130,18 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
       tell(error as Error)
     }
   }
+  const runShell = async (command: string) => {
+    try {
+      await there.request("session/shell", { sessionId, command })
+    } catch (error) {
+      if (!(error instanceof Disconnected) || status !== "online") throw error
+      // Nobody knows whether it arrived. Back in the composer by itself it would be run twice; gone, it is to be typed again.
+      toast.offer("The connection was lost", "Put back", () => unsent.add(sessionId, `!${command}`), {
+        sticker: "laptop",
+        detail: `This may still run, and its output then comes to the chat: ${command}`,
+      })
+    }
+  }
   const openTab = useOpenTab(beside)
   const openFile = useOpenFile(session, session.parentSessionId)
   const openSteps = useOpenSteps(sessionId)
@@ -174,11 +187,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                 onAside={isSide ? undefined : askAside}
                 onAfresh={startAfresh}
                 // An older node does not know it, and its agent gets the words. 0: it has not said yet which it is.
-                onShell={
-                  protocol > 0 && protocol < COMPOSER_PROTOCOL
-                    ? undefined
-                    : (command) => there.request("session/shell", { sessionId, command })
-                }
+                onShell={protocol > 0 && protocol < COMPOSER_PROTOCOL ? undefined : runShell}
                 onRecall={() => there.request("session/prompts", { sessionId })}
                 place={place}
                 beside={beside}
@@ -217,6 +226,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                   waiting={{
                     queue: state.queue,
                     later: state.later,
+                    goesOnAt: state.goesOnAt,
                     onTakeBack: takeQueue,
                     onSendNow: () => stop.mutate({ sessionId }),
                     onTakeLater: (id) => void takeBack([id]),

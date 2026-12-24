@@ -45,6 +45,13 @@ test("another agent hears what was said and which steps were taken, in order", (
   );
 });
 
+test("what an agent without message ids says after its turn is a message of its own", () => {
+  const text = textOf(
+    log(prompt("Build it"), says("Done."), { type: "turn_end", stopReason: "end_turn" }, says("Built.")),
+  );
+  expect(text).toContain("Agent:\nDone.\n\nAgent:\nBuilt.");
+});
+
 test("of a long conversation the older steps are left out first, and all of it is in a file", () => {
   const steps = Array.from({ length: 1500 }, (_, i) =>
     update({ sessionUpdate: "tool_call", toolCallId: `${i}`, title: `step ${i} ${"x".repeat(100)}` }),

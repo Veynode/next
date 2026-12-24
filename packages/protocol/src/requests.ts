@@ -399,8 +399,17 @@ const requestSchemas = {
   }),
   /** The App reads a resource of its own server. */
   "app/read": z.object({ sessionId, appId, uri: z.string() }),
-  /** What the agent gets to know with the next prompt, in place of what this App said before. Null: nothing. */
-  "app/note": z.object({ sessionId, appId, text: z.string().max(100_000).nullable() }),
+  /**
+   * What the agent gets to know with the next prompt, in place of what this App said before. Null: nothing. Not
+   * `pressed`: nobody has pressed anything in this copy of the App since it loaded, so what the person did in another one
+   * stays. Older pages do not say it.
+   */
+  "app/note": z.object({
+    sessionId,
+    appId,
+    text: z.string().max(100_000).nullable(),
+    pressed: z.boolean().optional(),
+  }),
   /** Installs an App that comes with Veynode, or uninstalls it: then its tab goes from every session. */
   "own_app/set": z.object({ app: z.enum(OWN_APPS), installed: z.boolean() }),
   /** Goes into `config.json`. What is not named stays. `icon`, `name`: null for the usual one. */

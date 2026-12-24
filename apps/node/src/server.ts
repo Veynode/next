@@ -771,7 +771,7 @@ export function serve(options: ServerOptions) {
       sessions.get(sessionId).apps.call(appId, tool, args, how),
     "app/read": (params) => sessions.get(params.sessionId).apps.read(params.appId, params.uri),
     "app/note": (params) => {
-      sessions.get(params.sessionId).apps.note(params.appId, params.text);
+      sessions.get(params.sessionId).apps.note(params.appId, params.text, params.pressed);
       return null;
     },
     "own_app/set": (params) => {

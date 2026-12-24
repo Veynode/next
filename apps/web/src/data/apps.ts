@@ -125,7 +125,7 @@ export class AppStore {
         }
       },
       onRead: (uri) => this.#request("app/read", { ...at, uri }),
-      onNote: (text) => void this.#request("app/note", { ...at, text }).catch(() => {}),
+      onNote: (text, pressed) => void this.#request("app/note", { ...at, text, pressed }).catch(() => {}),
       // In the composer, where the person reads it, changes it and sends it. Without an agent that is a new chat's.
       onMessage: (text) => {
         if (this.#hasAgent(at.sessionId)) return unsent.add(at.sessionId, text)

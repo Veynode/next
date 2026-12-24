@@ -1,4 +1,4 @@
-import { editsIn, runs, type Step, textOf } from "./steps"
+import { cameToNothing, editsIn, runs, type Step, textOf } from "./steps"
 import { type ImageItem, type TextItem, type Timeline, type TimelineItem, waits } from "./timeline"
 
 /** A prompt this long after the one before has its time above it. */
@@ -316,9 +316,9 @@ function fileOf(item: TimelineItem, id: string): number | undefined {
   return index === -1 ? undefined : index
 }
 
-/** A call that fails tells of no files any more. */
+/** A call that fails or is stopped may tell of no files any more. */
 const hadFile = (item: TimelineItem, id: string): boolean =>
-  item.kind === "tool" && item.status === "failed" && id.replace(/ \d+$/, "") === item.id
+  item.kind === "tool" && cameToNothing(item) && id.replace(/ \d+$/, "") === item.id
 
 const MINUTE = 60_000
 let made: { at: number; timeOf: (at: number) => string } | undefined

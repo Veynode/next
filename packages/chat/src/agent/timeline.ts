@@ -612,9 +612,12 @@ function update(timeline: Growing, said: SessionUpdate, base: { id: string; seq:
       const text = textOf(content)
       if (!text) return
       const last = lastOf(timeline, parent)
-      // The same message goes on, unless something came between its parts.
       const sizes = linkedSizesOf(content)
-      if (last?.kind === "text" && (!messageId || !last.messageId || last.messageId === messageId))
+      // The same message goes on, unless something came between its parts: without a name for it, also the turn's end.
+      if (
+        last?.kind === "text" &&
+        (messageId && last.messageId ? last.messageId === messageId : last.turnEndedAt === undefined)
+      )
         return replace(timeline, last, {
           ...last,
           text: last.text + text,

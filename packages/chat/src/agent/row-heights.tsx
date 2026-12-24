@@ -11,8 +11,9 @@ import { TakeoverCard } from "../parts/TakeoverCard"
 import { AgentRow, NONE } from "./AgentRow"
 import { labelOf } from "./option-label"
 import { madeHeight, sentHeight, sizeAt } from "./picture-size"
-import { answeredOf, askedOf } from "./QuestionCard"
+import { answeredOf } from "./QuestionCard"
 import type { Field } from "./question-fields"
+import { askedIn, askedOf } from "./question-form"
 import {
   type Picture,
   type PlanItem,
@@ -26,7 +27,7 @@ import {
 } from "./timeline"
 import type { Row } from "./rows"
 import { givenOf } from "./SecretCard"
-import { textOf } from "./steps"
+import { cameToNothing, textOf } from "./steps"
 import { TurnEnd } from "./TurnEnd"
 import { rowsOfWorkflow } from "./workflow"
 
@@ -258,14 +259,17 @@ const question: Sample<(item: QuestionItem) => number | undefined> = {
     const toggled = textIn(toggle)
     const inputHeight = line(input)
     const end = heightOf(buttons)
-    const fieldHeight = (one: Field) => {
-      if ("choices" in one) return byType[one.type](askedOf(one), one.choices)
-      if (one.type !== "boolean") return inputHeight(one.label)
+    const fieldHeight = (one: Field, words: string) => {
+      if ("choices" in one) return byType[one.type](words, one.choices)
+      if (one.type !== "boolean") return inputHeight(words)
       const height = toggled.height(one.label)
       return height === undefined ? undefined : Math.max(least, height)
     }
-    return ({ message, fields }) =>
-      sum([around, gap * (fields.length + 1), messageHeight(message), ...fields.map(fieldHeight), end])
+    return ({ message, fields }) => {
+      const asked = askedIn(fields)
+      const heights = fields.map((one) => fieldHeight(one, asked(one)))
+      return sum([around, gap * (fields.length + 1), messageHeight(message), ...heights, end])
+    }
   },
 }
 
@@ -418,7 +422,7 @@ function heightInside(
             command === undefined ? undefined : text,
           )
         : 0
-      if (diffs > 0 && status !== "failed") return asks || plan ? undefined : by.files(diffs)
+      if (diffs > 0 && !cameToNothing(item)) return asks || plan ? undefined : by.files(diffs)
       if (plan) return sum([by.agreed(text), card])
       const opens = command !== undefined || text !== "" || item.pictures !== undefined || nested.length > 0
       // What it is about is open above the question, unless the card shows it.
