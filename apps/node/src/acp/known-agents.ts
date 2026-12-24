@@ -236,7 +236,12 @@ export class KnownAgents {
     this.#store.set(id, { name, icon, program: { command: "", env: {} }, gone: true });
     // First: it ends in its chats, and Windows deletes no program that runs.
     this.#tell(id);
-    tidyAway(join(this.#folder, id));
+    try {
+      tidyAway(join(this.#folder, id));
+    } catch (error) {
+      // `#tidy` does it at the next start.
+      console.warn(`The files of ${name} cannot be deleted yet:`, error);
+    }
   }
 
   async signIns(id: string): Promise<AgentSignIn[]> {
