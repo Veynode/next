@@ -85,6 +85,9 @@ export class Sessions {
     servers.onChange((which) => {
       if (which === "servers") this.serversChanged();
     });
+    agents.onChange((stale) => {
+      for (const one of agentsOf()) if (stale !== undefined && one.session.agent === stale) one.agentChanged();
+    });
     const records = store.all();
     this.global = new Global(this.#around, records.find(({ isSidebar }) => isSidebar) ?? this.#newGlobal());
     for (const record of records) {

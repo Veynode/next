@@ -371,6 +371,13 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (this.#draft) this.prepare();
   }
 
+  /** Its agent was removed, or its code was changed: then it starts anew once it rests. */
+  agentChanged(): void {
+    if (this.#program.installed?.() !== false) return this.serversChanged();
+    this.cancel().catch(() => {});
+    this.#disconnect();
+  }
+
   /** Sends a prompt now. While the agent works it waits, for `#steer` or the end of the turn. */
   prompt(content: PromptContent[], id?: string): void {
     if (id !== undefined && this.hasHeard(id)) return;

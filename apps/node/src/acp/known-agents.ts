@@ -63,7 +63,7 @@ export class KnownAgents {
   readonly #ways = new Map<string, AuthMethod[]>();
   /** Ends the sign-in in the browser that somebody waits for. */
   readonly #signingIn = new Map<string, AbortController>();
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Set<(stale?: string) => void>();
 
   /** `own`: those Veynode knows by itself. `home`: the folder with the node's data. */
   constructor(own: AgentProgram[], home: string, registry = new AgentRegistry()) {
@@ -75,8 +75,8 @@ export class KnownAgents {
     this.#tidy();
   }
 
-  /** One came or went. */
-  onChange(listener: () => void): void {
+  /** One came or went. `stale`: the id of one that was removed or whose code was changed, so what runs of it is old. */
+  onChange(listener: (stale?: string) => void): void {
     this.#listeners.add(listener);
   }
 
@@ -190,7 +190,10 @@ export class KnownAgents {
 
   /** Starts one the person added once more, after its code was changed. */
   async again(name: string): Promise<boolean> {
-    return await this.#look(ownId(name));
+    const id = ownId(name);
+    const isSignedIn = await this.#look(id);
+    this.#tell(id);
+    return isSignedIn;
   }
 
   remove(id: string): void {
@@ -201,7 +204,7 @@ export class KnownAgents {
     // Its command may have a secret in it.
     this.#store.set(id, { name, icon, program: { command: "", env: {} }, gone: true });
     rmSync(join(this.#folder, id), { recursive: true, force: true });
-    this.#tell();
+    this.#tell(id);
   }
 
   async signIns(id: string): Promise<AgentSignIn[]> {
@@ -378,8 +381,8 @@ export class KnownAgents {
     }
   }
 
-  #tell(): void {
-    for (const listener of this.#listeners) listener();
+  #tell(stale?: string): void {
+    for (const listener of this.#listeners) listener(stale);
   }
 
   /** Takes away the versions from before, which an agent may have run from until the node ended. */

@@ -272,6 +272,7 @@ let program: AgentProgram;
 let engineFile: string | undefined;
 /** What was done about this computer's sleep. */
 let sleep: ("held off" | "let go")[];
+let agents: KnownAgents;
 let node: ReturnType<typeof serve>;
 const sockets: WebSocket[] = [];
 
@@ -280,7 +281,7 @@ const start = (port = 0, key = "") =>
     port,
     key,
     origins: [ORIGIN],
-    agents: new KnownAgents([program, { ...program, id: "other", name: "Other" }], join(home, "data")),
+    agents: (agents = new KnownAgents([program, { ...program, id: "other", name: "Other" }], join(home, "data"))),
     store: new SessionStore(join(home, "data")),
     folderIcons: new FolderIconStore(join(home, "data")),
     pushes: new PushStore(join(home, "data")),
@@ -1308,6 +1309,26 @@ test("another agent goes on with a chat, and each hears once what it has not see
   expect(back).toMatch(/know by it\.\n\nPerson:\nsecond\n.*You said third\n<\/veynode_context>, fourth$/s);
   const { events } = await after.ask("session/open", { sessionId, after: 0 });
   expect(events.flatMap((one) => (one.type === "agent" ? [one.name] : []))).toEqual(["Other", "Fake"]);
+});
+
+test("an agent whose code was changed starts anew in its chats, and one that was removed ends in them", async () => {
+  const { ask, entry } = await browser();
+  await ask("agent/add", { name: "Mine", command: program.command().join(" "), env: {} });
+  const { id } = agents.installed().find(({ name }) => name === "Mine")!;
+  const { id: sessionId } = await ask("session/create", { agent: id, cwd: home, config: {} });
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/prompt", { sessionId, prompt: text("one") });
+  await entry("turn_end");
+  const before = pids().filter(runs);
+  await agents.again("Mine");
+  await eventually(() => !before.some(runs));
+  await ask("session/prompt", { sessionId, prompt: text("wait") });
+  await eventually(() => readFileSync(join(home, "prompted"), "utf8").includes("wait"));
+  await ask("agent/remove", { id });
+  expect(await entry("turn_end", 2)).toMatchObject({ stopReason: "cancelled" });
+  await eventually(() => !pids().some(runs));
+  await ask("session/prompt", { sessionId, prompt: text("two") });
+  expect(await entry("error")).toMatchObject({ message: expect.stringContaining("Mine is not installed") });
 });
 
 test("an agent keeps its chat while it works, or while something of it runs in the background", async () => {
