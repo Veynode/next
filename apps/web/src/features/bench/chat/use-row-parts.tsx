@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import type { DrawLinkedPicture, DrawPicture, RowParts } from "@veynode/chat"
 import type { ToolItem } from "@veynode/chat/log"
 import type { Answer, Session } from "@veynode/protocol"
-import { useCallback } from "react"
+import { useCallback, useMemo } from "react"
 
 import { Disconnected } from "../../../data/link"
 import { useOfSession, usePlace } from "../../../data/node"
@@ -36,6 +36,17 @@ export function useRowParts({ id: sessionId, cwd }: Session): RowParts {
     () => there.request("session/retry", { sessionId }).then(() => {}, tell),
     [there, sessionId],
   )
+  const goesOnAt = useOfSession(sessionId, ({ state }) => state.goesOnAt)
+  const goOn = useMemo(
+    () =>
+      goesOnAt === undefined
+        ? undefined
+        : {
+            at: goesOnAt,
+            onChange: (on: boolean) => there.request("session/go_on", { sessionId, on }).then(() => {}, tell),
+          },
+    [there, sessionId, goesOnAt],
+  )
   const drawPicture = useCallback<DrawPicture>(
     (named, room) => <NamedPicture {...room} chat={sessionId} named={named} />,
     [sessionId],
@@ -49,6 +60,7 @@ export function useRowParts({ id: sessionId, cwd }: Session): RowParts {
     retrying,
     onAnswer,
     onRetry: status === "online" ? retry : undefined,
+    goOn: status === "online" ? goOn : undefined,
     onPicture: useOpenPicture(sessionId),
     readWhole,
     drawPicture,

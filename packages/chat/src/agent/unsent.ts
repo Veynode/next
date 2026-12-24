@@ -1,3 +1,5 @@
+import type { PromptContent } from "@veynode/protocol"
+
 import type { Attachment } from "./attachments"
 
 /** What is in the composer and not sent. */
@@ -41,4 +43,26 @@ export function haveSent(now: Unsent, one: Sending, arrived: boolean): Unsent {
     other !== one ? [other] : arrived ? [] : [{ ...one, failed: true }],
   )
   return sending.every(({ failed }) => failed) ? sendingBack({ ...now, sending }) : { ...now, sending }
+}
+
+/** What the agent is told with it. */
+export const promptOf = ({ text, attached }: Pick<Unsent, "text" | "attached">): PromptContent[] => [
+  ...(text ? [{ type: "text" as const, text }] : []),
+  ...attached.map(({ content }) => content),
+]
+
+/** Sends what is in the composer, which is empty from then on. It is there again when it did not arrive. */
+export async function sendAll(
+  change: (change: (now: Unsent) => Unsent) => void,
+  sent: Sending,
+  send: () => Promise<unknown>,
+): Promise<void> {
+  change((now) => ({ ...nothingUnsent, sending: [...now.sending, sent] }))
+  try {
+    await send()
+  } catch (error) {
+    change((now) => haveSent(now, sent, false))
+    throw error
+  }
+  change((now) => haveSent(now, sent, true))
 }

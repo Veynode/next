@@ -6,6 +6,7 @@ import {
   Marker,
   MarkerContent,
   type StickerKind,
+  Switch,
 } from "@veynode/ui"
 import {
   ChevronDownIcon,
@@ -26,13 +27,20 @@ import { createContext, use, useState } from "react"
 import { useKept } from "../parts/kept"
 import { TalkCard, TalkCardFoot } from "../parts/TalkCard"
 import { canRetry, type Trouble } from "./failures"
-import { timeOf } from "./rows"
+import { timeOf, whenOf } from "./rows"
 import type { NoticeItem } from "./timeline"
 import { useIsPast } from "./use-is-past"
 
 /** Asks for the same again. It is over when the agent is at it, or when the person was told why not. */
 export type OnRetry = () => Promise<void>
 export const RetryContext = createContext<OnRetry | null>(null)
+
+/**
+ * Whether the session goes on by itself when its limit resets. `at`: when, or null. It is over as `OnRetry`. Keep it the
+ * same as long as `at` is.
+ */
+export type GoOn = { at: number | null; onChange: (on: boolean) => Promise<void> }
+export const GoOnContext = createContext<GoOn | null>(null)
 
 /** The thing each is about, on the card and before the line. One without has the sign that something went wrong. */
 const THINGS: Partial<Record<Trouble, [StickerKind, LucideIcon]>> = {
@@ -103,7 +111,8 @@ export function FailureCard({ item }: { item: NoticeItem }) {
   const [asking, setAsking] = useState(false)
   const retry = use(RetryContext)
   const retries = retry !== null && canRetry(item)
-  const detail = useIsPast(item.resetsAt) ? "You can go on now" : detailOf(item)
+  const isPast = useIsPast(item.resetsAt)
+  const detail = isPast ? "You can go on now" : detailOf(item)
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <TalkCard sticker={thingOf(item)?.[0]} failed={tone === "error"} title={title} detail={detail}>
@@ -112,6 +121,7 @@ export function FailureCard({ item }: { item: NoticeItem }) {
             <p data-slot="failure-words">{words}</p>
           </CollapsibleContent>
         )}
+        {item.resetsAt !== undefined && <GoOnChoice resetsAt={item.resetsAt} isPast={isPast} />}
         {(words || retries) && (
           <TalkCardFoot>
             {words && (
@@ -138,5 +148,26 @@ export function FailureCard({ item }: { item: NoticeItem }) {
         )}
       </TalkCard>
     </Collapsible>
+  )
+}
+
+/** It is the person's to say: what there is after the reset is used up without them. */
+function GoOnChoice({ resetsAt, isPast }: { resetsAt: number; isPast: boolean }) {
+  const goOn = use(GoOnContext)
+  const [asked, setAsked] = useState<boolean>()
+  if (!goOn || (isPast && goOn.at === null)) return null
+  const words = `Continue ${whenOf(goOn.at ?? resetsAt)}`
+  return (
+    <label data-slot="talk-card-choice">
+      {words}
+      <Switch
+        aria-label={words}
+        checked={asked ?? goOn.at !== null}
+        onCheckedChange={(on) => {
+          setAsked(on)
+          void goOn.onChange(on).finally(() => setAsked(undefined))
+        }}
+      />
+    </label>
   )
 }

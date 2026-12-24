@@ -69,12 +69,14 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
     (server: string, size: number) => <SessionAppIcon sessionId={sessionId} server={server} size={size} />,
     [sessionId],
   )
-  const takeBack = async () => {
-    const taken = await Promise.allSettled(state.queue.map(({ id: promptId }) => there.unqueue(sessionId, promptId)))
+  const navigator = useAppNavigator()
+  const takeBack = async (ids: string[]) => {
+    const taken = await Promise.allSettled(ids.map((promptId) => there.unqueue(sessionId, promptId)))
     // The agent has read the others meanwhile.
     const prompts = taken.flatMap((one) => (one.status === "fulfilled" && one.value ? [one.value] : []))
     if (prompts.length > 0) unsent.change(sessionId, (now) => putBack(now, prompts))
   }
+  const takeQueue = () => void takeBack(state.queue.map(({ id }) => id))
   const usesComputer = computerUser(place)?.session.id === sessionId
   const isSide = session.parentSessionId !== undefined
   // It may not be installed any more.
@@ -133,7 +135,8 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
               }}
               onAside={isSide ? undefined : askAside}
               onStop={() => stop.mutate({ sessionId })}
-              onTakeBack={() => void takeBack()}
+              onLater={state.later && (() => navigator.openOverlay("send-later", { param: sessionId }))}
+              onTakeBack={takeQueue}
               onConfigure={(configId, value) => configure.mutate({ sessionId, configId, value })}
               onForget={(appId) => note.mutate({ sessionId, appId, text: null })}
               // What is chosen there goes to the chat the tab belongs to.
@@ -156,8 +159,10 @@ export function SessionRoom({ session, above }: { session: Session; above?: Reac
                 sessionId={sessionId}
                 waiting={{
                   queue: state.queue,
-                  onTakeBack: () => void takeBack(),
+                  later: state.later,
+                  onTakeBack: takeQueue,
                   onSendNow: () => stop.mutate({ sessionId }),
+                  onTakeLater: (id) => void takeBack([id]),
                 }}
                 shining={wordsThatShine(state.config)}
                 tasks={state.tasks}

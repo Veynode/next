@@ -414,6 +414,17 @@ html[data-stack-tight] [data-slot="chat-room"] {
   + [data-slot="collapsible-content"]:not([data-starting-style], [data-ending-style]) {
   margin-top: -6px;
 }
+/* What the person can say about it beforehand: a row of its own over the foot, under the words of its head. */
+[data-slot="talk-card-choice"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin-inline-start: 64px;
+  padding: 8px 16px 8px 0;
+  border-top: 1px solid var(--hairline);
+}
 [data-slot="talk-card-foot"] {
   display: flex;
   border-top: 1px solid var(--hairline);

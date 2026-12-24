@@ -156,6 +156,14 @@ agent({ name: "fake" })
       return { stopReason: "end_turn", _meta: { jetbrains: { air: { sessionFailure: {
         category: "limit", severity: "error", title: "Limit reached", resetsAt: "2026-12-24T10:00:00Z", actions: [],
       } } } } };
+    // As Claude Code sets itself something for later.
+    if (text === "loop") {
+      const tell = (update) => client.notify(methods.client.session.update, { sessionId, update });
+      const _meta = { claudeCode: { toolName: "CronCreate" } };
+      const rawInput = { cron: "*/5 * * * *", recurring: true };
+      await tell({ sessionUpdate: "tool_call", toolCallId: "c", title: "CronCreate", rawInput, _meta });
+      await tell({ sessionUpdate: "tool_call_update", toolCallId: "c", status: "completed" });
+    }
     if (text === "crash") { console.error("out of memory"); process.exit(1); }
     if (text === "wait" || text === "go on") {
       await new Promise((resolve) => (cancelled = resolve));
@@ -520,6 +528,28 @@ test("what waits for the agent is still there when the node was started again, a
   expect((await later.ask("session/open", { sessionId, after: 0 })).state.queue).toEqual([]);
 });
 
+test("a prompt for later waits with its file, also when the node was started again, and goes at its time", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("hello");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  const later = { sessionId, at: Date.now() + 3_600_000 };
+  await ask("session/send_later", { ...later, id: "1", prompt: withFile("read", "a.txt", "a") });
+  await ask("session/send_later", { ...later, id: "2", prompt: text("two") });
+  await node.stop();
+  node = start();
+  const again = await browser();
+  // It arrived before, and the answer did not.
+  await again.ask("session/send_later", { ...later, id: "2", prompt: text("two") });
+  const { state } = await again.ask("session/open", { sessionId, after: 0 });
+  expect(state.later).toMatchObject([{ id: "1", at: later.at }, { id: "2" }]);
+  expect(await again.ask("session/unqueue", { sessionId, promptId: "1" })).toEqual(withFile("read", "a.txt", "a"));
+  await again.ask("session/send_later", { sessionId, at: Date.now(), id: "3", prompt: text("three") });
+  expect(await again.entry("prompt")).toMatchObject({ content: text("three") });
+  await again.entry("turn_end");
+  expect((await again.ask("session/open", { sessionId, after: 0 })).state.later).toMatchObject([{ id: "2" }]);
+});
+
 test("a first prompt that is sent again does not get into the chat another page is about to start", async () => {
   const params = { agent: "fake", cwd: home, config: {} };
   const phone = await browser();
@@ -748,6 +778,26 @@ test("a turn that failed says of what, and the same is asked once more without a
     { type: "turn_end" },
   ]);
   await expect(ask("session/retry", { sessionId })).rejects.toThrow("nothing to try again");
+});
+
+test("a chat goes on by itself after a limit only as long as the person wants it", async () => {
+  const { ask, begin, entry } = await browser();
+  const goesOnAt = async () => (await ask("session/open", { sessionId, after: 0 })).state.goesOnAt;
+  const sessionId = await begin("hello");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  await expect(ask("session/go_on", { sessionId, on: true })).rejects.toThrow("no limit");
+  await ask("session/prompt", { sessionId, prompt: text("limit") });
+  await entry("error");
+  expect(await goesOnAt()).toBeNull();
+  await ask("session/go_on", { sessionId, on: true });
+  expect(await goesOnAt()).toBeGreaterThan(0);
+  await node.stop();
+  node = start();
+  const again = await browser();
+  expect((await again.ask("session/open", { sessionId, after: 0 })).state.goesOnAt).toBeGreaterThan(0);
+  await again.ask("session/prompt", { sessionId, prompt: text("something else") });
+  expect((await again.ask("session/open", { sessionId, after: 0 })).state.goesOnAt).toBeNull();
 });
 
 test("a prompt that finds the agent gone but not its adapter goes to a new one, as the first of a chat too", async () => {
@@ -999,12 +1049,19 @@ test("of the agents with nothing to do those used last stay, and the others star
   };
   const first = await begin("one");
   await worked(first);
+  const loop = await begin("loop");
+  await worked(loop);
   for (let i = 0; i < 3; i++) await worked(await begin("more"));
-  await eventually(() => pids().filter(runs).length === 3);
+  // What one is to do at a time would end with it.
+  await eventually(() => pids().filter(runs).length === 4);
   expect(runs(pids()[0]!)).toBe(false);
   await ask("session/prompt", { sessionId: first, prompt: text("again") });
   await worked(first, 2);
   expect((await ask("session/open", { sessionId: first, after: 0 })).events.at(-1)).toMatchObject({ type: "turn_end" });
+  await node.stop();
+  const before = pids().length;
+  node = start();
+  await eventually(() => pids().length === before + 1);
 });
 
 test("a log nobody has read for a while is read again from the disk, and goes on where it was", async () => {

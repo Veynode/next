@@ -18,6 +18,7 @@ import type {
   ContentBlock,
   ContextReport,
   Failure,
+  LaterPrompt,
   McpServerConfig,
   PromptContent,
   PermissionOption,
@@ -49,11 +50,13 @@ import type { IdleAgents } from "./idle-agents";
 import { type Around, BaseSession } from "./base-session";
 import { BackgroundTasks } from "./background-tasks";
 import { STOP_TASK, TASKS_WANTED, type Unlisted } from "./claude-tasks";
+import { ClaudeTimers } from "./claude-timers";
 import { type ClaudeTaskNews, workflowAfter } from "./claude-workflow";
 import type { AgentConnection } from "./connection";
-import { failureIn, failureOf, onceMore, retryIn, sentenceOf } from "./failures";
+import { failureIn, failureOf, onceMore, resetIn, retryIn, sentenceOf } from "./failures";
 import { handoff } from "./handoff";
 import { lastWords } from "./last-words";
+import { Later } from "./later";
 import { OwnCalls } from "./own-calls";
 import {
   BYPASS,
@@ -143,6 +146,10 @@ export class AgentSession extends BaseSession {
   /** Takes back the key its agent has for Veynode's own server. */
   #closeEntry: (() => void) | undefined;
   #queue: Waiting[] = [];
+  /** What it does at a time the person chose. */
+  readonly #later: Later;
+  /** What the agent does at a time that it chose itself. */
+  #timers: ClaudeTimers;
   /** The ids that pages gave the last prompts. One whose answer was lost is asked again. */
   #heard: string[] = [];
   /** What was taken back last, for a page that did not get it. */
@@ -209,6 +216,16 @@ export class AgentSession extends BaseSession {
     this.#window = windowOf(record.state);
     // They go with the next prompt, or when the person says so.
     if (!draft) this.#queue = this.store.readQueue(record.session.id);
+    this.#later = new Later(draft ? { prompts: [] } : this.store.readLater(record.session.id), {
+      onChange: () => this.#keepLater(),
+      onWait: () => this.#stayAwake(),
+      onPrompts: (due) => this.#sendDue(due),
+      onGoOn: () => this.#again() || this.#later.stay(),
+    });
+    if (this.#later.isSoon) this.#stayAwake();
+    this.#timers = this.#timersOf(record);
+    // Its agent does them while it runs. Not at once: the node has to be there first.
+    if (this.#timers.hasTasks) setTimeout(() => this.over || this.prepare()).unref();
     // The node stopped in the middle of a turn, or while something was asked. That cannot be answered any more.
     if (record.session.status !== "idle") {
       const wasAsked = this.#closeQuestions();
@@ -225,6 +242,7 @@ export class AgentSession extends BaseSession {
       ...state,
       config: this.#withBypass(config),
       queue: this.#shownQueue,
+      ...this.#shownLater,
       starting: this.#starting,
       ...this.#shownTasks,
       notes: this.apps.notes,
@@ -245,6 +263,13 @@ export class AgentSession extends BaseSession {
     const { events } = this;
     const from = events.indexOf((known?.seen ?? 0) + 1);
     return from < events.length ? events.entries(from) : undefined;
+  }
+
+  #timersOf(record: SessionRecord): ClaudeTimers {
+    return new ClaudeTimers(record.timers ?? {}, (timers) => {
+      this.record.timers = timers;
+      this.save();
+    });
   }
 
   #recordOf(agent: string) {
@@ -276,12 +301,16 @@ export class AgentSession extends BaseSession {
     if (this.#background.running.length > 0)
       throw new Error(`${name} still has something running in the background. Stop it first.`);
     this.#disconnect();
-    const { agentSessionId, state, seen = this.events.seq, earlier } = this.record;
+    // The limit was that of the other one.
+    this.#later.stay();
+    const { agentSessionId, state, seen = this.events.seq, earlier, timers } = this.record;
     const { [program.id]: known, ...others } = earlier ?? {};
-    this.record.earlier = { ...others, [id]: { agentSessionId, state, seen } };
+    this.record.earlier = { ...others, [id]: { agentSessionId, state, seen, timers } };
     this.record.agentSessionId = known?.agentSessionId ?? null;
     this.record.state = known?.state ?? { config: [], commands: [], usage: null };
     this.record.seen = known?.seen ?? 0;
+    this.record.timers = known?.timers;
+    this.#timers = this.#timersOf(this.record);
     this.#program = program;
     this.#offer = offer;
     this.#window = windowOf(this.record.state);
@@ -296,11 +325,8 @@ export class AgentSession extends BaseSession {
   serversChanged(): void {
     if (!this.#connection) return;
     // It learns of them once it rests.
-    if (this.#isBusy) {
-      this.#outdated = true;
-      return;
-    }
-    this.#disconnect();
+    this.#outdated = true;
+    if (!this.#isBusy) this.#restWhenIdle();
     if (this.#draft) this.prepare();
   }
 
@@ -308,10 +334,8 @@ export class AgentSession extends BaseSession {
   prompt(content: PromptContent[], id?: string): void {
     if (id !== undefined && this.hasHeard(id)) return;
     // First: if a file cannot be kept or is not there, nothing was sent.
-    const kept = content.map((block) => {
-      if (block.type === "path") return linkTo(resolve(this.session.cwd, block.path));
-      return block.type === "file" ? this.store.keepFile(this.session.id, block) : block;
-    });
+    const kept = this.#withFiles(content);
+    this.#later.stay();
     if (this.#background.goOn()) this.#tellTasks();
     if (id !== undefined) this.#heard = [...this.#heard.slice(1 - MOST_HEARD), id];
     if (this.#draft) {
@@ -333,29 +357,66 @@ export class AgentSession extends BaseSession {
     }
   }
 
+  /** Sends a prompt at that time, or when the computer is back after it. */
+  promptLater(content: PromptContent[], id: string, at: number): void {
+    if (this.hasHeard(id)) return;
+    if (this.#draft) throw new Error("This chat has not begun yet");
+    this.#later.add({ id, content: this.#withFiles(content), at });
+  }
+
+  /** Their time has come. */
+  #sendDue(due: LaterPrompt[]): void {
+    // The node may have stopped just after they were sent.
+    const news = due.filter(({ id }) => !this.#queue.some((prompt) => prompt.id === id));
+    this.#heard = [...this.#heard, ...news.map(({ id }) => id)].slice(-MOST_HEARD);
+    this.#setQueue([...this.#queue, ...news.map(({ id, content }) => ({ id, content }))]);
+    if (!this.#working) this.#work = this.#workOn();
+  }
+
+  #withFiles(content: PromptContent[]): ContentBlock[] {
+    return content.map((block) => {
+      if (block.type === "path") return linkTo(resolve(this.session.cwd, block.path));
+      return block.type === "file" ? this.store.keepFile(this.session.id, block) : block;
+    });
+  }
+
   hasHeard(promptId: string): boolean {
-    const isInQueue = this.#queue.some(({ id }) => id === promptId);
-    return isInQueue || this.#heard.includes(promptId) || this.record.lastPrompt === promptId;
+    const waits = [...this.#queue, ...this.#later.prompts].some(({ id }) => id === promptId);
+    return waits || this.#heard.includes(promptId) || this.record.lastPrompt === promptId;
   }
 
   /** Asks once more for what the turn that failed last did not get done. */
   retry(): void {
     // Another page was faster.
     if (this.#working) return;
-    const content = onceMore(this.events);
-    if (!content) throw new Error("There is nothing to try again");
-    this.#work = this.#workOn(content, "again");
+    if (!this.#again()) throw new Error("There is nothing to try again");
+    this.#later.stay();
+  }
+
+  /** Whether there was something to ask for once more. */
+  #again(): boolean {
+    const content = this.#working ? undefined : onceMore(this.events);
+    if (content) this.#work = this.#workOn(content, "again");
+    return content !== undefined;
+  }
+
+  /** Whether it does that by itself when the limit is over that its last turn reached. */
+  goOnAfterLimit(on: boolean): void {
+    if (!on) return this.#later.stay();
+    const resetsAt = this.#working ? undefined : resetIn(this.events);
+    if (resetsAt === undefined) throw new Error("There is no limit to wait for");
+    this.#later.goOnAfter(resetsAt);
   }
 
   /** Takes a prompt back, as it was sent. Null when it does not wait any more. */
   unqueue(promptId: string, again = false): PromptContent[] | null {
-    const prompt = this.#queue.find(({ id }) => id === promptId);
+    const prompt = [...this.#queue, ...this.#later.prompts].find(({ id }) => id === promptId);
     if (!prompt) return (again && this.#taken.get(promptId)) || null;
     const content = prompt.content.flatMap((block): PromptContent[] => {
       if (block.type === "resource_link") return [this.store.takeFile(this.session.id, block)];
       return block.type === "text" || block.type === "image" ? [block] : [];
     });
-    this.#setQueue(this.#queue.filter((one) => one !== prompt));
+    if (!this.#later.take(promptId)) this.#setQueue(this.#queue.filter((one) => one !== prompt));
     this.#taken.set(promptId, content);
     setTimeout(() => this.#taken.delete(promptId), KEEP_TAKEN_MS).unref();
     return content;
@@ -454,6 +515,7 @@ export class AgentSession extends BaseSession {
   override end(): void {
     this.#endWorkflows([]);
     super.end();
+    this.#later.close();
     this.#stayAwake();
     this.#queue = [];
     this.#dropQuestions("agent", "app", "takeover", "secret", "server");
@@ -512,6 +574,8 @@ export class AgentSession extends BaseSession {
       }
     } finally {
       this.#working = false;
+      // It went on by itself, and did not reach a limit again.
+      if (this.#later.goesOnAt === null) this.#later.stay();
       this.#stayAwake();
       this.#computer.release(this.session.id);
       this.#pages.consent.release();
@@ -519,10 +583,13 @@ export class AgentSession extends BaseSession {
     }
   }
 
-  /** The computer does not fall asleep while the agent works, but may while it only waits for the person. */
+  /**
+   * The computer does not fall asleep while the agent works or is to do so before long, but may while it only waits for
+   * the person.
+   */
   #stayAwake(): void {
     const waits = [...this.#asked.values()].some(({ by }) => by === "agent");
-    this.#awake.set(this.session.id, this.#works && !waits && !this.over);
+    this.#awake.set(this.session.id, ((this.#works && !waits) || this.#later.isSoon) && !this.over);
   }
 
   /** What the next turn is about: all that waits, up to a command. That has a turn of its own. */
@@ -676,6 +743,7 @@ export class AgentSession extends BaseSession {
     if (typeof why === "string") return this.log({ type: "error", message: why, failure: { kind: "other", agent } });
     const failure = why.kind === "sign_in" ? { ...why, advice } : why;
     this.log({ type: "error", message: sentenceOf(failure), failure });
+    if (failure.kind === "limit") this.#later.limited(failure.resetsAt);
   }
 
   /**
@@ -914,6 +982,7 @@ export class AgentSession extends BaseSession {
     // What it said is whole once it does something.
     if (update.sessionUpdate === "tool_call" && !isOfSubagent(update)) this.tellWords();
     this.#hearTool(update);
+    this.#timers.hear(update);
   }
 
   /** The agent goes on when the last tool it runs is done: then is the time to steer it. */
@@ -1132,6 +1201,7 @@ export class AgentSession extends BaseSession {
     this.#closeEntry?.();
     this.#closeEntry = undefined;
     this.apps.agentEnded();
+    this.#timers.ended();
     if (this.#starting) this.#setStarting(false);
     this.#setTasks([]);
     this.#process?.abort(why);
@@ -1146,7 +1216,17 @@ export class AgentSession extends BaseSession {
   #restWhenIdle(): void {
     this.#use();
     if (!this.#connection || this.#isBusy) return;
-    if (this.#outdated) return this.#disconnect();
+    if (this.#outdated && !this.#timers.hasWakeup) {
+      this.#disconnect();
+      if (this.#timers.hasTasks) this.prepare();
+      return;
+    }
+    // What it is to do at a time ends with it.
+    const { left } = this.#timers;
+    if (left > 0) {
+      this.#idle = setTimeout(() => this.#restWhenIdle(), Math.min(left, IDLE_MS));
+      return;
+    }
     this.#idle = setTimeout(() => this.#rest(), IDLE_MS);
     this.#others.add(this.session.id, () => this.#rest());
   }
@@ -1288,6 +1368,17 @@ export class AgentSession extends BaseSession {
   /** What waits, as pages get it: a secret that the person wrote into it themselves is not for all of them. */
   get #shownQueue(): Waiting[] {
     return this.#beside.hidden.clean(this.#queue);
+  }
+
+  get #shownLater(): Pick<SessionState, "later" | "goesOnAt"> {
+    return { later: this.#beside.hidden.clean(this.#later.prompts), goesOnAt: this.#later.goesOnAt };
+  }
+
+  #keepLater(): void {
+    if (this.over) return;
+    this.store.saveLater(this.session.id, this.#beside.hidden.clean(this.#later.kept));
+    this.listener.onState(this.session.id, this.#shownLater);
+    this.#stayAwake();
   }
 
   /** `kept`: what is to be there when the node is started again. */

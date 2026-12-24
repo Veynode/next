@@ -149,11 +149,20 @@ const requestSchemas = {
     /** Only into a session that still waits for its first, and for nobody else's. */
     first: z.literal(true).optional(),
   }),
+  /** The same, but sent at that time. It waits in `SessionState.later`, and `session/unqueue` takes it back. */
+  "session/send_later": z.object({
+    sessionId,
+    prompt,
+    id: z.string().min(1).max(100),
+    at: z.number().int().positive(),
+  }),
   /** Takes a waiting prompt back. `again`: also one that was taken a moment ago, whose answer did not come. */
   "session/unqueue": z.object({ sessionId, promptId: z.string(), again: z.literal(true).optional() }),
   "session/cancel": z.object({ sessionId }),
   /** After an `error` in the log that says its `failure`: asks for the same again, or to go on with what was begun. */
   "session/retry": z.object({ sessionId }),
+  /** After a `failure` that says when its limit resets: whether the session does that by itself then. */
+  "session/go_on": z.object({ sessionId, on: z.boolean() }),
   /** Ends one of `SessionState.tasks`. */
   "session/stop_task": z.object({ sessionId, taskId: z.string() }),
   /** The person has looked at `SessionState.endedTasks`. */

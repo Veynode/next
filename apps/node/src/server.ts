@@ -388,7 +388,10 @@ export function serve(options: ServerOptions) {
     },
     "session/picture": async ({ sessionId, name, channel, ...which }, socket) => {
       const { events, state } = sessions.get(sessionId);
-      const { part, ...picture } = await partOf(pictureIn(events, state.queue, name), which);
+      const { part, ...picture } = await partOf(
+        pictureIn(events, [...state.queue, ...(state.later ?? [])], name),
+        which,
+      );
       socket.send(packFrame(channel, part));
       return picture;
     },
@@ -407,6 +410,10 @@ export function serve(options: ServerOptions) {
       session.prompt(prompt, id);
       return null;
     },
+    "session/send_later": ({ sessionId, prompt, id, at }) => {
+      sessions.withAgent(sessionId).promptLater(prompt, id, at);
+      return null;
+    },
     "session/unqueue": (params) => sessions.withAgent(params.sessionId).unqueue(params.promptId, params.again),
     "session/cancel": async (params) => {
       await sessions.withAgent(params.sessionId).cancel();
@@ -414,6 +421,10 @@ export function serve(options: ServerOptions) {
     },
     "session/retry": (params) => {
       sessions.withAgent(params.sessionId).retry();
+      return null;
+    },
+    "session/go_on": (params) => {
+      sessions.withAgent(params.sessionId).goOnAfterLimit(params.on);
       return null;
     },
     "session/stop_task": async (params) => {

@@ -559,6 +559,12 @@ export class NodeStore {
     return this.#surely(() => this.request("session/prompt", { sessionId, prompt, id }), AWAY_MS)
   }
 
+  /** Has the node send it at that time. */
+  async promptLater(sessionId: string, prompt: PromptContent[], at: number): Promise<void> {
+    const id = madeId()
+    await this.#surely(() => this.request("session/send_later", { sessionId, prompt, id, at }), AWAY_MS)
+  }
+
   /** Takes a prompt that waits back. It is nowhere else then, so its answer is waited for however long it takes. */
   unqueue(sessionId: string, promptId: string): Promise<PromptContent[] | null> {
     // Who asks for it a second time meanwhile would get it twice.

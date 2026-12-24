@@ -33,10 +33,12 @@ export type Results = {
   "session/call": SessionEvent[];
   "session/leave": null;
   "session/prompt": null;
+  "session/send_later": null;
   /** The prompt as it was sent, or null when the agent has it already. */
   "session/unqueue": PromptContent[] | null;
   "session/cancel": null;
   "session/retry": null;
+  "session/go_on": null;
   "session/stop_task": null;
   "session/see_tasks": null;
   "session/answer": null;

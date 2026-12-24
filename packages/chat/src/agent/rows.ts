@@ -312,6 +312,12 @@ let made: { at: number; timeOf: (at: number) => string } | undefined
 /** "15:40", or "Dec 24, 09:00" on another day. */
 export const timeOf = (at: number) => clock()(at)
 
+/** The same in a sentence: "at 15:40", or "on Dec 24, 09:00". */
+export function whenOf(at: number): string {
+  const time = timeOf(at)
+  return `${time.includes(",") ? "on" : "at"} ${time}`
+}
+
 /** Formatters are slow to make, and an answer is drawn many times a second. They are not for good, as people travel. */
 function clock(): (at: number) => string {
   const since = Date.now() - (made?.at ?? 0)

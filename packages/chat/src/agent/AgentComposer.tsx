@@ -15,7 +15,7 @@ import { shownOf, unsentId } from "./pictures"
 import { askedAside } from "./prompt-text"
 import { getsSmaller } from "./smaller"
 import { wordsThatShine } from "./ultracode"
-import { haveRead, haveSent, nothingUnsent, type Unsent } from "./unsent"
+import { haveRead, nothingUnsent, promptOf, sendAll, type Unsent } from "./unsent"
 import { useDroppedFiles } from "./use-dropped-files"
 
 export type AgentComposerProps = {
@@ -38,6 +38,8 @@ export type AgentComposerProps = {
    * empty. Rejected as `onSend`. Without this there is no such command.
    */
   onAside?: ((prompt: PromptContent[]) => Promise<unknown>) | undefined
+  /** Asks when to send what is in the composer. */
+  onLater?: (() => void) | undefined
   onStop?: (() => void) | undefined
   /** Takes back what waits. */
   onTakeBack?: (() => void) | undefined
@@ -66,6 +68,7 @@ export function AgentComposer({
   running = false,
   onSend,
   onAside,
+  onLater,
   onStop,
   onTakeBack,
   onConfigure,
@@ -140,16 +143,15 @@ export function AgentComposer({
   })
 
   const send = async (words: string) => {
-    const sent = { text: words, attached }
-    change((now) => (first ? { ...now, starting: true } : { ...nothingUnsent, sending: [...now.sending, sent] }))
     const aside = asideIn(words)
-    const said = aside ?? words
     const to = aside === undefined || !onAside ? onSend : onAside
+    const prompt = promptOf({ text: aside ?? words, attached })
     try {
-      await to([...(said ? [{ type: "text" as const, text: said }] : []), ...attached.map(({ content }) => content)])
-      if (!first) change((now) => haveSent(now, sent, true))
+      if (!first) return await sendAll(change, { text: words, attached }, () => to(prompt))
+      change((now) => ({ ...now, starting: true }))
+      await to(prompt)
     } catch (error) {
-      change((now) => (first ? { ...now, starting: false } : haveSent(now, sent, false)))
+      if (first) change((now) => ({ ...now, starting: false }))
       toast.error(error instanceof Error ? error.message : String(error))
     }
   }
@@ -213,6 +215,8 @@ export function AgentComposer({
               button={button}
               hasFolder={onFolder !== undefined}
               onSource={choose}
+              // What is asked on the side is for now.
+              later={onLater && { onOpen: onLater, disabled: !canSend || asideIn(text) !== undefined }}
               config={state.config}
               onConfigure={onConfigure}
               commands={state.commands}

@@ -118,6 +118,13 @@ export type SessionState = {
    * none; its commands wait for the end of the turn in any case.
    */
   queue: { id: string; content: ContentBlock[] }[];
+  /** Prompts that are sent at a time the person chose, the next first. Older nodes have none. */
+  later?: LaterPrompt[] | undefined;
+  /**
+   * After a turn that reached the limit: when the session goes on by itself, if the person said so (`session/go_on`).
+   * Null: it does not. Older nodes cannot, and say nothing.
+   */
+  goesOnAt?: number | null | undefined;
   /** What the agent does in the background, as far as it tells: it goes on after the turn. */
   tasks: BackgroundTask[];
   /**
@@ -133,6 +140,9 @@ export type SessionState = {
   terminal?: MainTerminal;
   bench: Bench;
 };
+
+/** `at`: when it is sent, or once the computer is back if it was away then. */
+export type LaterPrompt = { id: string; content: ContentBlock[]; at: number };
 
 /** `ended`: as of a terminal in a tab. */
 export type MainTerminal = { id: string; ended: boolean };

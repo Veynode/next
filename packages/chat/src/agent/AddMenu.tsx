@@ -33,6 +33,8 @@ const SOURCES: Record<Source, { name: string; sticker: StickerKind }> = {
   files: { name: "Files", sticker: "doc" },
   folder: { name: "Folder", sticker: "folder" },
 }
+type Later = { onOpen: () => void; disabled: boolean }
+const LATER = "Send later"
 /** More than these are searched. */
 const SEEN_AT_ONCE = 6
 
@@ -42,6 +44,8 @@ export type AddMenuProps = {
   /** The chat has a folder to choose from. */
   hasFolder: boolean
   onSource: (source: Source) => void
+  /** Sends what is written at a time. */
+  later?: Later | undefined
   config: SessionConfigOption[]
   onConfigure: OnConfigure
   commands: AvailableCommand[]
@@ -60,7 +64,7 @@ export type AddMenuProps = {
  * composer (`ConfigBar`).
  */
 export function AddMenu(props: AddMenuProps) {
-  const { button, hasFolder, onSource, config, onConfigure, commands, starting, text, onCommand, editor } = props
+  const { button, hasFolder, onSource, later, config, onConfigure, commands, starting, text, onCommand, editor } = props
   const phone = useIsMobile()
   const touch = useMediaQuery("(pointer: coarse)")
   const toWords = useRef(false)
@@ -76,6 +80,13 @@ export function AddMenu(props: AddMenuProps) {
       // What it opens has the focus next.
       if (source === "folder") toWords.current = false
       onSource(source)
+    },
+    later: later && {
+      ...later,
+      onOpen: () => {
+        toWords.current = false
+        later.onOpen()
+      },
     },
     waits: starting && offered.length === 0,
     title: kind === "skill" ? "Skills" : "Commands",
@@ -108,6 +119,7 @@ type SharedProps = {
   button: ReactElement
   sources: Source[]
   onSource: (source: Source) => void
+  later: Later | undefined
   waits: boolean
   title: string
   search: { label: string; empty: string }
@@ -119,7 +131,7 @@ type SharedProps = {
 }
 
 function AddDropdown(props: SharedProps) {
-  const { button, sources, onSource, waits, title, search, searched, rows, onOpen, backTo } = props
+  const { button, sources, onSource, later, waits, title, search, searched, rows, onOpen, backTo } = props
   const trigger = <SubTrigger icon={<Sticker kind="cards" size={20} />} name={title} />
   const width = "w-80 max-w-(--available-width)"
   return (
@@ -137,6 +149,15 @@ function AddDropdown(props: SharedProps) {
             {SOURCES[source].name}
           </DropdownMenuItem>
         ))}
+        {later && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={later.disabled} onClick={later.onOpen}>
+              <Sticker kind="calendar" size={20} />
+              {LATER}
+            </DropdownMenuItem>
+          </>
+        )}
         {(waits || rows.choices.length > 0) && <DropdownMenuSeparator />}
         {waits ? (
           <div className="grid h-9 place-items-center">
@@ -172,7 +193,8 @@ function AddDropdown(props: SharedProps) {
 
 /** The same for a finger. */
 function AddSheet(props: SharedProps & { mode: Select | undefined; onConfigure: OnConfigure }) {
-  const { button, sources, onSource, mode, onConfigure, waits, title, search, searched, rows, onOpen, backTo } = props
+  const { button, sources, onSource, later, mode, onConfigure, waits, title, search, searched, rows, onOpen, backTo } =
+    props
   return (
     <Sheet
       trigger={<DialogTrigger render={button} />}
@@ -216,10 +238,21 @@ function AddSheet(props: SharedProps & { mode: Select | undefined; onConfigure: 
                 </button>
               ))}
             </div>
-            {mode && (
+            {(mode || later) && (
               <div className="flex-none">
                 <Actions>
-                  <PageRow name={PERMISSIONS} value={modeNameOf(mode)} onClick={() => go("mode")} />
+                  {later && (
+                    <PageRow
+                      name={LATER}
+                      value={undefined}
+                      disabled={later.disabled}
+                      onClick={() => {
+                        close()
+                        later.onOpen()
+                      }}
+                    />
+                  )}
+                  {mode && <PageRow name={PERMISSIONS} value={modeNameOf(mode)} onClick={() => go("mode")} />}
                 </Actions>
               </div>
             )}

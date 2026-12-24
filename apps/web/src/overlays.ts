@@ -60,6 +60,9 @@ export const overlays = {
     view: later(async () => (await import("./features/settings/RemoveDeviceDialog")).RemoveDeviceDialog, WAITING),
   },
   rename: { view: RenameDialog },
+  "send-later": {
+    view: later(async () => (await import("./features/bench/chat/SendLaterDialog")).SendLaterDialog, WAITING),
+  },
   server: { view: later(async () => (await import("./features/settings/ServerDialog")).ServerDialog, WAITING) },
   "server-client": {
     view: later(async () => (await import("./features/settings/ServerDialog")).ServerClientDialog, WAITING),

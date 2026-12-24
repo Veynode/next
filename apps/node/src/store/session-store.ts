@@ -2,6 +2,7 @@ import type {
   AppCsp,
   BenchTab,
   ContentBlock,
+  LaterPrompt,
   PromptContent,
   Session,
   SessionEvent,
@@ -22,9 +23,11 @@ export type AppView = { html: string; csp?: AppCsp | undefined; mayCopy?: boolea
 type AgentRecord = {
   /** The agent's own id for it, to go on with it in a new process. */
   agentSessionId: string | null;
-  state: Omit<SessionState, "queue" | "starting" | "tasks" | "endedTasks" | "notes" | "bench">;
+  state: Omit<SessionState, "queue" | "later" | "goesOnAt" | "starting" | "tasks" | "endedTasks" | "notes" | "bench">;
   /** The last entry of the log the agent knows of. Without it the agent knows all. */
   seen?: number | undefined;
+  /** The tasks that Claude Code does at a time while it runs, by id, and when each is over for sure. */
+  timers?: Record<string, number> | undefined;
 };
 
 /** A Veynode that writes something an older one would misread or lose has to raise it. */
@@ -45,6 +48,12 @@ export type SessionRecord = AgentRecord & {
   /** The id that a page gave the last prompt the agent began with. */
   lastPrompt?: string;
 };
+
+/**
+ * What a session does at a time. `at` of `goOn`: when it goes on by itself; not there while it does. `left`: how often it
+ * may, without a word of the person's.
+ */
+export type KeptLater = { prompts: LaterPrompt[]; goOn?: { at?: number | undefined; left: number } | undefined };
 
 type SentFile = Extract<PromptContent, { type: "file" }>;
 type FileInPlace = Extract<PromptContent, { type: "path" }>;
@@ -141,13 +150,27 @@ export class SessionStore {
 
   /** The prompts that wait for the agent, so that they are there when the node was started again. */
   saveQueue(id: string, queue: SessionState["queue"]): void {
-    const file = join(this.#folder, id, "queue.json");
+    this.#saveWaiting(id, "queue.json", queue.length > 0 ? queue : undefined);
+  }
+
+  /** What it does at a time, for the same reason. */
+  saveLater(id: string, later: KeptLater): void {
+    this.#saveWaiting(id, "later.json", later.prompts.length > 0 || later.goOn ? later : undefined);
+  }
+
+  #saveWaiting(id: string, name: string, what: unknown): void {
+    const file = join(this.#folder, id, name);
     try {
-      if (queue.length > 0) replaceFile(file, JSON.stringify(queue));
+      if (what) replaceFile(file, JSON.stringify(what));
       else rmSync(file, { force: true });
     } catch (error) {
       console.warn(`What waits in session ${id} cannot be written:`, error);
     }
+  }
+
+  readLater(id: string): KeptLater {
+    const later = readJson<Partial<KeptLater>>(join(this.#folder, id, "later.json"));
+    return { ...later, prompts: Array.isArray(later?.prompts) ? later.prompts : [] };
   }
 
   readQueue(id: string): SessionState["queue"] {
