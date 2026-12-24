@@ -1320,6 +1320,8 @@ async function drawing(page: Page, draws: boolean): Promise<void> {
     const { windowId } = await process.send("Browser.getWindowForTarget", { targetId });
     const bounds = { windowState: draws ? "normal" : "minimized" };
     await process.send("Browser.setWindowBounds", { windowId, bounds });
+    // It draws the page as large as its window then, and only now and then.
+    if (draws) sizeAgain(page);
     return;
   }
   const sessionId = await attach(browser, targetId);
