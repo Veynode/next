@@ -1,14 +1,18 @@
 import { useQuery } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
-import type { StoreAgent } from "@veynode/protocol"
+import type { AgentInfo, StoreAgent } from "@veynode/protocol"
 import { Button, DialogSubject, Spinner } from "@veynode/ui"
+import type { ReactNode } from "react"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
-import { AgentMark } from "../../shell/AgentIcon"
+import { AgentIcon, AgentMark } from "../../shell/AgentIcon"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { startWith } from "../../shell/new-chat"
+import { agentsQuery } from "../agents/queries"
+import { KnownAgentButton } from "./KnownAgentButton"
+import { isKnown, makerOf } from "./known-agents"
 import { hasStore, sizeQuery, storeQuery } from "./queries"
 import { useInstallAgent } from "./use-install-agent"
 
@@ -21,7 +25,49 @@ export const StoreAgentDialog: OverlayComponent = ({ overlay }) => {
   return <About id={id} first={first} there={there} />
 }
 
-function About({ id, first, there }: { id: string; first: Place; there: Place[] }) {
+type AboutProps = { id: string; first: Place; there: Place[] }
+
+function About(props: AboutProps) {
+  const { data, isPending } = useQuery(agentsQuery(props.first))
+  if (isPending) return <Spinner className="mx-auto my-6" />
+  const known = data?.find((one) => one.id === props.id && isKnown(one))
+  return known ? <Known agent={known} there={props.there} /> : <Listed {...props} />
+}
+
+function Known({ agent: { id, name, installed }, there }: { agent: AgentInfo; there: Place[] }) {
+  return (
+    <>
+      <DialogSubject icon={<AgentIcon agent={id} size={40} />} name={name} place={makerOf(id)} />
+      <div className="flex flex-col gap-2">
+        {there.map((place) => (
+          <KnownOn key={placeKey(place)} place={place} id={id} isOnly={there.length === 1} />
+        ))}
+      </div>
+      {!(installed && there.length === 1) && (
+        <p className="text-sm text-muted-foreground">
+          Install opens a terminal with the command of its maker. Press Enter to run it.
+        </p>
+      )}
+    </>
+  )
+}
+
+function KnownOn({ place, id, isOnly }: { place: Place; id: string; isOnly: boolean }) {
+  const { data } = useQuery(agentsQuery(place))
+  const agent = data?.find((one) => one.id === id)
+  const button = agent ? <KnownAgentButton place={place} agent={agent} isLarge={isOnly} /> : <Spinner />
+  return isOnly ? button : <OnComputer place={place}>{button}</OnComputer>
+}
+
+const OnComputer = ({ place, children }: { place: Place; children: ReactNode }) => (
+  <div className="flex h-11 items-center gap-2.5 text-sm max-md:text-base">
+    <ComputerIcon place={place} size={24} />
+    <span className="min-w-0 flex-1 truncate">{place.name}</span>
+    {children}
+  </div>
+)
+
+function Listed({ id, first, there }: AboutProps) {
   const { data, error } = useQuery(storeQuery(first))
   const { data: size } = useQuery(sizeQuery(first, id))
   const agent = data?.find((one) => one.id === id)
@@ -115,12 +161,5 @@ function Install({ place, id, isOnly }: { place: Place; id: string; isOnly: bool
       {what}
     </Button>
   )
-  if (isOnly) return button
-  return (
-    <div className="flex h-11 items-center gap-2.5 text-sm max-md:text-base">
-      <ComputerIcon place={place} size={24} />
-      <span className="min-w-0 flex-1 truncate">{place.name}</span>
-      {button}
-    </div>
-  )
+  return isOnly ? button : <OnComputer place={place}>{button}</OnComputer>
 }

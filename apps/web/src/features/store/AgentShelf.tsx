@@ -1,19 +1,23 @@
 import { useQuery } from "@tanstack/react-query"
-import type { StoreAgent } from "@veynode/protocol"
+import type { AgentInfo, StoreAgent } from "@veynode/protocol"
 import { Button, ROW_MARK, Spinner, Terminal } from "@veynode/ui"
 import { PlusIcon } from "lucide-react"
+import type { ReactNode } from "react"
 
 import { useNodes } from "../../data/node"
 import { placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
-import { AgentMark } from "../../shell/AgentIcon"
+import { AgentIcon, AgentMark } from "../../shell/AgentIcon"
 import { INSTALL } from "../../shell/InstallSteps"
 import { startWith } from "../../shell/new-chat"
 import { NotConnected } from "../../shell/NotConnected"
+import { agentsQuery } from "../agents/queries"
+import { KnownAgentButton } from "./KnownAgentButton"
+import { isKnown, makerOf } from "./known-agents"
 import { hasStore, storeQuery } from "./queries"
 import { useInstallAgent } from "./use-install-agent"
 
-/** The agents of the public registry of ACP. */
+/** The agents Veynode knows by itself, then those of the public registry of ACP. */
 export function AgentShelf({ query }: { query: string }) {
   const { places } = useNodes()
   const there = places.filter(hasStore)
@@ -39,81 +43,116 @@ type ShelfProps = { place: Parameters<typeof storeQuery>[0]; isOnly: boolean; qu
 
 function Shelf({ place, isOnly, query }: ShelfProps) {
   const { data, error } = useQuery(storeQuery(place))
-  if (error)
-    return (
-      <p role="alert" className="py-2 text-sm wrap-anywhere text-destructive">
-        {error.message}
-      </p>
-    )
-  if (!data)
+  const { data: agents, isPending } = useQuery(agentsQuery(place))
+  // The others can take seconds the first time. They come under these, so nothing moves.
+  if (isPending)
     return (
       <div className="grid min-h-full place-items-center">
         <Spinner />
       </div>
     )
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const found = data.filter(({ name, by }) => words.every((word) => `${name} ${by}`.toLowerCase().includes(word)))
+  const isFound = (name: string, by: string) => words.every((word) => `${name} ${by}`.toLowerCase().includes(word))
+  const known = (agents ?? []).filter((agent) => isKnown(agent) && isFound(agent.name, makerOf(agent.id)))
+  const isLoading = !data && !error
+  const listed = (data ?? []).filter(({ name, by }) => isFound(name, by))
   return (
     <ul className="grid content-start gap-x-8 md:grid-cols-2">
       {/* It is also what is left when no other is found. */}
-      {(words.length === 0 || found.length === 0) && (
+      {(words.length === 0 || (!isLoading && known.length + listed.length === 0)) && (
         <li>
           <OwnLine place={place} />
         </li>
       )}
-      {found.map((agent) => (
+      {known.map((agent) => (
         <li key={agent.id}>
-          <Line place={place} isOnly={isOnly} agent={agent} />
+          <KnownLine place={place} isOnly={isOnly} agent={agent} />
         </li>
       ))}
+      {listed.map((agent) => (
+        <li key={agent.id}>
+          <ListedLine place={place} isOnly={isOnly} agent={agent} />
+        </li>
+      ))}
+      {isLoading && (
+        <li className="grid h-15 place-items-center md:col-span-full">
+          <Spinner />
+        </li>
+      )}
+      {error && (
+        <li role="alert" className="py-2 text-sm wrap-anywhere text-destructive md:col-span-full">
+          {error.message}
+        </li>
+      )}
     </ul>
   )
 }
 
-const line = "relative flex h-15 items-center gap-3 border-b max-md:h-16"
+type LineProps = { icon: ReactNode; name: string; detail: string; onOpen: () => void; children?: ReactNode }
+
+/** A press anywhere on it opens it. `children`: what stands at its end, over that. */
+const Line = ({ icon, name, detail, onOpen, children }: LineProps) => (
+  <div className="relative flex h-15 items-center gap-3 border-b max-md:h-16">
+    {icon}
+    <div className="min-w-0 flex-1 text-sm max-md:text-base">
+      {/* As large as the line. */}
+      <button
+        type="button"
+        className="block max-w-full truncate font-medium after:absolute after:inset-0"
+        onClick={onOpen}
+      >
+        {name}
+      </button>
+      <span className="block truncate text-muted-foreground max-md:text-sm">{detail}</span>
+    </div>
+    {children}
+  </div>
+)
 
 function OwnLine({ place }: { place: ShelfProps["place"] }) {
   const navigator = useAppNavigator()
   return (
-    <div className={line}>
-      <span className="grid shrink-0 place-items-center" style={{ width: ROW_MARK, height: ROW_MARK }}>
-        <PlusIcon className="size-5" />
-      </span>
-      <div className="min-w-0 flex-1 text-sm max-md:text-base">
-        <button
-          type="button"
-          className="block max-w-full truncate font-medium after:absolute after:inset-0"
-          onClick={() => navigator.openOverlay("add-agent", { param: placeKey(place) })}
-        >
-          Add your own
-        </button>
-        <span className="block truncate text-muted-foreground max-md:text-sm">Any program that speaks ACP</span>
-      </div>
-    </div>
+    <Line
+      icon={
+        <span className="grid shrink-0 place-items-center" style={{ width: ROW_MARK, height: ROW_MARK }}>
+          <PlusIcon className="size-5" />
+        </span>
+      }
+      name="Add your own"
+      detail="Any program that speaks ACP"
+      onOpen={() => navigator.openOverlay("add-agent", { param: placeKey(place) })}
+    />
   )
 }
 
-/** A press on it says more. With one computer it can be installed from here; of several the person chooses there. */
-function Line({ place, isOnly, agent }: Omit<ShelfProps, "query"> & { agent: StoreAgent }) {
+function KnownLine({ place, isOnly, agent }: Omit<ShelfProps, "query"> & { agent: AgentInfo }) {
+  const navigator = useAppNavigator()
+  const { id, name } = agent
+  return (
+    <Line
+      icon={<AgentIcon agent={id} size="row" />}
+      name={name}
+      detail={makerOf(id)}
+      onOpen={() => navigator.openOverlay("store-agent", { param: id })}
+    >
+      {isOnly && <KnownAgentButton place={place} agent={agent} className="relative" />}
+    </Line>
+  )
+}
+
+/** With one computer it can be installed from here; of several the person chooses in what it opens. */
+function ListedLine({ place, isOnly, agent }: Omit<ShelfProps, "query"> & { agent: StoreAgent }) {
   const navigator = useAppNavigator()
   const { install, isInstalling } = useInstallAgent(place, agent)
   const { id, name, by, icon, version, installed, canInstall } = agent
-  const more = () => navigator.openOverlay("store-agent", { param: id })
   const isCurrent = installed === version
   return (
-    <div className={line}>
-      <AgentMark icon={icon} size={ROW_MARK} />
-      <div className="min-w-0 flex-1 text-sm max-md:text-base">
-        {/* As large as the line. */}
-        <button
-          type="button"
-          className="block max-w-full truncate font-medium after:absolute after:inset-0"
-          onClick={more}
-        >
-          {name}
-        </button>
-        <span className="block truncate text-muted-foreground max-md:text-sm">{by}</span>
-      </div>
+    <Line
+      icon={<AgentMark icon={icon} size={ROW_MARK} />}
+      name={name}
+      detail={by}
+      onOpen={() => navigator.openOverlay("store-agent", { param: id })}
+    >
       {isOnly && isCurrent && (
         <Button
           size="sm"
@@ -139,6 +178,6 @@ function Line({ place, isOnly, agent }: Omit<ShelfProps, "query"> & { agent: Sto
           {installed ? "Update" : "Install"}
         </Button>
       )}
-    </div>
+    </Line>
   )
 }
