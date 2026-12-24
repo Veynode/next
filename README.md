@@ -170,7 +170,7 @@ From then on every browser that you sign in there reaches all of your computers,
 flowchart LR
   phone["Your phone"] <--> gateway
   browser["Any browser"] <--> gateway
-  gateway{"Gateway: ours or yours<br/>knows which devices you have,<br/>cannot read what they say"}
+  gateway{{"Gateway, ours or yours<br/>cannot read what they say"}}
   gateway <--> mac["Mac<br/>Claude Code, Codex"]
   gateway <--> linux["Linux box<br/>OpenCode"]
 ```
