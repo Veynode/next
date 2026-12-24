@@ -43,7 +43,7 @@ export const StoreDialog: OverlayComponent = ({ overlay }) => {
         </div>
       </div>
       {/* Another shelf, or other words, start from the top. */}
-      <DialogScroll key={`${shelf} ${query}`} className="max-md:h-[50dvh] md:mb-0 md:flex-1 md:pb-6">
+      <DialogScroll key={`${shelf} ${query}`} className="max-md:h-[70dvh] md:mb-0 md:flex-1 md:pb-6">
         {shelf === "apps" ? <AppShelf query={query} /> : <AgentShelf query={query} />}
       </DialogScroll>
     </div>

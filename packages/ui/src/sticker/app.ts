@@ -15,7 +15,7 @@ export function paintOf(name: string): Paint {
 export const letterOf = (name: string): string => /[\p{L}\p{N}]/u.exec(name)?.[0].toUpperCase() ?? ""
 
 /** Nothing else gets into the drawing. */
-const LOGO = /^data:image\/[\w.+-]+;base64,[\w+/=]+$/
+const LOGO = /^(data:image\/[\w.+-]+;base64,[\w+/=]+|(\/[\w.-]+)+)$/
 
 export function drawApp([body, shade, light, ink]: Paint, letter: string, logo?: string) {
   const art =

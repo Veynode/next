@@ -121,10 +121,10 @@ function Get({ app, place, more }: { app: StoreApp; place: Place; more: () => vo
   )
 }
 
-/** Its own icon once a computer has it. Before that nobody has asked it. */
+/** What its server gives once a computer has it. Before that nobody has asked it. */
 export function StoreAppIcon({ app, there, size }: { app: StoreApp; there: Place[]; size: number }) {
   const place = there.find((one) => serverOf(app, one))
   const server = place && serverOf(app, place)
-  if (!server) return <AppSticker name={app.name} size={size} flat={false} />
+  if (!server) return <AppSticker name={app.name} logo={app.logo} size={size} flat={false} />
   return <AppIcon place={place} server={server.name} size={size} />
 }

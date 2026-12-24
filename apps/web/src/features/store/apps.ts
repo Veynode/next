@@ -13,6 +13,8 @@ export type StoreApp = {
   what: string
   website: string
   license?: string
+  /** The icon its server gives, in `public/store`: the shelf has it before any computer does. */
+  logo?: string
   /** 1014 by 660, in `public/store`. */
   picture?: string
   /** What the computer has to have for it. */
@@ -30,6 +32,7 @@ export const apps: StoreApp[] = [
     what: "The simulators of Xcode",
     website: "https://github.com/Veynode/ios-simulator-mcp-app",
     license: "MIT",
+    logo: `${BASE}store/ios.svg`,
     picture: `${BASE}store/ios.webp`,
     needs: "A Mac with Xcode, Node.js 22",
     npm: "@veynode/ios-simulator-mcp-app",
@@ -41,6 +44,7 @@ export const apps: StoreApp[] = [
     what: "Emulators and connected phones",
     website: "https://github.com/Veynode/android-simulator-mcp-app",
     license: "MIT",
+    logo: `${BASE}store/android.svg`,
     picture: `${BASE}store/android.webp`,
     needs: "Android's SDK, Node.js 22",
     npm: "@veynode/android-simulator-mcp-app",
