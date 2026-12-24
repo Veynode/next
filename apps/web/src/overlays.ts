@@ -1,7 +1,5 @@
 import { createElement } from "react"
 
-import { AgentDialog } from "./features/agents/AgentDialog"
-import { AnswerDialog } from "./features/agents/AnswerDialog"
 import { DeleteDialog } from "./features/agents/DeleteDialog"
 import { RenameDialog } from "./features/agents/RenameDialog"
 import { SessionDialog } from "./features/agents/SessionActions"
@@ -18,12 +16,12 @@ export const overlays = {
   "agent-sign-in": {
     view: later(async () => (await import("./features/agents/AgentSignInDialog")).AgentSignInDialog, WAITING),
   },
-  answer: { view: AnswerDialog },
+  answer: { view: later(async () => (await import("./features/agents/AnswerDialog")).AnswerDialog, WAITING) },
   "app-microphone": {
     view: later(async () => (await import("./features/bench/AppMicrophoneDialog")).AppMicrophoneDialog, WAITING),
   },
   chat: { view: SessionDialog },
-  "chat-agent": { view: AgentDialog },
+  "chat-agent": { view: later(async () => (await import("./features/agents/AgentDialog")).AgentDialog, WAITING) },
   computer: {
     view: later(async () => (await import("./features/settings/ComputerDialog")).ComputerDialog, WAITING),
   },
