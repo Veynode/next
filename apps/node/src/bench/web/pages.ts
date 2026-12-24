@@ -37,8 +37,9 @@ import { type BrowserEvent, type BrowserLink, BrowserProcess, type Fields } from
 import { AgentBrowser, type AgentBrowserProgram, type Reached } from "./agent-browser";
 import { OwnBrowser } from "./electron";
 import { type FoundBrowser, foundBrowsers } from "./engines";
+import { agentOf } from "./headless";
 import { CRASHED, Hangs, Look, type PageSize } from "./look";
-import { Names, plainName } from "./names";
+import { Names } from "./names";
 import { loadRecorder, RecordedCast, recorderSwitches } from "./recorder";
 import { NotLinked, YourBrowser } from "./yours";
 
@@ -1306,12 +1307,11 @@ export class WebPages {
       await process.end();
       return await this.#startBrowser(id, onEnd);
     }
+    // Before it tells of new pages, and before those wait for their names: this takes one for a moment.
+    const agent = await agentOf(process, id).catch(() => undefined);
     await process.send("Target.setDiscoverTargets", { discover: true });
     await process.send("Browser.setDownloadBehavior", { behavior: "deny" });
-    const targetId = await openIn(running, { url: "about:blank", newWindow: true });
-    const plain = await plainName(process, targetId).catch(() => undefined);
-    void process.send(...closing(targetId)).catch(() => {});
-    if (plain) await (running.names = new Names(process, plain)).begin();
+    if (agent) await (running.names = new Names(process, agent)).begin();
     return running;
   }
 

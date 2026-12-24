@@ -1,8 +1,5 @@
 import type { BrowserEvent, BrowserLink, Fields } from "./cdp";
-
-/** All that a site can ask a browser about itself. */
-const AGENT_DATA = `navigator.userAgentData.getHighEntropyValues(
-  ["architecture", "bitness", "formFactors", "fullVersionList", "model", "platformVersion", "wow64"])`;
+import { type Agent, agentFor } from "./headless";
 
 /**
  * What a browser without a window calls itself. By itself it says that it has none, and some sites turn that away. Each
@@ -11,7 +8,7 @@ const AGENT_DATA = `navigator.userAgentData.getHighEntropyValues(
 export class Names {
   readonly #process: BrowserLink;
   /** The browser's own name, without that. */
-  readonly #plain: Fields;
+  readonly #plain: Agent;
   /** The name of each page, by its session. */
   readonly #given = new Map<string, Fields>();
   /** The sessions of frames, each with that of its page. */
@@ -19,7 +16,7 @@ export class Names {
   /** The sessions in which new pages got their names, by the page, until that is taken over. */
   readonly #first = new Map<string, string>();
 
-  constructor(process: BrowserLink, plain: Fields) {
+  constructor(process: BrowserLink, plain: Agent) {
     this.#process = process;
     this.#plain = plain;
   }
@@ -38,7 +35,7 @@ export class Names {
 
   /** Names a page and the frames in it. With an empty name it has the browser's own. */
   async give(sessionId: string, name: Fields = {}): Promise<Fields> {
-    const given = name.userAgent ? name : this.#plain;
+    const given = agentFor(this.#plain, name);
     const isNew = !this.#given.has(sessionId);
     this.#given.set(sessionId, given);
     for (const [frame, page] of this.#pageOf) if (page === sessionId) this.#tell(frame, given);
@@ -93,17 +90,3 @@ const waiting = (type: "page" | "iframe"): Fields => ({
   flatten: true,
   filter: [{ type }],
 });
-
-/** What a browser says of itself, without that it has no window. The rest stays as it is. `targetId`: an empty page. */
-export async function plainName(process: BrowserLink, targetId: string): Promise<Fields | undefined> {
-  const { userAgent } = await process.send("Browser.getVersion");
-  const { sessionId } = (await process.send("Target.attachToTarget", { targetId, flatten: true })) as {
-    sessionId: string;
-  };
-  // An empty page is not told the rest. Without that a site would see none of it, which no browser does.
-  await process.send("Page.navigate", { url: "chrome://version" }, sessionId);
-  const read = { expression: AGENT_DATA, awaitPromise: true, returnByValue: true };
-  const { result } = (await process.send("Runtime.evaluate", read, sessionId)) as { result: { value?: Fields } };
-  const userAgentMetadata = result.value;
-  return userAgentMetadata && { userAgent: String(userAgent).replace("Headless", ""), userAgentMetadata };
-}

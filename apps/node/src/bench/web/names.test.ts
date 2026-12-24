@@ -19,7 +19,7 @@ class Browser extends BrowserLink {
 
 test("windows and frames have their name before they go on, and a frame has that of its page", async () => {
   const browser = new Browser(() => {});
-  const names = new Names(browser, { userAgent: "Chrome" });
+  const names = new Names(browser, { userAgent: "Chrome", userAgentMetadata: { brands: [], fullVersionList: [] } });
   const comes = (sessionId: string, within?: string) => {
     const params = { sessionId, targetInfo: { targetId: `target of ${sessionId}` }, waitingForDebugger: true };
     return names.hear({ method: "Target.attachedToTarget", params, sessionId: within });
