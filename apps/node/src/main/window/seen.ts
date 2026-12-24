@@ -1,4 +1,4 @@
-import type { WebLoginAnswer, WindowSaid } from "@veynode/protocol";
+import type { WebAllow, WebLoginAnswer, WindowSaid } from "@veynode/protocol";
 import {
   app,
   BrowserWindow,
@@ -8,6 +8,7 @@ import {
   ipcMain,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
+  type MediaAccessPermissionRequest,
   Menu,
   nativeTheme,
   type Rectangle,
@@ -22,6 +23,7 @@ import { join } from "node:path";
 
 import { askInApp, browsing, HERE, PARTITION } from "./browsing";
 import { ask } from "./ask";
+import { answerWants, showsWants, systemLets } from "./devices";
 import { isActedOn, letGo, wrote } from "./hand";
 import { answerLogin, showsLogins } from "./logins";
 import { openContextMenu } from "./menus";
@@ -72,9 +74,12 @@ export async function openWindow(url: string, onTell: Tell): Promise<void> {
   });
   window = opened;
   const { webContents: page } = opened;
-  page.session.setPermissionRequestHandler((asking, _permission, answer) =>
-    answer(asking === page && new URL(page.getURL()).origin === origin),
-  );
+  page.session.setPermissionRequestHandler((asking, permission, answer, about) => {
+    const isApp = asking === page && new URL(page.getURL()).origin === origin;
+    // For the desktop or a page of another computer it hears the person too.
+    const kinds = isApp && permission === "media" ? ((about as MediaAccessPermissionRequest).mediaTypes ?? []) : [];
+    void Promise.all(kinds.map(systemLets)).then((lets) => answer(isApp && lets.every(Boolean)));
+  });
   page.on("will-navigate", (event) => {
     if (new URL(event.url).origin === origin) return;
     event.preventDefault();
@@ -186,10 +191,17 @@ function createWindow(wanted: BrowserWindowConstructorOptions): WebContents {
   return child.webContents;
 }
 
+const isInTab = (page: WebContents) => window !== undefined && page.hostWebContents === window.webContents;
 showsLogins((page, login) => {
-  const isTab = window !== undefined && page.hostWebContents === window.webContents;
-  if (isTab) say({ page: page.id, method: "Veynode.login", params: login });
-  return isTab;
+  if (!isInTab(page)) return false;
+  say({ page: page.id, method: "Veynode.login", params: login });
+  return true;
+});
+
+showsWants((page, wants) => {
+  if (!isInTab(page)) return false;
+  say({ page: page.id, method: "Veynode.wants", params: wants });
+  return true;
 });
 
 /** The page of a tab in the window. */
@@ -208,6 +220,7 @@ function guestOf({ senderFrame }: IpcMainEvent | IpcMainInvokeEvent, id: number)
 ipcMain.handle("send", async (event, id: number, method: string, params: object) => {
   const guest = guestOf(event, id);
   if (method === "Veynode.login") return void answerLogin(params as WebLoginAnswer);
+  if (method === "Veynode.allow") return await answerWants(params as WebAllow);
   if (method === "Veynode.mute") return guest.setAudioMuted((params as { muted: boolean }).muted);
   if (!guest.debugger.isAttached()) guest.debugger.attach("1.3");
   return await ask(guest, method, params);

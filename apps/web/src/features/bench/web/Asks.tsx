@@ -1,6 +1,7 @@
 import { Action, Actions, Button, Input } from "@veynode/ui"
 import { type ReactNode, useState } from "react"
 
+import type { Wants } from "./devices"
 import type { Ask } from "./page"
 
 type AsksProps = {
@@ -55,6 +56,28 @@ export function Asks({ asks, takesKeys, onAnswer }: AsksProps) {
       </div>
     )
   }
+}
+
+/** A site wants to hear or to see the person. No key says yes to that by itself. */
+export function MayUse({
+  wants: { site, devices },
+  onAnswer,
+}: {
+  wants: Wants
+  onAnswer: (isAllowed: boolean | undefined) => void
+}) {
+  const title = `${site.replace(/^https?:\/\//, "")} wants to use your ${devices.join(" and ")}`
+  return (
+    <Card label={title} onCancel={() => onAnswer(undefined)}>
+      <p className="px-1 text-sm wrap-anywhere">{title}</p>
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={() => onAnswer(false)}>
+          Block
+        </Button>
+        <Button onClick={() => onAnswer(true)}>Allow</Button>
+      </div>
+    </Card>
+  )
 }
 
 /** A field of the page's, or what its script wants to know. */

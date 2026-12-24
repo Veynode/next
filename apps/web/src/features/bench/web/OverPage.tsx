@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react"
 
 import type { NodeStore } from "../../../data/node"
 import { tell } from "../../../shell/tell"
-import { Asks } from "./Asks"
+import { Asks, MayUse } from "./Asks"
 import { Credentials } from "./Credentials"
 import type { LivePage } from "./page"
 import { Stage } from "./Stage"
@@ -21,9 +21,19 @@ type Around = {
 
 /** What stands over a page: what it asks, the fields of a sign-in, and the small windows it has opened. */
 export function OverPage({ page, onDone, ...around }: Around & { page: LivePage; onDone: () => void }) {
-  const { asks, signIn, popups } = usePageView(page)
+  const { asks, signIn, wants, popups } = usePageView(page)
   return (
     <>
+      {wants && (
+        <MayUse
+          key={wants.site}
+          wants={wants}
+          onAnswer={(isAllowed) => {
+            page.allow(isAllowed)
+            onDone()
+          }}
+        />
+      )}
       {signIn && (
         <Credentials
           asks={signIn}

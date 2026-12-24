@@ -1,6 +1,8 @@
 import { isLocalAddress } from "@veynode/protocol";
 import { app, type Session, session, type WebContents } from "electron";
 
+import { askForDevices, mayUse } from "./devices";
+
 /** The folder with the files of this program: see scripts/build-window.ts. */
 export const HERE = app.commandLine.getSwitchValue("veynode");
 /** Where the pages of the tabs keep what they have, in this window and for those who watch from elsewhere. */
@@ -19,8 +21,13 @@ let prepared: Session | undefined;
 export function browsing(): Session {
   if (prepared) return prepared;
   prepared = session.fromPartition(PARTITION);
-  prepared.setPermissionRequestHandler((_page, permission, answer) => answer(ALLOWED.has(permission)));
-  prepared.setPermissionCheckHandler((_page, permission) => ALLOWED.has(permission));
+  prepared.setPermissionRequestHandler((page, permission, answer, about) => {
+    if (permission === "media") askForDevices(page, about, answer);
+    else answer(ALLOWED.has(permission));
+  });
+  prepared.setPermissionCheckHandler((page, permission, _origin, about) =>
+    permission === "media" ? mayUse(page, about) : ALLOWED.has(permission),
+  );
   // A dev server often has a certificate that it made itself.
   app.on("certificate-error", (event, _page, url, _error, _certificate, answer) => {
     if (!isLocalAddress(url)) return answer(false);

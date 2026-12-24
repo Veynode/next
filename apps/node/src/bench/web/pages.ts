@@ -127,6 +127,8 @@ export type WebOptions = {
   program: string;
   /** What opens the window when the person starts it from the Dock. */
   command?: string[] | undefined;
+  /** On a Mac: what starts Veynode's own browser so that macOS asks the person in its name (main/alone.ts). */
+  alone?: string[] | undefined;
   /** The address of the web app, which the window shows. */
   page: string;
   /** The browsers that are installed, where a test has its own. */
@@ -980,14 +982,14 @@ export class WebPages {
     const isOwn = id === OWN_ENGINE;
     // It would open the pages again that were open when it ended, and nobody would know of them.
     if (!isOwn) rmSync(join(profile, "Default", "Sessions"), { recursive: true, force: true });
-    const { program, command: opens } = this.#options;
+    const { program, command: opens, alone = [] } = this.#options;
     const found = this.#found().find((one) => one.id === id);
     const records = this.#noRecorder.has(id) ? undefined : program;
     const command = isOwn ? this.#own.command(opens) : found && headless(found.program, records);
     if (!command) throw new Error("This browser is not installed any more");
     let isGivenUp = false;
     const process = new BrowserProcess(
-      [...command, `--user-data-dir=${profile}`],
+      [...(isOwn ? alone : []), ...command, `--user-data-dir=${profile}`],
       (event) => this.#hear(running, event),
       () => {
         if (isGivenUp) return;

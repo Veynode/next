@@ -96,6 +96,7 @@ export async function runNode(here: Options): Promise<void> {
   // `--asset` of the build puts it into the program, so that the page is always the one of this version.
   const client = compiled ? join(import.meta.dir, "client") : undefined;
 
+  const itself = [process.execPath, ...(compiled ? [] : [script])];
   /** Whoever starts the window from the Dock has not set it. */
   const inFolder = process.env.VEYNODE_HOME === undefined ? [] : ["/usr/bin/env", `VEYNODE_HOME=${root}`];
 
@@ -110,7 +111,7 @@ export async function runNode(here: Options): Promise<void> {
     mcpServers: new McpConfigStore(home),
     ownApps: new OwnAppStore(home),
     ownPrograms: { git: [process.execPath, join(programs, "git/dist/main.js")] },
-    terminals: new TerminalClient(home, [process.execPath, ...(compiled ? [] : [script]), "terminals"]),
+    terminals: new TerminalClient(home, [...itself, "terminals"]),
     desktop: new Desktop(
       home,
       () => findEngine(home, compiled ? beside("screen-relay") : undefined),
@@ -128,6 +129,7 @@ export async function runNode(here: Options): Promise<void> {
       own: join(root, "electron"),
       program: built("window"),
       command: compiled ? [...inFolder, lasting(process.execPath), "desktop"] : undefined,
+      alone: process.platform === "darwin" ? [...itself, "alone", "--"] : undefined,
       page: pageOf(here),
     }),
     agentDesktop: agentDesktopProgram,

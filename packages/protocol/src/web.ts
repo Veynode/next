@@ -121,6 +121,12 @@ export type WebLogin = { id: number; site: string };
 /** Without a name the person wants none of it, and gets what the site shows then. */
 export type WebLoginAnswer = { id: number; name?: string; password?: string };
 
+export type WebDevice = "microphone" | "camera";
+/** A site wants to hear or to see the person: the event `Veynode.wants`, of a page in the app's own window. */
+export type WebWants = { id: number; site: string; devices: WebDevice[] };
+/** `lasts`: it is the person's answer for as long as the page is there. */
+export type WebAllow = { id: number; allowed: boolean; lasts: boolean };
+
 /** How a page is told that it is on a phone, or on a tablet: for `Emulation.setUserAgentOverride`. `version`: Chrome's. */
 export function phoneAgent(version: string, width: number): object {
   const mobile = width < 600;

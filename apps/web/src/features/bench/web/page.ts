@@ -9,7 +9,9 @@ import {
   type WebLogin,
   type WebPointer,
   type WebPopup,
+  type WebDevice,
   type WebShow,
+  type WebWants,
   type WindowBridge,
 } from "@veynode/protocol"
 import { type ConsoleLine, cut, lineOf, MOST_TEXT, print, type RemoteValue } from "@veynode/protocol/printed"
@@ -17,9 +19,11 @@ import { toast } from "@veynode/ui"
 
 import type { NodeStore } from "../../../data/node"
 import type { Sound } from "../../../shell/sound/player"
+import { Devices, type Wants } from "./devices"
 import { followIcon } from "./icon"
 import { type Foot, footOf, goTo, isField, selected, settle, type SignIn, TELL, type Told, watch } from "./in-page"
 import { pressOf, softPressOf } from "./keys"
+import { follow, lend, LENT, WANT } from "./lend"
 import { sightOf } from "./pick"
 import { openHere, openThere, type Opened, type Wire } from "./wire"
 
@@ -72,6 +76,10 @@ export type PageView = {
   asks?: Ask | undefined
   /** The person has pressed a field of a sign-in with a finger: they are to have real ones, which their phone can fill. */
   signIn?: SignIn | undefined
+  /** A site wants to hear or to see the person, who has not said yet whether it may. */
+  wants?: Wants | undefined
+  /** What it hears and sees the person with. */
+  uses: readonly WebDevice[]
   /** The small windows it has opened, the last one on top. */
   popups: readonly WebPopup[]
   /** The color that the page would go on with below its foot, as soon as that is known. */
@@ -156,6 +164,11 @@ export class LivePage {
   #askedIn: number | undefined
   /** The same of a sign-in. */
   #signsIn: number | undefined
+  readonly #devices = new Devices({
+    ask: (method, params) => this.ask(method, params),
+    scope: () => this.#sessionId,
+    changed: () => this.#show({ wants: this.#devices.wants, uses: this.#devices.used }),
+  })
 
   constructor(node: NodeStore, sessionId: string, tab: { id: string; url: string; title?: string | undefined }) {
     this.#node = node
@@ -163,7 +176,7 @@ export class LivePage {
     this.#tabId = tab.id
     this.#view = {
       ...{ status: "opening", url: tab.url, title: tab.title ?? "", isLoading: tab.url !== "" },
-      ...{ canGoBack: false, canGoForward: false, lines: [], loads: [], popups: [] },
+      ...{ canGoBack: false, canGoForward: false, lines: [], loads: [], uses: [], popups: [] },
       ...{ isAudible: false, inField: false, cursor: "default" },
     }
   }
@@ -238,6 +251,11 @@ export class LivePage {
     }
     await Promise.all(prepared)
     this.#isReady = true
+    // Only now: what it wants from before it says at once, and that is to be answered.
+    const devices = this.#isHere ? follow : lend
+    const source = `(${devices.toString()})(${JSON.stringify(WANT)}, ${JSON.stringify(LENT)})`
+    this.tell("Runtime.addBinding", { name: WANT })
+    this.tell("Page.addScriptToEvaluateOnNewDocument", { source, runImmediately: true })
     if (this.#hears) this.listen(this.#hears)
     if (this.#isMuted) this.mute(true)
     if (this.#shape) await this.#apply()
@@ -254,6 +272,10 @@ export class LivePage {
   }
 
   close(): void {
+    // It has nobody then who could be asked, and what it hears and sees the person with comes back with the next one.
+    if (this.#isReady && !this.#isHere)
+      this.tell("Runtime.evaluate", { expression: `globalThis[${JSON.stringify(LENT)}]?.leave()` })
+    this.#devices.leftAll()
     this.#over = true
     this.#opened?.wire.close()
     this.#opened = undefined
@@ -266,7 +288,7 @@ export class LivePage {
   #end(status: "taken" | "ended", why?: string): void {
     if (this.#over) return
     this.close()
-    this.#show({ status, why, isLoading: false, asks: undefined })
+    this.#show({ status, why, isLoading: false, asks: undefined, wants: undefined, uses: [] })
     this.onGone?.()
   }
 
@@ -391,6 +413,15 @@ export class LivePage {
     for (const down of [true, false]) await this.ask("Input.dispatchKeyEvent", pressOf(down, enter, 0, this.isMac))
   }
 
+  /** Whether the site that wants to hear or to see the person may. Undefined: they say neither. */
+  allow(isAllowed: boolean | undefined): void {
+    this.#devices.decide(isAllowed)
+  }
+  /** The person is not to be heard and seen any more. */
+  stopDevices(): void {
+    this.#devices.stop()
+  }
+
   /** It has closed, or the person closes it. */
   dropPopup(id: string): void {
     this.#show({ popups: this.#view.popups.filter((one) => one.id !== id) })
@@ -461,6 +492,7 @@ export class LivePage {
     this.#shape = shape
     this.#form = watched
     this.#isWatched = watched !== undefined
+    this.#devices.watch(this.#isWatched)
     if (this.#isReady) void this.#apply().catch(() => {})
   }
   #form: WebShow["form"] | undefined
@@ -591,6 +623,7 @@ export class LivePage {
   /** The pictures are not to come any more. */
   hide(): void {
     this.#isWatched = false
+    this.#devices.watch(false)
     this.#shown = undefined
     this.tell("Veynode.hide")
   }
@@ -735,6 +768,11 @@ export class LivePage {
       this.#show({ popups: [...others, popup] })
     },
     "Veynode.login": (login: WebLogin) => this.#show({ asks: { kind: "login", ...login } }),
+    "Veynode.wants": (wants: WebWants) => this.#devices.askedHere(wants),
+    "Runtime.executionContextDestroyed": ({ executionContextId }: { executionContextId: number }) =>
+      this.#devices.left(executionContextId),
+    // With another document in it. What that one asks comes after this, and maybe before `Page.frameNavigated`.
+    "Runtime.executionContextsCleared": () => this.#devices.leftAll(),
     "Page.javascriptDialogOpening": ({ type, message, defaultPrompt: value = "" }: Dialog) => {
       // Before it leaves a page, a window asks by itself.
       if (!this.#isHere || type !== "beforeunload") this.#show({ asks: { kind: "dialog", type, message, value } })
@@ -749,6 +787,8 @@ export class LivePage {
       else if (!this.#isHere) toast.error("Downloads work only in Veynode's own window on that computer")
     },
     "Runtime.bindingCalled": (called: { name: string; payload: string; executionContextId: number }) => {
+      if (called.name === WANT)
+        return void this.#devices.asked(called.executionContextId, called.payload).catch(() => {})
       if (called.name !== TELL) return
       const told = JSON.parse(called.payload) as Told
       if ("cursor" in told) return this.#show({ cursor: told.cursor })

@@ -108,7 +108,7 @@ function Shown({
   isSeen: boolean
 }) {
   const view = usePageView(page)
-  const { url, isLoading, canGoBack, canGoForward, lines, loads, problem, isAudible } = view
+  const { url, isLoading, canGoBack, canGoForward, lines, loads, problem, isAudible, uses } = view
   const yours = yoursAt(place)
   const open = useOpenTab(session.id)
   const talk = useTalk()
@@ -231,6 +231,7 @@ function Shown({
               ? { isMuted, onMute: (on) => setMuted((all) => ({ ...all, [tab.id]: on })) }
               : undefined
           }
+          uses={uses}
           isLoading={isLoading}
           onGo={(written) => {
             page.go(written)
@@ -238,6 +239,7 @@ function Shown({
           }}
           onReload={() => page.reload()}
           onStop={() => page.stop()}
+          onStopDevices={() => page.stopDevices()}
         />
         {hasAgent && (
           <Toggle
