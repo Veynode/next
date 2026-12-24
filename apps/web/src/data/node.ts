@@ -273,6 +273,9 @@ async function awake(ms: number): Promise<false> {
   for (let left = ms; left > 0; left -= 500) await new Promise((resolve) => setTimeout(resolve, 500))
   return false
 }
+/** A part of a log that could not be read is asked for again after so long, and each time after twice that, up to this. */
+const PART_MS = 1000
+const MOST_PART_MS = 30_000
 /** `randomUUID` is only there over HTTPS. */
 const madeId = () => crypto.getRandomValues(new Uint32Array(4)).join("-")
 
@@ -468,6 +471,23 @@ export class NodeStore {
   session = (sessionId: string): SessionView => this.#opened.get(sessionId)?.view ?? notLoaded
 
   /**
+   * Asks for a part of a session's log until the node can read it: the list says only once that its reader is near.
+   * Nothing comes when the session was left or opened again meanwhile, as opening it asks for the part, too.
+   */
+  async #part<M extends "session/earlier" | "session/later">(method: M, params: Params<M>, opened: Opened) {
+    const { times } = opened
+    for (let wait = PART_MS; ; wait = Math.min(2 * wait, MOST_PART_MS)) {
+      try {
+        return await this.request(method, params)
+      } catch (error) {
+        if (error instanceof Disconnected) return undefined
+      }
+      await awake(wait)
+      if (times !== opened.times || this.#opened.get(params.sessionId) !== opened) return undefined
+    }
+  }
+
+  /**
    * Reads the part of a session's log that is before its timeline. Unless the reader `isClose` to the first item, it is
    * for a fling, and there may be enough for that.
    */
@@ -480,22 +500,18 @@ export class NodeStore {
     opened.wantsEarlier = true
     /** The end alone does not fill the page, as where the agent did much and said little. */
     const isShort = !isFurtherUp(sessionId)
-    try {
-      const part = await this.request("session/earlier", { sessionId, before: start })
-      opened.wantsEarlier = false
-      const { view } = opened
-      // It may have been read again meanwhile, and begin elsewhere.
-      if (view.timeline.earlier?.seq !== start) return
-      opened.starts.push(view.timeline.earlier!)
-      const timeline = precede(view.timeline, part)
-      opened.view = { ...view, timeline: inBounds(sessionId, opened, timeline) }
-      // Or it would be read again without that, and then ask for it again.
-      if (isShort && !isFurtherUp(sessionId)) opened.most = Math.max(opened.most, 2 * timeline.items.length)
-      this.#drawNow()
-    } catch (error) {
-      // When the connection went it is asked for with the next one, and else when the reader goes on.
-      if (!(error instanceof Disconnected)) opened.wantsEarlier = false
-    }
+    const part = await this.#part("session/earlier", { sessionId, before: start }, opened)
+    if (!part) return
+    opened.wantsEarlier = false
+    const { view } = opened
+    // It may have been read again meanwhile, and begin elsewhere.
+    if (view.timeline.earlier?.seq !== start) return
+    opened.starts.push(view.timeline.earlier!)
+    const timeline = precede(view.timeline, part)
+    opened.view = { ...view, timeline: inBounds(sessionId, opened, timeline) }
+    // Or it would be read again without that, and then ask for it again.
+    if (isShort && !isFurtherUp(sessionId)) opened.most = Math.max(opened.most, 2 * timeline.items.length)
+    this.#drawNow()
   }
 
   /** Reads the part of a session's log that was left out after its timeline. */
@@ -505,39 +521,34 @@ export class NodeStore {
     if (!opened || from === undefined || opened.wantsLater) return
     opened.wantsLater = true
     opened.around = rows ?? opened.around
-    try {
-      const part = await this.request("session/later", { sessionId, from })
-      // Its log is read again just now, and this part may know more than what is here. It is asked for after that.
-      if (!opened.ready) return
-      opened.wantsLater = false
-      // What came until then may be in it, and be about what is in it.
-      this.#drawNow()
-      const { view } = opened
-      // More was left out meanwhile.
-      if (view.timeline.later !== from) return void this.readLater(sessionId)
-      // It is about something that was let go before the timeline.
-      const older = goesBack({ ...view.timeline, cut: undefined }, part.events, opened.strangers)
-      if (older !== undefined) return await this.#open(sessionId, opened, true, older)
-      let timeline = follow(view.timeline, part)
-      const { items } = timeline
-      const { later } = part
-      if (later) opened.starts = [later, ...opened.starts.filter(({ seq }) => seq < later.seq)]
-      // What is far above them goes, or it would be all of it in the end.
-      const first = items.length > mostOf(opened) ? items[around(items, sessionId, opened)?.from ?? -1] : undefined
-      const start = first && opened.starts.find(({ seq }) => seq <= first.seq)
-      if (start && start.seq > startOf(timeline)) {
-        timeline = lastPart(timeline, start)
-        opened.starts = opened.starts.filter(({ seq }) => seq > start.seq)
-      }
-      // What this part changed before that is not in the last part of the log.
-      delete opened.base
-      // It is no news, however late the reader comes to it.
-      opened.view = { ...view, timeline, history: Math.max(view.history, timeline.seq) }
-      this.#drawNow()
-    } catch (error) {
-      // As above.
-      if (!(error instanceof Disconnected)) opened.wantsLater = false
+    const part = await this.#part("session/later", { sessionId, from }, opened)
+    // Its log is read again just now, and this part may know more than what is here. It is asked for after that.
+    if (!part || !opened.ready) return
+    opened.wantsLater = false
+    // What came until then may be in it, and be about what is in it.
+    this.#drawNow()
+    const { view } = opened
+    // More was left out meanwhile.
+    if (view.timeline.later !== from) return void this.readLater(sessionId)
+    // It is about something that was let go before the timeline.
+    const older = goesBack({ ...view.timeline, cut: undefined }, part.events, opened.strangers)
+    if (older !== undefined) return await this.#open(sessionId, opened, true, older)
+    let timeline = follow(view.timeline, part)
+    const { items } = timeline
+    const { later } = part
+    if (later) opened.starts = [later, ...opened.starts.filter(({ seq }) => seq < later.seq)]
+    // What is far above them goes, or it would be all of it in the end.
+    const first = items.length > mostOf(opened) ? items[around(items, sessionId, opened)?.from ?? -1] : undefined
+    const start = first && opened.starts.find(({ seq }) => seq <= first.seq)
+    if (start && start.seq > startOf(timeline)) {
+      timeline = lastPart(timeline, start)
+      opened.starts = opened.starts.filter(({ seq }) => seq > start.seq)
     }
+    // What this part changed before that is not in the last part of the log.
+    delete opened.base
+    // It is no news, however late the reader comes to it.
+    opened.view = { ...view, timeline, history: Math.max(view.history, timeline.seq) }
+    this.#drawNow()
   }
 
   /** The reader sees the end or is about to, or not any more. */

@@ -691,33 +691,57 @@ test("they stay also when the reader leaves and comes back, when their list is g
   place.onAtEndChange?.(true)
 })
 
-test("a part that could not be read is asked for again, and nothing else is", async () => {
-  const { store, sockets } = setup()
-  store.subscribeSession("s", () => {})
-  const [socket] = sockets
+test("a part that could not be read is asked for again by itself, while the reader is there", async () => {
+  jest.useFakeTimers()
   const place = readingPlace("s")
-  socket!.hello()
-  socket!.say({ id: 1, result: { state, events: texts(9001, 1000), earlier: earlier(9001) } })
-  await settled()
-  place.onAtEndChange?.(false)
-  const rows = seeing("100")
-  void store.readEarlier("s", rows)
-  socket!.say({ id: 2, error: "The log could not be read" })
-  await settled()
-  void store.readEarlier("s", rows)
-  expect(socket!.sent.at(-1)).toMatchObject({ id: 3, method: "session/earlier", params: { before: 9001 } })
-  socket!.say({ id: 3, result: { events: texts(1, 9000) } })
-  await settled()
-  const from = seqsOf(store).at(-1)! + 1
-  void store.readLater("s", rows)
-  socket!.say({ id: 4, error: "The log could not be read" })
-  await settled()
-  void store.readLater("s", rows)
-  expect(socket!.sent.slice(3)).toMatchObject([
-    { method: "session/later", params: { from } },
-    { method: "session/later", params: { from } },
-  ])
-  place.onAtEndChange?.(true)
+  try {
+    const { store, sockets } = setup()
+    const stop = store.subscribeSession("s", () => {})
+    const [socket] = sockets
+    const pass = async (ms: number) => {
+      for (let left = ms; left > 0; left -= 500) {
+        await settled()
+        jest.advanceTimersByTime(500)
+      }
+      await settled()
+    }
+    const last = () => socket!.sent.at(-1)!
+    const fail = () => socket!.say({ id: last().id, error: "The log could not be read" })
+    socket!.hello()
+    socket!.say({ id: 1, result: { state, events: texts(9001, 1000), earlier: earlier(9001) } })
+    await settled()
+    place.onAtEndChange?.(false)
+    const rows = seeing("100")
+    void store.readEarlier("s", rows)
+    fail()
+    await pass(500)
+    expect(socket!.sent).toHaveLength(2)
+    await pass(500)
+    expect(last()).toMatchObject({ id: 3, method: "session/earlier", params: { before: 9001 } })
+    // The next time it waits longer.
+    fail()
+    await pass(1500)
+    expect(socket!.sent).toHaveLength(3)
+    await pass(500)
+    expect(last()).toMatchObject({ id: 4, method: "session/earlier", params: { before: 9001 } })
+    socket!.say({ id: 4, result: { events: texts(1, 9000) } })
+    await settled()
+    const from = seqsOf(store).at(-1)! + 1
+    void store.readLater("s", rows)
+    fail()
+    await pass(1000)
+    expect(socket!.sent.slice(4)).toMatchObject([
+      { method: "session/later", params: { from } },
+      { method: "session/later", params: { from } },
+    ])
+    fail()
+    stop()
+    await pass(60_000)
+    expect(socket!.sent.slice(6)).toMatchObject([{ method: "session/leave" }])
+  } finally {
+    place.onAtEndChange?.(true)
+    jest.useRealTimers()
+  }
 })
 
 test("what a reader sees who is further up stays, however much comes before it or behind it", async () => {
