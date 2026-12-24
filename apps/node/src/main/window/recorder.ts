@@ -1,10 +1,12 @@
-import type { WebShow } from "@veynode/protocol";
+import type { WebListen, WebShow } from "@veynode/protocol";
 import { ipcRenderer } from "electron";
 
 import { drawnUpTo, record } from "./encoder";
+import { listen, recordSound } from "./sound";
 
 /** Records the page that the program has chosen. Called by unseen.ts, once. */
-async function begin({ rate, ...show }: WebShow, generation: number): Promise<void> {
+async function begin({ rate, ...show }: WebShow, generation: number, form: WebListen["form"]): Promise<void> {
+  listen(form);
   const stream = await navigator.mediaDevices.getDisplayMedia({
     // Without a size it makes each picture as large as the screen of this computer.
     video: {
@@ -12,12 +14,15 @@ async function begin({ rate, ...show }: WebShow, generation: number): Promise<vo
       height: { max: Math.round(show.height * show.scale) },
       frameRate: { ideal: rate, max: rate },
     },
-    audio: false,
+    // As it is, and not as somebody's speech is best.
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
   });
-  const send = (frame: Uint8Array) => ipcRenderer.send("frame", frame);
+  const send = (message: Uint8Array) => ipcRenderer.send("recorded", message);
+  void recordSound(stream, send).catch(console.error);
   await record({ stream, rate, generation, send, ended: () => send(new Uint8Array()) });
 }
 
 ipcRenderer.on("drawn", (_event, number: number) => drawnUpTo(number));
+ipcRenderer.on("listen", (_event, form: WebListen["form"]) => listen(form));
 // What goes wrong before the first picture is the answer.
 Object.assign(globalThis, { begin });

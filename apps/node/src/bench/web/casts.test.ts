@@ -1,10 +1,10 @@
-import { WEB } from "@veynode/protocol";
+import { WEB, type WebListen } from "@veynode/protocol";
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 
 import { type Cast, PictureCast, type SendPicture, VideoCast } from "./casts";
 import type { BrowserProcess } from "./cdp";
 
-const { picture, frame } = WEB;
+const { picture, frame, sound } = WEB;
 const nothing = new Uint8Array();
 /** Lets everything go on that waits for nothing. */
 const settled = () => new Promise((resolve) => setImmediate(resolve));
@@ -19,8 +19,9 @@ function filmed() {
     onEnd: () => void;
     begun: ReturnType<typeof Promise.withResolvers<void>>;
     isOver: boolean;
+    form?: WebListen["form"];
   }[] = [];
-  const idle = { hear: () => false, drawn: () => {} };
+  const idle = { hear: () => false, drawn: () => {}, listen: () => {} };
   const cast = new VideoCast(
     (kind) => void sent.push(kind),
     (send): Cast => {
@@ -28,9 +29,12 @@ function filmed() {
       return { ...idle, begin: async () => void (hasPictures = true), end: async () => void (hasPictures = false) };
     },
     (send, onEnd): Cast => {
-      const video = { send, onEnd, begun: Promise.withResolvers<void>(), isOver: false };
+      const video: (typeof videos)[number] = { send, onEnd, begun: Promise.withResolvers<void>(), isOver: false };
       videos.push(video);
-      return { ...idle, begin: () => video.begun.promise, end: async () => void (video.isOver = true) };
+      return {
+        ...{ ...idle, begin: () => video.begun.promise, end: async () => void (video.isOver = true) },
+        listen: (form) => void (video.form = form),
+      };
     },
   );
   return { cast, sent, videos, sendPicture: () => hasPictures && sendPicture(picture, nothing) };
@@ -48,6 +52,30 @@ test("pictures come until the video does, and none after it", async () => {
   await settled();
   sendPicture();
   expect(sent).toEqual([picture, frame]);
+});
+
+test("a page that stands still is heard before its first frame, and the pictures go on until that", async () => {
+  const { cast, sent, videos, sendPicture } = filmed();
+  await cast.begin();
+  videos[0]!.send(sound, nothing);
+  sendPicture();
+  videos[0]!.send(frame, nothing);
+  sendPicture();
+  expect(sent).toEqual([sound, picture, frame]);
+});
+
+test("who listened to a video that broke off hears the next one too", async () => {
+  const { cast, videos } = filmed();
+  cast.listen("opus");
+  await cast.begin();
+  videos[0]!.send(frame, nothing);
+  videos[0]!.begun.resolve();
+  await settled();
+  cast.listen("pcm");
+  setSystemTime(Date.now() + 60_000);
+  videos[0]!.onEnd();
+  await settled();
+  expect(videos.map(({ form }) => form)).toEqual(["pcm", "pcm"]);
 });
 
 test("where no video comes the pictures go on", async () => {

@@ -1,4 +1,5 @@
 import { type Frame, HEAD, MAGIC, readFrame } from "../../shell/frames"
+import type { Sound as Heard } from "../../shell/sound/player"
 
 /** The messages of screen-relay (its PROTOCOL.md): the head, and what the type says. */
 const RECORD = 16
@@ -28,8 +29,8 @@ export type Cursor = {
   hotY: number
   pixels: Uint8Array | undefined
 }
-/** 20 ms of what that computer plays: an Opus packet, or PCM of 48 kHz, stereo, 16 bit. */
-export type Sound = { type: "sound"; pcm: boolean; data: Uint8Array }
+/** What that computer plays. */
+export type Sound = { type: "sound" } & Heard
 /** Whether that computer lets hear what it plays, and has a microphone that a page can speak into. */
 export type Audio = { type: "audio"; generation: number; sound: boolean; microphone: boolean }
 

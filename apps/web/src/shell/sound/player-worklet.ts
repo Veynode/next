@@ -1,4 +1,4 @@
-import { SoundQueue } from "./sound-queue"
+import { SoundQueue } from "./queue"
 
 /** Plays the PCM it is sent. Null ends it: one that is only disconnected runs on for as long as the page is there. */
 class Sound extends AudioWorkletProcessor {

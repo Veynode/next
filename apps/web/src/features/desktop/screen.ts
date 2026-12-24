@@ -2,7 +2,7 @@ import type { DesktopPicture, DesktopShown, DesktopWindow } from "@veynode/proto
 
 import type { DesktopStore } from "../../data/desktop"
 import { canDecode, playerOn } from "../../shell/frames"
-import { soundForm } from "./sound"
+import { soundForm } from "../../shell/sound/player"
 import { ackOf, type Audio, type Cursor, type Input, inputOf, maskOf, readMessage, type Sound, speechOf } from "./wire"
 
 export type DesktopScreen = {

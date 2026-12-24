@@ -3,9 +3,6 @@ import { toast } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react"
 
-import { orElse, savedAtom } from "../../shell/use-saved"
-import { audioDevicesQuery } from "./queries"
-import type { DesktopScreen } from "./screen"
 import {
   askForAudioDevices,
   type AudioDevice,
@@ -13,9 +10,12 @@ import {
   openMicrophone,
   openPlayer,
   type Player,
-  tuneSound,
+  playOn,
   wakeSound,
-} from "./sound"
+} from "../../shell/sound/player"
+import { orElse, savedAtom } from "../../shell/use-saved"
+import { audioDevicesQuery } from "./queries"
+import type { DesktopScreen } from "./screen"
 import type { Audio, Sound } from "./wire"
 
 const soundAtom = savedAtom("desktop-sound", orElse<boolean>(false))
@@ -94,12 +94,14 @@ export function useSound({
   const output = choiceOf("audiooutput", speaker, setSpeaker)
   const device = choiceOf("audioinput", input, setInput)
 
-  useEffect(() => tuneSound(volume / 100, output.value), [volume, output.value])
+  useEffect(() => playOn(output.value), [output.value])
+  useEffect(() => player.current?.setVolume(volume / 100), [volume])
 
   const plays = canHear && wanted
+  const volumeNow = useEffectEvent(() => volume / 100)
   useEffect(() => {
     if (!plays) return
-    const one = openPlayer()
+    const one = openPlayer(volumeNow())
     const from = screen.current
     player.current = one
     from?.listen(true)

@@ -22,7 +22,7 @@ export abstract class BrowserLink {
   readonly #waiting = new Map<number, { resolve: (result: Fields) => void; reject: (error: Error) => void }>();
   readonly #onEvent: (event: BrowserEvent) => void;
   #id = 0;
-  protected isOver = false;
+  isOver = false;
 
   constructor(onEvent: (event: BrowserEvent) => void) {
     this.#onEvent = onEvent;

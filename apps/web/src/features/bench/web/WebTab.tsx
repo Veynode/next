@@ -37,6 +37,7 @@ import { Picking } from "./Picking"
 import { FIT, nameOfSize, SIZES, sizesAtom } from "./sizes"
 import { Stage } from "./Stage"
 import { showsPages, useLivePage, usePageView } from "./use-page"
+import { mutedAtom } from "./use-page-sound"
 import { YoursAsks, YoursOff } from "./YourBrowser"
 
 type Tab = Extract<BenchTab, { kind: "web" }>
@@ -107,13 +108,15 @@ function Shown({
   isSeen: boolean
 }) {
   const view = usePageView(page)
-  const { url, isLoading, canGoBack, canGoForward, lines, loads, problem } = view
+  const { url, isLoading, canGoBack, canGoForward, lines, loads, problem, isAudible } = view
   const yours = yoursAt(place)
   const open = useOpenTab(session.id)
   const talk = useTalk()
   const phone = useMode() === "stack"
   const address = useRef<HTMLInputElement>(null)
   const [sizes, setSizes] = useAtom(sizesAtom)
+  const [muted, setMuted] = useAtom(mutedAtom)
+  const isMuted = muted[tab.id] === true
   const [isPicking, setPicking] = useState(false)
   const [part, setPart] = useState<DebugPart>()
   const [share, setShare] = useState(USUAL_SHARE)
@@ -223,6 +226,11 @@ function Shown({
           ref={address}
           url={url}
           yours={yours?.name}
+          sound={
+            isAudible || isMuted
+              ? { isMuted, onMute: (on) => setMuted((all) => ({ ...all, [tab.id]: on })) }
+              : undefined
+          }
           isLoading={isLoading}
           onGo={(written) => {
             page.go(written)

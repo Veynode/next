@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { SoundQueue } from "./sound-queue"
+import { SoundQueue } from "./queue"
 
 const MS = 48
 /** As the engine sends it: 20 ms, the same on both sides. */

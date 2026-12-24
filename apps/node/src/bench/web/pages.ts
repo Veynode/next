@@ -11,6 +11,7 @@ import {
   type WebConfig,
   type WebEngines,
   type WebLink,
+  type WebListen,
   type WebLogin,
   type WebPointer,
   type WebPopup,
@@ -60,6 +61,8 @@ type Page = State & {
   size: Fields;
   /** What shows it to who watches. Without one nobody does. */
   cast?: Cast | undefined;
+  /** How they hear it. */
+  form?: WebListen["form"];
   /** That is being started or stopped, until this is through. */
   turn: Promise<void>;
   /** The site asks for a name and a password, and waits, also when who watches is away for a moment. */
@@ -141,6 +144,8 @@ export class WebPages {
   readonly #ending = new Map<string, Promise<void>>();
   /** By the session that the browser knows it as. `isOver`: another one takes its place. */
   readonly #pages = new Map<string, { tab: Tab; page: Page; isOver?: boolean }>();
+  /** The browsers that take no extension: they have only pictures of a page, and none of its sound. */
+  readonly #noRecorder = new Set<string>();
   /** By their sessions too. */
   readonly #looks = new Map<string, Look>();
   #hasWindow = false;
@@ -613,6 +618,7 @@ export class WebPages {
     this.#pages.set(sessionId, { tab, page, isOver: true });
     await send("Page.handleJavaScriptDialog", { accept: false }, sessionId);
     page.stopped = page.dialog = undefined;
+    page.form = undefined;
     // It is in the form and the size of who watched before.
     await this.#picture(tab, page, undefined);
     try {
@@ -664,7 +670,7 @@ export class WebPages {
     const page = await tab.page;
     if (!page) throw new Error("This page is not open any more");
     // These are for all of the browser, and not for one page.
-    if (/^(Browser|Extensions|Target)\.|^Veynode\.(?!(drawn|show|hide|login)$)/.test(method))
+    if (/^(Browser|Extensions|Target)\.|^Veynode\.(?!(drawn|show|hide|listen|login)$)/.test(method))
       throw new Error("A page has no such command");
     if (isYours(page.browser.id)) {
       if (NOT_OF_YOURS.test(method)) throw new Error("This is not for the person's own browser");
@@ -676,7 +682,10 @@ export class WebPages {
     if (method.startsWith("Input.") && !(params.type === "mouseMoved" && !params.buttons)) tab.usedAt = Date.now();
     if (method === "Veynode.login") page.login = undefined;
     if (method === "Veynode.drawn") page.cast?.drawn(params.number as number);
-    else if (method === "Veynode.show") await this.#picture(tab, page, params as WebShow);
+    else if (method === "Veynode.listen") {
+      page.form = (params as WebListen).form;
+      page.cast?.listen(page.form);
+    } else if (method === "Veynode.show") await this.#picture(tab, page, params as WebShow);
     else if (method === "Veynode.hide") await this.#picture(tab, page, undefined);
     else {
       const done = await page.browser.process.send(method, params, page.sessionId);
@@ -693,6 +702,7 @@ export class WebPages {
       await page.cast?.end();
       // Somebody else may have it by now, who asks for another one.
       page.cast = show && tab.viewer === viewer ? this.#cast(tab, page, show) : undefined;
+      page.cast?.listen(page.form);
       await page.cast?.begin();
     });
     page.turn = turn.catch(() => {});
@@ -972,21 +982,33 @@ export class WebPages {
     if (!isOwn) rmSync(join(profile, "Default", "Sessions"), { recursive: true, force: true });
     const { program, command: opens } = this.#options;
     const found = this.#found().find((one) => one.id === id);
-    const command = isOwn ? this.#own.command(opens) : found && headless(found.program, program);
+    const records = this.#noRecorder.has(id) ? undefined : program;
+    const command = isOwn ? this.#own.command(opens) : found && headless(found.program, records);
     if (!command) throw new Error("This browser is not installed any more");
+    let isGivenUp = false;
     const process = new BrowserProcess(
       [...command, `--user-data-dir=${profile}`],
       (event) => this.#hear(running, event),
       () => {
+        if (isGivenUp) return;
         onEnd();
         if (isOwn) this.#hasWindow = false;
         this.#over(running, "The browser has ended");
       },
     );
-    const running: Running = { id, process, known: new Set(), opening: 0, films: true };
+    const running: Running = { id, process, known: new Set(), opening: 0, films: records !== undefined };
     await process.start();
     if (isOwn) return running;
-    await loadRecorder(process, program).catch(() => void (running.films = false));
+    try {
+      if (records !== undefined) await loadRecorder(process, records);
+    } catch (error) {
+      if (process.isOver) throw error;
+      // What records its pages keeps them silent there too. Without that it is told to play nothing as it starts.
+      isGivenUp = true;
+      this.#noRecorder.add(id);
+      await process.end();
+      return await this.#startBrowser(id, onEnd);
+    }
     await process.send("Target.setDiscoverTargets", { discover: true });
     await process.send("Browser.setDownloadBehavior", { behavior: "deny" });
     return running;
@@ -1086,11 +1108,14 @@ function ask(state: State, { method, params }: BrowserEvent): void {
 const tellOf = ({ viewer }: Tab, method: string, params: object): void =>
   viewer?.send(WEB.text, encoder.encode(JSON.stringify({ method, params })));
 
-/** Starts a browser of the person's without a window, and with nothing of what they have in it. `records`: with what. */
-const headless = (browser: string, records: string): string[] => [
+/**
+ * Starts a browser of the person's without a window, and with nothing of what they have in it. `records`: with what. None
+ * is there for one that takes no extension.
+ */
+const headless = (browser: string, records: string | undefined): string[] => [
   ...[browser, "--headless=new", "--remote-debugging-pipe", "--no-startup-window"],
   ...["--no-first-run", "--no-default-browser-check", "--disable-default-apps"],
   // Two px of a picture for each of the page's: what one asks for later does not make the pictures any sharper.
-  ...["--force-device-scale-factor=2", "--mute-audio", "--disable-sync"],
-  ...recorderSwitches(records),
+  ...["--force-device-scale-factor=2", "--disable-sync"],
+  ...(records === undefined ? ["--mute-audio"] : recorderSwitches(records)),
 ];

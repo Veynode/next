@@ -1,5 +1,5 @@
 import { Badge, Button, Input } from "@veynode/ui"
-import { RotateCwIcon, XIcon } from "lucide-react"
+import { RotateCwIcon, Volume2Icon, VolumeXIcon, XIcon } from "lucide-react"
 import { type Ref, useState } from "react"
 
 /** Without what everybody knows: a browser shows an address so too. */
@@ -9,6 +9,7 @@ export function AddressBar({
   ref,
   url,
   yours,
+  sound,
   isLoading,
   onGo,
   onReload,
@@ -18,6 +19,8 @@ export function AddressBar({
   url: string
   /** The person's own browser, when the page is in that: they are to see it all the time. */
   yours: string | undefined
+  /** The page plays something, or is not to be heard. */
+  sound: { isMuted: boolean; onMute: (muted: boolean) => void } | undefined
   isLoading: boolean
   onGo: (written: string) => void
   onReload: () => void
@@ -47,7 +50,7 @@ export function AddressBar({
         aria-label="Address"
         placeholder="Address, or a port such as 3000"
         data-quiet=""
-        className={`${yours ? "pr-28 max-md:pr-24" : "pr-8 max-md:pr-10"} [--control:28px] md:text-xs max-md:[--control:36px]`}
+        className={`${yours ? "pr-28 max-md:pr-24" : sound ? "pr-14 max-md:pr-19" : "pr-8 max-md:pr-10"} [--control:28px] md:text-xs max-md:[--control:36px]`}
         value={written ?? shortOf(url)}
         onFocus={(e) => {
           setWritten(url)
@@ -68,6 +71,20 @@ export function AddressBar({
         >
           Your {yours}
         </Badge>
+      )}
+      {sound && !yours && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          className={`absolute top-1/2 right-7 -translate-y-1/2 max-md:right-9 ${sound.isMuted ? "text-muted-foreground" : ""}`}
+          aria-label="Mute the page"
+          aria-pressed={sound.isMuted}
+          title={sound.isMuted ? "Unmute" : "Mute"}
+          onClick={() => sound.onMute(!sound.isMuted)}
+        >
+          {sound.isMuted ? <VolumeXIcon /> : <Volume2Icon />}
+        </Button>
       )}
       {url !== "" && (
         <Button

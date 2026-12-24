@@ -11,6 +11,7 @@ import type { LivePage } from "./page"
 import { RemotePage } from "./RemotePage"
 import { type Size, sizesAtom, within } from "./sizes"
 import { usePageView } from "./use-page"
+import { usePageSound } from "./use-page-sound"
 
 /** Around a page that is not as large as there is room. */
 const MARGIN = 16
@@ -86,6 +87,7 @@ export function Stage({
   const over = useAtomValue(overAtom)[tabId]
   const isVisible = useIsVisible()
   const watches = isSeen && isVisible
+  usePageSound(page, tabId, isHere, watches)
   const set = (next: Size | undefined) => setSizes((all) => ({ ...all, [tabId]: next }))
 
   const { width, height } = size ?? room ?? { width: 0, height: 0 }

@@ -1,4 +1,4 @@
-import type { WebLoginAnswer, WebShow } from "@veynode/protocol";
+import type { WebListen, WebLoginAnswer, WebShow } from "@veynode/protocol";
 import {
   BrowserWindow,
   type BrowserWindowConstructorOptions,
@@ -18,11 +18,12 @@ import { guestWith, MOST_POPUPS } from "./seen";
 import { ask } from "./ask";
 import { Sessions } from "./sessions";
 
-/** `sessionId`: of who watches it. `opener`: the page that has opened it, of a small window. */
+/** `sessionId`: of who watches it, and `form` how they hear it. `opener`: the page that has opened it, of a small window. */
 type Shown = {
   window: BrowserWindow;
   sessionId?: string | undefined;
   encoder?: BrowserWindow | undefined;
+  form?: WebListen["form"];
   opener?: string;
 };
 
@@ -55,10 +56,10 @@ export class Unseen {
   constructor(pipe: Pipe) {
     this.#pipe = pipe;
     this.#sessions = new Sessions(pipe);
-    ipcMain.on("frame", ({ sender }, bytes: Uint8Array) => {
+    ipcMain.on("recorded", ({ sender }, bytes: Uint8Array) => {
       for (const { encoder, sessionId } of this.#pages.values())
         if (encoder?.webContents === sender)
-          pipe.tell("Veynode.frame", { data: Buffer.from(bytes).toString("base64") }, sessionId);
+          pipe.tell("Veynode.recorded", { data: Buffer.from(bytes).toString("base64") }, sessionId);
     });
     showsLogins((page, login) => {
       const targetId = String(page.id);
@@ -102,6 +103,10 @@ export class Unseen {
     if (!page) throw new Error("There is no such page");
     if (method === "Veynode.show") return await this.#show(page, params as WebShow, sessionId);
     if (method === "Veynode.drawn") return page.encoder?.webContents.send("drawn", params.number);
+    if (method === "Veynode.listen") {
+      page.form = (params as WebListen).form;
+      return page.encoder?.webContents.send("listen", page.form);
+    }
     if (method === "Veynode.hide") return hide(page);
   }
 
@@ -115,6 +120,8 @@ export class Unseen {
       ...{ width: 1280, height: 800, frame: false },
       webPreferences: {
         ...{ session: browsing(), backgroundThrottling: false },
+        // As in any other browser: with a sound only once somebody has pressed something in it.
+        autoplayPolicy: "document-user-activation-required",
         // A page that fills the screen would bring its window to this one.
         disableHtmlFullscreenWindowResize: true,
       },
@@ -136,6 +143,7 @@ export class Unseen {
     };
     window.on("closed", () => ended("Target.targetDestroyed"));
     page.on("render-process-gone", () => ended("Target.targetCrashed"));
+    // Who watches hears it, and nobody is here.
     page.setAudioMuted(true);
     askInApp(page);
     // Nobody is here to be asked whether what they wrote there may go.
@@ -189,7 +197,8 @@ export class Unseen {
     session.fromPartition(ENCODERS).setDisplayMediaRequestHandler((request, answer) => {
       const asks = request.frame && webContents.fromFrame(request.frame);
       const one = [...this.#pages.values()].find(({ encoder }) => encoder?.webContents === asks);
-      answer(one ? { video: one.window.webContents.mainFrame } : {});
+      const frame = one?.window.webContents.mainFrame;
+      answer(frame ? { video: frame, audio: frame } : {});
     });
     const encoder = new BrowserWindow({
       ...SEEN_BY_NOBODY,
@@ -199,7 +208,8 @@ export class Unseen {
     await encoder.loadFile(join(HERE, "empty.html"));
     if (page.encoder !== encoder) return;
     // What shows it knows by the number that these are the pictures of another encoder.
-    await run(encoder.webContents, `begin(${JSON.stringify(show)}, ${++this.#shows * GENERATIONS})`);
+    const words = [show, ++this.#shows * GENERATIONS, page.form].map((word) => JSON.stringify(word));
+    await run(encoder.webContents, `begin(${words.join(", ")})`);
   }
 }
 

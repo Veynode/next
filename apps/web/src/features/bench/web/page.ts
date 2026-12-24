@@ -5,6 +5,7 @@ import {
   phoneAgent,
   tabOf,
   WEB,
+  type WebListen,
   type WebLogin,
   type WebPointer,
   type WebPopup,
@@ -15,6 +16,7 @@ import { type ConsoleLine, cut, lineOf, MOST_TEXT, print, type RemoteValue } fro
 import { toast } from "@veynode/ui"
 
 import type { NodeStore } from "../../../data/node"
+import type { Sound } from "../../../shell/sound/player"
 import { followIcon } from "./icon"
 import { type Foot, footOf, goTo, isField, selected, settle, type SignIn, TELL, type Told, watch } from "./in-page"
 import { pressOf, softPressOf } from "./keys"
@@ -74,6 +76,8 @@ export type PageView = {
   popups: readonly WebPopup[]
   /** The color that the page would go on with below its foot, as soon as that is known. */
   ground?: string | undefined
+  /** It plays something, whether that is heard or not. */
+  isAudible: boolean
   /** The person can write where the focus is. */
   inField: boolean
   cursor: string
@@ -108,6 +112,8 @@ const MOVES_MS = 1_000
 const MOST_ENDS = 3
 /** A video that breaks off again so soon is one that this browser cannot show. */
 const MISHAP_MS = 10_000
+/** A page that has been silent for so long plays nothing any more. */
+const SILENT_MS = 2_000
 
 type Frame = { id: string; parentId?: string; url: string; loaderId: string; unreachableUrl?: string }
 
@@ -119,6 +125,8 @@ export class LivePage {
   /** A page that wants another one: in a tab of its own. */
   onWindow: ((url: string) => void) | undefined
   onPicture: ((kind: number, bytes: Uint8Array) => void) | undefined
+  /** What it plays, once somebody listens. Not of one that is in this window, which is heard as it is. */
+  onSound: ((sound: Sound) => void) | undefined
   /** An agent's hand is on it. Here, and not in the view: nothing else of the tab has to be drawn anew for that. */
   onPointer: ((pointer: WebPointer) => void) | undefined
   /** Another device has it, it broke, or its tab is closed: there is nothing to show any more, and it would go on. */
@@ -156,7 +164,7 @@ export class LivePage {
     this.#view = {
       ...{ status: "opening", url: tab.url, title: tab.title ?? "", isLoading: tab.url !== "" },
       ...{ canGoBack: false, canGoForward: false, lines: [], loads: [], popups: [] },
-      ...{ inField: false, cursor: "default" },
+      ...{ isAudible: false, inField: false, cursor: "default" },
     }
   }
 
@@ -176,6 +184,7 @@ export class LivePage {
     const on = {
       event: (method: string, params: object) => this.#hear(method, params as never),
       picture: (kind: number, bytes: Uint8Array) => {
+        if (kind === WEB.sound) return this.#play(bytes)
         this.onPicture?.(kind, bytes)
         this.#changed()
       },
@@ -229,6 +238,8 @@ export class LivePage {
     }
     await Promise.all(prepared)
     this.#isReady = true
+    if (this.#hears) this.listen(this.#hears)
+    if (this.#isMuted) this.mute(true)
     if (this.#shape) await this.#apply()
     if (this.#over) return
     this.#show({ status: "open", why: undefined })
@@ -249,6 +260,7 @@ export class LivePage {
     this.#isReady = false
     clearTimeout(this.#looking)
     clearTimeout(this.#reading)
+    clearTimeout(this.#silent)
   }
 
   #end(status: "taken" | "ended", why?: string): void {
@@ -463,6 +475,26 @@ export class LivePage {
     this.#failedAt = performance.now()
     this.#shown = undefined
     void this.#apply().catch(() => {})
+  }
+
+  #hears: WebListen["form"]
+  #silent: ReturnType<typeof setTimeout> | undefined
+  /** How `onSound` is to have what it plays, or that nobody listens. */
+  listen(form: WebListen["form"]): void {
+    this.#hears = form
+    this.tell("Veynode.listen", { form })
+  }
+  #isMuted = false
+  /** Of one that is in this window. */
+  mute(muted: boolean): void {
+    this.#isMuted = muted
+    this.tell("Veynode.mute", { muted })
+  }
+  #play(bytes: Uint8Array): void {
+    clearTimeout(this.#silent)
+    this.#silent = setTimeout(() => this.#show({ isAudible: false }), SILENT_MS)
+    if (!this.#view.isAudible) this.#show({ isAudible: true })
+    this.onSound?.({ pcm: bytes[0] === 1, data: bytes.subarray(1) })
   }
 
   /** The page is drawn to the foot of the screen, and told what is there. If not, it ends above that. */
@@ -696,6 +728,7 @@ export class LivePage {
     },
     // The window says so of a page that it has itself.
     "Veynode.pressed": () => this.#pressed(),
+    "Veynode.audible": ({ audible }: { audible: boolean }) => this.#show({ isAudible: audible }),
     "Veynode.pointer": (pointer: WebPointer) => void this.#point(pointer),
     "Veynode.popup": (popup: WebPopup) => {
       const others = this.#view.popups.filter(({ id }) => id !== popup.id)

@@ -52,8 +52,8 @@ export function engineOf(engines: WebEngines, { engine }: Pick<WebConfig, "engin
 /**
  * What goes over the channel of `web/open`: a byte that says what it is, and that. Texts are JSON of the Chrome DevTools
  * Protocol: commands one way, answers and events the other. The commands that a browser does not have are `Veynode.show`
- * (`WebShow`), `Veynode.hide`, `Veynode.drawn` (`{ number }`, of each picture that is dealt with) and `Veynode.login`
- * (`WebLoginAnswer`).
+ * (`WebShow`), `Veynode.hide`, `Veynode.drawn` (`{ number }`, of each picture that is dealt with), `Veynode.listen`
+ * (`WebListen`) and `Veynode.login` (`WebLoginAnswer`).
  */
 export const WEB = {
   text: 0,
@@ -61,7 +61,15 @@ export const WEB = {
   picture: 1,
   /** A frame of H.264, as screen-relay writes it (its PROTOCOL.md). Its number is the frame's sequence. */
   frame: 2,
+  /**
+   * 20 ms of what the page plays, while who watches listens: a byte that says how, and that. 0: a packet of Opus. 1: PCM of
+   * 48 kHz, stereo, 16 bit. Nothing comes while the page is silent.
+   */
+  sound: 3,
 } as const;
+
+/** How who watches a page wants to hear it, until they say something else. Without a form not at all, as at first. */
+export type WebListen = { form?: "opus" | "pcm" | undefined };
 
 /** How the page is shown to who watches it. */
 export type WebShow = {

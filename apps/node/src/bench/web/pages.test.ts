@@ -11,7 +11,7 @@ import { type Viewer, WebPages } from "./pages";
  * Says what it is told, and answers as a browser does. `Test.end`: the page closes itself. `Test.alert`: it asks.
  * `Test.twice`: it asks, and once more after the answer. `Test.hang`: a script in it runs without an end.
  * It says `Test.sized` when it is told a size after a key. `Test.popup`: it opens a small window. `Test.login`: its site
- * asks for a name and a password.
+ * asks for a name and a password. It takes no extension.
  */
 const BROWSER = `
 import { appendFileSync } from "node:fs";
@@ -52,13 +52,17 @@ const answers = {
   "Runtime.evaluate": () => ({ result: { value: 0 } }),
   "Browser.close": () => setTimeout(() => { log("end"); process.exit(); }, 100),
 };
-log("start");
+log(process.argv.includes("--mute-audio") ? "start silent" : "start");
 let text = "";
 for await (const chunk of Bun.file(3).stream()) {
   const parts = (text + Buffer.from(chunk)).split("\\0");
   text = parts.pop();
   for (const { id, method, params, sessionId } of parts.map((part) => JSON.parse(part))) {
     log(method);
+    if (method === "Extensions.loadUnpacked") {
+      say({ id, error: { message: "Method not available" } });
+      continue;
+    }
     if (hangs && /^(Emulation|Runtime|Page\\.getFrameTree)/.test(method)) continue;
     const result = answers[method]?.(sessionId, params) ?? {};
     say({ id, result: method === "Browser.close" ? {} : result });
@@ -67,6 +71,7 @@ for await (const chunk of Bun.file(3).stream()) {
 `;
 
 let folder: string;
+let program: string;
 let pages: WebPages;
 const ofPages = () =>
   readFileSync(join(folder, "log"), "utf8")
@@ -76,10 +81,10 @@ const ofPages = () =>
 beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), "veynode-web-"));
   const own = join(folder, "own", published()?.version ?? "none");
-  const program = join(own, process.platform === "darwin" ? "Veynode.app/Contents/MacOS/Electron" : "electron");
+  program = join(own, process.platform === "darwin" ? "Veynode.app/Contents/MacOS/Electron" : "electron");
   mkdirSync(dirname(program), { recursive: true });
   await Bun.write(join(folder, "browser.js"), BROWSER);
-  await Bun.write(program, `#!/bin/sh\nexec "${process.execPath}" "${folder}/browser.js" "${folder}/log"\n`);
+  await Bun.write(program, `#!/bin/sh\nexec "${process.execPath}" "${folder}/browser.js" "${folder}/log" "$@"\n`);
   chmodSync(program, 0o755);
   pages = new WebPages({ home: join(folder, "home"), own: join(folder, "own"), program: "", page: "" });
 });
@@ -212,4 +217,11 @@ test.if(published() !== undefined)("an agent hears at once what the page waits f
   await opened;
   watching.type(command("Test.alert"));
   await expect(look()).rejects.toThrow("The page asks the person something (alert: Sure?), and waits for that");
+});
+
+test("a browser that takes no extension could not keep a page silent, and is started so that it plays nothing", async () => {
+  const found = () => [{ id: "old", name: "Old", program, folder }];
+  pages = new WebPages({ home: join(folder, "home"), own: join(folder, "none"), program: "", page: "", found });
+  await open().opened;
+  expect(ofPages().filter((line) => /^(start|end)/.test(line))).toEqual(["start", "end", "start silent"]);
 });

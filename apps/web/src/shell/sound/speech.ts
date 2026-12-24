@@ -1,4 +1,4 @@
-import { RATE } from "./sound-queue"
+import { RATE } from "./queue"
 
 /** 20 ms. */
 const CHUNK = RATE / 50

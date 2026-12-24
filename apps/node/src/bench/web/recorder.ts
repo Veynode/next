@@ -1,7 +1,7 @@
-import { WEB, type WebShow } from "@veynode/protocol";
+import { WEB, type WebListen, type WebShow } from "@veynode/protocol";
 import { join } from "node:path";
 
-import type { Cast, SendPicture } from "./casts";
+import { type Cast, type SendPicture, sendRecorded } from "./casts";
 import type { BrowserEvent, BrowserLink } from "./cdp";
 
 /** What the extension is to record, in the address of its page: main/window/extension.ts. */
@@ -15,6 +15,9 @@ export type Wanted = {
   /** See `record` of main/window/encoder.ts. */
   generation: number;
 };
+
+/** What its page says first: from then on it can be asked for something. */
+export type Ready = "ready";
 
 /** Of the extension, which has it from the key in its manifest (scripts/build-window.ts). */
 const ID = "eclimjepfopclhfdjldjbcjflhaaljce";
@@ -58,8 +61,10 @@ export class RecordedCast implements Cast {
   #opened: Promise<string> | undefined;
   #targetId: string | undefined;
   #sessionId: string | undefined;
+  #isReady = false;
   #hasBegun = false;
   #isOver = false;
+  #form: WebListen["form"];
 
   /**
    * `target`: the page. `open`: opens one that is in no window, and has its id. `onEnd`: no other picture comes, though
@@ -96,7 +101,7 @@ export class RecordedCast implements Cast {
 
   hear({ method, params, sessionId }: BrowserEvent): boolean {
     if (this.#sessionId !== undefined && sessionId === this.#sessionId) {
-      if (method === "Runtime.bindingCalled") this.#hearFrame(params.payload as string);
+      if (method === "Runtime.bindingCalled") this.#take(params.payload as string);
       return true;
     }
     if (sessionId !== undefined || params.targetId !== this.#targetId || !/Destroyed|Crashed/.test(method))
@@ -106,7 +111,13 @@ export class RecordedCast implements Cast {
   }
 
   drawn(number: number): void {
-    void this.#ask("Runtime.evaluate", { expression: `drawnUpTo(${Number(number)})` }).catch(() => {});
+    this.#run(`drawnUpTo(${Number(number)})`);
+  }
+
+  listen(form: WebListen["form"]): void {
+    this.#form = form;
+    // Who watches may write there what they like.
+    if (this.#isReady) this.#run(`listen(${form === "opus" || form === "pcm" ? JSON.stringify(form) : ""})`);
   }
 
   async end(): Promise<void> {
@@ -119,12 +130,20 @@ export class RecordedCast implements Cast {
     return this.#process.send(method, { ...params }, this.#sessionId);
   }
 
-  /** `frame`: in base64, or nothing when there will be no other. */
-  #hearFrame(frame: string): void {
-    if (frame === "") return this.#over();
+  #run(expression: string): void {
+    void this.#ask("Runtime.evaluate", { expression }).catch(() => {});
+  }
+
+  /** `said`: `Ready`, then what is recorded, in base64, and nothing when that was all. */
+  #take(said: string): void {
+    if (said === ("ready" satisfies Ready)) {
+      this.#isReady = true;
+      return this.listen(this.#form);
+    }
+    if (said === "") return this.#over();
+    if (sendRecorded(this.#send, said) !== WEB.frame) return;
     this.#hasBegun = true;
     this.#first.resolve();
-    this.#send(WEB.frame, Buffer.from(frame, "base64"));
   }
 
   #over(): void {

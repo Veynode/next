@@ -90,6 +90,8 @@ export async function openWindow(url: string, onTell: Tell): Promise<void> {
     Object.assign(preferences, { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true });
     // A page without a colour of its own is white, as in any browser, and not what is behind it here.
     Object.assign(preferences, { transparent: false });
+    // As in any other browser: with a sound only once the person has pressed something in it.
+    preferences.autoplayPolicy = "document-user-activation-required";
   });
   page.on("did-attach-webview", (_event, guest) => keepTab(guest));
   page.on("render-process-gone", () => setTimeout(() => window === opened && page.reload(), 1000));
@@ -125,6 +127,9 @@ function keepTab(guest: WebContents): void {
     // So that an agent hears why the page does not answer it.
     if (method.startsWith("Page.javascriptDialog")) tell(method, { ...params, targetId: String(guest.id) });
   });
+  guest.on("audio-state-changed", ({ audible }) =>
+    say({ page: guest.id, method: "Veynode.audible", params: { audible } }),
+  );
   guest.on("input-event", (_event, { type }) => {
     if (isActedOn(guest)) return;
     // An agent lets the person go first.
@@ -203,6 +208,7 @@ function guestOf({ senderFrame }: IpcMainEvent | IpcMainInvokeEvent, id: number)
 ipcMain.handle("send", async (event, id: number, method: string, params: object) => {
   const guest = guestOf(event, id);
   if (method === "Veynode.login") return void answerLogin(params as WebLoginAnswer);
+  if (method === "Veynode.mute") return guest.setAudioMuted((params as { muted: boolean }).muted);
   if (!guest.debugger.isAttached()) guest.debugger.attach("1.3");
   return await ask(guest, method, params);
 });

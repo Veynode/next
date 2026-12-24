@@ -1,9 +1,11 @@
-import { RATE } from "./sound-queue"
+import { RATE } from "./queue"
 // oxlint-disable-next-line import/default -- Vite gives it one: the address of the built file.
-import playerUrl from "./sound-worklet.ts?worker&url"
+import playerUrl from "./player-worklet.ts?worker&url"
 // oxlint-disable-next-line import/default
 import speechUrl from "./speech-worklet.ts?worker&url"
-import type { Sound } from "./wire"
+
+/** 20 ms: an Opus packet, or PCM of 48 kHz, stereo, 16 bit. */
+export type Sound = { pcm: boolean; data: Uint8Array }
 
 const OPUS = { codec: "opus", sampleRate: RATE, numberOfChannels: 2 }
 /** Of one packet, in microseconds. */
@@ -19,43 +21,60 @@ if ("AudioDecoder" in globalThis)
 /** How this browser takes the sound. */
 export const soundForm = () => form
 
-/** An iPhone plays nothing while it is set to silent, unless the page says that the sound is what it is about. */
-function sayUse(type: "playback" | "play-and-record"): void {
+/** A page needs https for it, or it is on this computer. */
+export const canPlay = () => "AudioWorkletNode" in globalThis
+
+let players = 0
+let microphones = 0
+/**
+ * An iPhone plays nothing while it is set to silent, unless the page says that the sound is what it is about. That ends
+ * what another app plays: so it is said only while there is something to hear.
+ */
+function sayUse(idle: "auto" | "ambient" = "auto"): void {
   const session = (navigator as { audioSession?: { type: string } }).audioSession
-  if (session) session.type = type
+  if (session) session.type = microphones > 0 ? "play-and-record" : players > 0 ? "playback" : idle
 }
 
-let output: { context: AudioContext; gain: GainNode } | undefined
-/** How loud it is, from 0 to 1, and the id of what it is played on: "" is the one of the system. */
-const tuned = { volume: 1, speaker: "" }
+let output: AudioContext | undefined
+/** The id of what it is played on: "" is the one of the system. */
+let speaker = ""
 
 type WithSpeaker = { setSinkId?: (id: string) => Promise<void> }
 /** Not every browser lets a page choose what it is played on. */
 export const canChooseSpeaker = () =>
   "AudioContext" in globalThis && typeof (AudioContext.prototype as WithSpeaker).setSinkId === "function"
 /** One that is gone or not allowed changes nothing. */
-const playOn = (context: AudioContext) => void (context as WithSpeaker).setSinkId?.(tuned.speaker).catch(() => {})
+const play = (context: AudioContext) => void (context as WithSpeaker).setSinkId?.(speaker).catch(() => {})
 
-export function tuneSound(volume: number, speaker: string): void {
-  const isOther = speaker !== tuned.speaker
-  Object.assign(tuned, { volume, speaker })
-  if (!output) return
-  // At once it would crackle.
-  output.gain.gain.setTargetAtTime(volume, output.context.currentTime, 0.015)
-  if (isOther) playOn(output.context)
+export function playOn(id: string): void {
+  if (id === speaker) return
+  speaker = id
+  if (output) play(output)
 }
 
 /** A browser lets a page be heard once the person has pressed something: call this while they do. */
-export function wakeSound(): { context: AudioContext; gain: GainNode } {
+export function wakeSound(): AudioContext {
   if (!output) {
-    const context = new AudioContext({ latencyHint: "interactive", sampleRate: RATE })
-    const gain = new GainNode(context, { gain: tuned.volume })
-    gain.connect(context.destination)
-    output = { context, gain }
-    if (tuned.speaker) playOn(context)
+    output = new AudioContext({ latencyHint: "interactive", sampleRate: RATE })
+    if (speaker) play(output)
   }
-  output.context.resume().catch(() => {})
+  output.resume().catch(() => {})
   return output
+}
+
+/** The same for what may be heard later by itself: until then nothing is played, and what another app plays goes on. */
+export function readySound(): void {
+  if (output) return
+  sayUse("ambient")
+  const context = wakeSound()
+  context.resume().then(
+    () => {
+      if (players > 0) return
+      context.suspend().catch(() => {})
+      sayUse()
+    },
+    () => {},
+  )
 }
 
 /** Left and right in turns, as the engine sends it when it is not Opus. */
@@ -70,12 +89,20 @@ function pcmOf(data: AudioData): ArrayBuffer {
   return pcm.buffer
 }
 
-export type Player = { play: (sound: Sound) => void; close: () => void }
+export type Player = {
+  play: (sound: Sound) => void
+  /** From 0 to 1. */
+  setVolume: (volume: number) => void
+  close: () => void
+}
 
-/** Plays what another computer plays, until it is closed. */
-export function openPlayer(): Player {
-  sayUse("playback")
-  const { context, gain } = wakeSound()
+/** Plays what another computer plays, or a page there, until it is closed. */
+export function openPlayer(volume = 1): Player {
+  players++
+  sayUse()
+  const context = wakeSound()
+  const gain = new GainNode(context, { gain: volume })
+  gain.connect(context.destination)
   let node: AudioWorkletNode | undefined
   let decoder: AudioDecoder | undefined
   let closed = false
@@ -110,12 +137,19 @@ export function openPlayer(): Player {
       }
       decoder.decode(new EncodedAudioChunk({ type: "key", timestamp: packets++ * PACKET, data }))
     },
+    // At once it would crackle.
+    setVolume: (volume) => void gain.gain.setTargetAtTime(volume, context.currentTime, 0.015),
     close: () => {
+      if (closed) return
       closed = true
+      players--
       for (const event of events) removeEventListener(event, wake, true)
       if (decoder && decoder.state !== "closed") decoder.close()
       node?.port.postMessage(null)
       node?.disconnect()
+      gain.disconnect()
+      if (players > 0) return
+      sayUse()
       context.suspend().catch(() => {})
     },
   }
@@ -136,12 +170,14 @@ export async function listAudioDevices(): Promise<AudioDevice[]> {
 
 /** Asks the person to let the page listen, only for the names. */
 export async function askForAudioDevices(): Promise<void> {
-  sayUse("play-and-record")
+  microphones++
+  sayUse()
   try {
     const heard = await navigator.mediaDevices.getUserMedia({ audio: true })
     for (const track of heard.getTracks()) track.stop()
   } finally {
-    sayUse("playback")
+    microphones--
+    sayUse()
   }
 }
 
@@ -154,25 +190,32 @@ export async function openMicrophone(
   hear: (pcm: Uint8Array) => void,
   ended: () => void,
 ): Promise<() => void> {
-  sayUse("play-and-record")
-  const heard = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      channelCount: 1,
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-      ...(device && { deviceId: device }),
-    },
-  })
-  // At the rate of the microphone: not every browser brings two together.
-  const context = new AudioContext({ latencyHint: "interactive" })
+  let heard: MediaStream | undefined
+  let context: AudioContext | undefined
+  let isOpen = true
   const stop = () => {
-    for (const track of heard.getTracks()) track.stop()
-    context.close().catch(() => {})
-    sayUse("playback")
+    if (!isOpen) return
+    isOpen = false
+    for (const track of heard?.getTracks() ?? []) track.stop()
+    context?.close().catch(() => {})
+    microphones--
+    sayUse()
   }
-  for (const track of heard.getTracks()) track.onended = ended
+  microphones++
+  sayUse()
   try {
+    heard = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        ...(device && { deviceId: device }),
+      },
+    })
+    for (const track of heard.getTracks()) track.onended = ended
+    // At the rate of the microphone: not every browser brings two together.
+    context = new AudioContext({ latencyHint: "interactive" })
     await context.audioWorklet.addModule(speechUrl)
     const node = new AudioWorkletNode(context, "speech", { channelCount: 1, channelCountMode: "explicit" })
     node.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => hear(new Uint8Array(data))

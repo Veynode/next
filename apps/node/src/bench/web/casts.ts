@@ -1,9 +1,9 @@
-import { sizeIn, WEB, type WebShow } from "@veynode/protocol";
+import { sizeIn, WEB, type WebListen, type WebShow } from "@veynode/protocol";
 
 import type { BrowserEvent, BrowserLink } from "./cdp";
 import { Pictures } from "./pictures";
 
-/** Brings the picture of a page to who watches it, in one form or another. */
+/** Brings the picture of a page to who watches it, in one form or another, and what the page plays with a video. */
 export type Cast = {
   /** Rejects when it cannot. */
   begin: () => Promise<void>;
@@ -11,6 +11,8 @@ export type Cast = {
   hear: (event: BrowserEvent) => boolean;
   /** Who watches is through with the picture of this number. */
   drawn: (number: number) => void;
+  /** Before it begins too. */
+  listen: (form: WebListen["form"]) => void;
   end: () => Promise<void>;
 };
 /** `kind`: one of `WEB`. */
@@ -75,6 +77,8 @@ export class PictureCast implements Cast {
     this.#pictures?.drawn();
   }
 
+  listen(): void {}
+
   async end(): Promise<void> {
     this.#pictures = undefined;
     await this.#process.send("Page.stopScreencast", {}, this.#sessionId).catch(() => {});
@@ -95,6 +99,7 @@ export class VideoCast implements Cast {
   /** Frames of the video are there, and no picture is to come after them. */
   #films = false;
   #isOver = false;
+  #form: WebListen["form"];
 
   /** `video`: makes one, which says by `onEnd` that no other frame comes. */
   constructor(
@@ -105,7 +110,7 @@ export class VideoCast implements Cast {
     this.#pictures = pictures((kind, payload) => this.#films || send(kind, payload));
     const sendFrame: SendPicture = (kind, payload) => {
       if (this.#isOver) return;
-      this.#films = true;
+      this.#films ||= kind === WEB.frame;
       send(kind, payload);
     };
     this.#make = () => {
@@ -127,6 +132,11 @@ export class VideoCast implements Cast {
     (this.#films ? this.#video : this.#pictures)?.drawn(number);
   }
 
+  listen(form: WebListen["form"]): void {
+    this.#form = form;
+    this.#video?.listen(form);
+  }
+
   async end(): Promise<void> {
     this.#isOver = true;
     await Promise.all([this.#pictures.end(), this.#video?.end()]);
@@ -135,6 +145,7 @@ export class VideoCast implements Cast {
   async #film(): Promise<void> {
     if (this.#isOver) return;
     const video = (this.#video = this.#make());
+    video.listen(this.#form);
     const hasCome = await video.begin().then(
       () => true,
       () => false,
@@ -153,6 +164,14 @@ export class VideoCast implements Cast {
     await Promise.all([video?.end(), this.#pictures.begin().catch(() => {})]);
     if (films) await this.#film();
   }
+}
+
+/** `recorded`: in base64, a frame of the video or a part of the sound, with its kind before it, which this returns. */
+export function sendRecorded(send: SendPicture, recorded: string): number {
+  const bytes = Buffer.from(recorded, "base64");
+  const kind = bytes[0]!;
+  send(kind, bytes.subarray(1));
+  return kind;
 }
 
 /** The video that Veynode's own browser makes: main/window/unseen.ts. */
@@ -177,14 +196,18 @@ export class OwnCast implements Cast {
   }
 
   hear({ method, params, sessionId }: BrowserEvent): boolean {
-    if (method !== "Veynode.frame" || sessionId !== this.#sessionId) return false;
+    if (method !== "Veynode.recorded" || sessionId !== this.#sessionId) return false;
     if (params.data === "") this.#onEnd();
-    else this.#send(WEB.frame, Buffer.from(params.data as string, "base64"));
+    else sendRecorded(this.#send, params.data as string);
     return true;
   }
 
   drawn(number: number): void {
     void this.#process.send("Veynode.drawn", { number }, this.#sessionId).catch(() => {});
+  }
+
+  listen(form: WebListen["form"]): void {
+    void this.#process.send("Veynode.listen", { form }, this.#sessionId).catch(() => {});
   }
 
   async end(): Promise<void> {

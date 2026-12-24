@@ -9,7 +9,10 @@ export type WindowBridge = {
   setTheme: (theme: "system" | "light" | "dark") => void;
   /** Where the webviews keep what they have: each has to name it. */
   partition: string;
-  /** Asks this of a page, in the Chrome DevTools Protocol. The first one makes its events come. */
+  /**
+   * Asks this of a page, in the Chrome DevTools Protocol. The first one makes its events come. The window has
+   * `Veynode.mute` (`{ muted }`) besides, and tells with `Veynode.audible` (`{ audible }`) whether the page plays something.
+   */
   send: (page: number, method: string, params: object) => Promise<object>;
   openDevTools: (page: number) => void;
   /** Hears the events of all pages, and what the person chose in the menu. Returns what ends that. */

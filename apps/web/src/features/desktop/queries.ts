@@ -2,7 +2,7 @@ import { queryOptions } from "@tanstack/react-query"
 import type { DesktopWindow } from "@veynode/protocol"
 
 import type { Place } from "../../data/nodes"
-import { listAudioDevices } from "./sound"
+import { listAudioDevices } from "../../shell/sound/player"
 
 /** What the system on that computer still wants before its screen can be shown. */
 export const permissionsQuery = ({ id, node }: Place) =>
