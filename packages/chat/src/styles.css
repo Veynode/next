@@ -1139,6 +1139,10 @@ html[data-stack-tight] [data-slot="chat-room"] {
     background: var(--accent);
   }
 }
+/* What is written there is a command for the shell. */
+[data-shell] [data-slot="composer-editor"] {
+  font-family: var(--font-mono);
+}
 [data-slot="command-menu"] {
   position: absolute;
   z-index: var(--layer-page);

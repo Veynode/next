@@ -1,22 +1,25 @@
 import type { AvailableCommand, PromptContent, SessionState } from "@veynode/protocol"
 import { Spinner, toast } from "@veynode/ui"
-import { cn } from "cn"
 import { XIcon } from "lucide-react"
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { Composer } from "../composer/Composer"
 import { AddMenu, type Source } from "./AddMenu"
+import { shellIn } from "./asked"
 import { AttachedFile } from "./AttachedFile"
 import { attach, MOST_BYTES, PICTURE_TYPES, sizeOf, weightOf } from "./attachments"
 import type { OnConfigure } from "./choices"
 import { askedAfresh, withCommand } from "./commands"
 import { ConfigBar, type ConfigBarProps } from "./ConfigBar"
+import { mentionsIn, PathIcon } from "./mentions"
 import { shownOf, unsentId } from "./pictures"
 import { askedAside } from "./prompt-text"
 import { getsSmaller } from "./smaller"
 import { wordsThatShine } from "./ultracode"
 import { haveRead, nothingUnsent, promptOf, sendAll, type Unsent } from "./unsent"
 import { useDroppedFiles } from "./use-dropped-files"
+import { useRecall } from "./use-recall"
+import { type Mentions, useSuggestions } from "./use-suggestions"
 
 export type AgentComposerProps = {
   /** The agent's name. */
@@ -43,6 +46,15 @@ export type AgentComposerProps = {
    * this the agent gets it.
    */
   onAfresh?: ((words: string) => void) | undefined
+  /**
+   * Runs what is written after a `!` in the chat's folder, and gives the agent what it printed. Done when it is over,
+   * rejected as `onSend`. Without this the agent gets the words.
+   */
+  onShell?: ((command: string) => Promise<unknown>) | undefined
+  /** What was asked before, the newest at the end, for the arrows: asked for anew each time they begin. */
+  onRecall?: (() => Promise<string[]>) | undefined
+  /** What can be named with an @. */
+  mentions?: Mentions | undefined
   /** Asks when to send what is in the composer. */
   onLater?: (() => void) | undefined
   onStop?: (() => void) | undefined
@@ -75,6 +87,9 @@ export function AgentComposer({
   onSend,
   onAside,
   onAfresh,
+  onShell,
+  onRecall,
+  mentions,
   onLater,
   onStop,
   onTakeBack,
@@ -96,13 +111,53 @@ export function AgentComposer({
     const own = hasAside ? [ASIDE, ...state.commands.filter(({ name }) => name !== ASIDE.name)] : state.commands
     return hasAfresh && !own.some(({ name }) => name === AFRESH.name) ? [...own, AFRESH] : own
   }, [hasAside, hasAfresh, state.commands])
-  const menu = useCommandMenu(commands, text, setText)
+  const [caret, setCaret] = useState(0)
+  /** Where it goes once the field has the words that were put there. */
+  const nextCaret = useRef<number>(undefined)
+  const field = () => box.current?.querySelector("textarea")
+  useLayoutEffect(() => {
+    const at = nextCaret.current
+    const editor = field()
+    if (at === undefined || !editor) return
+    nextCaret.current = undefined
+    editor.setSelectionRange(at, at)
+    // The browser only brings the caret into view for a key.
+    if (at === editor.value.length) editor.scrollTop = editor.scrollHeight
+  })
+  const put = (words: string, at: number) => {
+    if (starting) return
+    setText(words)
+    setCaret(at)
+    nextCaret.current = at
+  }
+  const replace = (from: number, to: number, words: string) =>
+    put(text.slice(0, from) + words + text.slice(to), from + words.length)
+  const menu = useSuggestions({ text, caret, commands, named: state.commands, mentions, onTake: replace })
+  const nameable = mentions ? [...mentions.offered, ...mentions.chats] : []
+  const marks = mentionsIn(text, nameable).map(({ from, to, known: one, path }) => ({
+    ...{ from, to },
+    icon: one ? one.icon : <PathIcon path={path} size={20} />,
+  }))
+  const recall = useRecall(onRecall, (words) => {
+    menu.close(words)
+    put(words, words.length)
+  })
+  /** From the menu of the +: where the caret was. */
+  const mention = (name: string) => {
+    const { selectionStart = text.length, selectionEnd = text.length } = field() ?? {}
+    const gap = /\S$/.test(text.slice(0, selectionStart)) ? " " : ""
+    // The sign alone opens the list.
+    replace(selectionStart, selectionEnd, `${gap}@${name && `${name} `}`)
+  }
+  /** Those of the person's commands that run now. */
+  const [shells, setShells] = useState<{ command: string }[]>([])
+  const shell = onShell && shellIn(text)
   /** What the words ask on the side, if they do. */
   const asideIn = (words: string) => (onAside ? askedAside(words) : undefined)
 
   const afreshIn = (words: string) => (onAfresh ? askedAfresh(words, state.commands) : undefined)
   /** Not for the turn that runs, nor for a later one. */
-  const isApart = asideIn(text) !== undefined || afreshIn(text) !== undefined
+  const isApart = asideIn(text) !== undefined || afreshIn(text) !== undefined || shell !== undefined
 
   const tooMuch = () =>
     void toast.error("Too much for one message", {
@@ -161,6 +216,19 @@ export function AgentComposer({
       setText("")
       return onAfresh?.(afresh)
     }
+    const command = shellIn(words)
+    if (onShell && command !== undefined) {
+      const one = { command }
+      setShells((now) => [...now, one])
+      setText("")
+      try {
+        await onShell(command)
+      } catch (error) {
+        change((now) => ({ ...now, text: [words, now.text].filter(Boolean).join("\n") }))
+        toast.error(error instanceof Error ? error.message : String(error))
+      }
+      return setShells((now) => now.filter((other) => other !== one))
+    }
     const aside = asideIn(words)
     const to = aside === undefined || !onAside ? onSend : onAside
     const prompt = promptOf({ text: aside ?? words, attached })
@@ -175,10 +243,14 @@ export function AgentComposer({
   }
 
   // What is still being read would stay behind.
-  const canSend = reading.length === 0 && (text.trim() !== "" || attached.length > 0)
+  const canSend =
+    shell === undefined ? reading.length === 0 && (text.trim() !== "" || attached.length > 0) : shell !== ""
   const waits = state.queue.length > 0
 
-  /** The keys of Claude Code: up takes back what waits, Escape stops, Enter with Ctrl stops and sends at once. */
+  /**
+   * The keys of Claude Code: up takes back what waits, or else brings back what was asked before; Escape stops, Enter with
+   * Ctrl stops and sends at once. Ctrl+J is a new line, as is Enter after a backslash.
+   */
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     const { key, nativeEvent } = event
     // 229: a key for the input method, which Safari reports when it has ended.
@@ -186,10 +258,15 @@ export function AgentComposer({
     menu.onKeyDown(event)
     if (event.defaultPrevented) return
     const withControl = event.ctrlKey || event.metaKey
-    if (key === "ArrowUp" && !withControl && !event.shiftKey && !event.altKey) {
-      if (!waits || !isAtTop(event.currentTarget)) return
+    const { selectionStart: from, selectionEnd: to } = event.currentTarget
+    if (key === "ArrowUp" || key === "ArrowDown") {
+      const takesBack = key === "ArrowUp" && waits && !withControl && !event.shiftKey && !event.altKey
+      if (!takesBack || !isAtTop(event.currentTarget)) return recall(event)
       onTakeBack?.()
-    } else if (key === "Escape" && running) onStop?.()
+    } else if (key === "j" && event.ctrlKey && !event.metaKey) replace(from, to, "\n")
+    else if (key === "Enter" && !withControl && !event.shiftKey && from === to && text[from - 1] === "\\")
+      replace(from - 1, to, "\n")
+    else if (key === "Escape" && running) onStop?.()
     else if (key === "Enter" && withControl && running && (waits || canSend)) {
       // Both in one go: the turn that is stopped is the one that runs now.
       if (canSend) void send(text.trim())
@@ -200,13 +277,14 @@ export function AgentComposer({
 
   return (
     <div ref={box} className="mx-auto w-full max-w-3xl">
-      <div className="relative">
+      <div className="relative" data-shell={shell === undefined ? undefined : ""}>
         {menu.list}
         <Composer
           placeholder={`Ask ${agent}`}
           value={text}
           onValueChange={setText}
           shining={wordsThatShine(state.config)}
+          marks={shell === undefined ? marks : undefined}
           canSend={canSend}
           onSend={(words) => {
             if (starting) return false
@@ -220,6 +298,7 @@ export function AgentComposer({
           // Not while the person waits for a file to send it: Send would be Stop under their finger.
           onStop={running && reading.length === 0 ? onStop : undefined}
           onKeyDown={onKeyDown}
+          onCaretChange={setCaret}
           list={menu.open}
           dropping={dropping}
           onPaste={(event) => {
@@ -240,13 +319,24 @@ export function AgentComposer({
               starting={state.starting}
               text={text}
               onCommand={(name) => setText(withCommand(text, name, commands))}
-              editor={() => box.current?.querySelector("textarea")}
+              mentions={mentions && [...mentions.offered, ...mentions.chats]}
+              onMention={mention}
+              editor={field}
             />
           )}
           top={
-            attached.length + state.notes.length + reading.length > 0 && (
+            attached.length + state.notes.length + reading.length + shells.length > 0 && (
               // 8px from the capsule's edge, so a corner of 14px runs along its 22px.
               <div className="flex flex-wrap gap-2 p-1 pb-2">
+                {shells.map(({ command }, i) => (
+                  <AttachedFile
+                    key={i}
+                    name={command}
+                    detail="Running"
+                    sticker="terminal"
+                    className="h-14 max-w-56 rounded-lg border pr-3 pl-2.5"
+                  />
+                ))}
                 {state.notes.map(({ appId, title, server = title }) => (
                   <div key={appId} className="relative max-w-full min-w-0">
                     <AttachedFile app={server} name={title} className="h-14 max-w-56 rounded-lg border pr-6 pl-2.5" />
@@ -344,59 +434,4 @@ function isAtTop(field: HTMLTextAreaElement): boolean {
   const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(field)
   const [line = 0, above = 0, below = 0] = [lineHeight, paddingTop, paddingBottom].map(Number.parseFloat)
   return field.selectionStart === 0 || field.scrollHeight - above - below < 2 * line
-}
-
-/** The agent's commands while the words are a slash and the start of a name: arrows move, Enter and Tab take. */
-function useCommandMenu(commands: AvailableCommand[], text: string, setText: (text: string) => void) {
-  const id = useId()
-  const [at, setAt] = useState(0)
-  const [closed, setClosed] = useState<string>()
-  const typed = /^\/(\S*)$/.exec(text)?.[1]?.toLowerCase()
-  const found =
-    typed === undefined || closed === text ? [] : commands.filter(({ name }) => name.toLowerCase().includes(typed))
-  const current = Math.min(at, found.length - 1)
-  // By the command and not its place: another one in the same place has to be told too.
-  const optionId = (command: AvailableCommand) => `${id}-${commands.indexOf(command)}`
-  const chosen = found[current]
-  const take = (command: AvailableCommand) => {
-    setText(`/${command.name} `)
-    setAt(0)
-  }
-
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (!chosen) return
-    if (event.key === "ArrowDown") setAt((current + 1) % found.length)
-    else if (event.key === "ArrowUp") setAt((current + found.length - 1) % found.length)
-    else if (event.key === "Escape") setClosed(text)
-    // A name written out is sent as it is.
-    else if (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey && chosen.name !== typed)) take(chosen)
-    else return
-    event.preventDefault()
-  }
-
-  const list = found.length > 0 && (
-    // A tap in it, or a drag, is not one that puts the keyboard away.
-    <ul data-slot="command-menu" data-stack-keep-keyboard="" role="listbox" aria-label="Commands" id={id}>
-      {found.map((command, i) => (
-        <li
-          key={command.name}
-          id={optionId(command)}
-          role="option"
-          aria-selected={i === current}
-          ref={i === current ? (row) => row?.scrollIntoView({ block: "nearest" }) : undefined}
-          className={cn("flex items-baseline gap-2 rounded-xl px-2 py-1.5 text-sm", i === current && "bg-accent")}
-          onPointerMove={() => setAt(i)}
-          // Before the words lose the focus.
-          onMouseDown={(event) => {
-            event.preventDefault()
-            take(command)
-          }}
-        >
-          <span className="max-w-full flex-none truncate font-medium">/{command.name}</span>
-          <span className="min-w-0 truncate text-sm text-muted-foreground">{command.description}</span>
-        </li>
-      ))}
-    </ul>
-  )
-  return { list, onKeyDown, open: chosen && { id, option: optionId(chosen) } }
 }

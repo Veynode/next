@@ -1,0 +1,45 @@
+import { endGroup, searchPath, shell } from "../programs";
+
+/** As long as Claude Code gives a command. */
+const MOST_MS = 120_000;
+/** So much of what it prints is kept of each: the agent has to read it. */
+const MOST = 30_000;
+/** Until it is known how it ended, after all it had to say. */
+const ENDED_MS = 1000;
+
+/** One command of the person's in their shell, and what it printed. For who waits for nothing it may ask. */
+export async function runOnce(command: string, cwd: string, ms = MOST_MS): Promise<{ stdout: string; stderr: string }> {
+  // `detached`: what it started can be ended with it.
+  const child = Bun.spawn([shell(), "-l", "-c", command], {
+    cwd,
+    env: { ...process.env, PATH: searchPath() },
+    ...{ stdin: "ignore", stdout: "pipe", stderr: "pipe", detached: true },
+  });
+  const [stdout, stderr] = [new Kept(), new Kept()];
+  let timer: Timer | undefined;
+  const late = new Promise<"late">((resolve) => (timer = setTimeout(() => resolve("late"), ms)));
+  const said = Promise.all([stdout.read(child.stdout), stderr.read(child.stderr)]);
+  const isLate = (await Promise.race([said, late])) === "late";
+  clearTimeout(timer);
+  const notes: string[] = [];
+  if (isLate) {
+    endGroup(child);
+    notes.push(`Stopped after ${Math.round(ms / 1000)} seconds`);
+  } else {
+    const code = await Promise.race([child.exited, Bun.sleep(ENDED_MS)]);
+    if (code) notes.push(`Exit code ${code}`);
+  }
+  return { stdout: stdout.text, stderr: [stderr.text, ...notes].filter(Boolean).join("\n") };
+}
+
+class Kept {
+  text = "";
+  async read(stream: ReadableStream<Uint8Array>): Promise<void> {
+    const decoder = new TextDecoder();
+    for await (const chunk of stream) {
+      if (this.text.length > MOST) continue;
+      this.text += decoder.decode(chunk, { stream: true });
+      if (this.text.length > MOST) this.text = `${this.text.slice(0, MOST)}\n(The rest is left out)`;
+    }
+  }
+}

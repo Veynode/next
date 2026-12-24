@@ -21,6 +21,10 @@ type Listener = Omit<SessionListener, "onSideGone"> & { onRemoved: (sessionId: s
 const SHOWN = 8;
 const APART_MS = 250;
 
+/** So many prompts come back with the arrows, from this chat and so many others. */
+const MOST_RECALLED = 100;
+const MOST_RECALLED_CHATS = 5;
+
 /** All sessions of this computer. */
 export class Sessions {
   readonly #agents: KnownAgents;
@@ -33,7 +37,7 @@ export class Sessions {
   /** By agent. */
   readonly #offers = new Map<string, Offer>();
 
-  constructor(around: Omit<Around, "listener">, { onRemoved, ...listener }: Listener) {
+  constructor(around: Omit<Around, "listener" | "chats" | "logOf">, { onRemoved, ...listener }: Listener) {
     const { agents, store, servers, terminals } = around;
     this.#agents = agents;
     this.#store = store;
@@ -46,7 +50,12 @@ export class Sessions {
       },
       onSideGone: (id) => this.#sessions.has(id) && this.remove(id),
     };
-    this.#around = { ...around, listener: this.#listener };
+    this.#around = {
+      ...around,
+      listener: this.#listener,
+      chats: { list: () => this.list() },
+      logOf: (id) => this.withAgent(id).events.entries(0),
+    };
     servers.onChange((which) => {
       if (which === "servers") this.serversChanged();
     });
@@ -173,6 +182,21 @@ export class Sessions {
     const session = this.get(id);
     if (session instanceof AgentSession) return session;
     throw new Error("This is a terminal: no agent works in it");
+  }
+
+  /** What was asked in this chat, after what was asked in the last others in its folder. The newest is at the end. */
+  promptsFor(id: string): string[] {
+    const here = this.withAgent(id);
+    const { cwd } = here.session;
+    const others = [...this.#sessions.values()]
+      .filter((one) => one instanceof AgentSession)
+      .filter((one) => one !== here && !one.draft && !one.session.parentSessionId && one.session.cwd === cwd)
+      .toSorted((a, b) => b.session.updatedAt - a.session.updatedAt);
+    const prompts: string[] = [];
+    // Each log has to be read.
+    for (const one of [here, ...others.slice(0, MOST_RECALLED_CHATS)])
+      for (const words of one.promptsBack()) if (prompts.push(words) === MOST_RECALLED) return prompts.reverse();
+    return prompts.reverse();
   }
 
   #programOf(agent: string): AgentProgram {

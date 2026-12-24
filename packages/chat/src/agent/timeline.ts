@@ -4,6 +4,7 @@ import type {
   LaterPart,
   LinkedSizes,
   LogPart,
+  Mention,
   NamedPicture,
   PermissionOption,
   PlanEntry,
@@ -22,6 +23,7 @@ import {
   beginningOf,
   isLong,
   linkedSizesOf,
+  mentionsOf,
   namedPictureOf,
   outlivesTurn,
   patchIn,
@@ -73,6 +75,8 @@ export type PromptItem = Base & {
   short?: string | undefined
   images: Picture[]
   files: SentFile[]
+  /** What is named in the text after an @, as far as the node knew it. */
+  mentions?: Mention[] | undefined
   /** It waited under the talk before the agent read it: it does not come from the composer. */
   waited?: boolean | undefined
 }
@@ -437,13 +441,15 @@ const pathOf = (uri: string) =>
   uri.startsWith("file://") && URL.canParse(uri) ? decodeURIComponent(new URL(uri).pathname) : undefined
 
 /** What a prompt says, as it is drawn. */
-export function saidIn(content: ContentBlock[]): Pick<PromptItem, "text" | "short" | "images" | "files"> {
+export function saidIn(content: ContentBlock[]): Pick<PromptItem, "text" | "short" | "images" | "files" | "mentions"> {
   const images = content.flatMap((block) => (block.type === "image" ? [pictureOf(block)] : []))
   const { text, files } = readPrompt(wordsOf(content), images.length > 0)
+  const mentions = content.flatMap(mentionsOf)
   return {
     text,
     short: shortOf(text),
     images,
+    ...(mentions.length > 0 && { mentions }),
     files: [
       ...files,
       ...content.flatMap((block) =>

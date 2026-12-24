@@ -54,6 +54,10 @@ export type Around = {
   store: SessionStore;
   servers: McpServers;
   ownApps: OwnAppStore;
+  /** The other chats, for the person to name to an agent. */
+  chats: { list: () => Session[] };
+  /** The log of another chat, for an agent whose person named it. */
+  logOf: (id: string) => Iterable<SessionEvent>;
   terminals: TerminalClient;
   screens: Screens;
   web: WebPages;

@@ -1,42 +1,6 @@
 import { type RefObject, useLayoutEffect } from "react"
 
-/** What decides where a word is in a field. */
-const COPIED = ["font", "letterSpacing", "wordSpacing", "tabSize", "padding", "direction", "textAlign"] as const
-
-/** Where these words are in the field, from its corner: one box for each line they are on. */
-function placesOf(words: RegExp, field: HTMLTextAreaElement): DOMRect[] {
-  const found = [...field.value.matchAll(words)]
-  if (found.length === 0) return []
-  // A field does not say where its words are, so they are set once more, out of sight.
-  const copy = document.createElement("div")
-  const look = getComputedStyle(field)
-  for (const name of COPIED) copy.style[name] = look[name]
-  Object.assign(copy.style, {
-    position: "fixed",
-    top: "0",
-    left: "0",
-    visibility: "hidden",
-    boxSizing: "border-box",
-    width: `${field.clientWidth}px`,
-    whiteSpace: "pre-wrap",
-    overflowWrap: "break-word",
-  })
-  const text = document.createTextNode(field.value)
-  copy.append(text)
-  document.body.append(copy)
-  const corner = copy.getBoundingClientRect()
-  const places = found.flatMap(({ 0: word, index }) => {
-    const range = document.createRange()
-    range.setStart(text, index)
-    range.setEnd(text, index + word.length)
-    return Array.from(
-      range.getClientRects(),
-      ({ x, y, width, height }) => new DOMRect(x - corner.x, y - corner.y, width, height),
-    )
-  })
-  copy.remove()
-  return places
-}
+import { placesOf } from "./places"
 
 /**
  * Lets words in the field shine as `Shine` does. The field draws them itself: all its words are cut out of its ground,
@@ -54,7 +18,9 @@ export function useShine(editor: RefObject<HTMLTextAreaElement | null>, text: st
       style.backgroundImage = style.backgroundSize = style.backgroundPosition = ""
     }
     const draw = () => {
-      const places = field.scrollHeight > field.clientHeight ? [] : placesOf(words, field)
+      const found = field.scrollHeight > field.clientHeight ? [] : [...field.value.matchAll(words)]
+      const spans = found.map(({ 0: word, index }) => ({ from: index, to: index + word.length }))
+      const places = placesOf(spans, field).flat()
       if (places.length === 0) return clear()
       const each = (one: (place: DOMRect) => string, ground: string) => [...places.map(one), ground].join(", ")
       style.backgroundImage = each(() => "var(--shine)", "linear-gradient(var(--foreground), var(--foreground))")

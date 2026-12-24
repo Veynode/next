@@ -193,6 +193,16 @@ const requestSchemas = {
   }),
   /** Takes a waiting prompt back. `again`: also one that was taken a moment ago, whose answer did not come. */
   "session/unqueue": z.object({ sessionId, promptId: z.string(), again: z.literal(true).optional() }),
+  /**
+   * Runs a command of the person's in the session's folder, as `!` does in Claude Code. When it is over, the agent gets it
+   * with what it printed, as a prompt. The answer comes then.
+   */
+  "session/shell": z.object({ sessionId, command: z.string().trim().min(1).max(20_000) }),
+  /**
+   * What was asked in this session, and before that in others in the same folder: the last ones, the newest at the end.
+   * Also for a session to be.
+   */
+  "session/prompts": z.object({ sessionId }),
   "session/cancel": z.object({ sessionId }),
   /** After an `error` in the log that says its `failure`: asks for the same again, or to go on with what was begun. */
   "session/retry": z.object({ sessionId }),

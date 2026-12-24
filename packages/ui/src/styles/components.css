@@ -286,6 +286,26 @@
 [data-slot="bubble"][data-variant="default"] [data-slot="shine"] {
   -webkit-text-stroke: 0.5px transparent;
 }
+/* A name after an @. Its ground is a shadow and no padding, so that the words stay where they are. */
+[data-slot="mention"] {
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 14%, transparent);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+[data-slot="mention-sign"] {
+  position: relative;
+  -webkit-text-fill-color: transparent;
+}
+[data-slot="mention-icon"] {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  /* Away from the name. */
+  translate: -2px;
+}
 [data-slot="shine"] {
   background: var(--shine-here, var(--shine));
   background-clip: text;

@@ -22,6 +22,7 @@ import { useSessionLink } from "../agents/session-link"
 import { wantedIn } from "../../shell/new-chat"
 import { startTransition } from "../agents/start-transition"
 import { useOpenPicture } from "../bench/chat/PictureOverlay"
+import { useMentions } from "../bench/chat/use-mentions"
 import { AgentsToGet } from "./AgentsToGet"
 import { TerminalStart } from "./TerminalStart"
 
@@ -118,7 +119,8 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
   /** Without one there are only terminals. */
   const offered = agents.find(({ id }) => id === agentId) ?? agents[0]
   const agent = kind === "chat" ? offered : undefined
-  const state = useDraft(place, agent?.id, cwd)
+  const { id: draft, state } = useDraft(place, agent?.id, cwd)
+  const mentions = useMentions(place, draft)
   const folders = new Set(sessions.flatMap((session) => (session.noFolder ? [] : [session.cwd])))
   return (
     <Tabs
@@ -161,6 +163,8 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
                 unsent.drop(NEW_CHAT)
               })
             }}
+            mentions={mentions}
+            onRecall={async () => (draft ? place.node.request("session/prompts", { sessionId: draft }) : [])}
             // It is one already.
             onAfresh={(words) => written[1]((now) => ({ ...now, text: words }))}
             onConfigure={(configId, value) =>

@@ -44,6 +44,7 @@ export type Choice = {
   value: string
   name: string
   description?: string | null | undefined
+  icon?: ReactNode
   /** A word beside the name. */
   note?: string | undefined
   /** What the ones beside it have in common with it, as a heading over them. */
@@ -142,6 +143,7 @@ function ChoiceItem({ choice, brief }: { choice: Choice; brief: boolean }) {
       label={choice.group && `${choice.group} ${choice.name}`}
       closeOnClick
     >
+      {choice.icon}
       <span className="min-w-0">
         <span className="flex gap-2">
           <span className="truncate">{choice.name}</span>

@@ -13,6 +13,7 @@ import { cn } from "cn"
 import { useControllableState } from "../lib/use-controllable-state"
 import { motion, transitions } from "../motion"
 import { enterSends } from "./enter-sends"
+import { type Mark, Marks } from "./Marks"
 import { useComposerStacked } from "./use-composer-stacked"
 import { useShine } from "./use-shine"
 
@@ -33,6 +34,8 @@ export type ComposerProps = {
   onStop?: (() => void) | undefined
   /** Hears each key first; `preventDefault` keeps it from the composer. */
   onKeyDown?: KeyboardEventHandler<HTMLTextAreaElement> | undefined
+  /** Where the caret is, at each key and wherever it is put. */
+  onCaretChange?: ((at: number) => void) | undefined
   onPaste?: ClipboardEventHandler<HTMLTextAreaElement> | undefined
   /** The list the words choose from while it is open: its id, and that of the option Enter would take. */
   list?: { id: string; option: string } | undefined
@@ -48,6 +51,8 @@ export type ComposerProps = {
   editorRef?: RefObject<HTMLTextAreaElement | null> | undefined
   /** The words that do something when they are sent: they shine (see `Shine`). With the flag `g`, and always the same. */
   shining?: RegExp | undefined
+  /** Names in the words that are drawn with an icon (see `Mention`). The same ones for the same words. */
+  marks?: Mark[] | undefined
   /** Whether the person types on a keyboard on the screen, asked at each key. Default: never. */
   typesOnScreen?: (() => boolean) | undefined
   className?: string | undefined
@@ -72,6 +77,7 @@ export function Composer({
   canSend,
   onStop,
   onKeyDown,
+  onCaretChange,
   onPaste,
   list,
   dropping,
@@ -80,6 +86,7 @@ export function Composer({
   top,
   editorRef,
   shining,
+  marks,
   typesOnScreen = () => false,
   className,
 }: ComposerProps) {
@@ -148,11 +155,12 @@ export function Composer({
             // Stacked, the words have all of the capsule and scroll to its edges, under the buttons as well: their
             // room is the field's own padding (styles/composer.css).
             className={cn(
-              "min-w-0",
+              "relative isolate min-w-0",
               stacked && "col-span-full row-span-2 row-start-1 -m-1",
               stacked && !add && "-ml-3",
             )}
           >
+            {marks && marks.length > 0 && <Marks editor={input} text={text} marks={marks} />}
             <textarea
               ref={input}
               data-slot="composer-editor"
@@ -168,7 +176,11 @@ export function Composer({
                 "aria-activedescendant": list.option,
               })}
               placeholder={placeholder}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value)
+                onCaretChange?.(e.target.selectionEnd)
+              }}
+              onSelect={(e) => onCaretChange?.(e.currentTarget.selectionEnd)}
               onPaste={onPaste}
               onKeyDown={(e) => {
                 onKeyDown?.(e)

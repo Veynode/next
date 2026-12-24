@@ -5,6 +5,8 @@ export type OtherComputer = {
   id: string;
   /** What it is called. No two have the same name here. */
   name: string;
+  /** The same as the person has it: two may be called so. */
+  said: string;
   /** Asks it whether agents may use its apps: why not, in words that follow its name, or undefined when they may. */
   look: () => Promise<string | undefined>;
   ask: <M extends Method>(method: M, params: Params<M>) => Promise<Results[M]>;

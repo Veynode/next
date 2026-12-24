@@ -1,0 +1,34 @@
+import type { BenchTab, Session } from "./session";
+
+/** The whole screen of the computer, among what can be named with an @. */
+export const DESKTOP_MENTION = "Desktop";
+
+/** What a tab is called after an @, in the page that offers it and for the node that finds it. Undefined: it cannot be. */
+export function mentionOf(tab: BenchTab): string | undefined {
+  if (tab.kind !== "terminal" && tab.kind !== "web") return undefined;
+  const host = tab.kind === "web" && URL.canParse(tab.url) ? new URL(tab.url).host : "";
+  return named(tab.title || host);
+}
+
+/** The same for another chat. Not a terminal, nor a side chat, which is in a tab of its own chat. */
+export const chatMentionOf = ({ agent, parentSessionId, title }: Session): string | undefined =>
+  agent === undefined || parentSessionId !== undefined ? undefined : named(title);
+
+/** The same for another computer, by what it is called. */
+export const computerMentionOf = (name: string): string | undefined => named(name);
+
+/**
+ * Finds these names after an @, in capitals or not. The longest first, or "Terminal" is found in "Terminal 2". Not in an
+ * address, a path or a longer name.
+ */
+export function mentionPattern(names: Iterable<string>): RegExp {
+  const all = [...names].toSorted((a, b) => b.length - a.length);
+  const escaped = all.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return new RegExp(`(?<![\\w@./-])@(${escaped.join("|")})(?![\\w/-]|\\.\\w)`, "gi");
+}
+
+/** Whoever chose the title: no line breaks, and not as long as they like. */
+function named(title: string): string | undefined {
+  const name = title.replace(/[\s<>@]+/g, " ").trim();
+  return [...name].slice(0, 60).join("").trim() || undefined;
+}

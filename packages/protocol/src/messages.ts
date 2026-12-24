@@ -48,6 +48,8 @@ export type Results = {
   /** The prompt as it was sent, or null when the agent has it already. */
   "session/unqueue": PromptContent[] | null;
   "session/cancel": null;
+  "session/shell": null;
+  "session/prompts": string[];
   "session/retry": null;
   "session/go_on": null;
   "session/stop_task": null;

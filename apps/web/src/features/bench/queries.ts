@@ -56,20 +56,21 @@ export const fileQuery = (sessionId: string, path: string, which: "copy" | "whol
   })
 
 /** What is in some folders of the chat's folder (see `file/list`). Asked again, it is sent once it has changed. */
-export const listingQuery = (sessionId: string, folders: string[]) =>
+export const listingQuery = (sessionId: string, folders: string[], node = nodes.of(sessionId).node) =>
   queryOptions({
     queryKey: ["files", sessionId, folders],
     queryFn: async ({ client, queryKey }): Promise<FileListing> => {
       const before = client.getQueryData<FileListing>(queryKey)
       const known = before?.version
-      return (await nodes.of(sessionId).node.request("file/list", { sessionId, folders, known })) ?? before!
+      return (await node.request("file/list", { sessionId, folders, known })) ?? before!
     },
   })
 
-export const foundQuery = (sessionId: string, text: string) =>
+/** `node`: for a chat to be, which is in no list yet. */
+export const foundQuery = (sessionId: string, text: string, node = nodes.of(sessionId).node) =>
   queryOptions({
     queryKey: ["found", sessionId, text],
-    queryFn: () => nodes.of(sessionId).node.request("file/find", { sessionId, text }),
+    queryFn: () => node.request("file/find", { sessionId, text }),
   })
 
 /** Of what is before the part of a chat that the page has only what is about one thing (see `useAll`). */

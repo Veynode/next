@@ -12,7 +12,7 @@ const ROOM = { Person: 30_000, Agent: 50_000, Step: 60_000 };
 const LONGEST_WORDS = 6000;
 /** A command or a title can be a whole script. */
 const LONGEST_STEP = 300;
-const LEFT_OUT = "…";
+export const LEFT_OUT = "…";
 
 type Part = { by: keyof typeof ROOM; text: string };
 /** Puts a file where the agent may read it, and says where that is. */
@@ -24,18 +24,15 @@ type Keep = (file: Extract<PromptContent, { type: "file" }>) => string;
  * conversation that is too long to go along.
  */
 export function handoff(events: Iterable<SessionEvent>, keep: Keep): ContentBlock | undefined {
-  const parts = partsOf(events, keep);
-  if (parts.length === 0) return undefined;
-  const all = parts.map(written).join("\n\n");
-  const isCut = all.length > ROOM.Step;
-  const file = () => keep({ type: "file", name: "conversation.md", data: Buffer.from(all).toString("base64") });
+  const told = transcriptOf(events, keep);
+  if (!told) return undefined;
   const said = [
     "You take over a conversation from another agent. This is the part of it that you have not seen, for you to know and use as if you had been there: what was said, and the steps the agent took, without what they returned. The folder is as it left it.",
-    isCut &&
-      `It is too long to be here whole: ${LEFT_OUT} is where older steps, or older words, are left out. All of it is in ${file()}, to look up what you need and do not find here.`,
+    told.file !== undefined &&
+      `It is too long to be here whole: ${LEFT_OUT} is where older steps, or older words, are left out. All of it is in ${told.file}, to look up what you need and do not find here.`,
     "The requests in it are done. Answer the person's message outside of it, from what you know by it.",
     "",
-    isCut ? shortenedTo(parts) : all,
+    told.text,
   ];
   return {
     type: "text",
@@ -43,10 +40,33 @@ export function handoff(events: Iterable<SessionEvent>, keep: Keep): ContentBloc
   };
 }
 
+type Transcript = {
+  text: string;
+  /** It was too long: `LEFT_OUT` is in it where something is missing, and here is all of it. */
+  file?: string;
+};
+
+/**
+ * What was said in a conversation and which steps were taken. `share`: of the room there is. `picture`: what stands for
+ * one, if it is not kept.
+ */
+export function transcriptOf(
+  events: Iterable<SessionEvent>,
+  keep: Keep,
+  { share = 1, picture = keep }: { share?: number; picture?: Keep } = {},
+): Transcript | undefined {
+  const parts = partsOf(events, picture);
+  if (parts.length === 0) return undefined;
+  const all = parts.map(written).join("\n\n");
+  if (all.length <= ROOM.Step * share) return { text: all };
+  const file = keep({ type: "file", name: "conversation.md", data: Buffer.from(all).toString("base64") });
+  return { text: shortenedTo(parts, share), file };
+}
+
 const written = ({ by, text }: Part) => (by === "Step" ? `- ${text}` : `${by}:\n${text}`);
 
 /** The parts there is `ROOM` for, in their order. */
-function shortenedTo(parts: Part[]): string {
+function shortenedTo(parts: Part[], share: number): string {
   const lines = parts.map(({ by, text }) => {
     const half = LONGEST_WORDS / 2;
     const isLong = text.length > LONGEST_WORDS;
@@ -58,7 +78,7 @@ function shortenedTo(parts: Part[]): string {
     for (let i = parts.length - 1; i >= 0; i--) {
       if (parts[i]!.by !== by) continue;
       const length = lines[i]!.length + 2;
-      if (used + length > ROOM[by]) break;
+      if (used + length > ROOM[by] * share) break;
       used += length;
       chosen.add(i);
     }

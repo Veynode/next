@@ -217,6 +217,7 @@ function Rows({
       {choices.map((choice) => (
         <Action
           key={choice.value}
+          icon={choice.icon}
           name={
             <>
               {choice.name}

@@ -1378,6 +1378,18 @@ test("a chat the agent has from elsewhere can be found, imported once, and goes 
   await expect(ask("history/import", { agent: "fake", id: "p9" })).rejects.toThrow("does not have this chat");
 });
 
+test("a command of the person's goes to the agent with what it printed, and comes back with the arrows", async () => {
+  const { ask, begin, entry } = await browser();
+  const before = await begin("hello");
+  const sessionId = await begin("next");
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/shell", { sessionId, command: "echo '<b>'" });
+  const ran = "<bash-input>echo '<b>'</bash-input><bash-stdout>&lt;b&gt;\n</bash-stdout><bash-stderr></bash-stderr>";
+  expect(await entry("prompt")).toMatchObject({ content: [{ text: ran }] });
+  expect(await ask("session/prompts", { sessionId })).toEqual(["hello", "next", ran]);
+  expect(await ask("session/prompts", { sessionId: before })).toEqual(["next", ran, "hello"]);
+});
+
 test("the bench is the same on every page, and is there after a restart", async () => {
   const [one, other] = [await browser(), await browser()];
   const sessionId = await one.begin("hello");

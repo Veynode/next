@@ -23,6 +23,7 @@ import { type ReactElement, useRef } from "react"
 import { Choices, modeNameOf, modeTitleOf, type OnConfigure, type Select, settingOf, SubTrigger } from "./choices"
 import { commandIn, skillsOf } from "./commands"
 import { ChoiceRows, SearchedRows, SettingRows, Sheet } from "./SettingSheet"
+import type { Mention } from "./use-suggestions"
 
 /** Where something to send along is. `folder`: on the chat's computer, the others on this device. */
 export type Source = "camera" | "photos" | "files" | "folder"
@@ -35,8 +36,11 @@ const SOURCES: Record<Source, { name: string; sticker: StickerKind }> = {
 }
 type Later = { onOpen: () => void; disabled: boolean }
 const LATER = "Send later"
+const MENTION = "Mention"
+const MENTION_SEARCH = { label: "Search Apps, tabs, computers and chats", empty: "Nothing has these words" }
 /** More than these are searched. */
 const SEEN_AT_ONCE = 6
+const isLong = ({ choices }: Rows) => choices.length > SEEN_AT_ONCE
 
 export type AddMenuProps = {
   /** The + itself. */
@@ -54,17 +58,22 @@ export type AddMenuProps = {
   /** The words that are written: one of the commands may be in them. */
   text: string
   onCommand: (name: string) => void
+  /** What can be named with an @ in the words. Undefined: nothing can. */
+  mentions: Mention[] | undefined
+  /** Puts an @ with this name into the words. Empty: the sign alone, which asks for a file. */
+  onMention: (name: string) => void
   /** The field the words go on in, after a command was chosen. */
   editor: () => HTMLElement | null | undefined
 }
 
 /**
- * What goes with the words: pictures and files, and one of the agent's skills. An agent that does not mark them has its
+ * What goes with the words: pictures and files, what can be named with an @, and one of the agent's skills. An agent that does not mark them has its
  * commands. In a menu, on a phone in a sheet, which also has the mode the agent works in: there is no room under the
  * composer (`ConfigBar`).
  */
 export function AddMenu(props: AddMenuProps) {
   const { button, hasFolder, onSource, later, config, onConfigure, commands, starting, text, onCommand, editor } = props
+  const { mentions, onMention } = props
   const phone = useIsMobile()
   const touch = useMediaQuery("(pointer: coarse)")
   const toWords = useRef(false)
@@ -105,6 +114,23 @@ export function AddMenu(props: AddMenuProps) {
         onCommand(name)
       },
     },
+    mentions: mentions && {
+      // None is chosen: no name has this sign.
+      value: "@",
+      choices: [
+        {
+          value: "",
+          name: "File or folder",
+          description: "Type a part of its name",
+          icon: <Sticker kind="doc" size={20} />,
+        },
+        ...mentions.map(({ name, detail, icon }) => ({ value: name, name, description: detail, icon })),
+      ],
+      onChoose: (name) => {
+        toWords.current = true
+        onMention(name)
+      },
+    },
     // Whoever was writing goes on.
     onOpen: () => {
       toWords.current = document.activeElement === editor()
@@ -115,6 +141,7 @@ export function AddMenu(props: AddMenuProps) {
   return <AddSheet {...shared} mode={settingOf(config, "mode")} onConfigure={onConfigure} />
 }
 
+type Rows = Parameters<typeof ChoiceRows>[0]
 type SharedProps = {
   button: ReactElement
   sources: Source[]
@@ -124,16 +151,15 @@ type SharedProps = {
   title: string
   search: { label: string; empty: string }
   searched: boolean
-  rows: Parameters<typeof ChoiceRows>[0]
+  rows: Rows
+  mentions: Rows | undefined
   onOpen: () => void
   /** Where the focus goes when it closes, if not to the +. */
   backTo: () => HTMLElement | null | undefined
 }
 
 function AddDropdown(props: SharedProps) {
-  const { button, sources, onSource, later, waits, title, search, searched, rows, onOpen, backTo } = props
-  const trigger = <SubTrigger icon={<Sticker kind="cards" size={20} />} name={title} />
-  const width = "w-80 max-w-(--available-width)"
+  const { button, sources, onSource, later, waits, title, search, searched, rows, mentions, onOpen, backTo } = props
   return (
     <DropdownMenu
       onOpenChange={(to) => to && onOpen()}
@@ -158,32 +184,23 @@ function AddDropdown(props: SharedProps) {
             </DropdownMenuItem>
           </>
         )}
-        {(waits || rows.choices.length > 0) && <DropdownMenuSeparator />}
+        {(mentions || waits || rows.choices.length > 0) && <DropdownMenuSeparator />}
+        {mentions && (
+          <SearchedSub
+            icon="globe"
+            title={MENTION}
+            search={MENTION_SEARCH}
+            rows={mentions}
+            searched={isLong(mentions)}
+          />
+        )}
         {waits ? (
           <div className="grid h-9 place-items-center">
             <Spinner />
           </div>
-        ) : searched ? (
-          <DropdownMenuFilter>
-            <DropdownMenuSub>
-              {trigger}
-              <DropdownMenuSubContent
-                className={`flex max-h-[min(26rem,var(--available-height))] flex-col overflow-hidden ${width}`}
-              >
-                <DropdownMenuSearch {...search}>
-                  <Choices {...rows} brief />
-                </DropdownMenuSearch>
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-          </DropdownMenuFilter>
         ) : (
           rows.choices.length > 0 && (
-            <DropdownMenuSub>
-              {trigger}
-              <DropdownMenuSubContent className={width}>
-                <Choices {...rows} brief />
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
+            <SearchedSub icon="cards" title={title} search={search} rows={rows} searched={searched} />
           )
         )}
       </DropdownMenuContent>
@@ -191,10 +208,42 @@ function AddDropdown(props: SharedProps) {
   )
 }
 
+type SearchedSubProps = Pick<SharedProps, "title" | "search" | "searched" | "rows"> & { icon: StickerKind }
+
+/** A menu in the menu, with a field to search it when it is long. */
+function SearchedSub({ icon, title, search, searched, rows }: SearchedSubProps) {
+  const trigger = <SubTrigger icon={<Sticker kind={icon} size={20} />} name={title} />
+  const width = "w-80 max-w-(--available-width)"
+  if (!searched)
+    return (
+      <DropdownMenuSub>
+        {trigger}
+        <DropdownMenuSubContent className={width}>
+          <Choices {...rows} brief />
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+    )
+  return (
+    <DropdownMenuFilter>
+      <DropdownMenuSub>
+        {trigger}
+        <DropdownMenuSubContent
+          className={`flex max-h-[min(26rem,var(--available-height))] flex-col overflow-hidden ${width}`}
+        >
+          <DropdownMenuSearch {...search}>
+            <Choices {...rows} brief />
+          </DropdownMenuSearch>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+    </DropdownMenuFilter>
+  )
+}
+
 /** The same for a finger. */
 function AddSheet(props: SharedProps & { mode: Select | undefined; onConfigure: OnConfigure }) {
   const { button, sources, onSource, later, mode, onConfigure, waits, title, search, searched, rows, onOpen, backTo } =
     props
+  const { mentions } = props
   return (
     <Sheet
       trigger={<DialogTrigger render={button} />}
@@ -205,6 +254,23 @@ function AddSheet(props: SharedProps & { mode: Select | undefined; onConfigure: 
           mode: {
             title: modeTitleOf(mode),
             content: (close) => <SettingRows option={mode} onConfigure={onConfigure} close={close} />,
+          },
+        }),
+        ...(mentions && {
+          mention: {
+            title: MENTION,
+            tall: isLong(mentions),
+            content: (close) => {
+              const choose = (name: string) => {
+                mentions.onChoose(name)
+                close()
+              }
+              return isLong(mentions) ? (
+                <SearchedRows {...mentions} brief onChoose={choose} {...MENTION_SEARCH} />
+              ) : (
+                <ChoiceRows {...mentions} brief onChoose={choose} />
+              )
+            },
           },
         }),
       }}
@@ -238,9 +304,10 @@ function AddSheet(props: SharedProps & { mode: Select | undefined; onConfigure: 
                 </button>
               ))}
             </div>
-            {(mode || later) && (
+            {(mode || later || mentions) && (
               <div className="flex-none">
                 <Actions>
+                  {mentions && <PageRow name={MENTION} value={undefined} onClick={() => go("mention")} />}
                   {later && (
                     <PageRow
                       name={LATER}

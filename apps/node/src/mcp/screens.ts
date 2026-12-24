@@ -50,6 +50,14 @@ export class Screens {
     return this.#options.own.isOffered || this.#options.others().length > 0;
   }
 
+  /** What the person can name: whether this one lets agents use its apps, and the others. */
+  get named(): { own: boolean; others: { name: string; said: string }[] } {
+    return {
+      own: this.#options.own.isOffered,
+      others: this.#options.others().map(({ name, said }) => ({ name, said })),
+    };
+  }
+
   /** The names and the others are asked for at each call: an agent has its tools for as long as it runs. */
   tools(user: OwnUser): OwnTool[] {
     const { own, name, others } = this.#options;

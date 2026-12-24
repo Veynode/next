@@ -1199,7 +1199,7 @@ function useSessionOn<T>(
   )
 }
 
-/** The state of the session that is about to be started there with this agent in this folder. */
+/** The session that is about to be started there, its id once it has one, with this agent in this folder. */
 export function useDraft({ node: there, view }: Place, agent: string | undefined, cwd: string | undefined) {
   const online = view.status === "online"
   const [draft, setDraft] = useState<string>()
@@ -1216,5 +1216,5 @@ export function useDraft({ node: there, view }: Place, agent: string | undefined
       setDraft(undefined)
     }
   }, [there, online, agent, cwd])
-  return useSessionOn(there, draft, stateOf)
+  return { id: draft, state: useSessionOn(there, draft, stateOf) }
 }

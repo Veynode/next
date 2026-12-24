@@ -524,6 +524,11 @@ export function serve(options: ServerOptions) {
       await cancel(params.sessionId);
       return null;
     },
+    "session/shell": async ({ sessionId, command }) => {
+      await sessions.withAgent(sessionId).runShell(command);
+      return null;
+    },
+    "session/prompts": ({ sessionId }) => sessions.promptsFor(sessionId),
     "session/retry": async (params) => {
       await sessions.withAgent(params.sessionId).retry();
       return null;

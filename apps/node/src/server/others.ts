@@ -51,6 +51,7 @@ export class Others {
       return {
         id,
         name,
+        said,
         look: async () => (online ? await this.#line(id).look() : NOT_CONNECTED),
         ask: async (method, params) => {
           if (!online) throw new Error(`${name} ${NOT_CONNECTED}`);

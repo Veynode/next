@@ -3,6 +3,7 @@ import {
   AgentComposer,
   AppIconContext,
   ChatRoom,
+  MentionIconContext,
   type OnSecret,
   putBack,
   SecretContext,
@@ -13,7 +14,14 @@ import {
 } from "@veynode/chat"
 import { atRest } from "@veynode/chat/log"
 import { usePage, useStackState } from "@veynode/navigation/react"
-import { type BenchTab, type PromptContent, type Session, STORE_PROTOCOL, tabOfTakeover } from "@veynode/protocol"
+import {
+  type BenchTab,
+  type Mention,
+  type PromptContent,
+  type Session,
+  STORE_PROTOCOL,
+  tabOfTakeover,
+} from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 import { useAtomValue } from "jotai"
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -40,6 +48,8 @@ import { shownItemAtom, useTaskActions } from "../use-tasks"
 import { AppInTalkContext, useAppInTalk } from "./app-in-talk"
 import { useOpenSteps } from "./StepsOverlay"
 import { Talk } from "./Talk"
+import { MentionIcon } from "./MentionIcon"
+import { useMentions } from "./use-mentions"
 import { useRowParts } from "./use-row-parts"
 
 /** The talk of a session, and where the person writes. */
@@ -74,6 +84,12 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
     (server: string, size: number) => <SessionAppIcon sessionId={sessionId} server={server} size={size} />,
     [sessionId],
   )
+  // A side chat is itself a tab beside its chat, and so is what it leads to.
+  const beside = session.parentSessionId ?? sessionId
+  const drawMention = useCallback(
+    (mention: Mention, size: number) => <MentionIcon mention={mention} beside={beside} size={size} />,
+    [beside],
+  )
   const navigator = useAppNavigator()
   const takeBack = async (ids: string[]) => {
     const taken = await Promise.allSettled(ids.map((promptId) => there.unqueue(sessionId, promptId)))
@@ -86,8 +102,6 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   // It may not be installed any more.
   const { agent: agentId = "" } = session
   const agent = [...agents, ...removedAgents].find(({ id }) => id === agentId) ?? { id: agentId, name: agentId }
-  // A side chat is itself a tab beside its chat, and so is what it leads to.
-  const beside = session.parentSessionId ?? sessionId
   const bringTab = useBringTab(beside)
   const askAside = async (prompt: PromptContent[]) => {
     const bring = bringTab()
@@ -126,94 +140,111 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   )
   return (
     <AppIconContext value={drawAppIcon}>
-      <ChatRoom
-        key={sessionId}
-        chat={sessionId}
-        action={action}
-        composer={
-          <div ref={composer}>
-            {takeovers.isHere && isOnScreen && takeovers.taken === session.takeover?.requestId && (
-              <TakeoverNotice session={session} className="mx-auto mb-2 w-full max-w-3xl" />
-            )}
-            <ComputersInUse sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
-            <Writing
-              chat={sessionId}
-              agent={agent.name}
-              state={shown}
-              running={session.status !== "idle"}
-              onSend={(prompt) => {
-                keepSent(queries, sessionId, prompt)
-                return there.prompt(sessionId, prompt)
-              }}
-              onAside={isSide ? undefined : askAside}
-              onAfresh={startAfresh}
-              onStop={() => stop.mutate({ sessionId })}
-              onLater={state.later && (() => navigator.openOverlay("send-later", { param: sessionId }))}
-              onTakeBack={takeQueue}
-              onConfigure={(configId, value) => configure.mutate({ sessionId, configId, value })}
-              onForget={(appId) => note.mutate({ sessionId, appId, text: null })}
-              // What is chosen there goes to the chat the tab belongs to.
-              onFolder={isSide ? undefined : () => openTab({ kind: "files" })}
-              context={{
-                details: context.data,
-                failed: context.isPaused || (context.isError && !context.isFetching),
-                // Nothing is said of them when they cannot be read: the context is what was asked for.
-                limits: quota.limits,
-                onOpen: () => {
-                  void context.refetch()
-                  void quota.read()
-                },
-              }}
-              onPicture={parts.onPicture}
-            />
-          </div>
-        }
-      >
-        {(readable && (loaded || status !== "outdated")) || status === "online" ? (
-          <SecretContext value={onSecret}>
-            <TakeoversContext value={takeovers}>
-              <SessionTalk
-                {...parts}
-                // An older node does nothing then.
-                onAnew={place.view.protocol >= STORE_PROTOCOL ? parts.onRetry : undefined}
-                onChangeModel={hasModels && status === "online" ? changeModel : undefined}
-                sessionId={sessionId}
-                waiting={{
-                  queue: state.queue,
-                  later: state.later,
-                  onTakeBack: takeQueue,
-                  onSendNow: () => stop.mutate({ sessionId }),
-                  onTakeLater: (id) => void takeBack([id]),
+      <MentionIconContext value={drawMention}>
+        <ChatRoom
+          key={sessionId}
+          chat={sessionId}
+          action={action}
+          composer={
+            <div ref={composer}>
+              {takeovers.isHere && isOnScreen && takeovers.taken === session.takeover?.requestId && (
+                <TakeoverNotice session={session} className="mx-auto mb-2 w-full max-w-3xl" />
+              )}
+              <ComputersInUse sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
+              <Writing
+                chat={sessionId}
+                agent={agent.name}
+                state={shown}
+                running={session.status !== "idle"}
+                onSend={(prompt) => {
+                  keepSent(queries, sessionId, prompt)
+                  return there.prompt(sessionId, prompt)
                 }}
-                shining={wordsThatShine(state.config)}
-                tasks={state.tasks}
-                endedTasks={state.endedTasks}
-                onStopTask={onStopTask}
-                onSeeTasks={onSeeTasks}
-                agentIcon={<AgentIcon agent={agentId} />}
-                shows={shows?.sessionId === sessionId ? shows : undefined}
-                onSteps={openSteps}
-                onFile={openFile}
-                quoting={{
-                  onAdd: (text) => unsent.addSelection(sessionId, { from: "chat", text }),
-                  onAside: isSide ? undefined : (text) => void quoteAside(text),
+                onAside={isSide ? undefined : askAside}
+                onAfresh={startAfresh}
+                onShell={(command) => there.request("session/shell", { sessionId, command })}
+                onRecall={() => there.request("session/prompts", { sessionId })}
+                place={place}
+                beside={beside}
+                isSide={isSide}
+                onStop={() => stop.mutate({ sessionId })}
+                onLater={state.later && (() => navigator.openOverlay("send-later", { param: sessionId }))}
+                onTakeBack={takeQueue}
+                onConfigure={(configId, value) => configure.mutate({ sessionId, configId, value })}
+                onForget={(appId) => note.mutate({ sessionId, appId, text: null })}
+                // What is chosen there goes to the chat the tab belongs to.
+                onFolder={isSide ? undefined : () => openTab({ kind: "files" })}
+                context={{
+                  details: context.data,
+                  failed: context.isPaused || (context.isError && !context.isFetching),
+                  // Nothing is said of them when they cannot be read: the context is what was asked for.
+                  limits: quota.limits,
+                  onOpen: () => {
+                    void context.refetch()
+                    void quota.read()
+                  },
                 }}
-                {...readingPlace(sessionId, () => there.readEnd(sessionId))}
-                onNearEndChange={onNearEndChange}
+                onPicture={parts.onPicture}
               />
-            </TakeoversContext>
-          </SecretContext>
-        ) : (
-          <NotConnected place={place} />
-        )}
-      </ChatRoom>
+            </div>
+          }
+        >
+          {(readable && (loaded || status !== "outdated")) || status === "online" ? (
+            <SecretContext value={onSecret}>
+              <TakeoversContext value={takeovers}>
+                <SessionTalk
+                  {...parts}
+                  // An older node does nothing then.
+                  onAnew={place.view.protocol >= STORE_PROTOCOL ? parts.onRetry : undefined}
+                  onChangeModel={hasModels && status === "online" ? changeModel : undefined}
+                  sessionId={sessionId}
+                  waiting={{
+                    queue: state.queue,
+                    later: state.later,
+                    onTakeBack: takeQueue,
+                    onSendNow: () => stop.mutate({ sessionId }),
+                    onTakeLater: (id) => void takeBack([id]),
+                  }}
+                  shining={wordsThatShine(state.config)}
+                  tasks={state.tasks}
+                  endedTasks={state.endedTasks}
+                  onStopTask={onStopTask}
+                  onSeeTasks={onSeeTasks}
+                  agentIcon={<AgentIcon agent={agentId} />}
+                  shows={shows?.sessionId === sessionId ? shows : undefined}
+                  onSteps={openSteps}
+                  onFile={openFile}
+                  quoting={{
+                    onAdd: (text) => unsent.addSelection(sessionId, { from: "chat", text }),
+                    onAside: isSide ? undefined : (text) => void quoteAside(text),
+                  }}
+                  {...readingPlace(sessionId, () => there.readEnd(sessionId))}
+                  onNearEndChange={onNearEndChange}
+                />
+              </TakeoversContext>
+            </SecretContext>
+          ) : (
+            <NotConnected place={place} />
+          )}
+        </ChatRoom>
+      </MentionIconContext>
     </AppIconContext>
   )
 }
 
+type WritingProps = Omit<ComponentProps<typeof AgentComposer>, "unsent" | "mentions"> & {
+  chat: string
+  place: Place
+  /** The chat with the tabs: another one for a side chat. */
+  beside: string
+  isSide: boolean
+}
+
 /** Alone, as it is drawn again with every key. */
-function Writing({ chat, ...composer }: { chat: string } & Omit<ComponentProps<typeof AgentComposer>, "unsent">) {
-  return <AgentComposer {...composer} unsent={useUnsent(chat)} />
+function Writing({ chat, place, beside, isSide, ...composer }: WritingProps) {
+  const tabs = useOfSession(beside, (view) => view.state.bench.tabs)
+  const mentions = useMentions(place, chat, { tabs, beside }, isSide)
+  return <AgentComposer {...composer} unsent={useUnsent(chat)} mentions={mentions} />
 }
 
 /** Alone, as it is drawn again with every word that comes. */

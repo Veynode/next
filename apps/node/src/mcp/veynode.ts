@@ -42,6 +42,8 @@ type Beside = {
   onlyReads: boolean;
   /** The secrets that were given in the session. No answer has one in it. */
   hidden: Hidden;
+  /** What was said in another chat, by its id. An error says why the agent may not know. */
+  readChat: (id: string) => Promise<string>;
   /** Shows the person what they are to do by hand. Their next prompt says how it went. */
   handOver?: (takeover: Takeover) => void;
   /** Asks the person for a secret the agent does not get to see. Their next prompt says whether it is in its place. */
@@ -84,7 +86,7 @@ speaks ACP (Agent Client Protocol), and call add_agent.`;
 
 /** Veynode's own server, by which an agent knows where it works and has the tabs beside its session. */
 export function veynodeServer(beside: Beside): OwnServer {
-  const { bench, terminals, servers, pages, onlyReads, hidden, computer = [] } = beside;
+  const { bench, terminals, servers, pages, onlyReads, hidden, readChat, computer = [] } = beside;
   const { handOver, askSecret, offerServer, offerAgent } = beside;
   /** A tab as the agent gets to know it, by the names `open_tab` has. */
   const told = (tab: BenchTab): { id: string; kind: string; title?: string } => {
@@ -181,6 +183,16 @@ export function veynodeServer(beside: Beside): OwnServer {
         bench.close([id]);
         return "Closed";
       },
+    }),
+    define({
+      name: "read_chat",
+      title: "Read another chat",
+      description:
+        "What was said in another chat of the person's, and which steps its agent took. For one they named with an @ in " +
+        "this conversation the id comes with their message; for any other, from list_chats, they are asked.",
+      reads: true,
+      input: z.object({ chat: z.string().describe("The id of the chat") }),
+      run: ({ chat }) => readChat(chat),
     }),
     ...pageTools(bench, pages),
   ].filter(({ tool }) => !onlyReads || tool.annotations?.readOnlyHint);

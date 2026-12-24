@@ -1,11 +1,12 @@
 import { linkedPicture, mediaType } from "@veynode/protocol"
-import { Bubble, BubbleContent, Message, MessageContent, ShiningText } from "@veynode/ui"
+import { Bubble, BubbleContent, Message, MessageContent } from "@veynode/ui"
 import { type DrawLinked, DrawLinkedContext, MessageResponse } from "@veynode/ui/markdown"
 import { memo, use, useCallback } from "react"
 
 import { ThinkingLine } from "../parts/ThinkingLine"
 import { TimeMark } from "../parts/TimeMark"
 import { AttachedFile } from "./AttachedFile"
+import { SaidText } from "./mentions"
 import { FailureCard, NoticeLine } from "./NoticeLine"
 import { useKept } from "../parts/kept"
 import { DrawLinkedPictureContext, OpenMediaContext, pictureId } from "./pictures"
@@ -200,7 +201,11 @@ function Prompt({ item, time, onPicture }: Pick<AgentRowProps, "time" | "onPictu
             <Bubble align="end">
               <BubbleContent>
                 <div className="whitespace-pre-wrap">
-                  <ShiningText text={open ? item.text : (item.short ?? item.text)} words={shining} />
+                  <SaidText
+                    text={open ? item.text : (item.short ?? item.text)}
+                    mentions={item.mentions ?? []}
+                    words={shining}
+                  />
                 </div>
                 {item.short !== undefined && <ShowMore open={open} onOpenChange={setOpen} />}
               </BubbleContent>
