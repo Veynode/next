@@ -7,22 +7,29 @@ import { Pointer } from "../../../shell/pad/Pointer"
 import { TouchPad } from "../../../shell/pad/TouchPad"
 import { useView } from "../../../shell/pad/use-view"
 import { ZoomHint } from "../../../shell/pad/hints"
+import { useIsDark } from "../../../shell/theme"
 import { AgentPointer } from "./AgentPointer"
+import { keepLast, lastOf } from "./last-pictures"
 import { isVideo, type LivePage, pictureOf } from "./page"
 import { usePagePad } from "./use-page-pad"
 import { useRemoteInput } from "./use-remote-input"
 import { usePageView } from "./use-page"
+
+/** So long the last picture stays over the first one of now. */
+const SETTLED_MS = 200
 
 /**
  * The picture of a page that runs on the session's computer, with the person's pointer, fingers and keys on it. `pads`:
  * it is shown as on a computer, to fingers. They have a trackpad then, and the picture follows the pointer.
  */
 export function RemotePage({
+  tabId,
   page,
   drawn,
   active,
   pads,
 }: {
+  tabId: string
   page: LivePage
   drawn: { width: number; height: number; scale: number }
   active: boolean
@@ -33,6 +40,11 @@ export function RemotePage({
   const [shown, setShown] = useState(false)
   const { cursor, ground, inField, status } = usePageView(page)
   const { width, height, scale } = drawn
+  const isDark = useIsDark()
+  /** What a picture of it has to be like to stand in for it. */
+  const look = `${width} ${isDark ? "dark" : "light"}`
+  const [before] = useState(() => (pads ? undefined : lastOf(tabId, look)))
+  const lookNow = useEffectEvent(() => (pads || !shown ? undefined : look))
   const isOpen = active && status === "open"
   const { offersKeys, writes } = useRemoteInput({ page, canvas, field, scale, active: isOpen, pads })
 
@@ -61,9 +73,11 @@ export function RemotePage({
   useEffect(() => {
     if (!canvas.current) return
     let newest = 0
+    let showing: ReturnType<typeof setTimeout> | undefined
     const player = playerOn(canvas.current, {
       decoded: (_generation, sequence) => page.drawn(sequence),
-      shown: () => setShown(true),
+      // In the first one the page may still be on its way to its size here.
+      shown: () => void (showing = setTimeout(() => setShown(true), before ? SETTLED_MS : 0)),
       failed: () => page.showAgain(),
     })
     page.onPicture = (kind, bytes) => {
@@ -85,9 +99,13 @@ export function RemotePage({
     }
     return () => {
       page.onPicture = undefined
+      clearTimeout(showing)
+      const look = lookNow()
+      // It is read at once, and only made into a file later.
+      if (look !== undefined) void keepLast(tabId, look, player.copy())
       player.close()
     }
-  }, [page])
+  }, [page, tabId, before])
 
   // Not a frame of another site: the page would move under the press that has just gone into it.
   useEffect(() => {
@@ -147,8 +165,18 @@ export function RemotePage({
         className="pointer-events-none absolute top-1/3 left-1/2 size-px resize-none text-base opacity-0 outline-none"
       />
       {!shown && status !== "taken" && status !== "ended" && (
-        <div className="absolute inset-0 grid place-items-center bg-background pb-(--page-foot)">
-          <Spinner />
+        <div className="absolute inset-0 grid place-items-center overflow-clip bg-background pb-(--page-foot)">
+          {/* As it was when it was left. If the page takes longer than usual, it says so on it. */}
+          {before && <img src={before} alt="" className="absolute inset-x-0 top-0 w-full" />}
+          <div
+            className={
+              before
+                ? "relative rounded-full bg-background p-2 shadow-sm transition-opacity delay-1000 starting:opacity-0"
+                : ""
+            }
+          >
+            <Spinner />
+          </div>
         </div>
       )}
       {offersKeys && (

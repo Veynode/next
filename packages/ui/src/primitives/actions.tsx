@@ -35,6 +35,21 @@ export function Actions({ destructive = false, isRead = false, children }: Actio
   )
 }
 
+export type CardPart = "only" | "first" | "middle" | "last"
+
+/** Which part of its card a row is, of so many. */
+export const partOf = (index: number, count: number): CardPart =>
+  count === 1 ? "only" : index === 0 ? "first" : index === count - 1 ? "last" : "middle"
+
+/** One row of `Actions` with its part of the card, for a list that has only the rows in view in the page. */
+export function ActionsRow({ part, children }: { part: CardPart; children: ReactNode }) {
+  return (
+    <Card size="sm" data-part={part}>
+      <ItemGroup>{children}</ItemGroup>
+    </Card>
+  )
+}
+
 type ActionProps = {
   icon?: ReactNode
   name: ReactNode

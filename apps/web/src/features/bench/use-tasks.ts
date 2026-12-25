@@ -1,3 +1,4 @@
+import type { GoalAction } from "@veynode/chat"
 import { atom } from "jotai"
 import { useCallback } from "react"
 
@@ -19,5 +20,9 @@ export function useTaskActions(sessionId: string) {
     () => void there.request("session/see_tasks", { sessionId }).catch(() => {}),
     [there, sessionId],
   )
-  return view.status === "online" ? { onStop, onSee } : {}
+  const onGoal = useCallback(
+    (action: GoalAction) => there.request("session/goal", { sessionId, action }).then(() => {}, tell),
+    [there, sessionId],
+  )
+  return view.status === "online" ? { onStop, onSee, onGoal } : {}
 }

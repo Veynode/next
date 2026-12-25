@@ -63,6 +63,8 @@ export type Session = {
   installs?: { agent: string; name: string; runs?: true | undefined } | undefined;
   /** The folder it works in, an absolute path. */
   cwd: string;
+  /** Others that its agent works in too, absolute paths. */
+  folders?: string[] | undefined;
   /** Nobody chose a folder: `cwd` is one of its own, empty at first, or the home folder for a terminal. */
   noFolder?: true;
   title: string;
@@ -93,6 +95,8 @@ export type Session = {
   unseen?: true | undefined;
   /** Since when the person has it put away: it is among the archived ones, until something happens in it again. */
   archivedAt?: number | undefined;
+  /** Since when the person has it at the top of the list. One that is put away meanwhile comes back to there. */
+  pinnedAt?: number | undefined;
   /** A side chat of that session: it is in a tab there, and in no list. */
   parentSessionId?: string;
   /** The agent of that chat began it, to give it work. That one may be gone. */
@@ -189,6 +193,14 @@ export type SessionState = {
    * Null: it does not.
    */
   goesOnAt?: number | null | undefined;
+  /** What the agent works towards by itself, turn after turn, until it is reached. */
+  goal?: Goal | null | undefined;
+  /** What the person may want to ask next, as the agent thinks. Gone with the next prompt. */
+  suggestion?: string | null | undefined;
+  /** When the agent goes on by itself, as it has planned with `/loop`: the next first. */
+  wakes?: Wake[] | undefined;
+  /** Its agent can work in more folders than one: `Session.folders`. */
+  takesFolders?: boolean | undefined;
   /** What the agent does in the background, as far as it tells: it goes on after the turn. */
   tasks: BackgroundTask[];
   /**
@@ -222,6 +234,19 @@ export type Allowed = {
   /** The MCP server of that App. */
   server?: string | undefined;
 };
+
+/** `paused`: also one that was stopped, and goes on with the next prompt. `limited`: it has used up what it may. */
+export type Goal = {
+  objective: string;
+  status: "active" | "paused" | "blocked" | "limited";
+  canPause?: true | undefined;
+  /** What went into it, if the agent counts, as of the last change. */
+  seconds?: number | undefined;
+  tokens?: number | undefined;
+};
+
+/** `what`: why, or what it is to do then. The agent may be a few minutes late. */
+export type Wake = { at: number; what: string; repeats?: true | undefined };
 
 /** `at`: when it is sent, or once the computer is back if it was away then. */
 export type LaterPrompt = { id: string; content: ContentBlock[]; at: number };

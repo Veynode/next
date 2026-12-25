@@ -62,6 +62,8 @@ export type Results = {
   "session/retry": null;
   "session/go_on": null;
   "session/stop_task": null;
+  "session/goal": null;
+  "session/folders": null;
   "session/see_tasks": null;
   "session/answer": null;
   "session/disallow": null;
@@ -72,6 +74,7 @@ export type Results = {
   "session/rename": null;
   "session/suggest_title": string;
   "session/archive": null;
+  "session/pin": null;
   "session/icon": null;
   /** Null when the agent does not tell more than `SessionState.usage`. */
   "session/context": ContextReport | null;

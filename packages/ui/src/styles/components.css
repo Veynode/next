@@ -973,11 +973,12 @@ html[data-stack-bleed] [data-slot="drawer-popup"] {
   height: 20px;
 }
 /* The words of all rows on a page begin in one line, whatever icon is before them: each icon is in the middle of a
-   column as wide as a sticker. A list that has only line icons needs less. */
+   column as wide as a sticker. A list that has only line icons needs less; a card in parts does not know
+   what the others have. */
 [data-slot="card"] > [data-slot="item-group"] [data-slot="item-media"][data-variant="icon"] {
   width: var(--icon-column, 38px);
 }
-[data-slot="card"]
+[data-slot="card"]:not([data-part])
   > [data-slot="item-group"]:has([data-slot="item-media"] > .lucide):not(
     :has([data-slot="item-media"] > :not(.lucide))
   ) {

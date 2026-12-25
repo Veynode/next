@@ -133,6 +133,9 @@ const pushAddress = z.object({
   privateKey: base64url(32),
 }) satisfies z.ZodType<PushAddress>;
 
+/** Absolute paths. */
+const folders = z.array(z.string()).max(20);
+
 /** What a browser can ask of a node, by method. */
 const requestSchemas = {
   /**
@@ -166,7 +169,13 @@ const requestSchemas = {
    * it a session like the others. Without `cwd` it gets an empty folder of its own. `config`: settings by id, set in
    * this order.
    */
-  "session/create": z.object({ agent: z.string(), cwd: z.string().optional(), config: z.record(z.string(), setting) }),
+  "session/create": z.object({
+    agent: z.string(),
+    cwd: z.string().optional(),
+    /** See `Session.folders`. */
+    folders: folders.optional(),
+    config: z.record(z.string(), setting),
+  }),
   /**
    * The log after `after`, which is what the page has (0: nothing), and from then on every new entry. Of a long log only
    * the last part comes, and the answer says with `earlier` that there is more before it. The tool calls that have ended
@@ -264,6 +273,10 @@ const requestSchemas = {
   "session/go_on": z.object({ sessionId, on: z.boolean() }),
   /** Ends one of `SessionState.tasks`. */
   "session/stop_task": z.object({ sessionId, taskId: z.string() }),
+  /** What the person does with `SessionState.goal`. Only one that `canPause` is paused. */
+  "session/goal": z.object({ sessionId, action: z.enum(["pause", "resume", "clear"]) }),
+  /** All of `Session.folders`. The agent knows of them once it rests. */
+  "session/folders": z.object({ sessionId, folders }),
   /** The person has looked at `SessionState.endedTasks`. */
   "session/see_tasks": z.object({ sessionId }),
   "session/answer": z.object({ sessionId, requestId: z.string(), answer }),
@@ -296,6 +309,8 @@ const requestSchemas = {
    * cannot be put away, and one that begins to is back by itself.
    */
   "session/archive": z.object({ sessionId, archived: z.boolean() }),
+  /** Keeps it at the top of the list, or lets it go back to its folder there. */
+  "session/pin": z.object({ sessionId, pinned: z.boolean() }),
   /** Null: the usual one again. */
   "session/icon": z.object({ sessionId, icon: chosenIcon.nullable() }),
   /** What fills the context now. The agent works it out, so this takes a second. */

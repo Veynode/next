@@ -271,6 +271,14 @@ export abstract class BaseSession {
       this.setSession({ archivedAt: archived ? at : undefined, unseen: undefined });
   }
 
+  /** Keeps it at the top of the list, or no longer. */
+  pin(pinned: boolean): void {
+    if (this.draft || this.session.parentSessionId !== undefined)
+      throw new Error("Only a chat of the list can be pinned");
+    if (pinned !== (this.session.pinnedAt !== undefined))
+      this.setSession({ pinnedAt: pinned ? Date.now() : undefined });
+  }
+
   /** Whether the person has yet to look at what came of it. */
   setUnseen(unseen: boolean): void {
     if (unseen !== (this.session.unseen === true)) this.setSession({ unseen: unseen || undefined });

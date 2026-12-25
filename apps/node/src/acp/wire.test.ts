@@ -51,3 +51,19 @@ test("the next node goes on where the last one was: numbers, answers and questio
   expect(await turn).toEqual({ stopReason: "end_turn" });
   expect(two.wire.state!.pending).toEqual([]);
 });
+
+test("the next node hears that Codex works on its goal", async () => {
+  const one = connect();
+  await one.sends({ id: 0, method: "initialize" });
+  await one.says({ id: 0, result: {} });
+  const says = (_meta: object) => ({
+    jsonrpc: "2.0",
+    method: "session/update",
+    params: { sessionId: "s", update: { sessionUpdate: "session_info_update", _meta } },
+  });
+  const goal = says({ jetbrains: { air: { goal: { status: "active" } } } });
+  const works = says({ codex: { threadStatus: { type: "active" } } });
+  for (const message of [goal, says({ codex: { threadStatus: { type: "idle" } } }), works]) await one.says(message);
+  one.wire.hold();
+  expect(one.wire.state!.told).toEqual([goal, works] as AnyMessage[]);
+});

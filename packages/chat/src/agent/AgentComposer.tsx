@@ -290,6 +290,8 @@ export function AgentComposer({
         {menu.list}
         <Composer
           placeholder={`Ask ${agent}`}
+          // While it works it has not heard the answer to what it would ask.
+          suggestion={running || starting || attached.length > 0 ? undefined : (state.suggestion ?? undefined)}
           value={text}
           onValueChange={setText}
           shining={wordsThatShine(state.config)}

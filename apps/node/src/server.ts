@@ -609,7 +609,9 @@ export function serve(options: ServerOptions) {
       return line === null ? null : sessions.signIn(id, line);
     },
     "session/create": (params, { data }) => {
-      const session = drafts.take(params) ?? sessions.create(params.agent, params.cwd, Object.entries(params.config));
+      const session =
+        drafts.take(params) ??
+        sessions.create(params.agent, params.cwd, Object.entries(params.config), { folders: params.folders });
       sessions.dropDraft(data.draft?.id);
       data.draft = { id: session.id, params };
       return session;
@@ -710,6 +712,14 @@ export function serve(options: ServerOptions) {
       await sessions.withAgent(params.sessionId).stopTask(params.taskId);
       return null;
     },
+    "session/goal": async (params) => {
+      await sessions.withAgent(params.sessionId).controlGoal(params.action);
+      return null;
+    },
+    "session/folders": (params) => {
+      sessions.setFolders(params.sessionId, params.folders);
+      return null;
+    },
     "session/see_tasks": async (params) => {
       sessions.withAgent(params.sessionId).seeTasks();
       return null;
@@ -748,6 +758,10 @@ export function serve(options: ServerOptions) {
     },
     "session/archive": (params) => {
       sessions.archive(params.sessionId, params.archived);
+      return null;
+    },
+    "session/pin": (params) => {
+      sessions.get(params.sessionId).pin(params.pinned);
       return null;
     },
     "session/icon": (params) => {

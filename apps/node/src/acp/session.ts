@@ -22,8 +22,10 @@ import type {
   ContextReport,
   Given,
   Failure,
+  Goal,
   LaterPrompt,
   McpServerConfig,
+  Params,
   PromptContent,
   PermissionOption,
   QuotaLimit,
@@ -36,6 +38,7 @@ import type {
   SessionState,
   SessionStatus,
   Takeover,
+  Wake,
 } from "@veynode/protocol";
 import { ALWAYS_FOR_TASK, type Letter, nameOfSelection, readLetter, readSelection } from "@veynode/protocol";
 import { beginning } from "@veynode/protocol/printed";
@@ -61,8 +64,9 @@ import type { KnownAgents } from "./known-agents";
 import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
 import { type Around, BaseSession } from "./base-session";
-import { STOP_TASK, TASKS_WANTED, type Unlisted } from "./claude-tasks";
+import { STOP_TASK, stopItself, TASKS_WANTED, type Unlisted } from "./claude-tasks";
 import { ClaudeTimers } from "./claude-timers";
+import { GOAL_CONTROL, goalAfter, goalIn, suggestionIn } from "./goal";
 import { HOLD_MS } from "./agent-host";
 import type { AgentConnection, AgentHandlers, Taken } from "./connection";
 import {
@@ -83,6 +87,7 @@ import { lastMessage, lastWords } from "./last-words";
 import type { Correspondent } from "./letters";
 import { Later } from "./later";
 import { isAgentsWords, isOfShell, markMentions, type Mentionable, mentionedIn, withAgentsWords } from "./mentions";
+import { onceFree } from "./once-free";
 import { OwnCalls } from "./own-calls";
 import { Pieces } from "./pieces";
 import { decide } from "./permission";
@@ -137,6 +142,7 @@ type Left = {
   tools: string[];
   workflows: TaskBoard["workflows"];
   wakeup: number;
+  next?: Wake | undefined;
   known: Known;
 };
 
@@ -231,6 +237,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   readonly #later: Later;
   /** What the agent does at a time that it chose itself. */
   #timers: ClaudeTimers;
+  #suggestion: string | null = null;
   /** The ids that pages gave the last prompts. One whose answer was lost is asked again. */
   #heard: string[] = [];
   /** What was taken back last, for a page that did not get it. */
@@ -442,6 +449,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       tools: [...this.#tools],
       workflows: this.#background.workflows,
       wakeup: this.#timers.wakeup,
+      next: this.#timers.next,
       known: this.#known,
     };
   }
@@ -468,11 +476,12 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   #resume(taken: Taken): void {
-    const { turn, asked, tools, workflows, wakeup } = taken.state as Left;
+    const { turn, asked, tools, workflows, wakeup, next } = taken.state as Left;
     this.#goesOn = false;
     if (this.over) return;
     this.#askedAt = turn.askedAt;
     this.#timers.wakeup = wakeup;
+    this.#timers.next = next;
     for (const id of tools) this.#tools.add(id);
     this.#background.workflows = workflows;
     // What a tool of ours had asked is over with it. The agent asks the rest again, and that is still in the log.
@@ -502,6 +511,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       starting: this.#starting,
       ...this.#background.shown,
       notes: this.apps.notes,
+      ...this.#shownNext,
       retrying: this.#retrying,
       bench: this.bench.state,
       atWork: this.atWork.tab,
@@ -523,9 +533,13 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   #timersOf(record: SessionRecord): ClaudeTimers {
-    return new ClaudeTimers(record.timers ?? {}, (timers) => {
+    const keep = (timers: Record<string, number>, planned: SessionRecord["planned"]) => {
       this.record.timers = timers;
+      this.record.planned = planned;
       this.save();
+    };
+    return new ClaudeTimers(record.timers ?? {}, keep, record.planned, () => {
+      if (!this.over) this.listener.onState(this.session.id, { wakes: this.#shownNext.wakes });
     });
   }
 
@@ -558,18 +572,19 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#disconnect();
     // The limit was that of the other one.
     this.#later.stay();
-    const { agentSessionId, state, seen = this.events.seq, earlier, timers, from, backTo } = this.record;
+    const { agentSessionId, state, seen = this.events.seq, earlier, timers, planned, from, backTo } = this.record;
     const { [program.id]: known, ...others } = earlier ?? {};
     // It never got as far as to know what the log has: it would have to be told all of it.
     const isApart = backTo !== undefined || (from !== undefined && agentSessionId === null);
     const side = isApart ? { agentSessionId: null, seen: 0 } : { agentSessionId, seen };
-    this.record.earlier = { ...others, [id]: { ...side, state, timers } };
+    this.record.earlier = { ...others, [id]: { ...side, state, timers, planned } };
     this.record.from = undefined;
     this.record.backTo = undefined;
     this.record.agentSessionId = known?.agentSessionId ?? null;
     this.record.state = known?.state ?? { config: [], commands: [], usage: null };
     this.record.seen = known?.seen ?? 0;
     this.record.timers = known?.timers;
+    this.record.planned = known?.planned;
     this.#timers = this.#timersOf(this.record);
     this.#program = program;
     this.#pages.pointer = program;
@@ -577,8 +592,9 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#window = windowOf(this.record.state);
     this.#wanted = [];
     this.setSession({ agent: program.id });
-    const { config, commands, usage } = this.state;
-    this.listener.onState(this.session.id, { config, commands, usage });
+    this.#suggestion = null;
+    const { config, commands, usage, goal = null, takesFolders, suggestion, wakes } = this.state;
+    this.listener.onState(this.session.id, { config, commands, usage, goal, takesFolders, suggestion, wakes });
     this.prepare();
   }
 
@@ -1173,7 +1189,53 @@ export class AgentSession extends BaseSession implements Correspondent {
         if (isThere()) throw error;
         return { stopped: true };
       });
-    if (!stopped && isThere()) throw new Error("This task cannot be stopped from here");
+    const task = this.#background.running.find(({ id }) => id === taskId);
+    if (stopped || !task) return;
+    if (task.kind !== "agent") throw new Error("This task cannot be stopped from here");
+    this.prompt([withAgentsWords(stopItself(task))]);
+    // The page has its button turn until then.
+    for (const until = Date.now() + STOPS_MS; isThere() && Date.now() < until;) await Bun.sleep(200);
+  }
+
+  async controlGoal(action: Params<"session/goal">["action"]): Promise<void> {
+    const { goal } = this.record.state;
+    if (!goal) return;
+    if (action !== "clear" && !goal.canPause) throw new Error(`${this.#program.name} cannot pause a goal`);
+    await this.#withSession(({ agent }) => agent.request(GOAL_CONTROL, { sessionId: this.#agentSessionId, action }));
+    // Not every agent says it, and one that was stopped says so only here.
+    if (action === "clear") this.#setState({ goal: null });
+  }
+
+  /** The agent learns of them only when it opens the session, so once it rests. */
+  setFolders(folders: string[] | undefined): void {
+    this.setSession({ folders });
+    if (!this.#connection) return;
+    this.#outdated = true;
+    if (!this.#isBusy) this.#restWhenIdle();
+    if (this.#draft) this.prepare();
+  }
+
+  #hearGoal(goal: Goal | null): void {
+    const now = this.record.state.goal;
+    // Claude's adapter takes it for gone when a turn is stopped, but Claude Code still has it.
+    const isOnlyStopped = goal === null && this.#cancelled && now && !now.canPause;
+    this.#setState({ goal: isOnlyStopped ? { ...now, status: "paused" } : this.#beside.hidden.clean(goal) });
+  }
+
+  #endGoal(went: "well" | "stopped" | "failed"): void {
+    const goal = goalAfter(this.record.state.goal, { asked: this.#content, went, goesOn: this.#worksBeside });
+    if (goal !== undefined) this.#setState({ goal });
+  }
+
+  #suggest(suggestion: string | null): void {
+    if (suggestion === this.#suggestion) return;
+    this.#suggestion = suggestion;
+    this.listener.onState(this.session.id, { suggestion: this.#shownNext.suggestion });
+  }
+
+  /** What may come next, from the agent or from the person. */
+  get #shownNext(): Required<Pick<SessionState, "suggestion" | "wakes">> {
+    return this.#beside.hidden.clean({ suggestion: this.#suggestion, wakes: this.#timers.wakes });
   }
 
   /** The person has looked at what it did in the background. */
@@ -1423,6 +1485,10 @@ export class AgentSession extends BaseSession implements Correspondent {
       this.#originMoved(this.record.agentSessionId, () => backTo(this.events.only(["prompt"]), next));
     this.#content = content;
     this.#askedAt = this.events.length;
+    this.#suggest(null);
+    const { goal } = this.record.state;
+    // It takes it up again by itself.
+    if (goal?.status === "paused" && !goal.canPause) this.#setState({ goal: { ...goal, status: "active" } });
     // Not any more why the turn before it failed.
     this.tellWords();
     return await this.#endOf(async (uses) => {
@@ -1493,6 +1559,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       if (isAnew) return this.#content;
       if (failure) this.#logFailure(failure);
       else this.log({ type: "turn_end", stopReason });
+      this.#endGoal(this.#cancelled ? "stopped" : failure || stopReason !== "end_turn" ? "failed" : "well");
     } catch (error) {
       isAnew = goesAnew();
       if (isAnew || (!this.#cancelled && isUnanswered(this.events, this.#askedAt))) putBack();
@@ -1500,6 +1567,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       else if (!isAnew) this.#logFailure(await this.#explain(error, connection));
       if (hasDied(error)) this.#disconnect();
       if (isAnew) return this.#content;
+      this.#endGoal(this.#cancelled ? "stopped" : "failed");
     } finally {
       clearTimeout(this.#overdue);
       this.#setRetrying(null);
@@ -1715,9 +1783,15 @@ export class AgentSession extends BaseSession implements Correspondent {
       },
       // Without this it asks each time before it reads a file that was sent to it.
       ...(capabilities.sessionCapabilities?.additionalDirectories && {
-        additionalDirectories: [this.store.filesOf(this.session.id), ...(this.#parent ? [this.#parent.files] : [])],
+        additionalDirectories: [
+          this.store.filesOf(this.session.id),
+          ...(this.#parent ? [this.#parent.files] : []),
+          ...(this.session.folders ?? []),
+        ],
       }),
     };
+    const takesFolders = capabilities.sessionCapabilities?.additionalDirectories != null;
+    if (takesFolders !== this.record.state.takesFolders) this.#setState({ takesFolders });
     // What the person had chosen, where the agent did not keep it.
     const wanted = [
       ...this.record.state.config.flatMap(({ id, category, currentValue }) =>
@@ -1743,13 +1817,13 @@ export class AgentSession extends BaseSession implements Correspondent {
       this.#setState({ config: configOf(created) });
     } else if (capabilities.sessionCapabilities?.resume)
       this.#setState({
-        config: configOf(await agent.request(methods.agent.session.resume, { sessionId, ...place })),
+        config: configOf(await onceFree(() => agent.request(methods.agent.session.resume, { sessionId, ...place }))),
       });
     else if (capabilities.loadSession) {
       this.#loading = true;
       try {
         this.#setState({
-          config: configOf(await agent.request(methods.agent.session.load, { sessionId, ...place })),
+          config: configOf(await onceFree(() => agent.request(methods.agent.session.load, { sessionId, ...place }))),
         });
       } finally {
         this.#loading = false;
@@ -1921,7 +1995,10 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#setState({ config: configOptions }, bypassed);
   }
 
-  /** Whether Veynode says yes for the person. Never in a side chat, which only reads. */
+  /**
+   * Whether Veynode says yes for the person, also to an agent with such a mode of its own: Claude Code asks for some
+   * things even then. Never in a side chat, which only reads.
+   */
   get #isBypassed(): boolean {
     return this.#program.bypassIn !== undefined && !this.#parent && isBypassed(this.record.state.config);
   }
@@ -1943,6 +2020,9 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (change) return this.#setState(change);
     if (update.sessionUpdate === "session_info_update") {
       this.#hearFailure(update);
+      const [goal, suggestion] = [goalIn(update), suggestionIn(update)];
+      if (goal !== undefined) this.#hearGoal(goal);
+      if (suggestion !== undefined && !this.#loading) this.#suggest(suggestion);
       // A side chat would be called what its parent is.
       // One that came later knows only a part of what it is about.
       if (update.title && !this.#parent && !this.record.renamed && !this.record.earlier)
@@ -2333,6 +2413,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       if (!this.#working) {
         clearTimeout(this.#overdue);
         // Stop was said to what is over now, or to a turn before this one.
+        if (!does) this.#endGoal(this.#cancelled ? "stopped" : "well");
         this.#cancelled = false;
         this.#keepCut(undefined);
         if (!this.#questions.isOpen) this.#setStatus(does ? "running" : "idle");
@@ -2377,6 +2458,8 @@ export class AgentSession extends BaseSession implements Correspondent {
 type Asked = { id?: string | undefined; content: ContentBlock[] };
 
 const HAS_TOOLS = "You have its tools now";
+/** So long an agent has to stop one of its own. */
+const STOPS_MS = 30_000;
 const NONE: Unlisted = { count: 0, turns: 0 };
 
 /** The context its agent said it has, as it was kept. */

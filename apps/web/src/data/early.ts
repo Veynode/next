@@ -21,6 +21,14 @@ const early: Early = {
       } as NodeView["config"],
     }
   },
+  "session/pin": (view, { sessionId, pinned }) => ({
+    ...view,
+    sessions: view.sessions.map((session) =>
+      session.id === sessionId
+        ? { ...session, pinnedAt: pinned ? (session.pinnedAt ?? Date.now()) : undefined }
+        : session,
+    ),
+  }),
   "server/switch": (view, { name, on }) => ({
     ...view,
     servers: view.servers.map((server) => (server.name === name ? { ...server, switchedOff: !on } : server)),

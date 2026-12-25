@@ -24,6 +24,8 @@ async function open(
   const reloads: string[] = []
   const standing = { isLive: false, isWritten: false }
   const insets: number[] = []
+  /** How long each answer about the time had to wait there. */
+  const waits = [300, 40, 200]
   const answers: Record<string, (params: never) => unknown> = {
     "Page.getFrameTree": () => ({ frameTree: { frame: { id: "main", url: "https://a.test/", loaderId: "1" } } }),
     "Page.getNavigationHistory": () => ({ currentIndex: 0, entries: [] }),
@@ -33,9 +35,11 @@ async function open(
           ? foot
           : expression.includes("isPhone")
             ? stood
-            : expression.includes("isWritten")
-              ? standing
-              : "",
+            : expression === "Date.now()"
+              ? performance.timeOrigin + performance.now() + 5_000 + (waits.shift() ?? 0)
+              : expression.includes("isWritten")
+                ? standing
+                : "",
       },
     }),
     "Page.reload": () => void reloads.push("one"),
@@ -220,4 +224,13 @@ test("what is said of an address that failed is not said of the next one while t
   await answered()
   page.close()
   expect(seen()).toEqual({ problem: refused, isLeaving: false })
+})
+
+test("a swipe has the time it was made at, by the clock of its computer and the quickest answer", async () => {
+  const { page } = await open(false)
+  const at = performance.now()
+  const { timestamp = 0 } = page.timeOf(at)
+  const ahead = timestamp * 1000 - performance.timeOrigin - at
+  expect(ahead).toBeGreaterThanOrEqual(5_039)
+  expect(ahead).toBeLessThan(5_200)
 })
