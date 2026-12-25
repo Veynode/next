@@ -93,7 +93,7 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
   const notes = asked && isEnough(words) ? notesOn(places, data) : []
 
   const choose = ({ id, session, seq }: Row) => {
-    if (seq !== undefined) findAt(session, text.trim(), seq)
+    if (seq !== undefined) findAt(session, text.trim(), seq, !phone)
     close()
     navigator.navigate(linkTo(id))
   }
