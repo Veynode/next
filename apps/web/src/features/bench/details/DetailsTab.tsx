@@ -1,22 +1,31 @@
 import { useMutation } from "@tanstack/react-query"
-import { contextInWords, limitInWords, modelNameOf, TaskRow, tasksOf } from "@veynode/chat"
+import { contextInWords, GoalRow, limitInWords, modelNameOf, TaskRow, tasksOf, WakeRow } from "@veynode/chat"
 import { usePage } from "@veynode/navigation/react"
-import type { McpServerInfo, Session, SessionState } from "@veynode/protocol"
+import {
+  type Allowed,
+  FOLDERS_SINCE,
+  isOfSite,
+  type McpServerInfo,
+  type Session,
+  type SessionState,
+} from "@veynode/protocol"
 import { Button, fileSticker, Spinner, Sticker, type StickerKind, UsageLines } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useSetAtom } from "jotai"
+import { PlusIcon, XIcon } from "lucide-react"
 import { type ReactNode, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
 import { useOfSession, usePlace } from "../../../data/node"
 import type { Place } from "../../../data/nodes"
 import { nodeMutation } from "../../../data/queries"
+import { useAppNavigator } from "../../../navigation"
 import { AgentIcon } from "../../../shell/AgentIcon"
 import { AppIcon } from "../../../shell/AppIcon"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { FolderIcon } from "../../../shell/FolderIcon"
 import { Problem } from "../../../shell/Problem"
-import { canSignIn, useServerSignIn } from "../../../shell/server-sign-in"
+import { useServerSignIn, whyNoSignIn } from "../../../shell/server-sign-in"
 import { tell } from "../../../shell/tell"
 import { editingCalls, outputsOf } from "../chat-edits"
 import { splitPath } from "../paths"
@@ -34,6 +43,7 @@ const buttonLook = "max-md:text-base"
 
 const MOST_TASKS = 5
 const MOST_SERVERS = 3
+const MOST_ALLOWED = 5
 const MOST_OUTPUTS = 5
 
 /** What there is to know of a session: where it works, what it can use, what it made and what is not committed. */
@@ -66,6 +76,9 @@ export function DetailsTab({ session }: { session: Session }) {
           icon={<FolderIcon place={place} path={noFolder ? undefined : cwd} size={20} flat={false} />}
           {...(noFolder ? { name: "No folder" } : { name: folder, detail: parent, title: cwd })}
         />
+        {session.agent !== undefined && !noFolder && (
+          <Folders place={place} session={session} canAdd={state.takesFolders ?? false} />
+        )}
         {git && <Row icon={sticker("git")} name={git.branch ?? "No branch"} onClick={openGit} />}
         {session.agent !== undefined && (
           <Row
@@ -76,6 +89,22 @@ export function DetailsTab({ session }: { session: Session }) {
         )}
       </Section>
       {session.agent !== undefined && <Usage session={session} context={state.usage} />}
+      {state.goal && (
+        <Section title="Goal">
+          <div className={nextLook}>
+            <GoalRow goal={state.goal} onGoal={taskActions.onGoal} />
+          </div>
+        </Section>
+      )}
+      {state.wakes && state.wakes.length > 0 && (
+        <Section title="Goes on by itself">
+          {state.wakes.map((wake) => (
+            <div key={`${wake.at} ${wake.what}`} className={nextLook}>
+              <WakeRow wake={wake} />
+            </div>
+          ))}
+        </Section>
+      )}
       {tasks.length > 0 && (
         <LongSection title="Background tasks" most={MOST_TASKS} items={tasks} keyOf={(task) => task.id} row="task">
           {(task) => (
@@ -106,6 +135,17 @@ export function DetailsTab({ session }: { session: Session }) {
           keyOf={(server) => server.name}
         >
           {(server) => <Server place={place} server={server} />}
+        </LongSection>
+      )}
+      {/* Not what an agent allows itself, by its own settings: nobody here knows of that. */}
+      {state.allowed && state.allowed.length > 0 && (
+        <LongSection
+          title="Always allowed in this chat"
+          most={MOST_ALLOWED}
+          items={state.allowed}
+          keyOf={(allowed) => allowed.id}
+        >
+          {(allowed) => <AllowedRow place={place} sessionId={id} allowed={allowed} />}
         </LongSection>
       )}
       {outputs.length > 0 && (
@@ -184,6 +224,7 @@ function Server({ place, server }: ServerProps) {
   const { name, target, status, error } = server
   const connect = useMutation(nodeMutation("server/connect", place.node))
   const { signIn, isPending } = useServerSignIn(place)
+  const whyNot = whyNoSignIn(place)
   return (
     <Row icon={<AppIcon place={place} server={name} size={20} />} name={name} title={target}>
       {status === "connecting" && <Spinner className="size-3.5 max-md:size-5" />}
@@ -199,7 +240,7 @@ function Server({ place, server }: ServerProps) {
         </Button>
       )}
       {status === "sign_in" &&
-        (canSignIn(place) ? (
+        (whyNot === undefined ? (
           <Button
             variant="ghost"
             size="sm"
@@ -210,9 +251,100 @@ function Server({ place, server }: ServerProps) {
             Sign in
           </Button>
         ) : (
-          <span className="text-sm text-muted-foreground max-md:text-base">Not signed in</span>
+          <Problem reason={whyNot}>Not signed in</Problem>
         ))}
     </Row>
+  )
+}
+
+const allowedStickers = { app: "store", site: "globe", chat: "newChat", computer: "monitor" } as const
+
+type AllowedRowProps = { place: Place; sessionId: string; allowed: Allowed }
+
+function AllowedRow({ place, sessionId, allowed: { id, title, about, site, server, isYours } }: AllowedRowProps) {
+  const whole = isYours ? `${title} in your own browser` : title
+  const { mutate, isPending } = useMutation(nodeMutation("session/disallow", place.node))
+  // It holds again once the person lets agents ask for that site.
+  const isClosed = site !== undefined && place.view.config.web.closedToAgents.some((one) => isOfSite(site, one))
+  const note = isClosed
+    ? isYours
+      ? "own browser, kept from agents"
+      : "kept from agents"
+    : isYours && "in your own browser"
+  return (
+    <Row
+      icon={
+        server === undefined ? sticker(allowedStickers[about]) : <AppIcon place={place} server={server} size={20} />
+      }
+      name={
+        note ? (
+          // Whose browser it is is never cut off. On a phone it has a line of its own, in a row as high as the others.
+          <span className="flex max-md:flex-col max-md:leading-5">
+            <span className="truncate">{title}</span>
+            <span className="flex-none whitespace-pre text-muted-foreground max-md:text-sm max-md:leading-5">
+              <span className="max-md:hidden"> · </span>
+              {note}
+            </span>
+          </span>
+        ) : (
+          title
+        )
+      }
+      detail={server}
+      title={whole}
+    >
+      <Button
+        variant="ghost"
+        size="sm"
+        className={`-mr-3 text-muted-foreground ${buttonLook}`}
+        aria-label={`Remove ${whole}`}
+        disabled={isPending}
+        onClick={() => mutate({ sessionId, id })}
+      >
+        Remove
+      </Button>
+    </Row>
+  )
+}
+
+/** Its rows have the room of a list beside them, which is the page's here. */
+const nextLook = "-mx-2.5 max-md:-mx-6"
+
+/** The others it works in, which can be changed here at any time. */
+function Folders({ place, session, canAdd }: { place: Place; session: Session; canAdd: boolean }) {
+  const { id, folders = [] } = session
+  const navigator = useAppNavigator()
+  const { mutate, isPending } = useMutation(nodeMutation("session/folders", place.node))
+  return (
+    <>
+      {folders.map((path) => (
+        <Row
+          key={path}
+          icon={<FolderIcon place={place} path={path} size={20} flat={false} />}
+          name={splitPath(path)[0]}
+          detail={splitPath(path)[1]}
+          title={path}
+        >
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="-mr-2 text-muted-foreground"
+            aria-label={`Leave out ${splitPath(path)[0]}`}
+            disabled={isPending}
+            onClick={() => mutate({ sessionId: id, folders: folders.filter((one) => one !== path) })}
+          >
+            <XIcon />
+          </Button>
+        </Row>
+      ))}
+      {canAdd && place.view.protocol >= FOLDERS_SINCE && (
+        <Row
+          icon={<PlusIcon className="size-4 text-muted-foreground" />}
+          name="Add a folder"
+          onClick={() => navigator.openOverlay("add-folder", { param: id })}
+        />
+      )}
+    </>
   )
 }
 

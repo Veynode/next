@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { isWindows, shellCommand } from "../programs";
 import { Hidden } from "./hidden";
 import { plainText } from "./plain-text";
-import { Tail } from "./tail";
+import { type Grid, Tail } from "./tail";
 import { type Reading, readingOf } from "./windows-console";
 
 /** What a page may have on its way to it, not yet dealt with. */
@@ -38,12 +38,14 @@ const SUDO = /^\[sudo\b/;
 const ASKS = /(password|passphrase|passcode|token|secret|\bpin\b|\bkey\b).*[:?]\s*\**$/i;
 const LAST_LINE = 1024;
 
-export type Grid = { cols: number; rows: number };
+export type { Grid };
 
 /** A page that shows the terminal. */
 type Watcher = Grid & {
   send: (output: TerminalOutput) => void;
   at: number;
+  /** The size it draws it with: that of when this was printed. */
+  told: Grid;
   /** Where the terminal was when it came. What was printed before has had its answers. */
   joined: number;
   underway: number;
@@ -106,7 +108,7 @@ export class Terminal {
 
   watch(after: number, grid: Grid, send: (output: TerminalOutput) => void): Watching {
     if (!this.#running && !this.#ended) this.#startAgain(grid);
-    const watcher: Watcher = { ...grid, send, at: after, joined: this.#tail.end, underway: 0 };
+    const watcher: Watcher = { ...grid, send, at: after, told: grid, joined: this.#tail.end, underway: 0 };
     this.#watchers.add(watcher);
     if (this.#watchers.size === 1) this.#follow(watcher);
     // The size, also when there is nothing to show.
@@ -203,7 +205,7 @@ export class Terminal {
     // What was left running by the shell before goes with its terminal.
     this.#process?.terminal?.close();
     this.#start(grid);
-    this.#tail = new Tail(Math.max(this.#tail.end + 1, clock()));
+    this.#tail = new Tail(Math.max(this.#tail.end + 1, clock()), grid);
     this.#ready = this.#tail.end;
     this.#picture = undefined;
     for (const watcher of this.#watchers) watcher.joined = this.#tail.start;
@@ -266,6 +268,7 @@ export class Terminal {
     if (fits && this.#driver === watcher) return;
     this.#driver = watcher;
     this.#grid = { cols, rows };
+    if (!fits) this.#tail.resize(this.#grid);
     if (!fits && this.#running) this.#process?.terminal?.resize(cols, rows);
     for (const one of this.#watchers) this.#tell(one);
   }
@@ -275,8 +278,11 @@ export class Terminal {
     bytes: Uint8Array = new Uint8Array(),
     answers = bytes.length === 0 && watcher === this.#driver,
   ): void {
+    // A shell moves up by as many rows as it had printed. In another size these are more, or fewer, and what was
+    // printed before would be lost: so a page has the size with each piece, also of what was printed long ago.
+    if (bytes.length === 0) watcher.told = this.#sizeAt(watcher.at);
     watcher.underway += bytes.length;
-    watcher.send({ position: watcher.at, ...this.#grid, answers, bytes });
+    watcher.send({ position: watcher.at, ...watcher.told, answers, bytes });
   }
 
   #sendSoon(ms = GATHER_MS): void {
@@ -305,12 +311,15 @@ export class Terminal {
     // It was here in another shell's time, or it is too slow for what is printed: it goes on where the kept part starts.
     if (watcher.at < tail.start || watcher.at > tail.end) {
       watcher.at = tail.start;
+      watcher.told = this.#sizeAt(watcher.at);
       this.#tell(watcher, Buffer.from(tail.opening));
       if (tail.torn) this.#redraw();
     }
     while (watcher.at < this.#ready && watcher.underway < WINDOW) {
       const isNew = watcher.at >= watcher.joined;
-      const until = isNew ? this.#ready : Math.min(this.#ready, watcher.joined);
+      const { until: resized, ...size } = tail.sizeAt(watcher.at);
+      watcher.told = size;
+      const until = Math.min(this.#ready, resized, isNew ? Infinity : watcher.joined);
       const most = Math.min(until, watcher.at + MOST_AT_ONCE);
       // Cut between two pictures: a page that always ends with a part of one would never draw.
       const ended = most < until ? tail.lastOf(PICTURE_END, watcher.at, most) : -1;
@@ -318,6 +327,13 @@ export class Terminal {
       watcher.at += bytes.length;
       this.#tell(watcher, bytes, isNew && watcher === this.#driver);
     }
+    const { cols, rows } = this.#sizeAt(watcher.at);
+    if (cols !== watcher.told.cols || rows !== watcher.told.rows) this.#tell(watcher);
+  }
+
+  #sizeAt(position: number): Grid {
+    const { cols, rows } = this.#tail.sizeAt(position);
+    return { cols, rows };
   }
 
   /** A program draws its whole picture again when the size changes. */

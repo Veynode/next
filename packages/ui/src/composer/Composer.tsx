@@ -19,6 +19,8 @@ import { useShine } from "./use-shine"
 
 export type ComposerProps = {
   placeholder: string
+  /** Words it offers while it is empty, in place of `placeholder`: Tab takes them, or the button at their end. */
+  suggestion?: string | undefined
   /** Called with the trimmed words when the person sends. The composer then clears itself. */
   /** False: it was not sent, and the words stay. */
   onSend?: ((text: string) => void | false) | undefined
@@ -69,6 +71,7 @@ export type ComposerProps = {
  */
 export function Composer({
   placeholder,
+  suggestion,
   onSend,
   value,
   onValueChange,
@@ -96,6 +99,15 @@ export function Composer({
   const stacked = useComposerStacked(input, text)
   useShine(input, text, shining)
   const empty = !(canSend ?? text.trim())
+  const offer = text === "" ? suggestion : undefined
+  const take = () => {
+    if (offer === undefined) return
+    setText(offer)
+    const field = input.current
+    field?.focus()
+    // Once the words are in it.
+    requestAnimationFrame(() => field?.setSelectionRange(offer.length, offer.length))
+  }
   const stops = empty && onStop !== undefined
 
   // Only another shape is a move. iOS draws the caret where the words will be, so words that glide leave it.
@@ -174,7 +186,8 @@ export function Composer({
                 "aria-controls": list.id,
                 "aria-activedescendant": list.option,
               })}
-              placeholder={placeholder}
+              placeholder={offer ?? placeholder}
+              data-offers={offer === undefined ? undefined : ""}
               onChange={(e) => {
                 setText(e.target.value)
                 onCaretChange?.(e.target.selectionEnd)
@@ -183,6 +196,10 @@ export function Composer({
               onPaste={onPaste}
               onKeyDown={(e) => {
                 onKeyDown?.(e)
+                if (offer !== undefined && e.key === "Tab" && !e.shiftKey && !e.defaultPrevented) {
+                  e.preventDefault()
+                  return take()
+                }
                 if (e.defaultPrevented || !enterSends(e.nativeEvent, typesOnScreen())) return
                 e.preventDefault()
                 send()
@@ -192,6 +209,19 @@ export function Composer({
                 stacked && (top ? "rounded-b-[22px]" : "rounded-2xl"),
               )}
             />
+            {offer !== undefined && (
+              <button
+                type="button"
+                data-slot="composer-take"
+                data-stack-keep-keyboard=""
+                aria-label={`Write “${offer}”`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={take}
+              >
+                <span className="pointer-coarse:hidden">Tab</span>
+                <span className="hidden pointer-coarse:inline">Use</span>
+              </button>
+            )}
           </motion.div>
           <motion.div
             layout="position"

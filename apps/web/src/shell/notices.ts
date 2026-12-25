@@ -9,6 +9,7 @@ import { endPush, pushAddress } from "../data/push"
 import { windowBridge } from "../data/web"
 import { sessionPages, useAppNavigator } from "../navigation"
 import { tell } from "./tell"
+import { usePageHere } from "./use-fit"
 import { oneOf, savedAtom } from "./use-saved"
 
 /** What this browser is told of: nothing, an agent that waits for the person, or also one that is done. */
@@ -142,6 +143,7 @@ async function clearShown(): Promise<void> {
 /** Notifications of the chats: see `Notices` of the node, which finds out when there is something to tell. */
 export function Notices(): null {
   const navigator = useAppNavigator()
+  const pageHere = usePageHere()
   const { places } = useNodes()
   const there = useThere()
   useRegister(there)
@@ -154,7 +156,7 @@ export function Notices(): null {
     // The chat goes on to what is to be done by hand: see `useTakeFromAddress`.
     const open = (sessionId: string, take?: string, task?: string) => {
       // Its page has what came of it, and what it asks.
-      if (task !== undefined && take === undefined) navigator.to("/scheduled/$taskId", { taskId: task })
+      if (task !== undefined && take === undefined) navigator.to(pageHere("/scheduled/$taskId"), { taskId: task })
       else navigator.to(sessionPages.session, { sessionId }, { search: { take } })
     }
     // The window has no push service: it is told while it is there.
@@ -172,7 +174,7 @@ export function Notices(): null {
     const { serviceWorker } = window.navigator
     serviceWorker?.addEventListener("message", hear)
     return () => serviceWorker?.removeEventListener("message", hear)
-  }, [places, navigator])
+  }, [places, navigator, pageHere])
   useEffect(() => {
     const clear = () => void clearShown().catch(() => {})
     clear()

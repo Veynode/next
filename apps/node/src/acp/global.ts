@@ -29,8 +29,14 @@ export class Global extends QuietSession {
 function ofApps(events: SessionEvent[], tabs: BenchTab[]): SessionEvent[] {
   const apps = new Set(tabs.flatMap((tab) => (tab.kind === "app" ? [tab.appId] : [])));
   const asked = new Set<string>();
+  const servers = new Set<string | undefined>();
   return events.filter((event) => {
-    if (event.type === "app") return apps.has(event.app.id);
+    if (event.type === "app") {
+      if (apps.has(event.app.id)) servers.add(event.app.server);
+      return apps.has(event.app.id);
+    }
+    if (event.type === "allow") return servers.has(event.allowed.server);
+    if (event.type === "disallow") return true;
     if (event.type === "app_result") return apps.has(event.appId);
     if (event.type === "answer") return asked.has(event.requestId);
     if (event.type !== "permission") return false;

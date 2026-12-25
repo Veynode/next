@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 79;
+export const PROTOCOL_VERSION = 83;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -8,6 +8,10 @@ export const REOPENS_BY_ID = 73;
 export const EDITS_SINCE = 77;
 /** Since when a prompt has its id in the log too, so a page that shows it before that knows it again. */
 export const PROMPT_IDS_SINCE = 78;
+/** Since when a chat can be pinned: `session/pin`. */
+export const PINS_SINCE = 82;
+/** Since when a chat can have more folders than one: `session/folders`. */
+export const FOLDERS_SINCE = 83;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;
@@ -15,6 +19,10 @@ export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: num
 export const SEARCHES_CHATS = 71;
 /** Since then a page that is watched from elsewhere takes files and gives them: `Veynode.file` and `Veynode.download`. */
 export const PAGE_FILES = 74;
+/** Since then `computer_use` keeps to `closedToAgents` too, where a browser shows its address. */
+export const GUARDS_BROWSERS = 81;
+/** Since then a node has a sign-in to an MCP server go on in a tab of its own: `server/sign_in_tab`. */
+export const SIGNS_IN_TABS = 81;
 /**
  * What never changes, whatever is raised: `protocol`, `oldest`, `name` and `update` of `hello`, the event `update`, and
  * the requests `update/check` and `update/now` with their answers, as 0.2.0-beta.12 has them (update.test.ts). With

@@ -62,8 +62,11 @@ export type Results = {
   "session/retry": null;
   "session/go_on": null;
   "session/stop_task": null;
+  "session/goal": null;
+  "session/folders": null;
   "session/see_tasks": null;
   "session/answer": null;
+  "session/disallow": null;
   "session/run": null;
   "session/secret": null;
   "session/configure": null;
@@ -71,6 +74,7 @@ export type Results = {
   "session/rename": null;
   "session/suggest_title": string;
   "session/archive": null;
+  "session/pin": null;
   "session/icon": null;
   /** Null when the agent does not tell more than `SessionState.usage`. */
   "session/context": ContextReport | null;
@@ -130,6 +134,8 @@ export type Results = {
   "server/switch": null;
   /** The page to sign in on, for a browser on that computer. Null: it wants a client first (`needsClient`). */
   "server/sign_in": string | null;
+  /** The id of its tab. Null: as above. */
+  "server/sign_in_tab": string | null;
   "server/connect": null;
   "server/logo": string | null;
   "server/stay": null;

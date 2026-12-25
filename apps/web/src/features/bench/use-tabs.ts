@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query"
-import { type BenchTab, canMove, OWN_APPS, type OwnApp, type Params } from "@veynode/protocol"
+import { type BenchTab, canSend, OWN_APPS, type OwnApp, type Params } from "@veynode/protocol"
 import { useMode, useStackState } from "@veynode/navigation/react"
 import { useCallback, useEffect, useMemo } from "react"
 
@@ -7,6 +7,7 @@ import { nodes, useOfSession, usePlace } from "../../data/node"
 import { nodeMutation } from "../../data/queries"
 import { isBench, sessionPages, useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
+import { useOpenTabThere } from "../../shell/server-sign-in"
 import { tell } from "../../shell/tell"
 import { closeTabs } from "./close-tabs"
 import { keepFront, lastFrontOf } from "./front-tab"
@@ -106,9 +107,8 @@ export function useSendTab() {
  * may be gone by then, or show another chat. `opening`: what was asked for and is not there yet.
  */
 function useOpeningTab(sessionId: string) {
-  const { node: there } = usePlace(sessionId)
   const { mutate, isPending, variables } = useMutation({
-    ...nodeMutation("bench/open", there),
+    mutationFn: useOpenTabThere(),
     onMutate: useBringTab(sessionId),
     onSuccess: (id, _params, bring) => bring(id),
   })
@@ -272,7 +272,7 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
     /** These go to another session, which the caller sees to. */
     letGo: goOnWithout,
     /** To Global, or to another chat. */
-    canLeave: (id: string) => view.global !== undefined && all.some((tab) => tab.id === id && canMove(tab)),
+    canLeave: (id: string) => view.global !== undefined && all.some((tab) => tab.id === id && canSend(tab)),
     toGlobal: (id: string) => {
       const tab = all.find((one) => one.id === id)
       const to = tab && globalOf(sessionId, tab)

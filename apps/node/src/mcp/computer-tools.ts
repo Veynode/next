@@ -39,12 +39,14 @@ const mouse = (at: string | undefined): Need => ({
   title: `Use the real mouse${on(at)}`,
   text: "The agent wants to move the mouse itself, which it cannot do in the background. Keep your hands off it meanwhile.",
   once: true,
+  bypassed: true,
 });
 const opening = (name: string, at: string | undefined): Need => ({
   id: `open ${name.toLowerCase()}`,
   title: `Open ${name}${on(at)}`,
   text: `The agent wants to open ${name} on ${at ?? "this computer"}.`,
   once: true,
+  bypassed: true,
 });
 
 const closing = (name: string, at: string | undefined): Need => ({
@@ -52,12 +54,14 @@ const closing = (name: string, at: string | undefined): Need => ({
   title: `Close ${name}${on(at)}`,
   text: `The agent wants to close ${name} on ${at ?? "this computer"}, with all of its windows.`,
   once: true,
+  bypassed: true,
 });
 const pasting = (at: string | undefined): Need => ({
   id: "clipboard",
   title: `Read the clipboard${on(at)}`,
   text: `The agent wants to read what was copied last on ${at ?? "this computer"}. That can be anything, a password too.`,
   once: true,
+  bypassed: true,
 });
 
 const copying = (at: string | undefined): Need => ({
@@ -65,6 +69,7 @@ const copying = (at: string | undefined): Need => ({
   title: `Write to the clipboard${on(at)}`,
   text: `The agent wants to put a text on the clipboard of ${at ?? "this computer"}, in place of what was copied last.`,
   once: true,
+  bypassed: true,
 });
 
 /** A window as it was when its picture was taken, and how large that is. */
@@ -137,7 +142,7 @@ function waitOf({ ref, text, value, opens, closes, seconds = 5 }: Step, { app, w
 /** The tools by which an agent sees and uses the apps of this computer: those of agent-desktop's it needs, in short. */
 export function computerTools(computer: Computer, user: ComputerUser, pictured: Pictures = new Map()): OwnTool[] {
   const at = placeOf(user);
-  const look = (command: string, args: Record<string, unknown>, more: Pick<Act, "ms" | "sees"> = {}) =>
+  const look = (command: string, args: Record<string, unknown>, more: Pick<Act, "ms" | "sees" | "titled"> = {}) =>
     computer.run(user, { command, args, ...more });
   const act = async (command: string, args: Record<string, unknown>, more: { real?: true; needs?: Need } = {}) =>
     outcomeOf(await computer.run(user, { command, args, acts: true, ...more }));
@@ -154,7 +159,8 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
     const all = linesOf(await look("snapshot", { max_depth: 20, ...args, compact: true }, more));
     return all.length <= MOST_TEXT ? all : `${await outline()}\n${TOO_MUCH}`;
   };
-  const windows = async (args: Record<string, unknown>) => (await look("list_windows", args)) as Window[];
+  const windows = async (args: Record<string, unknown>, more: Pick<Act, "titled"> = {}) =>
+    (await look("list_windows", args, more)) as Window[];
   const clickAt = async (window: string, at: Place) => {
     const seen = pictured.get(window);
     if (!seen) throw new Error("`at` is a place in the picture of a window: take one with computer_screenshot first");
@@ -170,7 +176,7 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
       description: "The windows of the apps that are open.",
       reads: true,
       input: z.object({ app: app.optional() }),
-      run: async (args) => windowsOf(await windows(args)),
+      run: async (args) => windowsOf(await windows(args, { titled: true })),
     }),
     define({
       name: "computer_look",

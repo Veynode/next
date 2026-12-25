@@ -25,7 +25,7 @@ const IS = {
   agent: 1 << 10,
   /** A part of the log may begin with it. */
   start: 1 << 11,
-  /** It is a piece of the same text as the one before it, and goes to a page with that. */
+  /** It is a piece of the same text as the last one that is no `allow` or `disallow`, and goes to a page with that. */
   more: 1 << 12,
   words: 1 << 13,
   picture: 1 << 14,
@@ -38,6 +38,8 @@ const IS = {
   /** A file or a page that the agent shows. */
   shown: 1 << 19,
   branch: 1 << 20,
+  allow: 1 << 21,
+  disallow: 1 << 22,
 } satisfies { [T in SessionEvent["type"]]: number } & Record<string, number>;
 type What = keyof typeof IS;
 type Asked = Extract<SessionEvent, { type: "permission" | "question" | "takeover" | "secret" }>;
@@ -72,7 +74,7 @@ export class Log {
   #last: "words" | "prompt" | "other" | undefined;
   /** The subagents, by their calls, that go on with a text if they say more. */
   readonly #saying = new Set<string>();
-  /** The text that the last entry is a piece of. */
+  /** The text that the last entry is a piece of, but for what was allowed or taken back since. */
   #text: string | undefined;
   #agent: string | undefined;
 
@@ -166,6 +168,17 @@ export class Log {
       else low = middle + 1;
     }
     return low;
+  }
+
+  /** Whether anything was said or done from there on. */
+  hasMore(from: number): boolean {
+    for (let i = from; i < this.length; i++) if (!this.isAllowance(i)) return true;
+    return false;
+  }
+
+  /** The person allowed something, or took it back: nothing was said or done by that. */
+  isAllowance(i: number): boolean {
+    return this.is(i, "allow") || this.is(i, "disallow");
   }
 
   /** The last of these, before `end`. */
@@ -273,8 +286,10 @@ export class Log {
     this.#kinds.push(IS[event.type]);
     this.#reach.push(Infinity);
     this.#calls.push(-1);
+    // What the person allows or takes back while the agent speaks does not end its text.
+    const isAllowance = event.type === "allow" || event.type === "disallow";
     const text = this.#text;
-    this.#text = undefined;
+    if (!isAllowance) this.#text = undefined;
 
     const call = callIn(event);
     if (call) this.#takeCall(i, call);

@@ -212,7 +212,7 @@ export function Stage({
             } as CSSProperties
           }
         >
-          {!isHere && width > 0 && <RemotePage page={page} drawn={drawn} active={watches} pads={pads} />}
+          {!isHere && width > 0 && <RemotePage tabId={tabId} page={page} drawn={drawn} active={watches} pads={pads} />}
           {isHere ? over && createPortal(overIt, over) : overIt}
           {size && room && !pads && (
             <>

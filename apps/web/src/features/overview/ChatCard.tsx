@@ -12,6 +12,7 @@ import { doingOf, markOf } from "../agents/folders"
 import { useWhere } from "../agents/folder-name"
 import { useSessionLink } from "../agents/session-link"
 import { useAnswer, useAnswered } from "../agents/use-answer"
+import { needsPerson } from "./stands"
 
 const MINUTE = 60_000
 
@@ -32,16 +33,17 @@ type ChatCardProps = {
 export function ChatCard({ session, now, hasAsked }: ChatCardProps) {
   const to = useSessionLink()(session.id)
   const answered = useAnswered(session)
-  const { id, agent, title, asking, said, updatedAt } = session
+  const { id, agent, title, asking, said, failed, updatedAt } = session
   const status = doingOf(session)
   const mark = markOf(session)
   const waits = status === "waiting"
+  const hasFailed = status === "idle" && failed === true
   const { ref, isCut } = useCut(asking?.text)
   const where = useWhere()(session)
   const words = waits ? asking?.text : said
   return (
     <div data-slot={CARD.row}>
-      <div data-slot={CARD.chat} data-status={status}>
+      <div data-slot={CARD.chat} data-status={status} data-needs={needsPerson(session) || undefined}>
         <span data-part="icon">
           <SessionIcon session={session} size={28} />
         </span>
@@ -54,8 +56,10 @@ export function ChatCard({ session, now, hasAsked }: ChatCardProps) {
           {title}
         </Link>
         <span data-part="state">
-          {mark && <StatusMark mark={mark} />}
-          {waits ? waitedText(now - (asking?.at ?? updatedAt)) : status === "idle" && whenOf(updatedAt)}
+          {mark && !hasFailed && <StatusMark mark={mark} />}
+          {waits
+            ? waitedText(now - (asking?.at ?? updatedAt))
+            : status === "idle" && `${hasFailed ? "Failed · " : ""}${whenOf(updatedAt)}`}
         </span>
         <span data-part="where">{where}</span>
         <span

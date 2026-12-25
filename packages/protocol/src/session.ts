@@ -63,6 +63,8 @@ export type Session = {
   installs?: { agent: string; name: string; runs?: true | undefined } | undefined;
   /** The folder it works in, an absolute path. */
   cwd: string;
+  /** Others that its agent works in too, absolute paths. */
+  folders?: string[] | undefined;
   /** Nobody chose a folder: `cwd` is one of its own, empty at first, or the home folder for a terminal. */
   noFolder?: true;
   title: string;
@@ -73,6 +75,8 @@ export type Session = {
   asking?: Asking | undefined;
   /** What its agent said last, or why that failed: the beginning, in plain words. Nothing while nobody has said a word. */
   said?: string | undefined;
+  /** Its last turn failed or was cut off, and it does not go on by itself. Only while it is `idle`. */
+  failed?: true | undefined;
   /**
    * What it asked the person to do by hand, until they say how it went. Its turns may go on meanwhile. `runs`: they have
    * started its command.
@@ -91,6 +95,8 @@ export type Session = {
   unseen?: true | undefined;
   /** Since when the person has it put away: it is among the archived ones, until something happens in it again. */
   archivedAt?: number | undefined;
+  /** Since when the person has it at the top of the list. One that is put away meanwhile comes back to there. */
+  pinnedAt?: number | undefined;
   /** A side chat of that session: it is in a tab there, and in no list. */
   parentSessionId?: string;
   /** The agent of that chat began it, to give it work. That one may be gone. */
@@ -187,6 +193,14 @@ export type SessionState = {
    * Null: it does not.
    */
   goesOnAt?: number | null | undefined;
+  /** What the agent works towards by itself, turn after turn, until it is reached. */
+  goal?: Goal | null | undefined;
+  /** What the person may want to ask next, as the agent thinks. Gone with the next prompt. */
+  suggestion?: string | null | undefined;
+  /** When the agent goes on by itself, as it has planned with `/loop`: the next first. */
+  wakes?: Wake[] | undefined;
+  /** Its agent can work in more folders than one: `Session.folders`. */
+  takesFolders?: boolean | undefined;
   /** What the agent does in the background, as far as it tells: it goes on after the turn. */
   tasks: BackgroundTask[];
   /**
@@ -195,6 +209,8 @@ export type SessionState = {
   endedTasks?: EndedTask[] | undefined;
   /** What Apps want the agent to know. It goes with the next prompt. */
   notes: AppNote[];
+  /** What the person always allows here. Undefined: this computer does not say it yet. */
+  allowed?: Allowed[] | undefined;
   /** The agent does not get through to its model, and tries again by itself. */
   retrying?: "connection" | "service" | null | undefined;
   /** Only of a session that is a terminal. It is opened as one in a tab is, with this id. */
@@ -203,6 +219,34 @@ export type SessionState = {
   /** The tab with what the agent uses in this turn, such as a screen or a simulator. */
   atWork?: string | null | undefined;
 };
+
+/** What the person allowed with "Always in this chat", until they take it back (`session/disallow`). */
+export type Allowed = {
+  id: string;
+  /** What may be done without a question: "Use example.com". Of an App it is the name of the tool. */
+  title: string;
+  /** Who has it is the agent, but for an `app`. `computer`: something on the screen of this one or another. */
+  about: "app" | "site" | "chat" | "computer";
+  /** Of a site: its host. */
+  site?: string | undefined;
+  /** That site in the person's own browser, where they are signed in. */
+  isYours?: boolean | undefined;
+  /** The MCP server of that App. */
+  server?: string | undefined;
+};
+
+/** `paused`: also one that was stopped, and goes on with the next prompt. `limited`: it has used up what it may. */
+export type Goal = {
+  objective: string;
+  status: "active" | "paused" | "blocked" | "limited";
+  canPause?: true | undefined;
+  /** What went into it, if the agent counts, as of the last change. */
+  seconds?: number | undefined;
+  tokens?: number | undefined;
+};
+
+/** `what`: why, or what it is to do then. The agent may be a few minutes late. */
+export type Wake = { at: number; what: string; repeats?: true | undefined };
 
 /** `at`: when it is sent, or once the computer is back if it was away then. */
 export type LaterPrompt = { id: string; content: ContentBlock[]; at: number };
@@ -282,9 +326,16 @@ export type BenchTab =
   | { id: string; kind: "file"; path: string; brought?: true }
   /**
    * A web page in a browser of the session's computer. `url`: empty until the person says one. `title` and `icon`: the
-   * page's own.
+   * page's own. `signIn`: the person signs in to that MCP server there, see `server/sign_in_tab`.
    */
-  | { id: string; kind: "web"; url: string; title?: string | undefined; icon?: PageIcon | undefined }
+  | {
+      id: string;
+      kind: "web";
+      url: string;
+      title?: string | undefined;
+      icon?: PageIcon | undefined;
+      signIn?: TabSignIn | undefined;
+    }
   /** One of the Apps that come with Veynode. Its id is its name. */
   | { id: string; kind: "own"; app: OwnApp }
   | { id: string; kind: "app"; appId: string; title: string; server: string }
@@ -299,6 +350,12 @@ export type BenchTab =
 /** Whether it can go to another session, or to Global. The other kinds are about the session they are beside. */
 export const canMove = ({ kind }: BenchTab): boolean =>
   kind === "app" || kind === "web" || kind === "terminal" || kind === "file" || kind === "desktop" || kind === "screen";
+
+/** Whether it can go there now. A sign-in stays where no agent is, which would have the tab beside its session. */
+export const canSend = (tab: BenchTab): boolean => canMove(tab) && !(tab.kind === "web" && tab.signIn);
+
+/** `over`: it came to nothing, or another one took its place. There is no page any more then, nor once it is done. */
+export type TabSignIn = { server: string; is: "going" | "done" | "over" };
 
 /** Whether something goes on in it, or may, while nobody looks. The other kinds only show what is there. */
 export const canRun = ({ kind }: BenchTab): boolean =>
@@ -399,6 +456,9 @@ export type SessionEntry =
   /** From here on it is this agent that works. `name`: what it is called. */
   | { type: "agent"; agent: string; name: string }
   | { type: "answer"; requestId: string; answer: Given }
+  /** From here on that is allowed without a question, until it is taken back. */
+  | { type: "allow"; allowed: Allowed }
+  | { type: "disallow"; id: string }
   /** A tool that brings an App was called, and what it returned: null when the call was stopped or failed. */
   | { type: "app"; app: AppCall }
   | { type: "app_result"; appId: string; result: AppResult | null }

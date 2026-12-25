@@ -155,6 +155,17 @@ test.if(published() !== undefined)("who comes next finds a page that waits for n
   ]);
 });
 
+test.if(published() !== undefined)("a page that a phone had is still one of a phone for who comes next", async () => {
+  const { watching, opened } = open();
+  await opened;
+  watching.type(command("Emulation.setUserAgentOverride", { userAgent: "Android" }));
+  await open().opened;
+  // What the first one asked is through before this is answered.
+  await pages.look("tab", "http://localhost/", async () => {});
+  const named = readFileSync(join(folder, "log"), "utf8").match(/Emulation.setUserAgentOverride/g);
+  expect(named).toHaveLength(2);
+});
+
 test.if(published() !== undefined)("nor for the answer to what it asks right after that", async () => {
   const asks = Promise.withResolvers<void>();
   const { watching, opened } = pages.open("tab", false, { send: () => asks.resolve(), closed: () => {} });

@@ -70,6 +70,8 @@ export interface Navigator<R extends Record<string, RouteConfig> = Record<string
   up(options?: UpOptions): boolean;
   /** Browser back while it stays inside the app; otherwise `up()`. */
   back(options?: { readonly animate?: boolean | undefined }): void;
+  /** Goes back to an address: a browser back when the entry before this one is it, otherwise it takes this one's place. */
+  backTo(url: string): void;
   /**
    * Opens an overlay on top of the current page. It is a history entry, so Back closes it. `param`: what it is about.
    * `replace`: it takes the place of the top overlay, if there is one, and is no history entry of its own.
@@ -235,6 +237,11 @@ export function createNavigator<R extends Record<string, RouteConfig>>(
     return true;
   };
 
+  const backTo = (url: string): void => {
+    if (previousIs(url, "url")) goBack("back", undefined);
+    else go(url, true, "replace", undefined);
+  };
+
   const closeOverlay = (from?: OverlayEntry): void => {
     const top = state.overlays.at(-1);
     if (!top || (from && from.key !== top.key)) return;
@@ -242,9 +249,7 @@ export function createNavigator<R extends Record<string, RouteConfig>>(
     const open = params.getAll(overlayParam);
     params.delete(overlayParam);
     for (const id of open.slice(0, -1)) params.append(overlayParam, id);
-    const target = joinUrl(state.path, params.toString());
-    if (previousIs(target, "url")) goBack("back", undefined);
-    else go(target, true, "replace", undefined);
+    backTo(joinUrl(state.path, params.toString()));
   };
 
   const navigator: Navigator<Record<string, RouteConfig>> = {
@@ -275,6 +280,7 @@ export function createNavigator<R extends Record<string, RouteConfig>>(
         if (state.index > 0) goBack("back", opts?.animate);
         else up(opts);
       }),
+    backTo: (url) => inTurn(() => backTo(normalizeUrl(url))),
     openOverlay: (id, opts) => {
       if (!Object.hasOwn(table.overlays, id)) throw new RouteError(`No overlay named "${id}"`);
       inTurn(() => {

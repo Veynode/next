@@ -3,6 +3,7 @@ import { MCP_MESSAGE_METHOD, type McpMessageParams } from "@agentclientprotocol/
 
 import { CLAUDE_MESSAGE, type ClaudeMessage } from "./claude-context";
 import { ENDED, UNLISTED } from "./claude-tasks";
+import { goalNews } from "./codex-goal";
 
 type Id = string | number | null;
 type Request = Extract<AnyMessage, { id: unknown; method: string }>;
@@ -44,7 +45,7 @@ export class Wire {
   readonly #asked = new Map<Id, Request>();
   /** By task, the message that it began. */
   readonly #tasks = new Map<string, AnyMessage>();
-  /** Of Claude Code the last of each kind. */
+  /** Of Claude Code the last of each kind, and of Codex whether it has a goal and works. */
   readonly #lists = new Map<string, AnyMessage>();
   readonly #held: WireState | undefined;
   /** What the old node waited for. */
@@ -188,7 +189,7 @@ export class Wire {
     void this.#outgoing.write({ jsonrpc: "2.0", id, result: { result } }).catch(() => {});
   }
 
-  /** See claude-tasks.ts for both. */
+  /** See claude-tasks.ts and codex-goal.ts. */
   #remember(message: Notification): void {
     if (message.method === CLAUDE_MESSAGE) {
       const { message: said } = message.params as ClaudeMessage;
@@ -197,6 +198,8 @@ export class Wire {
       if (said.context_usage) this.#lists.set("context", message);
       return;
     }
+    const news = goalNews(message);
+    if (news) this.#lists.set(`${"works" in news ? "works" : "goal"} ${news.sessionId}`, message);
     const { update } = (message.params ?? {}) as { update?: Record<string, unknown> };
     if (!String(update?.sessionUpdate).startsWith("async_task_")) return;
     const id = String(update!.asyncTaskId);

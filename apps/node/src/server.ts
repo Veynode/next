@@ -2,6 +2,7 @@ import {
   type AgentInfo,
   type Bench,
   InvalidRequest,
+  engineOf,
   isLocalAddress,
   leaveOutIcons,
   LOCKED,
@@ -54,6 +55,7 @@ import { ForOthers } from "./mcp/for-others";
 import { Marketplace } from "./mcp/marketplace";
 import { Screens } from "./mcp/screens";
 import { McpServers, type OwnPrograms } from "./mcp/servers";
+import { SignInTabs } from "./mcp/sign-in-tabs";
 import { isWindows, responsibleProgram, toAllow } from "./programs";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { Notices } from "./server/notices";
@@ -213,12 +215,19 @@ export function serve(options: ServerOptions) {
       return "A question in Veynode waits for the person's answer";
     return undefined;
   };
+  const onAllowed = (sessionId: string) => sessions.find(sessionId)?.tellAllowed();
   const computer = new Computer({
     program: options.agentDesktop,
     holder: options.holder?.program,
     isOn: () => config.get().computerUse,
     held,
+    kept: {
+      isVeynode: (url) => isVeynode(url),
+      closed: () => config.get().web.closedToAgents,
+      windowPid: () => options.web.windowPid,
+    },
     onChange: (using) => toAll({ event: "computer_use", using }),
+    onAllowed,
   });
   const entry = new McpEntry();
   const awake = new Awake(
@@ -247,6 +256,7 @@ export function serve(options: ServerOptions) {
     others: () => others.all(name()),
     held,
     browser: options.web.agentBrowser,
+    onAllowed,
   });
   const account = new AccountClient({
     kind: "computer",
@@ -509,10 +519,15 @@ export function serve(options: ServerOptions) {
   const confirming = setInterval(confirm, CONFIRM_MS);
 
   const pages = options.web;
+  const signInTabs = new SignInTabs(servers, sessions.global.bench, {
+    hasBrowser: () => engineOf(pages.engines, config.get().web) !== undefined,
+    onDropped: (tabId) => pages.gone(tabId),
+  });
   pages.begin(
     () => config.get().web,
     () => toAll({ event: "web_engines", webEngines: pages.engines }),
     (tabId) => sessions.hasWebTab(tabId),
+    (tabId) => signInTabs.isGoing(tabId),
   );
 
   const updates =
@@ -529,6 +544,7 @@ export function serve(options: ServerOptions) {
         computer.using !== null ||
         agents.isInstalling() ||
         pages.isInstalling ||
+        signInTabs.isGoing() ||
         sessions.isDueWithin(DUE_MS) ||
         scheduled.isDueWithin(DUE_MS),
       tell: (update) => toAll({ event: "update", update }),
@@ -593,7 +609,9 @@ export function serve(options: ServerOptions) {
       return line === null ? null : sessions.signIn(id, line);
     },
     "session/create": (params, { data }) => {
-      const session = drafts.take(params) ?? sessions.create(params.agent, params.cwd, Object.entries(params.config));
+      const session =
+        drafts.take(params) ??
+        sessions.create(params.agent, params.cwd, Object.entries(params.config), { folders: params.folders });
       sessions.dropDraft(data.draft?.id);
       data.draft = { id: session.id, params };
       return session;
@@ -605,7 +623,8 @@ export function serve(options: ServerOptions) {
       if (!data.open.has(params.sessionId)) data.open.set(params.sessionId, Date.now());
       notices.look();
       const { events, earlier } = logAfter(session.written, params);
-      return { state: toldState(session.state), events: withoutPictures(events, session), earlier };
+      const state = { ...toldState(session.state), allowed: session.allowed };
+      return { state, events: withoutPictures(events, session), earlier };
     },
     "session/earlier": (params) => {
       const session = sessions.get(params.sessionId);
@@ -693,12 +712,24 @@ export function serve(options: ServerOptions) {
       await sessions.withAgent(params.sessionId).stopTask(params.taskId);
       return null;
     },
+    "session/goal": async (params) => {
+      await sessions.withAgent(params.sessionId).controlGoal(params.action);
+      return null;
+    },
+    "session/folders": (params) => {
+      sessions.setFolders(params.sessionId, params.folders);
+      return null;
+    },
     "session/see_tasks": async (params) => {
       sessions.withAgent(params.sessionId).seeTasks();
       return null;
     },
     "session/answer": (params) => {
       sessions.get(params.sessionId).answer(params.requestId, params.answer);
+      return null;
+    },
+    "session/disallow": ({ sessionId, id }) => {
+      sessions.get(sessionId).disallow(id);
       return null;
     },
     "session/run": ({ sessionId, requestId }) => {
@@ -727,6 +758,10 @@ export function serve(options: ServerOptions) {
     },
     "session/archive": (params) => {
       sessions.archive(params.sessionId, params.archived);
+      return null;
+    },
+    "session/pin": (params) => {
+      sessions.get(params.sessionId).pin(params.pinned);
       return null;
     },
     "session/icon": (params) => {
@@ -928,6 +963,7 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "server/sign_in": (params) => servers.signIn(params),
+    "server/sign_in_tab": (params) => signInTabs.open(params),
     "store/apps": () => marketplace.apps(),
     "store/picture": ({ id }) => marketplace.picture(id),
     "server/logo": ({ name }) => servers.logo(name),
@@ -1137,6 +1173,7 @@ export function serve(options: ServerOptions) {
       options.terminals.close();
       history.close();
       agents.close();
+      signInTabs.close();
       desktop.stop();
       await pages.stop();
       await computer.close();

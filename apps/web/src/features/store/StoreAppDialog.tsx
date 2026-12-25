@@ -7,7 +7,7 @@ import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
-import { canSignIn, useServerSignIn } from "../../shell/server-sign-in"
+import { useServerSignIn, whyNoSignIn } from "../../shell/server-sign-in"
 import { takeAway } from "../../shell/take-away"
 import { neededSystem, runsOn, serverOf, stateOf, wantsSignIn } from "./apps"
 import { StoreAppIcon, StoreAppPicture } from "./AppShelf"
@@ -75,28 +75,36 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
   const { install, isInstalling } = useInstallApp(app, place)
   const server = serverOf(app, place)
   const canRun = runsOn(app, place)
+  const why =
+    server?.status === "failed" ? server.error : server && wantsSignIn(server) ? whyNoSignIn(place) : undefined
   if (isOnly && !server && canRun)
     return (
       <Button size="lg" busy={isInstalling} onClick={install}>
         Install
       </Button>
     )
+  // On a phone three buttons, or a reason beside two, would leave no room for the name.
+  const wraps = server && stateOf(server) !== "Installed" && stateOf(server) !== "Starting"
   return (
-    <div className="flex min-h-11 items-center gap-2.5 text-sm max-md:text-base">
+    <div className={`flex min-h-11 items-center gap-2.5 text-sm max-md:text-base ${wraps ? "max-md:flex-wrap" : ""}`}>
       <ComputerIcon place={place} size={24} />
-      <div className="min-w-0 flex-1">
+      <div className={`min-w-0 flex-1 ${wraps ? "max-md:basis-[calc(100%-34px)]" : ""}`}>
         <span className="block truncate">{place.name}</span>
         {server && (
           <span className="block text-muted-foreground wrap-anywhere max-md:text-sm" aria-live="polite">
             {stateOf(server)}
-            {server.switchedOff ? " in Settings, MCP servers" : server.status === "failed" && `: ${server.error}`}
+            {server.switchedOff ? " in Settings, MCP servers" : why && `: ${why}`}
           </span>
         )}
         {!server && !canRun && (
           <span className="block text-muted-foreground max-md:text-sm">Needs {neededSystem(app)}</span>
         )}
       </div>
-      {server && <Manage place={place} server={server} />}
+      {server && (
+        <div className={`flex flex-none gap-2.5 ${wraps ? "max-md:w-full max-md:pl-[34px]" : ""}`}>
+          <Manage place={place} server={server} />
+        </div>
+      )}
       {!server && canRun && (
         <Button
           size="sm"
@@ -118,7 +126,7 @@ function Manage({ place, server }: { place: Place; server: McpServerInfo }) {
   const { name } = server
   return (
     <>
-      {wantsSignIn(server) && canSignIn(place) && (
+      {wantsSignIn(server) && whyNoSignIn(place) === undefined && (
         <Button size="sm" busy={isPending} onClick={() => signIn(server)}>
           Sign in
         </Button>

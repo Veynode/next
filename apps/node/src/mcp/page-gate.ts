@@ -33,7 +33,7 @@ export type PageUser = {
 /** An agent gives up after a minute, and a page has to be there first. */
 const ANSWER_MS = 40_000;
 
-const CLOSED = "The person keeps this site from all agents. Do not ask for it, go on without it";
+export const CLOSED = "The person keeps this site from all agents. Do not ask for it, go on without it";
 
 /** What the person has allowed for one call, and until when it can wait for them. */
 export type Call = { allowed: Set<string>; until: number };
@@ -121,25 +121,29 @@ export const siteOf = (url: string): string => new URL(madeBy(url)).host || url.
 /** What a page writes into a frame by itself, or a frame that has nothing in it yet: that one's address is `:`. */
 export const isOwn = (url: string): boolean => !URL.canParse(url) || url.startsWith("about:");
 
+/** In Details the browser stands by itself, or a phone would cut it off behind a long name. */
+const onSite = (id: string, does: string, site: string, isYours: boolean) => {
+  const title = `${does} ${nameOf(site)}`;
+  return {
+    ...{ id, once: true, about: "site" as const, title: isYours ? `${title} in your own browser` : title },
+    always: { id, title, site: site.replace(/:\d+$/, ""), ...(isYours && { isYours }) },
+  };
+};
 const reading = (site: string, isYours: boolean): Need => ({
-  id: isYours ? `yours ${site}` : site,
-  title: `Read ${nameOf(site)}${isYours ? YOURS : ""}`,
+  ...onSite(isYours ? `yours ${site}` : site, "Read", site, isYours),
   text: `The agent wants to see the pages of ${nameOf(site)} that are open in the tabs here, with all that is on them for you ${isYours ? "in your own browser, where you may be signed in" : "when you are signed in there"}.`,
-  once: true,
+  bypassed: true,
 });
 const using = (site: string, isYours: boolean): Need => ({
-  id: `use ${isYours ? "yours " : ""}${site}`,
-  title: `Use ${nameOf(site)}${isYours ? YOURS : ""}`,
+  ...onSite(`use ${isYours ? "yours " : ""}${site}`, "Use", site, isYours),
   text: `The agent wants to see the pages of ${nameOf(site)} that are open in the tabs here, and to click, scroll and type in them, as you ${isYours ? "in your own browser, with your accounts" : "when you are signed in there"}. Before it buys, sends, publishes or deletes something it asks you again.`,
-  once: true,
+  bypassed: true,
 });
 const controlling = (site: string, isYours: boolean): Need => ({
-  id: `all ${isYours ? "yours " : ""}${site}`,
-  title: `Control ${nameOf(site)}${isYours ? YOURS : ""}`,
+  ...onSite(`all ${isYours ? "yours " : ""}${site}`, "Control", site, isYours),
   text: `The agent wants to do anything in the pages of ${nameOf(site)} that are open in the tabs here: read all of them, run scripts, click and type, as you ${isYours ? "in your own browser, with your accounts" : "when you are signed in there"}. It does not ask you again before it buys, sends or deletes something.`,
-  once: true,
+  bypassed: true,
 });
-const YOURS = " in your own browser";
 export const nameOf = (site: string): string => (site.length > 100 ? `${site.slice(0, 100)}…` : site);
 
 export function webTabOf(bench: Bench, id: string, isTaken = (_id: string) => false): BenchTab & { kind: "web" } {

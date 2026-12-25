@@ -1,9 +1,10 @@
 import type { ToolCallUpdate } from "@agentclientprotocol/sdk";
 import {
+  type Allowed,
   type Answer,
   type Appearance,
   type BenchTab,
-  canMove,
+  canSend,
   type ChosenIcon,
   type FileContent,
   type FileListing,
@@ -31,6 +32,7 @@ import type { House } from "../mcp/person-tools";
 import type { McpEntry } from "../mcp/entry";
 import type { Screens } from "../mcp/screens";
 import type { McpServers } from "../mcp/servers";
+import { Allowances } from "../mcp/allowances";
 import { SessionApps } from "../mcp/session-apps";
 import { plainPath } from "../programs";
 import type { ConfigStore } from "../store/config";
@@ -111,6 +113,8 @@ export abstract class BaseSession {
   readonly bench: Bench;
   readonly terminals: Terminals;
   readonly apps: SessionApps;
+  /** What the person allows here until they take it back. */
+  protected readonly allowances: Allowances;
   /** What its agent uses now. */
   protected readonly atWork: AtWork;
   #hidden: Hidden | undefined;
@@ -133,6 +137,8 @@ export abstract class BaseSession {
     this.record = record;
     const { id, cwd, noFolder } = record.session;
     const tabs = (record.bench ?? [])
+      // What it had begun has ended with the node before.
+      .filter((tab) => tab.kind !== "web" || !tab.signIn)
       // As Git's tab was kept before it was an App.
       .map((tab): BenchTab => ((tab.kind as string) === "changes" ? { id: "git", kind: "own", app: "git" } : tab))
       .filter((tab) => tab.kind !== "own" || config.get()[tab.app])
@@ -157,15 +163,22 @@ export abstract class BaseSession {
       terminals,
       main && { ...main, onChange: (terminal) => this.over || listener.onState(id, { terminal }) },
     );
+    const kept = {
+      events: (...types: SessionEvent["type"][]) => this.events.only(types),
+      log: (entry: SessionEntry) => this.log(entry),
+    };
+    // A side chat has no Details to take it back in: there it ends with the node or with the tab.
+    const isSide = record.session.parentSessionId !== undefined;
+    this.allowances = new Allowances(() => this.tellAllowed(), isSide ? undefined : kept);
     this.apps = new SessionApps(servers, {
+      allowances: this.allowances,
       where: { folder: cwd, alone: noFolder === true },
       fileAt: async (path) => {
         const at = resolve(cwd, path);
         if (!(await this.mayRead(at))) throw new Error("This file is outside the chat's folder");
         return realPath(at);
       },
-      events: (...types) => this.events.only(types),
-      log: (entry) => this.log(entry),
+      ...kept,
       ask: (toolCall, options, signal) => this.askForApp(toolCall, options, signal),
       keepView: (view) => {
         // It would make the folder of a chat again that was deleted.
@@ -181,6 +194,24 @@ export abstract class BaseSession {
   }
 
   abstract get state(): State;
+
+  /** All that the person can take back. Not in `state`: its log may have to be read for it. */
+  get allowed(): Allowed[] {
+    return this.allowances.all.filter((one) => this.apps.isThere(one));
+  }
+
+  disallow(id: string): void {
+    this.allowances.takeBack(id);
+  }
+
+  tellAllowed(): void {
+    if (!this.over) this.listener.onState(this.session.id, { allowed: this.allowed });
+  }
+
+  /** The MCP servers are others now. */
+  serversChanged(): void {
+    if (this.allowances.isKnown && this.allowances.all.some(({ about }) => about === "app")) this.tellAllowed();
+  }
 
   /** Asks the person: the option they chose, or undefined when nobody answered until `signal`. */
   protected abstract askForApp(
@@ -238,6 +269,14 @@ export abstract class BaseSession {
     if (archived && isBusy(this.session)) throw new Error("This chat is still working or waits for you");
     if (archived !== (this.session.archivedAt !== undefined))
       this.setSession({ archivedAt: archived ? at : undefined, unseen: undefined });
+  }
+
+  /** Keeps it at the top of the list, or no longer. */
+  pin(pinned: boolean): void {
+    if (this.draft || this.session.parentSessionId !== undefined)
+      throw new Error("Only a chat of the list can be pinned");
+    if (pinned !== (this.session.pinnedAt !== undefined))
+      this.setSession({ pinnedAt: pinned ? Date.now() : undefined });
   }
 
   /** Whether the person has yet to look at what came of it. */
@@ -311,7 +350,7 @@ export abstract class BaseSession {
       throw new Error("This file is outside the chat's folder");
     const tab = find();
     if (!tab) throw new Error("This tab was closed");
-    if (!canMove(tab)) throw new Error("This tab belongs to its chat");
+    if (!canSend(tab)) throw new Error("This tab belongs to its chat");
     // It is here before it is gone there: a tab that is in no session is not found again.
     if (tab.kind === "terminal") this.terminals.take(tab, from.terminals);
     else {
@@ -382,10 +421,12 @@ export abstract class BaseSession {
     const { events } = this;
     const apps = [...events.only(["app"], at)].flatMap((event) => (event.type === "app" ? [event.app.id] : []));
     const { seq } = events.at(at)!;
-    events.cut(at);
-    this.#events = undefined;
-    for (const id of apps) this.bench.drop(`app-${id}`);
-    this.listener.onCut(this.session.id, seq);
+    this.allowances.over(() => {
+      events.cut(at);
+      this.#events = undefined;
+      for (const id of apps) this.bench.drop(`app-${id}`);
+      this.listener.onCut(this.session.id, seq);
+    });
   }
 
   /** Writes the log, after the record: without that nobody would find it. */

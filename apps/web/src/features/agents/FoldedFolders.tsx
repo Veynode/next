@@ -12,9 +12,11 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@veynode/ui"
+import { PinIcon } from "lucide-react"
 
 import { FolderIcon } from "../../shell/FolderIcon"
-import { type Folder, markIn, markOf, nameOf } from "./folders"
+import { type Folder, markIn } from "./folders"
+import { nameOf } from "./pins"
 import { SessionIcon } from "./SessionIcon"
 import type { useSessionLink } from "./session-link"
 import { StatusMark } from "./StatusMark"
@@ -41,9 +43,8 @@ export function FoldedFolders({ folders, open, linkTo, onUnfold }: FoldedFolders
     <SidebarGroup aria-label="Folders">
       <SidebarMenu>
         {folders.map((folder) => {
-          const { key, place, inside } = folder
+          const { key, place, placeOf, inside } = folder
           const mark = markIn(folder, open)
-          const isOnline = place.view.status === "online"
           const { cwd, noFolder } = inside[0]!
           return (
             <SidebarMenuItem key={key}>
@@ -56,7 +57,11 @@ export function FoldedFolders({ folders, open, linkTo, onUnfold }: FoldedFolders
                     <SidebarMenuButton aria-label={nameOf(folder)} isActive={inside.some(({ id }) => id === open)} />
                   }
                 >
-                  <FolderIcon place={place} path={noFolder ? undefined : cwd} size={24} />
+                  {place ? (
+                    <FolderIcon place={place} path={noFolder ? undefined : cwd} size={24} />
+                  ) : (
+                    <PinIcon className="text-muted-foreground" />
+                  )}
                 </DropdownMenuTrigger>
                 {mark && (
                   <span className="pointer-events-none absolute -right-1 -bottom-1">
@@ -67,7 +72,7 @@ export function FoldedFolders({ folders, open, linkTo, onUnfold }: FoldedFolders
                   <DropdownMenuGroup>
                     <DropdownMenuLabel
                       className="truncate"
-                      title={place.id === undefined ? cwd : `${cwd} · ${place.name}`}
+                      title={place && (place.id === undefined ? cwd : `${cwd} · ${place.name}`)}
                     >
                       {nameOf(folder)}
                     </DropdownMenuLabel>
@@ -79,7 +84,7 @@ export function FoldedFolders({ folders, open, linkTo, onUnfold }: FoldedFolders
                       >
                         <SessionIcon session={session} size={16} />
                         <span className="min-w-0 flex-1 truncate">{session.title}</span>
-                        <StatusMark mark={isOnline ? markOf(session, open) : undefined} />
+                        <StatusMark mark={markIn({ placeOf, inside: [session] }, open)} />
                       </DropdownMenuItem>
                     ))}
                     {inside.length > MOST && (

@@ -735,6 +735,19 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     color: var(--foreground);
     font-weight: 500;
   }
+  > svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+  }
+  /* A goal may be long. All of it is in the list. */
+  &[data-goal] {
+    flex-shrink: 1;
+    > span:last-of-type {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
 }
 /* What is used stands at the end of the line. Its name gives way, never the words of the tasks. */
 [data-slot="using"] {

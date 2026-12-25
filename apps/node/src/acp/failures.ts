@@ -159,7 +159,9 @@ export function onceMore(log: Log): ContentBlock[] | undefined {
 
 /** Whether the agent has done nothing since that entry of the log, nor heard anything more. */
 export const isUnanswered = (log: Log, since: number): boolean =>
-  ![...log.entries(since)].some((event) => event.type !== "update" || isWork(event));
+  ![...log.entries(since)].some((event) => !RIGHTS.has(event.type) && (event.type !== "update" || isWork(event)));
 
+/** What the person may do in Details meanwhile. */
+const RIGHTS = new Set<SessionEvent["type"]>(["allow", "disallow"]);
 const WORK = new Set(["agent_message_chunk", "agent_thought_chunk", "tool_call", "plan"]);
 const isWork = (event: SessionEvent) => event.type === "update" && WORK.has(event.update.sessionUpdate);

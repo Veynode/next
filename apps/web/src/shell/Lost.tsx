@@ -1,11 +1,35 @@
-import type { ReactNode } from "react"
+import { type ComponentProps, type ReactNode, useEffect, useState } from "react"
 import { useMode } from "@veynode/navigation/react"
-import { BotFace, Button, type FaceLook, type Mood, Sticker } from "@veynode/ui"
+import { Button, type Mood, Sticker } from "@veynode/ui"
 
 import { HOME, NOT_FOUND, useAppNavigator } from "../navigation"
 
-/** Who is there when a page is not. */
-const LOOK: FaceLook = { seed: "lost", tone: "yellow", head: "soft", accessory: "antenna" }
+type LostFace = typeof import("./LostFace").LostFace
+
+let Loaded: LostFace | undefined
+/** Got with the rest, for it is wanted most when nothing can be got any more. */
+export const loadFace = async (): Promise<LostFace> => (Loaded ??= (await import("./LostFace")).LostFace)
+
+/** Not `later`: this page has to come also without its face, and then keeps the room for it. */
+function Face(props: ComponentProps<LostFace>) {
+  const [Drawn, setDrawn] = useState(() => Loaded)
+  useEffect(() => {
+    if (Drawn) return
+    let current = true
+    loadFace().then(
+      (loaded) => current && setDrawn(() => loaded),
+      () => {},
+    )
+    return () => {
+      current = false
+    }
+  }, [Drawn])
+  return Drawn ? (
+    <Drawn {...props} />
+  ) : (
+    <span className="block shrink-0" style={{ width: props.size, height: props.size }} />
+  )
+}
 
 type LostProps = {
   /** What the face says: it looks for something, sleeps, or something went wrong. */
@@ -21,7 +45,7 @@ type LostProps = {
 export function Lost({ mood, title, detail, children }: LostProps) {
   return (
     <Scene title={title} detail={detail} action={children}>
-      <BotFace look={LOOK} mood={mood} size={120} />
+      <Face mood={mood} size={120} />
     </Scene>
   )
 }
@@ -32,7 +56,7 @@ export function NotFound() {
     <div className="flex h-full min-w-0 flex-1 flex-col bg-background pt-[var(--stack-inset-top,0px)] pb-[var(--stack-inset-bottom,0px)]">
       <Scene title={NOT_FOUND} action={<HomeButton />}>
         <Sticker kind="four" size={128} className="-mr-2.5" />
-        <BotFace look={LOOK} mood="observing" size={112} />
+        <Face mood="observing" size={112} />
         <Sticker kind="four" size={128} className="-ml-3.5 rotate-12" />
       </Scene>
     </div>

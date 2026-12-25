@@ -104,3 +104,13 @@ export type SettingsPart = keyof typeof settingsPages
 
 export const isSettingsPart = (name: string | undefined): name is SettingsPart =>
   name !== undefined && Object.hasOwn(settingsPages, name)
+
+/**
+ * Pages that a wide screen has in its sidebar and a phone in Settings, with their address there: the way back from a
+ * page follows from its address, and leads to where it was opened. See `usePageHere` of shell/use-fit.ts.
+ */
+export const pagesInSettings = {
+  "/running": "/settings/running",
+  "/scheduled": "/settings/scheduled",
+  "/scheduled/$taskId": "/settings/scheduled/$taskId",
+} as const satisfies Partial<Record<PageName, PageName>>

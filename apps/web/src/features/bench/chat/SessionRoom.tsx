@@ -95,7 +95,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
     [there, sessionId],
   )
   const queries = useQueryClient()
-  const { onStop: onStopTask, onSee: onSeeTasks } = useTaskActions(sessionId)
+  const { onStop: onStopTask, onSee: onSeeTasks, onGoal } = useTaskActions(sessionId)
   const [shows, show] = useAtom(shownItemAtom)
   const drawAppIcon = useCallback(
     (server: string, size: number) => <SessionAppIcon sessionId={sessionId} server={server} size={size} />,
@@ -189,6 +189,9 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                 onStop={onStopTask}
                 onSee={onSeeTasks}
                 onWorkflow={(id) => show({ sessionId, id })}
+                goal={loaded && !gone ? state.goal : undefined}
+                onGoal={onGoal}
+                wakes={loaded && !gone ? state.wakes : undefined}
                 using={using}
                 instead={
                   editing !== undefined && newsOf(place) === undefined

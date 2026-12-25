@@ -118,11 +118,8 @@ export class Sessions {
       const program = agent === undefined ? undefined : agents.find(agent);
       try {
         if (program) {
-          const { status, parentSessionId, run, background } = record.session;
-          const session = this.#add(program, { ...record, session: asLeft(record.session) }, undefined, background);
-          // The node stopped in the middle of its work, which does not go on, and nobody has seen that.
-          const isOver = status !== "idle" && !session.isAtWork;
-          if (isOver && parentSessionId === undefined && !run && !session.isForAgent) session.setUnseen(true);
+          const { background } = record.session;
+          this.#add(program, { ...record, session: asLeft(record.session) }, undefined, background);
         } else if (agent === undefined) this.#sessions.set(id, new TerminalSession(this.#around, record));
       } catch (error) {
         console.warn(`Session ${id} is left out:`, error);
@@ -245,7 +242,7 @@ export class Sessions {
 
   /** The agents get other tools from now on. */
   serversChanged(): void {
-    for (const session of this.#sessions.values()) if (session instanceof AgentSession) session.serversChanged();
+    for (const session of [this.global, ...this.#sessions.values()]) session.serversChanged();
   }
 
   list(): Session[] {
@@ -367,23 +364,41 @@ export class Sessions {
     agent: string,
     folder: string | undefined,
     wanted: Setting[],
-    of: Pick<Session, "run" | "startedBy"> = {},
+    { folders, ...of }: Pick<Session, "run" | "startedBy" | "folders"> = {},
     start?: Start,
   ): Session {
     const program = this.#programOf(agent);
     if (folder !== undefined) checkFolder(folder);
+    folders?.forEach(checkFolder);
     const now = Date.now();
     const id = crypto.randomUUID();
     const place =
       folder === undefined ? { cwd: plainPath(this.#store.makeFolder(id)), noFolder: true as const } : { cwd: folder };
     const record: SessionRecord = {
-      session: { id, agent, ...place, title: "", status: "idle", createdAt: now, updatedAt: now, ...of },
+      session: {
+        id,
+        agent,
+        ...place,
+        title: "",
+        status: "idle",
+        createdAt: now,
+        updatedAt: now,
+        ...of,
+        ...withFolders(folders),
+      },
       agentSessionId: null,
       state: { config: [], commands: [], usage: null },
     };
     const session = this.#add(program, record, { wanted, start });
     session.prepare();
     return session.session;
+  }
+
+  setFolders(id: string, folders: string[]): void {
+    const session = this.withAgent(id);
+    // One that is gone meanwhile may stay, or none of the others could be taken away.
+    for (const folder of folders) if (!session.session.folders?.includes(folder)) checkFolder(folder);
+    session.setFolders(withFolders(folders).folders);
   }
 
   /** A session that is a terminal. `agent`: the one whose own program is started in it. */
@@ -532,7 +547,7 @@ export class Sessions {
    */
   branch(from: string, seq?: number): { session: Session; prompt: PromptContent[] } {
     const chat = this.withAgent(from);
-    const { agent = "", cwd, noFolder, title, parentSessionId } = chat.session;
+    const { agent = "", cwd, folders, noFolder, title, parentSessionId } = chat.session;
     if (parentSessionId !== undefined) throw new Error("A side chat has none of its own");
     const program = this.#programOf(agent);
     const { config, commands } = chat.state;
@@ -541,7 +556,7 @@ export class Sessions {
     const id = crypto.randomUUID();
     const record: SessionRecord = {
       session: {
-        ...{ id, agent, cwd, ...(noFolder && { noFolder }) },
+        ...{ id, agent, cwd, ...(noFolder && { noFolder }), ...withFolders(folders) },
         ...{ title: this.#nextTitle(title), status: "idle", createdAt: now, updatedAt: now },
       },
       renamed: true,
@@ -668,6 +683,9 @@ export class Sessions {
     this.global.end();
   }
 }
+
+const withFolders = (folders: string[] = []): Pick<Session, "folders"> =>
+  folders.length > 0 ? { folders: [...new Set(folders)] } : {};
 
 function checkFolder(path: string): void {
   if (!isAbsolute(path) || !statSync(path, { throwIfNoEntry: false })?.isDirectory())

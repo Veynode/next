@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { AgentComposer } from "@veynode/chat"
 import { useMode, usePage, useStackState } from "@veynode/navigation/react"
-import type { Session } from "@veynode/protocol"
+import { FOLDERS_SINCE, type Session } from "@veynode/protocol"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { type ReactNode, useEffect, useRef, useState } from "react"
@@ -17,6 +17,7 @@ import { Page } from "../../shell/Page"
 import { ComputerPicker } from "../agents/ComputerPicker"
 import { folderName } from "../agents/folder-name"
 import { FolderPicker } from "../agents/FolderPicker"
+import { MoreFolders } from "../agents/MoreFolders"
 import { NotConnected } from "../../shell/NotConnected"
 import { tell } from "../../shell/tell"
 import { installedAgentsQuery } from "../agents/queries"
@@ -31,6 +32,7 @@ import { AgentsToGet } from "./AgentsToGet"
 import { TerminalStart } from "./TerminalStart"
 
 const RECENT = 5
+const NO_MORE: string[] = []
 
 type Kind = "chat" | "terminal"
 
@@ -144,15 +146,16 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
     return wanted ?? like?.agent ?? recent?.agent ?? recent?.signsInTo ?? recent?.installs?.agent
   })
   const [cwd, setCwd] = useState(last?.noFolder ? undefined : last?.cwd)
+  const [more, setMore] = useState(NO_MORE)
   /** Without one there are only terminals. */
   const offered = agents.find(({ id }) => id === agentId) ?? agents[0]
   const agent = kind === "chat" ? offered : undefined
-  const { id: draft, state: told, refusal } = useDraft(place, agent?.id, cwd)
+  const { id: draft, state: told, refusal } = useDraft(place, agent?.id, cwd, more)
   const { config, onConfigure } = useConfigure(
     `new ${placeKey(place)} ${agent?.id}`,
     told.config,
     async (id, value) => {
-      if (agent) await place.node.configureDraft(agent.id, cwd, id, value)
+      if (agent) await place.node.configureDraft(agent.id, cwd, id, value, more)
     },
   )
   const state = { ...told, config }
@@ -206,9 +209,27 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
             {phone && <div className="-mt-2 flex h-9 items-center">{earlier}</div>}
           </div>
           <div className="mb-2 flex items-center justify-between gap-2 px-0.5 in-data-stack-tight:hidden">
-            <div className="flex min-w-0 items-center gap-0.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-0.5">
               {children}
-              <FolderPicker place={place} value={cwd} recent={[...folders].slice(0, RECENT)} onChange={setCwd} />
+              <FolderPicker
+                place={place}
+                value={cwd}
+                recent={[...folders].slice(0, RECENT)}
+                onChange={(path) => {
+                  setCwd(path)
+                  setMore(
+                    path === undefined
+                      ? NO_MORE
+                      : (now) => (now.includes(path) ? now.filter((one) => one !== path) : now),
+                  )
+                }}
+              />
+              {agent &&
+                cwd !== undefined &&
+                place.view.protocol >= FOLDERS_SINCE &&
+                (state.takesFolders || more.length > 0) && (
+                  <MoreFolders place={place} cwd={cwd} folders={more} recent={[...folders]} onChange={setMore} />
+                )}
             </div>
             {!phone && kinds}
           </div>
@@ -221,7 +242,7 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
                 first
                 onSend={async (prompt) => {
                   const from = navigator.getState().stack.at(-1)?.key
-                  const sessionId = await place.node.begin(agent.id, cwd, prompt)
+                  const sessionId = await place.node.begin(agent.id, cwd, prompt, more)
                   keepSent(queries, sessionId, prompt)
                   // Who has gone elsewhere meanwhile stays there. It is in the list.
                   if (navigator.getState().stack.at(-1)?.key !== from) return unsent.drop(NEW_CHAT)

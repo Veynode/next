@@ -41,6 +41,8 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   if (name === "desktop_batch") {
     const entries = JSON.parse(args.commands_json);
     appendFileSync(__dirname + "/batch", args.commands_json);
+    // What is typed there is where the browser is from then on.
+    for (const { command, args } of entries) if (command === "set-value") writeFileSync(__dirname + "/address", args.value);
     if (entries[0].args.ref_id === "@s1:e9") return;
     const bad = entries.findIndex(({ args }) => args.ref_id === "@s1:e8");
     const results = entries.slice(0, bad < 0 ? undefined : bad + 1).map((_, i) =>
@@ -58,8 +60,12 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
       ? existsSync(__dirname + "/windows") ? JSON.parse(readFileSync(__dirname + "/windows", "utf8")) : []
       : name === "desktop_clipboard_get"
       ? { format: "text", text: "copied" }
+      : name === "desktop_get"
+      ? { value: readFileSync(__dirname + "/address", "utf8") }
       : name === "desktop_snapshot"
-      ? JSON.parse(readFileSync(__dirname + (args.skeleton ? "/outline" : "/field"), "utf8"))
+      ? (args.window_id === "b1" && args.max_depth === 8) || !existsSync(__dirname + "/field")
+        ? { window: { id: args.window_id }, tree: { children: [{ role: "textfield", ref_id: "@bar:e1", value: existsSync(__dirname + "/address") ? readFileSync(__dirname + "/address", "utf8") : "" }] } }
+        : JSON.parse(readFileSync(__dirname + (args.skeleton ? "/outline" : "/field"), "utf8"))
       : name === "desktop_permissions"
       ? { accessibility: state("accessibility"), screen_recording: state("screen") }
       : { name, args, headed: process.argv.includes("--headed"), disposition: { delivery: name } };
@@ -70,6 +76,12 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
 let folder: string;
 let computer: Computer;
 let held: (acts: boolean) => string | undefined;
+let closed: string[];
+const kept = {
+  isVeynode: (url: string) => new URL(url).port === "4480",
+  closed: () => closed,
+  windowPid: () => undefined,
+};
 let shown: (ComputerUse | null)[];
 /** What the person was asked, and what they say. */
 let asked: string[];
@@ -92,11 +104,12 @@ const click = (sessionId: string, ref = "@s1:e1") => call(sessionId, "computer_c
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "veynode-computer-"));
   writeFileSync(join(folder, "agent-desktop"), PROGRAM, { mode: 0o700 });
-  [held, shown, asked, answer] = [() => undefined, [], [], "always"];
+  [held, closed, shown, asked, answer] = [() => undefined, [], [], [], "always"];
   computer = new Computer({
     program: join(folder, "agent-desktop"),
     isOn: () => true,
     held: (acts) => held(acts),
+    kept,
     onChange: (using) => shown.push(using),
     patience: 0,
   });
@@ -168,6 +181,16 @@ test("each app that is opened and the real mouse are asked for by themselves", a
   await call("a", "computer_mouse", { action: "hover", ref: "@s1:e1" });
   await call("a", "computer_mouse", { action: "hover", ref: "@s1:e1" });
   expect(asked).toEqual(["Use this computer", "Open Notes", "Open Notes", "Use the real mouse"]);
+});
+
+test("nobody is asked about apps while the person lets the agent do all, here and on another computer", async () => {
+  const free: OwnUser = { ...user("a"), isBypassed: () => true };
+  const tools = computerTools(computer, free);
+  expect((await runTool(tools, "computer_open_app", { app: "Notes" })).isError).toBeFalsy();
+  expect((await runTool(tools, "computer_clipboard", {})).isError).toBeFalsy();
+  const { there } = fromMac();
+  expect((await there("computer_open_app", { app: "Notes" }, free)).isError).toBe(false);
+  expect(asked).toEqual([]);
 });
 
 /** Twice as fine as a window of 1400 x 700, and larger than a picture may be. */
@@ -423,7 +446,7 @@ function fromMac(patience = 0) {
     },
     release: (params) => mini.forOthers.release(params),
   };
-  const own = new Computer({ program: undefined, isOn: () => false, held: () => undefined, onChange: () => {} });
+  const own = new Computer({ program: undefined, isOn: () => false, held: () => undefined, kept, onChange: () => {} });
   const screens = new Screens({
     ...{ own, name: () => mac.name, others: () => (mac.others ? [other] : []) },
     ...{ held: (acts) => mac.held(acts), patience },
@@ -579,6 +602,37 @@ test("a call waits for the answer to the agent's own question, and what was allo
   expect(asked).toEqual(["Use Mini", "Open Notes on Mini"]);
 });
 
+test("what the person takes back while a call waits for another computer is asked again", async () => {
+  const { screens, clickThere } = fromMac();
+  await clickThere();
+  const [use] = screens.allowedIn("a");
+  expect(use).toMatchObject({ title: "Use Mini", about: "computer" });
+  // Taken back while it is on its way.
+  held = () => {
+    screens.disallow("a", use!.id);
+    return "The person has taken over";
+  };
+  expect((await clickThere()).text).toContain("taken over");
+  held = () => undefined;
+  [asked, answer] = [[], "no"];
+  expect((await clickThere()).text).toContain("did not allow");
+  expect(asked).toEqual(["Use Mini"]);
+  expect(screens.allowedIn("a")).toEqual([]);
+});
+
+test("what was allowed on another computer is no more in the list once Veynode there has started again", async () => {
+  const { mini, screens, clickThere } = fromMac();
+  await clickThere();
+  mini.restart();
+  await clickThere();
+  expect(asked).toEqual(["Use Mini", "Use Mini"]);
+  const [use, ...others] = screens.allowedIn("a");
+  expect(others).toEqual([]);
+  screens.disallow("a", use!.id);
+  await clickThere();
+  expect(asked).toHaveLength(3);
+});
+
 test("what the person does or is asked where the agent is keeps it from the other screens too", async () => {
   const { mac, there, clickThere } = fromMac();
   await clickThere();
@@ -638,6 +692,73 @@ test("what macOS does not permit here is still shown when the agent's computer h
   expect((await clickThere()).text).toContain("in Veynode on Mini");
   mini.forOthers.left("first");
   expect(computer.using).toEqual({ sessionId: "a", missing: ["accessibility"] });
+});
+
+/** A browser with one window, which shows this. */
+function browse(address: string) {
+  writeFileSync(join(folder, "address"), address);
+  const bounds = { width: 1400, height: 700 };
+  const window = { id: "b1", app_name: "Brave Browser", title: "Your accounts", is_focused: true, bounds };
+  writeFileSync(join(folder, "windows"), JSON.stringify([window]));
+  const tree = { role: "button", name: "Pay", ref_id: "@page:e1" };
+  writeFileSync(join(folder, "field"), JSON.stringify({ app: "Brave Browser", window: { id: "b1" }, tree }));
+}
+
+test("a page of Veynode in a browser is only looked at, by whichever way", async () => {
+  browse("localhost:4480/next");
+  expect(await call("a", "computer_look", { app: "Brave Browser" })).toMatchObject({ isError: false });
+  await drawWindow();
+  const tools = computerTools(computer, user("a"));
+  expect(await runTool(tools, "computer_screenshot", { window: "b1" })).not.toMatchObject({ isError: true });
+  const press = { do: "press", keys: "return" };
+  const ways: [string, object][] = [
+    ["computer_click", { ref: "@page:e1" }],
+    ["computer_click", { ref: "@long:e1" }],
+    ["computer_click", { window: "b1", at: { x: 1, y: 1 } }],
+    ["computer_type", { ref: "@page:e1", text: "yes" }],
+    ["computer_press", { app: "Brave Browser", keys: "return" }],
+    ["computer_mouse", { action: "drag", ref: "@page:e1", to: "@page:e1" }],
+    ["computer_do", { app: "Brave Browser", steps: [press] }],
+  ];
+  const { there } = fromMac();
+  for (const [name, args] of ways) {
+    const said = await runTool(tools, name, { ...args });
+    expect(JSON.stringify(said), name).toContain("only the person's to use");
+    expect(await there(name, args, user("b")), name).toMatchObject({ isError: true });
+  }
+  expect(existsSync(join(folder, "batch"))).toBe(false);
+  expect(await call("a", "computer_press", { app: "Veynode", keys: "return" })).toMatchObject({ isError: true });
+  expect(await call("a", "computer_window", { window: "b1", action: "minimize" })).toMatchObject({ isError: false });
+});
+
+test("a site that is kept from agents is not seen in a browser either, and not named", async () => {
+  browse("https://www.bank.example/accounts");
+  closed = ["bank.example"];
+  for (const name of ["computer_look", "computer_find", "computer_screenshot"]) {
+    const said = await call("a", name, { app: "Brave Browser" });
+    expect(said, name).toMatchObject({
+      isError: true,
+      text: expect.stringContaining("bank.example: The person keeps"),
+    });
+  }
+  expect((await call("a", "computer_windows")).text).not.toContain("Your accounts");
+  browse("news.example");
+  expect(await call("a", "computer_look", { app: "Brave Browser" })).toMatchObject({ isError: false });
+});
+
+test("steps in a browser end where one has led to a page that is not for agents", async () => {
+  browse("news.example");
+  const steps = [
+    { do: "replace", ref: "@page:e1", text: "localhost:4480" },
+    { do: "wait", seconds: 0.1 },
+    { do: "press", keys: "return" },
+    { do: "click", ref: "@page:e1" },
+  ];
+  const { text, isError } = await call("a", "computer_do", { app: "Brave Browser", steps });
+  expect(isError).toBe(true);
+  expect(text).toStartWith('1. replace: Done\n2. wait: Done\n3. press: "Veynode is only');
+  expect(text).toContain("4. click: Not done");
+  expect(readFileSync(join(folder, "batch"), "utf8")).not.toContain("press");
 });
 
 test("a window is told in lines, without what is only around other things", () => {

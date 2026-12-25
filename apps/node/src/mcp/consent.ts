@@ -1,9 +1,25 @@
-import type { PermissionOption } from "@veynode/protocol";
+import type { Allowed, PermissionOption } from "@veynode/protocol";
+
+import { Allowances } from "./allowances";
 
 /** Asks the person in the conversation: the option they chose, or undefined when nobody answered. */
 export type Ask = (title: string, text: string, options: PermissionOption[]) => Promise<string | undefined>;
-/** `all`: the id of what "always" allows, when that is more than this. `once`: it can be allowed for this time only. `always`: and for no longer than that. `yes`: what the button says that allows it once. */
-export type Need = { id: string; title: string; text: string; once: boolean | "always"; all?: string; yes?: string };
+/**
+ * `always`: what "always" allows, when that is more than this or needs other words where the person can take it back.
+ * `once`: it can be allowed for this time only. `"always"`: and for no longer than that. `yes`: what the button says that
+ * allows it once. `about`: without it, an app of a computer. `bypassed`: nobody is asked while the person lets the agent
+ * do all without a question.
+ */
+export type Need = {
+  id: string;
+  title: string;
+  text: string;
+  once: boolean | "always";
+  always?: Pick<Allowed, "id" | "title" | "site" | "isYours">;
+  yes?: string;
+  about?: Allowed["about"];
+  bypassed?: true;
+};
 
 /** Agents give up a call after a minute. They are told before that, so that they know how it stands. */
 export const ANSWER_MS = 45_000;
@@ -15,32 +31,45 @@ type Answer = "allowed" | "declined" | "closed";
 
 /** What the person lets the agent of one chat do. */
 export class Consent {
-  readonly #allowed = new Set<string>();
+  readonly #allowances: Allowances;
   readonly #declined = new Set<string>();
   /** Allowed for one time, by an answer that came when no call waited for it any more. */
   readonly #kept = new Set<string>();
   readonly #asking = new Map<string, { answer: Promise<Answer>; waiting: number }>();
+  /** Not asked for, as the person has chosen that. It holds for as long as they do. */
+  readonly #bypassed = new Set<string>();
+  /** Whether they have chosen that now. */
+  isBypassed: () => boolean = () => false;
   /** How many turns of the chat are over. */
   turns = 0;
 
-  /** What is allowed in this chat, and not only once, by its ids. */
-  get allowed(): string[] {
-    return [...this.#allowed];
+  constructor(allowances = new Allowances()) {
+    this.#allowances = allowances;
+  }
+
+  /** What is allowed in this chat, and not only once. */
+  get allowed(): Allowed[] {
+    return this.#allowances.all;
+  }
+
+  /** By its ids, with what nobody is asked for now. */
+  get ids(): string[] {
+    return [...this.allowed.map(({ id }) => id), ...(this.isBypassed() ? this.#bypassed : [])];
   }
 
   /** Whether it is allowed in this chat, and not only once. */
   has(id: string): boolean {
-    return this.#allowed.has(id);
+    return this.#allowances.has(id) || (this.isBypassed() && this.#bypassed.has(id));
   }
 
   /** Passes when the person allows it, now or before. Calls beside each other wait for the same answer. */
-  async get(ask: Ask, { id, title, text, once, all, yes }: Need, ms = ANSWER_MS): Promise<void> {
-    if (all !== undefined && this.#allowed.has(all)) return;
-    if (this.#allowed.has(id) || this.#kept.delete(id)) return;
+  async get(ask: Ask, need: Need, ms = ANSWER_MS): Promise<void> {
+    const { id, always } = need;
+    if (always && this.has(always.id)) return;
+    if (this.#allowances.has(id) || this.#kept.delete(id)) return;
+    if (need.bypassed && this.isBypassed()) return void this.#bypassed.add(id);
     if (this.#declined.has(id)) throw new Error(DECLINED);
-    const asked =
-      this.#asking.get(id) ??
-      this.#ask(ask, { id, title, text, once, ...(all !== undefined && { all }), ...(yes !== undefined && { yes }) });
+    const asked = this.#asking.get(id) ?? this.#ask(ask, need);
     asked.waiting++;
     let timer: Timer | undefined;
     const late = new Promise<undefined>((resolve) => {
@@ -57,7 +86,7 @@ export class Consent {
 
   #ask(
     ask: Ask,
-    { id, title, text, once, all = id, yes = "Allow" }: Need,
+    { id, title, text, once, always = { id, title }, yes = "Allow", about = "computer" }: Need,
   ): { answer: Promise<Answer>; waiting: number } {
     const answer = ask(title, text, [
       ...(once ? [{ optionId: "once", name: yes, kind: "allow_once" as const }] : []),
@@ -76,7 +105,7 @@ export class Consent {
         if (chosen === undefined) return "closed";
         const isAllowed = chosen === "once" || (chosen === "always" && once !== "always");
         if (!isAllowed) this.#declined.add(id);
-        else if (chosen === "always") this.#allowed.add(all);
+        else if (chosen === "always") this.#allowances.allow({ ...always, about });
         else if (asked.waiting === 0) this.#kept.add(id);
         return isAllowed ? "allowed" : "declined";
       })
@@ -98,9 +127,16 @@ export class Consent {
     this.#kept.clear();
   }
 
+  /** The person is asked again for this, whatever they said before. */
+  takeBack(id: string): void {
+    this.#kept.delete(id);
+    this.#allowances.takeBack(id);
+  }
+
   /** Nothing is allowed any more. */
   revoke(): void {
-    this.#allowed.clear();
+    for (const { id } of this.allowed) this.takeBack(id);
+    this.#bypassed.clear();
     this.release();
   }
 }

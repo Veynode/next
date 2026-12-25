@@ -4,7 +4,7 @@ import { ChevronRightIcon } from "lucide-react"
 import type { ReactElement, ReactNode } from "react"
 
 import { useNodes } from "../../data/node"
-import { type SettingsPart, settingsPages, useAppNavigator } from "../../navigation"
+import { pagesInSettings, type SettingsPart, settingsPages, useAppNavigator } from "../../navigation"
 import { Dot } from "../../shell/Dot"
 import { Page } from "../../shell/Page"
 import { countRunning, hasRunning, runningOn } from "../../shell/running"
@@ -28,7 +28,7 @@ export function SettingsPage() {
               icon={<Sticker kind="hourglass" size="row" />}
               name="Running"
               mark={<span className="text-muted-foreground tabular-nums">{countRunning(runningOn(places)) || ""}</span>}
-              to={<Link to={navigator.href("/running")} />}
+              to={<Link to={navigator.href(pagesInSettings["/running"])} />}
             />
           )}
           {hasScheduled(places) && (
@@ -36,7 +36,7 @@ export function SettingsPage() {
               icon={<Sticker kind="calendar" size="row" />}
               name="Scheduled"
               mark={mark && <Dot look={mark} />}
-              to={<Link to={navigator.href("/scheduled")} />}
+              to={<Link to={navigator.href(pagesInSettings["/scheduled"])} />}
             />
           )}
           <Way

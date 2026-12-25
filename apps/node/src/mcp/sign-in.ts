@@ -27,7 +27,7 @@ type Around = {
 type Begun = { state: string; verifier: string; info: OAuthServerInfo; at: number };
 
 /** To sign in at the service, which may ask for a password and a code from a phone. */
-const BEGUN_MS = 15 * 60_000;
+export const BEGUN_MS = 15 * 60_000;
 const ANSWER_MS = 20_000;
 const NOT_SIGNED_IN = "Not signed in";
 /** An access token that ends this soon is renewed before it is used. */

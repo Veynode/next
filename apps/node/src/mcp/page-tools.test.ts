@@ -4,6 +4,7 @@ import { Bench } from "../bench";
 import type { Look } from "../bench/web/look";
 import type { WebPages } from "../bench/web/pages";
 import { Consent } from "./consent";
+import { begin, gateOf } from "./page-gate";
 import { pageTools, reloadPage } from "./page-tools";
 import { runTool } from "./tool";
 
@@ -132,6 +133,11 @@ test("nothing is free in the person's own browser, whatever they allowed elsewhe
     "Read localhost:5173 in your own browser",
   ]);
   expect(opened).toHaveLength(3);
+  const allowed = consent.allowed.map(({ title, isYours = false }) => [title, isYours]);
+  expect(allowed).toEqual([
+    ["Read shop.example", false],
+    ["Read shop.example", true],
+  ]);
 });
 
 test("a page that was declined is not even opened", async () => {
@@ -177,6 +183,16 @@ test("a page that went to another site is not loaded anew before that is allowed
   const user = { web, cwd: "/", isVeynode, isTaken: () => false, consent, ask, pointer: { name: "Agent" } };
   await expect(reloadPage(user, "w", "http://localhost:5173/")).rejects.toThrow("did not allow");
   expect([asked, opened]).toEqual([["Read shop.example"], []]);
+});
+
+test("while the person lets the agent do all, a site is free to use and to control, but not one they keep from agents", async () => {
+  const user = { web, cwd: "/", isVeynode, isTaken: () => false, consent, ask, pointer: { name: "Agent" } };
+  consent.isBypassed = () => true;
+  for (const acts of [false, true, "all"] as const)
+    await gateOf(user, begin(), "w", acts).allow("https://shop.example/");
+  closed = ["shop.example"];
+  await expect(gateOf(user, begin(), "w", "all").allow("https://shop.example/")).rejects.toThrow("keeps this site");
+  expect(asked).toEqual([]);
 });
 
 test("what a page calls itself cannot pass for what the tool says", async () => {

@@ -1,11 +1,14 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import { defaultConfig } from "@veynode/protocol";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { Bench } from "../bench";
 import { McpConfigStore } from "./config";
 import { McpServers } from "./servers";
+import { SignInTabs } from "./sign-in-tabs";
+import { BEGUN_MS } from "./sign-in";
 
 /** An MCP server that wants a sign-in, and the service that gives it, as most are: one that knows no newer revision. */
 function service({ registers = true, authorize = "/authorize" } = {}) {
@@ -178,4 +181,75 @@ test("a server with a key in its headers is not signed in to", async () => {
   servers.add("notes", { url, headers: { authorization: "Bearer wrong" } });
   await status("failed");
   expect(await refusal(servers.signIn({ name: "notes" }))).toContain("key of its own");
+});
+
+/** From another device: in a tab of this computer's browser. */
+function startTabs(options?: Parameters<typeof start>[0]) {
+  const there = start(options);
+  const bench = new Bench([], () => {});
+  const dropped: string[] = [];
+  const tabs = new SignInTabs(there.servers, bench, { hasBrowser: () => true, onDropped: (id) => dropped.push(id) });
+  ends.push(() => tabs.close());
+  const now = () => bench.all.flatMap((tab) => (tab.kind === "web" ? [{ url: tab.url, is: tab.signIn?.is }] : []));
+  const go = () => fetch(now()[0]!.url);
+  return { ...there, bench, tabs, dropped, now, go };
+}
+
+test("every device gets the one tab in which a sign-in goes on, and the tab says when it is done", async () => {
+  const { servers, url, status, tabs, bench, now, go, seen, find } = startTabs();
+  servers.add("notes", { url, headers: {} });
+  await status("sign_in");
+  const [id, same] = await Promise.all([tabs.open({ name: "notes" }), tabs.open({ name: "notes" })]);
+  expect(same).toBe(id);
+  expect(await tabs.open({ name: "notes" })).toBe(id);
+  expect(seen.registered).toBe(1);
+  expect(tabs.isGoing(id!)).toBe(true);
+  const back = await go();
+  expect(now()).toEqual([{ url: "", is: "done" }]);
+  // Who shows the page says only now where it is, with the code in its address.
+  bench.moveWeb(id!, back.url, "Signed in");
+  expect(now()).toEqual([{ url: "", is: "done" }]);
+  await status("ready");
+  expect(await find()).toBe(FOUND);
+});
+
+test("a tab closed halfway does not count, and one that another sign-in has overtaken says so", async () => {
+  const { servers, url, status, tabs, bench, now, dropped } = startTabs();
+  servers.add("notes", { url, headers: {} });
+  await status("sign_in");
+  const first = await tabs.open({ name: "notes" });
+  bench.close([first!]);
+  const second = await tabs.open({ name: "notes" });
+  expect(second).not.toBe(first);
+  expect(dropped).toEqual([first!]);
+  const old = now()[0]!.url;
+  // At the computer itself.
+  const page = await servers.signIn({ name: "notes" });
+  expect(now()).toEqual([{ url: "", is: "over" }]);
+  expect((await fetch(old)).status).toBe(400);
+  expect((await fetch(page!)).status).toBe(200);
+  expect(now()).toEqual([{ url: "", is: "done" }]);
+});
+
+test("a tab of a sign-in is over when its time is, and one with a client begins anew", async () => {
+  const { servers, url, status, tabs, now } = startTabs({ registers: false });
+  servers.add("notes", { url, headers: {} });
+  await status("sign_in");
+  expect(await tabs.open({ name: "notes" })).toBeNull();
+  expect(now()).toEqual([]);
+  const first = await tabs.open({ name: "notes", client: { id: "wrong" } });
+  expect(await tabs.open({ name: "notes" })).toBe(first);
+  jest.useFakeTimers();
+  try {
+    expect(await tabs.open({ name: "notes", client: { id: "mine" } })).not.toBe(first);
+    expect(now()).toMatchObject([{ is: "going" }]);
+    expect(now()[0]!.url).toContain("client_id=mine");
+    jest.advanceTimersByTime(BEGUN_MS);
+    expect(now()).toEqual([{ url: "", is: "over" }]);
+    // Again with the client it has.
+    await tabs.open({ name: "notes" });
+    expect(now()[0]!.url).toContain("client_id=mine");
+  } finally {
+    jest.useRealTimers();
+  }
 });

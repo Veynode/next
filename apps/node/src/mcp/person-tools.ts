@@ -121,7 +121,7 @@ function listChats(house: House, own: string): OwnTool {
     title: "List chats",
     description:
       "The person's chats and terminals on this computer, the last used first, with what was said last in each. The " +
-      "archived ones only with `archived`.",
+      "archived ones only with `archived`. The person keeps those that are `pinned` at the top of their list.",
     reads: true,
     input: z.object({
       words: z
@@ -146,10 +146,11 @@ function listChats(house: House, own: string): OwnTool {
         .toSorted((a, b) => b.updatedAt - a.updatedAt);
       const chats = found
         .slice(0, limit)
-        .map(({ id, title, agent, cwd, noFolder, status, updatedAt, said, takeover, startedBy }) => ({
+        .map(({ id, title, agent, cwd, noFolder, status, updatedAt, said, takeover, startedBy, pinnedAt }) => ({
           ...{ id, title, agent: agent ?? "terminal", folder: noFolder ? undefined : cwd },
           ...{ status: takeover ? "waiting" : status, used: new Date(updatedAt).toISOString() },
           ...{ said: said && beginning(said, 120), started_by: startedBy, this_one: id === own || undefined },
+          pinned: pinnedAt !== undefined || undefined,
         }));
       return JSON.stringify({ chats, more: found.length - chats.length || undefined });
     },

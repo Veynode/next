@@ -21,8 +21,8 @@ export function PageMenu({
   isHere: boolean
   onOpen: (url: string) => void
 }) {
-  const { menu } = usePageView(page)
-  if (!menu) return null
+  const { menu, isSelecting } = usePageView(page)
+  if (!menu || isSelecting) return null
   const { link, image, text, field } = menu
   const copy = (text: string) => () => void navigator.clipboard.writeText(text).catch(tell)
   const items = [

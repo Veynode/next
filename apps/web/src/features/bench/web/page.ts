@@ -36,12 +36,15 @@ import { typeOfFile } from "./file-type"
 import { findIn, type Found } from "./find"
 import { followIcon } from "./icon"
 import {
+  type Field,
   type Foot,
   footOf,
   goTo,
   isField,
+  type Keys,
   renewal,
   selected,
+  selectTo,
   settle,
   type PageMenu,
   type SignIn,
@@ -120,9 +123,13 @@ export type PageView = {
   isAudible: boolean
   /** The person can write where the focus is, or maybe: then it is in a frame of another site. */
   inField: boolean | "maybe"
+  /** What keyboard that field wants. */
+  keys: Keys
   cursor: string
   /** What a right click or a long press was on. */
   menu?: PageMenu | undefined
+  /** A finger is still down that has selected a word: the menu waits until it has all it wants. */
+  isSelecting: boolean
   /** The page wants files, for the field that is this node of it. */
   chooser?: Chooser | undefined
   /** How much of what the person has chosen is there, from 0 to 1. */
@@ -150,6 +157,7 @@ export type Shape = {
 }
 
 const EMPTY = "about:blank"
+const USUAL_KEYS: Keys = { mode: "", enter: "" }
 /** So much of a file goes to a page at once. */
 const FILE_PART = 384 * 1024
 const MOST_LINES = 500
@@ -166,6 +174,7 @@ const MOVES_MS = 1_000
 const MOST_ENDS = 3
 /** A video that breaks off again so soon is one that this browser cannot show. */
 const MISHAP_MS = 10_000
+const CLOCK_TIMES = 3
 /** So many parts of the sound are told of at once. */
 const HEARD = 10
 /** A page that has been silent for so long plays nothing any more. */
@@ -227,6 +236,7 @@ export class LivePage {
       ...{ status: "opening", url: tab.url, title: tab.title ?? "", isLoading: tab.url !== "" },
       ...{ canGoBack: false, canGoForward: false, lines: [], loads: [], uses: [], popups: [] },
       ...{ isAudible: false, inField: false, isLeaving: false, cursor: "default", downloads: [] },
+      ...{ keys: USUAL_KEYS, isSelecting: false },
     }
   }
 
@@ -290,6 +300,7 @@ export class LivePage {
       }),
     ]
     if (!this.#isHere) {
+      prepared.push(this.#readClock(send))
       const source = `(${watch.toString()})(${JSON.stringify(TELL)})`
       prepared.push(
         send("Runtime.addBinding", { name: TELL, executionContextName: OWN_WORLD }),
@@ -670,6 +681,11 @@ export class LivePage {
   }
   /** How large it is shown, of one that comes from elsewhere: what is told of a place in it counts in its own px. */
   zoom = 1
+  #fields: readonly Field[] = []
+  /** The field at this place of what is seen, as far as the page has told: at once, however far away it is. */
+  fieldIn({ x, y }: { x: number; y: number }): Field | undefined {
+    return this.#fields.find(({ left, top, right, bottom }) => x >= left && x < right && y >= top && y < bottom)
+  }
   /** Something to write in is at this place of what is seen. */
   async isFieldAt({ x, y }: { x: number; y: number }): Promise<boolean> {
     const { result } = await this.ask<{ result: RemoteValue }>("Runtime.evaluate", {
@@ -677,6 +693,36 @@ export class LivePage {
       returnByValue: true,
     })
     return result.value === true
+  }
+  /** By how much the clock there is ahead when something from here arrives, in ms. */
+  #ahead: number | undefined
+  async #readClock(send: Wire["send"]): Promise<void> {
+    for (let times = 0; times < CLOCK_TIMES; times++) {
+      const from = performance.timeOrigin + performance.now()
+      const { result } = await send<{ result: RemoteValue }>("Runtime.evaluate", { expression: "Date.now()" })
+      if (typeof result.value !== "number") return
+      // One that had to wait there says too much.
+      this.#ahead = Math.min(this.#ahead ?? Infinity, result.value - from)
+    }
+  }
+  /**
+   * When something was done here (`timeStamp`), in the time of its computer. How fast a finger was is read from that: by
+   * when each step arrives, the same swipe would stop at once or fly far away.
+   */
+  timeOf(timeStamp: number): { timestamp?: number } {
+    return this.#ahead === undefined ? {} : { timestamp: (performance.timeOrigin + timeStamp + this.#ahead) / 1000 }
+  }
+  /** The finger that has selected a word goes on, to this place of what is seen. */
+  selectTo({ x, y }: { x: number; y: number }): void {
+    const isFirst = !this.#view.isSelecting
+    if (isFirst) this.#show({ isSelecting: true })
+    this.tell("Runtime.evaluate", { expression: `(${selectTo.toString()})(${x}, ${y}, ${isFirst})` })
+  }
+  /** It is lifted. */
+  async selectedAll(): Promise<void> {
+    const text = await this.selected().catch(() => "")
+    const { menu } = this.#view
+    this.#show({ isSelecting: false, menu: menu && text ? { ...menu, text } : undefined })
   }
   /** Brings what the person writes in to where it is seen. */
   showField(): void {
@@ -944,12 +990,14 @@ export class LivePage {
       this.#mainFrame = frame.id
       this.#document = frame.unreachableUrl === undefined ? frame.loaderId : undefined
       this.#isLeftAlone = false
+      this.#fields = []
       const { lines, loads } = this.#view
       this.#show({
         lines: lines.filter(({ id }) => id > this.#lastOfOld),
         loads: loads.filter(({ id }) => id === frame.loaderId),
         ...(frame.unreachableUrl === undefined && { problem: undefined, isLeaving: false }),
         ...{ inField: false, cursor: "default", asks: undefined, signIn: undefined, menu: undefined },
+        ...{ keys: USUAL_KEYS, isSelecting: false },
       })
       this.#look()
     },
@@ -1034,7 +1082,9 @@ export class LivePage {
       if (called.name !== TELL) return
       const told = JSON.parse(called.payload) as Told
       if ("cursor" in told) return this.#show({ cursor: told.cursor })
-      if ("field" in told) return this.#show({ inField: told.isApart ? "maybe" : told.field })
+      if ("field" in told)
+        return this.#show({ inField: told.isApart ? "maybe" : told.field, keys: told.keys ?? USUAL_KEYS })
+      if ("fields" in told) return void (this.#fields = told.fields)
       if ("zoom" in told) return void (this.zoom = told.zoom || 1)
       if ("signIn" in told) {
         this.#pressedIn = told.signIn

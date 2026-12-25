@@ -5,6 +5,15 @@ const LINE = 4096;
 
 const NEWLINE = 0x0a;
 const ESCAPE = 0x1b;
+/**
+ * So many changes of its size are remembered: one drag of an edge makes up to a hundred. A page that opens it goes
+ * through all of them, and wraps its lines anew each time. What was printed before them is shown in the oldest size,
+ * where a prompt that was drawn again takes lines with it.
+ */
+const SIZES = 512;
+
+export type Grid = { cols: number; rows: number };
+
 /** The other screen, which a full-screen program draws on. */
 const OTHER_SCREEN = [47, 1047, 1049];
 /** Holds the picture until it is switched off again: not something to start with. */
@@ -19,10 +28,13 @@ export class Tail {
   #length = 0;
   #start: number;
   #dropped = new Map<number, boolean>();
+  /** From where on the terminal had which size, the first one from before its start. */
+  #sizes: (Grid & { from: number })[];
 
   /** `start`: the position of the first byte. */
-  constructor(start: number) {
+  constructor(start: number, { cols, rows }: Grid = { cols: 80, rows: 24 }) {
     this.#start = start;
+    this.#sizes = [{ from: start, cols, rows }];
   }
 
   get start(): number {
@@ -37,6 +49,21 @@ export class Tail {
     if (this.#length + bytes.length > this.#buffer.length) this.#makeRoom(bytes.length);
     this.#buffer.set(bytes, this.#length);
     this.#length += bytes.length;
+  }
+
+  /** What is printed from now on is for another size. */
+  resize({ cols, rows }: Grid): void {
+    if (this.#sizes.at(-1)!.from === this.end) this.#sizes.pop();
+    const last = this.#sizes.at(-1);
+    if (last?.cols !== cols || last.rows !== rows) this.#sizes.push({ from: this.end, cols, rows });
+    if (this.#sizes.length > SIZES) this.#sizes.shift();
+  }
+
+  /** The size of the terminal when it printed what comes there, and up to where that holds. */
+  sizeAt(position: number): Grid & { until: number } {
+    const next = this.#sizes.findIndex(({ from }, i) => i > 0 && from > position);
+    const { cols, rows } = this.#sizes.at(next < 0 ? -1 : next - 1)!;
+    return { cols, rows, until: this.#sizes[next]?.from ?? Infinity };
   }
 
   /** At most `most` bytes from a position it still has. */
@@ -82,6 +109,7 @@ export class Tail {
     this.#buffer.copyWithin(0, cut, this.#length);
     this.#length -= cut;
     this.#start += cut;
+    while (this.#sizes.length > 1 && this.#sizes[1]!.from <= this.#start) this.#sizes.shift();
   }
 }
 

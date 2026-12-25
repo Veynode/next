@@ -40,3 +40,26 @@ test("it finds the last place of a mark, also of one that came in two parts, but
   expect(tail.lastOf(bytes("<>"), 1009)).toBe(1011);
   expect(tail.lastOf(bytes("<>"), 1009, 1012)).toBe(1009);
 });
+
+test("it knows with which size each piece was printed, also once the first ones are dropped", () => {
+  const tail = new Tail(10, { cols: 80, rows: 24 });
+  tail.resize({ cols: 70, rows: 24 });
+  tail.append(bytes("ab"));
+  // Nothing was printed between these.
+  tail.resize({ cols: 60, rows: 24 });
+  tail.resize({ cols: 50, rows: 24 });
+  expect(tail.sizeAt(10)).toEqual({ cols: 70, rows: 24, until: 12 });
+  expect(tail.sizeAt(12)).toEqual({ cols: 50, rows: 24, until: Infinity });
+  for (let i = 0; i < 30_000; i++) tail.append(bytes(`${"x".repeat(99)}\n`));
+  tail.resize({ cols: 40, rows: 24 });
+  expect(tail.sizeAt(tail.start)).toEqual({ cols: 50, rows: 24, until: tail.end });
+});
+
+test("it knows all sizes of an edge that is dragged to and fro", () => {
+  const tail = new Tail(0, { cols: 200, rows: 24 });
+  for (let cols = 199; cols > 0; cols--) {
+    tail.append(bytes("x"));
+    tail.resize({ cols, rows: 24 });
+  }
+  expect(tail.sizeAt(0)).toEqual({ cols: 200, rows: 24, until: 1 });
+});

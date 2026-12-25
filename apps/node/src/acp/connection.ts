@@ -25,6 +25,7 @@ import { CLAUDE_MESSAGE, type ClaudeContext, type ClaudeMessage } from "./claude
 import { TASKS, tasksOf, type Unlisted, withoutTaskUpdates } from "./claude-tasks";
 import type { ClaudeTaskNews } from "./claude-workflow";
 import { isEnding } from "./ending";
+import { withGoalTurns } from "./codex-goal";
 import { FAILURES, NotStarted } from "./failures";
 import { type Cursor, withoutCursors } from "./going-back";
 import { Wire, type WireState } from "./wire";
@@ -136,6 +137,7 @@ export async function connectAgent(
     .connect({
       writable,
       readable: readable
+        .pipeThrough(withGoalTurns())
         .pipeThrough(withoutTaskUpdates((now) => handlers.onUnlisted?.(now)))
         .pipeThrough(withoutCursors((sessionId, cursor) => handlers.onCursor?.(sessionId, cursor))),
     });

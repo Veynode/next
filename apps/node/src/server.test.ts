@@ -847,6 +847,22 @@ test("an agent may do everything while the person has chosen that, but not in a 
   await asks(sessionId);
 });
 
+test("what an agent asks in a mode of its own for no questions is a yes too, but not how to begin after a plan", async () => {
+  const { command } = program;
+  program = { ...program, command: () => [...command(), "bypassPermissions"] };
+  await node.stop();
+  node = start();
+  const { ask, entry } = await browser();
+  const { id: sessionId } = await ask("session/create", { agent: "fake", cwd: home, config: {} });
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/prompt", { sessionId, prompt: text("ask") });
+  await entry("turn_end");
+  const { events } = await ask("session/open", { sessionId, after: 0 });
+  expect(kinds(events)).not.toContain("permission");
+  await ask("session/prompt", { sessionId, prompt: text("begin") });
+  await entry("permission");
+});
+
 test("nothing is allowed any more in a turn that the person has stopped, also where they had chosen everything", async () => {
   const { command } = program;
   program = { ...program, command: () => [...command(), "work"], bypassIn: "work" };
@@ -1550,6 +1566,20 @@ test("an archived chat stays so until something happens in it, and one that work
   await expect(ask("session/archive", { sessionId, archived: true })).rejects.toThrow("still working");
 });
 
+test("a chat stays pinned when the node starts anew, and while it is archived", async () => {
+  const before = await browser();
+  const sessionId = await before.begin("hello");
+  await before.until((m) => ("event" in m && m.event === "session" && m.session.status === "idle" ? true : undefined));
+  await before.ask("session/pin", { sessionId, pinned: true });
+  await before.ask("session/archive", { sessionId, archived: true });
+  await node.stop();
+  node = start();
+  const { ask, hello } = await browser();
+  expect(hello.sessions[0]?.pinnedAt).toBeNumber();
+  await ask("session/pin", { sessionId, pinned: false });
+  expect((await browser()).hello.sessions[0]?.pinnedAt).toBeUndefined();
+});
+
 test("only a folder that exists can be worked in, and the folder list shows the ones there are", async () => {
   const { ask } = await browser();
   const cwd = join(home, "nowhere");
@@ -1688,7 +1718,7 @@ test("what the agent does in the background can be seen and stopped, and is over
   await entry("turn_end");
   expect(await tasks()).toEqual([
     { id: "t1", title: "Dev server", kind: "command", canStop: true },
-    { id: "t2", title: "Look around", kind: "agent", canStop: false },
+    { id: "t2", title: "Look around", kind: "agent", canStop: true },
   ]);
   await ask("session/stop_task", { sessionId, taskId: "t1" });
   expect(await tasks()).toEqual([]);
@@ -1987,6 +2017,30 @@ test("another agent goes on with a chat, and each hears once what it has not see
   expect(back).toMatch(/know by it\.\n\nPerson:\nsecond\n.*You said third\n<\/veynode_context>, fourth$/s);
   const { events } = await after.ask("session/open", { sessionId, after: 0 });
   expect(events.flatMap((one) => (one.type === "agent" ? [one.name] : []))).toEqual(["Other", "Fake"]);
+});
+
+test("an agent has missed nothing when the person only took back a right while another one had the chat", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("title");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  const { events: before } = await ask("session/open", { sessionId, after: 0 });
+  await ask("session/agent", { sessionId, agent: "other" });
+  await node.stop();
+  const taken = { seq: before.at(-1)!.seq + 1, at: Date.now(), type: "disallow", id: "a" };
+  appendFileSync(join(home, "data", "sessions", sessionId, "events.jsonl"), `${JSON.stringify(taken)}\n`);
+  node = start();
+  const page = await browser();
+  await page.ask("session/agent", { sessionId, agent: "fake" });
+  await page.ask("session/prompt", { sessionId, prompt: text("second") });
+  const { events } = await answer(page, sessionId, 2);
+  expect(kinds(events).filter((kind) => kind !== "update")).toEqual([
+    "prompt",
+    "turn_end",
+    "disallow",
+    "prompt",
+    "turn_end",
+  ]);
 });
 
 /** What the agent said last, once it is done with so many prompts. */
@@ -2294,6 +2348,33 @@ test("it does so once, and not when the person had stopped it", async () => {
   }
 });
 
+test("the lists say of a chat that it failed, but not while it goes on by itself or when the person had stopped it", async () => {
+  const { ask, begin, entry } = await browser();
+  const listed = async (id: string) => (await browser()).hello.sessions.find((one) => one.id === id)!;
+  const sessionId = await begin("limit");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("error");
+  expect(await listed(sessionId)).toMatchObject({ status: "idle", failed: true });
+  await ask("session/go_on", { sessionId, on: true });
+  expect((await listed(sessionId)).failed).toBeUndefined();
+  await ask("session/go_on", { sessionId, on: false });
+  expect((await listed(sessionId)).failed).toBe(true);
+  await ask("session/prompt", { sessionId, prompt: text("hello") });
+  await entry("turn_end");
+  expect((await listed(sessionId)).failed).toBeUndefined();
+
+  const cut = await begin("wait");
+  const stopped = await begin("hang");
+  await eventually(() => prompted().length === 3 && pids().length === 4);
+  await ask("session/cancel", { sessionId: stopped, stay: true });
+  await restartWith(cut);
+  expect(await listed(cut)).toMatchObject({ failed: true, unseen: true });
+  const { failed, unseen, status } = await listed(stopped);
+  expect([failed, unseen, status]).toEqual([undefined, undefined, "idle"]);
+  const { events } = await (await browser()).ask("session/open", { sessionId: stopped, after: 0 });
+  expect(kinds(events)).toEqual(["prompt", "turn_end"]);
+});
+
 /** Starts the node with the agents beside it, and again in a moment, while they go on. */
 async function withKeeper(): Promise<() => Promise<void>> {
   await node.stop();
@@ -2373,6 +2454,25 @@ test("an agent that ended while no node was there is started again, to go on; on
   await eventually(() => !pids().some(runs));
   node = start();
   await again();
+});
+
+test("a chat whose agent is lost and that does not go on by itself is one the person has yet to look at", async () => {
+  await withKeeper();
+  const { begin } = await browser();
+  const sessionId = await begin("wait");
+  await written("prompted");
+  await node.stop(true);
+  process.kill(pids()[0]!, "SIGKILL");
+  await eventually(() => !existsSync(join(home, "data", meetingPlace("agents"))));
+  // It went on once already.
+  const file = join(home, "data", "sessions", sessionId, "session.json");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), cut: "went on" }));
+  node = start();
+  const { hello, until } = await browser();
+  const isTold = (one?: { failed?: boolean | undefined; unseen?: boolean | undefined }) => one?.failed && one.unseen;
+  if (!isTold(hello.sessions.find(({ id }) => id === sessionId)))
+    await until((m) => ("event" in m && m.event === "session" && isTold(m.session) ? m : undefined));
+  expect(prompted()).toEqual(["wait"]);
 });
 
 test("another MCP server does not end what an agent does in the background", async () => {

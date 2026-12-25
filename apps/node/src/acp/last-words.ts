@@ -13,7 +13,9 @@ const ENOUGH = 2000;
 export function lastWords(events: Log): string | undefined {
   if (events.hasFailed) {
     const [event] = events.only(["error"], events.last(["error"]));
-    if (event?.type === "error") return cut(event.message.replace(/\s+/g, " "));
+    // A title has no full stop, and what is said to it comes after an empty line.
+    if (event?.type === "error")
+      return cut(event.message.replace(/(?<=[^\s.:!?…])\n\s*\n\s*(?=\S)/g, ": ").replace(/\s+/g, " "));
   }
   for (const { text } of messagesBack(events, ENOUGH)) {
     const words = plain(text);
@@ -41,7 +43,12 @@ function* messagesBack(events: Log, enough: number): Generator<{ at: number; tex
     // What a subagent said is about the call that it works for.
     const isOwn = (i: number) => events.reachOf(i) === Infinity;
     if (!isOwn(at)) continue;
-    while (events.is(end, "more") && isOwn(end - 1)) end--;
+    while (events.is(end, "more")) {
+      let before = end - 1;
+      while (events.isAllowance(before)) before--;
+      if (!isOwn(before)) break;
+      end = before;
+    }
     let text = "";
     for (const event of events.entries(end, at + 1)) {
       if (event.type === "update" && event.update.sessionUpdate === "agent_message_chunk")

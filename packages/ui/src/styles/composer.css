@@ -105,6 +105,39 @@ html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
 [data-slot="composer-editor"]::placeholder {
   color: var(--muted-foreground);
 }
+/* Words that are offered: on one line, up to the button that takes them. */
+[data-slot="composer-editor"][data-offers] {
+  padding-right: 52px;
+  &::placeholder {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+[data-slot="composer-take"] {
+  position: absolute;
+  top: 6px;
+  right: 2px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: 500;
+
+  /* What a finger hits is larger. */
+  &::after {
+    position: absolute;
+    inset: -8px;
+    content: "";
+  }
+  @media (hover: hover) {
+    &:hover {
+      color: var(--foreground);
+    }
+  }
+}
 /* Takes a picture or a file out of what will be sent: a small copy of the capsule's own surface, on the curve
    of the corner. What a finger hits is larger than what is seen. */
 [data-slot="composer-remove"] {

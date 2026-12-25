@@ -1,5 +1,5 @@
 import { type OverlayComponent, useStackState } from "@veynode/navigation/react"
-import type { BenchTab } from "@veynode/protocol"
+import { type BenchTab, canSend } from "@veynode/protocol"
 import { Action, Actions, DialogHeader, DialogSubject, DialogTitle, Spinner } from "@veynode/ui"
 import { AppWindowIcon, ArrowRightToLineIcon, CopyXIcon, MessageSquareShareIcon, Undo2Icon, XIcon } from "lucide-react"
 import { useState } from "react"
@@ -40,7 +40,7 @@ function InGlobal({ param, close }: About) {
   const now = {
     tabs: tabs.map(({ key, ...tab }) => ({ id: key, ...tab })),
     canReopen,
-    canLeave: !isBlank(param),
+    canLeave: tabs.some(({ key, tab }) => key === param && canSend(tab)),
   }
   return (
     <Choices

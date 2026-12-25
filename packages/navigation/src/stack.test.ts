@@ -209,6 +209,19 @@ describe("navigator", () => {
     expect(nav.getState().transition.source).toBe("back");
   });
 
+  test("backTo() leaves an address only once in the history", () => {
+    const { nav, at } = setup();
+    nav.to("session", { sessionId: "1" });
+    nav.to("settings");
+    nav.backTo("/agents/s/1");
+    expect(nav.getState().url).toBe("/agents/s/1");
+    expect(at()).toBe(1);
+    nav.to("settings");
+    nav.backTo("/agents/s/2");
+    expect(nav.getState().url).toBe("/agents/s/2");
+    expect(at()).toBe(2);
+  });
+
   test("browser back and forward are reported as history moves", () => {
     const { nav, history } = setup();
     nav.to("session", { sessionId: "1" });

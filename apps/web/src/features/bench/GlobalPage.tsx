@@ -1,14 +1,15 @@
 import { useMutation } from "@tanstack/react-query"
 import { useMode, usePage } from "@veynode/navigation/react"
-import type { Params } from "@veynode/protocol"
+import { canSend, type Params } from "@veynode/protocol"
 import { Spinner } from "@veynode/ui"
 import { type ComponentProps, useRef } from "react"
 
-import { nodes, useNodes, usePlace } from "../../data/node"
+import { useNodes, usePlace } from "../../data/node"
 import { isPlaceHeld, showsDesktop } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { NotConnected } from "../../shell/NotConnected"
 import { BackButton } from "../../shell/Page"
+import { useOpenTabThere } from "../../shell/server-sign-in"
 import { useTabSteps } from "../../shell/use-shortcuts"
 import { BlankPage } from "./BlankPage"
 import { carry, land, putBack } from "./carry"
@@ -56,7 +57,7 @@ export function GlobalPage(fromAbove: FromAbove) {
           phone
             ? undefined
             : (key) =>
-                isBlank(key)
+                !tabs.some((one) => one.key === key && canSend(one.tab))
                   ? []
                   : [{ label: MOVE_TO_CHAT, onChoose: () => navigator.openOverlay("move-tab", { param: key }) }]
         }
@@ -102,7 +103,7 @@ const Waiting = () => (
 function useOpeningGlobalTab() {
   const bring = useBringGlobalTab()
   const { mutate, isPending, variables } = useMutation({
-    mutationFn: (params: Params<"bench/open">) => nodes.of(params.sessionId).node.request("bench/open", params),
+    mutationFn: useOpenTabThere(),
     onMutate: ({ sessionId }) => bring(sessionId),
     onSuccess: (id, _params, bringIt) => bringIt(id),
   })

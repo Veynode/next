@@ -415,6 +415,12 @@ html[data-pressed] :where(a, button):focus-visible {
   background: var(--raised);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent);
 }
+/* The hidden field of each stays beside it. Base UI pins it to the top, which in a scroll area with a transform is the
+   top of what is scrolled: a press on the label gives it the focus, and the browser scrolled all the way up to it. */
+:is([data-slot="checkbox"], [data-slot="radio-group-item"], [data-slot="switch"]) + input {
+  position: absolute !important;
+  inset: auto !important;
+}
 /* An empty box or circle has nothing but its line to say where it is. */
 :is([data-slot="checkbox"], [data-slot="radio-group-item"]):not([data-checked], [data-indeterminate]) {
   border-color: var(--faint);
@@ -973,11 +979,12 @@ html[data-stack-bleed] [data-slot="drawer-popup"] {
   height: 20px;
 }
 /* The words of all rows on a page begin in one line, whatever icon is before them: each icon is in the middle of a
-   column as wide as a sticker. A list that has only line icons needs less. */
+   column as wide as a sticker. A list that has only line icons needs less; a card in parts does not know
+   what the others have. */
 [data-slot="card"] > [data-slot="item-group"] [data-slot="item-media"][data-variant="icon"] {
   width: var(--icon-column, 38px);
 }
-[data-slot="card"]
+[data-slot="card"]:not([data-part])
   > [data-slot="item-group"]:has([data-slot="item-media"] > .lucide):not(
     :has([data-slot="item-media"] > :not(.lucide))
   ) {

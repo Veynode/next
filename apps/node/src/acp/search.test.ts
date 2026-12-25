@@ -1,4 +1,4 @@
-import type { Session, SessionEntry } from "@veynode/protocol";
+import type { FoundChat, SearchedUpTo, Session, SessionEntry } from "@veynode/protocol";
 import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -39,7 +39,17 @@ function chat(id: string, entries: SessionEntry[], about: Partial<Session> = {})
   return { id, title: id, cwd: "/Users/me/shop", agent: "claude", status: "idle", ...times, ...about };
 }
 
-const find = async (chats: Session[], text: string) => (await searchChats(chats, { text, logOf })).found;
+/** As a page does: a computer that is busy says after a while what it has so far, and up to where. */
+async function find(chats: Session[], text: string): Promise<FoundChat[]> {
+  const all: FoundChat[] = [];
+  let after: SearchedUpTo | undefined;
+  do {
+    const { found, next } = await searchChats(chats, { text, after, logOf });
+    all.push(...found);
+    after = next;
+  } while (after);
+  return all;
+}
 
 test("finds what was said, however it came and was written, and nothing else", async () => {
   const chats = [
