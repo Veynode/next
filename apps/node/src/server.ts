@@ -80,6 +80,8 @@ type Browser = {
   draft?: Draft;
   /** What it looks for in the chats. */
   search?: AbortController | undefined;
+  /** The same in one chat, by its id: a side chat may be searched beside its own. */
+  finds?: Map<string, AbortController>;
   /** It is not on this computer, but on another one, whose node serves the sandbox to it at this port. 0: none does. */
   remote?: { port: number; device: string };
   /** The icons it was told, on another computer. */
@@ -227,8 +229,10 @@ export function serve(options: ServerOptions) {
       windowPid: () => options.web.windowPid,
     },
     onChange: (using) => toAll({ event: "computer_use", using }),
+    onPlace: () => desktop.follow(),
     onAllowed,
   });
+  desktop.agentsDisplay = () => computer.display();
   const entry = new McpEntry();
   const awake = new Awake(
     options.holdOffSleep ?? (() => () => {}),
@@ -655,6 +659,17 @@ export function serve(options: ServerOptions) {
       data.search?.abort();
       data.search = new AbortController();
       return sessions.search(params, data.search.signal);
+    },
+    "session/find": async (params, { data }) => {
+      const finds = (data.finds ??= new Map());
+      const find = new AbortController();
+      finds.get(params.sessionId)?.abort();
+      finds.set(params.sessionId, find);
+      try {
+        return await sessions.withAgent(params.sessionId).findSaid(params, find.signal);
+      } finally {
+        if (finds.get(params.sessionId) === find) finds.delete(params.sessionId);
+      }
     },
     "session/call": (params) => {
       const session = sessions.get(params.sessionId);
@@ -1133,6 +1148,7 @@ export function serve(options: ServerOptions) {
     forOthers.left(socket);
     drafts.leave(socket.data.draft);
     socket.data.search?.abort();
+    for (const find of socket.data.finds?.values() ?? []) find.abort();
     // Not `leave`: a line that broke may have been dead for a while, with what the agent said last never shown.
     notices.look();
   }

@@ -1,4 +1,4 @@
-import type { ContentBlock, FoundChat, SearchedUpTo, Session, SessionEvent } from "@veynode/protocol";
+import type { ContentBlock, FoundChat, FoundMessage, SearchedUpTo, Session, SessionEvent } from "@veynode/protocol";
 import { aboutChat, folded, wordsIn } from "@veynode/protocol/search";
 
 import { lookThrough } from "../store/log-file";
@@ -11,6 +11,8 @@ const MOST = 20;
 /** Of a line that has what was looked for in it, and before that. On a phone some 40 are seen. */
 const LONGEST = 160;
 const BEFORE = 16;
+/** So many messages of one chat are found, the newest. */
+const MOST_IN_ONE = 1000;
 
 type Message = { seq: number; at: number; text: string };
 
@@ -47,17 +49,18 @@ export async function searchChats(
     .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1));
   for (const [i, chat] of left.entries()) {
     const about = aboutChat(chat, ...namesOf(chat));
-    const search = new Search(words, new Set(words.filter((word) => !about.includes(word))));
+    const needed = new Set(words.filter((word) => !about.includes(word)));
+    let best: (Message & { count: number }) | undefined;
     try {
-      await lookThrough(logOf(chat.id), (line) => {
-        search.take(line);
-        return !signal?.aborted;
+      await eachMessage(logOf(chat.id), signal, (message) => {
+        const has = wordsOf(message, words);
+        if (words.some((word) => needed.has(word) && !has.has(word))) return;
+        if (has.size > 0 && has.size >= (best?.count ?? 0)) best = { ...message, count: has.size };
       });
     } catch (error) {
       console.warn(`The log of ${chat.id} cannot be searched:`, error);
     }
     if (signal?.aborted) break;
-    const best = search.end();
     if (best) found.push({ sessionId: chat.id, seq: best.seq, at: best.at, text: lineOf(best.text, words) });
     const next = i + 1 < left.length && (found.length >= MOST || performance.now() > until);
     if (next) return { found, next: { at: chat.updatedAt, id: chat.id } };
@@ -65,25 +68,79 @@ export async function searchChats(
   return { found };
 }
 
+/**
+ * Finds all the messages of one chat that have each of the words, oldest first. It fails when it is not to go on: some of
+ * them would look like all. `orMost`: when none has them all, those that have the most of them, as `searchChats` does. The
+ * others may be in what the chat is called.
+ */
+export async function findInChat(
+  log: string,
+  text: string,
+  { orMost = false, signal }: { orMost?: boolean | undefined; signal?: AbortSignal } = {},
+): Promise<{ found: FoundMessage[]; more?: true }> {
+  const words = wordsIn(text);
+  let found: FoundMessage[] = [];
+  let most = orMost ? 1 : Math.max(1, words.length);
+  let more = false;
+  /** An answer to a question may come while a message goes on that began before it. */
+  const newest = () => {
+    found.sort((a, b) => a.seq - b.seq);
+    if (found.length <= MOST_IN_ONE) return;
+    found = found.slice(-MOST_IN_ONE);
+    more = true;
+  };
+  await eachMessage(log, signal, (message) => {
+    const { size } = wordsOf(message, words);
+    if (size < most) return;
+    if (size > most) [found, most, more] = [[], size, false];
+    found.push({ seq: message.seq, at: message.at });
+    if (found.length >= 2 * MOST_IN_ONE) newest();
+  });
+  if (signal?.aborted) throw new Error("Something else is looked for now");
+  newest();
+  return more ? { found, more } : { found };
+}
+
+/** Those of the words that a message has. */
+function wordsOf({ text }: Message, words: string[]): Set<string> {
+  const low = folded(text);
+  return new Set(words.filter((word) => low.includes(word)));
+}
+
+/** Hands over what the person and the agent said in a log, until it is not to go on. */
+async function eachMessage(
+  log: string,
+  signal: AbortSignal | undefined,
+  each: (message: Message) => void,
+): Promise<void> {
+  const messages = new Messages(each);
+  await lookThrough(log, (line) => {
+    if (signal?.aborted) return false;
+    messages.take(line);
+    return true;
+  });
+  if (!signal?.aborted) messages.end();
+}
+
 const UPDATE = '"sessionUpdate":"';
-/** A text in an entry has its quotes escaped, so this is never in one. */
-const PROMPT = '"type":"prompt"';
-const QUESTION = '"type":"question"';
-const ANSWER = '"type":"answer"';
 /** What the agent does ends what it was saying. A subagent does it beside that. */
 const BETWEEN = new Set(["tool_call", "agent_thought_chunk", "notice"]);
+/** The other entries that somebody's words are in, or that end what the agent was saying. */
+const OTHERS = ["prompt", "question", "answer", "turn_end", "error", "takeover", "secret", "agent", "branch"].map(
+  // A text in an entry has its quotes escaped, so this is never in one.
+  (type) => `"type":"${type}"`,
+);
 
-/** Goes through one log, of which only the entries with words of somebody are read. */
-class Search {
-  readonly #words: string[];
-  readonly #needed: ReadonlySet<string>;
-  /** What the agent is saying: it comes a few letters at a time. */
-  #open: (Message & { id: string | null | undefined }) | undefined;
-  #best: (Message & { count: number }) | undefined;
+/** Goes through one log, of which only the entries with words of somebody are read. A message is as the page draws it. */
+class Messages {
+  readonly #each: (message: Message) => void;
+  /** What the agent is saying: it comes a few letters at a time. `ended`: its turn is over. */
+  #open: (Message & { id: string | null | undefined; ended?: true }) | undefined;
+  /** The last entry that was read: one that was written in part and then again is there twice. */
+  #last = 0;
 
-  constructor(words: string[], needed: ReadonlySet<string>) {
-    this.#words = words;
-    this.#needed = needed;
+  constructor(each: (message: Message) => void) {
+    this.#each = each;
   }
 
   take(line: Buffer): void {
@@ -92,48 +149,69 @@ class Search {
       const from = kind + UPDATE.length;
       const said = line.toString("latin1", from, line.indexOf('"', from));
       if (said === "agent_message_chunk") this.#say(line);
-      else if (BETWEEN.has(said) && !line.includes('"parentToolUseId"')) this.#close();
+      else if (BETWEEN.has(said) && !line.includes('"parentToolUseId"')) this.end();
       return;
     }
-    if (!line.includes(PROMPT) && !line.includes(QUESTION) && !line.includes(ANSWER)) return;
-    const event = read(line);
-    if (event?.type === "prompt" && !event.again) this.#take(event, typedIn(event.content));
-    if (event?.type === "question") this.#take(event, event.message);
-    if (event?.type === "answer" && event.answer.kind === "form")
-      this.#take(event, Object.values(event.answer.content).flat().join(", "));
+    if (!OTHERS.some((type) => line.includes(type))) return;
+    const event = this.#read(line);
+    if (!event) return;
+    const { seq, at } = event;
+    switch (event.type) {
+      case "prompt":
+        // The turn that failed goes on: nobody said anything.
+        if (event.again) return;
+        this.end();
+        return this.#each({ seq, at, text: typedIn(event.content) });
+      case "question":
+        this.end();
+        return this.#each({ seq, at, text: event.message });
+      case "answer":
+        // It is drawn where the question is, and ends nothing.
+        if (event.answer.kind === "form")
+          this.#each({ seq, at, text: Object.values(event.answer.content).flat().join(", ") });
+        return;
+      case "turn_end":
+        if (event.stopReason !== "end_turn") this.end();
+        else if (this.#open) this.#open.ended = true;
+        return;
+      case "error":
+      case "takeover":
+      case "secret":
+      case "agent":
+      case "branch":
+        this.end();
+    }
   }
 
-  end(): Message | undefined {
-    this.#close();
-    return this.#best;
+  /** What the agent was saying is whole. */
+  end(): void {
+    const open = this.#open;
+    this.#open = undefined;
+    if (open) this.#each({ seq: open.seq, at: open.at, text: open.text });
   }
 
   #say(line: Buffer): void {
-    const event = read(line);
+    const event = this.#read(line);
     if (event?.type !== "update" || event.update.sessionUpdate !== "agent_message_chunk") return;
     const { content, messageId: id } = event.update;
-    if (content.type !== "text" || isOfSubagent(event.update)) return;
-    if (this.#open && (!id || !this.#open.id || id === this.#open.id)) {
+    if (isOfSubagent(event.update)) return;
+    // A picture or a file that it shows.
+    if (content.type !== "text") return this.end();
+    if (!content.text) return;
+    // Without a name for it, the turn's end is that of the message.
+    if (this.#open && (id && this.#open.id ? id === this.#open.id : !this.#open.ended)) {
       this.#open.text += content.text;
       return;
     }
-    this.#close();
-    if (content.text) this.#open = { seq: event.seq, at: event.at, text: content.text, id };
+    this.end();
+    this.#open = { seq: event.seq, at: event.at, text: content.text, id };
   }
 
-  #close(): void {
-    if (this.#open) this.#take(this.#open, this.#open.text);
-  }
-
-  #take({ seq, at }: Pick<Message, "seq" | "at">, text: string): void {
-    this.#open = undefined;
-    const low = folded(text);
-    let count = 0;
-    for (const word of this.#words) {
-      if (low.includes(word)) count++;
-      else if (this.#needed.has(word)) return;
-    }
-    if (count > 0 && count >= (this.#best?.count ?? 0)) this.#best = { seq, at, text, count };
+  #read(line: Buffer): SessionEvent | undefined {
+    const event = read(line);
+    if (!event || !(event.seq > this.#last)) return undefined;
+    this.#last = event.seq;
+    return event;
   }
 }
 

@@ -1,12 +1,15 @@
-import type { GoalAction } from "@veynode/chat"
+import type { GoalAction, PlaceInRow } from "@veynode/chat"
 import { atom } from "jotai"
 import { useCallback } from "react"
 
 import { usePlace } from "../../data/node"
 import { tell } from "../../shell/tell"
 
-/** What a tab leads to in the talk of its session: the item, by its id. Another object each time. */
-export const shownItemAtom = atom<{ sessionId: string; id: string } | undefined>(undefined)
+/** An item in the talk of a session, by its id, or a `place` in its row: see `MessageList`. */
+export type ShownItem = { sessionId: string; id: string; place?: PlaceInRow | undefined }
+
+/** What a tab leads to in the talk of its session. Another object each time. */
+export const shownItemAtom = atom<ShownItem | undefined>(undefined)
 
 /** What the person can do with the background tasks of a session. Nothing, while its computer is away. */
 export function useTaskActions(sessionId: string) {

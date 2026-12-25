@@ -17,6 +17,7 @@ import { type Place, yoursAt } from "../../../data/nodes"
 import { unsent } from "../../../data/unsent"
 import { windowBridge } from "../../../data/web"
 import { Divider } from "../../../shell/Divider"
+import { useFinder } from "../../../shell/finders"
 import { areKeysFree } from "../../../shell/keys-free"
 import { NotConnected } from "../../../shell/NotConnected"
 import { Empty } from "../../../shell/Page"
@@ -128,6 +129,8 @@ function Shown({
   /** How often it was asked for. Undefined: it is closed. */
   const [finds, setFinds] = useState<number>()
   const find = () => setFinds((count = 0) => count + 1)
+  const box = useRef<HTMLDivElement>(null)
+  useFinder(box, isSeen && url !== "", false, find)
   const [isPicking, setPicking] = useState(false)
   const setSent = useSetAtom(sentAtom)
   const [part, setPart] = useState<DebugPart>()
@@ -227,7 +230,7 @@ function Shown({
     ...(isHere ? [{ name: "Developer tools", onClick: () => page.openTools() }] : []),
   ]
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div ref={box} className="flex min-h-0 flex-1 flex-col">
       {talk.mark}
       <div
         role="toolbar"

@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 83;
+export const PROTOCOL_VERSION = 84;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -17,6 +17,8 @@ export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: num
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;
 /** Since then a node finds what was said in its chats: `session/search`. */
 export const SEARCHES_CHATS = 71;
+/** Since then it finds all the messages of one chat that have the words: `session/find`. */
+export const FINDS_IN_CHAT = 84;
 /** Since then a page that is watched from elsewhere takes files and gives them: `Veynode.file` and `Veynode.download`. */
 export const PAGE_FILES = 74;
 /** Since then `computer_use` keeps to `closedToAgents` too, where a browser shows its address. */

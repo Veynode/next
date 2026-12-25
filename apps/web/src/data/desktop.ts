@@ -89,6 +89,8 @@ export class DesktopStore {
       ended: (taken) => {
         // One that only watches has nothing to lose: the computer shows another display now.
         if (taken && how.control) return end({ taken })
+        // That is no failure, however often the agent goes from one display to another.
+        if (taken) ends = 0
         goOn("The screen is not shared any more")
       },
     })

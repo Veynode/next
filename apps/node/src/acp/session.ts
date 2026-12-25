@@ -94,6 +94,7 @@ import { Pieces } from "./pieces";
 import { decide } from "./permission";
 import { Questions } from "./questions";
 import { readQuota } from "./quota";
+import { findInChat } from "./search";
 import { suggestTitle } from "./suggest-title";
 import { TaskBoard } from "./task-board";
 import type { Outcome } from "./scheduled";
@@ -553,6 +554,12 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   override get draft(): boolean {
     return this.#draft;
+  }
+
+  /** In what is said until now, of which the disk has the last words only later. */
+  findSaid({ text, orMost }: Params<"session/find">, signal: AbortSignal): ReturnType<typeof findInChat> {
+    if (!this.#draft) this.write();
+    return findInChat(this.store.logOf(this.session.id), text, { orMost, signal });
   }
 
   /** Starts the agent ahead of the first prompt. If it cannot, the prompt tries again and says why. */

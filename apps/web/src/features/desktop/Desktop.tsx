@@ -446,6 +446,8 @@ export function Desktop({
               isAsked.current = true
               setTaken(false)
               setWaits(false)
+              // What they see is what they want to control, and not the display they had before the agent.
+              if (yields && facts?.display !== undefined) setDisplay(facts.display)
               setInsists(true)
             }}
           >

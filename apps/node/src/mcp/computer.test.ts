@@ -58,6 +58,8 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   const data =
     name === "desktop_list_windows"
       ? existsSync(__dirname + "/windows") ? JSON.parse(readFileSync(__dirname + "/windows", "utf8")) : []
+      : name === "desktop_list_displays"
+      ? [{ id: "1", bounds: { x: 0, y: 0, width: 1500, height: 1000 } }, { id: "3", bounds: { x: 1500, y: -200, width: 2500, height: 1400 } }]
       : name === "desktop_clipboard_get"
       ? { format: "text", text: "copied" }
       : name === "desktop_get"
@@ -343,6 +345,37 @@ test("the one who only looks has a pointer too, on the frame of that window", as
     "click",
     "disable",
   ]);
+});
+
+test("the display is the one with most of the window that the agent is at, until its turn ends", async () => {
+  const at = (id: string, app_name: string, x: number, more = {}) => ({
+    id,
+    app_name,
+    visible: true,
+    bounds: { x, y: 0, width: 800, height: 600 },
+    ...more,
+  });
+  const windows = [
+    at("w1", "Maps", 100),
+    at("w2", "Notes", 1400),
+    at("w3", "Mail", 100),
+    at("w4", "Mail", 2000, { is_focused: true }),
+    at("w5", "Music", 2000, { minimized: true }),
+  ];
+  writeFileSync(join(folder, "windows"), JSON.stringify(windows));
+  expect(await computer.display()).toBeUndefined();
+  const displays: (string | undefined)[] = [];
+  for (const where of [{ window: "w1" }, { window: "w2" }, { app: "mail" }, { window: "w5" }]) {
+    await call("a", "computer_look", where);
+    displays.push(await computer.display());
+  }
+  expect(displays).toEqual(["1", "3", "3", undefined]);
+  await call("a", "computer_look", { window: "w2" });
+  // Another agent does not take the picture away from the first one.
+  await call("b", "computer_look", { window: "w1" });
+  expect(await computer.display()).toBe("3");
+  computer.release("a");
+  expect(await computer.display()).toBe("1");
 });
 
 test("several steps are done in one go, and the agent hears which was not and what is in the window then", async () => {

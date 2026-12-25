@@ -1,5 +1,13 @@
 /** What a shortcut does. */
-export type Deed = "new-chat" | "search" | "next-waiting" | "next-tab" | "previous-tab" | "sidebar" | "shortcuts"
+export type Deed =
+  | "new-chat"
+  | "search"
+  | "find"
+  | "next-waiting"
+  | "next-tab"
+  | "previous-tab"
+  | "sidebar"
+  | "shortcuts"
 
 /**
  * `key`: the letter or sign, wherever a keyboard has it. `code`: the place on the keyboard, for signs that are another
@@ -22,6 +30,7 @@ type Shortcut = {
 export const SHORTCUTS: Shortcut[] = [
   { deed: "new-chat", name: "New chat", combo: { key: "o", main: true, shift: true }, inWindow: "Main+N" },
   { deed: "search", name: "Search chats", combo: { key: "k", main: true } },
+  { deed: "find", name: "Find in chat", combo: { key: "f", main: true } },
   {
     deed: "next-waiting",
     name: "Next chat that waits for you",
