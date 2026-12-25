@@ -17,7 +17,7 @@ const pass = async (seconds: number) => {
 test("an answer waits until there is news, nobody waits for it, or it has been long", async () => {
   jest.useFakeTimers();
   try {
-    let found: string | null = null;
+    let found: { version: string } | null = null;
     let isHere = true;
     let looks = 0;
     const ask = () =>
@@ -28,12 +28,14 @@ test("an answer waits until there is news, nobody waits for it, or it has been l
         },
         isWanted: () => isHere,
         where: async () => ({ folders: [] }),
+        follows: "quiet",
+        known: "old",
       });
     const answer = ask();
     await pass(5);
-    found = "news";
+    found = { version: "news" };
     await pass(3);
-    expect(await answer).toBe("news");
+    expect(await answer).toEqual({ version: "news" });
     expect(looks).toBeLessThan(6);
 
     found = null;
@@ -55,26 +57,28 @@ test("what changes without end is looked at with rests, also from one question t
   jest.useFakeTimers();
   try {
     let looks = 0;
-    const ask = (follows?: string) =>
+    const ask = (follows: string, known?: string) =>
       news({
         // Each takes a second, and finds something.
         look: async () => {
           jest.setSystemTime(Date.now() + 1000);
-          return ++looks;
+          return { version: String(++looks) };
         },
         isWanted: () => true,
         where: async () => ({ folders: [] }),
         follows,
+        known,
       });
-    expect(await ask("log")).toBe(1);
-    const next = ask("log");
+    expect(await ask("log", "0")).toEqual({ version: "1" });
+    const next = ask("log", "1");
     await pass(3);
     expect(looks).toBe(1);
-    // Others do not wait for that, nor does a page that has nothing yet.
-    expect(await ask("other")).toBe(2);
-    expect(await ask()).toBe(3);
+    // Others do not wait for that, nor does a page that has nothing yet or an older version.
+    expect(await ask("other", "1")).toEqual({ version: "2" });
+    expect(await ask("log")).toEqual({ version: "3" });
+    expect(await ask("log", "0")).toEqual({ version: "4" });
     await pass(2);
-    expect(await next).toBe(4);
+    expect(await next).toEqual({ version: "5" });
   } finally {
     jest.useRealTimers();
   }
@@ -96,6 +100,8 @@ test("a change in a folder is heard, by all who ask", async () => {
         },
         isWanted: () => true,
         where: async () => ({ folders: [folder] }),
+        follows: path,
+        known,
       }),
     );
     // Then all of them wait.

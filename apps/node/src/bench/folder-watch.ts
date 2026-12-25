@@ -15,7 +15,7 @@ export type Place = { folders: string[]; names?: string[] };
 type Heard = { changed: () => void; failed: () => void };
 type Kept = {
   watcher: FSWatcher;
-  ino: number;
+  is: string;
   heard: Set<{ changed: (name: string | null) => void; failed: () => void }>;
   idle: Timer | undefined;
 };
@@ -73,15 +73,17 @@ function keptOf(folder: string): Kept {
   const before = kept.get(folder);
   // First of all: that computer may be gone, and all of the node would wait for it.
   if (!before && isElsewhere(folder)) throw new Error("Only what this computer changes there would be told");
-  const { ino } = statSync(folder);
-  if (before?.ino === ino) return before;
+  // Linux may give the number of a folder that is gone to the next one.
+  const { ino, birthtimeMs } = statSync(folder);
+  const is = `${ino}-${birthtimeMs}`;
+  if (before?.is === is) return before;
   // Linux watches the folder and not its name: this is another one.
   if (before) drop(before);
   const heard: Kept["heard"] = new Set();
   const watcher = watch(folder, (_, name) => {
     for (const { changed } of [...heard]) changed(name);
   });
-  const one: Kept = { watcher, ino, heard, idle: undefined };
+  const one: Kept = { watcher, is, heard, idle: undefined };
   watcher.on("error", () => drop(one));
   kept.set(folder, one);
   return one;

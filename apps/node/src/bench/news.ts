@@ -16,22 +16,32 @@ type Asked<Found> = {
   isWanted: () => boolean;
   /** Where a change would be. Asked once a look has said that it may be seen. */
   where: () => Promise<Place>;
-  /** What a page follows that has it already. One that has nothing yet does not wait for its first look. */
-  follows?: string | undefined;
+  /** What the page follows, and the version it has of it. */
+  follows: string;
+  known: string | undefined;
 };
 
-/** Until when it rests, by what is followed: a page asks again after each answer. */
+/**
+ * Until when it rests, by what is followed and the version told last: a page asks again after each answer. One that has
+ * nothing yet, or an older version, does not wait for its first look.
+ */
 const resting = new Map<string, number>();
 
 /**
  * What `look` finds as soon as it finds something, or null after a while. A page that wants to be up to date asks again
  * after each answer: a phone twice a minute, and the disk is looked at from here.
  */
-export async function news<Found>({ look, isWanted, where, follows }: Asked<Found>): Promise<Found | null> {
+export async function news<Found extends { version: string }>({
+  look,
+  isWanted,
+  where,
+  follows,
+  known,
+}: Asked<Found>): Promise<Found | null> {
   const until = Date.now() + WAIT_MS;
   const rest = async (atLeast: number) => {
     const now = Date.now();
-    const left = (follows === undefined ? 0 : (resting.get(follows) ?? 0)) - now;
+    const left = (resting.get(`${follows}\n${known}`) ?? 0) - now;
     const ms = Math.min(Math.max(atLeast, left), until - now);
     if (ms > 0) await Bun.sleep(ms);
   };
@@ -56,8 +66,8 @@ export async function news<Found>({ look, isWanted, where, follows }: Asked<Foun
       const from = Date.now();
       const found = await look();
       const now = Date.now();
-      if (follows !== undefined && (found !== null || isAfterChange))
-        restUntil(follows, now + Math.max(POLL_MS, REST * (now - from)));
+      if (known !== undefined && (found !== null || isAfterChange))
+        restUntil(`${follows}\n${found?.version ?? known}`, now + Math.max(POLL_MS, REST * (now - from)));
       if (found !== null || !isWanted() || now >= until) return found;
       if (isFirst) {
         end = watchFolders(await where(), heard);
@@ -82,8 +92,8 @@ export async function news<Found>({ look, isWanted, where, follows }: Asked<Foun
   }
 }
 
-function restUntil(follows: string, time: number): void {
+function restUntil(told: string, time: number): void {
   const now = Date.now();
   for (const [other, until] of resting) if (until <= now) resting.delete(other);
-  resting.set(follows, time);
+  resting.set(told, time);
 }

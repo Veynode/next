@@ -904,7 +904,8 @@ export function serve(options: ServerOptions) {
         look: () => sessions.get(sessionId).readFile(file),
         isWanted: () => sockets.has(socket),
         where: () => sessions.get(sessionId).whereFile(file.path),
-        follows: file.known && `${sessionId} ${file.path}`,
+        follows: `${sessionId} ${file.path}`,
+        known: file.known,
       }),
     "file/part": async ({ sessionId, channel, ...which }, socket) => {
       socket.send(packFrame(channel, await sessions.get(sessionId).readPart(which)));
@@ -915,7 +916,8 @@ export function serve(options: ServerOptions) {
         look: sessions.get(sessionId).listFiles(folders, known),
         isWanted: () => sockets.has(socket),
         where: () => sessions.get(sessionId).whereListed(folders),
-        follows: known && [sessionId, ...folders].join("\n"),
+        follows: [sessionId, ...folders].join("\n"),
+        known,
       }),
     "file/find": (params) => sessions.get(params.sessionId).findFiles(params.text),
     "file/where": (params) => sessions.get(params.sessionId).whereIs(params.path),
