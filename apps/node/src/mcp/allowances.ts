@@ -48,6 +48,19 @@ export class Allowances {
     this.#kept?.log({ type: "disallow", id });
     this.#onChange();
   }
+
+  /**
+   * Runs what takes the end off the log. All stays as the person sees it: what was taken back there would else be
+   * allowed again after a restart, and what was allowed there forgotten.
+   */
+  over(cut: () => void): void {
+    const now = this.#kept && this.#now;
+    cut();
+    if (!now) return;
+    const left = allowedIn(this.#kept!);
+    for (const id of left.keys()) if (!now.has(id)) this.#kept!.log({ type: "disallow", id });
+    for (const [id, allowed] of now) if (!left.has(id)) this.#kept!.log({ type: "allow", allowed });
+  }
 }
 
 /** The id of server is in it, as another one may get its name. One from before servers had ids has none. */
@@ -62,8 +75,10 @@ export function isOfServer(id: string, server: { name: string; id: string | unde
 
 function allowedIn({ events }: Kept): Map<string, Allowed> {
   const all = new Map(before(events).map((one) => [one.id, one]));
-  for (const event of events("allow", "disallow"))
+  for (const event of events("allow", "disallow", "branch"))
     if (event.type === "allow") all.set(event.allowed.id, event.allowed);
+    // Up to there it is the log of another chat, and was allowed in that one.
+    else if (event.type === "branch") all.clear();
     else if (event.type === "disallow") all.delete(event.id);
   return all;
 }

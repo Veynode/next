@@ -18,6 +18,9 @@ const IDLE_MS = 5 * 60_000;
 /** How the server of each App that comes with Veynode is started: a program and its arguments. */
 export type OwnPrograms = Record<OwnApp, string[]>;
 
+/** `begun`: the one before it, if there was one, does not count any more. `over`: it came to nothing. */
+type SignInStep = "begun" | "done" | "over";
+
 /** The MCP servers of this computer: those the person added, and behind `own` those of Veynode's own Apps. */
 export class McpServers {
   /** Where a browser comes back to from a sign-in. The web app's service worker leaves what is under /api alone. */
@@ -31,6 +34,7 @@ export class McpServers {
   readonly #own = new Map<OwnApp, McpServer>();
   readonly #logos = new Map<string, Promise<string | null>>();
   readonly #listeners = new Set<(which: "status" | "servers") => void>();
+  #onSignIn: (name: string, step: SignInStep) => void = () => {};
 
   constructor(store: McpConfigStore, config: Pick<ConfigStore, "get">, programs: OwnPrograms) {
     this.#store = store;
@@ -48,6 +52,11 @@ export class McpServers {
   /** `servers`: one came or went. `status`: only what is known of them changed. */
   onChange(listener: (which: "status" | "servers") => void): void {
     this.#listeners.add(listener);
+  }
+
+  /** How it goes with the person's sign-ins, wherever they began them. */
+  onSignIn(listener: (name: string, step: SignInStep) => void): void {
+    this.#onSignIn = listener;
   }
 
   all(): McpServer[] {
@@ -135,6 +144,7 @@ export class McpServers {
     this.#store.set(name, kept);
     this.#servers.set(name, this.#make(name, kept));
     void before.close();
+    this.#onSignIn(name, "over");
     this.#tell("servers");
     if (!switchedOff) this.#look(name);
   }
@@ -144,6 +154,7 @@ export class McpServers {
     this.#store.set(name, null);
     this.#servers.delete(name);
     void server.close();
+    this.#onSignIn(name, "over");
     this.#tell("servers");
   }
 
@@ -175,6 +186,7 @@ export class McpServers {
     const { signIn } = this.get(name);
     if (!signIn) throw new Error("This server has a key of its own. Remove it, and add it again without that");
     const page = await signIn.begin(client);
+    if (page !== null) this.#onSignIn(name, "begun");
     this.#tell("status");
     return page;
   }
@@ -205,8 +217,10 @@ export class McpServers {
       await server.signIn.finish(said);
     } catch (error) {
       console.warn(`The sign-in to ${server.name} failed:`, error);
+      this.#onSignIn(server.name, "over");
       return backPage(`Not signed in to ${server.name}`, again, 400);
     }
+    this.#onSignIn(server.name, "done");
     // The agents that run were told that it does not work.
     void this.connect(server.name).then(() => this.#tell("servers"));
     return backPage(`Signed in to ${server.name}`, "You can close this and go back to Veynode.");

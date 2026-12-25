@@ -4,9 +4,9 @@ import { Button, Picker, Spinner, useIsMobile } from "@veynode/ui"
 import { AppWindowIcon } from "lucide-react"
 
 import { usePlace } from "../../../data/node"
-import { nodeMutation } from "../../../data/queries"
 import { useAppNavigator } from "../../../navigation"
 import { SessionAppIcon } from "../../../shell/AppIcon"
+import { useOpenTabThere } from "../../../shell/server-sign-in"
 import { type AppOffer, appsForFile } from "../offered-apps"
 import { useBringTab } from "../use-tabs"
 import { savedAs } from "./saved-as"
@@ -21,14 +21,14 @@ type OpenWithProps = {
 
 /** Opens a file in an App of that computer that says it shows this kind. Nothing where there is none. */
 export function OpenWith({ sessionId, path, file, isMain = false }: OpenWithProps) {
-  const { node, view } = usePlace(sessionId)
+  const { view } = usePlace(sessionId)
   const navigator = useAppNavigator()
   const bring = useBringTab(sessionId)
   const mutationKey = ["file-open", sessionId, path]
   // Its program may have to start first. Also after the person was in another tab.
   const isOpening = useMutationState({ filters: { mutationKey, status: "pending" } }).length > 0
   const { mutate } = useMutation({
-    ...nodeMutation("bench/open", node),
+    mutationFn: useOpenTabThere(),
     mutationKey,
     onMutate: () => {
       const front = () => new URLSearchParams(navigator.getState().search).get("tab")

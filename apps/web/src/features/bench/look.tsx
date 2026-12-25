@@ -33,7 +33,10 @@ const looks: {
   files: { title: () => "Files", sticker: () => "folder" },
   desktop: { title: () => "Desktop", sticker: () => "monitor" },
   screen: { title: ({ name }) => name, sticker: () => "monitor" },
-  web: { title: ({ url, title }) => title || hostOf(url) || "Browser", sticker: () => "globe" },
+  web: {
+    title: ({ url, title, signIn }) => (signIn && `Sign in to ${signIn.server}`) || title || hostOf(url) || "Browser",
+    sticker: () => "globe",
+  },
   own: { title: ({ app }) => ownApps[app].title, sticker: ({ app }) => ownApps[app].sticker },
   // Its server's icon: see `TabIcon`.
   app: { title: (tab) => tab.title, sticker: () => undefined },

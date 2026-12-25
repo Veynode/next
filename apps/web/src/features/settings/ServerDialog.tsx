@@ -184,7 +184,7 @@ export const ServerClientDialog: OverlayComponent = ({ overlay, close }) => {
         onSubmit={(e) => {
           e.preventDefault()
           if (!id.trim() || isPending) return
-          signInAs({ name, client: { id, ...(secret.trim() && { secret }) } })
+          signInAs(name, { id, ...(secret.trim() && { secret }) })
         }}
       >
         <Labeled label="Client ID">

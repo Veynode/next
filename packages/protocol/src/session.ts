@@ -299,9 +299,16 @@ export type BenchTab =
   | { id: string; kind: "file"; path: string; brought?: true }
   /**
    * A web page in a browser of the session's computer. `url`: empty until the person says one. `title` and `icon`: the
-   * page's own.
+   * page's own. `signIn`: the person signs in to that MCP server there, see `server/sign_in_tab`.
    */
-  | { id: string; kind: "web"; url: string; title?: string | undefined; icon?: PageIcon | undefined }
+  | {
+      id: string;
+      kind: "web";
+      url: string;
+      title?: string | undefined;
+      icon?: PageIcon | undefined;
+      signIn?: TabSignIn | undefined;
+    }
   /** One of the Apps that come with Veynode. Its id is its name. */
   | { id: string; kind: "own"; app: OwnApp }
   | { id: string; kind: "app"; appId: string; title: string; server: string }
@@ -316,6 +323,12 @@ export type BenchTab =
 /** Whether it can go to another session, or to Global. The other kinds are about the session they are beside. */
 export const canMove = ({ kind }: BenchTab): boolean =>
   kind === "app" || kind === "web" || kind === "terminal" || kind === "file" || kind === "desktop" || kind === "screen";
+
+/** Whether it can go there now. A sign-in stays where no agent is, which would have the tab beside its session. */
+export const canSend = (tab: BenchTab): boolean => canMove(tab) && !(tab.kind === "web" && tab.signIn);
+
+/** `over`: it came to nothing, or another one took its place. There is no page any more then, nor once it is done. */
+export type TabSignIn = { server: string; is: "going" | "done" | "over" };
 
 /**
  * What the page Tabs has of this computer: the tabs that belong to no chat. In the code they are Global, as each chat has

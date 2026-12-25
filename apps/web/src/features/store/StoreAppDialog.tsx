@@ -7,7 +7,7 @@ import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
-import { canSignIn, useServerSignIn } from "../../shell/server-sign-in"
+import { useServerSignIn, whyNoSignIn } from "../../shell/server-sign-in"
 import { takeAway } from "../../shell/take-away"
 import { neededSystem, runsOn, serverOf, stateOf, wantsSignIn } from "./apps"
 import { StoreAppIcon, StoreAppPicture } from "./AppShelf"
@@ -75,6 +75,8 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
   const { install, isInstalling } = useInstallApp(app, place)
   const server = serverOf(app, place)
   const canRun = runsOn(app, place)
+  const why =
+    server?.status === "failed" ? server.error : server && wantsSignIn(server) ? whyNoSignIn(place) : undefined
   if (isOnly && !server && canRun)
     return (
       <Button size="lg" busy={isInstalling} onClick={install}>
@@ -89,7 +91,7 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
         {server && (
           <span className="block text-muted-foreground wrap-anywhere max-md:text-sm" aria-live="polite">
             {stateOf(server)}
-            {server.switchedOff ? " in Settings, MCP servers" : server.status === "failed" && `: ${server.error}`}
+            {server.switchedOff ? " in Settings, MCP servers" : why && `: ${why}`}
           </span>
         )}
         {!server && !canRun && (
@@ -118,7 +120,7 @@ function Manage({ place, server }: { place: Place; server: McpServerInfo }) {
   const { name } = server
   return (
     <>
-      {wantsSignIn(server) && canSignIn(place) && (
+      {wantsSignIn(server) && whyNoSignIn(place) === undefined && (
         <Button size="sm" busy={isPending} onClick={() => signIn(server)}>
           Sign in
         </Button>

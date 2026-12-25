@@ -4,7 +4,7 @@ import {
   type Answer,
   type Appearance,
   type BenchTab,
-  canMove,
+  canSend,
   type ChosenIcon,
   type FileContent,
   type FileListing,
@@ -137,6 +137,8 @@ export abstract class BaseSession {
     this.record = record;
     const { id, cwd, noFolder } = record.session;
     const tabs = (record.bench ?? [])
+      // What it had begun has ended with the node before.
+      .filter((tab) => tab.kind !== "web" || !tab.signIn)
       // As Git's tab was kept before it was an App.
       .map((tab): BenchTab => ((tab.kind as string) === "changes" ? { id: "git", kind: "own", app: "git" } : tab))
       .filter((tab) => tab.kind !== "own" || config.get()[tab.app])
@@ -340,7 +342,7 @@ export abstract class BaseSession {
       throw new Error("This file is outside the chat's folder");
     const tab = find();
     if (!tab) throw new Error("This tab was closed");
-    if (!canMove(tab)) throw new Error("This tab belongs to its chat");
+    if (!canSend(tab)) throw new Error("This tab belongs to its chat");
     // It is here before it is gone there: a tab that is in no session is not found again.
     if (tab.kind === "terminal") this.terminals.take(tab, from.terminals);
     else {
@@ -411,10 +413,12 @@ export abstract class BaseSession {
     const { events } = this;
     const apps = [...events.only(["app"], at)].flatMap((event) => (event.type === "app" ? [event.app.id] : []));
     const { seq } = events.at(at)!;
-    events.cut(at);
-    this.#events = undefined;
-    for (const id of apps) this.bench.drop(`app-${id}`);
-    this.listener.onCut(this.session.id, seq);
+    this.allowances.over(() => {
+      events.cut(at);
+      this.#events = undefined;
+      for (const id of apps) this.bench.drop(`app-${id}`);
+      this.listener.onCut(this.session.id, seq);
+    });
   }
 
   /** Writes the log, after the record: without that nobody would find it. */

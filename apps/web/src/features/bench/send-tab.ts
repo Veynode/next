@@ -1,4 +1,4 @@
-import { type BenchTab, canMove } from "@veynode/protocol"
+import { type BenchTab, canSend } from "@veynode/protocol"
 
 import { nodes } from "../../data/node"
 
@@ -17,7 +17,7 @@ export const globalOf = (sessionId: string, tab: BenchTab): string | undefined =
 export function canTake(from: string, tab: BenchTab, to: string): boolean {
   const { node, view } = nodes.of(from)
   // It has not said yet what there is.
-  if (!canMove(tab) || from === to || !view.global) return false
+  if (!canSend(tab) || from === to || !view.global) return false
   const there = nodes.of(to)
   // One that nobody knows is looked for on the first computer.
   if (!there.node.has(to)) return false

@@ -72,6 +72,8 @@ type Page = State & {
   sessionId: string;
   /** The size it was given last, as `Emulation.setDeviceMetricsOverride` has it. */
   size: Fields;
+  /** What it was told to say of the device last, as `Emulation.setUserAgentOverride` has it. */
+  agent?: Fields;
   /** What shows it to who watches. Without one nobody does. */
   cast?: Cast | undefined;
   /** Begins that once more. */
@@ -218,6 +220,7 @@ export class WebPages {
   /** The last browser of the person that was to be connected. */
   #linkedTo: string | undefined;
   #hasTab: (tabId: string) => boolean = () => true;
+  #isAwaited: (tabId: string) => boolean = () => false;
   #config: () => WebConfig = () => ({ engine: "", closedToAgents: [] });
   #onChange: () => void = () => {};
 
@@ -228,11 +231,20 @@ export class WebPages {
     this.#own = new OwnBrowser(options.own, options.program, () => this.#onChange(), options.apps);
   }
 
-  /** `onChange`: `engines` says something else. `hasTab`: whether a tab is still there, beside any session. */
-  begin(config: () => WebConfig, onChange: () => void, hasTab: (tabId: string) => boolean): void {
+  /**
+   * `onChange`: `engines` says something else. `hasTab`: whether a tab is still there, beside any session. `isAwaited`:
+   * the person comes back to its page, as from their mail with a code, so it goes on however long nobody looks at it.
+   */
+  begin(
+    config: () => WebConfig,
+    onChange: () => void,
+    hasTab: (tabId: string) => boolean,
+    isAwaited: (tabId: string) => boolean = () => false,
+  ): void {
     this.#config = config;
     this.#onChange = onChange;
     this.#hasTab = hasTab;
+    this.#isAwaited = isAwaited;
   }
 
   #found(): FoundBrowser[] {
@@ -432,6 +444,7 @@ export class WebPages {
 
   /** The person may be at a page in their own browser by now: there it goes on, for as long as its tab is there. */
   #letGo(tabId: string, tab: Tab): void {
+    if (this.#isAwaited(tabOf(tabId))) return this.#restTab(tabId, tab);
     if (isYours(tab.engine) && !tab.popup && this.#hasTab(tabId)) this.#endPage(tab, true);
     else this.#drop(tabId);
   }
@@ -886,8 +899,10 @@ export class WebPages {
     void send("Page.enable", {}, page.sessionId);
     await send("Target.detachFromTarget", { sessionId });
     this.#pages.delete(sessionId);
-    // It has lost that with the session before. Nobody waits for it here: a page that hangs does not take it.
+    // It has lost these with the session before. Nobody waits for them here: a page that hangs does not take them.
     sizeAgain(page);
+    // Else a phone that comes back to its page would take it for one that a computer had.
+    if (page.agent) nameIt(browser, page.sessionId, page.agent).catch(() => {});
     return true;
   }
 
@@ -941,7 +956,10 @@ export class WebPages {
       // One that is all at once on a phone may lose its sign-in, or have the person confirm it.
       if (method === "Emulation.setUserAgentOverride") return {};
     }
-    if (method === "Emulation.setUserAgentOverride") return await nameIt(page.browser, page.sessionId, params);
+    if (method === "Emulation.setUserAgentOverride") {
+      page.agent = params;
+      return await nameIt(page.browser, page.sessionId, params);
+    }
     if (method === "Emulation.setDeviceMetricsOverride") page.size = params;
     // Who only moves over it does nothing there.
     if (method.startsWith("Input.") && !(params.type === "mouseMoved" && !params.buttons)) tab.usedAt = Date.now();

@@ -7,7 +7,7 @@ import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { AppIcon } from "../../shell/AppIcon"
 import { NotConnected } from "../../shell/NotConnected"
-import { canSignIn, useServerSignIn } from "../../shell/server-sign-in"
+import { useServerSignIn, whyNoSignIn } from "../../shell/server-sign-in"
 import { foundApps, serverOf, stateOf, wantsSignIn } from "./apps"
 import { Line, OwnLine } from "./parts"
 import { appPictureQuery, appsQuery } from "./queries"
@@ -102,7 +102,7 @@ function Get({ app, place, more }: { app: StoreApp; place: Place; more: () => vo
   const { install, isInstalling } = useInstallApp(app, place)
   const { signIn, isPending } = useServerSignIn(place)
   const server = serverOf(app, place)
-  if (server && wantsSignIn(server) && canSignIn(place))
+  if (server && wantsSignIn(server) && whyNoSignIn(place) === undefined)
     return (
       <Button
         size="sm"

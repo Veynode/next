@@ -50,3 +50,26 @@ test("what an App was allowed before there was an entry for it counts, until it 
   start().takeBack(id);
   expect(start().all).toEqual([]);
 });
+
+test("what was taken back stays so when the end of the log is cut off, and what is allowed too", () => {
+  const { start, events } = logOf([{ type: "allow", allowed: site }]);
+  const other = { ...site, id: "read shop.example" };
+  const now = start();
+  now.takeBack(site.id);
+  now.allow(other);
+  now.over(() => void events.splice(1));
+  expect(now.all).toEqual([other]);
+  expect(start().all).toEqual([other]);
+});
+
+test("a chat begun from another one has nothing of what was allowed there", () => {
+  const { start, events } = logOf([
+    { type: "allow", allowed: site },
+    { type: "branch", sessionId: "other", title: "Other" },
+  ]);
+  const now = start();
+  expect(now.all).toEqual([]);
+  // A message of the other chat is changed here, which takes the mark away.
+  now.over(() => void events.splice(1));
+  expect(start().all).toEqual([]);
+});

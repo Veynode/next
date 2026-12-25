@@ -9,7 +9,7 @@ import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { AppIcon } from "../../shell/AppIcon"
 import { appMicrophonesAtom, microphoneKey } from "../../shell/app-microphones"
-import { canSignIn, useServerSignIn } from "../../shell/server-sign-in"
+import { useServerSignIn, whyNoSignIn } from "../../shell/server-sign-in"
 import { takeAway } from "../../shell/take-away"
 import { AddTo, PerComputer } from "./PerComputer"
 import { NoRowActions, Row, RowActions, Rows } from "./Rows"
@@ -73,13 +73,9 @@ function Server({ place, server }: { place: Place; server: McpServerInfo }) {
   const key = microphoneKey(place, name)
   const mayListen = microphones[key]
   const wantsSignIn = status === "sign_in" && !switchedOff
-  const isPossible = canSignIn(place)
+  const whyNot = wantsSignIn ? whyNoSignIn(place) : undefined
   const [problem, reason] =
-    status === "failed"
-      ? ["Not working", error]
-      : wantsSignIn && !isPossible
-        ? ["Not signed in", `Open Veynode on ${place.name} itself to sign in.`]
-        : []
+    status === "failed" ? ["Not working", error] : whyNot !== undefined ? ["Not signed in", whyNot] : []
   return (
     <Row
       icon={<AppIcon place={place} server={name} size="row" />}
@@ -89,7 +85,7 @@ function Server({ place, server }: { place: Place; server: McpServerInfo }) {
       problem={problem}
       reason={reason}
     >
-      {wantsSignIn && isPossible && (
+      {wantsSignIn && whyNot === undefined && (
         <Button
           size="sm"
           variant="outline"

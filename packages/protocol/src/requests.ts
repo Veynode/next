@@ -101,6 +101,12 @@ const site = z
   .max(300)
   .overwrite((text) => siteIn(text) ?? "")
   .min(1, "A site is a name only, as bank.example");
+const signIn = z.object({
+  name: serverName,
+  client: z
+    .object({ id: z.string().trim().min(1).max(500), secret: z.string().trim().max(2000).optional() })
+    .optional(),
+});
 const webConfig = z.object({ engine: z.string().min(1).max(40), closedToAgents: z.array(site).max(1000) });
 const webAddress = z.string().max(MOST_ADDRESS);
 const computerName = z.string().trim().min(1).max(100);
@@ -356,7 +362,7 @@ const requestSchemas = {
   "bench/move": z.object({ sessionId, tabId: z.string(), to: z.number().int().min(0) }),
   /** The tab that was closed last comes back to its place, or the one with this id. */
   "bench/reopen": z.object({ sessionId, tabId: z.string().optional() }),
-  /** Takes a tab to another session, or to Global or from there, with what runs in it. Only one that `canMove`. */
+  /** Takes a tab to another session, or to Global or from there, with what runs in it. Only one that `canSend`. */
   "bench/send": z.object({ sessionId, tabId: z.string(), to: sessionId }),
   /**
    * A session that is a terminal, in the list from the start. `agent`: its own program is started in it. Without `cwd`
@@ -519,12 +525,12 @@ const requestSchemas = {
   /** Off, it does not run, and no agent gets it. */
   "server/switch": z.object({ name: serverName, on: z.boolean() }),
   /** `client`: what the person made at a service that takes no app it does not know. */
-  "server/sign_in": z.object({
-    name: serverName,
-    client: z
-      .object({ id: z.string().trim().min(1).max(500), secret: z.string().trim().max(2000).optional() })
-      .optional(),
-  }),
+  "server/sign_in": signIn,
+  /**
+   * The same from anywhere: the page opens in a tab of Global there, as the service sends the browser back to an address
+   * of that computer. Only the tab has the page's address. One that is still being signed in to has its tab already.
+   */
+  "server/sign_in_tab": signIn,
   /** Connects again, and reads its tools again. */
   "server/connect": z.object({ name: serverName }),
   /** Its own icon, or the logo of the service behind its address, as a data URL. Null: it has none. */
