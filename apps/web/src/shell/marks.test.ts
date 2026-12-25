@@ -1,8 +1,12 @@
-import { expect, test } from "bun:test"
+import { afterAll, beforeAll, expect, test } from "bun:test"
 
+import { GlobalRegistrator } from "@happy-dom/global-registrator"
 import { folded } from "@veynode/protocol/search"
 
-import { placesIn } from "./marks"
+import { markWords, MOST, placesIn } from "./marks"
+
+beforeAll(() => GlobalRegistrator.register())
+afterAll(() => GlobalRegistrator.unregister())
 
 const said = (text: string, ...words: string[]) => placesIn(text, words).map(([from, to]) => text.slice(from, to))
 
@@ -26,4 +30,20 @@ test("has one place where words lie over each other, and two where they only mee
     [0, 3],
     [3, 6],
   ])
+})
+
+test("finds those that were too many before when others of them go", async () => {
+  const words = "word ".repeat(10)
+  document.body.innerHTML = `<article>${`<p>${words}</p>`.repeat(MOST / 10 + 50)}</article>`
+  const row = document.querySelector("article")!
+  const drawn = Promise.withResolvers<void>()
+  const marks = markWords(document.body, "article", ["word"], () => false, drawn.resolve)
+  const last = () => marks.rangesOf(row).at(-1)!.startContainer.parentElement
+  expect(marks.rangesOf(row)).toHaveLength(MOST)
+  expect(last()).toBe(row.children[99] as HTMLElement)
+  row.children[3]!.firstChild!.nodeValue = "nothing"
+  await drawn.promise
+  expect(marks.rangesOf(row)).toHaveLength(MOST)
+  expect(last()).toBe(row.children[100] as HTMLElement)
+  marks.stop()
 })

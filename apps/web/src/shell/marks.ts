@@ -136,7 +136,8 @@ function partWith(row: Element, changed: Set<Element>): Element {
 /** The same as `rangesIn`, of a row in which only this part is another now. A long answer changes with every word. */
 function rangesAgain(row: Element, part: Element, words: string[], last: Range[]): Range[] {
   const skipped = part.closest(SKIPPED)
-  if (part === row || (skipped && row.contains(skipped))) return rangesIn(row, words, last)
+  // Of so many some were left out, and there may be room for them now.
+  if (part === row || last.length >= MOST || (skipped && row.contains(skipped))) return rangesIn(row, words, last)
   const others = last.filter(
     ({ startContainer: at, collapsed }) => !collapsed && !part.contains(at) && row.contains(at),
   )
