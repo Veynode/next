@@ -482,7 +482,6 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   #resume(taken: Taken): void {
     const { turn, asked, tools, workflows, wakeup, next } = taken.state as Left;
-    this.#goesOn = false;
     if (this.over) return;
     this.#askedAt = turn.askedAt;
     this.#timers.wakeup = wakeup;
@@ -493,15 +492,22 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#questions.closeOld(asked);
     this.apps.endComing();
     if (this.#working) {
+      this.#goesOn = false;
       // They may have pressed Stop meanwhile.
       this.#cancelled ||= turn.isCancelled;
       if (this.#cancelled) this.#overdue = setTimeout(() => this.#disconnect("hangs"), CANCEL_MS);
       this.#work = this.#workOn(turn.content, taken);
     }
     if (asked.length === 0 && this.#working) this.#setStatus("running");
-    taken.go();
+    const isKnown = taken.go();
     this.#stayAwake();
-    if (!this.#working) this.#restWhenIdle();
+    if (!this.#goesOn) return;
+    void isKnown.then(() => {
+      this.#goesOn = false;
+      if (this.over) return;
+      this.tellWords();
+      this.#restWhenIdle();
+    });
   }
 
   get state(): State {
@@ -2327,7 +2333,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   #restWhenIdle(): void {
     this.reportBack();
     this.#use();
-    if (!this.#connection || this.#isBusy) return;
+    // One that is being taken back may do something in the background that is not known here yet.
+    if (!this.#connection || this.#isBusy || this.#goesOn) return;
     if (this.#outdated && !this.#timers.hasWakeup) {
       this.#disconnect();
       if (this.#timers.hasTasks) this.prepare();

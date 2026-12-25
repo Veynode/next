@@ -41,6 +41,7 @@ import { WebPages } from "./bench/web/pages";
 import { TerminalClient } from "./bench/terminal-client";
 import { McpConfigStore } from "./mcp/config";
 import { serve } from "./server";
+import { Devices } from "./server/devices";
 import { AccountStore } from "./store/account-store";
 import { ConfigStore } from "./store/config";
 import { FolderIconStore } from "./store/folder-icons";
@@ -2435,6 +2436,28 @@ test("what an agent does in the background goes on over a restart too, and a tur
   const { state, events } = await page.ask("session/open", { sessionId: beside, after: 0 });
   expect([state.tasks?.length, events.at(-1)?.type]).toEqual([2, "turn_end"]);
   expect(pids()).toHaveLength(2);
+});
+
+test("a computer that is found right after a restart does not end what an agent does in the background", async () => {
+  const again = await withKeeper();
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("background");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  // The node knows of the others only a moment after it started, and the agents then get other tools.
+  const list = spyOn(Devices.prototype, "list").mockReturnValueOnce([]);
+  list.mockReturnValue([{ id: "far", name: "Far", online: false }]);
+  try {
+    await again();
+    const page = await browser();
+    await page.ask("session/open", { sessionId, after: 0 });
+    await page.ask("session/prompt", { sessionId, prompt: text("next") });
+    await page.entry("turn_end");
+    const { state } = await page.ask("session/open", { sessionId, after: 0 });
+    expect([state.tasks?.length, prompted(), pids().length]).toEqual([2, ["background", "next"], 1]);
+  } finally {
+    list.mockRestore();
+  }
 });
 
 test("an agent that ended while no node was there is started again, to go on; one that was not left ends", async () => {

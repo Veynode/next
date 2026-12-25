@@ -82,8 +82,8 @@ export type Taken = {
   state: unknown;
   /** The end of the turn that the agent works on, if it does. */
   turn: Promise<PromptResponse>;
-  /** What it said and asked meanwhile comes now. */
-  go: () => void;
+  /** What it said and asked meanwhile comes now. Resolves once it is known again what it does in the background. */
+  go: () => Promise<void>;
 };
 
 /** `kept`: the key of one that another node has left. */
@@ -199,6 +199,7 @@ export async function connectAgent(
       go: () => {
         wire.replay();
         if ("go" in process) process.go();
+        return Bun.sleep(SETTLE_MS);
       },
     };
     const { agent } = connection;
