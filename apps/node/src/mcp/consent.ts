@@ -14,7 +14,7 @@ export type Need = {
   title: string;
   text: string;
   once: boolean | "always";
-  always?: Pick<Allowed, "id" | "title">;
+  always?: Pick<Allowed, "id" | "title" | "isYours">;
   yes?: string;
   about?: Allowed["about"];
 };
@@ -93,7 +93,7 @@ export class Consent {
         if (chosen === undefined) return "closed";
         const isAllowed = chosen === "once" || (chosen === "always" && once !== "always");
         if (!isAllowed) this.#declined.add(id);
-        else if (chosen === "always") this.#allowances.allow({ id: always.id, title: always.title, about });
+        else if (chosen === "always") this.#allowances.allow({ ...always, about });
         else if (asked.waiting === 0) this.#kept.add(id);
         return isAllowed ? "allowed" : "declined";
       })

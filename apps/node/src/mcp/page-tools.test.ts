@@ -132,6 +132,11 @@ test("nothing is free in the person's own browser, whatever they allowed elsewhe
     "Read localhost:5173 in your own browser",
   ]);
   expect(opened).toHaveLength(3);
+  const allowed = consent.allowed.map(({ title, isYours = false }) => [title, isYours]);
+  expect(allowed).toEqual([
+    ["Read shop.example", false],
+    ["Read shop.example", true],
+  ]);
 });
 
 test("a page that was declined is not even opened", async () => {

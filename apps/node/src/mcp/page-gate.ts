@@ -121,28 +121,23 @@ export const siteOf = (url: string): string => new URL(madeBy(url)).host || url.
 /** What a page writes into a frame by itself, or a frame that has nothing in it yet: that one's address is `:`. */
 export const isOwn = (url: string): boolean => !URL.canParse(url) || url.startsWith("about:");
 
+/** In Details the browser stands by itself, or a phone would cut it off behind a long name. */
+const onSite = (id: string, title: string, isYours: boolean) => ({
+  ...{ id, once: true, about: "site" as const },
+  ...(isYours ? { title: `${title} in your own browser`, always: { id, title, isYours } } : { title }),
+});
 const reading = (site: string, isYours: boolean): Need => ({
-  id: isYours ? `yours ${site}` : site,
-  title: `Read ${nameOf(site)}${isYours ? YOURS : ""}`,
+  ...onSite(isYours ? `yours ${site}` : site, `Read ${nameOf(site)}`, isYours),
   text: `The agent wants to see the pages of ${nameOf(site)} that are open in the tabs here, with all that is on them for you ${isYours ? "in your own browser, where you may be signed in" : "when you are signed in there"}.`,
-  once: true,
-  about: "site",
 });
 const using = (site: string, isYours: boolean): Need => ({
-  id: `use ${isYours ? "yours " : ""}${site}`,
-  title: `Use ${nameOf(site)}${isYours ? YOURS : ""}`,
+  ...onSite(`use ${isYours ? "yours " : ""}${site}`, `Use ${nameOf(site)}`, isYours),
   text: `The agent wants to see the pages of ${nameOf(site)} that are open in the tabs here, and to click, scroll and type in them, as you ${isYours ? "in your own browser, with your accounts" : "when you are signed in there"}. Before it buys, sends, publishes or deletes something it asks you again.`,
-  once: true,
-  about: "site",
 });
 const controlling = (site: string, isYours: boolean): Need => ({
-  id: `all ${isYours ? "yours " : ""}${site}`,
-  title: `Control ${nameOf(site)}${isYours ? YOURS : ""}`,
+  ...onSite(`all ${isYours ? "yours " : ""}${site}`, `Control ${nameOf(site)}`, isYours),
   text: `The agent wants to do anything in the pages of ${nameOf(site)} that are open in the tabs here: read all of them, run scripts, click and type, as you ${isYours ? "in your own browser, with your accounts" : "when you are signed in there"}. It does not ask you again before it buys, sends or deletes something.`,
-  once: true,
-  about: "site",
 });
-const YOURS = " in your own browser";
 export const nameOf = (site: string): string => (site.length > 100 ? `${site.slice(0, 100)}…` : site);
 
 export function webTabOf(bench: Bench, id: string, isTaken = (_id: string) => false): BenchTab & { kind: "web" } {
