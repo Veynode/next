@@ -113,7 +113,7 @@ export function BenchPage(fromAbove: FromAbove) {
       ...(next === from ? [] : [{ label: "Move to next pane", onChoose: () => bench.moveOver(id, next) }]),
       ...(bench.canLeave(id)
         ? [
-            { label: MOVE_TO_GLOBAL, onChoose: () => bench.toGlobal(id) },
+            ...(bench.canGoGlobal(id) ? [{ label: MOVE_TO_GLOBAL, onChoose: () => bench.toGlobal(id) }] : []),
             {
               label: MOVE_TO_CHAT,
               onChoose: () => navigator.openOverlay("move-tab", { param: paramOf(sessionId, id) }),
@@ -240,7 +240,7 @@ export function BenchPage(fromAbove: FromAbove) {
 }
 
 /** A blank tab beside a chat. Alone, as it is drawn again with all news of every computer. */
-function BlankBeside({ session, ...blank }: { session: Session } & ComponentProps<typeof BlankPage>) {
+function BlankBeside({ session, groups, ...blank }: { session: Session } & ComponentProps<typeof BlankPage>) {
   const { id: sessionId } = session
   const place = usePlace(sessionId)
   const { places } = useNodes()
@@ -256,5 +256,8 @@ function BlankBeside({ session, ...blank }: { session: Session } & ComponentProp
       hasWeb: false,
     }
   })
-  return <BlankPage {...blank} session={session} elsewhere={elsewhere} />
+  // With things of others beside them it has to be said whose these are, too.
+  const isAlone = elsewhere.every(({ offers, apps }) => offers.length + apps.length === 0)
+  const own = isAlone ? groups : groups.map((group) => ({ ...group, place }))
+  return <BlankPage {...blank} groups={own} session={session} elsewhere={elsewhere} />
 }

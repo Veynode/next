@@ -38,3 +38,14 @@ export function localPages(items: readonly TimelineItem[]): string[] {
   }
   return [...pages].reverse()
 }
+
+/** What the words may mean: by its title first, and then with that of its computer, which is its detail. */
+export function matching<T extends { title: string; detail?: string | undefined }>(all: T[], said: string): T[] {
+  const words = said.toLowerCase().split(/\s+/)
+  const isCalled = ({ title }: T) => title.toLowerCase().includes(said.toLowerCase())
+  const isMeant = ({ title, detail = "" }: T) => {
+    const text = `${title} ${detail}`.toLowerCase()
+    return words.every((word) => text.includes(word))
+  }
+  return [...all.filter(isCalled), ...all.filter((one) => !isCalled(one) && isMeant(one))]
+}

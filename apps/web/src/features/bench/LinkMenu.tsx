@@ -67,9 +67,15 @@ export const LinkDialog: OverlayComponent = ({ close }) => {
         <DialogTitle>Open this link?</DialogTitle>
         <DialogDescription className="line-clamp-3 break-all">{asked?.url}</DialogDescription>
       </DialogHeader>
+      {asked && <Why link={asked} />}
       {asked && <Ways link={asked} onChosen={close} />}
     </>
   )
+}
+
+function Why({ link }: { link: AskedLink }) {
+  const { why } = useWaysOut(link)
+  return why !== undefined && <p className="text-sm">{why}</p>
 }
 
 function Ways({ link, onChosen }: { link: AskedLink; onChosen: () => void }) {
@@ -90,10 +96,15 @@ function Ways({ link, onChosen }: { link: AskedLink; onChosen: () => void }) {
   )
 }
 
-function useWays({ sessionId, url }: AskedLink) {
-  const { inside, outside } = useWaysOut(sessionId, url)
+function useWays(link: AskedLink) {
+  const { sessionId, url } = link
+  const { inside, outside, there } = useWaysOut(link)
   const open = useOpenTab(sessionId)
+  const openThere = useOpenTab(there?.global ?? sessionId)
   return [
+    ...(there
+      ? [{ name: `Open on ${there.name}`, icon: <GlobeIcon />, go: () => openThere({ kind: "web", url }) }]
+      : []),
     ...(inside ? [{ name: "Open in Veynode", icon: <GlobeIcon />, go: () => open({ kind: "web", url }) }] : []),
     ...(outside ? [{ name: OUTSIDE, icon: <ExternalLinkIcon />, go: () => openOutside(url) }] : []),
   ]

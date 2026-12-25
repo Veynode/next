@@ -66,10 +66,10 @@ function Server({ place, server }: { place: Place; server: McpServerInfo }) {
   const connect = useMutation(nodeMutation("server/connect", node))
   const set = useMutation(nodeMutation("server/switch", node))
   const share = useMutation(nodeMutation("server/share", node))
-  const isAlone = useNodes().places.length === 1
-  // One that is only controlled hears of no others, and they use it all the same.
+  // One that is only controlled uses none. It hears of no others itself, and they use it all the same.
   const isControlled = useOnlyControlled()
-  const hasOthers = (!isAlone || isControlled) && place.view.protocol >= SERVERS_ELSEWHERE_SINCE
+  const isUsed = useNodes().places.some((one) => one !== place && !one.isControlled)
+  const hasOthers = (isUsed || isControlled) && place.view.protocol >= SERVERS_ELSEWHERE_SINCE
   const { signIn, isPending } = useServerSignIn(place)
   const [microphones, setMicrophones] = useAtom(appMicrophonesAtom)
   const key = microphoneKey(place, name)
@@ -77,7 +77,7 @@ function Server({ place, server }: { place: Place; server: McpServerInfo }) {
   const wantsSignIn = status === "sign_in" && !switchedOff
   const whyNot = wantsSignIn ? whyNoSignIn(place) : undefined
   const uses = [
-    ...(shared && hasOthers && !switchedOff ? ["Open to other computers"] : []),
+    ...(shared && hasOthers ? ["Open to other computers"] : []),
     ...(mayListen ? ["May use the microphone"] : []),
   ]
   const [problem, reason] =

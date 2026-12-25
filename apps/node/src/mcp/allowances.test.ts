@@ -53,8 +53,8 @@ test("what an App was allowed before there was an entry for it counts, until it 
 
 test("what an App of another computer was allowed is not allowed for the server of that name here", () => {
   const far = { name: "prices", of: "mini", id: undefined };
-  const allowed = { id: idOfTool(far, "apply"), title: "apply", about: "app" as const, server: "prices", of: "mini" };
-  const app = { id: "a", server: "prices", of: "mini", tool: "preview", title: "Prices", input: {}, view: "v" };
+  const allowed = { id: idOfTool(far, "apply"), title: "apply", about: "app" as const, server: "mini:prices" };
+  const app = { id: "a", server: "mini:prices", tool: "preview", title: "Prices", input: {}, view: "v" };
   const toolCall = { toolCallId: "1", title: "Prices: apply", _meta: { veynode: { app: "a", tool: "apply" } } };
   const { start } = logOf([
     { type: "app", app },

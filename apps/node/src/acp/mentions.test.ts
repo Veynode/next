@@ -61,20 +61,20 @@ test("a chat is known by its title, and only the person names one", () => {
   expect(markMentions([declined], { ...none, chats })).toEqual([declined]);
 });
 
-test("another computer is named as the person calls it, and used by the name the tools take", () => {
+test("two computers that share a name are told apart by the rest of it", () => {
   const computers = [
-    { id: "a", name: "Mac mini", said: "Mac mini" },
-    { id: "b", name: "Mac mini (ab12)", said: "Mac mini" },
+    { id: "a", name: "Mac mini (cd34)" },
+    { id: "b", name: "Mac mini (ab12)" },
   ];
-  const { blocks } = mentionedIn([{ type: "text", text: "Open Notes on @mac mini" }], {
+  const { blocks } = mentionedIn([{ type: "text", text: "Open Notes on @mac mini (ab12)" }], {
     ...none,
     computers,
     chats: [],
   });
   const [block] = blocks;
   const text = block?.type === "text" ? block.text : "";
-  expect(text).toContain('{"computer":"Mac mini"}');
   expect(text).toContain('{"computer":"Mac mini (ab12)"}');
+  expect(text).not.toContain("cd34");
 });
 
 test("an app is named by what it is called, unless something nearer has that name", () => {
@@ -95,7 +95,7 @@ test("an app is named by what it is called, unless something nearer has that nam
 
 const app = (id: string, name: string) => ({ id, name, runs: false });
 const mini = (offers?: Partial<Mentionable["computers"][number]["offers"]>): Mentionable["computers"][number] => ({
-  ...{ id: "far", name: "Mini (ab12)", said: "Mini" },
+  ...{ id: "far", name: "Mini" },
   offers: offers && { apps: [], servers: [], isOld: false, ...offers },
 });
 
@@ -112,8 +112,8 @@ test("what is on another computer is told apart from what has its name here, and
   ]);
   const [block] = blocks;
   const said = block?.type === "text" ? block.text : "";
-  expect(said).toContain('{"computer":"Mini (ab12)","app":"Notes"}');
-  expect(said).toContain('{"computer":"Mini (ab12)","server":"prices"}');
+  expect(said).toContain('{"computer":"Mini","app":"Notes"}');
+  expect(said).toContain('{"computer":"Mini","server":"prices"}');
 });
 
 test("what a computer has not said yet is still a name on it, but not a sentence that ends with that", () => {

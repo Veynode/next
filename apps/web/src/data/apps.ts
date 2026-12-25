@@ -1,5 +1,5 @@
 import { AppHost, type ChatApp } from "@veynode/chat/log"
-import { type BenchTab, type Method, type Params, type Results, serverKey, SHARED_SANDBOX } from "@veynode/protocol"
+import { type BenchTab, type Method, type Params, type Results, serverOfKey, SHARED_SANDBOX } from "@veynode/protocol"
 
 import { BASE, HOSTED } from "./hosted"
 import { Disconnected } from "./link"
@@ -21,11 +21,11 @@ const STAY_MS = 2 * 60_000
 /** As wide as the left edge of a phone's screen that the swipe back takes. */
 const MARGIN = 16
 
-/** The server of an App. `of`: the other computer that is on. */
-export type Whose = Pick<ChatApp, "server" | "of">
+/** `at`: what it is asked for with. Its tab may go to another session. `server`: the key of its server. */
+type Running = { at: { sessionId: string; appId: string }; server: string | undefined; host: AppHost }
 
-/** `at`: what it is asked for with. Its tab may go to another session. */
-type Running = { at: { sessionId: string; appId: string }; server: Whose | undefined; host: AppHost }
+/** What the Apps keep in this browser. It is loaded with the first of them. `boxOf`: whose is where, by its server's key. */
+export type Keeping = { load: () => Promise<AppStorage>; boxOf: (server: string) => string }
 
 /**
  * The Apps that run in this page, by session. One has its tab in the bench, or is the last that the agent brought and
@@ -33,17 +33,16 @@ type Running = { at: { sessionId: string; appId: string }; server: Whose | undef
  * they come back, and ends with its tab, or when another one is the last.
  */
 export class AppStore {
-  /** An App wants to lead somewhere. The app's root asks the person. */
-  onLink: (url: string, sessionId: string) => void = () => {}
+  /** An App wants to lead somewhere. The app's root asks the person. `server`: the key of the App's. */
+  onLink: (url: string, sessionId: string, server: string) => void = () => {}
   /** Something the person pressed in one of Veynode's own Apps failed out of its sight. */
   onFail: (message: string) => void = () => {}
-  /** Whether the person lets the Apps of a server use the microphone. Undefined: they were not asked. */
-  mayListen: (app: Whose) => boolean | undefined = () => false
+  /** Whether the person lets the Apps of a server use the microphone, by its key. Undefined: they were not asked. */
+  mayListen: (server: string) => boolean | undefined = () => false
   /** An App wants to use it. The app's root asks the person. */
-  onAskToListen: (app: Whose) => void = () => {}
+  onAskToListen: (server: string) => void = () => {}
   readonly #request: Request
-  /** What the Apps keep in this browser. It is loaded with the first of them. */
-  readonly #load: (() => Promise<AppStorage>) | undefined
+  readonly #keeping: Keeping | undefined
   #loading: Promise<AppStorage> | undefined
   #storage: AppStorage | undefined
   /** Not a terminal, nor Global. */
@@ -58,8 +57,8 @@ export class AppStore {
   readonly #heights = new Map<string, number | null>()
   readonly #listeners = new Set<() => void>()
 
-  constructor(request: Request, hasAgent: (sessionId: string) => boolean, load?: () => Promise<AppStorage>) {
-    this.#load = load
+  constructor(request: Request, hasAgent: (sessionId: string) => boolean, keeping?: Keeping) {
+    this.#keeping = keeping
     this.#request = request
     this.#hasAgent = hasAgent
   }
@@ -93,13 +92,12 @@ export class AppStore {
       for (const listener of this.#listeners) listener()
     }
     // Ours keeps nothing by itself.
-    const keeps = !own && this.#load !== undefined
-    const { server, of } = app
-    // As the node gives each an origin.
-    const box = serverKey(server, of)
+    const keeps = !own && this.#keeping !== undefined
+    const { server } = app
+    const box = this.#keeping?.boxOf(server) ?? ""
     const openStorage = async () => {
       // Two may start at once, and share it.
-      this.#storage = await (this.#loading ??= this.#load?.())
+      this.#storage = await (this.#loading ??= this.#keeping?.load())
       await this.#storage?.open(box)
     }
     const host = new AppHost(app, {
@@ -145,15 +143,15 @@ export class AppStore {
               else unsent.addSelection(at.sessionId, file)
           }
         : undefined,
-      onLink: (url) => this.onLink(url, at.sessionId),
+      onLink: (url) => this.onLink(url, at.sessionId, server),
       // Ours has its own.
       margin: own ? 0 : MARGIN,
       onHeight: setHeight,
-      mayListen: () => this.mayListen(app),
-      onAskToListen: () => this.onAskToListen(app),
+      mayListen: () => this.mayListen(server),
+      onAskToListen: () => this.onAskToListen(server),
       onFail: own ? (message) => this.onFail(message) : undefined,
     })
-    this.#hosts.set(key, { at, server: own ? undefined : { server, of }, host })
+    this.#hosts.set(key, { at, server: own ? undefined : server, host })
     this.#tidy()
     this.#stay()
     return host
@@ -217,12 +215,12 @@ export class AppStore {
     this.#isStaying = true
     setInterval(() => {
       if (document.visibilityState !== "visible") return
-      const inFront = [...this.#hosts.values()].flatMap(({ host, server: whose }) =>
-        whose && host.inFront ? [[serverKey(whose.server, whose.of), whose] as const] : [],
+      const inFront = [...this.#hosts.values()].flatMap(({ host, server }) =>
+        server !== undefined && host.inFront ? [server] : [],
       )
-      for (const { server: name, of } of new Map(inFront).values())
+      for (const server of new Set(inFront))
         // One that is away has nothing to keep.
-        void this.#request("server/stay", { name, of }).catch(() => {})
+        void this.#request("server/stay", serverOfKey(server)).catch(() => {})
     }, STAY_MS)
   }
 

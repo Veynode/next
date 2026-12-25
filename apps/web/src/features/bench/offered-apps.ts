@@ -1,4 +1,10 @@
-import { type McpServerInfo, MOST_APP_FILE, opensFile, SERVERS_ELSEWHERE_SINCE } from "@veynode/protocol"
+import {
+  isOpenToAgents,
+  type McpServerInfo,
+  MOST_APP_FILE,
+  opensFile,
+  SERVERS_ELSEWHERE_SINCE,
+} from "@veynode/protocol"
 
 import { isPlaceHeld, type Place } from "../../data/nodes"
 
@@ -45,3 +51,9 @@ export function appsFrom({ device, view }: Place, { isControlled }: Place): AppO
   if (device === undefined || isControlled || view.protocol < SERVERS_ELSEWHERE_SINCE) return []
   return offeredApps(view.servers).map((app) => ({ ...app, of: device }))
 }
+
+/** The MCP servers of another computer that the agent of a chat on this one can use. */
+export const lentServers = ({ view }: Place, place: Place): McpServerInfo[] =>
+  place.isControlled || [view, place.view].some(({ protocol }) => protocol < SERVERS_ELSEWHERE_SINCE)
+    ? []
+    : view.servers.filter(isOpenToAgents)

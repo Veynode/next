@@ -274,6 +274,10 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
     letGo: goOnWithout,
     /** To Global, or to another chat. */
     canLeave: (id: string) => view.global !== undefined && all.some((tab) => tab.id === id && canSend(tab)),
+    canGoGlobal: (id: string) => {
+      const tab = all.find((one) => one.id === id)
+      return tab !== undefined && canSend(tab) && globalOf(sessionId, tab) !== undefined
+    },
     toGlobal: (id: string) => {
       const tab = all.find((one) => one.id === id)
       const to = tab && globalOf(sessionId, tab)

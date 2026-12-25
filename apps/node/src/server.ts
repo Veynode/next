@@ -21,6 +21,8 @@ import {
   tabOf,
   tabOfTakeover,
   type ToldIcons,
+  serverKey,
+  serverOfKey,
 } from "@veynode/protocol";
 import { AccountClient, type Stream } from "@veynode/link";
 
@@ -262,7 +264,10 @@ export function serve(options: ServerOptions) {
     onStopped: (socket, sessionId) => send(socket, { event: "computer_use_stopped", sessionId }),
     onWork: (sessionId, atWork) => awake.set(sessionId, atWork),
   });
-  const serversForOthers = new ServersForOthers<Socket>(servers, (call, atWork) => awake.set(call, atWork));
+  const serversForOthers = new ServersForOthers<Socket>(servers, (sessionId, atWork) =>
+    // Beside what it does there with the screen.
+    awake.set(`server ${sessionId}`, atWork),
+  );
   const name = () => config.get().name ?? thisComputer();
   const others = new Others({
     computers: () => devices.list(),
@@ -971,10 +976,13 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "app/open": async (params, { data }) => {
-      const { server: name, view } = await sessions.get(params.sessionId).apps.view(params.appId);
+      const { server: its, view } = await sessions.get(params.sessionId).apps.view(params.appId);
       const { html, csp, mayCopy = false, wantsMicrophone = false } = view;
       const at = data.remote?.port || server.port;
-      return { url: sandboxUrl(`http://${appHost(name)}:${at}`, csp), html, mayCopy, wantsMicrophone };
+      // As seen from the computer whose page it is: there the chats of all are on the same host names.
+      const { name, of = devices.here } = serverOfKey(its);
+      const key = of === (data.remote?.device ?? devices.here) ? name : serverKey(name, of);
+      return { url: sandboxUrl(`http://${appHost(key)}:${at}`, csp), html, mayCopy, wantsMicrophone };
     },
     "app/call": ({ sessionId, appId, tool, arguments: args, ...how }) =>
       sessions.get(sessionId).apps.call(appId, tool, args, how),
@@ -1052,6 +1060,10 @@ export function serve(options: ServerOptions) {
     "server/call": (params, socket) => serversForOthers.call(socket, params),
     "server/cancel": ({ call }, socket) => {
       serversForOthers.cancel(socket, call);
+      return null;
+    },
+    "server/rest": ({ sessionId }, socket) => {
+      serversForOthers.rest(socket, sessionId);
       return null;
     },
     "server/let_go": ({ sessionId }, socket) => {

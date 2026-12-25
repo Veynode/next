@@ -1,4 +1,4 @@
-import { serverKey, serverOfKey } from "@veynode/protocol"
+import { serverOfKey } from "@veynode/protocol"
 import { AppSticker, Spinner } from "@veynode/ui"
 import { ArrowUpRightIcon } from "lucide-react"
 import { createContext, type ReactNode, use } from "react"
@@ -17,10 +17,20 @@ export const AppIconContext = createContext((server: string, size: number): Reac
 export const ComputerNameContext = createContext((_of: string): string | undefined => undefined)
 
 /** Whose an App is: its server, and where that is on another computer than the chat. Some are called as their server is. */
-export function useOrigin({ title, server, of }: ChatApp): string | undefined {
+export function useOrigin({ title, server }: ChatApp): string | undefined {
+  const where = useElsewhere()(server)
+  const { name } = serverOfKey(server)
+  const its = name === title ? undefined : name
+  return where === undefined ? its : `${its ?? "App"} on ${where}`
+}
+
+/** The other computer that a server is on, in words, by its `serverKey`. Undefined for one on the chat's own. */
+export function useElsewhere(): (server: string) => string | undefined {
   const nameOf = use(ComputerNameContext)
-  const name = server === title ? undefined : server
-  return of === undefined ? name : `${name ?? "App"} on ${nameOf(of) ?? "another computer"}`
+  return (server) => {
+    const { of } = serverOfKey(server)
+    return of === undefined ? undefined : (nameOf(of) ?? "another computer")
+  }
 }
 
 export type AppCardProps = {
@@ -45,7 +55,7 @@ export function AppCard({ app, shown = false, onOpen }: AppCardProps) {
       aria-label={`Open ${app.title}`}
       onClick={onOpen}
     >
-      {use(AppIconContext)(serverKey(app.server, app.of), 32)}
+      {use(AppIconContext)(app.server, 32)}
       <span className="flex min-w-0 flex-1 flex-col text-sm">
         <span className="truncate font-medium">{app.title}</span>
         <span className="truncate text-muted-foreground">

@@ -3,7 +3,6 @@ import {
   pictureName,
   type SessionEvent,
   type SessionUpdate,
-  serverKey,
   stepPictureOf,
   type ToolCallUpdate,
 } from "@veynode/protocol";
@@ -325,7 +324,7 @@ export class Log {
         // Nobody else says of it that it runs, when the agent's call is not there yet.
         if (this.#begin(i, id)) this.#running.add(id);
         this.#begun.set(`app ${appId}`, this.#begun.get(id)!);
-        this.#apps.push({ at: i, title, server: serverKey(server, event.app.of) });
+        this.#apps.push({ at: i, title, server });
         break;
       }
       case "app_result":

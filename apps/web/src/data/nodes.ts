@@ -1,4 +1,4 @@
-import { type Computer, OLDEST_PROTOCOL, type Session, yoursOf } from "@veynode/protocol"
+import { type Computer, distinctNames, OLDEST_PROTOCOL, type Session, yoursOf } from "@veynode/protocol"
 
 import { type KeptChats, keptChats } from "./kept-chats"
 import { onlyTalksOf } from "./kept-talks"
@@ -16,7 +16,7 @@ export type Place = {
   isControlled: boolean
   /** The person sits at it. Never so on a phone, whichever computer the page comes from. */
   isHere: boolean
-  /** What it is called: by the person, or else by its system. */
+  /** What it is called: by the person, or else by its system. Of two called the same each has more: `distinctNames`. */
   name: string
   node: NodeStore
   view: NodeView
@@ -145,7 +145,7 @@ export class Nodes {
 
   /** The others are those that this computer's node tells of. */
   #follow(): void {
-    const { status, computers, here } = this.#own.view()
+    const { status, computers } = this.#own.view()
     // Not before it has said which there are.
     if (status === "online" && computers !== this.#known) {
       this.#known = computers
@@ -153,7 +153,7 @@ export class Nodes {
       keptChats.only(ids)
       void onlyTalksOf([OWN, ...ids])
       void import("./app-storage").then(
-        ({ onlyAppsOf }) => onlyAppsOf(OWN, here, ids),
+        ({ onlyAppsOf }) => onlyAppsOf([OWN, ...ids]),
         () => {},
       )
       // Whoever uses this browser next has nothing to do with what was written to computers that are gone.
@@ -199,11 +199,8 @@ export class Nodes {
     const own = this.#own.view()
     const last = this.#view?.places ?? []
     /** The same one as long as nothing of it changed: another computer's news draws nothing again. */
-    const place = (id: string | undefined, known: string, node: NodeStore, isControlled = false): Place => {
-      const device = id ?? own.here
+    const place = ({ id, device, node, isControlled }: (typeof all)[number], name: string): Place => {
       const view = node.view()
-      // `known` is as it was when the two connected. One that is too old does not say what the person calls it.
-      const name = view.config.name ?? (view.status === "online" ? view.name || known : known || view.name)
       const isHere = id === undefined && (!this.#started || this.#isOpenHere!())
       const reach = own.reach === "there" ? view.reach : own.reach
       const before = last.find((one) => one.node === node)
@@ -215,13 +212,23 @@ export class Nodes {
         ? before
         : { id, device, isControlled, isHere, name, node, view, reach }
     }
-    const places = [
-      ...(this.#isOpenHere ? [place(undefined, own.name, this.#own)] : []),
-      ...own.computers.flatMap(({ id, name, controlled }) => {
-        const other = this.#others.get(id)
-        return other ? [place(id, name, other.node, controlled)] : []
+    /** `known` is as it was when the two connected. One that is too old does not say what the person calls it. */
+    const nameOf = ({ view }: NodeStore, known: string) => {
+      const { config, status, name } = view()
+      return config.name ?? (status === "online" ? name || known : known || name)
+    }
+    const all = [
+      ...(this.#isOpenHere
+        ? [{ id: undefined, device: own.here, name: nameOf(this.#own, own.name), node: this.#own, isControlled: false }]
+        : []),
+      ...own.computers.flatMap(({ id, name, controlled: isControlled = false }) => {
+        const node = this.#others.get(id)?.node
+        return node ? [{ id, device: id, name: nameOf(node, name), node, isControlled }] : []
       }),
     ]
+    // The nodes give them the same, for the agents.
+    const names = distinctNames(all.map(({ device, name }) => ({ id: device, name })))
+    const places = all.map((one, i) => place(one, names[i]!))
     const sessions = places.flatMap((one) => (isGone(one) ? atRest(one.view.sessions) : one.view.sessions))
     return { places, sessions: sessions.toSorted((a, b) => b.createdAt - a.createdAt) }
   }

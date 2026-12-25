@@ -23,7 +23,7 @@ export const ComputerNameDialog: OverlayComponent = ({ overlay, close }) => {
       </DialogHeader>
       <RenameForm
         label="Name"
-        name={place.name}
+        name={place.view.config.name ?? usual}
         usual={usual}
         maxLength={100}
         busy={renaming.isPending}

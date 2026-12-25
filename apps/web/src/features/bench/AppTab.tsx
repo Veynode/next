@@ -7,8 +7,7 @@ import { Notice, Spinner } from "@veynode/ui"
 import { memo, useEffect, useRef } from "react"
 
 import { Disconnected } from "../../data/link"
-import { nodes, useOfSession, usePlace, usePlaceAt } from "../../data/node"
-import { isGone, type Place, tooOld } from "../../data/nodes"
+import { nodes, useOfSession, usePlace } from "../../data/node"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { Empty } from "../../shell/Page"
@@ -16,6 +15,7 @@ import { SwipeEdge } from "../../shell/SwipeEdge"
 import { appAskIn } from "./app-ask"
 import { callsOn, editingCalls, editsOf, filesChanged } from "./chat-edits"
 import { wholeQuery } from "./queries"
+import { useServerNews } from "./server-news"
 import { useAll } from "./use-all"
 import { useTalk } from "./use-talk"
 
@@ -27,7 +27,7 @@ export function AppTab({ session, tab }: { session: Session; tab: Extract<BenchT
   const app = call?.kind === "tool" ? call.app : undefined
   // It may have come with its tab from another session, and is here before the node has said what it is.
   const host = app ? apps.host(session.id, app) : apps.running(session.id, tab.appId)
-  if (host) return <Running session={session} appId={tab.appId} of={tab.of} app={app} host={host} />
+  if (host) return <Running session={session} appId={tab.appId} server={tab.server} app={app} host={host} />
   if (ready || error) return <Empty title={error ? error.message : "This App is not in the chat any more"} />
   return (
     <div className="grid flex-1 place-items-center">
@@ -103,34 +103,25 @@ function useSame(calls: ToolItem[]): ToolItem[] {
   return kept.current
 }
 
-/** Why an App of another computer has nothing to ask. `its`: that computer, `place`: the one of the chat. */
-function newsOfServer(isElsewhere: boolean, its: Place | undefined, place: Place): string | undefined {
-  // While that one cannot be reached itself, nobody knows more, and the page says so elsewhere.
-  if (!isElsewhere || place.reach !== "there" || place.view.status !== "online") return undefined
-  if (!its) return "Its computer is not in your account any more"
-  // One of another version than this page may still speak with the computer of the chat, which is what counts.
-  return isGone(its) && tooOld(its.view) === undefined ? `${its.name} is not connected now` : undefined
-}
-
 /** The conversation grows with every word, and nothing here changes with that. */
 const Running = memo(function Running({
   session,
   appId,
-  of,
+  server,
   app,
   host,
 }: {
   session: Session
   appId: string
-  /** The other computer its server is on. */
-  of: string | undefined
+  /** The key of its server. */
+  server: string
   app: ChatApp | undefined
   host: AppHost
 }) {
   const navigator = useAppNavigator()
   const talk = useTalk()
   const place = usePlace(session.id)
-  const news = newsOfServer(of !== undefined, usePlaceAt(of), place)
+  const news = useServerNews(session.id, server)
   // The tool may still be working.
   useEffect(() => app && host.update(app), [host, app])
   const call = useOfSession(session.id, (view) => appAskIn(view, appId))
@@ -142,7 +133,7 @@ const Running = memo(function Running({
       {news && (
         // The page is kept with the chat, and what it asks of its server fails.
         <Notice className="mx-3 my-2">
-          <span className="min-w-0 flex-1">{news}, so this App cannot get anything new</span>
+          <span className="min-w-0 flex-1">{news.all}</span>
         </Notice>
       )}
       <div className="relative min-h-0 flex-1">

@@ -13,15 +13,15 @@ import {
   type Results,
   type Session,
   type SessionState,
+  serverOfKey,
 } from "@veynode/protocol"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 
-import { AppStore } from "./apps"
+import { AppStore, type Keeping } from "./apps"
 import { DesktopStore } from "./desktop"
 import { HOSTED } from "./hosted"
 import { earlyOf } from "./early"
 import type { KeptChats } from "./kept-chats"
-import type { AppStorage } from "./app-storage"
 import { type KeptTalks, talksOf } from "./kept-talks"
 import { Disconnected, isHidden, Link, type LinkSocket, type LinkStatus, type NodeEvent, PageSocket } from "./link"
 import { judgeKey, openLink } from "./link-key"
@@ -97,18 +97,18 @@ export class NodeStore {
 
   /**
    * `kept`: its chats as they were when it was last connected, until it says what there is now. `talks`: what was said in
-   * some of them. `storage`: what its Apps keep in this browser.
+   * some of them. `keeping`: what its Apps keep in this browser.
    */
   constructor(
     connect: () => LinkSocket,
     kept?: KeptChats,
     private readonly talks?: KeptTalks,
-    storage?: () => Promise<AppStorage>,
+    keeping?: Keeping,
   ) {
     this.apps = new AppStore(
       (method, params) => this.request(method, params),
       (sessionId) => this.#agentOf(sessionId) !== undefined,
-      storage,
+      keeping,
     )
     this.#sessions = new OpenSessions(
       {
@@ -641,13 +641,20 @@ const connectTo = (computerId?: string) => (): LinkSocket => {
   return socket
 }
 
-const storageOf = (computerId: string) => async () => (await import("./app-storage")).storageOf(computerId)
+/** For the chats on a computer. An App finds what it kept wherever it is opened: it goes by the computer of its server. */
+const keepingOf = (computerId: string): Keeping => ({
+  load: async () => (await import("./app-storage")).appStorage,
+  boxOf: (server) => {
+    const { name, of = computerId } = serverOfKey(server)
+    return `${of === node.view().here ? OWN : of} ${name}`
+  },
+})
 
 /**
  * The node that serves this page, or in development the one behind Vite: whose settings the pages show. A gateway's page
  * has none, and plays it itself.
  */
-export const node = new NodeStore(connectTo(), undefined, talksOf(OWN), storageOf(OWN))
+export const node = new NodeStore(connectTo(), undefined, talksOf(OWN), keepingOf(OWN))
 // A phone drops the connections of a page nobody looks at: they are made again at once, not with the next try.
 if (typeof window !== "undefined") {
   const back = () => {
@@ -673,7 +680,7 @@ if (typeof window !== "undefined") {
 /** That one and the other computers', whose chats the pages show too. */
 export const nodes = new Nodes(
   node,
-  (computerId, kept) => new NodeStore(connectTo(computerId), kept, talksOf(computerId), storageOf(computerId)),
+  (computerId, kept) => new NodeStore(connectTo(computerId), kept, talksOf(computerId), keepingOf(computerId)),
   HOSTED ? undefined : () => isOwnHost(location.hostname),
 )
 

@@ -1,9 +1,9 @@
-import { type Command, type PromptContent, type SessionState, serverKey } from "@veynode/protocol"
+import type { Command, PromptContent, SessionState } from "@veynode/protocol"
 import { Spinner, toast } from "@veynode/ui"
 import { XIcon } from "lucide-react"
-import { use, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
-import { ComputerNameContext } from "../apps/AppCard"
+import { useElsewhere } from "../apps/AppCard"
 import { Composer } from "../composer/Composer"
 import { AddMenu, type Source } from "./AddMenu"
 import { shellIn } from "./asked"
@@ -147,7 +147,7 @@ export function AgentComposer({
     ...{ from, to },
     icon: one ? one.icon : <PathIcon path={path} size={20} />,
   }))
-  const nameOf = use(ComputerNameContext)
+  const elsewhere = useElsewhere()
   const recall = useRecall(onRecall, (words) => {
     menu.close(words)
     put(words, words.length)
@@ -351,12 +351,12 @@ export function AgentComposer({
                     className="h-14 max-w-56 rounded-lg border pr-3 pl-2.5"
                   />
                 ))}
-                {state.notes.map(({ appId, title, server, of }) => (
+                {state.notes.map(({ appId, title, server }) => (
                   <div key={appId} className="relative max-w-full min-w-0">
                     <AttachedFile
-                      app={serverKey(server, of)}
+                      app={server}
                       name={title}
-                      detail={of === undefined ? undefined : `App on ${nameOf(of) ?? "another computer"}`}
+                      detail={elsewhere(server) && `App on ${elsewhere(server)}`}
                       className="h-14 max-w-56 rounded-lg border pr-6 pl-2.5"
                     />
                     <button

@@ -1,8 +1,9 @@
 import { AppCard, InlineApp } from "@veynode/chat"
 import { type ChatApp } from "@veynode/chat/log"
 import { useSetAtom } from "jotai"
-import { use } from "react"
+import { type ComponentProps, use } from "react"
 
+import { useServerNews } from "../server-news"
 import { useBenchTabs } from "../use-tabs"
 import { AppInTalkContext, closeInTalkAtom } from "./app-in-talk"
 
@@ -22,7 +23,8 @@ export function SessionApp({ sessionId, app, onLeave }: SessionAppProps) {
     onLeave?.()
     open({ kind: "app", appId: app.id })
   }
-  if (inTalk?.app.id === app.id) return <InlineApp {...inTalk} onOpen={onOpen} onClose={() => closeInTalk(app.id)} />
+  if (inTalk?.app.id === app.id)
+    return <InTalk {...inTalk} sessionId={sessionId} onOpen={onOpen} onClose={() => closeInTalk(app.id)} />
   return (
     <AppCard
       app={app}
@@ -30,4 +32,8 @@ export function SessionApp({ sessionId, app, onLeave }: SessionAppProps) {
       onOpen={onOpen}
     />
   )
+}
+
+function InTalk({ sessionId, ...app }: { sessionId: string } & ComponentProps<typeof InlineApp>) {
+  return <InlineApp {...app} problem={useServerNews(sessionId, app.app.server)?.short} />
 }

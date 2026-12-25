@@ -721,8 +721,8 @@ test("an App of another computer's server works here, and is not taken for one o
     const entryOf = { sessionId, kind: "entry", server: "prices", of: "far", tool: "overview" } as const;
     const tab = await ask("bench/open", { ...entryOf, instead: blank });
     const { state } = await ask("session/open", { sessionId, after: 0 });
-    expect(state.bench.tabs).toMatchObject([{ id: tab, kind: "app", server: "prices", of: "far" }]);
-    const { app } = await entry("app", (one) => one.app.of === "far");
+    expect(state.bench.tabs).toMatchObject([{ id: tab, kind: "app", server: "far:prices" }]);
+    const { app } = await entry("app", (one) => one.app.server === "far:prices");
     expect(await entry("app_result", (one) => one.appId === app.id)).toMatchObject({
       result: { content: [{ text: "overview {} there" }] },
     });
@@ -742,7 +742,9 @@ test("an App of another computer's server works here, and is not taken for one o
     expect(await say(app.id, "always")).toMatchObject({ content: [{ text: "apply {} there" }] });
     await press(app.id);
     expect(await refusal(say(ownApp, "no"))).toContain("did not allow");
-    expect((await ask("session/open", { sessionId, after: 0 })).state.allowed).toMatchObject([{ of: "far" }]);
+    expect((await ask("session/open", { sessionId, after: 0 })).state.allowed).toMatchObject([
+      { server: "far:prices" },
+    ]);
     expect(((await turn(sessionId, "prompt")) as string[])[1]).toContain('server="prices" computer="Mini"');
 
     list.mockReturnValue([{ id: "far", name: "Mini", online: false }]);
@@ -781,10 +783,10 @@ test("an agent uses a server of another computer once the person has opened it t
     await ask("session/answer", { sessionId, requestId, answer: { kind: "option", optionId: "always" } });
     expect(await said).toBe('preview {"discount":5}!');
     // Its App is in the chat, with the agent's own call.
-    expect((await entry("app")).app).toMatchObject({ server: "prices", of: "far", toolCallId: "t1" });
+    expect((await entry("app")).app).toMatchObject({ server: "far:prices", toolCallId: "t1" });
     const allowed = async () => (await ask("session/open", { sessionId, after: 0 })).state.allowed;
     const [one] = (await allowed()) ?? [];
-    expect(one).toMatchObject({ title: "Price preview on Mini", server: "prices", of: "far" });
+    expect(one).toMatchObject({ title: "Price preview on Mini", server: "far:prices" });
     await ask("session/disallow", { sessionId, id: one!.id });
     expect(await allowed()).toEqual([]);
   } finally {

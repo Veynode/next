@@ -40,10 +40,10 @@ test("a call of Veynode's own tool has its title, what it is about, and the pict
     title: "Open a tab: Notes on Mini",
   });
   // What goes to that tool is called as what Codex has all of it in.
-  const toMini = { computer: "Mini", server: "bikes", tool: "sell", arguments: { app: "Shop" } };
+  const toMini = { computer: "Mini", server: "bikes", tool: "sell", arguments: { app: "Shop" }, url: "bank.example" };
   for (const rawInput of [toMini, { server: "veynode", tool: "use_remote_tool", arguments: toMini }])
     expect(calls.told({ toolCallId: "d", title: "veynode: use_remote_tool", rawInput })).toMatchObject({
-      title: "Use a tool: sell on Mini",
+      title: "Use a tool: sell of bikes on Mini",
     });
   // As it asks whether it may.
   expect(calls.told({ toolCallId: "b", title: "Open?" })).toMatchObject({ title: "Open a tab: localhost:5173" });

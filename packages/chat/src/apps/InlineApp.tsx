@@ -1,4 +1,3 @@
-import { serverKey } from "@veynode/protocol"
 import { Button } from "@veynode/ui"
 import { ArrowUpRightIcon, XIcon } from "lucide-react"
 import { type ReactNode, use, useEffect, useRef, useState } from "react"
@@ -14,6 +13,8 @@ export type InlineAppProps = {
   host: AppHost
   /** Undefined: it has not said it yet. Until then it is its card, and starts out of sight. */
   height: number | undefined
+  /** Why its server cannot be asked now, in a few words. */
+  problem?: string | undefined
   /** Brings it beside the chat. */
   onOpen: () => void
   /** Ends it, and leaves its card. */
@@ -21,11 +22,15 @@ export type InlineAppProps = {
 }
 
 /** An App that runs in the conversation itself, under a line of ours that says which one it is, and from whom. */
-export function InlineApp({ app, host, height, onOpen, onClose }: InlineAppProps) {
+export function InlineApp({ app, host, height, problem, onOpen, onClose }: InlineAppProps) {
   const shown = height !== undefined
   return (
     <div data-slot="app-inline" data-shown={shown || undefined}>
-      {shown ? <Bar app={app} onOpen={onOpen} onClose={onClose} /> : <AppCard app={app} onOpen={onOpen} />}
+      {shown ? (
+        <Bar app={app} problem={problem} onOpen={onOpen} onClose={onClose} />
+      ) : (
+        <AppCard app={app} onOpen={onOpen} />
+      )}
       <Room title={app.title} height={height ?? TRIAL} shown={shown}>
         <AppSlot host={host} onExpand={onOpen} />
       </Room>
@@ -40,15 +45,18 @@ export const InlineAppFrame = ({ app }: { app: ChatApp }) => (
   </div>
 )
 
-const Bar = ({ app, onOpen, onClose }: { app: ChatApp; onOpen?: () => void; onClose?: () => void }) => {
-  const { title, server, of } = app
+type BarProps = { app: ChatApp; problem?: string | undefined; onOpen?: () => void; onClose?: () => void }
+
+const Bar = ({ app, problem, onOpen, onClose }: BarProps) => {
+  const { title, server } = app
   const from = useOrigin(app)
   return (
     <div data-slot="app-bar">
-      {use(AppIconContext)(serverKey(server, of), 20)}
+      {use(AppIconContext)(server, 20)}
       <span className="min-w-0 flex-1 truncate">
         <span className="font-medium">{title}</span>
         {from !== undefined && <span className="text-muted-foreground"> · {from}</span>}
+        {problem !== undefined && <span className="text-(--waiting)"> · {problem}</span>}
       </span>
       <Button
         variant="ghost"

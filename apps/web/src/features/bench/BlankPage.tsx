@@ -11,7 +11,7 @@ import { useAppNavigator } from "../../navigation"
 import { SessionAppIcon } from "../../shell/AppIcon"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { Empty } from "../../shell/Page"
-import { localPages, type Written, writtenAs } from "./blank"
+import { localPages, matching, type Written, writtenAs } from "./blank"
 import { editingCalls, lastChanged } from "./chat-edits"
 import { clearedAtom, clearRecentAtom } from "./cleared"
 import type { Offer } from "./kinds"
@@ -80,7 +80,7 @@ export function BlankPage({
   const others = elsewhere
     .map((group) => ({ group, ...choicesOf(group, opening, onOpen) }))
     .filter(({ own, apps }) => own.length + apps.length > 0)
-  const [only] = parts.length === 1 ? parts : []
+  const [only] = parts.length === 1 && !parts[0]!.group.place ? parts : []
   const marketplace: Choice = {
     key: "store",
     title: "Marketplace",
@@ -103,7 +103,7 @@ export function BlankPage({
       ? []
       : [
           ...(isSure ? pages : []),
-          ...all.filter(({ title }) => title.toLowerCase().includes(said.toLowerCase())),
+          ...matching(all, said),
           ...(session ? (files.data?.paths ?? []) : [])
             .slice(0, MOST_FOUND)
             .map((path) => fileChoice(session!.id, path, onOpen)),
@@ -159,9 +159,13 @@ export function BlankPage({
             ) : (
               <>
                 {parts.map(({ group, own, apps }) => (
-                  <Tiles key={group.sessionId} title={group.place ?? ""} choices={[...own, ...apps]} />
+                  <Tiles
+                    key={group.sessionId}
+                    title={group.place ?? ""}
+                    choices={[...own, ...apps, ...(session ? [marketplace] : [])]}
+                  />
                 ))}
-                <Tiles title="More" choices={[marketplace]} />
+                {!session && <Tiles title="More" choices={[marketplace]} />}
               </>
             )}
             {session && <Recent session={session} hasWeb={groups.some(({ hasWeb }) => hasWeb)} onOpen={onOpen} />}

@@ -7,17 +7,20 @@ export type Ask = (title: string, text: string, options: PermissionOption[]) => 
 /**
  * `always`: what "always" allows, when that is more than this or needs other words where the person can take it back.
  * `once`: it can be allowed for this time only. `"always"`: and for no longer than that. `yes`: what the button says
- * that allows it once. `single`: that is for one call, and not for all that wait beside each other. `about`: without
- * it, an app of a computer. `bypassed`: nobody is asked while the person lets the agent do all without a question.
+ * that allows it once, and `longer` the other. `single`: that is for one call, and not for all that wait beside each
+ * other, and of those with the same `always` one is asked about at a time. `no`: what a no is for, when that is more
+ * than this. `about`: without it, an app of a computer. `bypassed`: nobody is asked while the person lets the agent do all without a question.
  */
 export type Need = {
   id: string;
   title: string;
   text: string;
   once: boolean | "always";
-  always?: Pick<Allowed, "id" | "title" | "site" | "isYours" | "server" | "of">;
+  always?: Pick<Allowed, "id" | "title" | "site" | "isYours" | "server">;
   yes?: string;
+  longer?: string;
   single?: true;
+  no?: string;
   about?: Allowed["about"];
   bypassed?: true;
 };
@@ -30,13 +33,16 @@ const CLOSED = "The question was closed before the person answered it. Go by wha
 
 type Answer = "allowed" | "declined" | "closed";
 
+/** What there is only one open question about. */
+const oneOf = ({ id, single, always }: Need): string => (single && always ? always.id : id);
+
 /** What the person lets the agent of one chat do. */
 export class Consent {
   readonly #allowances: Allowances;
   readonly #declined = new Set<string>();
   /** Allowed for one time, by an answer that no call has taken yet. */
   readonly #kept = new Set<string>();
-  readonly #asking = new Map<string, { answer: Promise<Answer>; waiting: number }>();
+  readonly #asking = new Map<string, { id: string; answer: Promise<Answer>; waiting: number }>();
   /** Not asked for, as the person has chosen that. It holds for as long as they do. */
   readonly #bypassed = new Set<string>();
   /** Whether they have chosen that now. */
@@ -73,8 +79,8 @@ export class Consent {
     if (always && this.has(always.id)) return;
     if (this.#allowances.has(id) || this.#kept.delete(id)) return;
     if (need.bypassed && this.isBypassed()) return void this.#bypassed.add(id);
-    if (this.#declined.has(id)) throw new Error(DECLINED);
-    const asked = this.#asking.get(id) ?? this.#ask(ask, need);
+    if (this.#declined.has(need.no ?? id)) throw new Error(DECLINED);
+    const asked = this.#asking.get(oneOf(need)) ?? this.#ask(ask, need);
     asked.waiting++;
     const until = Date.now() + ms;
     const late = Promise.withResolvers<undefined>();
@@ -90,45 +96,43 @@ export class Consent {
       throw new Error(
         "The person has not answered yet. Do the same again: it waits for the answer to the same question",
       );
-    if (answer !== "allowed") throw new Error(answer === "declined" ? DECLINED : CLOSED);
+    if (answer === "closed") throw new Error(CLOSED);
+    const isIt = asked.id === id;
+    if (isIt && answer === "declined") throw new Error(DECLINED);
     // The first of them takes it, and the next one asks again.
-    if (need.single) await this.get(ask, need, Math.max(until - Date.now(), 0), signal);
+    if (need.single || !isIt) await this.get(ask, need, Math.max(until - Date.now(), 0), signal);
   }
 
-  #ask(
-    ask: Ask,
-    { id, title, text, once, always = { id, title }, yes = "Allow", about = "computer", single }: Need,
-  ): { answer: Promise<Answer>; waiting: number } {
+  #ask(ask: Ask, need: Need): { id: string; answer: Promise<Answer>; waiting: number } {
+    const { id, title, text, once, always = { id, title }, yes = "Allow", about = "computer", single } = need;
+    const { longer = once ? "Always in this chat" : "Allow in this chat", no = id } = need;
     const answer = ask(title, text, [
       ...(once ? [{ optionId: "once", name: yes, kind: "allow_once" as const }] : []),
-      ...(once === "always"
-        ? []
-        : [
-            {
-              optionId: "always",
-              name: once ? "Always in this chat" : "Allow in this chat",
-              kind: "allow_always" as const,
-            },
-          ]),
+      ...(once === "always" ? [] : [{ optionId: "always", name: longer, kind: "allow_always" as const }]),
       { optionId: "no", name: "Decline", kind: "reject_once" },
     ])
       .then((chosen): Answer => {
         if (chosen === undefined) return "closed";
         const isAllowed = chosen === "once" || (chosen === "always" && once !== "always");
-        if (!isAllowed) this.#declined.add(id);
+        if (!isAllowed) this.#declined.add(no);
         else if (chosen === "always") this.#allowances.allow({ ...always, about });
         else if (asked.waiting === 0 || single) this.#kept.add(id);
         return isAllowed ? "allowed" : "declined";
       })
-      .finally(() => this.#asking.delete(id));
-    const asked = { answer, waiting: 0 };
-    this.#asking.set(id, asked);
+      .finally(() => this.#asking.delete(oneOf(need)));
+    const asked = { id, answer, waiting: 0 };
+    this.#asking.set(oneOf(need), asked);
     return asked;
   }
 
   /** What was allowed for one time was not done: it still holds for the next call. */
   keep(id: string): void {
     this.#kept.add(id);
+  }
+
+  /** The person has said something new: what they declined before that may be asked for again. */
+  forgive(): void {
+    this.#declined.clear();
   }
 
   /** The turn is over: what was declined may be asked for again. */

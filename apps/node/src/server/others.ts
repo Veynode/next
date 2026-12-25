@@ -2,6 +2,7 @@ import type { Stream } from "@veynode/link";
 import {
   APPS_SINCE,
   type Computer,
+  distinctNames,
   isOpenToAgents,
   type McpServerInfo,
   type Method,
@@ -57,10 +58,10 @@ export class Others {
 
   /** `own`: the name of this one, which none of them has here. */
   all(own: string): OtherComputer[] {
-    const names = new Set([own.toLowerCase()]);
-    return this.#options.computers().map(({ id, name: said, online }) => {
-      const name = names.has(said.toLowerCase()) ? `${said} (${id.slice(0, 4)})` : said;
-      names.add(name.toLowerCase());
+    const computers = this.#options.computers();
+    const [, ...names] = distinctNames([{ id: undefined, name: own }, ...computers]);
+    return computers.map(({ id, online }, i) => {
+      const name = names[i]!;
       /** Its line, once it is known that it has requests for its MCP servers. */
       const toServers = async (): Promise<Line> => {
         const line = online ? this.#line(id) : undefined;
@@ -71,7 +72,6 @@ export class Others {
       return {
         id,
         name,
-        said,
         global: () => this.#lines.get(id)?.global,
         look: async () => (online ? await this.#line(id).look() : NOT_CONNECTED),
         offers: () => {
@@ -98,7 +98,10 @@ export class Others {
         callServer: async (params, signal) => {
           const line = await toServers();
           signal?.throwIfAborted();
-          if (params.by === "agent") line.users.add(params.sessionId);
+          if (params.by === "agent") {
+            line.users.add(params.sessionId);
+            line.atWork.add(params.sessionId);
+          }
           const call = crypto.randomUUID();
           const stopped = Promise.withResolvers<never>();
           const stop = () => {
@@ -110,9 +113,14 @@ export class Others {
             signal?.removeEventListener("abort", stop),
           );
         },
+        rest: (sessionId) => {
+          const line = this.#lines.get(id);
+          if (line?.atWork.delete(sessionId)) line.ask("server/rest", { sessionId }).catch(() => {});
+        },
         // With a line that has ended they were let go of already.
         letGo: (sessionId) => {
           const line = this.#lines.get(id);
+          line?.atWork.delete(sessionId);
           if (line?.users.delete(sessionId)) line.ask("server/let_go", { sessionId }).catch(() => {});
         },
       };
@@ -181,6 +189,8 @@ class Line {
   servers: McpServerInfo[] = [];
   /** The sessions here for whose agents one of these may keep something. */
   readonly users = new Set<string>();
+  /** Those whose agents have used one since they began to work. */
+  readonly atWork = new Set<string>();
   /** Why they cannot now. */
   #why: string | undefined;
   #last = 0;

@@ -153,6 +153,7 @@ export type Results = {
   "server/read": AppResult;
   "server/call": AppResult;
   "server/cancel": null;
+  "server/rest": null;
   "server/let_go": null;
   "account/read": MyAccount | null;
   "account/sign_up": SignedInAs;

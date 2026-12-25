@@ -1,12 +1,11 @@
 import { MOST_STORED } from "@veynode/chat/log"
-import { serverOfKey } from "@veynode/protocol"
 import { createStore, delMany, get, keys, set, type UseStore } from "idb-keyval"
 
 import { KEPT_AS } from "./hosted"
 
 type Items = Record<string, string>
 
-/** Where what the Apps of one computer keep is, by their server. */
+/** Where what Apps keep is, by the computer their server is on and its name. */
 export type AppBox = { read(server: string): Promise<unknown>; write(server: string, items: Items): Promise<void> }
 
 /** Storage may never answer. Then an App starts with nothing. */
@@ -16,20 +15,10 @@ let opened: UseStore | undefined
 /** IndexedDB, not `localStorage`: the Apps would take that from Veynode. */
 const box = () => (opened ??= createStore(`${KEPT_AS}apps`, "apps"))
 
-/** What there is besides the Apps of these computers and in their chats. `own`, `device`: the page's own place and its id. */
-export const appsGone = (kept: string[], own: string, device: string | undefined, others: string[]): string[] =>
-  kept.filter((key) => {
-    const at = key.indexOf(" ")
-    const computer = key.slice(0, at)
-    const { of } = serverOfKey(key.slice(at + 1))
-    const isThere = of === undefined || of === device || others.includes(of)
-    return !isThere || (computer !== own && !others.includes(computer))
-  })
-
-/** Forgets that. */
-export async function onlyAppsOf(...those: [own: string, device: string | undefined, others: string[]]): Promise<void> {
+/** Forgets what the Apps of every other computer kept. */
+export async function onlyAppsOf(computerIds: string[]): Promise<void> {
   try {
-    const gone = appsGone(await keys<string>(box()), ...those)
+    const gone = (await keys<string>(box())).filter((key) => !computerIds.includes(key.split(" ")[0]!))
     if (gone.length > 0) await delMany(gone, box())
   } catch {
     // There are none.
@@ -37,12 +26,11 @@ export async function onlyAppsOf(...those: [own: string, device: string | undefi
 }
 
 /**
- * What the Apps of a computer keep in this browser where they have no origin, and so no storage of their own. Those of
+ * What the Apps keep in this browser where they have no origin, and so no storage of their own. Those of
  * one server share it, as they would share an origin.
  */
 export class AppStorage {
   readonly #box: AppBox
-  /** By their `serverKey`. */
   readonly #servers = new Map<string, Map<string, string>>()
   /** Those that are written now, and whether there was another change since. */
   readonly #writing = new Map<string, boolean>()
@@ -88,8 +76,8 @@ export class AppStorage {
   }
 }
 
-export const storageOf = (computerId: string): AppStorage =>
-  new AppStorage({
-    read: (server) => get(`${computerId} ${server}`, box()),
-    write: (server, items) => set(`${computerId} ${server}`, items, box()),
-  })
+/** One for all chats: an App of a server may run in those of several computers at once. */
+export const appStorage = new AppStorage({
+  read: (server) => get(server, box()),
+  write: (server, items) => set(server, items, box()),
+})

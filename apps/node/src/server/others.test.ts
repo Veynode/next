@@ -192,5 +192,5 @@ test("what a computer has is asked for once in a while, kept while it is away, a
 
 test("no two computers have the same name", () => {
   computers = ["mac", "Mini", "mini"].map((name, i) => ({ id: `${i}abcdef`, name, online: true }));
-  expect(others.all("Mac").map(({ name }) => name)).toEqual(["mac (0abc)", "Mini", "mini (2abc)"]);
+  expect(others.all("Mac").map(({ name }) => name)).toEqual(["mac (0abc)", "Mini (1abc)", "mini (2abc)"]);
 });

@@ -8,7 +8,6 @@ import {
   computerMentionOf,
   DESKTOP_MENTION,
   elsewhereMentionOf,
-  isOpenToAgents,
   mentionOf,
   SERVERS_ELSEWHERE_SINCE,
 } from "@veynode/protocol"
@@ -22,6 +21,7 @@ import { AppIcon } from "../../../shell/AppIcon"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { useLastFront } from "../front-tab"
 import { TabIcon } from "../look"
+import { lentServers } from "../offered-apps"
 import { splitPath } from "../paths"
 import { appsQuery, foundQuery, listingQuery } from "../queries"
 import { DesktopAppIcon } from "./DesktopAppIcon"
@@ -35,7 +35,6 @@ const MOST_CHATS = 100
 
 /** Its apps, for agents on the others too. */
 const lendsApps = ({ view }: Place) => view.hasDesktop !== false && view.config.computerUse
-const opensServers = ({ view }: Place) => view.protocol >= SERVERS_ELSEWHERE_SINCE
 
 /**
  * What can be named with an @ in a chat: its Apps and MCP servers, its terminals and web pages, the computer's screen
@@ -93,7 +92,7 @@ export function useMentions(
   const knowsElsewhere = view.protocol >= SERVERS_ELSEWHERE_SINCE
   for (const other of others) {
     const name = computerMentionOf(other.name)
-    const open = opensServers(other) && knowsElsewhere ? other.view.servers.filter(isOpenToAgents) : []
+    const open = lentServers(other, place)
     const isReady = other.view.status === "online" && (open.length > 0 || lendsApps(other))
     if (!name || !isReady) continue
     if (!offered.some((one) => one.name === name))
@@ -141,7 +140,6 @@ export function useMentions(
   for (const [i, { its, isInFront }] of screens.entries())
     for (const { id, name: called } of installedThere[i]?.data ?? []) {
       const name = elsewhereMentionOf(called, its.name)
-      // Two computers may be called the same: the agent hears of both.
       if (!name || [...first, ...last].some((one) => one.name === name)) continue
       const icon = <DesktopAppIcon place={its} id={id} size={SIZE} />
       ;(isInFront ? first : last).push({ name, detail: "App on another computer", icon })

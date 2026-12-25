@@ -78,9 +78,8 @@ test("a run that only reads gets a no without a question, whatever its task was 
   expect(said(command, reads, [ever, yes, never])).toBe("cancelled");
 });
 
-test("a run that only reads may use the tools that ask the person, but not those that delete chats or change something elsewhere", () => {
-  const kept = ["delete_chats", "use_remote_tool"];
-  for (const name of ASKING_TOOLS) expect(said(own(name), run("never"))).toBe(kept.includes(name) ? "no" : "yes");
+test("a run that only reads may use the tools that ask the person, but not the one that deletes chats", () => {
+  for (const name of ASKING_TOOLS) expect(said(own(name), run("never"))).toBe(name === "delete_chats" ? "no" : "yes");
   expect(said(own("delete_chats"), run("never"), [yes, other])).toBe("cancelled");
 });
 

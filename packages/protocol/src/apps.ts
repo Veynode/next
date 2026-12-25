@@ -94,9 +94,11 @@ export type AppCall = {
   id: string;
   /** The agent's call it belongs to, or the App's own id where the agent does not say. None: the person opened it. */
   toolCallId?: string | undefined;
+  /**
+   * Its `serverKey`, with the id of the other computer when it is on one, here and wherever a chat keeps it. A Veynode
+   * that knows nothing of these finds no such server, and does not take its own of that name.
+   */
   server: string;
-  /** The id of the other computer that server is on. Undefined: the one the chat is on. */
-  of?: string | undefined;
   tool: string;
   title: string;
   /** Names the page among those kept with the session. */
@@ -139,7 +141,6 @@ export type AppPage = {
 export type AppNote = {
   appId: string;
   title: string;
-  server: string;
   /** As in `AppCall`. */
-  of?: string | undefined;
+  server: string;
 };

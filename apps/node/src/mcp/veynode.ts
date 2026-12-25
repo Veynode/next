@@ -4,6 +4,7 @@ import {
   type BenchTab,
   type McpServerConfig,
   serverName,
+  serverOfKey,
   type Takeover,
   withoutSecrets,
 } from "@veynode/protocol";
@@ -17,6 +18,7 @@ import { plainText } from "../bench/plain-text";
 import type { Terminals } from "../bench/terminals";
 import { BROWSER_INSTRUCTIONS } from "./browser-tool";
 import { COMPUTER_INSTRUCTIONS, COMPUTER_RULES } from "./computer-tools";
+import { REMOTE_INSTRUCTIONS, USE_REMOTE_TOOL } from "./remote-tools";
 import { madeBy, type PageUser, siteOf } from "./page-gate";
 import { plainError, plainTarget } from "./plain-target";
 import { LOOK_INSTRUCTIONS, PAGE_INSTRUCTIONS, pageTools, reloadPage } from "./page-tools";
@@ -31,7 +33,6 @@ import {
   SEND_LATER,
 } from "./person-tools";
 import { FILM_INSTRUCTIONS } from "./film-tool";
-import { USE_REMOTE_TOOL } from "./remote-tools";
 import { SHOW_INSTRUCTIONS, showTool } from "./show-tool";
 import { ASK_SECRET, askSecretTool, type SecretPlaces } from "./secret";
 import { isFor } from "./server";
@@ -151,8 +152,9 @@ export function veynodeServer(beside: Beside): OwnServer {
       const title = pages.web.isClosed(hostname) ? hostname : `${tab.title ?? ""} ${withoutSecrets(tab.url)}`.trim();
       return { id, kind: tab.kind, title };
     }
-    if (tab.kind === "app" && tab.of !== undefined)
-      return { id, kind: tab.kind, title: tab.title, computer: nameOf(tab.of) ?? "one that is gone" };
+    const of = tab.kind === "app" ? serverOfKey(tab.server).of : undefined;
+    if (tab.kind === "app" && of !== undefined)
+      return { id, kind: tab.kind, title: tab.title, computer: nameOf(of) ?? "one that is gone" };
     return "title" in tab ? { id, kind: tab.kind, title: tab.title } : { id, kind: tab.kind };
   };
   const own = [
@@ -288,6 +290,7 @@ export function veynodeServer(beside: Beside): OwnServer {
     ...(pages.web.film && !onlyReads ? [FILM_INSTRUCTIONS] : []),
     ...(handOver ? [HANDING_OVER] : []),
     ...(computer.length > 0 ? [COMPUTER_INSTRUCTIONS] : []),
+    ...(remote.length > 0 ? [REMOTE_INSTRUCTIONS] : []),
     ...(office ? [OFFICE_INSTRUCTIONS] : []),
     ...(house ? [HOUSE_INSTRUCTIONS] : []),
     ...(offerServer ? [ADDING] : []),

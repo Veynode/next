@@ -49,7 +49,7 @@ export class ServerElsewhere implements AppServer {
   };
 
   call = async (tool: string, args: Record<string, unknown>, { signal }: CallOptions = {}): Promise<CallToolResult> =>
-    (await this.#there().callServer({ ...this.#asked, tool, arguments: args }, signal)) as CallToolResult;
+    (await this.#there().callServer({ ...this.#asked, id: this.id, tool, arguments: args }, signal)) as CallToolResult;
 
   view = async (uri: string): Promise<AppView> => await this.#there().askServer("server/view", { ...this.#asked, uri });
 
@@ -60,10 +60,12 @@ export class ServerElsewhere implements AppServer {
   hold(): void {}
 
   letGo(): void {
-    if (this.#asked.by === "agent")
-      this.#others()
-        .find(({ id }) => id === this.of)
-        ?.letGo(this.#asked.sessionId);
+    if (this.#asked.by === "agent") this.#computer()?.letGo(this.#asked.sessionId);
+  }
+
+  /** The agent's work is over for now: that computer may sleep again. */
+  rest(): void {
+    if (this.#asked.by === "agent") this.#computer()?.rest(this.#asked.sessionId);
   }
 
   async #ask(): Promise<Tool[]> {
@@ -73,8 +75,12 @@ export class ServerElsewhere implements AppServer {
     return tools as Tool[];
   }
 
+  #computer(): OtherComputer | undefined {
+    return this.#others().find(({ id }) => id === this.of);
+  }
+
   #there(): OtherComputer {
-    const there = this.#others().find(({ id }) => id === this.of);
+    const there = this.#computer();
     if (!there) throw new Error("That computer is not in your account any more");
     return there;
   }

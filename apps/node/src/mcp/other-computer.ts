@@ -6,10 +6,8 @@ export type Offers = { apps: DesktopApp[]; servers: string[]; isOld: boolean };
 /** Another computer of the person's, as the agents of this one see it. */
 export type OtherComputer = {
   id: string;
-  /** What it is called. No two have the same name here. */
+  /** What it is called, by the page too. No two have the same name (`distinctNames`). */
   name: string;
-  /** The same as the person has it: two may be called so. */
-  said: string;
   /** The id of its Global, by which a page finds it. Undefined until it was asked something. */
   global: () => string | undefined;
   /** Asks it whether agents may use its apps: why not, in words that follow its name, or undefined when they may. */
@@ -31,6 +29,8 @@ export type OtherComputer = {
   ) => Promise<Results[M]>;
   /** Has one run a tool. With `signal` it is given up there too. */
   callServer: (params: Omit<Params<"server/call">, "call">, signal?: AbortSignal) => Promise<Results["server/call"]>;
+  /** The work of that session's agent is over for now. It is told only if it holds off its sleep for that. */
+  rest: (sessionId: string) => void;
   /** The agent of that session has ended, and what a server there kept for it can go. */
   letGo: (sessionId: string) => void;
 };

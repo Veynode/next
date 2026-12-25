@@ -1,4 +1,4 @@
-import { type BenchTab, serverKey } from "@veynode/protocol";
+import type { BenchTab } from "@veynode/protocol";
 
 import type { Bench } from "../bench";
 
@@ -43,8 +43,7 @@ export class AtWork {
     if (this.#tab !== id) this.#onChange((this.#tab = id));
     const mine = this.#bench.state.tabs.filter((old) => old.id !== id && this.#opened.has(old.id));
     // The server has brought the same App anew: one is enough.
-    const isSameApp = (old: BenchTab) =>
-      old.kind === "app" && tab.kind === "app" && serverKey(old.server, old.of) === serverKey(tab.server, tab.of);
+    const isSameApp = (old: BenchTab) => old.kind === "app" && tab.kind === "app" && old.server === tab.server;
     for (const old of mine.filter(isSameApp)) {
       this.#opened.delete(old.id);
       this.#bench.drop(old.id);

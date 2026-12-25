@@ -9,12 +9,14 @@ let info: { shared?: boolean; switchedOff?: boolean; status: string };
 /** The calls that run in the server, by what they were called with, and for whom it is held. */
 let running: Map<unknown, AbortSignal>;
 let holders: Set<object>;
+let works: [sessionId: string, atWork: boolean][];
 let servers: ServersForOthers<string>;
 
 beforeEach(() => {
   info = { status: "ready" };
   running = new Map();
   holders = new Set();
+  works = [];
   const notes = {
     id: "1",
     get info() {
@@ -31,7 +33,7 @@ beforeEach(() => {
     hold: (holder: object) => holders.add(holder),
     letGo: (holder: object) => holders.delete(holder),
   } as unknown as McpServer;
-  servers = new ServersForOthers({ get: () => notes } as Pick<McpServers, "get">, () => {});
+  servers = new ServersForOthers({ get: () => notes } as Pick<McpServers, "get">, (...now) => works.push(now));
 });
 
 const call = (line: string, nth: number, more: Partial<Params<"server/call">> = {}) => {
@@ -78,4 +80,22 @@ test("a server that is closed to agents ends what they do in it, and not what th
   servers.close("notes");
   expect(await agent).toBe("Given up");
   expect([running.get(2)!.aborted, holders.size]).toEqual([false, 0]);
+});
+
+test("this computer is at work for an agent until that rests, and not only while a call runs", async () => {
+  info = { shared: true, status: "ready" };
+  const said = call("mini", 1);
+  servers.cancel("mini", "1");
+  await said;
+  expect([servers.isAtWork, works]).toEqual([true, [["a", true]]]);
+  servers.rest("mini", "a");
+  expect([servers.isAtWork, works.at(-1)]).toEqual([false, ["a", false]]);
+  // What is held stays for the next time.
+  expect(holders.size).toBe(1);
+});
+
+test("a call that was meant for another server is not done by the one that has its name now", async () => {
+  info = { shared: true, status: "ready" };
+  expect(await call("mini", 1, { id: "0" })).toContain("another server now");
+  expect(running.size).toBe(0);
 });

@@ -15,6 +15,7 @@ const server = (name: string, more: Partial<McpServerInfo> = {}): McpServerInfo 
 const tool = (name: string, more: Partial<Tool> = {}): Tool => ({ name, inputSchema: { type: "object" }, ...more });
 
 let isBypassed: boolean;
+let onlyReads: boolean;
 let id: string;
 /** What the servers did, and what ends the call that goes on. */
 let did: [name: string, tool: string, args: unknown][];
@@ -26,7 +27,7 @@ let tools: RemoteTools;
 
 const mini = (more: Partial<OtherComputer> = {}): OtherComputer =>
   ({
-    ...{ id: "far", name: "Mini", said: "Mini" },
+    ...{ id: "far", name: "Mini" },
     servers: async () => [server("prices", { shared: true }), server("mail")],
     askServer: async (_: string, { name, by }: { name: string; by: string }) => {
       // As that computer does, for whatever says that it is an agent's.
@@ -38,6 +39,7 @@ const mini = (more: Partial<OtherComputer> = {}): OtherComputer =>
           tool("find", { annotations: { readOnlyHint: true } }),
           tool("send"),
           tool("wait", { annotations: { readOnlyHint: true } }),
+          tool("sell", { inputSchema: { type: "object", properties: { what: {} }, required: ["what"] } }),
           tool("save", { _meta: { ui: { visibility: ["app"] } } }),
         ],
       };
@@ -49,11 +51,12 @@ const mini = (more: Partial<OtherComputer> = {}): OtherComputer =>
         return new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
       return Promise.resolve({ content: [{ type: "image", data: "AA==", mimeType: "image/png" }] });
     },
+    rest: () => {},
     ...more,
   }) as OtherComputer;
 
 beforeEach(() => {
-  [isBypassed, id, did, ended, asked, others] = [false, "1", [], [], [], [mini()]];
+  [isBypassed, onlyReads, id, did, ended, asked, others] = [false, false, "1", [], [], [], [mini()]];
   const session = { id: "a", others: () => others, events: () => [] } as unknown as AppsSession;
   tools = new RemoteTools({
     apps: new SessionApps({} as McpServers, session),
@@ -61,6 +64,7 @@ beforeEach(() => {
     ask: (title, text, options) =>
       new Promise((answer) => asked.push({ title, text, options: options.map(({ optionId }) => optionId), answer })),
     isBypassed: () => isBypassed,
+    onlyReads: () => onlyReads,
     onAllowed: () => {},
     patience: 20,
   });
@@ -91,7 +95,7 @@ test("the list has what is open on each computer and only the names of the rest,
   );
   const said = await run("list_remote_tools");
   expect(said).toContain(
-    "# Mini\nprices:\n- look: Says prices.\n- find: find\n- send: send\n- wait: wait\nNot open to you: mail.",
+    "# Mini\nprices:\n- look: Says prices.\n- find: find\n- send: send\n- wait: wait\n- sell: sell\nNot open to you: mail.",
   );
   expect(said).toContain("Studio is not connected now");
   expect(said).toContain("# Old\nprices: prices has not answered yet");
@@ -99,13 +103,15 @@ test("the list has what is open on each computer and only the names of the rest,
   expect(said).not.toContain("made-up");
   expect(said).not.toContain("save");
   const all = JSON.parse(await run("list_remote_tools", { computer: "Mini", server: "prices" })) as { tools: Tool[] };
-  expect(all).toMatchObject({ instructions: "In euros", tools: [{ inputSchema: { type: "object" } }, {}, {}, {}] });
+  expect(all).toMatchObject({ instructions: "In euros", tools: [{ inputSchema: { type: "object" } }, {}, {}, {}, {}] });
+  const one = JSON.parse(await run("list_remote_tools", { computer: "Mini", server: "prices", tool: "send" }));
+  expect(one.tools).toMatchObject([{ name: "send" }]);
 });
 
 test("what only reads is asked for once for its server, and all else for each tool, with what goes to it", async () => {
   const look = use("look");
   const { title, options, answer } = await question();
-  expect([title, options]).toEqual(["Read with prices on Mini", ["always", "no"]]);
+  expect([title, options]).toEqual(["look with prices on Mini", ["once", "always", "no"]]);
   answer("always");
   expect(await look).toBe("image");
   await use("find");
@@ -113,13 +119,14 @@ test("what only reads is asked for once for its server, and all else for each to
 
   const [one, two] = [use("send", { to: "Ann" }), use("send", { to: "Bob" })];
   const first = await question();
-  const second = await question();
   expect(first.title).toBe("send with prices on Mini");
   expect(first.text).toContain('"to": "Ann"');
   // A yes to the one is none to the other.
   first.answer("once");
   await one;
   expect(did.slice(2)).toEqual([["prices", "send", { to: "Ann" }]]);
+  const second = await question();
+  expect(second.text).toContain('"to": "Bob"');
   second.answer("always");
   await two;
   await use("send", { to: "Cid" });
@@ -127,7 +134,7 @@ test("what only reads is asked for once for its server, and all else for each to
   expect(asked).toEqual([]);
 
   // Another server by that name was not meant, and what was taken back is asked for again.
-  expect(tools.allowed).toMatchObject([{ server: "prices", of: "far" }, { title: "send on Mini" }]);
+  expect(tools.allowed).toMatchObject([{ server: "far:prices" }, { title: "send on Mini" }]);
   tools.disallow(tools.allowed[1]!.id);
   const again = use("send");
   (await question()).answer("no");
@@ -149,15 +156,53 @@ test("a yes for this time is for one call, and not for the same one beside it or
   expect(did).toHaveLength(1);
 });
 
-test("what is allowed when the agent may soon give up is done with its next call, without another question", async () => {
+test("what is allowed late is done all the same, while the agent still waits", async () => {
   const send = use("send");
   const { answer } = await question();
   setSystemTime(Date.now() + 40_000);
   answer("once");
-  expect(await send).toContain("Do the same again");
-  expect(did).toEqual([]);
-  expect(await use("send")).toBe("image");
+  expect(await send).toBe("image");
+});
+
+test("a yes that came too late is for the same call again, in whichever order its arguments are", async () => {
+  const gone = new AbortController();
+  const send = use("send", { to: "Ann", at: { from: 1, till: 2 } }, { signal: gone.signal });
+  const { answer } = await question();
+  gone.abort(new Error("Given up"));
+  await send;
+  answer("once");
+  await new Promise(setImmediate);
+  expect(await use("send", { at: { till: 2, from: 1 }, to: "Ann" })).toBe("image");
   expect(asked).toEqual([]);
+});
+
+test("a no is for the tool, whatever goes to it, until the person says something new", async () => {
+  const send = use("send", { to: "Ann" });
+  (await question()).answer("no");
+  expect(await send).toContain("did not allow");
+  expect(await use("send", { to: "Bob" })).toContain("did not allow");
+  expect(asked).toEqual([]);
+  tools.forgive();
+  void use("send", { to: "Bob" });
+  expect((await question()).title).toBe("send with prices on Mini");
+});
+
+test("nobody is asked for what cannot be done: a chat that only reads, or arguments that do not fit", async () => {
+  expect(await use("sell")).toContain("needs what");
+  onlyReads = true;
+  isBypassed = true;
+  expect(await use("send")).toContain("only reads");
+  expect(did).toEqual([]);
+  expect(await use("look")).toBe("image");
+  expect(asked).toEqual([]);
+});
+
+test("what they always allow stays when the person goes on with something else", async () => {
+  const send = use("send");
+  (await question()).answer("always");
+  await send;
+  tools.interrupt();
+  expect(await use("send")).toBe("image");
 });
 
 test("a server that took the name of another one is asked for anew", async () => {
@@ -168,16 +213,16 @@ test("a server that took the name of another one is asked for anew", async () =>
   // For a while it is not asked again who it is.
   setSystemTime(Date.now() + 60_000);
   void use("look");
-  expect((await question()).title).toBe("Read with prices on Mini");
+  expect((await question()).title).toBe("look with prices on Mini");
 });
 
 test("an agent gets neither what is not open, nor what is for the App alone, and nobody is asked for it", async () => {
   isBypassed = true;
   expect(await use("read", {}, {}, "mail")).toContain("has not let agents use mail");
   expect(await use("save")).toContain("has no tool save");
-  expect(await run("use_remote_tool", { computer: "this one", server: "prices", tool: "send" })).toContain(
-    "by yourself",
-  );
+  expect(
+    await run("use_remote_tool", { computer: "this one", server: "prices", tool: "send", arguments: {} }),
+  ).toContain("by yourself");
   expect([did, asked]).toEqual([[], []]);
 });
 
@@ -188,7 +233,7 @@ test("while the person wants no questions there are none, and what went so is no
   expect([did.length, asked.length, tools.allowed.length]).toEqual([2, 0, 0]);
   isBypassed = false;
   void use("look");
-  expect((await question()).title).toContain("Read with");
+  expect((await question()).title).toContain("look with");
 });
 
 test("Stop ends what runs there and all that was allowed, and what waited for an answer is not done", async () => {

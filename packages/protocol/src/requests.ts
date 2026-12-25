@@ -587,10 +587,21 @@ const requestSchemas = {
   /** The page behind a `ui://` address, and a resource. */
   "server/view": z.object({ ...forServer, uri: z.string() }),
   "server/read": z.object({ ...forServer, uri: z.string() }),
-  /** An agent's keeps the server from resting until `server/let_go`. `call`: how `server/cancel` names it. */
-  "server/call": z.object({ ...forServer, tool: z.string(), arguments: z.record(z.string(), z.unknown()), call }),
+  /**
+   * An agent's keeps the server from resting until `server/let_go`, and the computer awake until `server/rest`. `call`:
+   * how `server/cancel` names it. `id`: which server was meant, as another one may have its name by now.
+   */
+  "server/call": z.object({
+    ...forServer,
+    id: z.string().max(100).optional(),
+    tool: z.string(),
+    arguments: z.record(z.string(), z.unknown()),
+    call,
+  }),
   /** Nobody waits for that call any more: the server is told to give it up. */
   "server/cancel": z.object({ call }),
+  /** The work of that session's agent is over. It goes on having what a server keeps for it. */
+  "server/rest": z.object({ sessionId }),
   /** The agent of that session has ended. */
   "server/let_go": z.object({ sessionId }),
   /** The account this computer is signed in to, or null. */

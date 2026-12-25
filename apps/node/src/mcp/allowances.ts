@@ -1,4 +1,4 @@
-import { type Allowed, type SessionEntry, type SessionEvent, serverKey } from "@veynode/protocol";
+import { type Allowed, type SessionEntry, type SessionEvent, serverKey, serverOfKey } from "@veynode/protocol";
 
 /** The log of a chat, for what is to hold there also after a restart. */
 type Kept = {
@@ -90,7 +90,7 @@ function before(events: Kept["events"]): Allowed[] {
   const apps = new Map<string, { title: string; server: string }>();
   // None is of another computer: there was an entry for it before those were.
   for (const event of events("app"))
-    if (event.type === "app" && event.app.of === undefined) apps.set(event.app.id, event.app);
+    if (event.type === "app" && serverOfKey(event.app.server).of === undefined) apps.set(event.app.id, event.app);
   if (apps.size === 0) return [];
   const asked = new Map<string, Allowed>();
   const allowed: Allowed[] = [];

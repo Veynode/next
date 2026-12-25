@@ -33,7 +33,6 @@ import {
   patchIn,
   readLetter,
   readSelection,
-  serverKey,
   stepPictureOf,
   withoutLong,
   writtenDiff,
@@ -622,7 +621,7 @@ function add(timeline: Growing, event: SessionEvent): void {
       })
     }
     case "app": {
-      const { id, toolCallId, title, server, of, input, tool: name, file } = event.app
+      const { id, toolCallId, title, server, input, tool: name, file } = event.app
       // The agent's call may come after its App, and then finds it here.
       const step = { toolCallId: toolCallId ?? id, title }
       if (placeOf(timeline, step.toolCallId) < 0) tool(timeline, step, base, event.at)
@@ -630,7 +629,7 @@ function add(timeline: Growing, event: SessionEvent): void {
         item.kind === "tool" && item.id === step.toolCallId
           ? {
               ...item,
-              app: { id, title, server, ...(of !== undefined && { of }), input, call: { id: item.id, tool: name } },
+              app: { id, title, server, input, call: { id: item.id, tool: name } },
               ...(toolCallId === undefined && { byPerson: true }),
               ...(file !== undefined && { forFile: true }),
             }
@@ -954,7 +953,7 @@ function change({ items }: Growing, to: (item: TimelineItem) => TimelineItem | u
 /** The `serverKey` of the App in the conversation that is called so. One that is not in it goes by its own name. */
 function serverOf({ items, earlier }: Timeline, title: string): string {
   const app = items.findLast((item): item is ToolItem => item.kind === "tool" && item.app?.title === title)?.app
-  return app ? serverKey(app.server, app.of) : (new Map(earlier?.apps).get(title) ?? title)
+  return app?.server ?? new Map(earlier?.apps).get(title) ?? title
 }
 
 const pictureOf = (block: Extract<ContentBlock, { type: "image" }>): Picture => {

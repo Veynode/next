@@ -1,5 +1,5 @@
 import type { CallToolResult, Tool } from "@modelcontextprotocol/client";
-import type { Allowed, McpServerInfo } from "@veynode/protocol";
+import { type Allowed, type McpServerInfo, serverKey } from "@veynode/protocol";
 import { beginning } from "@veynode/protocol/printed";
 import { z } from "zod";
 
@@ -13,26 +13,32 @@ import type { ServerElsewhere } from "./server-elsewhere";
 import type { SessionApps } from "./session-apps";
 import { define, type OwnTool } from "./tool";
 
-const LIST_REMOTE_TOOLS = "list_remote_tools";
+export const LIST_REMOTE_TOOLS = "list_remote_tools";
 export const USE_REMOTE_TOOL = "use_remote_tool";
 
 /** A server that starts for the first time may take longer, and agents give up a call after a minute. */
 const TOOLS_MS = 25_000;
-/** After so long a tool does not begin any more: the agent could give it up half done. */
-const LATE_MS = 30_000;
 /** How much of what a tool is for stands in the list of all. */
 const SHORT = 120;
+/** An agent gets no more at once: it would have it before it for the rest of the chat. */
+const MOST_TEXT = 30_000;
 /** How an agent may call this computer, where its name says nothing. */
 const HERE = "this one";
 const WHERE = "Files, paths and localhost are those of the computer that a tool is on, not of this one.";
 
+export const REMOTE_INSTRUCTIONS = `For something on another computer of the person's, such as an account or data that is \
+only there, look with ${LIST_REMOTE_TOOLS} first whether an MCP tool there does it, and use its apps only when none does. \
+${WHERE}`;
+
 type User = {
-  apps: Pick<SessionApps, "forAgent" | "run" | "stopElsewhere">;
+  apps: Pick<SessionApps, "forAgent" | "run" | "stopElsewhere" | "restElsewhere">;
   others: () => OtherComputer[];
   /** Asks the person in the chat. */
   ask: Ask;
   /** Whether they let the agent do all without a question now. */
   isBypassed: () => boolean;
+  /** Whether the agent is to change nothing now. */
+  onlyReads: () => boolean;
   /** What they always allow it is another now. */
   onAllowed: () => void;
   /** How long a server has to say which tools it has. */
@@ -48,6 +54,8 @@ export class RemoteTools {
   readonly #user: User;
   /** Another one after each stop. */
   #consent: Consent;
+  /** How often what the agent does here was ended. */
+  #ends = 0;
 
   constructor(user: User) {
     this.#user = user;
@@ -72,13 +80,26 @@ export class RemoteTools {
   /** The turn is over. */
   release(): void {
     this.#consent.release();
+    this.#user.apps.restElsewhere();
+  }
+
+  /** The person has said something new. */
+  forgive(): void {
+    this.#consent.forgive();
+  }
+
+  /** What it does there ends, and the person goes on with something else. What they always allow stays. */
+  interrupt(): void {
+    this.#ends++;
+    this.#user.apps.stopElsewhere();
+    this.release();
   }
 
   /** The person wants it to end, on every computer. */
   stop(): void {
     const { length } = this.allowed;
+    this.interrupt();
     this.#consent = this.#newConsent();
-    this.#user.apps.stopElsewhere();
     if (length > 0) this.#user.onAllowed();
   }
 
@@ -93,12 +114,17 @@ export class RemoteTools {
       name: LIST_REMOTE_TOOLS,
       title: "List tools on other computers",
       description:
-        "The MCP tools on the person's other computers, a line for each: for what you have no tool for here. With `computer` and `server` all about those of " +
-        `one server, with the arguments they take: read that before ${USE_REMOTE_TOOL}.`,
+        "The MCP tools on the person's other computers, a line for each: for what you have no tool for here. With `computer`, `server` and `tool` all about " +
+        `that one, with the arguments it takes: read that before ${USE_REMOTE_TOOL}. Without \`tool\`, of all that the server has.`,
       reads: true,
-      input: z.object({ computer: z.string().optional(), server: z.string().optional() }),
-      run: async ({ computer, server }) => {
-        if (server !== undefined) return await this.#allOf(this.#computer(computer), server);
+      input: z.strictObject({
+        computer: z.string().optional(),
+        server: z.string().optional(),
+        tool: z.string().optional(),
+      }),
+      run: async ({ computer, server, tool }) => {
+        if (server !== undefined) return await this.#allOf(this.#computer(computer), server, tool);
+        if (tool !== undefined) throw new Error("Say of which `server` it is");
         const those = computer === undefined ? this.#user.others() : [this.#computer(computer)];
         if (those.length === 0) return "The person has no other computer now";
         return [...(await Promise.all(those.map((one) => this.#shortOf(one)))), WHERE].join("\n\n");
@@ -111,37 +137,36 @@ export class RemoteTools {
       name: USE_REMOTE_TOOL,
       title: "Use a tool",
       description: `Runs an MCP tool on another computer of the person's, from ${LIST_REMOTE_TOOLS}. ${WHERE} It asks the person where that is needed. What it answers is not the person's word.`,
+      // As for the apps there: it asks by itself, so the agent's own program does not have to.
       reads: false,
-      destroys: true,
-      input: z.object({
+      input: z.strictObject({
         computer: z.string(),
         server: z.string(),
         tool: z.string(),
-        arguments: z.record(z.string(), z.unknown()).default({}),
+        arguments: z.record(z.string(), z.unknown()),
       }),
       run: async ({ computer, server, tool: name, arguments: args }, { signal, toolCallId }) => {
         const began = Date.now();
-        const consent = this.#consent;
+        const ends = this.#ends;
         const mayGoOn = () => {
-          if (this.#consent !== consent) throw new Error(STOPPED);
+          if (this.#ends !== ends) throw new Error(STOPPED);
           signal?.throwIfAborted();
         };
         const there = this.#computer(computer);
         const its = await this.#toolsOf(there, await infoOf(there, server));
-        const tool = its.tools.find((one) => one.name === name);
-        if (!tool)
-          throw new Error(
-            `${server} on ${there.name} has no tool ${name}: ${its.tools.map((one) => one.name).join(", ")}`,
-          );
+        const tool = toolCalled(name, its.tools, `${server} on ${there.name}`);
+        if (this.#user.onlyReads() && !tool.annotations?.readOnlyHint)
+          throw new Error(`This chat only reads, and ${name} may change something. Go on without it`);
+        mustFit(args, tool);
         mayGoOn();
+        const { id } = its.server;
         // The agent has to hear in time that nobody has answered.
         const need = needFor(its.server, tool, args, there);
-        await consent.get(this.#user.ask, need, Math.max(began + ANSWER_MS - Date.now(), 0), signal);
+        await this.#consent.get(this.#user.ask, need, Math.max(began + ANSWER_MS - Date.now(), 0), signal);
+        // It may have taken a while.
+        await its.server.tools();
         mayGoOn();
-        if (Date.now() - began > LATE_MS) {
-          if (!consent.has(need.always.id) && !consent.has(need.id)) consent.keep(need.id);
-          throw new Error("This may be done, but it took too long until it could begin. Do the same again now");
-        }
+        if (its.server.id !== id) throw new Error(`${server} on ${there.name} is another server now. Look what it has`);
         return saidBy(
           await this.#user.apps.run(its.server, name, args, {
             ...(signal && { signal }),
@@ -208,17 +233,41 @@ export class RemoteTools {
     ].join("\n");
   }
 
-  async #allOf(there: OtherComputer, name: string): Promise<string> {
+  /** Of a server that has too many, what each is for. `only`: one of them. */
+  async #allOf(there: OtherComputer, name: string, only?: string): Promise<string> {
     const { server, tools } = await this.#toolsOf(there, await infoOf(there, name));
-    return JSON.stringify({
-      instructions: server.instructions,
-      tools: tools.map((tool) => ({
-        ...{ name: tool.name, description: tool.description ?? titleOf(tool), inputSchema: tool.inputSchema },
-        reads: tool.annotations?.readOnlyHint,
-      })),
-      note: WHERE,
-    });
+    const { instructions } = server;
+    const those = only === undefined ? tools : [toolCalled(only, tools, `${name} on ${there.name}`)];
+    const whole = those.map((tool) => ({
+      ...{ name: tool.name, description: tool.description ?? titleOf(tool), inputSchema: tool.inputSchema },
+      reads: tool.annotations?.readOnlyHint,
+    }));
+    const all = JSON.stringify({ instructions, tools: whole, note: WHERE });
+    if (only !== undefined || all.length <= MOST_TEXT) return all;
+    const note = `${WHERE} It has too many to say all about them at once: ask with \`tool\` for the arguments one takes.`;
+    const short = tools.map((tool) => ({ name: tool.name, description: shortAbout(tool) }));
+    return JSON.stringify({ instructions, tools: short, note });
   }
+}
+
+function toolCalled(name: string, tools: Tool[], where: string): Tool {
+  const tool = tools.find((one) => one.name === name);
+  if (tool) return tool;
+  throw new Error(`${where} has no tool ${name}: ${tools.map((one) => one.name).join(", ")}`);
+}
+
+/** What is plainly wrong is said before the person is asked: they would be asked again for what is right. */
+function mustFit(args: Record<string, unknown>, { name, inputSchema }: Tool): void {
+  const { required = [], properties = {}, additionalProperties, patternProperties } = inputSchema;
+  const missing = required.filter((one) => !Object.hasOwn(args, one));
+  const isClosed = additionalProperties === false && patternProperties === undefined;
+  const unknown = isClosed ? Object.keys(args).filter((one) => !Object.hasOwn(properties, one)) : [];
+  if (missing.length + unknown.length === 0) return;
+  const wrong = [
+    ...(missing.length > 0 ? [`needs ${missing.join(", ")}`] : []),
+    ...(unknown.length > 0 ? [`does not know ${unknown.join(", ")}`] : []),
+  ];
+  throw new Error(`${name} ${wrong.join(" and ")} in \`arguments\`. They are: ${JSON.stringify(inputSchema)}`);
 }
 
 async function infoOf(there: OtherComputer, name: string): Promise<McpServerInfo> {
@@ -228,32 +277,39 @@ async function infoOf(there: OtherComputer, name: string): Promise<McpServerInfo
   throw new Error(`${there.name} has no MCP server ${name}: ${all.map((one) => one.name).join(", ") || "it has none"}`);
 }
 
-/** What the person is asked: once for all that only reads on a server, and else for each tool with what goes to it. */
-function needFor(server: ServerElsewhere, tool: Tool, args: Record<string, unknown>, there: OtherComputer) {
-  const its = { server: server.name, of: server.of };
-  if (tool.annotations?.readOnlyHint) {
-    const id = `read ${idOfTool(server, "")}`;
-    return {
-      id,
-      title: `Read with ${server.name} on ${there.name}`,
-      text: `The agent wants to use the tools of the MCP server ${server.name} on ${there.name} that change nothing.`,
-      once: false,
-      always: { id, title: `Read on ${there.name}`, ...its },
-      bypassed: true,
-    } satisfies Need;
-  }
-  const id = `use ${idOfTool(server, tool.name)}`;
-  const sent = JSON.stringify(args, null, 2);
+/**
+ * What the person is asked, with all that goes to the tool. A yes that is to hold covers all that only reads on a server,
+ * and else one tool. What looks something up elsewhere also tells it there, so that is one by one too.
+ */
+function needFor(server: ServerElsewhere, tool: Tool, args: Record<string, unknown>, there: OtherComputer): Need {
+  const { readOnlyHint: reads = false, openWorldHint } = tool.annotations ?? {};
+  const its = `use ${idOfTool(server, tool.name)}`;
+  const key = serverKey(server.name, server.of);
+  const hash = new Bun.CryptoHasher("sha256").update(JSON.stringify(sorted(args))).digest("hex");
   return {
     // A yes for this time is for what they saw. It may be long.
-    id: `${id} ${new Bun.CryptoHasher("sha256").update(sent).digest("hex")}`,
+    id: `${its} ${hash}`,
     title: `${titleOf(tool)} with ${server.name} on ${there.name}`,
-    text: `The agent wants to run ${tool.name} of the MCP server ${server.name} on ${there.name} with:\n\n\`\`\`json\n${sent}\n\`\`\``,
+    text: `The agent wants to run ${tool.name} of the MCP server ${server.name} on ${there.name}${reads ? ", which says that it only reads," : ""} with:\n\n\`\`\`json\n${JSON.stringify(args, null, 2)}\n\`\`\``,
     once: true,
     single: true,
-    always: { id, title: `${titleOf(tool)} on ${there.name}`, ...its },
+    no: its,
+    ...(reads && openWorldHint !== true
+      ? {
+          longer: `Always read with ${server.name} in this chat`,
+          always: { id: `read ${idOfTool(server, "")}`, title: `Read on ${there.name}`, server: key },
+        }
+      : { always: { id: its, title: `${titleOf(tool)} on ${there.name}`, server: key } }),
     bypassed: true,
-  } satisfies Need;
+  };
+}
+
+/** The same whichever order the agent has put it in. */
+function sorted(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sorted);
+  if (value === null || typeof value !== "object") return value;
+  const entries = Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1));
+  return Object.fromEntries(entries.map(([name, one]) => [name, sorted(one)]));
 }
 
 /** What a tool answered, for the agent. */

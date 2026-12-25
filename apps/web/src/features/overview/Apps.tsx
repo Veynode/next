@@ -31,9 +31,7 @@ function App({ place, server, tool, title, detail }: Offered) {
     onMutate: ({ sessionId }) => bring(sessionId),
     onSuccess: (id, _params, bringIt) => bringIt(id),
   })
-  const tab = bench?.tabs.find(
-    (one) => one.kind === "app" && one.server === server && one.of === undefined && one.title === title,
-  )
+  const tab = bench?.tabs.find((one) => one.kind === "app" && one.server === server && one.title === title)
   const inside = (
     <>
       <div data-opening={opening.isPending ? "" : undefined}>

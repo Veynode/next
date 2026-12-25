@@ -21,8 +21,8 @@ export const DISK_SINCE = 88;
 /** From here on what an agent asks the person to do by hand can be refused, and not only skipped. */
 export const REFUSALS_SINCE = 90;
 /**
- * Since when an App beside a chat can be of a server on another computer: `of`. Both have to be this new. One from before
- * leaves `of` out without a word, and would take its own server of that name. Since then a node also knows what is meant
+ * Since when an App beside a chat can be of a server on another computer. Both have to be this new: one from before does
+ * not know `of` in a request, and would take its own server of that name. Since then a node also knows what is meant
  * by the name of an app or a server "on" another computer.
  */
 export const SERVERS_ELSEWHERE_SINCE = 91;

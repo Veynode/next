@@ -34,8 +34,8 @@ export type Mentionable = {
   /** The other chats. */
   chats: Session[];
 };
-/** `name`: what the tools take, `said`: what the person calls it. Without `offers` it has yet to say what it has. */
-type ElsewhereMentionable = { id: string; name: string; said: string; offers?: Offers | undefined };
+/** `name`: what the tools take, and the page calls it. Without `offers` it has yet to say what it has. */
+type ElsewhereMentionable = { id: string; name: string; offers?: Offers | undefined };
 export type Mentioned = {
   /** What to tell the agent, if anything. */
   blocks: ContentBlock[];
@@ -69,6 +69,9 @@ const isTheirs = (block: Text) =>
 const wordsOf = (content: ContentBlock[]): string[] =>
   content.flatMap((block) => (block.type === "text" && isTheirs(block) ? [block.text] : []));
 
+/** Whether the person says something in it. */
+export const hasTheirWords = (content: ContentBlock[]): boolean => wordsOf(content).some((text) => text.trim() !== "");
+
 const NOTHING: Mentioned = { blocks: [], chats: [], mentions: [] };
 
 /**
@@ -95,8 +98,8 @@ export function mentionedIn(
       add(name, "web", `the web page in the tab ${tab.id}: read_page and screenshot_page have what it shows`, tab.id);
   }
   if (desktop) add(DESKTOP_MENTION, "desktop", "the apps on the screen of this computer: use the computer_* tools");
-  for (const { name, said } of computers) {
-    const called = computerMentionOf(said);
+  for (const { name } of computers) {
+    const called = computerMentionOf(name);
     if (called !== undefined)
       add(
         called,
@@ -154,16 +157,16 @@ function elsewhere(computers: ElsewhereMentionable[]): Map<string, Known[]> {
     const key = name?.toLowerCase();
     if (key !== undefined) all.set(key, [...(all.get(key) ?? []), { is, mention: { name: key, ...mention } }]);
   };
-  for (const { id: on, name: computer, said, offers } of computers) {
+  for (const { id: on, name: computer, offers } of computers) {
     for (const server of offers?.servers ?? [])
       add(
-        elsewhereMentionOf(server, said),
+        elsewhereMentionOf(server, computer),
         `the MCP server ${JSON.stringify(server)} on another computer of the person's: use ${REMOTE_TOOLS} with ${use({ computer, server })}`,
         { kind: "server", of: server, on },
       );
     for (const { id, name: app } of offers?.apps ?? [])
       add(
-        elsewhereMentionOf(app, said),
+        elsewhereMentionOf(app, computer),
         `the app ${JSON.stringify(app)} (${id}) on another computer of the person's: use the computer_* tools with ${use({ computer, app })}`,
         { kind: "app", of: id, on },
       );
@@ -174,12 +177,12 @@ function elsewhere(computers: ElsewhereMentionable[]): Map<string, Known[]> {
 /** A few words without what ends a sentence or belongs to a path: nobody has said that there is something of that name. */
 const WORD = '[^\\s<>@,;:!?"/.，。、；：！？]+';
 
-/** Those that may have more than is known here, by what the person calls them. Two may be called the same. */
-function withOldNews(computers: ElsewhereMentionable[]): Map<string, ElsewhereMentionable[]> {
-  const all = new Map<string, ElsewhereMentionable[]>();
+/** Those that may have more than is known here, by their names in small letters. */
+function withOldNews(computers: ElsewhereMentionable[]): Map<string, ElsewhereMentionable> {
+  const all = new Map<string, ElsewhereMentionable>();
   for (const one of computers) {
-    const said = computerMentionOf(one.said)?.toLowerCase();
-    if (said !== undefined && (one.offers?.isOld ?? true)) all.set(said, [...(all.get(said) ?? []), one]);
+    const name = computerMentionOf(one.name)?.toLowerCase();
+    if (name !== undefined && (one.offers?.isOld ?? true)) all.set(name, one);
   }
   return all;
 }
@@ -191,12 +194,10 @@ function unheardIn(text: string, computers: ElsewhereMentionable[]) {
   const pattern = new RegExp(`${MENTION_START}(${WORD}(?: ${WORD}){0,4}?) on (${oneOf(all.keys())})${NAME_END}`, "gi");
   return [...text.matchAll(pattern)].map(({ 1: what = "", 2: where = "", index: at }) => {
     const name = `${what} on ${where}`.toLowerCase();
-    const known = all.get(where.toLowerCase())!.map(({ id: on, name: computer }): Known => {
-      const app = use({ computer, app: what });
-      const is = `on another computer of the person's, which has not said yet what that is. An app: use the computer_* tools with ${app}. Or else an MCP server: use ${REMOTE_TOOLS} with ${use({ computer, server: what })}`;
-      return { is, mention: { name, kind: "app", on } };
-    });
-    return { at, what, name, all: known };
+    const { id: on, name: computer } = all.get(where.toLowerCase())!;
+    const app = use({ computer, app: what });
+    const is = `on another computer of the person's, which has not said yet what that is. An app: use the computer_* tools with ${app}. Or else an MCP server: use ${REMOTE_TOOLS} with ${use({ computer, server: what })}`;
+    return { at, what, name, all: [{ is, mention: { name, kind: "app" as const, on } }] };
   });
 }
 
@@ -210,7 +211,7 @@ export function toAskIn(content: ContentBlock[], computers: ElsewhereMentionable
   const pattern = new RegExp(`${MENTION_START}[^@\\n]{1,80}? on (${oneOf(all.keys())})${NAME_END}`, "gi");
   const asked = texts.flatMap((text) => {
     const left = known.length > 0 ? text.replace(mentionPattern(known), "") : text;
-    return [...left.matchAll(pattern)].flatMap(([, where]) => all.get(where!.toLowerCase())!.map(({ id }) => id));
+    return [...left.matchAll(pattern)].map(([, where]) => all.get(where!.toLowerCase())!.id);
   });
   return [...new Set(asked)];
 }
