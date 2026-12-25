@@ -132,6 +132,8 @@ export async function runNode(here: Options): Promise<void> {
   const displays = built("displays");
   /** The same. */
   const macApps = built("mac-apps");
+  /** What hears the keys that send a window to a chat. */
+  const keys = process.platform === "darwin" ? macApps : built(isWindows ? "window-keys.exe" : "window-keys");
   // Under Wayland no program gets a picture of a single window.
   const hands =
     agentDesktopProgram === undefined || (process.platform === "linux" && process.env.WAYLAND_DISPLAY)
@@ -186,6 +188,7 @@ export async function runNode(here: Options): Promise<void> {
       hands && { hands, ...(existsSync(displays) && { displays }) },
     ),
     macApps: existsSync(macApps) ? macApps : undefined,
+    windowKeys: existsSync(keys) ? keys : undefined,
     hands,
     web,
     updater: updaterFor(here, isBackground, () => web.hasWindow),

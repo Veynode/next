@@ -1,4 +1,4 @@
-import { APP, BEFORE, GITHUB, NPM, X } from "../links";
+import { APP, BEFORE, GITHUB, NPM, X, YOUTUBE } from "../links";
 import { InstallCommand } from "../parts/Command";
 import { Sticker, type StickerName } from "../parts/Sticker";
 
@@ -58,6 +58,7 @@ const COLUMNS: { title: string; links: [href: string, name: string][] }[] = [
     title: "Read",
     links: [
       ["/claude-code-on-phone", "Claude Code on a phone"],
+      ["/several-computers", "Several computers"],
       ["/remote-desktop", "Remote desktop"],
       ["/compare", "Compare"],
       ["/privacy", "Privacy"],
@@ -69,6 +70,7 @@ const COLUMNS: { title: string; links: [href: string, name: string][] }[] = [
       [GITHUB, "GitHub"],
       [NPM, "npm"],
       [X, "X"],
+      [YOUTUBE, "YouTube"],
       [BEFORE, "Previous Veynode"],
       ["/credits.txt", "Credits"],
     ],

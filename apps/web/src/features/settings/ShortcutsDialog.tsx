@@ -55,7 +55,8 @@ export const ShortcutsDialog: OverlayComponent = () => {
   const [mac, isWindow] = [isMac(), windowBridge() !== undefined]
   const everywhere = SHORTCUTS.map((one) => ({ name: one.name, keys: [keysOf(one, mac, isWindow)] }))
   // Heard in every other app, by the node: mcp/front-window.ts.
-  if (mac && isWindow) everywhere.push({ name: "In another app: send its window to a chat", keys: ["⌘ + ⌘"] })
+  const shot = windowBridge()?.shotKeys
+  if (shot) everywhere.push({ name: "In another app: send its window to a chat", keys: [`${shot} + ${shot}`] })
   const others = parts(mac, isWindow).map(({ title, lines }) => ({
     title,
     lines: lines.map(([name, ...keys]) => ({ name, keys: keys.map((one) => written(one, mac)) })),

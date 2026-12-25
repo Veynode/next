@@ -2,7 +2,7 @@ import type { ScreenBox } from "@veynode/protocol";
 import { BrowserWindow, screen, systemPreferences } from "electron";
 
 /**
- * What the person sees when both Command keys send a window to a chat: it flashes, and its picture flies from where the
+ * What the person sees when both Command or Ctrl keys send a window to a chat: it flashes, and its picture flies from where the
  * window is into the composer. That goes over every app, so it is drawn on a clear window over the whole display, which
  * takes no press and no key. A window is on one display only: where the way leads to another, each has one, and both
  * draw the same at the same time.
@@ -13,8 +13,8 @@ const FLY_MS = 520;
 const AHEAD_MS = 40;
 /** Nobody has said by then where it goes. */
 const LOST_MS = 5000;
-/** Of a window on a Mac, and of the picture in the composer (`card-picture` in packages/chat). */
-const CORNER = { window: 16, card: 6 };
+/** Of a window, and of the picture in the composer (`card-picture` in packages/chat). */
+const CORNER = { window: process.platform === "darwin" ? 16 : 8, card: 6 };
 
 const PAGE = `<!doctype html><meta charset="utf-8"><style>
 html, body { margin: 0; overflow: hidden; background: transparent }
@@ -50,11 +50,23 @@ async function fade() {
 }
 </script>`;
 
+/** Elsewhere than on a Mac a window is told in the pixels of the screen, and Electron counts in points. */
+function inPoints(box: ScreenBox): ScreenBox {
+  if (process.platform === "darwin") return box;
+  const [from, to] = [
+    screen.screenToDipPoint({ x: box.x, y: box.y }),
+    screen.screenToDipPoint({ x: box.x + box.width, y: box.y + box.height }),
+  ];
+  return { ...from, width: to.x - from.x, height: to.y - from.y };
+}
+
 type Pane = { window: BrowserWindow; ready: Promise<void> };
 
 /** The display that a box is on, with a window over it. */
 function paneOver(box: ScreenBox): Pane {
   const { bounds } = screen.getDisplayMatching(rounded(box));
+  // What covers a display to its last line is a film or a game to Windows, which takes the taskbar away for it.
+  if (process.platform === "win32") bounds.height--;
   const window = new BrowserWindow({
     ...bounds,
     ...{ show: false, frame: false, transparent: true, hasShadow: false, roundedCorners: false },
@@ -110,7 +122,7 @@ export class Flight {
   /** Undefined where the person wants things to stand still. */
   static begin(shot: string, from: ScreenBox): Flight | undefined {
     const { shouldRenderRichAnimation: moves, prefersReducedMotion: still } = systemPreferences.getAnimationSettings();
-    return moves && !still ? new Flight(shot, from) : undefined;
+    return moves && !still ? new Flight(shot, inPoints(from)) : undefined;
   }
 
   /** The picture is there: it takes the place of the window, before Veynode comes over that. */

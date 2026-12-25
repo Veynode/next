@@ -46,6 +46,8 @@ export const Route = createRootRoute({
         name: "description",
         content: "Your coding agents, terminals and desktops, on all your computers, in one place.",
       },
+      // At veynode.com search engines are for the website: here is nothing to read before the person signs in.
+      ...(BASE !== "/" ? [{ name: "robots", content: "noindex" }] : []),
       { title: titleOf(matches.at(-1)?.staticData.page?.title, matches.at(-1)?.params) },
       // On an iPhone's home screen. The page is drawn under the status bar, whose words are black or white by what is
       // there (iOS 27.3). iOS keeps the style from when the page was put there. `--stack-window` in app.css goes with it.

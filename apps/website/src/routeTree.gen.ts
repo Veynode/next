@@ -18,6 +18,7 @@ import { Route as McpAppsRouteImport } from "./routes/mcp-apps";
 import { Route as PrivacyRouteImport } from "./routes/privacy";
 import { Route as RemoteDesktopRouteImport } from "./routes/remote-desktop";
 import { Route as SelfHostingRouteImport } from "./routes/self-hosting";
+import { Route as SeveralComputersRouteImport } from "./routes/several-computers";
 import { Route as WebAppRouteImport } from "./routes/web-app";
 
 const IndexRoute = IndexRouteImport.update({
@@ -65,6 +66,11 @@ const SelfHostingRoute = SelfHostingRouteImport.update({
   path: "/self-hosting",
   getParentRoute: () => rootRouteImport,
 } as any);
+const SeveralComputersRoute = SeveralComputersRouteImport.update({
+  id: "/several-computers",
+  path: "/several-computers",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const WebAppRoute = WebAppRouteImport.update({
   id: "/web-app",
   path: "/web-app",
@@ -81,6 +87,7 @@ export interface FileRoutesByFullPath {
   "/privacy": typeof PrivacyRoute;
   "/remote-desktop": typeof RemoteDesktopRoute;
   "/self-hosting": typeof SelfHostingRoute;
+  "/several-computers": typeof SeveralComputersRoute;
   "/web-app": typeof WebAppRoute;
 }
 export interface FileRoutesByTo {
@@ -93,6 +100,7 @@ export interface FileRoutesByTo {
   "/privacy": typeof PrivacyRoute;
   "/remote-desktop": typeof RemoteDesktopRoute;
   "/self-hosting": typeof SelfHostingRoute;
+  "/several-computers": typeof SeveralComputersRoute;
   "/web-app": typeof WebAppRoute;
 }
 export interface FileRoutesById {
@@ -106,6 +114,7 @@ export interface FileRoutesById {
   "/privacy": typeof PrivacyRoute;
   "/remote-desktop": typeof RemoteDesktopRoute;
   "/self-hosting": typeof SelfHostingRoute;
+  "/several-computers": typeof SeveralComputersRoute;
   "/web-app": typeof WebAppRoute;
 }
 export interface FileRouteTypes {
@@ -120,6 +129,7 @@ export interface FileRouteTypes {
     | "/privacy"
     | "/remote-desktop"
     | "/self-hosting"
+    | "/several-computers"
     | "/web-app";
   fileRoutesByTo: FileRoutesByTo;
   to:
@@ -132,6 +142,7 @@ export interface FileRouteTypes {
     | "/privacy"
     | "/remote-desktop"
     | "/self-hosting"
+    | "/several-computers"
     | "/web-app";
   id:
     | "__root__"
@@ -144,6 +155,7 @@ export interface FileRouteTypes {
     | "/privacy"
     | "/remote-desktop"
     | "/self-hosting"
+    | "/several-computers"
     | "/web-app";
   fileRoutesById: FileRoutesById;
 }
@@ -157,6 +169,7 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute;
   RemoteDesktopRoute: typeof RemoteDesktopRoute;
   SelfHostingRoute: typeof SelfHostingRoute;
+  SeveralComputersRoute: typeof SeveralComputersRoute;
   WebAppRoute: typeof WebAppRoute;
 }
 
@@ -225,6 +238,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SelfHostingRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/several-computers": {
+      id: "/several-computers";
+      path: "/several-computers";
+      fullPath: "/several-computers";
+      preLoaderRoute: typeof SeveralComputersRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/web-app": {
       id: "/web-app";
       path: "/web-app";
@@ -245,6 +265,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   RemoteDesktopRoute: RemoteDesktopRoute,
   SelfHostingRoute: SelfHostingRoute,
+  SeveralComputersRoute: SeveralComputersRoute,
   WebAppRoute: WebAppRoute,
 };
 export const routeTree = rootRouteImport

@@ -49,8 +49,12 @@ async function passes(command: string): Promise<boolean> {
   }
   const all = `${out}${err}`.trim();
   // Of the tests, those that failed first: files that only printed something would fill the lines there are.
-  const failed = all.split("\n").filter((line) => line.startsWith("(fail)"));
-  const lines = [...failed, ...all.split("\n")];
+  // What went wrong stands before the name of the test.
+  const told = all.split("\n");
+  const failed = told.flatMap((line, at) =>
+    line.startsWith("(fail)") ? told.slice(Math.max(0, at - 14), at + 1) : [],
+  );
+  const lines = [...failed, ...told];
   const more = lines.length - MOST_LINES;
   console.error(
     [`✗ ${command}`, ...lines.slice(0, MOST_LINES), ...(more > 0 ? [`… ${more} more lines`] : []), ""].join("\n"),

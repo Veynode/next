@@ -137,6 +137,8 @@ export type ServerOptions = {
   desktop: Desktop;
   /** The program that knows the apps of a Mac and hears its Command keys. */
   macApps?: string | undefined;
+  /** The program that hears the keys which send a window to a chat. */
+  windowKeys?: string | undefined;
   /** How agent-desktop is started, where it can take pictures of windows. */
   hands?: string[] | undefined;
   /** The web pages in the tabs, and the window of `vn desktop` with this address in it. */
@@ -556,7 +558,7 @@ export function serve(options: ServerOptions) {
   );
 
   const shots = new FrontWindow({
-    program: options.macApps,
+    program: options.windowKeys,
     hands: options.hands,
     windowPid: () => pages.windowPid,
     say: (said) => pages.tellWindow(said, "command" in said && said.command === "shot"),

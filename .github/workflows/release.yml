@@ -4,8 +4,10 @@ name: Release
 # is packed and tried on each kind of computer before npm gets it.
 #
 # Only `main` may use the environment `release`. npm needs no secret: its packages name this file as the one that may
-# publish them. The Workers need CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID there. With APPLE_CODESIGN_P12, the
-# "Developer ID Application" certificate in base64, and APPLE_CODESIGN_P12_PASSWORD, the Mac's programs are signed.
+# publish them. The Workers need CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID there. Each job that sends
+# something out waits there for an approval, the others do not. With APPLE_CODESIGN_P12, the "Developer ID Application"
+# certificate in base64, and APPLE_CODESIGN_P12_PASSWORD the Mac's programs are signed: `make` then has to name the
+# environment that they are in.
 
 on:
   workflow_dispatch:
@@ -53,7 +55,6 @@ jobs:
   ready:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    environment: ${{ inputs.for != 'Only try' && 'release' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Something is ticked
@@ -67,15 +68,6 @@ jobs:
             echo "::error::npm has $version already: raise it in apps/node/package.json"; exit 1
           fi
           if git ls-remote --exit-code --tags origin "v$version"; then echo "::error::There is a tag v$version"; exit 1; fi
-      - name: Cloudflare lets it in
-        if: (inputs.gateway || inputs.app || inputs.website) && env.GOES_OUT == 'true'
-        env:
-          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if [ -z "$TOKEN" ] || [ -z "$ACCOUNT" ]; then
-            echo "::error::The environment release has no CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID"; exit 1
-          fi
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .tool-versions
@@ -120,7 +112,6 @@ jobs:
     # again.yml then starts it once more, on the Mac that the variable MACS names for that attempt, if it does.
     runs-on: ${{ fromJSON(vars.MACS || '{}')[github.run_attempt] || 'macos-15' }}
     timeout-minutes: 45
-    environment: ${{ inputs.for != 'Only try' && 'release' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -138,7 +129,8 @@ jobs:
           key: engines-${{ hashFiles('scripts/build-screen-relay.ts') }}
       - if: steps.engines.outputs.cache-hit != 'true'
         run: brew install zig@0.15 nasm ninja
-      - run: bun run check
+      # All else that `ready` looked at is the same on a Mac.
+      - run: bun run test --only-failures
       - name: Certificate
         if: env.GOES_OUT == 'true'
         env:

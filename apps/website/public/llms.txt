@@ -2,6 +2,7 @@
 
 > One ADE (agentic development environment) for all your computers: run Claude Code, Codex and other coding agents on your Mac, Windows and Linux computers, and work with all of them from any browser or your phone.
 
+- Not veynode.app, a hosting service for client websites, and not Veynod. This one is at veynode.com and github.com/Veynode/veynode.
 - Veynode runs in the background on each computer. The agents stay there, with your code and your sign-ins, and the computers are together in one list.
 - Every chat has tabs beside it: web pages, Git, simulators, terminals, files, whole desktops. They are the same on the laptop and on the phone.
 - The whole desktop of a Mac, a Windows or a Linux computer from another device, on a phone with a trackpad under it.
@@ -33,9 +34,11 @@ Step by step, for people who have never used a terminal: https://veynode.com/ins
 - [MCP Apps: what they are and how to add one](https://veynode.com/mcp-apps)
 - [Self-hosting the gateway](https://veynode.com/self-hosting)
 - [Claude Code from a phone: Remote Control, SSH or Veynode](https://veynode.com/claude-code-on-phone)
+- [Agents on several computers: Veynode, Claude Desktop over SSH, the ChatGPT app or tmux](https://veynode.com/several-computers)
 - [The whole desktop from a phone or a browser: how, and its limits](https://veynode.com/remote-desktop)
 - [Privacy: the program collects no usage data](https://veynode.com/privacy)
 - [Source](https://github.com/Veynode/veynode)
 - [X](https://x.com/veynode)
+- [YouTube](https://www.youtube.com/@veynode)
 - [npm](https://www.npmjs.com/package/@veynode/cli)
 - [The Veynode before this one](https://old.veynode.com/)

@@ -31,7 +31,7 @@ export type Config = {
   terminal: TerminalConfig;
   /** Whether agents may ask to use this computer's apps. */
   computerUse: boolean;
-  /** Whether both Command keys send the window in front to a chat, while the window of `vn desktop` is open on a Mac. */
+  /** Whether both Command keys, or both Ctrl keys, send the window in front to a chat, while `vn desktop` is open. */
   windowShots: boolean;
   /** The browser that is a tab beside a session. */
   web: WebConfig;

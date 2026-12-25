@@ -141,6 +141,12 @@ export function OnPhone() {
         </p>
       </details>
       <details>
+        <summary>What if I have more than one computer?</summary>
+        <p>
+          They stand in one list, with the chats of all of them. <a href="/several-computers">How to set that up</a>.
+        </p>
+      </details>
+      <details>
         <summary>Can I also use the rest of the computer?</summary>
         <p>
           Yes, its whole screen, with a trackpad on the phone. <a href="/remote-desktop">How that works</a>.

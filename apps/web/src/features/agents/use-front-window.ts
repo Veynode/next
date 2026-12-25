@@ -27,7 +27,7 @@ async function land(shot: string, chat: string, one: Attachment): Promise<void> 
 }
 
 /**
- * Both Command keys were pressed in another app: the window there goes along with the next words. In the chat that is
+ * Both Command or Ctrl keys were pressed in another app: the window there goes along with the next words. In the chat that is
  * open if the person was just at it, or else in a new one.
  */
 export function useFrontWindow(startNew: () => void) {
