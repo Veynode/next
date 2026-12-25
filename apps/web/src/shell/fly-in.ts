@@ -59,13 +59,17 @@ export async function landingOf(chat: string, one: Attachment): Promise<Landing 
     }
     if (!place) continue
     const box = place.getBoundingClientRect()
-    if (box.width > 0 && box.x === last?.x && box.y === last.y && isSeen(place, box)) {
-      const [landed, hiding] = [place, hidden]
-      const arrive = () => {
-        hiding?.cancel()
-        settle(landed)
+    if (box.width > 0 && box.x === last?.x && box.y === last.y) {
+      if (isSeen(place, box)) {
+        const [landed, hiding] = [place, hidden]
+        const arrive = () => {
+          hiding?.cancel()
+          settle(landed)
+        }
+        return { box, place, arrive }
       }
-      return { box, place, arrive }
+      // Below many others, or above what the page shows.
+      if (box.top < 0 || box.bottom > innerHeight) place.scrollIntoView({ block: "nearest" })
     }
     last = box
   }

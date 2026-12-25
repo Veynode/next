@@ -34,7 +34,6 @@ const SOURCES: Record<Source, { name: string; sticker: StickerKind }> = {
   files: { name: "Files", sticker: "doc" },
   folder: { name: "Folder", sticker: "folder" },
 }
-type Later = { onOpen: () => void; disabled: boolean }
 const LATER = "Send later"
 const MENTION = "Mention"
 const MENTION_SEARCH = { label: "Search Apps, tabs, chats and more", empty: "Nothing has these words" }
@@ -48,8 +47,8 @@ export type AddMenuProps = {
   /** The chat has a folder to choose from. */
   hasFolder: boolean
   onSource: (source: Source) => void
-  /** Sends what is written at a time. */
-  later?: Later | undefined
+  /** Sends what is written at a time. Undefined: nothing is there to send, and the menu does not speak of it. */
+  onLater?: (() => void) | undefined
   config: SessionConfigOption[]
   onConfigure: OnConfigure
   commands: Command[]
@@ -72,7 +71,8 @@ export type AddMenuProps = {
  * composer (`ConfigBar`).
  */
 export function AddMenu(props: AddMenuProps) {
-  const { button, hasFolder, onSource, later, config, onConfigure, commands, starting, text, onCommand, editor } = props
+  const { button, hasFolder, onSource, onLater, config, onConfigure, commands, starting, text, onCommand, editor } =
+    props
   const { mentions, onMention } = props
   const phone = useIsMobile()
   const touch = useMediaQuery("(pointer: coarse)")
@@ -90,13 +90,12 @@ export function AddMenu(props: AddMenuProps) {
       if (source === "folder") toWords.current = false
       onSource(source)
     },
-    later: later && {
-      ...later,
-      onOpen: () => {
+    onLater:
+      onLater &&
+      (() => {
         toWords.current = false
-        later.onOpen()
-      },
-    },
+        onLater()
+      }),
     waits: starting && offered.length === 0,
     title: kind === "skill" ? "Skills" : "Commands",
     search: { label: `Search ${kind}s`, empty: `No ${kind} has these words` },
@@ -146,7 +145,7 @@ type SharedProps = {
   button: ReactElement
   sources: Source[]
   onSource: (source: Source) => void
-  later: Later | undefined
+  onLater: (() => void) | undefined
   waits: boolean
   title: string
   search: { label: string; empty: string }
@@ -159,7 +158,7 @@ type SharedProps = {
 }
 
 function AddDropdown(props: SharedProps) {
-  const { button, sources, onSource, later, waits, title, search, searched, rows, mentions, onOpen, backTo } = props
+  const { button, sources, onSource, onLater, waits, title, search, searched, rows, mentions, onOpen, backTo } = props
   return (
     <DropdownMenu
       onOpenChange={(to) => to && onOpen()}
@@ -175,10 +174,10 @@ function AddDropdown(props: SharedProps) {
             {SOURCES[source].name}
           </DropdownMenuItem>
         ))}
-        {later && (
+        {onLater && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem disabled={later.disabled} onClick={later.onOpen}>
+            <DropdownMenuItem onClick={onLater}>
               <Sticker kind="calendar" size={20} />
               {LATER}
             </DropdownMenuItem>
@@ -251,8 +250,21 @@ const closing = (rows: Rows, close: () => void): Rows => ({
 
 /** The same for a finger. What is long has a page of its own, with all of the sheet for it. */
 function AddSheet(props: SharedProps & { mode: Select | undefined; onConfigure: OnConfigure }) {
-  const { button, sources, onSource, later, mode, onConfigure, waits, title, search, searched, rows, onOpen, backTo } =
-    props
+  const {
+    button,
+    sources,
+    onSource,
+    onLater,
+    mode,
+    onConfigure,
+    waits,
+    title,
+    search,
+    searched,
+    rows,
+    onOpen,
+    backTo,
+  } = props
   const { mentions } = props
   return (
     <Sheet
@@ -306,19 +318,18 @@ function AddSheet(props: SharedProps & { mode: Select | undefined; onConfigure: 
               </button>
             ))}
           </div>
-          {(mode || later || mentions || searched) && (
+          {(mode || onLater || mentions || searched) && (
             <div className="flex-none">
               <Actions>
                 {mentions && <PageRow name={MENTION} value={undefined} onClick={() => go("mention")} />}
                 {searched && <PageRow name={title} value={undefined} onClick={() => go("offered")} />}
-                {later && (
+                {onLater && (
                   <PageRow
                     name={LATER}
                     value={undefined}
-                    disabled={later.disabled}
                     onClick={() => {
                       close()
-                      later.onOpen()
+                      onLater()
                     }}
                   />
                 )}

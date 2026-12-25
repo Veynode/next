@@ -44,6 +44,8 @@ const PARTS = [
   "browser",
   "displays",
   "mac-apps",
+  "window-keys",
+  "window-keys.exe",
   "holder",
   "screen-relay",
   "window",

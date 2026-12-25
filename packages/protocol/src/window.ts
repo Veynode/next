@@ -7,6 +7,8 @@ import type { DesktopPicture } from "./messages";
 export type WindowBridge = {
   /** What is behind the window shows through it, blurred, wherever the page has no ground of its own. */
   isGlass: boolean;
+  /** Pressed on both sides of the keyboard it sends the window of any app to a chat. Undefined: no key does here. */
+  shotKeys: "⌘" | "Ctrl" | undefined;
   /** The glass and the pages in it are to be light or dark as the app is. */
   setTheme: (theme: "system" | "light" | "dark") => void;
   /** Where the webviews keep what they have: each has to name it. */
@@ -31,7 +33,7 @@ export type WindowBridge = {
 /** A place on the screen, or in the page of the window. */
 export type ScreenBox = { x: number; y: number; width: number; height: number };
 
-/** Both Command keys were pressed over the window of an app: its picture, or why there is none. */
+/** Both Command or Ctrl keys were pressed over the window of an app: its picture, or why there is none. */
 export type WindowShot = { shot: string; app: string } & (
   | { picture: DesktopPicture; problem?: undefined }
   | { picture?: undefined; problem: string }

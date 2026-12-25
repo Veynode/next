@@ -94,7 +94,6 @@ body {
   font: var(--text-xs) / 20px var(--font-sans);
   text-align: left;
   white-space: nowrap;
-  cursor: default;
   /* What is not committed, as in a diff. */
   box-shadow: inset 3px 0 var(--done);
 }
@@ -146,7 +145,6 @@ button[data-slot="blame"] {
     line-height: 24px;
     text-overflow: ellipsis;
     white-space: nowrap;
-    cursor: default;
     transition: background var(--dur-tint) var(--ease-out);
   }
   & [data-side="ours"] {
