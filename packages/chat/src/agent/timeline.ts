@@ -150,7 +150,7 @@ export type TakeoverItem = Base & {
   kind: "takeover"
   takeover: Takeover
   /** What the person said of it. `ended`: its command did, and nobody said how. Undefined while the agent waits. */
-  answer?: "done" | "ended" | "failed" | "skipped" | undefined
+  answer?: "done" | "ended" | "failed" | "skipped" | "declined" | undefined
 }
 export type SecretItem = Base & {
   kind: "secret"
@@ -278,6 +278,7 @@ export function precede(timeline: Timeline, part: LogPart): Timeline {
 }
 
 function handedBack(answer: Given): TakeoverItem["answer"] {
+  if (answer.kind === "decline" && answer.refused) return "declined"
   if (answer.kind !== "handed_back") return "skipped"
   if ("ended" in answer) return "ended"
   return answer.done ? "done" : "failed"

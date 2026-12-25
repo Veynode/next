@@ -16,7 +16,14 @@ import {
 } from "@veynode/chat"
 import { atRest, withComing } from "@veynode/chat/log"
 import { usePage, useStackState } from "@veynode/navigation/react"
-import { type BenchTab, type Mention, type PromptContent, type Session, tabOfTakeover } from "@veynode/protocol"
+import {
+  type BenchTab,
+  type Mention,
+  type PromptContent,
+  REFUSALS_SINCE,
+  type Session,
+  tabOfTakeover,
+} from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -37,7 +44,6 @@ import { ConnectionLine } from "../../../shell/ConnectionLine"
 import { startLike } from "../../../shell/new-chat"
 import { NotConnected } from "../../../shell/NotConnected"
 import { newsOf } from "../../../shell/reach"
-import { TakeoverNotice } from "../../../shell/TakeoverNotice"
 import { tell } from "../../../shell/tell"
 import { contextQuery } from "../queries"
 import { useOpenFile } from "../use-open-file"
@@ -168,7 +174,6 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   const openSteps = useOpenSteps(sessionId)
   const takeovers = useTakeovers(session, place, state.bench.tabs)
   useTakeFromAddress(session, loaded && status === "online", takeovers.onTake)
-  const isOnScreen = session.takeover !== undefined && tabOfTakeover(session.takeover) === undefined
   // A side chat only reads, so there is no mode to choose.
   const shown = useMemo(
     () => (isSide ? { ...state, config: state.config.filter(({ category }) => category !== "mode") } : state),
@@ -183,9 +188,6 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
             action={action}
             composer={
               <div ref={composer}>
-                {takeovers.isHere && isOnScreen && takeovers.taken === session.takeover?.requestId && (
-                  <TakeoverNotice session={session} className="mx-auto mb-2 w-full max-w-3xl" />
-                )}
                 <ComputersNotAllowed sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
                 {!isSide && <SideChatNotice sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />}
                 <FindInstead session={session} />
@@ -381,6 +383,7 @@ function useTakeFromAddress({ id: sessionId, takeover }: Session, isKnown: boole
 function useTakeovers({ id: sessionId, takeover }: Session, place: Place, tabs: BenchTab[]): Takeovers {
   const navigator = useAppNavigator()
   const { isHere, name } = place
+  const refuses = place.view.protocol >= REFUSALS_SINCE
   const computerId = placeKey(place)
   // The page it is on. For a side chat that is the chat it is beside.
   const { sessionId: page = sessionId } = usePage().entry.params
@@ -394,6 +397,7 @@ function useTakeovers({ id: sessionId, takeover }: Session, place: Place, tabs: 
     () => ({
       computer: name,
       isHere,
+      refuses,
       taken: isGone ? undefined : taken,
       running: isGone || !takeover?.runs ? undefined : takeover.requestId,
       onRun: ({ id: requestId, takeover: { terminal } }) =>
@@ -419,6 +423,6 @@ function useTakeovers({ id: sessionId, takeover }: Session, place: Place, tabs: 
         else if (!isHere) navigator.to(sessionPages.computer, { sessionId: page, computerId }, { search: { take: id } })
       },
     }),
-    [navigator, page, bringTab, name, isHere, computerId, isGone, taken, run, sessionId, takeover],
+    [navigator, page, bringTab, name, isHere, refuses, computerId, isGone, taken, run, sessionId, takeover],
   )
 }

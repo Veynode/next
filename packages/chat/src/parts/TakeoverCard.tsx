@@ -1,11 +1,14 @@
-import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react"
-import { Badge, Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Spinner, Sticker } from "@veynode/ui"
+import { CheckIcon, ChevronDownIcon, SquareTerminalIcon, XIcon } from "lucide-react"
+import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Spinner, Sticker } from "@veynode/ui"
 
 import type { ChatTakeover, TakeoverState } from "../model"
 import { useKept } from "./kept"
 
-/** What the person does with a request for help. Giving it back happens where they work (TakeoverBar). */
-export type TakeoverAction = "take" | "run" | "later" | "skip"
+/**
+ * What the person does with a request for help. `done`: they did it on the screen before them. Elsewhere they give it
+ * back where they work (TakeoverBar). `skip`: the agent goes on without it. `decline`: it is not to be done at all.
+ */
+export type TakeoverAction = "take" | "run" | "done" | "later" | "skip" | "decline"
 
 export type TakeoverCardProps = {
   takeover: ChatTakeover
@@ -13,13 +16,15 @@ export type TakeoverCardProps = {
   name?: string | undefined
   /** It can be put off. */
   postpones?: boolean | undefined
-  /** It is done on another page, which the person can go back to. Otherwise it is on the screen in front of them. */
+  /** It can be refused, and not only skipped. */
+  refuses?: boolean | undefined
+  /** It is done on another page, which the person can go to. Otherwise it is on the screen in front of them. */
   away?: boolean | undefined
   onAction?: ((action: TakeoverAction) => void) | undefined
 }
 
-const labels: Record<TakeoverState, string> = {
-  waiting: "Waiting for you",
+/** While it waits, the place alone says enough. */
+const labels: Record<Exclude<TakeoverState, "waiting">, string> = {
   later: "Postponed",
   active: "You are in control",
   running: "Running",
@@ -28,94 +33,121 @@ const labels: Record<TakeoverState, string> = {
   ended: "Ended",
   failed: "Did not work",
   skipped: "Skipped",
+  declined: "Declined",
 }
 
-/** What the person goes back to, by its sticker. */
+/** What the person goes to, by its sticker. */
 const PLACES: Partial<Record<ChatTakeover["sticker"], string>> = { terminal: "terminal", globe: "page" }
 
-function StateBadge({ state }: { state: TakeoverState }) {
-  return (
-    <Badge data-slot="takeover-state" data-state={state} variant="secondary" className="shrink-0 gap-1.5">
-      {state === "waiting" && <span data-state-dot="waiting" />}
-      {state === "later" && <span data-state-dot="idle" />}
-      {(state === "checking" || state === "running") && <Spinner className="size-3" />}
-      {state === "done" && <CheckIcon className="size-3" />}
-      {(state === "failed" || state === "skipped") && <XIcon className="size-3" />}
-      {labels[state]}
-    </Badge>
-  )
+function StateSign({ state }: { state: TakeoverState }) {
+  if (state === "waiting") return <span data-state-dot="waiting" className="flex-none" />
+  if (state === "later") return <span data-state-dot="idle" className="flex-none" />
+  if (state === "active") return <span data-state-dot="done" className="flex-none" />
+  if (state === "checking" || state === "running") return <Spinner className="size-3 flex-none" />
+  if (state === "done") return <CheckIcon aria-hidden className="size-3.5 flex-none" />
+  return state === "ended" ? null : <XIcon aria-hidden className="size-3.5 flex-none" />
 }
 
 /**
- * The agent is stuck on something only the person can do (a login, a code, a system prompt). It
- * says what to do, and on a click why and when that is enough; the person takes over, puts it off,
- * or tells it to find another way. Controlled: the state lives in the model.
+ * The agent is stuck on something only the person can do (a login, a code, a system prompt). It says what to do and on
+ * which computer, and on a click why and when that is enough. The person does it, skips it or refuses it. The buttons
+ * stay where they are while they are at it. Controlled: the state lives in the model.
  */
-export function TakeoverCard({ takeover, name = "", postpones = true, away = true, onAction }: TakeoverCardProps) {
-  const { state, command } = takeover
-  const open = state === "waiting" || state === "later"
+export function TakeoverCard({
+  takeover,
+  name = "",
+  postpones = true,
+  refuses = true,
+  away = true,
+  onAction,
+}: TakeoverCardProps) {
+  const { state, command, place } = takeover
+  const isAtIt = state === "active" || state === "running"
+  const open = state === "waiting" || state === "later" || isAtIt
   const [told, setTold] = useKept(`${name} takeover`, false)
+  const there = PLACES[takeover.sticker] ?? "screen"
+  const act = (action: TakeoverAction) => () => onAction?.(action)
   return (
     <section data-slot="takeover" data-state={state} aria-label={takeover.task}>
       <Collapsible className="flex items-start gap-3" open={told} onOpenChange={setTold}>
-        <Sticker kind={takeover.sticker} size={32} />
+        <Sticker kind={takeover.sticker} size={40} />
         <div className="min-w-0 flex-1">
           <h4 data-fold-row="" className="text-sm font-semibold">
             <CollapsibleTrigger className="flex w-full items-start gap-1 text-left">
-              <span className="min-w-0">{takeover.task}</span>
+              <span className="min-w-0 flex-1">{takeover.task}</span>
               <ChevronDownIcon data-chevron className="h-lh w-4 flex-none text-muted-foreground" />
             </CollapsibleTrigger>
           </h4>
-          <div className="mt-1.5 flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
-            <StateBadge state={state} />
-            <span className="truncate">{takeover.place}</span>
+          <div data-slot="takeover-state">
+            <StateSign state={state} />
+            <span className="truncate">{state === "waiting" ? place : `${labels[state]} · ${place}`}</span>
           </div>
           <CollapsibleContent>
             <div className="flex flex-col gap-0.5 pt-2.5 text-sm text-muted-foreground">
-              <p>{takeover.reason}</p>
-              <p>Done when: {takeover.until}</p>
+              {takeover.reason && <p>{takeover.reason}</p>}
+              {takeover.until && <p>Done when: {takeover.until}</p>}
               {state === "waiting" && takeover.waited && <p>{takeover.waited}</p>}
             </div>
           </CollapsibleContent>
         </div>
       </Collapsible>
       {command !== undefined && (
-        <code data-slot="takeover-command" aria-label="Command">
-          {command}
-        </code>
+        <div data-slot="takeover-command">
+          <code aria-label="Command">{command}</code>
+          {(state === "waiting" || state === "later") && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Open the terminal"
+              title="Open the terminal"
+              onClick={act("take")}
+            >
+              <SquareTerminalIcon />
+            </Button>
+          )}
+        </div>
       )}
       {takeover.note && <p className="text-sm text-muted-foreground">You said: {takeover.note}</p>}
       {open && (
-        <div className="flex items-center gap-2">
-          {/* Its words, not its unseen edge, line up with the card. */}
-          <Button variant="ghost" className="mr-auto -ml-3" onClick={() => onAction?.("skip")}>
-            Another way
-          </Button>
-          {state === "waiting" && postpones && (
-            <Button variant="outline" onClick={() => onAction?.("later")}>
-              Later
+        <div data-slot="takeover-ways">
+          {/* What runs already is ended where it runs. */}
+          {state !== "running" && (
+            <>
+              {refuses && (
+                <Button
+                  variant="ghost"
+                  className="text-muted-foreground"
+                  title="It is not to be done, and not in another way either"
+                  onClick={act("decline")}
+                >
+                  Decline
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                className="text-muted-foreground"
+                title="The agent goes on without it, or finds another way"
+                onClick={act("skip")}
+              >
+                Skip
+              </Button>
+              {state === "waiting" && postpones && (
+                <Button variant="ghost" className="text-muted-foreground" onClick={act("later")}>
+                  Later
+                </Button>
+              )}
+            </>
+          )}
+          {isAtIt ? (
+            <Button data-takeover-return variant="outline" className="ml-auto" onClick={act("take")}>
+              Back to the {there}
+            </Button>
+          ) : (
+            <Button className="ml-auto" onClick={act(command !== undefined ? "run" : away ? "take" : "done")}>
+              {command !== undefined ? "Run" : away ? `Open the ${there}` : "Done"}
             </Button>
           )}
-          {command !== undefined && (
-            <Button variant="outline" onClick={() => onAction?.("take")}>
-              Open terminal
-            </Button>
-          )}
-          <Button onClick={() => onAction?.(command === undefined ? "take" : "run")}>
-            {command !== undefined ? "Run" : takeover.sticker === "globe" ? "Open the page" : "Take over"}
-          </Button>
         </div>
-      )}
-      {(state === "active" || state === "running") && away && (
-        <Button data-takeover-return variant="outline" className="w-full" onClick={() => onAction?.("take")}>
-          Back to the {PLACES[takeover.sticker] ?? "screen"}
-        </Button>
-      )}
-      {/* As high as the buttons that were there. */}
-      {state === "active" && !away && (
-        <p className="flex h-8 items-center text-sm text-muted-foreground">
-          <span className="truncate">Do it on this screen, then press Done below</span>
-        </p>
       )}
     </section>
   )
