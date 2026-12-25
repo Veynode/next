@@ -323,8 +323,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#letters = around.letters;
     this.#scheduled = around.scheduled;
     this.#appear = around.appear;
-    // A side chat has no Details to take it back in: there it ends with the node or with the tab.
-    const consent = new Consent(parent ? undefined : this.allowances);
+    const consent = new Consent(this.allowances);
     this.#pages = {
       ...{ web: around.web, isVeynode: around.isVeynode, isTaken: around.isTaken },
       ...{ consent, pointer: program, cwd: record.session.cwd },

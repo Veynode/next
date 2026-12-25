@@ -109,7 +109,7 @@ export abstract class BaseSession {
   readonly bench: Bench;
   readonly terminals: Terminals;
   readonly apps: SessionApps;
-  /** What the person allows here until they take it back, also after a restart. */
+  /** What the person allows here until they take it back. */
   protected readonly allowances: Allowances;
   /** What its agent uses now. */
   protected readonly atWork: AtWork;
@@ -157,10 +157,13 @@ export abstract class BaseSession {
       terminals,
       main && { ...main, onChange: (terminal) => this.over || listener.onState(id, { terminal }) },
     );
-    this.allowances = new Allowances(() => this.tellAllowed(), {
-      events: (...types) => this.events.only(types),
-      log: (entry) => this.log(entry),
-    });
+    const kept = {
+      events: (...types: SessionEvent["type"][]) => this.events.only(types),
+      log: (entry: SessionEntry) => this.log(entry),
+    };
+    // A side chat has no Details to take it back in: there it ends with the node or with the tab.
+    const isSide = record.session.parentSessionId !== undefined;
+    this.allowances = new Allowances(() => this.tellAllowed(), isSide ? undefined : kept);
     this.apps = new SessionApps(servers, {
       allowances: this.allowances,
       where: { folder: cwd, alone: noFolder === true },
@@ -169,8 +172,7 @@ export abstract class BaseSession {
         if (!(await this.mayRead(at))) throw new Error("This file is outside the chat's folder");
         return realPath(at);
       },
-      events: (...types) => this.events.only(types),
-      log: (entry) => this.log(entry),
+      ...kept,
       ask: (toolCall, options, signal) => this.askForApp(toolCall, options, signal),
       keepView: (view) => {
         // It would make the folder of a chat again that was deleted.
