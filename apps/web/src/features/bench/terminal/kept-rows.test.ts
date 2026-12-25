@@ -82,3 +82,18 @@ test("what a program prints that does not draw again comes out as without it", a
   }
   expect(await printed(true)).toEqual(await printed(false))
 })
+
+test("a program that goes up by the rows its text has in the new width takes nothing with it either", async () => {
+  const text = `? ${PATH}\r\n  first\r\n  second`
+  const one = await terminal(60, `one\r\ntwo\r\n${text}`)
+  // 45 letters: one row, then two. It clears each row on its way.
+  one.resize(30, `${"\x1b[2K\x1b[A".repeat(3)}\x1b[2K\x1b[G${text}`)
+  one.resize(60)
+  expect(one.text()).toBe(`one\ntwo\n${text.replaceAll("\r", "")}`)
+})
+
+test("one that goes up and on in the same column finds it", async () => {
+  const one = await terminal(20, "one ....\r\ntwo ....")
+  one.resize(30, "\x1b[A\x1b[4Ddone")
+  expect(one.text()).toBe("one done\ntwo ....")
+})

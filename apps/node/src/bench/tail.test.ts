@@ -54,3 +54,12 @@ test("it knows with which size each piece was printed, also once the first ones 
   tail.resize({ cols: 40, rows: 24 });
   expect(tail.sizeAt(tail.start)).toEqual({ cols: 50, rows: 24, until: tail.end });
 });
+
+test("it knows all sizes of an edge that is dragged to and fro", () => {
+  const tail = new Tail(0, { cols: 200, rows: 24 });
+  for (let cols = 199; cols > 0; cols--) {
+    tail.append(bytes("x"));
+    tail.resize({ cols, rows: 24 });
+  }
+  expect(tail.sizeAt(0)).toEqual({ cols: 200, rows: 24, until: 1 });
+});

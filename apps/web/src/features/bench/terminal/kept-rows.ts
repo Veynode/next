@@ -57,19 +57,22 @@ export class KeptRows {
     // It draws from the start of a line on, or it does something else.
     const start = known.row + down
     if (down >= 0 || start < 0 || known.goesOn[start]) return
-    let top = this.#lineAt(core.getCursor().row)
+    const { row: at, col } = core.getCursor()
+    let top = this.#lineAt(at)
     // Ghostty may leave the cursor a row too high in its line.
     const row = top + Math.floor(known.cells / core.getCols())
-    for (let at = known.row; at > start && top > 0; at--) if (!known.goesOn[at]) top = this.#lineAt(top - 1)
+    for (let one = known.row; one > start && top > 0; one--) if (!known.goesOn[one]) top = this.#lineAt(top - 1)
     if (this.#goesOn(top)) return
     const missing = -down - (row - top)
+    // It may know the new width, and go up by the rows there are now: then none is too many.
+    if (missing < 0 && at + down >= 0 && !this.#goesOn(at + down)) return
     const last = core.getRows() - 1
     // At the end of the screen there is only room for them when all goes up.
     const over = Math.max(0, row + missing + lowest - last)
     const change = missing < 0 ? `\x1b[${-missing}M` : missing > 0 ? `\x1b[${missing}L` : ""
     if (over > top) return
     core.writeString(
-      `${over > 0 ? goTo(last) + "\n".repeat(over) : ""}${goTo(top - over)}${change}${goTo(row + missing - over)}`,
+      `${over > 0 ? goTo(last) + "\n".repeat(over) : ""}${goTo(top - over)}${change}${goTo(row + missing - over, col)}`,
     )
   }
 
@@ -84,4 +87,4 @@ export class KeptRows {
   }
 }
 
-const goTo = (row: number) => `\x1b[${row + 1};1H`
+const goTo = (row: number, col = 0) => `\x1b[${row + 1};${col + 1}H`

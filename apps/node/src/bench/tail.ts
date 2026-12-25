@@ -6,10 +6,11 @@ const LINE = 4096;
 const NEWLINE = 0x0a;
 const ESCAPE = 0x1b;
 /**
- * So many changes of its size are remembered, about two drags of an edge. A page that opens it goes through all of them,
- * and wraps its lines anew each time.
+ * So many changes of its size are remembered: one drag of an edge makes up to a hundred. A page that opens it goes
+ * through all of them, and wraps its lines anew each time. What was printed before them is shown in the oldest size,
+ * where a prompt that was drawn again takes lines with it.
  */
-const SIZES = 32;
+const SIZES = 512;
 
 export type Grid = { cols: number; rows: number };
 
