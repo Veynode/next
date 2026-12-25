@@ -191,6 +191,37 @@ test("what was taken away stays away without a connection, and the next one is t
   }
 })
 
+test("a page in a hidden tab draws words seldom, but the end of a turn at once, and all of it when it is shown", async () => {
+  jest.useFakeTimers()
+  const before = Object.getOwnPropertyDescriptor(globalThis, "document")
+  Object.defineProperty(globalThis, "document", { value: { visibilityState: "hidden" }, configurable: true })
+  try {
+    const { store, sockets } = setup()
+    store.subscribeSession("s", () => {})
+    const [socket] = sockets
+    socket!.hello()
+    socket!.say({ id: 1, result: { state, events: [say(1, "a")] } })
+    await settled()
+    expect(textOf(store)).toEqual(["a"])
+    const hear = (...entries: SessionEvent[]) => {
+      socket!.say({ event: "log", sessionId: "s", entries })
+      jest.advanceTimersByTime(100)
+    }
+    hear(say(2, "b"))
+    expect(textOf(store)).toEqual(["a"])
+    store.seen()
+    expect(textOf(store)).toEqual(["ab"])
+    hear(say(3, "c"))
+    expect(textOf(store)).toEqual(["ab"])
+    hear({ seq: 4, at: 4, type: "turn_end", stopReason: "end_turn" })
+    expect(textOf(store)[0]).toBe("abc")
+  } finally {
+    if (before) Object.defineProperty(globalThis, "document", before)
+    else Reflect.deleteProperty(globalThis, "document")
+    jest.useRealTimers()
+  }
+})
+
 test("a prompt whose answer was lost is asked for again with the next connection, under the same id", async () => {
   jest.useFakeTimers()
   try {
