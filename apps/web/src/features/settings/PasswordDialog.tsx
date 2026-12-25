@@ -18,8 +18,8 @@ export const PasswordDialog: OverlayComponent = ({ close }) => {
   const changing = useAccountChange("account/change_password", close)
   const currentField = useShake(changing.error)
   const newField = useRef<HTMLInputElement>(null)
-  const change = (current: string, password: string) => {
-    const problem = passwordProblem(password, email)
+  const change = async (current: string, password: string) => {
+    const problem = await passwordProblem(password, email).catch((error: Error) => error.message)
     if (problem === undefined) return changing.mutate({ current, password, others })
     toast.error(problem)
     shake(newField.current!)
@@ -34,7 +34,7 @@ export const PasswordDialog: OverlayComponent = ({ close }) => {
         onSubmit={(e) => {
           e.preventDefault()
           const form = e.currentTarget
-          if (!changing.isPending) change(passwordIn(form, "current"), passwordIn(form))
+          if (!changing.isPending) void change(passwordIn(form, "current"), passwordIn(form))
         }}
       >
         <Whose email={email} />

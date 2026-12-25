@@ -200,7 +200,7 @@ export class AccountClient {
   }
 
   async signUp({ email, password, gateway }: Params<"account/sign_up">): Promise<SignedInAs> {
-    const problem = passwordProblem(password, email);
+    const problem = await passwordProblem(password, email);
     if (problem) throw new Error(problem);
     const { ask, keys } = await this.#begin(email, password, gateway);
     const [name = ""] = email.split("@");
@@ -259,7 +259,7 @@ export class AccountClient {
 
   /** `token`: what is in the link that was mailed. */
   async reset({ token, email, password }: { token: string; email: string; password: string }): Promise<SignedInAs> {
-    const problem = passwordProblem(password, email);
+    const problem = await passwordProblem(password, email);
     if (problem) throw new Error(problem);
     const { ask, keys } = await this.#begin(email, password);
     await ask.post("/api/auth/reset-password", { token, email, newPassword: keys.authKey });
@@ -351,7 +351,7 @@ export class AccountClient {
 
   async changePassword({ current, password, others }: Params<"account/change_password">): Promise<void> {
     const { ask, email } = this.#whole();
-    const problem = passwordProblem(password, email);
+    const problem = await passwordProblem(password, email);
     if (problem) throw new Error(problem);
     const before = await keysOfPassword(email, current);
     const root = await openTyped(ask, email, before);

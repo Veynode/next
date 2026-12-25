@@ -57,7 +57,7 @@ export const createWrapKey = (): Promise<CryptoKey> =>
 export const PASSWORD_LENGTH = { least: 12, most: 128 };
 
 /** The gateway never sees the password, so this is the only place that looks at it. */
-export function passwordProblem(password: string, email: string): string | undefined {
+export async function passwordProblem(password: string, email: string): Promise<string | undefined> {
   const { least, most } = PASSWORD_LENGTH;
   const { length } = [...password.normalize("NFKC")];
   if (length < least) return `The password needs at least ${least} characters`;
@@ -65,7 +65,18 @@ export function passwordProblem(password: string, email: string): string | undef
   const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
   const [name = ""] = email.trim().split("@");
   if (name.length >= 4 && plain(password).includes(plain(name))) return "The password should not have your email in it";
-  return undefined;
+  return (await isCommon(password)) ? "Too many people use this password. Choose another one" : undefined;
+}
+
+async function isCommon(password: string): Promise<boolean> {
+  // Only who sets a password needs it.
+  const { COMMON_PASSWORDS } = await import("./common-passwords");
+  const common = fromBase64Url(COMMON_PASSWORDS);
+  const text = new TextEncoder().encode(password.normalize("NFKC").toLowerCase());
+  const [a, b, c] = new Uint8Array(await subtle.digest("SHA-256", text));
+  for (let at = 0; at < common.length; at += 3)
+    if (common[at] === a && common[at + 1] === b && common[at + 2] === c) return true;
+  return false;
 }
 
 async function seal(key: CryptoKey, plain: Bytes, context?: Bytes): Promise<string> {

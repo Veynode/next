@@ -11,6 +11,7 @@ and programs in it, among them Bun, which it runs on. Besides:
 
 - relay-engine, for the remote desktop of a Mac, is a program of its own that has x264 in it. As a whole it is under the
   GNU General Public License, version 3 (see LICENSE-GPL). screen-relay/licenses/SOURCES says what it is built from.
+- The list of common passwords (MIT, Copyright (c) 2018 Daniel Miessler), from SecLists, in packages/crypto
 - Components of AI Elements (Apache-2.0, Copyright 2023 Vercel, Inc.), changed, in packages/ui
 - Components of shadcn/ui (MIT, Copyright (c) 2023 shadcn), changed, in packages/ui
 - The fonts of KaTeX (SIL Open Font License 1.1, Copyright (c) 2009-2010 Design Science, Inc., Copyright (c) 2014-2018
