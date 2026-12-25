@@ -813,6 +813,11 @@ html[data-stack-tight] [data-slot="dialog-content"] {
 [data-slot="dialog-body"]:has([data-slot="dialog-scroll"][data-tall]) {
   grid-template-rows: minmax(0, 1fr);
 }
+/* Too high for the room there is, a dialog on a phone scrolls. With `hidden`, as a card has it, the grid would squeeze
+   the cards to nothing before that. */
+[data-slot="dialog-body"] > [data-slot="card"] {
+  overflow: clip;
+}
 /* Closed, it fades as it goes, together with what is behind it. It sets off slowly, as all that leaves: with a curve that
    is quick at first it was gone in three frames, and looked as if it had not moved at all. */
 :is([data-slot="drawer-popup"], [data-slot="drawer-overlay"])[data-ending-style] {
