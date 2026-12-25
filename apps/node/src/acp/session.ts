@@ -1015,6 +1015,7 @@ export class AgentSession extends BaseSession implements Correspondent {
         once: false,
         always: { id: `chat ${id}`, title: `Read “${chat.title}”` },
         about: "chat",
+        bypassed: true,
       });
     const told = transcriptOf(this.#logOf(id), (file) => this.store.keepFile(this.session.id, file).uri, {
       share: SHARE_OF_OTHERS,
@@ -1996,7 +1997,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     const isMode = config.some(({ id, category }) => id === configId && category === "mode");
     const bypassed = isMode ? chosen === BYPASS : undefined;
     // It ends at once: what the agent asks before it has answered is for the person.
-    const ends = isMode && !bypassed && this.#isBypassed;
+    const ends = isMode && this.#isBypassed && chosen !== config.find(({ id }) => id === configId)?.currentValue;
     if (ends) this.#setState({ config }, false);
     this.#endsBypass ||= ends;
     try {
@@ -2038,11 +2039,12 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /**
-   * The same for what Veynode itself asks before the agent uses apps and pages. Not in a run of a task, where the person
-   * only let it change things, nor after Stop until they go on.
+   * The same for what Veynode itself asks, such as before the agent uses apps and pages. In a run of a task it goes by
+   * what the person lets that one change. Not after Stop until they go on.
    */
   get #asksNothing(): boolean {
-    return this.#isBypassed && !this.#cancelled && !this.session.run;
+    if (this.#cancelled) return false;
+    return this.session.run ? this.#task?.changes === "allowed" : this.#isBypassed;
   }
 
   #withBypass(config: SessionConfigOption[], isOn = this.#isBypassed): SessionConfigOption[] {

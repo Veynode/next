@@ -125,6 +125,7 @@ function startChat(office: Office): OwnTool {
         title: `Start a chat with ${one.name}`,
         text: `In ${place}${model === undefined ? "" : `, with the model ${chosen?.name ?? model}`}. ${changes ? `${CHANGES[changes]}. ` : ""}The two chats can then write to each other, and read what was said.${changes === "allowed" ? "" : " Always covers any later chat, with any agent and in any folder."}\n\n${message}`,
         once: changes === "allowed" ? "always" : true,
+        bypassed: true,
       });
       mustHaveRoom();
       const id = office.begin(one.id, place, message, { title, reports: report, model: chosen?.id ?? model, changes });
@@ -159,6 +160,7 @@ function sendToChat(office: Office): OwnTool {
           title: "Write to another chat",
           text: `The agent wants to write to “${chat.title}”, whose agent then goes on with that. From then on the two can write to each other, and read what was said. The first message:\n\n${message}`,
           once: "always",
+          bypassed: true,
         });
         office.link(id);
       }
@@ -168,6 +170,7 @@ function sendToChat(office: Office): OwnTool {
           title: "Let two chats go on",
           text: `This chat and “${chat.title}” have written to each other for a while, without a word of yours. The next message:\n\n${message}`,
           once: "always",
+          bypassed: true,
         });
         office.goOn(id);
       }
