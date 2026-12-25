@@ -81,6 +81,23 @@ body,
     0 8px 28px rgb(11 13 18 / 0.07),
     0 0 0 1px var(--sheet-edge);
 }
+/* A page with nothing beside it, such as the sign-in: on a wide screen a sheet in the middle of the paper, as large as
+   what is on it. On a phone it is the screen. While it only waits there is no sheet, which would then grow. */
+[data-slot="lone-page"] {
+  background: var(--background);
+  @variant md {
+    background: var(--paper);
+  }
+}
+@variant md {
+  [data-slot="lone-sheet"]:not(:has([data-slot="waiting-page"])) {
+    border-radius: var(--corner-dialog);
+    background: var(--background);
+    box-shadow:
+      0 8px 28px rgb(11 13 18 / 0.07),
+      0 0 0 1px var(--sheet-edge);
+  }
+}
 /* It changes with each move while the edge of the sidebar is dragged. Handed down, it would have all of the app styled
    again each time, so what is as wide as the sidebar says so itself (primitives/sidebar.tsx). */
 @property --sidebar-width {

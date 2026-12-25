@@ -22,63 +22,65 @@ export function Gate() {
   const [link, setLink] = useAtom(mailedLink)
   const isUnsaved = useAtomValue(unsavedCode) !== undefined
   return (
-    <LonePage role="main" className="bg-background">
+    <LonePage role="main" data-slot="lone-page">
       <div className="h-full overflow-y-auto overscroll-contain">
         {/* The keyboard takes its room from the end, so that what is in the middle stays in the middle. */}
-        <div className="mx-auto flex min-h-full w-full max-w-md flex-col items-center justify-center gap-6 px-4 pt-[calc(var(--stack-inset-top,0px)+24px)] pb-[calc(var(--stack-inset-bottom,0px)+var(--stack-keyboard,0px)+24px)]">
-          {!isSecureContext ? (
-            <Lost
-              mood="failed"
-              title="This address needs https"
-              detail="Without it a browser cannot encrypt what goes to your computers."
-            />
-          ) : !link ? (
-            <Account>
-              {({ email }) =>
-                isUnsaved ? (
-                  <Entry>
-                    <UnsavedCode email={email} />
-                  </Entry>
-                ) : (
-                  <FirstComputer email={email} />
-                )
-              }
-            </Account>
-          ) : link.is === "phone" ? (
-            // Loaded again, the page would not know any more what it has scanned.
-            <div data-unfinished="" className="contents">
-              <Scanned of={link.key} onDone={() => setLink(undefined)} />
-            </div>
-          ) : link.is === "login" ? (
-            // Loaded again, the page would not know any more which computer waits.
-            <div data-unfinished="" className="contents">
+        <div className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center px-4 pt-[calc(var(--stack-inset-top,0px)+24px)] pb-[calc(var(--stack-inset-bottom,0px)+var(--stack-keyboard,0px)+24px)] md:px-0">
+          <div data-slot="lone-sheet" className="flex w-full flex-col items-center gap-6 md:p-8">
+            {!isSecureContext ? (
+              <Lost
+                mood="failed"
+                title="This address needs https"
+                detail="Without it a browser cannot encrypt what goes to your computers."
+              />
+            ) : !link ? (
               <Account>
-                {({ email }) => (
-                  <>
-                    <LetIn asking={link.asking} email={email} onDone={() => setLink(undefined)} />
-                    <Leave email={email} />
-                  </>
-                )}
-              </Account>
-            </div>
-          ) : (
-            <Entry>
-              {link.is === "reset" ? (
-                <SignIn token={link.token} onDone={() => setLink(undefined)} />
-              ) : (
-                <>
-                  {link.is === "verified" ? (
-                    <Heading title="Your email is verified">Go on where you signed up.</Heading>
+                {({ email }) =>
+                  isUnsaved ? (
+                    <Entry>
+                      <UnsavedCode email={email} />
+                    </Entry>
                   ) : (
-                    <Heading title="This link is not good any more">Sign in, or ask for a new one there.</Heading>
+                    <FirstComputer email={email} />
+                  )
+                }
+              </Account>
+            ) : link.is === "phone" ? (
+              // Loaded again, the page would not know any more what it has scanned.
+              <div data-unfinished="" className="contents">
+                <Scanned of={link.key} onDone={() => setLink(undefined)} />
+              </div>
+            ) : link.is === "login" ? (
+              // Loaded again, the page would not know any more which computer waits.
+              <div data-unfinished="" className="contents">
+                <Account>
+                  {({ email }) => (
+                    <>
+                      <LetIn asking={link.asking} email={email} onDone={() => setLink(undefined)} />
+                      <Leave email={email} />
+                    </>
                   )}
-                  <Button variant="outline" size="lg" onClick={() => setLink(undefined)}>
-                    Open Veynode here
-                  </Button>
-                </>
-              )}
-            </Entry>
-          )}
+                </Account>
+              </div>
+            ) : (
+              <Entry>
+                {link.is === "reset" ? (
+                  <SignIn token={link.token} onDone={() => setLink(undefined)} />
+                ) : (
+                  <div className="flex flex-col items-center gap-6 py-4">
+                    {link.is === "verified" ? (
+                      <Heading title="Your email is verified">Go on where you signed up.</Heading>
+                    ) : (
+                      <Heading title="This link is not good any more">Sign in, or ask for a new one there.</Heading>
+                    )}
+                    <Button variant="outline" size="lg" onClick={() => setLink(undefined)}>
+                      Open Veynode here
+                    </Button>
+                  </div>
+                )}
+              </Entry>
+            )}
+          </div>
         </div>
       </div>
     </LonePage>
@@ -126,11 +128,12 @@ const FirstComputer = ({ email }: { email: string }) => (
   </>
 )
 
+/** What follows the logo has room of its own over and under it, which the sheet has already. */
 const Entry = ({ children }: { children: ReactNode }) => (
-  <>
-    <Logo size={88} />
+  <div className="flex w-full flex-col items-center gap-2 md:-mb-4">
+    <Logo size={72} />
     {children}
-  </>
+  </div>
 )
 
 /** Who is in the wrong account gets out of it here: there is no Settings yet. */

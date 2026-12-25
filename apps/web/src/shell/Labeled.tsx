@@ -19,10 +19,12 @@ type PasswordFieldProps = Omit<ComponentProps<typeof Input>, "id" | "type"> & {
   label?: string
   /** What a password manager does with it. */
   autoComplete: "current-password" | "new-password"
+  /** Across from its name. The Tab key comes there after the field. */
+  aside?: ReactNode
 }
 
 /** It can be looked at: nobody is asked to write a new one twice, and on a phone it is easily another one. */
-export function PasswordField({ label = "Password", ...props }: PasswordFieldProps) {
+export function PasswordField({ label = "Password", aside, ...props }: PasswordFieldProps) {
   const [isShown, setShown] = useState(false)
   return (
     <Labeled label={label}>
@@ -50,6 +52,7 @@ export function PasswordField({ label = "Password", ...props }: PasswordFieldPro
           >
             {isShown ? <EyeOffIcon /> : <EyeIcon />}
           </Button>
+          {aside && <div className="absolute right-0 bottom-full mb-1.5 flex h-5 items-center">{aside}</div>}
         </div>
       )}
     </Labeled>

@@ -104,7 +104,7 @@ export function AddComputer() {
           </Way>
         </TabsContent>
       </Tabs>
-      <p className="px-3 text-muted-foreground [&_b]:font-medium [&_b]:text-foreground">
+      <p className="px-3 text-sm text-muted-foreground [&_b]:font-medium [&_b]:text-foreground">
         If the terminal asks whether to add or move this computer, it waits for you: type <b>y</b> and press Enter.
       </p>
       {error && code === undefined ? (
