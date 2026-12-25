@@ -3,6 +3,7 @@ import { uncovered } from "@veynode/chat"
 import { useMode } from "@veynode/navigation/react"
 import type { Session } from "@veynode/protocol"
 import { wordsIn } from "@veynode/protocol/search"
+import { DRAWN_AHEAD } from "@veynode/virtual-list"
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { useOfSession, usePlace } from "../../../data/node"
@@ -11,12 +12,14 @@ import { markWords, rangesIn } from "../../../shell/marks"
 import { findQuery } from "../queries"
 import { beginAt, lastSaid, outOfView, stepFrom } from "./find-steps"
 import { backToComposer, type Finding } from "./finding"
-import { goToEntry, rowOfEntry } from "./go-to-entry"
+import { goToEntry, rowOfEntry, stayIn } from "./go-to-entry"
 
 /** Until the person has stopped typing. */
 const TYPING_MS = 150
-const ROWS = "[data-row]"
+const ROWS = `[data-row]:not(${DRAWN_AHEAD})`
 const TALK = '[data-slot="transcript-viewport"]'
+/** With the button that goes to its end. */
+const AROUND_TALK = '[data-slot="transcript"]'
 /** What the reader does in the talk by themselves. */
 const ACTS = ["wheel", "touchmove", "pointerdown", "keydown"] as const
 
@@ -50,6 +53,7 @@ export function FindInTalk({
   const orMost = finding.seq !== undefined && asked === finding.text.trim()
   const { data } = useQuery(findQuery(sessionId, asked, said, orMost))
   const found = asked ? data?.found : undefined
+  const isNone = data?.text === asked && data.found.length === 0
   /** The entry of the message that is shown. */
   const [now, setNow] = useState(finding.seq)
   const at = found?.findIndex(({ seq }) => seq === now) ?? -1
@@ -59,7 +63,9 @@ export function FindInTalk({
   const waiting = useRef<() => void>(undefined)
   const rowNow = () => {
     const id = now === undefined ? undefined : rowOfEntry(sessionId, now)
-    return id === undefined ? undefined : (box.current?.querySelector(`[data-row="${CSS.escape(id)}"]`) ?? undefined)
+    return id === undefined
+      ? undefined
+      : (box.current?.querySelector(`${ROWS}[data-row="${CSS.escape(id)}"]`) ?? undefined)
   }
   const isNow = useEffectEvent((row: Element) => row === rowNow())
   const drawn = useEffectEvent(() => {
@@ -69,10 +75,11 @@ export function FindInTalk({
   })
   useEffect(() => {
     if (!box.current) return
-    const marks = markWords(box.current, ROWS, wordsIn(asked), (row) => isNow(row), drawn)
+    // Some of the words alone are not what was looked for.
+    const marks = markWords(box.current, ROWS, isNone ? [] : wordsIn(asked), (row) => isNow(row), drawn)
     marking.current = marks
     return () => marks.stop()
-  }, [box, asked])
+  }, [box, asked, isNone])
   useEffect(() => marking.current?.renew(), [now])
 
   /** The entry up to which the reader has come. It stays while they type on, though that takes them elsewhere. */
@@ -81,13 +88,15 @@ export function FindInTalk({
     const el = box.current
     if (!el) return
     const act = ({ target }: Event) => {
-      if (target instanceof Element && target.closest(TALK)) reader.current = undefined
+      if (!(target instanceof Element && target.closest(AROUND_TALK))) return
+      reader.current = undefined
+      there.stay(sessionId)
     }
     for (const name of ACTS) el.addEventListener(name, act, { passive: true, capture: true })
     return () => {
       for (const name of ACTS) el.removeEventListener(name, act, { capture: true })
     }
-  }, [box])
+  }, [box, there, sessionId])
   const readerAt = () => {
     const talk = box.current?.querySelector(TALK)
     if (!talk) return Infinity
@@ -96,6 +105,13 @@ export function FindInTalk({
     const { items, later = Infinity } = there.session(sessionId).timeline
     return (items.find(({ id }) => id === below?.dataset.row)?.seq ?? later) - 1
   }
+
+  /** What the person wants last counts: other words and closing the bar end a step that is still on its way. */
+  const stay = () => {
+    waiting.current = undefined
+    stayIn(sessionId)
+  }
+  useEffect(() => () => stayIn(sessionId), [sessionId])
 
   /** `index`: to that one of its words. Without it to the first, unless the reader is to stay where some are seen. */
   const goTo = (seq: number, index?: number, stays = false) => {
@@ -180,7 +196,10 @@ export function FindInTalk({
         asComposer
         label="Find in chat"
         text={text}
-        onText={setText}
+        onText={(next) => {
+          stay()
+          setText(next)
+        }}
         found={found && { count: found.length, at: Math.max(at, 0) + 1, more: data?.more }}
         onStep={step}
         onClose={close}

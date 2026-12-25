@@ -136,7 +136,7 @@ export function AgentTranscript({
   // Not what was asked for before it was here.
   const [showed] = useState(shows)
   useEffect(() => {
-    if (shows && shows !== showed) goTo.current?.(shows.id, shows.place)
+    return shows && shows !== showed ? goTo.current?.(shows.id, shows.place) : undefined
   }, [shows, showed])
 
   return (

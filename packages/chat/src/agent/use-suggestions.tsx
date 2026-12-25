@@ -1,7 +1,7 @@
 import type { Command } from "@veynode/protocol"
-import { fileSticker, Sticker } from "@veynode/ui"
+import { fileSticker, Sticker, useChoice } from "@veynode/ui"
 import { cn } from "cn"
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react"
+import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react"
 
 import { askedAt, pathMention } from "./asked"
 
@@ -61,8 +61,6 @@ type Options = {
 
 /** What a name that is being written could be: arrows move, Enter and Tab take, Escape closes. */
 export function useSuggestions({ text, caret, commands, named, mentions, onTake }: Options) {
-  const id = useId()
-  const [at, setAt] = useState(0)
   const [closed, setClosed] = useState<string>()
   const asked = closed === text ? undefined : askedAt(text, caret)
   const words = asked?.words
@@ -92,22 +90,20 @@ export function useSuggestions({ text, caret, commands, named, mentions, onTake 
           // They may still be those for the letters before.
           ...(mentions?.paths ?? []).filter(has).map(pathRow),
         ]
-  const current = Math.min(at, found.length - 1)
-  const chosen = found[current]
-  const optionId = (one: Suggestion) => `${id}-${one.id.replace(/\s/g, "_")}`
+  const { chosen: at, choose, step, listId: id, optionId } = useChoice(found.map((one) => one.id))
+  const chosen = found.find((one) => one.id === at)
   const take = (one: Suggestion) => {
     if (!asked) return
     // Behind the space, also one that is there: the name is over then.
     onTake(asked.from, text[asked.to] === " " ? asked.to + 1 : asked.to, `${one.text} `)
-    setAt(0)
+    choose(undefined)
   }
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (!chosen || !asked) return
     const isWhole = chosen.text.toLowerCase() === asked.sign + asked.words
-    if (event.key === "ArrowDown") setAt((current + 1) % found.length)
-    else if (event.key === "ArrowUp") setAt((current + found.length - 1) % found.length)
-    else if (event.key === "Escape") setClosed(text)
+    if (step(event) !== undefined) return
+    if (event.key === "Escape") setClosed(text)
     // A name written out is sent as it is.
     else if (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey && !isWhole)) take(chosen)
     else return
@@ -123,19 +119,19 @@ export function useSuggestions({ text, caret, commands, named, mentions, onTake 
       aria-label={asked?.sign === "@" ? "Mentions" : "Commands"}
       id={id}
     >
-      {found.map((one, i) => (
+      {found.map((one) => (
         <li
           key={one.id}
-          id={optionId(one)}
+          id={optionId(one.id)}
           role="option"
-          aria-selected={i === current}
-          ref={i === current ? (row) => row?.scrollIntoView({ block: "nearest" }) : undefined}
+          aria-selected={one === chosen}
+          ref={one === chosen ? (row) => row?.scrollIntoView({ block: "nearest" }) : undefined}
           className={cn(
             "flex gap-2 rounded-xl px-2 py-1.5 text-sm",
             one.icon ? "items-center" : "items-baseline",
-            i === current && "bg-accent",
+            one === chosen && "bg-accent",
           )}
-          onPointerMove={() => setAt(i)}
+          onPointerMove={() => choose(one.id)}
           // Before the words lose the focus.
           onMouseDown={(event) => {
             event.preventDefault()
@@ -152,7 +148,7 @@ export function useSuggestions({ text, caret, commands, named, mentions, onTake 
   return {
     list,
     onKeyDown,
-    open: chosen && { id, option: optionId(chosen) },
+    open: chosen && { id, option: optionId(chosen.id) },
     /** Words that were not typed ask for nothing. */
     close: setClosed,
   }

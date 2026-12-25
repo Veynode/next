@@ -1,9 +1,10 @@
-import type { VirtualListHandle } from "@veynode/virtual-list"
+import { DRAWN_AHEAD, type VirtualListHandle } from "@veynode/virtual-list"
 import { type RefObject, useEffect, useMemo } from "react"
 
 /** Finds what is to be seen in a row that is drawn, such as a word. Undefined when it is not there, or not yet. */
 export type PlaceInRow = (row: HTMLElement) => Range | undefined
-export type GoTo = (id: string, place?: PlaceInRow) => void
+/** Returns what ends it: nothing is brought into view any more, and a reader who is at the end follows it again. */
+export type GoTo = (id: string, place?: PlaceInRow) => () => void
 
 /** So long a row may take to come, and what is in it to be drawn. */
 const LONGEST = 2000
@@ -41,13 +42,26 @@ function showInBoxes(place: Range, row: Element) {
   }
 }
 
-type Refs = { area: RefObject<HTMLElement | null>; list: RefObject<VirtualListHandle | null> }
+/** Has a place seen that is in the page as a whole, in what scrolls it. What is in sight already does not move. */
+export function bringPlace(area: Element, place: Range) {
+  showInBoxes(place, area)
+  const seen = uncovered(area)
+  const { top, bottom } = place.getBoundingClientRect()
+  if (top < seen.top || bottom > seen.bottom) area.scrollTop += top - seen.top - (seen.bottom - seen.top) / 3
+}
+
+type GoToOptions = {
+  area: RefObject<HTMLElement | null>
+  list: RefObject<VirtualListHandle | null>
+  /** Where a row comes from far away. A line of a file is read with those before it. */
+  align?: "start" | "center"
+}
 
 /**
  * Goes at once to a place in a row, however far away and however long that is. What is in sight already does not move.
  * What is found stays where it is, whatever is drawn around it, until the person does something in the talk.
  */
-export function useGoTo({ area, list }: Refs) {
+export function useGoTo({ area, list, align = "start" }: GoToOptions) {
   const going = useMemo(() => {
     let frame = 0
     let timer = 0
@@ -71,16 +85,18 @@ export function useGoTo({ area, list }: Refs) {
         // Of a row that is higher than the view its top is enough.
         if (at.top >= seen.top && (isRow ? at.top < seen.bottom - AIR : at.bottom <= seen.bottom)) return
         const to = seen.top + (isRow ? AIR : (seen.bottom - seen.top) / 3)
+        const before = view.scrollTop
         list.current?.hold(el, at.top - to)
-        // At an end of the talk it cannot go so far, and stays where it is then.
-        list.current?.hold(el)
+        // At an end of the talk it cannot go so far, and stays where it is then. A reader who was there goes on with it.
+        list.current?.hold(view.scrollTop === before ? null : el)
       }
       let until = performance.now() + LONGEST
       let isThere = false
       let askedAt = Number.NEGATIVE_INFINITY
       let isAtRow = false
       const look = () => {
-        const row = view.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`)
+        // Not the one that the list may draw out of sight, to know how high it is.
+        const row = view.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]:not(${DRAWN_AHEAD})`)
         const place = row ? placeIn(row) : undefined
         const el = place?.startContainer.parentElement
         if (row && place && el) {
@@ -95,7 +111,7 @@ export function useGoTo({ area, list }: Refs) {
         if (row) {
           if (!isAtRow) bring(row, row.getBoundingClientRect(), true)
         } else if (performance.now() - askedAt > AGAIN) {
-          list.current?.scrollTo(id, { align: "start" })
+          list.current?.scrollTo(id, { align })
           askedAt = performance.now()
         }
         isAtRow = row !== null
@@ -105,8 +121,12 @@ export function useGoTo({ area, list }: Refs) {
       }
       look()
     }
-    return { go, stop }
-  }, [area, list])
+    const leaveOff = () => {
+      stop()
+      list.current?.hold(null)
+    }
+    return { go, stop, leaveOff }
+  }, [area, list, align])
   useEffect(() => going.stop, [going])
-  return going.go
+  return going
 }

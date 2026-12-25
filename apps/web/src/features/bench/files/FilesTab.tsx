@@ -1,7 +1,7 @@
 import type { Session } from "@veynode/protocol"
 import { Button } from "@veynode/ui"
 import { ChevronLeftIcon, SquareArrowOutUpRightIcon } from "lucide-react"
-import { type RefObject, useLayoutEffect, useRef, useState } from "react"
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { Empty } from "../../../shell/Page"
 import { FileTab } from "../file/FileTab"
@@ -18,6 +18,13 @@ export function FilesTab({ session }: { session: Session }) {
   const wide = useWide(box)
   const [{ file }, change] = useLook(session.id)
   const { open } = useBenchTabs(session.id)
+  // A file in place of the others takes the focus with the row that had it: the keys are to stay in this tab.
+  const last = useRef(file)
+  useEffect(() => {
+    const isOther = last.current !== file
+    last.current = file
+    if (isOther && document.activeElement === document.body) box.current?.focus({ preventScroll: true })
+  }, [file])
   const path = `${session.cwd}/${file}`
   const shown = file !== undefined && (
     <FileTab
@@ -51,7 +58,7 @@ export function FilesTab({ session }: { session: Session }) {
     />
   )
   return (
-    <div ref={box} className="flex min-h-0 min-w-0 flex-1">
+    <div ref={box} tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 outline-none">
       {wide === undefined ? null : wide ? (
         <>
           <div className="flex min-w-0 flex-1 flex-col">{shown || <Empty title="Choose a file to see it here" />}</div>
