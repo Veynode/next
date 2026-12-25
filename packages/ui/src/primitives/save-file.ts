@@ -6,6 +6,8 @@ import { toast } from "./toast"
  */
 export function sharesFile(name = "picture.png", type = "image/png"): boolean {
   if (typeof navigator.canShare !== "function" || !matchMedia("(pointer: coarse)").matches) return false
+  // The browsers on Android say yes to every file here, and then refuse most kinds.
+  if (/Android/.test(navigator.userAgent) && !/^(image|video|audio)\/|\/pdf$/.test(type)) return false
   return navigator.canShare({ files: [new File([], name, { type })] })
 }
 
@@ -16,9 +18,9 @@ export async function saveFile({ src, name }: { src: string; name: string }): Pr
     const file = new File([blob], name, { type: blob.type })
     if (!sharesFile(name, blob.type)) return download(file)
     // The sheet only comes up right after a press. A large file was on its way for longer than that counts.
-    const isLate = (await share(file)) === "late"
-    if (isLate)
-      toast.offer("The file is here", "Share", () => void share(file).catch(failed), { sticker: "doc", detail: name })
+    const isLate = navigator.userActivation?.isActive === false
+    if (!isLate) return await share(file)
+    toast.offer("The file is here", "Share", () => void share(file).catch(failed), { sticker: "doc", detail: name })
   } catch {
     failed()
   }
@@ -26,16 +28,17 @@ export async function saveFile({ src, name }: { src: string; name: string }): Pr
 
 const failed = () => toast.error("The file could not be saved", { sticker: "doc" })
 
-async function share(file: File): Promise<"late" | undefined> {
+/** Right after a press. */
+async function share(file: File): Promise<void> {
   try {
     await navigator.share({ files: [file] })
   } catch (error) {
     const why = error instanceof DOMException ? error.name : undefined
-    if (why === "NotAllowedError") return "late"
+    // Not this one, such as for its size. It can still be a download.
+    if (why === "NotAllowedError") return download(file)
     // The person closed the sheet.
     if (why !== "AbortError") throw error
   }
-  return undefined
 }
 
 function download(file: File): void {
