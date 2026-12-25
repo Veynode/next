@@ -10,6 +10,7 @@ import { unsent } from "../../../data/unsent"
 import { isGlobal, useAppNavigator } from "../../../navigation"
 import { Empty } from "../../../shell/Page"
 import { ConnectionLine } from "../../../shell/ConnectionLine"
+import { isSteppingTabs } from "../../../shell/keys-free"
 import { newsOf } from "../../../shell/reach"
 import { terminalLook } from "../../../shell/terminal-look"
 import type { Terminal } from "../../../data/terminals"
@@ -150,12 +151,8 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
   )
 }
 
-/**
- * Typing is the one thing to do here. But on a phone it would bring up the keyboard, and whoever goes through the tabs
- * with the arrow keys wants to go on.
- */
-const wantsKeys = () =>
-  matchMedia("(pointer: fine)").matches && !document.activeElement?.matches('[role="tab"]:focus-visible')
+/** Typing is the one thing to do here. But on a phone it would bring up the keyboard. */
+const wantsKeys = () => matchMedia("(pointer: fine)").matches && !isSteppingTabs()
 
 type Key = {
   key: string

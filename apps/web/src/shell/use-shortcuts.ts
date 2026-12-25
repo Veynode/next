@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent } from "react"
 
 import { windowBridge } from "../data/web"
 import { useAppNavigator } from "../navigation"
+import { stayThere } from "./keys-free"
 import { type Deed, deedOf, isMac } from "./shortcuts"
 
 type StepTabs = (by: 1 | -1) => void
@@ -16,8 +17,12 @@ export function useTabSteps(ids: string[], front: string | undefined, isShown: b
   const step = useEffectEvent((by: 1 | -1) => {
     const next = ids[(ids.indexOf(front ?? "") + by + ids.length) % ids.length]
     if (next === undefined || next === front) return
-    // As with the arrow keys, the focus is on the tab. A terminal would take it, and the next press with it.
-    document.querySelector<HTMLElement>(`[role="tab"][data-tab="${CSS.escape(next)}"]`)?.focus()
+    // As with the arrow keys, the focus is on the tab, but whoever writes in the chat goes on with that.
+    const at = document.activeElement
+    if (!at || at === document.body || at.closest("[data-pane]"))
+      document.querySelector<HTMLElement>(`[role="tab"][data-tab="${CSS.escape(next)}"]`)?.focus({ focusVisible: true })
+    // A terminal would take it, and the next press with it.
+    stayThere()
     select(next)
   })
   useEffect(() => {
