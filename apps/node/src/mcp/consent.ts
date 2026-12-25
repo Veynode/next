@@ -15,7 +15,7 @@ export type Need = {
   title: string;
   text: string;
   once: boolean | "always";
-  always?: Pick<Allowed, "id" | "title" | "site" | "isYours">;
+  always?: Pick<Allowed, "id" | "title" | "site" | "isYours" | "server" | "of">;
   yes?: string;
   about?: Allowed["about"];
   bypassed?: true;

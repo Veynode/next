@@ -38,8 +38,9 @@ export class OwnCalls {
     this.#shown = [];
     return {
       ...own,
-      call: async (name, args, toolCallId) => {
-        const result = await own.call(name, args);
+      call: async (name, args, calling) => {
+        const { toolCallId } = calling ?? {};
+        const result = await own.call(name, args, calling);
         if (name === SHOW_RESULT || name === RECORD_PAGE) {
           // The agent knows what it shows: a picture would only fill its context.
           const { content, ...rest } = result;
@@ -124,12 +125,15 @@ export class OwnCalls {
   }
 }
 
-/** What the call is about, where it says that in a word: the place of a page, or an app, and on which other computer. */
+/** What the call is about, where it says that in a word: the place of a page, an app or a tool, and on which other computer. */
 function aboutOf(rawInput: unknown): string | undefined {
   const input = record(rawInput);
-  // Codex has them in there.
-  const { url, app, computer } = "arguments" in input ? record(input.arguments) : input;
-  const what = typeof url === "string" && URL.canParse(url) ? new URL(url).host : app;
+  // Codex has them in there, and the name of our own tool beside them.
+  const { url, app, tool, computer } = "arguments" in input ? record(input.arguments) : input;
+  const what =
+    typeof url === "string" && URL.canParse(url)
+      ? new URL(url).host
+      : (app ?? (computer === undefined ? undefined : tool));
   const about = typeof what === "string" && what ? `: ${what}` : "";
   return `${about}${typeof computer === "string" && computer ? ` on ${computer}` : ""}` || undefined;
 }

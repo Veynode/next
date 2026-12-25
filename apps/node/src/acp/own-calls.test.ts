@@ -40,7 +40,7 @@ test("a call of Veynode's own tool has its title, what it is about, and the pict
   });
   // As it asks whether it may.
   expect(calls.told({ toolCallId: "b", title: "Open?" })).toMatchObject({ title: "Open a tab: localhost:5173" });
-  await call("screenshot_page", {}, "a");
+  await call("screenshot_page", {}, { toolCallId: "a" });
   const path = [{ type: "content", content: { type: "text", text: "[Image: source: /tmp/a.jpg]" } }];
   expect(told({ status: "completed", content: path })).toEqual({
     toolCallId: "a",
@@ -54,7 +54,7 @@ test("what the agent shows is in the chat once, and the agent gets only the word
   const link = { type: "resource_link" as const, uri: "file:///a.mp4", name: "a.mp4" };
   const calls = new OwnCalls();
   const { call } = calls.of({ ...own, call: async () => ({ content: [link, image, text] }) });
-  expect(await call("show_result", {}, "a")).toEqual({ content: [text] });
+  expect(await call("show_result", {}, { toolCallId: "a" })).toEqual({ content: [text] });
   // Codex says nothing of it that the step could show.
   const said: ToolCallUpdate = { toolCallId: "a", title: "veynode: show_result", status: "completed" };
   const ended = calls.told(said);
@@ -67,7 +67,7 @@ test("a picture that the agent shows is in the chat by itself, once, and not in 
   const calls = new OwnCalls();
   const { call } = calls.of(own);
   const ends = async (toolCallId: string, show: boolean, _meta?: object) => {
-    await call("screenshot_page", { show }, toolCallId);
+    await call("screenshot_page", { show }, { toolCallId });
     const said: ToolCallUpdate = { toolCallId, title: "veynode: screenshot_page", status: "completed" };
     return calls.told(_meta ? { ...said, _meta: { ..._meta } } : said).content;
   };
@@ -95,7 +95,7 @@ test("with Codex it is no command, and its picture is not there twice", async ()
   const said = { toolCallId: "a", title: "veynode: screenshot_page", rawInput };
   const title = "Take a picture of a web page: localhost:5173";
   expect(calls.told({ ...said, kind: "execute", status: "in_progress" })).toMatchObject({ title, kind: "other" });
-  await call("screenshot_page", {}, "a");
+  await call("screenshot_page", {}, { toolCallId: "a" });
   const ended = calls.told({ ...said, status: "completed", rawOutput: { result: { content: [image, text] } } });
   expect(JSON.parse(JSON.stringify(ended))).toEqual({
     ...said,

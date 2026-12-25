@@ -31,19 +31,19 @@ import {
   SEND_LATER,
 } from "./person-tools";
 import { FILM_INSTRUCTIONS } from "./film-tool";
+import { USE_REMOTE_TOOL } from "./remote-tools";
 import { SHOW_INSTRUCTIONS, showTool } from "./show-tool";
 import { ASK_SECRET, askSecretTool, type SecretPlaces } from "./secret";
 import { isFor } from "./server";
 import { type McpServers, VEYNODE } from "./servers";
-import { define, type OwnTool, plainLine, runTool, words } from "./tool";
+import { type Calling, define, type OwnTool, plainLine, runTool, words } from "./tool";
 
 /** A server that is part of the node. Unlike the person's own it runs in no process, and each session has its own. */
 export type OwnServer = {
   name: string;
   instructions: string;
   tools: Tool[];
-  /** `toolCallId`: what the agent calls this call in the chat, where it says so. */
-  call: (name: string, args: Record<string, unknown>, toolCallId?: string) => Promise<CallToolResult>;
+  call: (name: string, args: Record<string, unknown>, calling?: Calling) => Promise<CallToolResult>;
 };
 
 /** `onlyReads`: for the agent of a side chat, which must not get in the way of the work. */
@@ -74,6 +74,8 @@ type Beside = {
   office?: Office;
   /** Those for the apps of this computer, when the agent may have them. */
   computer?: OwnTool[];
+  /** Those for the MCP servers of the person's other computers, when there are any. */
+  remote?: OwnTool[];
 };
 
 const HAND_OVER = "hand_over";
@@ -93,6 +95,7 @@ export const ASKING_TOOLS = [
   SEND_TO_CHAT,
   SEND_LATER,
   SCHEDULE,
+  USE_REMOTE_TOOL,
 ];
 
 /** `web` was one before there was open_page, and an agent may remember it. */
@@ -130,7 +133,7 @@ Protocol), and call add_agent.`;
 
 /** Veynode's own server, by which an agent knows where it works and has the tabs beside its session. */
 export function veynodeServer(beside: Beside): OwnServer {
-  const { bench, terminals, servers, pages, onlyReads, hidden, readChat, computer = [] } = beside;
+  const { bench, terminals, servers, pages, onlyReads, hidden, readChat, computer = [], remote = [] } = beside;
   const { handOver, askSecret, offerServer, offerAgent, house, office } = beside;
   const hasScreen = hasDesktop();
   /** A tab as the agent gets to know it, by the names `open_tab` has. */
@@ -265,6 +268,7 @@ export function veynodeServer(beside: Beside): OwnServer {
     ...(house ? houseTools(house.all, house.own) : []),
     ...(office ? officeTools(office) : []),
     ...computer,
+    ...remote,
   ];
   // Claude Code cuts them off after 4,096 characters: what no tool sees to comes first.
   const about = [
@@ -288,7 +292,7 @@ export function veynodeServer(beside: Beside): OwnServer {
     name: VEYNODE,
     instructions: about.join("\n\n"),
     tools: tools.map(({ tool }) => tool),
-    call: async (name, args) => hidden.clean(await runTool(tools, name, args)),
+    call: async (name, args, calling) => hidden.clean(await runTool(tools, name, args, calling)),
   };
 }
 
@@ -422,7 +426,7 @@ export function answerOwn(
   revision: string,
   method: string,
   params: Record<string, unknown>,
-  toolCallId?: string,
+  calling?: Calling,
 ): Promise<object> | object | undefined {
   const about = { capabilities: { tools: {} }, serverInfo: { name, title: "Veynode", version }, instructions };
   const { arguments: args } = params;
@@ -437,7 +441,7 @@ export function answerOwn(
     case "tools/list":
       return { tools, ...FRESH };
     case "tools/call":
-      return call(String(params.name), args !== null && typeof args === "object" ? { ...args } : {}, toolCallId);
+      return call(String(params.name), args !== null && typeof args === "object" ? { ...args } : {}, calling);
     default:
       return undefined;
   }

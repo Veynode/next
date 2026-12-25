@@ -54,7 +54,7 @@ export class McpEntry {
     if (id === undefined) return new Response(null, { status: 202 });
     const wanted = params.protocolVersion;
     const revision = REVISIONS.find((one) => one === wanted) ?? REVISIONS[method === "initialize" ? 1 : 0]!;
-    const result = await answerOwn(own, revision, method, params);
+    const result = await answerOwn(own, revision, method, params, { signal: request.signal });
     if (!result) return say({ id, error: { code: METHOD_NOT_FOUND, message: `Not supported: ${method}` } });
     return say({ id, result: { resultType: "complete", ...result } });
   }

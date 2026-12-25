@@ -55,6 +55,7 @@ import { modelNamed, type Office, type Work } from "../mcp/letter-tools";
 import type { House } from "../mcp/person-tools";
 import type { PageUser } from "../mcp/page-gate";
 import type { OtherComputer } from "../mcp/other-computer";
+import { RemoteTools } from "../mcp/remote-tools";
 import type { Screens } from "../mcp/screens";
 import type { SecretTarget } from "../mcp/secret";
 import { veynodeServer } from "../mcp/veynode";
@@ -207,6 +208,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   readonly #parent: Parent | undefined;
   readonly #agents: KnownAgents;
   readonly #screens: Screens;
+  readonly #remote: RemoteTools;
   readonly #house: Pick<House, "config" | "web"> & Pick<Around, "chats">;
   readonly #letters: Around["letters"];
   readonly #scheduled: Around["scheduled"];
@@ -335,6 +337,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#parent = parent;
     this.#agents = around.agents;
     this.#screens = around.screens;
+    this.#remote = new RemoteTools({
+      ...{ apps: this.apps, others: around.others },
+      ask: (title, text, options) => this.#questions.askInStep({ title }, text, options),
+      isBypassed: () => this.#asksNothing,
+      onAllowed: () => this.tellAllowed(),
+    });
     this.#house = { chats: around.chats, config: around.config, web: around.web };
     this.#logOf = around.logOf;
     this.#originMoved = around.originMoved;
@@ -707,12 +715,13 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   override get allowed(): Allowed[] {
-    return [...super.allowed, ...this.#screens.allowedIn(this.session.id)];
+    return [...super.allowed, ...this.#screens.allowedIn(this.session.id), ...this.#remote.allowed];
   }
 
   override disallow(id: string): void {
     super.disallow(id);
     this.#screens.disallow(this.session.id, id);
+    this.#remote.disallow(id);
   }
 
   /** An agent learns of its servers only when it opens a session. */
@@ -734,6 +743,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     else {
       // Not `cancel`: that would end a command of the person's.
       this.#screens.stop(this.session.id);
+      this.#remote.stop();
       this.#questions.drop("agent", "app", "takeover", "secret", "server");
     }
     this.#disconnect();
@@ -1135,7 +1145,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (!this.#works) {
       // Something the agent does in the background may have come after its turn.
       this.#screens.stop(this.session.id);
-      this.apps.stopElsewhere();
+      this.#remote.stop();
       this.#questions.drop("agent", "app", "takeover", "secret", "server");
       if (sends) {
         this.#later.stay();
@@ -1147,7 +1157,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#cancelled = true;
     if (how === "stop") this.#keepCut("stopped");
     this.#screens.stop(this.session.id);
-    this.apps.stopElsewhere();
+    this.#remote.stop();
     this.#questions.drop("agent", "takeover", "secret", "server");
     // One that does not listen is ended, and the turn with it.
     clearTimeout(this.#overdue);
@@ -1309,6 +1319,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#queue = [];
     this.#questions.drop("agent", "app", "takeover", "secret", "server");
     this.#screens.stop(this.session.id);
+    this.#remote.stop();
     this.#rest();
   }
 
@@ -1397,6 +1408,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       if (this.#later.goesOnAt === null) this.#later.stay();
       this.#stayAwake();
       this.#screens.release(this.session.id);
+      this.#remote.release();
       this.#pages.consent.release();
       this.#restWhenIdle();
     }
@@ -1770,6 +1782,7 @@ export class AgentSession extends BaseSession implements Correspondent {
           this.#screens.isOffered && {
             computer: this.#screens.tools(this.#computerUser(), (there) => this.#usesScreen(there)),
           }),
+        ...(!this.#parent && { remote: this.#remote.tools() }),
       }),
     );
     this.#known = { servers: {} };

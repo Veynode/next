@@ -116,6 +116,9 @@ agent({ name: "fake" })
       await caller.request(client, servers.at(-1).serverId, "tools/call", { name: "add_server", arguments: JSON.parse(args) }, { sessionId, toolCallId: "t1" });
       while (!existsSync(name)) await Bun.sleep(5);
     }
+    // One of Veynode's own tools.
+    if (what === "own")
+      await say((await caller.request(client, servers.at(-1).serverId, "tools/call", { name, arguments: JSON.parse(args) }, { sessionId, toolCallId: "t1" })).result.content[0].text);
     if (what === "prompt") await say(prompt.map(({ text }) => text));
     if (what === "tools") await say((await caller.request(client, servers[0].serverId, "tools/list")).result.tools.map(({ name }) => name));
     if (what === "call" || what === "unnamed") {
@@ -747,6 +750,43 @@ test("an App of another computer's server works here, and is not taken for one o
     expect(await refusal(ask("app/read", { sessionId, appId: app.id, uri: "ui://prices/view" }))).toBe(
       "Mini is not connected now",
     );
+  } finally {
+    await node.stop();
+    await far.stop();
+    list.mockRestore();
+    open.mockRestore();
+    node = start();
+  }
+});
+
+test("an agent uses a server of another computer once the person has opened it there and says so here", async () => {
+  const far = start("new", join(home, "far"));
+  const list = spyOn(Devices.prototype, "list").mockReturnValue([{ id: "far", name: "Mini", online: true }]);
+  const open = spyOn(Devices.prototype, "open").mockImplementation(() => wayTo(far.port!));
+  try {
+    const there = await browser(far);
+    await addPrices(there.ask);
+    const { ask, entry, forget, turn } = await browser();
+    const { id: sessionId } = await ask("session/create", { agent: "fake", config: {} });
+    await ask("session/open", { sessionId, after: 0 });
+    expect(await turn(sessionId, "own list_remote_tools {}")).toContain("Not open to you: prices");
+    const use = `own use_remote_tool ${JSON.stringify({ computer: "Mini", server: "prices", tool: "preview", arguments: { discount: 5 } })}`;
+    expect(await turn(sessionId, use)).toContain("has not let agents on other computers");
+
+    await there.ask("server/share", { name: "prices", on: true });
+    forget();
+    const said = turn(sessionId, use);
+    const { requestId, toolCall } = await entry("permission");
+    expect(toolCall.title).toBe("Price preview with prices on Mini");
+    await ask("session/answer", { sessionId, requestId, answer: { kind: "option", optionId: "always" } });
+    expect(await said).toBe('preview {"discount":5}!');
+    // Its App is in the chat, with the agent's own call.
+    expect((await entry("app")).app).toMatchObject({ server: "prices", of: "far", toolCallId: "t1" });
+    const allowed = async () => (await ask("session/open", { sessionId, after: 0 })).state.allowed;
+    const [one] = (await allowed()) ?? [];
+    expect(one).toMatchObject({ title: "Price preview on Mini", server: "prices", of: "far" });
+    await ask("session/disallow", { sessionId, id: one!.id });
+    expect(await allowed()).toEqual([]);
   } finally {
     await node.stop();
     await far.stop();

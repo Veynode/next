@@ -88,7 +88,7 @@ export function mentionedIn(
       add(
         called,
         "computer",
-        `another computer of the person's: use the computer_* tools with ${JSON.stringify({ computer: name })}`,
+        `another computer of the person's: use the computer_* tools or list_remote_tools with ${JSON.stringify({ computer: name })}`,
       );
   }
   for (const chat of chats) {

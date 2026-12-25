@@ -77,8 +77,8 @@ function serve(server: McpServer, run: RunTool): McpRequestHandler {
 
 /** Answers with what is in the node. */
 function serveOwn(own: OwnServer): McpRequestHandler {
-  return async ({ method, params = {}, toolCallId }) => {
-    const result = await answerOwn(own, REVISION, method, params, toolCallId);
+  return async ({ method, params = {}, toolCallId, signal }) => {
+    const result = await answerOwn(own, REVISION, method, params, { toolCallId, signal });
     if (!result) throw new McpProtocolError(METHOD_NOT_FOUND, `Not supported: ${method}`);
     return { result: { resultType: "complete", ...result } };
   };

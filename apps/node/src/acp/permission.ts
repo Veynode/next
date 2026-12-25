@@ -3,6 +3,7 @@ import { ALWAYS_FOR_TASK, type Allowance } from "@veynode/protocol";
 import type { PermissionOption, ScheduledTask, SessionEvent } from "@veynode/protocol";
 
 import { DELETE_CHATS } from "../mcp/person-tools";
+import { USE_REMOTE_TOOL } from "../mcp/remote-tools";
 import { ASKING_TOOLS } from "../mcp/veynode";
 import { allowanceOf, isAllowedBy, isOwnTool, kindOf } from "./asking";
 
@@ -34,8 +35,9 @@ export function decide(
   if (isSideChat && kindOf(toolCall, before) === "switch_mode") return { outcome: { outcome: "cancelled" } };
   const [once, another] = options.filter(({ kind }) => kind === "allow_once");
   const isOwn = (name: string) => isOwnTool(name, toolCall, before);
-  // A run that may only read deletes nothing, so it does not wait for an answer to that either.
-  const asksItself = () => ASKING_TOOLS.some(isOwn) && !(task?.changes === "never" && isOwn(DELETE_CHATS));
+  // A run that may only read deletes nothing and changes nothing elsewhere, so it does not wait for an answer to that either.
+  const isNever = task?.changes === "never" && [DELETE_CHATS, USE_REMOTE_TOOL].some(isOwn);
+  const asksItself = () => ASKING_TOOLS.some(isOwn) && !isNever;
   // Which of two ways of it is the person's to say. A task that they let only read, also since the run began, stays so.
   const isAllowed = isBypassed && !another && task?.changes !== "never";
   if (once && !isSideChat && (isAllowed || asksItself()))
