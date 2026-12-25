@@ -3,12 +3,10 @@
   // veynode.com. More specific routes of the same zone win: /next* is apps/web and apps/relay-cf, and the website before
   // (old.veynode.com, in the repository of the Veynode before) keeps /plugins, /releases and /install.*, which its
   // programs ask. Its app has /app*, /api, /mesh and /ws, so no file here may begin with "app".
+  // www, old.veynode.com and earlier addresses such as /download: the Worker veynode-hosts, in that repository too.
   "name": "veynode-website",
   "compatibility_date": "2026-12-01",
-  "routes": [
-    { "pattern": "veynode.com/*", "zone_name": "veynode.com" },
-    { "pattern": "www.veynode.com/*", "zone_name": "veynode.com" },
-  ],
+  "routes": [{ "pattern": "veynode.com/*", "zone_name": "veynode.com" }],
   "workers_dev": false,
   "assets": { "directory": "dist/site/client", "not_found_handling": "404-page" },
 }
