@@ -588,6 +588,12 @@ export class Screen implements TerminalScreen {
 
   /** At once the first time: as the keyboard goes, what it covered stays empty until the program has drawn it. */
   #fitSoon(): void {
+    // On its way with the keyboard the page is a few px higher than before: only where that ends is a size for it.
+    if (document.documentElement.matches('[data-stack-gliding][data-stack-keyboard=""]')) {
+      this.#outgrown = true
+      this.#fitting ||= window.setTimeout(() => this.#fitAgain(), RESIZE_MS)
+      return
+    }
     this.#keepSize()
     // With another page's size none comes for it, with which it would go there.
     if (!this.#isOurs) this.#stayAtEnd()
@@ -595,10 +601,14 @@ export class Screen implements TerminalScreen {
     if (this.#outgrown) return
     this.#terminal.resize(this.#fits())
     this.#fitting = window.setTimeout(() => {
-      this.#fitting = 0
       this.#height = this.#element.clientHeight
-      if (this.#outgrown) this.#fitSoon()
+      this.#fitAgain()
     }, RESIZE_MS)
+  }
+
+  #fitAgain(): void {
+    this.#fitting = 0
+    if (this.#outgrown) this.#fitSoon()
   }
 
   /** How much of a terminal there is room for. */
