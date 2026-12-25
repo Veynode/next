@@ -215,6 +215,8 @@ export type Allowed = {
   title: string;
   /** Who has it is the agent, but for an `app`. `computer`: something on the screen of this one or another. */
   about: "app" | "site" | "chat" | "computer";
+  /** Of a site: its host. */
+  site?: string | undefined;
   /** That site in the person's own browser, where they are signed in. */
   isYours?: boolean | undefined;
   /** The MCP server of that App. */

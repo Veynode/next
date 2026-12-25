@@ -14,7 +14,7 @@ export type Need = {
   title: string;
   text: string;
   once: boolean | "always";
-  always?: Pick<Allowed, "id" | "title" | "isYours">;
+  always?: Pick<Allowed, "id" | "title" | "site" | "isYours">;
   yes?: string;
   about?: Allowed["about"];
 };
