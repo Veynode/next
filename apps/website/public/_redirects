@@ -1,8 +1,0 @@
-/download https://old.veynode.com/download/ 302
-/download/ https://old.veynode.com/download/ 302
-/enterprise https://old.veynode.com/enterprise/ 301
-/enterprise/ https://old.veynode.com/enterprise/ 301
-/infrastructure https://old.veynode.com/infrastructure/ 301
-/infrastructure/ https://old.veynode.com/infrastructure/ 301
-/engineering https://old.veynode.com/engineering/ 301
-/engineering/* https://old.veynode.com/engineering/:splat 301

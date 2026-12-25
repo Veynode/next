@@ -30,6 +30,7 @@ Cloudflare takes the most exact route, and `veynode.com` has several Workers:
 | `veynode.com/next*` | the app and its gateway, `apps/web` and `apps/relay-cf` |
 | `veynode.com/app*`, `/api/*`, `/mesh/*`, `/ws/*` | the gateway of the Veynode before this one |
 | `veynode.com/plugins*`, `/releases/*`, `/install.*` | the website before this one, at old.veynode.com: programs that are installed ask there for updates |
-| everything else, and `www` | this one |
+| `www.veynode.com/*`, `old.veynode.com/*`, `veynode.com/download*`, `/enterprise*`, `/infrastructure*`, `/engineering*` | `veynode-hosts`, beside the website before (`src/hosts.ts` there): `www` and earlier addresses go to the page there is now, and the pages of old stay out of search engines |
+| everything else | this one |
 
-So no file here may begin with `/app`, `/api`, `/next`, `/plugins`, `/releases` or `/install.`.
+So no file here may begin with `/app`, `/api`, `/next`, `/plugins`, `/releases`, `/install.` or one of those four.
