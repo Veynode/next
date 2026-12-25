@@ -57,7 +57,10 @@ export type AgentComposerProps = {
   mentions?: Mentions | undefined
   /** Asks when to send what is in the composer. */
   onLater?: (() => void) | undefined
+  /** Only stops: what waits stays. */
   onStop?: (() => void) | undefined
+  /** Has the agent read at once what waits, and stops the turn for it. */
+  onSendNow?: (() => void) | undefined
   /** Takes back what waits. */
   onTakeBack?: (() => void) | undefined
   onConfigure: OnConfigure
@@ -92,6 +95,7 @@ export function AgentComposer({
   mentions,
   onLater,
   onStop,
+  onSendNow,
   onTakeBack,
   onConfigure,
   onForget,
@@ -250,7 +254,7 @@ export function AgentComposer({
 
   /**
    * The keys of Claude Code: up takes back what waits, or else brings back what was asked before; Escape stops, Enter with
-   * Ctrl stops and sends at once. Ctrl+J is a new line, as is Enter after a backslash.
+   * Ctrl sends at once, also what waits. Ctrl+J is a new line, as is Enter after a backslash.
    */
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     const { key, nativeEvent } = event
@@ -268,10 +272,10 @@ export function AgentComposer({
     else if (key === "Enter" && !withControl && !event.shiftKey && from === to && text[from - 1] === "\\")
       replace(from - 1, to, "\n")
     else if (key === "Escape" && canStop) onStop?.()
-    else if (key === "Enter" && withControl && running && (waits || canSend)) {
+    else if (key === "Enter" && withControl && (running ? waits || canSend : waits && !canSend)) {
       // Both in one go: the turn that is stopped is the one that runs now.
       if (canSend) void send(text.trim())
-      if (!isApart) onStop?.()
+      if (!isApart) onSendNow?.()
     } else return
     event.preventDefault()
   }

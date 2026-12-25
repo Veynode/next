@@ -172,9 +172,10 @@ export type SessionState = {
   usage: { used: number; size: number } | null;
   /**
    * Prompts written while it works. The agent reads them after the tools it runs now, or after this turn when it runs
-   * none; its commands wait for the end of the turn in any case.
+   * none; its commands wait for the end of the turn in any case. `stays`: the person has stopped the turn it waited for,
+   * so it goes only once they say so or write something else.
    */
-  queue: { id: string; content: ContentBlock[] }[];
+  queue: { id: string; content: ContentBlock[]; stays?: true }[];
   /** Prompts that are sent at a time the person chose, the next first. Undefined in a terminal, as the next ones. */
   later?: LaterPrompt[] | undefined;
   /**

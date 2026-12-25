@@ -8,6 +8,7 @@ import {
   type Params,
   readFrame,
   readLetter,
+  writeLetter,
   readOutput,
   type Results,
   type SessionEntry,
@@ -444,7 +445,7 @@ async function browser() {
     while (!printed.get(channel)?.includes(words)) await more();
   };
   const hello = await until((m) => ("event" in m && m.event === "hello" ? m : undefined));
-  return { ask, begin, entry, until, hello, type, prints, close: () => socket.close() };
+  return { ask, begin, entry, until, heard: messages, hello, type, prints, close: () => socket.close() };
 }
 
 /** The agent's processes, whether they still run or not. */
@@ -994,6 +995,106 @@ test("a prompt written during a turn is sent after it, and stopping ends only th
   await ask("session/cancel", { sessionId });
   expect(await entry("turn_end")).toMatchObject({ stopReason: "cancelled" });
   expect(await entry("turn_end", 2)).toMatchObject({ stopReason: "end_turn" });
+});
+
+test("what waits stays when the person stops the turn, until they write again", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("wait");
+  await ask("session/prompt", { sessionId, prompt: text("next") });
+  await ask("session/open", { sessionId, after: 0 });
+  await written("prompted");
+  await ask("session/cancel", { sessionId, stay: true });
+  expect(await entry("turn_end")).toMatchObject({ stopReason: "cancelled" });
+  await node.stop();
+  node = start();
+  const again = await browser();
+  const { state } = await again.ask("session/open", { sessionId, after: 0 });
+  expect(state.queue).toMatchObject([{ content: text("next"), stays: true }]);
+  // What comes by itself does not take it along.
+  await again.ask("session/send_later", { sessionId, at: Date.now(), id: "3", prompt: text("later") });
+  await again.entry("turn_end");
+  await again.ask("session/prompt", { sessionId, prompt: text("last") });
+  await again.entry("turn_end", 2);
+  expect(readFileSync(join(home, "prompted"), "utf8")).toBe("wait\nlater\nnext\n");
+  const { events } = await again.ask("session/open", { sessionId, after: 0 });
+  expect(events.at(-2)).toMatchObject({ update: { content: { text: "You said next, last" } } });
+});
+
+test("a command of the person's does not send what they stopped", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("wait");
+  await ask("session/prompt", { sessionId, prompt: text("next") });
+  await ask("session/open", { sessionId, after: 0 });
+  await written("prompted");
+  await ask("session/cancel", { sessionId, stay: true });
+  await entry("turn_end");
+  await ask("session/shell", { sessionId, command: "echo hi" });
+  await entry("turn_end", 2);
+  const { state } = await ask("session/open", { sessionId, after: 0 });
+  expect(state.queue).toMatchObject([{ content: text("next"), stays: true }]);
+});
+
+test("a secret in a file is known again after a restart, before the first word is written", async () => {
+  const { begin } = await browser();
+  const sessionId = await begin("hello");
+  await written("prompted");
+  await node.stop();
+  const folder = join(home, "data", "sessions", sessionId);
+  const file = join(folder, "session.json");
+  const record = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(join(record.session.cwd, ".env"), "KEY=hunter2-secret\n");
+  writeFileSync(file, JSON.stringify({ ...record, secrets: [{ path: ".env", name: "KEY" }] }));
+  node = start();
+  const { ask, entry } = await browser();
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/shell", { sessionId, command: "cat .env" });
+  expect(await entry("prompt")).toMatchObject({ content: [{ text: expect.stringContaining("KEY=[hidden]") }] });
+});
+
+test("whoever asked hears that a chat was stopped, also when something stays in it", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("hello");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  const worker = await begin("wait");
+  await eventually(() => readFileSync(join(home, "prompted"), "utf8").includes("wait"));
+  await restartFor(sessionId, worker);
+  const again = await browser();
+  expect(await lettersTo(again, sessionId, 1)).toMatchObject([{ kind: "failed" }]);
+  await again.ask("session/retry", { sessionId: worker });
+  await eventually(() => readFileSync(join(home, "prompted"), "utf8").match(/^wait$/gm)?.length === 2);
+  await again.ask("session/prompt", { sessionId: worker, prompt: text("next") });
+  await again.ask("session/cancel", { sessionId: worker, stay: true });
+  expect(await lettersTo(again, sessionId, 2)).toMatchObject([{ kind: "failed" }, { kind: "stopped" }]);
+});
+
+test("that a chat is done which another agent began is told only once the person has written in it", async () => {
+  const letter = (words: string) => writeLetter({ kind: "message", chat: "lead", from: "Fake", text: words });
+  const { begin } = await browser();
+  const sessionId = await begin(letter("one"));
+  await written("prompted");
+  await node.stop();
+  const file = join(home, "data", "sessions", sessionId, "session.json");
+  const record = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify({ ...record, session: { ...record.session, startedBy: "lead" } }));
+  node = start();
+  const { ask, entry, heard } = await browser();
+  await ask("notices/set", { done: true });
+  await ask("session/open", { sessionId, after: 0 });
+  const told = async (words: string, turns: number) => {
+    await ask("session/prompt", { sessionId, prompt: text(words) });
+    await entry("turn_end", turns);
+    jest.advanceTimersByTime(3000);
+    await ask("session/open", { sessionId, after: 0 });
+    return heard.filter((m) => "event" in m && m.event === "notice").length;
+  };
+  jest.useFakeTimers();
+  try {
+    expect(await told(letter("two"), 1)).toBe(0);
+    expect(await told("three", 2)).toBe(1);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test("sleep is held off once while agents work, until the last of them is done", async () => {

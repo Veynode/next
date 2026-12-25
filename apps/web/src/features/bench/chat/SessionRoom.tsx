@@ -68,6 +68,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   const works = session.status !== "idle" && !gone
   // That it worked is in the session itself, which the node sends.
   const stop = useMutation(nodeMutation("session/cancel", there))
+  const sendNow = () => stop.mutate({ sessionId })
   const configure = useMutation(nodeMutation("session/configure", there))
   const note = useMutation(nodeMutation("app/note", there))
   const context = useQuery(contextQuery(session))
@@ -197,7 +198,8 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                 place={place}
                 beside={beside}
                 isSide={isSide}
-                onStop={() => stop.mutate({ sessionId })}
+                onStop={() => stop.mutate({ sessionId, stay: true })}
+                onSendNow={sendNow}
                 // A side chat is for a question of now: nothing tells that one was answered hours later.
                 onLater={
                   isSide ? undefined : state.later && (() => navigator.openOverlay("send-later", { param: sessionId }))
@@ -234,7 +236,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                     later: state.later,
                     goesOnAt: state.goesOnAt,
                     onTakeBack: takeQueue,
-                    onSendNow: () => stop.mutate({ sessionId }),
+                    onSendNow: sendNow,
                     onTakeLater: (id) => void takeBack([id]),
                   }}
                   shining={wordsThatShine(state.config)}

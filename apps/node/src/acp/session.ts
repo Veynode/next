@@ -79,8 +79,9 @@ import { handoff, LEFT_OUT, transcriptOf } from "./handoff";
 import { lastMessage, lastWords } from "./last-words";
 import type { Correspondent } from "./letters";
 import { Later } from "./later";
-import { markMentions, type Mentionable, mentionedIn, withAgentsWords } from "./mentions";
+import { isAgentsWords, isOfShell, markMentions, type Mentionable, mentionedIn, withAgentsWords } from "./mentions";
 import { OwnCalls } from "./own-calls";
+import { Pieces } from "./pieces";
 import { decide } from "./permission";
 import { readQuota } from "./quota";
 import { suggestTitle } from "./suggest-title";
@@ -228,6 +229,10 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** The tools it runs now, without those of its subagents. */
   readonly #tools = new Set<string>();
   readonly #ownCalls = new OwnCalls();
+  readonly #pieces = new Pieces(
+    () => this.#beside.hidden,
+    (entry) => super.log(entry),
+  );
   #steering: Promise<void> | undefined;
   /** The commands the person runs here. */
   readonly #shells = new Set<AbortController>();
@@ -261,6 +266,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** By its name, what takes back the question about a server the agent wants. */
   readonly #offered = new Map<string, AbortController>();
   #cancelled = false;
+  /** They stopped it so that nothing goes on: what the turn may give back stays with what waits. */
+  #stays = false;
   /** The turn is stopped to ask for the same anew. */
   #anew = false;
   /** Where in the log what the agent does in its turn begins. */
@@ -438,9 +445,9 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (this.#program.installed?.() !== false) return this.serversChanged();
     // Nor is what it waits for to wake it.
     this.#letters.forget(this.session.id);
-    if (this.#works) this.cancel().catch(() => {});
+    if (this.#works) this.cancel("stop").catch(() => {});
     else {
-      // Not `cancel`: at rest that sends what waits, which is the person's to say.
+      // Not `cancel`: that would end a command of the person's.
       this.#screens.stop(this.session.id);
       this.#dropQuestions("agent", "app", "takeover", "secret", "server");
     }
@@ -460,6 +467,8 @@ export class AgentSession extends BaseSession implements Correspondent {
       this.#toBegin = undefined;
       this.#later.stay();
       if (this.#background.goOn()) this.#tellTasks();
+      // Nor is it when they only gave what it asked for, or ran a command.
+      if (!kept.every((block) => isAgentsWords(block) || isOfShell(block))) this.#letGoOfQueue();
     }
     if (id !== undefined) this.#heard = [...this.#heard.slice(1 - MOST_HEARD), id];
     if (this.#draft) {
@@ -613,7 +622,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     const at = events.last(["prompt", "turn_end", "error"]);
     if (at === undefined) return undefined;
     // After a failure what waits does not go by itself.
-    if (this.#queue.length > 0 && events.at(at).type !== "error") return undefined;
+    if (this.#queue.some(({ stays }) => !stays) && events.at(at).type !== "error") return undefined;
     // It may have said more since, in a turn that it began by itself.
     return events.seqOf(events.last(["words", "prompt", "turn_end", "error"]) ?? at);
   }
@@ -661,6 +670,17 @@ export class AgentSession extends BaseSession implements Correspondent {
     const marked = (what: string, text: string) => `<bash-${what}>${text}</bash-${what}>`;
     const text = marked("input", command) + marked("stdout", escaped(stdout)) + marked("stderr", escaped(stderr));
     this.prompt([{ type: "text", text }]);
+  }
+
+  /** Another agent began it, and the person has not written in it: only that agent waits for its end. */
+  get isForAgent(): boolean {
+    if (this.session.startedBy === undefined) return false;
+    for (const event of this.events.only(["prompt"])) {
+      // One that is asked for again is in the log already.
+      if (event.type !== "prompt" || event.again) continue;
+      if (!event.content.some(isLetter) && !event.content.every(isAgentsWords)) return false;
+    }
+    return true;
   }
 
   /** The words of the last prompts, the newest first. */
@@ -755,7 +775,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (this.#working) {
       // Not when another page was faster, or the answer.
       if (this.#cancelled || !isUnanswered(this.events, this.#askedAt)) return;
-      const stopped = this.cancel(true);
+      const stopped = this.cancel("again");
       this.#anew = true;
       return await stopped;
     }
@@ -796,22 +816,30 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /**
-   * Stops the turn that is running, or what the person runs with a `!` while there is none, or both. What waits is next
-   * then. `goesOn`: it only begins once more.
+   * Stops the turn that is running, or what the person runs with a `!` while there is none, or both. `stop`: what waits
+   * stays where it is. `send`: that is to be read at once. `again`: the turn only begins once more.
    */
-  async cancel(goesOn = false): Promise<void> {
+  async cancel(how: "stop" | "send" | "again"): Promise<void> {
     this.#anew = false;
-    if (!this.#works && this.#shells.size > 0) return this.#endShells();
-    // With something in the queue they only want that to be read at once.
-    if (!goesOn && this.#queue.length === 0) {
+    const sends = how === "send" && this.#queue.length > 0;
+    // An older page also says `send` when it is the command that they stop.
+    const stayed = sends && this.#queue.some(({ stays }) => stays);
+    if (!this.#works && this.#shells.size > 0 && !stayed) return this.#endShells();
+    if (how !== "again" && !sends) {
       this.#endShells();
       this.#letters.forget(this.session.id);
+    }
+    if (how === "send") this.#letGoOfQueue();
+    else if (how === "stop" && this.#working) {
+      this.#stays = true;
+      for (const prompt of this.#queue) prompt.stays = true;
+      if (this.#queue.length > 0) this.#setQueue(this.#queue);
     }
     if (!this.#works) {
       // Something the agent does in the background may have come after its turn.
       this.#screens.stop(this.session.id);
       this.#dropQuestions("agent", "app", "takeover", "secret", "server");
-      if (this.#queue.length > 0) {
+      if (sends) {
         this.#later.stay();
         this.#work = this.#workOn();
       }
@@ -827,6 +855,14 @@ export class AgentSession extends BaseSession implements Correspondent {
     const connection = await this.#connection?.catch(() => undefined);
     const sessionId = this.#agentSessionId;
     if (connection && sessionId) await connection.agent.notify(methods.agent.session.cancel, { sessionId });
+  }
+
+  /** What stayed when they stopped the turn may go now. */
+  #letGoOfQueue(): void {
+    this.#stays = false;
+    if (!this.#queue.some(({ stays }) => stays)) return;
+    for (const prompt of this.#queue) delete prompt.stays;
+    this.#setQueue(this.#queue);
   }
 
   #endShells(): void {
@@ -950,6 +986,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   override end(): void {
+    this.#pieces.flush();
     clearTimeout(this.#tellsWaiting);
     clearTimeout(this.#tellsRest);
     this.#endWorkflows([]);
@@ -965,7 +1002,7 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   protected override log(entry: SessionEntry): void {
     // An agent may have come across a secret all the same, such as in the file it is in.
-    super.log(this.#beside.hidden.clean(entry));
+    this.#pieces.add(entry);
   }
 
   /** The session its tabs are of. */
@@ -1034,7 +1071,7 @@ export class AgentSession extends BaseSession implements Correspondent {
         const next = this.#next();
         // Then what waits goes with what is asked next, or when the person says so.
         if (next.length === 0 || (!isFirst && wouldFailToo(this.events))) break;
-        this.#setQueue(this.#queue.slice(next.length));
+        this.#setQueue(this.#queue.filter((prompt) => !next.includes(prompt)));
         await this.#turns(
           next.map((prompt) => prompt.content),
           "waited",
@@ -1042,6 +1079,8 @@ export class AgentSession extends BaseSession implements Correspondent {
       }
     } finally {
       this.#working = false;
+      // Stop may have come between two turns: then nothing is left that has to listen.
+      clearTimeout(this.#overdue);
       // It went on by itself, and did not reach a limit again.
       if (this.#later.goesOnAt === null) this.#later.stay();
       this.#stayAwake();
@@ -1064,8 +1103,9 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** What the next turn is about: all that waits, up to a command. That has a turn of its own. */
   #next(): Waiting[] {
-    const command = this.#queue.findIndex((prompt) => this.#isCommand(prompt));
-    return this.#queue.slice(0, command === -1 ? undefined : Math.max(1, command));
+    const waiting = this.#queue.filter(({ stays }) => !stays);
+    const command = waiting.findIndex((prompt) => this.#isCommand(prompt));
+    return waiting.slice(0, command === -1 ? undefined : Math.max(1, command));
   }
 
   /** One of the agent's own, such as `/compact`. It knows them only at the start of a turn. */
@@ -1082,7 +1122,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     // What an App said belongs to the next prompt, and only one that begins a turn takes it along.
     if (this.apps.notes.length > 0) return;
     const before = this.#queue;
-    const prompts = before.filter((prompt) => !this.#isCommand(prompt));
+    const prompts = before.filter((prompt) => !prompt.stays && !this.#isCommand(prompt));
     if (prompts.length === 0) return;
     // From here on nobody can take them back. They are kept until the agent has them: rather twice than lost.
     this.#setQueue(
@@ -1105,6 +1145,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     // The turn is ending. They wait for the next one, where they were.
     const now = this.#queue;
     const back = before.filter((prompt) => now.includes(prompt) || taken[prompts.indexOf(prompt)] === false);
+    if (this.#stays) for (const prompt of back) prompt.stays = true;
     this.#setQueue([...back, ...now.filter((prompt) => !before.includes(prompt))]);
   }
 
@@ -1118,6 +1159,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   async #turn(prompts: ContentBlock[][], how?: "waited" | "again"): Promise<ContentBlock[] | undefined> {
     this.#cancelled = false;
     this.#anew = false;
+    this.#stays = false;
     clearTimeout(this.#overdue);
     this.#tools.clear();
     const content = prompts.flat();
@@ -1359,7 +1401,7 @@ export class AgentSession extends BaseSession implements Correspondent {
               ...this.#house,
               later: {
                 all: () => this.#later.prompts,
-                add: (text: string, at: number) => this.promptLater([{ type: "text", text }], crypto.randomUUID(), at),
+                add: (text: string, at: number) => this.promptLater([withAgentsWords(text)], crypto.randomUUID(), at),
                 take: (id: string) => this.unqueue(id) !== null,
               },
               appear: (appearance: Appearance) => this.#appear(this.session.id, appearance),
@@ -1532,7 +1574,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       // A side chat would be called what its parent is.
       // One that came later knows only a part of what it is about.
       if (update.title && !this.#parent && !this.record.renamed && !this.record.earlier)
-        this.setSession({ title: update.title });
+        this.setSession({ title: this.#beside.hidden.clean(update.title) });
       return;
     }
     // Our own prompts, said back.
@@ -1623,6 +1665,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       hidden.add(given);
       try {
         went = await target.put(given, AbortSignal.any([stopped.signal, AbortSignal.timeout(PUT_MS)]));
+        if (target.place.kind === "file") this.#keepPlace(target.place);
       } catch (error) {
         went = hidden.clean((error as Error).message);
         // The one before may have it.
@@ -1634,6 +1677,12 @@ export class AgentSession extends BaseSession implements Correspondent {
       stopped.abort();
       if (answer.kind !== "cancelled") this.prompt([withAgentsWords(secretGiven(secret, answer, went))]);
     });
+  }
+
+  #keepPlace({ path, name }: { path: string; name: string }): void {
+    const others = (this.record.secrets ?? []).filter((one) => one.path !== path || one.name !== name);
+    this.record.secrets = [...others, { path, name }];
+    this.save();
   }
 
   /**
@@ -1723,7 +1772,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   ): Promise<Given> {
     if (this.#isStopping && by !== "app") return Promise.resolve({ kind: "cancelled" });
     const requestId = crypto.randomUUID();
-    const entry = question(requestId);
+    // The lists have it too.
+    const entry = this.#beside.hidden.clean(question(requestId));
     const before = entry.type === "permission" ? this.events.about(entry.toolCall.toolCallId) : [];
     const asking = askingOf(entry, before, Date.now());
     this.log(entry);
@@ -1850,6 +1900,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   #setStatus(status: SessionStatus): void {
+    // Whoever hears that it rests reads what it said last.
+    this.#pieces.flush();
     if (status === "idle") this.atWork.end();
     const asking = status === "waiting" ? this.#asked.values().next().value?.asking : undefined;
     const [requestId, open] = [...this.#asked].find(([, { takeover }]) => takeover) ?? [];
@@ -1956,7 +2008,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   get #shownTasks(): Pick<SessionState, "tasks" | "endedTasks"> {
     const shown = <T extends BackgroundTask>(task: T): T => {
       const workflow = this.#workflows.get(task.id);
-      return workflow ? { ...task, workflow: this.#beside.hidden.clean(workflow) } : task;
+      return this.#beside.hidden.clean(workflow ? { ...task, workflow } : task);
     };
     return { tasks: this.#background.running.map(shown), endedTasks: this.#background.ended.map(shown) };
   }

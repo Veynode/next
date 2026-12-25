@@ -355,7 +355,8 @@ export function serve(options: ServerOptions) {
     pages: () => [...sockets].map(({ data }) => data),
     find: (sessionId) => sessions.find(sessionId)?.session,
     isNothing: ({ id, run }) => {
-      const session = sessions.get(id);
+      const session = sessions.withAgent(id);
+      if (session.isForAgent) return true;
       if (run && isNothing(lastMessage(session.events, MOST_READ))) return true;
       const { events } = session;
       const last = events.last(["prompt", "turn_end", "error"]);
@@ -525,7 +526,7 @@ export function serve(options: ServerOptions) {
     toolsMayChange();
   });
 
-  const cancel = async (sessionId: string) => await sessions.withAgent(sessionId).cancel();
+  const cancel = async (sessionId: string) => await sessions.withAgent(sessionId).cancel("stop");
 
   let listing: Promise<AgentInfo[]> | undefined;
   const done = async (doing: Promise<void>) => {
@@ -624,8 +625,8 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "session/unqueue": (params) => sessions.withAgent(params.sessionId).unqueue(params.promptId, params.again),
-    "session/cancel": async (params) => {
-      await cancel(params.sessionId);
+    "session/cancel": async ({ sessionId, stay }) => {
+      await sessions.withAgent(sessionId).cancel(stay ? "stop" : "send");
       return null;
     },
     "session/shell": async ({ sessionId, command }) => {

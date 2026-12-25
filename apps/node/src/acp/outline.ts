@@ -7,6 +7,7 @@ import {
   metaOf,
   outlivesTurn,
   patchIn,
+  type SessionEntry,
   type SessionEvent,
   type SessionState,
   type SessionUpdate,
@@ -43,7 +44,7 @@ type Call = {
 };
 
 /** The tool call an entry of the log is about. */
-export function callIn(event: SessionEvent): ToolCallUpdate | undefined {
+export function callIn(event: SessionEntry): ToolCallUpdate | undefined {
   if (event.type === "permission") return event.toolCall;
   if (event.type !== "update") return undefined;
   const { update } = event;

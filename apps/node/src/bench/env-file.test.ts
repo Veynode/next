@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { envFileIn, setInEnvFile, withVariable } from "./env-file";
+import { envFileIn, setInEnvFile, variableIn, withVariable } from "./env-file";
 
 let home: string;
 let work: string;
@@ -52,6 +52,8 @@ test("a shell reads the value as it was given, or it is not written, and no erro
   for (const value of ["a b#c", '$HOME `ls` \\n !! "x"', "it's", "é=1"]) {
     const { stdout } = Bun.spawnSync(["sh", "-c", `${withVariable("", "KEY", value)}printf %s "$KEY"`]);
     expect(stdout.toString()).toBe(value);
+    expect(variableIn(`KEY=old\r\n${withVariable("", "KEY", value, "export ")}MY_KEY=2`, "KEY")).toBe(value);
   }
+  expect(variableIn("KEY=plain # it", "KEY")).toBe("plain");
   expect(() => withVariable("", "KEY", "it's $5")).toThrow(/^(?!.*\$5)/);
 });

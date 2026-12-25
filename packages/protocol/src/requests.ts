@@ -223,7 +223,11 @@ const requestSchemas = {
    * Also for a session to be.
    */
   "session/prompts": z.object({ sessionId }),
-  "session/cancel": z.object({ sessionId }),
+  /**
+   * Stops the turn, so that the agent reads at once what waits in `SessionState.queue`: also when none runs. `stay`: it
+   * only stops, and what waits stays there.
+   */
+  "session/cancel": z.object({ sessionId, stay: z.literal(true).optional() }),
   /** After an `error` in the log that says its `failure`: asks for the same again, or to go on with what was begun. */
   "session/retry": z.object({ sessionId }),
   /** After a `failure` that says when its limit resets: whether the session does that by itself then. */
