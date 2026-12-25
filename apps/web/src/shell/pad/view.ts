@@ -1,6 +1,6 @@
-import type { Place } from "./wire"
-
-type Size = { width: number; height: number }
+/** On a picture, from 0 to 1 on each side. */
+export type Place = { x: number; y: number }
+export type Size = { width: number; height: number }
 /** How large the picture is drawn (1: one px for each of its own) and where its corner is, in px of its frame. */
 export type View = { scale: number; left: number; top: number }
 

@@ -28,16 +28,17 @@ import { useOpenTab } from "../use-tabs"
 import { useTalk } from "../use-talk"
 import { AddressBar } from "./AddressBar"
 import { AllowBrowser } from "./AllowBrowser"
-import { AgentPointer } from "./AgentPointer"
 import { Debug, type DebugPart } from "./Debug"
+import { FindBar } from "./FindBar"
 import { NoBrowser } from "./NoBrowser"
 import { hostOf, type LivePage, problemOf } from "./page"
 import { pictureOfPage } from "./pick"
 import { OverPage } from "./OverPage"
+import { PageMenu } from "./PageMenu"
 import { Picking } from "./Picking"
 import { SentNote } from "./SentNote"
 import { sentAtom } from "./sent"
-import { FIT, nameOfSize, SIZES, sizesAtom } from "./sizes"
+import { FIT, nameOfSize, SIZES, sizesAtom, zoomed, zoomsAtom } from "./sizes"
 import { Stage } from "./Stage"
 import { showsPages, useLivePage, usePageView } from "./use-page"
 import { mutedAtom } from "./use-page-sound"
@@ -121,6 +122,12 @@ function Shown({
   const [sizes, setSizes] = useAtom(sizesAtom)
   const [muted, setMuted] = useAtom(mutedAtom)
   const isMuted = muted[tab.id] === true
+  const [zooms, setZooms] = useAtom(zoomsAtom)
+  const zoom = zooms[tab.id] ?? 1
+  const zoomBy = (step: -1 | 0 | 1) => setZooms((all) => ({ ...all, [tab.id]: zoomed(all[tab.id] ?? 1, step) }))
+  /** How often it was asked for. Undefined: it is closed. */
+  const [finds, setFinds] = useState<number>()
+  const find = () => setFinds((count = 0) => count + 1)
   const [isPicking, setPicking] = useState(false)
   const setSent = useSetAtom(sentAtom)
   const [part, setPart] = useState<DebugPart>()
@@ -139,6 +146,14 @@ function Shown({
   useEffect(() => {
     page.onWindow = (url) => open({ kind: "web", url })
   }, [page, open])
+  const zoomNow = useEffectEvent(zoomBy)
+  useEffect(() => {
+    page.onFind = () => setFinds((count = 0) => count + 1)
+    page.onZoom = (step) => zoomNow(step)
+    return () => {
+      page.onFind = page.onZoom = undefined
+    }
+  }, [page])
   const isEmpty = url === ""
   useEffect(() => {
     if (isEmpty && isSeen && !phone && areKeysFree()) address.current?.focus()
@@ -192,6 +207,15 @@ function Shown({
     ...(phone && canGoForward ? [{ name: "Forward", onClick: () => void page.step(1) }] : []),
     ...(phone ? [{ name: "Console and network", onClick: () => setPart(part ? undefined : "console") }] : []),
     ...(hasAgent && !isEmpty ? [{ name: "Add a picture to Context", onClick: () => void picture().catch(tell) }] : []),
+    ...(isEmpty ? [] : [{ name: "Find in page", onClick: find }]),
+    ...(isEmpty || sizes[tab.id]
+      ? []
+      : [
+          { name: "Zoom in", onClick: () => zoomBy(1) },
+          { name: "Zoom out", onClick: () => zoomBy(-1) },
+          ...(zoom === 1 ? [] : [{ name: `Back to 100% from ${Math.round(zoom * 100)}%`, onClick: () => zoomBy(0) }]),
+        ]),
+    ...(page.prints && !isEmpty ? [{ name: "Save as PDF", onClick: () => void page.print().catch(tell) }] : []),
     { name: dark ? "Show in light" : "Show in dark", onClick: () => setDark(!dark) },
     { name: "Reload without cache", onClick: () => page.reload(true) },
     // That would sign them out where they are signed in for everything else.
@@ -208,6 +232,7 @@ function Shown({
       <div
         role="toolbar"
         aria-label="Browser"
+        data-slot="page-bar"
         className="flex h-10 flex-none items-center gap-0.5 border-b px-2 max-md:h-12 max-md:gap-1 in-data-stack-tight:hidden"
       >
         <Button
@@ -304,11 +329,20 @@ function Shown({
           <EllipsisIcon />
         </Picker>
       </div>
+      {finds !== undefined && (
+        <FindBar
+          page={page}
+          asked={finds}
+          onClose={() => {
+            setFinds(undefined)
+            focusPage()
+          }}
+        />
+      )}
       <div ref={body} className="flex min-h-0 flex-1 flex-col">
-        <Stage tabId={tab.id} page={page} isHere={isHere} isSeen={isSeen} dark={dark}>
+        <Stage tabId={tab.id} page={page} isHere={isHere} isSeen={isSeen} isPicking={isPicking} dark={dark}>
           {(drawn) => (
             <>
-              <AgentPointer page={page} drawn={drawn} />
               {isEmpty && <div className="absolute inset-0 bg-background" />}
               {problem !== undefined && (
                 <div className="absolute inset-0 flex bg-background pb-[var(--page-foot,0px)]">
@@ -336,6 +370,7 @@ function Shown({
                   onEnd={() => setPicking(false)}
                 />
               )}
+              <PageMenu page={page} isHere={place.isHere} onOpen={(url) => open({ kind: "web", url })} />
               <SentNote
                 session={session}
                 tabId={tab.id}

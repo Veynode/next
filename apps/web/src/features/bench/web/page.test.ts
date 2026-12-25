@@ -12,18 +12,33 @@ afterEach(() => void jest.useRealTimers())
 const PHONE: Shape = { width: 390, height: 700, foot: 34, scale: 2, mobile: true, fits: true, dark: false }
 
 /** A page in a browser that answers at once. `stands`: something in it keeps standing at its foot. */
-async function open(stands: boolean) {
+async function open(
+  stands: boolean,
+  shape: Shape = PHONE,
+  stood?: { width: number; height: number; isPhone: boolean },
+) {
   const foot = { stands, ground: "rgb(1 2 3)", page: "1" }
   let channel = 0
   const shows: number[] = []
   const forms: string[] = []
+  const reloads: string[] = []
+  const standing = { isLive: false, isWritten: false }
   const insets: number[] = []
   const answers: Record<string, (params: never) => unknown> = {
     "Page.getFrameTree": () => ({ frameTree: { frame: { id: "main", url: "https://a.test/", loaderId: "1" } } }),
     "Page.getNavigationHistory": () => ({ currentIndex: 0, entries: [] }),
     "Runtime.evaluate": ({ expression }: { expression: string }) => ({
-      result: { value: expression.includes(footOf.toString()) ? foot : "" },
+      result: {
+        value: expression.includes(footOf.toString())
+          ? foot
+          : expression.includes("isPhone")
+            ? stood
+            : expression.includes("isWritten")
+              ? standing
+              : "",
+      },
     }),
+    "Page.reload": () => void reloads.push("one"),
     "Veynode.show": ({ height, form }: WebShow) => void (shows.push(height), forms.push(form)),
     "Emulation.setSafeAreaInsetsOverride": ({ insets: { bottom } }: { insets: { bottom: number } }) =>
       void insets.push(bottom),
@@ -39,7 +54,7 @@ async function open(stands: boolean) {
   )
   const node = { web, request: async () => ({}) } as unknown as NodeStore
   const page = new LivePage(node, "session", { id: "tab", url: "https://a.test/" })
-  void page.shape(PHONE, "video")
+  void page.shape(shape, "video")
   await page.open()
   /** Another picture came, and what it has at its foot was read. */
   const comes = async (now: Partial<typeof foot>) => {
@@ -48,10 +63,37 @@ async function open(stands: boolean) {
     jest.advanceTimersByTime(1_000)
     await answered()
   }
-  return { page, shows, forms, insets, comes }
+  return { page, shows, forms, insets, comes, reloads, standing }
 }
 /** All answers are there after this turn. */
 const answered = () => new Promise((done) => setImmediate(done))
+
+test("a page that stood as on a computer stays so until the person has said how they want it", async () => {
+  const isOpen = { ...PHONE, isOpen: true }
+  const { page, shows } = await open(false, isOpen, { width: 1280, height: 800, isPhone: false })
+  expect(page.view().stood).toEqual({ width: 1280, height: 800 })
+  await page.shape({ ...isOpen, height: 600 }, "video")
+  expect(shows).toEqual([])
+  await page.shape(PHONE, "video")
+  expect(shows).toEqual([734])
+
+  const again = await open(false, isOpen, { width: 390, height: 734, isPhone: true })
+  expect(again.page.view().stood).toBeUndefined()
+  expect(again.shows).toEqual([734])
+})
+
+test("one that is to fit the phone is loaded anew once, unless something is written in it", async () => {
+  const isOpen = { ...PHONE, isOpen: true }
+  for (const isWritten of [false, true]) {
+    const { page, reloads, standing } = await open(false, isOpen, { width: 1280, height: 800, isPhone: false })
+    standing.isWritten = isWritten
+    page.refit()
+    await page.shape(PHONE, "video")
+    await page.shape({ ...PHONE, height: 600 }, "video")
+    expect(reloads).toHaveLength(isWritten ? 0 : 1)
+    page.close()
+  }
+})
 
 test("a page is drawn to the foot of the screen, and what changes there starts no other video", async () => {
   const { page, shows, insets } = await open(false)

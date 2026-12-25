@@ -1,6 +1,7 @@
 import type { DesktopSystem } from "@veynode/protocol"
 
 import { type Frame, HEAD, MAGIC, readFrame } from "../../shell/frames"
+import type { Place } from "../../shell/pad/view"
 import type { Sound as Heard } from "../../shell/sound/player"
 
 /** The messages of screen-relay (its PROTOCOL.md): the head, and what the type says. */
@@ -78,8 +79,7 @@ export function speechOf(generation: number, sequence: number, pcm: Uint8Array):
   return bytes
 }
 
-/** A place on the screen, each from 0 to 1. */
-export type Place = { x: number; y: number }
+export type { Place }
 export type Input =
   | { type: "key"; down: boolean; key: number }
   | { type: "move"; at: Place }

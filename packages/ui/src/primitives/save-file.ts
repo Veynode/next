@@ -15,8 +15,17 @@ export function sharesFile(name = "picture.png", type = "image/png"): boolean {
 export async function saveFile({ src, name }: { src: string; name: string }): Promise<void> {
   try {
     const blob = await (await fetch(src)).blob()
-    const file = new File([blob], name, { type: blob.type })
-    if (!sharesFile(name, blob.type)) return download(file)
+    await keepFile(new File([blob], name, { type: blob.type }))
+  } catch {
+    failed()
+  }
+}
+
+/** The same with one that is here already. */
+export async function keepFile(file: File): Promise<void> {
+  const { name, type } = file
+  try {
+    if (!sharesFile(name, type)) return download(file)
     // The sheet only comes up right after a press. A large file was on its way for longer than that counts.
     const isLate = navigator.userActivation?.isActive === false
     if (!isLate) return await share(file)

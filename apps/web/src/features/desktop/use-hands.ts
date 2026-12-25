@@ -2,11 +2,11 @@ import type { DesktopSystem } from "@veynode/protocol"
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { fingerEnds } from "../../shell/finger-ends"
+import { glide } from "../../shell/pad/glide"
+import { reachOf, trackpad, type Way } from "../../shell/pad/trackpad"
 import { isMac } from "../../shell/shortcuts"
 import { fillField, softKeyOf } from "../../shell/soft-keyboard"
-import { glide } from "./glide"
 import { isModifier, LostKeys, Modifiers } from "./lost-keys"
-import { reachOf, trackpad, type Way } from "./trackpad"
 import { codeOf, type Input, KEYS, keyThere, LINE_PX, MOST_NOTCHES, notchesOf, type Place, tellsOf } from "./wire"
 
 /** A finger on a button of the trackpad moves the pointer when it has gone so far. */

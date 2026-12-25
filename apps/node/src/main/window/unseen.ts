@@ -2,6 +2,7 @@ import type { WebListen, WebLoginAnswer, WebShow } from "@veynode/protocol";
 import {
   BrowserWindow,
   type BrowserWindowConstructorOptions,
+  type DownloadItem,
   type HandlerDetails,
   ipcMain,
   session,
@@ -9,6 +10,7 @@ import {
   webContents,
   type WindowOpenHandlerResponse,
 } from "electron";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
 import { askInApp, browsing, HERE } from "./browsing";
@@ -51,6 +53,9 @@ export class Unseen {
   readonly #pipe: Pipe;
   readonly #sessions: Sessions;
   readonly #pages = new Map<string, Shown>();
+  readonly #downloads = new Map<string, DownloadItem>();
+  /** Where the node wants what is downloaded. */
+  #folder: string | undefined;
   #shows = 0;
 
   constructor(pipe: Pipe) {
@@ -69,10 +74,26 @@ export class Unseen {
     });
   }
 
-  /** Who watches would not get what a page has them keep, and here it would be asked where to put it. */
-  keepNothing(): void {
-    browsing().on("will-download", (event, _item, page) => {
-      if (this.#pages.has(String(page.id))) event.preventDefault();
+  /** What a page has who watches it keep goes to the node, which has it for them. By itself Electron asks here where to. */
+  keepForNode(): void {
+    browsing().on("will-download", (event, item, page) => {
+      const targetId = String(page.id);
+      if (!this.#pages.has(targetId)) return;
+      if (this.#folder === undefined) return event.preventDefault();
+      const id = randomUUID();
+      this.#downloads.set(id, item);
+      item.setSavePath(join(this.#folder, id));
+      this.#pipe.tell("Veynode.download", { targetId, id, name: item.getFilename() });
+      const tell = (state: string) =>
+        this.#pipe.tell("Veynode.downloaded", {
+          ...{ guid: id, state },
+          ...{ receivedBytes: item.getReceivedBytes(), totalBytes: item.getTotalBytes() },
+        });
+      item.on("updated", (_event, state) => (state === "interrupted" ? item.cancel() : tell("inProgress")));
+      item.once("done", (_event, state) => {
+        this.#downloads.delete(id);
+        tell(state === "completed" ? "completed" : "canceled");
+      });
     });
   }
 
@@ -95,7 +116,14 @@ export class Unseen {
       const answer = { accept, ...(promptText !== undefined && { promptText }) };
       return await ask(guestWith(Number(targetId)), "Page.handleJavaScriptDialog", answer);
     }
+    if (method === "Veynode.downloads") return void (this.#folder = params.folder as string);
+    if (method === "Browser.cancelDownload") return this.#downloads.get(params.guid as string)?.cancel();
     if (method === "Veynode.login") return answerLogin(params as WebLoginAnswer);
+    if (method === "Page.printToPDF") {
+      // Electron has it, but not among its tools.
+      const file = await this.#sessions.of(sessionId).printToPDF({ printBackground: true });
+      return { data: file.toString("base64") };
+    }
     if (!method.startsWith("Veynode.")) {
       if (method === "Page.startScreencast") wake(this.#sessions.of(sessionId));
       return await this.#sessions.send(command);

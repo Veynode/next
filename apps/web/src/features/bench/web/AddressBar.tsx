@@ -1,9 +1,9 @@
-import type { WebDevice } from "@veynode/protocol"
 import { Badge, Button, Input } from "@veynode/ui"
 import { RotateCwIcon, Volume2Icon, VolumeXIcon, XIcon } from "lucide-react"
 import { type CSSProperties, type Ref, useState } from "react"
 
 import { shortAddress } from "../links"
+import type { Lendable } from "./lend"
 import { StopDevices } from "./StopDevices"
 
 export function AddressBar({
@@ -25,7 +25,7 @@ export function AddressBar({
   /** The page plays something, or is not to be heard. */
   sound: { isMuted: boolean; onMute: (muted: boolean) => void } | undefined
   /** What the page hears and sees the person with. */
-  uses: readonly WebDevice[]
+  uses: readonly Lendable[]
   isLoading: boolean
   onGo: (written: string) => void
   onReload: () => void
@@ -33,6 +33,10 @@ export function AddressBar({
   onStopDevices: () => void
 }) {
   const [written, setWritten] = useState<string>()
+  const short = shortAddress(url)
+  /** Whose page it is counts more than where on the site that is. */
+  const [host = ""] = short.split(/(?=[/?#])/, 1)
+  const isAtRest = written === undefined && url !== ""
   const hasSound = sound !== undefined && !yours
   const buttons = 1 + Number(hasSound) + Number(uses.length > 0)
   return (
@@ -57,10 +61,10 @@ export function AddressBar({
         spellCheck={false}
         aria-label="Address"
         placeholder="Address, or a port such as 3000"
-        data-quiet=""
-        className={`${yours ? "[--badge:80px] max-md:[--badge:56px]" : "[--badge:0px]"} pr-[calc(8px+var(--badge)+24px*var(--buttons))] [--control:28px] max-md:pr-[calc(4px+var(--badge)+36px*var(--buttons))] md:text-xs max-md:[--control:36px]`}
+        data-filled=""
+        className={`${isAtRest ? "text-transparent" : ""} ${yours ? "[--badge:80px] max-md:[--badge:56px]" : "[--badge:0px]"} pr-[calc(8px+var(--badge)+24px*var(--buttons))] [--control:28px] max-md:pr-[calc(4px+var(--badge)+36px*var(--buttons))] md:text-xs max-md:[--control:36px]`}
         style={{ "--buttons": buttons } as CSSProperties}
-        value={written ?? shortAddress(url)}
+        value={written ?? short}
         onFocus={(e) => {
           setWritten(url)
           const field = e.currentTarget
@@ -73,6 +77,19 @@ export function AddressBar({
           if (e.key === "Escape") e.currentTarget.blur()
         }}
       />
+      {isAtRest && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-[13px] text-base text-muted-foreground md:text-xs"
+          // As the field leaves it free for the buttons.
+          style={{ right: yours ? "calc(4px + 80px + 36px)" : `calc(4px + 36px * ${buttons})` }}
+        >
+          <span className="truncate">
+            <span className="text-foreground">{host}</span>
+            {short.slice(host.length)}
+          </span>
+        </div>
+      )}
       <div className="absolute inset-y-0 right-1 flex items-center">
         <StopDevices uses={uses} size="icon-xs" onStop={onStopDevices} />
         {yours && (

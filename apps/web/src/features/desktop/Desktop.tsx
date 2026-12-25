@@ -13,23 +13,25 @@ import { ComputerIcon } from "../../shell/ComputerIcon"
 import { areKeysFree } from "../../shell/keys-free"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, TitleBar } from "../../shell/Page"
+import { LeaveHint, ZoomHint } from "../../shell/pad/hints"
+import { Pointer, type Shape } from "../../shell/pad/Pointer"
+import { TouchPad } from "../../shell/pad/TouchPad"
+import { useView } from "../../shell/pad/use-view"
+import { type Size, type View, wholeScale } from "../../shell/pad/view"
 import { newsOf } from "../../shell/reach"
 import { isMac, written } from "../../shell/shortcuts"
 import { useIsVisible } from "../../shell/use-visible"
 import { FullScreenBar } from "./FullScreenBar"
-import { cssOf, Pointer, type Shape, shapeOf } from "./Pointer"
+import { cssOf, shapeOf } from "./pointer-shape"
 import { type DesktopScreen, openScreen } from "./screen"
 import { ScrollStick } from "./ScrollStick"
 import { SoundPanel } from "./SoundPanel"
 import { type ChatBeside, openDesktopAtom, type OpenDesktop } from "./shortcuts"
 import { TouchKeys } from "./TouchKeys"
-import { TouchPad } from "./TouchPad"
 import { useFullScreen } from "./use-full-screen"
 import { type Stream, useHands } from "./use-hands"
 import { useSound } from "./use-sound"
-import { useView } from "./use-view"
 import type { Audio } from "./wire"
-import { LeaveHint, ZoomHint } from "./hints"
 
 /** The display that was chosen on each computer, as long as the app is open. */
 const chosen = new Map<string | undefined, string>()
@@ -185,7 +187,17 @@ export function Desktop({
     if (takesKeys && matchMedia("(pointer: fine)").matches) field.current?.focus({ preventScroll: true })
   }, [active, isTab])
 
-  const view = useView({ frame, canvas, pointer, active })
+  /** The canvas is as large as the frame, with the whole picture in the middle. */
+  const show = (box: Size, view: View | undefined) => {
+    const picture = canvas.current
+    if (!picture) return
+    if (!view) return void (picture.style.transform = "")
+    const whole = wholeScale(box, picture)
+    const by = view.scale / whole
+    const [emptyX, emptyY] = [box.width - picture.width * whole, box.height - picture.height * whole]
+    picture.style.transform = `translate(${view.left - (emptyX / 2) * by}px, ${view.top - (emptyY / 2) * by}px) scale(${by})`
+  }
+  const view = useView({ frame, picture: canvas, pointer, active, show })
   const { held, hold, press, roll } = useHands({
     canvas,
     pad,

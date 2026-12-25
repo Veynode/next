@@ -2,14 +2,14 @@ import { isLocalAddress, LENT, type WebDevice, type WebWants } from "@veynode/pr
 import { toast } from "@veynode/ui"
 
 import { openCamera, wish } from "./camera"
-import type { Lent, Wanted } from "./lend"
+import type { Lendable, Lent, Place, Wanted } from "./lend"
 
 /** A site wants them of the person. `id`: each question has another one. */
-export type Wants = Pick<WebWants, "id" | "site" | "devices">
+export type Wants = Pick<WebWants, "id" | "site"> & { devices: Lendable[] }
 type Waiting = Wants & {
   /** The document that asks. Of a page in this window that is not known. */
   from?: number
-  answer: (allowed: boolean, lasts: WebDevice[]) => Promise<void>
+  answer: (allowed: boolean, lasts: Lendable[]) => Promise<void>
 }
 /** One that is open here, or will be again once the page is watched. */
 type Use = {
@@ -26,7 +26,7 @@ const DEVICES = ["microphone", "camera"] as const
 /** What is on its way to the page and has not arrived. What would come later than that is not sent at all. */
 const MOST_ON_WAY = { microphone: 50, camera: 10 }
 /** What the person has allowed a site, for as long as the app is open. */
-const allowed = new Map<string, Set<WebDevice>>()
+const allowed = new Map<string, Set<Lendable>>()
 let count = 0
 
 type Page = {
@@ -48,6 +48,8 @@ type Opens = {
     camera: MediaTrackConstraints,
     on: { hasRoom: () => boolean; hear: (given: unknown[]) => void; ended: () => void },
   ) => Promise<() => void>
+  /** Where this device is, or the code of why that is not known. */
+  locate: (options: PositionOptions) => Promise<Place | number>
 }
 /** Not with the first script of the app: few pages want a microphone. */
 const player = () => import("../../../shell/sound/player")
@@ -57,10 +59,21 @@ const OPENS: Opens = {
     device === "microphone"
       ? (await player()).openMicrophone("", (pcm) => hear([pcm.toBase64()]), ended)
       : openCamera(camera, { hasRoom, see: ({ bytes, isKey }) => hear([bytes.toBase64(), isKey]), ended }),
+  locate: (options) =>
+    new Promise((resolve) =>
+      navigator.geolocation.getCurrentPosition(
+        ({ coords, timestamp }) => {
+          const { latitude, longitude, accuracy, altitude, altitudeAccuracy, heading, speed } = coords
+          resolve({ coords: { latitude, longitude, accuracy, altitude, altitudeAccuracy, heading, speed }, timestamp })
+        },
+        ({ code }) => resolve(code),
+        options,
+      ),
+    ),
 }
 
 /**
- * The microphone and the camera of this device, for the page of a tab. A page that runs elsewhere gets here what they
+ * The microphone and the camera of this device, and where it is, for the page of a tab. A page that runs elsewhere gets here what they
  * hear and see (lend.ts), while it is watched. One in this window has them itself, once the window hears that it may.
  */
 export class Devices {
@@ -68,6 +81,8 @@ export class Devices {
   readonly #opens: Opens
   #waiting: Waiting[] = []
   readonly #uses = new Map<WebDevice, Use>()
+  /** The documents that want to hear again and again where the person is, each with its site. */
+  readonly #follows = new Map<number, string>()
   #isWatched = false
   /** Another number with each page: the browser may call a document of the next one as it did one of the last. */
   #era = 0
@@ -83,14 +98,15 @@ export class Devices {
   get wants(): Wants | undefined {
     return this.#waiting[0]
   }
-  get used(): readonly WebDevice[] {
-    return [...this.#uses.keys()]
+  get used(): readonly Lendable[] {
+    return [...this.#uses.keys(), ...(this.#follows.size > 0 ? (["location"] as const) : [])]
   }
 
   /** What a page says for itself: see lend.ts. It may also be made up. */
   async asked(from: number, payload: string): Promise<void> {
     const wanted = JSON.parse(payload) as Wanted
     if ("over" in wanted) return this.#leave(wanted.over, from)
+    if ("where" in wanted) return this.#isAskedWhere(from, wanted)
     // Only a page in this window gets them without this, and only from there it is told.
     if ("has" in wanted !== this.#page.isHere()) return
     if ("has" in wanted) return this.#has(from, wanted.has)
@@ -99,13 +115,32 @@ export class Devices {
     const devices = DEVICES.filter((device) => wanted.devices.includes(device))
     const site = await this.#siteOf(from)
     if (era !== this.#era) return
-    const answer = async (isAllowed: boolean, lasts: WebDevice[]) => {
+    const answer = async (isAllowed: boolean, lasts: Lendable[]) => {
       const has = isAllowed && (await this.#open(devices, from, this.#keyOf(site), camera))
       const given = [want, has, has === isAllowed ? lasts : []]
       if (era === this.#era) await this.#call(from, "answer", given).catch(() => this.left(from))
     }
     if (!site.startsWith("https://") && !isLocalAddress(site)) return answer(false, devices)
     this.#ask({ id: ++count, site, devices, from, answer })
+  }
+  async #isAskedWhere(from: number, { where, follows, options }: Extract<Wanted, { where: number }>): Promise<void> {
+    const [era, stops] = [this.#era, this.#stops]
+    const site = await this.#siteOf(from)
+    if (era !== this.#era) return
+    const answer = async (isAllowed: boolean, lasts: Lendable[]) => {
+      const given = isAllowed ? await this.#opens.locate(options) : 1
+      if (era !== this.#era || (isAllowed && stops !== this.#stops)) return
+      // This browser says no, and not the person.
+      const isBarred = isAllowed && given === 1
+      if (follows && given !== 1) {
+        this.#follows.set(from, this.#keyOf(site))
+        this.#page.changed()
+      }
+      await this.#call(from, "place", [where, given, lasts.length > 0 && !isBarred]).catch(() => this.left(from))
+      if (isBarred) toast.error("This browser does not let Veynode use the location")
+    }
+    if (!site.startsWith("https://") && !isLocalAddress(site)) return answer(false, ["location"])
+    this.#ask({ id: ++count, site, devices: ["location"], from, answer })
   }
   async #has(from: number, device: WebDevice): Promise<void> {
     if (!DEVICES.includes(device)) return
@@ -119,7 +154,7 @@ export class Devices {
 
   /** A page in this window wants them. */
   askedHere({ id, site, devices }: WebWants): void {
-    const answer = async (isAllowed: boolean, lasts: WebDevice[]) => {
+    const answer = async (isAllowed: boolean, lasts: Lendable[]) => {
       const { refused } = await this.#page.ask<{ refused?: WebDevice }>("Veynode.allow", {
         id,
         allowed: isAllowed,
@@ -270,7 +305,11 @@ export class Devices {
   }
 
   /** That document has no use for it any more. */
-  #leave(device: WebDevice, from: number): void {
+  #leave(device: Lendable, from: number): void {
+    if (device === "location") {
+      if (this.#follows.delete(from)) this.#page.changed()
+      return
+    }
     const use = this.#uses.get(device)
     if (!use?.by.delete(from) || use.by.size > 0) return
     this.#uses.delete(device)
@@ -291,6 +330,7 @@ export class Devices {
     this.#era++
     for (const use of this.#uses.values()) close(use)
     this.#uses.clear()
+    this.#follows.clear()
     this.#drop(() => true)
   }
 
@@ -307,7 +347,11 @@ export class Devices {
   stop(): void {
     this.#stops++
     for (const { by } of this.#uses.values()) for (const key of by.values()) allowed.delete(key)
-    for (const device of this.used) this.#end(device, true)
+    for (const key of this.#follows.values()) allowed.delete(key)
+    for (const device of this.#uses.keys()) this.#end(device, true)
+    for (const from of this.#follows.keys()) this.#call(from, "end", ["location", true]).catch(() => {})
+    this.#follows.clear()
+    this.#page.changed()
   }
 
   /** Nothing is heard or seen here for a page that nobody looks at. It goes on, silent, until somebody does again. */

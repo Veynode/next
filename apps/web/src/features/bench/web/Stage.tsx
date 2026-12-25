@@ -5,11 +5,13 @@ import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useLayou
 import { createPortal } from "react-dom"
 
 import { canDecode } from "../../../shell/frames"
+import { fullScale } from "../../../shell/pad/view"
 import { useIsVisible } from "../../../shell/use-visible"
+import { AgentPointer } from "./AgentPointer"
 import { anchorOf, type Corners, drawHere, overAtom } from "./here"
 import type { LivePage } from "./page"
 import { RemotePage } from "./RemotePage"
-import { type Size, sizesAtom, within } from "./sizes"
+import { type Size, sizesAtom, within, zoomsAtom } from "./sizes"
 import { usePageView } from "./use-page"
 import { usePageSound } from "./use-page-sound"
 
@@ -18,6 +20,8 @@ const MARGIN = 16
 /** While the size changes, the page elsewhere hears of it so often. */
 const SETTLE_MS = 120
 const SHARPEST = 2
+/** So much of the height has a page with a trackpad under it: see RemotePage. */
+const OVER_PAD = 0.6
 
 type Box = { width: number; height: number }
 
@@ -62,13 +66,15 @@ function useRoomIn(box: HTMLElement | null) {
 
 /**
  * Where a page is seen: as large as there is room, or as a device has it, and then smaller if it has to be. `children`
- * stands over the page and is told how it is drawn.
+ * stands over the page and is told how it is drawn. Fingers have a trackpad for one that is shown as on a computer, but
+ * not while they are `isPicking` on it.
  */
 export function Stage({
   tabId,
   page,
   isHere,
   isSeen,
+  isPicking = false,
   dark,
   children,
 }: {
@@ -76,6 +82,7 @@ export function Stage({
   page: LivePage
   isHere: boolean
   isSeen: boolean
+  isPicking?: boolean
   /** What the page is told of the person's taste. Undefined: what is so on its computer. */
   dark: boolean
   children: (drawn: Box & { scale: number }) => ReactNode
@@ -83,19 +90,33 @@ export function Stage({
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
   const room = useRoomIn(stage)
   const [sizes, setSizes] = useAtom(sizesAtom)
-  const size = sizes[tabId]
+  const { inField, stood } = usePageView(page)
+  const isTouched = matchMedia("(pointer: coarse)").matches
+  const isOpen = !isHere && isTouched && !(tabId in sizes)
+  const asks = isOpen && stood !== undefined
+  const size = asks ? { width: within(stood.width), height: within(stood.height), mobile: false } : sizes[tabId]
+  const pads = !isHere && isTouched && size?.mobile === false && !isPicking
   const over = useAtomValue(overAtom)[tabId]
+  const zoom = useAtomValue(zoomsAtom)[tabId] ?? 1
   const isVisible = useIsVisible()
   const watches = isSeen && isVisible
   usePageSound(page, tabId, isHere, watches)
   const set = (next: Size | undefined) => setSizes((all) => ({ ...all, [tabId]: next }))
 
-  const { width, height } = size ?? room ?? { width: 0, height: 0 }
+  const larger = (px: number) => Math.round(px / zoom)
+  const { width, height } =
+    size ?? (room ? { width: larger(room.width), height: larger(room.height) } : { width: 0, height: 0 })
   const scale =
-    size && room ? Math.min(1, (room.width - 2 * MARGIN) / width, Math.max(0.2, (room.whole - 2 * MARGIN) / height)) : 1
+    pads && room
+      ? Math.min(1, fullScale({ width: room.width, height: room.whole * OVER_PAD }, size))
+      : size && room
+        ? Math.min(1, (room.width - 2 * MARGIN) / width, Math.max(0.2, (room.whole - 2 * MARGIN) / height))
+        : size
+          ? 1
+          : zoom
 
-  const foot = size ? 0 : (room?.foot ?? 0)
-  const mobile = size?.mobile === true
+  const foot = size ? 0 : larger(room?.foot ?? 0)
+  const mobile = size ? size.mobile : !isHere && isTouched
   const inLeft = !size && room?.corners.left === true
   const inRight = !size && room?.corners.right === true
   // Before the browser draws: the webview is where its tab was a moment ago.
@@ -105,15 +126,13 @@ export function Stage({
   }, [tabId, isHere, isSeen, width, height, scale, inLeft, inRight, mobile])
   useLayoutEffect(() => (isHere && isSeen ? () => drawHere(tabId, undefined) : undefined), [tabId, isHere, isSeen])
 
-  const { inField } = usePageView(page)
   const isCramped = room !== undefined && room.height < room.whole
   /** Nothing is on its way that it would have to wait for. */
   const isFirst = useRef(true)
   const shape = useEffectEvent(() => {
-    const isTouched = matchMedia("(pointer: coarse)").matches
-    const sharp = Math.min(SHARPEST, Math.max(1, devicePixelRatio * scale))
+    const sharp = Math.min(SHARPEST * Math.max(1, scale), Math.max(1, devicePixelRatio * scale))
     const shaped = page.shape(
-      { width, height, foot, scale: sharp, mobile: size ? size.mobile : !isHere && isTouched, fits: !size, dark },
+      { width, height, foot, scale: sharp, mobile, fits: !size, isOpen: isOpen && !asks, dark },
       isHere ? undefined : canDecode() ? "video" : "pictures",
     )
     // The keyboard took of the room, and what the person writes in may be under it.
@@ -137,7 +156,7 @@ export function Stage({
   }, [page, isHere, watches])
 
   // Such a page is then higher than what is left, and what is written in is brought there.
-  const left = size && isCramped ? room.height : undefined
+  const left = size && isCramped && !pads ? room.height : undefined
   useEffect(() => {
     if (left === undefined || !stage || !inField) return
     void page.fieldAt().then(
@@ -147,31 +166,55 @@ export function Stage({
   }, [page, stage, inField, left, scale])
 
   const drawn = { width, height, scale }
-  const overIt = width > 0 && children(drawn)
+  const overIt = width > 0 && (
+    <>
+      {!pads && <AgentPointer page={page} drawn={drawn} />}
+      {children(drawn)}
+    </>
+  )
   return (
     <div
       // `--page-foot`: what the phone has at the foot of the tab, if nothing else of the tab is under the page. The page
       // goes on to there, or its color does, and what stands on it keeps clear. One with a size of its own ends above it.
       className={`flex min-h-0 min-w-0 flex-1 flex-col [--page-foot:var(--stack-inset-bottom,0px)] not-last:[--page-foot:0px] ${size ? "bg-muted" : "bg-background"}`}
     >
-      {size && <SizeBar size={size} scale={scale} onSize={set} />}
+      {asks ? (
+        <div role="status" className="flex h-11 flex-none items-center gap-2 border-b bg-background pr-2 pl-4 text-sm">
+          <span className="min-w-0 flex-1 truncate">Shown as on a computer</span>
+          <Button size="sm" variant="ghost" onClick={() => set(size)}>
+            Keep
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              page.refit()
+              set(undefined)
+            }}
+          >
+            Fit this screen
+          </Button>
+        </div>
+      ) : (
+        size && <SizeBar size={size} scale={pads ? 1 : scale} onSize={set} />
+      )}
       <div ref={setStage} className="relative flex min-h-0 flex-1 overflow-auto pb-(--page-foot)">
         <div
           className={
-            size
+            size && !pads
               ? "relative m-auto flex-none bg-background shadow-sm ring-1 ring-border [--page-foot:0px]"
               : "absolute inset-0"
           }
           style={
             {
-              ...(size && { width: width * scale, height: height * scale }),
+              ...(size && !pads && { width: width * scale, height: height * scale }),
               ...(isHere && { anchorName: anchorOf(tabId) }),
             } as CSSProperties
           }
         >
-          {!isHere && width > 0 && <RemotePage page={page} drawn={drawn} active={watches} />}
+          {!isHere && width > 0 && <RemotePage page={page} drawn={drawn} active={watches} pads={pads} />}
           {isHere ? over && createPortal(overIt, over) : overIt}
-          {size && room && (
+          {size && room && !pads && (
             <>
               <Handle side="right" size={size} scale={scale} onSize={set} />
               <Handle side="bottom" size={size} scale={scale} onSize={set} />
