@@ -71,12 +71,20 @@ export async function readFile(path: string, known?: string, within?: Size): Pro
   return { kind: "text", version, text: new TextDecoder().decode(bytes, { stream: cut }), cut, bytes: size };
 }
 
-/** The next part of a file that is still this version. */
-export async function readPart(path: string, version: string, from: number): Promise<Uint8Array> {
+/** Whether a file is that version with nothing but more at its end, as far as its size and its place on the disk tell. */
+function hasGrown({ size, ino }: Stats, version: string): boolean {
+  const [was, at] = version.split("-").slice(-2);
+  return at === String(ino) && size >= Number(was);
+}
+
+/** The next part of a file that is still this version. `grown`: or that was written on since, of which it is what was there. */
+export async function readPart(path: string, version: string, from: number, grown = false): Promise<Uint8Array> {
   const about = await stat(path).catch(() => undefined);
-  if (!about?.isFile() || versionOf(about) !== version) throw new Error("This file has changed");
+  if (!about?.isFile() || (versionOf(about) !== version && !(grown && hasGrown(about, version))))
+    throw new Error("This file has changed");
+  const end = Number(version.split("-").at(-2));
   return Bun.file(path)
-    .slice(from, from + PART)
+    .slice(from, Math.min(from + PART, end))
     .bytes();
 }
 

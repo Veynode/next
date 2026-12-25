@@ -3,14 +3,15 @@ import { type QueryClient, QueryObserver, queryOptions, skipToken } from "@tanst
 import { MEDIA } from "./blobs"
 import { nodes } from "./node"
 
-type MediaFile = { version: string; mimeType: string; bytes: number }
+/** `grown`: it is still wanted when more was written at its end meanwhile. */
+type MediaFile = { version: string; mimeType: string; bytes: number; grown?: boolean | undefined }
 
 /** How much of it is here, from 0 to 1. `mediaQuery` says so while it loads. */
 export const mediaShareQuery = (sessionId: string, path: string, version: string) =>
   queryOptions<number>({ queryKey: ["media-share", sessionId, path, version], queryFn: skipToken, gcTime: 60_000 })
 
 /** The address of a file on the disk of the chat's computer, such as a video, once all of it is here. */
-export const mediaQuery = (sessionId: string, path: string, { version, mimeType, bytes }: MediaFile) =>
+export const mediaQuery = (sessionId: string, path: string, { version, mimeType, bytes, grown }: MediaFile) =>
   queryOptions({
     queryKey: [MEDIA, sessionId, path, version],
     queryFn: async ({ signal, client }) => {
@@ -19,7 +20,7 @@ export const mediaQuery = (sessionId: string, path: string, { version, mimeType,
       // One after the other: on a slow line what else is asked has its turn between two of them.
       for (let from = 0; from < bytes;) {
         client.setQueryData(share, from / bytes)
-        const part = await nodes.of(sessionId).node.parts.ofFile({ sessionId, path, version, from })
+        const part = await nodes.of(sessionId).node.parts.ofFile({ sessionId, path, version, from, grown })
         signal.throwIfAborted()
         if (part.length === 0) throw new Error("This file did not come whole")
         parts.push(part)

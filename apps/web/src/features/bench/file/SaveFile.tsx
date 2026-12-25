@@ -1,4 +1,4 @@
-import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query"
 import { sizeOf } from "@veynode/chat/log"
 import type { FileContent } from "@veynode/protocol"
 import { Button, saveFile, sharesFile, Spinner } from "@veynode/ui"
@@ -22,14 +22,18 @@ export function SaveFile({ sessionId, path, file, isMain = false }: SaveFileProp
   const queries = useQueryClient()
   const name = splitPath(path)[0]
   const whole = savedAs(file)
-  const mutationKey = ["file-save", sessionId, path, file.version]
-  // Also after the person was in another tab meanwhile.
-  const isComing = useIsMutating({ mutationKey }) > 0
-  const { data: share = 0 } = useQuery(mediaShareQuery(sessionId, path, file.version))
+  const mutationKey = ["file-save", sessionId, path]
+  // The version that is on its way: also after the person was in another tab, or the file has changed meanwhile.
+  const [coming] = useMutationState({
+    filters: { mutationKey, status: "pending" },
+    select: ({ state }) => state.variables as string,
+  })
+  const isComing = coming !== undefined
+  const { data: share = 0 } = useQuery(mediaShareQuery(sessionId, path, coming ?? file.version))
   const { mutate } = useMutation({
     mutationKey,
-    mutationFn: async () =>
-      file.kind === "picture" ? srcOf(file) : bringFile(queries, sessionId, path, { version: file.version, ...whole! }),
+    mutationFn: async (version: string) =>
+      file.kind === "picture" ? srcOf(file) : bringFile(queries, sessionId, path, { version, ...whole! }),
     // It does not wait for the sheet: until that is closed the file would still seem to be on its way.
     onSuccess: (src) => void saveFile({ src, name }),
   })
@@ -40,7 +44,7 @@ export function SaveFile({ sessionId, path, file, isMain = false }: SaveFileProp
   const done = <span className="tabular-nums">{Math.floor(share * 100)}%</span>
   if (isMain)
     return (
-      <Button variant="outline" size="sm" aria-label={label} disabled={isComing} onClick={() => mutate()}>
+      <Button variant="outline" size="sm" aria-label={label} disabled={isComing} onClick={() => mutate(file.version)}>
         {icon} {isComing ? done : `${label} ${sizeOf(whole.bytes)}`}
       </Button>
     )
@@ -51,7 +55,7 @@ export function SaveFile({ sessionId, path, file, isMain = false }: SaveFileProp
       aria-label={label}
       title={label}
       disabled={isComing}
-      onClick={() => mutate()}
+      onClick={() => mutate(file.version)}
     >
       {icon} {isComing && file.kind !== "picture" && done}
     </Button>

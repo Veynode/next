@@ -1,6 +1,6 @@
 import { type FileContent, pictureSize } from "@veynode/protocol";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -140,4 +140,22 @@ test("a video is told as one, and comes in parts until it changes", async () => 
   expect(Buffer.concat([first, rest]).equals(all)).toBeTrue();
   writeFileSync(path, "another");
   await expect(readPart(path, file.version, 0)).rejects.toThrow("has changed");
+});
+
+test("a log that is written to is saved as it was, but not one that was made anew", async () => {
+  const path = join(home, "server.log");
+  const all = "a line\n".repeat(200_000);
+  writeFileSync(path, all);
+  const { version } = (await readFile(path))!;
+  const first = await readPart(path, version, 0, true);
+  appendFileSync(path, "one more\n");
+  await expect(readPart(path, version, first.length)).rejects.toThrow("has changed");
+  const rest = await readPart(path, version, first.length, true);
+  expect(Buffer.concat([first, rest]).toString()).toBe(all);
+  writeFileSync(path, "anew\n");
+  await expect(readPart(path, version, first.length, true)).rejects.toThrow("has changed");
+  rmSync(path);
+  writeFileSync(join(home, "other"), "");
+  writeFileSync(path, all + all);
+  await expect(readPart(path, version, first.length, true)).rejects.toThrow("has changed");
 });

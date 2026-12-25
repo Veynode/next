@@ -253,10 +253,15 @@ export abstract class BaseSession {
     return { folders: [...new Set(ways.map((way) => dirname(way)))], names: ways.map((way) => basename(way)) };
   }
 
-  async readPart({ path, version, from }: Pick<Params<"file/part">, "path" | "version" | "from">): Promise<Uint8Array> {
+  async readPart({
+    path,
+    version,
+    from,
+    grown,
+  }: Omit<Params<"file/part">, "sessionId" | "channel">): Promise<Uint8Array> {
     const at = resolve(this.session.cwd, path);
     if (!(await this.mayRead(at))) throw new Error("This file is outside the chat's folder");
-    return readPart(at, version, from);
+    return readPart(at, version, from, grown);
   }
 
   /**
