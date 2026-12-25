@@ -15,6 +15,14 @@ const PROSE = '[data-slot="file-prose"]'
 
 const lineOf = (el: Element) => Number(el.closest<HTMLElement>("[data-no]")?.dataset.no)
 
+/** The first one from there on, or else from the start of the view, and else the first of all. */
+function nextIn(ranges: Range[], top: number, from?: Range): number {
+  const next = ranges.findIndex((range) =>
+    from ? range.compareBoundaryPoints(Range.START_TO_START, from) >= 0 : range.getBoundingClientRect().bottom > top,
+  )
+  return Math.max(next, 0)
+}
+
 type FindInFileProps = {
   file: string
   /** Line by line, of which only those near the view are in the page. Else it is Markdown, all of it drawn. */
@@ -94,11 +102,7 @@ export function FindInFile({ file, showsLines, area, list, asked, onClose }: Fin
     }
     const ranges = inProse()
     setDrawn(ranges.length)
-    const from = before instanceof Range && isSeen(before) ? before : undefined
-    const next = ranges.findIndex((range) =>
-      from ? range.compareBoundaryPoints(Range.START_TO_START, from) >= 0 : range.getBoundingClientRect().bottom > top,
-    )
-    goTo(Math.max(next, 0))
+    goTo(nextIn(ranges, top, before instanceof Range && isSeen(before) ? before : undefined))
   })
   // Lines that came or went above it have moved it.
   const changed = useEffectEvent(() => {
@@ -106,13 +110,29 @@ export function FindInFile({ file, showsLines, area, list, asked, onClose }: Fin
     if (inLines && before && "line" in before) setChosen(firstFrom(inLines.places, before))
   })
   useEffect(() => changed(), [inLines])
+  /** The file as it was when these letters were typed. */
+  const typedIn = useRef(file)
   const drawnAnew = useEffectEvent(() => {
-    if (inLines) return
-    if (drawn === 0) begin()
-    else setDrawn(inProse().length)
+    if (inLines || !area.current) return
+    // It is drawn a moment after the letters were typed.
+    if (drawn === 0 && file === typedIn.current) return begin()
+    // It has changed by itself, and the reader stays where they are.
+    const ranges = inProse()
+    const before = last.current
+    const isThere = before instanceof Range && before.startContainer.isConnected && !before.collapsed
+    // The same ones, only drawn anew, as when code gets its colours.
+    const isSame = !isThere && ranges.length === drawn
+    const next = isSame ? Math.max(at, 0) : nextIn(ranges, uncovered(area.current).top, isThere ? before : undefined)
+    setDrawn(ranges.length)
+    setChosen(next)
+    last.current = ranges[next]
+  })
+  const typed = useEffectEvent(() => {
+    typedIn.current = file
   })
   useEffect(() => {
     if (!area.current || !sought) return
+    typed()
     const marks = markWords(
       area.current,
       showsLines ? LINES : PROSE,
