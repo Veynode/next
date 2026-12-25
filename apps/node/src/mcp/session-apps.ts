@@ -1,6 +1,7 @@
 import type { SessionUpdate, ToolCallUpdate } from "@agentclientprotocol/sdk";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/client";
 import {
+  type Allowed,
   type AppCall,
   type AppNote,
   type AppResult,
@@ -18,6 +19,7 @@ import { beginning } from "@veynode/protocol/printed";
 import { basename } from "node:path";
 
 import type { AppView } from "../store/session-store";
+import { type Allowances, idOfTool, isOfServer } from "./allowances";
 import { inputFor, isFileOf, mustOpen, readFor } from "./file-apps";
 import type { RunTool } from "./offer";
 import { isEntry, isFor, opensOf, titleOf, viewOf } from "./server";
@@ -40,6 +42,8 @@ export type AppsSession = {
   onNotes: (notes: AppNote[]) => void;
   /** The agent does something in this App, which it has brought before. */
   onUse: (appId: string) => void;
+  /** What the person allows in it without a question. */
+  allowances: Allowances;
   /** What the person calls it: "this chat". */
   name: string;
 };
@@ -73,8 +77,6 @@ export class SessionApps {
   readonly #pressed = new Set<string>();
   /** Those with a tab. */
   #tabs = new Set<string>();
-  /** Tools the person allows in this session without a question, once they were read from its log. */
-  #allowed: Set<string> | undefined;
   /** Tools of an App that the person declined: it may ask for them again only when they press something in it. */
   readonly #declined = new Set<string>();
   /** The one call of each App's tool that the person is asked about. */
@@ -206,6 +208,11 @@ export class SessionApps {
     return { server, view: this.#session.readView(view) };
   }
 
+  /** Whether the server is still there that this was allowed for, and not only one of its name. */
+  isThere({ about, id }: Allowed): boolean {
+    return about !== "app" || this.#servers.all().some((server) => isOfServer(id, server));
+  }
+
   /** An App ends with its tab, and what it asked the person goes with it. One in the conversation itself has none. */
   keep(tabs: BenchTab[]): void {
     const before = this.#tabs;
@@ -231,10 +238,10 @@ export class SessionApps {
     // The server's own word. The person trusted it when they added the server.
     if (tool.annotations?.readOnlyHint) return server.call(name, args);
 
-    const allowed = (this.#allowed ??= alwaysIn(this.#session.events("app", "permission", "answer")));
-    const known = keyOf(app.server, name);
+    const { allowances } = this.#session;
+    const known = idOfTool(server, name);
     // One that no agent has is how the App works inside, and its name says nothing to the person.
-    if (!isFor("model", tool) || allowed.has(known)) {
+    if (!isFor("model", tool) || allowances.has(known)) {
       // One that keeps itself up to date would fill the conversation, and so would each touch of a live screen.
       return pressed && !isLive(tool) ? this.#callLogged(app, tool, args) : server.call(name, args);
     }
@@ -255,7 +262,7 @@ export class SessionApps {
     const gone = new AbortController();
     const run = this.#callLogged(app, tool, args, {
       signal: gone.signal,
-      allow: () => void allowed.add(known),
+      allow: () => allowances.allow({ id: known, title: titleOf(tool), about: "app", server: app.server }),
       decline: () => void this.#declined.add(mine),
     }).finally(() => this.#asked.delete(mine));
     this.#asked.set(mine, { appId, args: same, run, gone });
@@ -425,26 +432,6 @@ function withDefaults({ inputSchema }: Tool, args: Record<string, unknown>): Rec
   const known = Object.entries((inputSchema.properties ?? {}) as Record<string, { default?: unknown }>);
   const usual = known.flatMap(([name, schema]) => (schema.default === undefined ? [] : [[name, schema.default]]));
   return { ...Object.fromEntries(usual), ...args };
-}
-
-const keyOf = (server: string, tool: string) => JSON.stringify([server, tool]);
-
-/** The tools the person has chosen to always allow, by what the log has of it: a restart does not forget them. */
-function alwaysIn(events: Iterable<SessionEvent>): Set<string> {
-  const servers = new Map<string, string>();
-  const asked = new Map<string, string>();
-  const allowed = new Set<string>();
-  for (const event of events)
-    if (event.type === "app") servers.set(event.app.id, event.app.server);
-    else if (event.type === "permission") {
-      const { app, tool } = (event.toolCall._meta?.veynode ?? {}) as { app?: string; tool?: string };
-      const server = app && servers.get(app);
-      if (server && tool) asked.set(event.requestId, keyOf(server, tool));
-    } else if (event.type === "answer" && event.answer.kind === "option" && event.answer.optionId === ALWAYS) {
-      const known = asked.get(event.requestId);
-      if (known) allowed.add(known);
-    }
-  return allowed;
 }
 
 const isOwn = (appId: string): appId is OwnApp => (OWN_APPS as readonly string[]).includes(appId);

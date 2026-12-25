@@ -624,6 +624,40 @@ test("a question of an App goes with its tab, and what is always allowed is stil
   expect(later.heard.some((message) => JSON.stringify(message).includes("was restarted"))).toBe(false);
 });
 
+test("what an App may always do can be taken back for good, and a new server by the same name does not get it", async () => {
+  const { ask, entry, find, forget, sessionId, appId } = await withApp();
+  const apply = { sessionId, appId, tool: "apply", arguments: {}, pressed: true };
+  const always = async (page: { ask: typeof ask; entry: typeof entry; forget: typeof forget }) => {
+    page.forget();
+    const done = page.ask("app/call", apply);
+    const { requestId } = await page.entry("permission");
+    await page.ask("session/answer", { sessionId, requestId, answer: { kind: "option", optionId: "always" } });
+    await done;
+  };
+  const allowedNow = async (page: { ask: typeof ask }) =>
+    (await page.ask("session/open", { sessionId, after: 0 })).state.allowed;
+  await always({ ask, entry, forget });
+  const [one] = (await allowedNow({ ask }))!;
+  expect(one).toMatchObject({ title: "Apply", about: "app", server: "prices" });
+  forget();
+  await ask("session/disallow", { sessionId, id: one!.id });
+  expect(await find((said) => ("event" in said && said.event === "state" ? said.state.allowed : undefined))).toEqual(
+    [],
+  );
+
+  await node.stop();
+  node = start();
+  const later = await browser();
+  expect(await allowedNow(later)).toEqual([]);
+  await always(later);
+  expect(await allowedNow(later)).toHaveLength(1);
+  await later.ask("server/remove", { name: "prices" });
+  expect(await allowedNow(later)).toEqual([]);
+  await addPrices(later.ask);
+  expect(await allowedNow(later)).toEqual([]);
+  await always(later);
+});
+
 test("an App of Veynode's own needs no question, works only in the chat's folder, and is no agent's", async () => {
   const { ask, heard, turn } = await browser();
   const { id: sessionId, cwd } = await ask("session/create", { agent: "fake", config: {} });

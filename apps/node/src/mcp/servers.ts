@@ -99,17 +99,18 @@ export class McpServers {
 
   add(name: string, config: McpServerConfig): void {
     this.mustBeFree(name);
-    this.#store.set(name, config);
-    this.#servers.set(name, this.#make(name, config));
+    const kept: KeptServer = { ...config, id: crypto.randomUUID() };
+    this.#store.set(name, kept);
+    this.#servers.set(name, this.#make(name, kept));
     this.#tell("servers");
     // So that the person sees at once whether it works.
     this.#look(name);
   }
 
-  /** Whether it is switched on stays, and its sign-in while the address does. */
+  /** Whether it is switched on stays. Its sign-in, and what the person allows its Apps, do while it is the same one. */
   edit({ name, config }: Params<"server/edit">): void {
     const before = this.get(name);
-    const { switchedOff, signIn } = this.#store.all()[name] ?? {};
+    const { id, switchedOff, signIn } = this.#store.all()[name] ?? {};
     const had = "url" in before.config ? before.config.headers : before.config.env;
     const filled = (pairs: Record<string, string | null>) =>
       Object.fromEntries(
@@ -124,7 +125,13 @@ export class McpServers {
         ? { url: config.url, headers: filled(config.headers) }
         : { command: config.command, env: filled(config.env) };
     const isSameService = "url" in next && "url" in before.config && next.url === before.config.url;
-    const kept: KeptServer = { ...next, switchedOff, ...(isSameService && { signIn }) };
+    const isSameProgram = "command" in next && "command" in before.config && next.command === before.config.command;
+    const kept: KeptServer = {
+      ...next,
+      id: isSameService || isSameProgram ? id : crypto.randomUUID(),
+      switchedOff,
+      ...(isSameService && { signIn }),
+    };
     this.#store.set(name, kept);
     this.#servers.set(name, this.#make(name, kept));
     void before.close();
@@ -221,6 +228,7 @@ export class McpServers {
     // The person has a key, and with it no need to sign in.
     const hasKey = isRemote && Object.keys(config.headers).some((header) => header.toLowerCase() === "authorization");
     return new McpServer(name, config, () => this.#tell("status"), {
+      id: config.id,
       switchedOff: config.switchedOff,
       entries: config.entries,
       opens: config.opens,

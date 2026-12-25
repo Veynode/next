@@ -126,18 +126,21 @@ const reading = (site: string, isYours: boolean): Need => ({
   title: `Read ${nameOf(site)}${isYours ? YOURS : ""}`,
   text: `The agent wants to see the pages of ${nameOf(site)} that are open in the tabs here, with all that is on them for you ${isYours ? "in your own browser, where you may be signed in" : "when you are signed in there"}.`,
   once: true,
+  about: "site",
 });
 const using = (site: string, isYours: boolean): Need => ({
   id: `use ${isYours ? "yours " : ""}${site}`,
   title: `Use ${nameOf(site)}${isYours ? YOURS : ""}`,
   text: `The agent wants to see the pages of ${nameOf(site)} that are open in the tabs here, and to click, scroll and type in them, as you ${isYours ? "in your own browser, with your accounts" : "when you are signed in there"}. Before it buys, sends, publishes or deletes something it asks you again.`,
   once: true,
+  about: "site",
 });
 const controlling = (site: string, isYours: boolean): Need => ({
   id: `all ${isYours ? "yours " : ""}${site}`,
   title: `Control ${nameOf(site)}${isYours ? YOURS : ""}`,
   text: `The agent wants to do anything in the pages of ${nameOf(site)} that are open in the tabs here: read all of them, run scripts, click and type, as you ${isYours ? "in your own browser, with your accounts" : "when you are signed in there"}. It does not ask you again before it buys, sends or deletes something.`,
   once: true,
+  about: "site",
 });
 const YOURS = " in your own browser";
 export const nameOf = (site: string): string => (site.length > 100 ? `${site.slice(0, 100)}…` : site);

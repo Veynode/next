@@ -1,10 +1,12 @@
 import type { CallToolResult } from "@modelcontextprotocol/client";
+import type { Allowed } from "@veynode/protocol";
 import { z } from "zod";
 
 import type { AgentBrowser } from "../bench/web/agent-browser";
 import { appPageTool, type OpenApps } from "./app-page-tool";
 import { type Computer, heldBy, LOOK_MS, type OwnUser, PATIENCE_MS, STOPPED } from "./computer";
 import { computerTools, secretField } from "./computer-tools";
+import { Allowances } from "./allowances";
 import { ANSWER_MS, Consent } from "./consent";
 import { computerCalled, type OtherComputer } from "./other-computer";
 import type { SecretPlaces } from "./secret";
@@ -27,6 +29,8 @@ type Options = {
   held: (acts: boolean) => string | undefined;
   /** How long an agent waits for a screen. */
   patience?: number;
+  /** What the person allows that session on another computer is another now. */
+  onAllowed?: (sessionId: string) => void;
 };
 
 /**
@@ -134,6 +138,28 @@ export class Screens {
     const used = [...(this.#abroad.get(sessionId)?.keys() ?? [])];
     this.#abroad.delete(sessionId);
     for (const id of used) this.#tell(id, sessionId, true);
+    if (used.length > 0) this.#options.onAllowed?.(sessionId);
+  }
+
+  /** What the person always allows the agent of a session, on each computer by itself, until it is stopped. */
+  allowedIn(sessionId: string): Allowed[] {
+    return this.#consentsOf(sessionId).flatMap(([at, { allowed }]) =>
+      allowed.map((one) => ({ ...one, id: `${at} ${one.id}` })),
+    );
+  }
+
+  /** Takes back one of these. */
+  disallow(sessionId: string, id: string): void {
+    for (const [at, consent] of this.#consentsOf(sessionId))
+      if (id.startsWith(`${at} `)) consent.takeBack(id.slice(at.length + 1));
+  }
+
+  #consentsOf(sessionId: string): [at: string, Consent][] {
+    const all: [at: string, Consent][] = [];
+    const own = this.#options.own.consentOf(sessionId);
+    if (own) all.push(["here", own]);
+    for (const [id, consent] of this.#abroad.get(sessionId) ?? []) all.push([`on ${id}`, consent]);
+    return all;
   }
 
   #tell(id: string, sessionId: string, stopped: boolean): void {
@@ -151,17 +177,21 @@ export class Screens {
     const began = Date.now();
     const abroad = this.#abroad.get(sessionId) ?? new Map<string, Consent>();
     this.#abroad.set(sessionId, abroad);
-    const consent = abroad.get(id) ?? new Consent();
+    const onAllowed = () => this.#options.onAllowed?.(sessionId);
+    const consent = abroad.get(id) ?? new Consent(new Allowances(onAllowed));
     abroad.set(id, consent);
     const isStopped = () => this.#abroad.get(sessionId)?.get(id) !== consent;
     const why = await look();
     if (why !== undefined) throw new Error(`${name} ${why}`);
     const { patience = PATIENCE_MS } = this.#options;
     const untilFree = () => Math.min(Date.now() + patience, began + CALL_MS);
-    const { allowed } = consent;
+    /** Allowed for this call alone. */
+    const once: string[] = [];
     let until = untilFree();
     for (;;) {
       if (isStopped()) throw new Error(STOPPED);
+      // The person may have taken something back while it waited.
+      const allowed = [...consent.allowed.map((one) => one.id), ...once];
       const said = await run({
         ...{ sessionId, at: name, tool: tool.name, args: tool.args, allowed },
         pointer: { name: pointer.name, color: pointer.color },
@@ -172,11 +202,14 @@ export class Screens {
         if (!said.isError) return said.content;
         throw new Error(said.content.map((part) => (part.type === "text" ? part.text : "")).join("\n"));
       }
-      if ("stopped" in said && !isStopped()) abroad.delete(id);
+      if ("stopped" in said && !isStopped()) {
+        abroad.delete(id);
+        onAllowed();
+      }
       if ("stopped" in said || isStopped()) throw new Error(STOPPED);
       if ("held" in said) {
         if (Date.now() >= until) {
-          for (const one of allowed) if (!consent.has(one)) consent.keep(one);
+          for (const one of once) consent.keep(one);
           throw new Error(heldBy(said.held));
         }
         await Bun.sleep(LOOK_MS);
@@ -184,7 +217,7 @@ export class Screens {
         if (allowed.includes(said.needs.id)) throw new Error(`${name} did not take the person's answer`);
         // What it has waited for already counts: the agent has to hear in time that nobody has answered.
         await consent.get(askPerson, said.needs, Math.max(began + ANSWER_MS - Date.now(), 0));
-        allowed.push(said.needs.id);
+        if (!consent.has(said.needs.id)) once.push(said.needs.id);
         until = untilFree();
       }
     }

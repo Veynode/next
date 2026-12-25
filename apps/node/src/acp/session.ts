@@ -14,6 +14,7 @@ import {
   type ToolCallUpdate,
 } from "@agentclientprotocol/sdk";
 import type {
+  Allowed,
   Answer,
   Appearance,
   BackgroundTask,
@@ -42,6 +43,7 @@ import { resolve } from "node:path";
 
 import { runOnce } from "../bench/run-once";
 import type { OwnUser } from "../mcp/computer";
+import { Allowances } from "../mcp/allowances";
 import { Consent } from "../mcp/consent";
 import type { McpEntry } from "../mcp/entry";
 import { offer } from "../mcp/offer";
@@ -324,7 +326,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#appear = around.appear;
     this.#pages = {
       ...{ web: around.web, isVeynode: around.isVeynode, isTaken: around.isTaken },
-      ...{ consent: new Consent(), pointer: program, cwd: record.session.cwd },
+      ...{ consent: new Consent(new Allowances(() => this.tellAllowed())), pointer: program, cwd: record.session.cwd },
       ask: (title, text, options) => this.#questions.askInStep({ title }, text, options),
       onOpen: (tabId) => {
         const tab = this.bench.state.tabs.find(({ id }) => id === tabId);
@@ -562,8 +564,19 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.prepare();
   }
 
-  /** The MCP servers are others now. An agent learns of its servers only when it opens a session. */
-  serversChanged(): void {
+  override get allowed(): Allowed[] {
+    return [...super.allowed, ...this.#pages.consent.allowed, ...this.#screens.allowedIn(this.session.id)];
+  }
+
+  override disallow(id: string): void {
+    super.disallow(id);
+    this.#pages.consent.takeBack(id);
+    this.#screens.disallow(this.session.id, id);
+  }
+
+  /** An agent learns of its servers only when it opens a session. */
+  override serversChanged(): void {
+    super.serversChanged();
     if (!this.#connection) return;
     // It learns of them once it rests.
     this.#outdated = true;
@@ -858,6 +871,8 @@ export class AgentSession extends BaseSession implements Correspondent {
         title: "Read another chat",
         text: `The agent wants to read all that was said in “${chat.title}”.`,
         once: false,
+        always: { id: `chat ${id}`, title: `Read “${chat.title}”` },
+        about: "chat",
       });
     const told = transcriptOf(this.#logOf(id), (file) => this.store.keepFile(this.session.id, file).uri, {
       share: SHARE_OF_OTHERS,

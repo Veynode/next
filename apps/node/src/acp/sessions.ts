@@ -241,7 +241,7 @@ export class Sessions {
 
   /** The agents get other tools from now on. */
   serversChanged(): void {
-    for (const session of this.#sessions.values()) if (session instanceof AgentSession) session.serversChanged();
+    for (const session of [this.global, ...this.#sessions.values()]) session.serversChanged();
   }
 
   list(): Session[] {

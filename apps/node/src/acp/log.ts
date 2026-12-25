@@ -37,6 +37,8 @@ const IS = {
   opens: 1 << 18,
   /** A file or a page that the agent shows. */
   shown: 1 << 19,
+  allow: 1 << 20,
+  disallow: 1 << 21,
 } satisfies { [T in SessionEvent["type"]]: number } & Record<string, number>;
 type What = keyof typeof IS;
 type Asked = Extract<SessionEvent, { type: "permission" | "question" | "takeover" | "secret" }>;

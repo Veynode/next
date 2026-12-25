@@ -1,6 +1,7 @@
 import type { ComputerPermission, ComputerUse, ComputerUseStatus } from "@veynode/protocol";
 
 import { type Envelope, type Pointer, Seat, type Seen } from "./computer-seat";
+import { Allowances } from "./allowances";
 import { type Ask, Consent, type Need } from "./consent";
 
 /** What the person lets an agent do. `get` passes once they allow it. */
@@ -55,6 +56,8 @@ type Options = {
   /** Why no agent may do anything on the screen now, in words for it. `acts`: it wants to do more than look. */
   held: (acts: boolean) => string | undefined;
   onChange: (using: ComputerUse | null) => void;
+  /** What the person allows that session here is another now. */
+  onAllowed?: (sessionId: string) => void;
   /** How long an agent waits for the screen before it is told why it cannot have it. */
   patience?: number;
 };
@@ -227,8 +230,14 @@ export class Computer {
     await Promise.all(this.#seats.map((seat) => seat.end()));
   }
 
+  /** What the person lets the agent of that session do, once they were asked. */
+  consentOf(sessionId: string): Consent | undefined {
+    return this.#consents.get(sessionId);
+  }
+
   #grantedTo({ sessionId, ask }: OwnUser): Granted {
-    const consent = this.#consents.get(sessionId) ?? new Consent();
+    const consent =
+      this.#consents.get(sessionId) ?? new Consent(new Allowances(() => this.#options.onAllowed?.(sessionId)));
     this.#consents.set(sessionId, consent);
     return { get: (need) => consent.get(ask, need), has: (id) => consent.has(id) };
   }

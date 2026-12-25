@@ -212,12 +212,14 @@ export function serve(options: ServerOptions) {
       return "A question in Veynode waits for the person's answer";
     return undefined;
   };
+  const onAllowed = (sessionId: string) => sessions.find(sessionId)?.tellAllowed();
   const computer = new Computer({
     program: options.agentDesktop,
     holder: options.holder?.program,
     isOn: () => config.get().computerUse,
     held,
     onChange: (using) => toAll({ event: "computer_use", using }),
+    onAllowed,
   });
   const entry = new McpEntry();
   const awake = new Awake(
@@ -246,6 +248,7 @@ export function serve(options: ServerOptions) {
     others: () => others.all(name()),
     held,
     browser: options.web.agentBrowser,
+    onAllowed,
   });
   const account = new AccountClient({
     kind: "computer",
@@ -587,7 +590,8 @@ export function serve(options: ServerOptions) {
       if (!data.open.has(params.sessionId)) data.open.set(params.sessionId, Date.now());
       notices.look();
       const { events, earlier } = logAfter(session.written, params);
-      return { state: toldState(session.state), events: withoutPictures(events, session), earlier };
+      const state = { ...toldState(session.state), allowed: session.allowed };
+      return { state, events: withoutPictures(events, session), earlier };
     },
     "session/earlier": (params) => {
       const session = sessions.get(params.sessionId);
@@ -673,6 +677,10 @@ export function serve(options: ServerOptions) {
     },
     "session/answer": (params) => {
       sessions.get(params.sessionId).answer(params.requestId, params.answer);
+      return null;
+    },
+    "session/disallow": ({ sessionId, id }) => {
+      sessions.get(sessionId).disallow(id);
       return null;
     },
     "session/run": ({ sessionId, requestId }) => {
