@@ -43,6 +43,17 @@ Reports come to **Security, Advisories** of the repository on GitHub, and [audit
 4. Mend it in a private fork of the advisory, with a test, and release it. Computers have it within hours.
 5. Publish the advisory: what was wrong, which versions, what to do. Ask for a CVE there.
 
+In a package by somebody else the same goes, and this is how long it may take from the day it is known, until a version without it is out:
+
+| How bad (CVSS), where Veynode uses what is weak | Until |
+| --- | --- |
+| Used against people already | 3 days |
+| Critical, 9 or more | 7 days |
+| High, 7 or more | 30 days |
+| Anything else | 90 days |
+
+When there is no version of it without the weakness, the package goes, or what is weak in it is switched off. When Veynode does not use what is weak, write down why, with a date, and raise it with the next release. All packages are raised at least every three months, weakness or not.
+
 Where the Cyber Resilience Act counts for Veynode, one that is used against people, or a severe incident, is also reported on ENISA's reporting platform: a first word within 24 hours, more within 72 hours, and the whole within 14 days of the fix (for an incident, within a month). Where data of people got out, the GDPR has 72 hours for the data protection authority. Whether they count is a question for a lawyer, and best asked before.
 
 ## Taking one back
