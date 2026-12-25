@@ -117,6 +117,8 @@ export type NoticeItem = Base & {
   detail?: string | undefined
   /** The context was summarised here, or is being: a line across the talk, as a time is. */
   summary?: "running" | "done" | undefined
+  /** Since when it is being summarised. */
+  startedAt?: number | undefined
   /** The chat that it is about, and leads to. */
   chat?: { id: string; title: string } | undefined
   /** A turn failed with it. */
@@ -148,7 +150,7 @@ export type TakeoverItem = Base & {
   kind: "takeover"
   takeover: Takeover
   /** What the person said of it. `ended`: its command did, and nobody said how. Undefined while the agent waits. */
-  answer?: "done" | "ended" | "failed" | "skipped" | undefined
+  answer?: "done" | "ended" | "failed" | "skipped" | "declined" | undefined
 }
 export type SecretItem = Base & {
   kind: "secret"
@@ -276,6 +278,7 @@ export function precede(timeline: Timeline, part: LogPart): Timeline {
 }
 
 function handedBack(answer: Given): TakeoverItem["answer"] {
+  if (answer.kind === "decline" && answer.refused) return "declined"
   if (answer.kind !== "handed_back") return "skipped"
   if ("ended" in answer) return "ended"
   return answer.done ? "done" : "failed"
@@ -793,13 +796,13 @@ function summarise(
 ): void {
   const id = `compaction-${said.id}`
   const known = timeline.items.find((item): item is NoticeItem => item.id === id && item.kind === "notice")
-  const state: Pick<NoticeItem, "title" | "detail" | "summary"> =
+  const state: Pick<NoticeItem, "title" | "detail" | "summary" | "startedAt"> =
     said.status === "completed"
       ? // It is said more than once that it is done, and only one of them has the numbers.
         { title: SUMMARISED, detail: savedIn(said._meta) ?? known?.detail, summary: "done" }
       : said.status === "failed"
         ? { title: NOT_SUMMARISED, detail: said.error ?? undefined }
-        : { title: "Summarising context…", summary: "running" }
+        : { title: "Summarising context…", summary: "running", startedAt: known?.startedAt ?? at }
   const item: NoticeItem = { ...base, id, kind: "notice", tone: "info", ...state, turnEndedAt: known?.turnEndedAt }
   if (known) replace(timeline, known, { ...item, seq: known.seq })
   else push(timeline, item, at)
@@ -912,7 +915,7 @@ function finish(timeline: Growing, at: number, all = false, status: ToolItem["st
       timeline.items[i] = { ...item, status }
     if (item.kind === "thought" && item.endedAt === undefined) timeline.items[i] = { ...item, endedAt: at }
     if (item.kind === "notice" && item.summary === "running")
-      timeline.items[i] = { ...item, title: NOT_SUMMARISED, summary: undefined }
+      timeline.items[i] = { ...item, title: NOT_SUMMARISED, summary: undefined, startedAt: undefined }
   }
 }
 

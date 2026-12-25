@@ -6,7 +6,7 @@ import { useState } from "react"
 import { accountQuery } from "../../shell/account"
 import { Labeled, PasswordField } from "../../shell/Labeled"
 import { addPasskeyQuery } from "./queries"
-import { passwordIn, Whose } from "./Whose"
+import { passwordIn, Whose } from "../../shell/Whose"
 
 /** Adds a passkey of this browser, or of a phone beside it, to the account. */
 export const PasskeyDialog: OverlayComponent = ({ close }) => {

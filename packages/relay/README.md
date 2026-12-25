@@ -50,7 +50,66 @@ What a device may do on a computer, that computer decides: `apps/node/README.md`
 
 Nobody can lock a person out with wrong passwords for long: what is signed in stays so, a sign-in from a network address where the account is signed in is still taken, a new password by mail ends the wait, and otherwise it is over after an hour. Without an account an email address gets the same answer, so nobody learns which ones have one. The accounts of veynode.com also limit mail: 3 in an hour and 5 in a day to one address, 10 in a day asked for by one network address, and a number for all together.
 
-A password has 12 characters or more, does not contain what stands before the @ of the email address, and is none of the 5000 most used of that length. That is looked at before the device makes its half of it, as the gateway never sees it (`passwordProblem` in `packages/crypto`).
+A password has 12 characters or more, does not contain what stands before the @ of the email address, and is none of the 5000 most used of that length in lists of passwords that got out. Nor may it have the one word in it that belongs to this place, "Veynode". That is looked at before the device makes its half of it, as the gateway never sees it (`passwordProblem` in `packages/crypto`).
+
+## The ways in
+
+There are no others, and each needs one thing only: there is no second factor yet.
+
+| Way | What it takes | How long |
+| --- | --- | --- |
+| Password | The half of it that the device makes. At veynode.com the address has to be confirmed first | until it is changed |
+| Passkey | The authenticator, and what it gives (PRF). It opens a sealed copy of the password's half, so the limits above hold here too | until it is removed, or the password changed |
+| Login code | 130 random bits from a device that is signed in | once, 10 minutes |
+| A computer or phone that waits to be let in | A yes on a device that is signed in | 10 minutes |
+| Link in a mail | Only lets the person choose another password. The root key then still needs the recovery code, or the person starts over | once, 1 hour |
+| Recovery code | 120 random bits, after a new password. It counts once: the person gets another one | until it is used or replaced |
+
+The password is asked for once more to change it, to add a passkey, to make a recovery code and to delete the account. The email address cannot be changed.
+
+## Sessions
+
+- A session ends after 30 days without use, and begins anew with each day it is used. It has no longest life. NIST SP 800-63B wants a new sign-in every 30 days at this level (AAL1 as a recommendation): this is a tool for a person's own devices, some of which are computers that nobody sits at, and each one is in a list where the person sees and removes it.
+- An account may have any number of sessions, and 200 devices. One more is refused, and none is ended for it.
+- A session ends when its device signs out or is removed. A new password by mail ends all of them. When the password is changed in Settings the person chooses whether the other browsers go. Deleting the account ends all.
+- No other service signs people in here (no SSO), and this one signs nobody in elsewhere, but for the Veynode before, which has the same accounts and sessions.
+- Whoever runs the gateway can end them: [RELEASES.md](../../RELEASES.md#when-somebody-finds-a-weakness).
+
+## What is written down
+
+One line of JSON for each sign-in, sign-up and sign-out, each change of a password, a key, a passkey or a device, and for everything that is refused (`src/audit.ts`): what, the answer, the network address, the account where it is known, and short hashes of the email address and the session, which show what belongs together. Unexpected errors come with it, and mail that could not be sent. Passwords, tokens, codes, keys, names, email addresses and what devices say to each other are never in it; the one exception is the gateway of one's own, which has no mail and so writes the link to a new password.
+
+| Where | Kept | Who reads it |
+| --- | --- | --- |
+| veynode.com: Workers Logs of Cloudflare, with the time in UTC | 7 days at most | whoever runs Veynode, signed in at Cloudflare. Nobody can change a line |
+| A gateway of one's own: `veynode.log` in Veynode's folder, with the time in UTC | until it is over 5 MB | the person whose computer it is |
+
+A computer writes its own `veynode.log`, about itself and never sent anywhere.
+
+## What needs how much care
+
+| What | Where it is | How it is kept |
+| --- | --- | --- |
+| **Opens everything**: root key, private keys of devices, password, recovery code | On the person's devices. The gateway has only sealed copies of the root key | Never in a log, an address or an answer. In a browser as keys that no script can read, on a computer in files that only the person's account can read. Gone when the device signs out |
+| **Signs in**: session tokens, login codes, links | The device, and the gateway's database | In headers only, codes as hashes, all with an end. In a log only as a hash |
+| **What people say and do**: chats, files, screens | On the person's computers, and the last 40 chats and what is not sent yet in their browser, so that they open at once | Encrypted from end to end on the way. Cleared in the browser when nobody is signed in. The gateway never has any of it |
+| **Who they are**: email, network addresses, kinds of browser, when a device was there | The gateway's database and its log | Only over TLS, `no-store`, for the times on the [privacy page](https://veynode.com/privacy) |
+| **Public**: the app, the list of Apps | Anywhere | `nosniff`, and hashes for what is installed |
+
+## Whom it asks
+
+The gateway asks nobody but its own database and, at veynode.com, the accounts of the Veynode before, over a binding that has no address. That one sends mail through Cloudflare. No address that a person gives is ever asked for by a gateway. What a computer asks is on the privacy page; what a person or an agent gives it (an MCP server, a web page, a gateway) it asks as that person's program.
+
+## What costs much
+
+| What | How it is held |
+| --- | --- |
+| Argon2id (64 MB, about a second) | Only on the person's device, never at the gateway |
+| Passing on what devices say | 2 MB in a message, 4 MB waiting for one end, 48 MB for all of an account, then that connection ends |
+| Lists of devices | 200 for an account, 64 KB in a request |
+| Mail | The limits above, and what is over is refused and not kept waiting |
+
+When the relay is away, computers in one network still reach each other, and everything on a computer goes on. When the accounts are away, what is signed in stays so, and what cannot be looked at is refused, never let through.
 
 ## What a removed device can still do
 

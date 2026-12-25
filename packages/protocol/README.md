@@ -59,6 +59,8 @@ JSON over one WebSocket, `/link`, and binary messages for terminals and the desk
 
 What a page asks is read with the schema of its method: another shape, or a method that is not there, gets an error and does nothing. A message has 64 MB at most. What only the computer can judge is looked at where it is done, such as whether a folder is there or a file is in it. Texts of agents, Apps and web pages are data: a page shows them as text or sanitized, and never as its own HTML.
 
+A file goes with a prompt, up to 40 MB in all, of any type: it is kept for the agent in a folder of the chat, under a name made of letters that mean nothing to a path, and is never run or unpacked. What a page shows of one it asks for by the socket and draws itself: text up to 1 MB, pictures up to 16 MB and sounds and videos up to 64 MB of the types in `mediaType`, and nothing else. There is no search for viruses: it is the person's own file, on their own computer, where that is the system's task.
+
 The page picks a channel's number when it opens it, and says with `channel/ack` how much it has dealt with. The node sends only a little ahead of that: a slow page skips to what is printed now.
 
 `hello` is the first message on every connection and has `PROTOCOL_VERSION`, and the oldest version that node speaks with. A page that is too old for it, or too new, says so, and asks for nothing more but an update.

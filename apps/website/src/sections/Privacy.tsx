@@ -75,8 +75,8 @@ const KEPT: [what: string, why: string, until: string][] = [
     "It counts for an hour for passwords and for a day for mails, and is then cleared as new ones come in",
   ],
   [
-    "Technical logs of the gateway, mostly errors",
-    "To find out what went wrong (legitimate interest)",
+    "The log of the gateway: sign-ins, changes to an account and its devices, and what was refused, with the IP address and not your email address, and errors",
+    "To notice when somebody tries to get into an account, and to find out what went wrong (legitimate interest)",
     "7 days at most",
   ],
   [

@@ -33,7 +33,8 @@ const answer = z.discriminatedUnion("kind", [
     kind: z.literal("form"),
     content: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string())])),
   }),
-  z.object({ kind: z.literal("decline") }),
+  /** `refused`: of what the person is to do by hand, that it is not to be done at all. Without it they only skip it. */
+  z.object({ kind: z.literal("decline"), refused: z.literal(true).optional() }),
   /** What the agent asked the person to do by hand: whether they did it, and what they say of it. */
   z.object({ kind: z.literal("handed_back"), done: z.boolean(), note: z.string().max(2000).optional() }),
 ]);
@@ -600,8 +601,8 @@ const requestSchemas = {
   "account/join": z.object({ code: loginCode, gateway }),
   /** `others`: sign the other browsers out. */
   "account/change_password": z.object({ current: password, password, others: z.boolean() }),
-  /** Takes the place of the last one. */
-  "account/recovery_code": z.object({}),
+  /** Takes the place of the last one. Not without `password`, which pages up to 0.2.0-beta.27 do not send. */
+  "account/recovery_code": z.object({ password: password.optional() }),
   "account/remove_device": z.object({ id: z.string() }),
   /** One is added only by a page of the gateway: a passkey belongs to an address. */
   "account/remove_passkey": z.object({ id: z.string() }),

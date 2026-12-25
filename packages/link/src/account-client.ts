@@ -241,7 +241,9 @@ export class AccountClient {
     const root = key && (await unwrapRoot(anchor.recoveryWrappedRoot, key));
     if (!root || !(await isRoot(root, anchor.rootPublicKey))) throw new Error("This recovery code is not right");
     await reseal(ask, root, keys);
-    return await this.#join({ ask, account, email, keys }, root, anchor.rootPublicKey);
+    // It was typed somewhere now, and opens the account no second time.
+    const recoveryCode = await replaceRecovery(ask, account, root, anchor.recoveryWrappedRoot);
+    return { ...(await this.#join({ ask, account, email, keys }, root, anchor.rootPublicKey)), recoveryCode };
   }
 
   async startOver(): Promise<SignedInAs> {
@@ -369,9 +371,11 @@ export class AccountClient {
     for (const { id, kind } of devices) if (kind === "browser" && id !== here) await this.removeDevice({ id });
   }
 
-  async recoveryCode(): Promise<{ code: string }> {
-    const { ask, account } = this.#whole();
-    const root = await this.#root();
+  /** With it the account opens without the password, so whoever finds a device open does not get one. */
+  async recoveryCode({ password }: Params<"account/recovery_code">): Promise<{ code: string }> {
+    const { ask, account, email } = this.#whole();
+    if (password === undefined) throw new Error("This page is too old for that. Reload it");
+    const root = await openTyped(ask, email, await keysOfPassword(email, password));
     const anchor = await anchorOf(ask);
     return { code: await replaceRecovery(ask, account, root, anchor.recoveryWrappedRoot) };
   }

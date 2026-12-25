@@ -65,6 +65,7 @@ export async function passwordProblem(password: string, email: string): Promise<
   const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
   const [name = ""] = email.trim().split("@");
   if (name.length >= 4 && plain(password).includes(plain(name))) return "The password should not have your email in it";
+  if (plain(password).includes("veynode")) return "The password should not have the name Veynode in it";
   return (await isCommon(password)) ? "Too many people use this password. Choose another one" : undefined;
 }
 

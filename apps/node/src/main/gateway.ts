@@ -86,7 +86,7 @@ export function serveGateway({ port, host, url, isOpen, trustsProxy, home, web }
       await relayOf(account).changed();
     },
   });
-  const gateway = new Gateway({ accounts, devices, relay: relayOf });
+  const gateway = new Gateway({ accounts, devices, relay: relayOf, url });
 
   const server = Bun.serve<Data>({
     hostname: host,

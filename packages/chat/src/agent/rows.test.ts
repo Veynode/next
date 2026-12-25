@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { fileId, isUnanswered, openedIn, rowsOf } from "./rows"
+import { fileId, isStill, isUnanswered, openedIn, roomHeldFor, rowsOf } from "./rows"
 import type { Timeline, TimelineItem } from "./timeline"
 
 const HOUR = 60 * 60 * 1000
@@ -39,6 +39,16 @@ test("an answer is waited for until something came of the prompt, and not of one
   expect(waits(prompt("1"), item("a", { turnEndedAt: 1 }), waited)).toBe(true)
   expect(waits(prompt("1"), item("n", { kind: "notice", past: true }))).toBe(true)
   expect(isUnanswered({ seq: 1, running: false, items: [prompt("1")] } as Timeline)).toBe(false)
+})
+
+test("what runs says itself that the agent works, also a summary of its context", () => {
+  const still = (last: TimelineItem) => {
+    const timeline = { seq: 1, running: true, items: [prompt("1"), last] } as Timeline
+    return isStill(timeline, rowsOf(timeline).at(-1))
+  }
+  const summary = (state: string) => item("n", { kind: "notice", tone: "info", summary: state })
+  expect([still(tool("t", { status: "running" })), still(summary("running"))]).toEqual([false, false])
+  expect([still(tool("t")), still(summary("done"))]).toEqual([true, true])
 })
 
 test("a line of steps is found by the id it was opened with, whatever the row has become", () => {
@@ -219,4 +229,23 @@ test("the end of a turn is the same until its words change", () => {
   const before = read(items)[2]!.ends
   expect(read([...items, prompt("2")], true)[2]!.ends).toBe(before)
   expect(read([items[0]!, item("a"), items[2]!])[2]!.ends).not.toBe(before)
+})
+
+test("the talk keeps its height anew for each card that goes in a turn", () => {
+  const held = (items: TimelineItem[], more: object = {}) =>
+    roomHeldFor({ seq: 1, running: true, items, ...more } as Timeline)
+  const asks = tool("a", { status: "running", ask: { requestId: "r", options: [] } })
+  const answered = tool("a", { ask: { requestId: "r", options: [], answer: "allowed" } })
+  const question = item("q", { kind: "question", answer: null })
+  expect(held([prompt("1"), tool("t"), asks])).toEqual({ turn: "1", by: undefined })
+  const first = held([prompt("1"), answered])
+  expect(first).toEqual({ turn: "1", by: expect.any(String) })
+  // The work was stopped, and nobody waits for the answer.
+  expect(held([prompt("1"), { ...asks, status: "stopped" } as TimelineItem])).toEqual(first)
+  expect(held([prompt("1"), answered, item("b")])).toEqual(first)
+  expect(held([prompt("1"), answered, prompt("2", 0, { waited: true })])).toEqual(first)
+  expect(held([prompt("1"), answered, question]).by).not.toBe(first.by)
+  expect(held([prompt("1"), answered, item("n", { kind: "notice", past: true })]).by).not.toBe(first.by)
+  expect(held([prompt("1"), answered, prompt("2")])).toEqual({ turn: "2", by: undefined })
+  expect(held([prompt("1"), answered], { cut: [item("b")] })).toEqual({})
 })

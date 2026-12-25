@@ -10,6 +10,8 @@ export type Takeovers = {
   computer: string
   /** The person sits at it: its screen is in front of them, and there is nowhere to go. */
   isHere: boolean
+  /** Its Veynode tells the agent when the person refuses. An older one would say that they skip it. */
+  refuses: boolean
   /** The request the person is at. */
   taken: string | undefined
   /** The request whose command they have started, on whichever device. */
@@ -21,25 +23,38 @@ export type Takeovers = {
 }
 export const TakeoversContext = createContext<Takeovers | null>(null)
 
-/** Something only the person can do, by hand. */
+/** Something only the person can do, by hand: before them, or on another computer, which is named then. */
 export function TakeoverStep({ item, onAnswer }: { item: TakeoverItem; onAnswer: OnAnswer }) {
-  const { computer = "This computer", isHere = false, taken, running, onTake, onRun } = use(TakeoversContext) ?? {}
+  const {
+    computer = "The computer",
+    isHere = false,
+    refuses = false,
+    taken,
+    running,
+    onTake,
+    onRun,
+  } = use(TakeoversContext) ?? {}
   const { id, answer } = item
   const { terminal, web, ...said } = item.takeover
+  const tab = terminal?.title ?? web?.site
+  const away = tab !== undefined || !isHere
   return (
     <TakeoverCard
       name={id}
       postpones={false}
-      away={terminal !== undefined || web !== undefined || !isHere}
+      refuses={refuses}
+      away={away}
       takeover={{
         ...said,
-        place: terminal?.title ?? web?.site ?? computer,
+        place: [tab, isHere ? "This computer" : computer].filter(Boolean).join(" · "),
         command: terminal?.command,
-        sticker: terminal ? "terminal" : web ? "globe" : "monitor",
-        state: answer ?? (running === id ? "running" : taken === id ? "active" : "waiting"),
+        sticker: terminal ? "terminal" : web ? "globe" : isHere ? "laptop" : "monitor",
+        state: answer ?? (running === id ? "running" : taken === id && away ? "active" : "waiting"),
       }}
       onAction={(action) => {
         if (action === "skip") onAnswer(id, { kind: "decline" })
+        else if (action === "decline") onAnswer(id, { kind: "decline", refused: true })
+        else if (action === "done") onAnswer(id, { kind: "handed_back", done: true })
         else if (action === "run") onRun?.(item)
         else onTake?.(item)
       }}

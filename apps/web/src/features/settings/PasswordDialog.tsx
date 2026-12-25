@@ -8,7 +8,7 @@ import { accountQuery } from "../../shell/account"
 import { PasswordField } from "../../shell/Labeled"
 import { useShake } from "../../shell/use-shake"
 import { useAccountChange } from "./InAccount"
-import { passwordIn, Whose } from "./Whose"
+import { passwordIn, Whose } from "../../shell/Whose"
 
 /** Changes the password of the account. The devices stay signed in, but for the other browsers if the person wants that. */
 export const PasswordDialog: OverlayComponent = ({ close }) => {

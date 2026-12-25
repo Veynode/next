@@ -769,6 +769,21 @@ test("what only the person can do is there after the turn, and how it went is th
   await entry("turn_end");
   expect((await until("idle")).takeover).toBeUndefined();
 
+  // What is skipped may be done in another way, what is refused may not.
+  for (const [answer, words] of [
+    [{ kind: "decline" }, "Skip this: Sign in to the shop"],
+    [{ kind: "decline", refused: true }, "I do not want this: Sign in to the shop"],
+  ] as const) {
+    forget();
+    await handOver();
+    const asked = await entry("takeover");
+    forget();
+    await ask("session/answer", { sessionId, requestId: asked.requestId, answer });
+    await entry("prompt", ({ content }) => content.some((one) => one.type === "text" && one.text.startsWith(words)));
+    await entry("turn_end");
+    await until("idle");
+  }
+
   // Another one takes the place of the first, and Stop ends it without a word to the agent.
   await handOver();
   await handOver();
@@ -776,7 +791,7 @@ test("what only the person can do is there after the turn, and how it went is th
   await ask("session/cancel", { sessionId });
   expect((await until("idle")).takeover).toBeUndefined();
   const { events } = await ask("session/open", { sessionId, after: 0 });
-  expect(events.filter(({ type }) => type === "prompt")).toHaveLength(4);
+  expect(events.filter(({ type }) => type === "prompt")).toHaveLength(8);
   expect(events.at(-1)).toMatchObject({ type: "answer", answer: { kind: "cancelled" } });
 });
 

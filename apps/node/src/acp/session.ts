@@ -2557,7 +2557,14 @@ function asCode(text: string): string {
 
 /** What the person says when they give it back, as they would write it. Only their note is in their own words. */
 function handedBack({ task }: Takeover, answer: Given): PromptContent[] {
-  if (answer.kind !== "handed_back") return [withAgentsWords(`Find another way, please: ${task}`)];
+  if (answer.kind === "decline" && answer.refused)
+    return [
+      withAgentsWords(
+        `I do not want this: ${task}\n\nDo not do it, and do not look for a way around it. Do what is left without it, or say what cannot be done`,
+      ),
+    ];
+  if (answer.kind !== "handed_back")
+    return [withAgentsWords(`Skip this: ${task}\n\nGo on without it, or find another way`)];
   if ("ended" in answer) return [withAgentsWords(`The command has ended: ${task}\n\nLook in the terminal how it went`)];
   const note = answer.note?.trim();
   const went = `${answer.done ? "Done" : "I could not do it"}: ${task}`;

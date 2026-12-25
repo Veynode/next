@@ -295,24 +295,26 @@ test("a plan changes where it stands, and the next turn has its own", () => {
 
 test("what the person does by hand waits beyond the turn, until they say how it went", () => {
   const takeover = { task: "Sign in", reason: "It is yours", until: "It opens" }
-  const asked = ["a", "b", "c", "d", "e"].map((requestId) => ({ type: "takeover" as const, requestId, takeover }))
+  const asked = ["a", "b", "c", "d", "e", "f"].map((requestId) => ({ type: "takeover" as const, requestId, takeover }))
   const back = (requestId: string, done: boolean): SessionEntry => ({
     type: "answer",
     requestId,
     answer: { kind: "handed_back", done },
   })
   const skipped: SessionEntry = { type: "answer", requestId: "c", answer: { kind: "decline" } }
+  const refused: SessionEntry = { type: "answer", requestId: "e", answer: { kind: "decline", refused: true } }
   const ended: SessionEntry = {
     type: "answer",
     requestId: "d",
     answer: { kind: "handed_back", done: true, ended: true },
   }
-  const { items } = read(prompt, ...asked, end, back("a", true), back("b", false), skipped, ended)
+  const { items } = read(prompt, ...asked, end, back("a", true), back("b", false), skipped, ended, refused)
   expect(items.slice(1).map((item) => item.kind === "takeover" && item.answer)).toEqual([
     "done",
     "failed",
     "skipped",
     "ended",
+    "declined",
     undefined,
   ])
 })
@@ -369,7 +371,9 @@ test("a summary of the context keeps its numbers, and does not run on after its 
     })
   const begun = summing("in_progress")
   const done = summing("completed", { preTokens: 369_039, postTokens: 18_284 })
-  expect(read(prompt, begun).items[1]).toMatchObject({ summary: "running" })
+  expect(read(prompt, begun).items[1]).toMatchObject({ summary: "running", startedAt: 2000 })
+  // Told again, it goes on since then.
+  expect(read(prompt, begun, begun).items[1]).toMatchObject({ summary: "running", startedAt: 2000 })
   const { items } = read(prompt, begun, done, summing("completed"))
   expect(items).toMatchObject([{}, { summary: "done", detail: "369K → 18K" }])
   expect(read(prompt, begun, end).items[1]).toMatchObject({ summary: undefined })
