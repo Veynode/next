@@ -88,8 +88,13 @@ test("a command is started for a secret and gets it, and one that does not ask f
   const ask = `sh -c 'stty -echo; printf "Pass""word: "; read secret; stty echo; echo; echo "got: $secret"'`;
   const id = await terminals.enterInto(ask, "made-up", AbortSignal.timeout(20_000));
   for (let said = ""; !said.includes("got: [hidden]");) said = (await terminals.read(id)) ?? "";
-  await expect(terminals.enterInto("cat", "made-up", AbortSignal.timeout(1000))).rejects.toThrow("did not ask");
+  const over = new AbortController();
+  const entered = terminals.enterInto(`echo "it be""gan"; cat`, "made-up", over.signal);
   const [, other] = bench.all.map((tab) => tab.id);
+  // The tab of a command that never began would be gone.
+  while (!(await terminals.read(other!))?.includes("it began")) await Bun.sleep(20);
+  setTimeout(() => over.abort(), 500);
+  await expect(entered).rejects.toThrow("did not ask");
   expect(await terminals.read(other!)).not.toContain("made-up");
   expect(await terminals.asks(other!)).toBeUndefined();
 });
