@@ -45,6 +45,7 @@ import {
   takesKeyboard,
   tween,
 } from "./logic";
+import { standInFor } from "./stand-in";
 import { getBleed, onIos, panWindow, windowPan } from "./window";
 
 export interface KeyboardState {
@@ -165,6 +166,10 @@ export function typingInFrame(frame: HTMLIFrameElement, typing: boolean): void {
 const installed = new WeakSet<HTMLElement>();
 /** Where a field is shown to iOS while it takes focus: px below the top, clear of any keyboard. */
 const HELD_AT = 80;
+/** With the arrows over the keyboard iOS looks for the field only some frames after the focus: 65 to 130 ms (27.3 simulator). */
+const ARROWS_MS = 200;
+/** A focus this soon after a finger or a key is theirs. The arrows are not the page's, which hears of no press. */
+const PRESSED_MS = 300;
 /** The height a tall field is shown to iOS with, about that of a line of text. */
 const LOW = 44;
 /** A smooth scroll to a field is over after this long. */
@@ -928,7 +933,8 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   let forFrame = false;
   const sync = (): void => {
     frame = 0;
-    release?.(); // a move that starts now is measured from where the field really is
+    // A move that starts now is measured from where the field really is. One a copy stands in for waits for iOS.
+    if (!(standing && standing === field())) release?.();
     if (leaving) return;
     const typing = field() !== undefined;
     const editing = typing || inFrame();
@@ -976,6 +982,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     if (!frame) frame = requestAnimationFrame(sync);
   };
   const syncNow = (): void => {
+    release?.();
     cancelAnimationFrame(frame);
     sync();
   };
@@ -992,8 +999,13 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
    * there the field is shown in that middle. The keyboard's size is a guess the first time; being off by
    * some px moves the window by half of that, for the moment until `holdPan`. A window that iOS has moved
    * up takes the `position: fixed` boxes along, and they stay there until the keyboard is gone.
+   *
+   * The arrows over the keyboard tell of nothing but the focus, and iOS looks at the field later: it is held
+   * for that long, with a copy in its place (`standInFor`).
    */
   let release: (() => void) | undefined;
+  /** The field that a copy stands in for. */
+  let standing: HTMLElement | undefined;
   const hold = (el: HTMLElement): boolean => {
     release?.();
     const box = el.getBoundingClientRect();
@@ -1001,22 +1013,42 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     const at = middle ? middleOf(layoutHeight()) - box.height / 2 : HELD_AT;
     const by = Math.round(at - box.top);
     if (middle ? by === 0 : by >= 0 && box.top >= 0) return false;
+    const byArrow = to > 0 && performance.now() - pressedAt > PRESSED_MS;
+    // On its way into view at once, from where it really is.
+    if (byArrow) follow();
     const { transform, transition } = el.style;
     el.style.transition = "none";
     // A tall field has no middle iOS would settle for: it is shown as a low one, around the same middle.
     const low = middle && box.height > LOW ? ` scaleY(${LOW / box.height})` : "";
+    const leave = byArrow ? standInFor(el) : undefined;
+    if (leave) standing = el;
     el.style.transform = `translateY(${by}px)${low}`;
     // Whichever is first: a frame may be due before the timer, and would show the field up there.
-    const timer = setTimeout(() => release?.(), 0);
-    const drawing = requestAnimationFrame(() => release?.());
+    const timer = setTimeout(() => release?.(), leave ? ARROWS_MS : 0);
+    // What it is in may be scrolling: it stays where it is held all the same.
+    let held = by;
+    const keep = (): void => {
+      if (standing !== el) return;
+      const { top, height } = el.getBoundingClientRect();
+      held += Math.round(at + box.height / 2 - (top + height / 2));
+      el.style.transform = `translateY(${held}px)${low}`;
+      drawing = requestAnimationFrame(keep);
+    };
+    let drawing = requestAnimationFrame(leave ? keep : () => release?.());
     release = () => {
-      release = undefined;
+      release = standing = undefined;
       clearTimeout(timer);
       cancelAnimationFrame(drawing);
+      leave?.();
       el.style.transform = transform;
       void el.offsetHeight; // back in place before its own transition applies again, or it would glide
       el.style.transition = transition;
-      if (to > 0) follow();
+      if (to <= 0) return;
+      if (!leave) follow();
+      else {
+        pan();
+        watch();
+      }
     };
     return true;
   };
@@ -1046,6 +1078,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   };
   const onInput = (e: Event): void => {
     if (e.target !== document.activeElement || to <= 0) return;
+    release?.();
     leftAlone = atStart = false;
     caretAt = performance.now();
     reveal(false); // the field may have grown a line
@@ -1195,7 +1228,10 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   let tap: { x: number; y: number; id: number; target: EventTarget | null } | undefined;
   /** The last thing the person did, by finger or key. */
   let pressedAt = Number.NEGATIVE_INFINITY;
-  const onPress = (): void => void (pressedAt = performance.now());
+  const onPress = (): void => {
+    pressedAt = performance.now();
+    release?.();
+  };
   const onPointerDown = (e: PointerEvent): void => {
     onPress();
     // A tap on a field that still has the focus raises the keyboard with no `focusin`, and iOS pans the

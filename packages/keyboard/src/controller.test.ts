@@ -333,6 +333,45 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     setBleed({ top: 0, bottom: 0 });
   });
 
+  test("the arrows over the keyboard: held until iOS has looked, with a copy in its place that no form sends", () => {
+    stop = installKeyboard();
+    const form = document.createElement("form");
+    document.body.append(form);
+    const [first, second] = [input("first", form), input("second", form)];
+    second.name = "second";
+    second.value = "words";
+    second.style.opacity = "0.9";
+    rects.set(second, { top: 640, bottom: 680 });
+    first.focus();
+    raise(384);
+    const copies = (): HTMLInputElement[] => [...form.querySelectorAll<HTMLInputElement>("[inert]")];
+
+    second.focus(); // nothing was pressed: it is the arrows
+    advance(130);
+    expect(second.style.transform).toStartWith("translateY(");
+    expect(copies().map(({ id, name, value }) => [id, name, value])).toEqual([["", "", "words"]]);
+    expect(copies()[0]!.getAttribute("form")).toBe("");
+    advance(100);
+    expect([second.style.transform, second.style.opacity, copies().length]).toEqual(["", "0.9", 0]);
+
+    // What is typed, and a keyboard that goes, find the field in its place.
+    first.focus();
+    second.focus();
+    second.dispatchEvent(new Event("input", { bubbles: true }));
+    expect([second.style.transform, copies().length]).toEqual(["", 0]);
+    first.focus();
+    second.focus();
+    second.blur();
+    advance(20);
+    expect([second.style.transform, copies().length]).toEqual(["", 0]);
+
+    document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    second.focus(); // a finger: iOS looks at once
+    expect(copies().length).toBe(0);
+    advance(16);
+    expect(second.style.transform).toBe("");
+  });
+
   test("a field that is already near the top, or in a page that scrolls the window, is left alone", () => {
     stop = installKeyboard();
     const high = input("high");
