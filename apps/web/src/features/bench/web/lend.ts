@@ -1,13 +1,18 @@
 import type { WebDevice } from "@veynode/protocol"
 
+/** What a page can have of the person who watches it. */
+export type Lendable = WebDevice | "location"
+
 /**
  * What a page says when it wants the microphone or the camera of who watches it (`want`, 0: it has them from who watched
- * it before), when its own browser has given it one (`has`), and once it has no use for one any more (`over`).
+ * it before), when its own browser has given it one (`has`), and once it has no use for one any more (`over`). `where`: it
+ * wants to know where the person is, and with `follows` again and again.
  */
 export type Wanted =
   | { want: number; devices: WebDevice[]; camera: MediaTrackConstraints }
   | { has: WebDevice }
-  | { over: WebDevice }
+  | { over: Lendable }
+  | { where: number; follows: boolean; options: PositionOptions }
 
 /** What the page asks with. It is answered by what stands under `LENT`. */
 export const WANT = "veynodeWant"
@@ -25,8 +30,12 @@ export type Lent = {
   /** A frame of VP8, in base64. */
   see: (frame: string, isKey: boolean) => void
   /** `isTakenBack`: the person says so, and is asked again the next time. */
-  end: (device: WebDevice, isTakenBack: boolean) => void
+  end: (device: Lendable, isTakenBack: boolean) => void
+  /** Where the person is, or the code of what went wrong. `lasts`: as with `answer`. */
+  place: (where: number, given: Place | number, lasts: boolean) => void
 }
+/** What can be sent of a `GeolocationPosition`. */
+export type Place = { coords: Omit<GeolocationCoordinates, "toJSON">; timestamp: number }
 
 type Generator = MediaStreamTrack & { writable: WritableStream<AudioData | VideoFrame> }
 /** Chrome has it, and TypeScript not yet. */
@@ -49,6 +58,7 @@ export function lend(wantName: string, lentName: string): void {
   const DEVICES = ["microphone", "camera"] as const
   const RATE = 48_000
   const AWAY_MS = 60_000
+  const FOLLOW_MS = 5_000
   const NAMES = { microphone: "Microphone", camera: "Camera" }
   const idOf = (device: WebDevice) => `veynode-${device}`
   const say = (told: Wanted) => tell(JSON.stringify(told))
@@ -56,7 +66,7 @@ export function lend(wantName: string, lentName: string): void {
   /** What the page writes into to have a track, and that track with all that were made of it. */
   type One = { writer: WritableStreamDefaultWriter<AudioData | VideoFrame>; tracks: Set<MediaStreamTrack> }
   const lent: Record<WebDevice, Set<One>> = { microphone: new Set(), camera: new Set() }
-  const states: Record<WebDevice, PermissionState> = { microphone: "prompt", camera: "prompt" }
+  const states: Record<Lendable, PermissionState> = { microphone: "prompt", camera: "prompt", location: "prompt" }
   const waiting = new Map<number, { wanted: Wanted; devices: WebDevice[]; settle: (allowed: boolean) => void }>()
   let isWatched = true
   let away: ReturnType<typeof setTimeout> | undefined
@@ -119,8 +129,37 @@ export function lend(wantName: string, lentName: string): void {
   }
   const bytesOf = (text: string) => Uint8Array.from(atob(text), (letter) => letter.charCodeAt(0))
 
-  const end = (device: WebDevice, isTakenBack = false) => {
+  type Search = {
+    asks: Wanted
+    found: PositionCallback
+    failed: PositionErrorCallback | null | undefined
+    last?: string
+    timer?: ReturnType<typeof setTimeout>
+  }
+  const searches = new Map<number, Search>()
+  const isFollowing = () => [...searches.values()].some(({ asks }) => "follows" in asks && asks.follows)
+  const fail = (search: Search, code: number) => {
+    const message = code === 1 ? "User denied Geolocation" : code === 2 ? "Position unavailable" : "Timeout expired"
+    const codes = { PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 } as const
+    search.failed?.({ code, message, ...codes })
+  }
+  const forget = (where: number) => {
+    const search = searches.get(where)
+    clearTimeout(search?.timer)
+    searches.delete(where)
+    if (search && "follows" in search.asks && search.asks.follows && !isFollowing() && isWatched)
+      say({ over: "location" })
+  }
+
+  const end = (device: Lendable, isTakenBack = false) => {
     if (isTakenBack) states[device] = "prompt"
+    if (device === "location") {
+      for (const [where, search] of searches) {
+        forget(where)
+        fail(search, isTakenBack ? 1 : 2)
+      }
+      return
+    }
     const tracks = [...lent[device]].flatMap((one) => [...one.tracks]).filter(({ readyState }) => readyState === "live")
     for (const track of tracks) MediaStreamTrack.prototype.stop.call(track)
     look(device)
@@ -168,12 +207,44 @@ export function lend(wantName: string, lentName: string): void {
     })
     return [...own, ...all.filter(({ kind }) => kind === "audiooutput")]
   }
+  const { getCurrentPosition, watchPosition, clearWatch } = Geolocation.prototype
+  const search = (follows: boolean, found: PositionCallback, failed: Search["failed"], options?: PositionOptions) => {
+    const where = ++count
+    // Without a limit it is Infinity, which cannot be sent.
+    const { enableHighAccuracy, timeout = Infinity, maximumAge = 0 } = options ?? {}
+    const limits = { ...(timeout < 1e9 && { timeout }), maximumAge: Math.min(maximumAge, 1e9) }
+    const asks = { where, follows, options: { enableHighAccuracy: enableHighAccuracy === true, ...limits } }
+    const one: Search = { asks, found, failed }
+    const policy = (document as { featurePolicy?: { allowsFeature: (name: string) => boolean } }).featurePolicy
+    if (states.location === "denied" || policy?.allowsFeature("geolocation") === false) setTimeout(() => fail(one, 1))
+    else {
+      searches.set(where, one)
+      say(asks)
+    }
+    return where
+  }
+  Geolocation.prototype.getCurrentPosition = function (this: Geolocation, found, failed, options) {
+    if (isWatched) search(false, found, failed, options)
+    else getCurrentPosition.call(this, found, failed, options)
+  }
+  // The browser counts its own up from 1.
+  const OWN = 1_000_000
+  Geolocation.prototype.watchPosition = function (this: Geolocation, found, failed, options) {
+    if (!isWatched) return watchPosition.call(this, found, failed, options)
+    return OWN + search(true, found, failed, options)
+  }
+  Geolocation.prototype.clearWatch = function (this: Geolocation, id) {
+    if (id > OWN) forget(id - OWN)
+    else clearWatch.call(this, id)
+  }
+
   const { query } = Permissions.prototype
   Permissions.prototype.query = async function (this: Permissions, what: PermissionDescriptor) {
     const status = await query.call(this, what)
     const name = what.name as string
-    if (name === "microphone" || name === "camera")
-      Object.defineProperty(status, "state", { value: isWatched ? states[name] : status.state })
+    const lendable = name === "geolocation" ? "location" : name
+    if (lendable === "microphone" || lendable === "camera" || lendable === "location")
+      Object.defineProperty(status, "state", { value: isWatched ? states[lendable] : status.state })
     return status
   }
 
@@ -184,12 +255,16 @@ export function lend(wantName: string, lentName: string): void {
       const devices = DEVICES.filter((device) => lent[device].size > 0)
       if (devices.length > 0) say({ want: 0, devices, camera })
       for (const { wanted } of waiting.values()) say(wanted)
+      for (const { asks, timer } of searches.values()) {
+        clearTimeout(timer)
+        say(asks)
+      }
     },
     leave: () => {
       clearTimeout(away)
       away = setTimeout(() => {
         isWatched = false
-        for (const device of DEVICES) end(device)
+        for (const device of [...DEVICES, "location"] as const) end(device)
         for (const { settle } of waiting.values()) settle(false)
         waiting.clear()
       }, AWAY_MS)
@@ -226,6 +301,28 @@ export function lend(wantName: string, lentName: string): void {
       decoder.decode(new EncodedVideoChunk({ type: isKey ? "key" : "delta", timestamp, data: bytesOf(frame) }))
     },
     end,
+    place: (where, given, lasts) => {
+      if (lasts) states.location = given === 1 ? "denied" : "granted"
+      const one = searches.get(where)
+      if (!one) {
+        // It was given up while this was on its way.
+        if (!isFollowing()) say({ over: "location" })
+        return
+      }
+      const follows = "follows" in one.asks && one.asks.follows
+      if (!follows || given === 1) forget(where)
+      else {
+        clearTimeout(one.timer)
+        one.timer = setTimeout(() => isWatched && say(one.asks), FOLLOW_MS)
+      }
+      if (typeof given === "number") return fail(one, given)
+      const { coords, timestamp } = given
+      // One that follows hears only of what is new.
+      const now = JSON.stringify(coords)
+      if (follows && now === one.last) return
+      one.last = now
+      one.found({ coords: { ...coords, toJSON: () => coords }, timestamp, toJSON: () => given })
+    },
   }
   Object.defineProperty(world, lentName, { value: handle })
 }
@@ -290,6 +387,7 @@ export function follow(wantName: string, lentName: string): void {
       for (const device of ["microphone", "camera"] as const) if (all[device].size > 0) say({ has: device })
     },
     end: (device) => {
+      if (device === "location") return
       for (const track of [...all[device]]) {
         track.stop()
         track.dispatchEvent(new Event("ended"))

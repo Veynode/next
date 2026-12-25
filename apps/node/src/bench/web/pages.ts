@@ -29,6 +29,7 @@ import { removeFolder } from "../../store/held";
 import { hasDesktop } from "../displays";
 import type { Watching } from "../terminal";
 import { allowing, NotAllowed } from "./allow";
+import { PageFiles } from "./page-files";
 import { type Dialog, Hand, type Held } from "./act";
 import { develop, Film, type Filmed, type FilmRights } from "./film";
 import { type FilmMaker, filmPage } from "./film-page";
@@ -92,6 +93,13 @@ type Page = State & {
 type Target = { targetId: string; type: string; openerId?: string };
 /** `opener`: the page that has opened it. */
 type Popup = { targetId: string; opener: string; width: number; height: number };
+/** How a browser says it of a download. */
+type Progress = {
+  guid: string;
+  receivedBytes: number;
+  totalBytes: number;
+  state: "inProgress" | "completed" | "canceled";
+};
 type Tab = {
   viewer?: Viewer | undefined;
   page?: Promise<Page> | undefined;
@@ -197,6 +205,7 @@ export class WebPages {
   /** By their sessions too. */
   readonly #looks = new Map<string, Pick<Look, "hear">>();
   readonly agentBrowser: AgentBrowser | undefined;
+  readonly #files: PageFiles;
   #logins = 0;
   /** Linux did not let its own browser start. */
   #isBlocked = false;
@@ -212,6 +221,7 @@ export class WebPages {
 
   constructor(options: WebOptions) {
     this.#options = options;
+    this.#files = new PageFiles(join(options.home, "web-files"));
     this.agentBrowser = options.agentBrowser && new AgentBrowser(options.agentBrowser);
     this.#own = new OwnBrowser(options.own, options.program, () => this.#onChange(), options.apps);
   }
@@ -403,6 +413,7 @@ export class WebPages {
 
   #tellAgain(tab: Tab): void {
     for (const { popup } of this.#tabs.values()) if (popup?.of === tab) tellOf(tab, "Veynode.popup", popup.told);
+    for (const download of this.#files.of(tab)) tellOf(tab, "Veynode.download", download);
     void tab.page?.then(({ login }) => login && tellOf(tab, "Veynode.login", login));
   }
 
@@ -912,7 +923,11 @@ export class WebPages {
     const page = await tab.page;
     if (!page) throw new Error("This page is not open any more");
     // These are for all of the browser, and not for one page.
-    if (/^(Browser|Extensions|Target)\.|^Veynode\.(?!(drawn|show|hide|listen|heard|login)$)/.test(method))
+    if (
+      /^(Browser|Extensions|Target)\.|^Veynode\.(?!(drawn|show|hide|listen|heard|login|file|choose|part|drop|print)$)/.test(
+        method,
+      )
+    )
       throw new Error("A page has no such command");
     if (isYours(page.browser.id)) {
       if (NOT_OF_YOURS.test(method)) throw new Error("This is not for the person's own browser");
@@ -924,7 +939,18 @@ export class WebPages {
     // Who only moves over it does nothing there.
     if (method.startsWith("Input.") && !(params.type === "mouseMoved" && !params.buttons)) tab.usedAt = Date.now();
     if (method === "Veynode.login") return await answerLogin(page, params as WebLoginAnswer);
-    if (method === "Veynode.drawn") page.cast?.drawn(params.number as number);
+    if (method === "Veynode.file") await this.#files.take(tab, params as { id: string; name: string; data: string });
+    else if (method === "Veynode.choose") {
+      const files = this.#files.given(tab, params.ids as string[]);
+      const to = { files, backendNodeId: params.node };
+      await page.browser.process.send("DOM.setFileInputFiles", to, page.sessionId);
+    } else if (method === "Veynode.part") return await this.#files.part(tab, String(params.id), Number(params.from));
+    else if (method === "Veynode.print") {
+      const { data } = await page.browser.process.send("Page.printToPDF", { printBackground: true }, page.sessionId);
+      const file = Buffer.from(data as string, "base64");
+      await this.#files.keep(tab, String(params.name), file, (told) => tellOf(tab, "Veynode.download", told));
+    } else if (method === "Veynode.drop") this.#files.drop(tab, String(params.id));
+    else if (method === "Veynode.drawn") page.cast?.drawn(params.number as number);
     else if (method === "Veynode.listen") {
       page.form = (params as WebListen).form;
       page.cast?.listen(page.form);
@@ -994,6 +1020,11 @@ export class WebPages {
       } else if (method === "Veynode.windowWanted") void this.openWindow().catch(console.error);
       else if (method === "Veynode.popup") void this.#popup(browser, params as Popup);
       else if (method === "Veynode.login") this.#login(browser, params as WebLogin & { targetId: string });
+      else if (method === "Veynode.download") {
+        const { targetId, name } = params as { targetId: string; name: string };
+        this.#download(browser, this.#pageOf(browser, targetId)?.tab, String(params.id), name);
+      } else if (method === "Veynode.downloaded" || method === "Browser.downloadProgress")
+        this.#downloaded(browser, params as unknown as Progress);
       else if (method === "Target.targetCreated") this.#sendAway(browser, params.targetInfo as Target);
       else if (method === "Target.targetDestroyed")
         this.#ended(browser, params.targetId as string, "The page has ended");
@@ -1029,6 +1060,8 @@ export class WebPages {
         if (!isOurs) return;
       }
     }
+    if (method === "Page.downloadWillBegin" && isEmpty(browser.id))
+      return this.#download(browser, isOver ? undefined : tab, String(params.guid), String(params.suggestedFilename));
     // Another page has come, and nobody waits for the answer to that one's question any more.
     if (page.login && method === "Page.frameNavigated" && !(params.frame as { parentId?: string }).parentId) {
       void answerLogin(page, { id: page.login.id }).catch(() => {});
@@ -1061,6 +1094,22 @@ export class WebPages {
     }
     // The page would wait for ever. When it goes, what was written there goes too, as in Veynode's own browser.
     else if (method === "Page.javascriptDialogOpening" && !isAsked && !isTheirs) answer(params.type === "beforeunload");
+  }
+
+  /** Nobody would get what a page that nobody watches has them keep. */
+  #download(browser: Running, tab: Tab | undefined, id: string, name: string): void {
+    if (!tab?.viewer) return cancelDownload(browser, id);
+    this.#files.begin(tab, id, name, (told) => tellOf(tab, "Veynode.download", told));
+  }
+
+  #downloaded(browser: Running, { guid, receivedBytes, totalBytes, state }: Progress): void {
+    const now = { inProgress: "coming", completed: "here", canceled: "failed" } as const;
+    const goesOn = this.#files.went(guid, {
+      received: receivedBytes,
+      ...(totalBytes > 0 && { bytes: totalBytes }),
+      state: now[state],
+    });
+    if (!goesOn && state === "inProgress") cancelDownload(browser, guid);
   }
 
   /** A page has opened a small window, for who watches that. */
@@ -1155,6 +1204,7 @@ export class WebPages {
   #endPage(tab: Tab, stays = false): void {
     const { page } = tab;
     tab.page = undefined;
+    this.#files.gone(tab);
     for (const [id, { popup, viewer }] of this.#tabs) {
       if (popup?.of !== tab) continue;
       viewer?.closed(false, GONE);
@@ -1269,6 +1319,7 @@ export class WebPages {
       this.#pages.delete(sessionId);
       page.stopped = why;
       tab.page = undefined;
+      this.#files.gone(tab);
       // It goes on there, and is the tab's again with the next connection.
       if (isYours(browser.id)) tab.left = page.targetId;
       tab.viewer?.closed(false, why);
@@ -1310,6 +1361,7 @@ export class WebPages {
         throw new Error(`${error.message}. Allow it there once: ${this.allowing}`, { cause: error });
       });
       this.#tellBlocked(false);
+      await process.send("Veynode.downloads", { folder: this.#files.downloads });
       return running;
     }
     try {
@@ -1325,7 +1377,9 @@ export class WebPages {
     // Before it tells of new pages, and before those wait for their names: this takes one for a moment.
     const agent = await agentOf(process, id).catch(() => undefined);
     await process.send("Target.setDiscoverTargets", { discover: true });
-    await process.send("Browser.setDownloadBehavior", { behavior: "deny" });
+    await process.send("Browser.setDownloadBehavior", {
+      ...{ behavior: "allowAndName", downloadPath: this.#files.downloads, eventsEnabled: true },
+    });
     if (agent) await (running.names = new Names(process, agent)).begin();
     return running;
   }
@@ -1428,6 +1482,9 @@ async function drawing(page: Page, draws: boolean): Promise<void> {
     void process.send(...leaving(sessionId)).catch(() => {});
   }
 }
+
+const cancelDownload = ({ process }: Running, guid: string): void =>
+  void process.send("Browser.cancelDownload", { guid }).catch(() => {});
 
 const closing = (targetId: string): [string, Fields] => ["Target.closeTarget", { targetId }];
 const leaving = (sessionId: string): [string, Fields] => ["Target.detachFromTarget", { sessionId }];

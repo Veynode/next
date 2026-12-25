@@ -1,5 +1,5 @@
 import { Action, Actions, Button, Input } from "@veynode/ui"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useRef, useState } from "react"
 
 import type { Wants } from "./devices"
 import type { Ask } from "./page"
@@ -132,9 +132,19 @@ function Value({
 
 /** Over the page only: the rest of the app goes on. */
 export function Card({ label, onCancel, children }: { label: string; onCancel: () => void; children: ReactNode }) {
+  /** It may come up under a finger, and lifting that is no answer to it. */
+  const isPressed = useRef(false)
   return (
     <div
       className="absolute inset-0 grid place-items-center bg-foreground/10 p-4 pb-[calc(16px+var(--page-foot,0px))]"
+      onPointerDownCapture={() => {
+        isPressed.current = true
+      }}
+      onClickCapture={(e) => {
+        if (isPressed.current || e.detail === 0) return
+        e.preventDefault()
+        e.stopPropagation()
+      }}
       onClick={(e) => e.target === e.currentTarget && onCancel()}
     >
       <div

@@ -12,6 +12,9 @@ const BUTTONS = ["left", "middle", "right", "back", "forward"]
 const CLICKS_MS = 400
 const CLICKS_PX = 4
 const LINE_PX = 40
+/** After this a finger that rests has asked for a menu, as on a phone. */
+const HOLD_MS = 500
+const HOLD_PX = 10
 
 /**
  * The person's pointer, fingers and keys on the picture of a page. `offersKeys`: they pressed a field with a finger, and
@@ -23,16 +26,20 @@ export function useRemoteInput({
   field,
   scale,
   active,
+  pads,
 }: {
   page: LivePage
   canvas: RefObject<HTMLCanvasElement | null>
   field: RefObject<HTMLTextAreaElement | null>
   scale: number
   active: boolean
+  /** Fingers use a trackpad, which `use-page-pad.ts` hears. */
+  pads: boolean
 }) {
   const { inField } = usePageView(page)
   const [isWriting, setWriting] = useState(false)
-  const [touched, setTouched] = useState(false)
+  const [wasTouched, setTouched] = useState(false)
+  const touched = pads || wasTouched
   const scaleNow = useEffectEvent(() => scale)
 
   useEffect(() => {
@@ -41,7 +48,8 @@ export function useRemoteInput({
     const mac = isMac()
     const at = (e: MouseEvent): Point => {
       const box = el.getBoundingClientRect()
-      const by = scaleNow() * page.zoom
+      // The picture may be drawn larger than it is laid out.
+      const by = scaleNow() * page.zoom * (box.width / el.offsetWidth)
       return { x: (e.clientX - box.left) / by, y: (e.clientY - box.top) / by }
     }
     const held = (e: MouseEvent) => modifiersOf(e, mac, page.isMac)
@@ -73,10 +81,25 @@ export function useRemoteInput({
         type,
         touchPoints: type === "touchEnd" || type === "touchCancel" ? [] : fingers.points(),
       })
+    /** The browser of the page sees no long press in what it is sent, but knows a right click. */
+    let holding: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | undefined
+    const letGo = () => {
+      clearTimeout(holding?.timer)
+      holding = undefined
+    }
+    const hold = (e: PointerEvent) => {
+      const timer = setTimeout(() => {
+        holding = undefined
+        for (const type of ["mousePressed", "mouseReleased"]) mouse(type, e, { button: "right", clickCount: 1 })
+      }, HOLD_MS)
+      holding = { timer, x: e.clientX, y: e.clientY }
+    }
     const ends = fingerEnds([el], (id, cancelled) => {
+      letGo()
       settle()
       fingers.lift(id)
-      touch(cancelled ? "touchCancel" : fingers.points().length > 0 ? "touchMove" : "touchEnd")
+      // What the menu is about is not pressed as well.
+      touch(cancelled || page.view().menu ? "touchCancel" : fingers.points().length > 0 ? "touchMove" : "touchEnd")
     })
     /** Whether the finger is on something to write in, as soon as the page has said so. */
     let willWrite = false
@@ -84,10 +107,12 @@ export function useRemoteInput({
     const isFinger = (e: PointerEvent) => e.pointerType === "touch" || page.isTouched
 
     const down = (e: PointerEvent) => {
+      if (pads && e.pointerType === "touch") return
       el.setPointerCapture(e.pointerId)
       settle()
       byFinger = e.pointerType === "touch"
       if (isFinger(e)) {
+        page.clickedAt = undefined
         setTouched(e.pointerType === "touch")
         ends.down(e)
         fingers.put(e.pointerId, at(e))
@@ -100,10 +125,13 @@ export function useRemoteInput({
           )
         else e.preventDefault()
         touch("touchStart")
+        letGo()
+        if (e.pointerType === "touch" && fingers.points().length === 1) hold(e)
         if (e.pointerType !== "touch") field.current?.focus({ preventScroll: true })
         return
       }
       e.preventDefault()
+      page.clickedAt = { x: e.clientX, y: e.clientY }
       setTouched(false)
       field.current?.focus({ preventScroll: true })
       const isNear = Math.hypot(e.clientX - last.x, e.clientY - last.y) < CLICKS_PX && e.timeStamp - last.at < CLICKS_MS
@@ -111,9 +139,11 @@ export function useRemoteInput({
       mouse("mousePressed", e, { button: BUTTONS[e.button] ?? "left", clickCount: last.times })
     }
     const move = (e: PointerEvent) => {
+      if (pads && e.pointerType === "touch") return
       if (isFinger(e)) {
         if (!fingers.has(e.pointerId)) return
         fingers.put(e.pointerId, at(e))
+        if (holding && Math.hypot(e.clientX - holding.x, e.clientY - holding.y) > HOLD_PX) letGo()
         return later(() => touch("touchMove"))
       }
       later(() => mouse("mouseMoved", e, { button: e.buttons & 1 ? "left" : e.buttons & 2 ? "right" : "none" }))
@@ -151,6 +181,7 @@ export function useRemoteInput({
     el.addEventListener("contextmenu", menu)
     return () => {
       cancelAnimationFrame(moving)
+      letGo()
       ends.end()
       if (fingers.points().length > 0) page.tell("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] })
       el.removeEventListener("pointerdown", down)
@@ -161,7 +192,7 @@ export function useRemoteInput({
       el.removeEventListener("wheel", wheel)
       el.removeEventListener("contextmenu", menu)
     }
-  }, [page, canvas, field, active])
+  }, [page, canvas, field, active, pads])
 
   useEffect(() => {
     const el = field.current
@@ -191,6 +222,9 @@ export function useRemoteInput({
       e.stopPropagation()
       if (main && down && !e.shiftKey && !e.altKey) {
         if (letter === "r") return page.reload()
+        if (letter === "f" && page.onFind) return page.onFind()
+        const step = ({ "=": 1, "+": 1, "-": -1, "0": 0 } as const)[letter]
+        if (step !== undefined && page.onZoom) return page.onZoom(step)
         if (letter === "c" || letter === "x") return void copy(letter === "x").catch(() => {})
       }
       // Windows has the key for the third sign on a key as Control and Alt together.

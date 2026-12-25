@@ -203,6 +203,7 @@ export type Told =
   | { picks: { type: string; value: string } }
   /** What was pressed belongs to a sign-in. */
   | { signIn: SignIn }
+  | { menu: PageMenu }
   /** One that knows no phones is shown smaller than it is, and the person can make a part of it larger. */
   | { zoom: number }
 
@@ -211,6 +212,9 @@ export type Told =
  * one than the page's when it is in a frame. `name`: what is written there already.
  */
 export type SignIn = { site: string; name?: string | undefined; password: boolean; code: boolean }
+
+/** What a right click or a long press was on, and what is selected there. `field`: the person can write in it. */
+export type PageMenu = { link?: string | undefined; image?: string | undefined; text: string; field: boolean }
 
 /** The name of what `watch` tells with, and of the world it runs in, where the page does not see it. */
 export const TELL = "veynodeTell"
@@ -301,6 +305,24 @@ export function watch(tellName: string): void {
     },
     { capture: true, passive: true },
   )
+  addEventListener("contextmenu", (e) => {
+    const at = within(e)
+    // The page may have a menu of its own, and says so only after this.
+    setTimeout(() => {
+      if (e.defaultPrevented || !(at instanceof Element)) return
+      const web = (url: string | undefined) => (url && /^https?:/.test(url) && url.length < 4000 ? url : undefined)
+      const link = web(at.closest<HTMLAnchorElement>("a[href]")?.href)
+      const image = at instanceof HTMLImageElement ? web(at.currentSrc) : undefined
+      const field =
+        (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) && !at.readOnly && !at.disabled
+      const isWritten = field && !(at instanceof HTMLInputElement && at.type === "password")
+      const text = isWritten
+        ? at.value.slice(at.selectionStart ?? 0, at.selectionEnd ?? 0)
+        : (getSelection()?.toString() ?? "")
+      const isField = field || (at instanceof HTMLElement && at.isContentEditable)
+      if (link || image || text || isField) say({ menu: { link, image, text: text.slice(0, 100_000), field: isField } })
+    })
+  })
   addEventListener("focusin", look, true)
   addEventListener("focusout", () => setTimeout(look), true)
   // All that is heard when the focus goes to a frame, or comes back from there.
@@ -558,7 +580,7 @@ export async function drawIcon(file: string): Promise<PageIcon | null> {
 
 /**
  * Whether the page brings in by itself what changes in its files, and whether the person would lose something they wrote
- * in it. What a framework filled in counts as well: nothing tells the two apart.
+ * in it. A text that a framework filled in counts as well: nothing tells the two apart until its field is left.
  */
 export function renewal(): { isLive: boolean; isWritten: boolean } {
   const from = [
@@ -577,7 +599,9 @@ export function renewal(): { isLive: boolean; isWritten: boolean } {
     if (!(field instanceof HTMLInputElement)) return field.textContent?.trim() !== ""
     if (field.readOnly || field.disabled || /^(button|submit|reset|image|range|color|hidden)$/.test(field.type))
       return false
-    return /^(checkbox|radio)$/.test(field.type) ? field.checked !== field.defaultChecked : field.value !== ""
+    if (!/^(checkbox|radio)$/.test(field.type)) return field.value !== ""
+    // Many a page ticks its own by a script, and the browser knows those that a person did.
+    return field.checked !== field.defaultChecked && field.matches(":user-valid, :user-invalid")
   })
   return { isLive, isWritten }
 }

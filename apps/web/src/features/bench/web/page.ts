@@ -4,6 +4,8 @@ import {
   isSmallWindow,
   LENT,
   MOST_ADDRESS,
+  MOST_PAGE_FILE,
+  PAGE_FILES,
   phoneAgent,
   tabOf,
   WEB,
@@ -11,7 +13,7 @@ import {
   type WebLogin,
   type WebPointer,
   type WebPopup,
-  type WebDevice,
+  type WebDownload,
   type WebShow,
   type WebWants,
   type WindowBridge,
@@ -25,11 +27,13 @@ import {
   type ReadEvent,
   type RemoteValue,
 } from "@veynode/protocol/printed"
-import { toast } from "@veynode/ui"
+import { keepFile, toast } from "@veynode/ui"
 
 import type { NodeStore } from "../../../data/node"
 import type { Sound } from "../../../shell/sound/player"
 import { Devices, type Wants } from "./devices"
+import { typeOfFile } from "./file-type"
+import { findIn, type Found } from "./find"
 import { followIcon } from "./icon"
 import {
   type Foot,
@@ -39,13 +43,14 @@ import {
   renewal,
   selected,
   settle,
+  type PageMenu,
   type SignIn,
   TELL,
   type Told,
   watch,
 } from "./in-page"
 import { pressOf, softPressOf } from "./keys"
-import { follow, lend, WANT } from "./lend"
+import { follow, type Lendable, lend, WANT } from "./lend"
 import { sightOf } from "./pick"
 import { openHere, openThere, type Opened, type Wire } from "./wire"
 
@@ -76,6 +81,9 @@ export type Ask =
   | { kind: "select"; options: { name: string; disabled: boolean }[]; chosen: number }
   | { kind: "picks"; type: string; value: string }
   | ({ kind: "login" } & WebLogin)
+type Chooser = { node: number; many: boolean; accept: string }
+/** `taken`: so much of it is on this device. */
+export type PageDownload = WebDownload & { taken?: number | undefined }
 /** What the person has written for a sign-in. */
 export type Given = { name?: string; password?: string; code?: string }
 
@@ -103,7 +111,7 @@ export type PageView = {
   /** A site wants to hear or to see the person, who has not said yet whether it may. */
   wants?: Wants | undefined
   /** What it hears and sees the person with. */
-  uses: readonly WebDevice[]
+  uses: readonly Lendable[]
   /** The small windows it has opened, the last one on top. */
   popups: readonly WebPopup[]
   /** The color that the page would go on with below its foot, as soon as that is known. */
@@ -113,6 +121,16 @@ export type PageView = {
   /** The person can write where the focus is, or maybe: then it is in a frame of another site. */
   inField: boolean | "maybe"
   cursor: string
+  /** What a right click or a long press was on. */
+  menu?: PageMenu | undefined
+  /** The page wants files, for the field that is this node of it. */
+  chooser?: Chooser | undefined
+  /** How much of what the person has chosen is there, from 0 to 1. */
+  giving?: number | undefined
+  /** What it has the person keep. */
+  downloads: readonly PageDownload[]
+  /** It stood here as on a computer when this device came to it, and the person has not said how they want it. */
+  stood?: { width: number; height: number } | undefined
 }
 
 /** How the page is to be: its size in px of its own, and what it is to take this device for. */
@@ -126,10 +144,14 @@ export type Shape = {
   mobile: boolean
   /** As large as there is room, and not as another device has it. */
   fits: boolean
+  /** Nobody has chosen that: a page that stands as on a computer stays so until the person has said. */
+  isOpen?: boolean
   dark: boolean
 }
 
 const EMPTY = "about:blank"
+/** So much of a file goes to a page at once. */
+const FILE_PART = 384 * 1024
 const MOST_LINES = 500
 const MOST_LOADS = 500
 const OWN_WORLD = "Veynode"
@@ -204,7 +226,7 @@ export class LivePage {
     this.#view = {
       ...{ status: "opening", url: tab.url, title: tab.title ?? "", isLoading: tab.url !== "" },
       ...{ canGoBack: false, canGoForward: false, lines: [], loads: [], uses: [], popups: [] },
-      ...{ isAudible: false, inField: false, isLeaving: false, cursor: "default" },
+      ...{ isAudible: false, inField: false, isLeaving: false, cursor: "default", downloads: [] },
     }
   }
 
@@ -285,11 +307,12 @@ export class LivePage {
     this.tell("Page.addScriptToEvaluateOnNewDocument", { source, runImmediately: true })
     if (this.#hears) this.listen(this.#hears)
     if (this.#isMuted) this.mute(true)
-    if (this.#shape) await this.#apply()
-    if (this.#over) return
-    this.#show({ status: "open", why: undefined })
     // A new one is empty, and whoever shows it leads it to its address. So they do where it only says why there is none.
     const isNone = frameTree.frame.url === EMPTY || frameTree.frame.unreachableUrl !== undefined
+    if (!isNone && this.#shape?.isOpen) await this.#readStood()
+    if (this.#shape && !this.#isLeft(this.#shape)) await this.#apply()
+    if (this.#over) return
+    this.#show({ status: "open", why: undefined })
     if (isNone && this.#view.url) await this.#navigate(this.#view.url)
     else {
       this.#look()
@@ -298,6 +321,20 @@ export class LivePage {
       if (result.value === "complete") this.#show({ isLoading: false })
     }
   }
+
+  /** Before this device gives it another size: what is on it would be laid out anew under the hands of who works there. */
+  async #readStood(): Promise<void> {
+    const { result } = await this.ask<{ result: { value?: { width: number; height: number; isPhone: boolean } } }>(
+      "Runtime.evaluate",
+      {
+        expression: "({ width: innerWidth, height: innerHeight, isPhone: /Android/.test(navigator.userAgent) })",
+        returnByValue: true,
+      },
+    )
+    const { width = 0, height = 0, isPhone } = result.value ?? {}
+    if (isPhone === false && width > 0 && height > 0) this.#show({ stood: { width, height } })
+  }
+  #isLeft = (shape: Shape) => shape.isOpen === true && this.#view.stood !== undefined
 
   close(): void {
     this.#devices.leftAll()
@@ -313,7 +350,16 @@ export class LivePage {
   #end(status: "taken" | "ended", why?: string): void {
     if (this.#over) return
     this.close()
-    this.#show({ status, why, isLoading: false, asks: undefined, wants: undefined, uses: [] })
+    this.#show({
+      status,
+      why,
+      isLoading: false,
+      asks: undefined,
+      wants: undefined,
+      uses: [],
+      chooser: undefined,
+      downloads: [],
+    })
     this.onGone?.()
   }
 
@@ -365,19 +411,23 @@ export class LivePage {
       this.go(url)
       return "renewed"
     }
+    const [{ isLive, isWritten }, isFromForm] = await this.#standing()
+    if (isLive) return "kept"
+    if (!isWanted && (isFromForm || isWritten)) return "asks"
+    // A reload would send the form again, such as an order.
+    if (isFromForm) this.go(url.split("#")[0]!)
+    else this.reload()
+    return "renewed"
+  }
+  /** What a reload would meet, and whether it would send a form again. */
+  async #standing(): Promise<[ReturnType<typeof renewal>, boolean]> {
     const [{ result }, { currentIndex, entries }] = await Promise.all([
       this.ask<{ result: { value: ReturnType<typeof renewal> } }>("Runtime.evaluate", {
         ...{ expression: `(${renewal.toString()})()`, returnByValue: true },
       }),
       this.#history(),
     ])
-    if (result.value.isLive) return "kept"
-    const isFromForm = entries[currentIndex]?.transitionType === "form_submit"
-    if (!isWanted && (isFromForm || result.value.isWritten)) return "asks"
-    // A reload would send the form again, such as an order.
-    if (isFromForm) this.go(url.split("#")[0]!)
-    else this.reload()
-    return "renewed"
+    return [result.value, entries[currentIndex]?.transitionType === "form_submit"]
   }
   stop(): void {
     this.tell("Page.stopLoading")
@@ -468,6 +518,112 @@ export class LivePage {
     for (const down of [true, false]) await this.ask("Input.dispatchKeyEvent", pressOf(down, enter, 0, this.isMac))
   }
 
+  /** Where the person clicked last, on this screen. Undefined: that was a finger. */
+  clickedAt: { x: number; y: number } | undefined
+  /** The person wants to look for something in it. Of a page that is not in this window. */
+  onFind: (() => void) | undefined
+  /** They want it larger, smaller, or (0) as it is. */
+  onZoom: ((step: -1 | 0 | 1) => void) | undefined
+  dropMenu(): void {
+    this.#show({ menu: undefined })
+  }
+  /** Where the focus is. */
+  write(text: string): void {
+    if (text) this.tell("Input.insertText", { text })
+  }
+  async find(text: string, step: number): Promise<Found> {
+    const { result } = await this.ask<{ result: { value?: Found } }>("Runtime.evaluate", {
+      expression: `(${findIn.toString()})(${JSON.stringify(text)}, ${step})`,
+      returnByValue: true,
+    })
+    return result.value ?? { count: 0, at: 0 }
+  }
+  /** It can be had as a PDF, which then comes as a download does. */
+  get prints(): boolean {
+    return this.#takesFiles
+  }
+  async print(): Promise<void> {
+    await this.ask("Veynode.print", {
+      // A title is no path.
+      name: `${this.#view.title.replaceAll(/[/\\]/g, "-") || "page"}.pdf`,
+    })
+  }
+
+  /** Its computer brings files to the page, and has those that the page gives. */
+  get #takesFiles(): boolean {
+    return !this.#isHere && this.#node.view().protocol >= PAGE_FILES
+  }
+  async #choose(node: number, mode: string): Promise<void> {
+    const { node: field } = await this.ask<{ node: { attributes?: string[] } }>("DOM.describeNode", {
+      backendNodeId: node,
+    }).catch(() => ({ node: { attributes: [] } }))
+    const { attributes = [] } = field
+    const at = attributes.findIndex((name, i) => i % 2 === 0 && name === "accept")
+    const accept = at < 0 ? "" : (attributes[at + 1] ?? "")
+    this.#show({ chooser: { node, many: mode === "selectMultiple", accept }, giving: undefined })
+  }
+  dropChooser(): void {
+    this.#show({ chooser: undefined, giving: undefined })
+  }
+  /** Brings files to the field that asked for them. */
+  async give(files: File[]): Promise<void> {
+    const { chooser } = this.#view
+    if (!chooser) return
+    const isOver = () => this.#view.chooser !== chooser
+    const all = files.reduce((sum, { size }) => sum + size, 0) || 1
+    if (files.some(({ size }) => size > MOST_PAGE_FILE)) throw new Error("A file may have up to 200 MB")
+    let done = 0
+    this.#show({ giving: 0 })
+    try {
+      const ids: string[] = []
+      for (const file of files) {
+        const id = crypto.randomUUID()
+        ids.push(id)
+        // Also of one that is empty.
+        for (let from = 0; from === 0 || from < file.size; from += FILE_PART) {
+          const part = new Uint8Array(await file.slice(from, from + FILE_PART).arrayBuffer())
+          if (isOver()) return
+          // One after another, so that what the person does in the page goes in between.
+          await this.ask("Veynode.file", { id, name: file.name, data: part.toBase64() })
+          if (isOver()) return
+          done += part.length
+          this.#show({ giving: done / all })
+        }
+      }
+      await this.ask("Veynode.choose", { node: chooser.node, ids })
+    } finally {
+      if (!isOver()) this.dropChooser()
+    }
+  }
+
+  /** Has the person keep a file that the page gave. */
+  async keep(id: string): Promise<void> {
+    const change = (taken: number | undefined) =>
+      this.#show({ downloads: this.#view.downloads.map((one) => (one.id === id ? { ...one, taken } : one)) })
+    const { name = "" } = this.#view.downloads.find((one) => one.id === id) ?? {}
+    const parts: Uint8Array<ArrayBuffer>[] = []
+    let taken = 0
+    change(0)
+    try {
+      for (;;) {
+        const { data, bytes } = await this.ask<{ data: string; bytes: number }>("Veynode.part", { id, from: taken })
+        const part = Uint8Array.fromBase64(data)
+        parts.push(part)
+        taken += part.length
+        if (!this.#view.downloads.some((one) => one.id === id)) return
+        change(taken)
+        if (taken >= bytes || part.length === 0) break
+      }
+    } finally {
+      change(undefined)
+    }
+    void keepFile(new File(parts, name, { type: typeOfFile(name) }))
+  }
+  dropFile(id: string): void {
+    this.tell("Veynode.drop", { id })
+    this.#show({ downloads: this.#view.downloads.filter((one) => one.id !== id) })
+  }
+
   /** Whether the site that wants to hear or to see the person may. Undefined: they say neither. */
   allow(wants: Wants, isAllowed: boolean | undefined): void {
     this.#devices.decide(wants, isAllowed)
@@ -548,7 +704,22 @@ export class LivePage {
     this.#form = watched
     this.#isWatched = watched !== undefined
     this.#devices.watch(this.#isWatched)
-    if (this.#isReady) await this.#apply().catch(() => {})
+    if (this.#isReady && !this.#isLeft(shape)) await this.#apply().catch(() => {})
+    if (!this.#refits || !shape.mobile || shape !== this.#shape) return
+    this.#refits = false
+    if (!(await this.#isAtRisk().catch(() => true))) this.reload()
+  }
+  #refits = false
+  /**
+   * With its next shape it is to be one for this phone. Many sites send a phone another page, so it is loaded anew,
+   * unless something of the person's would be lost.
+   */
+  refit(): void {
+    this.#refits = true
+  }
+  async #isAtRisk(): Promise<boolean> {
+    const [{ isWritten }, isFromForm] = await this.#standing()
+    return isWritten || isFromForm
   }
   #form: WebShow["form"] | undefined
   #isWatched = false
@@ -779,7 +950,7 @@ export class LivePage {
         lines: lines.filter(({ id }) => id > this.#lastOfOld),
         loads: loads.filter(({ id }) => id === frame.loaderId),
         ...(frame.unreachableUrl === undefined && { problem: undefined, isLeaving: false }),
-        ...{ inField: false, cursor: "default", asks: undefined, signIn: undefined },
+        ...{ inField: false, cursor: "default", asks: undefined, signIn: undefined, menu: undefined },
       })
       this.#look()
     },
@@ -837,13 +1008,26 @@ export class LivePage {
       if (!this.#isHere || type !== "beforeunload") this.#show({ asks: { kind: "dialog", type, message, value } })
     },
     "Page.javascriptDialogClosed": () => this.#show({ asks: undefined }),
-    "Page.fileChooserOpened": () => {
+    "Page.fileChooserOpened": ({ backendNodeId, mode }: { backendNodeId?: number; mode: string }) => {
       const { isYours, engine } = this.#opened ?? {}
+      if (this.#takesFiles && backendNodeId !== undefined) return void this.#choose(backendNodeId, mode)
       toast.error(`Files can be chosen only in ${isYours ? engine : "Veynode's own window"} on that computer`)
+    },
+    "Veynode.download": (now: WebDownload) => {
+      const { downloads } = this.#view
+      const before = downloads.find(({ id }) => id === now.id)
+      if (now.state === "failed" || now.state === "large") {
+        const why = now.state === "large" ? "This file is too large to bring here" : "The download did not finish"
+        if (before) toast.error(why, { sticker: "doc", detail: now.name })
+        return this.#show({ downloads: downloads.filter((one) => one !== before) })
+      }
+      const next = { ...before, ...now }
+      this.#show({ downloads: before ? downloads.map((one) => (one === before ? next : one)) : [...downloads, next] })
     },
     "Page.downloadWillBegin": () => {
       if (this.#opened?.isYours) toast.done("The file is in the downloads of that computer")
-      else if (!this.#isHere) toast.error("Downloads work only in Veynode's own window on that computer")
+      else if (!this.#isHere && !this.#takesFiles)
+        toast.error("Downloads work only in Veynode's own window on that computer")
     },
     "Runtime.bindingCalled": (called: { name: string; payload: string; executionContextId: number }) => {
       if (called.name === WANT)
@@ -858,6 +1042,7 @@ export class LivePage {
         this.#signsIn = called.executionContextId
         return this.#offer()
       }
+      if ("menu" in told) return this.#show({ menu: told.menu })
       this.#askedIn = called.executionContextId
       if ("select" in told) this.#show({ asks: { kind: "select", ...told.select } })
       else this.#show({ asks: { kind: "picks", ...told.picks } })

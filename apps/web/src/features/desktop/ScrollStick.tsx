@@ -1,7 +1,7 @@
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react"
 import { type PointerEvent, type TouchEvent, useEffect, useEffectEvent, useRef } from "react"
 
-import { pushStick, stickPlace, stickSpeed } from "./glide"
+import { pushStick, stickPlace, stickSpeed } from "../../shell/pad/glide"
 
 /** How far the ball goes along, in px. */
 const TRAVEL = 8

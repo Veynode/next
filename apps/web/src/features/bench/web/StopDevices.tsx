@@ -1,14 +1,15 @@
-import type { WebDevice } from "@veynode/protocol"
 import { Button } from "@veynode/ui"
-import { MicIcon, VideoIcon } from "lucide-react"
+import { MapPinIcon, MicIcon, VideoIcon } from "lucide-react"
 
-/** Says that a page hears or sees the person, for as long as it does. A press ends that. */
+import type { Lendable } from "./lend"
+
+/** Says that a page hears or sees the person, or follows where they are, for as long as it does. A press ends that. */
 export function StopDevices({
   uses,
   size,
   onStop,
 }: {
-  uses: readonly WebDevice[]
+  uses: readonly Lendable[]
   size: "icon-xs" | "icon-sm"
   onStop: () => void
 }) {
@@ -24,7 +25,7 @@ export function StopDevices({
       title={label}
       onClick={onStop}
     >
-      {uses.includes("camera") ? <VideoIcon /> : <MicIcon />}
+      {uses.includes("camera") ? <VideoIcon /> : uses.includes("microphone") ? <MicIcon /> : <MapPinIcon />}
     </Button>
   )
 }

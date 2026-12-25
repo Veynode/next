@@ -20,6 +20,7 @@ function open(session: string, sites: Record<number, string>, isHere = false) {
       opened.push(device)
       return () => void opened.splice(opened.indexOf(device), 1)
     },
+    locate: async () => 2,
   }
   const answers: Record<string, (params: never) => unknown> = {
     "Runtime.evaluate": ({ contextId }: { contextId: number }) => ({ result: { value: sites[contextId] } }),
@@ -69,6 +70,27 @@ test("a site that the person has allowed is not asked about again, until they ta
   expect(devices.used).toEqual([])
   await wants(1, 4, "microphone")
   expect(devices.wants).toMatchObject({ site: "https://a.test" })
+})
+
+test("where the person is follows the same yes and no, and is told of for as long as a site follows it", async () => {
+  const { devices, told, says, decide } = open("1", { 1: "https://map.test" })
+  const asks = (where: number, follows: boolean) => says(1, { where, follows, options: {} })
+  await asks(1, false)
+  expect(devices.wants).toMatchObject({ site: "https://map.test", devices: ["location"] })
+  await decide(true)
+  expect(devices.used).toEqual([])
+  await asks(2, true)
+  expect(devices.used).toEqual(["location"])
+  devices.stop()
+  expect(devices.used).toEqual([])
+  await asks(3, false)
+  await decide(false)
+  expect(told).toEqual([
+    ["place", 1, 2, true],
+    ["place", 2, 2, true],
+    ["end", "location", true],
+    ["place", 3, 1, true],
+  ])
 })
 
 test("an answer is for the question that was read, and for the same one that was asked again meanwhile", async () => {

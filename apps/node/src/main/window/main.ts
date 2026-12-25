@@ -77,5 +77,5 @@ app.on("before-quit", (event) => {
 });
 void app.whenReady().then(() => {
   setMenu();
-  unseen.keepNothing();
+  unseen.keepForNode();
 });

@@ -7,6 +7,7 @@ import type { NodeStore } from "../../../data/node"
 import { tell } from "../../../shell/tell"
 import { Asks, MayUse } from "./Asks"
 import { Credentials } from "./Credentials"
+import { Files } from "./Files"
 import type { LivePage } from "./page"
 import { Stage } from "./Stage"
 import { StopDevices } from "./StopDevices"
@@ -25,6 +26,7 @@ export function OverPage({ page, onDone, ...around }: Around & { page: LivePage;
   const { asks, signIn, wants, popups } = usePageView(page)
   return (
     <>
+      <Files page={page} />
       {wants && (
         <MayUse
           key={wants.id}

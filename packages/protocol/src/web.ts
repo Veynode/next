@@ -77,8 +77,14 @@ export function engineOf(engines: WebEngines, { engine }: Pick<WebConfig, "engin
  * What goes over the channel of `web/open`: a byte that says what it is, and that. Texts are JSON of the Chrome DevTools
  * Protocol: commands one way, answers and events the other. The commands that a browser does not have are `Veynode.show`
  * (`WebShow`), `Veynode.hide`, `Veynode.drawn` (`{ number }`, of each picture that is dealt with), `Veynode.listen`
- * (`WebListen`), `Veynode.heard` (`{ count }`, of so many parts of the sound that have come) and `Veynode.login`
- * (`WebLoginAnswer`).
+ * (`WebListen`), `Veynode.heard` (`{ count }`, of so many parts of the sound that have come), `Veynode.login`
+ * (`WebLoginAnswer`), and those for files:
+ *
+ * - `Veynode.file` (`{ id, name, data }`): the next part of a file that is for the page, in base64. `Veynode.choose`
+ *   (`{ node, ids }`) then gives these files to the field that `Page.fileChooserOpened` named.
+ * - `Veynode.part` (`{ id, from }`): what of a download (`WebDownload`) comes there, as `{ data, bytes }`, where `bytes`
+ *   is how much it is in all. `Veynode.drop` (`{ id }`): nobody needs it any more.
+ * - `Veynode.print` (`{ name }`): the page as a PDF, which then comes as a download.
  */
 export const WEB = {
   text: 0,
@@ -140,6 +146,20 @@ export const tabOf = (id: string): string => id.split("/", 1)[0]!;
 
 /** Whether what a page opens is a small window and no tab, by the `windowFeatures` of `Page.windowOpen`. */
 export const isSmallWindow = (features: string[]): boolean => !features.includes("toolbar");
+
+/** A file that goes to a page or comes from it may be so large, in bytes. */
+export const MOST_PAGE_FILE = 200 * 1024 * 1024;
+/**
+ * A page has the person keep a file: the event `Veynode.download`, each time there is news of it. `bytes`: how much it is,
+ * if the site says so. `here`: all of it is on that computer, and can be read. `large`: it is not kept.
+ */
+export type WebDownload = {
+  id: string;
+  name: string;
+  received: number;
+  bytes?: number | undefined;
+  state: "coming" | "here" | "failed" | "large";
+};
 
 /** A site asks for a name and a password before it shows anything: the event `Veynode.login`. */
 export type WebLogin = { id: number; site: string };

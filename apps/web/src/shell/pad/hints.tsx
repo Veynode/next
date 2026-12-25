@@ -1,7 +1,7 @@
 import { useAtom } from "jotai"
 import { type ReactNode, useEffect, useState } from "react"
 
-import { savedAtom } from "../../shell/use-saved"
+import { savedAtom } from "../use-saved"
 
 const SEEN_MS = 4000
 const seenAtom = savedAtom("desktop-zoom-hint", (saved) => saved === true)

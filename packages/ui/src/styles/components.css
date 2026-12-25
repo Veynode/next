@@ -420,6 +420,26 @@ html[data-pressed] :where(a, button):focus-visible {
 [data-slot="input"][data-quiet] {
   border-color: var(--border);
 }
+/* An address over a page, as a browser has it: a ground and no line, until the person writes in it. */
+[data-slot="input"][data-filled] {
+  border-color: transparent;
+  background: var(--muted);
+}
+[data-slot="input"][data-filled]:hover:not(:focus) {
+  background: color-mix(in srgb, var(--foreground) 4%, var(--muted));
+}
+[data-slot="input"][data-filled]:focus {
+  border-color: var(--faint);
+  background: var(--raised);
+}
+/* What is around it is quiet as well: only what is on, or wrong, stands out. */
+[data-slot="page-bar"]
+  > :is([data-slot="button"], [data-slot="toggle"]):not(:hover, :disabled, [data-pressed], .text-destructive) {
+  color: var(--muted-foreground);
+}
+[data-slot="page-bar"] > [data-slot="button"]:disabled {
+  opacity: 0.3;
+}
 /* A search has a magnifier to say where it is, so it needs no line: with one it would be the darkest thing over its
    list, before anyone looks for something. `--start`: where the words of the rows below begin. */
 [data-slot="search"] {

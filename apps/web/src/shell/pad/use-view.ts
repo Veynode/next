@@ -1,53 +1,52 @@
-import { type RefObject, useCallback, useLayoutEffect, useRef } from "react"
+import { type RefObject, useCallback, useEffectEvent, useLayoutEffect, useRef } from "react"
 
-import { fullScale, lookAt, type View, wholeScale } from "./view"
-import type { Place } from "./wire"
-
-/** Draws the picture so. The canvas is as large as the frame, with the whole picture in the middle. */
-function show(picture: HTMLCanvasElement, box: DOMRect, view: View): void {
-  const whole = wholeScale(box, picture)
-  const by = view.scale / whole
-  const [emptyX, emptyY] = [box.width - picture.width * whole, box.height - picture.height * whole]
-  picture.style.transform = `translate(${view.left - (emptyX / 2) * by}px, ${view.top - (emptyY / 2) * by}px) scale(${by})`
-}
+import { fullScale, lookAt, type Place, type Size, type View, wholeScale } from "./view"
 
 /**
  * For fingers, which cannot point at what is small: the picture is larger than its frame and follows the pointer. An
  * upright phone starts so, and one on its side with the whole screen, which fits it. With a mouse all of it is seen.
+ * `picture`: how large it is in px of its own. `show` draws it so, or without a view as it is by itself.
  */
 export function useView({
   frame,
-  canvas,
+  picture,
   pointer,
   active,
+  show,
 }: {
   frame: RefObject<HTMLElement | null>
-  canvas: RefObject<HTMLCanvasElement | null>
+  picture: RefObject<Size | null>
   pointer: RefObject<HTMLElement | null>
   active: boolean
+  show: (frame: Size, view: View | undefined) => void
 }) {
   const view = useRef<View>(undefined)
   const at = useRef<Place>({ x: 0.5, y: 0.5 })
+  const showNow = useRef(show)
+  useLayoutEffect(() => {
+    showNow.current = show
+  })
 
   /** `scaled`: the scale to draw it at, from the frame and the picture. */
   const draw = useCallback(
-    (scaled: (frame: DOMRect, picture: HTMLCanvasElement) => number) => {
-      const [box, picture] = [frame.current?.getBoundingClientRect(), canvas.current]
-      if (!box || !picture) return
-      const next = lookAt(box, picture, at.current, scaled(box, picture), view.current)
+    (scaled: (frame: Size, picture: Size) => number) => {
+      const [box, size] = [frame.current?.getBoundingClientRect(), picture.current]
+      if (!box || !size) return
+      const next = lookAt(box, size, at.current, scaled(box, size), view.current)
       view.current = next
-      show(picture, box, next)
-      const [x, y] = [at.current.x * picture.width, at.current.y * picture.height]
+      showNow.current(box, next)
+      const [x, y] = [at.current.x * size.width, at.current.y * size.height]
       if (!pointer.current) return
       pointer.current.style.translate = `${next.left + x * next.scale}px ${next.top + y * next.scale}px`
       pointer.current.style.setProperty("--scale", `${next.scale}`)
     },
-    [frame, canvas, pointer],
+    [frame, picture, pointer],
   )
+  const reset = useEffectEvent((box: Size) => show(box, undefined))
 
   useLayoutEffect(() => {
-    const [box, picture] = [frame.current, canvas.current]
-    if (!active || !box || !picture || !matchMedia("(pointer: coarse)").matches) return
+    const box = frame.current
+    if (!active || !box || !matchMedia("(pointer: coarse)").matches) return
     let width = 0
     const observer = new ResizeObserver(() => {
       // The keyboard takes from the height only, and the words stay as large as they were.
@@ -60,11 +59,13 @@ export function useView({
     return () => {
       observer.disconnect()
       view.current = undefined
-      picture.style.transform = ""
+      reset({ width: box.clientWidth, height: box.clientHeight })
     }
-  }, [active, frame, canvas, draw])
+  }, [active, frame, draw])
 
   return {
+    /** How it is drawn now. */
+    now: () => view.current,
     point: (place: Place) => {
       at.current = place
       if (view.current) draw(() => view.current!.scale)
