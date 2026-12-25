@@ -14,10 +14,13 @@ import { AgentIcon } from "../../shell/AgentIcon"
 import { useAgentChoice } from "./use-agent-choice"
 import { useArchive } from "./use-archive"
 import { useDuplicate } from "./use-duplicate"
+import { usePin } from "./use-pin"
 
 /** What each is called, in the menu and in the dialog. */
 export const NAMES = {
   rename: "Rename",
+  pin: "Pin",
+  unpin: "Unpin",
   agent: "Agent",
   icon: "Change icon",
   duplicate: "Duplicate",
@@ -51,9 +54,11 @@ export function SessionMenuItems({ session, onRename }: { session: Session; onRe
   const choice = useAgentChoice(session)
   const archive = useArchive(session)
   const duplicate = useDuplicate(session)
+  const pin = usePin(session)
   return (
     <>
       <DropdownMenuItem onClick={onRename}>{NAMES.rename}</DropdownMenuItem>
+      {pin && <DropdownMenuItem onClick={pin.change}>{pin.isPinned ? NAMES.unpin : NAMES.pin}</DropdownMenuItem>}
       {choice && (
         <DropdownMenuSub>
           <DropdownMenuSubTrigger value={choice.agent.name} disabled={choice.isBusy}>

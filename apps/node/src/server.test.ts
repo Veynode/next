@@ -1550,6 +1550,20 @@ test("an archived chat stays so until something happens in it, and one that work
   await expect(ask("session/archive", { sessionId, archived: true })).rejects.toThrow("still working");
 });
 
+test("a chat stays pinned when the node starts anew, and while it is archived", async () => {
+  const before = await browser();
+  const sessionId = await before.begin("hello");
+  await before.until((m) => ("event" in m && m.event === "session" && m.session.status === "idle" ? true : undefined));
+  await before.ask("session/pin", { sessionId, pinned: true });
+  await before.ask("session/archive", { sessionId, archived: true });
+  await node.stop();
+  node = start();
+  const { ask, hello } = await browser();
+  expect(hello.sessions[0]?.pinnedAt).toBeNumber();
+  await ask("session/pin", { sessionId, pinned: false });
+  expect((await browser()).hello.sessions[0]?.pinnedAt).toBeUndefined();
+});
+
 test("only a folder that exists can be worked in, and the folder list shows the ones there are", async () => {
   const { ask } = await browser();
   const cwd = join(home, "nowhere");

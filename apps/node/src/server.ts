@@ -750,6 +750,10 @@ export function serve(options: ServerOptions) {
       sessions.archive(params.sessionId, params.archived);
       return null;
     },
+    "session/pin": (params) => {
+      sessions.get(params.sessionId).pin(params.pinned);
+      return null;
+    },
     "session/icon": (params) => {
       sessions.get(params.sessionId).setIcon(params.icon);
       return null;

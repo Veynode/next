@@ -1,13 +1,21 @@
 import type { Session, SessionStatus } from "@veynode/protocol"
 
 import type { Place } from "../../data/nodes"
-import { folderName, NO_FOLDER } from "./folder-name"
+import { NO_FOLDER } from "./folder-name"
 
 /**
  * A folder of a computer, with the chats that work in it. There is always one. `under`: those that an agent began in
  * another chat of the folder, with that one. What those began in turn is under the same.
  */
-export type Folder = { key: string; place: Place; inside: Session[]; under: ReadonlyMap<string, string> }
+export type Folder = {
+  key: string
+  /** Undefined for those that are pinned: they are of all folders and computers. */
+  place: Place | undefined
+  /** The computer of each. */
+  placeOf: ReadonlyMap<string, Place>
+  inside: Session[]
+  under: ReadonlyMap<string, string>
+}
 
 export function underIn(inside: ReadonlyMap<string, Session>): ReadonlyMap<string, string> {
   const under = new Map<string, string>()
@@ -41,10 +49,9 @@ export function markOf(session: Session, open?: string): Mark | undefined {
 export const endOf = ({ endedAt, createdAt }: Session): number => endedAt ?? createdAt
 
 /** The one mark for the chats of a folder: one that waits for the person comes first. */
-export function markIn({ place, inside }: Pick<Folder, "place" | "inside">, open?: string): Mark | undefined {
-  if (place.view.status !== "online") return undefined
-  const all = inside.map((session) => markOf(session, open))
+export function markIn({ placeOf, inside }: Pick<Folder, "placeOf" | "inside">, open?: string): Mark | undefined {
+  const all = inside.flatMap((session) =>
+    placeOf.get(session.id)?.view.status === "online" ? [markOf(session, open)] : [],
+  )
   return (["waiting", "running", "done"] as const).find((mark) => all.includes(mark))
 }
-
-export const nameOf = ({ inside: [first] }: Folder): string => (first!.noFolder ? NO_FOLDER : folderName(first!.cwd))

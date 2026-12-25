@@ -741,6 +741,7 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
   "session/icon": ({ sessionId, icon }, pc) => pc.line(sessionId, { icon: icon ?? undefined }),
   "session/archive": ({ sessionId, archived }, pc) =>
     pc.line(sessionId, { archivedAt: archived ? Date.now() : undefined }),
+  "session/pin": ({ sessionId, pinned }, pc) => pc.line(sessionId, { pinnedAt: pinned ? Date.now() : undefined }),
   "session/remove": ({ sessionId }, pc) => {
     pc.sessions.delete(sessionId);
     pc.logs.delete(sessionId);

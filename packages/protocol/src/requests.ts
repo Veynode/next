@@ -296,6 +296,8 @@ const requestSchemas = {
    * cannot be put away, and one that begins to is back by itself.
    */
   "session/archive": z.object({ sessionId, archived: z.boolean() }),
+  /** Keeps it at the top of the list, or lets it go back to its folder there. */
+  "session/pin": z.object({ sessionId, pinned: z.boolean() }),
   /** Null: the usual one again. */
   "session/icon": z.object({ sessionId, icon: chosenIcon.nullable() }),
   /** What fills the context now. The agent works it out, so this takes a second. */

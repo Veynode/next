@@ -18,7 +18,7 @@ import {
 } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useAtom } from "jotai"
-import { ArchiveIcon, ChevronDownIcon, MousePointerClickIcon } from "lucide-react"
+import { ArchiveIcon, ChevronDownIcon, MousePointerClickIcon, PinIcon } from "lucide-react"
 import { type KeyboardEvent, memo, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { useNodes } from "../../data/node"
@@ -33,13 +33,13 @@ import { useLift } from "../../shell/use-lift"
 import { isIn, useDropZone } from "../bench/carry"
 import { canTake } from "../bench/send-tab"
 import { useSendTab } from "../bench/use-tabs"
-import { folderName, NO_FOLDER } from "./folder-name"
 import { FoldedFolders } from "./FoldedFolders"
 import { AnswerButton } from "./AnswerButton"
 import { ComputerUseButton } from "./ComputerUseButton"
-import { endOf, type Folder, keyOf, type Mark, markIn, markOf, underIn } from "./folders"
+import { type Folder, keyOf, type Mark, markIn, markOf, underIn } from "./folders"
 import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
 import { byEnd, closedAtom, inOrder, movedTo, nested, orderAtom, reordered, unfoldedAtom } from "./order"
+import { cameAt, nameOf, PINNED, pinnedOf } from "./pins"
 import { SessionMenuItems } from "./SessionActions"
 import { SessionIcon } from "./SessionIcon"
 import { useSessionLink } from "./session-link"
@@ -86,7 +86,7 @@ type Hands = {
 
 /**
  * The agents' sessions on all computers, by the folder they work in. The newest folder comes first, and in it the chat that
- * was done last, until the person drags them into another order.
+ * was done last, until the person drags them into another order. Those that are pinned are together before all folders.
  */
 export function SessionList() {
   const { places, sessions } = useNodes()
@@ -133,30 +133,42 @@ export function SessionList() {
   const used = new Map(
     places.toReversed().flatMap((place) => computerUsers(place).map(({ sessionId }) => [sessionId, place] as const)),
   )
-  const byKey = new Map<string, Pick<Folder, "key" | "place" | "inside">>()
+  const byKey = new Map<string, { place: Place | undefined; inside: Session[]; under: ReadonlyMap<string, string> }>()
   for (const session of sessions) {
     if (isArchived(session)) continue
     const place = placeOf.get(session.id)!
     const key = keyOf(place, session)
     const folder = byKey.get(key)
     if (folder) folder.inside.push(session)
-    else byKey.set(key, { key, place, inside: [session] })
+    else byKey.set(key, { place, inside: [session], under: new Map() })
+  }
+  const top: Session[] = []
+  const underTop = new Map<string, string>()
+  for (const [key, folder] of byKey) {
+    const under = underIn(new Map(folder.inside.map((session) => [session.id, session])))
+    const pinned = pinnedOf(folder.inside, under)
+    const inside = folder.inside.filter(({ id }) => !pinned.has(id))
+    for (const session of folder.inside) if (pinned.has(session.id)) top.push(session)
+    for (const [id, by] of under) if (pinned.has(id) && pinned.has(by)) underTop.set(id, by)
+    if (inside.length === 0) byKey.delete(key)
+    else byKey.set(key, { ...folder, inside, under: new Map([...under].filter(([id]) => !pinned.has(id))) })
   }
   const dragged = (name: string) => (drag?.list === name ? drag.ids : undefined)
-  const folders = inOrder([...byKey.keys()], dragged(FOLDERS) ?? order.folders).map((key): Folder => {
-    const { place, inside } = byKey.get(key)!
+  const keys = inOrder([...byKey.keys()], dragged(FOLDERS) ?? order.folders)
+  if (top.length > 0) byKey.set(PINNED, { place: undefined, inside: top, under: underTop })
+  const folders = (top.length > 0 ? [PINNED, ...keys] : keys).map((key): Folder => {
+    const { place, inside, under } = byKey.get(key)!
     const byId = new Map(inside.map((session) => [session.id, session]))
-    const under = underIn(byId)
-    const ends = new Map(inside.map((session) => [session.id, endOf(session)]))
+    const ends = new Map(inside.map((session) => [session.id, cameAt(key, session)]))
     const held = dragged(key)
     const ids = nested(held ? inOrder([...byId.keys()], held) : byEnd(ends, order.chats[key]), under)
-    return { key, place, under, inside: ids.map((id) => byId.get(id)!) }
+    return { key, place, placeOf, under, inside: ids.map((id) => byId.get(id)!) }
   })
 
   const keep = (name: string, ids: string[]) => {
     if (name === FOLDERS) return setOrder({ ...order, folders: reordered(order.folders, ids) })
     // Of the chats and not of this device's clock: their computer may have another time.
-    const at = Math.max(0, ...(byKey.get(name)?.inside.map(endOf) ?? []))
+    const at = Math.max(0, ...(byKey.get(name)?.inside.map((one) => cameAt(name, one)) ?? []))
     setOrder({ ...order, chats: { ...order.chats, [name]: { at, ids } } })
   }
   /** One whose page is open is there in any case. */
@@ -167,7 +179,6 @@ export function SessionList() {
     drag?.list,
     folders.map((folder) => [folder.key, shownIn(folder).map(({ id }) => id)]),
   ])
-  const keys = folders.map(({ key }) => key)
   const idsIn = (name: string) =>
     name === FOLDERS
       ? keys
@@ -282,7 +293,7 @@ function FolderGroup(props: {
   used: Map<string, Place>
 }) {
   const { folder, layout, hands, closed } = props
-  const { place, inside, under } = folder
+  const { place, placeOf, inside, under } = folder
   const chats = useRef<HTMLDivElement>(null)
   const lift = useLift({ axis: "y", onLift: () => hands.lift(FOLDERS), onDrop: (keep) => hands.drop(FOLDERS, keep) })
   const ids = props.shown.map(({ id }) => id)
@@ -290,18 +301,21 @@ function FolderGroup(props: {
   return (
     <SidebarMenuItem
       className={lift.up ? "rounded-lg bg-(--raised) shadow-lg" : ""}
+      // Those that are pinned stay at the top.
       render={
-        <Reorder.Item
-          as="li"
-          value={folder.key}
-          layout="position"
-          layoutDependency={layout}
-          transition={transitions.settle}
-          dragTransition={DROP}
-          dragConstraints={props.list}
-          tabIndex={undefined}
-          {...lift.item}
-        />
+        place && (
+          <Reorder.Item
+            as="li"
+            value={folder.key}
+            layout="position"
+            layoutDependency={layout}
+            transition={transitions.settle}
+            dragTransition={DROP}
+            dragConstraints={props.list}
+            tabIndex={undefined}
+            {...lift.item}
+          />
+        )
       }
     >
       <Collapsible open={!closed} onOpenChange={(opens) => props.onClose(!opens)}>
@@ -333,8 +347,8 @@ function FolderGroup(props: {
                   isUnder: under.has(session.id),
                   ...startedIn(folder, session.id, props.open),
                   isUnfolded: props.unfolded.includes(session.id),
-                  node: place.node,
-                  online: place.view.status === "online",
+                  node: placeOf.get(session.id)!.node,
+                  online: placeOf.get(session.id)!.view.status === "online",
                   open: props.open === session.id,
                   folder: folder.key,
                   // Its own page says it, when that is beside the list.
@@ -355,9 +369,9 @@ function FolderGroup(props: {
 }
 
 /** How many are under a chat, and what they do. */
-function startedIn({ place, inside, under }: Folder, id: string, open: string | undefined) {
+function startedIn({ placeOf, inside, under }: Folder, id: string, open: string | undefined) {
   const started = inside.filter((one) => under.get(one.id) === id)
-  return { started: started.length, startedMark: markIn({ place, inside: started }, open) }
+  return { started: started.length, startedMark: markIn({ placeOf, inside: started }, open) }
 }
 
 /**
@@ -536,14 +550,18 @@ function FolderRow(props: {
   const navigator = useAppNavigator()
   const { cwd, noFolder } = session
   const waiting = folder.inside.filter(({ status }) => status === "waiting").length
-  const icon = useHop(hides && place.view.status === "online" ? waiting : undefined)
+  const icon = useHop(hides && (!place || place.view.status === "online") ? waiting : undefined)
   const inside = (
     <>
       <span ref={icon} className={`${ROW_ICON} max-md:*:size-7!`}>
-        <FolderIcon place={place} path={noFolder ? undefined : cwd} size={24} />
+        {place ? (
+          <FolderIcon place={place} path={noFolder ? undefined : cwd} size={24} />
+        ) : (
+          <PinIcon className="size-4 text-muted-foreground max-md:p-1" />
+        )}
       </span>
       <span data-engraved className="truncate">
-        {noFolder ? NO_FOLDER : folderName(cwd)}
+        {nameOf(folder)}
       </span>
       <ChevronDownIcon data-chevron className="-ml-1 size-3.5 flex-none text-muted-foreground" />
       <span className="flex-1" />
@@ -551,9 +569,9 @@ function FolderRow(props: {
     </>
   )
   const look = `${FOLDER_ROW} outline-hidden select-none ring-sidebar-ring ${hides?.open ? "bg-sidebar-accent" : "hover:bg-sidebar-hover data-popup-open:bg-sidebar-hover"}`
-  if (noFolder)
+  if (!place || noFolder)
     return (
-      <CollapsibleTrigger data-folder className={look} {...lift.handle}>
+      <CollapsibleTrigger data-folder className={look} {...(place && lift.handle)}>
         {inside}
       </CollapsibleTrigger>
     )

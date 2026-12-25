@@ -93,6 +93,8 @@ export type Session = {
   unseen?: true | undefined;
   /** Since when the person has it put away: it is among the archived ones, until something happens in it again. */
   archivedAt?: number | undefined;
+  /** Since when the person has it at the top of the list. One that is put away meanwhile comes back to there. */
+  pinnedAt?: number | undefined;
   /** A side chat of that session: it is in a tab there, and in no list. */
   parentSessionId?: string;
   /** The agent of that chat began it, to give it work. That one may be gone. */

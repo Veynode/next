@@ -8,6 +8,8 @@ import {
   CopyPlusIcon,
   PaletteIcon,
   PencilIcon,
+  PinIcon,
+  PinOffIcon,
   Trash2Icon,
 } from "lucide-react"
 
@@ -19,6 +21,7 @@ import { SessionIcon } from "./SessionIcon"
 import { useAgentChoice } from "./use-agent-choice"
 import { useArchive } from "./use-archive"
 import { useDuplicate } from "./use-duplicate"
+import { usePin } from "./use-pin"
 
 /** What can be done with a session, as a dialog, for a phone. */
 export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
@@ -27,6 +30,7 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
   const choice = useAgentChoice(session)
   const archive = useArchive(session)
   const duplicate = useDuplicate(session)
+  const pin = usePin(session)
   const where = useWhere()
   if (!session) return <Missing>{missing}</Missing>
   return (
@@ -35,6 +39,16 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
       <div className="flex flex-col gap-3">
         <Actions>
           <Action icon={<PencilIcon />} name={NAMES.rename} onClick={() => rename(session)} />
+          {pin && (
+            <Action
+              icon={pin.isPinned ? <PinOffIcon /> : <PinIcon />}
+              name={pin.isPinned ? NAMES.unpin : NAMES.pin}
+              onClick={() => {
+                close()
+                pin.change()
+              }}
+            />
+          )}
           {choice && (
             <PageRow
               icon={<BotIcon />}
