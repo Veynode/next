@@ -1,6 +1,9 @@
 import { afterEach, expect, jest, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { codeOf, ended } from "./programs";
+import { codeOf, ended, keepPrivate, ofWindows } from "./programs";
 
 afterEach(() => {
   jest.useRealTimers();
@@ -35,3 +38,25 @@ test("how a program ended is not waited for without an end if Bun misses it", as
   jest.advanceTimersByTime(1000);
   expect(await missed).toBeUndefined();
 });
+
+test.skipIf(process.platform !== "win32")(
+  "others who may read a folder on Windows cannot read what is kept private",
+  () => {
+    const folder = mkdtempSync(join(tmpdir(), "veynode-private-"));
+    const icacls = (...args: string[]) => Bun.spawnSync([ofWindows("icacls.exe"), ...args]).stdout.toString();
+    const allowed = () => {
+      const file = join(folder, crypto.randomUUID());
+      writeFileSync(file, "");
+      return icacls(file).match(/:\(/g)?.length;
+    };
+    try {
+      // Everyone, whatever they are called there.
+      icacls(folder, "/grant", "*S-1-1-0:(OI)(CI)R");
+      expect(allowed()).toBeGreaterThan(2);
+      keepPrivate(folder);
+      expect(allowed()).toBe(2);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  },
+);
