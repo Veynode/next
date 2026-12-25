@@ -1,3 +1,5 @@
+import { dateAndTimeOf, whenOf } from "@veynode/ui"
+
 import type { GitCommitDetail, GitStash, GitStatus } from "../git"
 import { stashDeeds } from "./deeds"
 import { Opened } from "./Opened"
@@ -5,7 +7,6 @@ import { Row, Rows } from "./Rows"
 import { change, type Given, useView } from "./store"
 import { useAsked } from "./use-asked"
 import { useRun } from "./use-run"
-import { momentOf, whenOf } from "./when"
 
 const titleOf = ({ message }: GitStash) => message ?? "No message"
 
@@ -55,7 +56,7 @@ function StashPage({ stash, onAdd }: { stash: GitStash; onAdd: StashesProps["onA
       <header className="flex flex-col gap-2 px-3 pt-1 pb-3 wrap-anywhere">
         <h1 className="text-base font-semibold">{titleOf(stash)}</h1>
         <p className="text-sm text-muted-foreground">
-          {[stash.branch, momentOf(stash.at)].filter(Boolean).join(" · ")}
+          {[stash.branch, dateAndTimeOf(stash.at)].filter(Boolean).join(" · ")}
         </p>
       </header>
     </Opened>

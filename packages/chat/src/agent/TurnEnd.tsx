@@ -1,7 +1,6 @@
-import { useCopy } from "@veynode/ui"
+import { useCopy, timeOf } from "@veynode/ui"
 import { CheckIcon, CopyIcon } from "lucide-react"
 
-import { timeOf } from "./rows"
 import type { TextItem } from "./timeline"
 
 type TurnEndProps = {

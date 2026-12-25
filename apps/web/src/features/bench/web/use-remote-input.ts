@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useEffectEvent, useState } from "react"
 
 import { fingerEnds } from "../../../shell/finger-ends"
+import { isMac } from "../../../shell/shortcuts"
 import { fillField } from "../../../shell/soft-keyboard"
 import { fingersOn, type Point } from "./fingers"
 import { modifiersOf, pressOf, softPressOf } from "./keys"
@@ -37,13 +38,13 @@ export function useRemoteInput({
   useEffect(() => {
     const el = canvas.current
     if (!el || !active) return
-    const isMac = /Mac|iP(hone|ad|od)/.test(navigator.userAgent)
+    const mac = isMac()
     const at = (e: MouseEvent): Point => {
       const box = el.getBoundingClientRect()
       const by = scaleNow() * page.zoom
       return { x: (e.clientX - box.left) / by, y: (e.clientY - box.top) / by }
     }
-    const held = (e: MouseEvent) => modifiersOf(e, isMac, page.isMac)
+    const held = (e: MouseEvent) => modifiersOf(e, mac, page.isMac)
     const mouse = (type: string, e: PointerEvent, more: object) =>
       page.tell("Input.dispatchMouseEvent", { type, ...at(e), modifiers: held(e), buttons: e.buttons, ...more })
 
@@ -165,9 +166,9 @@ export function useRemoteInput({
   useEffect(() => {
     const el = field.current
     if (!el || !active) return
-    const isMac = /Mac|iP(hone|ad|od)/.test(navigator.userAgent)
+    const mac = isMac()
     const write = (text: string) => void (text && page.tell("Input.insertText", { text }))
-    const press = (down: boolean, e: Parameters<typeof pressOf>[1], held = modifiersOf(e, isMac, page.isMac)) =>
+    const press = (down: boolean, e: Parameters<typeof pressOf>[1], held = modifiersOf(e, mac, page.isMac)) =>
       page.tell("Input.dispatchKeyEvent", pressOf(down, e, held, page.isMac))
     const copy = async (cuts: boolean) => {
       // With nothing to copy, what is on the clipboard stays there.
@@ -182,7 +183,7 @@ export function useRemoteInput({
       // The keys of an input method make a word, which comes when it is done.
       if (e.isComposing || e.keyCode === 229) return
       const down = e.type === "keydown"
-      const main = isMac ? e.metaKey : e.ctrlKey
+      const main = mac ? e.metaKey : e.ctrlKey
       const letter = e.key.toLowerCase()
       // What is on the clipboard of this device comes as the browser's own event.
       if (main && letter === "v") return

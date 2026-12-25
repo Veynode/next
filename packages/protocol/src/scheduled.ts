@@ -81,9 +81,9 @@ export const ALWAYS_FOR_TASK = "veynode-always-for-task";
 
 const DAYS = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays"];
 
-/** As a person says it: Weekdays at 09:00. */
-export function repeatText(when: Repeat): string {
-  if (when.kind === "once") return `Once on ${when.date} at ${when.time}`;
+/** As a person says it: Weekdays at 09:00. `write`: a time of it another way. */
+export function repeatText(when: Repeat, write = (time: string): string => time): string {
+  if (when.kind === "once") return `Once on ${when.date} at ${write(when.time)}`;
   if (when.kind === "hourly")
     return when.minute === 0 ? "Every hour" : `Every hour at :${String(when.minute).padStart(2, "0")}`;
   const days = [...new Set(when.days)].toSorted((a, b) => a - b);
@@ -93,5 +93,5 @@ export function repeatText(when: Repeat): string {
       : days.join() === "1,2,3,4,5"
         ? "Weekdays"
         : days.map((day) => DAYS[day - 1]).join(", ");
-  return `${which} at ${when.time}`;
+  return `${which} at ${write(when.time)}`;
 }

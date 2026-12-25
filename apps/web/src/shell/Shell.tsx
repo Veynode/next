@@ -17,6 +17,7 @@ import { Overlays } from "./Overlays"
 import { NotFound } from "./Lost"
 import { PageError } from "./Page"
 import { Sheet } from "./Sheet"
+import { sidebarOpenAtom } from "./sidebar-open"
 import { useFit } from "./use-fit"
 import { orElse, savedAtom } from "./use-saved"
 import { useStrayFiles } from "./use-stray-files"
@@ -24,7 +25,6 @@ import { useStrayFiles } from "./use-stray-files"
 highlightInWorker()
 
 const sidebarWidthAtom = savedAtom("sidebar-width", orElse<number>(sidebarSize.default))
-const sidebarOpenAtom = savedAtom("sidebar-open", orElse<boolean>(true))
 
 /**
  * The app's frame. On a wide screen the stack is laid out in regions: the list in the sidebar on the

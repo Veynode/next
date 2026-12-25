@@ -1,5 +1,10 @@
+import { atom } from "jotai"
+
 import { type Place, placeKey } from "../data/nodes"
 import type { useAppNavigator } from "../navigation"
+
+/** They came with the keyboard, and what they type next is for the composer there. */
+export const writesAtOnceAtom = atom(false)
 
 /** Leads to where a chat is started, with this agent of that computer chosen. */
 export const startWith = (navigator: ReturnType<typeof useAppNavigator>, place: Place, agent: string) =>

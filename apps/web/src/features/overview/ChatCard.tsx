@@ -1,6 +1,6 @@
 import type { Session } from "@veynode/protocol"
 import { Link } from "@veynode/navigation/react"
-import { Button } from "@veynode/ui"
+import { Button, whenOf } from "@veynode/ui"
 import { CheckIcon } from "lucide-react"
 import { useLayoutEffect, useRef, useState } from "react"
 
@@ -12,7 +12,6 @@ import { doingOf } from "../agents/folders"
 import { useWhere } from "../agents/folder-name"
 import { useSessionLink } from "../agents/session-link"
 import { useAnswer, useAnswered } from "../agents/use-answer"
-import { whenOf } from "../agents/when"
 
 const MINUTE = 60_000
 

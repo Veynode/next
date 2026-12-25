@@ -1,10 +1,9 @@
 import type { SessionState } from "@veynode/protocol"
-import { Button } from "@veynode/ui"
+import { Button, atTimeOf } from "@veynode/ui"
 import { type ReactNode, useMemo } from "react"
 
 import { useChatRoom } from "../room/context"
 import { AgentRow, NONE } from "./AgentRow"
-import { whenOf } from "./rows"
 import { saidIn } from "./timeline"
 
 export type WaitingPromptsProps = {
@@ -63,7 +62,7 @@ function LaterPrompt({
   goesOnAt: number
   onEdit: () => void
 }) {
-  const when = prompt.at < goesOnAt ? `when the limit resets, ${whenOf(goesOnAt)}` : whenOf(prompt.at)
+  const when = prompt.at < goesOnAt ? `when the limit resets, ${atTimeOf(goesOnAt)}` : atTimeOf(prompt.at)
   return (
     <Waiting prompts={useMemo(() => [prompt], [prompt])} label={`To be sent ${when}`}>
       <span className="self-center px-2 text-xs text-muted-foreground">To be sent {when}</span>

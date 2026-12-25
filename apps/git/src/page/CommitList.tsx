@@ -1,9 +1,8 @@
-import { Spinner } from "@veynode/ui"
+import { Spinner, whenOf } from "@veynode/ui"
 import { useEffect, useState } from "react"
 
 import type { GitLog } from "../git"
 import { ask } from "./store"
-import { whenOf } from "./when"
 
 /** More than these are not listed. */
 const MOST = 5

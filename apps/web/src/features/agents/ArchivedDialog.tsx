@@ -1,5 +1,5 @@
 import type { OverlayComponent } from "@veynode/navigation/react"
-import { Button, DialogHeader, DialogScroll, DialogTitle } from "@veynode/ui"
+import { Button, DialogHeader, DialogScroll, DialogTitle, dateOf } from "@veynode/ui"
 import { VirtualList } from "@veynode/virtual-list"
 import { ArchiveRestoreIcon } from "lucide-react"
 
@@ -10,7 +10,6 @@ import { ChatRow, samples } from "./PastChats"
 import { SessionIcon } from "./SessionIcon"
 import { useSessionLink } from "./session-link"
 import { isArchived, unarchive } from "./use-archive"
-import { dayOf } from "./when"
 
 /** The chats of all computers that the person has put away, the last one first. */
 export const ArchivedDialog: OverlayComponent = ({ close }) => {
@@ -35,7 +34,7 @@ export const ArchivedDialog: OverlayComponent = ({ close }) => {
                   <ChatRow
                     icon={<SessionIcon session={chat} size={20} />}
                     title={chat.title}
-                    detail={`${chat.noFolder ? NO_FOLDER : folderName(chat.cwd)} · ${dayOf(chat.archivedAt!)}`}
+                    detail={`${chat.noFolder ? NO_FOLDER : folderName(chat.cwd)} · ${dateOf(chat.archivedAt!)}`}
                     path={chat.cwd}
                     onClick={() => {
                       close()

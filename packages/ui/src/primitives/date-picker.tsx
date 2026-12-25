@@ -3,6 +3,7 @@ import { useRef, useState } from "react"
 
 import { useIsMobile } from "../hooks/use-mobile"
 import { dayOf, onDay } from "../lib/days"
+import { dateOf, hasHalves, weekdayOf } from "../lib/times"
 import { Calendar } from "./calendar"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "./dialog"
 import { Popover, PopoverContent, PopoverTrigger } from "./popover"
@@ -26,7 +27,7 @@ export function DatePicker({ label, value, min, onChange }: MomentProps) {
   const button = (
     <button type="button" data-slot="select-trigger" data-size="default" className={selectTriggerLook}>
       <span className="sr-only">{label}: </span>
-      {dateOf(value)}
+      {weekdayOf(value)}, {dateOf(value)}
       <ChevronDownIcon className="text-muted-foreground" />
     </button>
   )
@@ -63,26 +64,39 @@ export function DatePicker({ label, value, min, onChange }: MomentProps) {
   )
 }
 
-/** The time of a moment: its hour, and its minute in steps of five. What is over is not among them. */
+/** The time of a moment: its hour, and its minute in steps of five; then AM or PM. What is over is not among them. */
 export function TimePicker({ label, value, min, onChange }: MomentProps) {
   const date = new Date(value)
   const [hour, minute] = [date.getHours(), date.getMinutes()]
   const at = (hour: number, minute: number) => new Date(value).setHours(hour, minute, 0, 0)
+  const halves = hasHalves()
+  const half = hour < 12 ? 0 : 12
   const isOver = (at: number) => min !== undefined && at < min
   return (
     <div role="group" aria-label={label} className="flex items-center">
       <Part
         label="Hour"
         value={hour}
-        among={HOURS.filter((hour) => !isOver(at(hour, 55)))}
+        among={HOURS.filter((hour) => !isOver(at(hour, 55)) && (!halves || hour < 12 === half < 12))}
+        write={(hour) => (halves ? String(hour % 12 || 12) : twoDigits(hour))}
         onChoose={(hour) => onChange(notBefore(min, at(hour, minute)))}
       />
       <Part
         label="Minute"
         value={minute}
         among={MINUTES.filter((minute) => !isOver(at(hour, minute)))}
+        write={twoDigits}
         onChoose={(minute) => onChange(at(hour, minute))}
       />
+      {halves && (
+        <Part
+          label="AM or PM"
+          value={half}
+          among={[0, 12].filter((half) => !isOver(at(half + 11, 55)))}
+          write={(half) => (half === 0 ? "AM" : "PM")}
+          onChoose={(half) => onChange(notBefore(min, at((hour % 12) + half, minute)))}
+        />
+      )}
     </div>
   )
 }
@@ -94,15 +108,16 @@ type PartProps = {
   label: string
   value: number
   among: number[]
+  write: (value: number) => string
   onChoose: (value: number) => void
 }
 
-function Part({ label, value, among, onChoose }: PartProps) {
+function Part({ label, value, among, write, onChoose }: PartProps) {
   const choices = among.includes(value) ? among : [...among, value].toSorted((a, b) => a - b)
   return (
     <Select value={value} onValueChange={(to) => to !== null && onChoose(to)}>
       <SelectTrigger aria-label={label}>
-        <SelectValue>{twoDigits}</SelectValue>
+        <SelectValue>{write}</SelectValue>
       </SelectTrigger>
       <SelectContent
         align="end"
@@ -111,7 +126,7 @@ function Part({ label, value, among, onChoose }: PartProps) {
       >
         {choices.map((choice) => (
           <SelectItem key={choice} value={choice}>
-            {twoDigits(choice)}
+            {write(choice)}
           </SelectItem>
         ))}
       </SelectContent>
@@ -122,10 +137,3 @@ function Part({ label, value, among, onChoose }: PartProps) {
 const twoDigits = (part: number) => String(part).padStart(2, "0")
 
 const notBefore = (min = Number.NEGATIVE_INFINITY, at: number) => Math.max(min, at)
-
-/** "Fri, Dec 25", and the year if it is another one. */
-function dateOf(at: number): string {
-  const date = new Date(at)
-  const year = date.getFullYear() === new Date().getFullYear() ? undefined : "numeric"
-  return date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year })
-}
