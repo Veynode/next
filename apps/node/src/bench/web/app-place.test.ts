@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { desktopEntry, placeApp, placed, placedApp, removePlaced } from "./app-place";
+import { desktopEntry, giveIcon, placeApp, placed, placedApp, removePlaced } from "./app-place";
 
 let folder: string;
 beforeEach(() => void (folder = mkdtempSync(join(tmpdir(), "vn-place-"))));
@@ -38,4 +38,21 @@ test.skipIf(process.platform !== "darwin")("the app keeps its place, and leaves 
   mkdirSync(join(apps, "Veynode.app"));
   await removePlaced(apps);
   expect([existsSync(next), existsSync(join(apps, "Veynode.app"))]).toEqual([false, true]);
+});
+
+test("an app that is there gets the icon of a newer Veynode, and is left alone when it has it", async () => {
+  const [app, icon] = [join(folder, "Veynode.app"), join(folder, "icon.icns")];
+  const at = join(app, "Contents/Resources/electron.icns");
+  mkdirSync(join(app, "Contents/Resources"), { recursive: true });
+  writeFileSync(at, "old");
+  writeFileSync(icon, "new");
+  const long = new Date(1000);
+  utimesSync(app, long, long);
+
+  await giveIcon(app, icon);
+  expect(readFileSync(at, "utf8")).toBe("new");
+  expect(statSync(app).mtimeMs).toBeGreaterThan(1000);
+  utimesSync(app, long, long);
+  await giveIcon(app, icon);
+  expect(statSync(app).mtimeMs).toBe(1000);
 });
