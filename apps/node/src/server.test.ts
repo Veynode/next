@@ -452,9 +452,20 @@ async function browser() {
   const printed = new Map<number, string>();
   const waiting: (() => void)[] = [];
   const more = () => new Promise<void>((resolve) => void waiting.push(resolve));
+  /** Begun here and not opened yet, and the requests that open them. */
+  const begun = new Set<string>();
+  const opening = new Map<number, string>();
   socket.onmessage = ({ data }) => {
-    if (typeof data === "string") messages.push(JSON.parse(data) as NodeMessage);
-    else {
+    if (typeof data === "string") {
+      const message = JSON.parse(data) as NodeMessage;
+      messages.push(message);
+      const sessionId = "id" in message ? opening.get(message.id) : undefined;
+      // The agent may have answered before the session was opened: then that is in the reply, and no event follows.
+      if (sessionId && "result" in message) {
+        const { events: entries } = message.result as Results["session/open"];
+        messages.push({ event: "log", sessionId, entries: entries.slice(1) });
+      }
+    } else {
       const { channel, payload } = readFrame(new Uint8Array(data as ArrayBuffer));
       printed.set(channel, (printed.get(channel) ?? "") + new TextDecoder().decode(readOutput(payload).bytes));
     }
@@ -471,6 +482,8 @@ async function browser() {
   async function ask<M extends Method>(method: M, asked: Asked<M>): Promise<Results[M]> {
     const id = ++last;
     const params = method === "session/prompt" ? { id: crypto.randomUUID(), ...asked } : asked;
+    const { sessionId } = asked as { sessionId?: string };
+    if (method === "session/open" && sessionId && begun.delete(sessionId)) opening.set(id, sessionId);
     socket.send(JSON.stringify({ id, method, params }));
     const reply = await until((m) => ("id" in m && m.id === id ? m : undefined));
     if ("error" in reply) throw new Error(reply.error);
@@ -490,6 +503,7 @@ async function browser() {
   async function begin(words: string): Promise<string> {
     const { id } = await ask("session/create", { agent: "fake", cwd: home, config: {} });
     await ask("session/prompt", { sessionId: id, prompt: text(words) });
+    begun.add(id);
     return id;
   }
   const type = (channel: number, words: string) =>
