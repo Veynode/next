@@ -111,7 +111,7 @@ function Browser({ place }: { place: Place }) {
       {yours && <YourBrowser place={place} name={yours.name} />}
       <OwnBrowser place={place} own={own} />
       {isHere && own.isInstalled && hasDesktop !== false && !windowBridge() && (
-        <Row icon={<AppWindowIcon />} name="Veynode in a window" detail="Or type vn desktop">
+        <Row icon={<AppWindowIcon />} name="Veynode in a window" detail="Also puts it with your other apps">
           <Button size="sm" variant="outline" disabled={open.isPending} onClick={() => open.mutate({})}>
             Open
           </Button>

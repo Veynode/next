@@ -28,10 +28,12 @@ body,
   background: transparent;
 }
 /* Glass: the window lets what is behind it through, blurred (`vn desktop` on a Mac), and the paper is a tint on that.
+   In light it is most of what is seen: with less of it a bright window behind colours half the list, and the rest is
+   the grey of the Mac's own glass.
    Not in a narrow one, whose pages slide over each other. */
 @variant md {
   html[data-glass] {
-    --paper: color-mix(in srgb, var(--paper-color) 50%, transparent);
+    --paper: color-mix(in srgb, var(--paper-color) 80%, transparent);
     & body {
       background: transparent;
     }
@@ -42,6 +44,7 @@ body,
   }
   /* What is not seen through is a hole in the dark glass. */
   html.dark[data-glass] {
+    --paper: color-mix(in srgb, var(--paper-color) 50%, transparent);
     --sidebar-accent: rgb(255 255 255 / 0.1);
   }
 }

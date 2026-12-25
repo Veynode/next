@@ -1,4 +1,5 @@
 import type { Repeat, ScheduledTask } from "@veynode/protocol"
+import { atom } from "jotai"
 
 export const EVERY = {
   once: "Once",
@@ -27,6 +28,27 @@ export type Draft = {
   /** The computer, by its `placeKey`. */
   on: string | undefined
 }
+
+export const EXAMPLES: { name: string; text: string; every: Draft["every"] }[] = [
+  {
+    name: "Morning brief",
+    text: "Tell me what changed in this folder since yesterday: commits, open branches and what is unfinished. Keep it short.",
+    every: "weekdays",
+  },
+  {
+    name: "Yesterday's commits",
+    text: "Read the commits of yesterday and look for mistakes. Say nothing if you find none.",
+    every: "weekdays",
+  },
+  {
+    name: "Sort new issues",
+    text: "Read the new issues of this project. Say which are urgent, and which are the same as another.",
+    every: "daily",
+  },
+]
+
+/** What was written and not kept, by the task, or "" for a new one: it is there when the dialog is opened again. */
+export const draftsAtom = atom<Record<string, Draft>>({})
 
 const two = (value: number) => String(value).padStart(2, "0")
 

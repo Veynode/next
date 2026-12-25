@@ -23,12 +23,15 @@ function useOpenGrid(about: string | undefined) {
 
 /** On a phone, in place of the row of tabs, which has room for one there: the tab in front, and how many there are. */
 export function PhoneTitle({
+  label,
   about,
   tabs,
   active,
   onSelect,
   children,
 }: {
+  /** What the page is called while no tab is in it. */
+  label: string
   about: string | undefined
   tabs: Tab[]
   active: string | undefined
@@ -59,6 +62,7 @@ export function PhoneTitle({
         onPointerUp={() => (from.current = undefined)}
         onPointerCancel={() => (from.current = undefined)}
       >
+        {!front && <h1 className="truncate px-2 font-semibold">{label}</h1>}
         {front && (
           <Button
             variant="ghost"

@@ -39,6 +39,7 @@ export async function buildWindow(folder: string): Promise<void> {
   const icon = resolve(import.meta.dir, "../apps/web/public/icon-512.png");
   // Of its window elsewhere.
   await Bun.write(join(folder, "icon.png"), Bun.file(icon));
+  await Bun.write(join(folder, "icon.ico"), Bun.file(resolve(import.meta.dir, "../apps/web/public/favicon.ico")));
   if (process.platform !== "darwin") return;
   const icons = join(folder, "icon.iconset");
   mkdirSync(icons);

@@ -8,6 +8,7 @@ import { removeFolder, tidyAway, whole } from "../../store/held";
 import { replaceFile } from "../../store/json-file";
 import { answerOf } from "../../programs";
 import { hasDesktop } from "../displays";
+import { OPENS, placeApp, placed, placedApp, placeEntry, removePlaced, tellApp } from "./app-place";
 import { unzip } from "./unzip";
 
 /**
@@ -30,8 +31,8 @@ const TELL_MS = 250;
 const IS_MAC = process.platform === "darwin";
 const APP = "Veynode.app";
 const PROGRAM = IS_MAC ? `${APP}/Contents/MacOS/Electron` : process.platform === "win32" ? "electron.exe" : "electron";
-/** Beside the versions: what the app runs when the person starts it by itself (main/window/starter.ts). */
-const OPENS = "opens.json";
+/** Beside the versions, for the menu of Linux or Windows. */
+const ICON = process.platform === "win32" ? "icon.ico" : "icon.png";
 
 type Published = { version: string; sha256: string; bytes: number };
 
@@ -50,11 +51,16 @@ export class OwnBrowser {
   readonly #wanted: Published | undefined;
   readonly #window: string;
   readonly #onChange: () => void;
+  readonly #apps: string | undefined;
   #coming: Promise<void> | undefined;
   #part: number | undefined;
 
-  /** `folder`: has nothing else in it. `window`: with what it runs (main/window/). `onChange`: `told` says something else. */
-  constructor(folder: string, window: string, onChange: () => void, wanted = published()) {
+  /**
+   * `folder`: has nothing else in it. `window`: with what it runs (main/window/). `onChange`: `told` says something else.
+   * `apps`: where it is put among the person's apps, once they open the window.
+   */
+  constructor(folder: string, window: string, onChange: () => void, apps?: string, wanted = published()) {
+    this.#apps = apps;
     this.#folder = folder;
     this.#onChange = onChange;
     this.#window = window;
@@ -79,6 +85,38 @@ export class OwnBrowser {
       .find((one) => existsSync(one));
   }
 
+  /** The version of `program`. */
+  get #version(): string | undefined {
+    return this.program?.slice(this.#folder.length + 1).split(/[\\/]/)[0];
+  }
+
+  /**
+   * Puts it among the person's apps, or the new version in the place of the one there. `isAsked`: they open the window.
+   * Otherwise only who has it there gets it: they may have thrown it away. Without it the window opens all the same.
+   */
+  async place(opens: string[] | undefined, isAsked: boolean): Promise<void> {
+    const version = this.#version;
+    if (!this.#apps || !opens || !version) return;
+    const there = placed(this.#apps);
+    if (!there && !isAsked) return;
+    try {
+      if (!IS_MAC) {
+        const icon = join(this.#folder, ICON);
+        await Bun.write(icon, Bun.file(join(this.#window, ICON)));
+        return await placeEntry(this.#apps, opens, icon);
+      }
+      // One that runs stays until the next start.
+      if (!there || (!isAsked && !placedApp(this.#apps, version))) {
+        const [from, starter] = [join(this.#folder, version, APP), join(this.#window, "starter")];
+        await placeApp({ from, version, starter, apps: this.#apps });
+      }
+      const app = placed(this.#apps);
+      if (app) tellApp(app, opens);
+    } catch (error) {
+      console.error(`Veynode could not be put into ${this.#apps}: ${(error as Error).message}`);
+    }
+  }
+
   readonly #programOf = (version: string) => join(this.#folder, version, PROGRAM);
 
   get #isCurrent(): boolean {
@@ -96,8 +134,10 @@ export class OwnBrowser {
     if (this.#isCurrent) this.#tidy();
     else void this.install().catch((error: Error) => console.error(error.message));
     if (opens) replaceFile(join(this.#folder, OPENS), JSON.stringify(opens));
+    const app = this.#apps && placedApp(this.#apps, this.#version ?? "");
+    const itself = app ? join(app, PROGRAM.slice(APP.length + 1)) : program;
     const alone = ["--ozone-platform=headless", "--disable-gpu", "--force-device-scale-factor=2"];
-    return [program, `--veynode=${this.#window}`, ...(hasDesktop() ? [] : alone)];
+    return [itself, `--veynode=${this.#window}`, ...(hasDesktop() ? [] : alone)];
   }
 
   get isInstalling(): boolean {
@@ -116,6 +156,7 @@ export class OwnBrowser {
 
   async remove(): Promise<void> {
     if (this.#coming) throw new Error("It is just being installed");
+    if (this.#apps) await removePlaced(this.#apps);
     await removeFolder(this.#folder);
     this.#onChange();
   }
@@ -158,7 +199,7 @@ export class OwnBrowser {
 
   #tidy(): void {
     for (const other of readdirSync(this.#folder))
-      if (other !== this.#wanted?.version && other !== OPENS) tidyAway(join(this.#folder, other));
+      if (other !== this.#wanted?.version && ![OPENS, ICON].includes(other)) tidyAway(join(this.#folder, other));
   }
 
   /** The Dock and the menu bar call an app by what its bundle says. The programs in it stay as they were signed. */

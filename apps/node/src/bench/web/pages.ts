@@ -169,6 +169,8 @@ export type WebOptions = {
   program: string;
   /** What opens the window when the person starts it from the Dock. */
   command?: string[] | undefined;
+  /** Where the person's apps are, if the window is to be one of them. */
+  apps?: string | undefined;
   /** On a Mac: what starts Veynode's own browser so that macOS asks the person in its name (main/alone.ts). */
   alone?: string[] | undefined;
   /** The program agent-browser, by which agents do all there is in a page. */
@@ -211,7 +213,7 @@ export class WebPages {
   constructor(options: WebOptions) {
     this.#options = options;
     this.agentBrowser = options.agentBrowser && new AgentBrowser(options.agentBrowser);
-    this.#own = new OwnBrowser(options.own, options.program, () => this.#onChange());
+    this.#own = new OwnBrowser(options.own, options.program, () => this.#onChange(), options.apps);
   }
 
   /** `onChange`: `engines` says something else. `hasTab`: whether a tab is still there, beside any session. */
@@ -778,6 +780,7 @@ export class WebPages {
     if (!hasDesktop())
       throw new Error("Veynode was started without a desktop. In a terminal on the desktop, run: vn restart");
     await this.install();
+    await this.#own.place(this.#options.command, true);
     const { process } = await this.#browser(OWN_ENGINE);
     this.#hasWindow = true;
     this.#keep(OWN_ENGINE);
@@ -1272,6 +1275,7 @@ export class WebPages {
     const { program, command: opens, alone = [] } = this.#options;
     const found = this.#found().find((one) => one.id === id);
     const records = this.#noRecorder.has(id) ? undefined : program;
+    if (isOwn) await this.#own.place(opens, false);
     const command = isOwn ? this.#own.command(opens) : found && headless(found.program, records);
     if (!command) throw new Error("This browser is not installed any more");
     let isGivenUp = false;

@@ -10,6 +10,7 @@ import { holdOffSleep } from "../acp/awake";
 import { Desktop, findEngine } from "../bench/desktop";
 import { hasDesktop } from "../bench/displays";
 import { TerminalClient } from "../bench/terminal-client";
+import { appsFolder } from "../bench/web/app-place";
 import type { AgentBrowserProgram } from "../bench/web/agent-browser";
 import { WebPages } from "../bench/web/pages";
 import { McpConfigStore } from "../mcp/config";
@@ -138,6 +139,8 @@ export async function runNode(here: Options): Promise<void> {
     program: built("window"),
     agentBrowser: agentBrowser(),
     command: compiled ? [...inFolder, lasting(process.execPath), "desktop"] : undefined,
+    // Another one beside it, as in a trial, would take its place there.
+    apps: here.isUsual ? appsFolder() : undefined,
     alone: process.platform === "darwin" ? [...itself, "alone", "--"] : undefined,
     page: pageOf(here),
   });

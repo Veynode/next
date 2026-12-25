@@ -4,7 +4,7 @@ import { useId } from "react"
 
 import { useKept } from "../parts/kept"
 import type { Field, Value, Values } from "./question-fields"
-import { askedIn, askedOf, contentOf, defaultsOf } from "./question-form"
+import { askedIn, askedOf, contentOf, defaultsOf, hintOf } from "./question-form"
 import type { QuestionItem } from "./timeline"
 import type { OnAnswer } from "./types"
 
@@ -137,7 +137,7 @@ function QuestionField({
                 field.whole && typeof value === "number" && !Number.isInteger(value) ? "Enter a whole number" : "",
               ),
           })}
-          placeholder={field.description}
+          placeholder={hintOf(field)}
           value={typeof value === "string" || typeof value === "number" ? value : ""}
           onChange={({ target }) =>
             onChange(field.type === "number" && target.value ? Number(target.value) : target.value)
