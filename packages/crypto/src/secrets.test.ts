@@ -69,6 +69,7 @@ test("a passkey finds and opens its own copy, and with it what signs in", async 
 test("a password is long, not the email, and not one that many use", async () => {
   expect(await passwordProblem("elevenchars", "ada@example.com")).toContain("at least 12");
   expect(await passwordProblem("Ada-Lovelace-1815", "ada.lovelace@example.com")).toContain("your email");
+  expect(await passwordProblem("Vey-Node for all 9", "ada@example.com")).toContain("Veynode");
   expect(await passwordProblem("ada ada ada ada", "ada@example.com")).toBeUndefined();
   for (const common of ["1qaz2wsx3edc", "QwertyQwerty"])
     expect(await passwordProblem(common, "ada@example.com")).toContain("Too many people");

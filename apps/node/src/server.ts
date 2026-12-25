@@ -1051,7 +1051,7 @@ export function serve(options: ServerOptions) {
     "account/peek": (params) => account.peek(params),
     "account/join": (params) => done(account.join(params)),
     "account/change_password": (params) => done(account.changePassword(params)),
-    "account/recovery_code": () => account.recoveryCode(),
+    "account/recovery_code": (params) => account.recoveryCode(params),
     "account/remove_device": (params) => done(account.removeDevice(params)),
     "account/remove_passkey": (params) => done(account.removePasskey(params)),
     "account/sign_out": () => done(account.signOut()),

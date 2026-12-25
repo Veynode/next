@@ -29,7 +29,8 @@ beforeAll(() => {
   // Each from another address, as a proxy on this computer says it: the limits are by address.
   globalThis.fetch = ((at: string, { headers, ...init }: RequestInit) =>
     fetch(at, { ...init, headers: { ...(headers as object), "x-forwarded-for": `10.0.0.${++nth}` } })) as typeof fetch;
-  console.log = (text: string) => void links.push(text);
+  // It also says who signed in.
+  console.log = (text: string) => void (text.includes("token=") && links.push(text));
   const port = freePort();
   url = `http://127.0.0.1:${port}`;
   const options = { host: "127.0.0.1", isOpen: true, trustsProxy: false, home, web: undefined };
@@ -211,7 +212,13 @@ test("a new password by mail opens the account only with the recovery code, whic
   expect(await reset("bob2@example.com").catch(String)).toContain("another email");
   expect(await reset(bob)).toEqual({ state: "key-lost" });
   expect(await phone.client.recover({ code: "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA" }).catch(String)).toContain("not right");
-  expect(await phone.client.recover({ code: recoveryCode.toLowerCase() })).toEqual({ state: "in" });
+  const code = expect.stringMatching(/^(\w{4}-){5}\w{4}$/) as string;
+  const recovered = await phone.client.recover({ code: recoveryCode.toLowerCase() });
+  expect(recovered).toEqual({ state: "in", recoveryCode: code });
+  expect(recovered).not.toEqual({ state: "in", recoveryCode });
+  // Whoever finds the device open makes none for themselves.
+  expect(await phone.client.recoveryCode({ password }).catch(String)).toContain("not right");
+  expect(await phone.client.recoveryCode({ password: next })).toEqual({ code });
   // All of its sessions ended with the reset.
   expect(await mac.client.read()).toBeNull();
 });

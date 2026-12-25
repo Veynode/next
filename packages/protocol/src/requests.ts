@@ -600,8 +600,8 @@ const requestSchemas = {
   "account/join": z.object({ code: loginCode, gateway }),
   /** `others`: sign the other browsers out. */
   "account/change_password": z.object({ current: password, password, others: z.boolean() }),
-  /** Takes the place of the last one. */
-  "account/recovery_code": z.object({}),
+  /** Takes the place of the last one. Not without `password`, which pages up to 0.2.0-beta.27 do not send. */
+  "account/recovery_code": z.object({ password: password.optional() }),
   "account/remove_device": z.object({ id: z.string() }),
   /** One is added only by a page of the gateway: a passkey belongs to an address. */
   "account/remove_passkey": z.object({ id: z.string() }),
