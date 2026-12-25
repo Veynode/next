@@ -1702,7 +1702,7 @@ test("what the agent does in the background can be seen and stopped, and is over
   await entry("turn_end");
   expect(await tasks()).toEqual([
     { id: "t1", title: "Dev server", kind: "command", canStop: true },
-    { id: "t2", title: "Look around", kind: "agent", canStop: false },
+    { id: "t2", title: "Look around", kind: "agent", canStop: true },
   ]);
   await ask("session/stop_task", { sessionId, taskId: "t1" });
   expect(await tasks()).toEqual([]);

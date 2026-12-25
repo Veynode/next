@@ -11,6 +11,9 @@ export const overlays = {
   "add-agent": {
     view: later(async () => (await import("./features/settings/AddAgentDialog")).AddAgentDialog, WAITING),
   },
+  "add-folder": {
+    view: later(async () => (await import("./features/agents/AddFolderDialog")).AddFolderDialog, WAITING),
+  },
   "agent-sign-in": {
     view: later(async () => (await import("./features/agents/AgentSignInDialog")).AgentSignInDialog, WAITING),
   },

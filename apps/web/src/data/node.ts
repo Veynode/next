@@ -39,6 +39,7 @@ const LAPSE_MS = 1500
 const PATIENCE_MS = 20_000
 
 /** Of one that the node did not start. */
+const ALONE: string[] = []
 const REFUSED_STATE: SessionState = { ...notLoaded.state, starting: false }
 /** How long a prompt waits for a new connection, before the person has its words back. */
 const AWAY_MS = 10_000
@@ -50,7 +51,7 @@ const madeId = () => crypto.getRandomValues(new Uint32Array(4)).join("-")
 type Listener = () => void
 
 /** A session that waits for its first prompt. */
-type Draft = { agent: string; cwd: string | undefined; id: Promise<string> }
+type Draft = { agent: string; cwd: string | undefined; beside: string; id: Promise<string> }
 
 /** Everything the page knows of a computer's node, kept up to date by what the node sends. */
 export class NodeStore {
@@ -210,11 +211,14 @@ export class NodeStore {
   }
 
   /** The session the next first prompt goes to, the same one until then. Its agent is already starting. */
-  draft(agent: string, cwd: string | undefined): Promise<string> {
-    if (this.#draft?.agent === agent && this.#draft.cwd === cwd) return this.#draft.id
+  draft(agent: string, cwd: string | undefined, folders = ALONE): Promise<string> {
+    const beside = folders.join("\n")
+    if (this.#draft?.agent === agent && this.#draft.cwd === cwd && this.#draft.beside === beside) return this.#draft.id
     const config = this.#chosen.get(agent) ?? {}
-    const id = this.request("session/create", { agent, cwd, config }).then((session) => session.id)
-    const draft = { agent, cwd, id }
+    const id = this.request("session/create", { agent, cwd, ...(folders.length > 0 && { folders }), config }).then(
+      (session) => session.id,
+    )
+    const draft = { agent, cwd, beside, id }
     this.#draft = draft
     id.catch(() => {
       if (this.#draft === draft) this.#draft = undefined
@@ -222,16 +226,22 @@ export class NodeStore {
     return id
   }
 
-  async configureDraft(agent: string, cwd: string | undefined, configId: string, value: string | boolean) {
+  async configureDraft(
+    agent: string,
+    cwd: string | undefined,
+    configId: string,
+    value: string | boolean,
+    folders = ALONE,
+  ) {
     // In the order they were chosen: what one can be may depend on another.
     const { [configId]: _, ...others } = this.#chosen.get(agent) ?? {}
     this.#chosen.set(agent, { ...others, [configId]: value })
-    await this.request("session/configure", { sessionId: await this.draft(agent, cwd), configId, value })
+    await this.request("session/configure", { sessionId: await this.draft(agent, cwd, folders), configId, value })
   }
 
   /** Sends the first prompt. The session is read when this is done, so its page has it from its first moment. */
-  async begin(agent: string, cwd: string | undefined, prompt: PromptContent[]): Promise<string> {
-    let sessionId = await this.draft(agent, cwd)
+  async begin(agent: string, cwd: string | undefined, prompt: PromptContent[], folders = ALONE): Promise<string> {
+    let sessionId = await this.draft(agent, cwd, folders)
     const id = madeId()
     const send = () => this.request("session/prompt", { sessionId, prompt, id, first: true })
     await this.#surely(async (again) => {
@@ -240,7 +250,7 @@ export class NodeStore {
       } catch (error) {
         if (!again || error instanceof Disconnected) throw error
         // It never got there, and somebody else has that session by now, or it is gone.
-        sessionId = await this.draft(agent, cwd)
+        sessionId = await this.draft(agent, cwd, folders)
         return await send()
       }
     }, AWAY_MS)
@@ -749,14 +759,20 @@ function useSessionOn<T>(
  * The session that is about to be started there, its id once it has one, with this agent in this folder. `refusal`: why
  * there is none, such as a folder that is gone.
  */
-export function useDraft({ node: there, view }: Place, agent: string | undefined, cwd: string | undefined) {
+/** `folders`: the same ones as long as they are the same. */
+export function useDraft(
+  { node: there, view }: Place,
+  agent: string | undefined,
+  cwd: string | undefined,
+  folders = ALONE,
+) {
   const online = view.status === "online"
   const [draft, setDraft] = useState<string>()
   const [refusal, setRefusal] = useState<Error>()
   useEffect(() => {
     if (!online || agent === undefined) return
     let current = true
-    there.draft(agent, cwd).then(
+    there.draft(agent, cwd, folders).then(
       (id) => current && setDraft(id),
       // When the connection went, the next one makes another.
       (error: Error) => current && !(error instanceof Disconnected) && setRefusal(error),
@@ -766,7 +782,7 @@ export function useDraft({ node: there, view }: Place, agent: string | undefined
       setDraft(undefined)
       setRefusal(undefined)
     }
-  }, [there, online, agent, cwd])
+  }, [there, online, agent, cwd, folders])
   const state = useSessionOn(there, draft, stateOf)
   return { id: draft, state: refusal ? REFUSED_STATE : state, refusal }
 }

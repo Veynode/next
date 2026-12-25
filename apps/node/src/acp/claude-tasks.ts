@@ -12,6 +12,9 @@ export const TASKS = "asyncTasks";
 export const TASKS_WANTED = {
   claudeCode: { emitRawSDKMessages: [{ type: "system", subtype: "background_tasks_changed" }, ...WORKFLOW_WANTED] },
 };
+/** For an agent of its own, which the adapter does not stop. */
+export const stopItself = ({ id, title }: BackgroundTask): string =>
+  `The person has stopped your background agent "${title}". Stop it now with TaskStop (task_id "${id}") and do not start it again. Then go on with what you were at, or end your turn if there is nothing.`;
 export const STOP_TASK = "_session/async_task/stop";
 
 /** The part of Claude Code's message that is used here (`SDKBackgroundTasksChangedMessage` in its SDK). */
@@ -29,13 +32,13 @@ export const tasksOf = (tasks: ClaudeTask[]): BackgroundTask[] =>
     .filter(({ ambient }) => !ambient)
     .map(({ task_id: id, task_type: type, description: title, start_time: startedAt }) => {
       const kind = type === "local_bash" ? "command" : type.includes("agent") ? "agent" : "other";
-      // The adapter stops neither agents nor monitors.
-      return { id, title, kind, canStop: kind !== "agent" && !type.includes("monitor"), startedAt };
+      // The adapter does not stop monitors, nor agents: those Claude Code is asked to stop itself.
+      return { id, title, kind, canStop: !type.includes("monitor"), startedAt };
     });
 
 type TaskUpdate = { sessionUpdate?: unknown; asyncTaskId?: string; taskType?: string; state?: string };
 
-/** What only these updates tell of: a turn that Claude Code begins by itself, and a command that Codex leaves running. */
+/** What only these updates tell of: a turn that Claude Code begins by itself or Codex for its goal, and a command that Codex leaves running. */
 export const UNLISTED = new Set(["turn", "shell"]);
 export const ENDED = new Set(["completed", "failed", "stopped"]);
 

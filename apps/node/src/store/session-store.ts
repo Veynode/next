@@ -35,18 +35,32 @@ export type AppView = {
   wantsMicrophone?: boolean | undefined;
 };
 
+export type Planned = { cron: string; what: string; once?: true | undefined };
+
 /** What is kept of a session for the agent that works in it. */
 type AgentRecord = {
   /** The agent's own id for it, to go on with it in a new process. */
   agentSessionId: string | null;
   state: Omit<
     SessionState,
-    "commands" | "queue" | "later" | "goesOnAt" | "starting" | "tasks" | "endedTasks" | "notes" | "bench"
+    | "commands"
+    | "queue"
+    | "later"
+    | "goesOnAt"
+    | "suggestion"
+    | "wakes"
+    | "starting"
+    | "tasks"
+    | "endedTasks"
+    | "notes"
+    | "bench"
   > & { commands: AvailableCommand[] };
   /** The last entry of the log the agent knows of. Without it the agent knows all. */
   seen?: number | undefined;
   /** The tasks that Claude Code does at a time while it runs, by id, and when each is over for sure. */
   timers?: Record<string, number> | undefined;
+  /** Of these what they are to do, and when: the line of cron. */
+  planned?: Record<string, Planned> | undefined;
 };
 
 /** A Veynode that writes something an older one would misread or lose has to raise it. */

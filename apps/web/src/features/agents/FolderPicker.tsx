@@ -22,7 +22,14 @@ import {
   Sticker,
   toast,
 } from "@veynode/ui"
-import { ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, CornerLeftUpIcon, FolderPlusIcon } from "lucide-react"
+import {
+  ArrowRightIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  CornerLeftUpIcon,
+  FolderPlusIcon,
+  PlusIcon,
+} from "lucide-react"
 import { type FormEvent, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 
 import { Disconnected } from "../../data/link"
@@ -44,18 +51,28 @@ export type FolderPickerProps = {
   /** Folders used before, the last one first. */
   recent: string[]
   onChange: (path: string | undefined) => void
+  /** It adds one to those there are: a + with these words. */
+  adds?: string
 }
 
 /** The folder an agent works in: one used before, or any other by walking to it. */
-export function FolderPicker({ place, value, recent, onChange }: FolderPickerProps) {
+export function FolderPicker({ place, value, recent, onChange, adds }: FolderPickerProps) {
   const phone = useMode() === "stack"
   const [open, setOpen] = useState(false)
   const choose = (path?: string) => {
     onChange(path)
     setOpen(false)
   }
-  const button = <SettingButton className="gap-1.5" aria-label={`Folder: ${value ? folderName(value) : "none"}`} />
-  const label = (
+  const button = (
+    <SettingButton
+      className="gap-1.5"
+      aria-label={adds ?? `Folder: ${value ? folderName(value) : "none"}`}
+      title={adds}
+    />
+  )
+  const label = adds ? (
+    <PlusIcon />
+  ) : (
     <>
       <FolderIcon place={place} path={value} size={20} flat={false} />
       <span className="truncate">{value ? folderName(value) : NO_FOLDER}</span>
@@ -68,7 +85,7 @@ export function FolderPicker({ place, value, recent, onChange }: FolderPickerPro
         <DialogTrigger render={button}>{label}</DialogTrigger>
         {/* As high in every folder: what a finger is about to press stays where it is. */}
         <DialogContent className="h-[36rem] grid-rows-[auto_minmax(0,1fr)_auto] gap-4">
-          <FolderChoices place={place} value={value} recent={recent} onChoose={choose} />
+          <FolderChoices place={place} value={value} recent={recent} onChoose={choose} title={adds} />
         </DialogContent>
       </Dialog>
     )
@@ -90,23 +107,25 @@ export function FolderPicker({ place, value, recent, onChange }: FolderPickerPro
   )
 }
 
-/** The same for a finger. */
-function FolderChoices({
+/** The same for a finger, in a dialog. */
+export function FolderChoices({
   place,
   value,
   recent,
   onChoose,
+  title = "Work in",
 }: {
   place: Place
   value: string | undefined
   recent: string[]
   onChoose: (path?: string) => void
+  title?: string | undefined
 }) {
   const { folder, problem, go, naming, setNaming } = useWalk(place, value)
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Work in</DialogTitle>
+        <DialogTitle>{title}</DialogTitle>
       </DialogHeader>
       <DialogScroll className="flex scroll-pt-15 flex-col gap-3 *:flex-none">
         {recent.length > 0 && (

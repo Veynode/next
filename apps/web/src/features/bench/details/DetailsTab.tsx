@@ -1,16 +1,25 @@
 import { useMutation } from "@tanstack/react-query"
-import { contextInWords, limitInWords, modelNameOf, TaskRow, tasksOf } from "@veynode/chat"
+import { contextInWords, GoalRow, limitInWords, modelNameOf, TaskRow, tasksOf, WakeRow } from "@veynode/chat"
 import { usePage } from "@veynode/navigation/react"
-import { type Allowed, isOfSite, type McpServerInfo, type Session, type SessionState } from "@veynode/protocol"
+import {
+  type Allowed,
+  FOLDERS_SINCE,
+  isOfSite,
+  type McpServerInfo,
+  type Session,
+  type SessionState,
+} from "@veynode/protocol"
 import { Button, fileSticker, Spinner, Sticker, type StickerKind, UsageLines } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useSetAtom } from "jotai"
+import { PlusIcon, XIcon } from "lucide-react"
 import { type ReactNode, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
 import { useOfSession, usePlace } from "../../../data/node"
 import type { Place } from "../../../data/nodes"
 import { nodeMutation } from "../../../data/queries"
+import { useAppNavigator } from "../../../navigation"
 import { AgentIcon } from "../../../shell/AgentIcon"
 import { AppIcon } from "../../../shell/AppIcon"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
@@ -67,6 +76,9 @@ export function DetailsTab({ session }: { session: Session }) {
           icon={<FolderIcon place={place} path={noFolder ? undefined : cwd} size={20} flat={false} />}
           {...(noFolder ? { name: "No folder" } : { name: folder, detail: parent, title: cwd })}
         />
+        {session.agent !== undefined && !noFolder && (
+          <Folders place={place} session={session} canAdd={state.takesFolders ?? false} />
+        )}
         {git && <Row icon={sticker("git")} name={git.branch ?? "No branch"} onClick={openGit} />}
         {session.agent !== undefined && (
           <Row
@@ -77,6 +89,22 @@ export function DetailsTab({ session }: { session: Session }) {
         )}
       </Section>
       {session.agent !== undefined && <Usage session={session} context={state.usage} />}
+      {state.goal && (
+        <Section title="Goal">
+          <div className={nextLook}>
+            <GoalRow goal={state.goal} onGoal={taskActions.onGoal} />
+          </div>
+        </Section>
+      )}
+      {state.wakes && state.wakes.length > 0 && (
+        <Section title="Goes on by itself">
+          {state.wakes.map((wake) => (
+            <div key={`${wake.at} ${wake.what}`} className={nextLook}>
+              <WakeRow wake={wake} />
+            </div>
+          ))}
+        </Section>
+      )}
       {tasks.length > 0 && (
         <LongSection title="Background tasks" most={MOST_TASKS} items={tasks} keyOf={(task) => task.id} row="task">
           {(task) => (
@@ -276,6 +304,47 @@ function AllowedRow({ place, sessionId, allowed: { id, title, about, site, serve
         Remove
       </Button>
     </Row>
+  )
+}
+
+/** Its rows have the room of a list beside them, which is the page's here. */
+const nextLook = "-mx-2.5 max-md:-mx-6"
+
+/** The others it works in, which can be changed here at any time. */
+function Folders({ place, session, canAdd }: { place: Place; session: Session; canAdd: boolean }) {
+  const { id, folders = [] } = session
+  const navigator = useAppNavigator()
+  const { mutate, isPending } = useMutation(nodeMutation("session/folders", place.node))
+  return (
+    <>
+      {folders.map((path) => (
+        <Row
+          key={path}
+          icon={<FolderIcon place={place} path={path} size={20} flat={false} />}
+          name={splitPath(path)[0]}
+          detail={splitPath(path)[1]}
+          title={path}
+        >
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="-mr-2 text-muted-foreground"
+            aria-label={`Leave out ${splitPath(path)[0]}`}
+            disabled={isPending}
+            onClick={() => mutate({ sessionId: id, folders: folders.filter((one) => one !== path) })}
+          >
+            <XIcon />
+          </Button>
+        </Row>
+      ))}
+      {canAdd && place.view.protocol >= FOLDERS_SINCE && (
+        <Row
+          icon={<PlusIcon className="size-4 text-muted-foreground" />}
+          name="Add a folder"
+          onClick={() => navigator.openOverlay("add-folder", { param: id })}
+        />
+      )}
+    </>
   )
 }
 
