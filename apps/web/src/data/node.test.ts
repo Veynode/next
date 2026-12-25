@@ -5,6 +5,7 @@ import {
   defaultConfig,
   type NodeMessage,
   OLDEST_PROTOCOL,
+  PAUSES_SINCE,
   PROTOCOL_VERSION,
   RelayEnd,
   type Session,
@@ -443,6 +444,63 @@ test("a page that looks away for a moment while its session is read ahead still 
   socket!.say({ event: "log", sessionId: "s", entries: [say(2, "b")] })
   await drawn()
   expect(textOf(store)).toEqual(["ab"])
+})
+
+test("a page that stays hidden does without what is said, and asks for it when it is seen", async () => {
+  await inHiddenPage(async (page) => {
+    const { store, sockets } = setup()
+    store.subscribeSession("s", () => {})
+    page.visibilityState = "visible"
+    sockets[0]!.hello()
+    await settled()
+    const { sent } = sockets[0]!
+    sockets[0]!.say({ id: sent[0]!.id, result: { state, events: [say(1, "a")] } })
+    await settled()
+    const asked = () => sent.splice(0).map(({ method, params }) => [method, params["after"]])
+    asked()
+
+    store.rest()
+    jest.advanceTimersByTime(4000)
+    store.seen()
+    jest.advanceTimersByTime(10_000)
+    expect(asked()).toEqual([])
+
+    store.rest()
+    jest.advanceTimersByTime(5000)
+    expect(asked()).toEqual([["session/pause", undefined]])
+    // Read anew while it is hidden, it is paused again.
+    sockets[0]!.say({ event: "log_cut", sessionId: "s", seq: 9 })
+    await settled()
+    sockets[0]!.say({ id: sent[0]!.id, result: { state, events: [say(1, "a")] } })
+    await settled()
+    expect(asked()).toEqual([
+      ["session/open", 0],
+      ["session/pause", undefined],
+    ])
+
+    store.seen()
+    await settled()
+    const { id } = sent[0]!
+    expect(asked()).toEqual([["session/open", 1]])
+    sockets[0]!.say({ id, result: { state, events: [say(2, "b")] } })
+    await settled()
+    expect(textOf(store)).toEqual(["ab"])
+  })
+})
+
+test("a computer that knows no pause goes on telling a hidden page", async () => {
+  await inHiddenPage(async () => {
+    const { store, sockets } = setup()
+    store.subscribeSession("s", () => {})
+    sockets[0]!.hello(PAUSES_SINCE - 1)
+    await settled()
+    sockets[0]!.say({ id: sockets[0]!.sent[0]!.id, result: { state, events: [say(1, "a")] } })
+    await settled()
+    jest.advanceTimersByTime(10_000)
+    store.seen()
+    await settled()
+    expect(sockets[0]!.sent.map(({ method }) => method)).toEqual(["session/open"])
+  })
 })
 
 /** Eight sessions stay read: these, and three that a test is about. */

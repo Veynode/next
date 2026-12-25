@@ -76,6 +76,8 @@ import type { SessionStore } from "./store/session-store";
 type Browser = {
   /** Since when. */
   open: Map<string, number>;
+  /** Of those, whose log it does without: see `session/pause`. */
+  paused: Set<string>;
   channels: Map<number, Watching>;
   draft?: Draft;
   /** What it looks for in the chats. */
@@ -197,6 +199,11 @@ export function serve(options: ServerOptions) {
   const send = (socket: Socket, message: NodeMessage) => void socket.send(JSON.stringify(message));
   const toAll = (message: NodeMessage) => sockets.forEach((socket) => send(socket, message));
   const isOpen = (sessionId: string) => (socket: Socket) => socket.data.open.has(sessionId);
+  /** Whoever wants its log now: see `session/pause`. */
+  const follows =
+    (sessionId: string) =>
+    ({ data }: Socket) =>
+      data.open.has(sessionId) && !data.paused.has(sessionId);
   const toOpen = (sessionId: string, message: NodeMessage) =>
     [...sockets].filter(isOpen(sessionId)).forEach((socket) => send(socket, message));
 
@@ -314,7 +321,7 @@ export function serve(options: ServerOptions) {
         setTimeout(() => onStop(url.searchParams.has("again")));
         return new Response(null, { status: 204 });
       }
-      const data: Local = { open: new Map(), channels: new Map(), isLocked };
+      const data: Local = { open: new Map(), paused: new Set(), channels: new Map(), isLocked };
       if (to !== null) data.to = to;
       if (bun.upgrade(request, { data })) return undefined;
       // It is a WebSocket. Only `runningNode` asks like this.
@@ -367,8 +374,12 @@ export function serve(options: ServerOptions) {
   };
 
   const live = new LiveLog(
-    (sessionId, entries) =>
-      toOpen(sessionId, { event: "log", sessionId, entries: withoutPictures(entries, sessions.get(sessionId)) }),
+    (sessionId, entries) => {
+      const there = [...sockets].filter(follows(sessionId));
+      if (there.length === 0) return;
+      const told = withoutPictures(entries, sessions.get(sessionId));
+      for (const socket of there) send(socket, { event: "log", sessionId, entries: told });
+    },
     (sessionId) => sessions.find(sessionId)?.written,
   );
   // Before the sessions: they may say something as soon as they are read.
@@ -462,7 +473,7 @@ export function serve(options: ServerOptions) {
         if (bench && sessionId === sessions.global.session.id)
           for (const socket of sockets) send(socket, { event: "global", bench: benchFor(socket, bench) });
       },
-      onEvent: (sessionId, event) => [...sockets].some(isOpen(sessionId)) && live.add(sessionId, event),
+      onEvent: (sessionId, event) => [...sockets].some(follows(sessionId)) && live.add(sessionId, event),
       onCut: (sessionId, seq) => {
         live.forget(sessionId);
         for (const socket of [...sockets].filter(isOpen(sessionId))) send(socket, { event: "log_cut", sessionId, seq });
@@ -625,6 +636,7 @@ export function serve(options: ServerOptions) {
       // This page gets it with the answer, the others before.
       live.flush(params.sessionId);
       if (!data.open.has(params.sessionId)) data.open.set(params.sessionId, Date.now());
+      data.paused.delete(params.sessionId);
       notices.look();
       const { events, earlier } = logAfter(session.written, params);
       const state = { ...toldState(session.state), allowed: session.allowed };
@@ -678,7 +690,12 @@ export function serve(options: ServerOptions) {
     "session/leave": (params, { data }) => {
       notices.leave(data, params.sessionId);
       data.open.delete(params.sessionId);
+      data.paused.delete(params.sessionId);
       notices.look();
+      return null;
+    },
+    "session/pause": ({ sessionId }, { data }) => {
+      if (data.open.has(sessionId)) data.paused.add(sessionId);
       return null;
     },
     "session/prompt": ({ sessionId, prompt, id, first }, { data }) => {
@@ -1155,7 +1172,7 @@ export function serve(options: ServerOptions) {
 
   function serveRemote(stream: Stream, remote: NonNullable<Browser["remote"]>, aside: (message: string) => void): void {
     const socket: Socket = {
-      data: { open: new Map(), channels: new Map(), remote, icons: new Map() },
+      data: { open: new Map(), paused: new Set(), channels: new Map(), remote, icons: new Map() },
       send: stream.send,
       aside,
       close: () => {

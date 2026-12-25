@@ -7,6 +7,7 @@ import {
   type Method,
   type Notice,
   type Params,
+  PAUSES_SINCE,
   PROMPT_IDS_SINCE,
   type PromptContent,
   type Results,
@@ -22,7 +23,7 @@ import { earlyOf } from "./early"
 import type { KeptChats } from "./kept-chats"
 import type { AppStorage } from "./app-storage"
 import { type KeptTalks, talksOf } from "./kept-talks"
-import { Disconnected, Link, type LinkSocket, type LinkStatus, type NodeEvent, PageSocket } from "./link"
+import { Disconnected, isHidden, Link, type LinkSocket, type LinkStatus, type NodeEvent, PageSocket } from "./link"
 import { judgeKey, linkAddress } from "./link-key"
 import { type NodeView, nothingYet, told } from "./node-view"
 import { isOwnHost, Nodes, OWN, type Place } from "./nodes"
@@ -114,6 +115,7 @@ export class NodeStore {
         request: (method, params) => this.request(method, params),
         isOnline: () => this.#link.status === "online",
         has: (sessionId) => this.has(sessionId),
+        canPause: () => this.#known.protocol >= PAUSES_SINCE,
         onTabs: (sessionId, state) => this.#keepTabs(sessionId, state),
       },
       talks,
@@ -298,6 +300,9 @@ export class NodeStore {
   }
   seen(): void {
     this.#sessions.seen()
+  }
+  rest(): void {
+    this.#sessions.rest()
   }
   keep(): void {
     this.#sessions.keep()
@@ -535,6 +540,8 @@ export class NodeStore {
         this.#tell(event)
         if (event.global) this.#keepBench(event.global.session.id, event.global.bench.tabs)
         this.#sessions.online()
+        // Also one that was opened behind another, or has a new connection there.
+        if (isHidden()) this.#sessions.rest()
         void this.talks?.only(event.sessions.map(({ id }) => id))
         this.terminals.online()
         for (const goOn of this.#waiting.splice(0)) goOn()
@@ -652,7 +659,11 @@ if (typeof window !== "undefined") {
   window.addEventListener("pageshow", back)
   document.addEventListener("visibilitychange", back)
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") for (const place of nodes.view().places) place.node.keep()
+    if (document.visibilityState !== "hidden") return
+    for (const { node } of nodes.view().places) {
+      node.keep()
+      node.rest()
+    }
   })
 }
 
