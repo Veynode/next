@@ -10,13 +10,17 @@ permissions:
 
 jobs:
   check:
-    # GitHub often has no Mac free. A release runs the same checks on one.
+    # GitHub often has no Mac free. Packing a version runs the same checks on one.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .tool-versions
+      # For wrangler, which the gateway's tests start.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - run: bun install --frozen-lockfile
       - run: bun run check

@@ -1,6 +1,6 @@
 import { type FileContent, pictureSize } from "@veynode/protocol";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -154,8 +154,8 @@ test("a log that is written to is saved as it was, but not one that was made ane
   expect(Buffer.concat([first, rest]).toString()).toBe(all);
   writeFileSync(path, "anew\n");
   await expect(readPart(path, version, first.length, true)).rejects.toThrow("has changed");
-  rmSync(path);
-  writeFileSync(join(home, "other"), "");
-  writeFileSync(path, all + all);
+  // Made while the one before is there still: after that, it could get its place on the disk.
+  writeFileSync(join(home, "other"), all + all);
+  renameSync(join(home, "other"), path);
   await expect(readPart(path, version, first.length, true)).rejects.toThrow("has changed");
 });

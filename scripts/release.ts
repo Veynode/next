@@ -1,10 +1,11 @@
 /**
  * What `npm install -g @veynode/cli`, and install.sh and install.ps1 of apps/web/hosted, bring. .github/workflows/release.yml runs all of it
- * for a tag; RELEASES.md says how. The version is the one in apps/node/package.json.
+ * by hand; RELEASES.md says how. The version is the one in apps/node/package.json.
  *
  *     bun scripts/release.ts make      packs it for every kind of computer into dist: on a Mac with Apple silicon
  *     bun scripts/release.ts try       installs that on this computer as people will, starts it and asks for its page
- *     bun scripts/release.ts publish   gives it to npm: as `latest`, or a version such as 1.0.0-beta.1 as `next`
+ *     bun scripts/release.ts publish latest | next   gives it to npm under that name: on GitHub only, so that npm can
+ *                                      say which commit and which run a version comes from
  *
  * `VEYNODE_SIGN_IDENTITY` is the "Developer ID Application" certificate for the Mac's programs. They work without one
  * too, as neither npm nor install.sh has macOS ask who made them. Never use another kind: it has its owner's mail address
@@ -46,6 +47,9 @@ const PARTS = [
   "window",
 ];
 
+/** What it is built from. Only of GitHub's: a commit of another copy is not there for others to look at. */
+const COMMIT = process.env.GITHUB_SHA;
+
 const isWindows = process.platform === "win32";
 
 const nameOf = (kind?: string) => (kind === undefined ? NAME : `${NAME}-${kind}`);
@@ -63,7 +67,7 @@ async function make(): Promise<void> {
     for (const part of PARTS) rmSync(join(NODE, "dist", part), { recursive: true, force: true });
     await $`bun run build`
       .cwd(NODE)
-      .env({ ...process.env, VEYNODE_TARGET })
+      .env({ ...process.env, VEYNODE_TARGET, ...(COMMIT && { VEYNODE_BUILD_COMMIT: COMMIT }) })
       .quiet();
     const folder = join(OUT, kind);
     mkdirSync(folder, { recursive: true });
@@ -107,6 +111,8 @@ async function pack(folder: string, kind: string | undefined, more: object): Pro
     homepage: "https://veynode.com/next/",
     // As GitHub writes it: npm compares it to where a release comes from, letter by letter.
     repository: { type: "git", url: "git+https://github.com/Veynode/veynode.git" },
+    // The name npm has for it.
+    ...(COMMIT && { gitHead: COMMIT }),
     ...more,
   };
   await Bun.write(join(folder, "package.json"), `${JSON.stringify(about, null, 2)}\n`);
@@ -124,7 +130,7 @@ async function registry({ pathname, origin }: URL): Promise<Response> {
   const file = archive(kind);
   if (!pathname.toLowerCase().startsWith("/@veynode") || !existsSync(file)) return new Response(null, { status: 404 });
   const about = await $`tar xzOf ${file} package/package.json`.json();
-  const tarball = `${origin}/${nameOf(kind)}/-/${file.split("/veynode-").at(-1)}`;
+  const tarball = `${origin}/${nameOf(kind)}/-/${basename(file).slice("veynode-".length)}`;
   about.dist = { tarball, integrity: await integrityOf(file) };
   if (rest) return Response.json(about);
   return Response.json({ name: about.name, "dist-tags": { latest: version }, versions: { [version]: about } });
@@ -141,6 +147,8 @@ async function tryIt(): Promise<void> {
     USERPROFILE: home,
     VEYNODE_HOME: join(home, ".veynode"),
     VEYNODE_REGISTRY: from,
+    // It is started below, in sight.
+    VEYNODE_NO_START: "1",
   };
   try {
     await $`npm install --global --prefix ${home}/npm --registry ${from} ${NAME}`.env(env).quiet();
@@ -190,23 +198,33 @@ const shownAs = async (kind?: string) =>
     .toString()
     .trim();
 
+/** Whether npm gives the file itself: it shows a package minutes before that. */
+async function isGiven(kind: string): Promise<boolean> {
+  const file = `${nameOf(kind)}/-/${basename(archive(kind)).slice("veynode-".length)}`;
+  // Its cache may keep a "not found", so each question is another one.
+  return (await fetch(`https://registry.npmjs.org/${file}?${Date.now()}`, { method: "HEAD" })).ok;
+}
+
 async function publish(): Promise<void> {
+  const tag = process.argv[3];
+  if (tag !== "latest" && tag !== "next") throw new Error("As what: latest or next?");
+  if (!process.env.GITHUB_ACTIONS) throw new Error("Only GitHub publishes: see RELEASES.md");
   // npm tells everybody where the files were that it was given, so it gets them from a folder that is nobody's.
   const work = mkdtempSync(join(tmpdir(), "veynode-publish-"));
   try {
-    const tag = version.includes("-") ? "next" : "latest";
     // The one that names the others, with their sums, is last. A run that broke off goes on where it was, but only with
     // the same files: each build is another one, as Apple's time is in its signatures.
     for (const kind of [...Object.keys(KINDS), undefined]) {
       // npm takes minutes to show a package, and until then installs the last one without its program and says nothing.
-      if (kind === undefined) for (const one of Object.keys(KINDS)) while (!(await shownAs(one))) await Bun.sleep(5000);
+      if (kind === undefined)
+        for (const one of Object.keys(KINDS))
+          while (!(await shownAs(one)) || !(await isGiven(one))) await Bun.sleep(5000);
       const there = await shownAs(kind);
       if (there === (await integrityOf(archive(kind)))) continue;
       if (there) throw new Error(`npm has another ${nameOf(kind)}@${version}: release a higher version`);
       const file = join(work, basename(archive(kind)));
       cpSync(archive(kind), file);
-      // With this terminal, in which npm asks for the second factor.
-      execFileSync("npm", ["publish", file, "--access", "public", "--tag", tag], { stdio: "inherit" });
+      execFileSync("npm", ["publish", file, "--access", "public", "--provenance", "--tag", tag], { stdio: "inherit" });
     }
   } finally {
     rmSync(work, { recursive: true });

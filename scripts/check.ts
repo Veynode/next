@@ -47,7 +47,10 @@ async function passes(command: string): Promise<boolean> {
     for (const line of err.split("\n")) if (line.startsWith("warn ")) console.warn(line);
     return true;
   }
-  const lines = `${out}${err}`.trim().split("\n");
+  const all = `${out}${err}`.trim();
+  // Of the tests, those that failed first: files that only printed something would fill the lines there are.
+  const failed = all.split("\n").filter((line) => line.startsWith("(fail)"));
+  const lines = [...failed, ...all.split("\n")];
   const more = lines.length - MOST_LINES;
   console.error(
     [`✗ ${command}`, ...lines.slice(0, MOST_LINES), ...(more > 0 ? [`… ${more} more lines`] : []), ""].join("\n"),

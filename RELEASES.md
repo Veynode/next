@@ -1,14 +1,33 @@
 # Releases
 
-A version is the one in `apps/node/package.json`, and a tag with that name:
+Everything goes out from GitHub, by hand: **Actions, Release, Run workflow**, on `main`. Tick what goes out, and choose for whom:
+
+- **Only try**: builds and tries what is ticked, on any branch, and nothing goes out.
+- **Testers**: npm has the version as `next`. It comes with `npm install -g @veynode/cli@next`, and to computers that have a beta.
+- **Everybody**: npm has it as `latest`.
+
+The gateway, the app and the website are there for everybody at once, whichever of the two it is.
 
 ```sh
-git tag v0.2.0 && git push origin v0.2.0
+gh workflow run release.yml -R Veynode/veynode -f for="Everybody (npm latest)" -f npm=true -f gateway=true -f app=true
 ```
 
-[release.yml](.github/workflows/release.yml) then packs it for every kind of computer with [scripts/release.ts](scripts/release.ts), installs and starts it on each, and publishes it to npm. `1.0.0` is what everybody gets from then on; `1.0.0-beta.1` only comes with `npm install -g @veynode/cli@next`. npm is the only place it is kept: `install.sh` gets it from there too. When a run breaks off, as it does when GitHub has no Mac free for `make` within 15 minutes, run only its failed jobs again: each build is another one, and npm does not take a second one of a version.
+A version is the one in `apps/node/package.json`: raise it, run `bun install`, which has it in `bun.lock` too, and push that first. [release.yml](.github/workflows/release.yml) packs it for every kind of computer with [scripts/release.ts](scripts/release.ts), installs and starts it on each, publishes it to npm, and makes the tag and the release on GitHub. npm is the only place it is kept: `install.sh` gets it from there too.
 
-Started by hand, on any branch, the workflow does the same but publishes nothing. On a Mac with Apple silicon, `bun scripts/release.ts make` and `try` do so too.
+When GitHub has no Mac free for `make` within 15 minutes, [again.yml](.github/workflows/again.yml) starts it again by itself. When something else breaks off, run only the failed jobs again: each build is another one, and npm does not take a second one of a version.
+
+## Where a version comes from
+
+- npm shows on the page of each package the commit and the run it was built in (provenance), signed by GitHub. `npm audit signatures` checks that.
+- `npm view @veynode/cli@<version> gitHead`, and `vn status` on a computer, say the commit.
+- `bunx wrangler deployments list` in `apps/web`, `apps/relay-cf` or `apps/website` has the commit as its message.
+
+None of it is in versions up to 0.2.0-beta.26, which were built on a computer of ours.
+
+## What GitHub needs, once
+
+- npm: each of the six packages (`@veynode/cli`, and `-darwin-arm64`, `-linux-x64`, `-linux-arm64`, `-win32-x64`, `-win32-arm64`) trusts this workflow. The account needs a second factor for it: `npm trust github @veynode/cli --repo Veynode/veynode --file release.yml --env release`, and so for the others, or on npmjs.com in the settings of the package.
+- The environment `release`: only the branch `main` may use it. Its secrets are `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, a token that may edit Workers scripts, D1, and the routes of veynode.com, and nothing else.
 
 ## Taking one back
 
@@ -23,17 +42,17 @@ Then release what was good under a higher number. One that npm has seen is gone,
 
 ## What is at veynode.com/next/
 
-The web app there, `install.sh` beside it, and the gateway under it are no part of a version: they are deployed by hand, and meet programs of every version. A change that needs more than one of them goes out in this order, each when the one before is there:
+The web app there, `install.sh` beside it, and the gateway under it are no part of a version: they meet programs of every version. A change that needs more than one of them goes out in this order, which the workflow keeps when all are ticked:
 
-1. `bun run --cwd apps/relay-cf deploy`: the gateway, and before it its tables (`migrations/`). All programs that are out use it from then on, so what it says only grows. Where it cannot, and signs them out, have the program packed and tried before.
-2. The program, with a tag as above, until npm has it. The line that the app shows installs `latest`, which a beta is not by itself: `npm dist-tag add @veynode/cli@1.0.0-beta.1 latest`.
-3. `bun run --cwd apps/web deploy`: the app. A page that is open gets it when the person comes back to it.
+1. The gateway, and before it its tables (`migrations/`). All programs that are out use it from then on, so what it says only grows. Where it cannot, and signs them out, have the program packed and tried before.
+2. The program, until npm has it. The line that the app shows installs `latest`: so for everybody, also when it is a beta.
+3. The app. A page that is open gets it when the person comes back to it.
 
 The gateway has no accounts itself. It asks for them, by the binding `ACCOUNTS`, the Worker `veynode-cloud-gateway` of the Veynode before, which has a repository and releases of its own: it has to be there in the same Cloudflare account, and what `packages/relay/src/upstream.ts` asks has to stay in it.
 
 The Apps of the Marketplace are no part of a version either: programs read them from `veynode.com/marketplace/v1/apps.json`, which has a repository of its own, `Veynode/marketplace`. It has to be there before the first program that asks for it.
 
-What the gateway takes away goes the other way round: first the program, then the app, and the gateway last. A gateway of one's own comes with the program, before or after the other computers have it: so a new program has to say in words what an old gateway cannot do, a new gateway what an old program cannot, and never with 401, or with 403 at `/api/devices`: those sign the program out.
+What the gateway takes away goes the other way round: first the program, then the app, and the gateway last, in a run of its own. A gateway of one's own comes with the program, before or after the other computers have it: so a new program has to say in words what an old gateway cannot do, a new gateway what an old program cannot, and never with 401, or with 403 at `/api/devices`: those sign the program out.
 
 A page that a node serves is always of that node's version; this one is of the last one deployed. So a higher `OLDEST_PROTOCOL` ([packages/protocol](packages/protocol/README.md#messages)) cuts off, the moment the app is deployed, every computer that was not updated since. From 0.2.0-beta.12 on such a computer is updated from the app itself, with a button, or updates by itself while nobody uses it. So npm has to have the program before the app is deployed, or the button finds nothing. An older one needs its person there, with `npm install -g @veynode/cli` and `vn restart`. A higher `PROTOCOL_VERSION` alone cuts off nobody.
 
