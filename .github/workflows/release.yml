@@ -1,43 +1,139 @@
 name: Release
 
-# Packs a version, tries it on each kind of computer, and gives it to npm. A tag starts it: see RELEASES.md. Started by
-# hand it does all but the last.
+# Started by hand: what is ticked goes out, from the commit it is started on. RELEASES.md says in which order. A version
+# is packed and tried on each kind of computer before npm gets it.
 #
-# Only v* tags may use the environment `release`. npm needs no secret: its packages name this file as the one that may
-# publish them. With APPLE_CODESIGN_P12 there, the "Developer ID Application" certificate in base64, and
-# APPLE_CODESIGN_P12_PASSWORD, the Mac's programs are signed.
+# Only `main` may use the environment `release`. npm needs no secret: its packages name this file as the one that may
+# publish them. The Workers need CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID there. With APPLE_CODESIGN_P12, the
+# "Developer ID Application" certificate in base64, and APPLE_CODESIGN_P12_PASSWORD, the Mac's programs are signed.
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      for:
+        description: For whom. "Only try" builds and tries what is ticked, and nothing goes out
+        type: choice
+        default: Only try
+        options:
+          - Only try
+          - Testers (npm next)
+          - Everybody (npm latest)
+      npm:
+        description: "The program: npm, install.sh and the updates"
+        type: boolean
+        default: true
+      gateway:
+        description: "The gateway: veynode.com/next/api, with its tables"
+        type: boolean
+        default: false
+      app:
+        description: "The web app: veynode.com/next, with install.sh"
+        type: boolean
+        default: false
+      website:
+        description: "The website: veynode.com"
+        type: boolean
+        default: false
+
+run-name: >-
+  ${{ inputs.for }}:${{ inputs.npm && ' npm' || '' }}${{ inputs.gateway && ' gateway' || '' }}${{ inputs.app && ' app' || '' }}${{ inputs.website && ' website' || '' }}
 
 permissions:
   contents: read
 
+concurrency:
+  group: release
+
+env:
+  GOES_OUT: ${{ inputs.for != 'Only try' }}
+
 jobs:
-  make:
-    # The one job that needs a Mac: some of its programs are built with what only Apple has.
-    runs-on: macos-15
-    timeout-minutes: 45
-    environment: ${{ github.event_name == 'push' && 'release' || '' }}
+  # What would stop it later is known in a minute.
+  ready:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: ${{ inputs.for != 'Only try' && 'release' || '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - name: Something is ticked
+        if: ${{ !(inputs.npm || inputs.gateway || inputs.app || inputs.website) }}
+        run: echo "::error::Tick what is to go out"; exit 1
+      - name: The version is a new one
+        if: inputs.npm && env.GOES_OUT == 'true'
+        run: |
+          version=$(jq -r .version apps/node/package.json)
+          if [ -n "$(npm view "@veynode/cli@$version" version 2>/dev/null)" ]; then
+            echo "::error::npm has $version already: raise it in apps/node/package.json"; exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "v$version"; then echo "::error::There is a tag v$version"; exit 1; fi
+      - name: Cloudflare lets it in
+        if: (inputs.gateway || inputs.app || inputs.website) && env.GOES_OUT == 'true'
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$ACCOUNT" ]; then
+            echo "::error::The environment release has no CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID"; exit 1
+          fi
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .tool-versions
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: The tag is the version
-        if: github.event_name == 'push'
-        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version apps/node/package.json)"
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+
+  gateway:
+    needs: ready
+    if: inputs.gateway
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: ${{ inputs.for != 'Only try' && 'release' || '' }}
+    steps: &deploy
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .tool-versions
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PLACE: ${{ github.job == 'gateway' && 'relay-cf' || github.job == 'app' && 'web' || 'website' }}
+        run: |
+          case $GOES_OUT-$PLACE in
+            true-*) bun run --cwd "apps/$PLACE" deploy --message "$GITHUB_SHA" ;;
+            false-web) bun run --cwd apps/web build:hosted ;;
+            false-website) bun run --cwd apps/website demo && bun run --cwd apps/website build ;;
+          esac
+          if [ "$GOES_OUT" = false ]; then cd "apps/$PLACE" && bunx wrangler deploy --dry-run; fi
+
+  make:
+    needs: [ready, gateway]
+    if: ${{ !failure() && !cancelled() && inputs.npm }}
+    # The one job that needs a Mac: some of its programs are built with what only Apple has. GitHub often has none free:
+    # again.yml then starts it once more.
+    runs-on: macos-15
+    timeout-minutes: 45
+    environment: ${{ inputs.for != 'Only try' && 'release' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .tool-versions
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       # For the engine of the desktop on Windows: scripts/build-screen-relay.ts.
       - run: brew install zig@0.15 nasm ninja
       - run: bun install --frozen-lockfile
       - run: bun run check
       - name: Certificate
-        if: github.event_name == 'push'
+        if: env.GOES_OUT == 'true'
         env:
           P12: ${{ secrets.APPLE_CODESIGN_P12 }}
           P12_PASSWORD: ${{ secrets.APPLE_CODESIGN_P12_PASSWORD }}
@@ -57,7 +153,7 @@ jobs:
           echo "VEYNODE_SIGN_IDENTITY=Developer ID Application" >> "$GITHUB_ENV"
       - run: bun scripts/release.ts make
       - run: bun scripts/release.ts try
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: packages
           path: dist/*.tgz
@@ -66,20 +162,22 @@ jobs:
 
   try:
     needs: make
+    if: ${{ !failure() && !cancelled() && needs.make.result == 'success' }}
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .tool-versions
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: packages
           path: dist
@@ -87,30 +185,49 @@ jobs:
 
   publish:
     needs: try
-    if: github.event_name == 'push'
+    if: ${{ !failure() && !cancelled() && needs.try.result == 'success' && inputs.for != 'Only try' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # npm takes its time before it gives what it has got.
+    timeout-minutes: 30
     environment: release
     permissions:
       contents: write
-      # Says to npm which workflow this is.
+      # Says to npm which workflow and which commit this is.
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .tool-versions
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: packages
           path: dist
-      - run: bun scripts/release.ts publish
+      - run: bun scripts/release.ts publish ${{ startsWith(inputs.for, 'Everybody') && 'latest' || 'next' }}
       - name: Say it on GitHub
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          case $GITHUB_REF_NAME in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes "$kind"
+          version=$(jq -r .version apps/node/package.json)
+          case $version in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
+          gh release create "v$version" --target "$GITHUB_SHA" --generate-notes "$kind"
+
+  # After npm, as its button to update a computer finds nothing before.
+  app:
+    needs: [ready, gateway, publish]
+    if: ${{ !failure() && !cancelled() && inputs.app }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: ${{ inputs.for != 'Only try' && 'release' || '' }}
+    steps: *deploy
+
+  website:
+    needs: ready
+    if: inputs.website
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: ${{ inputs.for != 'Only try' && 'release' || '' }}
+    steps: *deploy
