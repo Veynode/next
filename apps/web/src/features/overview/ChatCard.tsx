@@ -8,6 +8,7 @@ import { nodes } from "../../data/node"
 import { AnswerButton } from "../agents/AnswerButton"
 import { SessionIcon } from "../agents/SessionIcon"
 import { StatusMark } from "../agents/StatusMark"
+import { doingOf } from "../agents/folders"
 import { useWhere } from "../agents/folder-name"
 import { useSessionLink } from "../agents/session-link"
 import { useAnswer, useAnswered } from "../agents/use-answer"
@@ -32,7 +33,8 @@ type ChatCardProps = {
 export function ChatCard({ session, now, hasAsked }: ChatCardProps) {
   const to = useSessionLink()(session.id)
   const answered = useAnswered(session)
-  const { id, agent, title, status, asking, said, updatedAt } = session
+  const { id, agent, title, asking, said, updatedAt } = session
+  const status = doingOf(session)
   const waits = status === "waiting"
   const { ref, isCut } = useCut(asking?.text)
   const where = useWhere()(session)

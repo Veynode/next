@@ -29,9 +29,9 @@ function atRest(sessions: Session[]): Session[] {
   const known = rested.get(sessions)
   if (known) return known
   const all = sessions.map((session) =>
-    session.status === "idle"
+    session.status === "idle" && !session.background
       ? session
-      : { ...session, status: "idle" as const, asking: undefined, takeover: undefined },
+      : { ...session, status: "idle" as const, asking: undefined, takeover: undefined, background: undefined },
   )
   rested.set(sessions, all)
   return all

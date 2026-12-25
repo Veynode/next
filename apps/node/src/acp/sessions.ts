@@ -30,6 +30,15 @@ const MOST_RECALLED_CHATS = 5;
 /** What Global can open by itself. An App only by its entry: the others are of a conversation. */
 const ALONE: ReadonlySet<Params<"bench/open">["kind"]> = new Set(["entry", "web", "terminal", "desktop"]);
 
+/**
+ * A chat as the node finds it when it starts. What it did in the background ended with the node, and one from before the
+ * end was kept was done when it last changed.
+ */
+function asLeft({ background, ...session }: Session): Session {
+  const { createdAt, updatedAt, endedAt } = session;
+  return { ...session, endedAt: background ? updatedAt : (endedAt ?? Math.max(createdAt, updatedAt)) };
+}
+
 /** All sessions of this computer. */
 export class Sessions {
   readonly #agents: KnownAgents;
@@ -100,7 +109,7 @@ export class Sessions {
       const { id, agent } = record.session;
       const program = agent === undefined ? undefined : agents.find(agent);
       try {
-        if (program) this.#add(program, record);
+        if (program) this.#add(program, { ...record, session: asLeft(record.session) });
         else if (agent === undefined) this.#sessions.set(id, new TerminalSession(this.#around, record));
       } catch (error) {
         console.warn(`Session ${id} is left out:`, error);

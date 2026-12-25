@@ -31,6 +31,7 @@ import type {
   SessionEntry,
   SessionEvent,
   SessionState,
+  Session,
   SessionStatus,
   Takeover,
   Workflow,
@@ -176,6 +177,11 @@ const WAITING_MS = 60_000;
 /** A longer one was not typed, and nobody looks for it with the arrows. */
 const LONGEST_RECALLED = 10_000;
 const escaped = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+const endedNow = (): Pick<Session, "updatedAt" | "endedAt"> => {
+  const at = Date.now();
+  return { updatedAt: at, endedAt: at };
+};
 
 /**
  * One session: its log, its state, and the agent process while there is one. The process comes with the
@@ -600,7 +606,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   get #restsAt(): number | undefined {
     if (this.#draft || this.over || this.#works) return undefined;
     // It goes on by itself when an agent of its own is done.
-    if (this.#background.running.some(({ kind }) => kind !== "command")) return undefined;
+    if (this.#worksBeside) return undefined;
     // It goes on when the limit is over, or when the person has answered.
     if (this.session.status !== "idle" || this.#later.goesOnAt !== null) return undefined;
     const { events } = this;
@@ -992,6 +998,11 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** Whether the agent works: on what the person asked, or on something it began itself. */
   get #works(): boolean {
     return this.#working || this.#unlisted.turns > 0;
+  }
+
+  /** Whether something of its own works in the background. A command alone is no work: it may be a server. */
+  get #worksBeside(): boolean {
+    return this.#background.running.some(({ kind }) => kind !== "command");
   }
 
   /** Not any more once that turn is over: what the agent asks later, by itself, is something else. */
@@ -1859,9 +1870,10 @@ export class AgentSession extends BaseSession implements Correspondent {
           );
         }
       }, WAITING_MS).unref();
-    if (now.status !== status)
-      this.setSession({ status, asking, takeover, said: lastWords(this.events), updatedAt: Date.now() });
-    else if (
+    if (now.status !== status) {
+      const ended = status === "idle" && !this.#worksBeside && endedNow();
+      this.setSession({ status, asking, takeover, said: lastWords(this.events), updatedAt: Date.now(), ...ended });
+    } else if (
       now.asking !== asking ||
       now.takeover?.requestId !== requestId ||
       now.takeover?.runs !== open?.takeover?.runs
@@ -1928,6 +1940,9 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (tasks.length === 0 && this.#connection && !this.#works) this.#waitAnew(true);
     this.#endWorkflows(tasks);
     this.#tellTasks();
+    const background = this.#worksBeside || undefined;
+    if (background !== this.session.background)
+      this.setSession({ background, ...(!background && this.session.status === "idle" && endedNow()) });
     this.#restWhenIdle();
   }
 

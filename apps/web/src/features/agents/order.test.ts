@@ -1,10 +1,22 @@
 import { expect, test } from "bun:test"
 
-import { inOrder, movedTo, nested, readOrder, reordered } from "./order"
+import { byEnd, inOrder, movedTo, nested, readOrder, reordered } from "./order"
 
 test("what was never placed comes first, and what is gone leaves no gap", () => {
   expect(inOrder(["new", "a", "b", "c"], ["c", "gone", "a", "b"])).toEqual(["new", "c", "a", "b"])
   expect(inOrder(["b", "a"], [])).toEqual(["b", "a"])
+})
+
+test("the chat that was done last comes first, also before those the person has placed", () => {
+  const ends = new Map([
+    ["a", 1],
+    ["b", 3],
+    ["c", 2],
+  ])
+  expect(byEnd(ends)).toEqual(["b", "c", "a"])
+  const placed = { at: 3, ids: ["a", "b", "c"] }
+  expect(byEnd(ends, placed)).toEqual(["a", "b", "c"])
+  expect(byEnd(new Map([...ends, ["c", 4]]), placed)).toEqual(["c", "a", "b"])
 })
 
 test("the folders of a computer that is away keep their place when others are moved", () => {
@@ -39,8 +51,8 @@ test("a chat is moved with those it began, and these only among themselves", () 
 
 test("an order that cannot be read is none", () => {
   expect(readOrder(null)).toEqual({ folders: [], chats: {} })
-  expect(readOrder({ folders: "a", chats: { a: ["x", 1], b: null } })).toEqual({
+  expect(readOrder({ folders: "a", chats: { a: { at: 2, ids: ["x", 1] }, b: null, older: ["x"] } })).toEqual({
     folders: [],
-    chats: { a: ["x"], b: [] },
+    chats: { a: { at: 2, ids: ["x"] } },
   })
 })
