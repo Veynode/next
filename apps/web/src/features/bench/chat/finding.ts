@@ -1,5 +1,6 @@
 import { FINDS_IN_CHAT, type Session } from "@veynode/protocol"
 import { atom, getDefaultStore } from "jotai"
+import { flushSync } from "react-dom"
 
 import { nodes, usePlace } from "../../../data/node"
 import type { Place } from "../../../data/nodes"
@@ -35,6 +36,11 @@ export const openFind = (sessionId: string) =>
   change(sessionId, (now) => ({ ...(now ?? { id: ++count, text: "" }), asked: ++count }))
 
 export const closeFind = (sessionId: string) => change(sessionId, () => undefined)
+
+/** Closes it where the composer is needed: that is back once this returns, and can be given the focus in the same press. */
+export function backToComposer(sessionId: string) {
+  if (getDefaultStore().get(findingAtom).has(sessionId)) flushSync(() => closeFind(sessionId))
+}
 
 const finds = ({ view }: Place, session: Session | undefined) =>
   session?.agent !== undefined && view.status === "online" && view.protocol >= FINDS_IN_CHAT

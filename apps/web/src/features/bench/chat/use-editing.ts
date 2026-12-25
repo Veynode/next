@@ -7,6 +7,7 @@ import { usePlace } from "../../../data/node"
 import { editOf, unsent } from "../../../data/unsent"
 import { sessionPages, useAppNavigator } from "../../../navigation"
 import { tell } from "../../../shell/tell"
+import { backToComposer } from "./finding"
 
 /** The message of each chat that is being changed, by its entry in the log. The page of a chat may go meanwhile. */
 const editingAtom = atom<ReadonlyMap<string, number>>(new Map())
@@ -37,6 +38,7 @@ export function useEditing(
   )
   const onEdit = useCallback(
     async (seq: number) => {
+      backToComposer(sessionId)
       set(seq)
       // In the press itself, or a phone does not bring its keyboard.
       composer.current?.querySelector("textarea")?.focus()

@@ -302,14 +302,18 @@ export function MessageList<T extends ListRow, S extends Samples>({
         onAdd={
           quoting &&
           ((_, text) => {
+            // First, as it may bring the composer back.
+            quoting.onAdd(text)
             // What is said about it comes next. In the press itself, or a phone does not bring its keyboard.
             room?.editor.current?.focus()
-            quoting.onAdd(text)
           })
         }
         onAside={quoting?.onAside && ((_, text) => quoting.onAside?.(text))}
         inset={{ top: "var(--title-inset, 0px)", bottom: "var(--composer-inset, 0px)" }}
-        seat={() => room?.editor.current?.closest('[data-slot="composer-frame"]')}
+        seat={() => {
+          const frame = room?.editor.current?.closest('[data-slot="composer-frame"]')
+          return frame?.checkVisibility() ? frame : undefined
+        }}
       />
     </div>
   )

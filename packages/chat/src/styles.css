@@ -56,6 +56,15 @@ html[data-stack-tight] [data-slot="chat-start"] {
 [data-slot="chat-compose"]:has([data-slot="config-bar"]) {
   --fade-end: calc(var(--config-bar-closer) - 46px);
 }
+/* Something else is in the composer's place, such as the search: there is no line of settings under it, and no shelf. */
+[data-slot="chat-room"]:has([data-slot="composer-frame"][data-instead]) {
+  --composer-lowered: 0px !important; /* also while `composer-rises` runs */
+}
+[data-slot="chat-compose"] [data-slot="composer-frame"][data-instead] {
+  --fade: 26px;
+  --fade-top: -4px;
+  --fade-end: -18px;
+}
 /* On its way with the keyboard the composer slides over a talk that goes on below it, and the keyboard is clear glass:
    the ground then reaches down behind that. */
 html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]::before {

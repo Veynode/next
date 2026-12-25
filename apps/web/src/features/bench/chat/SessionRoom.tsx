@@ -48,7 +48,8 @@ import { useUsing } from "./use-using"
 import { useAtWorkBeside } from "./use-at-work"
 import { AppInTalkContext, useAppInTalk } from "./app-in-talk"
 import { useOpenSteps } from "./StepsOverlay"
-import { FindRoom } from "./FindRoom"
+import { FindInstead, FindRoom } from "./FindRoom"
+import { backToComposer } from "./finding"
 import { Talk } from "./Talk"
 import { MentionIcon } from "./MentionIcon"
 import { SideChatNotice } from "./SideChatNotice"
@@ -90,7 +91,10 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   const writingIn = editing === undefined ? sessionId : editOf(sessionId)
   const goToChat = useCallback((id: string) => navigator.to(sessionPages.session, { sessionId: id }), [navigator])
   const hasModels = state.config.some(({ category }) => category === "model")
-  const changeModel = useCallback(() => openModels(composer.current), [])
+  const changeModel = useCallback(() => {
+    backToComposer(sessionId)
+    openModels(composer.current)
+  }, [sessionId])
   const onSecret = useCallback<OnSecret>(
     (requestId, secret) => there.request("session/secret", { sessionId, requestId, secret }).then(() => {}, tell),
     [there, sessionId],
@@ -112,7 +116,9 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
     const taken = await Promise.allSettled(ids.map((promptId) => there.unqueue(sessionId, promptId)))
     // The agent has read the others meanwhile.
     const prompts = taken.flatMap((one) => (one.status === "fulfilled" && one.value ? [one.value] : []))
-    if (prompts.length > 0) unsent.change(sessionId, (now) => putBack(now, prompts))
+    if (prompts.length === 0) return
+    backToComposer(sessionId)
+    unsent.change(sessionId, (now) => putBack(now, prompts))
   }
   const takeQueue = () => void takeBack(state.queue.map(({ id }) => id))
   const isSide = session.parentSessionId !== undefined
@@ -182,6 +188,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                 )}
                 <ComputersNotAllowed sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
                 {!isSide && <SideChatNotice sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />}
+                <FindInstead session={session} />
                 <BackgroundShelf
                   tasks={loaded && !gone ? state.tasks : undefined}
                   endedTasks={loaded ? state.endedTasks : undefined}
@@ -271,7 +278,10 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                     onSteps={openSteps}
                     onFile={openFile}
                     quoting={{
-                      onAdd: (text) => unsent.addSelection(writingIn, { from: "chat", text }),
+                      onAdd: (text) => {
+                        backToComposer(sessionId)
+                        unsent.addSelection(writingIn, { from: "chat", text })
+                      },
                       onAside: isSide ? undefined : (text) => void quoteAside(text),
                     }}
                     {...readingPlace(sessionId, () => there.readEnd(sessionId))}
