@@ -9,6 +9,7 @@ import { DetailsTab } from "./details/DetailsTab"
 import { FileTab } from "./file/FileTab"
 import { FilesTab } from "./files/FilesTab"
 import { ownApps, type Tab } from "./look"
+import { SignInTab } from "./SignInTab"
 import { TabTakeover } from "./TabTakeover"
 import { TerminalTab } from "./terminal/TerminalTab"
 
@@ -34,7 +35,10 @@ const contents: { [K in BenchTab["kind"]]: (tab: Tab<K>, session: Session, fromA
   web: (tab, session) => (
     <>
       <TabTakeover session={session} tabId={tab.id} />
-      <WebTab key={`${session.id}-${tab.id}`} session={session} tab={tab} />
+      {tab.signIn && <SignInTab session={session} tab={tab} signIn={tab.signIn} />}
+      {(!tab.signIn || tab.signIn.is === "going") && (
+        <WebTab key={`${session.id}-${tab.id}`} session={session} tab={tab} />
+      )}
     </>
   ),
   own: (tab, session) => (

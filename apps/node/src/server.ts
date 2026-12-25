@@ -2,6 +2,7 @@ import {
   type AgentInfo,
   type Bench,
   InvalidRequest,
+  engineOf,
   isLocalAddress,
   leaveOutIcons,
   LOCKED,
@@ -53,6 +54,7 @@ import { ForOthers } from "./mcp/for-others";
 import { Marketplace } from "./mcp/marketplace";
 import { Screens } from "./mcp/screens";
 import { McpServers, type OwnPrograms } from "./mcp/servers";
+import { SignInTabs } from "./mcp/sign-in-tabs";
 import { isWindows, responsibleProgram, toAllow } from "./programs";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { Notices } from "./server/notices";
@@ -491,10 +493,15 @@ export function serve(options: ServerOptions) {
   const confirming = setInterval(confirm, CONFIRM_MS);
 
   const pages = options.web;
+  const signInTabs = new SignInTabs(servers, sessions.global.bench, {
+    hasBrowser: () => engineOf(pages.engines, config.get().web) !== undefined,
+    onDropped: (tabId) => pages.gone(tabId),
+  });
   pages.begin(
     () => config.get().web,
     () => toAll({ event: "web_engines", webEngines: pages.engines }),
     (tabId) => sessions.hasWebTab(tabId),
+    (tabId) => signInTabs.isGoing(tabId),
   );
 
   const updates =
@@ -511,6 +518,7 @@ export function serve(options: ServerOptions) {
         computer.using !== null ||
         agents.isInstalling() ||
         pages.isInstalling ||
+        signInTabs.isGoing() ||
         sessions.isDueWithin(DUE_MS) ||
         scheduled.isDueWithin(DUE_MS),
       tell: (update) => toAll({ event: "update", update }),
@@ -902,6 +910,7 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "server/sign_in": (params) => servers.signIn(params),
+    "server/sign_in_tab": (params) => signInTabs.open(params),
     "store/apps": () => marketplace.apps(),
     "store/picture": ({ id }) => marketplace.picture(id),
     "server/logo": ({ name }) => servers.logo(name),
@@ -1109,6 +1118,7 @@ export function serve(options: ServerOptions) {
       options.terminals.close();
       history.close();
       agents.close();
+      signInTabs.close();
       desktop.stop();
       await pages.stop();
       await computer.close();

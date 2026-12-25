@@ -16,7 +16,7 @@ import { AppIcon } from "../../../shell/AppIcon"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { FolderIcon } from "../../../shell/FolderIcon"
 import { Problem } from "../../../shell/Problem"
-import { canSignIn, useServerSignIn } from "../../../shell/server-sign-in"
+import { useServerSignIn, whyNoSignIn } from "../../../shell/server-sign-in"
 import { tell } from "../../../shell/tell"
 import { editingCalls, outputsOf } from "../chat-edits"
 import { splitPath } from "../paths"
@@ -184,6 +184,7 @@ function Server({ place, server }: ServerProps) {
   const { name, target, status, error } = server
   const connect = useMutation(nodeMutation("server/connect", place.node))
   const { signIn, isPending } = useServerSignIn(place)
+  const whyNot = whyNoSignIn(place)
   return (
     <Row icon={<AppIcon place={place} server={name} size={20} />} name={name} title={target}>
       {status === "connecting" && <Spinner className="size-3.5 max-md:size-5" />}
@@ -199,7 +200,7 @@ function Server({ place, server }: ServerProps) {
         </Button>
       )}
       {status === "sign_in" &&
-        (canSignIn(place) ? (
+        (whyNot === undefined ? (
           <Button
             variant="ghost"
             size="sm"
@@ -210,7 +211,7 @@ function Server({ place, server }: ServerProps) {
             Sign in
           </Button>
         ) : (
-          <span className="text-sm text-muted-foreground max-md:text-base">Not signed in</span>
+          <Problem reason={whyNot}>Not signed in</Problem>
         ))}
     </Row>
   )

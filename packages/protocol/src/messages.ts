@@ -125,6 +125,8 @@ export type Results = {
   "server/switch": null;
   /** The page to sign in on, for a browser on that computer. Null: it wants a client first (`needsClient`). */
   "server/sign_in": string | null;
+  /** The id of its tab. Null: as above. */
+  "server/sign_in_tab": string | null;
   "server/connect": null;
   "server/logo": string | null;
   "server/stay": null;

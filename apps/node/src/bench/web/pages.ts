@@ -218,6 +218,7 @@ export class WebPages {
   /** The last browser of the person that was to be connected. */
   #linkedTo: string | undefined;
   #hasTab: (tabId: string) => boolean = () => true;
+  #isAwaited: (tabId: string) => boolean = () => false;
   #config: () => WebConfig = () => ({ engine: "", closedToAgents: [] });
   #onChange: () => void = () => {};
 
@@ -228,11 +229,20 @@ export class WebPages {
     this.#own = new OwnBrowser(options.own, options.program, () => this.#onChange(), options.apps);
   }
 
-  /** `onChange`: `engines` says something else. `hasTab`: whether a tab is still there, beside any session. */
-  begin(config: () => WebConfig, onChange: () => void, hasTab: (tabId: string) => boolean): void {
+  /**
+   * `onChange`: `engines` says something else. `hasTab`: whether a tab is still there, beside any session. `isAwaited`:
+   * the person comes back to its page, as from their mail with a code, so it goes on however long nobody looks at it.
+   */
+  begin(
+    config: () => WebConfig,
+    onChange: () => void,
+    hasTab: (tabId: string) => boolean,
+    isAwaited: (tabId: string) => boolean = () => false,
+  ): void {
     this.#config = config;
     this.#onChange = onChange;
     this.#hasTab = hasTab;
+    this.#isAwaited = isAwaited;
   }
 
   #found(): FoundBrowser[] {
@@ -432,6 +442,7 @@ export class WebPages {
 
   /** The person may be at a page in their own browser by now: there it goes on, for as long as its tab is there. */
   #letGo(tabId: string, tab: Tab): void {
+    if (this.#isAwaited(tabOf(tabId))) return this.#restTab(tabId, tab);
     if (isYours(tab.engine) && !tab.popup && this.#hasTab(tabId)) this.#endPage(tab, true);
     else this.#drop(tabId);
   }

@@ -2,8 +2,8 @@ import { useMutation } from "@tanstack/react-query"
 import { Link } from "@veynode/navigation/react"
 import { Spinner } from "@veynode/ui"
 
-import { nodeMutation } from "../../data/queries"
 import { AppIcon } from "../../shell/AppIcon"
+import { useOpenTabThere } from "../../shell/server-sign-in"
 import { paramOf } from "../bench/tab-menu"
 import { useBringGlobalTab, useGlobalHref } from "../bench/use-global"
 import { keyOf, type Offered } from "./offered"
@@ -27,7 +27,7 @@ function App({ place, server, tool, title, detail }: Offered) {
   const bring = useBringGlobalTab()
   const { session, bench } = place.view.global ?? {}
   const opening = useMutation({
-    ...nodeMutation("bench/open", place.node),
+    mutationFn: useOpenTabThere(),
     onMutate: ({ sessionId }) => bring(sessionId),
     onSuccess: (id, _params, bringIt) => bringIt(id),
   })

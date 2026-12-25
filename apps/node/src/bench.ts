@@ -56,7 +56,8 @@ export class Bench {
   /** The page of a tab is at another address now. Its icon stays while that is the same site. */
   moveWeb(id: string, url: string, title: string): void {
     this.change(id, (tab) => {
-      if (tab.kind !== "web") return tab;
+      // The page of a sign-in that has ended says so a moment later, with what the service gave in its address.
+      if (tab.kind !== "web" || (tab.signIn && tab.signIn.is !== "going")) return tab;
       const { icon, ...rest } = tab;
       return { ...rest, url, title, ...(icon !== undefined && siteOf(url) === siteOf(tab.url) && { icon }) };
     });

@@ -98,7 +98,9 @@ export function useGlobalTabs() {
   /** It may be on a computer that has not said yet what it has. */
   const isComing =
     named !== undefined && !byKey(named) && places.some(({ view }) => view.status === "connecting" && !view.global)
-  const front = isComing ? undefined : (byKey(named) ?? byKey(lastFront) ?? tabs[0])
+  // Nobody comes to a sign-in by chance: that would take its page from the device where it goes on.
+  const usual = tabs.find(({ tab }) => tab.kind !== "web" || tab.signIn?.is !== "going")
+  const front = isComing ? undefined : (byKey(named) ?? byKey(lastFront) ?? usual)
   const frontKey = front?.key
   useEffect(() => {
     if (frontKey !== undefined) lastFront = frontKey
