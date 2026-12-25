@@ -9,8 +9,9 @@
 # show its page, over SSH or without a desktop, it goes on with `vn login`, whose page opens on any device. Run it again
 # to update.
 #
-# With VEYNODE_LOGIN_CODE='…' before that sh it goes on with `vn login`, which starts Veynode and puts this computer into
-# the account that the code is of. The web app shows this line, with a code, where you add a computer.
+# With `sh -s -- CODE` in place of that sh it goes on with `vn login CODE`, which starts Veynode and puts this computer
+# into the account that the code is of. The web app shows this line, with a code, where you add a computer. The one it
+# showed before had VEYNODE_LOGIN_CODE='CODE' before the sh, which is as good.
 #
 # VEYNODE_NO_START=1: only install it.
 # VEYNODE_VERSION: another version than the latest. VEYNODE_REGISTRY: a mirror of npm's registry.
@@ -42,6 +43,7 @@ is_elsewhere() {
 
 # All of it is read before any of it runs: a download that breaks off does nothing.
 main() {
+  if [ $# -gt 0 ]; then export VEYNODE_LOGIN_CODE="$*"; fi
   registry=${VEYNODE_REGISTRY:-https://registry.npmjs.org}
   registry=${registry%/}
   programs=${VEYNODE_HOME:-$HOME/.veynode}/program
@@ -137,4 +139,4 @@ main() {
   fi
 }
 
-main
+main "$@"

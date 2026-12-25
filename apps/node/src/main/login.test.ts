@@ -32,7 +32,7 @@ function fake(answers: Record<string, unknown>, typed?: string[]) {
 }
 
 test("a code is found in the whole line that a page shows, and the gateway in it counts", () => {
-  const line = `curl -fsSL ${GATEWAY}/install.sh | VEYNODE_LOGIN_CODE='${code} --server ${GATEWAY}' sh`;
+  const line = `curl -fsSL ${GATEWAY}/install.sh | sh -s -- ${code} --server ${GATEWAY}`;
   const usual = "https://own.example.com";
   expect(readWish(["vn", "login", code], {}, usual, {})).toMatchObject({ code, gateway: "https://veynode.com/next" });
   expect(readWish([code], {}, usual, { VEYNODE_ACCOUNT_URL: usual }).gateway).toBe(usual);
