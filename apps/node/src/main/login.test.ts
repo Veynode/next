@@ -32,7 +32,7 @@ function fake(answers: Record<string, unknown>, typed?: string[]) {
 }
 
 test("a code is found in the whole line that a page shows, and the gateway in it counts", () => {
-  const line = `curl -fsSL ${GATEWAY}/install.sh | VEYNODE_LOGIN_CODE='${code} --server ${GATEWAY}' sh`;
+  const line = `curl -fsSL ${GATEWAY}/install.sh | sh -s -- ${code} --server ${GATEWAY}`;
   const usual = "https://own.example.com";
   expect(readWish(["vn", "login", code], {}, usual, {})).toMatchObject({ code, gateway: "https://veynode.com/next" });
   expect(readWish([code], {}, usual, { VEYNODE_ACCOUNT_URL: usual }).gateway).toBe(usual);
@@ -42,6 +42,12 @@ test("a code is found in the whole line that a page shows, and the gateway in it
     ...{ code, gateway: GATEWAY, yes: true },
   });
   expect(readWish([code], { server: "other.example.com" }, usual, {}).gateway).toBe("https://other.example.com");
+  // The node that runs may be older than this program, and know only the long ones.
+  const short = `vn_${"A".repeat(26)}`;
+  expect(readWish([`sh -s -- ${short} --server ${GATEWAY}`], {}, usual, {})).toMatchObject({
+    ...{ code: expect.stringMatching(/^vn_[A-Z2-7]{32}\.[A-Z2-7]{32}$/) as string, gateway: GATEWAY },
+  });
+  expect(() => readWish([short.slice(0, -1)], {}, usual, {})).toThrow(Usage);
   expect(() => readWish([code.slice(0, 40)], {}, usual, {})).toThrow(Usage);
 });
 

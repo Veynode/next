@@ -1699,6 +1699,28 @@ test("what the agent does in the background can be seen and stopped, and is over
   expect(await tasks()).toEqual([]);
 });
 
+test("a page hears what runs in a chat that it does not have open, also when it comes later", async () => {
+  const { ask, begin, until } = await browser();
+  const sessionId = await begin("background");
+  const runs = (wanted: string[]) =>
+    until((m) =>
+      "event" in m &&
+      m.event === "running" &&
+      m.running.sessionId === sessionId &&
+      [...m.running.tasks, ...m.running.tabs].map(({ id }) => id).join() === wanted.join()
+        ? true
+        : undefined,
+    );
+  await runs(["t1", "t2"]);
+  const tab = await ask("bench/open", { sessionId, kind: "terminal" });
+  await runs(["t1", "t2", tab]);
+  const [now] = (await browser()).hello.running!;
+  expect([now!.sessionId, now!.tasks.length, now!.tabs.length]).toEqual([sessionId, 2, 1]);
+  await ask("session/stop_task", { sessionId, taskId: "t1" });
+  await ask("bench/close", { sessionId, tabIds: [tab] });
+  await runs([]);
+});
+
 test("a chat is done only once what its agent does in the background is over, too", async () => {
   const { ask, begin, until } = await browser();
   const sessionId = await begin("background");

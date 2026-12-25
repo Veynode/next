@@ -1,4 +1,6 @@
 import { argon2idAsync } from "@noble/hashes/argon2.js";
+import { hkdf } from "@noble/hashes/hkdf.js";
+import { sha256 } from "@noble/hashes/sha2.js";
 
 import {
   agree,
@@ -106,8 +108,23 @@ export async function keyOfRecoveryCode(code: string, account: string): Promise<
   return await keyFrom(bytesOf(plain), bytesOf(`veynode-recovery-1\n${account}`), "veynode-recovery-wrap-1");
 }
 
-/** A login code is `code.secret`. The gateway knows the first half, and the root key sealed with the second. */
-export const createLoginSecret = (): string => random(32, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567");
+const LOGIN_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const LOGIN = bytesOf("veynode-login-code-1");
+/**
+ * What a person carries to another computer: 130 bits, of which both halves of a login code are made. Not fewer: whoever
+ * has what the gateway keeps could else try them all, and with the right one open the root key.
+ */
+export const createShortLogin = (): string => `vn_${random(26, LOGIN_LETTERS)}`;
+/**
+ * The gateway knows `code`, and the root key sealed with `secret`. Neither says anything of the other, or of what they
+ * were made of. Not with `subtle`, which would have everybody wait who only reads a line.
+ */
+export function halvesOfLogin(short: string): { code: string; secret: string } {
+  const seed = bytesOf(short.replace(/^vn_/i, "").toUpperCase());
+  const half = (info: string) =>
+    Array.from(hkdf(sha256, seed, LOGIN, bytesOf(info), 32), (byte) => LOGIN_LETTERS[byte & 31]).join("");
+  return { code: `vn_${half("code")}`, secret: half("secret") };
+}
 const keyOfLoginSecret = (secret: string) => keyFrom(bytesOf(secret.toUpperCase()), CODE, "veynode-code-seal-key");
 export const sealForLogin = async (root: string, secret: string): Promise<string> =>
   // Its letters, not its bytes, unlike the other copies.

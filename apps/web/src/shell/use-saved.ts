@@ -26,6 +26,7 @@ type Preference =
   | "desktop-microphone"
   | "desktop-shortcuts"
   | "desktop-zoom-hint"
+  | "unsaved-code"
 
 /** Where a preference is in `localStorage`. */
 export const savedKey = (preference: Preference) => KEPT_AS + preference

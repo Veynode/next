@@ -77,7 +77,7 @@ test("a person's devices sign in, find and reach one another, and one that is re
   const first = await mac.client.signUp({ email, password });
   expect(first).toEqual({ state: "in", recoveryCode: expect.stringMatching(/^(\w{4}-){5}\w{4}$/) as string });
   const { code } = await mac.client.loginCode();
-  expect(code).toEndWith(` --server ${url}`);
+  expect(code.replace(` --server ${url}`, "")).toMatch(/^vn_[A-Z2-7]{26}$/);
   expect(await mini.client.peek({ code: `vn login ${code}` })).toEqual({ email });
   await mini.client.join({ code: `vn login ${code}` });
   expect(await mini.client.join({ code }).catch((error: Error) => error.message)).toContain("not valid any more");
@@ -142,6 +142,22 @@ test("a computer that was removed does not come back with a session or a login c
   expect((await phone.client.read())!.devices.map(({ name }) => name).toSorted()).toEqual(["Mac", "Phone"]);
 });
 
+test("a gateway that makes the login codes itself gets a computer in too", async () => {
+  const [mac, mini] = [device("computer", "Mac"), device("computer", "Mini")];
+  await mac.client.signUp({ email: "hal@example.com", password });
+  const { fetch: whole } = globalThis;
+  globalThis.fetch = ((at: string, init: RequestInit) => {
+    if (!at.endsWith("/login-code")) return whole(at, init);
+    const { sealed } = JSON.parse(init.body as string) as { sealed: string };
+    return whole(at, { ...init, body: JSON.stringify({ sealed }) });
+  }) as typeof fetch;
+  const { code } = await mac.client.loginCode();
+  globalThis.fetch = whole;
+  expect(code).toMatch(/^vn_[A-Z2-7]{32}\.[A-Z2-7]{32} /);
+  await mini.client.join({ code });
+  expect((await mac.client.read())!.devices).toHaveLength(2);
+});
+
 test("a computer that asks on the page gets a login code that no other one can open", async () => {
   const [phone, mini] = [device("browser", "Phone"), device("computer", "Mini")];
   const eve = "eve-on-page@example.com";
@@ -154,7 +170,10 @@ test("a computer that asks on the page gets a login code that no other one can o
     await globalThis.fetch(`${url}/api/login/take`, { method: "POST", body: JSON.stringify({ to: key }) })
   ).json()) as { sealed: string };
   expect(await (await createHandedKey()).open(sealed)).toBeUndefined();
-  await mini.client.join({ code: await code(), gateway: url });
+  const handed = await code();
+  // A computer that was not updated reads no short one.
+  expect(handed).toMatch(/^vn_[A-Z2-7]{32}\./);
+  await mini.client.join({ code: handed, gateway: url });
   expect((await phone.client.read())!.devices.map(({ name }) => name).toSorted()).toEqual(["Mini", "Phone"]);
 });
 

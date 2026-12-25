@@ -3,7 +3,7 @@ import {
   createHandedKey,
   createIdentity,
   createKeptIdentity,
-  createLoginSecret,
+  createShortLogin,
   createRecoveryCode,
   createRoot,
   createWrapKey,
@@ -16,6 +16,7 @@ import {
   keyOfRecoveryCode,
   keysOfPasskey,
   keysOfPassword,
+  halvesOfLogin,
   openForLogin,
   openName,
   openSignIn,
@@ -50,7 +51,7 @@ import {
 } from "@veynode/protocol";
 
 import { type Answer, Ask, Refused } from "./gateway-ask";
-import { readGateway, readLogin, writeLogin } from "./login-line";
+import { type LoginCode, readGateway, readLogin, writeLogin } from "./login-line";
 import { readAsker, SCAN_MS, scanPage } from "./page-login";
 
 /** What a device keeps of the account it is signed in to. */
@@ -241,11 +242,19 @@ export class AccountClient {
   }
 
   async loginCode(): Promise<Results["account/login_code"]> {
+    const { login, short, until } = await this.#makeLogin();
+    return { code: writeLogin(login, short), until };
+  }
+
+  async #makeLogin(): Promise<{ login: LoginCode; short: string | undefined; until: number }> {
     const { ask, gateway } = this.#signedIn();
-    const secret = createLoginSecret();
+    const short = createShortLogin();
+    const { code, secret } = halvesOfLogin(short);
     const sealed = await sealForLogin(await this.#root(), secret);
-    const { said } = await ask.post<{ code: string; expiresAt: number }>("/api/auth/login-code", { sealed });
-    return { code: writeLogin({ code: said.code, secret, gateway }), until: said.expiresAt };
+    const { said } = await ask.post<{ code: string; expiresAt: number }>("/api/auth/login-code", { sealed, code });
+    // A gateway that is too old for that makes a code of its own: then both halves have to be carried.
+    const login = { code: said.code, secret, gateway };
+    return { login, short: said.code === code ? short : undefined, until: said.expiresAt };
   }
 
   /** For a phone to scan: see `askByScan`. */
@@ -273,8 +282,9 @@ export class AccountClient {
 
   /** Lets in the device that asks with this key, where `vn login` or a phone waits: see `askOnPage` and `askByScan`. */
   async letIn({ key }: Params<"account/let_in">): Promise<void> {
-    const { code } = await this.loginCode();
-    await this.#signedIn().ask.post("/api/login/hand", { to: key, sealed: await sealHanded(code, key) });
+    // Nobody sees it, and the one that waits may be too old for a short one.
+    const { login } = await this.#makeLogin();
+    await this.#signedIn().ask.post("/api/login/hand", { to: key, sealed: await sealHanded(writeLogin(login), key) });
   }
 
   async peek({ code, gateway }: Params<"account/peek">): Promise<{ email: string }> {

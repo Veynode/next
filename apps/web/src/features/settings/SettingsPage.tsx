@@ -7,6 +7,7 @@ import { useNodes } from "../../data/node"
 import { type SettingsPart, settingsPages, useAppNavigator } from "../../navigation"
 import { Dot } from "../../shell/Dot"
 import { Page } from "../../shell/Page"
+import { countRunning, hasRunning, runningOn } from "../../shell/running"
 import { hasScheduled, markOf, scheduledOn } from "../../shell/scheduled"
 import { PartAction, PartIcon, partNames, parts, PartView } from "./parts"
 import { Rows } from "./Rows"
@@ -22,6 +23,14 @@ export function SettingsPage() {
     <Page>
       <div className={`${column} gap-4`}>
         <Rows>
+          {hasRunning(places) && (
+            <Way
+              icon={<Sticker kind="hourglass" size="row" />}
+              name="Running"
+              mark={<span className="text-muted-foreground tabular-nums">{countRunning(runningOn(places)) || ""}</span>}
+              to={<Link to={navigator.href("/running")} />}
+            />
+          )}
           {hasScheduled(places) && (
             <Way
               icon={<Sticker kind="calendar" size="row" />}

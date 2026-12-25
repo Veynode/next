@@ -20,7 +20,8 @@ const endOf = ({ until }: { until: number }) => until - SPARE_MS
 /** Who has copied it and still waits after this long is told where to look. */
 const LONG_MS = 60_000
 
-const onUnix = (code: string) => `${INSTALL} VEYNODE_LOGIN_CODE='${code}' sh`
+/** In quotes only where a shell would make something else of the gateway's address, such as http://[::1]. */
+const onUnix = (code: string) => `${INSTALL} sh -s -- ${/[[\]~]/.test(code) ? `'${code}'` : code}`
 const onWindows = (code: string) => `$env:VEYNODE_LOGIN_CODE='${code}'; ${INSTALL_WINDOWS}`
 
 /** For a coding agent that runs on that computer. Its shell may have no terminal: then nobody is asked anything. */
@@ -103,7 +104,7 @@ export function AddComputer() {
           </Way>
         </TabsContent>
       </Tabs>
-      <p className="px-3 text-muted-foreground [&_b]:font-medium [&_b]:text-foreground">
+      <p className="px-3 text-sm text-muted-foreground [&_b]:font-medium [&_b]:text-foreground">
         If the terminal asks whether to add or move this computer, it waits for you: type <b>y</b> and press Enter.
       </p>
       {error && code === undefined ? (
@@ -166,7 +167,8 @@ function Way({ children, code, around, button = "Copy command", onCopied }: WayP
           onCopied()
         }}
       >
-        {around(code?.replace(/^(vn_.{4})\S+/, "$1…") ?? "…")}
+        {/* With a word joiner after each hyphen, or a line could end within `-s`. Copied is the text without. */}
+        {around(code?.replace(/^(vn_.{4})\S+/, "$1…") ?? "…").replace(/-(?=\w)/g, "-\u2060")}
       </code>
       <Button
         size="lg"

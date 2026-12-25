@@ -7,6 +7,7 @@ import { usePageIsOld } from "../../data/new-page"
 import { useNode, useNodes } from "../../data/node"
 import { hasUpdate, tooOld } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
+import { unsavedCode } from "../../shell/account"
 import { computerUsers } from "../../shell/computer-use"
 import { later } from "../../shell/later"
 import { NavRow } from "../../shell/NavRow"
@@ -26,6 +27,10 @@ const SessionList = later(getSessionList, <SessionListSkeleton />)
 /** Seldom there. */
 const UsedComputers = later(async () => (await import("./UsedComputers")).UsedComputers, null)
 
+const CodeNotice = later(async () => (await import("./CodeNotice")).CodeNotice, null)
+/** Counts what runs. Until then its place is there. */
+const RunningRow = later(async () => (await import("./RunningRow")).RunningRow, <li className="h-8" />)
+
 const LostNotice = later(async () => (await import("./LostNotice")).LostNotice, null)
 const PhoneNotice = later(async () => (await import("./PhoneNotice")).PhoneNotice, null)
 const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNotice, null)
@@ -34,9 +39,9 @@ const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNo
 const Content = motion.create(SidebarContent)
 
 /**
- * The app's list: the sidebar on a wide screen, the first page on a phone. New, Search, Overview, Tabs, Scheduled,
- * Marketplace and Settings, then the conversations. On a phone four of them float over the foot of the list, in reach of the thumb: Scheduled and
- * Marketplace are at the top of Settings there, and Overview would have the same chats twice. The list there has the computers, and each chat what it said or asks.
+ * The app's list: the sidebar on a wide screen, the first page on a phone. New, Search, Overview, Tabs, Running,
+ * Scheduled, Marketplace and Settings, then the conversations. On a phone four of them float over the foot of the list, in reach of the thumb: Running,
+ * Scheduled and Marketplace are at the top of Settings there, and Overview would have the same chats twice. The list there has the computers, and each chat what it said or asks.
  * The sidebar can be folded to its icons, and then has the folders of the conversations
  * (`FoldedFolders`); what has no icon hides, with `group-data-[collapsible=icon]:hidden`.
  */
@@ -47,6 +52,7 @@ export function ChatsPage() {
   const pageIsOld = usePageIsOld()
   const hasUpdates = pageIsOld || places.some(hasUpdate)
   const wasOffered = useAtomValue(phoneOffered)
+  const isUnsaved = useAtomValue(unsavedCode) !== undefined
   // While the computers say what is in it, not after.
   useEffect(() => void getSessionList().catch(() => {}), [])
   // On a wide screen the page beside the list says it.
@@ -78,6 +84,7 @@ export function ChatsPage() {
         />
       )}
       <GlobalRow />
+      {!phone && places.some(({ view }) => view.running) && <RunningRow />}
       {!phone && hasScheduled(places) && (
         <NavRow
           page="/scheduled"
@@ -119,7 +126,8 @@ export function ChatsPage() {
       {places.some((place) => computerUsers(place).length > 0) && <UsedComputers />}
       {hasUpdates && <UpdateNotice />}
       {/* One card at a time. */}
-      {!hasUpdates && !phone && !wasOffered && status === "online" && <PhoneNotice />}
+      {!hasUpdates && !phone && isUnsaved && status === "online" && <CodeNotice />}
+      {!hasUpdates && !phone && !isUnsaved && !wasOffered && status === "online" && <PhoneNotice />}
       {/* One that is too old has the notice above. */}
       {lost && sessions.length > 0 && tooOld(lost.view) !== "computer" && <LostNotice place={lost} canTry={phone} />}
       {phone && <nav data-slot="dock">{pages}</nav>}

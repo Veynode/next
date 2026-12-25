@@ -496,7 +496,11 @@ export class NodeStore {
 
   /** What the person did to the tabs shows at once: one that was dropped must not jump back until the node knows. */
   #showTabs(sessionId: string, change: (tabs: BenchTab[]) => BenchTab[]): void {
-    const { global } = this.#known
+    const { global, running } = this.#known
+    if (running?.some((one) => one.sessionId === sessionId))
+      this.#show({
+        running: running.map((one) => (one.sessionId === sessionId ? { ...one, tabs: change(one.tabs) } : one)),
+      })
     if (global?.session.id === sessionId)
       this.#show({ global: { ...global, bench: { ...global.bench, tabs: change(global.bench.tabs) } } })
     this.#sessions.changeTabs(sessionId, change)

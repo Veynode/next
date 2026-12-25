@@ -62,7 +62,7 @@ export function SignIn({ onDone, token }: SignInProps) {
       toast.error("This email has an account already. Sign in to it")
       setStep("in")
     } else if (said.state !== "in") setStep(said.state === "verify" ? "verify" : "lost")
-    else if (said.recoveryCode !== undefined) setRecoveryCode(said.recoveryCode)
+    else if (said.recoveryCode !== undefined) setRecoveryCode({ code: said.recoveryCode, email: written.email ?? "" })
     else ending.mutate()
   }
   const entering = useMutation({
@@ -149,16 +149,24 @@ export function SignIn({ onDone, token }: SignInProps) {
           <Heading title="Sign in to Veynode" />
           <Form {...formOf("Sign in", signIn)}>
             {email()}
-            <PasswordField ref={field} autoComplete="current-password" required />
+            <PasswordField
+              ref={field}
+              autoComplete="current-password"
+              required
+              aside={<Inline onClick={() => setStep("forgot")}>Forgot password?</Inline>}
+            />
             {gateway}
           </Form>
           {PasskeyButton && <PasskeyButton disabled={entering.isPending} onSignedIn={goOn} />}
-          <Others>
-            <Quiet onClick={() => setStep("up")}>Create an account</Quiet>
-            <Quiet onClick={() => setStep("forgot")}>Forgot password?</Quiet>
-            {/* This page is from its own. */}
-            {!HOSTED && !hasGateway && <Quiet onClick={() => setHasGateway(true)}>Use another gateway</Quiet>}
-          </Others>
+          <Other ask="New to Veynode?" onClick={() => setStep("up")}>
+            Create an account
+          </Other>
+          {/* This page is from its own. */}
+          {!HOSTED && !hasGateway && (
+            <Others>
+              <Quiet onClick={() => setHasGateway(true)}>Use another gateway</Quiet>
+            </Others>
+          )}
         </Column>
       )
     case "up":
@@ -176,7 +184,9 @@ export function SignIn({ onDone, token }: SignInProps) {
             {newPassword("Password")}
             {gateway}
           </Form>
-          <Others>{back}</Others>
+          <Other ask="Have an account?" onClick={() => setStep("in")}>
+            Sign in
+          </Other>
         </Column>
       )
     case "verify":
@@ -340,6 +350,16 @@ const Column = ({ isFirst = false, children }: { isFirst?: boolean; children: Re
 /** The other ways on. */
 const Others = ({ children }: { children: ReactNode }) => (
   <div className="flex flex-wrap justify-center gap-x-1">{children}</div>
+)
+/** A button in a line of words. */
+const Inline = (props: ComponentProps<typeof Button>) => (
+  <Button variant="link" className="p-0 [--control:20px]" {...props} />
+)
+/** The one other way that most take. */
+const Other = ({ ask, ...button }: { ask: string } & ComponentProps<typeof Button>) => (
+  <p className="flex flex-wrap items-center justify-center gap-x-1.5 pt-1 text-sm text-muted-foreground">
+    {ask} <Inline {...button} />
+  </p>
 )
 const Quiet = (props: ComponentProps<typeof Button>) => (
   <Button variant="ghost" className="text-muted-foreground" {...props} />

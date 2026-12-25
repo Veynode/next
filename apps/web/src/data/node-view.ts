@@ -8,6 +8,7 @@ import {
   type FolderIcons,
   type GlobalTabs,
   type McpServerInfo,
+  type Running,
   type ScheduledTask,
   type Session,
   type Update,
@@ -63,6 +64,8 @@ export type NodeView = {
   scheduled: ScheduledTask[] | undefined
   /** Undefined until it said so. */
   global: GlobalTabs | undefined
+  /** What runs beside its chats, some of which may be gone or have nothing any more: see shell/running.ts. Undefined until it said so, and from one before 79. */
+  running: Running[] | undefined
 }
 
 export const nothingYet: NodeView = {
@@ -88,6 +91,7 @@ export const nothingYet: NodeView = {
   update: undefined,
   scheduled: undefined,
   global: undefined,
+  running: undefined,
 }
 /** What a browser keeps of its own may be from an older version, without every setting. Then the usual one holds. */
 const wholeConfig = (config: Config): Config => ({
@@ -127,6 +131,7 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
         update: event.update,
         scheduled: event.scheduled,
         global: event.global,
+        running: event.running,
       }
     case "session": {
       const { session } = event
@@ -135,6 +140,10 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
     }
     case "session_removed":
       return inLists([...known.sessions, ...known.sides].filter(({ id }) => id !== event.sessionId))
+    case "running": {
+      const { running } = event
+      return { running: [...(known.running ?? []).filter((one) => one.sessionId !== running.sessionId), running] }
+    }
     case "agents":
       return { agents: event.agents, removedAgents: event.removedAgents }
     case "agent_sign_in":

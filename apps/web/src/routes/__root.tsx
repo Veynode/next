@@ -22,7 +22,7 @@ import { createQueryClient } from "../data/queries"
 import { askedLinkAtom } from "../features/bench/asked-link"
 import { createAppNavigator, NOT_FOUND } from "../navigation"
 import { overlays } from "../overlays"
-import { newRecoveryCode } from "../shell/account"
+import { unsavedCode } from "../shell/account"
 import { useAppMicrophones } from "../shell/app-microphones"
 import { AppError } from "../shell/Page"
 import { later, loadTheRest } from "../shell/later"
@@ -151,8 +151,9 @@ function Live({ isSeen }: { isSeen: boolean }) {
   const { computers } = useNode()
   // Each has to be seen to its end, also by whoever is signed in and has computers.
   const isLed = useAtomValue(mailedLink) !== undefined
-  const hasNewCode = useAtomValue(newRecoveryCode) !== undefined
-  const isAtGate = HOSTED && (computers.length === 0 || isLed || hasNewCode)
+  // Shown now, or never seen to be saved.
+  const hasUnsavedCode = useAtomValue(unsavedCode) !== undefined
+  const isAtGate = HOSTED && (computers.length === 0 || isLed || hasUnsavedCode)
   // On a slow line the rest would hold up the sign-in, which needs none of it.
   const wantsRest = !isAtGate || isSeen
   // The font of code (`--font-mono`), before a talk is drawn: when it comes later, the heights of all rows are worked out

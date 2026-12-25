@@ -12,15 +12,20 @@ export function PasskeyButton({ disabled, onSignedIn }: PasskeyButtonProps) {
   const entering = useMutation({ mutationFn: signInWithPasskey, onSuccess: onSignedIn })
   if (!hasPasskeys()) return null
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="lg"
-      disabled={disabled || entering.isPending}
-      onClick={() => entering.mutate()}
-    >
-      {entering.isPending ? <Spinner /> : <KeyRoundIcon />}
-      Sign in with a passkey
-    </Button>
+    <>
+      <div className="flex items-center gap-3 text-sm text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+        or
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="lg"
+        disabled={disabled || entering.isPending}
+        onClick={() => entering.mutate()}
+      >
+        {entering.isPending ? <Spinner /> : <KeyRoundIcon />}
+        Sign in with a passkey
+      </Button>
+    </>
   )
 }

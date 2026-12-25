@@ -402,9 +402,20 @@ html[data-pressed] :where(a, button):focus-visible {
     font-weight: 600;
   }
 }
-/* What is empty until the person fills it: a line says where it is, for a grey ground hardly shows on white. A select
-   says it with its words and its arrow. */
-:is([data-slot="input"], [data-slot="textarea"]),
+/* A field is a soft ground with a light line where that ends, which also shows on a grey card. It has its name over it, so
+   it need not be the darkest thing on a page. The one that is written in is white, with a line in the accent. */
+:is([data-slot="input"], [data-slot="textarea"]) {
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--foreground) 4%, var(--raised));
+}
+:is([data-slot="input"], [data-slot="textarea"]):where(
+    :not([data-bare], [data-quiet], [data-filled], [data-slot="search"] > *)
+  ):focus {
+  border-color: var(--primary);
+  background: var(--raised);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent);
+}
+/* An empty box or circle has nothing but its line to say where it is. */
 :is([data-slot="checkbox"], [data-slot="radio-group-item"]):not([data-checked], [data-indeterminate]) {
   border-color: var(--faint);
   background: var(--raised);
@@ -414,11 +425,12 @@ html[data-pressed] :where(a, button):focus-visible {
 }
 [data-slot="input"][data-bare] {
   border-color: transparent;
+  background: var(--raised);
 }
 /* One in a toolbar is there all the time, and one alone on a page is no news: the ground says that it is a field, and its
    line only where that ends. */
 [data-slot="input"][data-quiet] {
-  border-color: var(--border);
+  background: var(--raised);
 }
 /* An address over a page, as a browser has it: a ground and no line, until the person writes in it. */
 [data-slot="input"][data-filled] {

@@ -1,6 +1,5 @@
 import { createElement } from "react"
 
-import { DeleteDialog } from "./features/agents/DeleteDialog"
 import { RenameDialog } from "./features/agents/RenameDialog"
 import { later, WaitingDialog } from "./shell/later"
 
@@ -34,7 +33,7 @@ export const overlays = {
   "delete-account": {
     view: later(async () => (await import("./features/settings/DeleteAccountDialog")).DeleteAccountDialog, WAITING),
   },
-  "delete-chat": { view: DeleteDialog },
+  "delete-chat": { view: later(async () => (await import("./features/agents/DeleteDialog")).DeleteDialog, WAITING) },
   "desktop-guide": { view: later(async () => (await import("./features/desktop/GuideDialog")).GuideDialog, WAITING) },
   "desktop-shortcuts": {
     view: later(async () => (await import("./features/desktop/ShortcutsDialog")).ShortcutsDialog, WAITING),

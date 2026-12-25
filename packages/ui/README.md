@@ -65,7 +65,7 @@ A page says which part it takes and where that goes. It never says how high a co
 - **Words** are 12, 14, 16, 17 or 24px: `text-xs`, `sm`, `base`, `lg`, `2xl`. In a chat (`data-slot="transcript"`) `base` is 15 on a wide screen, and 16 on a phone.
 - **Layers** `--layer-*`: page, divider, carried, overlay, picture, toast, splash.
 - **Times and curves** `--dur-*`, `--ease-*` in `styles/motion.css`, and the same in `motion/tokens.ts`. A class with `transition` in it takes `tint` by itself.
-- **Colours are readable.** Words are 4.5:1 on what is under them, also the white ones on each accent and a state's on its tint; the line of a field or an empty circle (`--faint`) is 3:1. A search has a magnifier instead of a line (`SearchInput`). The accent is a ground, not a colour for words: a link is `--link`. There is one red, `--failed`; `--destructive` is its name in shadcn.
+- **Colours are readable.** Words are 4.5:1 on what is under them, also the white ones on each accent and a state's on its tint; the line of an empty box or circle (`--faint`) is 3:1. A field is a soft ground with a light line, less than 3:1, so it always has its name over it or words in it; the one that is written in has a line in the accent. A search has a magnifier instead (`SearchInput`). The accent is a ground, not a colour for words: a link is `--link`. There is one red, `--failed`; `--destructive` is its name in shadcn.
 - **One ring says where the keyboard is**, the same for everything: a part brings none of its own. What fills a card, or its top, has the card's corners (`border-radius: inherit`), or the card would cut the ring's.
 - **`Notice` is the line of news** over or under what it is about ("Not connected"), with what can be done about it at its end.
 

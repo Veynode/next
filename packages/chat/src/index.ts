@@ -13,7 +13,7 @@ export { wordsThatShine } from "./agent/ultracode"
 export { AgentTranscript, type AgentTranscriptProps } from "./agent/AgentTranscript"
 export type { RowParts } from "./agent/RowContexts"
 export { StepsDialog } from "./agent/StepsDialog"
-export { tasksOf } from "./agent/background"
+export { saidOf, tasksOf } from "./agent/background"
 export { EditingLine } from "./agent/EditingLine"
 export type { SentActions } from "./agent/SentEnd"
 export { BackgroundShelf, type Using } from "./agent/BackgroundShelf"
@@ -32,6 +32,7 @@ export {
   unsentId,
   unsentPicturesOf,
 } from "./agent/pictures"
+export { spent, useSeconds } from "./parts/Elapsed"
 export { TakeoverBar } from "./parts/TakeoverBar"
 export { AppCard, AppIconContext, AppsContext } from "./apps/AppCard"
 export { MentionIconContext } from "./agent/mentions"

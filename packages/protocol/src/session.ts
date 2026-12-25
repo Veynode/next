@@ -332,6 +332,16 @@ export const canSend = (tab: BenchTab): boolean => canMove(tab) && !(tab.kind ==
 /** `over`: it came to nothing, or another one took its place. There is no page any more then, nor once it is done. */
 export type TabSignIn = { server: string; is: "going" | "done" | "over" };
 
+/** Whether something goes on in it, or may, while nobody looks. The other kinds only show what is there. */
+export const canRun = ({ kind }: BenchTab): boolean =>
+  kind !== "blank" && kind !== "details" && kind !== "files" && kind !== "file";
+
+/**
+ * What runs beside a chat, for the pages that do not have it open: what its agent does in the background, and the tabs
+ * that `canRun`. A workflow is without its agents and phases, and a web page without its icon: both would be told often.
+ */
+export type Running = { sessionId: string; tasks: BackgroundTask[]; tabs: BenchTab[] };
+
 /**
  * What the page Tabs has of this computer: the tabs that belong to no chat. In the code they are Global, as each chat has
  * tabs too. They are the bench of a session that is in no list and has nothing else, so what is asked about a tab is

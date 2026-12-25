@@ -37,6 +37,7 @@ import { logAfter, logBefore, logFrom, pick } from "./acp/parts";
 import { toldState } from "./acp/session-state";
 import { partOf, pictureIn, withoutPictures } from "./acp/pictures";
 import { lastMessage } from "./acp/last-words";
+import { RunningBoard } from "./acp/running";
 import { isNothing, Scheduled } from "./acp/scheduled";
 import { Sessions } from "./acp/sessions";
 import type { Desktop } from "./bench/desktop";
@@ -405,6 +406,15 @@ export function serve(options: ServerOptions) {
     onChange: () => toAll({ event: "scheduled", scheduled: scheduled.told() }),
   });
 
+  const running = new RunningBoard(
+    { all: () => sessions.list().map(({ id }) => sessions.get(id)), find: (id) => sessions.find(id) },
+    (now) => toAll({ event: "running", running: now }),
+  );
+  /** Not before a page is there: the sessions may say something while they are read. Those of Global are in `global`. */
+  const lookAtRunning = (sessionId: string) => {
+    if (sockets.size > 0 && sessionId !== sessions.global.session.id) running.look(sessionId);
+  };
+
   const sessions = new Sessions(
     {
       agents,
@@ -430,6 +440,8 @@ export function serve(options: ServerOptions) {
       onSession: (session) => {
         live.flush(session.id);
         toAll({ event: "session", session });
+        // With its first prompt it is a chat.
+        lookAtRunning(session.id);
         // It may change the session once more.
         notices.hear(session);
       },
@@ -441,6 +453,7 @@ export function serve(options: ServerOptions) {
           const now = bench ? { ...told, bench: benchFor(socket, bench) } : told;
           send(socket, { event: "state", sessionId, state: now });
         }
+        if (bench || state.tasks) lookAtRunning(sessionId);
         // Every page shows them.
         if (bench && sessionId === sessions.global.session.id)
           for (const socket of sockets) send(socket, { event: "global", bench: benchFor(socket, bench) });
@@ -453,6 +466,7 @@ export function serve(options: ServerOptions) {
       onRemoved: (sessionId) => {
         live.forget(sessionId);
         notices.forget(sessionId);
+        running.forget(sessionId);
         toAll({ event: "session_removed", sessionId });
       },
     },
@@ -1055,6 +1069,7 @@ export function serve(options: ServerOptions) {
       removedAgents: agents.removed(),
       sessions: sessions.list(),
       global: { session: sessions.global.session, bench: benchFor(socket, sessions.global.bench.state) },
+      running: running.all(),
       folderIcons: folderIcons.all(),
       servers: servers.list(),
       config: config.get(),

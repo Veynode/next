@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 
 import {
+  createShortLogin,
+  halvesOfLogin,
   importWrapKey,
   isRoot,
   keyOfNames,
@@ -45,6 +47,13 @@ test("so do its login codes, its recovery code and the names of its computers", 
   const typed = await keyOfRecoveryCode("ol23 4567-89ab-cdef-ghjk-mnpq", ACCOUNT);
   expect(await unwrapRoot(wrapped, typed!)).toBe(ROOT);
   expect(await keyOfRecoveryCode("0123-4567", ACCOUNT)).toBeUndefined();
+});
+
+test("a short login code always makes the same two halves, however it is typed", () => {
+  const halves = halvesOfLogin(`vn_${"A".repeat(26)}`);
+  expect(halves).toEqual({ code: "vn_XGGQFDOZX3RRXVQYLLNFLAQZ3GMTZ3PV", secret: "W5BOKQQ63OMXE6BMMZZDWOZL3LST5USH" });
+  expect(halvesOfLogin(`VN_${"a".repeat(26)}`)).toEqual(halves);
+  expect(createShortLogin()).toMatch(/^vn_[A-Z2-7]{26}$/);
 });
 
 test("a passkey finds and opens its own copy, and with it what signs in", async () => {

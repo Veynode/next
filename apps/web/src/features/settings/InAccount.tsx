@@ -6,8 +6,9 @@ import { useAtomValue } from "jotai"
 import type { ReactNode } from "react"
 
 import { node } from "../../data/node"
-import { accountQuery, newRecoveryCode } from "../../shell/account"
+import { accountQuery, newRecoveryCode, unsavedCode } from "../../shell/account"
 import { SignIn } from "../../shell/SignIn"
+import { UnsavedCode } from "../../shell/UnsavedCode"
 import { Row, Rows } from "./Rows"
 
 /** What is only for who is signed in, or the way there. */
@@ -15,9 +16,10 @@ export function InAccount({ children }: { children: (account: MyAccount) => Reac
   const { data: account, error } = useQuery(accountQuery)
   // A new account may be known here before the person has its code.
   const isNew = useAtomValue(newRecoveryCode) !== undefined
+  const isUnsaved = useAtomValue(unsavedCode) !== undefined
   // Nothing to do when it is done: the account is there then.
   if (account === null || isNew) return <SignIn onDone={() => {}} />
-  if (account) return children(account)
+  if (account) return isUnsaved ? <UnsavedCode email={account.email} /> : children(account)
   return (
     <Rows>
       <Row
