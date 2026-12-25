@@ -31,7 +31,7 @@ import { sessionPages, useAppNavigator } from "../../../navigation"
 import { AgentIcon } from "../../../shell/AgentIcon"
 import { SessionAppIcon } from "../../../shell/AppIcon"
 import { connected } from "../../../shell/connected"
-import { ComputersInUse } from "../../../shell/ComputerUseNotice"
+import { ComputersNotAllowed } from "../../../shell/ComputerUseNotice"
 import { ConnectionLine } from "../../../shell/ConnectionLine"
 import { startLike } from "../../../shell/new-chat"
 import { NotConnected } from "../../../shell/NotConnected"
@@ -43,8 +43,8 @@ import { useOpenFile } from "../use-open-file"
 import { useBringTab, useOpenTab } from "../use-tabs"
 import { useQuota } from "../use-quota"
 import { shownItemAtom, useTaskActions } from "../use-tasks"
-import { AtWorkNotice } from "./AtWorkNotice"
-import { useAtWorkBeside, useShowAtWork } from "./use-at-work"
+import { useUsing } from "./use-using"
+import { useAtWorkBeside } from "./use-at-work"
 import { AppInTalkContext, useAppInTalk } from "./app-in-talk"
 import { useOpenSteps } from "./StepsOverlay"
 import { Talk } from "./Talk"
@@ -104,7 +104,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   }
   const takeQueue = () => void takeBack(state.queue.map(({ id }) => id))
   const isSide = session.parentSessionId !== undefined
-  const atWork = useShowAtWork(sessionId)
+  const using = useUsing(sessionId)
   // It may not be installed any more.
   const { agent: agentId = "" } = session
   const agent = [...agents, ...removedAgents].find(({ id }) => id === agentId) ?? { id: agentId, name: agentId }
@@ -168,27 +168,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
               {takeovers.isHere && isOnScreen && takeovers.taken === session.takeover?.requestId && (
                 <TakeoverNotice session={session} className="mx-auto mb-2 w-full max-w-3xl" />
               )}
-              <ComputersInUse
-                sessionId={sessionId}
-                className="mx-auto mb-2 w-full max-w-3xl"
-                onShow={({ view }) =>
-                  atWork?.tab.kind === "desktop"
-                    ? view === place.view
-                      ? atWork.show
-                      : undefined
-                    : atWork?.tab.kind === "screen" && atWork.tab.of === view.global?.session.id
-                      ? atWork.show
-                      : undefined
-                }
-              />
-              {atWork && atWork.tab.kind !== "desktop" && atWork.tab.kind !== "screen" && (
-                <AtWorkNotice
-                  sessionId={sessionId}
-                  tab={atWork.tab}
-                  onShow={atWork.show}
-                  className="mx-auto mb-2 w-full max-w-3xl"
-                />
-              )}
+              <ComputersNotAllowed sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
               {!isSide && <SideChatNotice sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />}
               <BackgroundShelf
                 tasks={loaded && !gone ? state.tasks : undefined}
@@ -198,6 +178,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                 onStop={onStopTask}
                 onSee={onSeeTasks}
                 onWorkflow={(id) => show({ sessionId, id })}
+                using={using}
                 instead={{ isShown: newsOf(place) !== undefined, line: <ConnectionLine place={place} /> }}
               />
               <Writing

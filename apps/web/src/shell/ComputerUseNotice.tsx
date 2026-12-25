@@ -13,13 +13,10 @@ export function ComputerUseNotice({
   place,
   sessionId,
   className = "",
-  onShow,
 }: {
   place: Place
   sessionId: string
   className?: string
-  /** Goes to its screen. */
-  onShow?: (() => void) | undefined
 }) {
   const user = computerUsers(place).find((one) => one.sessionId === sessionId)
   const { sessions } = useNodes()
@@ -37,11 +34,6 @@ export function ComputerUseNotice({
           ? `macOS does not allow computer use ${isHere ? "yet" : `on ${place.name}`}`
           : `Using ${isHere ? "this computer" : place.name}`}
       </span>
-      {onShow && !isBlocked && (
-        <Button size="sm" variant="outline" onClick={onShow}>
-          Show
-        </Button>
-      )}
       {(isHere || !isBlocked) && (
         <Button size="sm" variant="outline" disabled={isStopping} onClick={isBlocked ? openSettings : stop}>
           {isBlocked ? "Allow" : "Stop"}
@@ -51,20 +43,10 @@ export function ComputerUseNotice({
   )
 }
 
-/** The same for each computer that the agent of this chat uses: its own, and others. */
-export function ComputersInUse({
-  sessionId,
-  className,
-  onShow,
-}: {
-  sessionId: string
-  className: string
-  onShow: (place: Place) => (() => void) | undefined
-}) {
+/** Each computer that the agent of this chat wanted to use and may not. Those it does use are said on the composer. */
+export function ComputersNotAllowed({ sessionId, className }: { sessionId: string; className: string }) {
   const { places } = useNodes()
   return places
-    .filter((place) => computerUsers(place).some((user) => user.sessionId === sessionId))
-    .map((place) => (
-      <ComputerUseNotice key={placeKey(place)} {...{ place, sessionId, className }} onShow={onShow(place)} />
-    ))
+    .filter((place) => computerUsers(place).some((user) => user.sessionId === sessionId && user.isBlocked))
+    .map((place) => <ComputerUseNotice key={placeKey(place)} {...{ place, sessionId, className }} />)
 }
