@@ -470,7 +470,7 @@ function fromMac(patience = 0) {
     });
   /** What this computer runs for it. */
   const mini = { forOthers: start(), restart: () => void (mini.forOthers = start()) };
-  const other: OtherComputer = {
+  const other = {
     ...{ id: "mini", name: "Mini", said: "Mini", look: async () => undefined, global: () => undefined },
     run: async (params) => {
       const answer = await mini.forOthers.run(mac.line, params);
@@ -478,7 +478,7 @@ function fromMac(patience = 0) {
       return answer;
     },
     release: (params) => mini.forOthers.release(params),
-  };
+  } satisfies Partial<OtherComputer> as unknown as OtherComputer;
   const own = new Computer({ program: undefined, isOn: () => false, held: () => undefined, kept, onChange: () => {} });
   const screens = new Screens({
     ...{ own, name: () => mac.name, others: () => (mac.others ? [other] : []) },

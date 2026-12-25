@@ -93,8 +93,8 @@ where to click: their chats (list_chats, read_chat, rename_chat, archive_chats, 
 
 const ONLY_THEIRS =
   "Only the person: the account, its devices and " +
-  "passkeys (Settings, Account); signing in to an agent (Settings, Agents) or an MCP server, and the keys of one " +
-  "(Settings, MCP servers)";
+  "passkeys (Settings, Account); signing in to an agent (Settings, Agents) or an MCP server, the keys of one, and " +
+  "whether agents on their other computers may use it (Settings, MCP servers)";
 
 /** `own`: the chat the agent is in. */
 export function houseTools(house: House, own: string): OwnTool[] {

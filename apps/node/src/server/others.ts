@@ -1,5 +1,14 @@
 import type { Stream } from "@veynode/link";
-import { type Computer, type Method, type NodeMessage, type Params, type Results, speaksWith } from "@veynode/protocol";
+import {
+  type Computer,
+  type McpServerInfo,
+  type Method,
+  type NodeMessage,
+  type Params,
+  type Results,
+  SERVERS_ELSEWHERE_SINCE,
+  speaksWith,
+} from "@veynode/protocol";
 
 import type { OtherComputer } from "../mcp/other-computer";
 
@@ -19,6 +28,7 @@ const REST_MS = 90_000;
 /** So long an agent waits to hear whether it may use the apps there. */
 const LOOK_MS = 10_000;
 const NOT_CONNECTED = "is not connected now";
+const OTHER_VERSION = "has another version of Veynode, and one of the two has to be updated";
 
 /**
  * The other computers, for the agents of this one. One is called when an agent wants something there, and not before: a
@@ -40,6 +50,13 @@ export class Others {
     return this.#options.computers().map(({ id, name: said, online }) => {
       const name = names.has(said.toLowerCase()) ? `${said} (${id.slice(0, 4)})` : said;
       names.add(name.toLowerCase());
+      /** Its line, once it is known that it has requests for its MCP servers. */
+      const toServers = async (): Promise<Line> => {
+        const line = online ? this.#line(id) : undefined;
+        const why = line ? await line.lookForServers() : NOT_CONNECTED;
+        if (!line || why !== undefined) throw new Error(`${name} ${why}`);
+        return line;
+      };
       return {
         id,
         name,
@@ -56,6 +73,28 @@ export class Others {
               .ask("computer_use/release", params)
               .catch(() => {});
         },
+        servers: async () => (await toServers()).servers,
+        askServer: async (method, params) => await (await toServers()).ask(method, params),
+        callServer: async (params, signal) => {
+          const line = await toServers();
+          signal?.throwIfAborted();
+          const call = crypto.randomUUID();
+          const stopped = Promise.withResolvers<never>();
+          const stop = () => {
+            line.ask("server/cancel", { call }).catch(() => {});
+            stopped.reject(signal?.reason);
+          };
+          signal?.addEventListener("abort", stop, { once: true });
+          return await Promise.race([line.ask("server/call", { ...params, call }), stopped.promise]).finally(() =>
+            signal?.removeEventListener("abort", stop),
+          );
+        },
+        // With a line that has ended they were let go of already.
+        letGo: (sessionId) =>
+          void this.#lines
+            .get(id)
+            ?.ask("server/let_go", { sessionId })
+            .catch(() => {}),
       };
     });
   }
@@ -80,6 +119,8 @@ export class Others {
   }
 }
 
+const GONE = "That computer went away";
+
 type Heard = { onStopped: (sessionId: string) => void; onEnd: (isLost: boolean) => void };
 type Waiting = { resolve: (result: never) => void; reject: (error: Error) => void };
 
@@ -92,6 +133,10 @@ class Line {
   /** Why agents cannot use its apps, whatever the person there sets. */
   #never: string | undefined;
   global: string | undefined;
+  /** Why nothing can be asked of its MCP servers. */
+  #noServers: string | undefined;
+  /** These, as it said last. */
+  servers: McpServerInfo[] = [];
   /** Why they cannot now. */
   #why: string | undefined;
   #last = 0;
@@ -109,14 +154,19 @@ class Line {
     stream.onClose = () => this.end(true);
   }
 
-  async look(): Promise<string | undefined> {
+  look(): Promise<string | undefined> {
+    return this.#afterHello(() => this.#why);
+  }
+
+  lookForServers(): Promise<string | undefined> {
+    return this.#afterHello(() => this.#noServers);
+  }
+
+  async #afterHello(why: () => string | undefined): Promise<string | undefined> {
     return await this.#during(async () => {
       const late = Promise.withResolvers<string>();
       const timer = setTimeout(() => late.resolve("does not answer"), LOOK_MS);
-      const said = this.#ready.promise.then(
-        () => this.#why,
-        () => NOT_CONNECTED,
-      );
+      const said = this.#ready.promise.then(why, () => NOT_CONNECTED);
       return await Promise.race([said, late.promise]).finally(() => clearTimeout(timer));
     });
   }
@@ -124,6 +174,8 @@ class Line {
   async ask<M extends Method>(method: M, params: Params<M>): Promise<Results[M]> {
     return await this.#during(async () => {
       await this.#ready.promise;
+      // Nobody would answer.
+      if (this.#ended) throw new Error(GONE);
       const id = ++this.#last;
       return await new Promise<Results[M]>((resolve, reject) => {
         this.#waiting.set(id, { resolve, reject });
@@ -138,8 +190,7 @@ class Line {
     clearTimeout(this.#rest);
     this.#stream.close();
     this.#ready.reject(new Error("That computer cannot be reached"));
-    for (const { reject } of this.#waiting.values())
-      reject(new Error("That computer went away. It may have been done all the same"));
+    for (const { reject } of this.#waiting.values()) reject(new Error(`${GONE}. It may have been done all the same`));
     this.#waiting.clear();
     this.#on.onEnd(isLost);
   }
@@ -165,15 +216,20 @@ class Line {
     }
     switch (message.event) {
       case "hello": {
-        const { hasScreen, config } = message;
+        const { hasScreen, config, protocol, servers } = message;
+        this.servers = servers;
+        if (!speaksWith(message) || protocol < SERVERS_ELSEWHERE_SINCE) this.#noServers = OTHER_VERSION;
         this.global = message.global?.session.id;
-        if (!speaksWith(message)) this.#never = "has another version of Veynode, and one of the two has to be updated";
+        if (!speaksWith(message)) this.#never = OTHER_VERSION;
         else if (!hasScreen) this.#never = "has no apps that agents can use";
         this.#hear({ event: "config", config });
         return this.#ready.resolve();
       }
       case "config":
         this.#why = this.#never ?? (message.config.computerUse ? undefined : "does not let agents use its apps");
+        return;
+      case "servers":
+        this.servers = message.servers;
         return;
       case "computer_use_stopped":
         return this.#on.onStopped(message.sessionId);

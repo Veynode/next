@@ -474,8 +474,8 @@ export class Sessions {
     if (params.kind === "details" || params.kind === "files" || params.kind === "desktop")
       return bench.open({ id: params.kind, kind: params.kind }, params.instead);
     if (params.kind === "screen") {
-      const { of, name } = params;
-      return bench.open({ id: `screen-${of}`, kind: "screen", of, name });
+      const { of, name, instead } = params;
+      return bench.open({ id: `screen-${of}`, kind: "screen", of, name }, instead);
     }
     if (params.kind === "file") return session.openFile(params.path, params.instead);
     if (params.kind === "terminal") {
@@ -492,7 +492,7 @@ export class Sessions {
       bench.open({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }, instead);
     if (params.kind === "app") return show(params.appId);
     if (params.kind === "web") return bench.openWeb(params.url, params.instead);
-    return apps.open(params.server, params.tool, params.file).then((appId) => {
+    return apps.open(params).then((appId) => {
       const before = bench.all.find((tab) => tab.kind === "app" && apps.isAgain(appId, tab.appId));
       // The file may be another by now. It stays where the person has it.
       if (before) bench.change(before.id, () => ({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }));

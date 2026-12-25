@@ -1,5 +1,5 @@
 import type {
-  AppCsp,
+  AppView,
   AvailableCommand,
   BenchTab,
   ContentBlock,
@@ -26,14 +26,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { readJson, replaceFile } from "./json-file";
 import { LogFile } from "./log-file";
-
-/** An App's page as its server gives it. */
-export type AppView = {
-  html: string;
-  csp?: AppCsp | undefined;
-  mayCopy?: boolean | undefined;
-  wantsMicrophone?: boolean | undefined;
-};
 
 export type Planned = { cron: string; what: string; once?: true | undefined };
 

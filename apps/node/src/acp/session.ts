@@ -1135,6 +1135,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (!this.#works) {
       // Something the agent does in the background may have come after its turn.
       this.#screens.stop(this.session.id);
+      this.apps.stopElsewhere();
       this.#questions.drop("agent", "app", "takeover", "secret", "server");
       if (sends) {
         this.#later.stay();
@@ -1146,6 +1147,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#cancelled = true;
     if (how === "stop") this.#keepCut("stopped");
     this.#screens.stop(this.session.id);
+    this.apps.stopElsewhere();
     this.#questions.drop("agent", "takeover", "secret", "server");
     // One that does not listen is ended, and the turn with it.
     clearTimeout(this.#overdue);

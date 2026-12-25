@@ -55,6 +55,7 @@ import { McpEntry } from "./mcp/entry";
 import { ForOthers } from "./mcp/for-others";
 import { Marketplace } from "./mcp/marketplace";
 import { Screens } from "./mcp/screens";
+import { ServersForOthers } from "./mcp/servers-for-others";
 import { FrontWindow } from "./mcp/front-window";
 import { McpServers, type OwnPrograms } from "./mcp/servers";
 import { SignInTabs } from "./mcp/sign-in-tabs";
@@ -261,6 +262,7 @@ export function serve(options: ServerOptions) {
     onStopped: (socket, sessionId) => send(socket, { event: "computer_use_stopped", sessionId }),
     onWork: (sessionId, atWork) => awake.set(sessionId, atWork),
   });
+  const serversForOthers = new ServersForOthers<Socket>(servers, (call, atWork) => awake.set(call, atWork));
   const name = () => config.get().name ?? thisComputer();
   const others = new Others({
     computers: () => devices.list(),
@@ -271,12 +273,13 @@ export function serve(options: ServerOptions) {
       void cancel(sessionId).catch(() => {});
     },
   });
+  const othersNow = () => others.all(name());
   const apps = new InstalledApps(options.macApps);
   const screens = new Screens({
     own: computer,
     apps: () => apps.known,
     name,
-    others: () => others.all(name()),
+    others: othersNow,
     held,
     browser: options.web.agentBrowser,
     onAllowed,
@@ -452,6 +455,7 @@ export function serve(options: ServerOptions) {
         terminals: options.terminals,
         keeper: options.keeper,
         screens,
+        others: othersNow,
         entry,
         awake,
         ...{ idle: new IdleAgents(), scheduled },
@@ -582,7 +586,8 @@ export function serve(options: ServerOptions) {
         pages.isInstalling ||
         signInTabs.isGoing() ||
         sessions.isDueWithin(DUE_MS) ||
-        scheduled.isDueWithin(DUE_MS),
+        scheduled.isDueWithin(DUE_MS) ||
+        serversForOthers.isAtWork,
       tell: (update) => toAll({ event: "update", update }),
     });
   const updating = () => {
@@ -1023,13 +1028,33 @@ export function serve(options: ServerOptions) {
       servers.switch(params.name, params.on);
       return null;
     },
+    "server/share": ({ name, on }) => {
+      servers.share(name, on);
+      return null;
+    },
     "server/sign_in": (params) => servers.signIn(params),
     "server/sign_in_tab": (params) => signInTabs.open(params),
     "store/apps": () => marketplace.apps(),
     "store/picture": ({ id }) => marketplace.picture(id),
     "server/logo": ({ name }) => servers.logo(name),
-    "server/stay": ({ name }) => {
-      servers.get(name).stay();
+    "server/stay": async ({ name, of }) => {
+      if (of === undefined) servers.get(name).stay();
+      else
+        await othersNow()
+          .find(({ id }) => id === of)
+          ?.askServer("server/stay", { name });
+      return null;
+    },
+    "server/tools": (params) => serversForOthers.tools(params),
+    "server/view": (params) => serversForOthers.view(params),
+    "server/read": (params) => serversForOthers.read(params),
+    "server/call": (params, socket) => serversForOthers.call(socket, params),
+    "server/cancel": ({ call }, socket) => {
+      serversForOthers.cancel(socket, call);
+      return null;
+    },
+    "server/let_go": ({ sessionId }, socket) => {
+      serversForOthers.letGo(socket, sessionId);
       return null;
     },
     "server/connect": async (params) => {
@@ -1193,6 +1218,7 @@ export function serve(options: ServerOptions) {
     sockets.delete(socket);
     for (const channel of socket.data.channels.values()) channel.leave();
     forOthers.left(socket);
+    serversForOthers.left(socket);
     drafts.leave(socket.data.draft);
     socket.data.search?.abort();
     for (const find of socket.data.finds?.values() ?? []) find.abort();

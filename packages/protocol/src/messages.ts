@@ -1,5 +1,5 @@
 import type { AskingDevice, MyAccount, SignedInAs } from "./account";
-import type { AppPage, AppResult, McpServerInfo, StoreApp } from "./apps";
+import type { AppPage, AppResult, AppView, McpServerInfo, ServerTools, StoreApp } from "./apps";
 import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
 import type { Computer } from "./computers";
 import type { Appearance, Config } from "./config";
@@ -140,6 +140,7 @@ export type Results = {
   "server/edit": null;
   "server/remove": null;
   "server/switch": null;
+  "server/share": null;
   /** The page to sign in on, for a browser on that computer. Null: it wants a client first (`needsClient`). */
   "server/sign_in": string | null;
   /** The id of its tab. Null: as above. */
@@ -147,6 +148,12 @@ export type Results = {
   "server/connect": null;
   "server/logo": string | null;
   "server/stay": null;
+  "server/tools": ServerTools;
+  "server/view": AppView;
+  "server/read": AppResult;
+  "server/call": AppResult;
+  "server/cancel": null;
+  "server/let_go": null;
   "account/read": MyAccount | null;
   "account/sign_up": SignedInAs;
   "account/sign_in": SignedInAs;

@@ -119,7 +119,7 @@ export class McpServers {
   /** Whether it is switched on stays. Its sign-in, and what the person allows its Apps, do while it is the same one. */
   edit({ name, config }: Params<"server/edit">): void {
     const before = this.get(name);
-    const { id, switchedOff, signIn } = this.#store.all()[name] ?? {};
+    const { id, switchedOff, shared, signIn } = this.#store.all()[name] ?? {};
     const had = "url" in before.config ? before.config.headers : before.config.env;
     const filled = (pairs: Record<string, string | null>) =>
       Object.fromEntries(
@@ -139,6 +139,8 @@ export class McpServers {
       ...next,
       id: isSameService || isSameProgram ? id : crypto.randomUUID(),
       switchedOff,
+      // The person opened that one to their other computers, and not what is here now.
+      ...((isSameService || isSameProgram) && { shared }),
       ...(isSameService && { signIn }),
     };
     this.#store.set(name, kept);
@@ -179,6 +181,13 @@ export class McpServers {
     void server.switch(on);
     this.#tell("servers");
     if (on) this.#look(name);
+  }
+
+  /** Opens it to the agents on the person's other computers, or closes it. Only the person does. */
+  share(name: string, on: boolean): void {
+    const server = this.get(name);
+    this.#store.change(name, { shared: on || undefined });
+    server.share(on);
   }
 
   /** The page to sign in on, or null when the person has to give a client first: `needsClient` says so too. */
@@ -244,6 +253,7 @@ export class McpServers {
     return new McpServer(name, config, () => this.#tell("status"), {
       id: config.id,
       switchedOff: config.switchedOff,
+      shared: config.shared,
       entries: config.entries,
       opens: config.opens,
       keepEntries: (known) => this.#store.change(name, known),

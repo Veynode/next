@@ -1,4 +1,5 @@
 import type { DesktopSystem } from "./messages";
+import type { AppCsp } from "./sandbox";
 
 /**
  * MCP servers and their Apps (MCP Apps, spec 2026-01-26): a tool can bring a page of its own, which Veynode shows in
@@ -37,6 +38,8 @@ export type McpServerInfo = {
   error?: string | undefined;
   /** By the person: until they switch it on no agent gets it. */
   switchedOff?: boolean | undefined;
+  /** The agents on the person's other computers may use it too: `server/share`. */
+  shared?: boolean | undefined;
   /** As far as is known: it says so when it is asked for its tools. */
   entries?: AppEntry[] | undefined;
   /** The same for files. */
@@ -47,6 +50,12 @@ export type McpServerInfo = {
    */
   needsClient?: string | undefined;
 };
+
+/**
+ * What tells a server from one of the same name on another computer: whatever is kept by server goes by this. `of`: that
+ * computer. No server's name has a colon.
+ */
+export const serverKey = (name: string, of?: string): string => (of === undefined ? name : `${of}:${name}`);
 
 /** An MCP App that the Marketplace has. */
 export type StoreApp = {
@@ -77,6 +86,8 @@ export type AppCall = {
   /** The agent's call it belongs to, or the App's own id where the agent does not say. None: the person opened it. */
   toolCallId?: string | undefined;
   server: string;
+  /** The id of the other computer that server is on. Undefined: the one the chat is on. */
+  of?: string | undefined;
   tool: string;
   title: string;
   /** Names the page among those kept with the session. */
@@ -89,6 +100,22 @@ export type AppCall = {
 /** A tool's result, as MCP has it. The App reads it, Veynode does not. */
 export type AppResult = Record<string, unknown>;
 
+/** An App's page as its server gives it. */
+export type AppView = {
+  html: string;
+  csp?: AppCsp | undefined;
+  mayCopy?: boolean | undefined;
+  wantsMicrophone?: boolean | undefined;
+};
+
+/** What a node hears of a server on another computer. `id`: tells it from another one that gets its name later. */
+export type ServerTools = {
+  id?: string | undefined;
+  /** As MCP has them. */
+  tools: Record<string, unknown>[];
+  instructions?: string | undefined;
+};
+
 export type AppPage = {
   /** The sandbox to load into the frame. It asks for the HTML once it is there. */
   url: string;
@@ -100,4 +127,10 @@ export type AppPage = {
 };
 
 /** What an App wants the agent to know with the next prompt. */
-export type AppNote = { appId: string; title: string; server: string };
+export type AppNote = {
+  appId: string;
+  title: string;
+  server: string;
+  /** As in `AppCall`. */
+  of?: string | undefined;
+};

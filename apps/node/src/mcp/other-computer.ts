@@ -1,4 +1,4 @@
-import type { Params, ScreenAnswer } from "@veynode/protocol";
+import type { McpServerInfo, Params, Results, ScreenAnswer } from "@veynode/protocol";
 
 /** Another computer of the person's, as the agents of this one see it. */
 export type OtherComputer = {
@@ -15,6 +15,17 @@ export type OtherComputer = {
   run: (params: Params<"computer_use/run">) => Promise<ScreenAnswer>;
   /** An agent here is done there. It is told only if it may still have something of one. */
   release: (params: Params<"computer_use/release">) => void;
+  /** All its MCP servers, as the person has them there. This and what follows fails in words for whoever asked. */
+  servers: () => Promise<McpServerInfo[]>;
+  /** Asks something of one of them. */
+  askServer: <M extends "server/tools" | "server/view" | "server/read" | "server/stay">(
+    method: M,
+    params: Params<M>,
+  ) => Promise<Results[M]>;
+  /** Has one run a tool. With `signal` it is given up there too. */
+  callServer: (params: Omit<Params<"server/call">, "call">, signal?: AbortSignal) => Promise<Results["server/call"]>;
+  /** The agent of that session has ended, and what a server there kept for it can go. */
+  letGo: (sessionId: string) => void;
 };
 
 /** The one with this name. Undefined: this computer, `own`. */

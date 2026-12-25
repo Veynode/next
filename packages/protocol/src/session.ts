@@ -231,8 +231,9 @@ export type Allowed = {
   site?: string | undefined;
   /** That site in the person's own browser, where they are signed in. */
   isYours?: boolean | undefined;
-  /** The MCP server of that App. */
+  /** The MCP server of that App, and the other computer it is on. */
   server?: string | undefined;
+  of?: string | undefined;
 };
 
 /** `paused`: also one that was stopped, and goes on with the next prompt. `limited`: it has used up what it may. */
@@ -338,7 +339,7 @@ export type BenchTab =
     }
   /** One of the Apps that come with Veynode. Its id is its name. */
   | { id: string; kind: "own"; app: OwnApp }
-  | { id: string; kind: "app"; appId: string; title: string; server: string }
+  | { id: string; kind: "app"; appId: string; title: string; server: string; of?: string | undefined }
   /** `sessionId`: the side chat in it, a session with this one as its parent. */
   | { id: string; kind: "chat"; title: string; sessionId: string }
   /**

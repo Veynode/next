@@ -1,3 +1,4 @@
+import type { Stream } from "@veynode/link";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import type { Method, NodeMessage, Params, Results, SessionEntry, SessionEvent } from "@veynode/protocol";
 import {
@@ -20,6 +21,7 @@ import { WebPages } from "../bench/web/pages";
 import { TerminalClient } from "../bench/terminal-client";
 import { Terminals } from "../bench/terminals";
 import { serve } from "../server";
+import { Devices } from "../server/devices";
 import { AccountStore } from "../store/account-store";
 import { ConfigStore } from "../store/config";
 import { FolderIconStore } from "../store/folder-icons";
@@ -132,28 +134,28 @@ agent({ name: "fake" })
 
 let home: string;
 let node: ReturnType<typeof serve>;
-const start = (kind = "new") =>
+const start = (kind = "new", data = join(home, "data")) =>
   serve({
     port: 0,
     key: "",
     origins: [ORIGIN],
     agents: new KnownAgents(
       [{ id: "fake", name: "Fake", command: () => [process.execPath, join(home, "agent.ts"), kind], signIn: "" }],
-      join(home, "data"),
+      data,
     ),
-    store: new SessionStore(join(home, "data")),
-    folderIcons: new FolderIconStore(join(home, "data")),
-    scheduled: new ScheduledStore(join(home, "data")),
-    pushes: new PushStore(join(home, "data")),
+    store: new SessionStore(data),
+    folderIcons: new FolderIconStore(data),
+    scheduled: new ScheduledStore(data),
+    pushes: new PushStore(data),
     ownPrograms: { git: [process.execPath, join(home, "server.cjs")] },
-    terminals: new TerminalClient(join(home, "data"), []),
-    desktop: new Desktop(join(home, "data")),
-    web: new WebPages({ home: join(home, "data"), own: join(home, "electron"), program: "", page: "" }),
-    account: new AccountStore(join(home, "data")),
+    terminals: new TerminalClient(data, []),
+    desktop: new Desktop(data),
+    web: new WebPages({ home: data, own: join(home, "electron"), program: "", page: "" }),
+    account: new AccountStore(data),
     gateway: "http://127.0.0.1:1",
-    config: new ConfigStore(join(home, "data")),
+    config: new ConfigStore(data),
     peers: { port: 0 },
-    mcpServers: new McpConfigStore(join(home, "data")),
+    mcpServers: new McpConfigStore(data),
   });
 
 beforeEach(() => {
@@ -167,9 +169,9 @@ afterEach(async () => {
   rmSync(home, { recursive: true, force: true });
 });
 
-async function browser() {
+async function browser(at = node) {
   // Bun takes headers here, which the DOM's types do not know.
-  const socket = new WebSocket(`ws://127.0.0.1:${node.port}/link`, {
+  const socket = new WebSocket(`ws://127.0.0.1:${at.port}/link`, {
     headers: { origin: ORIGIN },
   } as unknown as string[]);
   const heard: NodeMessage[] = [];
@@ -667,6 +669,91 @@ test("what an App may always do can be taken back for good, and a new server by 
   await addPrices(later.ask);
   expect(await allowedNow(later)).toEqual([]);
   await always(later);
+});
+
+test("a server stays open to other computers over a restart, but not once it is another program", async () => {
+  const { ask } = await browser();
+  await addPrices(ask);
+  await ask("server/share", { name: "prices", on: true });
+  await node.stop();
+  node = start();
+  const later = await browser();
+  const isShared = () => later.ask("server/tools", { name: "prices", sessionId: "a", by: "agent" });
+  expect((await isShared()).tools).not.toBeEmpty();
+  const command = `"${process.execPath}" "${join(home, "server.cjs")}"`;
+  await later.ask("server/edit", { name: "prices", config: { command, env: { MORE: "1" } } });
+  expect((await isShared()).tools).not.toBeEmpty();
+  await later.ask("server/edit", { name: "prices", config: { command: `${command} other`, env: {} } });
+  expect(await refusal(isShared())).toContain("has not let agents on other computers");
+});
+
+/** A way to a node, as another computer of the account has it. */
+function wayTo(port: number): Stream {
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/link`, { headers: { origin: ORIGIN } } as unknown as string[]);
+  const isOpen = new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()));
+  const stream: Stream = {
+    send: (said) => void isOpen.then(() => socket.send(String(said))),
+    close: () => socket.close(),
+    onMessage: () => {},
+    onClose: () => {},
+  };
+  socket.onmessage = ({ data }) => stream.onMessage(String(data));
+  socket.onclose = () => stream.onClose();
+  return stream;
+}
+
+test("an App of another computer's server works here, and is not taken for one of the server with that name here", async () => {
+  const far = start("new", join(home, "far"));
+  const list = spyOn(Devices.prototype, "list").mockReturnValue([{ id: "far", name: "Mini", online: true }]);
+  const open = spyOn(Devices.prototype, "open").mockImplementation(() => wayTo(far.port!));
+  try {
+    const there = await browser(far);
+    await there.ask("server/add", {
+      name: "prices",
+      config: { command: `"${process.execPath}" "${join(home, "server.cjs")}"`, env: { TOKEN: " there" } },
+    });
+    const { ask, entry, forget, turn, sessionId, appId: ownApp } = await withApp();
+    forget();
+    const blank = await ask("bench/open", { sessionId, kind: "blank" });
+    const entryOf = { sessionId, kind: "entry", server: "prices", of: "far", tool: "overview" } as const;
+    const tab = await ask("bench/open", { ...entryOf, instead: blank });
+    const { state } = await ask("session/open", { sessionId, after: 0 });
+    expect(state.bench.tabs).toMatchObject([{ id: tab, kind: "app", server: "prices", of: "far" }]);
+    const { app } = await entry("app", (one) => one.app.of === "far");
+    expect(await entry("app_result", (one) => one.appId === app.id)).toMatchObject({
+      result: { content: [{ text: "overview {} there" }] },
+    });
+    const pageOf = async (appId: string) => new URL((await ask("app/open", { sessionId, appId })).url).hostname;
+    expect(await pageOf(app.id)).not.toBe(await pageOf(ownApp));
+
+    // What it may always do, the one of that name here may not.
+    const press = (appId: string) => ask("app/call", { sessionId, appId, tool: "apply", arguments: {}, pressed: true });
+    const say = async (appId: string, optionId: string) => {
+      forget();
+      const done = press(appId);
+      done.catch(() => {});
+      const { requestId } = await entry("permission");
+      await ask("session/answer", { sessionId, requestId, answer: { kind: "option", optionId } });
+      return await done;
+    };
+    expect(await say(app.id, "always")).toMatchObject({ content: [{ text: "apply {} there" }] });
+    await press(app.id);
+    expect(await refusal(say(ownApp, "no"))).toContain("did not allow");
+    expect((await ask("session/open", { sessionId, after: 0 })).state.allowed).toMatchObject([{ of: "far" }]);
+    expect(((await turn(sessionId, "prompt")) as string[])[1]).toContain('server="prices" computer="Mini"');
+
+    list.mockReturnValue([{ id: "far", name: "Mini", online: false }]);
+    expect((await ask("app/open", { sessionId, appId: app.id })).html).toBe("<p>Prices</p>");
+    expect(await refusal(ask("app/read", { sessionId, appId: app.id, uri: "ui://prices/view" }))).toBe(
+      "Mini is not connected now",
+    );
+  } finally {
+    await node.stop();
+    await far.stop();
+    list.mockRestore();
+    open.mockRestore();
+    node = start();
+  }
 });
 
 test("what an App may always do in a side chat, which has no Details, ends with the node", async () => {

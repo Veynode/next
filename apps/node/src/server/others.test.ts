@@ -1,5 +1,5 @@
 import type { Stream } from "@veynode/link";
-import { type NodeMessage, OLDEST_PROTOCOL, PROTOCOL_VERSION } from "@veynode/protocol";
+import { type NodeMessage, OLDEST_PROTOCOL, PROTOCOL_VERSION, SERVERS_ELSEWHERE_SINCE } from "@veynode/protocol";
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 
 import { Others } from "./others";
@@ -110,6 +110,35 @@ test("who waits for a computer that goes away hears that nobody knows whether it
   expect(stopped).toEqual(["a"]);
   ways[0]!.stream.onClose();
   await expect(doing).rejects.toThrow("may have been done");
+});
+
+test("one that would leave out whose server is meant is not asked for any", async () => {
+  const tools = () => mini().askServer("server/tools", { name: "notes", sessionId: "a", by: "person" });
+  const asked = tools();
+  hello({ protocol: SERVERS_ELSEWHERE_SINCE - 1 });
+  await expect(asked).rejects.toThrow("Mini has another version");
+  expect(ways[0]!.heard).toEqual([]);
+  computers = [{ id: "mini", name: "Mini", online: false }];
+  await expect(tools()).rejects.toThrow("Mini is not connected now");
+});
+
+test("a call that is given up here is given up there too, and one that has not left does not leave", async () => {
+  const call = (signal: AbortSignal) =>
+    mini().callServer({ name: "notes", sessionId: "a", by: "agent", tool: "add", arguments: {} }, signal);
+  const [early, late] = [new AbortController(), new AbortController()];
+  const never = call(early.signal);
+  early.abort(new Error("Stopped"));
+  hello();
+  await expect(never).rejects.toThrow("Stopped");
+  expect(ways[0]!.heard).toEqual([]);
+  const given = call(late.signal);
+  await settled();
+  late.abort(new Error("Stopped"));
+  await expect(given).rejects.toThrow("Stopped");
+  await settled();
+  const [asked, cancel] = ways[0]!.heard as unknown as { method: string; params: { call: string } }[];
+  expect([asked!.method, cancel!.method]).toEqual(["server/call", "server/cancel"]);
+  expect(cancel!.params.call).toBe(asked!.params.call);
 });
 
 test("no two computers have the same name", () => {

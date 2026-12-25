@@ -10,6 +10,8 @@ export type KeptServer = McpServerConfig & {
   id?: string | undefined;
   /** The person switched it off: no agent gets it, and it does not run. */
   switchedOff?: boolean | undefined;
+  /** The agents on the person's other computers may use it too. */
+  shared?: boolean | undefined;
   /** What it said last, so that nobody has to start it to know. */
   entries?: AppEntry[] | undefined;
   opens?: FileApp[] | undefined;
@@ -41,7 +43,10 @@ export class McpConfigStore {
   }
 
   /** Another thing about one of them. Nothing, when it is not there any more. */
-  change(name: string, change: Pick<KeptServer, "switchedOff" | "entries" | "opens" | "logo" | "signIn">): void {
+  change(
+    name: string,
+    change: Pick<KeptServer, "switchedOff" | "shared" | "entries" | "opens" | "logo" | "signIn">,
+  ): void {
     const known = this.#configs[name];
     if (known) this.set(name, { ...known, ...change });
   }

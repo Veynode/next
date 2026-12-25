@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 90;
+export const PROTOCOL_VERSION = 91;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -20,6 +20,11 @@ export const APPS_SINCE = 86;
 export const DISK_SINCE = 88;
 /** From here on what an agent asks the person to do by hand can be refused, and not only skipped. */
 export const REFUSALS_SINCE = 90;
+/**
+ * Since when an App beside a chat can be of a server on another computer: `of`. Both have to be this new. One from before
+ * leaves `of` out without a word, and would take its own server of that name.
+ */
+export const SERVERS_ELSEWHERE_SINCE = 91;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;
