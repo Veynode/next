@@ -197,6 +197,8 @@ export type SessionState = {
   endedTasks?: EndedTask[] | undefined;
   /** What Apps want the agent to know. It goes with the next prompt. */
   notes: AppNote[];
+  /** What the person always allows here. Undefined: this computer does not say it yet. */
+  allowed?: Allowed[] | undefined;
   /** The agent does not get through to its model, and tries again by itself. */
   retrying?: "connection" | "service" | null | undefined;
   /** Only of a session that is a terminal. It is opened as one in a tab is, with this id. */
@@ -204,6 +206,19 @@ export type SessionState = {
   bench: Bench;
   /** The tab with what the agent uses in this turn, such as a screen or a simulator. */
   atWork?: string | null | undefined;
+};
+
+/** What the person allowed with "Always in this chat", until they take it back (`session/disallow`). */
+export type Allowed = {
+  id: string;
+  /** What may be done without a question: "Use example.com". Of an App it is the name of the tool. */
+  title: string;
+  /** Who has it is the agent, but for an `app`. `computer`: something on the screen of this one or another. */
+  about: "app" | "site" | "chat" | "computer";
+  /** That site in the person's own browser, where they are signed in. */
+  isYours?: boolean | undefined;
+  /** The MCP server of that App. */
+  server?: string | undefined;
 };
 
 /** `at`: when it is sent, or once the computer is back if it was away then. */
@@ -391,6 +406,9 @@ export type SessionEntry =
   /** From here on it is this agent that works. `name`: what it is called. */
   | { type: "agent"; agent: string; name: string }
   | { type: "answer"; requestId: string; answer: Given }
+  /** From here on that is allowed without a question, until it is taken back. */
+  | { type: "allow"; allowed: Allowed }
+  | { type: "disallow"; id: string }
   /** A tool that brings an App was called, and what it returned: null when the call was stopped or failed. */
   | { type: "app"; app: AppCall }
   | { type: "app_result"; appId: string; result: AppResult | null }

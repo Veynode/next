@@ -1,5 +1,6 @@
 import type { ToolCallUpdate } from "@agentclientprotocol/sdk";
 import {
+  type Allowed,
   type Answer,
   type Appearance,
   type BenchTab,
@@ -31,6 +32,7 @@ import type { House } from "../mcp/person-tools";
 import type { McpEntry } from "../mcp/entry";
 import type { Screens } from "../mcp/screens";
 import type { McpServers } from "../mcp/servers";
+import { Allowances } from "../mcp/allowances";
 import { SessionApps } from "../mcp/session-apps";
 import { plainPath } from "../programs";
 import type { ConfigStore } from "../store/config";
@@ -111,6 +113,8 @@ export abstract class BaseSession {
   readonly bench: Bench;
   readonly terminals: Terminals;
   readonly apps: SessionApps;
+  /** What the person allows here until they take it back. */
+  protected readonly allowances: Allowances;
   /** What its agent uses now. */
   protected readonly atWork: AtWork;
   #hidden: Hidden | undefined;
@@ -157,15 +161,22 @@ export abstract class BaseSession {
       terminals,
       main && { ...main, onChange: (terminal) => this.over || listener.onState(id, { terminal }) },
     );
+    const kept = {
+      events: (...types: SessionEvent["type"][]) => this.events.only(types),
+      log: (entry: SessionEntry) => this.log(entry),
+    };
+    // A side chat has no Details to take it back in: there it ends with the node or with the tab.
+    const isSide = record.session.parentSessionId !== undefined;
+    this.allowances = new Allowances(() => this.tellAllowed(), isSide ? undefined : kept);
     this.apps = new SessionApps(servers, {
+      allowances: this.allowances,
       where: { folder: cwd, alone: noFolder === true },
       fileAt: async (path) => {
         const at = resolve(cwd, path);
         if (!(await this.mayRead(at))) throw new Error("This file is outside the chat's folder");
         return realPath(at);
       },
-      events: (...types) => this.events.only(types),
-      log: (entry) => this.log(entry),
+      ...kept,
       ask: (toolCall, options, signal) => this.askForApp(toolCall, options, signal),
       keepView: (view) => {
         // It would make the folder of a chat again that was deleted.
@@ -181,6 +192,24 @@ export abstract class BaseSession {
   }
 
   abstract get state(): State;
+
+  /** All that the person can take back. Not in `state`: its log may have to be read for it. */
+  get allowed(): Allowed[] {
+    return this.allowances.all.filter((one) => this.apps.isThere(one));
+  }
+
+  disallow(id: string): void {
+    this.allowances.takeBack(id);
+  }
+
+  tellAllowed(): void {
+    if (!this.over) this.listener.onState(this.session.id, { allowed: this.allowed });
+  }
+
+  /** The MCP servers are others now. */
+  serversChanged(): void {
+    if (this.allowances.isKnown && this.allowances.all.some(({ about }) => about === "app")) this.tellAllowed();
+  }
 
   /** Asks the person: the option they chose, or undefined when nobody answered until `signal`. */
   protected abstract askForApp(

@@ -6,6 +6,8 @@ import { leaveOut, readJson, replaceFile } from "../store/json-file";
 import type { KeptSignIn } from "./sign-in";
 
 export type KeptServer = McpServerConfig & {
+  /** Tells it from another one that gets its name later. One from before there were ids has none. */
+  id?: string | undefined;
   /** The person switched it off: no agent gets it, and it does not run. */
   switchedOff?: boolean | undefined;
   /** What it said last, so that nobody has to start it to know. */

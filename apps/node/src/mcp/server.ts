@@ -29,6 +29,8 @@ export type CallOptions = {
 };
 
 export type McpServerOptions = {
+  /** See `KeptServer`. */
+  id?: string | undefined;
   /** One of Veynode's own Apps. */
   isOwn?: boolean;
   /** It ends when nothing was asked of it for so long, and nobody holds it. */
@@ -49,6 +51,7 @@ export type McpServerOptions = {
 /** One MCP server, for all sessions. It starts when it is first needed, and again after it was lost. */
 export class McpServer {
   readonly name: string;
+  readonly id: string | undefined;
   readonly config: McpServerConfig;
   readonly signIn: SignIn | undefined;
   readonly #isOwn: boolean;
@@ -74,6 +77,7 @@ export class McpServer {
 
   constructor(name: string, config: McpServerConfig, onChange: () => void, options: McpServerOptions = {}) {
     this.name = name;
+    this.id = options.id;
     this.config = config;
     this.#onChange = onChange;
     this.signIn = options.signIn;

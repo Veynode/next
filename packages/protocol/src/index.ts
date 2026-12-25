@@ -16,7 +16,7 @@ export const SEARCHES_CHATS = 71;
 /** Since then a page that is watched from elsewhere takes files and gives them: `Veynode.file` and `Veynode.download`. */
 export const PAGE_FILES = 74;
 /** Since then `computer_use` keeps to `closedToAgents` too, where a browser shows its address. */
-export const GUARDS_BROWSERS = 77;
+export const GUARDS_BROWSERS = 79;
 /**
  * What never changes, whatever is raised: `protocol`, `oldest`, `name` and `update` of `hello`, the event `update`, and
  * the requests `update/check` and `update/now` with their answers, as 0.2.0-beta.12 has them (update.test.ts). With

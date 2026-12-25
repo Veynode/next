@@ -97,6 +97,11 @@ agent({ name: "fake" })
     agentCapabilities: { mcpCapabilities: { acp: process.argv[2] !== "old" }, sessionCapabilities: { resume: {} } },
   }))
   .onRequest(methods.agent.session.new, ({ params }) => ((servers = params.mcpServers), { sessionId: "s1" }))
+  .onRequest("session/fork", { parse: (params) => params }, ({ params }) => {
+    servers = params.mcpServers;
+    const mode = { id: "mode", name: "Mode", category: "mode", type: "select", currentValue: "plan" };
+    return { sessionId: "s2", configOptions: [{ ...mode, options: [{ value: "plan", name: "Plan" }] }] };
+  })
   .onRequest(methods.agent.session.resume, ({ params }) => ((servers = params.mcpServers), {}))
   .onRequest(methods.agent.session.prompt, async ({ params: { sessionId, prompt }, client }) => {
     const update = (update) => client.notify(methods.client.session.update, { sessionId, update });
@@ -622,6 +627,67 @@ test("a question of an App goes with its tab, and what is always allowed is stil
   await later.ask("session/open", { sessionId, after: 0 });
   expect(await later.ask("app/call", apply)).toEqual(await allowed);
   expect(later.heard.some((message) => JSON.stringify(message).includes("was restarted"))).toBe(false);
+});
+
+test("what an App may always do can be taken back for good, and a new server by the same name does not get it", async () => {
+  const { ask, entry, find, forget, sessionId, appId } = await withApp();
+  const apply = { sessionId, appId, tool: "apply", arguments: {}, pressed: true };
+  const always = async (page: { ask: typeof ask; entry: typeof entry; forget: typeof forget }) => {
+    page.forget();
+    const done = page.ask("app/call", apply);
+    const { requestId } = await page.entry("permission");
+    await page.ask("session/answer", { sessionId, requestId, answer: { kind: "option", optionId: "always" } });
+    await done;
+  };
+  const allowedNow = async (page: { ask: typeof ask }) =>
+    (await page.ask("session/open", { sessionId, after: 0 })).state.allowed;
+  await always({ ask, entry, forget });
+  const [one] = (await allowedNow({ ask }))!;
+  expect(one).toMatchObject({ title: "Apply", about: "app", server: "prices" });
+  forget();
+  await ask("session/disallow", { sessionId, id: one!.id });
+  expect(await find((said) => ("event" in said && said.event === "state" ? said.state.allowed : undefined))).toEqual(
+    [],
+  );
+
+  await node.stop();
+  node = start();
+  const later = await browser();
+  expect(await allowedNow(later)).toEqual([]);
+  await always(later);
+  expect(await allowedNow(later)).toHaveLength(1);
+  await later.ask("server/remove", { name: "prices" });
+  expect(await allowedNow(later)).toEqual([]);
+  await addPrices(later.ask);
+  expect(await allowedNow(later)).toEqual([]);
+  await always(later);
+});
+
+test("what an App may always do in a side chat, which has no Details, ends with the node", async () => {
+  const { ask, entry, forget, turn, sessionId: parent } = await withApp();
+  await ask("bench/open", { sessionId: parent, kind: "chat" });
+  const { bench } = (await ask("session/open", { sessionId: parent, after: 0 })).state;
+  const sessionId = bench.tabs.flatMap((tab) => (tab.kind === "chat" ? [tab.sessionId] : []))[0]!;
+  await ask("session/open", { sessionId, after: 0 });
+  await turn(sessionId, "call preview");
+  const { app } = await entry("app");
+  const apply = { sessionId, appId: app.id, tool: "apply", arguments: {}, pressed: false };
+  forget();
+  const done = ask("app/call", apply);
+  const { requestId } = await entry("permission");
+  await ask("session/answer", { sessionId, requestId, answer: { kind: "option", optionId: "always" } });
+  await done;
+  // Not asked again.
+  await ask("app/call", apply);
+
+  await node.stop();
+  node = start();
+  const later = await browser();
+  expect((await later.ask("session/open", { sessionId, after: 0 })).state.allowed).toEqual([]);
+  const again = refusal(later.ask("app/call", apply));
+  const { requestId: anew } = await later.entry("permission");
+  await later.ask("session/answer", { sessionId, requestId: anew, answer: { kind: "option", optionId: "no" } });
+  expect(await again).toContain("did not allow");
 });
 
 test("an App of Veynode's own needs no question, works only in the chat's folder, and is no agent's", async () => {

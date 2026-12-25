@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query"
 import { contextInWords, limitInWords, modelNameOf, TaskRow, tasksOf } from "@veynode/chat"
 import { usePage } from "@veynode/navigation/react"
-import type { McpServerInfo, Session, SessionState } from "@veynode/protocol"
+import type { Allowed, McpServerInfo, Session, SessionState } from "@veynode/protocol"
 import { Button, fileSticker, Spinner, Sticker, type StickerKind, UsageLines } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useSetAtom } from "jotai"
@@ -34,6 +34,7 @@ const buttonLook = "max-md:text-base"
 
 const MOST_TASKS = 5
 const MOST_SERVERS = 3
+const MOST_ALLOWED = 5
 const MOST_OUTPUTS = 5
 
 /** What there is to know of a session: where it works, what it can use, what it made and what is not committed. */
@@ -106,6 +107,17 @@ export function DetailsTab({ session }: { session: Session }) {
           keyOf={(server) => server.name}
         >
           {(server) => <Server place={place} server={server} />}
+        </LongSection>
+      )}
+      {/* Not what an agent allows itself, by its own settings: nobody here knows of that. */}
+      {state.allowed && state.allowed.length > 0 && (
+        <LongSection
+          title="Always allowed in this chat"
+          most={MOST_ALLOWED}
+          items={state.allowed}
+          keyOf={(allowed) => allowed.id}
+        >
+          {(allowed) => <AllowedRow place={place} sessionId={id} allowed={allowed} />}
         </LongSection>
       )}
       {outputs.length > 0 && (
@@ -212,6 +224,48 @@ function Server({ place, server }: ServerProps) {
         ) : (
           <span className="text-sm text-muted-foreground max-md:text-base">Not signed in</span>
         ))}
+    </Row>
+  )
+}
+
+const allowedStickers = { app: "store", site: "globe", chat: "newChat", computer: "monitor" } as const
+
+type AllowedRowProps = { place: Place; sessionId: string; allowed: Allowed }
+
+function AllowedRow({ place, sessionId, allowed: { id, title, about, server, isYours } }: AllowedRowProps) {
+  const whole = isYours ? `${title} in your own browser` : title
+  const { mutate, isPending } = useMutation(nodeMutation("session/disallow", place.node))
+  return (
+    <Row
+      icon={
+        server === undefined ? sticker(allowedStickers[about]) : <AppIcon place={place} server={server} size={20} />
+      }
+      name={
+        isYours ? (
+          // Whose browser it is is never cut off. On a phone it has a line of its own, in a row as high as the others.
+          <span className="flex max-md:flex-col max-md:leading-5">
+            <span className="truncate">{title}</span>
+            <span className="flex-none whitespace-pre text-muted-foreground max-md:text-sm max-md:leading-5">
+              <span className="max-md:hidden"> · </span>in your own browser
+            </span>
+          </span>
+        ) : (
+          title
+        )
+      }
+      detail={server}
+      title={whole}
+    >
+      <Button
+        variant="ghost"
+        size="sm"
+        className={`-mr-3 text-muted-foreground ${buttonLook}`}
+        aria-label={`Remove ${whole}`}
+        disabled={isPending}
+        onClick={() => mutate({ sessionId, id })}
+      >
+        Remove
+      </Button>
     </Row>
   )
 }

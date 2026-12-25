@@ -43,7 +43,7 @@ export const SEND_TO_CHAT = "send_to_chat";
 /** Each is a process with a model behind it. */
 const MOST_AT_WORK = 8;
 /** What the person allows with "always" for all chats that this one starts. */
-const ALL = "start chats";
+const ALL = { id: "start chats", title: "Start other chats" };
 
 export const OFFICE_INSTRUCTIONS = `When the person wants work given to other agents, also of another maker such as \
 Codex, start_chat begins a chat for it, several at once if need be, and send_to_chat writes to one that is there. \
@@ -121,9 +121,9 @@ function startChat(office: Office): OwnTool {
       await consent.get(ask, {
         id: `start ${JSON.stringify([one.id, place, message, model, changes])}`,
         // To work without a question is not in what was allowed for others.
-        ...(changes !== "allowed" && { all: ALL }),
+        ...(changes !== "allowed" && { always: ALL, about: "chat" as const }),
         title: `Start a chat with ${one.name}`,
-        text: `In ${place}${model === undefined ? "" : `, with the model ${chosen?.name ?? model}`}. ${changes ? `${CHANGES[changes]}. ` : ""}The two chats can then write to each other, and read what was said.\n\n${message}`,
+        text: `In ${place}${model === undefined ? "" : `, with the model ${chosen?.name ?? model}`}. ${changes ? `${CHANGES[changes]}. ` : ""}The two chats can then write to each other, and read what was said.${changes === "allowed" ? "" : " Always covers any later chat, with any agent and in any folder."}\n\n${message}`,
         once: changes === "allowed" ? "always" : true,
       });
       mustHaveRoom();

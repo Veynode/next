@@ -592,6 +592,37 @@ test("a call waits for the answer to the agent's own question, and what was allo
   expect(asked).toEqual(["Use Mini", "Open Notes on Mini"]);
 });
 
+test("what the person takes back while a call waits for another computer is asked again", async () => {
+  const { screens, clickThere } = fromMac();
+  await clickThere();
+  const [use] = screens.allowedIn("a");
+  expect(use).toMatchObject({ title: "Use Mini", about: "computer" });
+  // Taken back while it is on its way.
+  held = () => {
+    screens.disallow("a", use!.id);
+    return "The person has taken over";
+  };
+  expect((await clickThere()).text).toContain("taken over");
+  held = () => undefined;
+  [asked, answer] = [[], "no"];
+  expect((await clickThere()).text).toContain("did not allow");
+  expect(asked).toEqual(["Use Mini"]);
+  expect(screens.allowedIn("a")).toEqual([]);
+});
+
+test("what was allowed on another computer is no more in the list once Veynode there has started again", async () => {
+  const { mini, screens, clickThere } = fromMac();
+  await clickThere();
+  mini.restart();
+  await clickThere();
+  expect(asked).toEqual(["Use Mini", "Use Mini"]);
+  const [use, ...others] = screens.allowedIn("a");
+  expect(others).toEqual([]);
+  screens.disallow("a", use!.id);
+  await clickThere();
+  expect(asked).toHaveLength(3);
+});
+
 test("what the person does or is asked where the agent is keeps it from the other screens too", async () => {
   const { mac, there, clickThere } = fromMac();
   await clickThere();
