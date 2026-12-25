@@ -46,6 +46,7 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
   const { data, isFetching, isPlaceholderData } = useQuery(searchQuery(places.filter(canSearch), asked))
   /** What is found is for other words, until the person has stopped and the first answer is here. */
   const isLast = settled !== text.trim() || isPlaceholderData
+  const isShort = words.length > 0 && !isEnough(words)
   const goesOn = isEnough(words) && (isFetching || isLast)
 
   const chats = places.flatMap((place) => {
@@ -121,7 +122,9 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
           role="status"
           className="flex flex-col items-center gap-1 px-3 py-3 text-center text-sm text-muted-foreground"
         >
-          {goesOn ? <Spinner aria-label="Searching" /> : rows.length === 0 && <p>No chat matches</p>}
+          {goesOn && <Spinner aria-label="Searching" />}
+          {isShort && settled === text.trim() && <p>Type one more letter to search what was said</p>}
+          {!goesOn && !isShort && rows.length === 0 && <p>No chat matches</p>}
           {!goesOn && notes.map((note) => <p key={note}>{note}</p>)}
         </div>
       </DialogScroll>
