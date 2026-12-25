@@ -4,6 +4,8 @@ import { folded, marked, wordsIn } from "./search";
 
 test("capitals, accents and how they are written count for nothing", () => {
   expect(wordsIn("  CAFÉ cafe\u0301  Straße 登录 ")).toEqual(["cafe", "straße", "登录"]);
+  expect(wordsIn("ΟΔΟΣ οδος οδοσ")).toEqual(["οδοσ"]);
+  expect(folded("한글 が".normalize("NFD"))).toBe("한글 が");
   expect(folded("İstanbul Ünïcödé 한국어")).toBe("istanbul unicode 한국어");
 });
 

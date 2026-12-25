@@ -132,7 +132,7 @@ export const COMMANDS = {
       return askNode(here);
     };
     const onPage = async (gateway: string, name = thisComputer()) => {
-      const { page, word, code } = await askOnPage(gateway, name);
+      const { page, word, code } = await askOnPage(gateway, name, wish.controlled);
       const isOpen = isShown && show(page);
       console.log(
         `${isOpen ? "Sign in on the page that has opened, or here" : "Open this in a browser, on any device"}:\n\n  ${page}\n\n` +

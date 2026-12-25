@@ -27,7 +27,7 @@ import type {
 import { blocksOf, promptsIn, without } from "./coming"
 import type { KeptTalks } from "./kept-talks"
 import { Disconnected, isHidden } from "./link"
-import { isFurtherUp, placeOf } from "./reading"
+import { isFurtherUp, openAt, placeOf } from "./reading"
 
 /** One session, for its page. */
 export type SessionView = {
@@ -88,7 +88,12 @@ const AROUND = MOST_AWAY / 2
  */
 export const UNSEEN_MS = 3000
 
+/** A page that is hidden for this long does without what is said, until it is seen. Who only glances away misses nothing. */
+const REST_MS = 5000
+
 type Listener = () => void
+/** `from`: as it was before. `isOver`: they want something else by now, and what is read for it is not shown. */
+type Going = { from: number | undefined; takeBack: () => void; isOver?: true }
 type Opened = {
   view: SessionView
   listeners: Set<Listener>
@@ -106,6 +111,8 @@ type Opened = {
   pressedAgain: boolean
   /** Where its timeline began when that was let go: a reader who was further up finds their place again. */
   from?: number
+  /** Where the reader wants to go, while that part of its log is read. */
+  going?: Going
   /** How many items are too many: more than what the node has just given, when nothing can be left out of that. */
   most: number
   /** Where the last part began that the node gave. What was read before it is not kept, unless it has changed since. */
@@ -201,6 +208,8 @@ type Needs = {
   isOnline: () => boolean
   /** Whether the session is on the node. */
   has: (sessionId: string) => boolean
+  /** Whether the node knows `session/pause`. */
+  canPause: () => boolean
   /** What its tabs are now: what runs in one that is gone ends. */
   onTabs: (sessionId: string, state: SessionState) => void
 }
@@ -211,6 +220,8 @@ export class OpenSessions {
   #opened = new Map<string, Opened>()
   /** When it draws next: `wait` is how long that was to be. */
   #drawing?: { timer: ReturnType<typeof setTimeout>; wait: number } | undefined
+  /** Nobody sees the page: when it does without what is said, or that it does. */
+  #rest?: ReturnType<typeof setTimeout> | "rests" | undefined
 
   constructor(
     private readonly needs: Needs,
@@ -343,20 +354,48 @@ export class OpenSessions {
     return timeline.seq > 0 && startOf(timeline) <= seq && seq < (timeline.later ?? Infinity)
   }
 
-  /** Reads a session from this entry on, for a reader who goes there: now, or when its page asks for it. */
-  async readAt(sessionId: string, seq: number): Promise<void> {
-    if (this.hasEntry(sessionId, seq)) return
+  /**
+   * Has a session begin with a part that has this entry, for a reader who goes there: now, or when its page asks for it.
+   * False: they wanted something else before it was here.
+   */
+  async readAt(sessionId: string, seq: number): Promise<boolean> {
+    this.stay(sessionId)
+    const isOpen = this.isOpen(sessionId)
+    const isHere = this.hasEntry(sessionId, seq)
+    if (isHere && isOpen) return true
+    const takeBack = openAt(sessionId, seq)
+    if (isHere) return true
     const opened = this.#entry(sessionId)
     // The rows that were there last are of another place.
     delete opened.around
-    if (!this.isOpen(sessionId)) {
+    if (!isOpen) {
       this.#drop(opened)
       opened.ready = false
       opened.from = seq
-      return
+      return true
     }
+    const going: Going = { from: opened.from, takeBack }
+    opened.going = going
     opened.from = seq
     await this.#open(sessionId, opened, true)
+    return !going.isOver
+  }
+
+  /** The reader does something else than wait for where they wanted to go: what they see stays. */
+  stay(sessionId: string): void {
+    const opened = this.#opened.get(sessionId)
+    const going = opened?.going
+    if (!going) return
+    going.isOver = true
+    going.takeBack()
+    delete opened.going
+    if (going.from === undefined) delete opened.from
+    else opened.from = going.from
+    const { times } = opened
+    // What came meanwhile is asked for, unless they are on their way to another part.
+    queueMicrotask(() => {
+      if (times === opened.times && this.isOpen(sessionId)) void this.#open(sessionId, opened)
+    })
   }
 
   /** The reader sees the end or is about to, or not any more. */
@@ -369,6 +408,7 @@ export class OpenSessions {
 
   /** The reader goes to the end: what was left out of it is read first. */
   async toEnd(sessionId: string): Promise<void> {
+    this.stay(sessionId)
     const opened = this.#opened.get(sessionId)
     if (!opened?.view.timeline.cut) return
     opened.goingToEnd++
@@ -493,6 +533,7 @@ export class OpenSessions {
     opened.view = { ...opened.view, history: Math.min(opened.view.history, seq - 1) }
     delete opened.base
     delete opened.from
+    delete opened.going
     opened.cutting = this.#open(sessionId, opened, true)
   }
 
@@ -553,8 +594,24 @@ export class OpenSessions {
     for (const listener of opened.listeners) listener()
   }
 
-  /** The page is shown again: what waited is drawn before anybody could miss it. */
+  /** The page is hidden. After a while it hears no more of what is said, which would have a radio up for nobody. */
+  rest(): void {
+    this.#rest ??= setTimeout(() => {
+      this.#rest = "rests"
+      for (const [sessionId, opened] of this.#opened) if (opened.ready) this.#pause(sessionId)
+    }, REST_MS)
+  }
+
+  #pause(sessionId: string): void {
+    if (this.needs.canPause()) this.needs.request("session/pause", { sessionId }).catch(() => {})
+  }
+
+  /** The page is shown again: what waited is drawn before anybody could miss it, and what it did without is read. */
   seen(): void {
+    const rested = this.#rest === "rests"
+    if (!rested) clearTimeout(this.#rest)
+    this.#rest = undefined
+    if (rested && this.needs.canPause()) this.online()
     if (!this.#drawing) return
     clearTimeout(this.#drawing.timer)
     this.#drawing = undefined
@@ -638,7 +695,7 @@ export class OpenSessions {
     if (!this.needs.isOnline()) return
     opened.ready = false
     opened.entries = []
-    const { view } = opened
+    const { view, going } = opened
     // What a reader sees who is further up stays.
     const starts = [opened.from ?? [], view.timeline.seq > 0 ? startOf(view.timeline) : []].flat()
     const from = staysUp(sessionId, opened) && starts.length > 0 ? Math.min(...starts) : undefined
@@ -652,6 +709,7 @@ export class OpenSessions {
         at: before.at,
         from,
       })
+      if (going?.isOver) return
       const { events, earlier } = part
       // It also begins anew when the log is shorter than what is here: it was put back to a day before.
       const isNew = before.seq === 0 || earlier !== undefined || (events[0]?.seq ?? Infinity) <= before.seq
@@ -683,8 +741,10 @@ export class OpenSessions {
       const isHere = (id: string) => isIn(all.items, id) || state.queue.some((one) => one.id === id)
       opened.view = without({ timeline, coming, state, loaded: true, readable: true, history }, isHere, false)
       delete opened.from
+      delete opened.going
       if (isNew && from === undefined) opened.most = Math.max(MOST_ITEMS, 2 * timeline.items.length)
       opened.ready = true
+      if (this.#rest === "rests") this.#pause(sessionId)
       // Someone waits for it.
       this.#drawNow()
       this.needs.onTabs(sessionId, state)

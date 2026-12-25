@@ -40,6 +40,7 @@ import { lastMessage } from "./acp/last-words";
 import { RunningBoard } from "./acp/running";
 import { isNothing, Scheduled } from "./acp/scheduled";
 import { Sessions } from "./acp/sessions";
+import { InstalledApps } from "./bench/apps";
 import type { Desktop } from "./bench/desktop";
 import { hasDesktop } from "./bench/displays";
 import { news } from "./bench/news";
@@ -48,12 +49,13 @@ import type { TerminalClient } from "./bench/terminal-client";
 import type { WebPages } from "./bench/web/pages";
 import { createFolder, listFolders } from "./folders";
 import { Computer } from "./mcp/computer";
-import { openPermission, type PermissionHolder } from "./mcp/computer-permissions";
+import { type AccessHolder, diskAccess, openPermission, type PermissionHolder } from "./mcp/computer-permissions";
 import type { McpConfigStore } from "./mcp/config";
 import { McpEntry } from "./mcp/entry";
 import { ForOthers } from "./mcp/for-others";
 import { Marketplace } from "./mcp/marketplace";
 import { Screens } from "./mcp/screens";
+import { FrontWindow } from "./mcp/front-window";
 import { McpServers, type OwnPrograms } from "./mcp/servers";
 import { SignInTabs } from "./mcp/sign-in-tabs";
 import { isWindows, responsibleProgram, toAllow } from "./programs";
@@ -76,6 +78,8 @@ import type { SessionStore } from "./store/session-store";
 type Browser = {
   /** Since when. */
   open: Map<string, number>;
+  /** Of those, whose log it does without: see `session/pause`. */
+  paused: Set<string>;
   channels: Map<number, Watching>;
   draft?: Draft;
   /** What it looks for in the chats. */
@@ -131,12 +135,18 @@ export type ServerOptions = {
   /** Undefined: the agents end with this node. */
   keeper?: AgentKeeper | undefined;
   desktop: Desktop;
+  /** The program that knows the apps of a Mac and hears its Command keys. */
+  macApps?: string | undefined;
+  /** How agent-desktop is started, where it can take pictures of windows. */
+  hands?: string[] | undefined;
   /** The web pages in the tabs, and the window of `vn desktop` with this address in it. */
   web: WebPages;
   /** The program agent-desktop, by which agents use the apps of this computer. */
   agentDesktop?: string | undefined;
   /** What macOS gives its permissions to, and starts that one. */
   holder?: PermissionHolder | undefined;
+  /** The one it gives all others to, for the node, the agents and the terminals. */
+  access?: AccessHolder | undefined;
   /** Holds off this computer's sleep, when `config.preventSleep` says so. Undefined: nothing here can. */
   holdOffSleep?: Hold | undefined;
   account: AccountStore;
@@ -197,6 +207,11 @@ export function serve(options: ServerOptions) {
   const send = (socket: Socket, message: NodeMessage) => void socket.send(JSON.stringify(message));
   const toAll = (message: NodeMessage) => sockets.forEach((socket) => send(socket, message));
   const isOpen = (sessionId: string) => (socket: Socket) => socket.data.open.has(sessionId);
+  /** Whoever wants its log now: see `session/pause`. */
+  const follows =
+    (sessionId: string) =>
+    ({ data }: Socket) =>
+      data.open.has(sessionId) && !data.paused.has(sessionId);
   const toOpen = (sessionId: string, message: NodeMessage) =>
     [...sockets].filter(isOpen(sessionId)).forEach((socket) => send(socket, message));
 
@@ -254,8 +269,10 @@ export function serve(options: ServerOptions) {
       void cancel(sessionId).catch(() => {});
     },
   });
+  const apps = new InstalledApps(options.macApps);
   const screens = new Screens({
     own: computer,
+    apps: () => apps.known,
     name,
     others: () => others.all(name()),
     held,
@@ -314,7 +331,7 @@ export function serve(options: ServerOptions) {
         setTimeout(() => onStop(url.searchParams.has("again")));
         return new Response(null, { status: 204 });
       }
-      const data: Local = { open: new Map(), channels: new Map(), isLocked };
+      const data: Local = { open: new Map(), paused: new Set(), channels: new Map(), isLocked };
       if (to !== null) data.to = to;
       if (bun.upgrade(request, { data })) return undefined;
       // It is a WebSocket. Only `runningNode` asks like this.
@@ -367,8 +384,12 @@ export function serve(options: ServerOptions) {
   };
 
   const live = new LiveLog(
-    (sessionId, entries) =>
-      toOpen(sessionId, { event: "log", sessionId, entries: withoutPictures(entries, sessions.get(sessionId)) }),
+    (sessionId, entries) => {
+      const there = [...sockets].filter(follows(sessionId));
+      if (there.length === 0) return;
+      const told = withoutPictures(entries, sessions.get(sessionId));
+      for (const socket of there) send(socket, { event: "log", sessionId, entries: told });
+    },
     (sessionId) => sessions.find(sessionId)?.written,
   );
   // Before the sessions: they may say something as soon as they are read.
@@ -462,7 +483,7 @@ export function serve(options: ServerOptions) {
         if (bench && sessionId === sessions.global.session.id)
           for (const socket of sockets) send(socket, { event: "global", bench: benchFor(socket, bench) });
       },
-      onEvent: (sessionId, event) => [...sockets].some(isOpen(sessionId)) && live.add(sessionId, event),
+      onEvent: (sessionId, event) => [...sockets].some(follows(sessionId)) && live.add(sessionId, event),
       onCut: (sessionId, seq) => {
         live.forget(sessionId);
         for (const socket of [...sockets].filter(isOpen(sessionId))) send(socket, { event: "log_cut", sessionId, seq });
@@ -534,6 +555,15 @@ export function serve(options: ServerOptions) {
     (tabId) => signInTabs.isGoing(tabId),
   );
 
+  const shots = new FrontWindow({
+    program: options.macApps,
+    hands: options.hands,
+    windowPid: () => pages.windowPid,
+    say: (said) => pages.tellWindow(said, "command" in said && said.command === "shot"),
+  });
+  const watchKeys = () => shots.watch(pages.hasWindow && config.get().windowShots);
+  pages.onWindow = watchKeys;
+
   const updates =
     options.updater &&
     new Updates({
@@ -567,6 +597,7 @@ export function serve(options: ServerOptions) {
     }
     ({ git } = config.get());
     awake.settle();
+    watchKeys();
     toAll({ event: "config", config: config.get() });
     void pages.configChanged();
     // The other devices hear it from the gateway.
@@ -625,6 +656,7 @@ export function serve(options: ServerOptions) {
       // This page gets it with the answer, the others before.
       live.flush(params.sessionId);
       if (!data.open.has(params.sessionId)) data.open.set(params.sessionId, Date.now());
+      data.paused.delete(params.sessionId);
       notices.look();
       const { events, earlier } = logAfter(session.written, params);
       const state = { ...toldState(session.state), allowed: session.allowed };
@@ -678,7 +710,12 @@ export function serve(options: ServerOptions) {
     "session/leave": (params, { data }) => {
       notices.leave(data, params.sessionId);
       data.open.delete(params.sessionId);
+      data.paused.delete(params.sessionId);
       notices.look();
+      return null;
+    },
+    "session/pause": ({ sessionId }, { data }) => {
+      if (data.open.has(sessionId)) data.paused.add(sessionId);
       return null;
     },
     "session/prompt": ({ sessionId, prompt, id, first }, { data }) => {
@@ -915,6 +952,8 @@ export function serve(options: ServerOptions) {
     },
     "window/place": ({ on }) => done(pages.place(on)),
     "desktop/picture": () => desktop.picture(),
+    "desktop/apps": () => apps.list(),
+    "desktop/app_icon": ({ id }) => apps.icon(id),
     "channel/ack": (params, { data }) => {
       data.channels.get(params.channel)?.ack(params.bytes);
       return null;
@@ -947,6 +986,11 @@ export function serve(options: ServerOptions) {
     }),
     "computer_use/settings": (params) => {
       openPermission(params.permission, options.holder);
+      return null;
+    },
+    "disk/status": () => diskAccess(options.access),
+    "disk/settings": () => {
+      openPermission("full_disk", options.access);
       return null;
     },
     "computer_use/stop": async ({ sessionId: one }) => {
@@ -998,6 +1042,7 @@ export function serve(options: ServerOptions) {
     "account/start_over": () => account.startOver(),
     "account/forgot": (params) => done(account.forgot(params)),
     "account/login_code": () => account.loginCode(),
+    "account/controlled_code": () => account.controlledCode(),
     "account/show_scan": () => account.showScan(),
     "account/scanned": (params) => account.scanned(params),
     "account/let_in": (params) => done(account.letIn(params)),
@@ -1155,7 +1200,7 @@ export function serve(options: ServerOptions) {
 
   function serveRemote(stream: Stream, remote: NonNullable<Browser["remote"]>, aside: (message: string) => void): void {
     const socket: Socket = {
-      data: { open: new Map(), channels: new Map(), remote, icons: new Map() },
+      data: { open: new Map(), paused: new Set(), channels: new Map(), remote, icons: new Map() },
       send: stream.send,
       aside,
       close: () => {
@@ -1182,6 +1227,7 @@ export function serve(options: ServerOptions) {
       config.close();
       drafts.close();
       notices.stop();
+      shots.watch(false);
       updates?.stop();
       scheduled.close();
       sessions.close();

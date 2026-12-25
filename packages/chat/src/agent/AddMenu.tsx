@@ -37,7 +37,7 @@ const SOURCES: Record<Source, { name: string; sticker: StickerKind }> = {
 type Later = { onOpen: () => void; disabled: boolean }
 const LATER = "Send later"
 const MENTION = "Mention"
-const MENTION_SEARCH = { label: "Search Apps, tabs, computers and chats", empty: "Nothing has these words" }
+const MENTION_SEARCH = { label: "Search Apps, tabs, chats and more", empty: "Nothing has these words" }
 /** More than these are searched. */
 const SEEN_AT_ONCE = 6
 const isLong = ({ choices }: Rows) => choices.length > SEEN_AT_ONCE

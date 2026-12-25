@@ -1,4 +1,12 @@
-import { attach, attachPath, attachSelection, haveRead, nothingUnsent, type Unsent } from "@veynode/chat/log"
+import {
+  attach,
+  type Attachment,
+  attachPath,
+  attachSelection,
+  haveRead,
+  nothingUnsent,
+  type Unsent,
+} from "@veynode/chat/log"
 import type { SentSelection } from "@veynode/protocol"
 import { atom, getDefaultStore, useAtomValueRawSync } from "jotai"
 import { useCallback, useMemo } from "react"
@@ -57,10 +65,13 @@ export const unsent = {
   },
 
   /** What was made here, such as a picture of a screen, goes along with the next words. */
-  async addMade(chat: string, file: File): Promise<void> {
-    const one = { name: file.name, giveUp: () => {} }
+  addMade: (chat: string, file: File): Promise<void> => unsent.addComing(chat, file.name, attach(file)),
+
+  /** What is on its way to go along with the next words. They wait for it. */
+  async addComing(chat: string, name: string, coming: Promise<Attachment[]>): Promise<void> {
+    const one = { name, giveUp: () => {} }
     unsent.change(chat, (now) => (now.starting ? now : { ...now, reading: [...now.reading, one] }))
-    const made = await attach(file).catch((error: unknown) => {
+    const made = await coming.catch((error: unknown) => {
       unsent.change(chat, (now) => haveRead(now, one))
       throw error
     })

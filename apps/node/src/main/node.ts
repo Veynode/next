@@ -24,6 +24,7 @@ import { runningNode } from "../store/link-key";
 import { PushStore } from "../store/push-store";
 import { SessionStore } from "../store/session-store";
 import { isWindows } from "../programs";
+import { hasFullDisk } from "./access";
 import { type Here, pageOf, portIsTaken } from "./background";
 import { greet } from "./greeting";
 import { placeHolder } from "./holder";
@@ -40,6 +41,8 @@ type Options = Here & {
   script: string;
   /** No terminal is there to end it, or to show anything on. */
   isBackground: boolean;
+  /** The program that holds the permissions of macOS for this one: see access.ts. */
+  heldBy?: string | undefined;
 };
 
 const compiled = Bun.isStandaloneExecutable;
@@ -115,22 +118,31 @@ async function loadGateway(home: string, web: string | undefined) {
 
 /** Serves this computer until the program is told to end. */
 export async function runNode(here: Options): Promise<void> {
-  const { dev, nth, port, origins, key, root, home, script, isBackground } = here;
+  const { dev, nth, port, origins, key, root, home, script, isBackground, heldBy } = here;
   /** In development what the last `bun run build` made. */
   const built = (name: string) => (compiled ? beside(name) : resolve(dirname(script), "../dist", name));
   /** The servers of Veynode's own Apps are programs of their own; in development `bun run --cwd apps/git build`. */
   const programs = compiled ? beside("apps") : resolve(dirname(script), "../..");
 
   const brought = built("holder");
-  const holder = process.platform === "darwin" ? placeHolder(brought, root) : undefined;
+  const holder = process.platform === "darwin" ? placeHolder(brought, root, "computerUse") : undefined;
   // Without a desktop there are no apps to use.
   const agentDesktopProgram = hasDesktop() ? agentDesktop() : undefined;
   /** Only a Mac has it. */
   const displays = built("displays");
+  /** The same. */
+  const macApps = built("mac-apps");
+  // Under Wayland no program gets a picture of a single window.
+  const hands =
+    agentDesktopProgram === undefined || (process.platform === "linux" && process.env.WAYLAND_DISPLAY)
+      ? undefined
+      : [...(holder === undefined ? [] : [holder]), agentDesktopProgram];
   // `--asset` of the build puts it into the program, so that the page is always the one of this version.
   const client = compiled ? join(import.meta.dir, "client") : undefined;
 
   const itself = [process.execPath, ...(compiled ? [] : [script])];
+  /** What goes on without this one needs a holder that does too. */
+  const host = [...(heldBy === undefined ? [] : [heldBy]), ...itself];
   /** Whoever starts the window from the Dock has not set it. On Windows there is no program that would. */
   const inFolder = process.env.VEYNODE_HOME === undefined || isWindows ? [] : ["/usr/bin/env", `VEYNODE_HOME=${root}`];
 
@@ -165,24 +177,22 @@ export async function runNode(here: Options): Promise<void> {
     scheduled: new ScheduledStore(home),
     mcpServers: new McpConfigStore(home),
     ownPrograms: { git: [process.execPath, join(programs, "git/dist/main.js")] },
-    terminals: new TerminalClient(home, [...itself, "terminals"]),
-    keeper: new AgentKeeper(home, [...itself, "agents"]),
+    terminals: new TerminalClient(home, [...host, "terminals"]),
+    keeper: new AgentKeeper(home, [...host, "agents"]),
     desktop: new Desktop(
       home,
       () => findEngine(home, compiled ? beside("screen-relay") : undefined),
       holder,
-      // Under Wayland no program gets a picture of a single window.
-      agentDesktopProgram === undefined || (process.platform === "linux" && process.env.WAYLAND_DISPLAY)
-        ? undefined
-        : {
-            hands: [...(holder === undefined ? [] : [holder]), agentDesktopProgram],
-            ...(existsSync(displays) && { displays }),
-          },
+      hands && { hands, ...(existsSync(displays) && { displays }) },
     ),
+    macApps: existsSync(macApps) ? macApps : undefined,
+    hands,
     web,
     updater: updaterFor(here, isBackground, () => web.hasWindow),
     agentDesktop: agentDesktopProgram,
     holder: holder === undefined ? undefined : { program: holder, guide: join(brought, "permission-guide") },
+    access:
+      heldBy === undefined ? undefined : { program: heldBy, guide: join(brought, "permission-guide"), hasFullDisk },
     holdOffSleep: canHoldOffSleep() ? holdOffSleep : undefined,
     account: new AccountStore(home),
     gateway: usualGateway(home),

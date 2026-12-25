@@ -5,7 +5,8 @@ import { useState } from "react"
 import { OWN, type Place } from "../../data/nodes"
 import { Missing } from "../../shell/Missing"
 import { usePlaceOf } from "../../shell/use-place-of"
-import { PastChats, usePastChats } from "./PastChats"
+import { useRowChoice } from "../../shell/use-row-choice"
+import { PastChats, useImport, usePastChats } from "./PastChats"
 
 const PAGE = 50
 /** The node tells no more than these. A search finds the others. */
@@ -26,6 +27,12 @@ function History({ place, agent, close }: { place: Place; agent: string; close: 
   /** Also while the agent is still telling: what it tells next may end at the same row, and then nobody asks again. */
   const goesOn = found !== undefined && ((found.more && limit < MOST) || found.reading)
   const name = place.view.agents.find(({ id }) => id === agent)?.name ?? "this agent"
+  const { choose, importing } = useImport(place, agent, close)
+  const { field, forget, ...rows } = useRowChoice(
+    "Earlier chats",
+    found?.sessions.map(({ id }) => id) ?? [],
+    (id) => importing === undefined && choose(id),
+  )
   return (
     <div className="flex min-h-0 flex-col gap-6">
       <DialogHeader>
@@ -36,16 +43,18 @@ function History({ place, agent, close }: { place: Place; agent: string; close: 
         className="z-10"
         autoFocus={!phone}
         value={query}
+        {...field}
         onChange={(e) => {
           setQuery(e.target.value)
           setLimit(PAGE)
+          forget()
         }}
       />
       {/* It scrolls away behind the field. Other words start from the top. */}
       <DialogScroll
         key={query}
         data-tall=""
-        className="-mt-11 px-3 pt-11 max-md:flex-1 md:h-[min(28.75rem,50dvh+2.75rem)]"
+        className="-mt-11 scroll-pt-11 px-3 pt-11 max-md:flex-1 md:h-[min(28.75rem,50dvh+2.75rem)]"
       >
         {error !== undefined ? (
           <p role="alert" className="px-3 py-2 text-sm wrap-anywhere text-destructive">
@@ -62,12 +71,13 @@ function History({ place, agent, close }: { place: Place; agent: string; close: 
         ) : (
           <>
             <PastChats
+              {...rows}
               place={place}
-              agent={agent}
               chats={found.sessions}
+              importing={importing}
+              onChoose={choose}
               // It is told all of them again, so each time twice as many.
               onNearEnd={() => goesOn && setLimit(Math.min(limit * 2, MOST))}
-              onImported={close}
             />
             {goesOn && <Spinner className="mx-auto my-3" />}
           </>

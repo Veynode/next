@@ -17,6 +17,9 @@ export const chatMentionOf = ({ agent, parentSessionId, title }: Session): strin
 /** The same for another computer, by what it is called. */
 export const computerMentionOf = (name: string): string | undefined => named(name);
 
+/** The same for an app of the computer. */
+export const appMentionOf = (name: string): string | undefined => named(name);
+
 /**
  * Finds these names after an @, in capitals or not. The longest first, or "Terminal" is found in "Terminal 2". Not in an
  * address, a path or a longer name.

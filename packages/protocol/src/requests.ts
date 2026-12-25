@@ -114,6 +114,7 @@ const computerName = z.string().trim().min(1).max(100);
 export const settings = z.object({
   terminal: terminalConfig,
   computerUse: z.boolean(),
+  windowShots: z.boolean(),
   autoUpdate: z.boolean(),
   preventSleep: z.enum(PREVENT_SLEEP),
   web: webConfig,
@@ -229,6 +230,11 @@ const requestSchemas = {
   "session/call": z.object({ sessionId, toolCallId: z.string() }),
   /** No more new entries, please. */
   "session/leave": z.object({ sessionId }),
+  /**
+   * No new entries until `session/open` asks for what came meanwhile: the page is hidden. All else goes on, such as its
+   * state, and it still counts as open there.
+   */
+  "session/pause": z.object({ sessionId }),
   /** `id`: made by the page. Asked again with the same, after a connection that went before the answer, it is sent once. */
   "session/prompt": z.object({
     sessionId,
@@ -428,6 +434,9 @@ const requestSchemas = {
   "desktop/capture": z.object({ window: z.string().min(1).max(200) }),
   /** What the main display shows now, small, for who does not show that screen. */
   "desktop/picture": z.object({}),
+  /** The apps there, those that are open first. None where Veynode does not know them, as it does on a Mac. */
+  "desktop/apps": z.object({}),
+  "desktop/app_icon": z.object({ id: z.string().min(1).max(300) }),
   /**
    * The page of a tab, on a channel (`WEB`). A tab has one page, and it is where it was opened last: whoever had it
    * before hears `web_closed`. `here`: that page of the web app has it itself, as the window of `vn desktop` can. Then
@@ -517,6 +526,10 @@ const requestSchemas = {
   "computer_use/status": z.object({}),
   /** Opens the page of the system's settings where the person gives this permission, on that computer. */
   "computer_use/settings": z.object({ permission: z.enum(COMPUTER_PERMISSIONS) }),
+  /** Whether macOS lets the agents and terminals of this computer at every file. */
+  "disk/status": z.object({}),
+  /** Opens the page of the system's settings where the person allows that, on that computer. */
+  "disk/settings": z.object({}),
   /** Ends the turn of that agent, or of all that use the computer. They have to ask again before the next time. */
   "computer_use/stop": z.object({ sessionId: sessionId.optional() }),
   /**
@@ -572,6 +585,11 @@ const requestSchemas = {
   "account/forgot": z.object({ email: accountEmail, gateway }),
   /** A code that signs one more computer in, for ten minutes. `code`: all that follows `vn login`. */
   "account/login_code": z.object({}),
+  /**
+   * The same for a computer that is to be only controlled: the others can use it, and it none of them. An own request, as
+   * a node that does not know of it must not answer with a code that gives the whole account away.
+   */
+  "account/controlled_code": z.object({}),
   /** What a phone scans to be let in, for ten minutes, and then whether one has scanned it: null until then. */
   "account/show_scan": z.object({}),
   "account/scanned": z.object({ key: z.string() }),

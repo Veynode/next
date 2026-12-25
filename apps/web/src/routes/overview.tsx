@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router"
 
-import { OverviewPage } from "../features/overview/OverviewPage"
+import { later, WaitingPage } from "../shell/later"
 
 export const Route = createFileRoute("/overview")({
   staticData: { page: { title: "Overview" } },
-  component: OverviewPage,
+  component: later(async () => (await import("../features/overview/OverviewPage")).OverviewPage, <WaitingPage />),
 })

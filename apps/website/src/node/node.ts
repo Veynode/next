@@ -684,6 +684,7 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
   "session/later": () => ({ events: [] }),
   "session/pick": () => [],
   "session/leave": ({ sessionId }, _, c) => void c.open.delete(sessionId),
+  "session/pause": () => null,
   "session/call": ({ sessionId, toolCallId }, pc) =>
     find(pc, sessionId).events.filter((e: Any) => e.update?.toolCallId === toolCallId),
   "session/create": ({ agent, cwd }, pc) => {
@@ -961,6 +962,7 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
   },
   "desktop/clipboard": ({ text }) => text ?? "",
   "desktop/windows": () => [],
+  "desktop/apps": () => [],
   "web/open": () => ({ engine: "brave", isYours: false }),
   "web/moved": () => null,
   "web/icon": () => null,
@@ -1015,6 +1017,7 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
     pc.tell({ event: "folder_icons", folderIcons: all });
   },
   "computer_use/status": () => ({ available: true, missing: [], program: "/usr/local/bin/vn" }),
+  "disk/status": () => null,
   "computer_use/stop": () => {
     if (mac.sessions.get(ACROSS)?.status === "running")
       methods["session/cancel"]!({ sessionId: ACROSS }, mac, undefined as Any);

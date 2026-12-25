@@ -24,6 +24,7 @@ const HELP = `Usage: vn <command>
 vn login [code]        with a login code from the web app, else on a page in the browser
   --name N             what this computer is called in the account
   --server URL         the address of your own gateway
+  --host-only          only to be controlled: your devices use this computer, and it none of them
   -y, --yes            do not ask, not even to leave another account
   --no-open            do not open a page, only say where it is
 
@@ -60,9 +61,9 @@ const findHere = (): Here => ({
   program: [process.execPath, ...(Bun.isStandaloneExecutable ? [] : [script, ...(dev ? ["--dev"] : [])])],
 });
 
-async function run(here: Here, isBackground: boolean): Promise<void> {
+async function run(here: Here, isBackground: boolean, heldBy?: string): Promise<void> {
   const { runNode } = await import("./main/node");
-  await runNode({ ...here, dev, nth, origins, script, isBackground });
+  await runNode({ ...here, dev, nth, origins, script, isBackground, heldBy });
 }
 
 /**
@@ -91,8 +92,9 @@ async function answer({ name, words, options }: Command): Promise<string | undef
       const { cutLog, logOf, sayWhen, shellEnvironment } = await import("./main/background");
       cutLog(logOf(home));
       sayWhen(logOf(home));
+      const heldBy = await (await import("./main/access")).throughHolder(root, process.argv.slice(2));
       Object.assign(process.env, await shellEnvironment(here.program));
-      return void (await run(here, true));
+      return void (await run(here, true, heldBy));
     }
     // What Windows starts instead, which looks after that one.
     case "keep": {

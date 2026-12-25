@@ -169,6 +169,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
   }
 
   const toEnd = () => {
+    going.stop()
     // The browser's own smooth scroll takes as long as it likes. From far away only the last view of it is seen.
     const height = area.current?.clientHeight ?? 0
     const go = () => list.current?.scrollToEnd({ onJump: (px) => glide.by(Math.min(px, height), height) })
@@ -176,10 +177,15 @@ export function MessageList<T extends ListRow, S extends Samples>({
     else go()
   }
 
-  const goToPlace = useGoTo({ area, list })
+  const going = useGoTo({ area, list })
   useImperativeHandle(goTo, () => (id, place) => {
-    if (place) goToPlace(id, place)
-    else list.current?.scrollTo(id, { align: "center", smooth: true })
+    if (!place) {
+      going.stop()
+      list.current?.scrollTo(id, { align: "center", smooth: true })
+      return () => {}
+    }
+    going.go(id, place)
+    return going.leaveOff
   })
 
   const [shown] = useState(() => new Set<string>())
@@ -191,6 +197,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
     if (fresh.some(({ how }) => how === "sent")) {
       // What was sent left the composer: it is lower already, and the room hears of it only after this.
       room?.fit()
+      going.stop()
       list.current?.scrollToEnd({ onJump: (px) => glide.by(px, view.clientHeight) })
     }
     /** Returns those that are not drawn. */
@@ -206,7 +213,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
     // From far away its row is drawn when the scroll is known, which is before the next frame is painted.
     const later = show(fresh, false)
     if (later.length > 0) requestAnimationFrame(() => show(later, true))
-  }, [arrivals, room, glide, shown])
+  }, [arrivals, room, glide, going, shown])
 
   return (
     <div data-slot="transcript" className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden">
@@ -302,14 +309,18 @@ export function MessageList<T extends ListRow, S extends Samples>({
         onAdd={
           quoting &&
           ((_, text) => {
+            // First, as it may bring the composer back.
+            quoting.onAdd(text)
             // What is said about it comes next. In the press itself, or a phone does not bring its keyboard.
             room?.editor.current?.focus()
-            quoting.onAdd(text)
           })
         }
         onAside={quoting?.onAside && ((_, text) => quoting.onAside?.(text))}
         inset={{ top: "var(--title-inset, 0px)", bottom: "var(--composer-inset, 0px)" }}
-        seat={() => room?.editor.current?.closest('[data-slot="composer-frame"]')}
+        seat={() => {
+          const frame = room?.editor.current?.closest('[data-slot="composer-frame"]')
+          return frame?.checkVisibility() ? frame : undefined
+        }}
       />
     </div>
   )

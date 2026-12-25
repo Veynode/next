@@ -47,6 +47,7 @@ import { VirtualList } from "@veynode/virtual-list";
 | `onFollow` | What came or grew at the end has just moved what the reader sees, by this many px. Called before it is painted, to draw the jump as a glide |
 | `defaultPosition` | Where it opens, as `onPositionChange` gave it. Read only when it opens. Without it, or when its row is gone, it opens as usual |
 | `onPositionChange` | The reader has come to rest somewhere else, or the list goes: `{ key, top }`, the row at the top of the screen and how far from there it is. `undefined` where it would open by itself: at the start, or at the end of a chat |
+| `choice` | One row can be chosen with the keys while the focus is in a field over the list: `{ listId, label, chosen, optionId }`. The list is then a listbox for a screen reader and its rows are options; how the chosen one looks is up to `children`, by a field of its item. `scrollTo` keeps clear of the `scroll-padding-top` of what scrolls then |
 | `ref` | `scrollTo(key, { align, smooth })`, `scrollToEnd({ smooth, onJump })`, and `hold(element, up)`, which keeps an element of a row where it is on the screen while its row grows, also at the end of a chat |
 
 State of a row that has to last, such as whether it is open, is kept outside and put into the items. They may be put together anew with every render: only rows with a field that changed are drawn and asked for their height again.

@@ -134,6 +134,23 @@ export async function openForLogin(sealed: string, secret: string): Promise<stri
   return root && new TextDecoder().decode(root);
 }
 
+/** For a code that is good without the root key: 160 bits. */
+export const createLoginSecret = (): string => random(32, LOGIN_LETTERS);
+/**
+ * What the code for a computer that is only controlled does: `place` is where the gateway has what is sealed with it. That
+ * is never the root key.
+ */
+const INVITED = bytesOf("veynode-next-invited-1");
+const keyOfInvited = (secret: string) => keyFrom(bytesOf(secret), INVITED, "veynode-next-invited-key");
+export const placeOfInvited = async (secret: string): Promise<string> =>
+  toBase64Url(await hashOf(bytesOf(`veynode-next-invited-place-1\n${secret}`)));
+export const sealInvited = async (invited: string, secret: string): Promise<string> =>
+  await seal(await keyOfInvited(secret), bytesOf(invited), INVITED);
+export async function openInvited(sealed: string, secret: string): Promise<string | undefined> {
+  const invited = await open(await keyOfInvited(secret), sealed, INVITED);
+  return invited && new TextDecoder().decode(invited);
+}
+
 const HANDED = "veynode-handed-login-1";
 const keyOfHanded = (secret: Bytes, to: string, ephemeral: string) =>
   keyFrom(secret, bytesOf(`${to}\n${ephemeral}`), HANDED);
@@ -172,6 +189,12 @@ export const wordOfKey = (publicKey: string): string =>
 /** The key that the names of the devices are sealed with, so that the gateway does not read them. */
 export const keyOfNames = (root: string): Promise<CryptoKey> =>
   keyFrom(fromBase64Url(root), NAME, "veynode-node-name-key");
+/** The same key to give away: it opens the names and nothing else, and the root key does not come of it. */
+export const lettersOfNames = async (root: string): Promise<string> => {
+  const way = wayOf(NAME, "veynode-node-name-key");
+  return toBase64Url(new Uint8Array(await subtle.deriveBits(way, await materialOf(fromBase64Url(root)), 256)));
+};
+export const readKeyOfNames = (letters: string): Promise<CryptoKey> => importWrapKey(letters);
 export const sealName = (name: string, key: CryptoKey): Promise<string> => seal(key, bytesOf(name.slice(0, 100)));
 export async function openName(sealed: string, key: CryptoKey): Promise<string | undefined> {
   const name = await open(key, sealed);

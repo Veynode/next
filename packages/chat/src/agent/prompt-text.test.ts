@@ -86,6 +86,8 @@ test("texts that were pasted or taken from a terminal are beside the words", () 
     "Why?",
     ["It is in src/a.ts", "Quote · 2 lines", "It is in src/a.ts\n<bash-input>ls</bash-input>"],
   ])
+  const inWindow = writeSelection({ app: "Notes", text: 'window "Milk"' })
+  expect(drawn(`Why?\n${inWindow}`)).toEqual(["Why?", ["Notes", "Text in the window", 'window "Milk"']])
   expect(drawn("<!-- attach: Terminal | tab:0 -->\n> ❯ ls\n>\n> a\n\nWhy?")).toEqual([
     "Why?",
     ["Terminal", "3 lines", "❯ ls\n\na"],

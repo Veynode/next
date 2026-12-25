@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query"
+import { queryOptions, useQuery } from "@tanstack/react-query"
 import { atom, getDefaultStore } from "jotai"
 
 import { node } from "../data/node"
@@ -25,6 +25,9 @@ export const newRecoveryCode = atom(
   },
 )
 
+/** Said of a computer that the others can use, and that can use none of them. */
+export const ONLY_CONTROLLED = "Only controlled"
+
 /** The account this computer is signed in to, or this browser on a page of a gateway. Another device may end that. */
 export const accountQuery = queryOptions({
   queryKey: ["account"],
@@ -40,3 +43,7 @@ export const accountQuery = queryOptions({
   },
   refetchOnWindowFocus: true,
 })
+
+/** Whether this computer is only controlled. The gateway is not asked again for that. */
+export const useOnlyControlled = (): boolean =>
+  useQuery({ ...accountQuery, staleTime: Infinity, refetchOnWindowFocus: false }).data?.controlled === true

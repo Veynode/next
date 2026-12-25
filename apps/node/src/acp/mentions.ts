@@ -1,9 +1,11 @@
 import {
+  appMentionOf,
   type BenchTab,
   chatMentionOf,
   computerMentionOf,
   type ContentBlock,
   DESKTOP_MENTION,
+  type DesktopApp,
   type Mention,
   mentionOf,
   mentionPattern,
@@ -19,6 +21,8 @@ export type Mentionable = {
   tabs: BenchTab[];
   /** It has the tools for the apps of this computer. */
   desktop: boolean;
+  /** The apps of this computer, if it has these tools. */
+  apps: DesktopApp[];
   /** The other computers whose apps it can ask for. `name`: what the tools take, `said`: what the person calls it. */
   computers: { name: string; said: string }[];
   /** The other chats. */
@@ -60,7 +64,7 @@ const NOTHING: Mentioned = { blocks: [], chats: [], mentions: [] };
  */
 export function mentionedIn(
   content: ContentBlock[],
-  { servers, tabs, desktop, computers, chats }: Mentionable,
+  { servers, tabs, desktop, apps, computers, chats }: Mentionable,
 ): Mentioned {
   // By the name in small letters. Two tabs may have the same one.
   const known = new Map<string, { is: string; mention: Mention; chat?: string | undefined }[]>();
@@ -92,6 +96,17 @@ export function mentionedIn(
     const at = chat.noFolder ? "" : `, in ${chat.cwd}`;
     if (name !== undefined)
       add(name, "chat", `the chat ${chat.id}${at}: read_chat has what was said in it`, chat.agent, chat.id);
+  }
+  // Last: many have the name of something ordinary, and a terminal or a chat that is called so is nearer.
+  for (const { id, name: called } of apps) {
+    const name = appMentionOf(called);
+    if (name !== undefined && !known.has(name.toLowerCase()))
+      add(
+        name,
+        "app",
+        `the app ${JSON.stringify(called)} (${id}) on this computer: use the computer_* tools with ${JSON.stringify({ app: called })}`,
+        id,
+      );
   }
   if (known.size === 0) return NOTHING;
 

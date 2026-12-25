@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useState } from "react"
 import { node } from "../data/node"
 import { accountQuery } from "./account"
 import { INSTALL, INSTALL_WINDOWS } from "./InstallSteps"
+import { OnlyControlled } from "./OnlyControlled"
 
 /** While somebody looks here, a computer that has just joined is soon in the account. */
 const LOOK_MS = 3000
@@ -40,14 +41,15 @@ ${onWindows(code)}
 - At the end run "vn status" (~/.local/bin/vn if vn is not found) and tell me if it worked.`
 
 /** A code is good for one computer: once that is in the account it takes another. The dialog may be opened again meanwhile. */
-const codeQuery = (account: MyAccount | null | undefined) =>
+const codeQuery = (account: MyAccount | null | undefined, controlled: boolean) =>
   queryOptions({
     queryKey: [
       "login-code",
+      controlled,
       account?.here,
       account?.devices.filter(({ kind }) => kind === "computer").map(({ id }) => id),
     ],
-    queryFn: () => node.request("account/login_code", {}),
+    queryFn: () => node.request(controlled ? "account/controlled_code" : "account/login_code", {}),
     enabled: !!account,
     staleTime: ({ state }) => (state.data ? endOf(state.data) - state.dataUpdatedAt : 0),
     // Not again and again when there is none to be had: then there is a button.
@@ -59,11 +61,12 @@ const codeQuery = (account: MyAccount | null | undefined) =>
 /** The ways to add a computer to the account, and the waiting for it. Whoever shows this sees it come. */
 export function AddComputer() {
   const [since] = useState(Date.now)
+  const [controlled, setControlled] = useState(false)
   const { data: account } = useQuery({
     ...accountQuery,
     refetchInterval: () => (Date.now() - since < SOON_MS ? LOOK_MS : LATER_MS),
   })
-  const { data, error, isFetching, refetch } = useQuery(codeQuery(account))
+  const { data, error, isFetching, refetch } = useQuery(codeQuery(account, controlled))
   const [now, setNow] = useState(Date.now)
   const [copiedAt, setCopiedAt] = useState<number>()
   const [first] = useState(() => (/Windows/.test(navigator.userAgent) ? "windows" : "unix"))
@@ -104,6 +107,14 @@ export function AddComputer() {
           </Way>
         </TabsContent>
       </Tabs>
+      <OnlyControlled
+        checked={controlled}
+        onChange={(is) => {
+          setControlled(is)
+          // The line copied before is of the other kind.
+          setCopiedAt(undefined)
+        }}
+      />
       <p className="px-3 text-sm text-muted-foreground [&_b]:font-medium [&_b]:text-foreground">
         If the terminal asks whether to add or move this computer, it waits for you: type <b>y</b> and press Enter.
       </p>

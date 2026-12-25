@@ -56,6 +56,15 @@ html[data-stack-tight] [data-slot="chat-start"] {
 [data-slot="chat-compose"]:has([data-slot="config-bar"]) {
   --fade-end: calc(var(--config-bar-closer) - 46px);
 }
+/* Something else is in the composer's place, such as the search: there is no line of settings under it, and no shelf. */
+[data-slot="chat-room"]:has([data-slot="composer-frame"][data-instead]) {
+  --composer-lowered: 0px !important; /* also while `composer-rises` runs */
+}
+[data-slot="chat-compose"] [data-slot="composer-frame"][data-instead] {
+  --fade: 26px;
+  --fade-top: -4px;
+  --fade-end: -18px;
+}
 /* On its way with the keyboard the composer slides over a talk that goes on below it, and the keyboard is clear glass:
    the ground then reaches down behind that. */
 html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]::before {
@@ -160,7 +169,32 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 }
 /* Under a message of the person's. */
 [data-slot="sent"] {
+  --end-room: 0px;
   position: relative;
+  @media (hover: hover) {
+    --end-room: 88px; /* for the buttons: three of 28px, and 4px */
+    container-type: inline-size; /* for the room beside the bubble */
+  }
+  /* In a small window the bubble leaves room for the buttons. */
+  @media (hover: hover) and (max-width: 599px) {
+    [data-slot="bubble"][data-align="end"] {
+      max-width: calc(100% - var(--end-room));
+    }
+  }
+}
+/* The file that a message without a text ends with. */
+[data-slot="sent-last"] {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  width: fit-content;
+  min-width: 0;
+  max-width: calc(100% - var(--end-room));
+
+  &:has(> [data-slot="sent-text"][data-open]) {
+    width: min(600px, 100%);
+  }
 }
 [data-slot="sent-end"] {
   display: flex;
@@ -172,13 +206,16 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   white-space: nowrap;
   user-select: none;
 
-  > button {
+  button {
     position: relative;
     display: grid;
     place-items: center;
     width: 32px;
     height: 24px;
     border-radius: 8px;
+  }
+  > span {
+    display: flex; /* they stay in one line */
   }
   svg {
     width: 16px;
@@ -187,24 +224,40 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   > time {
     padding-inline: 6px;
   }
-  /* In the air under it, which is no higher. Where another message is right under it, beside it. */
+  /* Beside the bubble, the time over the buttons where there is no room for both. */
   @media (hover: hover) {
     position: absolute;
     z-index: 1;
-    top: 100%;
-    right: -6px;
-    height: 20px;
+    top: 50%;
+    right: calc(100% + 4px);
+    flex-wrap: wrap;
+    width: max-content;
+    max-width: calc(100cqw - 100% - 4px); /* 100% is the bubble */
+    translate: 0 -50%;
+    font-size: 13px;
     line-height: 20px;
     transition: opacity var(--dur-tint) var(--ease-out);
     &:not(:has(:focus-visible), [data-row]:hover *) {
       opacity: 0;
     }
-    [data-joins~="below"] & {
-      top: 50%;
-      right: calc(100% + 4px);
-      translate: 0 -50%;
+    > time {
+      text-align: end;
+      white-space: normal;
     }
-    > button {
+    /* Beside the first picture, where it takes no room in their line: with the gap of 8px its margins make it 0. */
+    [data-slot="sent-pictures"] > & {
+      position: relative;
+      inset: auto;
+      align-self: center;
+      width: 84px;
+      max-width: none;
+      margin: 0 -4px 0 -88px;
+      translate: none;
+      > time {
+        flex: 0 0 100%;
+      }
+    }
+    button {
       width: 28px;
       height: 20px;
       border-radius: 6px;
@@ -229,11 +282,17 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     &:not([data-open]) {
       display: none;
     }
-    > button {
+    /* A line of its own under them, with their gap above it. */
+    [data-slot="sent-pictures"] > & {
+      order: 1;
+      width: 100%;
+      margin-top: -4px;
+    }
+    button {
       width: 40px;
       height: 32px;
     }
-    > button::after {
+    button::after {
       content: "";
       position: absolute;
       inset: -4px 0 -8px;
@@ -359,6 +418,10 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   justify-content: flex-end;
   gap: 8px;
   width: 100%;
+
+  &[data-last] {
+    padding-left: var(--end-room);
+  }
 }
 [data-slot="picture-tile"] {
   position: relative;

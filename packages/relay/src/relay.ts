@@ -124,7 +124,8 @@ export class Relay<Socket extends Way> {
 
   /** Who is in the account now: the computers hear it, if it `tells`, and those who are not lose their sockets. */
   changed(directory: Directory, tells = true): void {
-    const devices = new Set(directory.devices.map(({ certificate }) => certificate.claims.id));
+    const { devices: all, controlled = [] } = directory;
+    const devices = new Set([...all, ...controlled].map(({ certificate }) => certificate.claims.id));
     for (const [socket, { kind, device }] of this.#open()) {
       if (!devices.has(device)) this.end(socket, RelayEnd.signedOut);
       else if (tells && kind.startsWith("line:")) tell(socket, { directory });

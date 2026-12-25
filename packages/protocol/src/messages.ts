@@ -1,6 +1,6 @@
 import type { AskingDevice, MyAccount, SignedInAs } from "./account";
 import type { AppPage, AppResult, McpServerInfo, StoreApp } from "./apps";
-import type { ComputerUse, ComputerUseStatus, ScreenAnswer } from "./computer-use";
+import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
 import type { Computer } from "./computers";
 import type { Appearance, Config } from "./config";
 import type { Notice } from "./notices";
@@ -50,6 +50,7 @@ export type Results = {
   "session/find": { found: FoundMessage[]; more?: true };
   "session/call": SessionEvent[];
   "session/leave": null;
+  "session/pause": null;
   "session/prompt": null;
   "session/send_later": null;
   /** The prompt as it was sent, or null when the agent has it already. */
@@ -103,6 +104,9 @@ export type Results = {
   "desktop/windows": DesktopWindow[];
   "desktop/capture": DesktopPicture;
   "desktop/picture": DesktopPicture;
+  "desktop/apps": DesktopApp[];
+  /** A PNG in base64. Null: it has none, or is not there any more. */
+  "desktop/app_icon": string | null;
   /** The name of the browser it is in. A page that is new there is empty, and has yet to go to its address. */
   /** `isYours`: see `yoursOf`. */
   "web/open": { engine: string; isYours: boolean };
@@ -125,6 +129,8 @@ export type Results = {
   "config/set": null;
   "computer_use/status": ComputerUseStatus;
   "computer_use/settings": null;
+  "disk/status": DiskAccess | null;
+  "disk/settings": null;
   "computer_use/stop": null;
   "computer_use/run": ScreenAnswer;
   "computer_use/release": null;
@@ -149,11 +155,12 @@ export type Results = {
   "account/start_over": SignedInAs;
   "account/forgot": null;
   "account/login_code": { code: string; until: number };
+  "account/controlled_code": { code: string; until: number };
   /** `page`: the address that is scanned. `key`: how to ask for who has. `until`: when it is good no more. */
   "account/show_scan": { page: string; key: string; until: number };
   "account/scanned": AskingDevice | null;
   "account/let_in": null;
-  "account/peek": { email: string };
+  "account/peek": { email: string; controlled?: true };
   "account/join": null;
   "account/change_password": null;
   "account/recovery_code": { code: string };
@@ -241,6 +248,8 @@ export type DesktopShown = {
 };
 /** A window there, for a picture of it. */
 export type DesktopWindow = { id: string; app: string; title: string };
+/** An app that is installed there. `runs`: it is open now. */
+export type DesktopApp = { id: string; name: string; runs: boolean };
 /** `data` is base64. */
 export type DesktopPicture = { data: string; mimeType: string };
 

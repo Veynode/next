@@ -1,9 +1,10 @@
 import { computerMentionOf, type Mention } from "@veynode/protocol"
 import { Sticker } from "@veynode/ui"
 
-import { useNodes, useOfSession } from "../../../data/node"
+import { nodes, useNodes, useOfSession } from "../../../data/node"
 import { AgentIcon } from "../../../shell/AgentIcon"
 import { SessionAppIcon } from "../../../shell/AppIcon"
+import { DesktopAppIcon } from "./DesktopAppIcon"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { TabIcon } from "../look"
 
@@ -16,6 +17,7 @@ export function MentionIcon({ mention, beside, size }: Props) {
   if (kind === "server") return <SessionAppIcon sessionId={beside} server={of ?? name} size={size} />
   if (kind === "chat") return <AgentIcon agent={of} size={size} />
   if (kind === "computer") return <NamedComputer name={name} size={size} />
+  if (kind === "app") return <DesktopAppIcon place={nodes.of(beside)} id={of ?? ""} size={size} />
   if (kind === "web") return <NamedPage tabId={of} beside={beside} size={size} />
   return <Sticker kind={kind === "desktop" ? "monitor" : "terminal"} size={size} flat={false} />
 }

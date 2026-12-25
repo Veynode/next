@@ -140,7 +140,7 @@ export function AgentComposer({
   const replace = (from: number, to: number, words: string) =>
     put(text.slice(0, from) + words + text.slice(to), from + words.length)
   const menu = useSuggestions({ text, caret, commands, named: state.commands, mentions, onTake: replace })
-  const nameable = mentions ? [...mentions.offered, ...mentions.chats] : []
+  const nameable = mentions ? [...mentions.offered, ...mentions.chats, ...mentions.apps] : []
   const marks = mentionsIn(text, nameable).map(({ from, to, known: one, path }) => ({
     ...{ from, to },
     icon: one ? one.icon : <PathIcon path={path} size={20} />,
@@ -330,7 +330,7 @@ export function AgentComposer({
               starting={state.starting}
               text={text}
               onCommand={(name) => setText(withCommand(text, name, commands))}
-              mentions={mentions && [...mentions.offered, ...mentions.chats]}
+              mentions={mentions && nameable}
               onMention={mention}
               editor={field}
             />

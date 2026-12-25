@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { PastSession, Results } from "@veynode/protocol"
 import { Button, Spinner, dateOf } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
-import { type ReactNode, useEffect, useState } from "react"
+import { type PointerEvent, type ReactNode, useEffect, useState } from "react"
 
 import { Disconnected } from "../../data/link"
 import type { Place } from "../../data/nodes"
@@ -10,6 +10,7 @@ import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { newsOf } from "../../shell/reach"
+import { chosenLook, type useRowChoice } from "../../shell/use-row-choice"
 import { folderName } from "./folder-name"
 import { historyFilter, historyQuery } from "./queries"
 import { useSessionLink } from "./session-link"
@@ -30,18 +31,8 @@ export function usePastChats(place: Place, agent: string, limit: number, query =
   return { found, error: waits ? (newsOf(place) ?? "Not connected") : error?.message }
 }
 
-type PastChatsProps = {
-  place: Place
-  agent: string
-  chats: PastSession[]
-  /** The person is close to the last one. */
-  onNearEnd: () => void
-  /** Before the page of the one that was chosen comes. */
-  onImported: () => void
-}
-
-/** One that is chosen becomes a chat here, and goes on. */
-export function PastChats({ place, agent, chats, onNearEnd, onImported }: PastChatsProps) {
+/** One that is chosen becomes a chat here, and goes on. `onImported`: before its page comes. */
+export function useImport(place: Place, agent: string, onImported: () => void) {
   const navigator = useAppNavigator()
   const linkTo = useSessionLink()
   const queries = useQueryClient()
@@ -66,16 +57,35 @@ export function PastChats({ place, agent, chats, onNearEnd, onImported }: PastCh
         },
       },
     )
-  const importing = bring.isPending ? bring.variables.id : undefined
+  return { choose, importing: bring.isPending ? bring.variables.id : undefined }
+}
+
+type PastChatsProps = Pick<ReturnType<typeof useRowChoice>, "chosen" | "point" | "list"> & {
+  place: Place
+  chats: PastSession[]
+  /** The one that is on its way. */
+  importing: string | undefined
+  onChoose: (id: string) => void
+  /** The person is close to the last one. */
+  onNearEnd: () => void
+}
+
+export function PastChats({ place, chats, importing, onChoose, onNearEnd, chosen, point, list }: PastChatsProps) {
   return (
     <VirtualList
+      {...list}
       // A row is drawn again only when its item is another one.
-      items={chats.map((chat) => ({ ...chat, importing: importing === chat.id, disabled: importing !== undefined }))}
+      items={chats.map((chat) => ({
+        ...chat,
+        importing: importing === chat.id,
+        disabled: importing !== undefined,
+        isChosen: chosen === chat.id,
+      }))}
       samples={samples}
       height={(_chat, _width, by) => by.row}
       onNearEnd={onNearEnd}
     >
-      {({ id, title, cwd, updatedAt, importing, disabled }) => (
+      {({ id, title, cwd, updatedAt, importing, disabled, isChosen }) => (
         <ChatRow
           icon={
             importing ? <Spinner className="size-5" /> : <FolderIcon place={place} path={cwd} size={20} flat={false} />
@@ -84,7 +94,9 @@ export function PastChats({ place, agent, chats, onNearEnd, onImported }: PastCh
           detail={folderName(cwd) + (updatedAt > 0 ? ` · ${dateOf(updatedAt)}` : "")}
           path={cwd}
           disabled={disabled}
-          onClick={() => choose(id)}
+          chosen={isChosen}
+          onPointerMove={point(id)}
+          onClick={() => onChoose(id)}
         />
       )}
     </VirtualList>
@@ -97,17 +109,22 @@ type RowProps = {
   detail?: string
   path?: string
   disabled?: boolean
+  /** Of a list with a field that has the keys: whether they are at it. */
+  chosen?: boolean
+  onPointerMove?: (event: PointerEvent) => void
   onClick?: () => void
 }
 
 /** A chat in a list to choose from. */
-export function ChatRow({ icon, title, detail, path, disabled, onClick }: RowProps) {
+export function ChatRow({ icon, title, detail, path, disabled, chosen, onPointerMove, onClick }: RowProps) {
   return (
     <Button
       data-wide
       variant="ghost"
-      className="h-11 w-full justify-start gap-2.5 px-3 text-left max-md:text-base"
+      className={`h-11 w-full justify-start gap-2.5 px-3 text-left max-md:text-base ${chosenLook(chosen)}`}
+      tabIndex={chosen === undefined ? undefined : -1}
       disabled={disabled}
+      onPointerMove={onPointerMove}
       onClick={onClick}
     >
       {icon}

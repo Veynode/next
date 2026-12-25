@@ -1,13 +1,12 @@
 import { createHandedKey, sealHanded, wordOfKey } from "@veynode/crypto";
-import type { AskingDevice, HandedLogin } from "@veynode/protocol";
+import type { HandedLogin } from "@veynode/protocol";
 
 import { Ask, Refused } from "./gateway-ask";
+import type { Asking } from "./page-address";
 
 const LOOK_MS = 2000;
 /** Whoever makes an account on the way needs a while. */
 const PATIENCE_MS = 30 * 60_000;
-
-export type Asking = AskingDevice;
 
 export type PageLogin = {
   /** Where the person signs in and lets the computer in. Nothing in it is a secret. */
@@ -19,7 +18,12 @@ export type PageLogin = {
 };
 
 /** The way into an account for a computer where nobody types a password: a page of the gateway hands it a login code. */
-export async function askOnPage(gateway: string, name: string, lookMs = LOOK_MS): Promise<PageLogin> {
+export async function askOnPage(
+  gateway: string,
+  name: string,
+  controlled = false,
+  lookMs = LOOK_MS,
+): Promise<PageLogin> {
   const { publicKey, take } = await waiting(new Ask(gateway, gateway, undefined, () => {}));
   await take().catch((error: unknown) => {
     if (error instanceof Refused && error.status === 404)
@@ -28,7 +32,7 @@ export async function askOnPage(gateway: string, name: string, lookMs = LOOK_MS)
   });
   return {
     // After the `#`, so that no server on the way hears of it.
-    page: `${gateway}/login#${new URLSearchParams({ key: publicKey, name }).toString()}`,
+    page: `${gateway}/login#${new URLSearchParams({ key: publicKey, name, controlled: controlled ? "1" : "0" }).toString()}`,
     word: wordOfKey(publicKey),
     code: async () => {
       const code = await until(take, PATIENCE_MS, lookMs);
@@ -63,8 +67,6 @@ async function until<T>(look: () => Promise<T | undefined>, ms: number, lookMs: 
 export const SCAN_MS = 10 * 60_000;
 /** What a computer shows to a phone. There is only a public key in it: whoever sees it can ask, and is not let in by it. */
 export const scanPage = (gateway: string, key: string): string => `${gateway}/phone#${key}`;
-/** Reads what follows the `#`. */
-export const readScanned = (hash: string): string | undefined => /^#?([\w-]{43})$/.exec(hash)?.[1];
 
 /** What the phone that scanned says of itself. Anybody can write it. */
 export function readAsker(text: string | undefined): Asking | undefined {
@@ -95,12 +97,4 @@ export async function askByScan(
       return code;
     },
   };
-}
-
-/** Reads what follows the `#`. Undefined: it is not whole. */
-export function readAsking(hash: string): Asking | undefined {
-  const asked = new URLSearchParams(hash.replace(/^#/, ""));
-  const key = asked.get("key") ?? "";
-  const name = asked.get("name")?.trim().slice(0, 100);
-  return /^[\w-]{43}$/.test(key) ? { key, name: name || "Computer" } : undefined;
 }

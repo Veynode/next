@@ -7,6 +7,7 @@ export async function status(here: Here, isJson: boolean): Promise<{ text: strin
   const { origin, home } = here;
   const running = await find(here);
   const now = new AccountStore(home).now();
+  const controlled = now?.certificate.claims.controlled === true;
   const own = ownGateway(home);
   const log = logOf(home);
   const byItself = startsByItself(here);
@@ -16,7 +17,7 @@ export async function status(here: Here, isJson: boolean): Promise<{ text: strin
       running: isRunning,
       ...running,
       page: origin,
-      account: now ? { email: now.email, gateway: now.gateway } : null,
+      account: now ? { email: now.email, gateway: now.gateway, controlled } : null,
       gateway: own ? { url: own.url, port: own.port } : null,
       ...{ data: home, log, startsByItself: byItself },
     };
@@ -24,7 +25,10 @@ export async function status(here: Here, isJson: boolean): Promise<{ text: strin
   }
   const lines = [
     ...(running ? [["Page", `${origin} (vn open)`]] : []),
-    ["Account", now ? `${now.email} at ${now.gateway}` : "not in an account (vn login)"],
+    [
+      "Account",
+      now ? `${now.email} at ${now.gateway}${controlled ? ", only controlled" : ""}` : "not in an account (vn login)",
+    ],
     ...(own ? [["Gateway", `${own.url}, which runs here on port ${own.port}`]] : []),
     ["Data", home],
     ["Log", log],

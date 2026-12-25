@@ -245,8 +245,8 @@ export class PictureStage {
   }
   #wheeled = 0
   #swipe = { time: 0, by: 0, turned: false }
-  /** Which page of the track has the picture that is shown. */
-  #laid = -1
+  /** A picture and its page, as the track was laid last. */
+  #laid = { id: "", index: -1 }
   /** Its last frames. */
   #places: { left: number; pull: number; time: number }[] = []
   /** A pinch is quiet, with the picture where it cannot stay. */
@@ -343,8 +343,10 @@ export class PictureStage {
     )
     if (this.#placed !== this.#id && !this.#leaving && this.#sizeOf(this.#id)) this.#place()
     this.#paint()
-    // Those that came in front of it have it further on in the track, also while that is scrolled.
-    if (this.#frame === 0 || this.#index !== this.#laid) this.#layTrack()
+    // Pictures that came in front move the pages, also while they are scrolled. One that is only turned to does not: to
+    // write where the track is then would throw it back.
+    const { id, index } = this.#laid
+    if (this.#frame === 0 || pictures[index]?.id !== id) this.#layTrack()
   }
 
   /** From its place on the page, when it is in sight. */
@@ -1028,7 +1030,7 @@ export class PictureStage {
       cell.append(document.createElement("div"), document.createElement("div"))
       track.append(cell)
     }
-    this.#laid = this.#index
+    this.#laid = { id: this.#id, index: this.#index }
     this.#places = []
     this.#layCell()
     scrollTo(track, this.#index * (this.#room.width + GAP) - this.#row.at, 0)

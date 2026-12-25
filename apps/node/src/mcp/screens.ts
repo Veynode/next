@@ -1,5 +1,5 @@
 import type { CallToolResult } from "@modelcontextprotocol/client";
-import type { Allowed } from "@veynode/protocol";
+import type { Allowed, DesktopApp } from "@veynode/protocol";
 import { z } from "zod";
 
 import type { AgentBrowser } from "../bench/web/agent-browser";
@@ -23,6 +23,8 @@ type Options = {
   /** What this one is called. */
   name: () => string;
   others: () => OtherComputer[];
+  /** The apps there are on this one. */
+  apps?: () => DesktopApp[];
   /** For the apps of this one that are web pages. */
   browser?: AgentBrowser | undefined;
   /** Why an agent here has to leave every screen alone now, if it has to: as for `own`. */
@@ -57,10 +59,12 @@ export class Screens {
     return this.#options.own.isOffered || this.#options.others().length > 0;
   }
 
-  /** What the person can name: whether this one lets agents use its apps, and the others. */
-  get named(): { own: boolean; others: { name: string; said: string }[] } {
+  /** What the person can name: whether this one lets agents use its apps, these, and the others. */
+  get named(): { own: boolean; apps: DesktopApp[]; others: { name: string; said: string }[] } {
+    const own = this.#options.own.isOffered;
     return {
-      own: this.#options.own.isOffered,
+      own,
+      apps: own ? (this.#options.apps?.() ?? []) : [],
       others: this.#options.others().map(({ name, said }) => ({ name, said })),
     };
   }
