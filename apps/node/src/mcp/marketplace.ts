@@ -103,7 +103,7 @@ export class Marketplace {
   async #get(): Promise<Entry[]> {
     // Also the certificates of the computer, as in `download.ts` of the agents.
     const tls = { ca: [...getCACertificates("default"), ...getCACertificates("system")] };
-    const answer = await fetch(this.#address, { signal: AbortSignal.timeout(PATIENCE_MS), tls });
+    const answer = await fetch(this.#address, { signal: AbortSignal.timeout(PATIENCE_MS), redirect: "error", tls });
     if (!answer.ok) throw new Error(`the answer was ${answer.status}`);
     return entriesIn(await answer.json());
   }
