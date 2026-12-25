@@ -33,7 +33,8 @@ export const placeOf = (user: ComputerUser): string | undefined => ("at" in user
 
 /**
  * `acts`: it does more than look. `sees`: the window it looks at, where its pointer goes. `real`: with the person's own
- * mouse. `needs`: what the person allows by itself.
+ * mouse. `needs`: what the person allows by itself. `many`: several things one after the other, which end between two of
+ * them once the person has something to decide or takes the screen.
  */
 export type Act = {
   command: string;
@@ -42,6 +43,7 @@ export type Act = {
   sees?: { app?: string | undefined; window_id?: string | undefined };
   real?: boolean;
   needs?: Need | undefined;
+  many?: boolean;
   /** How long it may take. */
   ms?: number;
 };
@@ -142,7 +144,7 @@ export class Computer {
   /** Does it once the person and the system let it, and answers what agent-desktop did. */
   async run(
     user: ComputerUser,
-    { command, args, acts = false, sees, real = false, needs, ms = ACT_MS }: Act,
+    { command, args, acts = false, sees, real = false, needs, many = false, ms = ACT_MS }: Act,
   ): Promise<unknown> {
     const at = placeOf(user);
     if (!this.isThere) throw new Error(`${at ?? "This computer"} has no apps that agents can use`);
@@ -167,9 +169,16 @@ export class Computer {
     const programs = await this.#start();
     this.#running++;
     const late = AbortSignal.timeout(ms);
+    const held = new AbortController();
+    const watch = many
+      ? setInterval(() => {
+          const why = this.#options.held(acts);
+          if (why !== undefined) held.abort(why);
+        }, LOOK_MS)
+      : undefined;
     try {
       const { content } = await (real ? programs.hand : programs.background).call(`desktop_${command}`, args, {
-        signal: AbortSignal.any([signal, late]),
+        signal: AbortSignal.any([signal, late, held.signal]),
       });
       const text = content[0]?.type === "text" ? content[0].text : "";
       const said = this.#read(text);
@@ -177,12 +186,15 @@ export class Computer {
       return said;
     } catch (error) {
       if (signal.aborted) throw new Error(STOPPED, { cause: error });
+      if (held.signal.aborted)
+        throw new Error(`${held.signal.reason}. Some of the steps were done: look before you go on`, { cause: error });
       if (late.aborted)
         throw new Error("No answer in time. It may have been done all the same: look before you do it again", {
           cause: error,
         });
       throw error;
     } finally {
+      clearInterval(watch);
       this.#running--;
       this.#restLater();
     }
