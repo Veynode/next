@@ -123,7 +123,7 @@ function startChat(office: Office): OwnTool {
         // To work without a question is not in what was allowed for others.
         ...(changes !== "allowed" && { all: ALL }),
         title: `Start a chat with ${one.name}`,
-        text: `In ${place}${model === undefined ? "" : `, with the model ${chosen?.name ?? model}`}. ${changes ? `${CHANGES[changes]}. ` : ""}The two chats can then write to each other, and read what was said.\n\n${message}`,
+        text: `In ${place}${model === undefined ? "" : `, with the model ${chosen?.name ?? model}`}. ${changes ? `${CHANGES[changes]}. ` : ""}The two chats can then write to each other, and read what was said.${changes === "allowed" ? "" : " Always covers any later chat, with any agent and in any folder."}\n\n${message}`,
         once: changes === "allowed" ? "always" : true,
       });
       mustHaveRoom();
