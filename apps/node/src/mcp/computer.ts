@@ -12,8 +12,11 @@ type User = {
   sessionId: string;
   pointer: Pointer;
 };
-/** The session of this computer whose agent uses it, or another one. */
-export type OwnUser = User & { ask: Ask };
+/**
+ * The session of this computer whose agent uses it, or another one. `isBypassed`: whether the person lets it do all
+ * without a question now.
+ */
+export type OwnUser = User & { ask: Ask; isBypassed?: () => boolean };
 /**
  * One on another computer, where the person is asked, and where it waits. `at`: what this one is called there. `held`: why
  * it may use no screen now, for something there. `onHeld`: something keeps this one from it, there or here. `onAct`: from
@@ -83,6 +86,7 @@ const useOf = (at = "this computer"): Need => ({
   title: `Use ${at}`,
   text: `The agent wants to see the apps on ${at}, click in them and type. That holds for every app but Veynode, in this chat, until you press Stop.`,
   once: false,
+  bypassed: true,
 });
 export const STOPPED = "The person stopped this";
 /** An agent that has waited for the screen long enough hears this. */
@@ -297,10 +301,11 @@ export class Computer {
     return this.#consents.get(sessionId);
   }
 
-  #grantedTo({ sessionId, ask }: OwnUser): Granted {
+  #grantedTo({ sessionId, ask, isBypassed = () => false }: OwnUser): Granted {
     const consent =
       this.#consents.get(sessionId) ?? new Consent(new Allowances(() => this.#options.onAllowed?.(sessionId)));
     this.#consents.set(sessionId, consent);
+    consent.isBypassed = isBypassed;
     return { get: (need) => consent.get(ask, need), has: (id) => consent.has(id) };
   }
 

@@ -46,3 +46,21 @@ test("what is asked each time is not allowed by an answer from before, nor by on
   await expect(second).rejects.toThrow("did not allow");
   expect(answers).toHaveLength(2);
 });
+
+test("while the person lets the agent do all, only what is meant by that is not asked, and it ends with that", async () => {
+  const { consent, answers } = setup();
+  const ask: Ask = () => new Promise((resolve) => answers.push(resolve));
+  let isOn = true;
+  consent.isBypassed = () => isOn;
+  const free: Need = { ...need, bypassed: true };
+  await consent.get(ask, free);
+  expect([consent.has(free.id), consent.ids, consent.allowed, answers.length]).toEqual([true, [free.id], [], 0]);
+  await expect(consent.get(ask, { ...need, id: "pay", once: "always" }, 0)).rejects.toThrow("has not answered yet");
+  // Stop takes it back from what still waits.
+  consent.revoke();
+  expect(consent.has(free.id)).toBe(false);
+  await consent.get(ask, free);
+  isOn = false;
+  expect([consent.has(free.id), consent.allowed]).toEqual([false, []]);
+  await expect(consent.get(ask, free, 0)).rejects.toThrow("has not answered yet");
+});

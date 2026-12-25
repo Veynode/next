@@ -108,6 +108,14 @@ test("a site is asked for once, also for reading it, and what may buy something 
   expect(did).toEqual(["pressed Look around", "pressed Place order", "pressed Place order"]);
 });
 
+test("nothing is asked for while the person lets the agent do all, also what may buy something", async () => {
+  const call = tools();
+  consent.isBypassed = () => true;
+  await call("read_page");
+  expect((await call("use_page", { steps: [{ do: "click", on: "e2" }] })).isError).toBe(false);
+  expect([asked, did]).toEqual([[], ["pressed Place order"]]);
+});
+
 test("a step that is not allowed says which one it is, and those behind it are not done", async () => {
   answer = "no";
   const call = tools();

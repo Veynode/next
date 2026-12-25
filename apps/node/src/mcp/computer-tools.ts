@@ -39,12 +39,14 @@ const mouse = (at: string | undefined): Need => ({
   title: `Use the real mouse${on(at)}`,
   text: "The agent wants to move the mouse itself, which it cannot do in the background. Keep your hands off it meanwhile.",
   once: true,
+  bypassed: true,
 });
 const opening = (name: string, at: string | undefined): Need => ({
   id: `open ${name.toLowerCase()}`,
   title: `Open ${name}${on(at)}`,
   text: `The agent wants to open ${name} on ${at ?? "this computer"}.`,
   once: true,
+  bypassed: true,
 });
 
 const closing = (name: string, at: string | undefined): Need => ({
@@ -52,12 +54,14 @@ const closing = (name: string, at: string | undefined): Need => ({
   title: `Close ${name}${on(at)}`,
   text: `The agent wants to close ${name} on ${at ?? "this computer"}, with all of its windows.`,
   once: true,
+  bypassed: true,
 });
 const pasting = (at: string | undefined): Need => ({
   id: "clipboard",
   title: `Read the clipboard${on(at)}`,
   text: `The agent wants to read what was copied last on ${at ?? "this computer"}. That can be anything, a password too.`,
   once: true,
+  bypassed: true,
 });
 
 const copying = (at: string | undefined): Need => ({
@@ -65,6 +69,7 @@ const copying = (at: string | undefined): Need => ({
   title: `Write to the clipboard${on(at)}`,
   text: `The agent wants to put a text on the clipboard of ${at ?? "this computer"}, in place of what was copied last.`,
   once: true,
+  bypassed: true,
 });
 
 /** A window as it was when its picture was taken, and how large that is. */
