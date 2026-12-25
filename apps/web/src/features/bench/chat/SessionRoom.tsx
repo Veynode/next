@@ -25,7 +25,7 @@ import { useOfSession, usePlace, useSession } from "../../../data/node"
 import { isGone, type Place, placeKey } from "../../../data/nodes"
 import { keepSent } from "../../../data/pictures"
 import { nodeMutation } from "../../../data/queries"
-import { readingPlace } from "../../../data/reading"
+import { opensAt, readingPlace } from "../../../data/reading"
 import { NEW_CHAT, unsent, useUnsent } from "../../../data/unsent"
 import { sessionPages, useAppNavigator } from "../../../navigation"
 import { AgentIcon } from "../../../shell/AgentIcon"
@@ -300,6 +300,7 @@ function SessionTalk({
     <AppInTalkContext value={inTalk}>
       <Talk
         {...talk}
+        defaultPosition={opensAt(sessionId, timeline)}
         readable={readable}
         timeline={shown}
         tasks={loaded && !gone ? tasks : undefined}

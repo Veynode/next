@@ -43,6 +43,8 @@ export type Results = {
   "session/later": LaterPart;
   "session/pick": SessionEvent[];
   "session/picture": PicturePart;
+  /** `next`: there are chats that were not searched yet. */
+  "session/search": { found: FoundChat[]; next?: SearchedUpTo | undefined };
   "session/call": SessionEvent[];
   "session/leave": null;
   "session/prompt": null;
@@ -190,6 +192,11 @@ export type FileListing = { version: string; folders: { path: string; entries: F
 
 /** `ignored`: Git does not keep it. */
 export type FileEntry = { name: string; folder?: true; ignored?: true };
+
+/** Of a chat, the message that was found: the entry it begins with, when that was, and a line of it. */
+export type FoundChat = { sessionId: string; seq: number; at: number; text: string };
+/** The last chat that was searched, by when it was used last. */
+export type SearchedUpTo = { at: number; id: string };
 
 /** `more`: these are not all, or not every folder was looked at. */
 export type FoundFiles = { paths: string[]; more: boolean };

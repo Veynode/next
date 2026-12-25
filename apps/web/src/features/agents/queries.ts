@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query"
+import { type FoundChat, type SearchedUpTo, SEARCHES_CHATS } from "@veynode/protocol"
 
 import { type Place, placeKey } from "../../data/nodes"
 
@@ -50,3 +51,51 @@ export const historyQuery = (place: Place, agent: string, query: string, limit: 
       state.status === "success" && state.fetchStatus === "idle" && state.data?.reading ? 1 : false,
     refetchIntervalInBackground: true,
   })
+
+/** Whether it can look through what was said in its chats. */
+export const canSearch = ({ view }: Place) => view.status === "online" && view.protocol >= SEARCHES_CHATS
+
+/** So many chats of each computer. */
+const MOST_FOUND = 100
+/** `failed`: the computers that did not answer. `more`: there may be other chats. */
+type Searched = { found: FoundChat[]; failed: string[]; more: boolean }
+
+/** The chats on these computers in which something was said. What came until now is there while they still search. */
+export const searchQuery = (places: Place[], text: string) => {
+  const queryKey = ["chat-search", text, places.map(placeKey)]
+  return queryOptions({
+    queryKey,
+    queryFn: async ({ client, signal }) => {
+      let all: Searched = { found: [], failed: [], more: false }
+      const searchIn = async (place: Place) => {
+        let after: SearchedUpTo | undefined
+        let count = 0
+        do {
+          const { found, next } = await place.node.request("session/search", { text, after })
+          // The person has typed on, or closed the search.
+          if (signal.aborted) return
+          count += found.length
+          after = next
+          all = {
+            ...all,
+            found: [...all.found, ...found],
+            more: all.more || (count >= MOST_FOUND && next !== undefined),
+          }
+          if (found.length > 0) client.setQueryData(queryKey, all)
+        } while (after && count < MOST_FOUND)
+      }
+      await Promise.all(
+        places.map((place) =>
+          searchIn(place).catch(() => {
+            all = { ...all, failed: [...all.failed, placeKey(place)] }
+          }),
+        ),
+      )
+      return all
+    },
+    enabled: text !== "",
+    // With one more letter most of them still fit: the dialog has those.
+    placeholderData: (last: Searched | undefined) => last,
+    gcTime: 0,
+  })
+}

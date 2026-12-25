@@ -1,10 +1,12 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 63;
+export const PROTOCOL_VERSION = 67;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;
+/** Since then a node finds what was said in its chats: `session/search`. */
+export const SEARCHES_CHATS = 67;
 /**
  * What never changes, whatever is raised: `protocol`, `oldest`, `name` and `update` of `hello`, the event `update`, and
  * the requests `update/check` and `update/now` with their answers, as 0.2.0-beta.12 has them (update.test.ts). With

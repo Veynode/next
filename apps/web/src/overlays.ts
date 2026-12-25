@@ -70,6 +70,7 @@ export const overlays = {
     view: later(async () => (await import("./features/settings/RemoveDeviceDialog")).RemoveDeviceDialog, WAITING),
   },
   rename: { view: RenameDialog },
+  search: { view: later(async () => (await import("./features/agents/SearchDialog")).SearchDialog, WAITING) },
   "send-later": {
     view: later(async () => (await import("./features/bench/chat/SendLaterDialog")).SendLaterDialog, WAITING),
   },

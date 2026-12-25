@@ -1,8 +1,11 @@
 import type { SessionEvent } from "@veynode/protocol";
 import { appendFileSync, closeSync, openSync, readSync, statSync } from "node:fs";
+import { open } from "node:fs/promises";
 
 /** So much is read at once, or a line that is longer. */
 const AT_ONCE = 1024 * 1024;
+/** The same where all else goes on meanwhile. */
+const ASIDE = 256 * 1024;
 const NEWLINE = 10;
 const SOON_MS = 1000;
 
@@ -170,5 +173,40 @@ function readLines(path: string, each: (line: string, place: number) => void): n
     }
   } finally {
     closeSync(file);
+  }
+}
+
+/**
+ * Hands over each line of a log as its bytes, to look into one that nobody has open: it is not read into a `LogFile`,
+ * which knows all of its entries. All else goes on meanwhile, and nothing is read any more once `each` has said false.
+ * The bytes are good only until it has returned.
+ */
+export async function lookThrough(path: string, each: (line: Buffer) => boolean): Promise<void> {
+  const file = await open(path, "r").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (!file) return;
+  try {
+    let bytes = Buffer.allocUnsafe(ASIDE);
+    let length = 0;
+    while (true) {
+      const { bytesRead } = await file.read(bytes, length, bytes.length - length);
+      // What a crash cut short is no entry.
+      if (bytesRead === 0) return;
+      const from = length;
+      length += bytesRead;
+      let start = 0;
+      for (let end = bytes.subarray(0, length).indexOf(NEWLINE, from); end >= 0;) {
+        if (end > start && !each(bytes.subarray(start, end))) return;
+        start = end + 1;
+        end = bytes.subarray(0, length).indexOf(NEWLINE, start);
+      }
+      bytes.copyWithin(0, start, length);
+      length -= start;
+      if (length === bytes.length) bytes = Buffer.concat([bytes], 2 * length);
+    }
+  } finally {
+    await file.close();
   }
 }
