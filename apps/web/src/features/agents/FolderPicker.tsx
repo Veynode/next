@@ -23,7 +23,7 @@ import {
   toast,
 } from "@veynode/ui"
 import { ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, CornerLeftUpIcon, FolderPlusIcon } from "lucide-react"
-import { type FormEvent, useEffect, useEffectEvent, useState } from "react"
+import { type FormEvent, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 
 import { Disconnected } from "../../data/link"
 import type { Place } from "../../data/nodes"
@@ -79,23 +79,12 @@ export function FolderPicker({ place, value, recent, onChange }: FolderPickerPro
   return (
     <Popover open={open} onOpenChange={(to, { event }) => change(to, event)}>
       <PopoverTrigger render={button}>{label}</PopoverTrigger>
-      <PopoverContent align="end" className="flex max-h-[min(420px,var(--available-height))] w-80 flex-col gap-1 p-1.5">
-        {recent.length > 0 && (
-          <div className="-mx-1.5 flex-none border-b px-1.5 pb-1.5">
-            <p className="px-2 py-1 text-xs text-muted-foreground">Recent</p>
-            {recent.map((path) => (
-              <Row key={path} place={place} path={path} onClick={() => choose(path)}>
-                {folderName(path)}
-              </Row>
-            ))}
-          </div>
-        )}
-        <Walk place={place} from={value} onChoose={choose} />
-        {value && (
-          <Button variant="ghost" className="flex-none" onClick={() => choose()}>
-            Work without a folder
-          </Button>
-        )}
+      {/* As high in every folder, as for a finger. */}
+      <PopoverContent
+        align="end"
+        className="flex h-[min(520px,var(--available-height))] w-80 flex-col gap-0 overflow-hidden p-0"
+      >
+        <Walk place={place} from={value} recent={recent} onChoose={choose} />
       </PopoverContent>
     </Popover>
   )
@@ -322,53 +311,97 @@ function NewFolder({
   )
 }
 
-function Walk({ place, from, onChoose }: { place: Place; from: string | undefined; onChoose: (path: string) => void }) {
+/** Those used before, and under them the folders one walks through: all in one that scrolls, or neither had room. */
+function Walk({
+  place,
+  from,
+  recent,
+  onChoose,
+}: {
+  place: Place
+  from: string | undefined
+  recent: string[]
+  onChoose: (path?: string) => void
+}) {
   const { folder, problem, go, naming, setNaming } = useWalk(place, from)
+  const scroll = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  /** Who has scrolled into a folder begins at the first one in the next. */
+  const toStart = useEffectEvent(() => {
+    const [area, start] = [scroll.current!, list.current!.offsetTop]
+    if (area.scrollTop > start) area.scrollTop = start
+  })
+  useLayoutEffect(() => toStart(), [folder?.path])
   return (
     <>
-      <div className="-mx-1.5 flex flex-none items-center gap-1 border-b px-1.5 pb-1 pl-3.5">
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={folder?.path}>
-          {folder?.path}
-        </span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="New folder"
-          aria-expanded={naming}
-          disabled={!folder}
-          onClick={() => setNaming(!naming)}
+      <div ref={scroll} className="relative min-h-0 flex-1 scroll-pt-10 overflow-y-auto overscroll-contain">
+        {recent.length > 0 && (
+          <div className="p-1.5">
+            <p className="px-2 py-1 text-xs text-muted-foreground">Recent</p>
+            {recent.map((path) => (
+              <Row key={path} place={place} path={path} onClick={() => onChoose(path)}>
+                {folderName(path)}
+              </Row>
+            ))}
+          </div>
+        )}
+        {/* What `list` measures: the bar itself says where it sticks. */}
+        <div ref={list} />
+        <div
+          className={`sticky -top-px z-10 flex items-center gap-1 border-b bg-popover py-1 pr-1.5 pl-3.5 ${recent.length > 0 ? "border-t" : ""}`}
         >
-          <FolderPlusIcon />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="The folder above"
-          disabled={!folder?.parent}
-          onClick={() => go(folder?.parent ?? undefined)}
-        >
-          <CornerLeftUpIcon />
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={folder?.path}>
+            {folder?.path}
+          </span>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="New folder"
+            aria-expanded={naming}
+            disabled={!folder}
+            onClick={() => setNaming(!naming)}
+          >
+            <FolderPlusIcon />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="The folder above"
+            disabled={!folder?.parent}
+            onClick={() => go(folder?.parent ?? undefined)}
+          >
+            <CornerLeftUpIcon />
+          </Button>
+        </div>
+        <div className="p-1.5">
+          {problem && (
+            <p role="alert" className="px-2 py-1 text-xs text-destructive">
+              {problem}
+            </p>
+          )}
+          {naming && folder && (
+            <NewFolder place={place} inside={folder.path} onMade={go} onCancel={() => setNaming(false)} />
+          )}
+          {folder?.folders.length === 0 && !naming && (
+            <p className="px-2 py-1.5 text-muted-foreground">No folders in here</p>
+          )}
+          {folder?.folders.map((inside) => (
+            <Row key={inside.path} place={place} path={inside.path} onClick={() => go(inside.path)}>
+              {inside.name}
+            </Row>
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-none gap-1.5 border-t p-1.5">
+        {from && (
+          <Button variant="ghost" className="flex-none" onClick={() => onChoose()}>
+            Work without a folder
+          </Button>
+        )}
+        <Button className="min-w-0 flex-1" disabled={!folder} onClick={() => folder && onChoose(folder.path)}>
+          <span className="truncate">Use {folder && folderName(folder.path)}</span>
         </Button>
       </div>
-      {/* It scrolls to the panel's edges, and away behind the button. */}
-      <div className="-mx-1.5 -mt-1 -mb-5 min-h-28 flex-1 overflow-y-auto px-1.5 pt-1 pb-5">
-        {problem && (
-          <p role="alert" className="px-2 py-1 text-xs text-destructive">
-            {problem}
-          </p>
-        )}
-        {naming && folder && (
-          <NewFolder place={place} inside={folder.path} onMade={go} onCancel={() => setNaming(false)} />
-        )}
-        {folder?.folders.map((inside) => (
-          <Row key={inside.path} place={place} path={inside.path} onClick={() => go(inside.path)}>
-            {inside.name}
-          </Row>
-        ))}
-      </div>
-      <Button className="relative z-10 flex-none" disabled={!folder} onClick={() => folder && onChoose(folder.path)}>
-        <span className="truncate">Use {folder && folderName(folder.path)}</span>
-      </Button>
     </>
   )
 }
