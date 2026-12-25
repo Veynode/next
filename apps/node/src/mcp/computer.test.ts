@@ -38,6 +38,15 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   if (name === "desktop_set_value") appendFileSync(__dirname + "/set", args.value);
   if (name.startsWith("desktop_cursor_overlay_") || name === "desktop_click" || name === "desktop_scroll_to")
     appendFileSync(__dirname + "/screen", [name.split("_").at(-1), args.label, args.accent, name === "desktop_scroll_to" && args.ref_id].filter(Boolean).join(" ") + "\\n");
+  if (name === "desktop_batch") {
+    const entries = JSON.parse(args.commands_json);
+    appendFileSync(__dirname + "/batch", args.commands_json);
+    if (entries[0].args.ref_id === "@s1:e9") return;
+    const bad = entries.findIndex(({ args }) => args.ref_id === "@s1:e8");
+    const results = entries.slice(0, bad < 0 ? undefined : bad + 1).map((_, i) =>
+      i === bad ? { ok: false, error: { code: "STALE_REF" } } : { ok: true, data: { disposition: { delivery: "delivered_verified" } } });
+    return say(id, { content: [{ type: "text", text: JSON.stringify({ ok: true, data: { results } }) }] });
+  }
   // This one never ends by itself.
   if (args.ref_id === "@s1:e9") return;
   // These are not done in a short time: one is known not to be, the other not.
@@ -289,6 +298,33 @@ test("the one who only looks has a pointer too, on the frame of that window", as
     "click",
     "disable",
   ]);
+});
+
+test("several steps are done in one go, and the agent hears which was not and what is in the window then", async () => {
+  writeFileSync(join(folder, "field"), JSON.stringify({ app: "Form", tree: { role: "button", name: "Save" } }));
+  const steps = [
+    { do: "replace", ref: "@s1:e1", text: "Ada" },
+    { do: "click", ref: "@s1:e2" },
+  ];
+  const all = await call("a", "computer_do", { app: "Form", steps });
+  expect(all).toEqual({ text: '1. replace: Done\n2. click: Done\n\nForm\nbutton "Save"', isError: false });
+  expect(JSON.parse(readFileSync(join(folder, "batch"), "utf8"))).toEqual([
+    { command: "set-value", args: { ref_id: "@s1:e1", value: "Ada" } },
+    { command: "click", args: { ref_id: "@s1:e2", timeout_ms: 1500 } },
+    { command: "wait", args: { ms: 300 } },
+  ]);
+  const stale = [{ do: "click", ref: "@s1:e8" }, ...steps];
+  const some = await call("a", "computer_do", { app: "Form", steps: stale });
+  expect(some.isError).toBe(true);
+  expect(some.text).toStartWith('1. click: {"code":"STALE_REF"}\n2. replace: Not done\n3. click: Not done');
+  expect(some.text).toContain('button "Save"');
+});
+
+test("steps that are on their way end when the person takes the screen", async () => {
+  const running = call("a", "computer_do", { app: "Form", steps: [{ do: "click", ref: "@s1:e9" }] });
+  while (!existsSync(join(folder, "batch"))) await new Promise((resolve) => setImmediate(resolve));
+  held = () => "The person has the screen";
+  expect(await running).toMatchObject({ isError: true, text: expect.stringContaining("Some of the steps were done") });
 });
 
 test("while the person decides an agent only looks, and not even that while they have the screen", async () => {

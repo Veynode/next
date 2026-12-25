@@ -24,7 +24,8 @@ only: what needs a password on another one, the person does there by themselves.
 export const COMPUTER_INSTRUCTIONS = `The computer_* tools see and use the apps of this computer, or of another one \
 of the person's where they take a \`computer\`, in the background. Use them when the person asks for something in an \
 app, and not for what a command, a file or an API does. computer_look first: it gives each thing in a window a ref, \
-which stays good as long as that is there. Look again to see what came of your clicks.`;
+which stays good as long as that is there. When you know the next steps, do them in one computer_do, which also says \
+what is in the window then: much faster than one by one. After other clicks look again to see what came of them.`;
 
 const ref = z.string().describe("A ref from computer_look or computer_find");
 const app = z.string().min(1).describe("The app's name, as in computer_windows");
@@ -79,6 +80,39 @@ type Size = { width: number; height: number };
 const CLICK_MS = 1500;
 const wasNotDone = (error: unknown) =>
   error instanceof Error && error.message.includes('"TIMEOUT"') && error.message.includes('"not_delivered"');
+
+/** Together with the look that follows, less than an agent waits for an answer. */
+const STEPS_MS = 40_000;
+/** Until a window shows what came of the last step, where the agent does not say what to wait for. */
+const SETTLE_MS = 300;
+const step = z.object({
+  do: z.enum(["click", "right_click", "type", "replace", "press", "select", "scroll", "wait"]),
+  ref: ref.optional().describe("For all but press and wait"),
+  text: z.string().optional().describe("What to type, the option to select, or what wait waits for in the app"),
+  keys: z.string().optional().describe("For press, such as return or tab"),
+  direction: z.enum(["up", "down", "left", "right"]).optional().describe("For scroll"),
+  seconds: z.number().min(0.1).max(20).optional().describe("For wait: how long at most"),
+});
+type Step = z.output<typeof step>;
+
+/** A step as agent-desktop's `batch` takes it. */
+function entryOf(one: Step, window: { app: string; window_id: string | undefined }) {
+  const { do: what, ref, text, keys, direction, seconds = 5 } = one;
+  const need = <Value>(value: Value | undefined, name: string): Value => {
+    if (value === undefined) throw new Error(`${what} needs \`${name}\``);
+    return value;
+  };
+  const ms = Math.round(seconds * 1000);
+  if (what === "press") return { command: "press", args: { app: window.app, combo: need(keys, "keys") } };
+  if (what === "wait") return { command: "wait", args: text === undefined ? { ms } : { ...window, text, timeout: ms } };
+  const ref_id = need(ref, "ref");
+  if (what === "type") return { command: "type", args: { ref_id, text: need(text, "text") } };
+  if (what === "replace") return { command: "set-value", args: { ref_id, value: need(text, "text") } };
+  if (what === "scroll") return { command: "scroll", args: { ref_id, direction: direction ?? "down", amount: 3 } };
+  const quick = { ref_id, timeout_ms: CLICK_MS };
+  if (what === "select") return { command: "select", args: { ...quick, value: need(text, "text") } };
+  return { command: what === "click" ? "click" : "right-click", args: quick };
+}
 
 /** The tools by which an agent sees and uses the apps of this computer: those of agent-desktop's it needs, in short. */
 export function computerTools(computer: Computer, user: ComputerUser, pictured: Pictures = new Map()): OwnTool[] {
@@ -236,6 +270,33 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
           throw new Error("Say `ref`, or `window` and `at`");
         if (button === "right") throw new Error("A right click needs a `ref`: it does not work at a place");
         return clickAt(window, at);
+      },
+    }),
+    define({
+      name: "computer_do",
+      title: "Do several steps",
+      description:
+        "Does steps you already know in one window, one after the other, such as filling in a form and saving it. It " +
+        "stops at the first that fails, and says what is in the window then, with new refs. Let a wait follow what " +
+        "takes time. Not for what the person has to allow first, such as sending or buying: do that by itself.",
+      reads: false,
+      input: z.object({ app, window: where.window, steps: z.array(step).min(1).max(20) }),
+      run: async ({ app, window: window_id, steps }) => {
+        const entries = steps.map((one) => entryOf(one, { app, window_id }));
+        if (steps.at(-1)?.do !== "wait") entries.push({ command: "wait", args: { ms: SETTLE_MS } });
+        const said = await computer.run(user, {
+          command: "batch",
+          args: { commands_json: JSON.stringify(entries), stop_on_error: true, timeout_ms: STEPS_MS },
+          ...{ acts: true, many: true, ms: STEPS_MS + 5000 },
+        });
+        const { text, isDone } = stepsOf(said, steps);
+        const seen = await look("snapshot", { app, window_id, compact: true, max_depth: 20 }).then(
+          treeOf,
+          (error: Error) => `The window cannot be read now: ${error.message}`,
+        );
+        const all = `${text}\n\n${seen}`;
+        if (!isDone) throw new Error(all);
+        return all;
       },
     }),
     define({
@@ -465,6 +526,23 @@ function windowsOf(windows: Window[]): string {
       )
       .join("\n"),
   );
+}
+
+/** What came of each step: agent-desktop says that all went well when one of them did not. */
+function stepsOf(said: unknown, steps: Step[]): { text: string; isDone: boolean } {
+  const { results = [] } = (said ?? {}) as { results?: { ok: boolean; data?: unknown; error?: unknown }[] };
+  const lines = steps.map(({ do: what }, i) => {
+    const one = results[i];
+    const came = !one
+      ? "Not done"
+      : one.ok
+        ? what === "wait"
+          ? "Done"
+          : outcomeOf(one.data)
+        : JSON.stringify(one.error);
+    return `${i + 1}. ${what}: ${came}`;
+  });
+  return { text: lines.join("\n"), isDone: steps.every((_, i) => results[i]?.ok) };
 }
 
 /** Whether it was done, as far as agent-desktop could see. */

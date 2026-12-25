@@ -118,7 +118,8 @@ function DialogPanel({ className, children, showCloseButton = true, ...props }: 
 
 /**
  * What scrolls in a dialog while the rest stays, such as a list under a field. It reaches the dialog's edges, and its
- * content is as far from them as all else. The dialog gives it its height, or it has one of its own.
+ * content is as far from them as all else. The dialog gives it its height, or it has one of its own. With `data-tall`,
+ * for one under a field, the dialog is as high as it can be on a phone, and the keyboard lies over the end of the list.
  */
 function DialogScroll({ className, ...props }: React.ComponentProps<"div">) {
   return (

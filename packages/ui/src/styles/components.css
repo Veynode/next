@@ -793,6 +793,26 @@ html[data-stack-tight] [data-slot="dialog-content"] {
     100dvh - 2rem - var(--stack-safe-top, env(safe-area-inset-top, 0px)) - var(--stack-keyboard, 0px)
   );
 }
+/* A field over a list (`data-tall`, on the drawer or on the list): as high as it can be from the start, whatever is
+   found. The keyboard then neither moves nor shortens it, and lies over the end of the list, which has that much more
+   room under it. On a phone on its side nothing would be left of the list: there it is lifted as any other. */
+[data-slot="drawer-popup"]:is([data-tall], :has([data-slot="dialog-scroll"][data-tall])) {
+  [data-slot="dialog-body"] {
+    height: 100dvh; /* the drawer's `max-height` ends it */
+  }
+  html:not([data-stack-tight]) & {
+    bottom: var(--drawer-below, 0px);
+    max-height: min(100dvh - 6rem, 100dvh - 2rem - var(--stack-safe-top, env(safe-area-inset-top, 0px)));
+    [data-slot="dialog-scroll"] {
+      --under-keyboard: max(0px, var(--stack-keyboard, 0px) - var(--drawer-inset));
+      padding-bottom: calc(var(--dialog-foot) + var(--under-keyboard));
+      scroll-padding-bottom: var(--under-keyboard);
+    }
+  }
+}
+[data-slot="dialog-body"]:has([data-slot="dialog-scroll"][data-tall]) {
+  grid-template-rows: minmax(0, 1fr);
+}
 /* Closed, it fades as it goes, together with what is behind it. It sets off slowly, as all that leaves: with a curve that
    is quick at first it was gone in three frames, and looked as if it had not moved at all. */
 :is([data-slot="drawer-popup"], [data-slot="drawer-overlay"])[data-ending-style] {

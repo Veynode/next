@@ -27,7 +27,7 @@ function History({ place, agent, close }: { place: Place; agent: string; close: 
   const goesOn = found !== undefined && ((found.more && limit < MOST) || found.reading)
   const name = place.view.agents.find(({ id }) => id === agent)?.name ?? "this agent"
   return (
-    <>
+    <div className="flex min-h-0 flex-col gap-6">
       <DialogHeader>
         <DialogTitle className="truncate">Earlier chats of {name}</DialogTitle>
       </DialogHeader>
@@ -42,7 +42,11 @@ function History({ place, agent, close }: { place: Place; agent: string; close: 
         }}
       />
       {/* It scrolls away behind the field. Other words start from the top. */}
-      <DialogScroll key={query} className="-mt-11 h-[min(28.75rem,50dvh+2.75rem)] px-3 pt-11">
+      <DialogScroll
+        key={query}
+        data-tall=""
+        className="-mt-11 px-3 pt-11 max-md:flex-1 md:h-[min(28.75rem,50dvh+2.75rem)]"
+      >
         {error !== undefined ? (
           <p role="alert" className="px-3 py-2 text-sm wrap-anywhere text-destructive">
             {error}
@@ -69,6 +73,6 @@ function History({ place, agent, close }: { place: Place; agent: string; close: 
           </>
         )}
       </DialogScroll>
-    </>
+    </div>
   )
 }
