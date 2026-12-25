@@ -13,8 +13,6 @@ test("writes the clock of a device that counts to 24, and of one that counts to 
   const hours = [at(12, 25, 0, 5), at(12, 25, 9), at(12, 25, 12), now]
   expect(hours.map(long.clock)).toEqual(["00:05", "09:00", "12:00", "15:40"])
   expect(hours.map(short.clock).map(plain)).toEqual(["12:05 AM", "9:00 AM", "12:00 PM", "3:40 PM"])
-  expect([long.hour(hours[0]!), long.hour(now)]).toEqual(["00", "15"])
-  expect([short.hour(hours[0]!), short.hour(now)].map(plain)).toEqual(["12 AM", "3 PM"])
 })
 
 test("names the day only when it is not today, and the year only when it is another one", () => {

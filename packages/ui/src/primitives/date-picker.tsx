@@ -3,7 +3,7 @@ import { useRef, useState } from "react"
 
 import { useIsMobile } from "../hooks/use-mobile"
 import { dayOf, onDay } from "../lib/days"
-import { dateOf, hourOf, weekdayOf } from "../lib/times"
+import { dateOf, hasHalves, weekdayOf } from "../lib/times"
 import { Calendar } from "./calendar"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "./dialog"
 import { Popover, PopoverContent, PopoverTrigger } from "./popover"
@@ -64,19 +64,21 @@ export function DatePicker({ label, value, min, onChange }: MomentProps) {
   )
 }
 
-/** The time of a moment: its hour, and its minute in steps of five. What is over is not among them. */
+/** The time of a moment: its hour, and its minute in steps of five; then AM or PM. What is over is not among them. */
 export function TimePicker({ label, value, min, onChange }: MomentProps) {
   const date = new Date(value)
   const [hour, minute] = [date.getHours(), date.getMinutes()]
   const at = (hour: number, minute: number) => new Date(value).setHours(hour, minute, 0, 0)
+  const halves = hasHalves()
+  const half = hour < 12 ? 0 : 12
   const isOver = (at: number) => min !== undefined && at < min
   return (
     <div role="group" aria-label={label} className="flex items-center">
       <Part
         label="Hour"
         value={hour}
-        among={HOURS.filter((hour) => !isOver(at(hour, 55)))}
-        write={(hour) => hourOf(at(hour, 0))}
+        among={HOURS.filter((hour) => !isOver(at(hour, 55)) && (!halves || hour < 12 === half < 12))}
+        write={(hour) => (halves ? String(hour % 12 || 12) : twoDigits(hour))}
         onChoose={(hour) => onChange(notBefore(min, at(hour, minute)))}
       />
       <Part
@@ -86,6 +88,15 @@ export function TimePicker({ label, value, min, onChange }: MomentProps) {
         write={twoDigits}
         onChoose={(minute) => onChange(at(hour, minute))}
       />
+      {halves && (
+        <Part
+          label="AM or PM"
+          value={half}
+          among={[0, 12].filter((half) => !isOver(at(half + 11, 55)))}
+          write={(half) => (half === 0 ? "AM" : "PM")}
+          onChoose={(half) => onChange(notBefore(min, at((hour % 12) + half, minute)))}
+        />
+      )}
     </div>
   )
 }

@@ -12,7 +12,6 @@ const looks = {
   dateOfYear: { ...DATE, year: "numeric" },
   weekday: { weekday: "short" },
   month: { month: "short", year: "numeric" },
-  hour: { hour: "numeric" },
 } as const satisfies Record<string, Intl.DateTimeFormatOptions>
 
 type Look = keyof typeof looks
@@ -44,7 +43,7 @@ export function timesAt(now: number, toTwelve: boolean) {
     when: (at: number) => (isToday(at) ? clock(at) : date(at)),
     weekday: (at: number) => write("weekday", at),
     month: (at: number) => (new Date(at).getFullYear() === year ? undefined : write("month", at)),
-    hour: (at: number) => write("hour", at),
+    toTwelve,
   }
 }
 
@@ -62,8 +61,8 @@ function times() {
 /** The time alone: "15:40" or "3:40 PM", as this device has it. */
 export const clockOf = (at: number): string => times().clock(at)
 
-/** The hour alone: "15" or "3 PM". */
-export const hourOf = (at: number): string => times().hour(at)
+/** Whether it is written as "3:40 PM". */
+export const hasHalves = (): boolean => times().toTwelve
 
 /** "Dec 24", with its year only when that is another one. */
 export const dateOf = (at: number): string => times().date(at)
