@@ -9,7 +9,7 @@ import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { canSignIn, useServerSignIn } from "../../shell/server-sign-in"
 import { takeAway } from "../../shell/take-away"
-import { serverOf, stateOf, wantsSignIn } from "./apps"
+import { neededSystem, runsOn, serverOf, stateOf, wantsSignIn } from "./apps"
 import { StoreAppIcon, StoreAppPicture } from "./AppShelf"
 import { Facts } from "./parts"
 import { appsQuery } from "./queries"
@@ -74,7 +74,8 @@ export const StoreAppDialog: OverlayComponent = ({ overlay }) => {
 function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnly: boolean }) {
   const { install, isInstalling } = useInstallApp(app, place)
   const server = serverOf(app, place)
-  if (isOnly && !server)
+  const canRun = runsOn(app, place)
+  if (isOnly && !server && canRun)
     return (
       <Button size="lg" busy={isInstalling} onClick={install}>
         Install
@@ -91,10 +92,12 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
             {server.switchedOff ? " in Settings, MCP servers" : server.status === "failed" && `: ${server.error}`}
           </span>
         )}
+        {!server && !canRun && (
+          <span className="block text-muted-foreground max-md:text-sm">Needs {neededSystem(app)}</span>
+        )}
       </div>
-      {server ? (
-        <Manage place={place} server={server} />
-      ) : (
+      {server && <Manage place={place} server={server} />}
+      {!server && canRun && (
         <Button
           size="sm"
           variant="outline"

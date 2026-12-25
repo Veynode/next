@@ -1,6 +1,6 @@
 import { getCACertificates } from "node:tls";
 
-import type { StoreApp } from "@veynode/protocol";
+import type { DesktopSystem, StoreApp } from "@veynode/protocol";
 import { z } from "zod";
 
 import { pictureAt } from "./logo";
@@ -34,12 +34,26 @@ const entry = z.union([
   }),
   z.strictObject({ ...about, url: z.url({ protocol: /^https$/ }) }),
 ]);
-type Entry = z.infer<typeof entry>;
+type Entry = z.infer<typeof entry> & Pick<StoreApp, "systems">;
+
+const SYSTEMS: DesktopSystem[] = ["mac", "linux", "windows"];
 
 /** One that is not as it should be is left out, and not all of them: a later list may have some that this one cannot read. */
 export function entriesIn(list: unknown): Entry[] {
-  const { apps } = z.object({ apps: z.array(z.unknown()) }).parse(list);
-  return apps.flatMap((one) => entry.safeParse(one).data ?? []);
+  const { apps, systems } = z
+    .object({
+      apps: z.array(z.unknown()),
+      // By id, and not in the entries: 0.2.0-beta.18 leaves out an entry with a field it does not know.
+      systems: z.record(z.string(), z.array(z.string())).catch({}),
+    })
+    .parse(list);
+  const runs = new Map(Object.entries(systems));
+  return apps.flatMap((one) => {
+    const { data } = entry.safeParse(one);
+    if (!data) return [];
+    const on = runs.get(data.id);
+    return on ? { ...data, systems: SYSTEMS.filter((system) => on.includes(system)) } : data;
+  });
 }
 
 /** The MCP Apps of the Marketplace. */

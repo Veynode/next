@@ -211,7 +211,7 @@ export type Folder = {
 /** The folders that were given an icon of their own, by path. */
 export type FolderIcons = Record<string, ChosenIcon>;
 
-/** What a computer runs, for the names of its keys and what they do. */
+/** What a computer runs: for the names of its keys and what they do, and for which Apps it can have. */
 export type DesktopSystem = "mac" | "linux" | "windows";
 export type ScreenDisplay = { id: string; name: string };
 /**
@@ -253,6 +253,8 @@ export type NodeMessage =
       hasScreen: boolean;
       /** What this computer's system calls it. The person may call it something else: `Config.name`. */
       name: string;
+      /** Undefined from a node before 0.2.0-beta.22, and as `global`. */
+      system?: DesktopSystem;
       /** Whether it has a desktop that `desktop/open` can show. */
       hasDesktop: boolean;
       /** Whether it can be kept from falling asleep, as `config.preventSleep` says. Undefined from one before 63. */

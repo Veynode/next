@@ -25,6 +25,19 @@ test("the list can only name packages and addresses, and one bad entry leaves th
   expect(kept).toEqual([good, { ...about, url: "https://example.com/mcp" }]);
 });
 
+test("the list says beside its Apps which of them run on some systems only", () => {
+  const url = "https://example.com/mcp";
+  const apps = [
+    { ...about, url },
+    { ...about, id: "ios", url },
+    { ...about, id: "later", url },
+  ];
+  const on = (systems?: unknown) => entriesIn({ apps, systems }).map((one) => one.systems);
+  expect(on({ ios: ["mac"], later: ["plan9", "windows"] })).toEqual([undefined, ["mac"], ["windows"]]);
+  expect(on()).toEqual([undefined, undefined, undefined]);
+  expect(on({ ios: "mac" })).toEqual([undefined, undefined, undefined]);
+});
+
 test("while the list cannot be reached, the one from before is there, and its pictures come from beside it only", async () => {
   let isThere = true;
   using at = Bun.serve({

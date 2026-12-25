@@ -13,7 +13,7 @@ import { Line, OwnLine } from "./parts"
 import { appPictureQuery, appsQuery } from "./queries"
 import { useInstallApp } from "./use-install-app"
 
-/** The MCP Apps of the Marketplace. Those with a picture come first. */
+/** The MCP Apps of the Marketplace. Those with a picture come first, in pairs. */
 export function AppShelf({ query }: { query: string }) {
   const navigator = useAppNavigator()
   const there = useNodes().places.filter(({ view }) => view.status === "online")
@@ -21,11 +21,13 @@ export function AppShelf({ query }: { query: string }) {
   const { data, error, refetch } = useQuery(appsQuery(there))
   if (!first) return <NotConnected />
   const only = there.length === 1 ? first : undefined
-  const found = foundApps(data ?? [], query)
-  const pictured = found.filter(({ hasPicture }) => hasPicture)
+  const found = foundApps(data ?? [], query, there)
+  const withPicture = found.filter(({ hasPicture }) => hasPicture)
+  // Two in a row: one alone would leave a hole beside it, so it is a line as the others.
+  const pictured = withPicture.slice(0, withPicture.length - (withPicture.length % 2))
   // It is also what is left when no other is found.
   const showsOwn = !query.trim() || found.length === 0
-  const others = found.filter(({ hasPicture }) => !hasPicture)
+  const others = found.filter((app) => !pictured.includes(app))
   return (
     <div className="flex flex-col gap-3">
       {pictured.length > 0 && (

@@ -1027,6 +1027,7 @@ export function serve(options: ServerOptions) {
       computerUse: computer.using,
       hasScreen: computer.isThere,
       name: thisComputer(),
+      system: SYSTEM,
       hasDesktop: hasDesktop(),
       canPreventSleep: options.holdOffSleep !== undefined,
       webEngines: pages.engines,

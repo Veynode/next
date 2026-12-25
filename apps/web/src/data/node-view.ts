@@ -4,6 +4,7 @@ import {
   type ComputerUse,
   type Config,
   defaultConfig,
+  type DesktopSystem,
   type FolderIcons,
   type GlobalTabs,
   type McpServerInfo,
@@ -46,6 +47,8 @@ export type NodeView = {
   computerUse: ComputerUse | null
   /** What the system of its computer calls it. Empty until it said so. For a person it is the name of its `Place`. */
   name: string
+  /** Undefined until it said so, and from one before 0.2.0-beta.22. */
+  system: DesktopSystem | undefined
   /** Undefined until it said so. */
   hasDesktop: boolean | undefined
   /** Not where the system has nothing for it, nor where Veynode is too old to have the setting. */
@@ -77,6 +80,7 @@ export const nothingYet: NodeView = {
   config: defaultConfig,
   computerUse: null,
   name: "",
+  system: undefined,
   hasDesktop: undefined,
   canPreventSleep: false,
   computers: [],
@@ -115,6 +119,7 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
         config: wholeConfig(event.config),
         computerUse: event.computerUse,
         name: event.name,
+        system: event.system,
         hasDesktop: event.hasDesktop,
         canPreventSleep: event.canPreventSleep ?? false,
         computers: event.computers,

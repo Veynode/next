@@ -24,7 +24,8 @@ export const StoreDialog: OverlayComponent = ({ overlay }) => {
           onValueChange={(param: string) => navigator.openOverlay("store", { param, replace: true })}
           className="flex-none"
         >
-          <TabsList aria-label="What to install" className="max-md:w-full">
+          {/* As high as the field beside it. */}
+          <TabsList aria-label="What to install" className="[--control:calc(36px+var(--finger))] max-md:w-full">
             <TabsTrigger value="agents">Agents</TabsTrigger>
             <TabsTrigger value="apps">Apps</TabsTrigger>
           </TabsList>

@@ -1,3 +1,5 @@
+import type { DesktopSystem } from "./messages";
+
 /**
  * MCP servers and their Apps (MCP Apps, spec 2026-01-26): a tool can bring a page of its own, which Veynode shows in
  * the conversation and beside it.
@@ -49,6 +51,8 @@ export type McpServerInfo = {
 /** An MCP App that the Marketplace has. */
 export type StoreApp = {
   id: string;
+  /** What a computer has to run for it. Undefined: any. */
+  systems?: DesktopSystem[] | undefined;
   /** Also what its server is called, once it is there. */
   name: string;
   by: string;
