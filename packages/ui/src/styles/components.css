@@ -148,6 +148,10 @@
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
+/* Pressed, and not reached by the keyboard: see lib/by-tab.ts. */
+html[data-pressed] :where(a, button):focus-visible {
+  outline-color: transparent;
+}
 :is([data-slot="input"]:not([data-bare]), [data-slot="textarea"]):focus-visible {
   outline-offset: -1px;
 }
