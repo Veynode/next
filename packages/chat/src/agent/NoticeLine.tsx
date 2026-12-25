@@ -76,6 +76,12 @@ const useWords = ({ id }: NoticeItem) => useKept(`${id} words`, false)
 export function NoticeLine({ item }: { item: NoticeItem }) {
   const { tone, title, detail } = item
   const [open, setOpen] = useWords(item)
+  if (item.summary)
+    return (
+      <Marker variant="separator" data-status={item.summary} className="py-2 text-sm tabular-nums">
+        <MarkerContent>{detail ? `${title} · ${detail}` : title}</MarkerContent>
+      </Marker>
+    )
   if (tone === "info")
     return (
       <Marker className="text-sm">

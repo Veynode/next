@@ -357,6 +357,31 @@ test("the end of a turn stops what still ran, and says so when it is not the usu
   expect(broken).toMatchObject({ running: false, items: [{}, { kind: "notice", tone: "error" }] })
 })
 
+test("a summary of the context keeps its numbers, and does not run on after its turn", () => {
+  const summing = (status: "in_progress" | "completed", numbers?: object) =>
+    update({
+      sessionUpdate: "compaction_update",
+      compactionId: "c",
+      status,
+      _meta: { jetbrains: { air: { contextCompaction: { version: 1, ...numbers } } } },
+    })
+  const begun = summing("in_progress")
+  const done = summing("completed", { preTokens: 369_039, postTokens: 18_284 })
+  expect(read(prompt, begun).items[1]).toMatchObject({ summary: "running" })
+  const { items } = read(prompt, begun, done, summing("completed"))
+  expect(items).toMatchObject([{}, { summary: "done", detail: "369K → 18K" }])
+  expect(read(prompt, begun, end).items[1]).toMatchObject({ summary: undefined })
+  const _meta = { jetbrains: { air: { contextCompaction: { version: 1 } } } }
+  const codex = update({ sessionUpdate: "tool_call", toolCallId: "t", title: "Compact conversation", _meta })
+  // As the node sends it once it is over.
+  const told = toldCall(
+    { toolCallId: "t", status: "completed", _meta },
+    { kind: "think", title: undefined, commands: new Set() },
+  )
+  const over = update({ sessionUpdate: "tool_call_update", ...told })
+  expect(read(prompt, codex, over).items).toMatchObject([{}, { kind: "notice", summary: "done" }])
+})
+
 test("what was said last in a turn keeps when that ended", () => {
   const at = ({ items }: Timeline) => items.map((item) => ("turnEndedAt" in item ? item.turnEndedAt : undefined))
   const agent: SessionEntry = { type: "agent", agent: "codex", name: "Codex" }

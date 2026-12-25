@@ -327,6 +327,7 @@ export const agentSamples = {
   thought: heightSample(row({ kind: "thought", text: "Sample", startedAt: 0, endedAt: 1 })),
   shown: heightSample(row({ kind: "shown", name: "sample.mp4" })),
   info,
+  summary: heightSample(row({ kind: "notice", tone: "info", title: "Sample", summary: "done" })),
   failed,
   plan,
   line: heightSample(tool([])),
@@ -399,6 +400,7 @@ function heightInside(
     case "notice":
       // There is only one, at the end.
       if (fails) return undefined
+      if (item.summary) return by.summary
       return item.tone === "info" ? by.info(item.title, item.detail) : by.failed(item.title)
     case "question":
       return item.answer === undefined ? by.question(item) : by.answered(item)

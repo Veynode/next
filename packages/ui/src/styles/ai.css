@@ -10,7 +10,8 @@
    lines around them; where its gap goes over them they come out. So they can be read at every moment. Only its transform
    moves, which costs next to nothing. A background or a mask that moves has the page painted 60 times a second for as
    long as an agent works. */
-[data-slot="trace-line"][data-status="running"] > [data-slot="trace-title"] {
+[data-slot="trace-line"][data-status="running"] > [data-slot="trace-title"],
+[data-slot="marker"][data-status="running"] > [data-slot="marker-content"] {
   --veil: color-mix(in srgb, var(--background) 42%, transparent);
   --half: calc(3ch + 40px);
   position: relative;
