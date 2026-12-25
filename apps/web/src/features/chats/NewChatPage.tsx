@@ -11,9 +11,11 @@ import { type Place, placeKey } from "../../data/nodes"
 import { keepSent } from "../../data/pictures"
 import { NEW_CHAT, unsent, useUnsent } from "../../data/unsent"
 import { useAppNavigator } from "../../navigation"
+import { AgentIcon } from "../../shell/AgentIcon"
 import { AgentPicker } from "../../shell/AgentPicker"
 import { Page } from "../../shell/Page"
 import { ComputerPicker } from "../agents/ComputerPicker"
+import { folderName } from "../agents/folder-name"
 import { FolderPicker } from "../agents/FolderPicker"
 import { NotConnected } from "../../shell/NotConnected"
 import { tell } from "../../shell/tell"
@@ -44,9 +46,13 @@ export function NewChatPage() {
     places.find(({ view }) => view.name !== "" && !view.understood) ??
     places[0]
   const asked = useAsked()
-  // On a wide screen its row beside it is the title, and the middle of the page is all there is.
   const phone = useMode() === "stack"
-  return <Page untitled={!phone}>{isThere ? <Start key={asked} /> : <NotConnected place={waitsFor} main />}</Page>
+  if (isThere) return <Start key={asked} />
+  return (
+    <Page untitled={!phone}>
+      <NotConnected place={waitsFor} main />
+    </Page>
+  )
 }
 
 /** The last chat that the Marketplace or a folder led here for. Both can be beside this very page, which then begins anew. */
@@ -111,9 +117,11 @@ type StartOnProps = {
 
 /**
  * A chat, with which agent, how it is set, and the first words; or a terminal, and what runs in it. In which folder, for
- * both. `children`: what is chosen before.
+ * both. `children`: what is chosen before. On a phone the composer is at the end of the page, where it is in the chat
+ * too; on a wide screen all of it is in the middle.
  */
 function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps) {
+  const phone = useMode() === "stack"
   const navigator = useAppNavigator()
   const linkTo = useSessionLink()
   const { agents, sessions } = place.view
@@ -161,69 +169,91 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
   }, [writesAtOnce, setWritesAtOnce])
   const mentions = useMentions(place, draft)
   const folders = new Set(sessions.flatMap((session) => (session.noFolder ? [] : [session.cwd])))
+  const kinds = offered && (
+    <TabsList aria-label="What to start" className="flex-none">
+      <TabsTrigger value="chat" className="px-3">
+        Chat
+      </TabsTrigger>
+      <TabsTrigger value="terminal" className="px-3">
+        Terminal
+      </TabsTrigger>
+    </TabsList>
+  )
+  const earlier = agent && <PastChatsButton place={place} agent={agent.id} />
   return (
     <Tabs
       value={agent ? "chat" : "terminal"}
       ref={page}
       onValueChange={onKind}
+      // Files can be dropped anywhere on the page.
       data-chat={NEW_CHAT}
-      // A column of 48rem, but as wide as the page: files can be dropped beside it too.
-      className="flex w-full flex-1 flex-col justify-center gap-4 px-[max(1rem,calc(50%-24rem))] py-4"
+      className="h-full min-w-0 flex-1 gap-0"
     >
-      <h2 className="sr-only">{agent ? "New chat" : "New terminal"}</h2>
-      <div className="flex items-center justify-between gap-2 px-1">
-        {offered && (
-          <TabsList aria-label="What to start" className="flex-none">
-            <TabsTrigger value="chat" className="px-3">
-              Chat
-            </TabsTrigger>
-            <TabsTrigger value="terminal" className="px-3">
-              Terminal
-            </TabsTrigger>
-          </TabsList>
-        )}
-        <div className="flex min-w-0 items-center gap-0.5">
-          {children}
-          <FolderPicker place={place} value={cwd} recent={[...folders].slice(0, RECENT)} onChange={setCwd} />
-        </div>
-      </div>
-      {agent ? (
-        <TabsContent value="chat" className="min-h-[220px] flex-none text-base">
-          <AgentComposer
-            agent={agent.name}
-            state={state}
-            unsent={written}
-            first
-            onSend={async (prompt) => {
-              const from = navigator.getState().stack.at(-1)?.key
-              const sessionId = await place.node.begin(agent.id, cwd, prompt)
-              keepSent(queries, sessionId, prompt)
-              // Who has gone elsewhere meanwhile stays there. It is in the list.
-              if (navigator.getState().stack.at(-1)?.key !== from) return unsent.drop(NEW_CHAT)
-              // In place of this page: going back leads to the list.
-              startTransition(() => {
-                navigator.navigate(linkTo(sessionId), { replace: true })
-                unsent.drop(NEW_CHAT)
-              })
-            }}
-            mentions={mentions}
-            onRecall={async () => (draft ? place.node.request("session/prompts", { sessionId: draft }) : [])}
-            // It is one already.
-            onAfresh={(words) => written[1]((now) => ({ ...now, text: words }))}
-            onConfigure={onConfigure}
-            end={<AgentPicker agents={agents} value={agent} onChange={setAgentId} />}
-            onPicture={openPicture}
-          />
-          <div className="mt-6 flex px-1.5">
-            <PastChatsButton place={place} agent={agent.id} />
+      {/* On a wide screen its row beside it is the title. The end of the switch is the column's, as a button's glyph. */}
+      <Page untitled={!phone} over={phone} action={phone && kinds && <div className="mr-3 flex">{kinds}</div>}>
+        <div
+          data-slot={phone ? "chat-start" : undefined}
+          className={`flex w-full flex-1 flex-col px-[max(1rem,calc(50%-24rem))] ${phone ? "" : "justify-center py-4"}`}
+        >
+          <div
+            className={`flex flex-col items-center gap-4 text-center in-data-stack-tight:hidden ${phone ? "flex-1 justify-center py-4" : "mb-8"}`}
+          >
+            <AgentIcon agent={agent?.id} size={56} />
+            <h2 className="max-w-full text-[22px] leading-[30px] font-semibold text-balance wrap-anywhere">
+              {titleOf(agent ? "chat" : "terminal", cwd)}
+            </h2>
+            {/* It comes later than the rest, which stays where it is. */}
+            {phone && <div className="-mt-2 flex h-9 items-center">{earlier}</div>}
           </div>
-        </TabsContent>
-      ) : (
-        <TabsContent value="terminal" className="min-h-[220px] flex-none text-base">
-          {!offered && <AgentsToGet place={place} />}
-          <TerminalStart place={place} cwd={cwd} />
-        </TabsContent>
-      )}
+          <div className="mb-2 flex items-center justify-between gap-2 px-0.5 in-data-stack-tight:hidden">
+            <div className="flex min-w-0 items-center gap-0.5">
+              {children}
+              <FolderPicker place={place} value={cwd} recent={[...folders].slice(0, RECENT)} onChange={setCwd} />
+            </div>
+            {!phone && kinds}
+          </div>
+          {agent ? (
+            <TabsContent value="chat" className={`flex-none text-base ${phone ? "" : "min-h-[220px]"}`}>
+              <AgentComposer
+                agent={agent.name}
+                state={state}
+                unsent={written}
+                first
+                onSend={async (prompt) => {
+                  const from = navigator.getState().stack.at(-1)?.key
+                  const sessionId = await place.node.begin(agent.id, cwd, prompt)
+                  keepSent(queries, sessionId, prompt)
+                  // Who has gone elsewhere meanwhile stays there. It is in the list.
+                  if (navigator.getState().stack.at(-1)?.key !== from) return unsent.drop(NEW_CHAT)
+                  // In place of this page: going back leads to the list.
+                  startTransition(() => {
+                    navigator.navigate(linkTo(sessionId), { replace: true })
+                    unsent.drop(NEW_CHAT)
+                  })
+                }}
+                mentions={mentions}
+                onRecall={async () => (draft ? place.node.request("session/prompts", { sessionId: draft }) : [])}
+                // It is one already.
+                onAfresh={(words) => written[1]((now) => ({ ...now, text: words }))}
+                onConfigure={onConfigure}
+                end={<AgentPicker agents={agents} value={agent} onChange={setAgentId} />}
+                onPicture={openPicture}
+              />
+              {!phone && <div className="mt-6 flex px-1.5">{earlier}</div>}
+            </TabsContent>
+          ) : (
+            <TabsContent value="terminal" className={`flex-none text-base ${phone ? "" : "min-h-[220px]"}`}>
+              {!offered && <AgentsToGet place={place} />}
+              <TerminalStart place={place} cwd={cwd} />
+            </TabsContent>
+          )}
+        </div>
+      </Page>
     </Tabs>
   )
+}
+
+function titleOf(kind: Kind, cwd: string | undefined): string {
+  const where = cwd === undefined ? "" : ` in ${folderName(cwd)}`
+  return kind === "chat" ? `What’s next${where}?` : `New terminal${where}`
 }
