@@ -78,6 +78,7 @@ export function RemotePage({
         ref={field}
         aria-label="The page"
         data-page-keys=""
+        data-takes-keys=""
         tabIndex={active ? 0 : -1}
         autoCapitalize="none"
         autoComplete="off"

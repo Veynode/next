@@ -115,7 +115,7 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
       data-stack-keep-keyboard=""
       className="[container-type:size] flex min-h-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)]"
     >
-      <div ref={place} className="relative min-h-0 flex-1 overflow-clip">
+      <div ref={place} data-takes-keys="" className="relative min-h-0 flex-1 overflow-clip">
         {!screen && <Spinner className="absolute inset-0 m-auto" />}
         {screen && selected && (
           <SelectionBar

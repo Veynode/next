@@ -259,10 +259,18 @@ function lastPlace(): Partial<Rectangle> {
   }
 }
 
+/** The keys of what is everywhere in the app are also in its list: apps/web/src/shell/shortcuts.ts. */
 export function setMenu(): void {
   const menu = Menu.buildFromTemplate([
     ...(IS_MAC ? [{ role: "appMenu" as const }] : []),
-    { role: "fileMenu" },
+    {
+      label: "File",
+      submenu: [
+        { label: "New Chat", accelerator: "CmdOrCtrl+N", click: () => say({ command: "new-chat" }) },
+        { type: "separator" },
+        { role: IS_MAC ? "close" : "quit" },
+      ],
+    },
     { role: "editMenu" },
     {
       label: "View",
@@ -277,7 +285,26 @@ export function setMenu(): void {
         { role: "togglefullscreen" },
       ],
     },
+    {
+      label: "Go",
+      submenu: [
+        {
+          label: "Next Chat That Waits",
+          accelerator: "Shift+CmdOrCtrl+K",
+          click: () => say({ command: "next-waiting" }),
+        },
+        { type: "separator" },
+        { label: "Next Tab", accelerator: "Ctrl+Tab", click: () => say({ command: "next-tab" }) },
+        { label: "Previous Tab", accelerator: "Ctrl+Shift+Tab", click: () => say({ command: "previous-tab" }) },
+      ],
+    },
     { role: "windowMenu" },
+    {
+      role: "help",
+      submenu: [
+        { label: "Keyboard Shortcuts", accelerator: "CmdOrCtrl+/", click: () => say({ command: "shortcuts" }) },
+      ],
+    },
   ]);
   Menu.setApplicationMenu(menu);
 }

@@ -14,6 +14,7 @@ import { areKeysFree } from "../../shell/keys-free"
 import { NotConnected } from "../../shell/NotConnected"
 import { Empty, TitleBar } from "../../shell/Page"
 import { newsOf } from "../../shell/reach"
+import { isMac, written } from "../../shell/shortcuts"
 import { useIsVisible } from "../../shell/use-visible"
 import { FullScreenBar } from "./FullScreenBar"
 import { cssOf, Pointer, type Shape, shapeOf } from "./Pointer"
@@ -62,6 +63,9 @@ export function Desktop({
   onBack: (() => void) | undefined
 }) {
   const { name, node: there } = place
+  /** The keys that leave the picture: see `useHands`. */
+  const leaving = written("Shift+Esc", isMac())
+  const root = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
@@ -193,6 +197,10 @@ export function Desktop({
     onPoint: view.point,
     onZoom: view.zoom,
     onDrag: setDrags,
+    onLeave: () => {
+      const buttons = [...(root.current?.querySelectorAll("button") ?? [])]
+      buttons.find((button) => !button.disabled && button.checkVisibility())?.focus()
+    },
   })
 
   // The shortcuts are a dialog over this page, which only knows what is open.
@@ -286,6 +294,9 @@ export function Desktop({
   const { displays = [], display: shownDisplay } = facts ?? {}
   const tools = active && (
     <>
+      <span className="hidden self-center px-1 text-xs whitespace-nowrap text-muted-foreground group-has-[textarea:focus]/screen:pointer-fine:block">
+        {leaving} to leave
+      </span>
       <SoundPanel {...sounds} name={name} field={field} inBar={full.on} />
       {displays.length > 1 && (
         <Picker
@@ -339,11 +350,12 @@ export function Desktop({
             : undefined
   return (
     <div
+      ref={root}
       // A tap on the picture is for the computer, which has the keyboard.
       data-stack-keep-keyboard=""
       // On a phone on its side the rest of the app makes room: see app.css.
       data-remote-screen={full.on ? "full" : ""}
-      className={`relative flex min-h-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)] sideways:bg-black sideways:pb-0 ${
+      className={`group/screen relative flex min-h-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)] sideways:bg-black sideways:pb-0 ${
         full.on ? "bg-black" : ""
       }`}
     >
@@ -387,7 +399,8 @@ export function Desktop({
         {/* In the picture and not outside it: iOS moves the page to where the field is. */}
         <textarea
           ref={field}
-          aria-label={`Keys for ${name}`}
+          data-takes-keys=""
+          aria-label={`Keys for ${name}. ${leaving} leaves them for the buttons`}
           tabIndex={active ? 0 : -1}
           autoCapitalize="none"
           autoComplete="off"

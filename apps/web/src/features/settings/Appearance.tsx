@@ -1,8 +1,9 @@
-import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle, RadioGroup, RadioGroupItem } from "@veynode/ui"
+import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle, PageRow, RadioGroup, RadioGroupItem } from "@veynode/ui"
 import { useAtom } from "jotai"
-import { MonitorIcon, MoonIcon, PaletteIcon, SunIcon } from "lucide-react"
+import { KeyboardIcon, MonitorIcon, MoonIcon, PaletteIcon, SunIcon } from "lucide-react"
 
 import { useNode } from "../../data/node"
+import { useAppNavigator } from "../../navigation"
 import { type Accent, accentAtom, accents, type Theme, themeAtom } from "../../shell/theme"
 import { Row, Rows } from "./Rows"
 import { TerminalRows } from "./TerminalRows"
@@ -17,6 +18,7 @@ const nameOf = (accent: Accent) => accent.charAt(0).toUpperCase() + accent.slice
 
 /** How Veynode looks in this browser, and its terminals everywhere. */
 export function Appearance() {
+  const navigator = useAppNavigator()
   const [chosenTheme, setTheme] = useAtom(themeAtom)
   const [chosenAccent, setAccent] = useAtom(accentAtom)
   return (
@@ -61,6 +63,17 @@ export function Appearance() {
         </Row>
       </Rows>
       {useNode().status === "online" && <TerminalRows />}
+      {/* A phone has no keys to press. */}
+      <div className="pointer-coarse:hidden">
+        <Rows>
+          <PageRow
+            icon={<KeyboardIcon />}
+            name="Keyboard shortcuts"
+            value={undefined}
+            onClick={() => navigator.openOverlay("shortcuts")}
+          />
+        </Rows>
+      </div>
     </div>
   )
 }

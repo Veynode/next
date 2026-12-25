@@ -9,6 +9,7 @@ import { useAppNavigator } from "../../navigation"
 import { NoChat, NotConnected } from "../../shell/NotConnected"
 import { BackButton, Empty } from "../../shell/Page"
 import { useRoom } from "../../shell/Sheet"
+import { useTabSteps } from "../../shell/use-shortcuts"
 import { appAskIn } from "./app-ask"
 import { BenchPane } from "./BenchPane"
 import { BenchToggle } from "./BenchToggle"
@@ -30,7 +31,7 @@ const inCorner = (layout: Layout): number =>
 
 /** Beside a session: its tabs, which the node keeps, in one pane or in several. */
 export function BenchPage(fromAbove: FromAbove) {
-  const { entry, backTo, goBack } = usePage()
+  const { entry, backTo, goBack, active } = usePage()
   const sessionId = entry.params.sessionId ?? ""
   const phone = useMode() === "stack"
   const back = phone && backTo && <BackButton onClick={goBack} />
@@ -78,6 +79,8 @@ export function BenchPage(fromAbove: FromAbove) {
   })
   /** The tab that is held outside the strips. */
   const held = useRef<string>(undefined)
+
+  useTabSteps(panes.find(({ id }) => id === used)?.tabs.map(({ id }) => id) ?? [], front?.id, active, select)
 
   const use = (pane: number) => {
     const id = panes.find((one) => one.id === pane)?.front?.id

@@ -31,6 +31,8 @@ import { readScript, Splash } from "../shell/Splash"
 import { tell } from "../shell/tell"
 import { followTheme, readTheme, setAppearance } from "../shell/theme"
 
+const Keys = later(async () => (await import("../features/agents/Keys")).Keys, null)
+
 export const Route = createRootRoute({
   head: ({ matches }) => ({
     meta: [
@@ -171,7 +173,14 @@ function Live({ isSeen }: { isSeen: boolean }) {
         breakpoint={MOBILE_BREAKPOINT}
         title={({ notFound, stack }) => titleOf(notFound ? undefined : stack.at(-1)?.title, stack.at(-1)?.params)}
       >
-        {Gate && isAtGate ? <Gate /> : <Shell />}
+        {Gate && isAtGate ? (
+          <Gate />
+        ) : (
+          <>
+            <Shell />
+            <Keys />
+          </>
+        )}
         {windowBridge() && <WebViews />}
         <LinkMenu />
         <Notices />
