@@ -43,7 +43,7 @@ import { HOSTED } from "./hosted"
 import type { KeptChats } from "./kept-chats"
 import type { AppStorage } from "./app-storage"
 import { type KeptTalks, talksOf } from "./kept-talks"
-import { Disconnected, Link, type LinkSocket, type LinkStatus, type NodeEvent, PageSocket } from "./link"
+import { Disconnected, isHidden, Link, type LinkSocket, type LinkStatus, type NodeEvent, PageSocket } from "./link"
 import { judgeKey, linkAddress } from "./link-key"
 import { isOwnHost, Nodes, OWN, type Place } from "./nodes"
 import { Parts } from "./parts"
@@ -186,7 +186,8 @@ const AROUND = MOST_AWAY / 2
 /**
  * What an agent does is drawn some fifteen times a second, and most of what a phone has to do meanwhile is that. This
  * often will do on a page under another one, and for a reader who does not see the end: for the bar at the side, and the
- * count of what is new. With the draw that shows it again it is up to date.
+ * count of what is new. So it will in a page that the browser does not show. With the draw that shows it again it is up
+ * to date.
  */
 const UNSEEN_MS = 3000
 
@@ -856,6 +857,14 @@ export class NodeStore {
     for (const listener of opened.listeners) listener()
   }
 
+  /** The page is shown again: what waited is drawn before anybody could miss it. */
+  seen(): void {
+    if (!this.#drawing) return
+    clearTimeout(this.#drawing.timer)
+    this.#drawing = undefined
+    this.#drawNow()
+  }
+
   /** Has this browser keep the sessions on the page: a phone closes the pages that nobody looks at. */
   keep(): void {
     for (const [sessionId, opened] of this.#opened) if (opened.listeners.size > 0) this.#keep(sessionId, opened)
@@ -1101,7 +1110,7 @@ export class NodeStore {
         // The words have just left the composer, and rise from there.
         if (event.entries.some(({ type }) => type === "prompt")) return this.#drawNow()
         // A question is told at once, and the end of the turn.
-        const canWait = opened?.outOfSight && event.entries.every(({ type }) => type === "update")
+        const canWait = (opened?.outOfSight || isHidden()) && event.entries.every(({ type }) => type === "update")
         return this.#draw(canWait ? UNSEEN_MS : 0)
       }
     }
@@ -1206,7 +1215,10 @@ if (typeof window !== "undefined") {
   const back = () => {
     if (document.visibilityState !== "visible") return
     node.hurry()
-    for (const place of nodes.view().places) place.node.hurry()
+    for (const place of nodes.view().places) {
+      place.node.hurry()
+      place.node.seen()
+    }
   }
   window.addEventListener("online", back)
   window.addEventListener("pageshow", back)
