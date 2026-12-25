@@ -4,6 +4,7 @@ import { fingerEnds } from "../../../shell/finger-ends"
 import { isMac } from "../../../shell/shortcuts"
 import { fillField } from "../../../shell/soft-keyboard"
 import { fingersOn, type Point } from "./fingers"
+import type { Keys } from "./in-page"
 import { modifiersOf, pressOf, softPressOf } from "./keys"
 import type { LivePage } from "./page"
 import { usePageView } from "./use-page"
@@ -15,6 +16,15 @@ const LINE_PX = 40
 /** After this a finger that rests has asked for a menu, as on a phone. */
 const HOLD_MS = 500
 const HOLD_PX = 10
+/** A finger is told of so often at least, if this device says so. */
+const STEP_MS = 14
+
+/** The phone is to show the keyboard that the field of the page wants. */
+function keysFor(field: HTMLTextAreaElement | null, { mode, enter }: Keys) {
+  if (!field) return
+  if (field.inputMode !== mode) field.inputMode = mode
+  if (field.enterKeyHint !== enter) field.enterKeyHint = enter
+}
 
 /**
  * The person's pointer, fingers and keys on the picture of a page. `offersKeys`: they pressed a field with a finger, and
@@ -36,7 +46,7 @@ export function useRemoteInput({
   /** Fingers use a trackpad, which `use-page-pad.ts` hears. */
   pads: boolean
 }) {
-  const { inField } = usePageView(page)
+  const { inField, keys } = usePageView(page)
   const [isWriting, setWriting] = useState(false)
   const [wasTouched, setTouched] = useState(false)
   const touched = pads || wasTouched
@@ -76,13 +86,22 @@ export function useRemoteInput({
 
     let last = { x: 0, y: 0, at: 0, times: 0 }
     const fingers = fingersOn()
-    const touch = (type: string) =>
+    /** When the last thing was that the page was told of a finger. */
+    let steppedAt = 0
+    /** `at`: when that was, as an event has it. */
+    const touch = (type: string, at: number) => {
+      steppedAt = at
       page.tell("Input.dispatchTouchEvent", {
-        type,
+        ...{ type, ...page.timeOf(at) },
         touchPoints: type === "touchEnd" || type === "touchCancel" ? [] : fingers.points(),
       })
+    }
     /** The browser of the page sees no long press in what it is sent, but knows a right click. */
     let holding: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | undefined
+    /** It has asked for it, and is still down. */
+    let isHeld = false
+    /** Where a finger that has selected a word is taken along the text. */
+    let selects = false
     const letGo = () => {
       clearTimeout(holding?.timer)
       holding = undefined
@@ -90,19 +109,36 @@ export function useRemoteInput({
     const hold = (e: PointerEvent) => {
       const timer = setTimeout(() => {
         holding = undefined
+        isHeld = true
         for (const type of ["mousePressed", "mouseReleased"]) mouse(type, e, { button: "right", clickCount: 1 })
       }, HOLD_MS)
       holding = { timer, x: e.clientX, y: e.clientY }
     }
-    const ends = fingerEnds([el], (id, cancelled) => {
+    const ends = fingerEnds([el], (id, cancelled, e) => {
       letGo()
       settle()
+      isHeld = false
+      if (selects) {
+        selects = false
+        fingers.lift(id)
+        return void page.selectedAll()
+      }
+      // A fast one may come to its last place only as it is lifted.
+      const last = !cancelled && e.type === "pointerup" ? at(e as PointerEvent) : undefined
+      const before = fingers.points().length === 1 ? fingers.points()[0] : undefined
+      if (last && before && Math.hypot(last.x - before.x, last.y - before.y) >= 1) {
+        fingers.put(id, last)
+        touch("touchMove", e.timeStamp)
+      }
       fingers.lift(id)
+      const isOver = fingers.points().length === 0
       // What the menu is about is not pressed as well.
-      touch(cancelled || page.view().menu ? "touchCancel" : fingers.points().length > 0 ? "touchMove" : "touchEnd")
+      touch(cancelled || page.view().menu ? "touchCancel" : isOver ? "touchEnd" : "touchMove", e.timeStamp)
     })
     /** Whether the finger is on something to write in, as soon as the page has said so. */
     let willWrite = false
+    /** It was given the keyboard before the page had said that itself. */
+    let isGuess = false
     let byFinger = false
     const isFinger = (e: PointerEvent) => e.pointerType === "touch" || page.isTouched
 
@@ -116,15 +152,23 @@ export function useRemoteInput({
         setTouched(e.pointerType === "touch")
         ends.down(e)
         fingers.put(e.pointerId, at(e))
-        willWrite = false
+        const known = e.pointerType === "touch" ? page.fieldIn(at(e)) : undefined
+        willWrite = known !== undefined
+        isGuess = false
         page.touched()
+        if (known) keysFor(field.current, known.keys)
         if (e.pointerType === "touch")
           void page.isFieldAt(at(e)).then(
-            (is) => (willWrite = is),
+            (is) => {
+              willWrite = is
+              // It was one a moment ago.
+              if (!is && isGuess) field.current?.blur()
+              isGuess = false
+            },
             () => {},
           )
         else e.preventDefault()
-        touch("touchStart")
+        touch("touchStart", e.timeStamp)
         letGo()
         if (e.pointerType === "touch" && fingers.points().length === 1) hold(e)
         if (e.pointerType !== "touch") field.current?.focus({ preventScroll: true })
@@ -142,9 +186,23 @@ export function useRemoteInput({
       if (pads && e.pointerType === "touch") return
       if (isFinger(e)) {
         if (!fingers.has(e.pointerId)) return
+        // While this page is busy, steps of a swipe come as one: without those in between it would count as standing still.
+        const missed = fingers.points().length === 1 && !isHeld ? (e.getCoalescedEvents?.() ?? []) : []
+        for (const one of missed) {
+          if (one.timeStamp - steppedAt < STEP_MS || e.timeStamp - one.timeStamp < STEP_MS) continue
+          settle()
+          fingers.put(e.pointerId, at(one))
+          touch("touchMove", one.timeStamp)
+        }
         fingers.put(e.pointerId, at(e))
+        const { menu } = page.view()
+        if (isHeld && !selects && menu?.text && !menu.field && !menu.link) {
+          selects = true
+          page.tell("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] })
+        }
+        if (selects) return later(() => page.selectTo(at(e)))
         if (holding && Math.hypot(e.clientX - holding.x, e.clientY - holding.y) > HOLD_PX) letGo()
-        return later(() => touch("touchMove"))
+        return later(() => touch("touchMove", e.timeStamp))
       }
       later(() => mouse("mouseMoved", e, { button: e.buttons & 1 ? "left" : e.buttons & 2 ? "right" : "none" }))
     }
@@ -155,7 +213,10 @@ export function useRemoteInput({
     }
     // In the tap itself, or iOS shows no keyboard. Once it is there, the fields for a sign-in can take it over.
     const click = () => {
-      if (willWrite) field.current?.focus({ preventScroll: true })
+      if (willWrite) {
+        isGuess = true
+        field.current?.focus({ preventScroll: true })
+      }
       if (byFinger) page.tapped()
     }
     let [rollX, rollY] = [0, 0]
@@ -272,6 +333,9 @@ export function useRemoteInput({
       el.removeEventListener("blur", blur)
     }
   }, [page, field, active])
+
+  // Also when the focus goes on to another field while the keyboard is there.
+  useEffect(() => keysFor(field.current, keys), [field, keys])
 
   // A keyboard on the screen goes when there is nothing to write in any more.
   useEffect(() => {

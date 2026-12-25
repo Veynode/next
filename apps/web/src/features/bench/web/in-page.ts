@@ -197,7 +197,9 @@ export type Told =
   /** Of the pointer, and whether the person can write where the focus is. */
   | { cursor: string }
   /** `isApart`: it is a frame of another site, which may have a field there or none. */
-  | { field: boolean; isApart: boolean }
+  | { field: boolean; isApart: boolean; keys: Keys }
+  /** Where the person can write, before they press there: a phone shows its keyboard only in the press itself. */
+  | { fields: Field[] }
   /** What a browser opens a window of its own for, which nobody would see there. */
   | { select: { options: { name: string; disabled: boolean }[]; chosen: number } }
   | { picks: { type: string; value: string } }
@@ -213,6 +215,11 @@ export type Told =
  */
 export type SignIn = { site: string; name?: string | undefined; password: boolean; code: boolean }
 
+/** What keyboard a field wants, as `inputmode` and `enterkeyhint` say it. */
+export type Keys = { mode: string; enter: string }
+/** Something to write in, where it is seen, in px of the page. */
+export type Field = { left: number; top: number; right: number; bottom: number; keys: Keys }
+
 /** What a right click or a long press was on, and what is selected there. `field`: the person can write in it. */
 export type PageMenu = { link?: string | undefined; image?: string | undefined; text: string; field: boolean }
 
@@ -224,7 +231,7 @@ export function watch(tellName: string): void {
   const say = (told: Told) =>
     (globalThis as unknown as Record<string, (text: string) => void>)[tellName]?.(JSON.stringify(told))
   let cursor = ""
-  let [field, isApart] = [false, false]
+  let [field, isApart, wanted] = [false, false, ""]
   const world = globalThis as unknown as {
     veynodeAsked?: Element | undefined
     veynodeSignIn?: SignInFields | undefined
@@ -249,19 +256,71 @@ export function watch(tellName: string): void {
     },
     { capture: true, passive: true },
   )
+  const isWritable = (at: Element | null): at is HTMLElement =>
+    at instanceof HTMLTextAreaElement ||
+    (at instanceof HTMLInputElement &&
+      !/^(button|checkbox|radio|submit|reset|file|range|color|image|hidden)$/.test(at.type)) ||
+    (at instanceof HTMLElement && at.isContentEditable)
+  const keysOf = (at: Element | null): Keys => {
+    if (!(at instanceof HTMLElement)) return { mode: "", enter: "" }
+    const { type = "", min = "", pattern = "" } = at instanceof HTMLInputElement ? at : {}
+    const own = /^(email|url|tel|search)$/.test(type) ? type : ""
+    const digits = /^(\[0-9\]|\\d)[*+]?$/.test(pattern) ? "numeric" : ""
+    // The one with numbers has no minus.
+    const number = type === "number" && min !== "" && Number(min) >= 0 ? "decimal" : ""
+    return {
+      mode: at.inputMode || own || digits || number,
+      enter: at.enterKeyHint || (own === "search" ? "search" : ""),
+    }
+  }
+  if (window === top) {
+    const [EVERY_MS, MOST] = [150, 40]
+    let known = "[]"
+    let reading: ReturnType<typeof setTimeout> | undefined
+    const read = () => {
+      reading = undefined
+      const { offsetLeft = 0, offsetTop = 0, width = innerWidth, height = innerHeight } = visualViewport ?? {}
+      const fields: Field[] = []
+      for (const one of document.querySelectorAll("input, textarea, [contenteditable]:not([contenteditable=false])")) {
+        if (fields.length === MOST) break
+        if (!isWritable(one) || one.matches(":disabled, :read-only")) continue
+        const box = one.getBoundingClientRect()
+        const [left, top] = [Math.round(box.left - offsetLeft), Math.round(box.top - offsetTop)]
+        const [right, bottom] = [Math.round(box.right - offsetLeft), Math.round(box.bottom - offsetTop)]
+        if (right - left < 2 || bottom - top < 2 || right <= 0 || bottom <= 0 || left >= width || top >= height)
+          continue
+        // Something may lie over it, such as a menu.
+        const x = (Math.max(0, left) + Math.min(width, right)) / 2 + offsetLeft
+        const y = (Math.max(0, top) + Math.min(height, bottom)) / 2 + offsetTop
+        const over = document.elementFromPoint(x, y)
+        if (!over || !(one.contains(over) || over.closest("label")?.control === one)) continue
+        fields.push({ left, top, right, bottom, keys: keysOf(one) })
+      }
+      const now = JSON.stringify(fields)
+      if (now !== known) say({ fields })
+      known = now
+    }
+    const soon = () => void (reading ??= setTimeout(read, EVERY_MS))
+    for (const what of ["scroll", "resize", "load", "transitionend", "animationend", "focusin"])
+      addEventListener(what, soon, { capture: true, passive: true })
+    for (const what of ["scroll", "resize"]) visualViewport?.addEventListener(what, soon)
+    new MutationObserver(soon).observe(document, {
+      ...{ childList: true, subtree: true, attributes: true },
+      attributeFilter: ["class", "style", "hidden", "open", "disabled", "readonly", "contenteditable", "type"],
+    })
+    soon()
+  }
   const look = () => {
     let at = document.activeElement
     while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement
-    const isField =
-      at instanceof HTMLTextAreaElement ||
-      (at instanceof HTMLInputElement &&
-        !/^(button|checkbox|radio|submit|reset|file|range|color|image)$/.test(at.type)) ||
-      (at instanceof HTMLElement && at.isContentEditable)
+    const isField = isWritable(at)
+    const keys = keysOf(isField ? at : null)
+    const own = JSON.stringify(keys)
     // Of another site: nothing here is told what is in it, and it may be a field.
     const isFrame = at instanceof HTMLIFrameElement && !at.contentDocument
-    if ((isField || isFrame) === field && isFrame === isApart) return
-    ;[field, isApart] = [isField || isFrame, isFrame]
-    say({ field, isApart })
+    if ((isField || isFrame) === field && isFrame === isApart && own === wanted) return
+    ;[field, isApart, wanted] = [isField || isFrame, isFrame, own]
+    say({ field, isApart, keys })
   }
   const seen = (one: HTMLInputElement) =>
     !one.disabled &&
@@ -305,8 +364,23 @@ export function watch(tellName: string): void {
     },
     { capture: true, passive: true },
   )
+  /** A finger that asked for a menu is still down. */
+  let isHeld = false
+  addEventListener("pointerdown", () => (isHeld = false), { capture: true, passive: true })
+  // On a phone what was held is not pressed as well when the finger is lifted.
+  addEventListener(
+    "click",
+    (e) => {
+      if (!isHeld || !e.isTrusted) return
+      isHeld = false
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    },
+    true,
+  )
   addEventListener("contextmenu", (e) => {
     const at = within(e)
+    isHeld = !e.defaultPrevented
     // The page may have a menu of its own, and says so only after this.
     setTimeout(() => {
       if (e.defaultPrevented || !(at instanceof Element)) return
@@ -488,6 +562,23 @@ export function isField(element: Element | null): boolean {
   if (at instanceof HTMLInputElement)
     return !/^(button|checkbox|radio|submit|reset|file|range|color|image)$/.test(at.type)
   return at instanceof HTMLTextAreaElement || (at instanceof HTMLElement && at.isContentEditable)
+}
+
+/**
+ * What is selected goes on to this place of what is seen. `isFirst`: there is a word of it, which stays in it whichever
+ * way that is.
+ */
+export function selectTo(x: number, y: number, isFirst: boolean): void {
+  const selection = getSelection()
+  const { offsetLeft = 0, offsetTop = 0 } = visualViewport ?? {}
+  const to = document.caretPositionFromPoint(x + offsetLeft, y + offsetTop)
+  if (!selection || selection.rangeCount === 0 || !to) return
+  const { startContainer, startOffset, endContainer, endOffset } = selection.getRangeAt(0)
+  if (isFirst) {
+    const isBefore = selection.getRangeAt(0).comparePoint(to.offsetNode, to.offset) < 0
+    selection.collapse(isBefore ? endContainer : startContainer, isBefore ? endOffset : startOffset)
+  }
+  selection.extend(to.offsetNode, to.offset)
 }
 
 /** What is selected, also in a field. */
