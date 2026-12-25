@@ -35,8 +35,8 @@ const Content = motion.create(SidebarContent)
 
 /**
  * The app's list: the sidebar on a wide screen, the first page on a phone. New, Search, Overview, Tabs, Scheduled,
- * Marketplace and Settings, then the conversations. On a phone those pages float over the foot of the list, in reach of the thumb, and Overview is not
- * among them: the same chats would be there twice. The list there has the computers, and each chat what it said or asks.
+ * Marketplace and Settings, then the conversations. On a phone four of them float over the foot of the list, in reach of the thumb: Scheduled and
+ * Marketplace are at the top of Settings there, and Overview would have the same chats twice. The list there has the computers, and each chat what it said or asks.
  * The sidebar can be folded to its icons, and then has the folders of the conversations
  * (`FoldedFolders`); what has no icon hides, with `group-data-[collapsible=icon]:hidden`.
  */
@@ -64,6 +64,7 @@ export function ChatsPage() {
       places.find(({ view }) => tooOld(view) === "page") ??
       places[0])
     : undefined
+  const scheduled = hasScheduled(places) ? markOf(scheduledOn(places)) : undefined
   const pages = (
     <SidebarMenu>
       <NavRow page="/new" to={navigator.href("/new")} icon={<Sticker kind="newChat" size={24} />} label="New" />
@@ -77,22 +78,23 @@ export function ChatsPage() {
         />
       )}
       <GlobalRow />
-      {hasScheduled(places) && (
+      {!phone && hasScheduled(places) && (
         <NavRow
           page="/scheduled"
           to={navigator.href("/scheduled")}
           icon={<Sticker kind="calendar" size={24} />}
           label="Scheduled"
-          mark={markOf(scheduledOn(places))}
+          mark={scheduled}
         />
       )}
-      <NavRow overlay="store" icon={<Sticker kind="store" size={24} />} label="Marketplace" />
+      {!phone && <NavRow overlay="store" icon={<Sticker kind="store" size={24} />} label="Marketplace" />}
       <NavRow
         page="/settings"
         to={navigator.href("/settings")}
         overlay="settings"
         icon={<Sticker kind="gear" size={24} />}
         label="Settings"
+        mark={phone ? scheduled : undefined}
       />
     </SidebarMenu>
   )

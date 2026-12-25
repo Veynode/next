@@ -24,14 +24,11 @@
     var(--stack-page-bg) 88px
   );
   > [data-slot="sidebar-menu"] {
-    flex-direction: row;
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
     gap: 0;
     pointer-events: auto;
-    /* Each as wide as its word asks for: with all alike the longest would be cut. */
-    > li {
-      flex: 1 1 auto;
-      min-width: 0;
-    }
   }
   [data-slot="sidebar-menu-button"][data-size="default"] {
     position: relative;
