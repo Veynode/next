@@ -41,7 +41,9 @@ const isField = (at: EventTarget | null) =>
   at instanceof Element && at.closest("input, textarea, select, [contenteditable]") !== null
 
 /** Hears the shortcuts, from the keyboard and from the menu of the window. In one place of the app. */
-export function useShortcuts(deeds: Record<Exclude<Deed, "next-tab" | "previous-tab" | "shortcuts">, () => void>) {
+export function useShortcuts(
+  deeds: Record<Exclude<Deed, "next-tab" | "previous-tab" | "search" | "shortcuts">, () => void>,
+) {
   const navigator = useAppNavigator()
   const tabs = useAtomValue(stepTabsAtom)
   const act = useEffectEvent((deed: Deed) => {
@@ -49,7 +51,7 @@ export function useShortcuts(deeds: Record<Exclude<Deed, "next-tab" | "previous-
     // What leads to another page closes what lies over this one.
     if (deed === "new-chat" || deed === "next-waiting") deeds[deed]()
     else if (isCovered) return
-    else if (deed === "shortcuts") navigator.openOverlay("shortcuts")
+    else if (deed === "shortcuts" || deed === "search") navigator.openOverlay(deed)
     else if (deed === "sidebar") deeds.sidebar()
     else tabs?.step(deed === "next-tab" ? 1 : -1)
   })

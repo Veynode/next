@@ -1,5 +1,5 @@
 /** What a shortcut does. */
-export type Deed = "new-chat" | "next-waiting" | "next-tab" | "previous-tab" | "sidebar" | "shortcuts"
+export type Deed = "new-chat" | "search" | "next-waiting" | "next-tab" | "previous-tab" | "sidebar" | "shortcuts"
 
 /**
  * `key`: the letter or sign, wherever a keyboard has it. `code`: the place on the keyboard, for signs that are another
@@ -18,10 +18,10 @@ type Shortcut = {
 /**
  * All shortcuts that work everywhere. A browser keeps some keys for itself and gives a page the others first: Chrome
  * keeps N, T, W, Tab and the numbers, Firefox N, T, W, P and Q. None has Alt, which types letters on many keyboards.
- * Ctrl+K is free for a search.
  */
 export const SHORTCUTS: Shortcut[] = [
   { deed: "new-chat", name: "New chat", combo: { key: "o", main: true, shift: true }, inWindow: "Main+N" },
+  { deed: "search", name: "Search chats", combo: { key: "k", main: true } },
   {
     deed: "next-waiting",
     name: "Next chat that waits for you",
