@@ -60,12 +60,12 @@ export class Screens {
   }
 
   /** What the person can name: whether this one lets agents use its apps, these, and the others. */
-  get named(): { own: boolean; apps: DesktopApp[]; others: { name: string; said: string }[] } {
+  get named(): { own: boolean; apps: DesktopApp[]; others: OtherComputer[] } {
     const own = this.#options.own.isOffered;
     return {
       own,
       apps: own ? (this.#options.apps?.() ?? []) : [],
-      others: this.#options.others().map(({ name, said }) => ({ name, said })),
+      others: this.#options.others(),
     };
   }
 

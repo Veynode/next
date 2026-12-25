@@ -1,6 +1,8 @@
 import type { Stream } from "@veynode/link";
 import {
+  APPS_SINCE,
   type Computer,
+  isOpenToAgents,
   type McpServerInfo,
   type Method,
   type NodeMessage,
@@ -10,7 +12,7 @@ import {
   speaksWith,
 } from "@veynode/protocol";
 
-import type { OtherComputer } from "../mcp/other-computer";
+import type { Offers, OtherComputer } from "../mcp/other-computer";
 
 type Options = {
   computers: () => Computer[];
@@ -28,6 +30,10 @@ type Options = {
 const REST_MS = 90_000;
 /** So long an agent waits to hear whether it may use the apps there. */
 const LOOK_MS = 10_000;
+/** What a computer has is not asked for again before that, nor is a line opened for it. */
+const SAME_MS = 30_000;
+/** So long a message waits for that. */
+const OFFERS_MS = 3_000;
 const NOT_CONNECTED = "is not connected now";
 const OTHER_VERSION = "has another version of Veynode, and one of the two has to be updated";
 
@@ -40,6 +46,10 @@ export class Others {
   readonly #lines = new Map<string, Line>();
   /** Those whose last line broke. They may not have noticed yet, and go on with what an agent here wanted. */
   readonly #lost = new Set<string>();
+  /** What each said last that it has, and when. */
+  readonly #offers = new Map<string, Omit<Offers, "isOld"> & { at: number }>();
+  /** When each was asked for that last. */
+  readonly #asked = new Map<string, { at: number; done: Promise<void> }>();
 
   constructor(options: Options) {
     this.#options = options;
@@ -64,6 +74,15 @@ export class Others {
         said,
         global: () => this.#lines.get(id)?.global,
         look: async () => (online ? await this.#line(id).look() : NOT_CONNECTED),
+        offers: () => {
+          const known = this.#offers.get(id);
+          if (!known) return undefined;
+          const { apps, servers, at } = known;
+          return { apps, servers, isOld: !online || Date.now() - at > SAME_MS };
+        },
+        askOffers: async () => {
+          if (online) await this.#askOffers(id);
+        },
         run: async (params) => {
           if (!online) throw new Error(`${name} ${NOT_CONNECTED}`);
           return await this.#line(id).ask("computer_use/run", params);
@@ -104,6 +123,26 @@ export class Others {
     for (const line of this.#lines.values()) line.end();
   }
 
+  async #askOffers(id: string): Promise<void> {
+    const now = Date.now();
+    let asked = this.#asked.get(id);
+    if (!asked || now - asked.at > SAME_MS) {
+      const done = this.#line(id)
+        .offers()
+        .then(
+          (offers) => void this.#offers.set(id, { ...offers, at: Date.now() }),
+          // What it said before that is still the best there is.
+          () => {},
+        );
+      asked = { at: now, done };
+      this.#asked.set(id, asked);
+    }
+    const late = Promise.withResolvers<void>();
+    // From when it was asked: a second message does not wait as long again.
+    const timer = setTimeout(late.resolve, asked.at + OFFERS_MS - now);
+    await Promise.race([asked.done, late.promise]).finally(() => clearTimeout(timer));
+  }
+
   #line(id: string): Line {
     const known = this.#lines.get(id);
     if (known) return known;
@@ -136,6 +175,8 @@ class Line {
   global: string | undefined;
   /** Why nothing can be asked of its MCP servers. */
   #noServers: string | undefined;
+  /** It can say which apps it has. */
+  #listsApps = false;
   /** These, as it said last. */
   servers: McpServerInfo[] = [];
   /** The sessions here for whose agents one of these may keep something. */
@@ -163,6 +204,16 @@ class Line {
 
   lookForServers(): Promise<string | undefined> {
     return this.#afterHello(() => this.#noServers);
+  }
+
+  /** What agents here can use there. Fails when it does not say so. */
+  async offers(): Promise<Omit<Offers, "isOld">> {
+    return await this.#during(async () => {
+      await this.#ready.promise;
+      const apps = this.#listsApps && this.#why === undefined ? await this.ask("desktop/apps", {}) : [];
+      const servers = this.#noServers === undefined ? this.servers.filter(isOpenToAgents) : [];
+      return { apps, servers: servers.map(({ name }) => name) };
+    });
   }
 
   async #afterHello(why: () => string | undefined): Promise<string | undefined> {
@@ -221,6 +272,7 @@ class Line {
       case "hello": {
         const { hasScreen, config, protocol, servers } = message;
         this.servers = servers;
+        this.#listsApps = protocol >= APPS_SINCE;
         if (!speaksWith(message) || protocol < SERVERS_ELSEWHERE_SINCE) this.#noServers = OTHER_VERSION;
         this.global = message.global?.session.id;
         if (!speaksWith(message)) this.#never = OTHER_VERSION;

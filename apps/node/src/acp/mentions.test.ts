@@ -1,7 +1,7 @@
 import { type BenchTab, mentionsOf, type Session, writeSelection } from "@veynode/protocol";
 import { expect, test } from "bun:test";
 
-import { markMentions, mentionedIn, withAgentsWords } from "./mentions";
+import { markMentions, type Mentionable, mentionedIn, toAskIn, withAgentsWords } from "./mentions";
 
 const tabs: BenchTab[] = [
   { id: "t1", kind: "terminal", title: "Terminal", ended: false },
@@ -63,8 +63,8 @@ test("a chat is known by its title, and only the person names one", () => {
 
 test("another computer is named as the person calls it, and used by the name the tools take", () => {
   const computers = [
-    { name: "Mac mini", said: "Mac mini" },
-    { name: "Mac mini (ab12)", said: "Mac mini" },
+    { id: "a", name: "Mac mini", said: "Mac mini" },
+    { id: "b", name: "Mac mini (ab12)", said: "Mac mini" },
   ];
   const { blocks } = mentionedIn([{ type: "text", text: "Open Notes on @mac mini" }], {
     ...none,
@@ -91,6 +91,60 @@ test("an app is named by what it is called, unless something nearer has that nam
     { name: "notes", kind: "app", of: "com.apple.Notes" },
   ]);
   expect(JSON.stringify(blocks)).not.toContain("com.apple.Terminal");
+});
+
+const app = (id: string, name: string) => ({ id, name, runs: false });
+const mini = (offers?: Partial<Mentionable["computers"][number]["offers"]>): Mentionable["computers"][number] => ({
+  ...{ id: "far", name: "Mini (ab12)", said: "Mini" },
+  offers: offers && { apps: [], servers: [], isOld: false, ...offers },
+});
+
+test("what is on another computer is told apart from what has its name here, and is used by the names the tools take", () => {
+  const offers = { apps: [app("com.apple.Notes", "Notes"), app("io.draw", "draw.io")], servers: ["prices"] };
+  const known = { ...none, apps: [app("here", "Notes")], servers: ["prices"], computers: [mini(offers)], chats: [] };
+  const text = "Copy @notes on Mini, @draw.io on Mini and @prices on mini into @Notes";
+  const { blocks, mentions } = mentionedIn([{ type: "text", text }], known);
+  expect(mentions).toEqual([
+    { name: "notes on mini", kind: "app", of: "com.apple.Notes", on: "far" },
+    { name: "draw.io on mini", kind: "app", of: "io.draw", on: "far" },
+    { name: "prices on mini", kind: "server", of: "prices", on: "far" },
+    { name: "notes", kind: "app", of: "here" },
+  ]);
+  const [block] = blocks;
+  const said = block?.type === "text" ? block.text : "";
+  expect(said).toContain('{"computer":"Mini (ab12)","app":"Notes"}');
+  expect(said).toContain('{"computer":"Mini (ab12)","server":"prices"}');
+});
+
+test("what a computer has not said yet is still a name on it, but not a sentence that ends with that", () => {
+  const named = (text: string, offers?: Parameters<typeof mini>[0]) =>
+    mentionedIn([{ type: "text", text }], { ...none, tabs, computers: [mini(offers)], chats: [] }).mentions.map(
+      ({ name, of }) => [name, of],
+    );
+  expect(named("Look at @Final Cut Pro on Mini")).toEqual([["final cut pro on mini", undefined]]);
+  // Of that name is also a tab here.
+  expect(named("Look at @Terminal on Mini, and @Terminal")).toEqual([
+    ["terminal on mini", undefined],
+    ["terminal", "t1"],
+  ]);
+  expect(named("In @Terminal is what I did on Mini")).toEqual([["terminal", "t1"]]);
+  expect(named("Read @src/a.ts on Mini. @Ann, look on Mini. @Notes on Minim")).toEqual([]);
+  expect(named("@Notes on Mini", { isOld: true })).toEqual([["notes on mini", undefined]]);
+  expect(named("@Notes on Mini", {})).toEqual([]);
+  const quoted = writeSelection({ title: "Page", text: "@Notes on Mini" });
+  expect(named(quoted)).toEqual([]);
+});
+
+test("a computer is only asked what it has for a name that is not known", () => {
+  const asked = (text: string, offers?: Parameters<typeof mini>[0]) =>
+    toAskIn([{ type: "text", text }], [mini(offers)]);
+  expect(asked("Open @draw.io on Mini")).toEqual(["far"]);
+  expect(asked("Look on Mini, @Terminal")).toEqual([]);
+  const old = { apps: [app("com.apple.Notes", "Notes")], isOld: true };
+  expect(asked("Open @Notes on Mini", old)).toEqual([]);
+  expect(asked("Open @Notes on Mini and @Mail on Mini", old)).toEqual(["far"]);
+  expect(asked("Open @Mail on Mini", { ...old, isOld: false })).toEqual([]);
+  expect(toAskIn([withAgentsWords("@Mail on Mini")], [mini()])).toEqual([]);
 });
 
 test("the prompt itself notes what it names, for when that is gone", () => {

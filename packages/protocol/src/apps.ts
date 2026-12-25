@@ -51,6 +51,10 @@ export type McpServerInfo = {
   needsClient?: string | undefined;
 };
 
+/** Whether agents on the person's other computers can use it now. */
+export const isOpenToAgents = ({ shared, switchedOff, status }: McpServerInfo): boolean =>
+  shared === true && !switchedOff && status !== "sign_in";
+
 /**
  * What tells a server from one of the same name on another computer: whatever is kept by server goes by this. `of`: that
  * computer. No server's name has a colon.

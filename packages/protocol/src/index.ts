@@ -22,7 +22,8 @@ export const DISK_SINCE = 88;
 export const REFUSALS_SINCE = 90;
 /**
  * Since when an App beside a chat can be of a server on another computer: `of`. Both have to be this new. One from before
- * leaves `of` out without a word, and would take its own server of that name.
+ * leaves `of` out without a word, and would take its own server of that name. Since then a node also knows what is meant
+ * by the name of an app or a server "on" another computer.
  */
 export const SERVERS_ELSEWHERE_SINCE = 91;
 /** Whether this version and that of somebody's `hello` still speak with each other. */

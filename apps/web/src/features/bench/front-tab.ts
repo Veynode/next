@@ -1,4 +1,4 @@
-import { getDefaultStore } from "jotai"
+import { getDefaultStore, useAtomValue } from "jotai"
 
 import { savedAtom } from "../../shell/use-saved"
 
@@ -17,9 +17,12 @@ const frontsAtom = savedAtom("bench-fronts", (saved): Fronts =>
 
 /** The tab that was last in front on this device: for an address that names none, also after the page was loaded again. */
 export const lastFrontOf = (sessionId: string): string | undefined =>
-  getDefaultStore()
-    .get(frontsAtom)
-    .find(([id]) => id === sessionId)?.[1]
+  frontIn(getDefaultStore().get(frontsAtom), sessionId)
+
+const frontIn = (fronts: Fronts, sessionId: string | undefined) => fronts.find(([id]) => id === sessionId)?.[1]
+
+/** The same, as it changes. */
+export const useLastFront = (sessionId: string | undefined) => frontIn(useAtomValue(frontsAtom), sessionId)
 
 export function keepFront(sessionId: string, tab: string): void {
   if (lastFrontOf(sessionId) === tab) return

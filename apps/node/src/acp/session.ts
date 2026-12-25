@@ -88,7 +88,15 @@ import { handoff, LEFT_OUT, transcriptOf } from "./handoff";
 import { lastMessage, lastWords } from "./last-words";
 import type { Correspondent } from "./letters";
 import { Later } from "./later";
-import { isAgentsWords, isOfShell, markMentions, type Mentionable, mentionedIn, withAgentsWords } from "./mentions";
+import {
+  isAgentsWords,
+  isOfShell,
+  markMentions,
+  type Mentionable,
+  mentionedIn,
+  toAskIn,
+  withAgentsWords,
+} from "./mentions";
 import { onceFree } from "./once-free";
 import { OwnCalls } from "./own-calls";
 import { Pieces } from "./pieces";
@@ -1000,6 +1008,14 @@ export class AgentSession extends BaseSession implements Correspondent {
     return [...blocks, ...note];
   }
 
+  /** Has other computers say what they have, where these words name something there that nobody here knows. */
+  async #hearOfNamed(content: ContentBlock[]): Promise<void> {
+    if (this.#parent) return;
+    const asked = toAskIn(content, this.#mentionable.computers);
+    const { others } = this.#screens.named;
+    await Promise.all(others.filter(({ id }) => asked.includes(id)).map((one) => one.askOffers()));
+  }
+
   get #mentionable(): Mentionable {
     // The agent of a side chat has no screens.
     const { own, apps, others } = this.#parent ? { own: false, apps: [], others: [] } : this.#screens.named;
@@ -1008,7 +1024,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       tabs: (this.#parent?.beside() ?? this).bench.state.tabs,
       desktop: own,
       apps,
-      computers: others,
+      computers: others.map(({ id, name, said, offers }) => ({ id, name, said, offers: offers() })),
       chats: this.#house.chats.list().filter(({ id }) => id !== this.session.id),
     };
   }
@@ -1062,6 +1078,8 @@ export class AgentSession extends BaseSession implements Correspondent {
       if (block.type === "path") return linkTo(resolve(this.session.cwd, block.path));
       return block.type === "file" ? this.store.keepFile(this.session.id, block) : block;
     });
+    // Already now: the agent waits for it before it gets this.
+    void this.#hearOfNamed(blocks);
     return markMentions(blocks, this.#mentionable);
   }
 
@@ -1441,6 +1459,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** Between two steps of its work the agent reads what was written meanwhile, as Claude Code does in a terminal. */
   async #steer(): Promise<void> {
     const connection = await this.#connection?.catch(() => undefined);
+    if (connection?.steers) await this.#hearOfNamed(this.#queue.flatMap(({ content }) => content));
     const sessionId = this.#agentSessionId;
     if (!connection?.steers || !sessionId || !this.#working || this.#cancelled) return;
     // What an App said belongs to the next prompt, and only one that begins a turn takes it along.
@@ -1526,6 +1545,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.tellWords();
     return await this.#endOf(async (uses) => {
       if (failed) throw failed.error;
+      await this.#hearOfNamed(content);
       // Behind the person's words: a command of the agent's is only one at the start.
       const { run } = this.session;
       const note = run && this.#scheduled.noteFor(run.task);

@@ -159,6 +159,37 @@ test("a line stays while a server there may keep something for an agent, and res
   expect(ways[0]!.isClosed).toBe(true);
 });
 
+test("what a computer has is asked for once in a while, kept while it is away, and waited for only shortly", async () => {
+  const servers = [
+    { name: "notes", shared: true, status: "off" },
+    { name: "mail", shared: true, status: "sign_in" },
+    { name: "own", status: "ready" },
+  ];
+  const apps = [{ id: "com.apple.Notes", name: "Notes", runs: false }];
+  let isDone = false;
+  const first = mini()
+    .askOffers()
+    .then(() => (isDone = true));
+  hello({ servers });
+  await settled();
+  expect(ways[0]!.heard.map(({ method }) => method)).toEqual(["desktop/apps"]);
+  expect([isDone, mini().offers()]).toEqual([false, undefined]);
+  jest.advanceTimersByTime(3_000);
+  await first;
+  // It says so after all, for the next message.
+  say({ id: ways[0]!.heard[0]!.id, result: apps });
+  await settled();
+  expect(mini().offers()).toEqual({ apps, servers: ["notes"], isOld: false });
+  await mini().askOffers();
+  expect(ways[0]!.heard).toHaveLength(1);
+
+  computers = [{ id: "mini", name: "Mini", online: false }];
+  jest.advanceTimersByTime(600_000);
+  await mini().askOffers();
+  expect(ways).toHaveLength(1);
+  expect(mini().offers()).toEqual({ apps, servers: ["notes"], isOld: true });
+});
+
 test("no two computers have the same name", () => {
   computers = ["mac", "Mini", "mini"].map((name, i) => ({ id: `${i}abcdef`, name, online: true }));
   expect(others.all("Mac").map(({ name }) => name)).toEqual(["mac (0abc)", "Mini", "mini (2abc)"]);

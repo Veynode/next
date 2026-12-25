@@ -1,4 +1,7 @@
-import type { McpServerInfo, Params, Results, ScreenAnswer } from "@veynode/protocol";
+import type { DesktopApp, McpServerInfo, Params, Results, ScreenAnswer } from "@veynode/protocol";
+
+/** What agents here can use there. `isOld`: it may have something else by now. */
+export type Offers = { apps: DesktopApp[]; servers: string[]; isOld: boolean };
 
 /** Another computer of the person's, as the agents of this one see it. */
 export type OtherComputer = {
@@ -11,6 +14,10 @@ export type OtherComputer = {
   global: () => string | undefined;
   /** Asks it whether agents may use its apps: why not, in words that follow its name, or undefined when they may. */
   look: () => Promise<string | undefined>;
+  /** What it said last that it has. Undefined until it did. */
+  offers: () => Offers | undefined;
+  /** Asks it for that, unless it was asked just now. Never fails, and does not wait long for the answer. */
+  askOffers: () => Promise<void>;
   /** Has it do something with one of its apps for an agent here. */
   run: (params: Params<"computer_use/run">) => Promise<ScreenAnswer>;
   /** An agent here is done there. It is told only if it may still have something of one. */

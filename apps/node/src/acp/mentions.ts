@@ -6,14 +6,20 @@ import {
   type ContentBlock,
   DESKTOP_MENTION,
   type DesktopApp,
+  elsewhereMentionOf,
   type Mention,
+  MENTION_START,
   mentionOf,
   mentionPattern,
+  NAME_END,
+  oneOf,
   readLetter,
   readSelection,
   type Session,
   withMentions,
 } from "@veynode/protocol";
+
+import type { Offers } from "../mcp/other-computer";
 
 export type Mentionable = {
   /** The MCP servers the agent has, by name. */
@@ -23,11 +29,13 @@ export type Mentionable = {
   desktop: boolean;
   /** The apps of this computer, if it has these tools. */
   apps: DesktopApp[];
-  /** The other computers whose apps it can ask for. `name`: what the tools take, `said`: what the person calls it. */
-  computers: { name: string; said: string }[];
+  /** The other computers whose apps it can ask for. */
+  computers: ElsewhereMentionable[];
   /** The other chats. */
   chats: Session[];
 };
+/** `name`: what the tools take, `said`: what the person calls it. Without `offers` it has yet to say what it has. */
+type ElsewhereMentionable = { id: string; name: string; said: string; offers?: Offers | undefined };
 export type Mentioned = {
   /** What to tell the agent, if anything. */
   blocks: ContentBlock[];
@@ -37,6 +45,8 @@ export type Mentioned = {
   mentions: Mention[];
 };
 
+/** What stands behind a name. */
+type Known = { is: string; mention: Mention; chat?: string | undefined };
 type Text = Extract<ContentBlock, { type: "text" }>;
 
 /** A text that Veynode writes as the person, with words in it that the agent chose. */
@@ -56,6 +66,9 @@ const isTheirs = (block: Text) =>
   readSelection(block.text) === undefined &&
   readLetter(block.text) === undefined;
 
+const wordsOf = (content: ContentBlock[]): string[] =>
+  content.flatMap((block) => (block.type === "text" && isTheirs(block) ? [block.text] : []));
+
 const NOTHING: Mentioned = { blocks: [], chats: [], mentions: [] };
 
 /**
@@ -67,7 +80,7 @@ export function mentionedIn(
   { servers, tabs, desktop, apps, computers, chats }: Mentionable,
 ): Mentioned {
   // By the name in small letters. Two tabs may have the same one.
-  const known = new Map<string, { is: string; mention: Mention; chat?: string | undefined }[]>();
+  const known = new Map<string, Known[]>();
   const add = (name: string, kind: Mention["kind"], is: string, of?: string, chat?: string) => {
     const key = name.toLowerCase();
     known.set(key, [...(known.get(key) ?? []), { is, mention: { name: key, kind, of }, chat }]);
@@ -108,24 +121,98 @@ export function mentionedIn(
         id,
       );
   }
-  if (known.size === 0) return NOTHING;
+  for (const [name, all] of elsewhere(computers)) if (!known.has(name)) known.set(name, all);
 
-  const pattern = mentionPattern(known.keys());
-  const found = new Set(
-    content.flatMap((block) =>
-      block.type === "text" && isTheirs(block)
-        ? [...block.text.matchAll(pattern)].map(([, name]) => name!.toLowerCase())
-        : [],
-    ),
-  );
+  const found = new Map<string, Known[]>();
+  for (const text of wordsOf(content)) {
+    const here = new Map(unheardIn(text, computers).map((one) => [one.at, one]));
+    const names = new Map<number, { name: string; all: Known[] }>(here);
+    for (const { 1: name = "", index } of known.size > 0 ? text.matchAll(mentionPattern(known.keys())) : []) {
+      // "@Notes on Mini" is not the app of that name here.
+      if (here.get(index)?.what.toLowerCase() === name.toLowerCase()) continue;
+      names.set(index, { name: name.toLowerCase(), all: known.get(name.toLowerCase())! });
+    }
+    for (const [, { name, all }] of [...names].toSorted(([a], [b]) => a - b)) found.set(name, all);
+  }
   if (found.size === 0) return NOTHING;
-  const lines = [...found].flatMap((name) => known.get(name)!.map(({ is }) => `- @${name}: ${is}`));
+  const lines = [...found].flatMap(([name, all]) => all.map(({ is }) => `- @${name}: ${is}`));
   const text = `<veynode_context>\nWhat the person means with @ in this message:\n${lines.join("\n")}\n</veynode_context>`;
   return {
     blocks: [{ type: "text", text }],
-    chats: [...found].flatMap((name) => known.get(name)!.flatMap(({ chat }) => chat ?? [])),
-    mentions: [...found].map((name) => known.get(name)![0]!.mention),
+    chats: [...found.values()].flatMap((all) => all.flatMap(({ chat }) => chat ?? [])),
+    mentions: [...found.values()].map((all) => all[0]!.mention),
   };
+}
+
+const use = (args: Record<string, string>) => JSON.stringify(args);
+const REMOTE_TOOLS = "list_remote_tools and use_remote_tool";
+
+/** The apps and servers that the other computers have said they have, by their names in small letters. */
+function elsewhere(computers: ElsewhereMentionable[]): Map<string, Known[]> {
+  const all = new Map<string, Known[]>();
+  const add = (name: string | undefined, is: string, mention: Omit<Mention, "name">) => {
+    const key = name?.toLowerCase();
+    if (key !== undefined) all.set(key, [...(all.get(key) ?? []), { is, mention: { name: key, ...mention } }]);
+  };
+  for (const { id: on, name: computer, said, offers } of computers) {
+    for (const server of offers?.servers ?? [])
+      add(
+        elsewhereMentionOf(server, said),
+        `the MCP server ${JSON.stringify(server)} on another computer of the person's: use ${REMOTE_TOOLS} with ${use({ computer, server })}`,
+        { kind: "server", of: server, on },
+      );
+    for (const { id, name: app } of offers?.apps ?? [])
+      add(
+        elsewhereMentionOf(app, said),
+        `the app ${JSON.stringify(app)} (${id}) on another computer of the person's: use the computer_* tools with ${use({ computer, app })}`,
+        { kind: "app", of: id, on },
+      );
+  }
+  return all;
+}
+
+/** A few words without what ends a sentence or belongs to a path: nobody has said that there is something of that name. */
+const WORD = '[^\\s<>@,;:!?"/.，。、；：！？]+';
+
+/** Those that may have more than is known here, by what the person calls them. Two may be called the same. */
+function withOldNews(computers: ElsewhereMentionable[]): Map<string, ElsewhereMentionable[]> {
+  const all = new Map<string, ElsewhereMentionable[]>();
+  for (const one of computers) {
+    const said = computerMentionOf(one.said)?.toLowerCase();
+    if (said !== undefined && (one.offers?.isOld ?? true)) all.set(said, [...(all.get(said) ?? []), one]);
+  }
+  return all;
+}
+
+/** Names "on" a computer that has not said lately what it has. What they are is for the agent to find out. */
+function unheardIn(text: string, computers: ElsewhereMentionable[]) {
+  const all = withOldNews(computers);
+  if (all.size === 0 || !text.includes("@")) return [];
+  const pattern = new RegExp(`${MENTION_START}(${WORD}(?: ${WORD}){0,4}?) on (${oneOf(all.keys())})${NAME_END}`, "gi");
+  return [...text.matchAll(pattern)].map(({ 1: what = "", 2: where = "", index: at }) => {
+    const name = `${what} on ${where}`.toLowerCase();
+    const known = all.get(where.toLowerCase())!.map(({ id: on, name: computer }): Known => {
+      const app = use({ computer, app: what });
+      const is = `on another computer of the person's, which has not said yet what that is. An app: use the computer_* tools with ${app}. Or else an MCP server: use ${REMOTE_TOOLS} with ${use({ computer, server: what })}`;
+      return { is, mention: { name, kind: "app", on } };
+    });
+    return { at, what, name, all: known };
+  });
+}
+
+/** The computers that have to say what they have before it is known what these words name. */
+export function toAskIn(content: ContentBlock[], computers: ElsewhereMentionable[]): string[] {
+  const all = withOldNews(computers);
+  const texts = wordsOf(content).filter((text) => text.includes("@"));
+  if (all.size === 0 || texts.length === 0) return [];
+  const known = [...elsewhere(computers).keys()];
+  // Any words: an app may be called what no pattern takes for a name.
+  const pattern = new RegExp(`${MENTION_START}[^@\\n]{1,80}? on (${oneOf(all.keys())})${NAME_END}`, "gi");
+  const asked = texts.flatMap((text) => {
+    const left = known.length > 0 ? text.replace(mentionPattern(known), "") : text;
+    return [...left.matchAll(pattern)].flatMap(([, where]) => all.get(where!.toLowerCase())!.map(({ id }) => id));
+  });
+  return [...new Set(asked)];
 }
 
 /** Notes in the prompt itself what its names are: it goes with it into the queue and the log. */
