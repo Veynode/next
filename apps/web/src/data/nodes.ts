@@ -2,7 +2,8 @@ import { type Computer, OLDEST_PROTOCOL, type Session, yoursOf } from "@veynode/
 
 import { type KeptChats, keptChats } from "./kept-chats"
 import { onlyTalksOf } from "./kept-talks"
-import type { NodeStore, NodeView, Reach } from "./node"
+import type { NodeStore } from "./node"
+import type { NodeView, Reach } from "./node-view"
 import { unsent } from "./unsent"
 
 /** A computer whose chats the pages show. */

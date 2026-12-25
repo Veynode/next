@@ -252,50 +252,6 @@
     }
   }
 }
-/* The pages a phone's list begins with: icons in one line, as on its home screen, so that what is below comes soon. */
-[data-slot="sidebar-menu"][data-tiles] {
-  @variant max-md {
-    display: grid;
-    grid-auto-columns: minmax(0, 1fr);
-    grid-auto-flow: column;
-    gap: 0;
-    [data-slot="sidebar-menu-button"] {
-      position: relative;
-      flex-direction: column;
-      justify-content: center;
-      gap: 4px;
-      height: 72px;
-      padding: 0;
-      overflow: visible;
-      font-size: 12px;
-      line-height: 16px;
-      > [data-sticker] {
-        width: 40px !important;
-        height: 40px !important;
-      }
-      > span {
-        max-width: 100%;
-      }
-      /* What there is to say about one, at the corner of its icon. */
-      > span + span {
-        position: absolute;
-        top: 4px;
-        left: calc(50% + 9px);
-        margin: 0;
-      }
-      > span + span:not([role="img"]) {
-        min-width: 18px;
-        padding: 0 5px;
-        border-radius: 9px;
-        background: var(--raised);
-        box-shadow: 0 1px 3px rgb(11 13 18 / 0.16);
-        font-size: 11px;
-        line-height: 18px;
-        text-align: center;
-      }
-    }
-  }
-}
 [data-slot="sidebar-menu-sub-button"][data-size="md"] {
   @variant max-md {
     height: 44px;

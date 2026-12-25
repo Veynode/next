@@ -210,6 +210,19 @@ agent({ name: "fake" })
       }, 20);
       return { stopReason: "cancelled" };
     }
+    // It has not heard yet that it is to stop, or takes no notice.
+    if (text === "wait and ask") {
+      const isStopped = new Promise((resolve) => (cancelled = resolve));
+      await say(client, sessionId, "Its answer: ");
+      await isStopped;
+      const { outcome } = await client.request(methods.client.session.requestPermission, {
+        sessionId,
+        toolCall: { toolCallId: "t1", title: "rm -rf dist" },
+        options: [{ optionId: "yes", name: "Yes", kind: "allow_once" }],
+      });
+      await say(client, sessionId, outcome.optionId ?? outcome.outcome);
+      return { stopReason: "cancelled" };
+    }
     if (text === "tools" || text === "last tool") {
       const tell = (update) => client.notify(methods.client.session.update, { sessionId, update });
       await tell({ sessionUpdate: "available_commands_update", availableCommands: [{ name: "compact", description: "" }] });
@@ -775,6 +788,25 @@ test("an agent may do everything while the person has chosen that, but not in a 
   await ask("session/configure", { sessionId, configId: "mode", value: "work" });
   await ask("session/prompt", { sessionId, prompt: text("ask") });
   await asks(sessionId);
+});
+
+test("nothing is allowed any more in a turn that the person has stopped, also where they had chosen everything", async () => {
+  const { command } = program;
+  program = { ...program, command: () => [...command(), "work"], bypassIn: "work" };
+  await node.stop();
+  node = start();
+  const { ask, entry } = await browser();
+  const config = { mode: "bypassPermissions" };
+  const { id: sessionId } = await ask("session/create", { agent: "fake", cwd: home, config });
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/prompt", { sessionId, prompt: text("wait and ask") });
+  await entry("update");
+  await ask("session/cancel", { sessionId });
+  await entry("turn_end");
+  const { events } = await ask("session/open", { sessionId, after: 0 });
+  expect(kinds(events)).not.toContain("permission");
+  const said = events.flatMap((one) => (one.type === "update" && "content" in one.update ? [one.update.content] : []));
+  expect(said).toMatchObject([{ text: "Its answer: cancelled" }]);
 });
 
 test("a scheduled run is a chat of its own that asks, and what is allowed for its task is not asked again", async () => {

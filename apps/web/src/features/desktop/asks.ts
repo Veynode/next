@@ -1,6 +1,6 @@
 import { type Session, tabOfTakeover } from "@veynode/protocol"
 
-import type { NodeView } from "../../data/node"
+import type { NodeView } from "../../data/node-view"
 
 /** The chat in whose page a session is. */
 export const chatOf = ({ id, parentSessionId }: Session): string => parentSessionId ?? id

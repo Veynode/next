@@ -552,6 +552,10 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     height: 32px;
   }
 }
+/* Its words stay in it while it goes down, and after that: a spinner among them would turn on for nobody. */
+[data-slot="background-shelf"]:not([data-shown]) * {
+  animation-play-state: paused !important;
+}
 [data-slot="background"] {
   display: flex;
   flex: 1 0 auto;

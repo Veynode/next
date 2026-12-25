@@ -17,6 +17,7 @@ import { SessionListSkeleton } from "../agents/SessionListSkeleton"
 import { Computers } from "../bench/Computers"
 import { GlobalRow } from "../bench/GlobalRow"
 import { phoneOffered } from "./phone-offered"
+import "./chats.css"
 
 /** With what a long list needs, which the first script has no room for. */
 const getSessionList = async () => (await import("../agents/SessionList")).SessionList
@@ -34,8 +35,9 @@ const Content = motion.create(SidebarContent)
 
 /**
  * The app's list: the sidebar on a wide screen, the first page on a phone. New, Overview, Tabs, Scheduled, Marketplace and Settings,
- * then the conversations. A phone has no Overview: the same chats would be there twice. Its list has the computers, and each chat
- * what it said or asks. The sidebar can be folded to its icons, and then has the folders of the conversations
+ * then the conversations. On a phone those pages float over the foot of the list, in reach of the thumb, and Overview is not
+ * among them: the same chats would be there twice. The list there has the computers, and each chat what it said or asks.
+ * The sidebar can be folded to its icons, and then has the folders of the conversations
  * (`FoldedFolders`); what has no icon hides, with `group-data-[collapsible=icon]:hidden`.
  */
 export function ChatsPage() {
@@ -62,41 +64,42 @@ export function ChatsPage() {
       places.find(({ view }) => tooOld(view) === "page") ??
       places[0])
     : undefined
+  const pages = (
+    <SidebarMenu>
+      <NavRow page="/new" to={navigator.href("/new")} icon={<Sticker kind="newChat" size={24} />} label="New" />
+      {!phone && (
+        <NavRow
+          page="/overview"
+          to={navigator.href("/overview")}
+          icon={<Sticker kind="home" size={24} />}
+          label="Overview"
+        />
+      )}
+      <GlobalRow />
+      {hasScheduled(places) && (
+        <NavRow
+          page="/scheduled"
+          to={navigator.href("/scheduled")}
+          icon={<Sticker kind="calendar" size={24} />}
+          label="Scheduled"
+          mark={markOf(scheduledOn(places))}
+        />
+      )}
+      <NavRow overlay="store" icon={<Sticker kind="store" size={24} />} label="Marketplace" />
+      <NavRow
+        page="/settings"
+        to={navigator.href("/settings")}
+        overlay="settings"
+        icon={<Sticker kind="gear" size={24} />}
+        label="Settings"
+      />
+    </SidebarMenu>
+  )
   return (
-    <>
+    <div data-slot="chats-page" className="contents">
       {/* The first row sits level with the title of the page beside it. */}
-      <Content layoutScroll className="pt-[var(--stack-inset-top,0px)] pb-[var(--stack-inset-bottom,0px)]">
-        <SidebarGroup className="pt-1.5 max-md:pt-4">
-          <SidebarMenu data-tiles="">
-            <NavRow page="/new" to={navigator.href("/new")} icon={<Sticker kind="newChat" size={24} />} label="New" />
-            {!phone && (
-              <NavRow
-                page="/overview"
-                to={navigator.href("/overview")}
-                icon={<Sticker kind="home" size={24} />}
-                label="Overview"
-              />
-            )}
-            <GlobalRow />
-            {hasScheduled(places) && (
-              <NavRow
-                page="/scheduled"
-                to={navigator.href("/scheduled")}
-                icon={<Sticker kind="calendar" size={24} />}
-                label="Scheduled"
-                mark={markOf(scheduledOn(places))}
-              />
-            )}
-            <NavRow overlay="store" icon={<Sticker kind="store" size={24} />} label="Marketplace" />
-            <NavRow
-              page="/settings"
-              to={navigator.href("/settings")}
-              overlay="settings"
-              icon={<Sticker kind="gear" size={24} />}
-              label="Settings"
-            />
-          </SidebarMenu>
-        </SidebarGroup>
+      <Content layoutScroll className="pt-(--head) pb-(--foot)">
+        {!phone && <SidebarGroup className="pt-1.5">{pages}</SidebarGroup>}
         {phone && !start && places.length > 0 && <Computers places={places} />}
         {sessions.length > 0 ? (
           <SessionList />
@@ -116,6 +119,7 @@ export function ChatsPage() {
       {!hasUpdates && !phone && !wasOffered && status === "online" && <PhoneNotice />}
       {/* One that is too old has the notice above. */}
       {lost && sessions.length > 0 && tooOld(lost.view) !== "computer" && <LostNotice place={lost} canTry={phone} />}
-    </>
+      {phone && <nav data-slot="dock">{pages}</nav>}
+    </div>
   )
 }

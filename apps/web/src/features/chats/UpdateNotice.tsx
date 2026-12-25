@@ -17,7 +17,7 @@ export function UpdateNotice() {
   // A newer page alone needs no question: what was typed is kept, and it is there again at once.
   const press = () => (place ? navigator.openOverlay("update") : loadAnew())
   return (
-    <SidebarFooter className="flex-none px-2 pb-[calc(8px+var(--stack-inset-bottom,0px))] group-data-[collapsible=icon]:hidden">
+    <SidebarFooter className="flex-none px-2 pb-[calc(8px+var(--foot))] group-data-[collapsible=icon]:hidden">
       <Notice>
         {place ? <ComputerIcon place={place} size="row" /> : <ArrowDownToLineIcon className="size-4 flex-none" />}
         <span className="min-w-0 flex-1">

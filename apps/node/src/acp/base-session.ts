@@ -14,12 +14,13 @@ import {
   type SessionEntry,
   type SessionEvent,
 } from "@veynode/protocol";
-import { resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 
 import { Bench } from "../bench";
 import { isElsewhere } from "../bench/elsewhere";
-import { isInside, readFile, readPart } from "../bench/file";
-import { findFiles, listFiles } from "../bench/files";
+import { isInside, readFile, readPart, realPath } from "../bench/file";
+import { findFiles, listFiles, placesOf } from "../bench/files";
+import type { Place } from "../bench/folder-watch";
 import { Hidden } from "../bench/hidden";
 import type { TerminalClient } from "../bench/terminal-client";
 import { Terminals } from "../bench/terminals";
@@ -245,6 +246,13 @@ export abstract class BaseSession {
     return readFile(at, known, within);
   }
 
+  /** Where that file changes. A link and what it leads to may be in two folders. */
+  async whereFile(path: string): Promise<Place> {
+    const at = resolve(this.session.cwd, path);
+    const ways = [at, await realPath(at)];
+    return { folders: [...new Set(ways.map((way) => dirname(way)))], names: ways.map((way) => basename(way)) };
+  }
+
   async readPart({ path, version, from }: Pick<Params<"file/part">, "path" | "version" | "from">): Promise<Uint8Array> {
     const at = resolve(this.session.cwd, path);
     if (!(await this.mayRead(at))) throw new Error("This file is outside the chat's folder");
@@ -295,6 +303,11 @@ export abstract class BaseSession {
   /** Looks at what is in some folders of its folder. */
   listFiles(folders: string[], known?: string): () => Promise<FileListing | null> {
     return listFiles(this.session.cwd, folders, known);
+  }
+
+  /** Where that changes. */
+  async whereListed(folders: string[]): Promise<Place> {
+    return { folders: await placesOf(this.session.cwd, folders) };
   }
 
   /** Where a file is that its agent named: see `whereIs`. */
