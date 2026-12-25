@@ -1390,7 +1390,7 @@ export class AgentSession extends BaseSession implements Correspondent {
               ...this.#house,
               later: {
                 all: () => this.#later.prompts,
-                add: (text: string, at: number) => this.promptLater([{ type: "text", text }], crypto.randomUUID(), at),
+                add: (text: string, at: number) => this.promptLater([withAgentsWords(text)], crypto.randomUUID(), at),
                 take: (id: string) => this.unqueue(id) !== null,
               },
               appear: (appearance: Appearance) => this.#appear(this.session.id, appearance),
