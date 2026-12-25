@@ -482,7 +482,8 @@ async function say(pc: Computer, id: string, words: string) {
   }
 }
 const turns = new Map<string, number>();
-async function answer(pc: Computer, id: string, prompt: Any[]) {
+/** `promptId`: by it the app knows its own message again, which it already shows. */
+async function answer(pc: Computer, id: string, prompt: Any[], promptId?: string) {
   const turn = (turns.get(id) ?? 0) + 1;
   turns.set(id, turn);
   const over = () => turns.get(id) !== turn;
@@ -502,6 +503,7 @@ async function answer(pc: Computer, id: string, prompt: Any[]) {
     : [];
   pc.log(id, {
     type: "prompt",
+    id: promptId,
     content: prompt.map((p) =>
       p.type === "text" ? withMentions(p, mentions) : p.type === "image" ? p : { type: "text", text: p.name ?? p.path },
     ),
@@ -702,14 +704,14 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
     pc.logs.set(id, { state: structuredClone(EMPTY), events: [] });
     return s;
   },
-  "session/prompt": ({ sessionId, prompt }, pc) => {
+  "session/prompt": ({ sessionId, prompt, id }, pc) => {
     find(pc, sessionId);
     const s = pc.sessions.get(sessionId);
     if (s.title === "New chat")
       pc.line(sessionId, {
         title: String(prompt.find((p: Any) => p.type === "text")?.text ?? "New chat").slice(0, 48),
       });
-    void answer(pc, sessionId, prompt);
+    void answer(pc, sessionId, prompt, id);
   },
   "session/prompts": ({ sessionId }, pc) =>
     find(pc, sessionId)
