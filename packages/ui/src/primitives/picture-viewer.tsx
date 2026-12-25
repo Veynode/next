@@ -68,6 +68,7 @@ export function PictureViewer(props: PictureViewerProps) {
   const { pictures, first, empty, closing, onAdd, marked } = props
   const root = useRef<HTMLDivElement>(null)
   const area = useRef<HTMLDivElement>(null)
+  const bar = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLDivElement>(null)
   const scale = useRef<HTMLSpanElement>(null)
   const stage = useRef<PictureStage | null>(null)
@@ -81,6 +82,8 @@ export function PictureViewer(props: PictureViewerProps) {
   const [shapes, setShapes] = useState<ReadonlyMap<string, number>>(new Map())
   const [comparing, setComparing] = useState(false)
   const [marking, setMarking] = useState(false)
+  /** Where the picture lies that is drawn on. */
+  const [place, setPlace] = useState<ReturnType<PictureStage["where"]>>()
   const [adding, setAdding] = useState(false)
   const [copied, copy] = useCopy("Could not copy the picture")
   const index = pictures.findIndex(({ id }) => id === shown)
@@ -94,6 +97,8 @@ export function PictureViewer(props: PictureViewerProps) {
       stage: area.current,
       track: track.current,
       scale: scale.current,
+      bar: bar.current,
+      onRest: () => setPlace((now) => now && made.where()),
       thumbOf: (id) => now.current.thumbOf(id),
       onTurn: (id) => {
         setShown(id)
@@ -122,6 +127,13 @@ export function PictureViewer(props: PictureViewerProps) {
   useEffect(() => {
     if (left && closing) now.current.onGone()
   }, [left, closing])
+
+  // A button that is gone or disabled takes the keys with it.
+  useEffect(() => {
+    const { activeElement } = document
+    const isLost = !activeElement || activeElement === document.body || activeElement.matches(":disabled")
+    if (!closing && isLost) root.current?.focus({ preventScroll: true })
+  })
 
   const close = () => {
     stage.current?.leave()
@@ -156,8 +168,15 @@ export function PictureViewer(props: PictureViewerProps) {
       toast.error("The picture could not be added", { sticker: "picture" })
     }
   }
+  const beginMarking = () => {
+    stage.current?.halt()
+    setPlace(stage.current?.where())
+    setMarking(true)
+  }
   const endMarking = () => {
     setMarking(false)
+    setPlace(undefined)
+    stage.current?.halt()
     root.current?.focus({ preventScroll: true })
   }
   const onKeyDown = (event: KeyboardEvent) => {
@@ -220,14 +239,14 @@ export function PictureViewer(props: PictureViewerProps) {
             onError={() => setBroken((ids) => new Set(ids).add(id))}
           />
         ))}
-        <div ref={track} data-slot="picture-track" aria-hidden />
+        <div ref={track} data-slot="picture-track" aria-hidden tabIndex={-1} />
         {(!picture?.src || broken.has(shown)) && (
           <div data-slot="picture-empty">
             {!picture ? empty : picture.src === undefined ? <Spinner /> : "This picture cannot be shown"}
           </div>
         )}
       </div>
-      <div data-slot="picture-bar">
+      <div ref={bar} data-slot="picture-bar">
         <Button variant="ghost" size="icon-lg" aria-label="Close" onClick={close}>
           <XIcon />
         </Button>
@@ -270,9 +289,9 @@ export function PictureViewer(props: PictureViewerProps) {
         )}
       </div>
       <span ref={scale} data-slot="picture-scale" aria-hidden />
-      {marking && marked && (
+      {marking && marked && place && (
         <PictureMarks
-          where={() => stage.current?.where()}
+          place={place}
           word={marked.word}
           onCancel={endMarking}
           onDone={(marks, wide) =>
@@ -313,7 +332,7 @@ export function PictureViewer(props: PictureViewerProps) {
               aria-label="Draw on it"
               title="Draw on it"
               disabled={!isHere}
-              onClick={() => setMarking(true)}
+              onClick={beginMarking}
             >
               <PencilIcon />
             </Button>
