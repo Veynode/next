@@ -6,7 +6,7 @@ import { KeptRows } from "./kept-rows"
 const ROWS = 8
 const PATH = "~/code/a-long-name-of-a-folder/and-one-more"
 
-async function terminal(cols: number, printed: string) {
+async function terminal(cols: number, printed: string, keeps = true) {
   const core = await GhosttyCore.load({ wasmPath: import.meta.resolve("@wterm/ghostty/ghostty-vt.wasm") })
   core.init(cols, ROWS)
   core.writeString(printed)
@@ -14,7 +14,7 @@ async function terminal(cols: number, printed: string) {
   return {
     /** Gets it, and hears what the shell answers. */
     resize(to: number, answer?: string) {
-      rows.willResize()
+      if (keeps) rows.willResize()
       core.resize(to, ROWS)
       if (answer !== undefined) this.print(answer)
     },
@@ -71,11 +71,14 @@ test("nor does one that is cleared from its end, with the cursor in the middle o
   expect(one.text()).toBe(`one\ntwo\n${typed}`)
 })
 
-test("nothing is written into what a program prints that does not draw again", async () => {
-  // A row that is just full, a sequence in two parts, and steps that end inside a line.
-  const one = await terminal(20, "12345678901234567890")
-  one.resize(30, "1\x1b[3")
-  one.resize(20, "1mtwo")
-  one.resize(30, "\x1b[A\r")
-  expect(one.text().replaceAll("\n", "")).toBe("123456789012345678901two")
+test("what a program prints that does not draw again comes out as without it", async () => {
+  const printed = async (keeps: boolean) => {
+    // A row that is just full, a sequence in two parts, and a step up that ends inside a line.
+    const one = await terminal(20, "12345678901234567890", keeps)
+    one.resize(30, "1\x1b[3")
+    one.resize(20, "1mtwo")
+    one.resize(30, "\x1b[A\r")
+    return [one.text(), one.cursor()]
+  }
+  expect(await printed(true)).toEqual(await printed(false))
 })
