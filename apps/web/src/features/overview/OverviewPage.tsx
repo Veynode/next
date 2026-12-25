@@ -1,15 +1,17 @@
 import { usePage } from "@veynode/navigation/react"
 import type { Session } from "@veynode/protocol"
-import { CheckIcon } from "lucide-react"
+import { heightSample, VirtualList } from "@veynode/virtual-list"
+import { CheckIcon, PlusIcon } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
 
 import { useNode, useNodes } from "../../data/node"
 import { isHeld, isPlaceHeld, type Place } from "../../data/nodes"
+import { useAppNavigator } from "../../navigation"
 import { NotConnected } from "../../shell/NotConnected"
 import { Page } from "../../shell/Page"
 import { Computers } from "../bench/Computers"
 import { Apps } from "./Apps"
-import { ChatCard } from "./ChatCard"
+import { CARD, ChatCard } from "./ChatCard"
 import { keyOf, type Offered, offeredBy, rowOf } from "./offered"
 import { columnsOf, NOBODY, standsOf } from "./stands"
 import "./overview.css"
@@ -17,6 +19,17 @@ import "./overview.css"
 const MINUTE = 60_000
 /** A computer that has not answered by then may never do. */
 const ANSWER_MS = 1500
+/** So many computers stand side by side. While there are fewer, the next one has its place there. */
+const IN_A_ROW = 3
+
+/** All chats are as high as this one. */
+const samples = {
+  chat: heightSample(
+    <div data-slot={CARD.row}>
+      <div data-slot={CARD.chat} />
+    </div>,
+  ),
+}
 
 /**
  * The overview: the computers and their Apps, what needs the person, what works, and what was done last. A phone has the
@@ -41,11 +54,13 @@ export function OverviewPage() {
       {chats.length === 0 ? (
         <p>{nothing}</p>
       ) : (
-        <ul>
-          {chats.map((session) => (
-            <ChatCard key={session.id} session={session} now={now} hasAsked={hasAsked} />
-          ))}
-        </ul>
+        <VirtualList
+          items={chats.map((session) => ({ id: session.id, session, now, hasAsked }))}
+          samples={samples}
+          height={(_chat, _width, by) => by.chat}
+        >
+          {({ id: _id, ...chat }) => <ChatCard {...chat} />}
+        </VirtualList>
       )}
     </section>
   )
@@ -56,18 +71,33 @@ export function OverviewPage() {
       ) : (
         <div data-slot="overview">
           <div>
-            <Computers places={places} />
+            <Computers places={places}>{places.length < IN_A_ROW && <NextComputer />}</Computers>
             {apps.length > 0 && <Apps apps={apps} />}
             <h2>{needs}</h2>
             <div data-slot="overview-chats">
               {column(needs, <CheckIcon aria-hidden />, waiting, true)}
               {column("Working", "Nothing is running", working)}
-              {column("Recently finished", "Nothing is finished yet", finished)}
+              {column("Finished", "Nothing is finished yet", finished)}
             </div>
           </div>
         </div>
       )}
     </Page>
+  )
+}
+
+/** The place of the computer that comes next, with the way to add it. */
+function NextComputer() {
+  const navigator = useAppNavigator()
+  return (
+    <li data-slot="computer">
+      <button type="button" data-part="screen" data-empty onClick={() => navigator.openOverlay("computer")}>
+        <span>
+          <PlusIcon aria-hidden />
+          Add a computer
+        </span>
+      </button>
+    </li>
   )
 }
 
