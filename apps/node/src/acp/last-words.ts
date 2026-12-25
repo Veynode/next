@@ -13,7 +13,9 @@ const ENOUGH = 2000;
 export function lastWords(events: Log): string | undefined {
   if (events.hasFailed) {
     const [event] = events.only(["error"], events.last(["error"]));
-    if (event?.type === "error") return cut(event.message.replace(/\s+/g, " "));
+    // A title has no full stop, and what is said to it comes after an empty line.
+    if (event?.type === "error")
+      return cut(event.message.replace(/(?<=[^\s.:!?…])\n\s*\n\s*(?=\S)/g, ": ").replace(/\s+/g, " "));
   }
   for (const { text } of messagesBack(events, ENOUGH)) {
     const words = plain(text);

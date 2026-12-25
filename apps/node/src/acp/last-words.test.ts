@@ -38,6 +38,9 @@ test("the last words are the agent's own from their beginning, or why the turn f
   expect(wordsAfter(says("Done."), says(" All of it."))).toBe("Done. All of it.");
   expect(wordsAfter({ type: "disallow", id: "a" }, says(" It is out."))).toBe("Done. All of it. It is out.");
   expect(wordsAfter({ type: "error", message: "The limit\nis reached" })).toBe("The limit is reached");
+  expect(wordsAfter({ type: "error", message: "Limit reached\n\nTry later.\n\nOr now." })).toBe(
+    "Limit reached: Try later. Or now.",
+  );
   expect(wordsAfter(prompt)).toBe("Done. All of it. It is out.");
 });
 
