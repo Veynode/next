@@ -87,13 +87,25 @@ export class Gateway {
       await devices.askLogin(read(deviceRequests[what]), ip);
       return null;
     }
+    const told = (account: string) =>
+      relay(account)
+        .changed()
+        .catch((error: unknown) => console.error(error));
+    if (what === "/api/controlled") {
+      const { account, isNews } = await devices.registerControlled(read(deviceRequests[what]));
+      if (isNews) await told(account);
+      return { ...(await devices.list(account, [])), passkeys: [] };
+    }
+    if (what === "/api/controlled/leave") {
+      const asked = read(deviceRequests[what]);
+      await devices.leaveControlled(asked);
+      await told(asked.account);
+      return null;
+    }
     const member = await this.#member(request, ip);
     const { changed, online } = {
       // The others hear of it when they ask next, if not now.
-      changed: () =>
-        relay(member.account)
-          .changed()
-          .catch((error: unknown) => console.error(error)),
+      changed: () => told(member.account),
       online: () =>
         relay(member.account)
           .online()

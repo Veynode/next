@@ -31,6 +31,18 @@ export class AccountStore {
     return this.now()?.directory.devices.some(({ certificate }) => certificate.claims.id === id) ?? false;
   }
 
+  /** Whether it may use this computer. One that is only controlled may use none. */
+  mayCome(id: string): boolean {
+    const claims = this.now()?.directory.devices.find(({ certificate }) => certificate.claims.id === id)?.certificate
+      .claims;
+    return claims !== undefined && !claims.controlled;
+  }
+
+  /** Whether this computer is only controlled. */
+  get isControlled(): boolean {
+    return this.now()?.certificate.claims.controlled === true;
+  }
+
   set(signedIn: SignedIn | undefined): void {
     if (signedIn) return this.#save({ signedIn, addresses: this.#saved?.addresses ?? {} });
     this.#saved = undefined;

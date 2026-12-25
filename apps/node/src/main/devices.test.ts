@@ -255,3 +255,21 @@ test("an agent uses the apps of another computer once the person allowed it in i
   await atMac.ask("session/cancel", { sessionId });
   await using(false);
 });
+
+test("a computer that is only controlled is used by the others, and uses and hears of none of them", async () => {
+  const [mac, mini] = [computer(), computer()];
+  const [atMac, atMini] = [page(mac), page(mini)];
+  await Promise.all([atMac.hello(), atMini.hello()]);
+  await atMini.ask("config/set", { name: "Mini" });
+  await atMac.ask("account/sign_up", { email: "joan@example.com", password: "correct horse battery" });
+  await atMini.ask("account/join", await atMac.ask("account/controlled_code", {}));
+
+  const [there] = await atMac.others(([one]) => one?.name === "Mini" && one.online);
+  expect(await page(mac, there!.id).hello()).toMatchObject({ config: { name: "Mini" } });
+  const { here } = (await atMac.ask("account/read", {}))!;
+  expect(await page(mini, here).closed).toBe(1013);
+  expect(await atMini.others(() => true)).toEqual([]);
+
+  await atMini.ask("account/sign_out", {});
+  await atMac.others((all) => all.length === 0);
+});

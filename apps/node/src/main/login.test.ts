@@ -86,3 +86,24 @@ test("without a code a page hands one over, but not to a computer that is in an 
   expect(taken.asked).toEqual(["account/read"]);
   expect(await fake({}).login({})).toContain("Use a login code");
 });
+
+test("a computer that is to be only controlled takes no code that gives it more, and changes only when that is asked", async () => {
+  const controlled = `vn_host_${"a".repeat(32)}`;
+  expect(readWish([`${controlled} --server ${GATEWAY}`], {}, "https://own.example.com", {})).toMatchObject({
+    ...{ code: controlled, gateway: GATEWAY, controlled: true },
+  });
+  expect(() => readWish([code], { "host-only": true }, GATEWAY, {})).toThrow(Usage);
+
+  // The page of an older gateway hands over a code that gives all.
+  const old = fake({ "account/peek": { email: "ada@example.com" } }, ["y"]);
+  expect(await old.login({ controlled: true })).toContain("Nothing was changed");
+  expect(old.asked).not.toContain("account/join");
+
+  const peek = { email: "ada@example.com", controlled: true };
+  const full = { email: "ada@example.com", gateway: GATEWAY };
+  const becomes = fake({ "account/read": full, "account/peek": peek }, ["y"]);
+  expect(await becomes.login({ code: controlled, controlled: true })).toContain("only to be controlled");
+  expect(becomes.asked.slice(2)).toEqual(["account/sign_out", "account/join"]);
+  const stays = fake({ "account/read": { ...full, controlled: true } }, []);
+  expect(await stays.login({})).toContain("already");
+});

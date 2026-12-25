@@ -13,6 +13,7 @@ Everything is JSON, with the session's token in `Authorization: Bearer`. A refus
 - `/api/devices`: this device is there. It says so at least once a day, or the relay does not take it any more. It is answered with the `Directory`. So is `/end`, which takes the list of the removed, signed by the root key, and ends their sessions first. `/leave` signs this one out.
 - `/api/passkeys/add`, `/remove`, `/sign-in`, `/open`: what a passkey opens, sealed with what only the passkey gives.
 - `/api/login/hand`, `/take`: a login code on its way from the page where a person lets a computer in to the `vn login` that waits there. It is sealed for a key of that computer, so the gateway cannot open it.
+- `/api/controlled`, `/leave`: the same as `/api/devices` for a computer that is only controlled. It has no session: its own key signs what it asks. The `Directory` has these apart in `controlled`, as older versions must not take them for devices that they let in.
 - `/api/login/ask`, `/asked`: before that, for a phone that scanned a computer: what its key is, sealed for the one in what it scanned. Anybody may ask, so it lets nobody in, there are so many from one address at most, and the first one to scan is the one the person is asked about.
 - What programs from before ask to remove a device is refused with 410, and that they are too old for it.
 - `/api/relay`: a WebSocket, at an address that the device signed. Shapes, words and closing codes are in `account.ts` and `relay.ts` of `packages/protocol`.

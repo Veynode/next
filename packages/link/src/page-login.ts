@@ -7,7 +7,8 @@ const LOOK_MS = 2000;
 /** Whoever makes an account on the way needs a while. */
 const PATIENCE_MS = 30 * 60_000;
 
-export type Asking = AskingDevice;
+/** `controlled`: whether it asks to be only controlled. Undefined: that Veynode does not know of it yet. */
+export type Asking = AskingDevice & { controlled?: boolean | undefined };
 
 export type PageLogin = {
   /** Where the person signs in and lets the computer in. Nothing in it is a secret. */
@@ -19,7 +20,12 @@ export type PageLogin = {
 };
 
 /** The way into an account for a computer where nobody types a password: a page of the gateway hands it a login code. */
-export async function askOnPage(gateway: string, name: string, lookMs = LOOK_MS): Promise<PageLogin> {
+export async function askOnPage(
+  gateway: string,
+  name: string,
+  controlled = false,
+  lookMs = LOOK_MS,
+): Promise<PageLogin> {
   const { publicKey, take } = await waiting(new Ask(gateway, gateway, undefined, () => {}));
   await take().catch((error: unknown) => {
     if (error instanceof Refused && error.status === 404)
@@ -28,7 +34,7 @@ export async function askOnPage(gateway: string, name: string, lookMs = LOOK_MS)
   });
   return {
     // After the `#`, so that no server on the way hears of it.
-    page: `${gateway}/login#${new URLSearchParams({ key: publicKey, name }).toString()}`,
+    page: `${gateway}/login#${new URLSearchParams({ key: publicKey, name, controlled: controlled ? "1" : "0" }).toString()}`,
     word: wordOfKey(publicKey),
     code: async () => {
       const code = await until(take, PATIENCE_MS, lookMs);
@@ -102,5 +108,7 @@ export function readAsking(hash: string): Asking | undefined {
   const asked = new URLSearchParams(hash.replace(/^#/, ""));
   const key = asked.get("key") ?? "";
   const name = asked.get("name")?.trim().slice(0, 100);
-  return /^[\w-]{43}$/.test(key) ? { key, name: name || "Computer" } : undefined;
+  if (!/^[\w-]{43}$/.test(key)) return undefined;
+  const controlled = { "0": false, "1": true }[asked.get("controlled") ?? ""];
+  return { key, name: name || "Computer", ...(controlled !== undefined && { controlled }) };
 }

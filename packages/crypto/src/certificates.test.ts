@@ -22,3 +22,11 @@ test("only the root key removes a device", async () => {
   expect(await isSigned(trust, { ...removals, claims: { ...removals.claims, ids: [] } })).toBe(false);
   expect(await isSigned(trust, await signRemovals(other.privateKey, removals.claims))).toBe(false);
 });
+
+test("a computer that is only controlled cannot leave that out of what the root key signed", async () => {
+  const certificate = await certify(root.privateKey, { ...claims, kind: "computer", controlled: true });
+  expect(await isCertified(trust, certificate)).toBe(true);
+  const { controlled, ...rest } = certificate.claims;
+  expect(controlled).toBe(true);
+  expect(await isCertified(trust, { ...certificate, claims: rest })).toBe(false);
+});

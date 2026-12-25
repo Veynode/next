@@ -15,6 +15,8 @@ export type Device = {
   seen: number;
   /** Of a computer: whether it can be called through the relay now. */
   online: boolean;
+  /** The others can use it, and it none of them. */
+  controlled?: true | undefined;
 };
 
 const deviceKind = z.enum(["computer", "browser"]);
@@ -23,6 +25,8 @@ export type DeviceKind = z.infer<typeof deviceKind>;
 /** The account this computer, or this browser, is signed in to. `here`: which of the devices it is. */
 export type MyAccount = {
   email: string;
+  /** This computer is only controlled: it hears of no other device, and nothing of the account can be changed here. */
+  controlled?: true | undefined;
   here: string;
   devices: Device[];
   /** What signs in without the password, at the web app of the gateway. */
@@ -48,9 +52,15 @@ const time = z.int().nonnegative();
 /** Encrypted by a device, for the others. */
 const sealed = z.string().regex(/^[\w-]{16,2048}$/);
 
-/** The root key says that the device `id` belongs to the account. */
+/**
+ * The root key says that the device `id` belongs to the account. `controlled`: a computer that the others may use, and that
+ * may use none of them.
+ */
 const certificate = z.strictObject({
-  claims: z.strictObject({ account: accountId, id: key, kind: deviceKind, from: time, until: time }),
+  claims: z.strictObject({
+    ...{ account: accountId, id: key, kind: deviceKind, from: time, until: time },
+    controlled: z.literal(true).optional(),
+  }),
   signature,
 });
 export type Certificate = z.infer<typeof certificate>;
@@ -62,9 +72,14 @@ const removals = z.strictObject({
 });
 export type Removals = z.infer<typeof removals>;
 
-/** The devices of an account, as the gateway has them. */
+const member = z.object({ certificate, name: sealed, seen: time, online: z.boolean() });
+/**
+ * The devices of an account, as the gateway has them. `controlled`: the computers that are only controlled. They are apart,
+ * as versions up to 0.2.0-beta.22 would take no list that has one, and must not let one in.
+ */
 export const directory = z.object({
-  devices: z.array(z.object({ certificate, name: sealed, seen: time, online: z.boolean() })),
+  devices: z.array(member),
+  controlled: z.array(member).optional(),
   removals: removals.nullable(),
   passkeys: z.array(z.object({ credential: z.string(), name: z.string(), made: time })),
 });
@@ -73,6 +88,8 @@ export type Directory = z.infer<typeof directory>;
 /** What the browser calls a passkey. It opens nothing. */
 const credential = z.string().max(2000);
 const passkeyName = z.string().trim().min(1).max(100);
+/** `session`: chosen by the computer when it joins, so that nobody else can be there with the same code. */
+const own = { session: z.string().regex(/^[\w-]{16,64}$/), at: time, proof: signature };
 /**
  * What a gateway takes about the devices, by address, from who is signed in to the account. What changes the `Directory`
  * answers with it, but for a device that leaves. A refusal is `{ error }` in words for the person. What it takes about the
@@ -108,7 +125,19 @@ export const deviceRequests = {
   "/api/login/ask": z.strictObject({ to: key, sealed }),
   "/api/login/asked": z.strictObject({ to: key }),
   "/api/passkeys/open": z.strictObject({ account: accountId, id: key }),
+  /**
+   * These two are for a computer that is only controlled. It has no session of the account, which could do more: its own
+   * key signs what it asks (`controlledWords`). They are what `/api/devices` and its `leave` are for the others.
+   */
+  "/api/controlled": z.strictObject({ certificate, name: sealed, ...own }),
+  "/api/controlled/leave": z.strictObject({ account: accountId, id: key, ...own }),
 };
+/** What a computer that is only controlled signs. */
+export const controlledWords = (
+  path: "/api/controlled" | "/api/controlled/leave",
+  { account, id, session, at }: { account: string; id: string; session: string; at: number },
+): string => JSON.stringify(["veynode-next-controlled-1", path, account, id, session, at]);
+
 /** A device that asks to be let in. `key`: what its login code is sealed for. `name`: what it says it is called. */
 export type AskingDevice = { key: string; name: string };
 
