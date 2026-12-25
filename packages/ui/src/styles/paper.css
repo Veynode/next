@@ -48,10 +48,9 @@ body,
     --sidebar-accent: rgb(255 255 255 / 0.14);
   }
 }
-[data-slot="sidebar-menu-button"][data-active="true"] {
-  background: var(--raised);
-  border-radius: var(--corner-panel);
-  box-shadow: 0 1px 3px rgb(11 13 18 / 0.12);
+/* The row that is open stays so under the pointer. */
+[data-slot="sidebar"] :is([data-slot="sidebar-menu-button"], [data-slot="sidebar-menu-sub-button"])[data-active] {
+  background: var(--sidebar-active);
 }
 /* News under the list lies on the paper as a card does, and the list fades out over it. */
 [data-slot="sidebar-footer"] > [data-slot="notice"] {

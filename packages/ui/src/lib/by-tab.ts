@@ -3,6 +3,17 @@ let isTab = false
 if (typeof document !== "undefined") {
   document.addEventListener("keydown", ({ key }) => (isTab = key === "Tab"), { capture: true })
   document.addEventListener("pointerdown", () => (isTab = false), { capture: true })
+  // A browser that comes back to the front draws the ring around what was pressed last, if a key was used meanwhile, such
+  // as that of a screenshot. The ring is for whoever moves by the keyboard.
+  const { dataset } = document.documentElement
+  document.addEventListener("pointerdown", () => (dataset.pressed = ""), { capture: true })
+  document.addEventListener(
+    "keydown",
+    ({ key, metaKey, ctrlKey, altKey }) => {
+      if (!(metaKey || ctrlKey || altKey || key === "Shift")) delete dataset.pressed
+    },
+    { capture: true },
+  )
 }
 
 /**
