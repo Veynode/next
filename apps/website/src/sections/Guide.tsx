@@ -91,7 +91,8 @@ const Windows = () => (
     </Help>
     <Help asks="How do I remove it?">
       <p>
-        Type <kbd>vn uninstall</kbd>. It ends Veynode, and says how to remove the rest.
+        Type <kbd>vn uninstall</kbd>. It ends Veynode, and says how to remove the rest. Your chats stay, unless you type{" "}
+        <kbd>vn uninstall --erase</kbd>.
       </p>
     </Help>
   </section>

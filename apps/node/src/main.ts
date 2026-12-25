@@ -19,6 +19,7 @@ const HELP = `Usage: vn <command>
   login       Put this computer in your account
   logout      Take it out of your account (-y: do not ask)
   uninstall   Take it out of your account, stop it for good, and say how to remove it (-y: do not ask)
+    --erase   and delete your chats and all else that it keeps on this computer
   version     Which version this is
 
 vn login [code]        with a login code from the web app, else on a page in the browser

@@ -19,11 +19,13 @@ import { $ } from "bun";
 
 import { version } from "../apps/node/package.json";
 import { notices } from "./notices";
+import { partsOfEngine, sbom } from "./sbom";
 
 const ROOT = resolve(import.meta.dir, "..");
 const NODE = join(ROOT, "apps/node");
 const OUT = join(ROOT, "dist");
 const NAME = "@veynode/cli";
+const LICENCE = "AGPL-3.0-only";
 /** By the names npm has for them, and for what Bun compiles. The Mac's is last: development uses what is left in dist. */
 const KINDS = {
   "linux-x64": "bun-linux-x64-baseline",
@@ -60,7 +62,7 @@ const integrityOf = async (file: string) =>
 
 async function make(): Promise<void> {
   rmSync(OUT, { recursive: true, force: true });
-  const others = await notices();
+  const { text, parts } = await notices();
   const sums: Record<string, string> = {};
   for (const [kind, VEYNODE_TARGET] of Object.entries(KINDS)) {
     console.log(`${kind} …`);
@@ -82,7 +84,11 @@ async function make(): Promise<void> {
       if (signature.includes("Authority=") && !signature.includes("Authority=Developer ID Application"))
         throw new Error("It is signed with a certificate that has its owner's mail address in it");
     }
-    await Bun.write(join(folder, "THIRD_PARTY_NOTICES.txt"), others);
+    await Bun.write(join(folder, "THIRD_PARTY_NOTICES.txt"), text);
+    const sources = join(folder, "screen-relay/licenses/SOURCES");
+    const engine = existsSync(sources) ? partsOfEngine(await Bun.file(sources).text()) : [];
+    const about = { name: nameOf(kind), version, licence: LICENCE, commit: COMMIT };
+    await Bun.write(join(folder, "sbom.cdx.json"), sbom(about, [...parts, ...engine]));
     await pack(folder, kind, {
       description: `Veynode for ${kind}. Install ${NAME}, which brings it`,
       os: [os],
@@ -107,7 +113,7 @@ async function make(): Promise<void> {
 async function pack(folder: string, kind: string | undefined, more: object): Promise<void> {
   for (const file of ["LICENSE", "NOTICE"]) cpSync(join(ROOT, file), join(folder, file));
   const about = {
-    ...{ name: nameOf(kind), version, license: "AGPL-3.0-only" },
+    ...{ name: nameOf(kind), version, license: LICENCE },
     homepage: "https://veynode.com/next/",
     // As GitHub writes it: npm compares it to where a release comes from, letter by letter.
     repository: { type: "git", url: "git+https://github.com/Veynode/veynode.git" },
