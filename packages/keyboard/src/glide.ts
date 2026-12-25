@@ -18,6 +18,9 @@ export interface Slide {
   readonly to: number;
 }
 
+/** On an empty box that only keeps room at the end of a page. Nothing is drawn of it, so nothing can show through it. */
+export const INSET_SPACER_ATTRIBUTE = "data-stack-inset-spacer";
+
 /** Less than this is not a move. */
 const STILL = 0.3;
 
@@ -76,7 +79,7 @@ export function showsThrough(slides: readonly Slide[], laid: Places, short: Plac
   const sliding = new Map(slides.map((s) => [s.el, s]));
   return slides.some(({ el, from, to }) => {
     const mine = short.get(el);
-    if (!mine) return false;
+    if (!mine || el.hasAttribute(INSET_SPACER_ATTRIBUTE)) return false;
     for (const other of el.parentElement?.children ?? []) {
       if (other === el || !(other instanceof HTMLElement)) continue;
       const [tall, less] = [laid.get(other), short.get(other)];

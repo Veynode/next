@@ -123,7 +123,7 @@ page, a field or a sheet has to follow and how other libraries do it.
 ## API
 
 `installKeyboard(options?) → uninstall`, `getKeyboardState()`, `typesOnScreen()` (a keyboard on the screen, not a hardware one), `subscribeKeyboard(listener)`,
-`avoidKeyboard(el, apply?) → stop`, `isTextEntry(el)`, `KEYBOARD_CSS`, `KEYBOARD_OFFSET`, `KEEP_KEYBOARD_ATTRIBUTE`, `END_ANCHOR_ATTRIBUTE`,
+`avoidKeyboard(el, apply?) → stop`, `isTextEntry(el)`, `KEYBOARD_CSS`, `KEYBOARD_OFFSET`, `KEEP_KEYBOARD_ATTRIBUTE`, `END_ANCHOR_ATTRIBUTE`, `INSET_SPACER_ATTRIBUTE`,
 and the pure functions the controller is built from (`measureKeyboard`, `keyboardOverlap`, `nextRest`,
 `revealDelta`, `restsAtEnd`, `dragDismisses`, `isTap`, `tween`, `cubicBezier`,
 `takesKeyboard`, `insetUnderKeyboard`, motion constants), which need no DOM.

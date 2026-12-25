@@ -7,6 +7,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
+import { INSET_SPACER_ATTRIBUTE } from "./glide";
+
 // The controller reads the globals when `installKeyboard` runs, so it is imported after they exist.
 let installKeyboard: typeof import("./controller").installKeyboard;
 let avoidKeyboard: typeof import("./controller").avoidKeyboard;
@@ -2184,6 +2186,16 @@ describe("drawn by the browser", () => {
       document.body.replaceChildren();
       viewport.set(714);
     }
+  });
+
+  test("the empty box that keeps the bottom inset slides over anything: nothing of it is seen", () => {
+    const { rows, bar, field } = chat();
+    rows.parentElement!.removeAttribute("data-stack-scroll");
+    bar.style.backgroundColor = "transparent";
+    bar.setAttribute(INSET_SPACER_ATTRIBUTE, "");
+    field.focus();
+    viewport.set(384);
+    expect(slides.length).toBe(1);
   });
 
   test("uninstalled on the way, nothing of it is left", () => {
