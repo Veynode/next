@@ -53,6 +53,7 @@ export function FindInTalk({
   const orMost = finding.seq !== undefined && asked === finding.text.trim()
   const { data } = useQuery(findQuery(sessionId, asked, said, orMost))
   const found = asked ? data?.found : undefined
+  const isNone = data?.text === asked && data.found.length === 0
   /** The entry of the message that is shown. */
   const [now, setNow] = useState(finding.seq)
   const at = found?.findIndex(({ seq }) => seq === now) ?? -1
@@ -74,10 +75,11 @@ export function FindInTalk({
   })
   useEffect(() => {
     if (!box.current) return
-    const marks = markWords(box.current, ROWS, wordsIn(asked), (row) => isNow(row), drawn)
+    // Some of the words alone are not what was looked for.
+    const marks = markWords(box.current, ROWS, isNone ? [] : wordsIn(asked), (row) => isNow(row), drawn)
     marking.current = marks
     return () => marks.stop()
-  }, [box, asked])
+  }, [box, asked, isNone])
   useEffect(() => marking.current?.renew(), [now])
 
   /** The entry up to which the reader has come. It stays while they type on, though that takes them elsewhere. */
