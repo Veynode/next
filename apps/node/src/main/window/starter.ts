@@ -1,6 +1,6 @@
 import { app, dialog } from "electron";
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -11,9 +11,11 @@ const program = app.commandLine.getSwitchValue("veynode");
 if (program !== "") require(join(program, "main.js"));
 else {
   try {
-    // From `…/<version>/Veynode.app/Contents/Resources/app`, or `…/<version>/resources/app`.
+    // Beside it in the app that is among the person's others, else from `…/<version>/Veynode.app/Contents/Resources/app`,
+    // or `…/<version>/resources/app`.
     const up = process.platform === "darwin" ? "../../../../.." : "../../..";
-    const [command, ...words] = JSON.parse(readFileSync(join(app.getAppPath(), up, "opens.json"), "utf8")) as string[];
+    const file = [".", up].map((at) => join(app.getAppPath(), at, "opens.json")).find((one) => existsSync(one));
+    const [command, ...words] = JSON.parse(readFileSync(file!, "utf8")) as string[];
     spawn(command!, words, { detached: true, stdio: "ignore" })
       .on("error", ask)
       .on("spawn", () => app.exit(0))

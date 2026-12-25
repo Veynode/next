@@ -1,0 +1,41 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { desktopEntry, placeApp, placed, placedApp, removePlaced } from "./app-place";
+
+let folder: string;
+beforeEach(() => void (folder = mkdtempSync(join(tmpdir(), "vn-place-"))));
+afterEach(() => rmSync(folder, { recursive: true, force: true }));
+
+test("a command stays the same words in the menu of a Linux desktop", () => {
+  const entry = desktopEntry(["/home/ann lee/100%/$HOME/vn", "desktop"], "/icon.png");
+  expect(entry).toContain(String.raw`Exec="/home/ann lee/100%%/\\$HOME/vn" "desktop"` + "\n");
+});
+
+test.skipIf(process.platform !== "darwin")("the app keeps its place, and leaves another Veynode alone", async () => {
+  const [from, starter] = [join(folder, "made/Veynode.app"), join(folder, "starter")];
+  const [apps, others] = [join(folder, "mine"), join(folder, "all")];
+  mkdirSync(join(from, "Contents"), { recursive: true });
+  writeFileSync(join(from, "Contents/Info.plist"), '<plist version="1.0"><dict/></plist>');
+  mkdirSync(starter);
+  writeFileSync(join(starter, "main.js"), "1");
+  const old = join(others, "Veynode.app");
+  mkdirSync(old, { recursive: true });
+  const place = (version: string) => placeApp({ from, version, starter, apps }, others);
+
+  await place("1.0.0");
+  const next = join(apps, "Veynode Next.app");
+  expect([placed(apps), placedApp(apps, "1.0.0"), placedApp(apps, "2.0.0")]).toEqual([next, next, undefined]);
+  // A name that is free now does not move it: the Dock would lose it.
+  rmSync(old, { recursive: true });
+  writeFileSync(join(starter, "main.js"), "2");
+  await place("2.0.0");
+  expect([placed(apps), placedApp(apps, "2.0.0")]).toEqual([next, next]);
+  expect(readFileSync(join(next, "Contents/Resources/app/main.js"), "utf8")).toBe("2");
+
+  mkdirSync(join(apps, "Veynode.app"));
+  await removePlaced(apps);
+  expect([existsSync(next), existsSync(join(apps, "Veynode.app"))]).toEqual([false, true]);
+});
