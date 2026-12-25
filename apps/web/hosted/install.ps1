@@ -52,7 +52,10 @@ function Install-Veynode {
     try {
       $archive = Join-Path $coming 'program.tgz'
       Invoke-WebRequest -UseBasicParsing "$registry/@veynode/cli-$kind/-/cli-$kind-$version.tgz" -OutFile $archive
-      if ((Get-FileHash -Algorithm SHA256 $archive).Hash -ne $sum) { throw 'what came is not what was published' }
+      # Not Get-FileHash: a Windows PowerShell that a program in PowerShell 7 has started does not find it.
+      $file = [IO.File]::OpenRead($archive)
+      try { $hash = [Security.Cryptography.SHA256]::Create().ComputeHash($file) } finally { $file.Dispose() }
+      if (([BitConverter]::ToString($hash) -replace '-') -ne $sum) { throw 'what came is not what was published' }
       # That of Windows: Git brings another one, which takes C: for the name of a computer.
       & "$env:SystemRoot\System32\tar.exe" -xzf $archive -C $coming --strip-components 1
       if ($LASTEXITCODE -ne 0) { throw 'it could not be unpacked' }
