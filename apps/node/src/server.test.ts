@@ -1067,6 +1067,36 @@ test("a turn that failed says of what, and the same is asked once more without a
   await expect(ask("session/retry", { sessionId })).rejects.toThrow("nothing to try again");
 });
 
+test("where a sign-in has run out its program signs in beside the chat, and the agent starts anew for the next try", async () => {
+  const shell = process.env.SHELL;
+  process.env.SHELL = "/bin/sh";
+  try {
+    program.cli = join(home, "own");
+    writeFileSync(program.cli, `#!/bin/sh\necho "$@" > '${join(home, "signed")}'\n`, { mode: 0o755 });
+    program.signInWith = { here: "auth login", away: "auth login --code" };
+    const { command } = program;
+    let starts = 0;
+    program.command = () => (starts++, command());
+    const { ask, begin, entry } = await browser();
+    const sessionId = await begin("signed out");
+    await ask("session/open", { sessionId, after: 0 });
+    while (!(await ask("session/open", { sessionId, after: 0 })).events.some(({ type }) => type === "error"))
+      await Bun.sleep(20);
+    const { events } = await ask("session/open", { sessionId, after: 0 });
+    expect(events.at(-1)).toMatchObject({ failure: { kind: "sign_in", signsInTo: "fake" } });
+    const tabId = await ask("bench/open", { sessionId, kind: "terminal", signsInTo: "fake" });
+    await ask("terminal/open", { sessionId, tabId, channel: 1, after: 0, cols: 80, rows: 24 });
+    await written("signed");
+    expect(readFileSync(join(home, "signed"), "utf8")).toBe("auth login\n");
+    expect(starts).toBe(1);
+    await ask("session/retry", { sessionId });
+    await entry("turn_end");
+    expect(starts).toBe(2);
+  } finally {
+    process.env.SHELL = shell;
+  }
+});
+
 test("what nothing came of is asked for anew, without an end in between", async () => {
   const { ask, begin, entry } = await browser();
   const sessionId = await begin("slow");

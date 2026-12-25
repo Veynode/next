@@ -2,7 +2,15 @@ import type { SessionState } from "@veynode/protocol"
 import type { ReactNode } from "react"
 
 import { RETRYING } from "./failures"
-import { ChangeModelContext, type GoOn, GoOnContext, type OnRetry, RetryContext, SignInContext } from "./NoticeLine"
+import {
+  ChangeModelContext,
+  type GoOn,
+  GoOnContext,
+  type OnRetry,
+  type OnSignIn,
+  RetryContext,
+  SignInContext,
+} from "./NoticeLine"
 import {
   OpenMediaContext,
   type DrawLinkedPicture,
@@ -25,7 +33,7 @@ export type RowParts = {
   /** Asks once more for what a turn that failed did not get done. Without it nobody can. */
   onRetry?: OnRetry | undefined
   /** Leads to where the person signs in to the agent. */
-  onSignIn?: (() => void) | undefined
+  onSignIn?: OnSignIn | undefined
   /** Opens what chooses the model. Without it there is none to choose. */
   onChangeModel?: (() => void) | undefined
   /** Without it the session cannot go on by itself after a limit. */

@@ -53,7 +53,7 @@ import type { Screens } from "../mcp/screens";
 import type { SecretTarget } from "../mcp/secret";
 import { veynodeServer } from "../mcp/veynode";
 import { linkTo, type SessionRecord } from "../store/session-store";
-import type { AgentProgram } from "./agents";
+import { type AgentProgram, signInLineOf } from "./agents";
 import type { KnownAgents } from "./known-agents";
 import { askingOf } from "./asking";
 import type { Awake } from "./awake";
@@ -72,6 +72,7 @@ import {
   resetIn,
   retryIn,
   sentenceOf,
+  lackedSignIn,
   wantsSignIn,
   wouldFailToo,
 } from "./failures";
@@ -1016,6 +1017,8 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** `content`: before what waits. */
   async #workOn(content?: ContentBlock[], how?: "again"): Promise<void> {
+    // The person may have signed in since, and one that runs may still go by what it read before.
+    if (this.#connection && !this.#isBusy && lackedSignIn(this.events)) this.#disconnect();
     this.#working = true;
     this.#waitAnew(false);
     const { failedFor } = this.record;
@@ -1235,13 +1238,14 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   #logFailure(why: Failure | string): void {
-    const { name: agent, signIn: advice, isAdded: canSignIn } = this.#program;
+    const { id, name: agent, signIn: advice, isAdded: canSignIn } = this.#program;
     if (typeof why === "string") return this.log({ type: "error", message: why, failure: { kind: "other", agent } });
     if (why.kind === "sign_in") this.#program.onSignedOut?.();
     const failure = {
       ...why,
       ...(why.kind === "sign_in" && { advice }),
-      ...(canSignIn && wantsSignIn(why) && { canSignIn }),
+      ...(wantsSignIn(why) &&
+        (canSignIn ? { canSignIn } : signInLineOf(this.#program) !== undefined && { signsInTo: id })),
     };
     this.log({ type: "error", message: sentenceOf(failure), failure });
     if (failure.kind === "limit") this.#later.limited(failure.resetsAt);

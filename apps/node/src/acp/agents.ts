@@ -26,6 +26,11 @@ export type AgentProgram = Agent & {
   env?: () => Promise<Record<string, string | undefined>>;
   /** How to sign in, in a terminal. */
   signIn: string;
+  /**
+   * What its own program is given for that. `away`: by whoever is not at this computer, where a page that leads back to
+   * it cannot be opened.
+   */
+  signInWith?: { here: string; away?: string };
   /** What installs it for this account, as its maker's own page has it. It needs nothing that may not be there, as npm. */
   install?: string;
   /** The agent's own program, where `command` is an adapter of it. */
@@ -149,6 +154,13 @@ export const lineOf = (cli: string): string => (isWindows ? basename(find(cli) ?
 
 export const isInTerminal = ({ cli }: AgentProgram): boolean => cli !== undefined && find(cli) !== null;
 
+/** What is typed to sign in to it there. Undefined: nobody knows, or its program is not found there. */
+export function signInLineOf(program: AgentProgram, isAway = false): string | undefined {
+  const { cli, signInWith } = program;
+  if (!cli || !signInWith || !isInTerminal(program)) return undefined;
+  return `${lineOf(cli)} ${(isAway && signInWith.away) || signInWith.here}`;
+}
+
 const agyVersion = () => versionOf(find("agy") ?? "agy");
 
 /**
@@ -174,6 +186,7 @@ export const agentsIn = (root: string): AgentProgram[] => [
     ),
     oldest: minimumClaudeCodeVersion,
     signIn: "Run `claude` in a terminal and sign in.",
+    signInWith: { here: "auth login" },
     install: installer("curl -fsSL https://claude.ai/install.sh | bash", "irm https://claude.ai/install.ps1 | iex"),
     signInStatus: { args: ["auth", "status"], signedOut: /"loggedIn":\s*false/ },
     small: {
@@ -199,6 +212,7 @@ export const agentsIn = (root: string): AgentProgram[] => [
     color: "#7a9dff",
     ...adapter(() => import.meta.resolve("@agentclientprotocol/codex-acp"), "codex", "CODEX_PATH"),
     signIn: "Run `codex login` in a terminal.",
+    signInWith: { here: "login", away: "login --device-auth" },
     install: installer(
       "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
       "irm https://chatgpt.com/codex/install.ps1 | iex",
@@ -213,6 +227,7 @@ export const agentsIn = (root: string): AgentProgram[] => [
     command: () => [find("opencode") ?? "opencode", "acp"],
     // Without a sign-in it still has models, so whether there is one says nothing.
     signIn: "Choose a model of a provider you are signed in to, or run `opencode auth login` in a terminal.",
+    signInWith: { here: "auth login" },
     install: installer("curl -fsSL https://opencode.ai/v2/install | bash", "npm.cmd install -g opencode-ai"),
     version: async () => versionOf(find("opencode") ?? "opencode"),
     installed: () => find("opencode") !== null,
@@ -226,6 +241,7 @@ export const agentsIn = (root: string): AgentProgram[] => [
     command: () => [find("agy") ?? "agy", "acp"],
     bypassIn: "auto",
     signIn: "Run `agy login` in a terminal.",
+    signInWith: { here: "login", away: "login --no-browser" },
     install: installer(
       "curl -fsSL https://antigravity.google/cli/install.sh | bash",
       "irm https://antigravity.google/cli/install.ps1 | iex",

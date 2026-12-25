@@ -44,9 +44,14 @@ export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Sess
     [there, sessionId],
   )
   const placeId = placeKey(place)
+  // What a side chat shows is beside the same chat, whose page may not read all of its files.
+  const openTab = useOpenTab(parentSessionId ?? sessionId)
   const signIn = useCallback(
-    () => navigator.openOverlay("agent-sign-in", { param: `${agent}:${placeId}` }),
-    [navigator, agent, placeId],
+    (inTerminal?: string) =>
+      inTerminal === undefined
+        ? navigator.openOverlay("agent-sign-in", { param: `${agent}:${placeId}` })
+        : openTab({ kind: "terminal", signsInTo: inTerminal }),
+    [navigator, agent, placeId, openTab],
   )
   const goesOnAt = useOfSession(sessionId, ({ state }) => state.goesOnAt)
   const goOn = useMemo(
@@ -69,8 +74,6 @@ export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Sess
   )
   const onMedia = useOpenMedia(sessionId)
   const phone = useMode() === "stack"
-  // What a side chat shows is beside the same chat, whose page may not read all of its files.
-  const openTab = useOpenTab(parentSessionId ?? sessionId)
   const onShown = useCallback(
     ({ path, url }: ShownItem) => {
       if (path === undefined) openTab({ kind: "web", url })

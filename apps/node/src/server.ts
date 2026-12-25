@@ -706,7 +706,7 @@ export function serve(options: ServerOptions) {
       const { agent, id } = params;
       return sessions.of(agent, id) ?? sessions.add(agent, await history.read(agent, id));
     },
-    "bench/open": (params) => sessions.openTab(params),
+    "bench/open": (params, { data }) => sessions.openTab(params, data.remote !== undefined),
     "bench/close": (params) => {
       sessions.get(params.sessionId).bench.close(params.tabIds);
       return null;

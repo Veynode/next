@@ -417,6 +417,8 @@ export type Failure = {
   advice?: string | undefined;
   /** Nobody is signed in, or the model needs it, and `agent/sign_in` can change that. */
   canSignIn?: true | undefined;
+  /** The same, but for the agent with this id a terminal beside the chat does it (`bench/open`). */
+  signsInTo?: string | undefined;
   /** When there is more of what is used up. */
   resetsAt?: number | undefined;
 };
