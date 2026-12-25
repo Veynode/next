@@ -1,4 +1,4 @@
-import { queryOptions, skipToken } from "@tanstack/react-query"
+import { type QueryClient, QueryObserver, queryOptions, skipToken } from "@tanstack/react-query"
 
 import { MEDIA } from "./blobs"
 import { nodes } from "./node"
@@ -9,7 +9,7 @@ type MediaFile = { version: string; mimeType: string; bytes: number }
 export const mediaShareQuery = (sessionId: string, path: string, version: string) =>
   queryOptions<number>({ queryKey: ["media-share", sessionId, path, version], queryFn: skipToken, gcTime: 60_000 })
 
-/** The address of a video or a sound on the disk of the chat's computer, once all of it is here. */
+/** The address of a file on the disk of the chat's computer, such as a video, once all of it is here. */
 export const mediaQuery = (sessionId: string, path: string, { version, mimeType, bytes }: MediaFile) =>
   queryOptions({
     queryKey: [MEDIA, sessionId, path, version],
@@ -29,3 +29,20 @@ export const mediaQuery = (sessionId: string, path: string, { version, mimeType,
     },
     staleTime: Number.POSITIVE_INFINITY,
   })
+
+/** The same for one that is to be saved. It goes on coming when the person looks at something else meanwhile. */
+export async function bringFile(
+  queries: QueryClient,
+  sessionId: string,
+  path: string,
+  file: MediaFile,
+): Promise<string> {
+  const query = mediaQuery(sessionId, path, file)
+  // It ends when nobody looks at it, as a player that is closed no longer does.
+  const leave = new QueryObserver(queries, query).subscribe(() => {})
+  try {
+    return await queries.fetchQuery(query)
+  } finally {
+    leave()
+  }
+}

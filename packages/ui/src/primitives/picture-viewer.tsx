@@ -9,11 +9,10 @@ import {
 } from "lucide-react"
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react"
 
-import { savePicture, sharesFiles } from "../lib/save-picture"
 import { Button } from "./button"
 import { PictureStage } from "./picture-stage"
 import { Spinner } from "./spinner"
-import { toast } from "./toast"
+import { saveFile, sharesFile } from "./save-file"
 
 export type ViewerPicture = {
   id: string
@@ -114,7 +113,7 @@ export function PictureViewer(props: PictureViewerProps) {
     else return
     event.preventDefault()
   }
-  const shares = sharesFiles()
+  const shares = sharesFile()
 
   return (
     <div
@@ -173,11 +172,7 @@ export function PictureViewer(props: PictureViewerProps) {
               size="icon-lg"
               aria-label={shares ? "Share" : "Save"}
               disabled={!picture.src || picture.isCopy}
-              onClick={() =>
-                void savePicture({ src: picture.src!, name: picture.name }).catch(() =>
-                  toast.error("The picture could not be saved", { sticker: "picture" }),
-                )
-              }
+              onClick={() => void saveFile({ src: picture.src!, name: picture.name })}
             >
               {shares ? <ShareIcon /> : <DownloadIcon />}
             </Button>

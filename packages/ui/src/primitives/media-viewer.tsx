@@ -1,9 +1,8 @@
 import { DownloadIcon, ShareIcon, XIcon } from "lucide-react"
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
 
-import { savePicture, sharesFiles } from "../lib/save-picture"
 import { Button } from "./button"
-import { toast } from "./toast"
+import { saveFile, sharesFile } from "./save-file"
 
 export type Media = {
   /** Undefined while it is on its way. */
@@ -79,7 +78,7 @@ export function MediaViewer({
     })
     return () => void (left = true)
   }, [closing])
-  const shares = sharesFiles()
+  const shares = sharesFile()
   return (
     <div
       ref={root}
@@ -110,11 +109,7 @@ export function MediaViewer({
           size="icon-lg"
           aria-label={shares ? "Share" : "Save"}
           disabled={src === undefined}
-          onClick={() =>
-            void savePicture({ src: src!, name }).catch(() =>
-              toast.error("The file could not be saved", { sticker: "doc" }),
-            )
-          }
+          onClick={() => void saveFile({ src: src!, name })}
         >
           {shares ? <ShareIcon /> : <DownloadIcon />}
         </Button>

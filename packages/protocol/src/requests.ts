@@ -523,7 +523,7 @@ const requestSchemas = {
     known: z.string().optional(),
     within,
   }),
-  /** The next part of such a file, on `channel`, just before the answer. An error once it is not that `version`. */
+  /** The next part of such a file, whatever is in it, on `channel`, just before the answer. An error once it is not that `version`. */
   "file/part": z.object({
     sessionId,
     path: z.string().min(1),

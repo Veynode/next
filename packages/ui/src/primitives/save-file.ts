@@ -1,0 +1,48 @@
+import { toast } from "./toast"
+
+/**
+ * Whether this file goes to the system's own sheet, where a phone also saves it. A computer saves it as a download, and
+ * a phone does so with the kinds that its browser does not share, such as zip on Android. Without a name: a picture.
+ */
+export function sharesFile(name = "picture.png", type = "image/png"): boolean {
+  if (typeof navigator.canShare !== "function" || !matchMedia("(pointer: coarse)").matches) return false
+  return navigator.canShare({ files: [new File([], name, { type })] })
+}
+
+/** Has the person save a file: a video, a picture or any other. `src`: an address that this page can read. */
+export async function saveFile({ src, name }: { src: string; name: string }): Promise<void> {
+  try {
+    const blob = await (await fetch(src)).blob()
+    const file = new File([blob], name, { type: blob.type })
+    if (!sharesFile(name, blob.type)) return download(file)
+    // The sheet only comes up right after a press. A large file was on its way for longer than that counts.
+    const isLate = (await share(file)) === "late"
+    if (isLate)
+      toast.offer("The file is here", "Share", () => void share(file).catch(failed), { sticker: "doc", detail: name })
+  } catch {
+    failed()
+  }
+}
+
+const failed = () => toast.error("The file could not be saved", { sticker: "doc" })
+
+async function share(file: File): Promise<"late" | undefined> {
+  try {
+    await navigator.share({ files: [file] })
+  } catch (error) {
+    const why = error instanceof DOMException ? error.name : undefined
+    if (why === "NotAllowedError") return "late"
+    // The person closed the sheet.
+    if (why !== "AbortError") throw error
+  }
+  return undefined
+}
+
+function download(file: File): void {
+  const url = URL.createObjectURL(file)
+  const link = document.createElement("a")
+  link.href = url
+  link.download = file.name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}

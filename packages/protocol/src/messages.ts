@@ -176,14 +176,14 @@ export type PicturePart = { mimeType: string; bytes: number };
 export type FileContent =
   /** Nothing is there, or not any more. */
   | { kind: "missing"; version: string }
-  /** `cut`: this is only the beginning of it. */
-  | { kind: "text"; version: string; text: string; cut: boolean }
+  /** `cut`: this is only the beginning of it. `bytes`: so many all of it has, which comes with `file/part`. Since 66. */
+  | { kind: "text"; version: string; text: string; cut: boolean; bytes?: number }
   /** `data`: in base64. `of`: so large, in px, is the picture itself, where a copy would do. */
   | { kind: "picture"; version: string; mimeType: string; data: string; of?: Size | undefined }
   /** A video or a sound, which `within` changes nothing of. What is in it comes with `file/part`. */
   | { kind: "media"; version: string; mimeType: string; bytes: number }
-  /** What a page cannot show: nothing of the above, or too large. */
-  | { kind: "other"; version: string; why: "format" | "size" };
+  /** What a page cannot show: nothing of the above, or too large. `bytes`, `mimeType`: to save it, as above. Since 66. */
+  | { kind: "other"; version: string; why: "format" | "size"; bytes?: number; mimeType?: string };
 
 /** A folder that was asked for and is not here cannot be opened, or is gone. */
 export type FileListing = { version: string; folders: { path: string; entries: FileEntry[] }[] };
