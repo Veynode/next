@@ -45,6 +45,18 @@ Reports come to **Security, Advisories** of the repository on GitHub, and [audit
 4. Mend it in a private fork of the advisory, with a test, and release it. Computers have it within hours.
 5. Publish the advisory: what was wrong, which versions, what to do. Ask for a CVE there.
 
+To end the sessions of one account, or of all (leave out the `WHERE`), such as when somebody got at the database. Devices then have to sign in again:
+
+```sh
+# veynode.com: first the accounts (in ../core/apps/gateway), then the devices (in apps/relay-cf)
+bunx wrangler d1 execute veynode-cloud-index --remote --command "DELETE FROM session WHERE userId = '<account>'"
+bunx wrangler d1 execute veynode-beta-accounts --remote --command "DELETE FROM member WHERE account = '<account>'"
+# a gateway of one's own, while it does not run; ~/.veynode/node/gateway/gateway.sqlite
+sqlite3 gateway.sqlite "PRAGMA foreign_keys = ON; DELETE FROM session; DELETE FROM member"
+```
+
+What is connected at that moment ends when a device of that account next signs in or leaves. Deploying `apps/relay-cf` ends every connection at once.
+
 In a package by somebody else the same goes, and this is how long it may take from the day it is known, until a version without it is out:
 
 | How bad (CVSS), where Veynode uses what is weak | Until |
