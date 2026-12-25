@@ -44,7 +44,7 @@ export function WorkflowCard({
           <div key={phase.id}>
             <div data-slot="workflow-phase" data-state={phase.state}>
               <StateMark state={phase.state} />
-              <span>{phase.title}</span>
+              <span data-part="title">{phase.title}</span>
               <span data-slot="workflow-strip" aria-hidden>
                 {phase.pieces.map(({ state, size }, i) => (
                   <i key={i} data-state={state} style={size > 1 ? { flexGrow: size } : undefined} />
@@ -94,7 +94,7 @@ function Agents({ id, phase: { agents } }: { id: string; phase: Phase }) {
         <div key={id} data-slot="workflow-agent">
           <StateMark state={state} />
           <span>{label}</span>
-          <span>{says}</span>
+          <span data-part="says">{says}</span>
           <span>{took !== undefined && state !== "running" && spent(Math.round(took / 1000))}</span>
         </div>
       ))}

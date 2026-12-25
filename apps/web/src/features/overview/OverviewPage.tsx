@@ -33,6 +33,7 @@ export function OverviewPage() {
   const [waiting, working, finished] = useColumns(sessions, isSettled)
   const apps = useApps(places, isSettled)
   const now = useNow()
+  const first = [waiting, working, finished].find((chats) => chats.length > 0)
   const count = sessions.filter(({ status }) => status === "waiting").length
   const needs = count === 0 ? "Nothing needs you" : count === 1 ? "1 chat needs you" : `${count} chats need you`
   const column = (title: string, nothing: ReactNode, chats: Session[], hasAsked = false) => (
@@ -41,7 +42,7 @@ export function OverviewPage() {
       {chats.length === 0 ? (
         <p>{nothing}</p>
       ) : (
-        <ul>
+        <ul data-first={chats === first ? "" : undefined}>
           {chats.map((session) => (
             <ChatCard key={session.id} session={session} now={now} hasAsked={hasAsked} />
           ))}

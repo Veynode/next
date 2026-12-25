@@ -19,7 +19,7 @@ export function TalkCard({
   children?: ReactNode
 }) {
   return (
-    <div data-slot="talk-card">
+    <div data-slot="talk-card" data-brief={detail ? undefined : ""}>
       <div data-slot="talk-card-head">
         <ToastSticker sticker={sticker} failed={failed} />
         <div className="min-w-0">

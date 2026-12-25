@@ -70,6 +70,12 @@
   inherits: false;
   initial-value: 0px;
 }
+/* How far a drawer is down (primitives/drawer.tsx), which changes with each move of the finger. Only the drawer itself
+   asks for it: handed down, it would have all that is in it styled again each time. */
+@property --translate-y {
+  syntax: "*";
+  inherits: false;
+}
 @property --scroll-fade-mask {
   syntax: "*";
   inherits: false;
