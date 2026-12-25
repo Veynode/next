@@ -498,20 +498,23 @@ type Node = {
   children?: Node[];
 };
 
-/** What agent-desktop says of a window as JSON, in a line for each thing: a quarter of the length. */
-export const treeOf = (said: unknown): string => short(linesOf(said));
+/**
+ * What agent-desktop says of a window as JSON, in a line for each thing: a quarter of the length. `refs`: for who
+ * is to use it with these tools.
+ */
+export const treeOf = (said: unknown, refs = true): string => short(linesOf(said, refs));
 
 const TOO_MUCH =
   "(There is more in it than can be read at once, so these are only its large parts. Use computer_find, or " +
   "computer_look with one of them as `inside`)";
 
-function linesOf(said: unknown): string {
+function linesOf(said: unknown, refs = true): string {
   const { app, tree, complete } = said as { app?: string; tree?: Node; complete?: boolean };
   const lines: string[] = [];
   const add = (node: Node, depth: number) => {
     const { ref_id, role = "", name, description, value, states = [], children_count, children = [] } = node;
     const words = [
-      ref_id,
+      refs && ref_id,
       role,
       name && JSON.stringify(name),
       description && description !== name && `(${description})`,

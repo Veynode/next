@@ -25,7 +25,7 @@ export const askedAside = (text: string) => /^\s*\/btw(?!\S)([\s\S]*)$/i.exec(te
 /** A text that Claude's own app takes for pasted. It ends where the same id is, and not at an end that was pasted. */
 const PASTED = /^<pasted_content([^>\n]*)>([\s\S]*?)<\/pasted_content\1>\s*/gm
 /** What was selected in a terminal, a file, a chat or a web page of Veynode's: see `writeSelection`. */
-const SELECTED = /^<(terminal|file|chat|page)-selection(?: [^>\n]*)?>\n[\s\S]*?\n<\/\1-selection>\s*/gm
+const SELECTED = /^<(terminal|file|chat|page|window)-selection(?: [^>\n]*)?>\n[\s\S]*?\n<\/\1-selection>\s*/gm
 /** A command run with `!` in Claude Code, and what it printed: together, or in a message of its own. */
 const SHELL =
   /^(?=<(?:bash|local-command)-)(?:<bash-input>([\s\S]*?)<\/bash-input>\s*)?(?:<(bash|local-command)-stdout>([\s\S]*?)<\/\2-stdout>\s*)?(?:<(bash|local-command)-stderr>([\s\S]*?)<\/\4-stderr>\s*)?/gm
@@ -118,6 +118,7 @@ export function detailOf(selection: SentSelection): string {
     const is = selection.comment ? (component ?? `<${tag}>`) : "Element"
     return [is, source?.replace(/^.*\//, "")].filter(Boolean).join(" · ")
   }
+  if ("app" in selection) return "Text in the window"
   if ("from" in selection) return `Quote · ${linesIn(selection.text)}`
   if ("title" in selection || !selection.lines) return linesIn(selection.text)
   const [first, last] = selection.lines
@@ -127,6 +128,7 @@ export function detailOf(selection: SentSelection): string {
 /** Undefined: the one of a file with its name. */
 export function stickerOf(selection: SentSelection): StickerKind | undefined {
   if ("title" in selection) return "terminal"
+  if ("app" in selection) return "monitor"
   if ("element" in selection) return "globe"
   return "from" in selection ? "doc" : undefined
 }

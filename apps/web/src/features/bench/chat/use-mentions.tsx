@@ -1,6 +1,14 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import type { AgentComposer } from "@veynode/chat"
-import { type BenchTab, chatMentionOf, computerMentionOf, DESKTOP_MENTION, mentionOf } from "@veynode/protocol"
+import {
+  appMentionOf,
+  APPS_SINCE,
+  type BenchTab,
+  chatMentionOf,
+  computerMentionOf,
+  DESKTOP_MENTION,
+  mentionOf,
+} from "@veynode/protocol"
 import { Sticker } from "@veynode/ui"
 import { type ComponentProps, useMemo, useState } from "react"
 
@@ -11,7 +19,8 @@ import { AppIcon } from "../../../shell/AppIcon"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { TabIcon } from "../look"
 import { splitPath } from "../paths"
-import { foundQuery, listingQuery } from "../queries"
+import { appsQuery, foundQuery, listingQuery } from "../queries"
+import { DesktopAppIcon } from "./DesktopAppIcon"
 import { withFolders } from "./mention-paths"
 
 type Mentions = NonNullable<ComponentProps<typeof AgentComposer>["mentions"]>
@@ -22,7 +31,7 @@ const MOST_CHATS = 100
 
 /**
  * What can be named with an @ in a chat: its Apps and MCP servers, its terminals and web pages, the computer's screen
- * and the other computers, the other chats on it, and the files of its folder. The node tells the agent what a name is
+ * and its apps, the other computers, the other chats on it, and the files of its folder. The node tells the agent what a name is
  * (`acp/mentions.ts`). `sessionId`: also of a chat to be, once there is one. `beside`: the chat that has the tabs.
  */
 export function useMentions(
@@ -90,7 +99,26 @@ export function useMentions(
     }
     return [...all.values()]
   }, [sessions, sessionId])
+  const namesApps = config.computerUse && !isSide && view.protocol >= APPS_SINCE
+  const { data: installed } = useQuery({ ...appsQuery(place), enabled: namesApps && view.status === "online" })
+  const apps = useMemo(
+    () =>
+      (namesApps ? (installed ?? []) : []).flatMap(({ id, name: called }) => {
+        const name = appMentionOf(called)
+        return name
+          ? [{ name, detail: "App on the computer", icon: <DesktopAppIcon place={place} id={id} size={SIZE} /> }]
+          : []
+      }),
+    [namesApps, installed, place],
+  )
+  const taken = new Set([...offered, ...chats].map(({ name }) => name.toLowerCase()))
   // Until it was heard of nobody knows which there are.
   const isKnown = view.understood
-  return { offered: isKnown ? offered : [], chats: isKnown ? chats : [], paths, onSearch: setWords }
+  return {
+    offered: isKnown ? offered : [],
+    chats: isKnown ? chats : [],
+    apps: isKnown ? apps.filter(({ name }) => !taken.has(name.toLowerCase())) : [],
+    paths,
+    onSearch: setWords,
+  }
 }

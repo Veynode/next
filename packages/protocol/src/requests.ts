@@ -114,6 +114,7 @@ const computerName = z.string().trim().min(1).max(100);
 export const settings = z.object({
   terminal: terminalConfig,
   computerUse: z.boolean(),
+  windowShots: z.boolean(),
   autoUpdate: z.boolean(),
   preventSleep: z.enum(PREVENT_SLEEP),
   web: webConfig,
@@ -428,6 +429,9 @@ const requestSchemas = {
   "desktop/capture": z.object({ window: z.string().min(1).max(200) }),
   /** What the main display shows now, small, for who does not show that screen. */
   "desktop/picture": z.object({}),
+  /** The apps there, those that are open first. None where Veynode does not know them, as it does on a Mac. */
+  "desktop/apps": z.object({}),
+  "desktop/app_icon": z.object({ id: z.string().min(1).max(300) }),
   /**
    * The page of a tab, on a channel (`WEB`). A tab has one page, and it is where it was opened last: whoever had it
    * before hears `web_closed`. `here`: that page of the web app has it itself, as the window of `vn desktop` can. Then

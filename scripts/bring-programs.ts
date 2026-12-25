@@ -1,7 +1,7 @@
 /**
  * Puts the programs that are not ours beside the compiled node: agent-desktop, for computer use, agent-browser, for web
  * pages, and the engine of screen-relay, for the desktop. On a Mac also the program that holds the permissions for
- * computer use and the desktop, and the one that knows the displays. `bun scripts/bring-programs.ts <dist>`, after the node itself is built there.
+ * computer use and the desktop, the one that knows the displays and the one that knows the apps. `bun scripts/bring-programs.ts <dist>`, after the node itself is built there.
  *
  * With `VEYNODE_SIGN_IDENTITY`, a "Developer ID Application" certificate in the keychain, it signs them all and the node.
  */
@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { buildDisplays } from "./build-displays";
+import { buildMacApps } from "./build-mac-apps";
 import { buildHolder } from "./build-holder";
 import { buildScreenRelay } from "./build-screen-relay";
 
@@ -77,6 +78,7 @@ else console.warn("No engine for the desktop: `screen-relay install` makes one")
 const identity = process.env.VEYNODE_SIGN_IDENTITY;
 if (isMac) await buildHolder(join(dist, "holder"), identity);
 if (isMac) await buildDisplays(join(dist, "displays"), identity);
+if (isMac) await buildMacApps(join(dist, "mac-apps"), identity);
 if (isMac && identity) {
   // Bun compiles while it runs, which macOS otherwise forbids a signed program.
   const entitlements = join(tmpdir(), `veynode-${process.pid}.plist`);

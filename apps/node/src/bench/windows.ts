@@ -10,6 +10,7 @@ import { tidyAway } from "../store/held";
 type Window = {
   id: string;
   app_name: string;
+  pid?: number;
   title?: string;
   is_focused?: boolean;
   visible?: boolean;
@@ -47,19 +48,30 @@ async function ask(hands: string[], args: string[], failed: string): Promise<unk
 
 /** The windows a picture can be taken of, the one in front first. */
 export async function listWindows(hands: string[]): Promise<DesktopWindow[]> {
+  return (await windowsThere(hands)).map(({ id, app_name, title }) => ({ id, app: app_name, title: title ?? "" }));
+}
+
+/** The one that is in front of the others of a program, by its process. */
+export const frontWindow = async (hands: string[], pid: number): Promise<string | undefined> =>
+  (await windowsThere(hands)).find((window) => window.pid === pid)?.id;
+
+async function windowsThere(hands: string[]): Promise<Window[]> {
   const windows = (await ask(hands, ["list-windows"], "The windows there could not be listed")) as Window[];
   return windows
     .filter(({ visible, minimized, bounds }) => {
       const side = bounds ? Math.min(bounds.width, bounds.height) : LEAST_SIDE;
       return visible !== false && !minimized && side >= LEAST_SIDE;
     })
-    .sort((a, b) => Number(b.is_focused ?? false) - Number(a.is_focused ?? false))
-    .map(({ id, app_name, title }) => ({ id, app: app_name, title: title ?? "" }));
+    .sort((a, b) => Number(b.is_focused ?? false) - Number(a.is_focused ?? false));
 }
 
 /** One window by itself, also where others cover it. */
 export const pictureOfWindow = (hands: string[], id: string): Promise<DesktopPicture> =>
   take(hands, `--window-id=${id}`, MOST_PIXELS, "No picture could be taken of this window");
+
+/** What is in a window, as agent-desktop tells it. */
+export const readWindow = (hands: string[], id: string): Promise<unknown> =>
+  ask(hands, ["snapshot", `--window-id=${id}`, "--compact", "--max-depth", "20"], "This window could not be read");
 
 /** All that the main display shows. Without the permission macOS would ask the person at that computer for it. */
 export async function pictureOfScreen(hands: string[], most: number): Promise<DesktopPicture> {

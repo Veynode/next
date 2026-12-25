@@ -7,6 +7,7 @@ const kinds: Record<Exclude<Named["kind"], "server">, StickerKind> = {
   web: "globe",
   desktop: "monitor",
   computer: "monitor",
+  app: "monitor",
   chat: "newChat",
 }
 

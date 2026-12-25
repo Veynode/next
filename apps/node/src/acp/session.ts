@@ -986,11 +986,12 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   get #mentionable(): Mentionable {
     // The agent of a side chat has no screens.
-    const { own, others } = this.#parent ? { own: false, others: [] } : this.#screens.named;
+    const { own, apps, others } = this.#parent ? { own: false, apps: [], others: [] } : this.#screens.named;
     return {
       servers: this.servers.on().map(({ name }) => name),
       tabs: (this.#parent?.beside() ?? this).bench.state.tabs,
       desktop: own,
+      apps,
       computers: others,
       chats: this.#house.chats.list().filter(({ id }) => id !== this.session.id),
     };

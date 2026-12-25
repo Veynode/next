@@ -1,13 +1,14 @@
-import { stateOf } from "../../shell/reach"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import type { ComputerPermission, ComputerUseStatus } from "@veynode/protocol"
 import { Button, Spinner, Switch } from "@veynode/ui"
-import { AccessibilityIcon, MonitorIcon } from "lucide-react"
+import { AccessibilityIcon, CommandIcon, MonitorIcon } from "lucide-react"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
+import { windowBridge } from "../../data/web"
 import { ComputerIcon } from "../../shell/ComputerIcon"
+import { stateOf } from "../../shell/reach"
 import { computerUseQuery } from "../../shell/computer-use"
 import { Row, Rows } from "./Rows"
 import { otherVersion } from "./updates"
@@ -32,10 +33,29 @@ export function ComputerUse() {
         for each computer, and again before they open an app or move the mouse. In Veynode itself they can only look. On
         each computer one chat does at a time.
       </p>
+      <WindowShots />
       {places.map((place) => (
         <Permissions key={placeKey(place)} place={place} />
       ))}
     </div>
+  )
+}
+
+/** The keys are heard on this Mac, while this window is open. */
+function WindowShots() {
+  const here = useNodes().places.find(({ isHere }) => isHere)
+  const set = useMutation(nodeMutation("config/set", here?.node))
+  if (!here || !windowBridge()?.isGlass) return null
+  return (
+    <Rows>
+      <Row icon={<CommandIcon />} name="Send a window to a chat" detail="Press both ⌘ keys in any app">
+        <Switch
+          aria-label="Both Command keys send a window to a chat"
+          checked={here.view.config.windowShots}
+          onCheckedChange={(windowShots) => set.mutate({ windowShots })}
+        />
+      </Row>
+    </Rows>
   )
 }
 

@@ -5,7 +5,7 @@ import { windowBridge } from "../data/web"
 import { useAppNavigator } from "../navigation"
 import { finderHere } from "./finders"
 import { stayThere } from "./keys-free"
-import { type Deed, deedOf, isMac } from "./shortcuts"
+import { type Deed, deedOf, isMac, SHORTCUTS } from "./shortcuts"
 
 type StepTabs = (by: 1 | -1) => void
 
@@ -37,6 +37,10 @@ export function useTabSteps(ids: string[], front: string | undefined, isShown: b
 /** A terminal, a remote screen or a web page has all keys while it has the focus. */
 const isTheirs = (at: EventTarget | null) =>
   at instanceof Element && at.closest("[data-takes-keys], iframe, webview") !== null
+
+/** The others are for a web page, or bring something. */
+const isDeed = (command: string): command is Exclude<Deed, "find"> =>
+  command !== "find" && SHORTCUTS.some(({ deed }) => deed === command)
 
 const isField = (at: EventTarget | null) =>
   at instanceof Element && at.closest("input, textarea, select, [contenteditable]") !== null
@@ -76,7 +80,7 @@ export function useShortcuts(
     }
     window.addEventListener("keydown", key)
     const unlisten = bridge?.listen((said) => {
-      if ("command" in said && said.command !== "reload" && said.command !== "address") act(said.command)
+      if ("command" in said && isDeed(said.command)) act(said.command)
     })
     return () => {
       window.removeEventListener("keydown", key)

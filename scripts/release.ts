@@ -40,6 +40,7 @@ const PARTS = [
   "computer",
   "browser",
   "displays",
+  "mac-apps",
   "holder",
   "screen-relay",
   "window",
@@ -168,6 +169,7 @@ async function tryIt(): Promise<void> {
       for (const name of [
         "veynode",
         "displays",
+        "mac-apps",
         "computer/agent-desktop",
         "browser/agent-browser",
         "screen-relay/relay-engine",

@@ -40,6 +40,7 @@ import { lastMessage } from "./acp/last-words";
 import { RunningBoard } from "./acp/running";
 import { isNothing, Scheduled } from "./acp/scheduled";
 import { Sessions } from "./acp/sessions";
+import { InstalledApps } from "./bench/apps";
 import type { Desktop } from "./bench/desktop";
 import { hasDesktop } from "./bench/displays";
 import { news } from "./bench/news";
@@ -54,6 +55,7 @@ import { McpEntry } from "./mcp/entry";
 import { ForOthers } from "./mcp/for-others";
 import { Marketplace } from "./mcp/marketplace";
 import { Screens } from "./mcp/screens";
+import { FrontWindow } from "./mcp/front-window";
 import { McpServers, type OwnPrograms } from "./mcp/servers";
 import { SignInTabs } from "./mcp/sign-in-tabs";
 import { isWindows, responsibleProgram, toAllow } from "./programs";
@@ -131,6 +133,10 @@ export type ServerOptions = {
   /** Undefined: the agents end with this node. */
   keeper?: AgentKeeper | undefined;
   desktop: Desktop;
+  /** The program that knows the apps of a Mac and hears its Command keys. */
+  macApps?: string | undefined;
+  /** How agent-desktop is started, where it can take pictures of windows. */
+  hands?: string[] | undefined;
   /** The web pages in the tabs, and the window of `vn desktop` with this address in it. */
   web: WebPages;
   /** The program agent-desktop, by which agents use the apps of this computer. */
@@ -254,8 +260,10 @@ export function serve(options: ServerOptions) {
       void cancel(sessionId).catch(() => {});
     },
   });
+  const apps = new InstalledApps(options.macApps);
   const screens = new Screens({
     own: computer,
+    apps: () => apps.known,
     name,
     others: () => others.all(name()),
     held,
@@ -534,6 +542,15 @@ export function serve(options: ServerOptions) {
     (tabId) => signInTabs.isGoing(tabId),
   );
 
+  const shots = new FrontWindow({
+    program: options.macApps,
+    hands: options.hands,
+    windowPid: () => pages.windowPid,
+    say: (said) => pages.tellWindow(said, "command" in said && said.command === "shot"),
+  });
+  const watchKeys = () => shots.watch(pages.hasWindow && config.get().windowShots);
+  pages.onWindow = watchKeys;
+
   const updates =
     options.updater &&
     new Updates({
@@ -567,6 +584,7 @@ export function serve(options: ServerOptions) {
     }
     ({ git } = config.get());
     awake.settle();
+    watchKeys();
     toAll({ event: "config", config: config.get() });
     void pages.configChanged();
     // The other devices hear it from the gateway.
@@ -915,6 +933,8 @@ export function serve(options: ServerOptions) {
     },
     "window/place": ({ on }) => done(pages.place(on)),
     "desktop/picture": () => desktop.picture(),
+    "desktop/apps": () => apps.list(),
+    "desktop/app_icon": ({ id }) => apps.icon(id),
     "channel/ack": (params, { data }) => {
       data.channels.get(params.channel)?.ack(params.bytes);
       return null;
@@ -1182,6 +1202,7 @@ export function serve(options: ServerOptions) {
       config.close();
       drafts.close();
       notices.stop();
+      shots.watch(false);
       updates?.stop();
       scheduled.close();
       sessions.close();

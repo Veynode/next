@@ -45,14 +45,21 @@ const say = (said: WindowSaid) => window?.webContents.send("said", said);
 export const isOpen = () => window !== undefined;
 export const closeWindow = () => window?.close();
 
+function showWindow(opened: BrowserWindow): void {
+  if (opened.isMinimized()) opened.restore();
+  opened.show();
+  app.focus({ steal: true });
+}
+
+/** The node has something for the web app. With `front` the person is to see it at once. */
+export function sayInWindow({ said, front }: { said: WindowSaid; front: boolean }): void {
+  if (front && window) showWindow(window);
+  say(said);
+}
+
 /** Opens the window with the web app, or brings it to the front. */
 export async function openWindow(url: string, onTell: Tell): Promise<void> {
-  if (window) {
-    if (window.isMinimized()) window.restore();
-    window.show();
-    app.focus({ steal: true });
-    return;
-  }
+  if (window) return showWindow(window);
   browsing();
   tell = onTell;
   origin = new URL(url).origin;

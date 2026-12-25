@@ -1,3 +1,5 @@
+import type { DesktopPicture } from "./messages";
+
 /**
  * What the window of `vn desktop` gives the web app in it, as `window.veynode`. The app shows web pages in it itself, in
  * `<webview>`s; to all else in a window it is in a browser like any other. `page`: the id such a webview has.
@@ -20,9 +22,18 @@ export type WindowBridge = {
   listen: (hear: (said: WindowSaid) => void) => () => void;
 };
 
+/** Both Command keys were pressed over the window of an app: its picture, or why there is none. */
+export type WindowShot = { shot: string; app: string } & (
+  | { picture: DesktopPicture; problem?: undefined }
+  | { picture?: undefined; problem: string }
+);
+
 export type WindowSaid =
   | { page: number; method: string; params: object }
   /** `address`: they want to write one. */
   | { command: "reload" | "address" }
+  | ({ command: "shot" } & WindowShot)
+  /** What is written in that window, which takes longer. Undefined: it could not be read. */
+  | { command: "shot-text"; shot: string; text: string | undefined }
   /** A shortcut that works everywhere. */
   | { command: "new-chat" | "next-waiting" | "next-tab" | "previous-tab" | "shortcuts" };

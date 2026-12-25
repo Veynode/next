@@ -31,6 +31,8 @@ export type Config = {
   terminal: TerminalConfig;
   /** Whether agents may ask to use this computer's apps. */
   computerUse: boolean;
+  /** Whether both Command keys send the window in front to a chat, while the window of `vn desktop` is open on a Mac. */
+  windowShots: boolean;
   /** The browser that is a tab beside a session. */
   web: WebConfig;
   /** Whether it changes to a new version by itself, while nobody and no agent uses it. */
@@ -49,6 +51,7 @@ export type Config = {
 export const defaultConfig: Config = {
   terminal: { theme: "Default", fontFamily: "JetBrains Mono", fontSize: 13 },
   computerUse: true,
+  windowShots: true,
   autoUpdate: true,
   preventSleep: "waiting",
   git: true,

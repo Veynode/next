@@ -12,9 +12,16 @@ const tabs: BenchTab[] = [
 const chat = (id: string, title: string): Session => ({
   ...{ id, title, agent: "claude", cwd: "/work", status: "idle", createdAt: 0, updatedAt: 0 },
 });
-const none = { servers: [], tabs: [], desktop: false, computers: [] };
+const none = { servers: [], tabs: [], desktop: false, apps: [], computers: [] };
 const told = (text: string, desktop = true) =>
-  mentionedIn([{ type: "text", text }], { servers: ["prices", "C++ (docs)"], tabs, desktop, computers: [], chats: [] })
+  mentionedIn([{ type: "text", text }], {
+    servers: ["prices", "C++ (docs)"],
+    tabs,
+    desktop,
+    apps: [],
+    computers: [],
+    chats: [],
+  })
     .blocks.flatMap((block) => (block.type === "text" ? block.text.split("\n") : []))
     .flatMap((line) => /^- @(.*?): the/.exec(line)?.[1] ?? []);
 
@@ -68,6 +75,22 @@ test("another computer is named as the person calls it, and used by the name the
   const text = block?.type === "text" ? block.text : "";
   expect(text).toContain('{"computer":"Mac mini"}');
   expect(text).toContain('{"computer":"Mac mini (ab12)"}');
+});
+
+test("an app is named by what it is called, unless something nearer has that name", () => {
+  const apps = [
+    { id: "com.apple.Terminal", name: "Terminal", runs: true },
+    { id: "com.apple.Notes", name: "Notes", runs: false },
+  ];
+  const { blocks, mentions } = mentionedIn([{ type: "text", text: "Copy @Terminal into @Notes" }], {
+    ...{ ...none, tabs, apps },
+    chats: [],
+  });
+  expect(mentions).toEqual([
+    { name: "terminal", kind: "terminal", of: "t1" },
+    { name: "notes", kind: "app", of: "com.apple.Notes" },
+  ]);
+  expect(JSON.stringify(blocks)).not.toContain("com.apple.Terminal");
 });
 
 test("the prompt itself notes what it names, for when that is gone", () => {

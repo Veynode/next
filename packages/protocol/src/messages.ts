@@ -103,6 +103,9 @@ export type Results = {
   "desktop/windows": DesktopWindow[];
   "desktop/capture": DesktopPicture;
   "desktop/picture": DesktopPicture;
+  "desktop/apps": DesktopApp[];
+  /** A PNG in base64. Null: it has none, or is not there any more. */
+  "desktop/app_icon": string | null;
   /** The name of the browser it is in. A page that is new there is empty, and has yet to go to its address. */
   /** `isYours`: see `yoursOf`. */
   "web/open": { engine: string; isYours: boolean };
@@ -241,6 +244,8 @@ export type DesktopShown = {
 };
 /** A window there, for a picture of it. */
 export type DesktopWindow = { id: string; app: string; title: string };
+/** An app that is installed there. `runs`: it is open now. */
+export type DesktopApp = { id: string; name: string; runs: boolean };
 /** `data` is base64. */
 export type DesktopPicture = { data: string; mimeType: string };
 

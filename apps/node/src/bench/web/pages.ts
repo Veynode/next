@@ -18,6 +18,7 @@ import {
   type WebPointer,
   type WebPopup,
   type WebShow,
+  type WindowSaid,
   YOURS_ENGINE,
   yoursOf,
 } from "@veynode/protocol";
@@ -212,6 +213,8 @@ export class WebPages {
   /** Linux did not let its own browser start. */
   #isBlocked = false;
   #hasWindow = false;
+  /** The window has come, or gone. */
+  onWindow: (() => void) | undefined;
   /** Of its own browser, as long as that runs. */
   #ownPid: number | undefined;
   /** How it stands with the person's own browser, and what gives up on it while it asks them. */
@@ -812,9 +815,20 @@ export class WebPages {
       throw new Error("Veynode was started without a desktop. In a terminal on the desktop, run: vn restart");
     await this.install();
     const { process } = await this.#browser(OWN_ENGINE);
-    this.#hasWindow = true;
+    this.#setWindow(true);
     this.#keep(OWN_ENGINE);
     await process.send("Veynode.openWindow", { url: this.#options.page });
+  }
+
+  /** Tells the web app in the window, if there is one. With `front` the window comes to the front first. */
+  async tellWindow(said: WindowSaid, front: boolean): Promise<void> {
+    if (this.#hasWindow) await (await this.#browsers.get(OWN_ENGINE))?.process.send("Veynode.say", { said, front });
+  }
+
+  #setWindow(isOpen: boolean): void {
+    if (this.#hasWindow === isOpen) return;
+    this.#hasWindow = isOpen;
+    this.onWindow?.();
   }
 
   /** Puts Veynode with the person's other apps, or takes it away there. */
@@ -1040,7 +1054,7 @@ export class WebPages {
     for (const { page } of this.#pages.values()) if (page.browser === browser && page.cast?.hear(event)) return;
     if (sessionId === undefined) {
       if (method === "Veynode.windowClosed") {
-        this.#hasWindow = false;
+        this.#setWindow(false);
         this.#rest(browser.id);
       } else if (method === "Veynode.windowWanted") void this.openWindow().catch(console.error);
       else if (method === "Veynode.popup") void this.#popup(browser, params as Popup);
@@ -1372,7 +1386,7 @@ export class WebPages {
       () => {
         if (isGivenUp) return;
         onEnd();
-        if (isOwn) this.#hasWindow = false;
+        if (isOwn) this.#setWindow(false);
         this.#over(running, "The browser has ended");
       },
     );

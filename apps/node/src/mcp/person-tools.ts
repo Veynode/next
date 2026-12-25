@@ -457,10 +457,10 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
     reads: true,
     input: z.object({}),
     run: () => {
-      const { terminal, computerUse, autoUpdate, preventSleep, web: chosen, name, problem } = config.get();
+      const { terminal, computerUse, windowShots, autoUpdate, preventSleep, web: chosen, name, problem } = config.get();
       const { found, own } = web.engines;
       return JSON.stringify({
-        ...{ name, terminal, computerUse, autoUpdate, preventSleep, web: chosen, problem },
+        ...{ name, terminal, computerUse, windowShots, autoUpdate, preventSleep, web: chosen, problem },
         engines: [
           { id: "auto", is: "Veynode's own browser when it is installed, or else an empty one of those here" },
           ...(own.isInstalled ? [{ id: "electron", is: "Veynode's own browser" }] : []),
@@ -483,6 +483,10 @@ const change = z.strictObject({
   name: settings.shape.name.unwrap().nullable().optional().describe("Of this computer. null: as its system calls it"),
   terminal: terminal.partial().strict().optional(),
   computerUse: z.boolean().optional().describe("Whether agents may ask to use this computer's apps"),
+  windowShots: z
+    .boolean()
+    .optional()
+    .describe("Whether both Command keys send the window in front to a chat, on a Mac while Veynode's window is open"),
   autoUpdate: z
     .boolean()
     .optional()

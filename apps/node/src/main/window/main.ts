@@ -4,7 +4,7 @@ import { version } from "../../../package.json";
 import { browsing, forget } from "./browsing";
 import { bringSignIns, keepSignIns } from "./kept";
 import { Pipe } from "./pipe";
-import { closeWindow, isOpen, openWindow, setMenu } from "./seen";
+import { closeWindow, isOpen, openWindow, sayInWindow, setMenu } from "./seen";
 import { forgetSites, signOut, sites } from "./sites";
 import { Unseen } from "./unseen";
 
@@ -60,6 +60,7 @@ const pipe: Pipe = new Pipe(
       const { url } = params as { url: string };
       return void (await openWindow(url, (method, params) => pipe.tell(method, params)));
     }
+    if (method === "Veynode.say") return sayInWindow(params as Parameters<typeof sayInWindow>[0]);
     return await unseen.answer(command);
   },
   () => void end(),

@@ -13,6 +13,7 @@ import { usePage } from "@veynode/navigation/react"
 import type { FileContent, FileListing, Params, Session } from "@veynode/protocol"
 
 import { nodes } from "../../data/node"
+import { type Place, placeKey } from "../../data/nodes"
 
 /** After a failure, such as a folder that went. */
 const AGAIN_MS = 3000
@@ -64,6 +65,21 @@ export const listingQuery = (sessionId: string, folders: string[], node = nodes.
       const known = before?.version
       return (await node.request("file/list", { sessionId, folders, known })) ?? before!
     },
+  })
+
+/** The apps of a computer. Asked again whenever a composer comes: they are installed and opened meanwhile. */
+export const appsQuery = (place: Place) =>
+  queryOptions({ queryKey: ["apps", placeKey(place)], queryFn: () => place.node.request("desktop/apps", {}) })
+
+/** As an address for an `<img>`. Null: it has none. */
+export const appIconQuery = (place: Place, id: string) =>
+  queryOptions({
+    queryKey: ["app-icon", placeKey(place), id],
+    queryFn: async () => {
+      const png = await place.node.request("desktop/app_icon", { id })
+      return png === null ? null : `data:image/png;base64,${png}`
+    },
+    staleTime: Number.POSITIVE_INFINITY,
   })
 
 /** `node`: for a chat to be, which is in no list yet. */

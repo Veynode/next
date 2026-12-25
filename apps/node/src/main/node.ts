@@ -127,6 +127,13 @@ export async function runNode(here: Options): Promise<void> {
   const agentDesktopProgram = hasDesktop() ? agentDesktop() : undefined;
   /** Only a Mac has it. */
   const displays = built("displays");
+  /** The same. */
+  const macApps = built("mac-apps");
+  // Under Wayland no program gets a picture of a single window.
+  const hands =
+    agentDesktopProgram === undefined || (process.platform === "linux" && process.env.WAYLAND_DISPLAY)
+      ? undefined
+      : [...(holder === undefined ? [] : [holder]), agentDesktopProgram];
   // `--asset` of the build puts it into the program, so that the page is always the one of this version.
   const client = compiled ? join(import.meta.dir, "client") : undefined;
 
@@ -171,14 +178,10 @@ export async function runNode(here: Options): Promise<void> {
       home,
       () => findEngine(home, compiled ? beside("screen-relay") : undefined),
       holder,
-      // Under Wayland no program gets a picture of a single window.
-      agentDesktopProgram === undefined || (process.platform === "linux" && process.env.WAYLAND_DISPLAY)
-        ? undefined
-        : {
-            hands: [...(holder === undefined ? [] : [holder]), agentDesktopProgram],
-            ...(existsSync(displays) && { displays }),
-          },
+      hands && { hands, ...(existsSync(displays) && { displays }) },
     ),
+    macApps: existsSync(macApps) ? macApps : undefined,
+    hands,
     web,
     updater: updaterFor(here, isBackground, () => web.hasWindow),
     agentDesktop: agentDesktopProgram,

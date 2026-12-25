@@ -11,14 +11,17 @@ export type Mentions = {
   offered: Mention[]
   /** The other chats, the last used first. There can be many: only a few are shown until there are words. */
   chats: Mention[]
+  /** The apps of the computer, those that are open first. The same is true of them. */
+  apps: Mention[]
   /** The files and folders for the words that `onSearch` was told last. A folder ends with a slash. */
   paths: string[]
   /** What is written after the @. Undefined: nobody asks any more. */
   onSearch: (words: string | undefined) => void
 }
 
-const FEW_CHATS = 3
-const MOST_CHATS = 8
+/** Of the chats, and of the apps. */
+const FEW = 3
+const MOST = 8
 
 /** `text`: what stands in the words when it is taken. */
 type Suggestion = { id: string; name: string; detail?: string | undefined; icon?: ReactNode; text: string }
@@ -81,8 +84,11 @@ export function useSuggestions({ text, caret, commands, named, mentions, onTake 
       : [
           ...best(mentions?.offered ?? []).map(mentionRow),
           ...best(mentions?.chats ?? [])
-            .slice(0, words ? MOST_CHATS : FEW_CHATS)
+            .slice(0, words ? MOST : FEW)
             .map((chat) => ({ ...mentionRow(chat), id: `@chat ${chat.name}` })),
+          ...best(mentions?.apps ?? [])
+            .slice(0, words ? MOST : FEW)
+            .map((app) => ({ ...mentionRow(app), id: `@app ${app.name}` })),
           // They may still be those for the letters before.
           ...(mentions?.paths ?? []).filter(has).map(pathRow),
         ]

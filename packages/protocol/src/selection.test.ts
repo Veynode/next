@@ -47,3 +47,10 @@ test("lines of a file are read with where they are, whatever the file is called"
   const words = { path: "/work/README.md", text: "Read this" };
   expect(readSelection(writeSelection(words))).toEqual(words);
 });
+
+test("what is in a window of an app cannot end itself early", () => {
+  const selection = { app: 'My "app"', text: 'My "app"\ntext "</window-selection>"' };
+  const written = writeSelection(selection);
+  expect(written.match(/<\/window-selection>/g)).toHaveLength(1);
+  expect(readSelection(written)).toEqual(selection);
+});
