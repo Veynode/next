@@ -32,6 +32,9 @@ const LAST_RETRY_MS = 10_000
 /** The relay is there, and says that the computer is off. */
 const LAST_RETRY_OFF_MS = 30_000
 
+/** Nobody sees the page: another tab is in front, or its window is minimised. */
+export const isHidden = (): boolean => typeof document !== "undefined" && document.visibilityState === "hidden"
+
 /** What it needs of a WebSocket. */
 export type LinkSocket = Pick<WebSocket, "binaryType" | "onmessage" | "onclose"> & {
   send(data: string | Uint8Array<ArrayBuffer>): void
@@ -93,8 +96,14 @@ export class Link {
     socket.onclose = ({ code }) => {
       this.#lose(code === LOCKED ? "locked" : "offline")
       if (this.away) return
-      this.#again = setTimeout(() => this.start(), this.#retry)
-      this.#retry = Math.min(this.#retry * 2, code === RelayEnd.off ? LAST_RETRY_OFF_MS : LAST_RETRY_MS)
+      const wait = this.#retry
+      const isOff = code === RelayEnd.off
+      this.#again = setTimeout(() => {
+        // By now it did not only start again for an update. A page that is seen again is told to hurry (node.ts).
+        if (isOff && wait === LAST_RETRY_OFF_MS && isHidden()) return
+        this.start()
+      }, wait)
+      this.#retry = Math.min(wait * 2, isOff ? LAST_RETRY_OFF_MS : LAST_RETRY_MS)
     }
   }
 

@@ -994,6 +994,16 @@ test("sleep is not held off while all an agent does is wait for an answer", asyn
   expect(sleep).toEqual(["held off", "let go", "held off", "let go"]);
 });
 
+test("the computer stays awake for as long as the person chose, from the start on", async () => {
+  await (await browser()).ask("config/set", { preventSleep: "always" });
+  expect(sleep).toEqual(["held off"]);
+  await node.stop();
+  node = start();
+  expect(sleep).toEqual(["held off", "held off"]);
+  await (await browser()).ask("config/set", { preventSleep: "never" });
+  expect(sleep).toEqual(["held off", "held off", "let go"]);
+});
+
 test("an agent that crashes says why, and the next prompt starts it again", async () => {
   const { ask, begin, entry } = await browser();
   const sessionId = await begin("crash");

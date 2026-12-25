@@ -59,7 +59,10 @@ function start(): void {
       isTaken: () => false,
       appear: () => 0,
       entry: new McpEntry(),
-      awake: new Awake(() => () => {}),
+      awake: new Awake(
+        () => () => {},
+        () => "never",
+      ),
       idle: new IdleAgents(),
       scheduled: {} as Scheduled,
     },

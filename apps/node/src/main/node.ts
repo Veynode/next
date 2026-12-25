@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { version } from "../../package.json";
 import { agentsIn } from "../acp/agents";
 import { KnownAgents } from "../acp/known-agents";
-import { holdOffSleep } from "../acp/awake";
+import { canHoldOffSleep, holdOffSleep } from "../acp/awake";
 import { Desktop, findEngine } from "../bench/desktop";
 import { hasDesktop } from "../bench/displays";
 import { TerminalClient } from "../bench/terminal-client";
@@ -181,7 +181,7 @@ export async function runNode(here: Options): Promise<void> {
     updater: updaterFor(here, isBackground, () => web.hasWindow),
     agentDesktop: agentDesktopProgram,
     holder: holder === undefined ? undefined : { program: holder, guide: join(brought, "permission-guide") },
-    holdOffSleep,
+    holdOffSleep: canHoldOffSleep() ? holdOffSleep : undefined,
     account: new AccountStore(home),
     gateway: usualGateway(home),
     config: new ConfigStore(home),

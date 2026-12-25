@@ -4,7 +4,7 @@ import { accountEmail } from "./account";
 import { OWN_APPS } from "./apps";
 import { LONGEST_COPY } from "./channels";
 import { COMPUTER_PERMISSIONS } from "./computer-use";
-import { type Config, TERMINAL_THEMES } from "./config";
+import { type Config, PREVENT_SLEEP, TERMINAL_THEMES } from "./config";
 import type { PushAddress } from "./notices";
 import { scheduledConfig } from "./scheduled";
 import { MOST_ADDRESS, MOST_ICON, siteIn } from "./web";
@@ -108,6 +108,7 @@ export const settings = z.object({
   terminal: terminalConfig,
   computerUse: z.boolean(),
   autoUpdate: z.boolean(),
+  preventSleep: z.enum(PREVENT_SLEEP),
   web: webConfig,
   git: z.boolean(),
   icon: chosenIcon.optional(),
