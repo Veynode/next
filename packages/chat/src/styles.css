@@ -21,6 +21,7 @@ html[data-stack-tight] [data-slot="chat-room"] {
    each time its height changes, and with the keyboard that would be the whole transcript. */
 [data-slot="chat-over"] {
   container-type: size;
+  contain: layout; /* a letter typed is laid out in here, and not from the top of the page */
 }
 /* Over a talk that glides, Safari draws this in a picture of its own: without the rule, one as large as the room. */
 @media (pointer: coarse) {
@@ -415,8 +416,8 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 }
 /* Under a head of one line, which is as high as its sticker, they are as near as under one of two. They come to it as
    they unroll. */
-[data-slot="talk-card-head"]:not(:has([data-slot="talk-card-detail"]))
-  + [data-slot="collapsible-content"]:not([data-starting-style], [data-ending-style]) {
+[data-slot="talk-card"][data-brief]
+  > [data-slot="collapsible-content"]:not([data-starting-style], [data-ending-style]) {
   margin-top: -6px;
 }
 /* What the person can say about it beforehand: a row of its own over the foot, under the words of its head. */
@@ -492,10 +493,10 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   gap: 12px;
   height: 32px;
 
-  > :nth-child(2) {
+  > [data-part="title"] {
     padding-inline-start: 12px;
   }
-  &[data-state="waiting"] > :nth-child(2) {
+  &[data-state="waiting"] > [data-part="title"] {
     color: var(--muted-foreground);
   }
 }
@@ -512,7 +513,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   gap: 8px;
   height: 28px;
 
-  > :nth-child(3) {
+  > [data-part="says"] {
     color: var(--muted-foreground);
   }
 }
@@ -964,7 +965,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   /* All of its cell. */
   --press: -9px -12px;
 
-  > * + * {
+  > :where(:not(:first-child)) {
     border-top: 1px solid var(--border);
   }
   > :is([data-slot="tool-step"], [data-slot="reasoning"]) {
@@ -995,7 +996,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 
   &:not([data-alone]) > * {
     padding-block: 10px;
-    + * {
+    &:where(:not(:first-child)) {
       border-top: 1px solid var(--border);
     }
   }
@@ -1168,7 +1169,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   border-radius: var(--corner-card);
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--border);
-  &:has(input:focus-visible) {
+  &:has(input[data-by-tab]:focus-visible) {
     outline: 2px solid var(--ring);
     outline-offset: -1px;
   }
@@ -1420,19 +1421,23 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 }
 /* While the person types on the screen in a chat there is only the composer. The line keeps its place and the room
    lowers it out of the pane: were it taken out, the transcript would hear of the other height only after the move with
-   the keyboard has begun. It stays with a hardware keyboard, and behind a sheet that has the field. */
-html[data-stack-keyboard=""] :not(:is([inert], [aria-hidden="true"], [data-stack-behind]) *) {
-  &[data-slot="chat-room"] [data-slot="config-bar"] {
+   the keyboard has begun. It stays with a hardware keyboard, and behind a sheet that has the field. That is asked of the room by its
+   name: with a `*` at the end, Chrome styles the whole page again for each dialog that opens or closes over it. */
+html[data-stack-keyboard=""]
+  [data-slot="chat-room"]:not(:is([inert], [aria-hidden="true"], [data-stack-behind]) [data-slot="chat-room"]) {
+  [data-slot="config-bar"] {
     opacity: 0;
     visibility: hidden; /* its buttons follow this one a little later */
   }
-  &[data-slot="chat-room"]:has([data-slot="config-bar"]) {
+  &:has([data-slot="config-bar"]) {
     --composer-lowered: calc(26px - var(--config-bar-closer)); /* its height and margins */
   }
 }
 /* Where the page follows the keyboard down frame by frame, the room rises on the way. */
 html[data-stack-keyboard="leaving"]
-  [data-slot="chat-room"]:has([data-slot="config-bar"]):not(:is([inert], [aria-hidden="true"], [data-stack-behind]) *) {
+  [data-slot="chat-room"]:has([data-slot="config-bar"]):not(
+    :is([inert], [aria-hidden="true"], [data-stack-behind]) [data-slot="chat-room"]
+  ) {
   animation: composer-rises 250ms var(--ease-out); /* the time a keyboard takes */
 }
 @property --composer-lowered {

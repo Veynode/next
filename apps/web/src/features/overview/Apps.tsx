@@ -39,7 +39,7 @@ function App({ place, server, tool, title, detail }: Offered) {
         {opening.isPending && <Spinner />}
       </div>
       <span>{title}</span>
-      {detail !== undefined && <span>{detail}</span>}
+      {detail !== undefined && <span data-part="detail">{detail}</span>}
     </>
   )
   if (session && tab) return <Link to={hrefOf(paramOf(session.id, tab.id))}>{inside}</Link>

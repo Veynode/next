@@ -780,11 +780,22 @@ export class WebPages {
     if (!hasDesktop())
       throw new Error("Veynode was started without a desktop. In a terminal on the desktop, run: vn restart");
     await this.install();
-    await this.#own.place(this.#options.command, true);
     const { process } = await this.#browser(OWN_ENGINE);
     this.#hasWindow = true;
     this.#keep(OWN_ENGINE);
     await process.send("Veynode.openWindow", { url: this.#options.page });
+  }
+
+  /** Puts Veynode with the person's other apps, or takes it away there. */
+  async place(on: boolean): Promise<void> {
+    if (on) {
+      await this.install();
+      return await this.#own.place(this.#options.command);
+    }
+    // Elsewhere that is only an entry in the menu. Here the browser runs from it.
+    if (process.platform !== "darwin") return await this.#own.takeAway();
+    if (this.#hasWindow) throw new Error("Close Veynode's window first: it is that app");
+    await this.#endBrowser(OWN_ENGINE, () => this.#own.takeAway());
   }
 
   async stop(): Promise<void> {
@@ -1275,7 +1286,7 @@ export class WebPages {
     const { program, command: opens, alone = [] } = this.#options;
     const found = this.#found().find((one) => one.id === id);
     const records = this.#noRecorder.has(id) ? undefined : program;
-    if (isOwn) await this.#own.place(opens, false);
+    if (isOwn) await this.#own.placeAnew(opens);
     const command = isOwn ? this.#own.command(opens) : found && headless(found.program, records);
     if (!command) throw new Error("This browser is not installed any more");
     let isGivenUp = false;

@@ -30,6 +30,8 @@ const PROOF_MS = DAY_MS;
 const HANDED_MS = 10 * 60_000;
 const MOST_DEVICES = 200;
 const MOST_PASSKEYS = 20;
+/** Of the phones at one address that wait to be let in: anybody can ask. */
+const MOST_ASKING = 20;
 
 /**
  * Which devices an account has. The gateway only keeps the list: each device has a certificate of the account's root key,
@@ -196,6 +198,26 @@ export class Devices {
   async takeLogin({ to }: Body<"/api/login/take">): Promise<HandedLogin> {
     const [found] = await this.db.all<{ sealed: string }>(
       "SELECT sealed FROM handed_login WHERE computer = ? AND until > ?",
+      ...[to, this.now()],
+    );
+    return found ?? null;
+  }
+
+  /** Who scanned first is asked about: a second one does not take its place unseen. */
+  async askLogin({ to, sealed }: Body<"/api/login/ask">, ip: string): Promise<void> {
+    await this.db.run("DELETE FROM asked_login WHERE until <= ?", this.now());
+    const [all] = await this.db.all<{ count: number }>("SELECT count(*) AS count FROM asked_login WHERE ip = ?", ip);
+    if (all!.count >= MOST_ASKING) throw new Refusal(429, "Too many tries. Wait a few minutes");
+    const written = await this.db.run(
+      "INSERT INTO asked_login (computer, sealed, ip, until) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
+      ...[to, sealed, ip, this.now() + HANDED_MS],
+    );
+    if (written === 0) throw new Refusal(409, "This code was scanned already. Show a new one on the computer");
+  }
+
+  async askedLogin({ to }: Body<"/api/login/asked">): Promise<HandedLogin> {
+    const [found] = await this.db.all<{ sealed: string }>(
+      "SELECT sealed FROM asked_login WHERE computer = ? AND until > ?",
       ...[to, this.now()],
     );
     return found ?? null;

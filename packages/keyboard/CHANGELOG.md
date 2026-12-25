@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- iOS: the arrows over the keyboard no longer make the page jump by up to 118 px and glide back. iOS looks for the field only 65 to 130 ms after they gave it the focus: it is held out of the keyboard's way until then, with a still copy in its place.
+- iOS: the browser draws the move of a page whose content fits, too. The empty box that keeps the bottom inset there (`INSET_SPACER_ATTRIBUTE`, `PageScroll` has it) was taken for a see-through bar, and a composer in the middle of the page first dropped by half the inset.
 - A drag down that takes a sheet along (`data-stack-sheet`) leaves the keyboard until the sheet goes. On iOS the sheet fell with the keyboard instead of following the finger, and was gone in one frame.
 - iOS: a sheet that is still on its way in as the keyboard comes goes the rest of it with the keyboard, in one move. It leapt up by half the way in one frame, or back and forth.
 - iOS: an app on the home screen that is drawn under the status bar is not taken for a page that scrolls the window.

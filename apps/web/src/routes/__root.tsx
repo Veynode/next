@@ -153,6 +153,9 @@ function Live({ isSeen }: { isSeen: boolean }) {
   const isAtGate = HOSTED && (computers.length === 0 || isLed || hasNewCode)
   // On a slow line the rest would hold up the sign-in, which needs none of it.
   const wantsRest = !isAtGate || isSeen
+  // The font of code (`--font-mono`), before a talk is drawn: when it comes later, the heights of all rows are worked out
+  // again. The sign-in asks for it too: whether the page is that is known only when a kept talk may be drawn already.
+  useEffect(() => void document.fonts.load('14px "JetBrains Mono Variable"').catch(() => {}), [])
   useEffect(() => {
     if (wantsRest) void loadTheRest()
   }, [wantsRest])

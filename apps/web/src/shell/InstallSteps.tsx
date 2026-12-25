@@ -8,18 +8,19 @@ export const INSTALL_WINDOWS = `irm ${GATEWAY}/install.ps1 | iex`
 
 type StepProps = { what: string; command: string }
 
-/** From nothing to a node that runs. In development `vn` may be an installed one, which this page does not ask. */
-const STEPS: StepProps[] = import.meta.env.DEV
-  ? [{ what: "Run this in a terminal, and leave it open", command: "bun run dev:node" }]
-  : [
-      { what: "Install it once, in a terminal", command: "npm install -g @veynode/cli" },
-      { what: "Or without npm", command: `${INSTALL} sh` },
-      { what: "On Windows, in PowerShell", command: INSTALL_WINDOWS },
-      { what: "Then start it", command: "vn" },
-    ]
-
 /** Where it is installed already. */
-const START: StepProps = { what: "Run this in a terminal", command: STEPS.at(-1)!.command }
+const START: StepProps = {
+  what: "Run this in a terminal",
+  command: import.meta.env.DEV ? "bun run dev:node" : "vn",
+}
+
+/** Each is a way from nothing to a node that runs. In development `vn` may be an installed one, which this page does not ask. */
+const STEPS: StepProps[] = import.meta.env.DEV
+  ? [{ ...START, what: "Run this in a terminal, and leave it open" }]
+  : [
+      { what: "On a Mac or Linux, paste this into a terminal", command: `${INSTALL} sh` },
+      { what: "On Windows, paste this into PowerShell", command: INSTALL_WINDOWS },
+    ]
 
 /** How this computer gets Veynode. `onlyStart`: how it starts again. */
 export const InstallSteps = ({ onlyStart = false }: { onlyStart?: boolean }) => (

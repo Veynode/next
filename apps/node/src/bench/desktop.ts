@@ -1,9 +1,10 @@
 import type { DesktopPicture, DesktopShown, DesktopWindow } from "@veynode/protocol";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
-import { isWindows, ofWindows } from "../programs";
+import { isWindows, keepPrivate, ofWindows } from "../programs";
+import { onceFreeSync } from "../store/held";
 import { listDisplays } from "./displays";
 import { isSpeech, Speech } from "./speech";
 import type { Watching } from "./terminal";
@@ -294,17 +295,23 @@ export class Desktop {
       const tokenFile = join(folder, "token");
       const pidFile = join(folder, "pid");
       endLeft(tokenFile, pidFile);
+      // The engine takes no token that others could read, and one that was there would stay open to them.
+      onceFreeSync(() => rmSync(tokenFile, { force: true }));
+      keepPrivate(folder);
       writeFileSync(tokenFile, `${token}\n`, { mode: 0o600 });
       // It does not start without a page of its own, which nobody opens here.
       for (const name of ["index.html", "viewer.js"]) writeFileSync(join(folder, name), "");
       const port = freePort();
+      // On Windows it does not read each letter there may be in the name of a person's folder: it gets none to read.
+      const at = (path: string) => (isWindows ? relative(folder, path) || "." : path);
       const started = Bun.spawn(
         [
-          ...[...this.#holder, program, "--bind", "127.0.0.1", "--port", String(port), "--token-file", tokenFile],
-          ...["--viewer-dir", folder, "--audio-attached", ...FOR_THE_LINE],
+          ...[...this.#holder, program, "--bind", "127.0.0.1", "--port", String(port), "--token-file", at(tokenFile)],
+          ...["--viewer-dir", at(folder), "--audio-attached", ...FOR_THE_LINE],
           ...(this.#display === undefined ? [] : ["--output", this.#display]),
         ],
         {
+          ...(isWindows && { cwd: folder }),
           stdin: "ignore",
           stdout: "ignore",
           stderr: "pipe",

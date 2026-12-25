@@ -82,6 +82,12 @@ body,
     0 8px 28px rgb(11 13 18 / 0.07),
     0 0 0 1px var(--sheet-edge);
 }
+/* It changes with each move while the edge of the sidebar is dragged. Handed down, it would have all of the app styled
+   again each time, so what is as wide as the sidebar says so itself (primitives/sidebar.tsx). */
+@property --sidebar-width {
+  syntax: "*";
+  inherits: false;
+}
 /* On a phone on its side the paper goes on under the Dynamic Island, and what lies on it keeps clear of that. */
 [data-slot="sidebar"][data-variant="inset"] {
   > [data-slot="sidebar-gap"] {
@@ -115,7 +121,7 @@ html[data-stack-tight] [data-slot="sidebar-inset"] {
     0 1px 0 var(--emboss-dark);
 }
 /* It takes no room, or the first row would be lower than the others. */
-[data-slot="card"] > [data-slot="item-group"] > * + *::before {
+[data-slot="card"] > [data-slot="item-group"] > :where(:not(:first-child))::before {
   content: "";
   position: absolute;
   inset: 0 0 auto;

@@ -107,7 +107,6 @@ function SidebarProvider({
         data-slot="sidebar-wrapper"
         style={
           {
-            "--sidebar-width": SIDEBAR_WIDTH,
             "--sidebar-width-icon": SIDEBAR_WIDTH_ICON,
             ...style,
           } as React.CSSProperties
@@ -129,6 +128,7 @@ function Sidebar({
   variant = "sidebar",
   collapsible = "offcanvas",
   className,
+  style,
   children,
   dir,
   ...props
@@ -143,6 +143,7 @@ function Sidebar({
     return (
       <div
         data-slot="sidebar"
+        style={{ "--sidebar-width": SIDEBAR_WIDTH, ...style } as React.CSSProperties}
         className={cn("flex h-full w-(--sidebar-width) flex-col bg-sidebar text-sidebar-foreground", className)}
         {...props}
       >
@@ -189,6 +190,7 @@ function Sidebar({
       {/* This is what handles the sidebar gap on desktop */}
       <div
         data-slot="sidebar-gap"
+        style={{ "--sidebar-width": SIDEBAR_WIDTH } as React.CSSProperties}
         className={cn(
           "relative w-(--sidebar-width) bg-transparent transition-[width] duration-(--dur-pop) ease-linear",
           "group-data-[collapsible=offcanvas]:w-0",
@@ -200,6 +202,7 @@ function Sidebar({
       />
       <div
         data-slot="sidebar-container"
+        style={{ "--sidebar-width": SIDEBAR_WIDTH, ...style } as React.CSSProperties}
         data-side={side}
         className={cn(
           "fixed inset-y-0 z-10 hidden h-[var(--stack-window,100svh)] w-(--sidebar-width) transition-[left,right,width] duration-(--dur-pop) ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",

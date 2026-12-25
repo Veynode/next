@@ -4,7 +4,7 @@ import { GATEWAY } from "@veynode/protocol";
 import { type Options, Usage } from "./arguments";
 import type { AskNode } from "./ask-node";
 import { addressOf } from "./own-gateway";
-import { isYes, type Person } from "./person";
+import { agrees, type Person } from "./person";
 
 /** `code`: without one a page of the gateway hands it over. */
 export type Login = {
@@ -71,29 +71,28 @@ export async function login(
   }
   if (now && !yes && !person)
     throw new Error(`This computer is in ${now.email}'s account. ${NOTHING}. To move it to ${next}'s, add --yes`);
-  if (next !== undefined && person && !yes) {
-    const question = now
-      ? `This computer is in ${now.email}'s account. Move it to ${next}'s? The chats here stay. [y/N] `
-      : `Add this computer to ${next}'s account? [y/N] `;
-    if (!isYes(await person.ask(question))) throw new Error(`${NOTHING}. The code stays good until its time is up`);
+  // Whoever pastes a code has said already that they want this: only what they may not know is asked.
+  if (now && person && !yes) {
+    const question = `This computer is in ${now.email}'s account. Move it to ${next}'s? The chats here stay.`;
+    if (!(await agrees(person, question))) throw new Error(`${NOTHING}. The code stays good until its time is up`);
   }
   if (now) await ask("account/sign_out", {});
 
   const handed = code ?? (await onPage(gateway, wish.name));
   const email = next ?? (await whose(handed));
   // Whoever saw the address of the page can hand over a code too, of an account of their own.
-  if (next === undefined && !yes && !isYes(await person!.ask(`Add this computer to ${email}'s account? [y/N] `)))
+  if (next === undefined && !yes && !(await agrees(person!, `Add this computer to ${email}'s account?`)))
     throw new Error(NOTHING);
   await setName();
   await ask("account/join", { code: handed, gateway });
-  return `This computer is in ${email}'s account. Reach it at ${gateway}`;
+  return `This computer is in ${email}'s account now. Reach it at ${gateway}\nTo take it out again: vn logout`;
 }
 
 export async function logout(yes: boolean, person: Person | undefined, ask: AskNode): Promise<string> {
   const now = await ask("account/read", {});
   if (!now) return "This computer is in no account";
-  const question = `Log out of ${now.email}'s account? Your other devices then do not reach this computer. [y/N] `;
-  if (person && !yes && !isYes(await person.ask(question))) throw new Error(NOTHING);
+  const question = `Log out of ${now.email}'s account? Your other devices then do not reach this computer.`;
+  if (person && !yes && !(await agrees(person, question))) throw new Error(NOTHING);
   await ask("account/sign_out", {});
   return `This computer is not in ${now.email}'s account any more. The chats here stay`;
 }

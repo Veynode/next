@@ -12,6 +12,12 @@
 [data-stack-depth="0"] {
   --stack-page-bg: var(--paper);
 }
+/* How wide the bench is (shell/Sheet.tsx). It changes with each move while its edge is dragged: handed down, it would have
+   the chat and the bench styled again each time. */
+@property --bench {
+  syntax: "*";
+  inherits: false;
+}
 /* How high the line at the top of a page is: a title, or the tabs of the bench beside it. It has 6px over and under its
    buttons, and on a phone 8px. */
 :root {
@@ -96,9 +102,17 @@
 }
 /* But not by what can be pressed in it, or lies over it. Nothing else may say so: of two boxes the later one in the page
    counts, though it has scrolled away under the other, as the links of a talk do under its title. A title moves it too,
-   as in any window: there a chat gets its name in its menu. */
+   as in any window: there a chat gets its name in its menu. A web page whose tab is not in front stays at the window's
+   corner in its full size (WebViews.tsx): nobody sees it, but it would keep all under it from moving the window. */
 :is(header, [role="tablist"]) :is(a, button:not(h1 *), input, [role="tab"]),
-:is(webview, [role="separator"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]) {
+:is(
+  [data-webview]:not([inert]) > webview,
+  [role="separator"],
+  [role="menu"],
+  [role="listbox"],
+  [role="dialog"],
+  [role="alertdialog"]
+) {
   -webkit-app-region: no-drag;
 }
 /* Behind the pages, which is seen for moments only: under Safari's bars until the app has started, and at the foot of
@@ -115,7 +129,8 @@
 [data-stack-page]:not([data-stack-top]) {
   :is([data-slot="skeleton"], .bot-face, .bot-face *),
   [data-slot="trace-spark"] > svg,
-  [data-slot="trace-title"]::after {
+  [data-slot="trace-title"]::after,
+  [data-slot="workflow-strip"] > i::after {
     animation-play-state: paused;
   }
   /* Paused it keeps a picture of its own, and so does all that is drawn after it. */

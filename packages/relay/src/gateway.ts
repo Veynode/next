@@ -82,6 +82,11 @@ export class Gateway {
     const what = path as keyof typeof deviceRequests;
     if (what === "/api/passkeys/open") return await devices.openPasskey(read(deviceRequests[what]));
     if (what === "/api/login/take") return await devices.takeLogin(read(deviceRequests[what]));
+    if (what === "/api/login/asked") return await devices.askedLogin(read(deviceRequests[what]));
+    if (what === "/api/login/ask") {
+      await devices.askLogin(read(deviceRequests[what]), ip);
+      return null;
+    }
     const member = await this.#member(request, ip);
     const { changed, online } = {
       // The others hear of it when they ask next, if not now.

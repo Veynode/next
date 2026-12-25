@@ -36,6 +36,24 @@ export const plainPath = (path: string, windows = isWindows): string => (windows
 /** Of Windows itself: Git brings others of the same name, which know no `C:`. */
 export const ofWindows = (name: string) => join(process.env.SystemRoot ?? "C:\\Windows", "System32", name);
 
+/**
+ * Lets only the person, and Windows itself, into this folder and what is written into it from now on. Windows does not
+ * go by the `mode` of a file: a new one is open to all that its folder is open to, and some programs open the person's
+ * whole folder to accounts of their own. By numbers, as the names are in the language of the computer.
+ */
+export function keepPrivate(folder: string): void {
+  if (!isWindows) return;
+  const run = (name: string, ...args: string[]) =>
+    Bun.spawnSync([ofWindows(name), ...args], { stdin: "ignore", stdout: "pipe", stderr: "ignore", windowsHide: true });
+  const person = /S-1-[\d-]+(?="\s*$)/.exec(run("whoami.exe", "/user", "/fo", "csv", "/nh").stdout.toString())?.[0];
+  if (!person) return console.warn(`${folder} stays as open as it is: Windows does not say who this is`);
+  // First without what was allowed for this folder alone, which the second would leave.
+  run("icacls.exe", folder, "/reset");
+  const all = [person, "S-1-5-18"].map((who) => `*${who}:(OI)(CI)F`);
+  const { success } = run("icacls.exe", folder, "/inheritance:r", "/grant:r", ...all);
+  if (!success) console.warn(`${folder} stays as open as it is: Windows does not let that be changed`);
+}
+
 /** A program the person installed. */
 export const find = (name: string) => Bun.which(name, { PATH: searchPath() });
 

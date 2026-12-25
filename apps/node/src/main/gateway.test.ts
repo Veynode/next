@@ -1,5 +1,14 @@
 import { certify, createHandedKey, createIdentity } from "@veynode/crypto";
-import { AccountClient, askOnPage, readAsking, relayPath, type SignedIn } from "@veynode/link";
+import {
+  AccountClient,
+  askByScan,
+  askOnPage,
+  readAsking,
+  readScanned,
+  relayPath,
+  type SignedIn,
+  wordOfKey,
+} from "@veynode/link";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -140,13 +149,36 @@ test("a computer that asks on the page gets a login code that no other one can o
   const { page, code } = await askOnPage(url, "Mini & co", 5);
   const { key, name } = readAsking(new URL(page).hash)!;
   expect(name).toBe("Mini & co");
-  await phone.client.letIn(key);
+  await phone.client.letIn({ key });
   const { sealed } = (await (
     await globalThis.fetch(`${url}/api/login/take`, { method: "POST", body: JSON.stringify({ to: key }) })
   ).json()) as { sealed: string };
   expect(await (await createHandedKey()).open(sealed)).toBeUndefined();
   await mini.client.join({ code: await code(), gateway: url });
   expect((await phone.client.read())!.devices.map(({ name }) => name).toSorted()).toEqual(["Mini", "Phone"]);
+});
+
+test("a phone that scanned a computer is let in there, and only that one", async () => {
+  const [mac, phone] = [device("computer", "Mac"), device("browser", "Phone")];
+  const gus = "gus@example.com";
+  await mac.client.signUp({ email: gus, password });
+  const { page, key } = await mac.client.showScan();
+  expect(await mac.client.scanned({ key })).toBeNull();
+  const to = readScanned(new URL(page).hash)!;
+  const { word, code } = await askByScan({ gateway: url }, to, "iPhone", 5);
+  // Somebody else who saw the code too neither takes its place nor is let in.
+  expect(await askByScan({ gateway: url }, to, "iPhone", 5).catch(String)).toContain("scanned already");
+  const asker = (await mac.client.scanned({ key }))!;
+  expect([asker.name, wordOfKey(asker.key)]).toEqual(["iPhone", word]);
+  await mac.client.letIn({ key: asker.key });
+  await phone.client.join({ code: await code(), gateway: url });
+  expect((await mac.client.read())!.devices.map(({ name }) => name).toSorted()).toEqual(["Mac", "Phone"]);
+
+  // It never had the password, and still opens the root key; and it goes with the other browsers.
+  expect(phone.store.now()!.keys).not.toHaveProperty("root");
+  expect((await phone.client.loginCode()).code).toStartWith("vn_");
+  await mac.client.changePassword({ current: password, password: "a second long password", others: true });
+  expect(await phone.client.read()).toBeNull();
 });
 
 test("a new password by mail opens the account only with the recovery code, which counts once", async () => {

@@ -31,7 +31,7 @@ export function CodeBlock({ code, language, label, named = false, className }: C
       content={code}
       className={cn("relative", className)}
     >
-      <pre tabIndex={0} role="group" aria-label={label}>
+      <pre role="group" aria-label={label}>
         {tokens && fits
           ? tokens.map((token, i) => (
               <span key={i} style={{ color: token.color }}>

@@ -40,6 +40,7 @@
   /* It has the size of its place, and scrolls when the terminal is larger: another device has set its size. With the
      keyboard up it can be higher than its place. wterm writes a height on it as well. */
   height: var(--shell-height, 100%) !important;
+  contain: size layout; /* for a program that changes a line of a full screen: laid out in here, not from the page's top */
   padding: 4px 6px 4px 20px;
   overflow: auto;
   scrollbar-width: thin;
@@ -72,7 +73,7 @@
 /* What to do with the text that is selected: at the text, but never out of what it is in. */
 [data-slot="selection-bar"] {
   --room: 252px;
-  &:has(> :nth-child(3)) {
+  &:has(> [data-slot="button"]:nth-child(3)) {
     --room: 356px;
     --button-side: 10px; /* a phone of 360px has room for three of them */
   }

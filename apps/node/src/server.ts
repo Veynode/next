@@ -808,6 +808,7 @@ export function serve(options: ServerOptions) {
       await pages.openWindow();
       return null;
     },
+    "window/place": ({ on }) => done(pages.place(on)),
     "desktop/picture": () => desktop.picture(),
     "channel/ack": (params, { data }) => {
       data.channels.get(params.channel)?.ack(params.bytes);
@@ -891,6 +892,9 @@ export function serve(options: ServerOptions) {
     "account/start_over": () => account.startOver(),
     "account/forgot": (params) => done(account.forgot(params)),
     "account/login_code": () => account.loginCode(),
+    "account/show_scan": () => account.showScan(),
+    "account/scanned": (params) => account.scanned(params),
+    "account/let_in": (params) => done(account.letIn(params)),
     "account/peek": (params) => account.peek(params),
     "account/join": (params) => done(account.join(params)),
     "account/change_password": (params) => done(account.changePassword(params)),

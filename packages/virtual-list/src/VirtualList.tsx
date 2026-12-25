@@ -285,6 +285,8 @@ export function VirtualList<T, S extends Samples = {}>(props: VirtualListProps<T
     // Not the list itself: rows that are measured change its height, which the browser would report
     // as a loop ("ResizeObserver loop completed with undelivered notifications").
     sizes.observe(ruler.current!);
+    // Rows that are as wide as they get may lie in an area that still slides wider: it rests only once that does.
+    sizes.observe(around);
     return () => {
       clearTimeout(resting);
       sizes.disconnect();

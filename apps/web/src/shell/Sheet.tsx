@@ -83,14 +83,18 @@ export function Sheet({ page, main, bench }: { page: string | undefined; main: R
     const least = leastOf(Number(columns ?? 1))
     return Math.max(least / width, Math.min(1 - LEAST / width, value))
   }
-  const draw = (value: number) => sheet.current?.style.setProperty("--bench", `${value * 100}cqw`)
+  const width = { "--bench": `${share * 100}cqw` } as CSSProperties
+  /** On the two that are as wide as that: nothing hands it down (app.css). */
+  const draw = (value: number) => {
+    for (const part of [panel.current, panel.current?.firstElementChild as HTMLElement | null | undefined])
+      part?.style.setProperty("--bench", `${value * 100}cqw`)
+  }
   return (
     <div
       ref={sheet}
       data-sheet=""
       // Clipped, not hidden: what takes the focus while it is still outside must not scroll the sheet.
       className="@container relative flex h-full min-h-0 w-full overflow-clip"
-      style={{ "--bench": `${share * 100}cqw` } as CSSProperties}
     >
       <div className={`relative min-w-0 flex-1 ${drawn ? "hidden @min-[720px]:flex" : "flex"}`}>{main}</div>
       {drawn && (
@@ -113,10 +117,13 @@ export function Sheet({ page, main, bench }: { page: string | undefined; main: R
           {/* Kept to the room there is: the share may have been set in a wider window. */}
           <div
             ref={panel}
+            style={width}
             className={`relative min-w-0 flex-1 [--least:360px] has-[[data-columns='2']]:[--least:721px] has-[[data-columns='3']]:[--least:1082px] has-[[data-columns='4']]:[--least:1443px] @min-[720px]:flex-none ${open ? "@min-[720px]:w-[clamp(var(--least),var(--bench),calc(100cqw-360px))]" : "@min-[720px]:w-0"} ${moves ? "duration-(--dur-glide) ease-(--ease-out) motion-reduce:transition-none @min-[720px]:transition-[width] @min-[720px]:starting:w-0" : ""}`}
           >
             {/* As wide as it will be from the start, so that nothing in it is laid out again on the way. */}
-            <div className="h-full @min-[720px]:w-[clamp(var(--least),var(--bench),calc(100cqw-360px))]">{drawn}</div>
+            <div style={width} className="h-full @min-[720px]:w-[clamp(var(--least),var(--bench),calc(100cqw-360px))]">
+              {drawn}
+            </div>
           </div>
         </>
       )}

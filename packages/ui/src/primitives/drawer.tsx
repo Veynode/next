@@ -4,6 +4,25 @@ import * as React from "react"
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { cn } from "cn"
 
+/**
+ * Base UI registers these as the first drawer opens, and the browser then styles the whole page again, between the tap
+ * and the first picture of the menu. Here it happens with the code, exactly as there: a second time does nothing.
+ */
+if (typeof CSS !== "undefined" && "registerProperty" in CSS)
+  for (const [name, syntax, initialValue] of [
+    ["--drawer-swipe-movement-x", "<length>", "0px"],
+    ["--drawer-swipe-movement-y", "<length>", "0px"],
+    ["--drawer-snap-point-offset", "<length>", "0px"],
+    ["--drawer-swipe-progress", "<number>", "0"],
+    ["--drawer-swipe-strength", "<number>", "1"],
+  ] as const) {
+    try {
+      CSS.registerProperty({ name, syntax, inherits: false, initialValue })
+    } catch {
+      // It is there already.
+    }
+  }
+
 type DrawerContextProps = {
   modal: DrawerPrimitive.Root.Props["modal"]
 }

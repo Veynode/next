@@ -129,6 +129,7 @@ export function Composer({
       >
         {top}
         <div
+          data-slot="composer-row"
           className={cn(
             "relative grid items-end gap-x-1.5 gap-y-1",
             add ? "grid-cols-[2.25rem_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1fr)_auto] pl-2",

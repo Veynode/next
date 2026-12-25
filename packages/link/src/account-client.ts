@@ -1,10 +1,12 @@
 import {
   certify,
+  createHandedKey,
   createIdentity,
   createKeptIdentity,
   createLoginSecret,
   createRecoveryCode,
   createRoot,
+  createWrapKey,
   type Identity,
   importWrapKey,
   isCertified,
@@ -32,12 +34,14 @@ import {
   wrapRoot,
 } from "@veynode/crypto";
 import {
+  type AskingDevice,
   type Certificate,
   type Device,
   type DeviceKind,
   type deviceRequests,
   directory as directorySchema,
   type Directory,
+  type HandedLogin,
   type MyAccount,
   type OpenedPasskey,
   type Params,
@@ -47,6 +51,7 @@ import {
 
 import { type Answer, Ask, Refused } from "./gateway-ask";
 import { readGateway, readLogin, writeLogin } from "./login-line";
+import { readAsker, SCAN_MS, scanPage } from "./page-login";
 
 /** What a device keeps of the account it is signed in to. */
 export type SignedIn = {
@@ -62,8 +67,11 @@ export type SignedIn = {
   certificate: Certificate;
   /** The last one that was looked at. */
   directory: Directory;
-  /** A computer has the root key itself. A browser has what opens it, in keys that no script can read. */
-  keys: { root: string } | { wrap: CryptoKey; names: CryptoKey };
+  /**
+   * A computer has the root key itself. A browser has what opens it, in keys that no script can read: the copy that the
+   * gateway has, or, where nobody typed the password, `sealed`, a copy of its own.
+   */
+  keys: { root: string } | { wrap: CryptoKey; names: CryptoKey; sealed?: string };
 };
 
 export type AccountClientOptions = {
@@ -105,6 +113,8 @@ export class AccountClient {
   #hearing = Promise.resolve();
   /** How often the relay has said which devices there are. */
   #news = 0;
+  /** What was shown to be scanned, by its key. */
+  readonly #shown = new Map<string, { until: number; open: (sealed: string) => Promise<string | undefined> }>();
   #names: { root: string; key: Promise<CryptoKey> } | undefined;
 
   constructor(private readonly options: AccountClientOptions) {}
@@ -238,8 +248,31 @@ export class AccountClient {
     return { code: writeLogin({ code: said.code, secret, gateway }), until: said.expiresAt };
   }
 
-  /** Lets in the computer that asks with this key, where `vn login` waits: see `askOnPage`. */
-  async letIn(key: string): Promise<void> {
+  /** For a phone to scan: see `askByScan`. */
+  async showScan(): Promise<Results["account/show_scan"]> {
+    const { gateway } = this.#signedIn();
+    const { publicKey: key, open } = await createHandedKey();
+    for (const [shown, { until }] of this.#shown) if (until < Date.now()) this.#shown.delete(shown);
+    const until = Date.now() + SCAN_MS;
+    this.#shown.set(key, { until, open });
+    return { page: scanPage(gateway, key), key, until };
+  }
+
+  /** The phone that has scanned it. Null: none yet. */
+  async scanned({ key }: Params<"account/scanned">): Promise<AskingDevice | null> {
+    const shown = this.#shown.get(key);
+    if (!shown) throw new Error("This code is not good any more. Show a new one");
+    const { said } = await this.#signedIn()
+      .ask.post<HandedLogin>("/api/login/asked", { to: key })
+      .catch((error: unknown) => {
+        if (!(error instanceof Refused && error.status === 404)) throw error;
+        throw new Error("This gateway is too old for that. It has to be updated first", { cause: error });
+      });
+    return (said && readAsker(await shown.open(said.sealed))) ?? null;
+  }
+
+  /** Lets in the device that asks with this key, where `vn login` or a phone waits: see `askOnPage` and `askByScan`. */
+  async letIn({ key }: Params<"account/let_in">): Promise<void> {
     const { code } = await this.loginCode();
     await this.#signedIn().ask.post("/api/login/hand", { to: key, sealed: await sealHanded(code, key) });
   }
@@ -272,8 +305,11 @@ export class AccountClient {
       await ask.post("/api/auth/change-password", change);
     });
     await this.#keepKeys(root, keys);
+    if (!others) return;
     // The gateway sees now that those have no session any more, and ends what they have open.
-    if (others) await this.read();
+    const { here, devices } = (await this.read()) ?? { devices: [] };
+    // One that was let in by a computer has a session like a computer's, which stays.
+    for (const { id, kind } of devices) if (kind === "browser" && id !== here) await this.removeDevice({ id });
   }
 
   async recoveryCode(): Promise<{ code: string }> {
@@ -458,7 +494,11 @@ export class AccountClient {
         certificate,
         directory,
       },
-      keys: isComputer ? { root } : { wrap: await importWrapKey(keys!.wrapKey), names },
+      keys: isComputer
+        ? { root }
+        : keys
+          ? { wrap: await importWrapKey(keys.wrapKey), names }
+          : { ...(await sealedHere(root)), names },
     });
     this.#pending = undefined;
     // It was signed in already: there it would stay in the list, with a session that is good for a month.
@@ -498,7 +538,9 @@ export class AccountClient {
   async #root(): Promise<string> {
     const { ask, keys, root: publicKey } = this.#signedIn();
     if ("root" in keys) return keys.root;
-    const { root } = (await openWith(await anchorOf(ask), keys.wrap)) ?? {};
+    const root = keys.sealed
+      ? await unwrapRoot(keys.sealed, keys.wrap)
+      : (await openWith(await anchorOf(ask), keys.wrap))?.root;
     if (root && (await isRoot(root, publicKey))) return root;
     // The password was changed on another device: what this one keeps opens nothing any more.
     this.options.store.set(undefined);
@@ -508,7 +550,7 @@ export class AccountClient {
   async #keepKeys(root: string, keys: PasswordKeys): Promise<void> {
     const wrap = await importWrapKey(keys.wrapKey);
     const now = this.#now;
-    if (now && "wrap" in now.keys) this.options.store.set({ ...now, keys: { ...now.keys, wrap } });
+    if (now && "wrap" in now.keys) this.options.store.set({ ...now, keys: { names: now.keys.names, wrap } });
     await this.#passkeysSignIn(root, keys);
   }
 
@@ -556,6 +598,12 @@ async function sessionOfComputer(ask: Ask): Promise<Ask> {
   const { token } = await ask.with(undefined).post("/api/auth/login-code/redeem", { code: said.code });
   await ask.post("/api/auth/sign-out", {});
   return ask.with(token);
+}
+
+/** The root key as a browser keeps it that never had the password. */
+async function sealedHere(root: string): Promise<{ wrap: CryptoKey; sealed: string }> {
+  const wrap = await createWrapKey();
+  return { wrap, sealed: await wrapRoot(root, wrap) };
 }
 
 const openWith = async (anchor: Anchor, key: CryptoKey): Promise<{ root: string; isPending: boolean } | undefined> => {

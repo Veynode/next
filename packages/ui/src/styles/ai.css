@@ -43,7 +43,8 @@
 }
 
 /* The star before what an agent thinks. Its shapes lie side by side, and one of them is seen. They follow one another in
-   steps, as the letters of a terminal would; here too only the transform moves. */
+   steps, as the letters of a terminal would; here too only the transform moves. The steps are written out as places that
+   are held: with steps() Safari has the page move it, and not the compositor, for as long as an agent thinks. */
 [data-slot="trace-spark"] {
   flex: none;
   width: 16px;
@@ -56,12 +57,33 @@
     transform: translateX(calc(-100% * 5 / 6));
   }
   [data-status="running"] > & > svg {
-    animation: spark 0.72s steps(6, jump-none) infinite alternate;
+    animation: spark 0.72s linear infinite alternate;
   }
 }
 @keyframes spark {
-  from {
-    transform: none;
+  0%,
+  16.66% {
+    transform: translateX(0);
+  }
+  16.67%,
+  33.33% {
+    transform: translateX(calc(-100% / 6));
+  }
+  33.34%,
+  50% {
+    transform: translateX(calc(-200% / 6));
+  }
+  50.01%,
+  66.66% {
+    transform: translateX(calc(-300% / 6));
+  }
+  66.67%,
+  83.33% {
+    transform: translateX(calc(-400% / 6));
+  }
+  83.34%,
+  100% {
+    transform: translateX(calc(-500% / 6));
   }
 }
 
@@ -432,7 +454,7 @@
 [data-slot="response"] blockquote {
   font-style: normal;
 
-  > * + * {
+  > :where(:not(:first-child)) {
     margin-top: 10px;
   }
 }
