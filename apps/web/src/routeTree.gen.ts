@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from "./routes/__root"
 import { Route as IndexRouteImport } from "./routes/index"
 import { Route as NewRouteImport } from "./routes/new"
 import { Route as OverviewRouteImport } from "./routes/overview"
+import { Route as RunningRouteImport } from "./routes/running"
 import { Route as ScheduledRouteImport } from "./routes/scheduled"
 import { Route as SettingsRouteImport } from "./routes/settings"
 import { Route as TabsRouteImport } from "./routes/tabs"
@@ -41,6 +42,11 @@ const NewRoute = NewRouteImport.update({
 const OverviewRoute = OverviewRouteImport.update({
   id: "/overview",
   path: "/overview",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RunningRoute = RunningRouteImport.update({
+  id: "/running",
+  path: "/running",
   getParentRoute: () => rootRouteImport,
 } as any)
 const ScheduledRoute = ScheduledRouteImport.update({
@@ -124,6 +130,7 @@ export interface FileRoutesByFullPath {
   "/": typeof IndexRoute
   "/new": typeof NewRoute
   "/overview": typeof OverviewRoute
+  "/running": typeof RunningRoute
   "/scheduled": typeof ScheduledRouteWithChildren
   "/settings": typeof SettingsRouteWithChildren
   "/tabs": typeof TabsRoute
@@ -144,6 +151,7 @@ export interface FileRoutesByTo {
   "/": typeof IndexRoute
   "/new": typeof NewRoute
   "/overview": typeof OverviewRoute
+  "/running": typeof RunningRoute
   "/scheduled": typeof ScheduledRouteWithChildren
   "/settings": typeof SettingsRouteWithChildren
   "/tabs": typeof TabsRoute
@@ -165,6 +173,7 @@ export interface FileRoutesById {
   "/": typeof IndexRoute
   "/new": typeof NewRoute
   "/overview": typeof OverviewRoute
+  "/running": typeof RunningRoute
   "/scheduled": typeof ScheduledRouteWithChildren
   "/settings": typeof SettingsRouteWithChildren
   "/tabs": typeof TabsRoute
@@ -187,6 +196,7 @@ export interface FileRouteTypes {
     | "/"
     | "/new"
     | "/overview"
+    | "/running"
     | "/scheduled"
     | "/settings"
     | "/tabs"
@@ -207,6 +217,7 @@ export interface FileRouteTypes {
     | "/"
     | "/new"
     | "/overview"
+    | "/running"
     | "/scheduled"
     | "/settings"
     | "/tabs"
@@ -227,6 +238,7 @@ export interface FileRouteTypes {
     | "/"
     | "/new"
     | "/overview"
+    | "/running"
     | "/scheduled"
     | "/settings"
     | "/tabs"
@@ -248,6 +260,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   NewRoute: typeof NewRoute
   OverviewRoute: typeof OverviewRoute
+  RunningRoute: typeof RunningRoute
   ScheduledRoute: typeof ScheduledRouteWithChildren
   SettingsRoute: typeof SettingsRouteWithChildren
   TabsRoute: typeof TabsRoute
@@ -275,6 +288,13 @@ declare module "@tanstack/react-router" {
       path: "/overview"
       fullPath: "/overview"
       preLoaderRoute: typeof OverviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/running": {
+      id: "/running"
+      path: "/running"
+      fullPath: "/running"
+      preLoaderRoute: typeof RunningRouteImport
       parentRoute: typeof rootRouteImport
     }
     "/scheduled": {
@@ -441,6 +461,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   NewRoute: NewRoute,
   OverviewRoute: OverviewRoute,
+  RunningRoute: RunningRoute,
   ScheduledRoute: ScheduledRouteWithChildren,
   SettingsRoute: SettingsRouteWithChildren,
   TabsRoute: TabsRoute,

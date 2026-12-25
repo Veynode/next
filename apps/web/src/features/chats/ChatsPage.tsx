@@ -28,6 +28,9 @@ const SessionList = later(getSessionList, <SessionListSkeleton />)
 const UsedComputers = later(async () => (await import("./UsedComputers")).UsedComputers, null)
 
 const CodeNotice = later(async () => (await import("./CodeNotice")).CodeNotice, null)
+/** Counts what runs. Until then its place is there. */
+const RunningRow = later(async () => (await import("./RunningRow")).RunningRow, <li className="h-8" />)
+
 const LostNotice = later(async () => (await import("./LostNotice")).LostNotice, null)
 const PhoneNotice = later(async () => (await import("./PhoneNotice")).PhoneNotice, null)
 const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNotice, null)
@@ -36,9 +39,9 @@ const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNo
 const Content = motion.create(SidebarContent)
 
 /**
- * The app's list: the sidebar on a wide screen, the first page on a phone. New, Search, Overview, Tabs, Scheduled,
- * Marketplace and Settings, then the conversations. On a phone four of them float over the foot of the list, in reach of the thumb: Scheduled and
- * Marketplace are at the top of Settings there, and Overview would have the same chats twice. The list there has the computers, and each chat what it said or asks.
+ * The app's list: the sidebar on a wide screen, the first page on a phone. New, Search, Overview, Tabs, Running,
+ * Scheduled, Marketplace and Settings, then the conversations. On a phone four of them float over the foot of the list, in reach of the thumb: Running,
+ * Scheduled and Marketplace are at the top of Settings there, and Overview would have the same chats twice. The list there has the computers, and each chat what it said or asks.
  * The sidebar can be folded to its icons, and then has the folders of the conversations
  * (`FoldedFolders`); what has no icon hides, with `group-data-[collapsible=icon]:hidden`.
  */
@@ -81,6 +84,7 @@ export function ChatsPage() {
         />
       )}
       <GlobalRow />
+      {!phone && places.some(({ view }) => view.running) && <RunningRow />}
       {!phone && hasScheduled(places) && (
         <NavRow
           page="/scheduled"

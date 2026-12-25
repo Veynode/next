@@ -17,6 +17,7 @@ import type {
   LogPart,
   PastSession,
   QuotaLimit,
+  Running,
   Session,
   SessionEvent,
   SessionState,
@@ -249,6 +250,8 @@ export type NodeMessage =
       sessions: Session[];
       /** Undefined from a browser that is a device by itself: it has no tabs. */
       global?: GlobalTabs;
+      /** Of the chats where something does. What is in `global` is not in it. Undefined from a node before 79, and as `global`. */
+      running?: Running[];
       folderIcons: FolderIcons;
       servers: McpServerInfo[];
       config: Config;
@@ -276,6 +279,8 @@ export type NodeMessage =
   | { event: "session_removed"; sessionId: string }
   /** Its icons, and those of `state` and `hello`, may be left out: see `told-icons.ts`. */
   | { event: "global"; bench: Bench }
+  /** What runs beside a chat has changed. With nothing in it, nothing does any more. */
+  | { event: "running"; running: Running }
   /** All of them, after one changed. */
   | { event: "folder_icons"; folderIcons: FolderIcons }
   /** Those that are installed, after one came or went. */
