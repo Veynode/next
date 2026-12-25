@@ -328,6 +328,11 @@ html[data-pressed] :where(a, button):focus-visible {
   place-content: center;
   /* Away from the name. */
   translate: -2px;
+
+  > * {
+    /* A picture would be made as narrow as the sign, and keep its height. */
+    max-width: none;
+  }
 }
 [data-slot="shine"] {
   background: var(--shine-here, var(--shine));
