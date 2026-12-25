@@ -111,6 +111,11 @@ async function make(): Promise<void> {
   cpSync(join(ROOT, "README.md"), join(folder, "README.md"));
   await pack(folder, undefined, {
     description: "One interface for the coding agents, terminals and desktops on all your computers",
+    // What npm's search goes by. The packages for each system have none: nobody is to install those.
+    keywords: [
+      ...["claude-code", "codex", "opencode", "coding-agent", "ai-agents", "agent-client-protocol", "mcp", "mcp-apps"],
+      ...["remote-desktop", "remote-control", "terminal", "self-hosted", "cli"],
+    ],
     type: "module",
     bin: { vn: "vn.js" },
     optionalDependencies: Object.fromEntries(Object.keys(KINDS).map((kind) => [nameOf(kind), version])),
