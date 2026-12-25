@@ -305,8 +305,8 @@ const requestSchemas = {
   "bench/close": z.object({ sessionId, tabIds: z.array(z.string()).min(1) }),
   /** `to`: its place among the tabs once it is there. */
   "bench/move": z.object({ sessionId, tabId: z.string(), to: z.number().int().min(0) }),
-  /** The tab that was closed last comes back to its place. */
-  "bench/reopen": z.object({ sessionId }),
+  /** The tab that was closed last comes back to its place, or the one with this id. */
+  "bench/reopen": z.object({ sessionId, tabId: z.string().optional() }),
   /** Takes a tab to another session, or to Global or from there, with what runs in it. Only one that `canMove`. */
   "bench/send": z.object({ sessionId, tabId: z.string(), to: sessionId }),
   /**

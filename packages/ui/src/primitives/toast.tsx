@@ -61,7 +61,10 @@ export const toast = {
     const id = manager.add({ title, description: detail, timeout: 0, data: { sticker, isBusy: true } })
     return () => manager.close(id)
   },
-  /** Something is gone, and can still be brought back. `onClose`: the time for that is over, or it was. */
+  /**
+   * Something is gone, and can still be brought back. `onClose`: the time for that is over, or it was. The function that
+   * comes back ends it before.
+   */
   undo: (title: string, onUndo: () => void, onClose: () => void, { sticker, detail }: ToastAbout = {}) => {
     const undo = () => {
       onUndo()
@@ -76,6 +79,7 @@ export const toast = {
       actionProps: { children: "Undo", onClick: undo },
       data: { sticker },
     })
+    return () => manager.close(id)
   },
 }
 

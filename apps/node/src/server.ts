@@ -716,7 +716,7 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "bench/send": (params) => sessions.sendTab(params.sessionId, params.tabId, params.to),
-    "bench/reopen": (params) => sessions.get(params.sessionId).bench.reopen(),
+    "bench/reopen": (params) => sessions.get(params.sessionId).bench.reopen(params.tabId),
     "terminal/create": (params) => sessions.createTerminal(params.agent, params.cwd),
     "terminal/open": async (params, socket) => {
       const { data } = socket;

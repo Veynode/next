@@ -400,6 +400,22 @@ export class NodeStore {
     return this.request("bench/close", { sessionId, tabIds })
   }
 
+  /**
+   * Brings back a tab that was closed. Without a connection it waits for one, at most until then: the node may have closed
+   * it before the connection went, or not at all.
+   */
+  async reopenTab(sessionId: string, tabId: string, until: number): Promise<string> {
+    for (;;) {
+      try {
+        return await this.request("bench/reopen", { sessionId, tabId })
+      } catch (error) {
+        if (!(error instanceof Disconnected)) throw error
+        const isBack = new Promise<true>((resolve) => this.#waiting.push(() => resolve(true)))
+        if (!(await Promise.race([isBack, awake(until - Date.now())]))) throw error
+      }
+    }
+  }
+
   moveTab(sessionId: string, tabId: string, to: number): Promise<null> {
     this.#showTabs(sessionId, (tabs) => {
       const tab = tabs.find(({ id }) => id === tabId)

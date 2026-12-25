@@ -113,9 +113,14 @@ export class Bench {
     this.#set(this.#tabs.map(changed));
   }
 
-  reopen(): string {
-    const last = this.#closed.at(-1);
-    if (!last) throw new Error("There is no closed tab to reopen");
+  /** `id`: not the one that was closed last, but this one. It may never have been closed, or be back already. */
+  reopen(id?: string): string {
+    if (id !== undefined && this.#tabs.some((tab) => tab.id === id)) return id;
+    const last = id === undefined ? this.#closed.at(-1) : this.#closed.find(({ tab }) => tab.id === id);
+    if (!last)
+      throw new Error(
+        id === undefined ? "There is no closed tab to reopen" : "This tab is gone. It could come back for a minute",
+      );
     this.#forget((one) => one === last);
     this.#set(this.#tabs.toSpliced(last.at, 0, last.tab));
     return last.tab.id;
