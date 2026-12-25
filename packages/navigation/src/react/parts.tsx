@@ -7,7 +7,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import { isTextEntry, restsAtEnd, scrollersOf } from "@veynode/keyboard";
+import { INSET_SPACER_ATTRIBUTE, isTextEntry, restsAtEnd, scrollersOf } from "@veynode/keyboard";
 import type { Navigator } from "../navigator";
 import { useAhead, useNavigator, usePage } from "./context";
 
@@ -140,7 +140,7 @@ export function PageScroll({ bottomInset, anchor, children, ...props }: PageScro
       {(bottomInset ?? true) && (
         <div
           aria-hidden="true"
-          data-stack-inset-spacer=""
+          {...{ [INSET_SPACER_ATTRIBUTE]: "" }}
           style={{ height: "var(--stack-inset-bottom, 0px)", flex: "none" }}
         />
       )}

@@ -15,6 +15,7 @@ export {
   typesOnScreen,
   typingInFrame,
 } from "./controller";
+export { INSET_SPACER_ATTRIBUTE } from "./glide";
 export {
   cubicBezier,
   dragDismisses,

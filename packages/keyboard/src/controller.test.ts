@@ -7,6 +7,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
+import { INSET_SPACER_ATTRIBUTE } from "./glide";
+
 // The controller reads the globals when `installKeyboard` runs, so it is imported after they exist.
 let installKeyboard: typeof import("./controller").installKeyboard;
 let avoidKeyboard: typeof import("./controller").avoidKeyboard;
@@ -329,6 +331,58 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     raise(384);
     expect(heldAt(second, 60)).toBe((384 - 40) / 2); // now it is known; this one is moved down to it
     setBleed({ top: 0, bottom: 0 });
+  });
+
+  test("the arrows over the keyboard: held until iOS has looked, with a copy in its place that no form sends", () => {
+    stop = installKeyboard();
+    const form = document.createElement("form");
+    document.body.append(form);
+    const [first, second] = [input("first", form), input("second", form)];
+    second.name = "second";
+    second.value = "words";
+    second.style.opacity = "0.9";
+    rects.set(second, { top: 640, bottom: 680 });
+    first.focus();
+    raise(384);
+    const copies = (): HTMLInputElement[] => [...form.querySelectorAll<HTMLInputElement>("[inert]")];
+
+    second.focus(); // nothing was pressed: it is the arrows
+    advance(130);
+    expect(second.style.transform).toStartWith("translateY(");
+    expect(copies().map(({ id, name, value }) => [id, name, value])).toEqual([["", "", "words"]]);
+    expect(copies()[0]!.getAttribute("form")).toBe("");
+    advance(100);
+    expect([second.style.transform, second.style.opacity, copies().length]).toEqual(["", "0.9", 0]);
+
+    // What is typed, and a keyboard that goes, find the field in its place.
+    first.focus();
+    second.focus();
+    second.dispatchEvent(new Event("input", { bubbles: true }));
+    expect([second.style.transform, copies().length]).toEqual(["", 0]);
+    first.focus();
+    second.focus();
+    second.blur();
+    advance(20);
+    expect([second.style.transform, copies().length]).toEqual(["", 0]);
+
+    document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    second.focus(); // a finger: iOS looks at once
+    expect(copies().length).toBe(0);
+    advance(16);
+    expect(second.style.transform).toBe("");
+
+    // How many copies there are for a focus this long after a key.
+    const after = (key: string, ms: number): number => {
+      first.focus();
+      advance(400);
+      first.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      advance(ms);
+      second.focus();
+      return copies().length;
+    };
+    expect(after("a", 150)).toBe(1); // an arrow right after the last letter
+    expect(after("a", 0)).toBe(0); // the page itself, which goes on to the next field
+    expect(after("Enter", 150)).toBe(0);
   });
 
   test("a field that is already near the top, or in a page that scrolls the window, is left alone", () => {
@@ -2184,6 +2238,16 @@ describe("drawn by the browser", () => {
       document.body.replaceChildren();
       viewport.set(714);
     }
+  });
+
+  test("the empty box that keeps the bottom inset slides over anything: nothing of it is seen", () => {
+    const { rows, bar, field } = chat();
+    rows.parentElement!.removeAttribute("data-stack-scroll");
+    bar.style.backgroundColor = "transparent";
+    bar.setAttribute(INSET_SPACER_ATTRIBUTE, "");
+    field.focus();
+    viewport.set(384);
+    expect(slides.length).toBe(1);
   });
 
   test("uninstalled on the way, nothing of it is left", () => {
