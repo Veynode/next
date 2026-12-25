@@ -14,7 +14,7 @@ import {
   wordsThatShine,
   openModels,
 } from "@veynode/chat"
-import { atRest } from "@veynode/chat/log"
+import { atRest, withComing } from "@veynode/chat/log"
 import { usePage, useStackState } from "@veynode/navigation/react"
 import { type BenchTab, type Mention, type PromptContent, type Session, tabOfTakeover } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
@@ -306,13 +306,16 @@ function SessionTalk({
   ComponentProps<typeof Talk>,
   "timeline" | "readable" | "history" | "onEarlier" | "onLater" | "onToEnd" | "earlierComes" | "inline"
 >) {
-  const { timeline, loaded, readable, history } = useSession(sessionId, usePage().active)
+  const { timeline, coming, loaded, readable, history } = useSession(sessionId, usePage().active)
   const place = usePlace(sessionId)
   const { node, view } = place
   const gone = isGone(place)
   // Its computer is away: what is here may be days old.
   const isOld = readable && (!loaded || gone)
-  const shown = useMemo(() => (isOld ? atRest(timeline) : timeline), [timeline, isOld])
+  const shown = useMemo(() => {
+    const all = withComing(timeline, coming)
+    return isOld ? atRest(all) : all
+  }, [timeline, coming, isOld])
   const inTalk = useAppInTalk(sessionId, loaded ? timeline : undefined)
   useShownBeside(sessionId, loaded ? timeline : undefined, talk.onShown)
   useAtWorkBeside(sessionId)

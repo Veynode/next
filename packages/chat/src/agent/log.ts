@@ -4,6 +4,7 @@ export { copySize } from "./picture-size"
 export { hasSteps } from "./rows"
 export {
   atRest,
+  type ComingPrompt,
   cutAfter,
   emptyTimeline,
   extend,
@@ -20,6 +21,7 @@ export {
   type ToolItem,
   type Whole,
   wholeOf,
+  withComing,
 } from "./timeline"
 export { haveRead, haveSent, nothingUnsent, promptOf, sendAll, sendingBack, type Unsent } from "./unsent"
 export type { ChatApp, ChatEdit } from "../apps/bridge"

@@ -405,6 +405,24 @@ export function extend(timeline: Timeline, events: SessionEvent[]): Timeline {
   return next
 }
 
+/** What the person has just sent, before the log has it. */
+export type ComingPrompt = { id: string; at: number; content: ContentBlock[] }
+
+/** With what was just sent at its end, as if the log had it. Its item has the same id then, and stays where it is. */
+export function withComing(timeline: Timeline, coming: ComingPrompt[]): Timeline {
+  if (coming.length === 0 || timeline.cut) return timeline
+  const { seq } = timeline
+  const all = extend(
+    timeline,
+    coming.map((prompt, i) => ({ type: "prompt", seq: seq + 1 + i, ...prompt })),
+  )
+  // Its place in the log is not known yet, so nothing can be done with that.
+  const items = all.items.map((item) =>
+    item.kind === "prompt" && item.seq > seq ? { ...item, fixed: true as const } : item,
+  )
+  return { ...all, items }
+}
+
 /** A timeline while entries are put into it. */
 type Growing = Timeline & {
   /** How many items it had before. */
@@ -502,6 +520,7 @@ function add(timeline: Growing, event: SessionEvent): void {
         timeline,
         {
           ...base,
+          id: event.id ?? base.id,
           kind: "prompt",
           at: event.at,
           ...said,

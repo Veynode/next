@@ -12,6 +12,8 @@ import {
   type Update,
 } from "@veynode/protocol"
 
+import { withComing } from "@veynode/chat/log"
+
 import type { KeptTalk, KeptTalks } from "./kept-talks"
 import { NodeStore } from "./node"
 import { openAt, opensAt, readingPlace } from "./reading"
@@ -1021,6 +1023,54 @@ test("what is sent from further up is there, also when the reader scrolls on mea
   expect(socket!.sent).toHaveLength(5)
   place.onPositionChange?.(undefined)
   place.onAtEndChange?.(true)
+})
+
+test("what is sent is in the talk at once, and is the same row when the log has it", async () => {
+  const { store, sockets } = setup()
+  store.subscribeSession("s", () => {})
+  const [socket] = sockets
+  socket!.hello()
+  socket!.say({ id: 1, result: { state, events: [say(1, "a")] } })
+  await settled()
+  const shown = () => {
+    const { timeline, coming, state } = store.session("s")
+    return { talk: withComing(timeline, coming).items.map(({ id }) => id), waits: state.queue.map(({ id }) => id) }
+  }
+  const send = (text: string) => {
+    const sent = store.prompt("s", [{ type: "text", text }]).catch(() => {})
+    const { id, params } = socket!.sent.at(-1)!
+    return { sent, id, prompt: String(params.id) }
+  }
+  const one = send("one")
+  expect(shown()).toEqual({ talk: ["1", one.prompt], waits: [] })
+  // The agent is at work with the first one, or will be.
+  const two = send("two")
+  expect(shown()).toEqual({ talk: ["1", one.prompt], waits: [two.prompt] })
+  const entry = (seq: number, id: string, text: string): SessionEvent => ({
+    ...{ seq, at: seq, type: "prompt", id },
+    content: [{ type: "text", text }],
+  })
+  socket!.say({ event: "log", sessionId: "s", entries: [entry(2, one.prompt, "one")] })
+  expect(shown()).toEqual({ talk: ["1", one.prompt], waits: [two.prompt] })
+  expect(store.session("s").coming).toEqual([])
+  socket!.say({
+    event: "log",
+    sessionId: "s",
+    entries: [{ ...entry(3, two.prompt, "two"), waited: true } as SessionEvent],
+  })
+  expect(shown()).toEqual({ talk: ["1", one.prompt, two.prompt], waits: [] })
+  socket!.say({ event: "log", sessionId: "s", entries: [{ seq: 4, at: 4, type: "turn_end", stopReason: "end_turn" }] })
+  await drawn()
+  const three = send("three")
+  expect(shown().talk).toContain(three.prompt)
+  socket!.say({ id: three.id, error: "A file is not there any more" })
+  await three.sent
+  expect(shown()).toEqual({ talk: ["1", one.prompt, two.prompt], waits: [] })
+  // It was at work with something else that this page did not know of yet.
+  const four = send("four")
+  const queue = [{ id: four.prompt, content: [] }]
+  socket!.say({ event: "state", sessionId: "s", state: { queue } })
+  expect(shown()).toEqual({ talk: ["1", one.prompt, two.prompt], waits: [four.prompt] })
 })
 
 test("what an agent writes out of the reader's sight waits a little, a question and older parts do not", async () => {

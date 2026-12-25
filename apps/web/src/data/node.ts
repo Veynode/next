@@ -7,6 +7,7 @@ import {
   type Method,
   type Notice,
   type Params,
+  PROMPT_IDS_SINCE,
   type PromptContent,
   type Results,
   type Session,
@@ -290,12 +291,16 @@ export class NodeStore {
   }
 
   prompt(sessionId: string, prompt: PromptContent[]): Promise<void> {
-    return this.#sessions.atEnd(sessionId, () => this.#send(sessionId, prompt))
-  }
-
-  #send(sessionId: string, prompt: PromptContent[]): Promise<null> {
     const id = madeId()
-    return this.#surely(() => this.request("session/prompt", { sessionId, prompt, id }), AWAY_MS)
+    // From an older node it would be there twice.
+    const knowsAgain = this.#known.protocol >= PROMPT_IDS_SINCE
+    const takeAway = knowsAgain ? this.#sessions.expect(sessionId, id, prompt) : () => {}
+    return this.#sessions.atEnd(sessionId, () =>
+      this.#surely(() => this.request("session/prompt", { sessionId, prompt, id }), AWAY_MS).catch((error: unknown) => {
+        takeAway()
+        throw error
+      }),
+    )
   }
 
   /** Sends this in the place of a prompt. Done when what came of that one is gone here, too. */
