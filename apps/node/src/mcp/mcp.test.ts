@@ -205,25 +205,31 @@ async function browser() {
   /** The first entry of the log of this type, of those that fit. */
   const entry = <T extends SessionEntry["type"]>(
     type: T,
-    fits: (entry: Extract<SessionEntry, { type: T }>) => boolean = () => true,
+    fits: (entry: SessionEvent & Extract<SessionEntry, { type: T }>) => boolean = () => true,
   ) =>
     find((message) => {
       if (!("event" in message) || message.event !== "log") return undefined;
       return message.entries.find((one): one is SessionEvent & Extract<SessionEntry, { type: T }> => {
-        return one.type === type && fits(one as unknown as Extract<SessionEntry, { type: T }>);
+        return one.type === type && fits(one as unknown as SessionEvent & Extract<SessionEntry, { type: T }>);
       });
     });
   const forget = () => void heard.splice(0);
-  /** A turn, and what the agent said in it. */
+  /** A turn, and what the agent said in it: not in the one before, which may end only now. */
   const turn = async (sessionId: string, text: string): Promise<unknown> => {
     forget();
-    await ask("session/prompt", { sessionId, id: crypto.randomUUID(), prompt: [{ type: "text", text }] });
-    await entry("turn_end");
-    const said = await entry("update", ({ update }) => update.sessionUpdate === "agent_message_chunk");
-    const { update } = said;
-    return update.sessionUpdate === "agent_message_chunk" && update.content.type === "text"
-      ? JSON.parse(update.content.text)
-      : undefined;
+    const mine = crypto.randomUUID();
+    await ask("session/prompt", { sessionId, id: mine, prompt: [{ type: "text", text }] });
+    const begin = (await entry("prompt", (one) => one.id === mine)).seq;
+    const end = (await entry("turn_end", (one) => one.seq > begin)).seq;
+    // It may come in parts.
+    const said = heard
+      .flatMap((message) => ("event" in message && message.event === "log" ? message.entries : []))
+      .flatMap((one) => (one.type === "update" && one.seq > begin && one.seq < end ? [one.update] : []))
+      .map((one) =>
+        one.sessionUpdate === "agent_message_chunk" && one.content.type === "text" ? one.content.text : "",
+      )
+      .join("");
+    return said ? JSON.parse(said) : undefined;
   };
   await find((message) => ("event" in message && message.event === "hello" ? true : undefined));
   return { ask, heard, find, entry, forget, turn };
