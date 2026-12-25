@@ -69,18 +69,18 @@ export async function searchChats(
 }
 
 /**
- * Finds all the messages of one chat that have each of the words, oldest first. When none has them all, those that have the
- * most of them, as `searchChats` does: the others may be in what the chat is called. It fails when it is not to go on: some
- * of them would look like all.
+ * Finds all the messages of one chat that have each of the words, oldest first. It fails when it is not to go on: some of
+ * them would look like all. `orMost`: when none has them all, those that have the most of them, as `searchChats` does. The
+ * others may be in what the chat is called.
  */
 export async function findInChat(
   log: string,
   text: string,
-  signal?: AbortSignal,
+  { orMost = false, signal }: { orMost?: boolean | undefined; signal?: AbortSignal } = {},
 ): Promise<{ found: FoundMessage[]; more?: true }> {
   const words = wordsIn(text);
   let found: FoundMessage[] = [];
-  let most = 1;
+  let most = orMost ? 1 : Math.max(1, words.length);
   let more = false;
   /** An answer to a question may come while a message goes on that began before it. */
   const newest = () => {

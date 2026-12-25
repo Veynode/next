@@ -664,13 +664,13 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
   "store/apps": () => [],
   "store/picture": () => null,
   "session/search": () => ({ found: [] }),
-  "session/find": ({ sessionId, text }, pc) => {
+  "session/find": ({ sessionId, text, orMost }, pc) => {
     const words = wordsIn(text);
     const said = messagesOf(find(pc, sessionId).events).map(({ seq, at, text }) => {
       const low = folded(text);
       return { seq, at, has: words.filter((word) => low.includes(word)).length };
     });
-    const most = Math.max(1, ...said.map(({ has }) => has));
+    const most = Math.max(1, ...(orMost ? said.map(({ has }) => has) : [words.length]));
     return { found: said.flatMap(({ seq, at, has }) => (has === most ? [{ seq, at }] : [])) };
   },
   "agent/size": () => null,

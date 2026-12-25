@@ -220,10 +220,11 @@ const requestSchemas = {
     after: z.object({ at: z.number(), id: z.string() }).optional(),
   }),
   /**
-   * All the messages of one chat, of those that `session/search` looks through, that have each of the words, or when none
-   * has them all, those that have the most of them. The newest 1000 at most. The next one of a page ends the one before.
+   * All the messages of one chat, of those that `session/search` looks through, that have each of the words. `orMost`:
+   * when none has them all, those that have the most of them. The newest 1000 at most. The next one of a page ends the one
+   * before.
    */
-  "session/find": z.object({ sessionId, text: z.string().trim().min(1).max(200) }),
+  "session/find": z.object({ sessionId, text: z.string().trim().min(1).max(200), orMost: z.boolean().optional() }),
   /** All the log has of one tool call, with its long texts. */
   "session/call": z.object({ sessionId, toolCallId: z.string() }),
   /** No more new entries, please. */

@@ -13,7 +13,7 @@ import type { Told } from "./history";
 import type { KnownAgents } from "./known-agents";
 import { Letters } from "./letters";
 import { AgentSession, type Offer, type Start } from "./session";
-import { findInChat, searchChats } from "./search";
+import { searchChats } from "./search";
 import { modelsIn, onlyReading, readsNever, type Setting } from "./session-state";
 import { TerminalSession } from "./terminal-session";
 
@@ -257,13 +257,6 @@ export class Sessions {
     const chats = this.list().filter(({ parentSessionId, run }) => parentSessionId === undefined && !run);
     const namesOf = ({ agent = "" }: Session) => [this.#agents.find(agent)?.name ?? "", computer];
     return searchChats(chats, { text, after, namesOf, logOf: (id) => this.#store.logOf(id), signal });
-  }
-
-  /** In what is said until now, of which the disk has the last words only later. */
-  findIn({ sessionId, text }: Params<"session/find">, signal: AbortSignal): ReturnType<typeof findInChat> {
-    const session = this.get(sessionId);
-    if (!session.draft) session.write();
-    return findInChat(this.#store.logOf(sessionId), text, signal);
   }
 
   /**

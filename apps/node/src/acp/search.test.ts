@@ -108,7 +108,8 @@ test("what was put into a prompt is not what the person typed", () => {
   expect(text('<file-selection path="a.ts">\ncode\n</file-selection>\nWhat is it?')).toBe("What is it?");
 });
 
-const seqsIn = async (id: string, text: string) => (await findInChat(logOf(id), text)).found.map(({ seq }) => seq);
+const seqsIn = async (id: string, text: string, orMost = false) =>
+  (await findInChat(logOf(id), text, { orMost })).found.map(({ seq }) => seq);
 
 test("all the messages of a chat with the words are found, oldest first, each where it begins", async () => {
   chat("a", [
@@ -134,11 +135,13 @@ test("all the messages of a chat with the words are found, oldest first, each wh
   expect(await findInChat(logOf("none"), "cafe")).toEqual({ found: [] });
 });
 
-test("where no message has all of the words, those with the most of them are found", async () => {
+test("where no message has all of the words, none is found, or on demand those with the most of them", async () => {
   chat("a", [asked("header"), said("a header and a button"), did("x"), said("button, header"), end, asked("button")]);
-  expect(await seqsIn("a", "header button shop")).toEqual([2, 4]);
+  expect(await seqsIn("a", "header button shop")).toEqual([]);
+  expect(await seqsIn("a", "header button shop", true)).toEqual([2, 4]);
+  expect(await seqsIn("a", "header button", true)).toEqual([2, 4]);
   expect(await seqsIn("a", "header")).toEqual([1, 2, 4]);
-  expect(await seqsIn("a", "shop")).toEqual([]);
+  expect(await seqsIn("a", "shop", true)).toEqual([]);
   // A mark alone is no word.
   expect(await seqsIn("a", "\u0301")).toEqual([]);
 });
@@ -176,7 +179,7 @@ test("of very many the newest are found, and it says that there are more", async
 test("what is not looked for any more has no answer, as some would look like all", async () => {
   chat("a", [asked("same")]);
   const stop = new AbortController();
-  const answer = findInChat(logOf("a"), "same", stop.signal);
+  const answer = findInChat(logOf("a"), "same", { signal: stop.signal });
   stop.abort();
   await expect(answer).rejects.toThrow("Something else");
 });

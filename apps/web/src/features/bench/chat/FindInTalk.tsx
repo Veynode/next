@@ -46,7 +46,9 @@ export function FindInTalk({
   }, [text])
   // What is said while the reader is further up may not be here: the list of chats tells of it, too.
   const said = `${session.status} ${session.said} ${useOfSession(sessionId, ({ timeline }) => lastSaid(timeline))}`
-  const { data } = useQuery(findQuery(sessionId, asked, said))
+  /** They are still those of the search over all chats, which looks at titles, too. */
+  const orMost = finding.seq !== undefined && asked === finding.text.trim()
+  const { data } = useQuery(findQuery(sessionId, asked, said, orMost))
   const found = asked ? data?.found : undefined
   /** The entry of the message that is shown. */
   const [now, setNow] = useState(finding.seq)
