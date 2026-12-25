@@ -1,7 +1,6 @@
 import type { Session } from "@veynode/protocol"
 import { Link, useMode, useStackState } from "@veynode/navigation/react"
 import {
-  Button,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -19,7 +18,7 @@ import {
 } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useAtom } from "jotai"
-import { ArchiveIcon, ChevronDownIcon, MousePointerClickIcon, SearchIcon } from "lucide-react"
+import { ArchiveIcon, ChevronDownIcon, MousePointerClickIcon } from "lucide-react"
 import { type KeyboardEvent, memo, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { useNodes } from "../../data/node"
@@ -216,8 +215,7 @@ export function SessionList() {
       />
     )
   return (
-    <SidebarGroup ref={box} className={folders.length > 0 ? BESIDE_SEARCH : undefined}>
-      {folders.length > 0 && <SearchButton />}
+    <SidebarGroup ref={box}>
       <SidebarMenu
         render={<Reorder.Group ref={list} as="ul" axis="y" values={keys} onReorder={(ids) => hands.order(ids)} />}
       >
@@ -243,28 +241,6 @@ export function SessionList() {
       <ArchivedRow count={sessions.filter(isArchived).length} />
       <FirstTalk />
     </SidebarGroup>
-  )
-}
-
-/** The first folder leaves room for it. */
-const BESIDE_SEARCH = "[&>ul>li:first-child_[data-folder]]:pr-10 max-md:[&>ul>li:first-child_[data-folder]]:pr-12"
-
-/** In the line of the first folder: the list has no other above it. */
-function SearchButton() {
-  const navigator = useAppNavigator()
-  return (
-    <span className="absolute top-2 right-2 z-1 flex h-8 items-center max-md:h-11">
-      <Button
-        variant="ghost"
-        size="icon"
-        className="text-muted-foreground"
-        aria-label="Search chats"
-        title="Search chats"
-        onClick={() => navigator.openOverlay("search")}
-      >
-        <SearchIcon />
-      </Button>
-    </span>
   )
 }
 

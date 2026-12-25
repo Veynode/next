@@ -93,6 +93,8 @@ const BELL =
   "M32 6a4.5 4.5 0 0 1 4.5 4.5v.8C44.5 13.2 49.5 20 49.5 28.5c0 7.5 1.8 11 5 14.2a3.7 3.7 0 0 1-2.6 6.3H40.5a8.5 8.5 0 0 1-17 0H12.1a3.7 3.7 0 0 1-2.6-6.3c3.2-3.2 5-6.7 5-14.2c0-8.5 5-15.3 13-17.2v-.8A4.5 4.5 0 0 1 32 6Z"
 const ROBOT =
   "M20 17h9.5v-4.2a4.5 4.5 0 1 1 5 0V17H44a10 10 0 0 1 10 10v2h.5a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4H54v1a10 10 0 0 1-10 10H20a10 10 0 0 1-10-10v-1h-.5a4 4 0 0 1-4-4v-7a4 4 0 0 1 4-4h.5v-2a10 10 0 0 1 10-10Z"
+const LENS = "M27 7a19.5 19.5 0 0 1 0 39a19.5 19.5 0 0 1 0-39Z"
+const HANDLE = "M44.2 36.4L55.4 47.6A5.5 5.5 0 0 1 47.6 55.4L36.4 44.2Z"
 const POINTER =
   "M8.6 15.8A5.5 5.5 0 0 1 15.8 8.6L51.8 22.8A5 5 0 0 1 52.1 32L39.5 38A3 3 0 0 0 38 39.5L32 52.1A5 5 0 0 1 22.8 51.8Z"
 
@@ -106,6 +108,16 @@ const filesTo = <Of>(of: (mark: (typeof fileMarks)[FileKind], nth: number) => Of
 
 export const drawings = {
   ...filesTo(({ marks }, nth): Drawing => ({ tilt: nth % 2 ? 5 : -5, sil: PAGE, art: page(marks) })),
+  search: {
+    tilt: -4,
+    sil: LENS + HANDLE,
+    art: ([m, s, l]) =>
+      `<path d="${HANDLE}" fill="${s}"/><path d="${LENS}" fill="${m}"/>` +
+      `<path d="M27 46A19.5 19.5 0 0 0 46.2 30H7.8A19.5 19.5 0 0 0 27 46Z" fill="${s}"/>` +
+      `<circle cx="27" cy="26.5" r="12.5" fill="${l}"/>` +
+      `<path d="M15.8 32a12.5 12.5 0 0 0 22.4 0Z" fill="#fff" opacity=".35"/>` +
+      shine("M19 24.5a8.4 8.4 0 0 1 6-6"),
+  },
   laptop: {
     tilt: -6,
     sil: "M16 13h32a4 4 0 0 1 4 4v23h5v3a5 5 0 0 1-5 5H12a5 5 0 0 1-5-5v-3h5V17a4 4 0 0 1 4-4Z",
@@ -445,6 +457,7 @@ export const defaultColor: Record<StickerKind, StickerColor> = {
   git: "orange",
   gear: "slate",
   newChat: "sage",
+  search: "lagoon",
   store: "steel",
   daylight: "yellow",
   bell: "clay",
