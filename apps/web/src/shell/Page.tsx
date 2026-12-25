@@ -97,7 +97,7 @@ export function TitleBar(props: TitleBarProps) {
                 <button
                   type="button"
                   title="Rename"
-                  className="-mx-1 block max-w-[calc(100%+8px)] cursor-pointer truncate rounded-sm px-1 py-1 outline-none hover:bg-muted max-md:py-2.5"
+                  className="-mx-1 block max-w-[calc(100%+8px)] truncate rounded-sm px-1 py-1 outline-none hover:bg-muted max-md:py-2.5"
                   onClick={onTitle}
                 >
                   {title}

@@ -815,7 +815,10 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   line-height: 20px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  cursor: default;
+  /* One that only says something. */
+  &:not(button) {
+    cursor: default;
+  }
 
   &:is([aria-expanded="true"], :focus-visible) {
     color: var(--foreground);
@@ -908,7 +911,6 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   line-height: 20px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  cursor: default;
 
   @media (hover: hover) {
     &:hover {
@@ -1485,7 +1487,6 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   border-radius: var(--corner-notice);
   background: var(--muted);
   font-weight: 500;
-  cursor: default;
   transition: background var(--dur-tint) var(--ease-out);
 }
 [data-slot="add-source"]:active {

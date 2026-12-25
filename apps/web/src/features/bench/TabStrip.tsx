@@ -314,7 +314,7 @@ function Tab(props: TabProps) {
         tabIndex={selected ? 0 : -1}
         className={[
           "group/tab relative flex max-w-[178px] min-w-0 flex-none items-center pr-1.5 pl-2 text-sm",
-          "cursor-default outline-none select-none [-webkit-touch-callout:none]",
+          "outline-none select-none [-webkit-touch-callout:none]",
           selected || up ? "bg-muted" : "text-muted-foreground hover:bg-muted/60",
           up ? "shadow-sm" : "",
           out ? "opacity-0" : "",

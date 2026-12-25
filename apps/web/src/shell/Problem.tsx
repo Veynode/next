@@ -10,7 +10,7 @@ export function Problem({ reason, children }: { reason: ReactNode; children: str
         render={
           <Badge
             render={<button type="button" />}
-            className="relative cursor-pointer overflow-visible after:absolute after:-inset-[11px]"
+            className="relative overflow-visible after:absolute after:-inset-[11px]"
           />
         }
       >
