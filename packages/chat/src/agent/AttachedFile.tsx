@@ -13,7 +13,8 @@ export type AttachedFileProps = {
   app?: string | undefined
   /** Not a file: what it is, and its sticker. */
   detail?: string | undefined
-  sticker?: StickerKind | undefined
+  /** Null: something else stands before it. */
+  sticker?: StickerKind | null | undefined
   className?: string | undefined
 }
 
@@ -27,7 +28,9 @@ export function AttachedFile(props: AttachedFileProps) {
       data-slot="attached-file"
       className={cn("flex max-w-full min-w-0 items-center gap-2.5 rounded-2xl", className)}
     >
-      {app === undefined ? <Sticker kind={sticker ?? fileSticker(name)} size={32} /> : appIcon(app, 32)}
+      {app !== undefined
+        ? appIcon(app, 32)
+        : sticker !== null && <Sticker kind={sticker ?? fileSticker(name)} size={32} />}
       <span className="flex min-w-0 flex-col text-sm">
         <span className="truncate font-medium" title={path ?? name}>
           {name}

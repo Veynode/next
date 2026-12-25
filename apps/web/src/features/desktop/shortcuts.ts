@@ -153,6 +153,8 @@ export type ChatBeside = {
   show: () => void
   /** Of all that is shown now. */
   picture: () => Promise<Blob>
+  /** Where on the screen it is shown. */
+  place: () => DOMRect | undefined
   /** Undefined: that computer takes no pictures of single windows. */
   windows: (() => Promise<DesktopWindow[]>) | undefined
   capture: (window: string) => Promise<DesktopPicture>

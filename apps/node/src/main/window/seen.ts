@@ -1,4 +1,4 @@
-import type { WebAllow, WebLoginAnswer, WindowSaid } from "@veynode/protocol";
+import type { ScreenBox, WebAllow, WebLoginAnswer, WindowSaid } from "@veynode/protocol";
 import {
   app,
   BrowserWindow,
@@ -24,6 +24,7 @@ import { join } from "node:path";
 import { askInApp, browsing, HERE, PARTITION } from "./browsing";
 import { ask } from "./ask";
 import { answerWants, showsWants, systemLets } from "./devices";
+import { Flight } from "./flight";
 import { isActedOn, letGo, wrote } from "./hand";
 import { answerLogin, showsLogins } from "./logins";
 import { openContextMenu } from "./menus";
@@ -51,8 +52,21 @@ function showWindow(opened: BrowserWindow): void {
   app.focus({ steal: true });
 }
 
+/** The picture that is on its way into the window. */
+let flight: Flight | undefined;
+
 /** The node has something for the web app. With `front` the person is to see it at once. */
-export function sayInWindow({ said, front }: { said: WindowSaid; front: boolean }): void {
+export async function sayInWindow({ said, front }: { said: WindowSaid; front: boolean }): Promise<void> {
+  if ("command" in said && said.command === "shot-begins") {
+    flight?.end();
+    flight = window && Flight.begin(said.shot, said.at);
+    return;
+  }
+  if ("command" in said && said.command === "shot") {
+    const { picture } = said;
+    if (picture) await flight?.show(`data:${picture.mimeType};base64,${picture.data}`);
+    else flight?.end();
+  }
   if (front && window) showWindow(window);
   say(said);
 }
@@ -266,6 +280,16 @@ ipcMain.handle("send", async (event, id: number, method: string, params: object)
   if (method === "Veynode.inUse") return { is: isInUse(guest, (params as { ms: number }).ms) };
   if (!guest.debugger.isAttached()) guest.debugger.attach("1.3");
   return await ask(guest, method, params);
+});
+ipcMain.handle("land", async ({ senderFrame }, shot: string, to: ScreenBox | undefined) => {
+  if (!window || senderFrame !== window.webContents.mainFrame || flight?.shot !== shot) return;
+  const landing = flight;
+  flight = undefined;
+  if (!to) return landing.end();
+  const { x, y, width, height } = to;
+  const at = window.getContentBounds();
+  const zoom = window.webContents.getZoomFactor();
+  await landing.land({ x: at.x + x * zoom, y: at.y + y * zoom, width: width * zoom, height: height * zoom });
 });
 ipcMain.on("theme", ({ senderFrame }, theme: "system" | "light" | "dark") => {
   if (window !== undefined && senderFrame === window.webContents.mainFrame) nativeTheme.themeSource = theme;

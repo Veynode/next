@@ -14,14 +14,33 @@ export type Unsent = {
   sending: Sending[]
 }
 /** Its file may never come, as one of a cloud that is not on the device. */
-export type Reading = { name: string; giveUp: () => void }
+export type Reading = {
+  name: string
+  giveUp: () => void
+  /** It takes the place of this one, which is shown until then. */
+  to?: Attachment | undefined
+}
 export type Sending = Pick<Unsent, "text" | "attached"> & { failed?: true }
 export const nothingUnsent: Unsent = { text: "", attached: [], starting: false, reading: [], sending: [] }
 
 /** A file was read. Nobody wants it any more when it was given up, or everything was emptied since. */
 export function haveRead(now: Unsent, one: Reading, attached: Attachment[] = []): Unsent {
   if (!now.reading.includes(one)) return now
-  return { ...now, reading: now.reading.filter((other) => other !== one), attached: [...now.attached, ...attached] }
+  const reading = now.reading.filter((other) => other !== one)
+  if (one.to && attached.length > 0) return replaced({ ...now, reading }, one.to, attached)
+  return { ...now, reading, attached: [...now.attached, ...attached] }
+}
+
+/** Others take the place of one. With none it goes, and what was still being read for it. */
+export function replaced(now: Unsent, one: Attachment, by: Attachment[] = []): Unsent {
+  return {
+    ...now,
+    attached: now.attached.flatMap((other) => (other === one ? by : [other])),
+    // The same object, by which whoever reads it finds it again.
+    reading: now.reading.flatMap((other) =>
+      other.to !== one ? [other] : by[0] ? [Object.assign(other, { to: by[0] })] : [],
+    ),
+  }
 }
 
 /** What was on its way is to be sent again, before what was written since. */
@@ -48,7 +67,7 @@ export function haveSent(now: Unsent, one: Sending, arrived: boolean): Unsent {
 /** What the agent is told with it. */
 export const promptOf = ({ text, attached }: Pick<Unsent, "text" | "attached">): PromptContent[] => [
   ...(text ? [{ type: "text" as const, text }] : []),
-  ...attached.map(({ content }) => content),
+  ...attached.flatMap(({ content, pictures = [] }) => [content, ...pictures]),
 ]
 
 /** Sends what is in the composer, which is empty from then on. It is there again when it did not arrive. */

@@ -1,7 +1,7 @@
 import { linkedPicture, mediaType } from "@veynode/protocol"
 import { Bubble, BubbleContent, Message, MessageContent } from "@veynode/ui"
 import { type DrawLinked, DrawLinkedContext, MessageResponse } from "@veynode/ui/markdown"
-import { memo, use, useCallback } from "react"
+import { memo, type ReactNode, use, useCallback } from "react"
 
 import { ThinkingLine } from "../parts/ThinkingLine"
 import { TimeMark } from "../parts/TimeMark"
@@ -10,7 +10,7 @@ import { SaidText } from "./mentions"
 import { FailureCard, NoticeLine } from "./NoticeLine"
 import { useKept } from "../parts/kept"
 import { DrawLinkedPictureContext, OpenMediaContext, pictureId } from "./pictures"
-import { MadePictures, type OnPicture, Picture } from "./PictureTiles"
+import { CardPicture, MadePictures, type OnPicture, Picture } from "./PictureTiles"
 import { PlanList } from "./PlanList"
 import { QuestionCard } from "./QuestionCard"
 import type { Row } from "./rows"
@@ -25,6 +25,7 @@ import { TakeoverStep } from "./TakeoverStep"
 import { ThinkingContext } from "./thinking"
 import {
   isWorkflow,
+  loosePictures,
   type PromptItem,
   type SentFile,
   type TextItem,
@@ -160,8 +161,19 @@ function Thought({ item, streaming, onSteps }: ThoughtProps) {
 }
 
 /** A file that was sent. A press on a video or a sound plays it. */
-function SentFileCard({ at, ...sent }: Omit<SentFile, "opens" | "ran">) {
+function SentFileCard({
+  at,
+  picture,
+  ...sent
+}: Omit<SentFile, "opens" | "ran" | "pictures"> & { picture?: ReactNode }) {
   const open = use(OpenMediaContext)
+  if (picture)
+    return (
+      <div data-slot="sent-head" className="rounded-2xl bg-muted">
+        {picture}
+        <AttachedFile {...sent} sticker={null} className="py-2 pr-4 pl-2.5" />
+      </div>
+    )
   const card = <AttachedFile {...sent} className="bg-muted py-2 pr-4 pl-2.5" />
   if (!open || at === undefined || mediaType(at) === undefined) return card
   return (
@@ -183,6 +195,7 @@ function Prompt({ item, time, unsent, onPicture }: PromptProps) {
   const [open, setOpen] = useKept(`${item.id} open`, false)
   const [tapped, setTapped] = useKept(`${item.id} tapped`, false)
   const shining = use(ShiningContext)
+  const loose = loosePictures(item)
   // In the last part of the message, to be beside that.
   const end = unsent ? undefined : <SentEnd item={item} open={tapped} />
   const endsWith = item.text ? "text" : item.files.length > 0 ? "file" : "pictures"
@@ -191,25 +204,27 @@ function Prompt({ item, time, unsent, onPicture }: PromptProps) {
       {time && <TimeMark>{time}</TimeMark>}
       <Message align="end">
         <MessageContent className="items-end gap-2">
-          {item.images.length > 0 && (
+          {loose.length > 0 && (
             <div
               data-slot="sent-pictures"
-              data-several={item.images.length > 1 || undefined}
+              data-several={loose.length > 1 || undefined}
               data-last={endsWith === "pictures" || undefined}
             >
               {endsWith === "pictures" && end}
-              {item.images.map((image, i) => (
+              {loose.map(([i, image]) => (
                 <Picture key={i} id={pictureId(item.id, i)} image={image} onOpen={onPicture} />
               ))}
             </div>
           )}
-          {item.files.map(({ opens, ran, ...sent }, i) => {
+          {item.files.map(({ opens, ran, pictures: [place] = [], ...sent }, i) => {
             const last = endsWith === "file" && i === item.files.length - 1
             if (ran) return <SentCommand key={i} id={`${item.id} ${i}`} end={last && end} {...ran} />
+            const shows = place === undefined ? undefined : item.images[place]
+            const picture = shows && <CardPicture id={pictureId(item.id, place)} image={shows} onOpen={onPicture} />
             const file = opens ? (
-              <SentTextPart key={i} id={`${item.id} ${i}`} name={sent.name} {...opens} />
+              <SentTextPart key={i} id={`${item.id} ${i}`} name={sent.name} picture={picture} {...opens} />
             ) : (
-              <SentFileCard key={i} {...sent} />
+              <SentFileCard key={i} picture={picture} {...sent} />
             )
             if (!last) return file
             return (

@@ -28,3 +28,20 @@ test("a change sees what is there now", () => {
   unsent.add("a", "more")
   expect(unsent.of("a").text).toBe("new words\nmore")
 })
+
+test("it is told what the app adds, once, and from where", async () => {
+  const told: unknown[] = []
+  const unlisten = unsent.onAdded((chat, { name }, from) => told.push([chat, name, from]))
+  unsent.addFile("a", "/x/b.txt")
+  // It is there already.
+  unsent.addFile("a", "/x/b.txt")
+  await unsent.addMade("a", new File(["c"], "c.txt"), { x: 1, y: 2 })
+  // The first prompt is on its way: nothing goes along with it any more.
+  unsent.change("b", (now) => ({ ...now, starting: true }))
+  unsent.addFile("b", "/x/b.txt")
+  unlisten()
+  expect(told).toEqual([
+    ["a", "b.txt", undefined],
+    ["a", "c.txt", { x: 1, y: 2 }],
+  ])
+})

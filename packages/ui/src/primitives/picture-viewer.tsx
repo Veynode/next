@@ -46,10 +46,10 @@ export type PictureViewerProps = {
   onTurn?: ((id: string) => void) | undefined
   /** The picture on the page: this one comes from there and goes back to it. */
   thumbOf: (id: string) => HTMLImageElement | null | undefined
-  /** Takes the picture as a file, to go with the next words. Then the viewer closes. */
-  onAdd?: ((file: File) => Promise<void>) | undefined
+  /** Takes the picture as a file, to go with the next words. `from`: where it is on the screen. Then the viewer closes. */
+  onAdd?: ((file: File, from: DOMRect) => Promise<void>) | undefined
   /** Takes one that the person drew on. `word`: on the button for it. Then the viewer closes. */
-  marked?: { word: string; take: (file: File, id: string) => Promise<void> } | undefined
+  marked?: { word: string; take: (file: File, id: string, from: DOMRect) => Promise<void> } | undefined
   /** In place of a picture that is not there. */
   empty?: ReactNode
   /** The person closes it. It is already on its way then. */
@@ -158,11 +158,14 @@ export function PictureViewer(props: PictureViewerProps) {
     if (img && isHere) void copy(() => new ClipboardItem({ "image/png": pngOfPicture(img) }))
   }
   /** Hands it on and closes. What went wrong is said, and the picture stays. */
-  const give = async (make: (img: HTMLImageElement) => Promise<File>, take: (file: File) => Promise<void>) => {
+  const give = async (
+    make: (img: HTMLImageElement) => Promise<File>,
+    take: (file: File, from: DOMRect) => Promise<void>,
+  ) => {
     const img = imgOf()
     if (!img) return
     try {
-      await take(await make(img))
+      await take(await make(img), img.getBoundingClientRect())
       close()
     } catch {
       toast.error("The picture could not be added", { sticker: "picture" })
@@ -297,7 +300,7 @@ export function PictureViewer(props: PictureViewerProps) {
           onDone={(marks, wide) =>
             give(
               (img) => fileOfPicture(img, picture!.name, { marks, shown: wide }),
-              (file) => marked.take(file, shown),
+              (file, from) => marked.take(file, shown, from),
             )
           }
         />

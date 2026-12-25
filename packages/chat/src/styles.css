@@ -507,6 +507,44 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     }
   }
 }
+/* An element of a page or a window: what shows it, at the head of its card, is as high as the two lines beside it. */
+[data-slot="sent-head"],
+[data-slot="composer-pictured"] {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+}
+[data-slot="composer-pictured"] {
+  width: fit-content;
+  max-width: min(100%, 288px);
+  height: 56px;
+  border: 1px solid var(--border);
+  border-radius: var(--corner-small);
+}
+[data-slot="card-picture"] {
+  flex: none;
+  margin-left: 8px;
+  border-radius: 6px;
+  background: var(--surface-2);
+
+  [data-slot="picture-tile"] {
+    width: 56px;
+    height: 40px;
+    border-radius: inherit;
+  }
+  [data-slot="picture-room"] {
+    position: absolute;
+    inset: 0;
+    width: auto;
+  }
+  canvas {
+    display: none;
+  }
+  img {
+    object-fit: cover;
+    object-position: center top;
+  }
+}
 /* A text that went with a message. It opens in its own panel, as wide as a bubble gets. */
 [data-slot="sent-text"] {
   overflow: hidden;
@@ -519,7 +557,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     width: 100%;
   }
   /* The ring of the keyboard follows the card, which would cut its corners. */
-  > [data-slot="collapsible-trigger"] {
+  > [data-slot="sent-head"] > [data-slot="collapsible-trigger"] {
     border-radius: inherit;
   }
   /* The card is as wide as its head while this rolls up. */

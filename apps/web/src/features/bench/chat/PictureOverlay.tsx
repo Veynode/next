@@ -1,6 +1,6 @@
 import { useQueries, useQuery } from "@tanstack/react-query"
-import { isUnsent, picturesOf, unsentId, unsentPicturesOf } from "@veynode/chat"
-import { attach } from "@veynode/chat/log"
+import { drawnOver, isUnsent, picturesOf, unsentPicturesOf } from "@veynode/chat"
+import { attach, replaced } from "@veynode/chat/log"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { PictureViewer, type PictureViewerProps, Spinner } from "@veynode/ui"
 import { type ComponentProps, useCallback, useMemo } from "react"
@@ -46,14 +46,14 @@ function Sent(props: Shown) {
     const src = own?.data ?? copy.data
     return { ...picture, src: src ?? (copy.isError && (own?.isError ?? true) ? null : undefined), isCopy: !own?.data }
   })
-  const add = (file: File) => unsent.addMade(props.chat, file)
+  const add = (file: File, from: DOMRect) => unsent.addMade(props.chat, file, from)
   return (
     <Viewer
       {...props}
       pictures={pictures}
       empty={ready ? GONE : <Spinner />}
       onAdd={add}
-      marked={{ word: "Add to Context", take: add }}
+      marked={{ word: "Add to Context", take: (file, _, from) => add(file, from) }}
     />
   )
 }
@@ -63,12 +63,8 @@ function Unsent(props: Shown) {
   const pictures = useMemo(() => unsentPicturesOf(attached), [attached])
   // It is in the message already: the one with the lines takes its place.
   const take = async (file: File, id: string) => {
-    const one = attached.find((_, i) => unsentId(i) === id)
-    const made = await attach(file)
-    unsent.change(props.chat, (now) => ({
-      ...now,
-      attached: now.attached.flatMap((other) => (other === one ? made : [other])),
-    }))
+    const drawn = drawnOver(attached, id, await attach(file))
+    if (drawn) unsent.change(props.chat, (now) => replaced(now, ...drawn))
   }
   return <Viewer {...props} pictures={pictures} empty={GONE} marked={{ word: "Done", take }} />
 }

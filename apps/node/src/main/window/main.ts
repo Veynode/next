@@ -57,7 +57,7 @@ const pipe: Pipe = new Pipe(
       const { url } = params as { url: string };
       return void (await openWindow(url, (method, params) => pipe.tell(method, params)));
     }
-    if (method === "Veynode.say") return sayInWindow(params as Parameters<typeof sayInWindow>[0]);
+    if (method === "Veynode.say") return void (await sayInWindow(params as Parameters<typeof sayInWindow>[0]));
     return await unseen.answer(command);
   },
   () => void end(),

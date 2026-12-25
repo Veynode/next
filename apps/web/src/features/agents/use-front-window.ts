@@ -1,4 +1,4 @@
-import { attachSelection } from "@veynode/chat/log"
+import { attach, type Attachment, attachPictured } from "@veynode/chat/log"
 import type { WindowSaid, WindowShot } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 import { useEffect, useEffectEvent, useRef } from "react"
@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useRef } from "react"
 import { nodes } from "../../data/node"
 import { NEW_CHAT, unsent } from "../../data/unsent"
 import { windowBridge } from "../../data/web"
+import { landingOf } from "../../shell/fly-in"
 import { tell } from "../../shell/tell"
 import { useAppNavigator } from "../../navigation"
 import { useOpenSession } from "./session-link"
@@ -14,6 +15,16 @@ import { useOpenSession } from "./session-link"
 const JUST_NOW_MS = 60_000
 /** By then the node has given up on the words in the window. */
 const TEXT_MS = 15_000
+
+/** The picture flies into its card, which waits for it with an empty place. */
+async function land(shot: string, chat: string, one: Attachment): Promise<void> {
+  const bridge = windowBridge()
+  const landing = await landingOf(chat, one)
+  if (!landing) return void (await bridge?.land(shot, undefined))
+  const { x, y, width, height } = landing.box
+  await bridge?.land(shot, { x, y, width, height }).catch(() => {})
+  landing.arrive()
+}
 
 /**
  * Both Command keys were pressed in another app: the window there goes along with the next words. In the chat that is
@@ -41,17 +52,20 @@ export function useFrontWindow(startNew: () => void) {
     const file = new File([Uint8Array.fromBase64(data)], `${app}.${mimeType === "image/png" ? "png" : "jpg"}`, {
       type: mimeType,
     })
-    const isMade = unsent.addMade(chat, file).catch(tell)
+    const made = attach(file)
+    // Until the words are there it is the window without them.
+    const shown = made.then((pictures) => attachPictured({ app, text: "" }, pictures))
+    const isThere = unsent.addComing(chat, app, shown).then(async () => land(shot, chat, (await shown)[0]!), tell)
     const { promise, resolve } = Promise.withResolvers<string | undefined>()
     waiting.current.set(shot, resolve)
     setTimeout(resolve, TEXT_MS, undefined)
-    const text = promise.then(async (words) => {
-      // It stands behind the picture.
-      await isMade
+    const whole = promise.then(async (words) => {
       waiting.current.delete(shot)
-      return words ? [attachSelection({ app, text: words })] : []
+      // Its card is drawn anew then, and the picture has to have come into that one.
+      await isThere
+      return words ? attachPictured({ app, text: words }, await made).slice(0, 1) : []
     })
-    void unsent.addComing(chat, app, text)
+    void shown.then(([one]) => unsent.addComing(chat, app, whole, one)).catch(() => {})
   })
 
   useEffect(() => {

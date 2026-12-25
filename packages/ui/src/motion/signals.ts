@@ -43,6 +43,15 @@ export function shake(field: Element): void {
   )
 }
 
+/** Something that was thrown here gives way a little under itself. */
+export function settle(what: Element): void {
+  if (still()) return
+  what.animate(
+    { scale: ["1", "0.9", "1.05", "1"], offset: [0, 0.3, 0.65, 1] },
+    { duration: duration.travel * 1000, easing: "ease-out" },
+  )
+}
+
 /** Words that took the place of others rise into it. */
 export function rise(words: Element): void {
   if (still()) return

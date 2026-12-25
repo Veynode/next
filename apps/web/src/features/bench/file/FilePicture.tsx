@@ -99,7 +99,7 @@ export const FilePictureOverlay: OverlayComponent = ({ overlay, close, closing, 
     if (file?.kind === "picture") return [{ ...own, src: srcOf(file), isCopy: true, ...file.of }]
     return [{ ...own, src: file || beside?.isError ? null : undefined, isCopy: true }]
   })
-  const add = (file: File) => unsent.addMade(sessionId, file)
+  const add = (file: File, from: DOMRect) => unsent.addMade(sessionId, file, from)
   // A session that is a terminal has nobody to tell.
   const isTalk = session?.agent !== undefined
   return (
@@ -116,7 +116,7 @@ export const FilePictureOverlay: OverlayComponent = ({ overlay, close, closing, 
       }
       onTurn={(to) => navigator.openOverlay("file-picture", { param: to, replace: true })}
       onAdd={isTalk ? add : undefined}
-      marked={isTalk ? { word: "Add to Context", take: add } : undefined}
+      marked={isTalk ? { word: "Add to Context", take: (file, _, from) => add(file, from) } : undefined}
       onClose={close}
       closing={closing}
       onGone={onGone}

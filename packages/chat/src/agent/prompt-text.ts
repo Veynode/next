@@ -118,7 +118,7 @@ export function detailOf(selection: SentSelection): string {
     const is = selection.comment ? (component ?? `<${tag}>`) : "Element"
     return [is, source?.replace(/^.*\//, "")].filter(Boolean).join(" · ")
   }
-  if ("app" in selection) return "Text in the window"
+  if ("app" in selection) return selection.pictures ? `Picture${selection.text && " and text"}` : "Text in the window"
   if ("from" in selection) return `Quote · ${linesIn(selection.text)}`
   if ("title" in selection || !selection.lines) return linesIn(selection.text)
   const [first, last] = selection.lines
@@ -200,9 +200,14 @@ const isCode = (all: string, at: number) => (all.slice(0, at).match(/^```/gm)?.l
 
 /**
  * The words the person wrote, and what goes with them: commands they ran, texts they pasted, elements of a page, files
- * that are only named, and what an app or the agent itself sent in their name.
+ * that are only named, and what an app or the agent itself sent in their name. `picturesOf`: which of the pictures
+ * belong to an element or a window, by the text of that.
  */
-export function readPrompt(all: string, hasPictures = false): { text: string; files: SentFile[] } {
+export function readPrompt(
+  all: string,
+  hasPictures = false,
+  picturesOf: ReadonlyMap<string, number[][]> = new Map(),
+): { text: string; files: SentFile[] } {
   const files: SentFile[] = []
   const steering: SentFile[] = []
   const take = (
@@ -234,9 +239,10 @@ export function readPrompt(all: string, hasPictures = false): { text: string; fi
     if (!selection) return whole
     const name = nameOfSelection(selection)
     const text = "element" in selection ? wordsOf(selection) : selection.text
-    return "title" in selection
-      ? terminal(name, text)
-      : { name, opens: { as: "text", sticker: stickerOf(selection), detail: detailOf(selection), text } }
+    if ("title" in selection) return terminal(name, text)
+    const is = { sticker: stickerOf(selection), detail: detailOf(selection) }
+    const pictures = picturesOf.get(whole.trimEnd())?.shift()
+    return { name, ...(pictures && { pictures }), ...(text ? { opens: { as: "text", ...is, text } } : is) }
   })
   text = take(text, COMMENT, (whole, _, quoted) => {
     files.push({ name: "Artifact comment", opens: { as: "text", detail: "Artifact", text: whole.trim() } })

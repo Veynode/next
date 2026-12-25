@@ -15,6 +15,7 @@ import { answeredOf } from "./QuestionCard"
 import type { Field } from "./question-fields"
 import { askedIn, askedOf } from "./question-form"
 import {
+  loosePictures,
   type Picture,
   type PlanItem,
   type PromptItem,
@@ -108,9 +109,10 @@ const prompt: Sample<(item: PromptItem, time: boolean, density?: number) => numb
       ])
     }
     return (item, time, density) => {
+      const loose = loosePictures(item).map(([, image]) => image)
       const parts = [
-        ...(item.images.length > 0
-          ? [sentHeight(sizesOf(item.images, density), item.text || item.files.length > 0 ? width : width - endRoom)]
+        ...(loose.length > 0
+          ? [sentHeight(sizesOf(loose, density), item.text || item.files.length > 0 ? width : width - endRoom)]
           : []),
         ...item.files.map((one) => (one.ran ? ranHeight(one.ran) : file)),
         ...(item.text

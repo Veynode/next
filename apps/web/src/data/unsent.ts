@@ -21,6 +21,16 @@ const keptAtom = atom<ReadonlyMap<string, Unsent>>(new Map())
 const store = getDefaultStore()
 const clears = new Set<() => void>()
 
+/** Where on the screen something was that is added: a place that shows the same as its picture, or a point. */
+export type AddedFrom = { x: number; y: number } | { x: number; y: number; width: number; height: number }
+type OnAdded = (chat: string, one: Attachment, from: AddedFrom | undefined) => void
+const listeners = new Set<OnAdded>()
+
+/** Tells of the first: a long picture is several. */
+function added(chat: string, [one]: Attachment[], from: AddedFrom | undefined): void {
+  if (one && unsent.of(chat).attached.includes(one)) for (const listener of listeners) listener(chat, one, from)
+}
+
 /** Also for a page that is gone: a file is read, or a message comes back, after the person has left. */
 export const unsent = {
   of: (chat: string): Unsent => store.get(keptAtom).get(chat) ?? nothingUnsent,
@@ -51,31 +61,42 @@ export const unsent = {
 
   /** What was selected in a terminal, a file or a chat goes along with the next words. */
   addSelection(chat: string, selection: SentSelection): void {
-    unsent.change(chat, (now) =>
-      now.starting ? now : { ...now, attached: [...now.attached, attachSelection(selection)] },
-    )
+    unsent.addAll(chat, [attachSelection(selection)])
+  },
+
+  addAll(chat: string, attached: Attachment[], from?: AddedFrom): void {
+    unsent.change(chat, (now) => (now.starting ? now : { ...now, attached: [...now.attached, ...attached] }))
+    added(chat, attached, from)
   },
 
   /** A file on the chat's computer goes along with the next words, once. */
   addFile(chat: string, path: string): void {
-    unsent.change(chat, (now) => {
-      const isThere = now.attached.some(({ content }) => content.type === "path" && content.path === path)
-      return now.starting || isThere ? now : { ...now, attached: [...now.attached, attachPath(path)] }
-    })
+    const isThere = unsent.of(chat).attached.some(({ content }) => content.type === "path" && content.path === path)
+    if (!isThere) unsent.addAll(chat, [attachPath(path)])
   },
 
   /** What was made here, such as a picture of a screen, goes along with the next words. */
-  addMade: (chat: string, file: File): Promise<void> => unsent.addComing(chat, file.name, attach(file)),
+  async addMade(chat: string, file: File, from?: AddedFrom): Promise<void> {
+    const made = attach(file)
+    await unsent.addComing(chat, file.name, made)
+    added(chat, await made, from)
+  },
 
-  /** What is on its way to go along with the next words. They wait for it. */
-  async addComing(chat: string, name: string, coming: Promise<Attachment[]>): Promise<void> {
-    const one = { name, giveUp: () => {} }
+  /** What is on its way to go along with the next words. They wait for it. `to`: it takes the place of that one. */
+  async addComing(chat: string, name: string, coming: Promise<Attachment[]>, to?: Attachment): Promise<void> {
+    const one = { name, giveUp: () => {}, to }
     unsent.change(chat, (now) => (now.starting ? now : { ...now, reading: [...now.reading, one] }))
     const made = await coming.catch((error: unknown) => {
       unsent.change(chat, (now) => haveRead(now, one))
       throw error
     })
     unsent.change(chat, (now) => haveRead(now, one, made))
+  },
+
+  /** Something of the app was added, and not by the composer itself. Until the returned function is called. */
+  onAdded(listener: OnAdded): () => void {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
   },
 
   drop: (chat: string): void => unsent.change(chat, () => nothingUnsent),

@@ -9,7 +9,7 @@ import { FrontWindow } from "./front-window";
 /** Stands for agent-desktop: a picture is quick, and what is in a window is not known there. */
 const HANDS = `const [command, , path] = process.argv.slice(2);
 if (command === "list-windows")
-  console.log(JSON.stringify({ ok: true, data: [{ id: "w-6", app_name: "Mail", pid: 3 }, { id: "w-7", app_name: "Notes", pid: 2, is_focused: true }] }));
+  console.log(JSON.stringify({ ok: true, data: [{ id: "w-6", app_name: "Mail", pid: 3 }, { id: "w-7", app_name: "Notes", pid: 2, is_focused: true, bounds: { x: -9, y: 20, width: 800, height: 600 } }] }));
 else if (command === "screenshot") {
   await Bun.write(path, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
   console.log(JSON.stringify({ ok: true, data: {} }));
@@ -37,6 +37,7 @@ test("the window in front is sent as a picture, then with its words, and Veynode
     // The second press comes before the first is done.
     await Promise.all([1, 2].map(() => shots.take({ pid: 2, app: "Notes" })));
     expect(said).toMatchObject([
+      { command: "shot-begins", at: { x: -9, y: 20, width: 800, height: 600 } },
       { command: "shot", app: "Notes", picture: { data: expect.any(String) } },
       { command: "shot-text", text: 'Notes\ntext "Milk"' },
     ]);

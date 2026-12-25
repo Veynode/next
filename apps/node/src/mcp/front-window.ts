@@ -72,8 +72,10 @@ export class FrontWindow {
       const shot = `${Date.now()}-${++this.#count}`;
       let text: Promise<string | undefined>;
       try {
-        const id = await frontWindow(hands, pid);
-        if (id === undefined) throw new Error(`${app} shows no window`);
+        const window = await frontWindow(hands, pid);
+        if (!window) throw new Error(`${app} shows no window`);
+        const { id, bounds } = window;
+        if (bounds) await say({ command: "shot-begins", shot, at: bounds });
         text = readWindow(hands, id).then(
           (read) => beginning(treeOf(read, false), MOST_TEXT),
           // Such as without the permission for it: the picture is enough.

@@ -244,6 +244,18 @@ export function Desktop({
                 return picture
               },
               windows: hasWindows ? async () => await opened().windows() : undefined,
+              place: () => {
+                const [seen, picture] = [frame.current?.getBoundingClientRect(), canvas.current]
+                if (!seen || !picture) return undefined
+                const by = wholeScale(seen, picture)
+                const [width, height] = [picture.width * by, picture.height * by]
+                return new DOMRect(
+                  seen.x + (seen.width - width) / 2,
+                  seen.y + (seen.height - height) / 2,
+                  width,
+                  height,
+                )
+              },
               capture: async (window) => await opened().capture(window),
             },
     }

@@ -21,7 +21,15 @@ export type WindowBridge = {
   openDevTools: (page: number) => void;
   /** Hears the events of all pages, and what the person chose in the menu. Returns what ends that. */
   listen: (hear: (said: WindowSaid) => void) => () => void;
+  /**
+   * Where in the page the picture of a `shot` belongs: it flies there. Done when it is there, or if nothing
+   * flies. Undefined: it has no place, and fades.
+   */
+  land: (shot: string, to: ScreenBox | undefined) => Promise<void>;
 };
+
+/** A place on the screen, or in the page of the window. */
+export type ScreenBox = { x: number; y: number; width: number; height: number };
 
 /** Both Command keys were pressed over the window of an app: its picture, or why there is none. */
 export type WindowShot = { shot: string; app: string } & (
@@ -33,6 +41,8 @@ export type WindowSaid =
   | { page: number; method: string; params: object }
   /** `address`: they want to write one. */
   | { command: "reload" | "address" }
+  /** A picture is being taken of the window there. It flashes: the page has nothing to do yet. */
+  | { command: "shot-begins"; shot: string; at: ScreenBox }
   | ({ command: "shot" } & WindowShot)
   /** What is written in that window, which takes longer. Undefined: it could not be read. */
   | { command: "shot-text"; shot: string; text: string | undefined }

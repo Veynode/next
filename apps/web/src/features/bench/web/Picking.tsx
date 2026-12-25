@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query"
-import { attach, attachSelection, promptOf } from "@veynode/chat/log"
+import { attach, attachPictured, promptOf } from "@veynode/chat/log"
 import { type PageElement, withoutSecrets } from "@veynode/protocol"
 import { Button, enterSends, Textarea, Toggle, useMediaQuery } from "@veynode/ui"
 import { ArrowUpIcon, ImageIcon, MaximizeIcon, MinimizeIcon, PlusIcon, XIcon } from "lucide-react"
@@ -11,6 +11,7 @@ import { unsent } from "../../../data/unsent"
 import { tell } from "../../../shell/tell"
 import {
   beginPicking,
+  aroundOf,
   describeElement,
   endPicking,
   measure,
@@ -236,6 +237,14 @@ function CommentCard({
   }, [onScreen])
 
   const words = comment.trim()
+  const card = useRef<HTMLFormElement>(null)
+  /** Where on the screen its picture shows it. */
+  const seenAt = () => {
+    const stage = card.current?.offsetParent?.getBoundingClientRect()
+    if (!stage) return undefined
+    const { x, y, width, height } = aroundOf(picked.box, room.width / scale, room.height / scale)
+    return { x: stage.x + x * scale, y: stage.y + y * scale, width: width * scale, height: height * scale }
+  }
   const give = async (how: "add" | "send") => {
     if (doing || (how === "send" && !words)) return
     setDoing(how)
@@ -243,12 +252,10 @@ function CommentCard({
       const said = element ?? (await describeElement(page, picked.objectId))
       const picture = takesPicture && (await pictureOfPage(page, said.component ?? said.tag, picked.box))
       const selection = { url: withoutSecrets(page.view().url), comment: words, element: said }
-      if (how === "add") {
-        unsent.addSelection(sessionId, selection)
-        if (picture) await unsent.addMade(sessionId, picture)
-      } else {
+      const attached = attachPictured(selection, picture ? await attach(picture) : [])
+      if (how === "add") unsent.addAll(sessionId, attached, picture ? seenAt() : undefined)
+      else {
         // Alone: what is in the composer is not finished yet.
-        const attached = [attachSelection(selection), ...(picture ? await attach(picture) : [])]
         const prompt = promptOf({ text: "", attached })
         keepSent(queries, sessionId, prompt)
         await node.prompt(sessionId, prompt)
@@ -281,6 +288,7 @@ function CommentCard({
   const what = element?.source?.split("/").at(-1) ?? element?.component ?? picked.name
   return (
     <form
+      ref={card}
       data-slot="panel"
       aria-label="Comment on this element"
       className="absolute flex flex-col gap-2 bg-popover p-2 text-popover-foreground in-data-stack-keyboard:mb-5"

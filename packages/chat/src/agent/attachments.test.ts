@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { type Attachment, attachPath, attachSelection, putBack, sizeOf } from "./attachments"
+import { type Attachment, attachPath, attachPictured, attachSelection, putBack, sizeOf } from "./attachments"
+import { promptOf } from "./unsent"
 
 test("prompts that are taken back come before what was being written, in their order", () => {
   const file = { type: "file" as const, name: "prices.xlsx", data: "AAAA" }
@@ -23,6 +24,19 @@ test("what was selected in a terminal comes back as that, and not as words", () 
   expect(selected).toMatchObject({ name: "Terminal", detail: "2 lines" })
   const back = putBack({ text: "", attached: [] as Attachment[] }, [[{ type: "text", text: "Why?" }, selected.content]])
   expect(back).toEqual({ text: "Why?", attached: [selected] })
+})
+
+test("a window and its picture stay one, beside another picture", () => {
+  const image = (data: string) => ({ type: "image" as const, mimeType: "image/png", data })
+  const other: Attachment = { name: "Picture", size: 3, content: image("BBBB") }
+  const attached = [
+    ...attachPictured({ app: "Notes", text: "Milk" }, [{ name: "Notes.png", size: 3, content: image("AAAA") }]),
+    other,
+  ]
+  expect(attached).toHaveLength(2)
+  const prompt = promptOf({ text: "Why?", attached })
+  expect(prompt.map(({ type }) => type)).toEqual(["text", "text", "image", "image"])
+  expect(putBack({ text: "", attached: [] as Attachment[] }, [prompt])).toEqual({ text: "Why?", attached })
 })
 
 test("a file that was sent by its path comes back as that", () => {
