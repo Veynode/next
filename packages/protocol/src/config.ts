@@ -19,6 +19,13 @@ export type Appearance = {
   color?: (typeof ACCENTS)[number] | undefined;
 };
 
+/**
+ * While what a computer does not fall asleep by itself, each more than the one before. `waiting`: also while an agent
+ * waits for the person, for a while, and before something that is due soon. `always`: as long as Veynode runs there.
+ */
+export const PREVENT_SLEEP = ["never", "working", "waiting", "always"] as const;
+export type PreventSleep = (typeof PREVENT_SLEEP)[number];
+
 /** What the person set in `config.json`, in Settings or by hand. */
 export type Config = {
   terminal: TerminalConfig;
@@ -28,6 +35,7 @@ export type Config = {
   web: WebConfig;
   /** Whether it changes to a new version by itself, while nobody and no agent uses it. */
   autoUpdate: boolean;
+  preventSleep: PreventSleep;
   /** Whether the Git App that comes with Veynode is used here. It is called as in `OWN_APPS`. */
   git: boolean;
   /** This computer's, wherever it is shown. Without one it has the usual one of its kind. */
@@ -42,6 +50,7 @@ export const defaultConfig: Config = {
   terminal: { theme: "Default", fontFamily: "JetBrains Mono", fontSize: 13 },
   computerUse: true,
   autoUpdate: true,
+  preventSleep: "waiting",
   git: true,
   web: { engine: AUTO_ENGINE, closedToAgents: [] },
 };

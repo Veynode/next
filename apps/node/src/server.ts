@@ -126,7 +126,7 @@ export type ServerOptions = {
   agentDesktop?: string | undefined;
   /** What macOS gives its permissions to, and starts that one. */
   holder?: PermissionHolder | undefined;
-  /** Holds off this computer's sleep while an agent is at work. */
+  /** Holds off this computer's sleep, when `config.preventSleep` says so. Undefined: nothing here can. */
   holdOffSleep?: Hold | undefined;
   account: AccountStore;
   /** The address of the gateway for whoever names none. */
@@ -214,7 +214,11 @@ export function serve(options: ServerOptions) {
     onChange: (using) => toAll({ event: "computer_use", using }),
   });
   const entry = new McpEntry();
-  const awake = new Awake(options.holdOffSleep ?? (() => () => {}), () => pushes.all().length > 0);
+  const awake = new Awake(
+    options.holdOffSleep ?? (() => () => {}),
+    () => config.get().preventSleep,
+    () => pushes.all().length > 0,
+  );
   const forOthers = new ForOthers<Socket>({
     computer,
     onStopped: (socket, sessionId) => send(socket, { event: "computer_use_stopped", sessionId }),
@@ -512,6 +516,7 @@ export function serve(options: ServerOptions) {
       servers.endOwn("git");
     }
     ({ git } = config.get());
+    awake.settle();
     toAll({ event: "config", config: config.get() });
     void pages.configChanged();
     // The other devices hear it from the gateway.
@@ -988,6 +993,7 @@ export function serve(options: ServerOptions) {
       hasScreen: computer.isThere,
       name: thisComputer(),
       hasDesktop: hasDesktop(),
+      canPreventSleep: options.holdOffSleep !== undefined,
       webEngines: pages.engines,
       update: updates?.now,
       scheduled: scheduled.told(),
@@ -1048,6 +1054,7 @@ export function serve(options: ServerOptions) {
   entry.port = server.port ?? 0;
   servers.port = server.port ?? 0;
   servers.start();
+  awake.settle();
 
   return {
     port: server.port,

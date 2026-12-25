@@ -1,6 +1,16 @@
 import { stateOf } from "../../shell/reach"
 import { useMutation } from "@tanstack/react-query"
-import { Button, DropdownMenuItem, Switch } from "@veynode/ui"
+import { PREVENT_SLEEP, type PreventSleep } from "@veynode/protocol"
+import {
+  Button,
+  DropdownMenuItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Switch,
+} from "@veynode/ui"
 import { PlusIcon } from "lucide-react"
 
 import { loadAnew } from "../../data/new-page"
@@ -18,6 +28,7 @@ export function ComputerList() {
   const { places } = useNodes()
   const check = useMutation({ mutationFn: checkAll })
   const updatable = places.filter(({ view }) => view.status === "online" && view.update)
+  const sleepers = places.filter(({ view }) => view.status === "online" && view.canPreventSleep)
   return (
     <div className="flex flex-col gap-4">
       <Rows>
@@ -25,6 +36,18 @@ export function ComputerList() {
           <ComputerRow key={placeKey(place)} place={place} />
         ))}
       </Rows>
+      {sleepers.length > 0 && (
+        <Section name="Prevent sleep">
+          <Rows>
+            {sleepers.map((place) => (
+              <Sleep key={placeKey(place)} place={place} />
+            ))}
+          </Rows>
+          <p className="px-3 pt-1 text-sm text-muted-foreground">
+            The display still turns off, and closing a laptop&apos;s lid can still put it to sleep.
+          </p>
+        </Section>
+      )}
       {updatable.length > 0 && (
         <Section
           name="Updates"
@@ -46,6 +69,41 @@ export function ComputerList() {
         </Section>
       )}
     </div>
+  )
+}
+
+const SLEEP_NAMES: Record<PreventSleep, string> = {
+  never: "Never",
+  working: "While agents work",
+  waiting: "Working or waiting",
+  always: "Always",
+}
+
+function Sleep({ place }: { place: Place }) {
+  const { name, node, view } = place
+  const set = useMutation(nodeMutation("config/set", node))
+  return (
+    <Row
+      icon={<ComputerIcon place={place} size="row" />}
+      // On a phone the choice leaves too little room for one line of it.
+      name={<span className="line-clamp-2 wrap-anywhere whitespace-normal">{name}</span>}
+    >
+      <Select
+        value={view.config.preventSleep}
+        onValueChange={(preventSleep) => preventSleep && set.mutate({ preventSleep })}
+      >
+        <SelectTrigger aria-label={`Prevent sleep of ${name}`}>
+          <SelectValue>{(value: PreventSleep) => SLEEP_NAMES[value]}</SelectValue>
+        </SelectTrigger>
+        <SelectContent align="end" className="w-auto max-w-(--available-width) min-w-(--anchor-width)">
+          {PREVENT_SLEEP.map((value) => (
+            <SelectItem key={value} value={value}>
+              {SLEEP_NAMES[value]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Row>
   )
 }
 

@@ -454,10 +454,10 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
     reads: true,
     input: z.object({}),
     run: () => {
-      const { terminal, computerUse, autoUpdate, web: chosen, name, problem } = config.get();
+      const { terminal, computerUse, autoUpdate, preventSleep, web: chosen, name, problem } = config.get();
       const { found, own } = web.engines;
       return JSON.stringify({
-        ...{ name, terminal, computerUse, autoUpdate, web: chosen, problem },
+        ...{ name, terminal, computerUse, autoUpdate, preventSleep, web: chosen, problem },
         engines: [
           { id: "auto", is: "Veynode's own browser when it is installed, or else an empty one of those here" },
           ...(own.isInstalled ? [{ id: "electron", is: "Veynode's own browser" }] : []),
@@ -484,6 +484,12 @@ const change = z.strictObject({
     .boolean()
     .optional()
     .describe("Whether Veynode changes to a new version by itself while nobody uses it"),
+  preventSleep: settings.shape.preventSleep
+    .optional()
+    .describe(
+      "While what this computer does not fall asleep by itself. working: while agents work. waiting: also while a " +
+        "question waits for the person, and before what is due soon. always: as long as Veynode runs",
+    ),
   web: web
     .partial()
     .strict()

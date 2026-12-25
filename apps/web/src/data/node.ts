@@ -90,6 +90,8 @@ export type NodeView = {
   name: string
   /** Undefined until it said so. */
   hasDesktop: boolean | undefined
+  /** Not where the system has nothing for it, nor where Veynode is too old to have the setting. */
+  canPreventSleep: boolean
   /** The others of the person's account, told only to its own pages. */
   computers: Computer[]
   /** What can show web pages there. Undefined until it said so. */
@@ -142,6 +144,7 @@ const nothingYet: NodeView = {
   computerUse: null,
   name: "",
   hasDesktop: undefined,
+  canPreventSleep: false,
   computers: [],
   webEngines: undefined,
   update: undefined,
@@ -1023,6 +1026,7 @@ export class NodeStore {
           computerUse: event.computerUse,
           name: event.name,
           hasDesktop: event.hasDesktop,
+          canPreventSleep: event.canPreventSleep ?? false,
           computers: event.computers,
           webEngines: event.webEngines,
           update: event.update,
