@@ -4,6 +4,7 @@ import { type ReactNode, useRef } from "react"
 
 import { useAppNavigator } from "../../../navigation"
 import { TabIcon, titleOf } from "../look"
+import { TabCount } from "../TabCount"
 import { lookNow } from "./sights"
 
 type Tab = { key: string; sessionId: string; tab: BenchTab; count?: number | undefined }
@@ -88,9 +89,7 @@ export function PhoneTitle({
             aria-label={`All tabs, ${tabs.length}`}
             onClick={openGrid}
           >
-            <span className="grid h-[21px] min-w-[21px] place-items-center rounded-[7px] border-[1.75px] border-current px-1 text-xs leading-none font-semibold tabular-nums">
-              {tabs.length}
-            </span>
+            <TabCount count={tabs.length} />
           </Button>
         </>
       )}
