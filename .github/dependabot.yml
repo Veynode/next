@@ -1,0 +1,10 @@
+# The workflows name each action by its commit, which does not grow by itself. This says once a month what is newer.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
