@@ -14,6 +14,8 @@ const DAILY: ScheduledConfig = {
 let kept: KeptTask[];
 /** The chats that were started, and how they came out. */
 let chats: Map<string, Outcome | undefined>;
+/** Those that begin again by themselves after a restart. */
+const goesOn = new Set<string>();
 let dropped: string[];
 let failed: string[];
 let begins: () => void;
@@ -28,6 +30,7 @@ const make = () => {
       return id;
     },
     outcomeOf: (id) => (chats.has(id) ? chats.get(id) : null),
+    isAtWork: (id) => goesOn.has(id),
     drop: (id) => void dropped.push(id),
     onFailed: (_task, why) => void failed.push(why),
     onChange: () => {},
@@ -51,6 +54,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   jest.useRealTimers();
+  goesOn.clear();
 });
 
 test("it runs at its time, keeps what came of it, and tells the next run", () => {
@@ -123,6 +127,18 @@ test("what ran when the node stopped is over after its start, and nothing that i
   expect(kept[0]!.runs[0]).toMatchObject({ state: "failed", said: "Veynode was restarted" });
   pass(1);
   expect(chats.size).toBe(2);
+});
+
+test("a run that goes on by itself after a restart is still the same one", () => {
+  const before = make();
+  before.set(DAILY);
+  pass(11);
+  before.close();
+  goesOn.add("chat 1");
+  const scheduled = make();
+  expect(states()).toEqual(["running"]);
+  ends(scheduled, "done", "Done");
+  expect(states()).toEqual(["done"]);
 });
 
 test("only the last runs are kept, and once is over after its time", () => {

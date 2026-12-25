@@ -27,6 +27,8 @@ type Needs = {
   begin: (task: KeptTask) => string;
   /** Undefined while there is still something to do. Null: there is no such chat. */
   outcomeOf: (sessionId: string) => Outcome | undefined | null;
+  /** Whether it is at work, also when it is only about to go on after a restart. */
+  isAtWork: (sessionId: string) => boolean;
   /** A run is not kept any more. The person may have gone on with its chat, which stays then. */
   drop: (sessionId: string) => void;
   /** Its times go by without it. `why`: in words for the person. */
@@ -52,11 +54,13 @@ export class Scheduled {
     this.#needs = needs;
   }
 
-  /** Once there are chats. What ran when the node stopped is over. */
+  /** Once there are chats. What ran when the node stopped is over, but for what goes on by itself. */
   start(): void {
     this.#isOn = true;
     for (const task of this.all())
-      for (const run of task.runs) if (run.state === "running") this.#end(task.id, run, true);
+      for (const run of task.runs)
+        if (run.state === "running" && !(run.sessionId !== undefined && this.#needs.isAtWork(run.sessionId)))
+          this.#end(task.id, run, true);
     this.#wind();
   }
 

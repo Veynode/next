@@ -154,6 +154,8 @@ export type Offer = { models?: SessionConfigOption };
 const IDLE_MS = 30 * 60_000;
 /** Until an agent that ended by itself is started again for what it is to do at a time. */
 const AGAIN_MS = 60_000;
+/** What a restart cut off so long ago, the person may have done otherwise by now. */
+const TOO_LATE_MS = 24 * 60 * 60_000;
 /** Of the ids of prompts. */
 const MOST_HEARD = 50;
 /** A phone that was put away comes back within this, mostly. The files in it are some MB. */
@@ -270,6 +272,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   #stays = false;
   /** The turn is stopped to ask for the same anew. */
   #anew = false;
+  /** A turn that the end of the node cut off begins again in a moment. */
+  #goesOn = false;
   /** Where in the log what the agent does in its turn begins. */
   #askedAt = 0;
   #retrying: SessionState["retrying"] = null;
@@ -281,7 +285,16 @@ export class AgentSession extends BaseSession implements Correspondent {
     around: Around,
     record: SessionRecord,
     offer: Offer,
-    { draft, parent }: { draft?: { wanted: Setting[]; start?: Start | undefined }; parent?: Parent | undefined } = {},
+    {
+      draft,
+      parent,
+      wasBeside = false,
+    }: {
+      draft?: { wanted: Setting[]; start?: Start | undefined };
+      parent?: Parent | undefined;
+      /** Agents of its own worked in the background when the node stopped. */
+      wasBeside?: boolean;
+    } = {},
   ) {
     super(around, record);
     this.#program = program;
@@ -332,13 +345,25 @@ export class AgentSession extends BaseSession implements Correspondent {
     // Its agent does them while it runs. Not at once: the node has to be there first.
     if (this.#timers.hasTasks) setTimeout(() => this.over || this.prepare()).unref();
     // The node stopped in the middle of a turn, or while something was asked. That cannot be answered any more.
-    if (record.session.status !== "idle") {
+    if (record.session.status !== "idle" || wasBeside) {
+      const { events } = this;
+      const isLate = events.length > 0 && Date.now() - events.at(events.length - 1).at > TOO_LATE_MS;
       const wasAsked = this.#closeQuestions();
       this.apps.endComing();
       // The log does not have where a turn begins that the agent began by itself.
       const wasAtWork = record.session.status === "running" && !this.events.hasFailed;
-      if (wasAsked || wasAtWork || this.events.isInTurn) this.#logFailure({ kind: "restarted", agent: program.name });
+      const isCut = wasAsked || wasAtWork || wasBeside || this.events.isInTurn;
+      if (isCut) this.#logFailure({ kind: "restarted", agent: program.name });
       this.#setStatus("idle");
+      // Once: if it is what brings the node down, it is not to do so for ever. Not at once, as above.
+      if (isCut && !isLate && !record.cut) {
+        this.#keepCut("went on");
+        this.#goesOn = true;
+        setTimeout(() => {
+          this.#goesOn = false;
+          if (!this.over) this.#again();
+        }).unref();
+      } else this.#keepCut(undefined);
     }
   }
 
@@ -466,6 +491,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       // It is theirs now, also when it could not begin as the other agent wanted.
       this.#toBegin = undefined;
       this.#later.stay();
+      this.#keepCut(undefined);
       if (this.#background.goOn()) this.#tellTasks();
       // Nor is it when they only gave what it asked for, or ran a command.
       if (!kept.every((block) => isAgentsWords(block) || isOfShell(block))) this.#letGoOfQueue();
@@ -613,7 +639,7 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** Where its log ends, once it has nothing left to do but a command in the background. Undefined before that. */
   get #restsAt(): number | undefined {
-    if (this.#draft || this.over || this.#works) return undefined;
+    if (this.#draft || this.over || this.#works || this.#goesOn) return undefined;
     // It goes on by itself when an agent of its own is done.
     if (this.#worksBeside) return undefined;
     // It goes on when the limit is over, or when the person has answered.
@@ -790,6 +816,14 @@ export class AgentSession extends BaseSession implements Correspondent {
     return content !== undefined;
   }
 
+  /** What a restart of the node now would mean for its turn. */
+  #keepCut(cut: SessionRecord["cut"]): void {
+    // The node stops: this is for when it is back.
+    if (this.over || this.record.cut === cut) return;
+    this.record.cut = cut;
+    if (!this.#draft) this.save();
+  }
+
   /** Whether it does that by itself when the limit is over that its last turn reached. */
   goOnAfterLimit(on: boolean): void {
     if (!on) {
@@ -847,6 +881,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     }
     if (this.#working && this.#cancelled) return;
     this.#cancelled = true;
+    if (how === "stop") this.#keepCut("stopped");
     this.#screens.stop(this.session.id);
     this.#dropQuestions("agent", "takeover", "secret", "server");
     // One that does not listen is ended, and the turn with it.
@@ -1023,7 +1058,7 @@ export class AgentSession extends BaseSession implements Correspondent {
    */
   get isAtWork(): boolean {
     const { status, takeover } = this.session;
-    const isBusy = this.#isBusy || this.#works || this.#shells.size > 0;
+    const isBusy = this.#goesOn || this.#isBusy || this.#works || this.#shells.size > 0;
     return isBusy || status !== "idle" || takeover !== undefined || this.#timers.hasWakeup;
   }
 
@@ -1079,6 +1114,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       }
     } finally {
       this.#working = false;
+      this.#keepCut(undefined);
       // Stop may have come between two turns: then nothing is left that has to listen.
       clearTimeout(this.#overdue);
       // It went on by itself, and did not reach a limit again.
@@ -2056,6 +2092,7 @@ export class AgentSession extends BaseSession implements Correspondent {
         clearTimeout(this.#overdue);
         // Stop was said to what is over now, or to a turn before this one.
         this.#cancelled = false;
+        this.#keepCut(undefined);
         if (this.#asked.size === 0) this.#setStatus(does ? "running" : "idle");
       }
       this.#stayAwake();

@@ -68,6 +68,8 @@ export type SessionRecord = AgentRecord & {
   secrets?: { path: string; name: string }[];
   /** The id that a page gave the last prompt the agent began with. */
   lastPrompt?: string;
+  /** Its turn does not go on by itself after a restart: it did so already, or the person has stopped it. */
+  cut?: "went on" | "stopped" | undefined;
 };
 
 /**

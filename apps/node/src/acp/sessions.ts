@@ -110,7 +110,8 @@ export class Sessions {
       const { id, agent } = record.session;
       const program = agent === undefined ? undefined : agents.find(agent);
       try {
-        if (program) this.#add(program, { ...record, session: asLeft(record.session) });
+        if (program)
+          this.#add(program, { ...record, session: asLeft(record.session) }, undefined, record.session.background);
         else if (agent === undefined) this.#sessions.set(id, new TerminalSession(this.#around, record));
       } catch (error) {
         console.warn(`Session ${id} is left out:`, error);
@@ -164,10 +165,12 @@ export class Sessions {
     program: AgentProgram,
     record: SessionRecord,
     draft?: { wanted: Setting[]; start?: Start | undefined },
+    wasBeside = false,
   ): AgentSession {
     const { id, parentSessionId } = record.session;
     const session = new AgentSession(program, this.#around, record, this.#offerOf(program.id), {
       ...(draft && { draft }),
+      wasBeside,
       ...(parentSessionId !== undefined && {
         parent: {
           idIn: () => this.withAgent(parentSessionId).idIn(program.id),

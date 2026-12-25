@@ -383,6 +383,7 @@ export function serve(options: ServerOptions) {
     store: options.scheduled,
     begin: (task) => sessions.beginRun(task),
     outcomeOf: (id) => (sessions.find(id) ? sessions.withAgent(id).outcome(MOST_READ) : null),
+    isAtWork: (id) => sessions.find(id) !== undefined && sessions.withAgent(id).isAtWork,
     drop: (id) => sessions.dropRun(id),
     // No chat says it: there is none.
     onFailed: ({ id, name }, why) => sendNotice({ sessionId: "", title: name, body: why, task: id }, true),

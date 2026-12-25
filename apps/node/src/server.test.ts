@@ -1956,13 +1956,51 @@ test.each(["the agent", "the node"])(
       await node.stop();
       node = start();
     }
-    const again = await browser();
-    expect(again.hello.sessions).toMatchObject([{ status: "idle" }]);
-    const { events } = await again.ask("session/open", { sessionId, after: 0 });
-    expect(kinds(events)).toEqual(["prompt", "turn_end", "permission", "answer", "error"]);
-    expect(events.at(-1)).toMatchObject({ failure: { kind: who === "the agent" ? "stopped" : "restarted" } });
+    const { events } = await (await browser()).ask("session/open", { sessionId, after: 0 });
+    // After the end of the node it goes on by itself.
+    expect(kinds(events).slice(0, 5)).toEqual(["prompt", "turn_end", "permission", "answer", "error"]);
+    expect(events[4]).toMatchObject({ failure: { kind: who === "the agent" ? "stopped" : "restarted" } });
   },
 );
+
+const prompted = () => readFileSync(join(home, "prompted"), "utf8").trim().split("\n");
+
+test("a turn that the end of the node cut off goes on by itself: the agent is to look first at how far it got", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("tools");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("permission");
+  await node.stop();
+  node = start();
+  await eventually(() => prompted().length === 2);
+  expect(prompted()[1]).toStartWith("Veynode was restarted while you worked");
+  const again = await browser();
+  let all: string[];
+  do all = kinds((await again.ask("session/open", { sessionId, after: 0 })).events);
+  while (all.at(-1) !== "turn_end");
+  expect(all.slice(-4)).toEqual(["error", "prompt", "update", "turn_end"]);
+});
+
+test("it does so once, and not when the person had stopped it", async () => {
+  const { ask, begin } = await browser();
+  const sessionId = await begin("wait");
+  const stopped = await begin("hang");
+  await written("prompted");
+  await eventually(() => pids().length === 3);
+  await ask("session/cancel", { sessionId: stopped });
+  await node.stop();
+  node = start();
+  // Nothing was done yet: it is asked for the same.
+  await eventually(() => prompted().length === 2);
+  expect(prompted()).toEqual(["wait", "wait"]);
+  await node.stop();
+  node = start();
+  const again = await browser();
+  for (const id of [sessionId, stopped]) {
+    const { events, state } = await again.ask("session/open", { sessionId: id, after: 0 });
+    expect([events.at(-1)?.type, state.starting]).toEqual(["error", false]);
+  }
+});
 
 test("another MCP server does not end what an agent does in the background", async () => {
   const { ask, begin, entry } = await browser();

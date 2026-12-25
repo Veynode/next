@@ -2,6 +2,7 @@ import { RequestError, type SessionUpdate } from "@agentclientprotocol/sdk";
 import type { ContentBlock, Failure, SessionEvent, SessionState } from "@veynode/protocol";
 
 import type { Log } from "./log";
+import { withAgentsWords } from "./mentions";
 
 /**
  * What an agent says went wrong, sorted by its adapter. Not in ACP, but what Claude's and Codex's agreed on. They send
@@ -116,6 +117,13 @@ export function wouldFailToo(log: Log): boolean {
 }
 
 const GO_ON: ContentBlock[] = [{ type: "text", text: "Continue" }];
+const AFTER_RESTART: ContentBlock[] = [
+  withAgentsWords(
+    "Veynode was restarted while you worked. That ended what you had running then: commands, subagents, questions to me. " +
+      "First look how far you got, as some of it may be done already: do not repeat a step before you know. Then finish what I asked for, " +
+      "and ask me again what you still need to know.",
+  ),
+];
 
 /**
  * What to ask for once more after the turn that failed last: the same, or to go on when something was done of it.
@@ -136,7 +144,11 @@ export function onceMore(log: Log): ContentBlock[] | undefined {
     asked.unshift(event.content);
     first = i;
   }
-  return asked.length === 0 || [...log.only(["update"], first, end)].some(isWork) ? GO_ON : asked.flat();
+  const isBegun = [...log.only(["update", "turn_end"], first, end)].some(
+    (one) => one.type === "turn_end" || isWork(one),
+  );
+  if (asked.length > 0 && !isBegun) return asked.flat();
+  return lastFailure(log)?.kind === "restarted" ? AFTER_RESTART : GO_ON;
 }
 
 /** Whether the agent has done nothing since that entry of the log, nor heard anything more. */
