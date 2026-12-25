@@ -3,19 +3,19 @@
  * left, and one that is thought to be there still makes a pinch of the next: so whoever hears of it first ends it.
  * `cancelled`: it was taken away, and is not to count as a tap.
  */
-export function fingerEnds(surfaces: HTMLElement[], left: (id: number, cancelled: boolean) => void) {
+export function fingerEnds(surfaces: HTMLElement[], left: (id: number, cancelled: boolean, e: Event) => void) {
   /** Those that are down, with the surface each is on. */
   const there = new Map<number, { surface: EventTarget | null; type: string }>()
-  const leave = (id: number, cancelled: boolean) => {
-    if (there.delete(id)) left(id, cancelled)
+  const leave = (id: number, cancelled: boolean, e: Event) => {
+    if (there.delete(id)) left(id, cancelled, e)
   }
-  const ended = (e: PointerEvent) => leave(e.pointerId, e.type === "pointercancel")
-  const released = (e: PointerEvent) => void (e.target === e.currentTarget && leave(e.pointerId, true))
+  const ended = (e: PointerEvent) => leave(e.pointerId, e.type === "pointercancel", e)
+  const released = (e: PointerEvent) => void (e.target === e.currentTarget && leave(e.pointerId, true, e))
   const touchEnded = (e: TouchEvent) => {
     const surface = e.currentTarget as HTMLElement
     if ([...e.touches].some(({ target }) => surface.contains(target as Node))) return
     for (const [id, one] of there)
-      if (one.surface === surface && one.type === "touch") leave(id, e.type === "touchcancel")
+      if (one.surface === surface && one.type === "touch") leave(id, e.type === "touchcancel", e)
   }
   document.addEventListener("pointerup", ended, true)
   document.addEventListener("pointercancel", ended, true)
@@ -28,7 +28,7 @@ export function fingerEnds(surfaces: HTMLElement[], left: (id: number, cancelled
     /** A pointer that counts as a finger has come down on one of them. */
     down(e: PointerEvent) {
       // It is the only one of its kind, so nobody has told that those before it have left.
-      if (e.isPrimary) for (const [id, { type }] of there) if (type === e.pointerType) leave(id, true)
+      if (e.isPrimary) for (const [id, { type }] of there) if (type === e.pointerType) leave(id, true, e)
       there.set(e.pointerId, { surface: e.currentTarget, type: e.pointerType })
     },
     /** Nobody listens any more. */

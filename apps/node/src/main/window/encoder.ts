@@ -20,6 +20,8 @@ const UNDERWAY_MS = 150;
 /** A page that has come to rest is sent again, so that it gets as sharp as it is. */
 const REST_MS = 200;
 const MOST_AGAIN = 3;
+/** The first time whole: an encoder leaves out what has not changed, with the traces that a scroll has left there. */
+const WHOLE = 1;
 /** Bits for each px of a picture. Letters need more than a film. */
 const DETAIL = 0.08;
 const LEAST_RATE = 10;
@@ -82,6 +84,8 @@ async function encodeAll({ stream, rate: wanted, generation: before, send }: Rec
 
   /** What went into the encoder since something came out of it. */
   let silent = 0;
+  /** In bytes: the last whole picture, and what came since then. */
+  let [whole, since] = [0, 0];
   /** With the next frame it is tried with half the rate. */
   const fail = () => {
     rate = Math.round(rate / 2);
@@ -90,6 +94,8 @@ async function encodeAll({ stream, rate: wanted, generation: before, send }: Rec
 
   const pack = (chunk: EncodedVideoChunk) => {
     silent = 0;
+    if (chunk.type === "key") [whole, since] = [chunk.byteLength, 0];
+    else since += chunk.byteLength;
     const bytes = new Uint8Array(HEAD + FRAME_HEAD + chunk.byteLength);
     const view = new DataView(bytes.buffer);
     view.setUint32(0, MAGIC);
@@ -142,7 +148,10 @@ async function encodeAll({ stream, rate: wanted, generation: before, send }: Rec
     needsKey = false;
     clearTimeout(resting);
     resting = setTimeout(() => {
-      if (again++ < MOST_AGAIN) encode();
+      if (again++ >= MOST_AGAIN) return;
+      // Not for a cursor that blinks: only after as much as it takes itself.
+      if (again === WHOLE && since > whole) needsKey = true;
+      encode();
     }, REST_MS);
   };
 
