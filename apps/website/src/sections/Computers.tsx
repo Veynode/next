@@ -28,7 +28,7 @@ export function Computers() {
           </div>
           <p className="lead">
             Veynode runs on each computer, and your code and logins stay there. Open one of them, and its whole desktop
-            is yours.
+            is yours. <a href="/several-computers">How to put them together</a>
           </p>
         </div>
         <div className="board">

@@ -24,6 +24,11 @@ export const QUESTIONS = [
     answer:
       "Not on one computer. To reach it from elsewhere, or to connect several, you make one at veynode.com or on a gateway of your own.",
   },
+  {
+    asks: "Is this the same as veynode.app?",
+    answer:
+      "No. Veynode, at veynode.com, is the open-source app for the coding agents on your own computers. veynode.app hosts websites for clients, and Veynod is another product again. We have nothing to do with either.",
+  },
 ];
 
 export function Questions() {

@@ -1,9 +1,12 @@
-import { APP, GITHUB, NPM, ORIGIN, X } from "./links";
+import { APP, GITHUB, NPM, ORIGIN, X, YOUTUBE } from "./links";
 import { QUESTIONS } from "./sections/Questions";
 
 const TITLE = "Veynode: one ADE for all your computers";
 const DESCRIPTION =
   "Run Claude Code, Codex and other coding agents on your Mac, Windows and Linux computers, and work with all of them from any browser or your phone. Free and open source.";
+/** Search engines take us for others with nearly the same name. */
+const NOT_THEM =
+  "The open-source app for coding agents at veynode.com. Not veynode.app, a hosting service for client websites, and not Veynod.";
 /** Another name with another picture: who has shown the page before keeps the old one by its name. */
 const PICTURE = `${ORIGIN}/share-ade.png`;
 const PICTURE_ALT = "Veynode: one ADE for all your computers, with the app on a laptop and on a phone";
@@ -17,7 +20,9 @@ const ABOUT = {
       name: "Veynode",
       url: `${ORIGIN}/`,
       logo: `${ORIGIN}/icon-512.png`,
-      sameAs: [GITHUB, NPM, X],
+      description: DESCRIPTION,
+      disambiguatingDescription: NOT_THEM,
+      sameAs: [GITHUB, NPM, X, YOUTUBE],
     },
     {
       "@type": "WebSite",
@@ -83,10 +88,10 @@ export const homeHead = () => ({
   scripts: [{ type: "application/ld+json", children: JSON.stringify(ABOUT) }],
 });
 
-type Topic = { path: string; title: string; description: string; headline: string };
+type Topic = { path: string; title: string; description: string; headline: string; written?: string };
 
 /** The same for a page about one thing. */
-export const topicHead = ({ path, title, description, headline }: Topic) => {
+export const topicHead = ({ path, title, description, headline, written = "2026-12-25" }: Topic) => {
   const url = ORIGIN + path;
   const about = {
     "@context": "https://schema.org",
@@ -95,8 +100,8 @@ export const topicHead = ({ path, title, description, headline }: Topic) => {
     description,
     url,
     image: PICTURE,
-    datePublished: "2026-12-25",
-    dateModified: "2026-12-25",
+    datePublished: written,
+    dateModified: written,
     author: { "@type": "Organization", name: "Veynode", url: `${ORIGIN}/` },
   };
   return {
