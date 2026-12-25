@@ -57,6 +57,27 @@ export function sayInWindow({ said, front }: { said: WindowSaid; front: boolean 
   say(said);
 }
 
+/** So long the window goes on after an agent has done something in it: what it did there may still move. */
+const REST_MS = 5000;
+let acting = 0;
+let resting: NodeJS.Timeout | undefined;
+
+/**
+ * Has the window go on while this is done, and for a moment after. One that is covered or minimised draws nothing and
+ * hardly runs, as in any browser. An agent uses the pages in it all the same, and what it presses gets to a page only by
+ * way of the app around it.
+ */
+export async function goOnFor<T>(does: () => Promise<T>): Promise<T> {
+  acting++;
+  clearTimeout(resting);
+  window?.webContents.setBackgroundThrottling(false);
+  try {
+    return await does();
+  } finally {
+    if (--acting === 0) resting = setTimeout(() => window?.webContents.setBackgroundThrottling(true), REST_MS);
+  }
+}
+
 /** Opens the window with the web app, or brings it to the front. */
 export async function openWindow(url: string, onTell: Tell): Promise<void> {
   if (window) return showWindow(window);
@@ -113,6 +134,8 @@ export async function openWindow(url: string, onTell: Tell): Promise<void> {
     if (type === "rawKeyDown") wrote();
   });
   opened.once("ready-to-show", () => opened.show());
+  // Also when nothing covers it any more.
+  opened.on("show", () => void goOnFor(async () => {}));
   opened.on("close", () => writePlace(opened));
   opened.on("closed", () => {
     window = undefined;

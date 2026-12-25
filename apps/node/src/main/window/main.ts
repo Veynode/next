@@ -16,9 +16,6 @@ app.setName("Veynode");
 // By this a Linux desktop knows whose window it is: the name of its entry in the menu (bench/web/app-place.ts).
 if (process.platform === "linux") app.setDesktopName("com.veynode.desktop.desktop");
 app.setAboutPanelOptions({ applicationName: "Veynode", applicationVersion: version, version: "" });
-// Nobody sees the windows whose pages are recorded, and they are to go on all the same.
-for (const name of ["renderer-backgrounding", "background-timer-throttling", "backgrounding-occluded-windows"])
-  app.commandLine.appendSwitch(`disable-${name}`);
 if (process.platform === "darwin") app.setActivationPolicy("accessory");
 
 // Electron would show it to whoever sits at this computer. The node reads it here.

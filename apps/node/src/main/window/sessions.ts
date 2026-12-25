@@ -3,6 +3,7 @@ import type { WebContents } from "electron";
 import { ask } from "./ask";
 import { actIn } from "./hand";
 import type { Command, Pipe } from "./pipe";
+import { goOnFor } from "./seen";
 
 /**
  * The sessions in the DevTools protocol that the node has with the pages. As in any other browser, who watches a page
@@ -57,7 +58,8 @@ export class Sessions {
 
   async send({ method, params, sessionId }: Command): Promise<object> {
     const page = this.of(sessionId);
-    const does = method.startsWith("Input.") && page.getType() === "webview" ? actIn : ask;
-    return await does(page, method, params, sessionId);
+    if (page.getType() !== "webview") return await ask(page, method, params, sessionId);
+    const does = method.startsWith("Input.") ? actIn : ask;
+    return await goOnFor(() => does(page, method, params, sessionId));
   }
 }
