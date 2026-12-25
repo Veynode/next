@@ -39,6 +39,17 @@ export function listFiles(root: string, folders: string[], known?: string): () =
   };
 }
 
+/** Where those of these folders are that may be listed. */
+export async function placesOf(root: string, folders: string[]): Promise<string[]> {
+  const places = await Promise.all(folders.map((path) => placeOf(root, path).catch(() => undefined)));
+  return [...new Set(places.filter((at) => at !== undefined))];
+}
+
+async function placeOf(root: string, path: string): Promise<string | undefined> {
+  const at = await realpath(join(root, path));
+  return path === "" || (await isInside(at, root)) ? at : undefined;
+}
+
 /** `at`: where it is, without links on the way. `rules`: when what Git ignores there was last changed. */
 type Listed = { path: string; at: string; rules: number | undefined; entries: FileEntry[] };
 
@@ -46,8 +57,8 @@ const { compare } = new Intl.Collator("en", { numeric: true });
 
 async function folderIn(root: string, path: string): Promise<Listed | undefined> {
   try {
-    const at = await realpath(join(root, path));
-    if (path !== "" && !(await isInside(at, root))) return undefined;
+    const at = await placeOf(root, path);
+    if (at === undefined) return undefined;
     const found = await readdir(at, { withFileTypes: true });
     const entries = await Promise.all(
       found
