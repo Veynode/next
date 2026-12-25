@@ -27,6 +27,7 @@ None of it is in versions up to 0.2.0-beta.26, which were built on a computer of
 ## What GitHub needs, once
 
 - npm: each of the six packages (`@veynode/cli`, and `-darwin-arm64`, `-linux-x64`, `-linux-arm64`, `-win32-x64`, `-win32-arm64`) trusts this workflow. The account needs a second factor for it: `npm trust github @veynode/cli --repo Veynode/veynode --file release.yml --env release`, and so for the others, or on npmjs.com in the settings of the package.
+- Macs of others, for when GitHub has none free: the variable `MACS` of the repository says which attempt runs where, such as `{"2": "blacksmith-6vcpu-macos-15", "3": "warp-macos-15-arm64-6x"}`. All others, and all without it, run on GitHub's. Whoever is named there builds the Mac's programs, so only name whom you trust, and give their GitHub App this one repository.
 - The environment `release`: only the branch `main` may use it. Its secrets are `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, a token that may edit Workers scripts, D1, and the routes of veynode.com, and nothing else.
 
 ## Taking one back
