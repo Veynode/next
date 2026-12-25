@@ -155,12 +155,16 @@ export async function begin(here: Here): Promise<Begun> {
   return { note };
 }
 
-/** Ends it, and leaves its terminals. */
-export async function stop({ port, origin, key }: Here, { pid, version: its }: Running): Promise<void> {
+/** Ends it, and leaves its terminals. `again`: it starts again at once, so it leaves its agents that are at work too. */
+export async function stop(here: Here, { pid, version: its }: Running, again = false): Promise<void> {
+  const { port, origin, key } = here;
   if (pid === undefined) throw new Error(`Veynode ${its} runs in a terminal of yours. End it there, with Ctrl+C`);
-  if (!isWindows) process.kill(pid, "SIGTERM");
-  // One that does not take it is killed below.
-  else await fetch(`http://127.0.0.1:${port}/link?key=${key}`, { method: "POST", headers: { origin } }).catch(() => {});
+  const ask = async () => {
+    const at = `http://127.0.0.1:${port}/link?key=${key}${again ? "&again" : ""}`;
+    return (await fetch(at, { method: "POST", headers: { origin } }).catch(() => undefined))?.ok === true;
+  };
+  // On Windows one that does not take it is killed below.
+  if (!((isWindows || again) && (await ask())) && !isWindows) process.kill(pid, "SIGTERM");
   for (const until = Date.now() + STOP_MS; isAlive(pid); await Bun.sleep(LOOK_MS)) {
     if (Date.now() < until) continue;
     // Else the system would start it again.
@@ -169,10 +173,10 @@ export async function stop({ port, origin, key }: Here, { pid, version: its }: R
   }
 }
 
-/** Ends the one that runs here. False: there is none. */
-export async function end(here: Here): Promise<boolean> {
+/** Ends the one that runs here. False: there is none. `again`: see `stop`. */
+export async function end(here: Here, again = false): Promise<boolean> {
   const running = await find(here);
-  if (running) await stop(here, running);
+  if (running) await stop(here, running, again);
   if (running || !startsByItself(here)) return running !== undefined;
   const isThere = await isTaken(here.port);
   // It hangs, still starts, or fails again and again. The system knows it, and does not wait for it for ever.

@@ -1,9 +1,8 @@
 import { packFrame, packOutput, readFrame } from "@veynode/protocol";
 import type { ServerWebSocket } from "bun";
-import { readFileSync, rmSync, statSync } from "node:fs";
 
 import { hearCtrlC } from "../programs";
-import { replaceFile } from "../store/json-file";
+import { serveAt } from "./host";
 import { type Grid, Terminal, type Watching } from "./terminal";
 
 /**
@@ -43,29 +42,13 @@ type HostAnswer = {
 /** What is printed comes as a frame. `ended` in an answer: how the terminal is, elsewhere: which one it is. */
 export type HostMessage = { version: number } | ({ id: number; error?: string } & HostAnswer) | { ended: string };
 
-const CHECK_MS = 30_000;
 const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
-
-/**
- * Where a host is found: a socket in Veynode's folder. Windows has none that a program can look for like a file. There it
- * is a port, and this a file with what has to be said to it, for any other account can reach a port.
- */
-export const meetingPlace = (windows: boolean) => (windows ? "terminals.json" : "terminals.sock");
-const isPort = (path: string) => path.endsWith(".json");
-type Port = { port: number; token: string };
-
-/** It throws when the file is not whole. */
-export function addressOf(path: string): string {
-  if (!isPort(path)) return `ws+unix://${path}`;
-  const { port, token } = JSON.parse(readFileSync(path, "utf8")) as Port;
-  return `ws://127.0.0.1:${port}/${token}`;
-}
 
 type Client = ServerWebSocket<Map<number, Watching>>;
 
 /**
  * Runs the terminals in a process of their own, so that they go on when the node restarts. The node starts it and
- * speaks to it at `path`: see `meetingPlace`. It ends by itself when no shell runs and no page shows one.
+ * speaks to it at `path`: see host.ts. It ends by itself when no shell runs and no page shows one.
  */
 export function hostTerminals(path: string): void {
   hearCtrlC();
@@ -83,13 +66,6 @@ export function hostTerminals(path: string): void {
     terminals.get(id)?.end();
     terminals.delete(id);
   };
-  const stop = () => {
-    for (const id of [...terminals.keys()]) end(id);
-    // Not another one's, which has taken its place.
-    if (isMine()) rmSync(path, { force: true });
-    process.exit(0);
-  };
-
   function answer(request: HostRequest, client: Client): HostAnswer {
     const channels = client.data;
     switch (request.do) {
@@ -132,62 +108,38 @@ export function hostTerminals(path: string): void {
         for (const id of [...terminals.keys()]) if (!request.terminals.includes(id)) end(id);
         return {};
       case "stop":
-        return stop();
+        return host.stop();
     }
   }
 
-  // One that was killed has left its own.
-  rmSync(path, { force: true });
-  // Whoever can write to the socket can run programs here. The shells get the usual mask back.
-  const mask = process.umask(0o177);
-  const token = crypto.randomUUID() + crypto.randomUUID();
-  const { port } = Bun.serve<Map<number, Watching>>({
-    ...(isPort(path) ? { hostname: "127.0.0.1", port: 0 } : { unix: path }),
-    fetch(request: Request, server: Bun.Server<Map<number, Watching>>) {
-      if (isPort(path) && new URL(request.url).pathname !== `/${token}`)
-        return new Response("Forbidden", { status: 403 });
-      if (server.upgrade(request, { data: new Map() })) return undefined;
-      return new Response("This is a WebSocket", { status: 426 });
+  const host = serveAt<Map<number, Watching>>(path, {
+    version: HOST_VERSION,
+    most: MAX_MESSAGE_BYTES,
+    begin: () => new Map(),
+    onMessage(client, message) {
+      clients.add(client);
+      if (typeof message !== "string") {
+        const { channel, payload } = readFrame(message);
+        return client.data.get(channel)?.type(payload);
+      }
+      const request = JSON.parse(message) as HostRequest;
+      const { id } = request;
+      try {
+        const result = answer(request, client);
+        if (id !== undefined) say(client, { id, ...result });
+      } catch (error) {
+        if (id !== undefined) say(client, { id, error: error instanceof Error ? error.message : String(error) });
+      }
     },
-    websocket: {
-      idleTimeout: 0,
-      maxPayloadLength: MAX_MESSAGE_BYTES,
-      open(client) {
-        clients.add(client);
-        say(client, { version: HOST_VERSION });
-      },
-      message(client, message) {
-        if (typeof message !== "string") {
-          const { channel, payload } = readFrame(message);
-          return client.data.get(channel)?.type(payload);
-        }
-        const request = JSON.parse(message) as HostRequest;
-        const { id } = request;
-        try {
-          const result = answer(request, client);
-          if (id !== undefined) say(client, { id, ...result });
-        } catch (error) {
-          if (id !== undefined) say(client, { id, error: error instanceof Error ? error.message : String(error) });
-        }
-      },
-      close(client) {
-        clients.delete(client);
-        for (const watching of client.data.values()) watching.leave();
-        check();
-      },
+    onClose(client) {
+      clients.delete(client);
+      for (const watching of client.data.values()) watching.leave();
+      host.check();
+    },
+    isNeeded: () =>
+      [...terminals.values()].some(({ running }) => running) || [...clients].some(({ data }) => data.size > 0),
+    onStop: () => {
+      for (const id of [...terminals.keys()]) end(id);
     },
   });
-  process.umask(mask);
-  if (isPort(path)) replaceFile(path, JSON.stringify({ port: port!, token } satisfies Port));
-
-  const { ino } = statSync(path);
-  const isMine = () => statSync(path, { throwIfNoEntry: false })?.ino === ino;
-  /** Veynode's folder was removed, or there is nothing left to do. */
-  const check = () => {
-    const runs = [...terminals.values()].some(({ running }) => running);
-    const shown = [...clients].some(({ data }) => data.size > 0);
-    if (!isMine() || !(runs || shown)) stop();
-  };
-  setInterval(check, CHECK_MS);
-  for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, stop);
 }

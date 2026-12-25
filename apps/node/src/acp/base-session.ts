@@ -36,6 +36,7 @@ import { plainPath } from "../programs";
 import type { ConfigStore } from "../store/config";
 import type { SessionRecord, SessionStore } from "../store/session-store";
 import type { Awake } from "./awake";
+import type { AgentKeeper } from "./agent-keeper";
 import type { IdleAgents } from "./idle-agents";
 import type { Letters } from "./letters";
 import type { KnownAgents } from "./known-agents";
@@ -86,6 +87,8 @@ export type Around = {
   entry: McpEntry;
   awake: Awake;
   idle: IdleAgents;
+  /** Runs the agents beside the node. Without one they end with it. */
+  keeper: AgentKeeper | undefined;
   listener: SessionListener;
 };
 

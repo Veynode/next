@@ -8,6 +8,7 @@ import {
   methods,
   ndJsonStream,
   PROTOCOL_VERSION,
+  type PromptResponse,
   type RequestPermissionRequest,
   type RequestPermissionResponse,
   type SessionUpdate,
@@ -16,7 +17,8 @@ import { MCP_MESSAGE_METHOD, type McpMessageParams, McpOverAcpProvider } from "@
 import type { BackgroundTask } from "@veynode/protocol";
 
 import { version } from "../../package.json";
-import { ended, endGroup, endProgram, OWN_GROUP } from "../programs";
+import type { AgentKeeper } from "./agent-keeper";
+import { startAgent } from "./agent-process";
 import { type AgentProgram, checkAgent, environment } from "./agents";
 import { bridged } from "./bridge";
 import { CLAUDE_MESSAGE, type ClaudeContext, type ClaudeMessage } from "./claude-context";
@@ -24,6 +26,7 @@ import { TASKS, tasksOf, type Unlisted, withoutTaskUpdates } from "./claude-task
 import type { ClaudeTaskNews } from "./claude-workflow";
 import { isEnding } from "./ending";
 import { FAILURES, NotStarted } from "./failures";
+import { Wire, type WireState } from "./wire";
 
 /** What the agent says and asks while it works. */
 export type AgentHandlers = {
@@ -58,16 +61,32 @@ export type AgentConnection = {
   lost: () => boolean;
   /** The end of what it wrote to its error output, for when it ended without saying why. */
   lastWords: () => Promise<string>;
+  /**
+   * Leaves it to the next node, with what `state` then says, and answers with its key. Undefined when that cannot be. It
+   * has to be closed after this.
+   */
+  hold: (state: () => unknown) => Promise<string | undefined>;
+  /** Not there for an agent that has just been started. */
+  taken: Taken | undefined;
 };
+
+/** What another node has left. */
+export type Taken = {
+  state: unknown;
+  /** The end of the turn that the agent works on, if it does. */
+  turn: Promise<PromptResponse>;
+  /** What it said and asked meanwhile comes now. */
+  go: () => void;
+};
+
+/** `kept`: the key of one that another node has left. */
+export type Keeping = { keeper: AgentKeeper; kept?: string | undefined };
+type Held = { wire: WireState; session: unknown };
 
 /** Not in ACP: CodeBuddy tells its page so. */
 const SIGN_IN_PAGE = "_codebuddy.ai/authUrl";
-const LAST_WORDS = 2000;
-const LAST_WORDS_MS = 1000;
-/** How long an agent has to end by itself. */
-const GRACE_MS = 3000;
-/** What Claude's adapter writes there at each start, and is no reason. */
-const TIMES = /^\[session\/.*\n?/gm;
+/** Until all that has come from it is where it belongs. */
+const SETTLE_MS = 50;
 
 /**
  * The process ends when `signal` says so, whether it has answered by then or not. The signal's reason is "hangs" for an
@@ -78,41 +97,20 @@ export async function connectAgent(
   cwd: string,
   signal: AbortSignal,
   handlers: AgentHandlers,
+  keeping?: Keeping,
 ): Promise<AgentConnection> {
   const { promise: over, reject } = Promise.withResolvers<never>();
   signal.addEventListener("abort", () => reject(new Error(`${program.name} was stopped`)), { once: true });
-  // What it needs may have to come first, and nobody waits for that who has stopped it.
-  const own = await Promise.race([over, checkAgent(program).then(() => program.env?.())]);
-  signal.throwIfAborted();
-  const child = Bun.spawn(program.command(), {
-    cwd,
-    env: { ...environment(), ...own },
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "pipe",
-    // It leads a group of its own, so that an agent that hangs can be ended with it.
-    detached: OWN_GROUP,
+  const reaching = reachAgent(program, cwd, keeping);
+  const { process, held } = await Promise.race([over, reaching]).catch((error: unknown) => {
+    // It may be there all the same in a moment.
+    if (signal.aborted) isEnding(reaching.then((late) => late.process.end()).catch(() => {}));
+    throw error;
   });
-
-  let words = "";
-  const listening = (async () => {
-    const reader = child.stderr.pipeThrough(new TextDecoderStream()).getReader();
-    for (let read = await reader.read(); !read.done; read = await reader.read())
-      words = (words + read.value).slice(-LAST_WORDS);
-  })();
-
-  const input = new WritableStream<Uint8Array>({
-    async write(chunk) {
-      void child.stdin.write(chunk);
-      await child.stdin.flush();
-    },
-    async close() {
-      await child.stdin.end();
-    },
-  });
+  const wire = new Wire(ndJsonStream(process.input, process.output), held?.wire);
   const contexts = new Map<string, ClaudeContext>();
   const provider = new McpOverAcpProvider();
-  const { writable, readable } = bridged(ndJsonStream(input, child.stdout), program.bridge ?? {});
+  const { writable, readable } = bridged(wire.stream, program.bridge ?? {});
   const connection = client({ name: "veynode" })
     .onNotification(methods.client.session.update, ({ params }) => handlers.onUpdate(params.sessionId, params.update))
     .onNotification(CLAUDE_MESSAGE, { parse: (params) => params as ClaudeMessage }, ({ params }) => {
@@ -131,32 +129,28 @@ export async function connectAgent(
 
   const close = () => {
     connection.close();
-    endProgram(child);
-    // The adapter does end, and leaves behind an agent that listens to nobody. Only then: what a hook of the person's
-    // started may be there to stay.
-    if (signal.reason === "hangs") {
-      const end = () => {
-        process.off("exit", end);
-        endGroup(child);
-      };
-      // The node may stop before that.
-      process.once("exit", end);
-      return void setTimeout(end, GRACE_MS);
-    }
-    isEnding(ended(child, GRACE_MS));
+    isEnding(process.end(signal.reason === "hangs" ? "hangs" : undefined));
   };
   signal.addEventListener("abort", close, { once: true });
   // Either one ends the other.
-  void child.exited.then(() => connection.close());
+  void process.exited.then(() => connection.close());
   void connection.closed.then(() => {
-    endProgram(child);
+    void process.end();
     handlers.onExit();
   });
-  // A process the agent started may still hold the output open.
-  const lastWords = async () => {
-    await Promise.race([listening.catch(() => undefined), Bun.sleep(LAST_WORDS_MS)]);
-    return words.replace(TIMES, "").trim();
-  };
+  const { lastWords } = process;
+
+  const lost = () => connection.signal.aborted;
+  async function hold(state: () => unknown): Promise<string | undefined> {
+    if (!("hold" in process) || lost()) return undefined;
+    wire.hold();
+    await process.pause();
+    await Bun.sleep(SETTLE_MS);
+    const now = wire.state;
+    if (!now) return undefined;
+    await process.hold(JSON.stringify({ wire: now, session: state() } satisfies Held));
+    return process.key;
+  }
 
   try {
     const { protocolVersion, agentCapabilities, authMethods, _meta } = await connection.agent.request(
@@ -181,14 +175,40 @@ export async function connectAgent(
     );
     if (protocolVersion !== PROTOCOL_VERSION)
       throw new Error(`${program.name} speaks version ${protocolVersion} of ACP, Veynode version ${PROTOCOL_VERSION}`);
-    const lost = () => connection.signal.aborted;
     const { supported: steers = false } = (_meta?.steering ?? {}) as { supported?: boolean };
     const capabilities = agentCapabilities ?? {};
     const signIns = authMethods ?? [];
-    return { agent: connection.agent, capabilities, signIns, steers, provider, contexts, lost, lastWords };
+    const taken = held && {
+      state: held.session,
+      turn: wire.answerTo<PromptResponse>(methods.agent.session.prompt),
+      go: () => {
+        wire.replay();
+        if ("go" in process) process.go();
+      },
+    };
+    const { agent } = connection;
+    return { agent, capabilities, signIns, steers, provider, contexts, lost, lastWords, hold, taken };
   } catch (error) {
     close();
     const said = await lastWords();
     throw said ? new NotStarted(`${program.name} did not start: ${said}`, { cause: error }) : error;
   }
+}
+
+/** Its program: one that another node has left, or a new one. */
+async function reachAgent(program: AgentProgram, cwd: string, keeping: Keeping | undefined) {
+  if (keeping?.kept !== undefined) {
+    const { process, state } = (await keeping.keeper.take(keeping.kept)) ?? {};
+    if (!process) throw new Error(`${program.name} does not run any more`);
+    return { process, held: JSON.parse(state!) as Held };
+  }
+  // What it needs may have to come first, and nobody waits for that who has stopped it.
+  await checkAgent(program);
+  const start = { command: program.command(), cwd, env: { ...environment(), ...(await program.env?.()) } };
+  if (!keeping) return { process: startAgent(start), held: undefined };
+  const process = await keeping.keeper.start(start).catch((error: Error) => {
+    console.warn(`${program.name} ends with this node:`, error.message);
+    return startAgent(start);
+  });
+  return { process, held: undefined };
 }

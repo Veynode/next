@@ -225,7 +225,7 @@ docker run -d --name veynode -p 127.0.0.1:11480:11480 -v veynode:/root/.veynode 
 | `vn status` | Says whether it runs, its address and account. `--json` for programs |
 | `vn logs -f` | Follows what it writes |
 | `vn login`, `vn logout` | Puts this computer into your account, or takes it out |
-| `vn stop`, `vn restart` | The terminals you have open in it go on |
+| `vn stop`, `vn restart` | The terminals you have open in it go on, and with `vn restart` the agents at work too |
 | `vn uninstall` | Ends it for good, and says what else there is to delete |
 
 <details>

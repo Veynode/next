@@ -166,7 +166,7 @@ export async function replace(here: Here, version: string, hasWindow: boolean): 
     process.exit(1);
   }
   console.log(`Veynode ${version} takes the place of ${own}`);
-  await end(here);
+  await end(here, true);
   let placed: ReturnType<typeof ready.put> | undefined;
   try {
     placed = ready.put();
@@ -174,7 +174,7 @@ export async function replace(here: Here, version: string, hasWindow: boolean): 
     await staysUp(here, version);
   } catch (error) {
     refuse(error);
-    await end(here).catch(() => {});
+    await end(here, true).catch(() => {});
     placed?.undo();
     await start(here);
     if (hasWindow) await openDesktop(askNode(here, true));

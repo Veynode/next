@@ -36,8 +36,8 @@ export const tasksOf = (tasks: ClaudeTask[]): BackgroundTask[] =>
 type TaskUpdate = { sessionUpdate?: unknown; asyncTaskId?: string; taskType?: string; state?: string };
 
 /** What only these updates tell of: a turn that Claude Code begins by itself, and a command that Codex leaves running. */
-const UNLISTED = new Set(["turn", "shell"]);
-const ENDED = new Set(["completed", "failed", "stopped"]);
+export const UNLISTED = new Set(["turn", "shell"]);
+export const ENDED = new Set(["completed", "failed", "stopped"]);
 
 /** What runs that is in no list of the agent. `turns`: of those, what it works on without having been asked. */
 export type Unlisted = { count: number; turns: number };

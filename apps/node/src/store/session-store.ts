@@ -70,6 +70,8 @@ export type SessionRecord = AgentRecord & {
   lastPrompt?: string;
   /** Its turn does not go on by itself after a restart: it did so already, or the person has stopped it. */
   cut?: "went on" | "stopped" | undefined;
+  /** Its agent was left to the next node, by this key (acp/agent-host.ts), in the middle of a turn or beside one. */
+  held?: { key: string; at: number; inTurn: boolean } | undefined;
 };
 
 /**

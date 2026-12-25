@@ -41,6 +41,14 @@ export class ClaudeTimers {
     return this.#wakeup > Date.now();
   }
 
+  /** When it wakes up, for the next node. */
+  get wakeup(): number {
+    return this.#wakeup;
+  }
+  set wakeup(at: number) {
+    this.#wakeup = at;
+  }
+
   /** The process is gone. */
   ended(): void {
     this.#wakeup = 0;

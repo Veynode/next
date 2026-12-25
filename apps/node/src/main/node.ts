@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 import { version } from "../../package.json";
+import { AgentKeeper } from "../acp/agent-keeper";
 import { agentsIn } from "../acp/agents";
 import { KnownAgents } from "../acp/known-agents";
 import { canHoldOffSleep, holdOffSleep } from "../acp/awake";
@@ -147,8 +148,8 @@ export async function runNode(here: Options): Promise<void> {
   let server: ReturnType<typeof serve> | undefined;
   let gateway: { stop(): Promise<void> } | undefined;
   let stopping: Promise<void> | undefined;
-  const stop = () =>
-    void (stopping ??= Promise.resolve(server?.stop())
+  const stop = (goesOn = false) =>
+    void (stopping ??= Promise.resolve(server?.stop(goesOn))
       .then(() => gateway?.stop())
       .then(() => process.exit(0)));
   const options: ServerOptions = {
@@ -165,6 +166,7 @@ export async function runNode(here: Options): Promise<void> {
     mcpServers: new McpConfigStore(home),
     ownPrograms: { git: [process.execPath, join(programs, "git/dist/main.js")] },
     terminals: new TerminalClient(home, [...itself, "terminals"]),
+    keeper: new AgentKeeper(home, [...itself, "agents"]),
     desktop: new Desktop(
       home,
       () => findEngine(home, compiled ? beside("screen-relay") : undefined),
@@ -195,9 +197,9 @@ export async function runNode(here: Options): Promise<void> {
   if (isBackground) console.log(`Veynode ${version} runs`);
   else console.log(greet(`Veynode runs: ${process.stdout.isTTY ? pageOf(here) : here.origin}\nCtrl+C ends it`));
 
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
+  process.on("SIGINT", () => stop());
+  process.on("SIGTERM", () => stop());
   // The terminal it runs in was closed. Without one it is there to stay, as with `nohup`: that has to be said, as the
   // Node that npm's `vn` starts with takes back what nohup did.
-  process.on("SIGHUP", process.stdout.isTTY ? stop : () => {});
+  process.on("SIGHUP", process.stdout.isTTY ? () => stop() : () => {});
 }

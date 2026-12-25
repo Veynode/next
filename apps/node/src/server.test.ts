@@ -31,6 +31,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { version } from "../package.json";
+import { AgentKeeper } from "./acp/agent-keeper";
 import type { AgentProgram } from "./acp/agents";
 import { KnownAgents } from "./acp/known-agents";
 import { Desktop } from "./bench/desktop";
@@ -336,6 +337,8 @@ let program: AgentProgram;
 let engineFile: string | undefined;
 /** What was done about this computer's sleep. */
 let sleep: ("held off" | "let go")[];
+/** The agents run beside the node, as in the real one. Else they end with it, which takes a process less. */
+let isKept: boolean;
 let agents: KnownAgents;
 let node: ReturnType<typeof serve>;
 const sockets: WebSocket[] = [];
@@ -358,6 +361,9 @@ const start = (port = 0, key = "", onStop?: () => void) =>
       join(import.meta.dir, "main.ts"),
       "terminals",
     ]),
+    ...(isKept && {
+      keeper: new AgentKeeper(join(home, "data"), [process.execPath, join(import.meta.dir, "main.ts"), "agents"]),
+    }),
     desktop: new Desktop(join(home, "data"), () => engineFile),
     web: new WebPages({ home: join(home, "data"), own: join(home, "electron"), program: "", page: "" }),
     holdOffSleep: () => {
@@ -376,6 +382,7 @@ beforeEach(() => {
   writeFileSync(script, AGENT);
   program = { id: "fake", name: "Fake", command: () => [process.execPath, script], signIn: "" };
   sleep = [];
+  isKept = false;
   node = start();
 });
 
@@ -448,6 +455,10 @@ async function browser() {
   return { ask, begin, entry, until, heard: messages, hello, type, prints, close: () => socket.close() };
 }
 
+const prompted = () => {
+  const file = join(home, "prompted");
+  return existsSync(file) ? readFileSync(file, "utf8").trim().split("\n") : [];
+};
 /** The agent's processes, whether they still run or not. */
 const pids = () => readFileSync(join(home, "pids"), "utf8").trim().split("\n").map(Number);
 /** Not one that has ended and that Bun has not heard of: see `ended` of programs.ts. */
@@ -459,13 +470,15 @@ async function eventually(holds: () => boolean): Promise<void> {
 /** The agent has written to its file. That is there a moment before what is in it. */
 const written = (name: string) =>
   eventually(() => existsSync(join(home, name)) && readFileSync(join(home, name), "utf8") !== "");
-/** Starts the node again, as if `asker` had given the work of this chat, and it was not told yet how it went. */
-async function restartFor(asker: string, sessionId: string): Promise<void> {
+/** Starts the node again. A turn that this cuts off does not go on by itself, as if it had done so already. */
+async function restartWith(sessionId: string, more: object = {}): Promise<void> {
   await node.stop();
   const file = join(home, "data", "sessions", sessionId, "session.json");
-  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), askers: [asker] }));
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), cut: "went on", ...more }));
   node = start();
 }
+/** As if `asker` had given the work of this chat, and it was not told yet how it went. */
+const restartFor = (asker: string, sessionId: string) => restartWith(sessionId, { askers: [asker] });
 /** What other chats wrote to this one, once there are so many letters. */
 async function lettersTo({ ask }: Awaited<ReturnType<typeof browser>>, sessionId: string, many: number) {
   for (;;) {
@@ -923,8 +936,8 @@ test("a run that the end of the node broke off has failed, and its task is still
   const id = await before.ask("scheduled/set", { task });
   await before.ask("scheduled/run", { id });
   await written("prompted");
-  await node.stop();
-  node = start();
+  const [now] = (await browser()).hello.scheduled;
+  await restartWith(now!.runs[0]!.sessionId!);
   const { scheduled } = (await browser()).hello;
   expect(scheduled).toMatchObject([{ id, name: "Wait", runs: [{ state: "failed" }] }]);
 });
@@ -1075,9 +1088,8 @@ test("that a chat is done which another agent began is told only once the person
   await written("prompted");
   await node.stop();
   const file = join(home, "data", "sessions", sessionId, "session.json");
-  const record = JSON.parse(readFileSync(file, "utf8"));
-  writeFileSync(file, JSON.stringify({ ...record, session: { ...record.session, startedBy: "lead" } }));
-  node = start();
+  const { session } = JSON.parse(readFileSync(file, "utf8"));
+  await restartWith(sessionId, { session: { ...session, startedBy: "lead" } });
   const { ask, entry, heard } = await browser();
   await ask("notices/set", { done: true });
   await ask("session/open", { sessionId, after: 0 });
@@ -1616,11 +1628,10 @@ test("a chat is done only once what its agent does in the background is over, to
 
 test("what a chat did in the background is over after a restart, and the chat is done", async () => {
   const { begin, until } = await browser();
-  await begin("background");
+  const sessionId = await begin("background");
   await until((m) => ("event" in m && m.event === "session" && m.session.background ? true : undefined));
   await until((m) => ("event" in m && m.event === "session" && m.session.status === "idle" ? true : undefined));
-  await node.stop();
-  node = start();
+  await restartWith(sessionId);
   const [session] = (await browser()).hello.sessions;
   expect(session!.background).toBeUndefined();
   expect(session!.endedAt).toBe(session!.updatedAt);
@@ -1784,10 +1795,7 @@ test("a side chat that worked when the node stopped is there again, also when it
   node = start();
   order.mockRestore();
   const { sessions } = (await browser()).hello;
-  expect(sessions.map(({ parentSessionId, status }) => [parentSessionId, status])).toEqual([
-    [parent, "idle"],
-    [undefined, "idle"],
-  ]);
+  expect(sessions.map(({ parentSessionId }) => parentSessionId)).toEqual([parent, undefined]);
 });
 
 test("a side chat waits on the disk for its session, when that cannot be read", async () => {
@@ -1901,8 +1909,7 @@ test("what waits in a chat at rest is not sent when its agent is removed", async
   await ask("session/prompt", { sessionId, prompt: text("wait") });
   await entry("prompt");
   await ask("session/prompt", { sessionId, prompt: text("later") });
-  await node.stop();
-  node = start();
+  await restartWith(sessionId);
   const again = await browser();
   await again.ask("agent/remove", { id });
   const { events, state } = await again.ask("session/open", { sessionId, after: 0 });
@@ -1963,8 +1970,6 @@ test.each(["the agent", "the node"])(
   },
 );
 
-const prompted = () => readFileSync(join(home, "prompted"), "utf8").trim().split("\n");
-
 test("a turn that the end of the node cut off goes on by itself: the agent is to look first at how far it got", async () => {
   const { ask, begin, entry } = await browser();
   const sessionId = await begin("tools");
@@ -2000,6 +2005,85 @@ test("it does so once, and not when the person had stopped it", async () => {
     const { events, state } = await again.ask("session/open", { sessionId: id, after: 0 });
     expect([events.at(-1)?.type, state.starting]).toEqual(["error", false]);
   }
+});
+
+/** Starts the node with the agents beside it, and again in a moment, while they go on. */
+async function withKeeper(): Promise<() => Promise<void>> {
+  await node.stop();
+  isKept = true;
+  node = start();
+  return async () => {
+    await node.stop(true);
+    node = start();
+  };
+}
+
+test("an agent goes on over a restart, and what it asked can still be answered: once, and in the same card", async () => {
+  const again = await withKeeper();
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("last tool");
+  await ask("session/open", { sessionId, after: 0 });
+  const { requestId } = await entry("permission");
+  await ask("session/prompt", { sessionId, prompt: text("next") });
+  // Twice: what is left to the next node is all there for the one after it.
+  await again();
+  await again();
+  const page = await browser();
+  const answer = { kind: "option" as const, optionId: "yes" };
+  const { events, state } = await page.ask("session/open", { sessionId, after: 0 });
+  expect([events.filter(({ type }) => type === "permission").length, state.queue.length]).toEqual([1, 1]);
+  let isAnswered = false;
+  while (!isAnswered)
+    isAnswered = await page.ask("session/answer", { sessionId, requestId, answer }).then(
+      () => true,
+      () => false,
+    );
+  await page.entry("turn_end", 2);
+  const all = await page.ask("session/open", { sessionId, after: 0 });
+  expect(kinds(all.events).filter((type) => type !== "update")).toEqual([
+    "prompt",
+    "permission",
+    "answer",
+    "turn_end",
+    "prompt",
+    "turn_end",
+  ]);
+  expect([prompted(), pids().length]).toEqual([["last tool", "next"], 1]);
+});
+
+test("what an agent does in the background goes on over a restart too, and a turn can still be stopped", async () => {
+  const again = await withKeeper();
+  const { ask, begin, entry } = await browser();
+  const beside = await begin("background");
+  await ask("session/open", { sessionId: beside, after: 0 });
+  await entry("turn_end");
+  const working = await begin("wait");
+  await eventually(() => prompted().includes("wait"));
+  await again();
+  const page = await browser();
+  await page.ask("session/open", { sessionId: working, after: 0 });
+  await page.ask("session/cancel", { sessionId: working });
+  expect(await page.entry("turn_end")).toMatchObject({ stopReason: "cancelled" });
+  const { state, events } = await page.ask("session/open", { sessionId: beside, after: 0 });
+  expect([state.tasks?.length, events.at(-1)?.type]).toEqual([2, "turn_end"]);
+  expect(pids()).toHaveLength(2);
+});
+
+test("an agent that ended while no node was there is started again, to go on; one that was not left ends", async () => {
+  const again = await withKeeper();
+  const { begin } = await browser();
+  await begin("wait");
+  await written("prompted");
+  const [pid] = pids();
+  await node.stop(true);
+  expect(runs(pid!)).toBe(true);
+  process.kill(pid!, "SIGKILL");
+  node = start();
+  await eventually(() => prompted().length === 2);
+  await node.stop();
+  await eventually(() => !pids().some(runs));
+  node = start();
+  await again();
 });
 
 test("another MCP server does not end what an agent does in the background", async () => {

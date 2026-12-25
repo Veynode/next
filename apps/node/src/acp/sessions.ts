@@ -24,6 +24,9 @@ type Listener = Omit<SessionListener, "onSideGone"> & { onRemoved: (sessionId: s
 const SHOWN = 8;
 const APART_MS = 250;
 
+/** It takes a tenth of a second, unless something hangs. */
+const HOLDING_MS = 5000;
+
 /** So many prompts come back with the arrows, from this chat and so many others. */
 const MOST_RECALLED = 100;
 const MOST_RECALLED_CHATS = 5;
@@ -262,8 +265,15 @@ export class Sessions {
   }
 
   /** The chats that a restart would break into. A side chat goes by the one it is beside. */
-  atWork(): Session[] {
-    const working = this.#agentSessions().filter(({ isAtWork }) => isAtWork);
+  brokenOff(): Session[] {
+    return this.#pagesOf(this.#agentSessions().filter(({ breaksOff }) => breaksOff));
+  }
+
+  get isAtWork(): boolean {
+    return this.#agentSessions().some(({ isAtWork }) => isAtWork);
+  }
+
+  #pagesOf(working: AgentSession[]): Session[] {
     return [...new Set(working.map(({ session }) => this.get(session.parentSessionId ?? session.id).session))];
   }
 
@@ -557,6 +567,14 @@ export class Sessions {
     // It may be a run that was not over: its own end tells nobody.
     this.#around.scheduled.rests(id);
     for (const [side, { session: one }] of this.#sessions) if (one.parentSessionId === id) this.remove(side);
+  }
+
+  /** The node starts again in a moment: what works goes on until then. */
+  async hold(): Promise<void> {
+    const holding = this.#agentSessions().map((one) =>
+      one.hold().catch((error: Error) => console.warn(`The agent of ${one.session.id} ends with this node:`, error)),
+    );
+    await Promise.race([Promise.all(holding), Bun.sleep(HOLDING_MS)]);
   }
 
   /** The node stops. The terminals go on without it. */

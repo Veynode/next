@@ -28,7 +28,8 @@ const REVISION = "2026-07-28";
  * The person's MCP servers as an agent gets them. Through the node, over the ACP connection: then the node sees
  * each call, and which tool call of the agent it belongs to. MCP over ACP is not stable yet, and is in this file only.
  * An agent without it gets the servers themselves; their tools work and their Apps do not show. `own` is nowhere but in
- * the node: such an agent gets it at `entry`, if it takes servers over HTTP.
+ * the node: such an agent gets it at `entry`, if it takes servers over HTTP. `known`: by what an agent that another node
+ * has left knows them.
  */
 export async function offer(
   servers: McpServer[],
@@ -36,10 +37,12 @@ export async function offer(
   run: RunTool,
   own: OwnServer,
   entry: () => AcpMcpServer[],
+  known: Record<string, string> = {},
 ): Promise<AcpMcpServer[]> {
   if (!overAcp) return [...(await Promise.all(servers.map(itself))), ...entry()];
   const register = (name: string, handler: McpRequestHandler) =>
-    provider.registerServer(agent, { name, handler }).declaration as unknown as AcpMcpServer;
+    provider.registerServer(agent, { name, handler, ...(known[name] && { serverId: known[name] }) })
+      .declaration as unknown as AcpMcpServer;
   return [...servers.map((server) => register(server.name, serve(server, run))), register(own.name, serveOwn(own))];
 }
 

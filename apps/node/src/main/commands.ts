@@ -46,7 +46,7 @@ export async function start(here: Here, options: Options): Promise<string | unde
   if (running && isForeground) throw new Error(`Veynode ${running.version} runs already. End it first: vn stop`);
   const isAnother = await keepGateway(here.home, options);
   if (isForeground) return undefined;
-  if (running && isAnother) await stop(here, running);
+  if (running && isAnother) await stop(here, running, true);
   const begun = await begin(here);
   // Later the person knows where it is, and a page that is open connects by itself.
   if (here.isFirst && process.stdout.isTTY) show(pageOf(here));
@@ -96,7 +96,7 @@ export const COMMANDS = {
     return `Veynode has stopped${startsByItself(here) ? ", until you log in again. vn uninstall ends it for good" : ""}`;
   },
   restart: async (here: Here) => {
-    await end(here);
+    await end(here, true);
     return await startHere(here);
   },
   status: async (here: Here, { options }: Given) => {

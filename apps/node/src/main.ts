@@ -85,7 +85,7 @@ async function answer({ name, words, options }: Command): Promise<string | undef
       const here = findHere();
       return await (await import("./main/commands")).desktop(here, () => run(here, false));
     }
-    // Five that are not for a person. What the system starts, or `vn start` where that cannot:
+    // Seven that are not for a person. What the system starts, or `vn start` where that cannot:
     case "run": {
       const here = findHere();
       const { cutLog, logOf, sayWhen, shellEnvironment } = await import("./main/background");
@@ -104,9 +104,11 @@ async function answer({ name, words, options }: Command): Promise<string | undef
     // What the shell that started it has set. It is between two marks, as that may say something too.
     case "environment":
       return void process.stdout.write(`${words[0]}${JSON.stringify(process.env)}${words[0]}`);
-    // `words[0]`: where they and the node meet.
+    // Both go on when the node restarts. `words[0]`: where they and it meet.
     case "terminals":
       return (await import("./bench/terminal-host")).hostTerminals(words[0]!) as undefined;
+    case "agents":
+      return (await import("./acp/agent-host")).hostAgents(words[0]!) as undefined;
     // `words`: the program it becomes.
     case "alone":
       return (await import("./main/alone")).becomeAlone(words);

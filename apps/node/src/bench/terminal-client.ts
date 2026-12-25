@@ -4,14 +4,11 @@ import { join } from "node:path";
 
 import { isWindows } from "../programs";
 import type { Grid, Watching } from "./terminal";
-import { addressOf, HOST_VERSION, type HostMessage, type HostRequest, meetingPlace } from "./terminal-host";
+import { meetingPlace, reachOrStart } from "./host";
+import { HOST_VERSION, type HostMessage, type HostRequest } from "./terminal-host";
 
-const START_MS = 10_000;
-const TRY_MS = 25;
 /** A host that was lost sooner than this would only be lost again. */
 const SHORTEST_MS = 2000;
-/** One that was killed leaves its port behind, and whoever has that now may say nothing. */
-const HELLO_MS = 3000;
 
 /** A page that shows a terminal. */
 type Watch = Grid & { terminal: string; cwd: string; send: (output: Uint8Array) => void };
@@ -30,7 +27,7 @@ export class TerminalClient {
   #closed = false;
 
   /** `command`: what starts the host. It gets the path where they meet as well. */
-  constructor(home: string, command: string[], place = meetingPlace(isWindows)) {
+  constructor(home: string, command: string[], place = meetingPlace("terminals")) {
     this.#path = join(home, place);
     this.#command = command;
   }
@@ -139,7 +136,7 @@ export class TerminalClient {
   }
 
   #connect(): Promise<WebSocket> {
-    this.#connecting ??= this.#reachOrStart().then(
+    this.#connecting ??= reachOrStart(this.#path, HOST_VERSION, this.#command, "The terminals").then(
       (socket) => this.#use(socket),
       (error: Error) => {
         this.#connecting = undefined;
@@ -147,27 +144,6 @@ export class TerminalClient {
       },
     );
     return this.#connecting;
-  }
-
-  async #reachOrStart(): Promise<WebSocket> {
-    const there = existsSync(this.#path) && (await reach(this.#path));
-    if (there) return there;
-    const [program, ...args] = this.#command;
-    if (!program) throw new Error("Terminals cannot be started here");
-    const host = Bun.spawn([program, ...args, this.#path], {
-      cwd: "/",
-      env: process.env,
-      stdio: ["ignore", "ignore", "ignore"],
-      // It leads a session of its own: what ends the node does not end it.
-      detached: true,
-    });
-    host.unref();
-    for (const until = Date.now() + START_MS; Date.now() < until && host.exitCode === null; await Bun.sleep(TRY_MS)) {
-      const socket = existsSync(this.#path) && (await reach(this.#path));
-      if (socket) return socket;
-    }
-    host.kill();
-    throw new Error("The terminals could not be started");
   }
 
   #use(socket: WebSocket): WebSocket {
@@ -206,25 +182,4 @@ async function isInFront(pid: number): Promise<boolean> {
   if (isWindows) return true;
   const ps = Bun.spawn(["ps", "-o", "tpgid=", "-p", String(pid)], { stdin: "ignore", stderr: "ignore" });
   return Number(await new Response(ps.stdout).text()) === pid;
-}
-
-/** Nothing if no host answers. One of another version is ended first. */
-async function reach(path: string): Promise<WebSocket | undefined> {
-  let address: string;
-  try {
-    address = addressOf(path);
-  } catch {
-    return undefined;
-  }
-  const socket = new WebSocket(address);
-  socket.binaryType = "arraybuffer";
-  const gone = new Promise<undefined>((resolve) => (socket.onclose = () => resolve(undefined)));
-  const hello = new Promise<string>((resolve) => (socket.onmessage = ({ data }) => resolve(String(data))));
-  const late = setTimeout(() => socket.close(), HELLO_MS);
-  const said = await Promise.race([hello, gone]);
-  clearTimeout(late);
-  if (said === undefined) return undefined;
-  if ((JSON.parse(said) as { version?: number }).version === HOST_VERSION) return socket;
-  socket.send(JSON.stringify({ do: "stop" } satisfies HostRequest));
-  return gone;
 }

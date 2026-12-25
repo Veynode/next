@@ -19,11 +19,12 @@ export class McpEntry {
   /** Known once the node listens. */
   port = 0;
 
-  /** What the agent gets, and what takes the key back. */
-  open(own: OwnServer): { declaration: AcpMcpServer; close: () => void } {
-    const key = crypto.randomUUID() + crypto.randomUUID();
+  /** What the agent gets, and what takes the key back. `known`: the key of an agent that another node has left. */
+  open(own: OwnServer, known?: string): { key: string; declaration: AcpMcpServer; close: () => void } {
+    const key = known ?? crypto.randomUUID() + crypto.randomUUID();
     this.#servers.set(key, own);
     return {
+      key,
       declaration: {
         type: "http",
         name: own.name,

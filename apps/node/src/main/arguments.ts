@@ -40,12 +40,21 @@ const COMMANDS = {
   keep: [],
   environment: [],
   terminals: [],
+  agents: [],
   alone: [],
   replace: [],
 } satisfies Record<string, Option[]>;
 type Name = keyof typeof COMMANDS;
 /** The others take no words, only options. */
-const WITH_WORDS: string[] = ["login", "help", "environment", "terminals", "alone", "replace"] satisfies Name[];
+const WITH_WORDS: string[] = [
+  "login",
+  "help",
+  "environment",
+  "terminals",
+  "agents",
+  "alone",
+  "replace",
+] satisfies Name[];
 const SHORT: Record<string, Name> = { "--version": "version", "-v": "version", "--help": "help", "-h": "help" };
 
 export type Command = { name: Name; words: string[]; options: Options };

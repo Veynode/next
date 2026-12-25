@@ -64,6 +64,7 @@ function start(): void {
         () => "never",
       ),
       idle: new IdleAgents(),
+      keeper: undefined,
       scheduled: {} as Scheduled,
     },
     { onSession: () => {}, onState: () => {}, onRemoved: () => {}, onEvent: (_, event) => void logged.push(event) },

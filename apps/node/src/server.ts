@@ -25,6 +25,7 @@ import { AccountClient, type Stream } from "@veynode/link";
 
 import { Awake, type Hold } from "./acp/awake";
 import { configured, type Draft, Drafts } from "./acp/drafts";
+import type { AgentKeeper } from "./acp/agent-keeper";
 import { agentsEnded } from "./acp/ending";
 import { History } from "./acp/history";
 import { IdleAgents } from "./acp/idle-agents";
@@ -109,8 +110,8 @@ export type ServerOptions = {
   origins: string[];
   /** What a page has to know besides: see store/link-key.ts. Empty in development, when it need not. */
   key: string;
-  /** The person has told it to end, in a way that is no signal: see main/background.ts. */
-  readonly onStop?: () => void;
+  /** The person has told it to end, in a way that is no signal: see main/background.ts. `goesOn`: see `stop`. */
+  readonly onStop?: (goesOn: boolean) => void;
   /** The folder with the web app. In development it comes from Vite. */
   client?: string | undefined;
   agents: KnownAgents;
@@ -121,6 +122,8 @@ export type ServerOptions = {
   mcpServers: McpConfigStore;
   ownPrograms: OwnPrograms;
   terminals: TerminalClient;
+  /** Undefined: the agents end with this node. */
+  keeper?: AgentKeeper | undefined;
   desktop: Desktop;
   /** The web pages in the tabs, and the window of `vn desktop` with this address in it. */
   web: WebPages;
@@ -289,10 +292,10 @@ export function serve(options: ServerOptions) {
       if (!origins.includes(request.headers.get("origin") ?? "")) return new Response("Forbidden", { status: 403 });
       const to = url.searchParams.get("computer");
       const isLocked = key !== "" && url.searchParams.get("key") !== key;
-      // `vn stop` on Windows, where a program can only be killed and not told to end.
+      // `vn restart`, and `vn stop` on Windows, where a program can only be killed and not told to end.
       if (request.method === "POST") {
         if (isLocked || key === "" || !onStop) return new Response("Forbidden", { status: 403 });
-        setTimeout(onStop);
+        setTimeout(() => onStop(url.searchParams.has("again")));
         return new Response(null, { status: 204 });
       }
       const data: Local = { open: new Set(), channels: new Map(), isLocked };
@@ -398,6 +401,7 @@ export function serve(options: ServerOptions) {
         servers,
         config,
         terminals: options.terminals,
+        keeper: options.keeper,
         screens,
         entry,
         awake,
@@ -495,9 +499,10 @@ export function serve(options: ServerOptions) {
     new Updates({
       updater: options.updater,
       isAutomatic: () => config.get().autoUpdate,
-      interrupted: () => sessions.atWork().map(({ id, title }) => ({ sessionId: id, title: title || "New chat" })),
+      interrupted: () => sessions.brokenOff().map(({ id, title }) => ({ sessionId: id, title: title || "New chat" })),
       // The window would close, and come back over what the person does.
       isInUse: () =>
+        sessions.isAtWork ||
         pages.hasWindow ||
         desktop.isControlled ||
         computer.using !== null ||
@@ -1078,8 +1083,10 @@ export function serve(options: ServerOptions) {
 
   return {
     port: server.port,
-    stop: async () => {
+    /** `goesOn`: it starts again at once, and the agents at work wait for it. */
+    stop: async (goesOn = false) => {
       isStopping = true;
+      if (goesOn) await sessions.hold();
       config.close();
       drafts.close();
       notices.stop();

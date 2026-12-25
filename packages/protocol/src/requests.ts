@@ -595,8 +595,8 @@ const requestSchemas = {
   /** Looks now whether there is a newer version. It is also looked for every few hours. */
   "update/check": z.object({}),
   /**
-   * Changes to the newer version, which ends this connection for some seconds. While chats are at work it does nothing
-   * but say which, until it is asked with `anyway`.
+   * Changes to the newer version, which ends this connection for some seconds. While this would break into chats it
+   * does nothing but say which, until it is asked with `anyway`.
    */
   "update/now": z.object({ anyway: z.boolean() }),
 };
