@@ -154,7 +154,6 @@ html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
   background: var(--raised);
   color: var(--muted-foreground);
   box-shadow: var(--shadow-small);
-  cursor: default;
   transition:
     background var(--dur-tint) var(--ease-out),
     color var(--dur-tint) var(--ease-out);
@@ -178,7 +177,6 @@ html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
   width: 36px;
   height: 36px;
   border-radius: var(--corner-round);
-  cursor: default;
   transition:
     background var(--dur-tint) var(--ease-out),
     color var(--dur-tint) var(--ease-out),

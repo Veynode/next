@@ -116,7 +116,7 @@ async function pack(folder: string, kind: string | undefined, more: object): Pro
   for (const file of ["LICENSE", "NOTICE"]) cpSync(join(ROOT, file), join(folder, file));
   const about = {
     ...{ name: nameOf(kind), version, license: LICENCE },
-    homepage: "https://veynode.com/next/",
+    homepage: "https://veynode.com/",
     // As GitHub writes it: npm compares it to where a release comes from, letter by letter.
     repository: { type: "git", url: "git+https://github.com/Veynode/veynode.git" },
     // The name npm has for it.

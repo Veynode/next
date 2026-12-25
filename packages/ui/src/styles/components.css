@@ -131,6 +131,29 @@
 [data-slot="copy-button"] {
   border-radius: 6px;
 }
+/* What a click does something with has the hand, whatever it is drawn as, and what is off the arrow. Only here: no part
+   says it of itself, but for what is dragged or drawn on. Outside the layers, so that it wins over shadcn's own. */
+:where(
+  a[href],
+  button,
+  summary,
+  select,
+  [role="button"],
+  [role="tab"],
+  [role="switch"],
+  [role="checkbox"],
+  [role="radio"],
+  [role="option"],
+  [role^="menuitem"],
+  label:has([role="switch"], [role="checkbox"], [role="radio"])
+) {
+  cursor: pointer;
+}
+:where(button, input, select, textarea):where(:disabled),
+:where([role]):where([data-disabled], [aria-disabled="true"]),
+:where(label):where(:has([role][data-disabled])) {
+  cursor: default;
+}
 /* Where the keyboard is: one ring for everything it reaches. What fills its place, as a row or a tab does, has it
    inside, and a field on its line. A menu shows its row by its ground instead. */
 :where(
