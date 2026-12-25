@@ -227,7 +227,7 @@ docker run -d --name veynode -p 127.0.0.1:11480:11480 -v veynode:/root/.veynode 
 | `vn logs -f` | Follows what it writes |
 | `vn login`, `vn logout` | Puts this computer into your account, or takes it out |
 | `vn stop`, `vn restart` | The terminals you have open in it go on, and with `vn restart` the agents at work too |
-| `vn uninstall` | Ends it for good, and says what else there is to delete. With `--erase` it deletes your chats and all else that it keeps |
+| `vn uninstall` | Ends it for good, and says what else there is to delete |
 
 <details>
 <summary><b>For scripts and agents</b></summary>
