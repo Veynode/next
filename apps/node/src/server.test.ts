@@ -2918,3 +2918,22 @@ test("files and an empty folder that a crash left behind go at the next start", 
   expect(existsSync(left)).toBe(false);
   expect(existsSync(files)).toBe(false);
 });
+
+test("a page that paused a chat gets none of its log until it opens it again, and all else", async () => {
+  const [page, other] = [await browser(), await browser()];
+  const sessionId = await page.begin("who");
+  for (const { ask } of [page, other]) await ask("session/open", { sessionId, after: 0 });
+  await eventually(() => page.heard.some((m) => "event" in m && m.event === "session" && m.session.status === "idle"));
+  await page.ask("session/pause", { sessionId });
+  const from = page.heard.length;
+  await other.ask("session/prompt", { sessionId, prompt: text("model") });
+  await other.entry("turn_end");
+  await other.ask("session/configure", { sessionId, configId: "model", value: "large" });
+  await eventually(() => page.heard.slice(from).some((m) => "event" in m && m.event === "state"));
+  expect(page.heard.slice(from).some((m) => "event" in m && m.event === "log")).toBe(false);
+
+  const { events } = await page.ask("session/open", { sessionId, after: 0 });
+  expect(events.filter(({ type }) => type === "prompt")).toHaveLength(2);
+  await other.ask("session/prompt", { sessionId, prompt: text("who") });
+  await page.entry("turn_end");
+});

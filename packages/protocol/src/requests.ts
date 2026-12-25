@@ -230,6 +230,11 @@ const requestSchemas = {
   "session/call": z.object({ sessionId, toolCallId: z.string() }),
   /** No more new entries, please. */
   "session/leave": z.object({ sessionId }),
+  /**
+   * No new entries until `session/open` asks for what came meanwhile: the page is hidden. All else goes on, such as its
+   * state, and it still counts as open there.
+   */
+  "session/pause": z.object({ sessionId }),
   /** `id`: made by the page. Asked again with the same, after a connection that went before the answer, it is sent once. */
   "session/prompt": z.object({
     sessionId,

@@ -50,6 +50,7 @@ export type Results = {
   "session/find": { found: FoundMessage[]; more?: true };
   "session/call": SessionEvent[];
   "session/leave": null;
+  "session/pause": null;
   "session/prompt": null;
   "session/send_later": null;
   /** The prompt as it was sent, or null when the agent has it already. */

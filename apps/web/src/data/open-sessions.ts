@@ -88,6 +88,9 @@ const AROUND = MOST_AWAY / 2
  */
 export const UNSEEN_MS = 3000
 
+/** A page that is hidden for this long does without what is said, until it is seen. Who only glances away misses nothing. */
+const REST_MS = 5000
+
 type Listener = () => void
 type Opened = {
   view: SessionView
@@ -201,6 +204,8 @@ type Needs = {
   isOnline: () => boolean
   /** Whether the session is on the node. */
   has: (sessionId: string) => boolean
+  /** Whether the node knows `session/pause`. */
+  canPause: () => boolean
   /** What its tabs are now: what runs in one that is gone ends. */
   onTabs: (sessionId: string, state: SessionState) => void
 }
@@ -211,6 +216,8 @@ export class OpenSessions {
   #opened = new Map<string, Opened>()
   /** When it draws next: `wait` is how long that was to be. */
   #drawing?: { timer: ReturnType<typeof setTimeout>; wait: number } | undefined
+  /** Nobody sees the page: when it does without what is said, or that it does. */
+  #rest?: ReturnType<typeof setTimeout> | "rests" | undefined
 
   constructor(
     private readonly needs: Needs,
@@ -553,8 +560,24 @@ export class OpenSessions {
     for (const listener of opened.listeners) listener()
   }
 
-  /** The page is shown again: what waited is drawn before anybody could miss it. */
+  /** The page is hidden. After a while it hears no more of what is said, which would have a radio up for nobody. */
+  rest(): void {
+    this.#rest ??= setTimeout(() => {
+      this.#rest = "rests"
+      for (const [sessionId, opened] of this.#opened) if (opened.ready) this.#pause(sessionId)
+    }, REST_MS)
+  }
+
+  #pause(sessionId: string): void {
+    if (this.needs.canPause()) this.needs.request("session/pause", { sessionId }).catch(() => {})
+  }
+
+  /** The page is shown again: what waited is drawn before anybody could miss it, and what it did without is read. */
   seen(): void {
+    const rested = this.#rest === "rests"
+    if (!rested) clearTimeout(this.#rest)
+    this.#rest = undefined
+    if (rested && this.needs.canPause()) this.online()
     if (!this.#drawing) return
     clearTimeout(this.#drawing.timer)
     this.#drawing = undefined
@@ -685,6 +708,7 @@ export class OpenSessions {
       delete opened.from
       if (isNew && from === undefined) opened.most = Math.max(MOST_ITEMS, 2 * timeline.items.length)
       opened.ready = true
+      if (this.#rest === "rests") this.#pause(sessionId)
       // Someone waits for it.
       this.#drawNow()
       this.needs.onTabs(sessionId, state)

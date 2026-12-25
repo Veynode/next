@@ -684,6 +684,7 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
   "session/later": () => ({ events: [] }),
   "session/pick": () => [],
   "session/leave": ({ sessionId }, _, c) => void c.open.delete(sessionId),
+  "session/pause": () => null,
   "session/call": ({ sessionId, toolCallId }, pc) =>
     find(pc, sessionId).events.filter((e: Any) => e.update?.toolCallId === toolCallId),
   "session/create": ({ agent, cwd }, pc) => {
