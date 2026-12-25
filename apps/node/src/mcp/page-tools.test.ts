@@ -4,6 +4,7 @@ import { Bench } from "../bench";
 import type { Look } from "../bench/web/look";
 import type { WebPages } from "../bench/web/pages";
 import { Consent } from "./consent";
+import { begin, gateOf } from "./page-gate";
 import { pageTools, reloadPage } from "./page-tools";
 import { runTool } from "./tool";
 
@@ -182,6 +183,16 @@ test("a page that went to another site is not loaded anew before that is allowed
   const user = { web, cwd: "/", isVeynode, isTaken: () => false, consent, ask, pointer: { name: "Agent" } };
   await expect(reloadPage(user, "w", "http://localhost:5173/")).rejects.toThrow("did not allow");
   expect([asked, opened]).toEqual([["Read shop.example"], []]);
+});
+
+test("while the person lets the agent do all, a site is free to use and to control, but not one they keep from agents", async () => {
+  const user = { web, cwd: "/", isVeynode, isTaken: () => false, consent, ask, pointer: { name: "Agent" } };
+  consent.isBypassed = () => true;
+  for (const acts of [false, true, "all"] as const)
+    await gateOf(user, begin(), "w", acts).allow("https://shop.example/");
+  closed = ["shop.example"];
+  await expect(gateOf(user, begin(), "w", "all").allow("https://shop.example/")).rejects.toThrow("keeps this site");
+  expect(asked).toEqual([]);
 });
 
 test("what a page calls itself cannot pass for what the tool says", async () => {

@@ -185,6 +185,16 @@ test("each app that is opened and the real mouse are asked for by themselves", a
   expect(asked).toEqual(["Use this computer", "Open Notes", "Open Notes", "Use the real mouse"]);
 });
 
+test("nobody is asked about apps while the person lets the agent do all, here and on another computer", async () => {
+  const free: OwnUser = { ...user("a"), isBypassed: () => true };
+  const tools = computerTools(computer, free);
+  expect((await runTool(tools, "computer_open_app", { app: "Notes" })).isError).toBeFalsy();
+  expect((await runTool(tools, "computer_clipboard", {})).isError).toBeFalsy();
+  const { there } = fromMac();
+  expect((await there("computer_open_app", { app: "Notes" }, free)).isError).toBe(false);
+  expect(asked).toEqual([]);
+});
+
 /** Twice as fine as a window of 1400 x 700, and larger than a picture may be. */
 async function drawWindow(): Promise<void> {
   const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";

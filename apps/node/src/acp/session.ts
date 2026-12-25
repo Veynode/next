@@ -60,6 +60,7 @@ import type { SecretTarget } from "../mcp/secret";
 import { veynodeServer } from "../mcp/veynode";
 import { type BackTo, linkTo, type SessionRecord } from "../store/session-store";
 import { type AgentProgram, signInLineOf } from "./agents";
+import { kindOf } from "./asking";
 import type { KnownAgents } from "./known-agents";
 import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
@@ -295,6 +296,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** By its name, what takes back the question about a server the agent wants. */
   readonly #offered = new Map<string, AbortController>();
   #cancelled = false;
+  /** The person has chosen another mode than that in which nobody is asked, and the agent has not answered yet. */
+  #endsBypass = false;
   /** They stopped it so that nothing goes on: what the turn may give back stays with what waits. */
   #stays = false;
   /** The turn is stopped to ask for the same anew. */
@@ -355,6 +358,7 @@ export class AgentSession extends BaseSession implements Correspondent {
         return this.store.keepFile(record.session.id, file).uri;
       },
     };
+    this.#pages.consent.isBypassed = () => this.#asksNothing;
     this.#entry = around.entry;
     this.#keeper = around.keeper;
     this.#awake = around.awake;
@@ -1978,7 +1982,23 @@ export class AgentSession extends BaseSession implements Correspondent {
     const isMode = config.some(({ id, category }) => id === configId && category === "mode");
     const bypassed = isMode ? chosen === BYPASS : undefined;
     // It ends at once: what the agent asks before it has answered is for the person.
-    if (isMode && !bypassed && this.#isBypassed) this.#setState({ config }, false);
+    const ends = isMode && !bypassed && this.#isBypassed;
+    if (ends) this.#setState({ config }, false);
+    this.#endsBypass ||= ends;
+    try {
+      await this.#tellConfig(agent, sessionId, configId, chosen, bypassed);
+    } finally {
+      if (ends) this.#endsBypass = false;
+    }
+  }
+
+  async #tellConfig(
+    agent: AgentConnection["agent"],
+    sessionId: string,
+    configId: string,
+    chosen: SessionConfigOption["currentValue"],
+    bypassed: boolean | undefined,
+  ): Promise<void> {
     const value = bypassed ? (this.#program.bypassIn ?? chosen) : chosen;
     if (configId === MODE && !this.#hasSettings) {
       await agent.request(methods.agent.session.setMode, { sessionId, modeId: String(value) });
@@ -2000,7 +2020,15 @@ export class AgentSession extends BaseSession implements Correspondent {
    * things even then. Never in a side chat, which only reads.
    */
   get #isBypassed(): boolean {
-    return this.#program.bypassIn !== undefined && !this.#parent && isBypassed(this.record.state.config);
+    return !this.#endsBypass && !this.#parent && isBypassed(this.record.state.config);
+  }
+
+  /**
+   * The same for what Veynode itself asks before the agent uses apps and pages. Not in a run of a task, where the person
+   * only let it change things, nor after Stop until they go on.
+   */
+  get #asksNothing(): boolean {
+    return this.#isBypassed && !this.#cancelled && !this.session.run;
   }
 
   #withBypass(config: SessionConfigOption[], isOn = this.#isBypassed): SessionConfigOption[] {
@@ -2064,9 +2092,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     // No yes any more, and nobody is asked.
     if (this.#isStopping) return { outcome: { outcome: "cancelled" } };
     const task = this.#task;
-    const decision = decide({ toolCall, options }, this.events.about(toolCall.toolCallId), {
+    const before = this.events.about(toolCall.toolCallId);
+    // One with such a mode of its own asks in which mode to begin after a plan: a plain yes would end that mode.
+    const isPlan = this.#program.bypassIn === undefined && kindOf(toolCall, before) === "switch_mode";
+    const decision = decide({ toolCall, options }, before, {
       isSideChat: this.#parent !== undefined,
-      isBypassed: this.#isBypassed,
+      isBypassed: this.#isBypassed && !isPlan,
       task,
       folder: this.session.cwd,
     });
@@ -2244,6 +2275,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       sessionId: this.session.id,
       pointer: this.#program,
       ask: (title, text, options) => this.#questions.askInStep({ title }, text, options),
+      isBypassed: () => this.#asksNothing,
     };
   }
 

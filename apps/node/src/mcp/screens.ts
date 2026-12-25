@@ -171,7 +171,7 @@ export class Screens {
 
   async #runThere(
     { id, name, look, run }: OtherComputer,
-    { sessionId, pointer, ask: askPerson }: OwnUser,
+    { sessionId, pointer, ask: askPerson, isBypassed = () => false }: OwnUser,
     tool: { name: string; args: Record<string, unknown>; acts: boolean },
   ): Promise<CallToolResult["content"]> {
     const began = Date.now();
@@ -180,6 +180,7 @@ export class Screens {
     const onAllowed = () => this.#options.onAllowed?.(sessionId);
     const consent = abroad.get(id) ?? new Consent(new Allowances(onAllowed));
     abroad.set(id, consent);
+    consent.isBypassed = isBypassed;
     const isStopped = () => this.#abroad.get(sessionId)?.get(id) !== consent;
     const why = await look();
     if (why !== undefined) throw new Error(`${name} ${why}`);
@@ -191,7 +192,7 @@ export class Screens {
     for (;;) {
       if (isStopped()) throw new Error(STOPPED);
       // The person may have taken something back while it waited.
-      const allowed = [...consent.allowed.map((one) => one.id), ...once];
+      const allowed = [...consent.ids, ...once];
       const said = await run({
         ...{ sessionId, at: name, tool: tool.name, args: tool.args, allowed },
         pointer: { name: pointer.name, color: pointer.color },
@@ -219,7 +220,9 @@ export class Screens {
         const its = said.needs.id.split(" ", 1)[0]!;
         for (const one of consent.allowed) if (!one.id.startsWith(`${its} `)) consent.takeBack(one.id);
         // What it has waited for already counts: the agent has to hear in time that nobody has answered.
-        await consent.get(askPerson, said.needs, Math.max(began + ANSWER_MS - Date.now(), 0));
+        // An older one does not say what nobody is asked for then. It is all that has no question of its own each time.
+        const need = { ...said.needs, ...(said.needs.once !== "always" && { bypassed: true as const }) };
+        await consent.get(askPerson, need, Math.max(began + ANSWER_MS - Date.now(), 0));
         if (!consent.has(said.needs.id)) once.push(said.needs.id);
         until = untilFree();
       }

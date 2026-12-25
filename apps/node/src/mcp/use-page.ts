@@ -382,5 +382,6 @@ const pressing = (how: string, url: string, tab: string): Need => {
     title: `${how} on ${site}`,
     text: `The agent wants to do this at ${withoutSecrets(url).slice(0, 300)}. It may buy, send, publish or delete something in your name.`,
     once: "always",
+    bypassed: true,
   };
 };
