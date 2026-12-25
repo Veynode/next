@@ -1068,6 +1068,61 @@ test("a part of the log is not shown when the reader wants something else before
   readingPlace("s").onPositionChange?.(undefined)
 })
 
+test("an answer that is not for the last step does not have that one forgotten", async () => {
+  const { store, sockets } = setup()
+  store.subscribeSession("s", () => {})
+  const [socket] = sockets
+  const asked = () => socket!.sent.at(-1)!
+  socket!.hello()
+  socket!.say({ id: 1, result: { state, events: texts(9001, 600), earlier: earlier(9001) } })
+  await settled()
+  // To a far message, back to one that is here, and to the far one again.
+  void store.readAt("s", 90)
+  await store.readAt("s", 9100)
+  await settled()
+  const between = asked()
+  expect(between.params).toMatchObject({ after: 9600 })
+  const far = store.readAt("s", 90)
+  const last = asked()
+  expect(last.params).toMatchObject({ after: 0, from: 90 })
+  socket!.say({ id: between.id, result: { state, events: [] } })
+  await settled()
+  store.stay("s")
+  expect(placeOf("s")).toBeUndefined()
+  socket!.say({ id: last.id, result: { state, events: texts(1, 5000), later: 5001 } })
+  expect(await far).toBe(false)
+  await settled()
+  expect([seqsOf(store)[0], seqsOf(store).at(-1)]).toEqual([9001, 9600])
+})
+
+test("a step to a far part goes on with the next connection, unless the reader wants something else by then", async () => {
+  for (const wants of [true, false]) {
+    const { store, sockets } = setup()
+    store.subscribeSession("s", () => {})
+    sockets[0]!.hello()
+    sockets[0]!.say({ id: 1, result: { state, events: texts(9001, 600), earlier: earlier(9001) } })
+    await settled()
+    let came: boolean | undefined
+    void store.readAt("s", 90).then((is) => (came = is))
+    sockets[0]!.onclose?.({ code: 1006 })
+    await settled()
+    expect(came).toBeUndefined()
+    if (!wants) store.stay("s")
+    await settled()
+    store.hurry()
+    sockets[1]!.hello()
+    await settled()
+    const { id, params } = sockets[1]!.sent.at(-1)!
+    if (wants) expect(params).toMatchObject({ after: 0, from: 90 })
+    else expect(params).toMatchObject({ after: 9600 })
+    sockets[1]!.say({ id, result: { state, events: wants ? texts(1, 5000) : [], ...(wants && { later: 5001 }) } })
+    await settled()
+    expect(came).toBe(wants)
+    expect(store.hasEntry("s", 90)).toBe(wants)
+    readingPlace("s").onPositionChange?.(undefined)
+  }
+})
+
 test("what the reader sees stays when much is read for a fling, and no more is read than that needs", async () => {
   const { store, sockets } = setup()
   store.subscribeSession("s", () => {})

@@ -93,7 +93,14 @@ const REST_MS = 5000
 
 type Listener = () => void
 /** `from`: as it was before. `isOver`: they want something else by now, and what is read for it is not shown. */
-type Going = { from: number | undefined; takeBack: () => void; isOver?: true }
+type Going = {
+  seq: number
+  from: number | undefined
+  takeBack: () => void
+  /** Whether it is here now. */
+  done: (isHere: boolean) => void
+  isOver?: true
+}
 type Opened = {
   view: SessionView
   listeners: Set<Listener>
@@ -356,7 +363,7 @@ export class OpenSessions {
 
   /**
    * Has a session begin with a part that has this entry, for a reader who goes there: now, or when its page asks for it.
-   * False: they wanted something else before it was here.
+   * False: they wanted something else before it was here. When the connection goes, the next one brings it.
    */
   async readAt(sessionId: string, seq: number): Promise<boolean> {
     this.stay(sessionId)
@@ -374,11 +381,11 @@ export class OpenSessions {
       opened.from = seq
       return true
     }
-    const going: Going = { from: opened.from, takeBack }
-    opened.going = going
+    const { promise, resolve: done } = Promise.withResolvers<boolean>()
+    opened.going = { seq, from: opened.from, takeBack, done }
     opened.from = seq
-    await this.#open(sessionId, opened, true)
-    return !going.isOver
+    void this.#open(sessionId, opened, true)
+    return promise
   }
 
   /** The reader does something else than wait for where they wanted to go: what they see stays. */
@@ -388,6 +395,7 @@ export class OpenSessions {
     if (!going) return
     going.isOver = true
     going.takeBack()
+    going.done(false)
     delete opened.going
     if (going.from === undefined) delete opened.from
     else opened.from = going.from
@@ -533,6 +541,7 @@ export class OpenSessions {
     opened.view = { ...opened.view, history: Math.min(opened.view.history, seq - 1) }
     delete opened.base
     delete opened.from
+    opened.going?.done(false)
     delete opened.going
     opened.cutting = this.#open(sessionId, opened, true)
   }
@@ -740,8 +749,12 @@ export class OpenSessions {
       const { coming } = opened.view
       const isHere = (id: string) => isIn(all.items, id) || state.queue.some((one) => one.id === id)
       opened.view = without({ timeline, coming, state, loaded: true, readable: true, history }, isHere, false)
-      delete opened.from
-      delete opened.going
+      // Or the reader has set out for another part since this was asked for.
+      if (opened.going === going) {
+        delete opened.from
+        delete opened.going
+        going?.done(this.hasEntry(sessionId, going.seq))
+      }
       if (isNew && from === undefined) opened.most = Math.max(MOST_ITEMS, 2 * timeline.items.length)
       opened.ready = true
       if (this.#rest === "rests") this.#pause(sessionId)
