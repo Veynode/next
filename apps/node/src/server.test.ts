@@ -1020,6 +1020,20 @@ test("what waits stays when the person stops the turn, until they write again", 
   expect(events.at(-2)).toMatchObject({ update: { content: { text: "You said next, last" } } });
 });
 
+test("a command of the person's does not send what they stopped", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("wait");
+  await ask("session/prompt", { sessionId, prompt: text("next") });
+  await ask("session/open", { sessionId, after: 0 });
+  await written("prompted");
+  await ask("session/cancel", { sessionId, stay: true });
+  await entry("turn_end");
+  await ask("session/shell", { sessionId, command: "echo hi" });
+  await entry("turn_end", 2);
+  const { state } = await ask("session/open", { sessionId, after: 0 });
+  expect(state.queue).toMatchObject([{ content: text("next"), stays: true }]);
+});
+
 test("a secret in a file is known again after a restart, before the first word is written", async () => {
   const { begin } = await browser();
   const sessionId = await begin("hello");

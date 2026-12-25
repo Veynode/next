@@ -41,10 +41,14 @@ export const withAgentsWords = (text: string): Text => ({ type: "text", text, _m
 export const isAgentsWords = ({ _meta }: ContentBlock): boolean =>
   (_meta?.veynode as { agents?: true } | undefined)?.agents === true;
 
+/** What a command of the person's printed. */
+export const isOfShell = (block: ContentBlock): boolean =>
+  block.type === "text" && block.text.startsWith("<bash-input>");
+
 /** What a page, a file, a command or the agent itself says is not the person's word: it names nothing. */
 const isTheirs = (block: Text) =>
   !isAgentsWords(block) &&
-  !block.text.startsWith("<bash-input>") &&
+  !isOfShell(block) &&
   readSelection(block.text) === undefined &&
   readLetter(block.text) === undefined;
 

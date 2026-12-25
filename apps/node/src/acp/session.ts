@@ -78,7 +78,7 @@ import { handoff, LEFT_OUT, transcriptOf } from "./handoff";
 import { lastMessage, lastWords } from "./last-words";
 import type { Correspondent } from "./letters";
 import { Later } from "./later";
-import { isAgentsWords, markMentions, type Mentionable, mentionedIn, withAgentsWords } from "./mentions";
+import { isAgentsWords, isOfShell, markMentions, type Mentionable, mentionedIn, withAgentsWords } from "./mentions";
 import { OwnCalls } from "./own-calls";
 import { Pieces } from "./pieces";
 import { decide } from "./permission";
@@ -461,8 +461,8 @@ export class AgentSession extends BaseSession implements Correspondent {
       this.#toBegin = undefined;
       this.#later.stay();
       if (this.#background.goOn()) this.#tellTasks();
-      // Nor is it when they only gave what it asked for.
-      if (!kept.every(isAgentsWords)) this.#letGoOfQueue();
+      // Nor is it when they only gave what it asked for, or ran a command.
+      if (!kept.every((block) => isAgentsWords(block) || isOfShell(block))) this.#letGoOfQueue();
     }
     if (id !== undefined) this.#heard = [...this.#heard.slice(1 - MOST_HEARD), id];
     if (this.#draft) {
