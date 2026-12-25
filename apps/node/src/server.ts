@@ -355,7 +355,8 @@ export function serve(options: ServerOptions) {
     pages: () => [...sockets].map(({ data }) => data),
     find: (sessionId) => sessions.find(sessionId)?.session,
     isNothing: ({ id, run }) => {
-      const session = sessions.get(id);
+      const session = sessions.withAgent(id);
+      if (session.isForAgent) return true;
       if (run && isNothing(lastMessage(session.events, MOST_READ))) return true;
       const { events } = session;
       const last = events.last(["prompt", "turn_end", "error"]);

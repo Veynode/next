@@ -22,7 +22,10 @@ type Waiting = { at: number; asked?: string | undefined };
 type Options = {
   pages: () => Iterable<Attending>;
   find: (sessionId: string) => Session | undefined;
-  /** Whether its last turn is nothing to tell: the person themselves stopped it, or its agent found nothing to say. */
+  /**
+   * Whether its last turn is nothing to tell: the person themselves stopped it, its agent found nothing to say, or only
+   * another agent waits for it.
+   */
   isNothing: (session: Session) => boolean;
   tell: (notice: Notice, isDone: boolean) => void;
 };

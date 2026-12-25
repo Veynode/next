@@ -661,6 +661,17 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.prompt([{ type: "text", text }]);
   }
 
+  /** Another agent began it, and the person has not written in it: only that agent waits for its end. */
+  get isForAgent(): boolean {
+    if (this.session.startedBy === undefined) return false;
+    for (const event of this.events.only(["prompt"])) {
+      // One that is asked for again is in the log already.
+      if (event.type !== "prompt" || event.again) continue;
+      if (!event.content.some(isLetter) && !event.content.every(isAgentsWords)) return false;
+    }
+    return true;
+  }
+
   /** The words of the last prompts, the newest first. */
   *promptsBack(): Generator<string> {
     for (const event of [...this.events.only(["prompt"])].reverse()) {

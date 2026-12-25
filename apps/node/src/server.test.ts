@@ -8,6 +8,7 @@ import {
   type Params,
   readFrame,
   readLetter,
+  writeLetter,
   readOutput,
   type Results,
   type SessionEntry,
@@ -444,7 +445,7 @@ async function browser() {
     while (!printed.get(channel)?.includes(words)) await more();
   };
   const hello = await until((m) => ("event" in m && m.event === "hello" ? m : undefined));
-  return { ask, begin, entry, until, hello, type, prints, close: () => socket.close() };
+  return { ask, begin, entry, until, heard: messages, hello, type, prints, close: () => socket.close() };
 }
 
 /** The agent's processes, whether they still run or not. */
@@ -1034,6 +1035,35 @@ test("whoever asked hears that a chat was stopped, also when something stays in 
   await again.ask("session/prompt", { sessionId: worker, prompt: text("next") });
   await again.ask("session/cancel", { sessionId: worker, stay: true });
   expect(await lettersTo(again, sessionId, 2)).toMatchObject([{ kind: "failed" }, { kind: "stopped" }]);
+});
+
+test("that a chat is done which another agent began is told only once the person has written in it", async () => {
+  const letter = (words: string) => writeLetter({ kind: "message", chat: "lead", from: "Fake", text: words });
+  const { begin } = await browser();
+  const sessionId = await begin(letter("one"));
+  await written("prompted");
+  await node.stop();
+  const file = join(home, "data", "sessions", sessionId, "session.json");
+  const record = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify({ ...record, session: { ...record.session, startedBy: "lead" } }));
+  node = start();
+  const { ask, entry, heard } = await browser();
+  await ask("notices/set", { done: true });
+  await ask("session/open", { sessionId, after: 0 });
+  const told = async (words: string, turns: number) => {
+    await ask("session/prompt", { sessionId, prompt: text(words) });
+    await entry("turn_end", turns);
+    jest.advanceTimersByTime(3000);
+    await ask("session/open", { sessionId, after: 0 });
+    return heard.filter((m) => "event" in m && m.event === "notice").length;
+  };
+  jest.useFakeTimers();
+  try {
+    expect(await told(letter("two"), 1)).toBe(0);
+    expect(await told("three", 2)).toBe(1);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test("sleep is held off once while agents work, until the last of them is done", async () => {
