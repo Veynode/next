@@ -14,6 +14,7 @@ type Preference =
   | "bench-fronts"
   | "app-microphones"
   | "closed-apps"
+  | "cleared-recent"
   | "theme"
   | "accent"
   | "script"
