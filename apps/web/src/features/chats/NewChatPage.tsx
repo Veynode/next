@@ -119,7 +119,7 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
   const openPicture = useOpenPicture(NEW_CHAT)
   const queries = useQueryClient()
   // As last time, until the person says otherwise. A chat started elsewhere meanwhile changes nothing here.
-  const [last] = useState(like ?? sessions.find(({ signsInTo }) => signsInTo === undefined))
+  const [last] = useState(like ?? sessions.find(({ signsInTo, installs }) => signsInTo === undefined && !installs))
   // The first agent was installed in one, to chat with it.
   const [hadNone] = useState(agents.length === 0)
   // What was written and not sent is to be seen again. It stays the chat when that is deleted.
@@ -130,8 +130,8 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
   useQuery({ ...installedAgentsQuery(place), enabled: usePage().active })
   // Who has just signed in to an agent wants to chat with it.
   const [agentId, setAgentId] = useState(() => {
-    const recent = sessions.find(({ agent, signsInTo }) => agent !== undefined || signsInTo !== undefined)
-    return wanted ?? like?.agent ?? recent?.agent ?? recent?.signsInTo
+    const recent = sessions.find(({ agent, signsInTo, installs }) => agent ?? signsInTo ?? installs)
+    return wanted ?? like?.agent ?? recent?.agent ?? recent?.signsInTo ?? recent?.installs?.agent
   })
   const [cwd, setCwd] = useState(last?.noFolder ? undefined : last?.cwd)
   /** Without one there are only terminals. */

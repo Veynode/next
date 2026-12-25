@@ -59,6 +59,8 @@ export type Session = {
   agent?: string;
   /** A terminal that is there only to sign in to this agent. */
   signsInTo?: string;
+  /** A terminal that is there to install this agent. `runs`: what does it goes on now. */
+  installs?: { agent: string; name: string; runs?: true | undefined } | undefined;
   /** The folder it works in, an absolute path. */
   cwd: string;
   /** Nobody chose a folder: `cwd` is one of its own, empty at first, or the home folder for a terminal. */

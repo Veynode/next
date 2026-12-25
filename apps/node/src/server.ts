@@ -736,6 +736,10 @@ export function serve(options: ServerOptions) {
       data.channels.get(params.channel)?.resize({ cols: params.cols, rows: params.rows });
       return null;
     },
+    "terminal/install": async ({ sessionId }) => {
+      await sessions.runInstall(sessionId);
+      return null;
+    },
     "terminal/restart": async (params) => {
       await sessions.get(params.sessionId).terminals.get(params.tabId).restart();
       return null;

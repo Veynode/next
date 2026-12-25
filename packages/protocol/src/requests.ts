@@ -330,6 +330,8 @@ const requestSchemas = {
   "terminal/open": z.object({ sessionId, tabId: z.string(), channel, after: z.number().min(0), ...grid }),
   /** The page has another place for it now. The terminal itself is as large as where it was typed in last. */
   "terminal/resize": z.object({ channel, ...grid }),
+  /** Runs what installs the agent, in the terminal that is there for that (`installs` of the session). */
+  "terminal/install": z.object({ sessionId }),
   /** Another shell, where one has ended. */
   "terminal/restart": z.object({ sessionId, tabId: z.string() }),
   /**

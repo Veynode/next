@@ -2167,9 +2167,20 @@ test("a session can be a terminal that starts an agent's own program once, and i
     await page.ask("terminal/open", { sessionId: toInstall.id, tabId: terminal!.id, ...itsGrid });
     await page.prints(2, "echo one");
     // It waits for the person's Enter, so there may be more words before it.
-    page.type(2, " two\n");
+    page.type(2, " two\r");
     await eventually(() => existsSync(got) && readFileSync(got, "utf8") !== "");
     expect(readFileSync(got, "utf8")).toBe("one two\n");
+    // The page has Run for it, and hears when it is over.
+    expect((await page.ask("agent/install", { id: "fake" }))!.id).toBe(toInstall.id);
+    const installing = (runs: true | undefined, since: number) =>
+      page.until((m) => {
+        if (!("event" in m) || m.event !== "session" || m.session.id !== toInstall.id) return undefined;
+        return m.session.installs?.runs === runs && --since < 0 ? m.session : undefined;
+      });
+    await installing(undefined, 1);
+    await page.ask("terminal/install", { sessionId: toInstall.id });
+    await installing(undefined, 2);
+    expect(readFileSync(got, "utf8")).toBe("one two\none\n");
     await page.ask("session/remove", { sessionId: toInstall.id });
     expect((await page.ask("terminal/create", { cwd: home })).title).toBe("Terminal");
     expect((await page.ask("terminal/create", { cwd: home })).title).toBe("Terminal 2");

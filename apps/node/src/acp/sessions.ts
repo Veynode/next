@@ -361,9 +361,21 @@ export class Sessions {
     return this.#typeInTerminal(program?.name ?? "Terminal", program?.cli && `${lineOf(program.cli)}\r`, folder);
   }
 
-  /** `line` installs the agent. The person starts it, who sees it first. */
+  /** `line` installs the agent. The person starts it, who sees it first. One that is there for that already is enough. */
   install(agent: string, line: string): Session {
-    return this.#typeInTerminal(`Install ${this.#nameOf(agent)}`, line);
+    const there = this.list().find(({ installs }) => installs?.agent === agent);
+    if (there) return there;
+    const name = this.#nameOf(agent);
+    return this.#typeInTerminal(`Install ${name}`, line, undefined, { installs: { agent, name } });
+  }
+
+  async runInstall(id: string): Promise<void> {
+    const session = this.get(id);
+    const { installs } = session.session;
+    const line = installs && this.#agents.find(installs.agent)?.install;
+    if (!(session instanceof TerminalSession) || line === undefined)
+      throw new Error("This terminal is not there to install an agent");
+    await session.install(line);
   }
 
   signIn(agent: string, line: string): Session {
@@ -379,7 +391,7 @@ export class Sessions {
     name: string,
     first: string | undefined,
     folder?: string,
-    more?: Pick<Session, "signsInTo">,
+    more?: Pick<Session, "signsInTo" | "installs">,
   ): Session {
     if (folder !== undefined) checkFolder(folder);
     const now = Date.now();

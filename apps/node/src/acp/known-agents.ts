@@ -99,6 +99,11 @@ export class KnownAgents {
     this.#listeners.add(listener);
   }
 
+  /** One of those Veynode knows by itself may be here now: a terminal has installed it. */
+  lookAgain(): void {
+    this.#tell();
+  }
+
   /** Also one that is not installed, or not any more: its chats are still there. */
   find(id: string): AgentProgram | undefined {
     return this.#own.find((one) => one.id === id) ?? this.#programs.get(id);
