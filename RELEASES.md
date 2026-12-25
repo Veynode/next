@@ -15,6 +15,8 @@ gh workflow run release.yml -R Veynode/veynode -f for="Everybody (npm latest)" -
 
 A version is the one in `apps/node/package.json`: raise it, run `bun install`, which has it in `bun.lock` too, and push that first. [release.yml](.github/workflows/release.yml) packs it for every kind of computer with [scripts/release.ts](scripts/release.ts), installs and starts it on each, publishes it to npm, and makes the tag and the release on GitHub. npm is the only place it is kept: `install.sh` gets it from there too.
 
+Do not run Only try before each release: a release is tried on every kind of computer too, before anything goes out. Only try is for a change of the workflow, of the installers or of `scripts/release.ts`. Put several changes into one release: npm keeps each version for good, and every computer gets it.
+
 When GitHub has no Mac free for `make` within 15 minutes, [again.yml](.github/workflows/again.yml) starts it again by itself. When something else breaks off, run only the failed jobs again: each build is another one, and npm does not take a second one of a version.
 
 ## Where a version comes from
@@ -31,7 +33,7 @@ None of it is in versions up to 0.2.0-beta.26, which were built on a computer of
 
 - npm: each of the six packages (`@veynode/cli`, and `-darwin-arm64`, `-linux-x64`, `-linux-arm64`, `-win32-x64`, `-win32-arm64`) trusts this workflow. The account needs a second factor for it: `npm trust github @veynode/cli --repo Veynode/veynode --file release.yml --env release --allow-publish` with npm 12, and so for the others, or on npmjs.com in the settings of the package.
 - Macs of others, for when GitHub has none free: the variable `MACS` of the repository says which attempt runs where, such as `{"2": "blacksmith-6vcpu-macos-15", "3": "warp-macos-15-arm64-6x"}`. All others, and all without it, run on GitHub's. Whoever is named there builds the Mac's programs, so only name whom you trust, and give their GitHub App this one repository.
-- The environment `release`: only the branch `main` may use it, and each job in it waits until somebody named there approves it on GitHub, as apps that may write to the repository could start a release too. Its secrets are `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, a token that may edit Workers scripts, D1, and the routes of veynode.com, and nothing else.
+- The environment `release`: only the branch `main` may use it, and what sends something out waits there until somebody named in it approves on GitHub, as apps that may write to the repository could start a release too. Its secrets are `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, a token that may edit Workers scripts, D1, and the routes of veynode.com, and nothing else.
 
 ## Taking one back
 

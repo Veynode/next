@@ -64,10 +64,13 @@ async function make(): Promise<void> {
   rmSync(OUT, { recursive: true, force: true });
   const { text, parts } = await notices();
   const sums: Record<string, string> = {};
+  const packing: Promise<void>[] = [];
+  // The same for every kind of computer.
+  await $`bun run --cwd ../web build`.cwd(NODE).quiet();
   for (const [kind, VEYNODE_TARGET] of Object.entries(KINDS)) {
     console.log(`${kind} …`);
     for (const part of PARTS) rmSync(join(NODE, "dist", part), { recursive: true, force: true });
-    await $`bun run build`
+    await $`bun run build:program`
       .cwd(NODE)
       .env({ ...process.env, VEYNODE_TARGET, ...(COMMIT && { VEYNODE_BUILD_COMMIT: COMMIT }) })
       .quiet();
@@ -89,14 +92,18 @@ async function make(): Promise<void> {
     const engine = existsSync(sources) ? partsOfEngine(await Bun.file(sources).text()) : [];
     const about = { name: nameOf(kind), version, licence: LICENCE, commit: COMMIT };
     await Bun.write(join(folder, "sbom.cdx.json"), sbom(about, [...parts, ...engine]));
-    await pack(folder, kind, {
+    const more = {
       description: `Veynode for ${kind}. Install ${NAME}, which brings it`,
       os: [os],
       cpu: [cpu],
       ...(os === "linux" && { libc: ["glibc"] }),
-    });
-    sums[kind] = new Bun.CryptoHasher("sha256").update(await Bun.file(archive(kind)).bytes()).digest("hex");
+    };
+    // It takes as long as the build and needs one processor, so the next one is built meanwhile.
+    packing.push(pack(folder, kind, more));
   }
+  await Promise.all(packing);
+  for (const kind of Object.keys(KINDS))
+    sums[kind] = new Bun.CryptoHasher("sha256").update(await Bun.file(archive(kind)).bytes()).digest("hex");
   const folder = join(OUT, "cli");
   await $`bun build scripts/vn.ts --target node --outfile ${join(folder, "vn.js")}`.cwd(ROOT).quiet();
   cpSync(join(ROOT, "README.md"), join(folder, "README.md"));
