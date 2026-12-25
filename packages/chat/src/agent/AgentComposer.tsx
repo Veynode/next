@@ -324,7 +324,7 @@ export function AgentComposer({
               button={button}
               hasFolder={onFolder !== undefined}
               onSource={choose}
-              later={onLater && { onOpen: onLater, disabled: !canSend || isApart }}
+              onLater={canSend && !isApart ? onLater : undefined}
               config={state.config}
               onConfigure={onConfigure}
               commands={state.commands}
