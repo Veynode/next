@@ -1,8 +1,9 @@
 import { type Command, type PromptContent, type SessionState, serverKey } from "@veynode/protocol"
 import { Spinner, toast } from "@veynode/ui"
 import { XIcon } from "lucide-react"
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { use, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
+import { ComputerNameContext } from "../apps/AppCard"
 import { Composer } from "../composer/Composer"
 import { AddMenu, type Source } from "./AddMenu"
 import { shellIn } from "./asked"
@@ -146,6 +147,7 @@ export function AgentComposer({
     ...{ from, to },
     icon: one ? one.icon : <PathIcon path={path} size={20} />,
   }))
+  const nameOf = use(ComputerNameContext)
   const recall = useRecall(onRecall, (words) => {
     menu.close(words)
     put(words, words.length)
@@ -354,6 +356,7 @@ export function AgentComposer({
                     <AttachedFile
                       app={serverKey(server, of)}
                       name={title}
+                      detail={of === undefined ? undefined : `App on ${nameOf(of) ?? "another computer"}`}
                       className="h-14 max-w-56 rounded-lg border pr-6 pl-2.5"
                     />
                     <button

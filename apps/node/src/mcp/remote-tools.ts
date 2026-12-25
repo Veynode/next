@@ -201,7 +201,7 @@ export class RemoteTools {
       ...(await Promise.all(open)),
       ...(closed.length > 0
         ? [
-            `Not open to you: ${closed.join(", ")}. Only the person can open one, in Veynode's Settings, MCP servers, on ${there.name}`,
+            `Not open to you: ${closed.join(", ")}. Only the person can open one: in Veynode's Settings, MCP servers, under ${there.name}, the menu beside it has "Open to agents on other computers"`,
           ]
         : []),
       ...(all.length === 0 ? ["It has no MCP servers"] : []),

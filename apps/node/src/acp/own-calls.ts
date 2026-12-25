@@ -128,8 +128,9 @@ export class OwnCalls {
 /** What the call is about, where it says that in a word: the place of a page, an app or a tool, and on which other computer. */
 function aboutOf(rawInput: unknown): string | undefined {
   const input = record(rawInput);
-  // Codex has them in there, and the name of our own tool beside them.
-  const { url, app, tool, computer } = "arguments" in input ? record(input.arguments) : input;
+  // Codex has them in there, and the name of our own tool beside them. What goes to a tool on another computer is called so too.
+  const isInside = "arguments" in input && !("computer" in input);
+  const { url, app, tool, computer } = isInside ? record(input.arguments) : input;
   const what =
     typeof url === "string" && URL.canParse(url)
       ? new URL(url).host

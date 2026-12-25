@@ -14,6 +14,7 @@ const own: OwnServer = {
     tool("open_tab", "Open a tab"),
     tool("screenshot_page", "Take a picture of a web page"),
     tool("show_result", "Show a result"),
+    tool("use_remote_tool", "Use a tool"),
   ],
   call: async () => ({ content: [image, text] }),
 };
@@ -38,6 +39,12 @@ test("a call of Veynode's own tool has its title, what it is about, and the pict
   ).toMatchObject({
     title: "Open a tab: Notes on Mini",
   });
+  // What goes to that tool is called as what Codex has all of it in.
+  const toMini = { computer: "Mini", server: "bikes", tool: "sell", arguments: { app: "Shop" } };
+  for (const rawInput of [toMini, { server: "veynode", tool: "use_remote_tool", arguments: toMini }])
+    expect(calls.told({ toolCallId: "d", title: "veynode: use_remote_tool", rawInput })).toMatchObject({
+      title: "Use a tool: sell on Mini",
+    });
   // As it asks whether it may.
   expect(calls.told({ toolCallId: "b", title: "Open?" })).toMatchObject({ title: "Open a tab: localhost:5173" });
   await call("screenshot_page", {}, { toolCallId: "a" });

@@ -105,7 +105,10 @@ export class ServersForOthers<Line> {
     if (by === "person") return server;
     const { shared, switchedOff, status } = server.info;
     const where = "in Veynode's Settings, MCP servers, on that computer";
-    if (!shared) throw new Error(`The person has not let agents on other computers use ${name}. They can ${where}`);
+    if (!shared)
+      throw new Error(
+        `The person has not let agents on other computers use ${name}. They can ${where}: the menu beside it has "Open to agents on other computers"`,
+      );
     if (switchedOff) throw new Error(`${name} is switched off. The person can switch it on ${where}`);
     if (status === "sign_in") throw new Error(`${name} needs the person to sign in, ${where}`);
     return server;
