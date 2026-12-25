@@ -16,8 +16,13 @@
   inset: auto 0 0;
   padding: 60px 8px var(--rest);
   pointer-events: none;
-  /* No bar of its own: the rows fade until the middle of the icons, so that nothing is behind the names. */
-  background: linear-gradient(to bottom, transparent 0%, var(--stack-page-bg) 80px);
+  /* No bar of its own: the rows are seen well until the icons, and are gone soon behind them. */
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    color-mix(in srgb, var(--stack-page-bg) 38%, transparent) 48px,
+    var(--stack-page-bg) 88px
+  );
   > [data-slot="sidebar-menu"] {
     display: grid;
     grid-auto-columns: minmax(0, 1fr);
