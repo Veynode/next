@@ -1,6 +1,7 @@
-import { type Identity, sign } from "@veynode/crypto";
-import { RELAY, type RelayAsk, relayWords } from "@veynode/protocol";
+import { sign, toBase64Url } from "@veynode/crypto";
+import { RELAY, RELAY_PROTOCOL, type RelayAsk, relayWords } from "@veynode/protocol";
 
+import type { SignedIn } from "./account-client";
 import type { Wire } from "./connection";
 
 /** So much may be on its way: what the line takes in one round trip, and in so long besides. */
@@ -19,13 +20,19 @@ const PART = 16 * 1024;
 const TELL = 256 * 1024;
 const TELL_MS = 50;
 
-/** Where to open a socket for this, under the address of the gateway. It is good for this one thing. */
-export async function relayPath({ publicKey, privateKey }: Identity, ask: Omit<RelayAsk, "from">): Promise<string> {
-  const at = Date.now();
-  const whole = { from: publicKey, ...ask };
-  const proof = await sign(privateKey, new TextEncoder().encode(relayWords(whole, at)));
-  const query = new URLSearchParams({ ...whole, at: String(at), proof });
-  return `${RELAY}?${query}`;
+/** With what to open a socket for this. It is good for this one thing. `at`: where the gateway is, if not as it says. */
+export async function relaySocket(
+  { gateway, account, identity, directory }: Pick<SignedIn, "gateway" | "account" | "identity" | "directory">,
+  ask: Pick<RelayAsk, "to" | "answer"> = {},
+  at = gateway,
+): Promise<[url: string, protocols: string[]]> {
+  const time = Date.now();
+  const whole = { account, from: identity.publicKey, ...ask };
+  const words = (text: string) => new TextEncoder().encode(text);
+  const proof = await sign(identity.privateKey, words(relayWords(whole, time)));
+  const query = new URLSearchParams({ ...whole, at: String(time), proof }).toString();
+  const url = at.replace(/^http/, "ws") + RELAY;
+  return directory.relayProtocol ? [url, [RELAY_PROTOCOL, toBase64Url(words(query))]] : [`${url}?${query}`, []];
 }
 
 /**

@@ -194,7 +194,13 @@ export class Devices {
     const now = devices.filter(isIn);
     const controlled = now.filter(({ certificate }) => certificate.claims.controlled);
     const others = now.filter((one) => !controlled.includes(one));
-    return { devices: others, ...(controlled.length > 0 && { controlled }), removals: removals ?? null, passkeys };
+    return {
+      devices: others,
+      ...(controlled.length > 0 && { controlled }),
+      removals: removals ?? null,
+      passkeys,
+      relayProtocol: true,
+    };
   }
 
   /** Whether a device of that account asks this of the relay itself, and was signed in when it last said so. */

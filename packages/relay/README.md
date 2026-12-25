@@ -16,7 +16,41 @@ Everything is JSON, with the session's token in `Authorization: Bearer`. A refus
 - `/api/controlled`, `/leave`: the same as `/api/devices` for a computer that is only controlled. It has no session: its own key signs what it asks. The `Directory` has these apart in `controlled`, as older versions must not take them for devices that they let in.
 - `/api/login/ask`, `/asked`: before that, for a phone that scanned a computer: what its key is, sealed for the one in what it scanned. Anybody may ask, so it lets nobody in, there are so many from one address at most, and the first one to scan is the one the person is asked about.
 - What programs from before ask to remove a device is refused with 410, and that they are too old for it.
-- `/api/relay`: a WebSocket, at an address that the device signed. Shapes, words and closing codes are in `account.ts` and `relay.ts` of `packages/protocol`.
+- `/api/relay`: a WebSocket. What the device asks of it, and has signed, is in the protocols of the socket and not in the address, which would end up in logs; versions up to 0.2.0-beta.27 have it there, and are still taken. Shapes, words and closing codes are in `account.ts` and `gateway.ts` of `packages/protocol`.
+
+What comes is read with the schemas in `deviceRequests` of `packages/protocol`, and is refused with 400 when it has another shape, a field too many or a text too long, and with 413 over 64 KB. Nothing is guessed or mended.
+
+## Who may do what
+
+Whose something is comes from the session or from a signature, never from what the request says.
+
+| Who | What |
+| --- | --- |
+| Anybody | Sign up where the gateway takes new accounts, sign in, ask for a new password, open a passkey, wait for a login code |
+| A device that is signed in | Its own account: the list, the copies of the root key, the passkeys, letting a device in. Of the names it gets only what is sealed |
+| The same, with the root key's signature | Remove devices, and replace the root key's copies |
+| The same, with the password typed again | Change it. Delete the account, at veynode.com also with the link that is mailed |
+| A computer that is only controlled | Say that it is there, keep its line, answer calls, leave |
+| A device in the list, with its own signature, that said within a day that it is there | Call a computer of its account through the relay |
+| Whoever runs the gateway | What stands in its database (above). There is no page and no request for that |
+
+What a device may do on a computer, that computer decides: `apps/node/README.md`, `src/server/devices.ts`.
+
+## What holds up whoever guesses or floods
+
+| What | How often | For whom |
+| --- | --- | --- |
+| Sign in, sign up, change the password | 3 in 10 seconds | a network address |
+| Wrong passwords | 50 in an hour | an account, from everywhere together |
+| Ask for a mail | 3 in a minute | a network address |
+| Letting in by scan | 20 that wait, each for 10 minutes | a network address |
+| All else under `/api/auth/` | 100 in 10 seconds | a network address |
+| Devices, passkeys | 200, 20 | an account |
+| Calls through the relay | 64, of one device 48 | an account |
+
+Nobody can lock a person out with wrong passwords for long: what is signed in stays so, a sign-in from a network address where the account is signed in is still taken, a new password by mail ends the wait, and otherwise it is over after an hour. Without an account an email address gets the same answer, so nobody learns which ones have one. The accounts of veynode.com also limit mail: 3 in an hour and 5 in a day to one address, 10 in a day asked for by one network address, and a number for all together.
+
+A password has 12 characters or more, does not contain what stands before the @ of the email address, and is none of the 5000 most used of that length. That is looked at before the device makes its half of it, as the gateway never sees it (`passwordProblem` in `packages/crypto`).
 
 ## What a removed device can still do
 

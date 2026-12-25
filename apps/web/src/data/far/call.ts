@@ -1,4 +1,4 @@
-import { Connection, relayed, relayPath, type Stream, type Wire } from "@veynode/link"
+import { Connection, relayed, relaySocket, type Stream, type Wire } from "@veynode/link"
 import { RelayEnd } from "@veynode/protocol"
 
 import { account, GATEWAY_AT } from "./account"
@@ -47,9 +47,9 @@ export function call(computerId: string, on: Call): () => void {
   const begin = async () => {
     const { signedIn } = kept.now()
     if (!signedIn) return end()
-    const path = await relayPath(signedIn.identity, { account: signedIn.account, to: computerId })
+    const [url, protocols] = await relaySocket(signedIn, { to: computerId }, GATEWAY_AT)
     if (isOver) return
-    socket = new WebSocket(GATEWAY_AT.replace(/^http/, "ws") + path)
+    socket = new WebSocket(url, protocols)
     socket.binaryType = "arraybuffer"
     const { wire, hear } = relayed(socket as Wire)
     socket.onopen = () => {

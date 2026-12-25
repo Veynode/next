@@ -57,6 +57,8 @@ JSON over one WebSocket, `/link`, and binary messages for terminals and the desk
 | node → browser, news | `hello` first, then what changed: the events of `NodeMessage` (`src/messages.ts`) |
 | both ways, on a channel | `[u32 channel][payload]` (`src/channels.ts`): what a terminal prints, and what is typed; the desktop's messages, both ways |
 
+What a page asks is read with the schema of its method: another shape, or a method that is not there, gets an error and does nothing. A message has 64 MB at most. What only the computer can judge is looked at where it is done, such as whether a folder is there or a file is in it. Texts of agents, Apps and web pages are data: a page shows them as text or sanitized, and never as its own HTML.
+
 The page picks a channel's number when it opens it, and says with `channel/ack` how much it has dealt with. The node sends only a little ahead of that: a slow page skips to what is printed now.
 
 `hello` is the first message on every connection and has `PROTOCOL_VERSION`, and the oldest version that node speaks with. A page that is too old for it, or too new, says so, and asks for nothing more but an update.

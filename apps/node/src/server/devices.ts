@@ -4,7 +4,7 @@ import {
   type Events,
   MOST_AT_ONCE,
   relayed,
-  relayPath,
+  relaySocket,
   type SignedIn,
   type Stream,
   type Wire,
@@ -202,14 +202,13 @@ export class Devices {
     };
     const tryNear = (addresses: string[]) =>
       first(
-        addresses.map((address) => this.#dial(id, now, `ws://${address}/peer`, aside)),
+        addresses.map((address) => this.#dial(id, now, [`ws://${address}/peer`], aside)),
         NEAR_MS,
       );
     const tried = store.addresses(id);
     const found = await tryNear(tried);
     if (found) return found;
-    const path = await relayPath(now.identity, { account: now.account, to: id });
-    const far = await first([this.#dial(id, now, now.gateway.replace(/^http/, "ws") + path, aside, relayed)], FAR_MS);
+    const far = await first([this.#dial(id, now, await relaySocket(now, { to: id }), aside, relayed)], FAR_MS);
     if (!far) throw new Error("The other computer cannot be reached");
     // It has just said where it is, which may be in the same room.
     const near = await tryNear(store.addresses(id).filter((address) => !tried.includes(address)));
@@ -219,9 +218,15 @@ export class Devices {
   }
 
   /** `over`: for a socket that does not lead there straight. */
-  #dial(id: string, { identity }: SignedIn, url: string, stream: Events["stream"], over?: typeof relayed): Try {
+  #dial(
+    id: string,
+    { identity }: SignedIn,
+    [url, protocols]: [url: string, protocols?: string[]],
+    stream: Events["stream"],
+    over?: typeof relayed,
+  ): Try {
     const { promise: ready, resolve, reject } = Promise.withResolvers<Connection>();
-    const socket = new WebSocket(url);
+    const socket = new WebSocket(url, protocols);
     socket.binaryType = "arraybuffer";
     const { wire, hear } = over?.(socket as Wire) ?? {
       wire: nearWire(socket as Wire, () => socket.bufferedAmount),

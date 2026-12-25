@@ -1,4 +1,5 @@
-import { deviceRequests, type RelayAsk } from "@veynode/protocol";
+import { fromBase64Url } from "@veynode/crypto";
+import { deviceRequests, RELAY_PROTOCOL, type RelayAsk } from "@veynode/protocol";
 import type { z } from "zod";
 
 import { type Accounts, isAsked } from "./accounts";
@@ -54,9 +55,9 @@ export class Gateway {
     return new Response(answer.body, { status: answer.status, headers });
   }
 
-  /** Whether the device in the address of a socket may ask this of the relay. */
-  async admits(asked: URLSearchParams): Promise<RelayAsk | null> {
-    const { account = "", from = "", to, answer, at, proof = "" } = Object.fromEntries(asked);
+  /** Whether the device that opens this socket may ask of the relay what it does. */
+  async admits(request: Request): Promise<RelayAsk | null> {
+    const { account = "", from = "", to, answer, at, proof = "" } = Object.fromEntries(askedOf(request));
     const ask = { account, from, ...(to && { to }), ...(answer && { answer }) };
     return (await this.options.devices.admits(ask, Number(at), proof)) ? ask : null;
   }
@@ -154,3 +155,20 @@ export class Gateway {
     return { account: session.account, session: session.id, root };
   }
 }
+
+const protocolsOf = (request: Request) => (request.headers.get("sec-websocket-protocol") ?? "").split(/\s*,\s*/);
+
+function askedOf(request: Request): URLSearchParams {
+  const [protocol, words = ""] = protocolsOf(request);
+  if (protocol !== RELAY_PROTOCOL) return new URL(request.url).searchParams;
+  try {
+    return new URLSearchParams(new TextDecoder().decode(fromBase64Url(words)));
+  } catch {
+    // It asks nothing, and nobody may do that.
+    return new URLSearchParams();
+  }
+}
+
+/** For the answer to a socket, also to one that is refused: without it a browser takes none, and hears no code. */
+export const relayHeaders = (request: Request): Headers =>
+  new Headers(protocolsOf(request)[0] === RELAY_PROTOCOL ? { "sec-websocket-protocol": RELAY_PROTOCOL } : {});

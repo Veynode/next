@@ -24,7 +24,7 @@ import type { KeptChats } from "./kept-chats"
 import type { AppStorage } from "./app-storage"
 import { type KeptTalks, talksOf } from "./kept-talks"
 import { Disconnected, isHidden, Link, type LinkSocket, type LinkStatus, type NodeEvent, PageSocket } from "./link"
-import { judgeKey, linkAddress } from "./link-key"
+import { judgeKey, openLink } from "./link-key"
 import { type NodeView, nothingYet, told } from "./node-view"
 import { isOwnHost, Nodes, OWN, type Place } from "./nodes"
 import { awake, notLoaded, OpenSessions, type SessionView, UNSEEN_MS } from "./open-sessions"
@@ -630,7 +630,7 @@ export class NodeStore {
 
 /** Opens the way to the node this page comes from, or to that of another computer. */
 const connectTo = (computerId?: string) => (): LinkSocket => {
-  if (!HOSTED) return new WebSocket(linkAddress(computerId))
+  if (!HOSTED) return openLink(computerId)
   const socket = new PageSocket()
   // Loaded only here: a page of a computer has no use for it.
   const play = async () => {

@@ -1,3 +1,5 @@
+import { LINK_PROTOCOL } from "@veynode/protocol"
+
 import { HOSTED } from "./hosted"
 
 /**
@@ -50,11 +52,12 @@ export function hasKey(): boolean {
   }
 }
 
-/** Where the node is, and through it the other computers. Read for each connection: another tab may have got the key. */
-export function linkAddress(computer?: string): string {
+/** To the node, and through it to the other computers. Read for each connection: another tab may have got the key. */
+export function openLink(computer?: string): WebSocket {
   let key = taken
   try {
     key ||= localStorage.getItem(KEY) ?? ""
   } catch {}
-  return `/link?${new URLSearchParams({ key, ...(computer !== undefined && { computer }) })}`
+  const address = computer === undefined ? "/link" : `/link?${new URLSearchParams({ computer })}`
+  return key === "" ? new WebSocket(address) : new WebSocket(address, [LINK_PROTOCOL, key])
 }

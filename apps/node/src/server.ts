@@ -69,7 +69,7 @@ import { webApp } from "./server/web";
 import type { AccountStore } from "./store/account-store";
 import type { ConfigStore } from "./store/config";
 import type { FolderIconStore } from "./store/folder-icons";
-import { answerTo } from "./store/link-key";
+import { answerTo, keySaid, linkHeaders } from "./store/link-key";
 import type { PushBrowser, PushStore } from "./store/push-store";
 import type { ScheduledStore } from "./store/scheduled-store";
 import type { SessionStore } from "./store/session-store";
@@ -324,7 +324,7 @@ export function serve(options: ServerOptions) {
       // Any web page can open a socket to this computer. The browser says which one it is, truthfully.
       if (!origins.includes(request.headers.get("origin") ?? "")) return new Response("Forbidden", { status: 403 });
       const to = url.searchParams.get("computer");
-      const isLocked = key !== "" && url.searchParams.get("key") !== key;
+      const isLocked = key !== "" && keySaid(request, url) !== key;
       // `vn restart`, and `vn stop` on Windows, where a program can only be killed and not told to end.
       if (request.method === "POST") {
         if (isLocked || key === "" || !onStop) return new Response("Forbidden", { status: 403 });
@@ -333,7 +333,7 @@ export function serve(options: ServerOptions) {
       }
       const data: Local = { open: new Map(), paused: new Set(), channels: new Map(), isLocked };
       if (to !== null) data.to = to;
-      if (bun.upgrade(request, { data })) return undefined;
+      if (bun.upgrade(request, { data, headers: linkHeaders(request) })) return undefined;
       // It is a WebSocket. Only `runningNode` asks like this.
       return new Response(answerTo(key, url.searchParams.get("nonce") ?? ""), { status: 426 });
     },

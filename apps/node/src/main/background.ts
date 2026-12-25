@@ -160,8 +160,13 @@ export async function stop(here: Here, { pid, version: its }: Running, again = f
   const { port, origin, key } = here;
   if (pid === undefined) throw new Error(`Veynode ${its} runs in a terminal of yours. End it there, with Ctrl+C`);
   const ask = async () => {
-    const at = `http://127.0.0.1:${port}/link?key=${key}${again ? "&again" : ""}`;
-    return (await fetch(at, { method: "POST", headers: { origin } }).catch(() => undefined))?.ok === true;
+    const tell = async (query: string) => {
+      const headers = { origin, authorization: `Bearer ${key}` };
+      const at = `http://127.0.0.1:${port}/link?${query}${again ? "&again" : ""}`;
+      return (await fetch(at, { method: "POST", headers }).catch(() => undefined))?.ok === true;
+    };
+    // Versions up to 0.2.0-beta.27 look for it in the address only.
+    return (await tell("")) || (await tell(`key=${key}`));
   };
   // On Windows one that does not take it is killed below.
   if (!((isWindows || again) && (await ask())) && !isWindows) process.kill(pid, "SIGTERM");

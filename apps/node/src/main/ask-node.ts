@@ -1,4 +1,4 @@
-import { type Method, type NodeMessage, type Params, type Results, speaksWith } from "@veynode/protocol";
+import { LOCKED, type Method, type NodeMessage, type Params, type Results, speaksWith } from "@veynode/protocol";
 
 import type { Here } from "./background";
 
@@ -17,23 +17,34 @@ export type AskNode = <M extends Method>(
 export const askNode =
   ({ port, origin, key }: Here, isAnyVersion = false): AskNode =>
   (method, params, hear) => {
-    const headers = { origin } as Record<string, string>;
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/link?key=${key}`, { headers } as unknown as string[]);
+    let socket: WebSocket;
+    const open = (query = "") => {
+      const headers = { origin, authorization: `Bearer ${key}` };
+      return new WebSocket(`ws://127.0.0.1:${port}/link${query}`, { headers } as unknown as string[]);
+    };
     return new Promise<never>((resolve, reject) => {
-      socket.onclose = () => reject(new Error("Veynode has stopped"));
-      socket.onmessage = ({ data }: MessageEvent<string>) => {
-        const message = JSON.parse(data) as NodeMessage;
-        if ("event" in message) {
-          if (message.event !== "hello") hear?.(message);
-          else if (isAnyVersion || speaksWith(message)) socket.send(JSON.stringify({ id: 1, method, params }));
-          else
-            reject(
-              new Error(
-                "Another version of Veynode runs here, which this one cannot speak with. Start this one: vn restart",
-              ),
-            );
-        } else if ("error" in message) reject(new Error(message.error));
-        else resolve(message.result as never);
+      const begin = (query?: string) => {
+        socket = open(query);
+        socket.onclose = ({ code }) => {
+          // Versions up to 0.2.0-beta.27 look for it in the address only.
+          if (code === LOCKED && query === undefined) begin(`?key=${key}`);
+          else reject(new Error("Veynode has stopped"));
+        };
+        socket.onmessage = ({ data }: MessageEvent<string>) => {
+          const message = JSON.parse(data) as NodeMessage;
+          if ("event" in message) {
+            if (message.event !== "hello") hear?.(message);
+            else if (isAnyVersion || speaksWith(message)) socket.send(JSON.stringify({ id: 1, method, params }));
+            else
+              reject(
+                new Error(
+                  "Another version of Veynode runs here, which this one cannot speak with. Start this one: vn restart",
+                ),
+              );
+          } else if ("error" in message) reject(new Error(message.error));
+          else resolve(message.result as never);
+        };
       };
+      begin();
     }).finally(() => socket.close());
   };

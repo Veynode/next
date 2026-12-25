@@ -10,6 +10,12 @@ export const GATEWAY = "https://veynode.com/next";
 export const RELAY = "/api/relay";
 
 /**
+ * Before what a device asks of the relay and has signed, in base64url, as the protocols of its socket: a browser sets no
+ * other header, and an address ends up in logs. Versions up to 0.2.0-beta.27 have it in the address.
+ */
+export const RELAY_PROTOCOL = "veynode-relay";
+
+/**
  * Why the relay closes a socket. Refusing one with a status would tell a browser nothing, so it takes each and closes it.
  * They only grow: a computer may be older than the relay.
  */

@@ -785,7 +785,7 @@ async function checked(
   now: Pick<SignedIn, "account" | "root"> & Partial<Pick<SignedIn, "directory">>,
   said: Directory,
 ): Promise<Directory> {
-  const { controlled = [], removals, passkeys, ...all } = directorySchema.parse(said);
+  const { controlled = [], removals, passkeys, relayProtocol, ...all } = directorySchema.parse(said);
   // From here on they are among the others: each says of itself what it is.
   const devices = [...all.devices, ...controlled];
   const before = now.directory?.removals ?? null;
@@ -798,5 +798,6 @@ async function checked(
     ),
     removals: removed,
     passkeys,
+    ...(relayProtocol && { relayProtocol }),
   };
 }

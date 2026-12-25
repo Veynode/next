@@ -5,7 +5,7 @@ import {
   askOnPage,
   readAsking,
   readScanned,
-  relayPath,
+  relaySocket,
   type SignedIn,
   wordOfKey,
 } from "@veynode/link";
@@ -49,8 +49,7 @@ function device(kind: "computer" | "browser", name: string) {
 }
 /** Closes with why the relay does not take it, or opens. */
 const relay = async ({ store }: ReturnType<typeof device>, ask: { to?: string; answer?: string } = {}) => {
-  const { identity, account } = store.now()!;
-  const socket = new WebSocket(url.replace("http", "ws") + (await relayPath(identity, { account, ...ask })));
+  const socket = new WebSocket(...(await relaySocket(store.now()!, ask)));
   const heard: string[] = [];
   let told = () => {};
   socket.onmessage = ({ data }: MessageEvent<string>) => {

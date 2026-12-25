@@ -5,6 +5,7 @@ import {
   type Directory,
   RELAY_PING,
   RELAY_PONG,
+  RELAY_PROTOCOL,
   RelayEnd,
   type RelayAsk,
   relayWords,
@@ -103,11 +104,14 @@ const onlineIn = ({ devices }: Directory) =>
   Object.fromEntries(devices.map(({ certificate, online }) => [certificate.claims.id, online]));
 
 /** A socket, and a wait for what it hears next: a message, or the code it was closed with. */
-async function open({ account, publicKey, privateKey }: Device, what: Partial<RelayAsk> = {}) {
+async function open({ account, publicKey, privateKey }: Device, what: Partial<RelayAsk> = {}, isOld = false) {
   const whole = { account, from: publicKey, ...what };
   const at = Date.now();
   const proof = await sign(privateKey, new Uint8Array(new TextEncoder().encode(relayWords(whole, at))));
-  const socket = new WebSocket(`${gateway}/api/relay?${new URLSearchParams({ ...whole, at: String(at), proof })}`);
+  const asked = new URLSearchParams({ ...whole, at: String(at), proof }).toString();
+  const socket = isOld
+    ? new WebSocket(`${gateway}/api/relay?${asked}`)
+    : new WebSocket(`${gateway}/api/relay`, [RELAY_PROTOCOL, Buffer.from(asked).toString("base64url")]);
   socket.binaryType = "arraybuffer";
   const heard: (string | ArrayBuffer | number)[] = [];
   let told = () => {};
@@ -157,7 +161,8 @@ test("a device reaches a computer of its account, and nobody else does", async (
   expect(await hello(phone)).toEqual({ [mac.publicKey]: false, [phone.publicKey]: false });
   expect(await (await open(phone, { to })).end()).toBe(RelayEnd.off);
 
-  const line = await open(mac);
+  // As a program up to 0.2.0-beta.27 does.
+  const line = await open(mac, {}, true);
   expect(onlineIn(await line.news("directory"))).toEqual({ [mac.publicKey]: true, [phone.publicKey]: false });
   line.socket.send(RELAY_PING);
   expect(await line.next()).toBe(RELAY_PONG);

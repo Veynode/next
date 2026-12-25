@@ -1,5 +1,5 @@
 import { RELAY, RelayEnd, SHARED_SANDBOX, sharedSandboxResponse } from "@veynode/protocol";
-import { Gateway } from "@veynode/relay";
+import { Gateway, relayHeaders } from "@veynode/relay";
 
 import { accountsIn, UNDER } from "./accounts";
 import { devicesIn } from "./devices";
@@ -49,7 +49,10 @@ async function answerTo(request: Request, env: Env, ctx: ExecutionContext): Prom
   }
   const path = url.pathname.startsWith(`${UNDER}/`) ? url.pathname.slice(UNDER.length) : url.pathname;
   if (path === SHARED_SANDBOX && request.method === "GET") return sharedSandboxResponse(url);
-  if (path === RELAY && request.headers.get("upgrade") === "websocket") return await relay(request, url, env);
+  if (path === RELAY && request.headers.get("upgrade") === "websocket") {
+    const { webSocket } = await relay(request, env);
+    return new Response(null, { status: 101, webSocket, headers: relayHeaders(request) });
+  }
   const old = toOld(path);
   if (old) return old;
   const ip = request.headers.get("cf-connecting-ip") ?? "127.0.0.1";
@@ -81,9 +84,9 @@ const gatewayOf = (env: Env) =>
   });
 
 /** A socket to the relay of the account, for a device that signed what it asks. */
-async function relay(request: Request, { searchParams }: URL, env: Env): Promise<Response> {
+async function relay(request: Request, env: Env): Promise<Response> {
   try {
-    const ask = await gatewayOf(env).admits(searchParams);
+    const ask = await gatewayOf(env).admits(request);
     if (!ask) return refuse(RelayEnd.signedOut);
     const asked = new URLSearchParams(ask);
     return await env.HUB.getByName(ask.account).fetch(new Request(`https://hub/?${asked.toString()}`, request));

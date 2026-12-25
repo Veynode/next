@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
 import {
   ALWAYS_FOR_TASK,
+  LINK_PROTOCOL,
   LOCKED,
   type Method,
   type NodeMessage,
@@ -559,10 +560,10 @@ test("a page that is not ours cannot connect", async () => {
 test("without the key a page hears nothing, and nothing it says is done", async () => {
   await node.stop();
   node = start(0, "secret");
-  const connect = (path: string) =>
+  const connect = (path: string, headers: Record<string, string> = {}) =>
     new Promise<string>((resolve) => {
       const socket = new WebSocket(`ws://127.0.0.1:${node.port}${path}`, {
-        headers: { origin: ORIGIN },
+        headers: { origin: ORIGIN, ...headers },
       } as unknown as string[]);
       sockets.push(socket);
       socket.onopen = () => socket.send(JSON.stringify({ id: 1, method: "config/set", params: { name: "Mine now" } }));
@@ -571,7 +572,10 @@ test("without the key a page hears nothing, and nothing it says is done", async 
     });
   for (const path of ["/link", "/link?key=wrong", "/link?key=", "/link?computer=x"])
     expect(await connect(path)).toBe(String(LOCKED));
+  expect(await connect("/link", { "sec-websocket-protocol": `${LINK_PROTOCOL}, wrong` })).toBe(String(LOCKED));
   expect(new ConfigStore(join(home, "data")).get().name).toBeUndefined();
+  expect(await connect("/link", { "sec-websocket-protocol": `${LINK_PROTOCOL}, secret` })).toBe("hello");
+  expect(await connect("/link", { authorization: "Bearer secret" })).toBe("hello");
   expect(await connect("/link?key=secret")).toBe("hello");
   // The second `vn` knows its own by that, and is told nothing by another's.
   expect(await runningNode(node.port!, ORIGIN, "secret")).toEqual({ version, pid: process.pid });

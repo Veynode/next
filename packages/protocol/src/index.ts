@@ -39,6 +39,8 @@ export const SIGNS_IN_TABS = 81;
 export const NEVER_CHANGES: ReadonlySet<string> = new Set(["hello", "update", "update/check", "update/now"]);
 /** The code a node closes a socket with whose page did not say its key: it hears and says nothing. */
 export const LOCKED = 4001;
+/** Before that key, as the protocols of a page's socket: see `RELAY_PROTOCOL`. */
+export const LINK_PROTOCOL = "veynode-link";
 
 export * from "./account";
 export type * from "./acp";

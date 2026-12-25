@@ -82,6 +82,8 @@ export const directory = z.object({
   controlled: z.array(member).optional(),
   removals: removals.nullable(),
   passkeys: z.array(z.object({ credential: z.string(), name: z.string(), made: time })),
+  /** This gateway takes `RELAY_PROTOCOL`. One of before does not say so. */
+  relayProtocol: z.literal(true).optional(),
 });
 export type Directory = z.infer<typeof directory>;
 

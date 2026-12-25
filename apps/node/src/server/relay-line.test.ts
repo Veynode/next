@@ -8,11 +8,20 @@ import { Pulse, RelayLine } from "./relay-line";
 test("a computer hears on its line, takes calls, and says that it is there when the relay does not know it", async () => {
   const lines: Bun.ServerWebSocket<URLSearchParams>[] = [];
   let opened = Promise.withResolvers<void>();
+  const addresses: string[] = [];
   using relay = Bun.serve<URLSearchParams>({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: (request, server) =>
-      server.upgrade(request, { data: new URL(request.url).searchParams }) ? undefined : new Response(),
+    fetch: (request, server) => {
+      const { search, searchParams } = new URL(request.url);
+      addresses.push(search);
+      const [protocol, words = ""] = request.headers.get("sec-websocket-protocol")?.split(", ") ?? [];
+      const asked = protocol && new URLSearchParams(Buffer.from(words, "base64url").toString());
+      const headers = protocol && { "sec-websocket-protocol": protocol };
+      return server.upgrade(request, { data: asked || searchParams, ...(headers && { headers }) })
+        ? undefined
+        : new Response();
+    },
     websocket: {
       open: (socket) => {
         const answer = socket.data.get("answer");
@@ -25,8 +34,9 @@ test("a computer hears on its line, takes calls, and says that it is there when 
       message: () => {},
     },
   });
-  const signedIn = async (account: string) =>
-    ({ gateway: `http://127.0.0.1:${relay.port}`, account, identity: await createIdentity() }) as SignedIn;
+  // The gateway of the one takes the ask in a header, that of the other is from before.
+  const signedIn = async (account: string, directory: object) =>
+    ({ gateway: `http://127.0.0.1:${relay.port}`, account, identity: await createIdentity(), directory }) as SignedIn;
   const called = Promise.withResolvers<string>();
   const confirmed = Promise.withResolvers<void>();
   let heard = 0;
@@ -37,7 +47,7 @@ test("a computer hears on its line, takes calls, and says that it is there when 
     confirm: confirmed.resolve,
     onUp: (isUp) => ups.push(isUp),
   });
-  const ann = await signedIn("ann");
+  const ann = await signedIn("ann", { relayProtocol: true });
   line.keep(ann);
   expect(await called.promise).toBe("you answered c-1");
   expect(heard).toBe(1);
@@ -48,10 +58,11 @@ test("a computer hears on its line, takes calls, and says that it is there when 
   expect(ups).toEqual([false]);
 
   opened = Promise.withResolvers();
-  line.keep(await signedIn("bob"));
+  line.keep(await signedIn("bob", {}));
   await opened.promise;
   line.keep(undefined);
   expect(lines.map(({ data }) => data.get("account"))).toEqual(["ann", "bob"]);
+  expect(addresses.map((address) => address.includes("proof="))).toEqual([false, false, true]);
 });
 
 test("the relay is pinged however much is heard, and a line is lost when it is quiet or the computer slept or moved", () => {

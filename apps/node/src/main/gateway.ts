@@ -10,6 +10,7 @@ import {
   MOST_BYTES,
   OwnAccounts,
   Relay,
+  relayHeaders,
 } from "@veynode/relay";
 import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -92,12 +93,14 @@ export function serveGateway({ port, host, url, isOpen, trustsProxy, home, web }
     port,
     maxRequestBodySize: 1024 * 1024,
     fetch: async (request, bun) => {
-      const { pathname, searchParams } = new URL(request.url);
+      const { pathname } = new URL(request.url);
       if (pathname === RELAY) {
-        const ask = await gateway.admits(searchParams);
+        const ask = await gateway.admits(request);
         const kind = ask ? await hubOf(ask.account).relay.ask(ask) : RelayEnd.signedOut;
         const data = { account: ask?.account ?? "", device: ask?.from ?? "", kind, heard: Date.now() };
-        return bun.upgrade(request, { data }) ? undefined : new Response("Not a WebSocket", { status: 426 });
+        return bun.upgrade(request, { data, headers: relayHeaders(request) })
+          ? undefined
+          : new Response("Not a WebSocket", { status: 426 });
       }
       if (pathname === SHARED_SANDBOX && request.method === "GET") return sharedSandboxResponse(new URL(request.url));
       if (!pathname.startsWith("/api/"))

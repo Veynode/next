@@ -1,3 +1,4 @@
+import { LINK_PROTOCOL } from "@veynode/protocol";
 import { join } from "node:path";
 
 import { version } from "../../package.json";
@@ -8,6 +9,20 @@ import { keyIn } from "./json-file";
  * anything: one of another account on this computer, or in a container. Only the person's account can read this.
  */
 export const linkKey = (home: string): string => keyIn(join(home, "link-key"), "base64url");
+
+const protocolsOf = (request: Request) => (request.headers.get("sec-websocket-protocol") ?? "").split(/\s*,\s*/);
+
+/** The key that somebody says: a page in the protocols of its socket, `vn` in a header. */
+export function keySaid(request: Request, { searchParams }: URL): string | undefined {
+  const [protocol, key] = protocolsOf(request);
+  if (protocol === LINK_PROTOCOL) return key;
+  // Pages and programs up to 0.2.0-beta.27 have it in the address.
+  return request.headers.get("authorization")?.replace(/^Bearer /, "") ?? searchParams.get("key") ?? undefined;
+}
+
+/** For the answer to that socket: a browser takes none without it. */
+export const linkHeaders = (request: Request): Headers =>
+  new Headers(protocolsOf(request)[0] === LINK_PROTOCOL ? { "sec-websocket-protocol": LINK_PROTOCOL } : {});
 
 const proofOf = (key: string, nonce: string) => new Bun.CryptoHasher("sha256", key).update(nonce).digest("hex");
 

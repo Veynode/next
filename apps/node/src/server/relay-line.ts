@@ -1,4 +1,4 @@
-import { relayPath, type SignedIn } from "@veynode/link";
+import { relaySocket, type SignedIn } from "@veynode/link";
 import { type Directory, RELAY_PING, RELAY_PING_MS, RELAY_PONG, RelayEnd, relayNews } from "@veynode/protocol";
 
 import { numbersHere } from "./devices";
@@ -94,9 +94,9 @@ export class RelayLine {
 }
 
 /** `answer`: the call that it takes. */
-async function ask({ gateway, account, identity }: SignedIn, answer?: string): Promise<WebSocket> {
-  const path = await relayPath(identity, { account, ...(answer !== undefined && { answer }) });
-  const socket = new WebSocket(gateway.replace(/^http/, "ws") + path);
+async function ask(signedIn: SignedIn, answer?: string): Promise<WebSocket> {
+  const [url, protocols] = await relaySocket(signedIn, answer === undefined ? {} : { answer });
+  const socket = new WebSocket(url, protocols);
   socket.binaryType = "arraybuffer";
   return socket;
 }
