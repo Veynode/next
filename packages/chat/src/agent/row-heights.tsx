@@ -92,6 +92,8 @@ const prompt: Sample<(item: PromptItem, time: boolean, density?: number) => numb
     const gap = px(getComputedStyle(content).rowGap)
     const separator = heightOf(el) - heightOf(content)
     const width = px(getComputedStyle(content).width)
+    // Pictures without a text leave it free (styles.css).
+    const endRoom = px(getComputedStyle(content).getPropertyValue("--end-room")) || 0
     const [command, output] = [...find(ran, "terminal-screen").children].map(textIn) as [TextReading, TextReading]
     const frame = heightOf(ran) - command.drawn - output.drawn - more
     const ranHeight = ({ short, ...whole }: Ran) => {
@@ -107,7 +109,9 @@ const prompt: Sample<(item: PromptItem, time: boolean, density?: number) => numb
     }
     return (item, time, density) => {
       const parts = [
-        ...(item.images.length > 0 ? [sentHeight(sizesOf(item.images, density), width)] : []),
+        ...(item.images.length > 0
+          ? [sentHeight(sizesOf(item.images, density), item.text || item.files.length > 0 ? width : width - endRoom)]
+          : []),
         ...item.files.map((one) => (one.ran ? ranHeight(one.ran) : file)),
         ...(item.text
           ? [sum([around, text.height(item.short ?? item.text), item.short === undefined ? 0 : more])]

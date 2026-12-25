@@ -46,6 +46,8 @@ export type AgentRowProps = Pick<Row, "item" | "nested" | "live" | "running"> & 
   fails?: Row["fails"]
   pictures?: Row["pictures"]
   time?: string | undefined
+  /** A message that the agent has not read yet: it has no time and no place in the log, so nothing is under it. */
+  unsent?: boolean | undefined
   cwd: string
   onAnswer: OnAnswer
   onPicture?: OnPicture
@@ -66,7 +68,7 @@ export const AgentRow = memo((props: AgentRowProps) => {
     )
   switch (item.kind) {
     case "prompt":
-      return <Prompt item={item} time={time} onPicture={onPicture} />
+      return <Prompt item={item} time={time} unsent={props.unsent} onPicture={onPicture} />
     case "text":
       return (
         <Message align="start">
@@ -175,31 +177,48 @@ function SentFileCard({ at, ...sent }: Omit<SentFile, "opens" | "ran">) {
   )
 }
 
-function Prompt({ item, time, onPicture }: Pick<AgentRowProps, "time" | "onPicture"> & { item: PromptItem }) {
+type PromptProps = Pick<AgentRowProps, "time" | "unsent" | "onPicture"> & { item: PromptItem }
+
+function Prompt({ item, time, unsent, onPicture }: PromptProps) {
   const [open, setOpen] = useKept(`${item.id} open`, false)
   const [tapped, setTapped] = useKept(`${item.id} tapped`, false)
   const shining = use(ShiningContext)
+  // In the last part of the message, to be beside that.
+  const end = unsent ? undefined : <SentEnd item={item} open={tapped} />
+  const endsWith = item.text ? "text" : item.files.length > 0 ? "file" : "pictures"
   return (
     <div data-slot="sent" onClick={({ target }) => isTapOn(target) && setTapped(!tapped)}>
       {time && <TimeMark>{time}</TimeMark>}
       <Message align="end">
         <MessageContent className="items-end gap-2">
           {item.images.length > 0 && (
-            <div data-slot="sent-pictures" data-several={item.images.length > 1 || undefined}>
+            <div
+              data-slot="sent-pictures"
+              data-several={item.images.length > 1 || undefined}
+              data-last={endsWith === "pictures" || undefined}
+            >
+              {endsWith === "pictures" && end}
               {item.images.map((image, i) => (
                 <Picture key={i} id={pictureId(item.id, i)} image={image} onOpen={onPicture} />
               ))}
             </div>
           )}
-          {item.files.map(({ opens, ran, ...sent }, i) =>
-            ran ? (
-              <SentCommand key={i} id={`${item.id} ${i}`} {...ran} />
-            ) : opens ? (
+          {item.files.map(({ opens, ran, ...sent }, i) => {
+            const last = endsWith === "file" && i === item.files.length - 1
+            if (ran) return <SentCommand key={i} id={`${item.id} ${i}`} end={last && end} {...ran} />
+            const file = opens ? (
               <SentTextPart key={i} id={`${item.id} ${i}`} name={sent.name} {...opens} />
             ) : (
               <SentFileCard key={i} {...sent} />
-            ),
-          )}
+            )
+            if (!last) return file
+            return (
+              <div key={i} data-slot="sent-last">
+                {file}
+                {end}
+              </div>
+            )
+          })}
           {item.text && (
             <Bubble align="end">
               <BubbleContent>
@@ -212,13 +231,11 @@ function Prompt({ item, time, onPicture }: Pick<AgentRowProps, "time" | "onPictu
                 </div>
                 {item.short !== undefined && <ShowMore open={open} onOpenChange={setOpen} />}
               </BubbleContent>
-              {/* In it, to be beside it where another one is right under it. */}
-              <SentEnd item={item} open={tapped} />
+              {end}
             </Bubble>
           )}
         </MessageContent>
       </Message>
-      {!item.text && <SentEnd item={item} open={tapped} />}
     </div>
   )
 }

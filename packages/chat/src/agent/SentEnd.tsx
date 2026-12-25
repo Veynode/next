@@ -14,8 +14,8 @@ export type SentActions = {
 export const SentActionsContext = createContext<SentActions | null>(null)
 
 /**
- * Under a message of the person's: when it was sent, and what can be done with it. With a mouse it is there while the
- * pointer is on the message, in the air under it; for a finger a tap on the message makes room for it.
+ * With a message of the person's: when it was sent, and what can be done with it. With a mouse it is there while the
+ * pointer is on the message, beside its last part; for a finger a tap on the message makes room for it under it.
  */
 export function SentEnd({ item: { seq, at, text, fixed }, open }: { item: PromptItem; open: boolean }) {
   const [copied, copy] = useCopy()
@@ -23,21 +23,28 @@ export function SentEnd({ item: { seq, at, text, fixed }, open }: { item: Prompt
   return (
     <div data-slot="sent-end" data-open={open ? "" : undefined}>
       <time dateTime={new Date(at).toISOString()}>{timeOf(at)}</time>
-      {text && (
-        <button type="button" aria-label={copied ? "Copied" : "Copy"} onClick={() => void copy(text)}>
-          {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
-        </button>
-      )}
-      {onBranch && !fixed && (
-        <button type="button" aria-label="New chat from here" title="New chat from here" onClick={() => onBranch(seq)}>
-          <GitBranchIcon aria-hidden />
-        </button>
-      )}
-      {onEdit && !fixed && (
-        <button type="button" aria-label="Edit" title="Edit" onClick={() => onEdit(seq)}>
-          <PencilIcon aria-hidden />
-        </button>
-      )}
+      <span>
+        {text && (
+          <button type="button" aria-label={copied ? "Copied" : "Copy"} onClick={() => void copy(text)}>
+            {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
+          </button>
+        )}
+        {onBranch && !fixed && (
+          <button
+            type="button"
+            aria-label="New chat from here"
+            title="New chat from here"
+            onClick={() => onBranch(seq)}
+          >
+            <GitBranchIcon aria-hidden />
+          </button>
+        )}
+        {onEdit && !fixed && (
+          <button type="button" aria-label="Edit" title="Edit" onClick={() => onEdit(seq)}>
+            <PencilIcon aria-hidden />
+          </button>
+        )}
+      </span>
     </div>
   )
 }
