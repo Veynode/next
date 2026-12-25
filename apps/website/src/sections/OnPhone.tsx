@@ -123,6 +123,21 @@ export function OnPhone() {
         </p>
       </details>
       <details>
+        <summary>How do I know that Claude Code waits for my approval?</summary>
+        <p>
+          Let the phone tell you. In Veynode, switch on Settings, Notifications: a press on the message leads to the
+          question, and you answer it there, also for Codex and the other agents. Remote Control can{" "}
+          <a href={`${REMOTE_CONTROL}#mobile-push-notifications`}>send notifications</a> through the Claude app.
+        </p>
+      </details>
+      <details>
+        <summary>Can I see the web page it is building?</summary>
+        <p>
+          Yes, beside the chat, straight from <code>localhost</code> on the computer. There are other ways too:{" "}
+          <a href="/localhost-on-phone">five of them compared</a>.
+        </p>
+      </details>
+      <details>
         <summary>Can I go on with a session that I began in the terminal?</summary>
         <p>
           Yes, in Veynode: press New, then Continue an earlier chat, and choose one that Claude Code keeps on that

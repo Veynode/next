@@ -145,6 +145,7 @@ export default defineConfig({
         { path: "/mcp-apps", prerender: { outputPath: "/mcp-apps.html" } },
         { path: "/self-hosting", prerender: { outputPath: "/self-hosting.html" } },
         { path: "/claude-code-on-phone", prerender: { outputPath: "/claude-code-on-phone.html" } },
+        { path: "/localhost-on-phone", prerender: { outputPath: "/localhost-on-phone.html" } },
         { path: "/several-computers", prerender: { outputPath: "/several-computers.html" } },
         { path: "/remote-desktop", prerender: { outputPath: "/remote-desktop.html" } },
         { path: "/privacy", prerender: { outputPath: "/privacy.html" } },

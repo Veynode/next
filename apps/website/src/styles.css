@@ -2354,11 +2354,22 @@ thead th:nth-child(2) {
   background: var(--mine);
   color: var(--ink);
 }
+/* Five ways beside each other: as wide as one another. */
+@media (min-width: 901px) {
+  tr:has(> :nth-child(6)) > * {
+    width: 16.6%;
+  }
+}
 td.yes {
   font-weight: 600;
 }
 td.none {
   color: var(--none);
+}
+li > .cmd {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
 }
 .note {
   font-size: 14.5px;

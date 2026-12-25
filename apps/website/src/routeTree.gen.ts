@@ -14,6 +14,7 @@ import { Route as R404RouteImport } from "./routes/404";
 import { Route as ClaudeCodeOnPhoneRouteImport } from "./routes/claude-code-on-phone";
 import { Route as CompareRouteImport } from "./routes/compare";
 import { Route as InstallRouteImport } from "./routes/install";
+import { Route as LocalhostOnPhoneRouteImport } from "./routes/localhost-on-phone";
 import { Route as McpAppsRouteImport } from "./routes/mcp-apps";
 import { Route as PrivacyRouteImport } from "./routes/privacy";
 import { Route as RemoteDesktopRouteImport } from "./routes/remote-desktop";
@@ -44,6 +45,11 @@ const CompareRoute = CompareRouteImport.update({
 const InstallRoute = InstallRouteImport.update({
   id: "/install",
   path: "/install",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const LocalhostOnPhoneRoute = LocalhostOnPhoneRouteImport.update({
+  id: "/localhost-on-phone",
+  path: "/localhost-on-phone",
   getParentRoute: () => rootRouteImport,
 } as any);
 const McpAppsRoute = McpAppsRouteImport.update({
@@ -83,6 +89,7 @@ export interface FileRoutesByFullPath {
   "/claude-code-on-phone": typeof ClaudeCodeOnPhoneRoute;
   "/compare": typeof CompareRoute;
   "/install": typeof InstallRoute;
+  "/localhost-on-phone": typeof LocalhostOnPhoneRoute;
   "/mcp-apps": typeof McpAppsRoute;
   "/privacy": typeof PrivacyRoute;
   "/remote-desktop": typeof RemoteDesktopRoute;
@@ -96,6 +103,7 @@ export interface FileRoutesByTo {
   "/claude-code-on-phone": typeof ClaudeCodeOnPhoneRoute;
   "/compare": typeof CompareRoute;
   "/install": typeof InstallRoute;
+  "/localhost-on-phone": typeof LocalhostOnPhoneRoute;
   "/mcp-apps": typeof McpAppsRoute;
   "/privacy": typeof PrivacyRoute;
   "/remote-desktop": typeof RemoteDesktopRoute;
@@ -110,6 +118,7 @@ export interface FileRoutesById {
   "/claude-code-on-phone": typeof ClaudeCodeOnPhoneRoute;
   "/compare": typeof CompareRoute;
   "/install": typeof InstallRoute;
+  "/localhost-on-phone": typeof LocalhostOnPhoneRoute;
   "/mcp-apps": typeof McpAppsRoute;
   "/privacy": typeof PrivacyRoute;
   "/remote-desktop": typeof RemoteDesktopRoute;
@@ -125,6 +134,7 @@ export interface FileRouteTypes {
     | "/claude-code-on-phone"
     | "/compare"
     | "/install"
+    | "/localhost-on-phone"
     | "/mcp-apps"
     | "/privacy"
     | "/remote-desktop"
@@ -138,6 +148,7 @@ export interface FileRouteTypes {
     | "/claude-code-on-phone"
     | "/compare"
     | "/install"
+    | "/localhost-on-phone"
     | "/mcp-apps"
     | "/privacy"
     | "/remote-desktop"
@@ -151,6 +162,7 @@ export interface FileRouteTypes {
     | "/claude-code-on-phone"
     | "/compare"
     | "/install"
+    | "/localhost-on-phone"
     | "/mcp-apps"
     | "/privacy"
     | "/remote-desktop"
@@ -165,6 +177,7 @@ export interface RootRouteChildren {
   ClaudeCodeOnPhoneRoute: typeof ClaudeCodeOnPhoneRoute;
   CompareRoute: typeof CompareRoute;
   InstallRoute: typeof InstallRoute;
+  LocalhostOnPhoneRoute: typeof LocalhostOnPhoneRoute;
   McpAppsRoute: typeof McpAppsRoute;
   PrivacyRoute: typeof PrivacyRoute;
   RemoteDesktopRoute: typeof RemoteDesktopRoute;
@@ -208,6 +221,13 @@ declare module "@tanstack/react-router" {
       path: "/install";
       fullPath: "/install";
       preLoaderRoute: typeof InstallRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/localhost-on-phone": {
+      id: "/localhost-on-phone";
+      path: "/localhost-on-phone";
+      fullPath: "/localhost-on-phone";
+      preLoaderRoute: typeof LocalhostOnPhoneRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/mcp-apps": {
@@ -261,6 +281,7 @@ const rootRouteChildren: RootRouteChildren = {
   ClaudeCodeOnPhoneRoute: ClaudeCodeOnPhoneRoute,
   CompareRoute: CompareRoute,
   InstallRoute: InstallRoute,
+  LocalhostOnPhoneRoute: LocalhostOnPhoneRoute,
   McpAppsRoute: McpAppsRoute,
   PrivacyRoute: PrivacyRoute,
   RemoteDesktopRoute: RemoteDesktopRoute,

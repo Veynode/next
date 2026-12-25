@@ -34,6 +34,7 @@ Step by step, for people who have never used a terminal: https://veynode.com/ins
 - [MCP Apps: what they are and how to add one](https://veynode.com/mcp-apps)
 - [Self-hosting the gateway](https://veynode.com/self-hosting)
 - [Claude Code from a phone: Remote Control, SSH or Veynode](https://veynode.com/claude-code-on-phone)
+- [localhost on a phone: Wi-Fi, Tailscale, Cloudflare Tunnel, ngrok or Veynode](https://veynode.com/localhost-on-phone)
 - [Agents on several computers: Veynode, Claude Desktop over SSH, the ChatGPT app or tmux](https://veynode.com/several-computers)
 - [The whole desktop from a phone or a browser: how, and its limits](https://veynode.com/remote-desktop)
 - [Privacy: the program collects no usage data](https://veynode.com/privacy)
