@@ -22,9 +22,16 @@ export const paints = {
   slate: ["#5d6880", "#4a556c", "#b4bfd2", "#fff"],
   sage: ["#6fae93", "#549479", "#cfe6db", "#fff"],
   mauve: ["#9d8dcb", "#7f6eb0", "#ddd5f1", "#fff"],
+  lagoon: ["#5aa9b0", "#418f97", "#cce6e8", "#fff"],
+  clay: ["#d98a6c", "#c07253", "#f5d6c8", "#fff"],
+  sand: ["#e3b45c", "#cc9a40", "#eccb88", "#fff"],
 } satisfies Record<string, Paint>
 
 export type StickerColor = keyof typeof paints
+/** Those a person can give an icon of theirs. The rest are the app's own. */
+export const colorChoices = (Object.keys(paints) as StickerColor[]).filter(
+  (color) => color !== "lagoon" && color !== "clay" && color !== "sand",
+)
 
 /** Below this a sticker is drawn flat: no outline, shadow or tilt. */
 export const STICKER_MIN_SIZE = 24
@@ -40,6 +47,10 @@ const pill = (x: number, y: number, w = 9, extra = "") =>
   `<rect x="${x}" y="${y}" width="${w}" height="2.6" rx="1.3" fill="#fff" opacity=".6" ${extra}/>`
 const line = (d: string, ink: string) =>
   `<path d="${d}" fill="none" stroke="${ink}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`
+
+/** As `pill`, along an edge that is not straight. */
+const shine = (d: string) =>
+  `<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="2.8" stroke-linecap="round"/>`
 
 const PAGE = "M16 7h22l14 14v30a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6V13a6 6 0 0 1 6-6Z"
 const page =
@@ -73,6 +84,17 @@ const FOUR =
 
 const BAG =
   "M14 20h6v-2a12 12 0 0 1 24 0v2h6a4 4 0 0 1 4 3.7l2 25.8a6 6 0 0 1-6 6.5H14a6 6 0 0 1-6-6.5l2-25.8A4 4 0 0 1 14 20Z"
+const SUN =
+  "M26.5 14a12.5 12.5 0 0 1 0 25a12.5 12.5 0 0 1 0-25ZM23.9 44.5A2.6 2.6 0 0 1 29.1 44.5L29.1 47A2.6 2.6 0 0 1 23.9 47ZM11.9 37.4A2.6 2.6 0 0 1 15.6 41.1L13.8 42.8A2.6 2.6 0 0 1 10.2 39.2ZM8.5 23.9A2.6 2.6 0 0 1 8.5 29.1L6 29.1A2.6 2.6 0 0 1 6 23.9ZM15.6 11.9A2.6 2.6 0 0 1 11.9 15.6L10.2 13.8A2.6 2.6 0 0 1 13.8 10.2ZM29.1 8.5A2.6 2.6 0 0 1 23.9 8.5L23.9 6A2.6 2.6 0 0 1 29.1 6ZM41.1 15.6A2.6 2.6 0 0 1 37.4 11.9L39.2 10.2A2.6 2.6 0 0 1 42.8 13.8Z"
+const MOON = "M42.5 28.5a2.2 2.2 0 0 1 2.7 2.9a11 11 0 0 0 11.5 14.8a2.2 2.2 0 0 1 1.8 3.5A17 17 0 1 1 42.5 28.5Z"
+const BELL_CUP =
+  "M32 6a4.5 4.5 0 0 1 4.5 4.5v.8C44.5 13.2 49.5 20 49.5 28.5c0 7.5 1.8 11 5 14.2a3.7 3.7 0 0 1-2.6 6.3H12.1a3.7 3.7 0 0 1-2.6-6.3c3.2-3.2 5-6.7 5-14.2c0-8.5 5-15.3 13-17.2v-.8A4.5 4.5 0 0 1 32 6Z"
+const BELL =
+  "M32 6a4.5 4.5 0 0 1 4.5 4.5v.8C44.5 13.2 49.5 20 49.5 28.5c0 7.5 1.8 11 5 14.2a3.7 3.7 0 0 1-2.6 6.3H40.5a8.5 8.5 0 0 1-17 0H12.1a3.7 3.7 0 0 1-2.6-6.3c3.2-3.2 5-6.7 5-14.2c0-8.5 5-15.3 13-17.2v-.8A4.5 4.5 0 0 1 32 6Z"
+const ROBOT =
+  "M20 17h9.5v-4.2a4.5 4.5 0 1 1 5 0V17H44a10 10 0 0 1 10 10v2h.5a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4H54v1a10 10 0 0 1-10 10H20a10 10 0 0 1-10-10v-1h-.5a4 4 0 0 1-4-4v-7a4 4 0 0 1 4-4h.5v-2a10 10 0 0 1 10-10Z"
+const POINTER =
+  "M8.6 15.8A5.5 5.5 0 0 1 15.8 8.6L51.8 22.8A5 5 0 0 1 52.1 32L39.5 38A3 3 0 0 0 38 39.5L32 52.1A5 5 0 0 1 22.8 51.8Z"
 
 export type Drawing = { tilt: number; sil: string; art: (p: Paint) => string }
 
@@ -177,8 +199,8 @@ export const drawings = {
     sil: DISC,
     art: ([m, s, , ink]) =>
       `<path d="${DISC}" fill="${m}"/><path d="M11.8 45a24 24 0 0 0 40.4 0Z" fill="${s}"/>` +
-      line("M10 32h44 M32 10c-13 13-13 31 0 44 M32 10c13 13 13 31 0 44", ink) +
-      pill(20, 14, 9, 'transform="rotate(-25 24 15)"'),
+      `<path d="M6 32h52 M32 6.6a10.5 25.4 0 0 1 0 50.8a10.5 25.4 0 0 1 0-50.8Z" fill="none" stroke="${ink}" stroke-width="2.8"/>` +
+      pill(15, 18, 8, 'transform="rotate(-48 19 19)"'),
   },
   doc: { tilt: -5, sil: PAGE, art: page((ink) => line("M18 27h18 M18 34h24 M18 41h14", ink)) },
   table: {
@@ -285,6 +307,49 @@ export const drawings = {
     art: ([body, shade, , ink]) =>
       `<path d="${GEAR}" fill="${body}"/><circle cx="32" cy="32" r="14" fill="${shade}"/><circle cx="32" cy="32" r="7.5" fill="${ink}"/>`,
   },
+  /** How the app looks: by day and by night. */
+  daylight: {
+    tilt: -4,
+    sil: SUN + MOON,
+    art: ([m, s]) =>
+      `<path d="${SUN}" fill="${m}"/><path d="M15.2 32a12.5 12.5 0 0 0 22.6 0Z" fill="${s}"/>${shine("M19.5 25c.6-2.6 2.2-4.4 4.7-5.2")}` +
+      `<path d="${MOON}" fill="${paints.slate[0]}" stroke="#fff" stroke-width="6" paint-order="stroke"/>` +
+      `<path d="M28.2 49.5a17 17 0 0 0 30.3.1L58 46.5Z" fill="${paints.slate[1]}"/>`,
+  },
+  bell: {
+    tilt: 7,
+    sil: BELL,
+    art: ([m, s, l]) =>
+      `<circle cx="32" cy="49" r="8.5" fill="${l}"/><path d="${BELL_CUP}" fill="${m}"/>` +
+      `<path d="M12.5 38.5h39c.8 1.6 1.8 2.9 3 4.2a3.7 3.7 0 0 1-2.6 6.3H12.1a3.7 3.7 0 0 1-2.6-6.3c1.2-1.3 2.2-2.6 3-4.2Z" fill="${s}"/>` +
+      shine("M21.5 27c0-5 2.2-8.5 6-10"),
+  },
+  /** Somebody, as in the picture of an account. */
+  person: {
+    tilt: -5,
+    sil: DISC,
+    art: ([m, , l, ink]) =>
+      `<path d="${DISC}" fill="${m}"/><path d="M13 58c0-11 8-18.5 19-18.5S51 47 51 58Z" fill="${ink}"/>` +
+      `<path d="M13 58c.2-3 .9-5.7 2-8h34c1.1 2.3 1.8 5 2 8Z" fill="${l}"/><circle cx="32" cy="26" r="9.5" fill="${ink}"/>` +
+      pill(16, 17, 8, 'transform="rotate(-45 20 18)"'),
+  },
+  /** An agent, whichever. */
+  robot: {
+    tilt: 5,
+    sil: ROBOT,
+    art: ([m, s, l, ink]) =>
+      `<rect x="5.5" y="29" width="53" height="15" rx="4" fill="${s}"/><path d="M29.5 10h5v9h-5Z" fill="${s}"/><circle cx="32" cy="9" r="4.5" fill="${l}"/>` +
+      `<rect x="10" y="17" width="44" height="38" rx="10" fill="${m}"/><path d="M10 45h44a10 10 0 0 1-10 10H20a10 10 0 0 1-10-10Z" fill="${s}"/>` +
+      `<rect x="15.5" y="25" width="33" height="17.5" rx="7.5" fill="${BEZEL}"/>${pill(18, 20)}` +
+      [22.5, 36.9].map((x) => `<rect x="${x}" y="29.5" width="4.6" height="8.5" rx="2.3" fill="${ink}"/>`).join(""),
+  },
+  /** The mouse pointer. */
+  pointer: {
+    tilt: 5,
+    sil: POINTER,
+    art: ([m, s]) =>
+      `<path d="${POINTER}" fill="${m}"/><path d="M4 4L38.5 38.5L27 66H0Z" fill="${s}"/>${shine("M19 15.5l14 5.3")}`,
+  },
   /** It is there again later: a limit. */
   hourglass: {
     tilt: 8,
@@ -381,5 +446,10 @@ export const defaultColor: Record<StickerKind, StickerColor> = {
   gear: "slate",
   newChat: "sage",
   store: "steel",
+  daylight: "yellow",
+  bell: "clay",
+  person: "sage",
+  robot: "mauve",
+  pointer: "slate",
   four: "blue",
 }

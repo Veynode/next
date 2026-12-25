@@ -33,12 +33,9 @@ test("chats keep their places whatever they do, and one that comes later goes to
   expect(ids(more, standsOf(more, stands))).toEqual(["asks-early asks-late", "works new", "done-late done-early"])
 })
 
-test("no more chats that are done come in than there is room for, also after one of them went to work", () => {
-  const all = Array.from({ length: 10 }, (_, i) => chat(`c${i}`, "idle", 100 - i))
-  const stands = standsOf(all, NOBODY)
-  expect(ids(all, stands)[2]).toBe("c0 c1 c2 c3 c4 c5 c6 c7")
-  expect(standsOf([{ ...all[0]!, status: "running" }, ...all.slice(1)], stands)).toBe(stands)
-  // The next one takes the room of one that was deleted.
-  const fewer = all.slice(1)
-  expect(ids(fewer, standsOf(fewer, stands))[2]).toBe("c1 c2 c3 c4 c5 c6 c7 c8")
+test("the chats of a computer that answers late come after those that are there", () => {
+  const first = [chat("old", "idle", 1), chat("new", "idle", 5)]
+  const stands = standsOf(first, NOBODY)
+  const all = [...first, chat("late", "idle", 3), chat("latest", "idle", 9)]
+  expect(ids(all, standsOf(all, stands))[2]).toBe("new old latest late")
 })

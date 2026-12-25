@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link, usePage } from "@veynode/navigation/react"
 import { Spinner } from "@veynode/ui"
+import type { ReactNode } from "react"
 
 import { isPlaceHeld, type Place, placeKey, showsDesktop } from "../../data/nodes"
 import { screenQuery } from "../../data/queries"
@@ -11,9 +12,9 @@ import "./computers.css"
 
 /**
  * Every computer with what its screen shows, side by side: on Overview, and in the list of a phone. Those that are away
- * come last.
+ * come last, and `children` after them.
  */
-export function Computers({ places }: { places: Place[] }) {
+export function Computers({ places, children }: { places: Place[]; children?: ReactNode }) {
   const isAway = (place: Place) => Number(!isPlaceHeld(place) && place.view.status !== "connecting")
   return (
     <ul data-slot="computers" aria-label="Computers">
@@ -22,6 +23,7 @@ export function Computers({ places }: { places: Place[] }) {
         .map((place) => (
           <Computer key={placeKey(place)} place={place} />
         ))}
+      {children}
     </ul>
   )
 }

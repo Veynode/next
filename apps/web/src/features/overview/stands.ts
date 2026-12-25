@@ -8,9 +8,6 @@ export type Stands = ReadonlyMap<string, Stand>
 
 export const NOBODY: Stands = new Map()
 
-/** So many of the chats that are done. The list has the others. */
-const FINISHED = 8
-
 /**
  * Who stands where. One that has its place in `before` keeps it, whatever it does since, and one that comes later goes to
  * the end: nothing moves under the person's finger. The very same as before when nobody came.
@@ -22,13 +19,12 @@ export function standsOf(sessions: Session[], before: Stands): Stands {
     if (status === "waiting") next.set(id, { column: 0, at: asking?.at ?? updatedAt })
     if (status === "running") next.set(id, { column: 1, at: updatedAt })
   }
-  const done = sessions.filter(({ id }) => before.get(id)?.column === 2).length
   // A terminal is never done, and a chat without a title was never begun.
   const finished = coming
     .filter(({ status, agent, title }) => status === "idle" && agent !== undefined && title !== "")
     .toSorted((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, Math.max(0, FINISHED - done))
-  for (const { id, updatedAt } of finished) next.set(id, { column: 2, at: -updatedAt })
+  const last = Math.max(0, ...[...before.values()].filter(({ column }) => column === 2).map(({ at }) => at + 1))
+  finished.forEach(({ id }, nth) => next.set(id, { column: 2, at: last + nth }))
   return next.size === before.size ? before : next
 }
 

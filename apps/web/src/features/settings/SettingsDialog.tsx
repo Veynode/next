@@ -2,7 +2,7 @@ import type { OverlayComponent } from "@veynode/navigation/react"
 import { DialogTitle, Tabs, TabsContent, TabsList, TabsTrigger } from "@veynode/ui"
 
 import { isSettingsPart, useAppNavigator } from "../../navigation"
-import { PartAction, partNames, parts, PartView } from "./parts"
+import { PartAction, PartIcon, partNames, parts, PartView } from "./parts"
 
 /** Settings on a wide screen: its parts at the start, the chosen one beside them. A phone has SettingsPage. */
 export const SettingsDialog: OverlayComponent = ({ overlay }) => {
@@ -20,14 +20,14 @@ export const SettingsDialog: OverlayComponent = ({ overlay }) => {
           <DialogTitle className="flex h-15 flex-none items-center px-3">Settings</DialogTitle>
           <TabsList className="w-full flex-none justify-start gap-0.5 bg-transparent group-data-vertical/tabs:p-0">
             {partNames.map((name) => {
-              const { title, icon: Icon } = parts[name]
+              const { title } = parts[name]
               return (
                 <TabsTrigger
                   key={name}
                   value={name}
                   className="flex-none gap-2.5 hover:bg-muted/60 data-active:bg-muted dark:data-active:bg-muted"
                 >
-                  <Icon />
+                  <PartIcon part={name} size={24} />
                   {title}
                 </TabsTrigger>
               )

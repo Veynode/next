@@ -1,5 +1,14 @@
 import type { ChosenIcon } from "@veynode/protocol"
-import { Button, Card, defaultColor, paints, Sticker, type StickerColor, type StickerKind } from "@veynode/ui"
+import {
+  Button,
+  Card,
+  colorChoices,
+  defaultColor,
+  paints,
+  Sticker,
+  type StickerColor,
+  type StickerKind,
+} from "@veynode/ui"
 import type { ReactNode } from "react"
 
 import { lookOf } from "../../shell/look"
@@ -54,7 +63,7 @@ export function IconChoice(props: {
         ))}
       </Grid>
       <Grid label="Color">
-        {(Object.keys(paints) as StickerColor[]).map((each) => (
+        {colorChoices.map((each) => (
           <Choice
             key={each}
             name={each}

@@ -1,14 +1,4 @@
-import {
-  BellIcon,
-  BotIcon,
-  GlobeIcon,
-  LaptopIcon,
-  type LucideIcon,
-  MousePointerClickIcon,
-  PlugIcon,
-  SunMoonIcon,
-  UserIcon,
-} from "lucide-react"
+import { Sticker, type StickerColor, type StickerKind } from "@veynode/ui"
 import type { ComponentType } from "react"
 
 import { useNode } from "../../data/node"
@@ -26,7 +16,7 @@ import { WebBrowser } from "./WebBrowser"
 
 type Part = {
   title: string
-  icon: LucideIcon
+  sticker: [StickerKind, StickerColor?]
   View: ComponentType
   /** One button beside the title. */
   Action?: ComponentType
@@ -36,16 +26,21 @@ type Part = {
 
 /** What Settings has, in this order. */
 export const parts: Record<SettingsPart, Part> = {
-  appearance: { title: "Appearance", icon: SunMoonIcon, View: Appearance, of: "browser" },
-  notifications: { title: "Notifications", icon: BellIcon, View: Notifications, of: "browser" },
-  account: { title: "Account", icon: UserIcon, View: AccountView },
-  computers: { title: "Computers", icon: LaptopIcon, View: ComputerList, Action: OpenAddComputer },
-  agents: { title: "Agents", icon: BotIcon, View: AgentList, Action: OpenStore },
-  "computer-use": { title: "Computer use", icon: MousePointerClickIcon, View: ComputerUse },
-  web: { title: "Browser", icon: GlobeIcon, View: WebBrowser },
-  servers: { title: "MCP servers", icon: PlugIcon, View: ServerList, Action: OpenApps },
+  appearance: { title: "Appearance", sticker: ["daylight"], View: Appearance, of: "browser" },
+  notifications: { title: "Notifications", sticker: ["bell"], View: Notifications, of: "browser" },
+  account: { title: "Account", sticker: ["person"], View: AccountView },
+  computers: { title: "Computers", sticker: ["laptop", "steel"], View: ComputerList, Action: OpenAddComputer },
+  agents: { title: "Agents", sticker: ["robot"], View: AgentList, Action: OpenStore },
+  "computer-use": { title: "Computer use", sticker: ["pointer"], View: ComputerUse },
+  web: { title: "Browser", sticker: ["globe", "lagoon"], View: WebBrowser },
+  servers: { title: "MCP servers", sticker: ["plug", "sand"], View: ServerList, Action: OpenApps },
 }
 export const partNames = Object.keys(parts) as SettingsPart[]
+
+export function PartIcon({ part, size }: { part: SettingsPart; size: number | "row" }) {
+  const [kind, color] = parts[part].sticker
+  return <Sticker kind={kind} color={color} size={size} />
+}
 
 function useThere({ of }: Part): boolean {
   const own = useNode()

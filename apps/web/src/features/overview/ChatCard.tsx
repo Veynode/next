@@ -15,6 +15,9 @@ import { whenOf } from "../agents/when"
 
 const MINUTE = 60_000
 
+/** The names of a card in the css: its place in the column, and itself. */
+export const CARD = { row: "overview-row", chat: "overview-chat" }
+
 type ChatCardProps = {
   session: Session
   now: number
@@ -35,43 +38,45 @@ export function ChatCard({ session, now, hasAsked }: ChatCardProps) {
   const where = useWhere()(session)
   const words = waits ? asking?.text : said
   return (
-    <li data-slot="overview-chat" data-status={status}>
-      <span data-part="icon">
-        <SessionIcon session={session} size={28} />
-      </span>
-      <Link
-        to={to}
-        prepare={agent !== undefined}
-        data-part="title"
-        onPointerDown={() => void nodes.of(id).node.readAhead(id)}
-      >
-        {title}
-      </Link>
-      <span data-part="state">
-        {status !== "idle" && <StatusMark status={status} />}
-        {waits ? waitedText(now - (asking?.at ?? updatedAt)) : status === "idle" && whenOf(updatedAt)}
-      </span>
-      <span data-part="where">{where}</span>
-      <span
-        ref={ref}
-        data-part="words"
-        data-after={where && words ? "" : undefined}
-        data-command={(waits && asking?.command !== undefined) || undefined}
-      >
-        {words}
-      </span>
-      {waits ? (
-        <Answers session={session} isCut={isCut} to={to} />
-      ) : (
-        hasAsked &&
-        answered && (
-          <span data-part="answered">
-            <CheckIcon />
-            {answered.isAllowed ? "Allowed" : "Denied"}
-          </span>
-        )
-      )}
-    </li>
+    <div data-slot={CARD.row}>
+      <div data-slot={CARD.chat} data-status={status}>
+        <span data-part="icon">
+          <SessionIcon session={session} size={28} />
+        </span>
+        <Link
+          to={to}
+          prepare={agent !== undefined}
+          data-part="title"
+          onPointerDown={() => void nodes.of(id).node.readAhead(id)}
+        >
+          {title}
+        </Link>
+        <span data-part="state">
+          {status !== "idle" && <StatusMark status={status} />}
+          {waits ? waitedText(now - (asking?.at ?? updatedAt)) : status === "idle" && whenOf(updatedAt)}
+        </span>
+        <span data-part="where">{where}</span>
+        <span
+          ref={ref}
+          data-part="words"
+          data-after={where && words ? "" : undefined}
+          data-command={(waits && asking?.command !== undefined) || undefined}
+        >
+          {words}
+        </span>
+        {waits ? (
+          <Answers session={session} isCut={isCut} to={to} />
+        ) : (
+          hasAsked &&
+          answered && (
+            <span data-part="answered">
+              <CheckIcon />
+              {answered.isAllowed ? "Allowed" : "Denied"}
+            </span>
+          )
+        )}
+      </div>
+    </div>
   )
 }
 

@@ -27,6 +27,30 @@
   margin: 0 -16px 28px;
 }
 
+/* The place of the next one. */
+[data-slot="overview"] [data-part="screen"][data-empty] {
+  border: 1px dashed color-mix(in srgb, var(--foreground) 14%, transparent);
+  background: none;
+  color: var(--muted-foreground);
+  transition: background-color var(--dur-tint) var(--ease-out);
+
+  > span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  svg {
+    width: 18px;
+    height: 18px;
+  }
+  @media (hover: hover) {
+    &:hover {
+      background: var(--surface);
+      color: var(--foreground);
+    }
+  }
+}
+
 /* Their Apps, as on a phone's home screen. Where there is no room for all, the row scrolls. */
 [data-slot="overview-apps"] {
   display: flex;
@@ -114,7 +138,7 @@
     content: "";
   }
   /* Of the first only the light one: the card cuts the other off. */
-  [data-first] > &:first-child::before {
+  [data-first] [data-index="0"] &::before {
     top: -1px;
   }
 
@@ -261,11 +285,10 @@
         height: 20px;
       }
     }
-    ul {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
+  }
+  /* The distance to the next one belongs to the row: the list places them by their heights. */
+  [data-slot="overview-row"] {
+    padding-bottom: 8px;
   }
   [data-slot="overview-chat"] {
     grid-template: "icon title end" 24px "words words words" 40px "where where where" 24px / 30px minmax(0, 1fr) auto;
