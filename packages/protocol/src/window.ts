@@ -14,7 +14,8 @@ export type WindowBridge = {
   /**
    * Asks this of a page, in the Chrome DevTools Protocol. The first one makes its events come. The window has
    * `Veynode.mute` (`{ muted }`) and `Veynode.allow` (`WebAllow`) besides, whose answer names the device that the system
-   * itself refuses (`{ refused }`). It tells with `Veynode.audible` (`{ audible }`) whether the page plays something.
+   * itself refuses (`{ refused }`), and `Veynode.inUse` (`{ ms }`), which says whether an agent has done something in the
+   * page in that time, or whether something else goes on in it that the app does not see (`{ is }`). It tells with `Veynode.audible` (`{ audible }`) whether the page plays something.
    */
   send: (page: number, method: string, params: object) => Promise<object>;
   openDevTools: (page: number) => void;

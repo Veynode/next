@@ -23,6 +23,7 @@ import { NotConnected } from "../../../shell/NotConnected"
 import { Empty } from "../../../shell/Page"
 import { tell } from "../../../shell/tell"
 import { useIsDark } from "../../../shell/theme"
+import { useIsVisible } from "../../../shell/use-visible"
 import { OUTSIDE, openOutside } from "../links"
 import { paramOf } from "../tab-menu"
 import { useOpenTab } from "../use-tabs"
@@ -68,6 +69,14 @@ function Browser({ session, tab, place, isHere }: { session: Session; tab: Tab; 
   const [attempt, setAttempt] = useState(0)
   const page = useLivePage(place.node, session.id, tab, { isHere, isSeen: active, attempt })
   const view = usePageView(page)
+  const isVisible = useIsVisible()
+  // It ended while nobody looked, by itself or to spare the computer it runs on.
+  const comeBack = useEffectEvent(() => {
+    if (page?.view().status === "ended") setAttempt(attempt + 1)
+  })
+  useEffect(() => {
+    if (isVisible) comeBack()
+  }, [isVisible])
   const yours = yoursAt(place)
   const { link, own } = place.view.webEngines ?? {}
   if (!page || !view) return null

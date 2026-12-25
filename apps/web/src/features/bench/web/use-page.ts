@@ -1,3 +1,4 @@
+import type { TabSignIn } from "@veynode/protocol"
 import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react"
 
 import { windowBridge } from "../../../data/web"
@@ -5,7 +6,7 @@ import type { NodeStore } from "../../../data/node"
 import { pageHere } from "./here"
 import { LivePage, type PageView } from "./page"
 
-type Tab = { id: string; url: string; title?: string | undefined }
+type Tab = { id: string; url: string; title?: string | undefined; signIn?: TabSignIn | undefined }
 
 /**
  * The page of a tab, while it is seen: `isHere`, in this window itself, where it stays when the person looks at something

@@ -233,3 +233,17 @@ export function withoutSecrets(url: string): string {
   );
   return plain.href;
 }
+
+/** A page that nobody looks at ends after this, wherever it runs. Who comes back to its tab gets it anew. */
+export const PAGE_RESTS_MS = 10 * 60_000;
+
+/**
+ * Whether somebody has written something in a page that would be lost with it: run there. What the page has filled in
+ * itself, such as the words of a search, does not count, but nothing tells that of a text with more than one style.
+ */
+export const HAS_WORK = `[...document.querySelectorAll("input, textarea, select, [contenteditable]:not([contenteditable=false])")]
+  .some((field) => field.checkVisibility() && (field.isContentEditable
+    ? field.textContent.trim() !== ""
+    : field.value !== "" && !field.readOnly && !/^(button|submit|reset|image|hidden)$/.test(field.type) &&
+      (field.matches(":user-valid, :user-invalid") ||
+        (field === document.activeElement && !/^(checkbox|radio|select-one|select-multiple)$/.test(field.type)))))`;

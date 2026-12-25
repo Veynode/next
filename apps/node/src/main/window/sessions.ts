@@ -60,6 +60,6 @@ export class Sessions {
     const page = this.of(sessionId);
     if (page.getType() !== "webview") return await ask(page, method, params, sessionId);
     const does = method.startsWith("Input.") ? actIn : ask;
-    return await goOnFor(() => does(page, method, params, sessionId));
+    return await goOnFor(() => does(page, method, params, sessionId), page);
   }
 }

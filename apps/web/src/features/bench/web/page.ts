@@ -1,11 +1,13 @@
 import {
   addressOf,
+  HAS_WORK,
   isLocalAddress,
   isSmallWindow,
   LENT,
   MOST_ADDRESS,
   MOST_PAGE_FILE,
   PAGE_FILES,
+  PAGE_RESTS_MS,
   phoneAgent,
   tabOf,
   WEB,
@@ -346,6 +348,21 @@ export class LivePage {
     if (isPhone === false && width > 0 && height > 0) this.#show({ stood: { width, height } })
   }
   #isLeft = (shape: Shape) => shape.isOpen === true && this.#view.stood !== undefined
+
+  /** Of one that is in this window and that nobody looks at: whether it may not end, as something goes on in it. */
+  async isInUse(): Promise<boolean> {
+    const { asks, wants, uses, isAudible } = this.#view
+    if (asks || wants || uses.length > 0 || isAudible) return true
+    try {
+      const [{ is }, { result }] = await Promise.all([
+        this.ask<{ is: boolean }>("Veynode.inUse", { ms: PAGE_RESTS_MS }),
+        this.ask<{ result: RemoteValue }>("Runtime.evaluate", { expression: HAS_WORK }),
+      ])
+      return is || result.value === true
+    } catch {
+      return true
+    }
+  }
 
   close(): void {
     this.#devices.leftAll()

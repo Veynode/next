@@ -1,10 +1,12 @@
 import {
   engineOf,
+  HAS_WORK,
   isLocalAddress,
   isOfSite,
   isSmallWindow,
   LENT,
   OWN_ENGINE,
+  PAGE_RESTS_MS,
   phoneAgent,
   type Results,
   tabOf,
@@ -115,6 +117,8 @@ type Tab = {
   /** It is being shown to somebody, until this is through. */
   showing?: Promise<void> | undefined;
   rest?: Timer | undefined;
+  /** Who watches it does not look now: another tab of their browser is in front. */
+  isHidden?: boolean;
   /** When the person last pressed, scrolled or wrote something in it. */
   usedAt?: number;
   /** So many agents do something in it now: those of more than one chat can. */
@@ -131,8 +135,6 @@ type Tab = {
   popup?: { of: Tab; told: WebPopup };
 };
 
-/** A page nobody looks at goes on for so long: what is written in its forms is still there. */
-const REST_MS = 5 * 60_000;
 /** An agent thinks between two looks at a page, and what it did last goes on there meanwhile. */
 const USED_MS = 30_000;
 /** A browser without a page is ended after this. */
@@ -155,6 +157,7 @@ const OPENED = { tries: 20, ms: 50 };
 const USUAL: PageSize = { width: 1280, height: 800, mobile: false };
 
 const GONE = "The page was closed";
+const RESTED = "The page was closed, as nobody looked at it for a while";
 const isYours = (engine: string | undefined): boolean => engine?.startsWith(YOURS_ENGINE) === true;
 /** An installed browser that was started for Veynode alone. */
 const isEmpty = (engine: string): boolean => engine !== OWN_ENGINE && !isYours(engine);
@@ -375,9 +378,10 @@ export class WebPages {
     if (tabOf(tabId) !== tabId && !this.#tabs.has(tabId)) throw new Error("This window has closed");
     const tab: Tab = this.#tabs.get(tabId) ?? {};
     this.#tabs.set(tabId, tab);
-    clearTimeout(tab.rest);
+    this.#goOn(tab);
     const before = tab.viewer;
     tab.viewer = viewer;
+    tab.isHidden = false;
     before?.closed(true);
     this.#leaveHere(tab);
     if (here) {
@@ -405,6 +409,11 @@ export class WebPages {
         type: (bytes) => {
           if (!isShown() || bytes[0] !== WEB.text) return;
           const said = JSON.parse(decoder.decode(bytes.subarray(1))) as { id: number; method: string; params?: Fields };
+          if (said.method === "Veynode.show" || said.method === "Veynode.hide") {
+            tab.isHidden = said.method === "Veynode.hide";
+            if (tab.isHidden) this.#restTab(tabId, tab);
+            else this.#goOn(tab);
+          }
           this.#command(tab, said.method, said.params ?? {}).then(
             (result) => say({ id: said.id, result }),
             (error: Error) => say({ id: said.id, error: { message: error.message } }),
@@ -441,14 +450,25 @@ export class WebPages {
 
   /** Nobody looks at it now. */
   #restTab(tabId: string, tab: Tab): void {
+    this.#goOn(tab);
+    if (this.#tabs.get(tabId) === tab) tab.rest = setTimeout(() => void this.#letGo(tabId, tab), PAGE_RESTS_MS);
+  }
+  #goOn(tab: Tab): void {
     clearTimeout(tab.rest);
-    if (this.#tabs.get(tabId) === tab) tab.rest = setTimeout(() => this.#letGo(tabId, tab), REST_MS);
+    tab.rest = undefined;
   }
 
   /** The person may be at a page in their own browser by now: there it goes on, for as long as its tab is there. */
-  #letGo(tabId: string, tab: Tab): void {
-    if (this.#isAwaited(tabOf(tabId))) return this.#restTab(tabId, tab);
-    if (isYours(tab.engine) && !tab.popup && this.#hasTab(tabId)) this.#endPage(tab, true);
+  async #letGo(tabId: string, tab: Tab): Promise<void> {
+    const staysThere = isYours(tab.engine) && !tab.popup && this.#hasTab(tabId);
+    const { rest } = tab;
+    const goesOn = this.#isAwaited(tabOf(tabId)) || (!staysThere && this.#hasTab(tabId) && (await hasWork(tab)));
+    // Somebody has come meanwhile, or an agent.
+    if (tab.rest !== rest || this.#tabs.get(tabId) !== tab) return;
+    if (goesOn) return this.#restTab(tabId, tab);
+    tab.viewer?.closed(false, RESTED);
+    tab.viewer = undefined;
+    if (staysThere) this.#endPage(tab, true);
     else this.#drop(tabId);
   }
 
@@ -487,7 +507,7 @@ export class WebPages {
   async look<T>(tabId: string, url: string, does: (look: Look, state: State) => Promise<T>): Promise<T> {
     const tab: Tab = this.#tabs.get(tabId) ?? {};
     this.#tabs.set(tabId, tab);
-    clearTimeout(tab.rest);
+    this.#goOn(tab);
     const used = this.#use(tab);
     let state: State | undefined;
     try {
@@ -508,7 +528,7 @@ export class WebPages {
       throw error;
     } finally {
       used();
-      if (!tab.viewer) this.#restTab(tabId, tab);
+      if (!tab.viewer || tab.isHidden) this.#restTab(tabId, tab);
     }
   }
 
@@ -1521,6 +1541,16 @@ async function drawing(page: Page, draws: boolean): Promise<void> {
   } finally {
     void process.send(...leaving(sessionId)).catch(() => {});
   }
+}
+
+/** One that hangs has nothing left to lose. */
+async function hasWork(tab: Tab): Promise<boolean> {
+  const page = await tab.page?.catch(() => undefined);
+  if (!page) return false;
+  const { process } = page.browser;
+  const said = process.send("Runtime.evaluate", { expression: HAS_WORK }, page.sessionId).catch(() => ({}) as Fields);
+  const { result } = (await Promise.race([said, Bun.sleep(LEAVE_MS)])) ?? {};
+  return (result as { value?: unknown } | undefined)?.value === true;
 }
 
 const cancelDownload = ({ process }: Running, guid: string): void =>

@@ -1,4 +1,4 @@
-import { WEB } from "@veynode/protocol";
+import { PAGE_RESTS_MS, WEB } from "@veynode/protocol";
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,7 +13,7 @@ import { type Viewer, WebPages } from "./pages";
  * It says `Veynode.sized` when it is told a size after a key. `Test.popup`: it opens a small window. `Test.login`: its site
  * asks for a name and a password. `Test.sound`: it plays 60 parts of a sound. `Test.window`: it opens a window, as an
  * installed browser tells of it. A site named staging wants a name and a password. It takes no extension. `Test.busy`: it
- * gives no picture until it goes somewhere else.
+ * gives no picture until it goes somewhere else. `Test.write`: somebody writes something in it.
  */
 const BROWSER = `
 import { appendFileSync } from "node:fs";
@@ -29,6 +29,7 @@ let page = "";
 let windows = [];
 let asksUs = false;
 let isBusy = false;
+let isWritten = false;
 let late;
 const answers = {
   "Target.createTarget": () => ({ targetId: (page = "page" + ++count) }),
@@ -81,7 +82,8 @@ const answers = {
     answers["Page.setLifecycleEventsEnabled"](sessionId);
     return { loaderId: "l" };
   },
-  "Runtime.evaluate": () => ({ result: { value: 0 } }),
+  "Test.write": () => void (isWritten = true),
+  "Runtime.evaluate": () => ({ result: { value: isWritten } }),
   "Browser.close": () => setTimeout(() => { log("end"); process.exit(); }, 100),
 };
 log(process.argv.includes("--mute-audio") ? "start silent" : "start");
@@ -292,6 +294,64 @@ test.if(published() !== undefined)("a page that nobody watches rests, and draws 
   const drawn = ofPages().filter((line) => /Screen/.test(line));
   expect(drawn).toEqual(["Page.captureScreenshot", "Page.startScreencast", "Page.stopScreencast"]);
 });
+
+/** What the browser has been told by then is through after it. */
+const later = async (ms: number) => {
+  jest.advanceTimersByTime(ms);
+  for (let i = 0; i < 50; i++) await new Promise(setImmediate);
+};
+
+test.if(published() !== undefined)(
+  "a page nobody looks at ends after a while, unless something is written in it",
+  async () => {
+    const { watching, opened } = open();
+    await opened;
+    jest.useFakeTimers();
+    try {
+      watching.leave();
+      await later(PAGE_RESTS_MS - 1);
+      expect(pages.isOpen("tab")).toBe(true);
+      // Who comes back has it for as long again.
+      const again = open();
+      await again.opened;
+      await later(PAGE_RESTS_MS);
+      expect(pages.isOpen("tab")).toBe(true);
+      again.watching.type(command("Test.write"));
+      again.watching.leave();
+      jest.advanceTimersByTime(PAGE_RESTS_MS);
+      const asked = () => readFileSync(join(folder, "log"), "utf8").includes("Runtime.evaluate");
+      while (!asked()) await new Promise(setImmediate);
+      await later(0);
+      expect(pages.isOpen("tab")).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  },
+);
+
+test.if(published() !== undefined)(
+  "so does one whose watcher looks at something else, and they hear of it",
+  async () => {
+    const ended = Promise.withResolvers<string | undefined>();
+    const { watching, opened } = open((_taken, why) => ended.resolve(why));
+    await opened;
+    jest.useFakeTimers();
+    try {
+      watching.type(command("Veynode.hide"));
+      watching.type(
+        command("Veynode.show", { width: 1, height: 1, scale: 1, mobile: false, form: "pictures", rate: 1 }),
+      );
+      await later(PAGE_RESTS_MS);
+      expect(pages.isOpen("tab")).toBe(true);
+      watching.type(command("Veynode.hide"));
+      jest.advanceTimersByTime(PAGE_RESTS_MS);
+      expect(await ended.promise).toContain("nobody looked");
+      expect(pages.isOpen("tab")).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  },
+);
 
 test.if(published() !== undefined)("one that was too busy to rest until an agent came draws for it", async () => {
   const { watching, opened } = open();
