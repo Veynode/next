@@ -3,6 +3,7 @@ import {
   AgentComposer,
   AppIconContext,
   BackgroundShelf,
+  EditingLine,
   ChatRoom,
   MentionIconContext,
   type OnSecret,
@@ -26,7 +27,7 @@ import { isGone, type Place, placeKey } from "../../../data/nodes"
 import { keepSent } from "../../../data/pictures"
 import { nodeMutation } from "../../../data/queries"
 import { opensAt, readingPlace } from "../../../data/reading"
-import { NEW_CHAT, unsent, useUnsent } from "../../../data/unsent"
+import { editOf, NEW_CHAT, unsent, useUnsent } from "../../../data/unsent"
 import { sessionPages, useAppNavigator } from "../../../navigation"
 import { AgentIcon } from "../../../shell/AgentIcon"
 import { SessionAppIcon } from "../../../shell/AppIcon"
@@ -50,6 +51,7 @@ import { useOpenSteps } from "./StepsOverlay"
 import { Talk } from "./Talk"
 import { MentionIcon } from "./MentionIcon"
 import { SideChatNotice } from "./SideChatNotice"
+import { useEditing } from "./use-editing"
 import { useMentions } from "./use-mentions"
 import { useRowParts } from "./use-row-parts"
 import { useShownBeside } from "./use-shown-beside"
@@ -75,8 +77,13 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   const quota = useQuota(session, false)
   const onNearEndChange = useCallback((near: boolean) => there.seesEnd(sessionId, near), [there, sessionId])
   const parts = useRowParts(session)
+  const navigator = useAppNavigator()
   // Not a mutation: react-query keeps what those are given.
   const composer = useRef<HTMLDivElement>(null)
+  const { editing, sent, ...edit } = useEditing(session, composer)
+  /** Where what is in the composer is kept. */
+  const writingIn = editing === undefined ? sessionId : editOf(sessionId)
+  const goToChat = useCallback((id: string) => navigator.to(sessionPages.session, { sessionId: id }), [navigator])
   const hasModels = state.config.some(({ category }) => category === "model")
   const changeModel = useCallback(() => openModels(composer.current), [])
   const onSecret = useCallback<OnSecret>(
@@ -96,7 +103,6 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
     (mention: Mention, size: number) => <MentionIcon mention={mention} beside={beside} size={size} />,
     [beside],
   )
-  const navigator = useAppNavigator()
   const takeBack = async (ids: string[]) => {
     const taken = await Promise.allSettled(ids.map((promptId) => there.unqueue(sessionId, promptId)))
     // The agent has read the others meanwhile.
@@ -180,29 +186,37 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                 onSee={onSeeTasks}
                 onWorkflow={(id) => show({ sessionId, id })}
                 using={using}
-                instead={{ isShown: newsOf(place) !== undefined, line: <ConnectionLine place={place} /> }}
+                instead={
+                  editing !== undefined && newsOf(place) === undefined
+                    ? { isShown: true, line: <EditingLine onCancel={edit.onCancel} /> }
+                    : { isShown: newsOf(place) !== undefined, line: <ConnectionLine place={place} /> }
+                }
               />
               <Writing
                 chat={sessionId}
+                unsentIn={writingIn}
                 agent={agent.name}
                 state={shown}
                 running={works}
                 onSend={(prompt) => {
                   keepSent(queries, sessionId, prompt)
-                  return there.prompt(sessionId, prompt)
+                  return editing === undefined ? there.prompt(sessionId, prompt) : edit.onSend(editing, prompt)
                 }}
-                onAside={isSide ? undefined : askAside}
-                onAfresh={startAfresh}
-                onShell={runShell}
+                onAside={isSide || editing !== undefined ? undefined : askAside}
+                onAfresh={editing === undefined ? startAfresh : undefined}
+                onShell={editing === undefined ? runShell : undefined}
                 onRecall={() => there.request("session/prompts", { sessionId })}
                 place={place}
                 beside={beside}
                 isSide={isSide}
                 onStop={() => stop.mutate({ sessionId, stay: true })}
                 onSendNow={sendNow}
+                onLeave={editing === undefined ? undefined : edit.onCancel}
                 // A side chat is for a question of now: nothing tells that one was answered hours later.
                 onLater={
-                  isSide ? undefined : state.later && (() => navigator.openOverlay("send-later", { param: sessionId }))
+                  isSide || editing !== undefined
+                    ? undefined
+                    : state.later && (() => navigator.openOverlay("send-later", { param: sessionId }))
                 }
                 onTakeBack={takeQueue}
                 onConfigure={(configId, value) => configure.mutate({ sessionId, configId, value })}
@@ -229,6 +243,9 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
               <TakeoversContext value={takeovers}>
                 <SessionTalk
                   {...parts}
+                  sent={sent}
+                  onChat={goToChat}
+                  editing={editing}
                   onChangeModel={hasModels && status === "online" ? changeModel : undefined}
                   sessionId={sessionId}
                   waiting={{
@@ -246,7 +263,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                   onSteps={openSteps}
                   onFile={openFile}
                   quoting={{
-                    onAdd: (text) => unsent.addSelection(sessionId, { from: "chat", text }),
+                    onAdd: (text) => unsent.addSelection(writingIn, { from: "chat", text }),
                     onAside: isSide ? undefined : (text) => void quoteAside(text),
                   }}
                   {...readingPlace(sessionId, () => there.readEnd(sessionId))}
@@ -265,6 +282,8 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
 
 type WritingProps = Omit<ComponentProps<typeof AgentComposer>, "unsent" | "mentions"> & {
   chat: string
+  /** Where what is written is kept. */
+  unsentIn: string
   place: Place
   /** The chat with the tabs: another one for a side chat. */
   beside: string
@@ -272,10 +291,10 @@ type WritingProps = Omit<ComponentProps<typeof AgentComposer>, "unsent" | "menti
 }
 
 /** Alone, as it is drawn again with every key. */
-function Writing({ chat, place, beside, isSide, ...composer }: WritingProps) {
+function Writing({ chat, unsentIn, place, beside, isSide, ...composer }: WritingProps) {
   const tabs = useOfSession(beside, (view) => view.state.bench.tabs)
   const mentions = useMentions(place, chat, { tabs, beside }, isSide)
-  return <AgentComposer {...composer} unsent={useUnsent(chat)} mentions={mentions} />
+  return <AgentComposer {...composer} unsent={useUnsent(unsentIn)} mentions={mentions} />
 }
 
 /** Alone, as it is drawn again with every word that comes. */

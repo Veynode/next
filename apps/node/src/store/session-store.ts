@@ -10,7 +10,17 @@ import type {
   SessionState,
 } from "@veynode/protocol";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -56,6 +66,10 @@ export type SessionRecord = AgentRecord & {
   isSidebar?: true;
   /** It was begun only to read and tell, until the person chooses another mode. */
   onlyTells?: true | undefined;
+  /** Of a chat that was begun from another one: the session of its agent there, until it has a copy of that. */
+  from?: string | undefined;
+  /** Its agent is still to forget what the log does not have any more. */
+  backTo?: BackTo | undefined;
   /** The chats whose agents and its own may write to each other. */
   linked?: string[];
   /** Those that wait to hear when it is done. */
@@ -73,6 +87,13 @@ export type SessionRecord = AgentRecord & {
   /** Its agent was left to the next node, by this key (acp/agent-host.ts), in the middle of a turn or beside one. */
   held?: { key: string; at: number; inTurn: boolean } | undefined;
 };
+
+/**
+ * The prompt of the person's that an agent is to go back to: before it. `seq`: where it was in the log. `words`: how it
+ * begins. `after`: how many later
+ * ones begin the same way, and `all`: how many there are of them.
+ */
+export type BackTo = { seq: number; words: string; after: number; all: number };
 
 /**
  * What a session does at a time. `at` of `goOn`: when it goes on by itself; not there while it does. `left`: how often it
@@ -228,6 +249,14 @@ export class SessionStore {
     } catch (error) {
       console.warn(`The log of ${id} cannot be made shorter:`, error);
     }
+  }
+
+  /** Gives a new session the log of another one, with what that names: the pages of Apps, and what was sent. */
+  copy(from: string, to: string, log: string): void {
+    const views = join(this.#folder, from, "views");
+    if (existsSync(views)) cpSync(views, join(this.#folder, to, "views"), { recursive: true });
+    cpSync(this.filesOf(from), this.filesOf(to), { recursive: true });
+    replaceFile(this.logOf(to), log.replaceAll(`/files/${from}/`, `/files/${to}/`));
   }
 
   /** Keeps an App's page with the session, once however often it is shown. */

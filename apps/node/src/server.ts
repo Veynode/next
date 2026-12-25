@@ -436,6 +436,10 @@ export function serve(options: ServerOptions) {
           for (const socket of sockets) send(socket, { event: "global", bench: benchFor(socket, bench) });
       },
       onEvent: (sessionId, event) => [...sockets].some(isOpen(sessionId)) && live.add(sessionId, event),
+      onCut: (sessionId, seq) => {
+        live.forget(sessionId);
+        for (const socket of [...sockets].filter(isOpen(sessionId))) send(socket, { event: "log_cut", sessionId, seq });
+      },
       onRemoved: (sessionId) => {
         live.forget(sessionId);
         notices.forget(sessionId);
@@ -644,6 +648,14 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "session/unqueue": (params) => sessions.withAgent(params.sessionId).unqueue(params.promptId, params.again),
+    "session/sent": ({ sessionId, seq }) => sessions.withAgent(sessionId).sent(seq),
+    "session/edit": ({ sessionId, seq, prompt, id }) => {
+      const session = sessions.withAgent(sessionId);
+      session.adopt();
+      session.edit(seq, prompt, id);
+      return null;
+    },
+    "session/branch": ({ sessionId, seq }) => sessions.branch(sessionId, seq),
     "session/cancel": async ({ sessionId, stay }) => {
       await sessions.withAgent(sessionId).cancel(stay ? "stop" : "send");
       return null;

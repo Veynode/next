@@ -15,6 +15,7 @@ import { PlanList } from "./PlanList"
 import { QuestionCard } from "./QuestionCard"
 import type { Row } from "./rows"
 import { SecretCard } from "./SecretCard"
+import { isTapOn, SentEnd } from "./SentEnd"
 import { SentCommand } from "./SentCommand"
 import { ShownCard } from "./ShownCard"
 import { SentTextPart } from "./SentTextPart"
@@ -176,9 +177,10 @@ function SentFileCard({ at, ...sent }: Omit<SentFile, "opens" | "ran">) {
 
 function Prompt({ item, time, onPicture }: Pick<AgentRowProps, "time" | "onPicture"> & { item: PromptItem }) {
   const [open, setOpen] = useKept(`${item.id} open`, false)
+  const [tapped, setTapped] = useKept(`${item.id} tapped`, false)
   const shining = use(ShiningContext)
   return (
-    <div>
+    <div data-slot="sent" onClick={({ target }) => isTapOn(target) && setTapped(!tapped)}>
       {time && <TimeMark>{time}</TimeMark>}
       <Message align="end">
         <MessageContent className="items-end gap-2">
@@ -210,10 +212,13 @@ function Prompt({ item, time, onPicture }: Pick<AgentRowProps, "time" | "onPictu
                 </div>
                 {item.short !== undefined && <ShowMore open={open} onOpenChange={setOpen} />}
               </BubbleContent>
+              {/* In it, to be beside it where another one is right under it. */}
+              <SentEnd item={item} open={tapped} />
             </Bubble>
           )}
         </MessageContent>
       </Message>
+      {!item.text && <SentEnd item={item} open={tapped} />}
     </div>
   )
 }

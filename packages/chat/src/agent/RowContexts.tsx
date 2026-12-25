@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 import { RETRYING } from "./failures"
 import {
   ChangeModelContext,
+  ChatContext,
   type GoOn,
   GoOnContext,
   type OnRetry,
@@ -18,6 +19,7 @@ import {
   type DrawPicture,
   DrawPictureContext,
 } from "./pictures"
+import { type SentActions, SentActionsContext } from "./SentEnd"
 import { OpenShownContext } from "./ShownCard"
 import { ThinkingContext, thinkingWord } from "./thinking"
 import type { ShownItem, Timeline } from "./timeline"
@@ -34,6 +36,10 @@ export type RowParts = {
   onRetry?: OnRetry | undefined
   /** Leads to where the person signs in to the agent. */
   onSignIn?: OnSignIn | undefined
+  /** What can be done with a message of the person's, besides copying it. Keep it the same as long as that is. */
+  sent?: SentActions | undefined
+  /** Goes to another chat. Keep it the same function. */
+  onChat?: ((id: string) => void) | undefined
   /** Opens what chooses the model. Without it there is none to choose. */
   onChangeModel?: (() => void) | undefined
   /** Without it the session cannot go on by itself after a limit. */
@@ -70,6 +76,8 @@ export function RowContexts({
   drawLinked,
   onMedia,
   onShown,
+  sent,
+  onChat,
   children,
 }: Pick<
   RowParts,
@@ -83,6 +91,8 @@ export function RowContexts({
   | "drawLinked"
   | "onMedia"
   | "onShown"
+  | "sent"
+  | "onChat"
 > & {
   items: Timeline["items"]
   children: ReactNode
@@ -99,7 +109,11 @@ export function RowContexts({
                 <DrawPictureContext value={drawPicture ?? null}>
                   <DrawLinkedPictureContext value={drawLinked ?? null}>
                     <OpenMediaContext value={onMedia ?? null}>
-                      <OpenShownContext value={onShown ?? null}>{children}</OpenShownContext>
+                      <OpenShownContext value={onShown ?? null}>
+                        <SentActionsContext value={sent ?? null}>
+                          <ChatContext value={onChat ?? null}>{children}</ChatContext>
+                        </SentActionsContext>
+                      </OpenShownContext>
                     </OpenMediaContext>
                   </DrawLinkedPictureContext>
                 </DrawPictureContext>

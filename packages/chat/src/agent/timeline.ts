@@ -30,6 +30,7 @@ import {
   namedPictureOf,
   outlivesTurn,
   patchIn,
+  readLetter,
   stepPictureOf,
   withoutLong,
   writtenDiff,
@@ -82,6 +83,8 @@ export type PromptItem = Base & {
   mentions?: Mention[] | undefined
   /** It waited under the talk before the agent read it: it does not come from the composer. */
   waited?: boolean | undefined
+  /** Another chat wrote it, or it is a command that ran: it cannot be sent once more, another way. */
+  fixed?: true | undefined
 }
 export type TextItem = Base & {
   kind: "text"
@@ -112,6 +115,8 @@ export type NoticeItem = Base & {
   detail?: string | undefined
   /** The context was summarised here, or is being: a line across the talk, as a time is. */
   summary?: "running" | "done" | undefined
+  /** The chat that it is about, and leads to. */
+  chat?: { id: string; title: string } | undefined
   /** A turn failed with it. */
   about?: Trouble | undefined
   /** What the agent said of it itself. */
@@ -491,10 +496,19 @@ function add(timeline: Growing, event: SessionEvent): void {
       const said = saidIn(event.content)
       if (putOutput(timeline, said)) return
       // What an App said went along with it.
+      const fixed = said.files.some(({ ran }) => ran) || event.content.some(isLetter)
       const files = [...said.files, ...(event.apps ?? []).map((name) => ({ name, app: serverOf(timeline, name) }))]
       return push(
         timeline,
-        { ...base, kind: "prompt", at: event.at, ...said, files, ...(event.waited && { waited: true }) },
+        {
+          ...base,
+          kind: "prompt",
+          at: event.at,
+          ...said,
+          files,
+          ...(event.waited && { waited: true }),
+          ...(fixed && { fixed }),
+        },
         event.at,
       )
     }
@@ -576,6 +590,14 @@ function add(timeline: Growing, event: SessionEvent): void {
         { ...base, kind: "notice", tone: "info", title: `${event.name} goes on from here` },
         event.at,
       )
+    case "branch": {
+      const chat = { id: event.sessionId, title: event.title }
+      return push(
+        timeline,
+        { ...base, kind: "notice", tone: "info", title: `Branched from ${chat.title}`, chat },
+        event.at,
+      )
+    }
     case "error":
       finish(timeline, event.at, true)
       push(timeline, { ...base, kind: "notice", ...noticeOf(event.message, event.failure) }, event.at)
@@ -790,6 +812,8 @@ function goOn(timeline: Growing): void {
   const failed = timeline.items.findLast((item) => item.kind === "notice" && item.about !== undefined)
   if (failed?.kind === "notice") replace(timeline, failed, { ...failed, past: true })
 }
+
+const isLetter = (block: ContentBlock) => block.type === "text" && readLetter(block.text) !== undefined
 
 /** The person stopped the turn. The agent says that what it was at has failed; it was stopped. */
 function stop({ items }: Growing): void {

@@ -67,7 +67,13 @@ function start(): void {
       keeper: undefined,
       scheduled: {} as Scheduled,
     },
-    { onSession: () => {}, onState: () => {}, onRemoved: () => {}, onEvent: (_, event) => void logged.push(event) },
+    {
+      onSession: () => {},
+      onState: () => {},
+      onRemoved: () => {},
+      onCut: () => {},
+      onEvent: (_, event) => void logged.push(event),
+    },
   );
 }
 

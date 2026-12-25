@@ -28,17 +28,19 @@ import type {
   QuotaLimit,
   ScheduledTask,
   SecretAsk,
+  Session,
   SessionConfigOption,
   SessionEntry,
   SessionEvent,
   SessionState,
-  Session,
   SessionStatus,
   Takeover,
 } from "@veynode/protocol";
 import { ALWAYS_FOR_TASK, type Letter, nameOfSelection, readLetter, readSelection } from "@veynode/protocol";
 import { beginning } from "@veynode/protocol/printed";
+import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { runOnce } from "../bench/run-once";
 import type { OwnUser } from "../mcp/computer";
@@ -52,7 +54,7 @@ import type { OtherComputer } from "../mcp/other-computer";
 import type { Screens } from "../mcp/screens";
 import type { SecretTarget } from "../mcp/secret";
 import { veynodeServer } from "../mcp/veynode";
-import { linkTo, type SessionRecord } from "../store/session-store";
+import { type BackTo, linkTo, type SessionRecord } from "../store/session-store";
 import { type AgentProgram, signInLineOf } from "./agents";
 import type { KnownAgents } from "./known-agents";
 import type { Awake } from "./awake";
@@ -74,6 +76,7 @@ import {
   wantsSignIn,
   wouldFailToo,
 } from "./failures";
+import { backTo, cursorBefore, type Replay } from "./going-back";
 import { handoff, LEFT_OUT, transcriptOf } from "./handoff";
 import { lastMessage, lastWords } from "./last-words";
 import type { Correspondent } from "./letters";
@@ -208,6 +211,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** What it had in the background has just ended: an agent mostly begins a turn about that, but only a little later. */
   #mayGoOn = false;
   readonly #logOf: Around["logOf"];
+  readonly #originMoved: Around["originMoved"];
   readonly #appear: Around["appear"];
   /** The chats the person named here with an @, since the node was started: the agent may read them. */
   readonly #named = new Set<string>();
@@ -273,6 +277,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   #agentSessionId: string | undefined;
   /** The agent repeats the history while it loads a session. We have it. */
   #loading = false;
+  /** What it says of it then, while it is to go back in it. */
+  #replay: Replay | undefined;
   #working = false;
   /** Over when the agent rests, and has let go of a session that is outdated. */
   #work: Promise<void> | undefined;
@@ -319,6 +325,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#screens = around.screens;
     this.#house = { chats: around.chats, config: around.config, web: around.web };
     this.#logOf = around.logOf;
+    this.#originMoved = around.originMoved;
     this.#letters = around.letters;
     this.#scheduled = around.scheduled;
     this.#appear = around.appear;
@@ -533,19 +540,22 @@ export class AgentSession extends BaseSession implements Correspondent {
    * with its first prompt. The one before keeps its side, for when it gets the session back.
    */
   handTo(program: AgentProgram, offer: Offer): void {
-    const { id, name } = this.#program;
+    const { id } = this.#program;
     if (program.id === id) return;
     if (this.#parent) throw new Error("A side chat keeps its agent");
     if (this.#draft) throw new Error("This chat has not begun yet");
-    if (this.#works) throw new Error(`${name} is still at work. Stop it first, or wait until it is done.`);
-    if (this.#background.running.length > 0)
-      throw new Error(`${name} still has something running in the background. Stop it first.`);
+    this.#mustRest();
     this.#disconnect();
     // The limit was that of the other one.
     this.#later.stay();
-    const { agentSessionId, state, seen = this.events.seq, earlier, timers } = this.record;
+    const { agentSessionId, state, seen = this.events.seq, earlier, timers, from, backTo } = this.record;
     const { [program.id]: known, ...others } = earlier ?? {};
-    this.record.earlier = { ...others, [id]: { agentSessionId, state, seen, timers } };
+    // It never got as far as to know what the log has: it would have to be told all of it.
+    const isApart = backTo !== undefined || (from !== undefined && agentSessionId === null);
+    const side = isApart ? { agentSessionId: null, seen: 0 } : { agentSessionId, seen };
+    this.record.earlier = { ...others, [id]: { ...side, state, timers } };
+    this.record.from = undefined;
+    this.record.backTo = undefined;
     this.record.agentSessionId = known?.agentSessionId ?? null;
     this.record.state = known?.state ?? { config: [], commands: [], usage: null };
     this.record.seen = known?.seen ?? 0;
@@ -560,6 +570,97 @@ export class AgentSession extends BaseSession implements Correspondent {
     const { config, commands, usage } = this.state;
     this.listener.onState(this.session.id, { config, commands, usage });
     this.prepare();
+  }
+
+  #mustRest(): void {
+    const { name } = this.#program;
+    if (this.#works || this.#goesOn)
+      throw new Error(`${name} is still at work. Stop it first, or wait until it is done.`);
+    if (this.#background.running.length > 0)
+      throw new Error(`${name} still has something running in the background. Stop it first.`);
+  }
+
+  /** A prompt of the person's that can be sent once more, another way. */
+  #sentAt(seq: number): { at: number; content: ContentBlock[] } {
+    const { events } = this;
+    const at = events.indexOf(seq);
+    const event = at < events.length && events.is(at, "prompt") ? events.at(at) : undefined;
+    if (event?.type !== "prompt" || event.seq !== seq || event.again || event.content.some(isLetter))
+      throw new Error("This message is not there any more");
+    return { at, content: event.content };
+  }
+
+  /** What was sent with it, for a composer. Its files stay where they are. */
+  sent(seq: number): PromptContent[] {
+    return this.#sentAt(seq).content.flatMap((block): PromptContent[] => {
+      if (block.type === "resource_link") return [{ type: "path", path: fileURLToPath(block.uri) }];
+      if (block.type === "text") return [{ type: "text", text: block.text }];
+      return block.type === "image" ? [{ type: "image", data: block.data, mimeType: block.mimeType }] : [];
+    });
+  }
+
+  /** Sends this in the place of a prompt, as if nothing had come of that. What the agent did to files stays. */
+  edit(seq: number, content: PromptContent[], id: string): void {
+    if (this.hasHeard(id)) return;
+    if (this.#parent) throw new Error("What was said in a side chat cannot be changed");
+    const { at } = this.#sentAt(seq);
+    this.#mustRest();
+    if (this.#queue.length > 0) throw new Error("Something else waits to be sent. Take it back first.");
+    // First: if a file is not there, nothing has changed.
+    const kept = this.#kept(content);
+    this.#questions.drop("agent", "app", "takeover", "secret", "server");
+    this.#disconnect();
+    if (this.record.agentSessionId) this.#originMoved(this.record.agentSessionId);
+    this.#forgetFrom(seq);
+    this.cut(at);
+    this.#settle();
+    this.prompt(content, id, kept);
+  }
+
+  /** All of its log, and what its agent knows of that: for another chat that goes on from here. */
+  whole(): Pick<SessionRecord, "from" | "backTo" | "seen"> & { log: string } {
+    if (this.#draft) throw new Error("This chat has not begun yet");
+    if (this.#works || this.#goesOn)
+      throw new Error(`${this.#program.name} is still at work. Stop it first, or wait until it is done.`);
+    const { agentSessionId, from, backTo, seen } = this.record;
+    return { log: this.events.textBefore(), from: agentSessionId ?? from, backTo, seen };
+  }
+
+  /** What there is of its log before a prompt, and what its agents know of that: for another chat that goes on there. */
+  before(seq: number): { log: string; from: string | undefined; backTo: BackTo | undefined } {
+    const { at } = this.#sentAt(seq);
+    const { agentSessionId, seen } = this.record;
+    const back = seen === undefined ? backTo(this.events.only(["prompt"]), seq) : undefined;
+    return { log: this.events.textBefore(at), from: (back && agentSessionId) || undefined, backTo: back };
+  }
+
+  /** Its agents are to know no more than there is before this entry. */
+  #forgetFrom(seq: number): void {
+    const { record } = this;
+    if (record.earlier)
+      record.earlier = Object.fromEntries(Object.entries(record.earlier).filter(([, { seen = seq }]) => seen < seq));
+    if ((record.toldAt ?? 0) >= seq) record.toldAt = undefined;
+    // It has not heard of any of that yet, or is to go back to the same place already.
+    if ((record.seen !== undefined && record.seen < seq) || record.backTo?.seq === seq) return;
+    record.backTo = backTo(this.events.only(["prompt"]), seq);
+    if (record.backTo) return;
+    record.from = undefined;
+    record.agentSessionId = null;
+    record.seen = 0;
+  }
+
+  /** After it got what was said there. */
+  begunFrom({ id, title }: Session): void {
+    this.#settle();
+    this.log({ type: "branch", sessionId: id, title });
+    this.tellWords();
+  }
+
+  /** What was open or ran where its log ends now does not go on. */
+  #settle(): void {
+    this.#questions.closeOld();
+    this.apps.endComing();
+    if (this.events.isInTurn) this.log({ type: "turn_end", stopReason: "end_turn" });
   }
 
   /** The MCP servers are others now. An agent learns of its servers only when it opens a session. */
@@ -586,10 +687,10 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /** Sends a prompt now. While the agent works it waits, for `#steer` or the end of the turn. */
-  prompt(content: PromptContent[], id?: string): void {
+  prompt(content: PromptContent[], id?: string, before?: ContentBlock[]): void {
     if (id !== undefined && this.hasHeard(id)) return;
     // First: if a file cannot be kept or is not there, nothing was sent.
-    const kept = this.#kept(content);
+    const kept = before ?? this.#kept(content);
     // A letter from another chat is not the person's word.
     const isFromChat = content.some(isLetter);
     if (!isFromChat) {
@@ -1287,6 +1388,8 @@ export class AgentSession extends BaseSession implements Correspondent {
       // Its files could not be written. What the person wrote is in the log all the same.
       failed = { error };
     }
+    const start = this.events.length;
+    const next = this.events.seq + 1;
     for (const [i, prompt] of prompts.entries())
       this.log({
         type: "prompt",
@@ -1295,6 +1398,8 @@ export class AgentSession extends BaseSession implements Correspondent {
         ...(titles.length > 0 && i === prompts.length - 1 && { apps: titles }),
         ...(how && { [how]: true }),
       });
+    if (this.record.agentSessionId)
+      this.#originMoved(this.record.agentSessionId, () => backTo(this.events.only(["prompt"]), next));
     this.#content = content;
     this.#askedAt = this.events.length;
     // Not any more why the turn before it failed.
@@ -1311,22 +1416,24 @@ export class AgentSession extends BaseSession implements Correspondent {
         ...(note === undefined ? [] : [{ type: "text" as const, text: note }]),
       ];
       // Before them, or it does once more what was asked last in there.
-      if (missed) prompt.splice(content[0]?.type === "text" && content[0].text.startsWith("/") ? 1 : 0, 0, missed);
+      const place = content[0]?.type === "text" && content[0].text.startsWith("/") ? 1 : 0;
       return await this.#withSession(async (current) => {
         uses(current);
         const sessionId = this.#agentSessionId;
         if (!sessionId) throw new Error(`${this.#program.name} did not open a session`);
         if (this.#cancelled || this.over) return { stopReason: "cancelled" as const };
         // An agent keeps no session without a prompt: before this, a new process has nothing to go on with.
-        const known = this.record.agentSessionId;
+        const { agentSessionId: known, from, backTo: back } = this.record;
         if (known !== sessionId) {
-          this.record.agentSessionId = sessionId;
+          Object.assign(this.record, { agentSessionId: sessionId, from: undefined, backTo: undefined });
           this.save();
         }
-        const request: PromptRequest = { sessionId, prompt };
+        // It could not go back to there, and begins anew: that shows only once it is asked to.
+        const all = missed ?? (this.record.seen === 0 ? this.#handoff(this.events.entries(0, start)) : undefined);
+        const request: PromptRequest = { sessionId, prompt: all ? prompt.toSpliced(place, 0, all) : prompt };
         const result = await current.agent.request(methods.agent.session.prompt, request).catch((error: unknown) => {
           if (isUnheard(error)) {
-            this.record.agentSessionId = known;
+            Object.assign(this.record, { agentSessionId: known, from, backTo: back });
             uses(undefined);
           }
           throw error;
@@ -1392,6 +1499,10 @@ export class AgentSession extends BaseSession implements Correspondent {
         : this.#parent.missed();
     if (!events) return undefined;
     if (!this.#parent && this.events.agent !== agent) this.log({ type: "agent", agent, name });
+    return this.#handoff(events);
+  }
+
+  #handoff(events: Iterable<SessionEvent>): ContentBlock | undefined {
     return handoff(events, (file) => this.store.keepFile(this.session.id, file).uri);
   }
 
@@ -1459,11 +1570,14 @@ export class AgentSession extends BaseSession implements Correspondent {
     let mine: AgentConnection | undefined;
     // Not before: this is what the node takes most memory for, and one where nobody works does without it.
     const { connectAgent } = await import("./connection");
+    // Several chats may have one that was made for the first of them, and goes with that when it is empty.
+    if (this.session.noFolder) mkdirSync(this.session.cwd, { recursive: true });
     const handlers: AgentHandlers = {
       onUpdate: (sessionId, update) => {
         // Not of a copy that is only asked for its context.
         if (!this.#agentSessionId || sessionId === this.#agentSessionId) this.#update(update);
       },
+      onCursor: (_, cursor) => this.#replay?.push(cursor),
       onTasks: (sessionId, tasks) => {
         if (!this.#agentSessionId || sessionId === this.#agentSessionId) this.#setTasks(tasks);
       },
@@ -1591,12 +1705,19 @@ export class AgentSession extends BaseSession implements Correspondent {
       ),
       ...this.#wanted,
     ];
+    const { backTo: back } = this.record;
     const from = this.#parent?.idIn();
-    if (!sessionId) {
+    // Of a copy of another chat, until its agent has one too.
+    const copied = this.#parent || sessionId || back ? undefined : this.record.from;
+    // Of a chat that was begun from another one, or where the person changed what they had sent.
+    const isBack = back !== undefined && (await this.#goBack(agent, place, back));
+    if (isBack) this.#agentSessionId = this.record.agentSessionId!;
+    else if (!sessionId || back) {
       const created = from
         ? // Still a proposal in ACP, so not among its SDK's methods. It also works while the parent has a turn.
           await agent.request<NewSessionResponse>("session/fork", { sessionId: from, ...place })
-        : await agent.request(methods.agent.session.new, place);
+        : ((copied === undefined ? undefined : await this.#copyOf(agent, place, copied)) ??
+          (await agent.request(methods.agent.session.new, place)));
       this.#agentSessionId = created.sessionId;
       this.#setState({ config: configOf(created) });
     } else if (capabilities.sessionCapabilities?.resume)
@@ -1613,9 +1734,12 @@ export class AgentSession extends BaseSession implements Correspondent {
         this.#loading = false;
       }
     } else throw new Error(`${this.#program.name} cannot go on with an earlier session. Start a new chat.`);
-    if (sessionId) this.#agentSessionId = sessionId;
+    if (sessionId && !back) this.#agentSessionId = sessionId;
     // A new chat begins with the model of the last one, if there still is that. What was chosen for this one comes after.
-    const model = sessionId || from ? undefined : sameModel(this.record.state.config, this.#program.lastModel?.());
+    const model =
+      sessionId || from || copied || back
+        ? undefined
+        : sameModel(this.record.state.config, this.#program.lastModel?.());
     for (const [id, value] of model ? [model, ...wanted] : wanted) {
       const now = this.record.state.config.find((option) => option.id === id);
       if (now && now.currentValue !== value)
@@ -1633,6 +1757,79 @@ export class AgentSession extends BaseSession implements Correspondent {
       if (name !== undefined) await this.#useModel(agent, name);
       this.#toBegin = undefined;
     }
+  }
+
+  /** Its agent is told with the next prompt all that was said. */
+  #knowsNothing(): void {
+    this.record.from = undefined;
+    this.record.backTo = undefined;
+    this.record.seen = 0;
+    this.save();
+  }
+
+  /**
+   * That session of an agent is not any more as it was when a chat was copied from it, and this may be that copy, whose
+   * agent has none of its own yet. `backTo`: the place up to which it still is. Without one there is none.
+   */
+  originMoved(from: string, backTo?: () => BackTo | undefined): void {
+    const { record } = this;
+    if (record.from !== from || record.agentSessionId !== null || (backTo && record.backTo)) return;
+    record.backTo = backTo?.();
+    if (record.backTo) this.save();
+    else this.#knowsNothing();
+  }
+
+  /** The agent's own copy of a session. When it cannot make one it is told with the next prompt what was said. */
+  async #copyOf(
+    agent: AgentConnection["agent"],
+    place: NewSessionRequest,
+    sessionId: string,
+  ): Promise<NewSessionResponse | undefined> {
+    try {
+      const copy = await agent.request<NewSessionResponse>("session/fork", { sessionId, ...place });
+      if (this.record.from === sessionId && !this.record.backTo) return copy;
+      throw new Error("The other chat went on meanwhile");
+    } catch (error) {
+      if (hasDied(error)) throw error;
+      console.warn(`${this.#program.name} is told what was said in chat ${this.session.id}:`, error);
+      this.#knowsNothing();
+      return undefined;
+    }
+  }
+
+  /**
+   * Has the agent forget what is not in the log any more: it reads its session out, says where in it one can go back to,
+   * and goes there. When it cannot it knows nothing of the chat, and is told with the next prompt what is there.
+   */
+  async #goBack(agent: AgentConnection["agent"], place: NewSessionRequest, back: BackTo): Promise<boolean> {
+    const { record } = this;
+    const forkOf = async (sessionId: string, cursorId?: string) =>
+      (await agent.request<NewSessionResponse>("session/fork", { sessionId, cursorId, ...place })).sessionId;
+    try {
+      const sessionId = record.agentSessionId ?? (record.from === undefined ? undefined : await forkOf(record.from));
+      if (sessionId === undefined) throw new Error("It has no session of this chat");
+      const replay: Replay = (this.#replay = []);
+      this.#loading = true;
+      const loaded = await agent.request(methods.agent.session.load, { sessionId, ...place });
+      const cursor = cursorBefore(replay, back);
+      if (!cursor) throw new Error("There is no place to go back to");
+      const { cursorId, capabilities } = cursor;
+      if (capabilities?.rewind) await agent.request("session/rewind", { sessionId, cursorId });
+      record.agentSessionId = capabilities?.rewind ? sessionId : await forkOf(sessionId, cursorId);
+      this.#setState({ config: configOf(loaded) });
+    } catch (error) {
+      if (hasDied(error)) throw error;
+      console.warn(`${this.#program.name} is told what was said in chat ${this.session.id}:`, error);
+      record.agentSessionId = null;
+      record.seen = 0;
+    } finally {
+      this.#replay = undefined;
+      this.#loading = false;
+    }
+    record.backTo = undefined;
+    record.from = undefined;
+    this.save();
+    return record.agentSessionId !== null;
   }
 
   /** The model another agent named. It does not begin with one that nobody chose. */
@@ -1722,7 +1919,8 @@ export class AgentSession extends BaseSession implements Correspondent {
       return;
     }
     // Our own prompts, said back.
-    if (this.#loading || update.sessionUpdate === "user_message_chunk") return;
+    if (update.sessionUpdate === "user_message_chunk") return void this.#replay?.push(update);
+    if (this.#loading) return;
     // It got through.
     this.#setRetrying(null);
     const isCall = update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update";

@@ -96,6 +96,8 @@ type Opened = {
   base?: Timeline["earlier"]
   /** So many times the reader is on their way to the end, as with a prompt. */
   goingToEnd: number
+  /** Its log was cut, and is being read again. */
+  cutting?: Promise<void> | undefined
   /** The end is being read for them. */
   end?: Promise<void> | undefined
   /** The rows that the reader needs by now, from the list that asked last for more of them. */
@@ -419,6 +421,21 @@ export class OpenSessions {
     // A question is told at once, and the end of the turn.
     const canWait = (opened?.outOfSight || isHidden()) && entries.every(({ type }) => type === "update")
     this.#draw(canWait ? UNSEEN_MS : 0)
+  }
+
+  /** Its log is gone from this entry on: it is read again. */
+  hearCut(sessionId: string, seq: number): void {
+    const opened = this.#opened.get(sessionId)
+    if (!opened) return
+    opened.view = { ...opened.view, history: Math.min(opened.view.history, seq - 1) }
+    delete opened.base
+    delete opened.from
+    opened.cutting = this.#open(sessionId, opened, true)
+  }
+
+  /** Done when it was read again after that. */
+  async afterCut(sessionId: string): Promise<void> {
+    await this.#opened.get(sessionId)?.cutting
   }
 
   /** It was removed. */

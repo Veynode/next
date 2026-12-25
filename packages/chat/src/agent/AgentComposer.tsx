@@ -61,6 +61,8 @@ export type AgentComposerProps = {
   onStop?: (() => void) | undefined
   /** Has the agent read at once what waits, and stops the turn for it. */
   onSendNow?: (() => void) | undefined
+  /** Escape: what is written here has another place, which the person leaves. */
+  onLeave?: (() => void) | undefined
   /** Takes back what waits. */
   onTakeBack?: (() => void) | undefined
   onConfigure: OnConfigure
@@ -96,6 +98,7 @@ export function AgentComposer({
   onLater,
   onStop,
   onSendNow,
+  onLeave,
   onTakeBack,
   onConfigure,
   onForget,
@@ -271,6 +274,7 @@ export function AgentComposer({
     } else if (key === "j" && event.ctrlKey && !event.metaKey) replace(from, to, "\n")
     else if (key === "Enter" && !withControl && !event.shiftKey && from === to && text[from - 1] === "\\")
       replace(from - 1, to, "\n")
+    else if (key === "Escape" && onLeave) onLeave()
     else if (key === "Escape" && canStop) onStop?.()
     else if (key === "Enter" && withControl && (running ? waits || canSend : waits && !canSend)) {
       // Both in one go: the turn that is stopped is the one that runs now.

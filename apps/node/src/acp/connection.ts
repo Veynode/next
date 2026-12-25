@@ -26,11 +26,14 @@ import { TASKS, tasksOf, type Unlisted, withoutTaskUpdates } from "./claude-task
 import type { ClaudeTaskNews } from "./claude-workflow";
 import { isEnding } from "./ending";
 import { FAILURES, NotStarted } from "./failures";
+import { type Cursor, withoutCursors } from "./going-back";
 import { Wire, type WireState } from "./wire";
 
 /** What the agent says and asks while it works. */
 export type AgentHandlers = {
   onUpdate: (sessionId: string, update: SessionUpdate) => void;
+  /** A place in the session that it can go back to. */
+  onCursor?: (sessionId: string, cursor: Cursor) => void;
   onPermission: (request: RequestPermissionRequest) => Promise<RequestPermissionResponse>;
   onQuestion: (request: CreateElicitationRequest) => Promise<CreateElicitationResponse>;
   /** What it does in the background now, all of it. */
@@ -44,6 +47,9 @@ export type AgentHandlers = {
   /** The process is gone, whoever ended it. */
   onExit: () => void;
 };
+
+/** Says where it can go back to, and does it. These are not in the stable part of ACP yet. */
+const GOES_BACK: object = { cursors: {}, rewind: {} };
 
 /** One agent process with an ACP connection to it. */
 export type AgentConnection = {
@@ -112,7 +118,9 @@ export async function connectAgent(
   const provider = new McpOverAcpProvider();
   const { writable, readable } = bridged(wire.stream, program.bridge ?? {});
   const connection = client({ name: "veynode" })
-    .onNotification(methods.client.session.update, ({ params }) => handlers.onUpdate(params.sessionId, params.update))
+    .onNotification(methods.client.session.update, ({ params: { sessionId, update } }) => {
+      handlers.onUpdate(sessionId, update);
+    })
     .onNotification(CLAUDE_MESSAGE, { parse: (params) => params as ClaudeMessage }, ({ params }) => {
       const { sessionId, message } = params;
       if ("task_id" in message) return handlers.onTask?.(sessionId, message);
@@ -125,7 +133,12 @@ export async function connectAgent(
     .onRequest(methods.client.session.requestPermission, ({ params }) => handlers.onPermission(params))
     .onRequest(methods.client.elicitation.create, ({ params }) => handlers.onQuestion(params))
     .onRequest(MCP_MESSAGE_METHOD, { parse: (params) => params as McpMessageParams }, provider.handleRequest)
-    .connect({ writable, readable: readable.pipeThrough(withoutTaskUpdates((now) => handlers.onUnlisted?.(now))) });
+    .connect({
+      writable,
+      readable: readable
+        .pipeThrough(withoutTaskUpdates((now) => handlers.onUnlisted?.(now)))
+        .pipeThrough(withoutCursors((sessionId, cursor) => handlers.onCursor?.(sessionId, cursor))),
+    });
 
   const close = () => {
     connection.close();
@@ -163,7 +176,7 @@ export async function connectAgent(
           elicitation: { form: {} },
           // The others are signed in to in their own program, as `signIn` says.
           ...(program.isAdded && { auth: { terminal: true } }),
-          session: { compaction: {}, configOptions: { boolean: {} }, notices: {} },
+          session: { compaction: {}, configOptions: { boolean: {} }, notices: {}, ...GOES_BACK },
           // Not in ACP, but what the adapters agreed on: a command's output comes with its tool call.
           _meta: {
             terminal_output: true,

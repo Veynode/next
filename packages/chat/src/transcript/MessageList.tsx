@@ -36,6 +36,8 @@ export type ListRow = {
   joins: string | undefined
   /** It is news to a reader who is further up: what is said or asked, not each step of the work. */
   news: boolean | number
+  /** It is about to go. */
+  goes?: boolean | undefined
 }
 
 /**
@@ -266,7 +268,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
             >
               {(row) => (
                 <KeptContext value={keptOf(row.id)}>
-                  <div data-row={row.id} data-joins={row.joins} style={{ paddingTop: row.above }}>
+                  <div data-row={row.id} data-joins={row.joins} data-goes={row.goes} style={{ paddingTop: row.above }}>
                     {children(row)}
                     {row.id === asks && <Foot area={area} covered={end} onSight={setSeesAsked} />}
                   </div>

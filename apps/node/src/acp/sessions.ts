@@ -1,7 +1,7 @@
 import type { Params, PromptContent, ScheduledTask, Session } from "@veynode/protocol";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute } from "node:path";
+import { isAbsolute, join, sep } from "node:path";
 
 import { nextTitle } from "../bench/terminals";
 import { plainPath } from "../programs";
@@ -55,7 +55,10 @@ export class Sessions {
   /** By agent. */
   readonly #offers = new Map<string, Offer>();
 
-  constructor(around: Omit<Around, "listener" | "chats" | "logOf" | "letters">, { onRemoved, ...listener }: Listener) {
+  constructor(
+    around: Omit<Around, "listener" | "chats" | "logOf" | "originMoved" | "letters">,
+    { onRemoved, ...listener }: Listener,
+  ) {
     const { agents, store, servers, terminals } = around;
     this.#agents = agents;
     this.#store = store;
@@ -98,6 +101,7 @@ export class Sessions {
         },
       },
       logOf: (id) => this.withAgent(id).events.entries(0),
+      originMoved: (from, backTo) => agentsOf().forEach((one) => one.originMoved(from, backTo)),
       letters,
     };
     servers.onChange((which) => {
@@ -520,6 +524,55 @@ export class Sessions {
     const tabId = bench.open({ id: `chat-${id}`, kind: "chat", title: "Side chat", sessionId: id }, instead);
     if (prompt) this.withAgent(id).prompt(prompt);
     return tabId;
+  }
+
+  /**
+   * Begins another chat with all that was said in one before this prompt, or with all of it. Its agent knows that, and
+   * nothing of the rest.
+   */
+  branch(from: string, seq?: number): { session: Session; prompt: PromptContent[] } {
+    const chat = this.withAgent(from);
+    const { agent = "", cwd, noFolder, title, parentSessionId } = chat.session;
+    if (parentSessionId !== undefined) throw new Error("A side chat has none of its own");
+    const program = this.#programOf(agent);
+    const { config, commands } = chat.state;
+    const { log, ...known } = seq === undefined ? chat.whole() : chat.before(seq);
+    const now = Date.now();
+    const id = crypto.randomUUID();
+    const record: SessionRecord = {
+      session: {
+        ...{ id, agent, cwd, ...(noFolder && { noFolder }) },
+        ...{ title: this.#nextTitle(title), status: "idle", createdAt: now, updatedAt: now },
+      },
+      renamed: true,
+      agentSessionId: null,
+      state: { config, commands, usage: null },
+      ...known,
+      ...(known.from === undefined && { seen: 0, backTo: undefined }),
+    };
+    this.#store.save(record);
+    this.#store.copy(from, id, log);
+    const added = this.#add(program, record);
+    added.begunFrom(chat.session);
+    this.#listener.onSession(added.session);
+    added.prepare();
+    if (seq === undefined) return { session: added.session, prompt: [] };
+    const files = this.#store.filesOf(from) + sep;
+    const prompt = chat
+      .sent(seq)
+      .map((block) =>
+        block.type === "path" && block.path.startsWith(files)
+          ? { ...block, path: join(this.#store.filesOf(id), block.path.slice(files.length)) }
+          : block,
+      );
+    return { session: added.session, prompt };
+  }
+
+  /** "Fix it", "Fix it (2)", "Fix it (3)". */
+  #nextTitle(title: string): string {
+    const name = title.replace(/ \(\d+\)$/, "");
+    const taken = new Set(this.list().map((one) => one.title));
+    for (let i = 2; ; i++) if (!taken.has(`${name} (${i})`)) return `${name} (${i})`;
   }
 
   /** Another agent goes on with a session. */

@@ -15,6 +15,7 @@ import {
   CircleAlertIcon,
   CloudAlertIcon,
   FileTextIcon,
+  GitBranchIcon,
   HourglassIcon,
   KeyRoundIcon,
   LaptopIcon,
@@ -39,6 +40,9 @@ export const RetryContext = createContext<OnRetry | null>(null)
 /** Leads to where the person signs in to the agent. `inTerminal`: to the one with this id, by its own program. */
 export type OnSignIn = (inTerminal?: string) => void
 export const SignInContext = createContext<OnSignIn | null>(null)
+
+/** Goes to another chat, by its id. */
+export const ChatContext = createContext<((id: string) => void) | null>(null)
 
 /** Opens what chooses the model. */
 export const ChangeModelContext = createContext<(() => void) | null>(null)
@@ -74,13 +78,28 @@ const useWords = ({ id }: NoticeItem) => useKept(`${id} words`, false)
 
 /** What is said beside the talk: one quiet text. So is a failure after which the talk went on. */
 export function NoticeLine({ item }: { item: NoticeItem }) {
-  const { tone, title, detail } = item
+  const { tone, title, detail, chat } = item
   const [open, setOpen] = useWords(item)
+  const goTo = use(ChatContext)
   if (item.summary)
     return (
       <Marker variant="separator" data-status={item.summary} className="py-2 text-sm tabular-nums">
         <MarkerContent>{detail ? `${title} · ${detail}` : title}</MarkerContent>
       </Marker>
+    )
+  if (chat)
+    return (
+      <div data-slot="branched">
+        <GitBranchIcon aria-hidden />
+        <span>Branched from</span>
+        {goTo ? (
+          <button type="button" onClick={() => goTo(chat.id)}>
+            {chat.title}
+          </button>
+        ) : (
+          <b>{chat.title}</b>
+        )}
+      </div>
     )
   if (tone === "info")
     return (

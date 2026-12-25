@@ -44,6 +44,8 @@ export type AgentTranscriptProps = ReadingPlace &
     /** What the agent does in the background. Undefined: nobody knows. */
     tasks?: BackgroundTask[] | undefined
     onStopTask?: TaskActions["onStop"]
+    /** The entry of a message that is being changed: what came after it is about to go, and looks so. */
+    editing?: number | undefined
     /** Brings an item into view, by its id: another object each time it is asked for. */
     shows?: { id: string } | undefined
     /**
@@ -71,7 +73,10 @@ export function AgentTranscript({
   shining,
   tasks,
   onStopTask,
+  editing,
   shows,
+  sent,
+  onChat,
   onRetry,
   onSignIn,
   onChangeModel,
@@ -87,12 +92,15 @@ export function AgentTranscript({
   ...place
 }: AgentTranscriptProps) {
   const { cut } = timeline
-  const [first] = useState(timeline.seq)
+  const [{ first, was }, setFirst] = useState({ first: timeline.seq, was: history })
+  // The end of its log is gone, as a message was changed: what is in its place now is news.
+  if (was !== history) setFirst({ first: Number.isFinite(was) ? Math.min(first, history) : first, was: history })
   const opened = Math.max(first, history)
   const all = useMemo(() => rowsOf(timeline), [timeline])
   const density = useDensity()
-  const rows = all.map((row) => {
-    const { item } = row
+  const rows = all.map((one) => {
+    const { item } = one
+    const row = editing !== undefined && item.seq > editing ? { ...one, goes: true } : one
     if (item.kind === "image" || (item.kind === "prompt" && item.images.length > 0)) return { ...row, density }
     return inline && item.kind === "tool" && item.app?.id === inline.id ? { ...row, appHeight: inline.height } : row
   })
@@ -108,17 +116,17 @@ export function AgentTranscript({
   const apps = use(AppsContext) !== null
   const prompt = all.findLast(({ item }) => item.kind === "prompt")?.item
   // One that waited has come already.
-  const sent = prompt?.kind === "prompt" && prompt.seq > opened && !prompt.waited ? prompt.id : undefined
+  const risen = prompt?.kind === "prompt" && prompt.seq > opened && !prompt.waited ? prompt.id : undefined
   const queue = waiting?.queue
   /** Those that waited when the log was read, also when it is read again: they are history as well. */
   const [{ before, by }, setBefore] = useState(() => ({ before: new Set(queue?.map(({ id }) => id)), by: history }))
   if (by !== history) setBefore({ before: new Set([...before, ...(queue ?? []).map(({ id }) => id)]), by: history })
   const arrivals = useMemo<Arrival[]>(
     () =>
-      [...(sent === undefined ? [] : [sent]), ...(queue ?? []).flatMap(({ id }) => (before.has(id) ? [] : [id]))].map(
+      [...(risen === undefined ? [] : [risen]), ...(queue ?? []).flatMap(({ id }) => (before.has(id) ? [] : [id]))].map(
         (id) => ({ id, how: "sent" }),
       ),
-    [sent, queue, before],
+    [risen, queue, before],
   )
 
   const known = useMemo(() => (tasks ? { all: tasks, onStop: onStopTask } : null), [tasks, onStopTask])
@@ -144,6 +152,8 @@ export function AgentTranscript({
         drawLinked,
         onMedia,
         onShown,
+        sent,
+        onChat,
       }}
     >
       <ShiningContext value={shining}>

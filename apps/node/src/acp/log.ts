@@ -37,6 +37,7 @@ const IS = {
   opens: 1 << 18,
   /** A file or a page that the agent shows. */
   shown: 1 << 19,
+  branch: 1 << 20,
 } satisfies { [T in SessionEvent["type"]]: number } & Record<string, number>;
 type What = keyof typeof IS;
 type Asked = Extract<SessionEvent, { type: "permission" | "question" | "takeover" | "secret" }>;
@@ -240,6 +241,16 @@ export class Log {
   add(event: SessionEvent): void {
     this.#take(event);
     this.#file.add(event);
+  }
+
+  /** Lets go of the entry there and all after it. To be read anew then. */
+  cut(i: number): void {
+    this.#file.cut(i);
+  }
+
+  /** Without a place: all of it. */
+  textBefore(i?: number): string {
+    return this.#file.textBefore(i);
   }
 
   write(): void {

@@ -82,6 +82,12 @@ export const unsent = {
 /** The chat that is not started yet. A session's id is never this. */
 export const NEW_CHAT = "new"
 
+const EDIT = "edit "
+/** A message that is being changed. It has a place of its own, so that what the person was writing stays. */
+export const editOf = (sessionId: string) => `${EDIT}${sessionId}`
+/** That is not kept for a page that is loaded again: it would not know what it is. */
+export const isEdit = (chat: string) => chat.startsWith(EDIT)
+
 /** For the composer of one chat: a session's id, or `NEW_CHAT`. */
 export function useUnsent(chat: string): [Unsent, (change: Change) => void] {
   // Drawn before the next key: `useAtomValue` may be later, and that key would then write over what was just added.

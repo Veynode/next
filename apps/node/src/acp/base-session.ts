@@ -34,7 +34,7 @@ import type { McpServers } from "../mcp/servers";
 import { SessionApps } from "../mcp/session-apps";
 import { plainPath } from "../programs";
 import type { ConfigStore } from "../store/config";
-import type { SessionRecord, SessionStore } from "../store/session-store";
+import type { BackTo, SessionRecord, SessionStore } from "../store/session-store";
 import type { Awake } from "./awake";
 import type { AgentKeeper } from "./agent-keeper";
 import type { IdleAgents } from "./idle-agents";
@@ -55,6 +55,8 @@ export type SessionListener = {
   onSession: (session: Session) => void;
   onState: (sessionId: string, state: Partial<State>) => void;
   onEvent: (sessionId: string, event: SessionEvent) => void;
+  /** Its log is gone from this entry on. */
+  onCut: (sessionId: string, seq: number) => void;
   /** The tab with this side chat cannot come back any more. */
   onSideGone: (sessionId: string) => void;
 };
@@ -77,6 +79,8 @@ export type Around = {
   appear: (sessionId: string, appearance: Appearance) => number;
   /** The log of another chat, for an agent whose person named it. */
   logOf: (id: string) => Iterable<SessionEvent>;
+  /** Tells the copies of that agent's session: see `AgentSession.originMoved`. */
+  originMoved: (agentSessionId: string, backTo?: () => BackTo | undefined) => void;
   terminals: TerminalClient;
   screens: Screens;
   web: WebPages;
@@ -371,6 +375,17 @@ export abstract class BaseSession {
       else this.write();
     }
     this.listener.onEvent(this.session.id, event);
+  }
+
+  /** Lets go of the entry there and all after it, with the tabs of the Apps that came with them. */
+  protected cut(at: number): void {
+    const { events } = this;
+    const apps = [...events.only(["app"], at)].flatMap((event) => (event.type === "app" ? [event.app.id] : []));
+    const { seq } = events.at(at)!;
+    events.cut(at);
+    this.#events = undefined;
+    for (const id of apps) this.bench.drop(`app-${id}`);
+    this.listener.onCut(this.session.id, seq);
   }
 
   /** Writes the log, after the record: without that nobody would find it. */

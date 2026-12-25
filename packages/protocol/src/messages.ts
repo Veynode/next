@@ -51,6 +51,10 @@ export type Results = {
   "session/send_later": null;
   /** The prompt as it was sent, or null when the agent has it already. */
   "session/unqueue": PromptContent[] | null;
+  "session/sent": PromptContent[];
+  "session/edit": null;
+  /** `prompt`: the one it was begun from, which is not in it. Empty for a copy of the whole chat. */
+  "session/branch": { session: Session; prompt: PromptContent[] };
   "session/cancel": null;
   "session/shell": null;
   "session/prompts": string[];
@@ -299,4 +303,6 @@ export type NodeMessage =
   | { event: "notice"; notice: Notice }
   /** For the sessions this connection has open. */
   | { event: "state"; sessionId: string; state: Partial<SessionState> }
-  | { event: "log"; sessionId: string; entries: SessionEvent[] };
+  | { event: "log"; sessionId: string; entries: SessionEvent[] }
+  /** Its log is gone from this entry on (`session/edit`): what a page has of it is to be read anew. */
+  | { event: "log_cut"; sessionId: string; seq: number };

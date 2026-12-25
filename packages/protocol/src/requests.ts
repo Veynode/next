@@ -10,6 +10,7 @@ import { scheduledConfig } from "./scheduled";
 import { MOST_ADDRESS, MOST_ICON, siteIn } from "./web";
 
 const sessionId = z.string().min(1);
+const seq = z.number().int().min(1);
 
 const promptContent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("text"), text: z.string() }),
@@ -234,6 +235,18 @@ const requestSchemas = {
    * Also for a session to be.
    */
   "session/prompts": z.object({ sessionId }),
+  /** What was sent with that prompt of the log, for the composer: it is to be sent once more, another way. */
+  "session/sent": z.object({ sessionId, seq }),
+  /**
+   * Sends this in the place of that prompt: it and all that came after it goes from the log, and the agent forgets it
+   * too. What it did to files stays. `id`: as for `session/prompt`. Not while the agent works.
+   */
+  "session/edit": z.object({ sessionId, seq, prompt, id: z.string().min(1).max(100) }),
+  /**
+   * Begins another chat that has all that was said before that prompt. Without one it is a copy of the whole chat, which
+   * may not be at work then. This one stays as it is.
+   */
+  "session/branch": z.object({ sessionId, seq: seq.optional() }),
   /**
    * Stops the turn, so that the agent reads at once what waits in `SessionState.queue`: also when none runs. `stay`: it
    * only stops, and what waits stays there.

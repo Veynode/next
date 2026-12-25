@@ -146,6 +146,138 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     }
   }
 }
+/* Under a message of the person's. */
+[data-slot="sent"] {
+  position: relative;
+}
+[data-slot="sent-end"] {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  user-select: none;
+
+  > button {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 24px;
+    border-radius: 8px;
+  }
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+  > time {
+    padding-inline: 6px;
+  }
+  /* In the air under it, which is no higher. Where another message is right under it, beside it. */
+  @media (hover: hover) {
+    position: absolute;
+    z-index: 1;
+    top: 100%;
+    right: -6px;
+    height: 20px;
+    line-height: 20px;
+    transition: opacity var(--dur-tint) var(--ease-out);
+    &:not(:has(:focus-visible), [data-row]:hover *) {
+      opacity: 0;
+    }
+    [data-joins~="below"] & {
+      top: 50%;
+      right: calc(100% + 4px);
+      translate: 0 -50%;
+    }
+    > button {
+      width: 28px;
+      height: 20px;
+      border-radius: 6px;
+      transition:
+        color var(--dur-tint) var(--ease-out),
+        background var(--dur-tint) var(--ease-out);
+      &:hover {
+        background: var(--surface-2);
+        color: var(--foreground);
+      }
+    }
+    svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+  /* A tap on the message makes room for it. */
+  @media (hover: none) {
+    height: 32px;
+    margin: 4px -8px -4px 0;
+    line-height: 24px;
+    &:not([data-open]) {
+      display: none;
+    }
+    > button {
+      width: 40px;
+      height: 32px;
+    }
+    > button::after {
+      content: "";
+      position: absolute;
+      inset: -4px 0 -8px;
+    }
+  }
+}
+/* What came after a message that is being changed. */
+[data-row] > * {
+  transition: opacity var(--dur-tint) var(--ease-out);
+}
+[data-goes] > * {
+  opacity: 0.38;
+}
+/* Where a chat was begun from another one. */
+[data-slot="branched"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 24px;
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+
+  svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+  }
+  > :is(button, b) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--foreground);
+    font-weight: 500;
+  }
+}
+[data-slot="editing-end"] {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: -8px;
+  border-radius: 8px;
+
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -8px -6px 0;
+  }
+}
 /* The air above a row lies over the end of the row before it. A finger goes through it to what reaches down there. */
 @media (pointer: coarse) {
   [data-slot="transcript-content"] > [role="list"] {

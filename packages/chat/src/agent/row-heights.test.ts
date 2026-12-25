@@ -13,6 +13,7 @@ const by: Parameters<typeof agentRowHeight>[2] = {
   summary: 36,
   failed: () => 1,
   shown: 52,
+  branched: 24,
   plan: (entries) => entries.length,
   line: 21,
   opens: 22,

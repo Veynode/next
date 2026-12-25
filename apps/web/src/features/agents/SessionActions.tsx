@@ -13,12 +13,14 @@ import { useAppNavigator } from "../../navigation"
 import { AgentIcon } from "../../shell/AgentIcon"
 import { useAgentChoice } from "./use-agent-choice"
 import { useArchive } from "./use-archive"
+import { useDuplicate } from "./use-duplicate"
 
 /** What each is called, in the menu and in the dialog. */
 export const NAMES = {
   rename: "Rename",
   agent: "Agent",
   icon: "Change icon",
+  duplicate: "Duplicate",
   copy: "Copy folder path",
   archive: "Archive",
   unarchive: "Unarchive",
@@ -48,6 +50,7 @@ export function SessionMenuItems({ session, onRename }: { session: Session; onRe
   const { changeIcon, copyPath, remove } = useSessionActions()
   const choice = useAgentChoice(session)
   const archive = useArchive(session)
+  const duplicate = useDuplicate(session)
   return (
     <>
       <DropdownMenuItem onClick={onRename}>{NAMES.rename}</DropdownMenuItem>
@@ -70,6 +73,11 @@ export function SessionMenuItems({ session, onRename }: { session: Session; onRe
       )}
       {session.agent === undefined && (
         <DropdownMenuItem onClick={() => changeIcon(session)}>{NAMES.icon}</DropdownMenuItem>
+      )}
+      {duplicate && (
+        <DropdownMenuItem disabled={duplicate.isBusy} onClick={duplicate.start}>
+          {NAMES.duplicate}
+        </DropdownMenuItem>
       )}
       <DropdownMenuItem onClick={() => copyPath(session)}>{NAMES.copy}</DropdownMenuItem>
       {archive && (

@@ -1,5 +1,5 @@
 import type { SessionEvent } from "@veynode/protocol";
-import { appendFileSync, closeSync, openSync, readSync, statSync } from "node:fs";
+import { appendFileSync, closeSync, openSync, readFileSync, readSync, statSync, truncateSync } from "node:fs";
 import { open } from "node:fs/promises";
 
 /** So much is read at once, or a line that is longer. */
@@ -78,6 +78,24 @@ export class LogFile {
     } finally {
       if (file !== undefined) closeSync(file);
     }
+  }
+
+  /** Lets go of the entry there and all after it. This knows the file no more: it is to be read anew. */
+  cut(i: number): void {
+    truncateSync(this.#path, this.#placeOf(i));
+  }
+
+  /** What is in the file before the entry there, or all of it. */
+  textBefore(i?: number): string {
+    if (i === undefined) this.write();
+    return readFileSync(this.#path).toString("utf8", 0, i === undefined ? undefined : this.#placeOf(i));
+  }
+
+  #placeOf(i: number): number {
+    this.write();
+    const place = this.#places[i];
+    if (place === undefined) throw new Error("The log of this chat cannot be written");
+    return place;
   }
 
   #endOf(i: number): number {

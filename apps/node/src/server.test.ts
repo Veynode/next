@@ -12,6 +12,7 @@ import {
   readOutput,
   type Results,
   type SessionEntry,
+  type SessionEvent,
 } from "@veynode/protocol";
 import {
   appendFileSync,
@@ -53,7 +54,7 @@ const ORIGIN = "http://127.0.0.1:5330";
 /** An ACP agent in its own process, as the real ones are. What it does is in the prompt. */
 const AGENT = `
 import { agent, methods, ndJsonStream, RequestError } from ${JSON.stringify(import.meta.resolve("@agentclientprotocol/sdk"))};
-import { appendFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const PROMPTED = join(dirname(process.argv[1]), "prompted");
@@ -66,6 +67,15 @@ const say = (client, sessionId, text) =>
 /** As Claude's adapter passes on what Claude Code says. */
 const tasks = (client, sessionId, tasks) => client.notify("_claude/sdkMessage", { sessionId, message: { tasks } });
 let cancelled = () => {};
+/** What each session was asked, message by message, also after a restart. */
+const SAID = join(dirname(process.argv[1]), "said.json");
+const said = existsSync(SAID) ? JSON.parse(readFileSync(SAID, "utf8")) : {};
+const remember = (sessionId, messages) => {
+  said[sessionId] = messages;
+  writeFileSync(SAID, JSON.stringify(said));
+};
+/** The number of the message a cursor is before. */
+const before = (cursorId) => Number(cursorId.slice("before ".length));
 /** What a running turn does with a prompt that is given to it. */
 let steered;
 let tells = false;
@@ -111,6 +121,26 @@ agent({ name: "fake" })
         sessionId,
         update: { sessionUpdate, content: { type: "text", text: words } },
       });
+    // As the real ones: there is no place before the first message.
+    for (const [i, blocks] of (said[sessionId] ?? []).entries()) {
+      const messageId = "m" + i;
+      if (i > 0)
+        await client.notify(methods.client.session.update, {
+          sessionId,
+          update: {
+            sessionUpdate: "cursor_update",
+            cursorId: "before " + i,
+            capabilities: { rewind: {}, fork: {} },
+            anchor: { type: "user_message", position: "before", messageId },
+          },
+        });
+      for (const words of blocks)
+        await client.notify(methods.client.session.update, {
+          sessionId,
+          update: { sessionUpdate: "user_message_chunk", messageId, content: { type: "text", text: words } },
+        });
+    }
+    if (said[sessionId]) return { configOptions: options() };
     appendFileSync(PROMPTED, "elsewhere\\n");
     await text("user_message_chunk", "Fix it");
     await text("agent_message_chunk", "Fixed");
@@ -118,14 +148,21 @@ agent({ name: "fake" })
   })
   .onRequest(methods.agent.session.new, async ({ params: { cwd, additionalDirectories }, client }) => {
     mayRead = additionalDirectories;
+    remember("s1", []);
     // One that never gets ready.
     if (existsSync(join(cwd, "hang"))) await new Promise(() => {});
     if (existsSync(join(cwd, "notice"))) setTimeout(() => void say(client, "s1", "Before you start"), 20);
     return { sessionId: "s1", configOptions: options() };
   })
-  .onRequest("session/fork", { parse: (params) => params }, ({ params: { sessionId } }) => {
+  .onRequest("session/fork", { parse: (params) => params }, ({ params: { sessionId, cursorId } }) => {
+    if (existsSync(join(dirname(process.argv[1]), "no-forks"))) throw RequestError.methodNotFound("session/fork");
     mode = "work";
+    remember("copy of " + sessionId, (said[sessionId] ?? []).slice(0, cursorId ? before(cursorId) : undefined));
     return { sessionId: "copy of " + sessionId, configOptions: options() };
+  })
+  .onRequest("session/rewind", { parse: (params) => params }, ({ params: { sessionId, cursorId } }) => {
+    remember(sessionId, said[sessionId].slice(0, before(cursorId)));
+    return {};
   })
   .onRequest(methods.agent.session.setConfigOption, ({ params: { configId, value } }) => {
     if (configId === "mode") mode = value;
@@ -163,6 +200,8 @@ agent({ name: "fake" })
       rmSync(join(dirname(process.argv[1]), "forgets"), { force: true });
       throw new RequestError(-32002, "Resource not found");
     }
+    const earlier = said[sessionId] ?? [];
+    remember(sessionId, [...earlier, prompt.flatMap((block) => block.text ?? [])]);
     if (text === "forget") forgot = true;
     if (text === "hang") {
       const { pid } = Bun.spawn(["sleep", "60"], { stdio: ["ignore", "ignore", "ignore"] });
@@ -268,7 +307,8 @@ agent({ name: "fake" })
         sessionId,
         update: { sessionUpdate: "session_info_update", title: "The agent's title" },
       });
-    if (text === "who") await say(client, sessionId, [sessionId, model, mode].join(", "));
+    if (text === "said") await say(client, sessionId, "Before: " + earlier.map((blocks) => blocks.at(-1)).join(", "));
+    else if (text === "who") await say(client, sessionId, [sessionId, model, mode].join(", "));
     else if (text === "begin") {
       // Only the call says of which kind it is, as Claude's adapter does it.
       const call = { toolCallId: "t2", title: "Approve plan" };
@@ -1923,6 +1963,172 @@ test("another agent goes on with a chat, and each hears once what it has not see
   expect(back).toMatch(/know by it\.\n\nPerson:\nsecond\n.*You said third\n<\/veynode_context>, fourth$/s);
   const { events } = await after.ask("session/open", { sessionId, after: 0 });
   expect(events.flatMap((one) => (one.type === "agent" ? [one.name] : []))).toEqual(["Other", "Fake"]);
+});
+
+/** What the agent said last, once it is done with so many prompts. */
+async function answer({ ask }: Awaited<ReturnType<typeof browser>>, sessionId: string, prompts: number) {
+  for (;;) {
+    const { events } = await ask("session/open", { sessionId, after: 0 });
+    const isDone = events.filter((e) => e.type === "prompt").length === prompts && events.at(-1)?.type === "turn_end";
+    if (isDone) return { events, said: saidIn(events) };
+    await Bun.sleep(20);
+  }
+}
+const saidIn = (events: SessionEvent[]) =>
+  events
+    .flatMap((e) =>
+      e.type === "update" && e.update.sessionUpdate === "agent_message_chunk" && e.update.content.type === "text"
+        ? [e.update.content.text]
+        : [],
+    )
+    .at(-1);
+const promptsIn = (events: SessionEvent[]) => events.filter((e) => e.type === "prompt");
+
+test("a message that is changed takes the place of the first, and the agent has forgotten what came of it", async () => {
+  const page = await browser();
+  const sessionId = await page.begin("one");
+  await answer(page, sessionId, 1);
+  await page.ask("session/prompt", { sessionId, prompt: text("two") });
+  await answer(page, sessionId, 2);
+  await page.ask("session/prompt", { sessionId, prompt: text("three") });
+  const { events } = await answer(page, sessionId, 3);
+  const { seq } = promptsIn(events)[1]!;
+  expect(await page.ask("session/sent", { sessionId, seq })).toEqual(text("two"));
+
+  const id = crypto.randomUUID();
+  await page.ask("session/edit", { sessionId, seq, prompt: text("said"), id });
+  // The page did not hear whether it arrived, and asks again.
+  await page.ask("session/edit", { sessionId, seq, prompt: text("said"), id });
+  await page.until((m) => ("event" in m && m.event === "log_cut" ? m : undefined));
+  const after = await answer(page, sessionId, 2);
+  expect(after.said).toBe("Before: one");
+  expect(promptsIn(after.events)).toMatchObject([{ content: text("one") }, { seq, content: text("said") }]);
+  expect(after.events.map((e) => e.seq)).toEqual(after.events.map((_, i) => after.events[0]!.seq + i));
+
+  // The same from the disk.
+  await node.stop();
+  node = start();
+  expect((await answer(await browser(), sessionId, 2)).events).toEqual(after.events);
+});
+
+test("the first message can be changed as well: the agent begins anew", async () => {
+  const page = await browser();
+  const sessionId = await page.begin("one");
+  const { events } = await answer(page, sessionId, 1);
+  await page.ask("session/edit", {
+    sessionId,
+    seq: promptsIn(events)[0]!.seq,
+    prompt: text("said"),
+    id: crypto.randomUUID(),
+  });
+  expect((await answer(page, sessionId, 1)).said).toBe("Before: ");
+});
+
+test("an agent that cannot go back is told what was said before the message that was changed", async () => {
+  const page = await browser();
+  const sessionId = await page.begin("one");
+  await answer(page, sessionId, 1);
+  await page.ask("session/prompt", { sessionId, prompt: text("two") });
+  const { events } = await answer(page, sessionId, 2);
+  // It knows of one more message like that than there is here.
+  await node.stop();
+  writeFileSync(join(home, "said.json"), JSON.stringify({ s1: [["one"], ["two"], ["two"]] }));
+  node = start();
+  const again = await browser();
+  const { seq } = promptsIn(events)[1]!;
+  await again.ask("session/edit", { sessionId, seq, prompt: text("other"), id: crypto.randomUUID() });
+  const { said } = await answer(again, sessionId, 2);
+  expect(said).toContain("You said one");
+  expect(said).not.toContain("two");
+  expect(said).toEndWith("other");
+});
+
+test("a message is not changed while the agent works", async () => {
+  const page = await browser();
+  const sessionId = await page.begin("wait");
+  const { events } = await page.ask("session/open", { sessionId, after: 0 });
+  const { seq } = promptsIn(events)[0]!;
+  await written("prompted");
+  const asked = page.ask("session/edit", { sessionId, seq, prompt: text("one"), id: crypto.randomUUID() });
+  await expect(asked).rejects.toThrow("still at work");
+  await page.ask("session/cancel", { sessionId });
+  await answer(page, sessionId, 1);
+});
+
+test("another chat goes on from before a message, and the first stays as it was", async () => {
+  const page = await browser();
+  const sessionId = await page.begin("one");
+  await answer(page, sessionId, 1);
+  const file = { type: "file" as const, name: "notes.txt", data: btoa("Milk") };
+  await page.ask("session/prompt", { sessionId, prompt: [...text("two"), file] });
+  const first = await answer(page, sessionId, 2);
+
+  const { seq } = promptsIn(first.events)[1]!;
+  const { session, prompt } = await page.ask("session/branch", { sessionId, seq });
+  expect(prompt).toMatchObject([{ text: "two" }, { type: "path" }]);
+  // The file is one of its own.
+  await page.ask("session/remove", { sessionId });
+  const copied = prompt[1] as { path: string };
+  expect(readFileSync(copied.path, "utf8")).toBe("Milk");
+
+  const { events } = await page.ask("session/open", { sessionId: session.id, after: 0 });
+  expect(promptsIn(events)).toHaveLength(1);
+  expect(events.at(-1)).toMatchObject({ type: "branch", sessionId });
+  await page.ask("session/prompt", { sessionId: session.id, prompt: text("said") });
+  expect((await answer(page, session.id, 2)).said).toBe("Before: one");
+});
+
+test("a copy of a chat has all of it, and the two go on apart", async () => {
+  const page = await browser();
+  const sessionId = await page.begin("one");
+  await answer(page, sessionId, 1);
+  const { session, prompt } = await page.ask("session/branch", { sessionId });
+  expect(prompt).toEqual([]);
+  expect(session).toMatchObject({ title: "one (2)", status: "idle" });
+  while ((await page.ask("session/open", { sessionId: session.id, after: 0 })).state.starting) await Bun.sleep(20);
+  await page.ask("session/prompt", { sessionId, prompt: text("two") });
+  await answer(page, sessionId, 2);
+
+  await page.ask("session/prompt", { sessionId: session.id, prompt: text("said") });
+  const { events, said } = await answer(page, session.id, 2);
+  expect(promptsIn(events)).toMatchObject([{ content: text("one") }, { content: text("said") }]);
+  expect(said).toBe("Before: one");
+});
+
+test("a copy that nobody used before a restart does not know what was said in the first chat since", async () => {
+  const page = await browser();
+  const sessionId = await page.begin("one");
+  await answer(page, sessionId, 1);
+  const { session } = await page.ask("session/branch", { sessionId });
+  while ((await page.ask("session/open", { sessionId: session.id, after: 0 })).state.starting) await Bun.sleep(20);
+  await page.ask("session/prompt", { sessionId, prompt: text("two") });
+  await answer(page, sessionId, 2);
+  await node.stop();
+  node = start();
+  const again = await browser();
+  await again.ask("session/prompt", { sessionId: session.id, prompt: text("said") });
+  expect((await answer(again, session.id, 2)).said).toBe("Before: one");
+});
+
+test("an agent that cannot copy its session is told what was said in the chat", async () => {
+  writeFileSync(join(home, "no-forks"), "");
+  const page = await browser();
+  const sessionId = await page.begin("one");
+  await answer(page, sessionId, 1);
+  const { session } = await page.ask("session/branch", { sessionId });
+  await page.ask("session/prompt", { sessionId: session.id, prompt: text("two") });
+  const { said } = await answer(page, session.id, 2);
+  expect(said).toContain("You said one");
+  expect(said).toEndWith("two");
+});
+
+test("a chat is not copied while its agent works", async () => {
+  const page = await browser();
+  const sessionId = await page.begin("wait");
+  await written("prompted");
+  await expect(page.ask("session/branch", { sessionId })).rejects.toThrow("still at work");
+  await page.ask("session/cancel", { sessionId });
+  await answer(page, sessionId, 1);
 });
 
 test("an agent whose code was changed starts anew in its chats, and one that was removed ends in them", async () => {

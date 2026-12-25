@@ -27,7 +27,7 @@ import { isOwnHost, Nodes, OWN, type Place } from "./nodes"
 import { awake, notLoaded, OpenSessions, type SessionView, UNSEEN_MS } from "./open-sessions"
 import { Parts } from "./parts"
 import { TerminalStore } from "./terminals"
-import { unsent } from "./unsent"
+import { editOf, unsent } from "./unsent"
 import { WebStore } from "./web"
 
 /** What can be taken away, and brought back for a moment. */
@@ -298,6 +298,13 @@ export class NodeStore {
     return this.#surely(() => this.request("session/prompt", { sessionId, prompt, id }), AWAY_MS)
   }
 
+  /** Sends this in the place of a prompt. Done when what came of that one is gone here, too. */
+  async edit(sessionId: string, seq: number, prompt: PromptContent[]): Promise<void> {
+    const id = madeId()
+    await this.#surely(() => this.request("session/edit", { sessionId, seq, prompt, id }), AWAY_MS)
+    await this.#sessions.afterCut(sessionId)
+  }
+
   /** Has the node send it at that time. */
   async promptLater(sessionId: string, prompt: PromptContent[], at: number): Promise<void> {
     const id = madeId()
@@ -497,6 +504,7 @@ export class NodeStore {
         const { sessionId } = event
         this.#sessions.forget(sessionId)
         unsent.drop(sessionId)
+        unsent.drop(editOf(sessionId))
         this.#keepBench(sessionId, [])
         const { sessions, sides } = this.#known
         void this.talks?.only([...sessions, ...sides].map(({ id }) => id).filter((id) => id !== sessionId))
@@ -516,6 +524,8 @@ export class NodeStore {
         return this.onNotice(event.notice)
       case "appearance":
         return this.onAppearance(event.appearance)
+      case "log_cut":
+        return this.#sessions.hearCut(event.sessionId, event.seq)
       case "state":
         return this.#sessions.hearState(event.sessionId, event.state)
       case "log":

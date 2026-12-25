@@ -1,9 +1,11 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 76;
+export const PROTOCOL_VERSION = 77;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
 export const REOPENS_BY_ID = 73;
+/** Since when what the person has sent can be changed, and a new chat begun from there. */
+export const EDITS_SINCE = 77;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;
