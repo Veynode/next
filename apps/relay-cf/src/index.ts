@@ -1,6 +1,7 @@
 import { RELAY, RelayEnd, SHARED_SANDBOX, sharedSandboxResponse } from "@veynode/protocol";
-import { accountsOf, Gateway } from "@veynode/relay";
+import { Gateway } from "@veynode/relay";
 
+import { accountsIn, UNDER } from "./accounts";
 import { devicesIn } from "./devices";
 import { type Hub, refuse } from "./hub";
 
@@ -15,13 +16,11 @@ export type Env = {
   ACCOUNTS_URL?: string;
 };
 
-/** Where this and the web app are at veynode.com. */
-const UNDER = "/next";
 /** So many accounts it looks at in a day. There, one address may ask for 30 in a minute. */
 const MOST_LOOKED_AT = 20;
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
     if (url.protocol === "http:" && env.ACCOUNTS_URL === undefined) {
       url.protocol = "https:";
@@ -30,13 +29,17 @@ export default {
     const path = url.pathname.startsWith(`${UNDER}/`) ? url.pathname.slice(UNDER.length) : url.pathname;
     if (path === SHARED_SANDBOX && request.method === "GET") return sharedSandboxResponse(url);
     if (path === RELAY && request.headers.get("upgrade") === "websocket") return await relay(request, url, env);
-    return (
-      toOld(path) ??
-      (await gatewayOf(env).answer(request, path, request.headers.get("cf-connecting-ip") ?? "127.0.0.1"))
-    );
+    const old = toOld(path);
+    if (old) return old;
+    const ip = request.headers.get("cf-connecting-ip") ?? "127.0.0.1";
+    // Before it is asked: afterwards there may be no session any more to tell whose it was.
+    const leaving = path === "/api/auth/delete-user" ? await accountOf(request, env, ip) : undefined;
+    const answer = await gatewayOf(env).answer(request, path, ip);
+    if (leaving !== undefined && answer.ok) ctx.waitUntil(env.HUB.getByName(leaving).leaving(leaving));
+    return answer;
   },
 
-  /** An account that is deleted where the accounts are is not known to be gone here. */
+  /** One that was deleted in the Veynode before is not known to be gone here. For the others see `leaving` of the hub. */
   async scheduled(_, env): Promise<void> {
     const devices = devicesIn(env.DEVICES);
     const accounts = accountsIn(env);
@@ -48,12 +51,15 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-const accountsIn = ({ ACCOUNTS, ACCOUNTS_URL }: Env) =>
-  accountsOf({
-    origin: ACCOUNTS_URL ?? "https://veynode.com",
-    pages: UNDER,
-    ask: (request) => (ACCOUNTS_URL === undefined ? ACCOUNTS.fetch(request) : fetch(request)),
-  });
+/** Whose session it is. Without an answer the account can be deleted all the same: `scheduled` finds it later. */
+async function accountOf(request: Request, env: Env, ip: string): Promise<string | undefined> {
+  try {
+    return (await accountsIn(env).session(request, ip))?.account;
+  } catch (error) {
+    console.error(error);
+    return undefined;
+  }
+}
 
 const gatewayOf = (env: Env) =>
   new Gateway({

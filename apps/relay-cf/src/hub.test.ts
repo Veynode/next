@@ -14,8 +14,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const roots = { ann: await createRoot(), bob: await createRoot() };
+const roots = { ann: await createRoot(), bob: await createRoot(), eve: await createRoot() };
 type Account = keyof typeof roots;
+/** Those that were deleted, and how often it was asked whether one is. */
+const deleted = new Set<string>();
+let looked = 0;
 /** What the Worker asks of the accounts. A token is here the name of its account. */
 const accounts = Bun.serve({
   // Without a host it may get a port that another program has on 127.0.0.1, which then answers instead.
@@ -25,6 +28,11 @@ const accounts = Bun.serve({
     const account = request.headers.get("authorization")?.slice("Bearer ".length) as Account;
     const { pathname } = new URL(request.url);
     if (pathname === "/mesh/v1/anchor") return Response.json({ rootPublicKey: roots[account].publicKey });
+    if (pathname === "/api/auth/delete-user") return Response.json({ message: "Verification email sent" });
+    if (pathname.startsWith("/mesh/v1/account-state/")) {
+      looked++;
+      return Response.json({ state: deleted.has(pathname.split("/").at(-1)!) ? "deleted" : "active" });
+    }
     const session = { id: "session", token: account };
     return Response.json(pathname === "/api/auth/list-sessions" ? [session] : { session, user: { id: account } });
   },
@@ -198,6 +206,22 @@ test("a device reaches a computer of its account, and nobody else does", async (
   expect(onlineIn(await other.news("directory"))).toMatchObject({ [mac.publicKey]: true });
   newer.socket.close();
   expect(onlineIn(await other.news("directory"))).toMatchObject({ [mac.publicKey]: false });
+});
+
+test("an account that is deleted by the link in a mail is forgotten once it is gone, and not before", async () => {
+  const mac = await device("eve", "computer");
+  await hello(mac);
+  const line = await open(mac);
+  await line.news("directory");
+  expect((await post("/api/auth/delete-user", { password: "hers" }, "eve")).status).toBe(200);
+  while (looked === 0) await Bun.sleep(20);
+  // The link was not opened yet.
+  expect(await hello(mac)).toEqual({ [mac.publicKey]: true });
+
+  deleted.add("eve");
+  expect(await line.end()).toBe(RelayEnd.signedOut);
+  // Its list is gone: what only a computer of the list may ask is refused.
+  expect(await (await open(mac)).end()).toBe(RelayEnd.signedOut);
 });
 
 test("a program from before is told to update, and that it is signed out, so that it stops asking", async () => {

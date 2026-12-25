@@ -2,11 +2,20 @@ import { RELAY_PING, RELAY_PONG, type RelayAsk } from "@veynode/protocol";
 import { Relay } from "@veynode/relay";
 import { DurableObject } from "cloudflare:workers";
 
+import { accountsIn } from "./accounts";
 import { devicesIn } from "./devices";
 import type { Env } from "./index";
 
 /** Kept with a socket: whose it is, and when it opened. */
 type Kept = { account: string; opened: number };
+
+/** An account that somebody asked to delete. `wait`: how long until it is looked at again. */
+type Leaving = { account: string; until: number; wait: number };
+const LEAVING = "leaving";
+/** The link in the mail, which deletes it, is good for an hour. */
+const LEAVES_MS = 65 * 60_000;
+const FIRST_MS = 1000;
+const MOST_MS = 60_000;
 
 /**
  * Has the sockets of one account for the relay. Between two messages it may leave the memory while they stay open, so
@@ -59,6 +68,31 @@ export class Hub extends DurableObject<Env> {
     });
     this.#told = now.catch(() => {});
     return now;
+  }
+
+  /**
+   * The account may be deleted soon, where the accounts are, and nobody tells it here: so this looks until it is, or
+   * until that cannot happen any more.
+   */
+  async leaving(account: string): Promise<void> {
+    const until = Date.now() + LEAVES_MS;
+    await this.ctx.storage.put<Leaving>(LEAVING, { account, until, wait: FIRST_MS });
+    await this.ctx.storage.setAlarm(Date.now());
+  }
+
+  /** When this throws, Cloudflare calls it again. */
+  override async alarm(): Promise<void> {
+    const leaving = await this.ctx.storage.get<Leaving>(LEAVING);
+    if (!leaving) return;
+    const { account, until, wait } = leaving;
+    if (await accountsIn(this.env).isGone(account)) {
+      await devicesIn(this.env.DEVICES).forget(account);
+      await this.changed(account);
+    } else if (Date.now() < until) {
+      await this.ctx.storage.put<Leaving>(LEAVING, { account, until, wait: Math.min(2 * wait, MOST_MS) });
+      return await this.ctx.storage.setAlarm(Date.now() + wait);
+    }
+    await this.ctx.storage.delete(LEAVING);
   }
 
   online(): string[] {
