@@ -21,22 +21,12 @@ const MOST_LOOKED_AT = 20;
 
 export default {
   async fetch(request, env, ctx): Promise<Response> {
-    const url = new URL(request.url);
-    if (url.protocol === "http:" && env.ACCOUNTS_URL === undefined) {
-      url.protocol = "https:";
-      return Response.redirect(url.href, 301);
-    }
-    const path = url.pathname.startsWith(`${UNDER}/`) ? url.pathname.slice(UNDER.length) : url.pathname;
-    if (path === SHARED_SANDBOX && request.method === "GET") return sharedSandboxResponse(url);
-    if (path === RELAY && request.headers.get("upgrade") === "websocket") return await relay(request, url, env);
-    const old = toOld(path);
-    if (old) return old;
-    const ip = request.headers.get("cf-connecting-ip") ?? "127.0.0.1";
-    // Before it is asked: afterwards there may be no session any more to tell whose it was.
-    const leaving = path === "/api/auth/delete-user" ? await accountOf(request, env, ip) : undefined;
-    const answer = await gatewayOf(env).answer(request, path, ip);
-    if (leaving !== undefined && answer.ok) ctx.waitUntil(env.HUB.getByName(leaving).leaving(leaving));
-    return answer;
+    const answer = await answerTo(request, env, ctx);
+    // A socket has to be handed on as it is.
+    if (answer.webSocket) return answer;
+    const secure = new Response(answer.body, answer);
+    secure.headers.set("strict-transport-security", "max-age=31536000");
+    return secure;
   },
 
   /** One that was deleted in the Veynode before is not known to be gone here. For the others see `leaving` of the hub. */
@@ -50,6 +40,25 @@ export default {
     }
   },
 } satisfies ExportedHandler<Env>;
+
+async function answerTo(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  if (url.protocol === "http:" && env.ACCOUNTS_URL === undefined) {
+    url.protocol = "https:";
+    return Response.redirect(url.href, 301);
+  }
+  const path = url.pathname.startsWith(`${UNDER}/`) ? url.pathname.slice(UNDER.length) : url.pathname;
+  if (path === SHARED_SANDBOX && request.method === "GET") return sharedSandboxResponse(url);
+  if (path === RELAY && request.headers.get("upgrade") === "websocket") return await relay(request, url, env);
+  const old = toOld(path);
+  if (old) return old;
+  const ip = request.headers.get("cf-connecting-ip") ?? "127.0.0.1";
+  // Before it is asked: afterwards there may be no session any more to tell whose it was.
+  const leaving = path === "/api/auth/delete-user" ? await accountOf(request, env, ip) : undefined;
+  const answer = await gatewayOf(env).answer(request, path, ip);
+  if (leaving !== undefined && answer.ok) ctx.waitUntil(env.HUB.getByName(leaving).leaving(leaving));
+  return answer;
+}
 
 /** Whose session it is. Without an answer the account can be deleted all the same: `scheduled` finds it later. */
 async function accountOf(request: Request, env: Env, ip: string): Promise<string | undefined> {
