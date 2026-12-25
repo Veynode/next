@@ -13,10 +13,11 @@ import { askedAfresh, withCommand } from "./commands"
 import { ConfigBar, type ConfigBarProps } from "./ConfigBar"
 import { mentionsIn, PathIcon } from "./mentions"
 import { shownOf, unsentId } from "./pictures"
+import { CardPicture } from "./PictureTiles"
 import { askedAside } from "./prompt-text"
 import { getsSmaller } from "./smaller"
 import { wordsThatShine } from "./ultracode"
-import { haveRead, nothingUnsent, promptOf, sendAll, type Unsent } from "./unsent"
+import { haveRead, nothingUnsent, promptOf, replaced, sendAll, type Unsent } from "./unsent"
 import { useDroppedFiles } from "./use-dropped-files"
 import { useRecall } from "./use-recall"
 import { type Mentions, useSuggestions } from "./use-suggestions"
@@ -364,7 +365,7 @@ export function AgentComposer({
                   </div>
                 ))}
                 {attached.map((one, i) => (
-                  <div key={i} className="relative max-w-full min-w-0">
+                  <div key={i} data-attached={i} className="relative max-w-full min-w-0">
                     {one.content.type === "image" ? (
                       <button
                         type="button"
@@ -381,6 +382,16 @@ export function AgentComposer({
                           className="block size-14 rounded-lg border object-cover"
                         />
                       </button>
+                    ) : one.pictures?.[0] ? (
+                      <div data-slot="composer-pictured">
+                        <CardPicture id={unsentId(i)} image={one.pictures[0]} onOpen={onPicture} />
+                        <AttachedFile
+                          name={one.name}
+                          detail={reading.some(({ to }) => to === one) ? "Reading its text…" : one.detail}
+                          sticker={null}
+                          className="pr-6 pl-2.5"
+                        />
+                      </div>
                     ) : (
                       <AttachedFile
                         name={one.name}
@@ -395,31 +406,31 @@ export function AgentComposer({
                       data-slot="composer-remove"
                       aria-label={`Remove ${one.name}`}
                       onMouseDown={(event) => event.preventDefault()}
-                      onClick={() =>
-                        change((now) => ({ ...now, attached: now.attached.filter((other) => other !== one) }))
-                      }
+                      onClick={() => change((now) => replaced(now, one))}
                     >
                       <XIcon className="size-3" />
                     </button>
                   </div>
                 ))}
-                {reading.map((one, i) => (
-                  <div key={i} className="relative grid size-14 place-items-center rounded-lg border bg-muted">
-                    <Spinner aria-label={`Reading ${one.name}`} />
-                    <button
-                      type="button"
-                      data-slot="composer-remove"
-                      aria-label={`Leave out ${one.name}`}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => {
-                        one.giveUp()
-                        change((now) => haveRead(now, one))
-                      }}
-                    >
-                      <XIcon className="size-3" />
-                    </button>
-                  </div>
-                ))}
+                {reading.map((one, i) =>
+                  one.to ? null : (
+                    <div key={i} className="relative grid size-14 place-items-center rounded-lg border bg-muted">
+                      <Spinner aria-label={`Reading ${one.name}`} />
+                      <button
+                        type="button"
+                        data-slot="composer-remove"
+                        aria-label={`Leave out ${one.name}`}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          one.giveUp()
+                          change((now) => haveRead(now, one))
+                        }}
+                      >
+                        <XIcon className="size-3" />
+                      </button>
+                    </div>
+                  ),
+                )}
               </div>
             )
           }

@@ -35,6 +35,18 @@ None of it is in versions up to 0.2.0-beta.26, which were built on a computer of
 - Macs of others, for when GitHub has none free: the variable `MACS` of the repository says which attempt runs where, such as `{"2": "blacksmith-6vcpu-macos-15", "3": "warp-macos-15-arm64-6x"}`. All others, and all without it, run on GitHub's. Whoever is named there builds the Mac's programs, so only name whom you trust, and give their GitHub App this one repository.
 - The environment `release`: only the branch `main` may use it, and what sends something out waits there until somebody named in it approves on GitHub, as apps that may write to the repository could start a release too. Its secrets are `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, a token that may edit Workers scripts, D1, and the routes of veynode.com, and nothing else.
 
+## When somebody finds a weakness
+
+Reports come to **Security, Advisories** of the repository on GitHub, and [audit.yml](.github/workflows/audit.yml) fails when one becomes known in a package that Veynode uses. What is promised to whoever reports one is in [SECURITY.md](.github/SECURITY.md).
+
+1. Write down when it was known here: the times below count from then. Answer within 5 days.
+2. See it happen, and which versions have it: `sbom.cdx.json` of a version lists its parts. Is it used against people already, or did somebody get at the gateway or at what goes out? Then this goes before all else.
+3. Stop what can be stopped at once: roll the token, take the version back (below), or bring back the gateway of before.
+4. Mend it in a private fork of the advisory, with a test, and release it. Computers have it within hours.
+5. Publish the advisory: what was wrong, which versions, what to do. Ask for a CVE there.
+
+Where the Cyber Resilience Act counts for Veynode, one that is used against people, or a severe incident, is also reported on ENISA's reporting platform: a first word within 24 hours, more within 72 hours, and the whole within 14 days of the fix (for an incident, within a month). Where data of people got out, the GDPR has 72 hours for the data protection authority. Whether they count is a question for a lawyer, and best asked before.
+
 ## Taking one back
 
 ```sh

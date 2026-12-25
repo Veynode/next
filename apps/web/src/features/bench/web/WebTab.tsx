@@ -206,7 +206,8 @@ function Shown({
     talk.show()
   }
   const picture = async () => {
-    await unsent.addMade(session.id, await pictureOfPage(page, page.view().title || "page"))
+    const made = await pictureOfPage(page, page.view().title || "page")
+    await unsent.addMade(session.id, made, body.current?.getBoundingClientRect())
     added()
   }
   const choose = (id: string) => {

@@ -2,7 +2,7 @@ import type { LinkedSizes, NamedPicture, Size } from "@veynode/protocol"
 import type { RoomPictureProps, ViewerPicture } from "@veynode/ui"
 import { createContext, type ReactNode } from "react"
 
-import type { Attachment } from "./attachments"
+import { type Attachment, withPictures } from "./attachments"
 import { ownSize } from "./picture-size"
 import type { Picture, Timeline } from "./timeline"
 
@@ -66,7 +66,25 @@ export function picturesOf({ items }: Timeline): (ViewerPicture & Pick<Picture, 
 
 /** Those in a composer that are not sent. */
 export function unsentPicturesOf(attached: Attachment[]): ViewerPicture[] {
-  return attached.flatMap(({ name, content }, i) =>
-    content.type === "image" ? [{ id: unsentId(i), name, alt: name, ...shownOf(content) }] : [],
+  return attached.flatMap((one, i) =>
+    imagesOf(one).map((image, k) => ({ id: partId(i, k), name: one.name, alt: one.name, ...shownOf(image) })),
   )
+}
+const partId = (index: number, part: number) => (part === 0 ? unsentId(index) : `${unsentId(index)}.${part}`)
+const imagesOf = ({ content, pictures = [] }: Attachment) => (content.type === "image" ? [content] : pictures)
+
+/** Another picture takes the place of the one with this id. Answers which one that was in, and what it is now. */
+export function drawnOver(
+  attached: Attachment[],
+  id: string,
+  made: Attachment[],
+): [Attachment, Attachment[]] | undefined {
+  for (const [i, one] of attached.entries()) {
+    const images = imagesOf(one)
+    const part = images.findIndex((_, k) => partId(i, k) === id)
+    if (part < 0) continue
+    const parts = images.flatMap((content, k) => (k === part ? made : [{ name: one.name, size: 0, content }]))
+    return [one, one.pictures ? withPictures(one, parts) : made]
+  }
+  return undefined
 }

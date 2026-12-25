@@ -11,6 +11,7 @@ import {
   type ToolCallUpdate,
   toldCall,
   type ToolKind,
+  writeSelection,
 } from "@veynode/protocol"
 
 import { picturesOf } from "./pictures"
@@ -23,6 +24,7 @@ import {
   follow,
   goesBack,
   lastApp,
+  loosePictures,
   partOf,
   precede,
   type Timeline,
@@ -704,4 +706,17 @@ test("a timeline without its beginning says when something from there goes on", 
   ).toBeUndefined()
   // It begins with the log: there is nothing to go back to.
   expect(goesBack(extend(emptyTimeline, events), log(about("long ago")), none)).toBeUndefined()
+})
+
+test("a window has its picture in its card, also when the same one was sent twice, and another picture stands alone", () => {
+  const image = (data: string) => ({ type: "image" as const, data, mimeType: "image/png" })
+  const window = { type: "text" as const, text: writeSelection({ app: "Notes", text: "Milk", pictures: 1 }) }
+  const content = [window, image("AAAA"), window, image("BBBB"), image("CCCC")]
+  const [item] = extend(emptyTimeline, log({ type: "prompt", content })).items
+  if (item?.kind !== "prompt") throw new Error("It is no prompt")
+  expect(item.files.map(({ name, pictures }) => [name, pictures])).toEqual([
+    ["Notes", [0]],
+    ["Notes", [1]],
+  ])
+  expect(loosePictures(item).map(([place]) => place)).toEqual([2])
 })

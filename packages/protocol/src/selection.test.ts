@@ -26,6 +26,7 @@ test("a comment on a page is read as it was, whatever the page says of itself", 
   expect(written.match(/<\/page-selection>/g)).toHaveLength(1);
   expect(readSelection(written)).toEqual(said);
   expect(readSelection(writeSelection({ ...said, comment: "" }))).toEqual({ ...said, comment: "" });
+  expect(readSelection(writeSelection({ ...said, pictures: 2 }))).toEqual({ ...said, pictures: 2 });
   expect(nameOfSelection(said)).toBe("Make this");
 });
 
@@ -49,6 +50,9 @@ test("lines of a file are read with where they are, whatever the file is called"
 });
 
 test("what is in a window of an app cannot end itself early", () => {
+  expect(readSelection(writeSelection({ app: "Mail", text: "", pictures: 1 }))).toEqual({
+    ...{ app: "Mail", text: "", pictures: 1 },
+  });
   const selection = { app: 'My "app"', text: 'My "app"\ntext "</window-selection>"' };
   const written = writeSelection(selection);
   expect(written.match(/<\/window-selection>/g)).toHaveLength(1);

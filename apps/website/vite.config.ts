@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { cp, readFile } from "node:fs/promises";
-import { extname } from "node:path";
+import { appendFile, cp, readdir, readFile } from "node:fs/promises";
+import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
@@ -18,6 +19,90 @@ const TYPES: Record<string, string> = {
   ".png": "image/png",
 };
 const out = process.env.VEYNODE_WEBSITE_OUT ?? "dist/site";
+
+/*
+ * What each page may load, and nothing else. The app at veynode.com/next has the same origin, so a script that got in
+ * here would reach it.
+ */
+const COMMON = ["base-uri 'none'", "form-action 'none'", "frame-ancestors 'self'"];
+const PAGE = [
+  "default-src 'none'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "frame-src 'self'",
+  "manifest-src 'self'",
+  ...COMMON,
+];
+
+/** Cloudflare leaves out a longer line of `_headers`, and then there is no policy. */
+const MOST_OF_A_LINE = 2000;
+
+/** The scripts that are in these pages, by their hashes. */
+async function scriptsIn(files: string[]): Promise<string> {
+  const found = new Set<string>();
+  for (const file of files)
+    for (const [, script] of (await readFile(file, "utf8")).matchAll(/<script\b[^>]*>(.*?)<\/script>/gs))
+      if (script) found.add(`'sha256-${createHash("sha256").update(script).digest("base64")}'`);
+  return [...found].join(" ");
+}
+
+const rule = (path: string, policy: string) => {
+  const line = `  Content-Security-Policy: ${policy}`;
+  if (line.length > MOST_OF_A_LINE)
+    throw new Error(`The policy of ${path} has ${line.length} characters, more than Cloudflare takes`);
+  // One path can match several rules, and a page keeps to every policy it gets.
+  return `\n${path}\n  ! Content-Security-Policy\n${line}\n`;
+};
+
+/** For `_headers` of the pages in `out`. `appPolicy`: the file with that of the page an App of the demo runs in. */
+async function policiesOf(out: string, appPolicy: string): Promise<string> {
+  const pages = (await readdir(out)).filter((name) => name.endsWith(".html")).map((name) => join(out, name));
+  const rules = [rule("/*", [...PAGE, `script-src 'self' ${await scriptsIn(pages)}`].join("; "))];
+  const demo = join(out, "demo");
+  if (existsSync(join(demo, "start.html")))
+    rules.push(
+      // As the app has it at veynode.com/next (apps/web/vite.config.ts).
+      rule(
+        "/demo/*",
+        [
+          ...PAGE.map((part) => (part.startsWith("connect-src") ? `${part} data: blob:` : part)),
+          `script-src 'self' 'wasm-unsafe-eval' ${await scriptsIn([join(demo, "start.html")])}`,
+          "media-src blob:",
+          "worker-src 'self'",
+        ].join("; "),
+      ),
+      // The page in the web tab of the demo. What the app asks of it is run in it as text (demo/wire.ts).
+      rule(
+        "/demo/tide",
+        [
+          "default-src 'none'",
+          "style-src 'unsafe-inline'",
+          "img-src 'self' data:",
+          "font-src 'self'",
+          `script-src 'unsafe-eval' ${await scriptsIn([join(demo, "tide.html")])}`,
+          ...COMMON,
+        ].join("; "),
+      ),
+      rule("/demo/app", await readFile(appPolicy, "utf8")),
+    );
+  return rules.join("");
+}
+
+/** After the pages are written: each has a script of its own, which the policy names by its hash. */
+const policy: Plugin = {
+  name: "veynode:policy",
+  enforce: "post",
+  apply: "build",
+  buildApp: {
+    order: "post",
+    async handler({ environments }) {
+      const out = environments.client!.config.build.outDir;
+      await appendFile(join(out, "_headers"), await policiesOf(out, `${DEMO}-app-policy`));
+    },
+  },
+};
 
 /**
  * The app in the frames of the page, as `bun run demo` has built it: beside the page as it is, since Vite would change
@@ -66,6 +151,7 @@ export default defineConfig({
     }),
     react(),
     demo,
+    policy,
   ],
   server: { host: "127.0.0.1", port: 5341, strictPort: true },
 });

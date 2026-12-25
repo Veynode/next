@@ -20,6 +20,7 @@ import { Sheet } from "./Sheet"
 import { sidebarOpenAtom } from "./sidebar-open"
 import { useFit } from "./use-fit"
 import { orElse, savedAtom } from "./use-saved"
+import { useFlyIn } from "./fly-in"
 import { useStrayFiles } from "./use-stray-files"
 
 highlightInWorker()
@@ -36,6 +37,7 @@ export function Shell() {
   const [sidebarOpen, setSidebarOpen] = useAtom(sidebarOpenAtom)
   useFit()
   useStrayFiles()
+  useFlyIn()
   return (
     <>
       {wide ? (

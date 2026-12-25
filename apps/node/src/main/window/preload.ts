@@ -8,6 +8,7 @@ const bridge: WindowBridge = {
   partition: "persist:browser",
   send: (page, method, params) => ipcRenderer.invoke("send", page, method, params),
   openDevTools: (page) => ipcRenderer.send("devtools", page),
+  land: (shot, to) => ipcRenderer.invoke("land", shot, to),
   listen: (hear) => {
     const listener = (_event: unknown, said: WindowSaid) => hear(said);
     ipcRenderer.on("said", listener);

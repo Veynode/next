@@ -1,9 +1,10 @@
-import type { DesktopPicture, DesktopWindow } from "@veynode/protocol";
+import type { DesktopPicture, DesktopWindow, ScreenBox } from "@veynode/protocol";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { answerOf } from "../programs";
+import { opaqueBox } from "./opaque";
 import { tidyAway } from "../store/held";
 
 /** What agent-desktop says of one. `visible`: not in another space or hidden, where it has no picture. */
@@ -15,7 +16,7 @@ type Window = {
   is_focused?: boolean;
   visible?: boolean;
   minimized?: boolean;
-  bounds?: { width: number; height: number };
+  bounds?: ScreenBox;
 };
 
 type Permissions = { screen_recording?: { state: string } };
@@ -51,9 +52,9 @@ export async function listWindows(hands: string[]): Promise<DesktopWindow[]> {
   return (await windowsThere(hands)).map(({ id, app_name, title }) => ({ id, app: app_name, title: title ?? "" }));
 }
 
-/** The one that is in front of the others of a program, by its process. */
-export const frontWindow = async (hands: string[], pid: number): Promise<string | undefined> =>
-  (await windowsThere(hands)).find((window) => window.pid === pid)?.id;
+/** The one that is in front of the others of a program, by its process. `bounds`: where it is on the screen. */
+export const frontWindow = async (hands: string[], pid: number): Promise<Pick<Window, "id" | "bounds"> | undefined> =>
+  (await windowsThere(hands)).find((window) => window.pid === pid);
 
 async function windowsThere(hands: string[]): Promise<Window[]> {
   const windows = (await ask(hands, ["list-windows"], "The windows there could not be listed")) as Window[];
@@ -99,7 +100,12 @@ export async function smallPicture(path: string, most: number): Promise<DesktopP
   const small = path.replace(/png$/, "jpg");
   // A PNG has its size at the same place always. By itself sips would make a small picture larger.
   const png = readFileSync(path);
-  const side = Math.min(most, Math.max(png.readUInt32BE(16), png.readUInt32BE(20)));
+  // A window comes with its shadow, which would be a white frame.
+  const window = opaqueBox(png);
+  const [width, height] = window ? [window.width, window.height] : [png.readUInt32BE(16), png.readUInt32BE(20)];
+  const side = Math.min(most, Math.max(width, height));
+  const cut = window ? ["-c", `${height}`, `${width}`, "--cropOffset", `${window.y}`, `${window.x}`] : [];
+  if (process.platform === "darwin" && window) await answerOf(["/usr/bin/sips", ...cut, path], process.env);
   const how = ["-s", "format", "jpeg", "-s", "formatOptions", "70", "-Z", String(side)];
   // sips leaves the see-through corners of a window white, Bun makes them black. Elsewhere windows have none.
   if (process.platform === "darwin") await answerOf(["/usr/bin/sips", ...how, path, "--out", small], process.env);

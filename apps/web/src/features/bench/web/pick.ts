@@ -3,7 +3,7 @@ import { type PageElement, pageElement } from "@veynode/protocol"
 import { describe, originalOf } from "./in-page"
 import type { LivePage } from "./page"
 
-type Box = { x: number; y: number; width: number; height: number }
+export type Box = { x: number; y: number; width: number; height: number }
 /** An element of the page. `box`: where it is seen. `size`: how large it is, in the page's own px. */
 export type Picked = { objectId: string; name: string; box: Box; size: { width: number; height: number } }
 
@@ -11,6 +11,16 @@ const GROUP = "picked"
 /** Around the element in its picture. */
 const AROUND = 24
 const LARGEST = 1200
+
+/** What its picture shows of a page of this width and height. */
+export function aroundOf(box: Box, width: number, height: number): Box {
+  const [x, y] = [Math.max(0, box.x - AROUND), Math.max(0, box.y - AROUND)]
+  return {
+    ...{ x, y },
+    width: Math.min(width - x, box.width + 2 * AROUND),
+    height: Math.min(height - y, box.height + 2 * AROUND),
+  }
+}
 
 /** `this` is the element. As Chromium's own tools write it. */
 const NAME = `function() {
@@ -98,10 +108,8 @@ export async function pictureOfPage(page: LivePage, name: string, around?: Box):
   if (!around) return new File([all], `${name}.jpg`, { type })
   const [picture, seen] = await Promise.all([createImageBitmap(all), sightOf(page)])
   const by = picture.width / (seen.clientWidth * seen.scale)
-  const left = Math.max(0, (around.x - AROUND) * by)
-  const top = Math.max(0, (around.y - AROUND) * by)
-  const width = Math.min(picture.width - left, (around.width + 2 * AROUND) * by)
-  const height = Math.min(picture.height - top, (around.height + 2 * AROUND) * by)
+  const part = aroundOf(around, picture.width / by, picture.height / by)
+  const [left, top, width, height] = [part.x * by, part.y * by, part.width * by, part.height * by]
   const smaller = Math.min(1, LARGEST / Math.max(width, height))
   const canvas = document.createElement("canvas")
   Object.assign(canvas, {
@@ -110,6 +118,6 @@ export async function pictureOfPage(page: LivePage, name: string, around?: Box):
   })
   canvas.getContext("2d")!.drawImage(picture, left, top, width, height, 0, 0, canvas.width, canvas.height)
   picture.close()
-  const part = await new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob ?? all), type, 0.85))
-  return new File([part], `${name}.jpg`, { type })
+  const made = await new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob ?? all), type, 0.85))
+  return new File([made], `${name}.jpg`, { type })
 }

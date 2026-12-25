@@ -28,10 +28,10 @@ export { modelNameOf } from "./agent/models"
 export {
   type DrawLinkedPicture,
   type DrawPicture,
+  drawnOver,
   isUnsent,
   type LinkedPicture,
   picturesOf,
-  unsentId,
   unsentPicturesOf,
 } from "./agent/pictures"
 export { spent, useSeconds } from "./parts/Elapsed"

@@ -16,8 +16,9 @@ export function ContextChoices({ desktop, chat, close }: Props) {
     close()
     chat.show()
   })
-  const add = (made: Blob, name: string) => unsent.addMade(chat.id, new File([made], name, { type: made.type }))
-  const screen = async () => add(await chat.picture(), "Screen.jpg")
+  const add = (made: Blob, name: string, from?: DOMRect) =>
+    unsent.addMade(chat.id, new File([made], name, { type: made.type }), from)
+  const screen = async () => add(await chat.picture(), "Screen.jpg", chat.place())
   // As a file, and not among the person's own words: somebody else may have written it.
   const copied = async () => {
     const text = await desktop.clipboard()

@@ -34,6 +34,15 @@ export function MadePictures({ pictures, onOpen }: { pictures: { id: string; ima
   )
 }
 
+/** What shows an element or a window, small at the head of its card. */
+export function CardPicture(props: PictureProps) {
+  return (
+    <div data-slot="card-picture">
+      <Picture {...props} />
+    </div>
+  )
+}
+
 type PictureProps = {
   id: string
   image: Drawn

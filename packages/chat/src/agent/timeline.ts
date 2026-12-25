@@ -32,6 +32,7 @@ import {
   outlivesTurn,
   patchIn,
   readLetter,
+  readSelection,
   stepPictureOf,
   withoutLong,
   writtenDiff,
@@ -215,6 +216,10 @@ export type SentFile = {
   at?: string | undefined
   /** Where it is, when it was only named. */
   path?: string | undefined
+  detail?: string | undefined
+  sticker?: StickerKind | undefined
+  /** What shows it, by the places in the message's `images`: these are drawn in its card. */
+  pictures?: number[] | undefined
   /** It is no file, but a text the agent got, such as an element of a page. It opens to that. */
   opens?: SentText | undefined
   /** It is no file, but a command that the person ran. */
@@ -491,12 +496,40 @@ export function wholeOf(events: SessionEvent[]): Whole {
 const wordsOf = (content: ContentBlock[]) =>
   content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n")
 
+/**
+ * The pictures that belong to an element or a window, which stands before them: by its text, their places. Several can
+ * have the same text, as a window that was sent twice, and are in their order.
+ */
+function ownPictures(content: ContentBlock[]): Map<string, number[][]> {
+  const own = new Map<string, number[][]>()
+  let image = 0
+  let left = 0
+  let places: number[] = []
+  for (const block of content) {
+    if (block.type === "image") {
+      if (left-- > 0) places.push(image)
+      image++
+      continue
+    }
+    const selection = block.type === "text" ? readSelection(block.text) : undefined
+    left = (selection && "pictures" in selection && selection.pictures) || 0
+    if (left > 0 && block.type === "text") own.set(block.text, [...(own.get(block.text) ?? []), (places = [])])
+  }
+  return own
+}
+
+/** The pictures that stand by themselves, with their places. */
+export function loosePictures({ images, files }: Pick<PromptItem, "images" | "files">): [place: number, Picture][] {
+  const own = new Set(files.flatMap(({ pictures = [] }) => pictures))
+  return images.flatMap((image, i) => (own.has(i) ? [] : [[i, image] as [number, Picture]]))
+}
+
 const pathOf = (uri: string) => (uri.startsWith("file://") && URL.canParse(uri) ? pathIn(uri) : undefined)
 
 /** What a prompt says, as it is drawn. */
 export function saidIn(content: ContentBlock[]): Pick<PromptItem, "text" | "short" | "images" | "files" | "mentions"> {
   const images = content.flatMap((block) => (block.type === "image" ? [pictureOf(block)] : []))
-  const { text, files } = readPrompt(wordsOf(content), images.length > 0)
+  const { text, files } = readPrompt(wordsOf(content), images.length > 0, ownPictures(content))
   const mentions = content.flatMap(mentionsOf)
   return {
     text,

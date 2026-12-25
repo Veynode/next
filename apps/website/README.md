@@ -18,6 +18,7 @@ bun run deploy    # demo, build, and out to veynode.com
 - Behind the bars of Safari: nothing fixed reaches the edges of the screen, and what is pinned is higher than it (`.pin` in `styles.css`).
 - The frames are the real web app. `demo/build.ts` builds it from the last commit with a few places changed, and says so when a place is no longer there. `src/node/` is the computer it talks to, made up in the page: nothing goes to a network. `public/demo/pages/` are Apps as they answered once, `public/pictures/` what stands in a frame until the app is there.
 - Scripts are kept by a browser for ten minutes and not for ever (`public/_headers`): during a deploy a new page can come before its scripts, and a "not found" that is kept leaves that visitor with a dead page.
+- Each page may load only what its policy names (`vite.config.ts`): its own scripts by their hashes, and nothing of another host. The policy goes into `_headers` with the build, so `bun run dev` has none: try something new that loads or runs anything with `bun run preview`.
 - What others made is in `public/credits.txt`.
 
 ## Addresses
@@ -29,6 +30,7 @@ Cloudflare takes the most exact route, and `veynode.com` has several Workers:
 | `veynode.com/next*` | the app and its gateway, `apps/web` and `apps/relay-cf` |
 | `veynode.com/app*`, `/api/*`, `/mesh/*`, `/ws/*` | the gateway of the Veynode before this one |
 | `veynode.com/plugins*`, `/releases/*`, `/install.*` | the website before this one, at old.veynode.com: programs that are installed ask there for updates |
-| everything else, and `www` | this one |
+| `www.veynode.com/*`, `old.veynode.com/*`, `veynode.com/download*`, `/enterprise*`, `/infrastructure*`, `/engineering*` | `veynode-hosts`, beside the website before (`src/hosts.ts` there): `www` and earlier addresses go to the page there is now, and the pages of old stay out of search engines |
+| everything else | this one |
 
-So no file here may begin with `/app`, `/api`, `/next`, `/plugins`, `/releases` or `/install.`.
+So no file here may begin with `/app`, `/api`, `/next`, `/plugins`, `/releases`, `/install.` or one of those four.
