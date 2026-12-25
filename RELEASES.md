@@ -22,6 +22,8 @@ When GitHub has no Mac free for `make` within 15 minutes, [again.yml](.github/wo
 - `npm view @veynode/cli@<version> gitHead`, and `vn status` on a computer, say the commit.
 - `bunx wrangler deployments list` in `apps/web`, `apps/relay-cf` or `apps/website` has the commit as its message.
 
+- `sbom.cdx.json`, in each package that has a program and on the page of the release on GitHub, lists what the program is made of (CycloneDX). Scanners such as OSV-Scanner read it, to say which known weaknesses are in a version.
+
 None of it is in versions up to 0.2.0-beta.26, which were built on a computer of ours.
 
 ## What GitHub needs, once

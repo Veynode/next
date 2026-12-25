@@ -225,7 +225,11 @@ jobs:
         run: |
           version=$(jq -r .version apps/node/package.json)
           case $version in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
-          gh release create "v$version" --target "$GITHUB_SHA" --generate-notes "$kind"
+          for package in dist/veynode-cli-*-*-"$version.tgz"; do
+            name=${package#dist/veynode-cli-}
+            tar -xzOf "$package" package/sbom.cdx.json > "sbom-${name%.tgz}.cdx.json"
+          done
+          gh release create "v$version" sbom-*.cdx.json --target "$GITHUB_SHA" --generate-notes "$kind"
 
   # After npm, as its button to update a computer finds nothing before.
   app:
