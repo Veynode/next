@@ -81,10 +81,10 @@ export function OverlayHost(props: OverlayHostProps): ReactNode {
     if (restore.current.length > count) {
       const before = restore.current[count];
       restore.current.length = count;
-      // A field that had the keyboard does not get it back: closing a sheet lowers the keyboard, as it
-      // does natively; the page behind keeps its field, unfocused.
-      if (before instanceof HTMLElement && before.isConnected && !isTextEntry(before))
-        before.focus({ preventScroll: true });
+      if (!(before instanceof HTMLElement) || !before.isConnected) return;
+      // On a touch screen a field does not get it back: closing a sheet lowers the keyboard, as it does
+      // natively; the page behind keeps its field, unfocused. With a real keyboard one goes on writing.
+      if (!isTextEntry(before) || !matchMedia("(pointer: coarse)").matches) before.focus({ preventScroll: true });
     }
   }, [count]);
 
