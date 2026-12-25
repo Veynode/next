@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   AUTO_ENGINE,
   engineOf,
+  GUARDS_BROWSERS,
   isLocalAddress,
   isOfSite,
   LINK_PAGE,
@@ -247,6 +248,11 @@ function Sites({ place }: { place: Place }) {
           <Site key={site} place={place} site={site} hasSomething={data.sites.includes(site)} />
         ))}
       </Rows>
+      {place.view.config.web.closedToAgents.length > 0 && place.view.protocol >= GUARDS_BROWSERS && (
+        <p className="px-3 pt-1 text-sm text-muted-foreground">
+          What you keep from agents, computer use leaves alone too, where the browser shows its address.
+        </p>
+      )}
     </Section>
   )
 }

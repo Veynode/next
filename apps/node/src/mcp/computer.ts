@@ -1,5 +1,6 @@
 import type { ComputerPermission, ComputerUse, ComputerUseStatus } from "@veynode/protocol";
 
+import { type AskDesktop, isInside, type Kept, Limits, type Window } from "./computer-limits";
 import { type Envelope, type Pointer, Seat, type Seen } from "./computer-seat";
 import { type Ask, Consent, type Need } from "./consent";
 
@@ -42,6 +43,8 @@ export type Act = {
   real?: boolean;
   needs?: Need | undefined;
   many?: boolean;
+  /** The agent is told the titles of the windows it answers. */
+  titled?: boolean;
   /** How long it may take. */
   ms?: number;
 };
@@ -52,6 +55,8 @@ type Options = {
   /** The program with the permissions of macOS, which starts it. */
   holder?: string | undefined;
   isOn: () => boolean;
+  /** What is not for agents, whatever else they may do. */
+  kept: Kept;
   /** Why no agent may do anything on the screen now, in words for it. `acts`: it wants to do more than look. */
   held: (acts: boolean) => string | undefined;
   onChange: (using: ComputerUse | null) => void;
@@ -73,7 +78,7 @@ export const USE = "use";
 const useOf = (at = "this computer"): Need => ({
   id: USE,
   title: `Use ${at}`,
-  text: `The agent wants to see the apps on ${at}, click in them and type. That holds for every app, in this chat, until you press Stop.`,
+  text: `The agent wants to see the apps on ${at}, click in them and type. That holds for every app but Veynode, in this chat, until you press Stop.`,
   once: false,
 });
 export const STOPPED = "The person stopped this";
@@ -92,8 +97,9 @@ export class Computer {
   readonly #using = new Map<string, { seat: Seat; apps: Set<string> }>();
   /** Where a session was last, for its refs are there. */
   readonly #before = new Map<string, Seat>();
-  /** The app of a window or of a snapshot, by its id. */
-  readonly #appOf = new Map<string, string>();
+  readonly #limits = new Map<Seat, Limits>();
+  /** Where a window or a snapshot is, by its id. A snapshot of a menu is of no window: that is "". */
+  readonly #placeOf = new Map<string, { app: string; window_id: string | undefined }>();
   /** Ends what a session does, also what has outlived its turn. */
   readonly #stops = new Map<string, AbortController>();
   /** By session. */
@@ -131,10 +137,27 @@ export class Computer {
 
   /** Does it once the person and the system let it, and answers what agent-desktop did. */
   async run(user: ComputerUser, act: Act): Promise<unknown> {
-    const { command, args, sees, real } = act;
+    const { command, args, acts = false, sees, real, titled } = act;
     return await this.#let(user, act, this.#appsOf(args), async (signal, seat) => {
-      const said = this.#read(await seat.call(command, args, signal, real));
+      const ask = this.#asker(seat, signal);
+      const limits = this.#limits.get(seat)!;
+      const check = async (inside: Record<string, unknown>) => {
+        const places = await this.#placesOf(ask, limits, inside);
+        const each = new Map(places.map((place) => [`${place.app} ${place.window_id}`, place]));
+        for (const place of each.values()) await limits.check(ask, place, acts);
+        signal.throwIfAborted();
+      };
+      const isKept = isInside(command) && limits.isAny(acts);
+      const call = async (args: Record<string, unknown>) => {
+        if (isKept) await check(args);
+        return this.#read(await seat.call(command, args, signal, real));
+      };
+      const isBrowser = (app: string) => limits.isBrowser(ask, app);
+      let said = command === "batch" ? await this.#inSteps(args, call, isBrowser, signal) : await call(args);
       this.#learn(args, said);
+      if (titled) said = await limits.withoutTitles(ask, said as Window[]);
+      // The page may have become another one meanwhile.
+      if (isKept && !acts) await check(args);
       if (sees && this.#using.get(user.sessionId)?.seat === seat) seat.pointAt(user.pointer, sees);
       return said;
     });
@@ -144,9 +167,48 @@ export class Computer {
   async let<T>(
     user: ComputerUser,
     { app, needs, ms }: { app: string; needs: Need; ms: number },
-    how: (signal: AbortSignal) => Promise<T>,
+    how: (signal: AbortSignal, checkPages: (urls: string[]) => void) => Promise<T>,
   ): Promise<T> {
-    return await this.#let(user, { acts: true, many: true, needs, ms }, [app], how);
+    return await this.#let(user, { acts: true, many: true, needs, ms }, [app], async (signal, seat) => {
+      const limits = this.#limits.get(seat)!;
+      await limits.checkApp(this.#asker(seat, signal), app);
+      return await how(signal, (urls) => limits.checkPages(urls));
+    });
+  }
+
+  #asker(seat: Seat, signal: AbortSignal): AskDesktop {
+    return async (command, args) => this.#read(await seat.call(command, args, signal));
+  }
+
+  /** In a browser a step can lead to another page, so each is by itself there, with what waits for it. */
+  async #inSteps(
+    { commands_json, timeout_ms, ...args }: Record<string, unknown>,
+    call: (args: Record<string, unknown>) => Promise<unknown>,
+    isBrowser: (app: string) => Promise<boolean>,
+    signal: AbortSignal,
+  ): Promise<unknown> {
+    const until = Date.now() + Number(timeout_ms);
+    const apps = [...new Set(this.#appsOf({ commands_json }))];
+    if (!(await Promise.all(apps.map(isBrowser))).includes(true))
+      return await call({ commands_json, timeout_ms, ...args });
+    const steps: { command: string }[][] = [];
+    for (const entry of JSON.parse(String(commands_json)) as { command: string }[])
+      if (entry.command === "wait" && steps.length > 0) steps.at(-1)!.push(entry);
+      else steps.push([entry]);
+    const results: { ok: boolean }[] = [];
+    for (const step of steps) {
+      const left = { commands_json: JSON.stringify(step), timeout_ms: Math.max(until - Date.now(), 1), ...args };
+      try {
+        const said = (await call(left)) as { results?: { ok: boolean }[] };
+        results.push(...(said.results ?? []));
+      } catch (error) {
+        // The agent has to hear what was done before.
+        if (results.length === 0 || signal.aborted) throw error;
+        results.push({ ok: false, ...{ error: (error as Error).message } });
+      }
+      if (results.some(({ ok }) => !ok)) break;
+    }
+    return { results };
   }
 
   async #let<T>(
@@ -251,36 +313,64 @@ export class Computer {
       for (const [sessionId, one] of this.#using) if (one.seat === seat) this.#letGo(sessionId);
     });
     this.#seats.push(seat);
+    this.#limits.set(seat, new Limits(this.#options.kept));
     return seat;
   }
 
   /** The apps that a command does something in, as far as is known. */
   #appsOf({ app, window_id, commands_json, ...args }: Record<string, unknown>): string[] {
-    const refs = [args.ref_id, args.from, args.to, args.element, args.root].filter((ref) => typeof ref === "string");
-    const inside =
-      typeof commands_json === "string"
-        ? (JSON.parse(commands_json) as { args: Record<string, unknown> }[]).flatMap((one) => this.#appsOf(one.args))
-        : [];
-    const known = [window_id, ...refs.map(snapshotOf)].map((id) => this.#appOf.get(String(id)));
+    const inside = entriesOf(commands_json).flatMap((one) => this.#appsOf(one));
+    const known = [window_id, ...refsOf(args).map(snapshotOf)].map((id) => this.#placeOf.get(String(id))?.app);
     return [typeof app === "string" ? app : undefined, ...known, ...inside].filter((name) => name !== undefined);
   }
 
-  /** Which app the windows and refs of an answer are of. */
+  /** Where a command does something or looks. Of a ref that is not known any more agent-desktop is asked. */
+  async #placesOf(
+    ask: AskDesktop,
+    limits: Limits,
+    { commands_json, ...args }: Record<string, unknown>,
+  ): Promise<Seen[]> {
+    const { app, window_id, ms, window: title } = args;
+    // It only waits: for some time, or for a window that is not there yet.
+    if (ms !== undefined || title !== undefined) return [];
+    const places: Seen[] = [];
+    for (const one of entriesOf(commands_json)) places.push(...(await this.#placesOf(ask, limits, one)));
+    for (const ref of refsOf(args)) {
+      const id = snapshotOf(ref);
+      const known = this.#placeOf.get(id);
+      if (!known || (known.window_id === undefined && (await limits.isBrowser(ask, known.app)))) {
+        const { app, window } = (await ask("snapshot", { root: ref, max_depth: 1 })) as Snapshot;
+        this.#keep(id, app, window?.id ?? "");
+      }
+      const place = this.#placeOf.get(id);
+      if (place) places.push({ app: place.app, window_id: place.window_id || undefined });
+    }
+    if (typeof window_id === "string") {
+      if (!this.#placeOf.has(window_id)) this.#learn({}, await ask("list_windows", {}));
+      places.push({ app: this.#placeOf.get(window_id)?.app, window_id });
+    } else if (typeof app === "string") places.push({ app });
+    else if (commands_json === undefined && refsOf(args).length === 0) places.push({});
+    return places;
+  }
+
+  #keep(id: string | undefined, app: string | undefined, window_id: string | undefined): void {
+    if (id === undefined || app === undefined) return;
+    this.#placeOf.delete(id);
+    this.#placeOf.set(id, { app, window_id });
+    if (this.#placeOf.size > MOST_KNOWN) this.#placeOf.delete(this.#placeOf.keys().next().value!);
+  }
+
+  /** Where the windows and refs of an answer are. */
   #learn(args: Record<string, unknown>, said: unknown): void {
-    const keep = (id: string | undefined, app: string | undefined) => {
-      if (id === undefined || app === undefined) return;
-      this.#appOf.delete(id);
-      this.#appOf.set(id, app);
-      if (this.#appOf.size > MOST_KNOWN) this.#appOf.delete(this.#appOf.keys().next().value!);
-    };
     if (Array.isArray(said)) {
-      for (const { id, app_name } of said as { id?: string; app_name?: string }[]) keep(id, app_name);
+      for (const { id, app_name } of said as Window[]) this.#keep(id, app_name, id);
       return;
     }
-    const { app = this.#appsOf(args)[0], window } = (said ?? {}) as { app?: string; window?: { id?: string } };
-    keep(window?.id, app);
+    const { app = this.#appsOf(args)[0], window } = (said ?? {}) as Snapshot;
+    this.#keep(window?.id, app, window?.id);
     const [ref] = JSON.stringify(said)?.match(/@\w+:e\d+/) ?? [];
-    if (ref !== undefined) keep(snapshotOf(ref), app);
+    const asked = typeof args.window_id === "string" ? args.window_id : undefined;
+    if (ref !== undefined) this.#keep(snapshotOf(ref), app, window?.id ?? asked);
   }
 
   #read(text: string): unknown {
@@ -360,8 +450,17 @@ export class Computer {
   }
 }
 
+/** What an answer says of where it is from. */
+type Snapshot = { app?: string; window?: { id?: string } };
 /** A ref is good for one snapshot, whose id it begins with. */
 const snapshotOf = (ref: string): string => ref.slice(1).split(":")[0]!;
+const refsOf = ({ ref_id, from, to, element, root }: Record<string, unknown>): string[] =>
+  [ref_id, from, to, element, root].filter((ref) => typeof ref === "string");
+/** What each command of a `batch` is given. */
+const entriesOf = (commands_json: unknown): Record<string, unknown>[] =>
+  typeof commands_json === "string"
+    ? (JSON.parse(commands_json) as { args: Record<string, unknown> }[]).map(({ args }) => args)
+    : [];
 
 /** Behind what happens on another computer than the agent's. */
 export const on = (at: string | undefined): string => (at === undefined ? "" : ` on ${at}`);

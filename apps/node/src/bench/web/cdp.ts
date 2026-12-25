@@ -90,6 +90,10 @@ export class BrowserProcess extends BrowserLink {
     void (child.stderr as ReadableStream<Uint8Array>).pipeTo(new WritableStream({ write: hear })).catch(() => {});
   }
 
+  get pid(): number {
+    return this.#child.pid;
+  }
+
   /** Resolves when it answers. */
   async start(): Promise<void> {
     const late = setTimeout(() => this.#child.kill("SIGKILL"), START_MS);

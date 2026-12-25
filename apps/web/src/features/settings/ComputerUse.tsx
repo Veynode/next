@@ -29,8 +29,8 @@ export function ComputerUse() {
       </Rows>
       <p className="px-3 text-sm text-muted-foreground">
         Agents can use the apps of every computer where this is on, also from another one. They ask in their chat first,
-        for each computer, and again before they open an app or move the mouse. On each computer one chat does at a
-        time.
+        for each computer, and again before they open an app or move the mouse. In Veynode itself they can only look. On
+        each computer one chat does at a time.
       </p>
       {places.map((place) => (
         <Permissions key={placeKey(place)} place={place} />

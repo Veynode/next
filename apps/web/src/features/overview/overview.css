@@ -146,9 +146,9 @@
     [data-part="state"] {
       display: none;
     }
-    [data-part="words"] {
-      color: var(--foreground);
-    }
+  }
+  &[data-needs] [data-part="words"] {
+    color: var(--foreground);
   }
   /* The shade lies on the ground, whichever it has. */
   @media (hover: hover) {

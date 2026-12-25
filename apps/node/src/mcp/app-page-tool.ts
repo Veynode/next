@@ -7,6 +7,7 @@ import type { Need } from "./consent";
 import { define, type OwnTool } from "./tool";
 
 const CALL_MS = 45_000;
+const PAGES_MS = 3000;
 
 const controlling = (app: string): Need => ({
   id: `page ${app.toLowerCase()}`,
@@ -64,13 +65,23 @@ export function appPageTool(computer: Computer, user: OwnUser, browser: AgentBro
     }),
     run: async ({ app, args }) => {
       mustBeOfPage(args, NOT_IN_AN_APP);
-      return await computer.let(user, { app, needs: controlling(app), ms: CALL_MS }, async (signal) => {
+      return await computer.let(user, { app, needs: controlling(app), ms: CALL_MS }, async (signal, checkPages) => {
         const port = await portOf(app);
         signal.throwIfAborted();
-        return await browser.runInApp(port, args, { cwd: tmpdir(), ms: CALL_MS, signal });
+        checkPages(await pagesAt(port));
+        const said = await browser.runInApp(port, args, { cwd: tmpdir(), ms: CALL_MS, signal });
+        // It may have gone to another page, or closed the app.
+        checkPages(await pagesAt(port).catch(() => []));
+        return said;
       });
     },
   });
+}
+
+/** The addresses of all that an app shows. */
+async function pagesAt(port: number): Promise<string[]> {
+  const answer = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(PAGES_MS) });
+  return ((await answer.json()) as { url?: string }[]).flatMap(({ url }) => url ?? []);
 }
 
 /** It stays the app it is, and what it is signed in with stays in it. */

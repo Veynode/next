@@ -33,7 +33,7 @@ export type PageUser = {
 /** An agent gives up after a minute, and a page has to be there first. */
 const ANSWER_MS = 40_000;
 
-const CLOSED = "The person keeps this site from all agents. Do not ask for it, go on without it";
+export const CLOSED = "The person keeps this site from all agents. Do not ask for it, go on without it";
 
 /** What the person has allowed for one call, and until when it can wait for them. */
 export type Call = { allowed: Set<string>; until: number };

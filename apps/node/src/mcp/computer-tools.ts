@@ -137,7 +137,7 @@ function waitOf({ ref, text, value, opens, closes, seconds = 5 }: Step, { app, w
 /** The tools by which an agent sees and uses the apps of this computer: those of agent-desktop's it needs, in short. */
 export function computerTools(computer: Computer, user: ComputerUser, pictured: Pictures = new Map()): OwnTool[] {
   const at = placeOf(user);
-  const look = (command: string, args: Record<string, unknown>, more: Pick<Act, "ms" | "sees"> = {}) =>
+  const look = (command: string, args: Record<string, unknown>, more: Pick<Act, "ms" | "sees" | "titled"> = {}) =>
     computer.run(user, { command, args, ...more });
   const act = async (command: string, args: Record<string, unknown>, more: { real?: true; needs?: Need } = {}) =>
     outcomeOf(await computer.run(user, { command, args, acts: true, ...more }));
@@ -154,7 +154,8 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
     const all = linesOf(await look("snapshot", { max_depth: 20, ...args, compact: true }, more));
     return all.length <= MOST_TEXT ? all : `${await outline()}\n${TOO_MUCH}`;
   };
-  const windows = async (args: Record<string, unknown>) => (await look("list_windows", args)) as Window[];
+  const windows = async (args: Record<string, unknown>, more: Pick<Act, "titled"> = {}) =>
+    (await look("list_windows", args, more)) as Window[];
   const clickAt = async (window: string, at: Place) => {
     const seen = pictured.get(window);
     if (!seen) throw new Error("`at` is a place in the picture of a window: take one with computer_screenshot first");
@@ -170,7 +171,7 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
       description: "The windows of the apps that are open.",
       reads: true,
       input: z.object({ app: app.optional() }),
-      run: async (args) => windowsOf(await windows(args)),
+      run: async (args) => windowsOf(await windows(args, { titled: true })),
     }),
     define({
       name: "computer_look",

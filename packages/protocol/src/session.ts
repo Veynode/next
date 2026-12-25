@@ -73,6 +73,8 @@ export type Session = {
   asking?: Asking | undefined;
   /** What its agent said last, or why that failed: the beginning, in plain words. Nothing while nobody has said a word. */
   said?: string | undefined;
+  /** Its last turn failed or was cut off, and it does not go on by itself. Only while it is `idle`. */
+  failed?: true | undefined;
   /**
    * What it asked the person to do by hand, until they say how it went. Its turns may go on meanwhile. `runs`: they have
    * started its command.
