@@ -214,6 +214,7 @@ export function markWords(
   const clear = (row: Element) => {
     for (const [range, is] of marked.get(row)?.drawn ?? []) highlight(is)?.delete(range)
     marked.delete(row)
+    sizes.unobserve(row)
   }
   const mark = (row: Element, changed?: Set<Element>) => {
     const last = marked.get(row)?.ranges
@@ -221,6 +222,7 @@ export function markWords(
     const ranges = isPart ? rangesAgain(row, partWith(row, changed), words, last) : rangesIn(row, words, last)
     const one = marked.get(row) ?? { ranges, now: false, far: new Set(), drawn: new Map() }
     marked.set(row, Object.assign(one, { ranges, now: nowIn(row) }))
+    if (ranges.length > FEW && !(last && last.length > FEW)) sizes.observe(row)
     draw(one)
   }
   const renew = () => {
@@ -251,6 +253,8 @@ export function markWords(
     clearTimeout(timer)
     timer = window.setTimeout(look, Math.max(0, lookedAt + ms - performance.now()))
   }
+  // A panel that is made wider brings some near without a scroll.
+  const sizes = new ResizeObserver(() => lookWithin(CHANGED_MS))
   const onScroll = () => (performance.now() - lookedAt > SCROLLED_MS ? look() : lookWithin(SCROLLED_MS))
 
   const watch = new MutationObserver((records) => {
@@ -287,6 +291,7 @@ export function markWords(
     renew,
     stop: () => {
       watch.disconnect()
+      sizes.disconnect()
       clearTimeout(timer)
       box.removeEventListener("scroll", onScroll, { capture: true })
       for (const row of marked.keys()) clear(row)
