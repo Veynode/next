@@ -2,49 +2,44 @@ import type { WTermOptions } from "@wterm/dom"
 
 type Core = Exclude<WTermOptions["core"], undefined>
 
-/** What a program does first when it draws something again: it goes up to where that began. */
+/** How a program begins that draws something again: it goes to where that is, and may clear the rows on its way. */
 // oxlint-disable-next-line no-control-regex -- Escape sequences are what it looks for.
-const FIRST = /^(?:\r|\x1b\[\d*A|\x1b\[[\d;]*m|\x1b\[\?\d+[hl]|\x1b\[[0-2]?K)*/
+const WAY = /^(?:\r|\n|\x1b\[\d*[AB]|\x1b\[[\d;]*m|\x1b\[\?\d+[hl]|\x1b\[[0-2]?K)*/
 // oxlint-disable-next-line no-control-regex
-const UP = /\x1b\[(\d*)A/g
+const STEP = /\n|\x1b\[(\d*)([AB])/g
 /** It is no longer than this. */
-const FIRST_BYTES = 512
+const WAY_BYTES = 2048
+
+/** The screen before its width changed. `goesOn`: whether a row goes on with the line in the one before it. */
+type Known = { goesOn: boolean[]; row: number; cells: number }
 
 /**
  * Keeps what was printed when the terminal gets another width. Its lines are wrapped anew then, and a prompt that had
  * three rows may have one. The shell does not know that: it goes up by three to draw its prompt again, and clears two
  * rows of what stands before it, with each step of an edge that is dragged. So the prompt gets as many rows as the
- * shell goes up by, once it says how many these are.
+ * shell goes up by, once it does. Until then nothing is written: a program may be in the middle of a sequence.
  */
 export class KeptRows {
   readonly #core: Core
-  /** For each row down to the cursor, whether it goes on with the line before it: as the program knows them. */
-  #known: boolean[] | undefined
+  /** As the program knows it. */
+  #known: Known | undefined
 
   constructor(core: Core) {
     this.#core = core
   }
 
-  resize(resize: () => void): void {
+  /** Before the terminal gets another size. The program may hear of several at once: it knows how it was before them. */
+  willResize(): void {
     const core = this.#core
-    if (core.usingAltScreen()) {
-      this.#known = undefined
-      return resize()
+    if (core.usingAltScreen()) this.#known = undefined
+    else if (!this.#known) {
+      const { row, col } = core.getCursor()
+      const goesOn = Array.from({ length: core.getRows() }, (_, at) => this.#goesOn(at))
+      let top = row
+      while (goesOn[top]) top--
+      // Of a line that begins above the screen nobody knows how much is there.
+      if (top >= 0) this.#known = { goesOn, row, cells: (row - top) * core.getCols() + col }
     }
-    const { row, col } = core.getCursor()
-    // It may be told of several at once, and then still knows how it was before the first.
-    this.#known ??= Array.from({ length: row + 1 }, (_, at) => this.#goesOn(at))
-    const top = this.#lineAt(row)
-    const before = (row - top) * core.getCols() + col
-    const line = core.trackPosition?.({ row: core.getScrollbackCount() + top, col: 0 })
-    resize()
-    const now = line?.resolve()
-    line?.dispose()
-    if (!now) return
-    // Ghostty leaves the cursor at the end of the row before when its own has only blanks up to it, as after `$ `.
-    const cols = core.getCols()
-    const at = now.row - core.getScrollbackCount() + Math.floor(before / cols)
-    if (at >= 0 && at < core.getRows()) core.writeString(goTo(at, before % cols))
   }
 
   /** Before these are printed, which may be the first ones for the new size. */
@@ -53,22 +48,28 @@ export class KeptRows {
     this.#known = undefined
     const core = this.#core
     if (!known || core.usingAltScreen()) return
-    const [first] = FIRST.exec(new TextDecoder("latin1").decode(bytes.subarray(0, FIRST_BYTES)))!
-    const up = [...first.matchAll(UP)].reduce((sum, [, rows]) => sum + Number(rows || 1), 0)
-    // It goes further up than there was a screen, or nowhere.
-    if (up === 0 || up >= known.length) return
-    const { row, col } = core.getCursor()
-    let top = this.#lineAt(row)
-    for (let lines = known.slice(-up).filter((goesOn) => !goesOn).length; lines > 0 && top > 0; lines--)
-      top = this.#lineAt(top - 1)
-    const missing = up - (row - top)
-    if (missing === 0) return
-    if (missing < 0) return core.writeString(`${goTo(top, 0)}\x1b[${-missing}M${goTo(row + missing, col)}`)
+    const [way] = WAY.exec(new TextDecoder("latin1").decode(bytes.subarray(0, WAY_BYTES)))!
+    let [down, lowest] = [0, 0]
+    for (const [, rows, to] of way.matchAll(STEP)) {
+      down += to === "A" ? -Number(rows || 1) : Number(rows || 1)
+      lowest = Math.max(lowest, down)
+    }
+    // It draws from the start of a line on, or it does something else.
+    const start = known.row + down
+    if (down >= 0 || start < 0 || known.goesOn[start]) return
+    let top = this.#lineAt(core.getCursor().row)
+    // Ghostty may leave the cursor a row too high in its line.
+    const row = top + Math.floor(known.cells / core.getCols())
+    for (let at = known.row; at > start && top > 0; at--) if (!known.goesOn[at]) top = this.#lineAt(top - 1)
+    if (this.#goesOn(top)) return
+    const missing = -down - (row - top)
     const last = core.getRows() - 1
     // At the end of the screen there is only room for them when all goes up.
-    const over = Math.max(0, row + missing - last)
+    const over = Math.max(0, row + missing + lowest - last)
+    const change = missing < 0 ? `\x1b[${-missing}M` : missing > 0 ? `\x1b[${missing}L` : ""
+    if (over > top) return
     core.writeString(
-      `${goTo(last, 0)}${"\n".repeat(over)}${goTo(Math.max(0, top - over), 0)}\x1b[${missing}L${goTo(row + missing - over, col)}`,
+      `${over > 0 ? goTo(last) + "\n".repeat(over) : ""}${goTo(top - over)}${change}${goTo(row + missing - over)}`,
     )
   }
 
@@ -83,4 +84,4 @@ export class KeptRows {
   }
 }
 
-const goTo = (row: number, col: number) => `\x1b[${row + 1};${col + 1}H`
+const goTo = (row: number) => `\x1b[${row + 1};1H`

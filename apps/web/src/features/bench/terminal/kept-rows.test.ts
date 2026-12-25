@@ -14,7 +14,8 @@ async function terminal(cols: number, printed: string) {
   return {
     /** Gets it, and hears what the shell answers. */
     resize(to: number, answer?: string) {
-      rows.resize(() => core.resize(to, ROWS))
+      rows.willResize()
+      core.resize(to, ROWS)
       if (answer !== undefined) this.print(answer)
     },
     print(text: string) {
@@ -62,9 +63,19 @@ test("neither does one with its folder in a line above, at the end of the screen
   expect(one.text()).toEndWith(`-\none\ntwo\n${PATH}\n$`)
 })
 
-test("what does not go up again stays where it is, with the cursor after its blanks", async () => {
-  const one = await terminal(20, `one\r\n${PATH}: `)
-  one.resize(30, "yes")
-  one.resize(60, "\r\n\x1b[Atwo")
-  expect(one.text()).toBe(`one\ntwo${PATH.slice(3)}: yes`)
+test("nor does one that is cleared from its end, with the cursor in the middle of what is typed", async () => {
+  const typed = `${PATH} $ echo ${"x".repeat(25)}`
+  const one = await terminal(40, `one\r\ntwo\r\n${typed}\x1b[A`)
+  // 76 letters in two rows. bash goes down to the last one, and clears its way up.
+  one.resize(80, `\r\r\n\r\x1b[K\r\x1b[A\x1b[K\r${typed}`)
+  expect(one.text()).toBe(`one\ntwo\n${typed}`)
+})
+
+test("nothing is written into what a program prints that does not draw again", async () => {
+  // A row that is just full, a sequence in two parts, and steps that end inside a line.
+  const one = await terminal(20, "12345678901234567890")
+  one.resize(30, "1\x1b[3")
+  one.resize(20, "1mtwo")
+  one.resize(30, "\x1b[A\r")
+  expect(one.text().replaceAll("\n", "")).toBe("123456789012345678901two")
 })

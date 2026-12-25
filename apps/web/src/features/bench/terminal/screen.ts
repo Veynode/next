@@ -455,7 +455,8 @@ export class Screen implements TerminalScreen {
   /** It goes on at its end only if it is there now. */
   #resize(wterm: WTerm, { cols, rows }: Grid): void {
     this.#stayAtEnd()
-    this.#rows.resize(() => wterm.resize(cols, rows))
+    this.#rows.willResize()
+    wterm.resize(cols, rows)
   }
 
   #fullChanged(): void {

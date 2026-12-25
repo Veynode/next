@@ -5,8 +5,11 @@ const LINE = 4096;
 
 const NEWLINE = 0x0a;
 const ESCAPE = 0x1b;
-/** So many changes of its size are remembered. Before the oldest of them it is as if it had always had that size. */
-const SIZES = 100;
+/**
+ * So many changes of its size are remembered, about two drags of an edge. A page that opens it goes through all of them,
+ * and wraps its lines anew each time.
+ */
+const SIZES = 32;
 
 export type Grid = { cols: number; rows: number };
 
