@@ -99,6 +99,14 @@ export interface VirtualListAround {
   readonly first: Key;
   readonly last: Key;
 }
+/** What the field needs for `aria-controls` and `aria-activedescendant`. */
+export interface VirtualListChoice {
+  readonly listId: string;
+  readonly label: string;
+  readonly chosen: Key | undefined;
+  readonly optionId: (key: string) => string;
+}
+
 /** As it is when it is called, or was when the list went. Undefined when it was not drawn yet. */
 type Around = () => VirtualListAround | undefined;
 
@@ -148,6 +156,8 @@ interface Options<T, S extends Samples> {
    * by itself: its start, or its end with `anchor="end"`.
    */
   readonly onPositionChange?: ((position: VirtualListPosition | undefined) => void) | undefined;
+  /** One row of it can be chosen with the keys, while the focus is in a field: it is a listbox for a screen reader. */
+  readonly choice?: VirtualListChoice | undefined;
   readonly ref?: Ref<VirtualListHandle> | undefined;
 }
 
@@ -317,7 +327,13 @@ export function VirtualList<T, S extends Samples = {}>(props: VirtualListProps<T
   }, [ready]);
 
   return (
-    <div ref={list} role="list" style={{ position: "relative", transition: "none" }}>
+    <div
+      ref={list}
+      role={props.choice ? "listbox" : "list"}
+      id={props.choice?.listId}
+      aria-label={props.choice?.label}
+      style={{ position: "relative", transition: "none" }}
+    >
       <div ref={ruler} aria-hidden="true" style={RULER} />
       {samples && sampling && (
         <div ref={drawnSamples} aria-hidden="true" inert style={OUT_OF_SIGHT}>
@@ -394,7 +410,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   const lastShown = useRef(given);
   if (!isHidden(given.area, given.list)) lastShown.current = given;
   const props = lastShown.current;
-  const { keyOf, height, estimate, gap, anchor, list, area, at, children } = props;
+  const { keyOf, height, estimate, gap, anchor, list, area, at, children, choice } = props;
   const latest = useRef(props);
   // A `height` written in place is another function with every render, and says the same.
   const heights = useMemo(
@@ -516,7 +532,12 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     };
   }, [items, heights, filled]);
 
+  // The field that a row is chosen from lies over the start of the view. A chat goes on by its own way (`useGoTo`).
+  const [covered] = useState(
+    () => (choice !== undefined && Number.parseFloat(getComputedStyle(area).scrollPaddingTop)) || 0,
+  );
   const options = {
+    scrollPaddingStart: covered,
     count: items.length,
     getItemKey: rows.getItemKey,
     estimateSize: rows.estimateSize,
@@ -1156,6 +1177,8 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
           render={render}
           attach={attach}
           roomOf={roomOf}
+          optionId={choice?.optionId(String(key))}
+          chosen={choice !== undefined && key === choice.chosen}
         />
       ))}
     </Fragment>
@@ -1202,15 +1225,21 @@ interface RowProps extends ContentProps {
   readonly count: number;
   readonly top: number;
   readonly attach: (key: Key, el: HTMLElement) => () => void;
+  /** Without it the list has none to choose. */
+  readonly optionId: string | undefined;
+  readonly chosen: boolean;
 }
 
-const Row = memo(function Row({ id, index, count, top, item, render, roomOf, attach }: RowProps): ReactNode {
+const Row = memo(function Row(props: RowProps): ReactNode {
+  const { id, index, count, top, item, render, roomOf, attach, optionId, chosen } = props;
   const el = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => attach(id, el.current!), [id, attach]);
   return (
     <div
       ref={el}
-      role="listitem"
+      role={optionId === undefined ? "listitem" : "option"}
+      id={optionId}
+      aria-selected={optionId === undefined ? undefined : chosen}
       aria-posinset={index + 1}
       aria-setsize={count}
       data-index={index}
