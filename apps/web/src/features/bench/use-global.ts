@@ -12,7 +12,7 @@ import { connected } from "../../shell/connected"
 import { tell } from "../../shell/tell"
 import { closeTabs } from "./close-tabs"
 import { nextTab, placeAmongAll, placeAmongOwn } from "./next-tab"
-import { paramOf } from "./tab-menu"
+import { isInGrid, paramOf } from "./tab-menu"
 
 /** A tab that belongs to no chat. `key`: what the address says of it, and the overlays about it. */
 export type GlobalTab = { key: string; sessionId: string; tab: BenchTab }
@@ -127,10 +127,12 @@ export function useGlobalTabs() {
     if (all.length === 0) return
     lastClosed = all.at(-1)!.sessionId
     const wasInFront = front && keys.includes(front.key) ? front : undefined
-    closeTabs(all, () => {
+    const goBack = (one: GlobalTab) => () => {
+      const { stack, overlays } = navigator.getState()
       // Whoever is elsewhere by now stays there.
-      if (wasInFront && navigator.getState().stack.some(isGlobal)) bring(wasInFront.sessionId)(wasInFront.tab.id)
-    })
+      if (stack.some(isGlobal) && !isInGrid(overlays)) bring(one.sessionId)(one.tab.id)
+    }
+    closeTabs(all, wasInFront && goBack(wasInFront))
   }
   const closers = places.filter(({ view }) => view.global?.bench.canReopen)
   const closer = closers.find(({ view }) => view.global?.session.id === lastClosed) ?? closers[0]

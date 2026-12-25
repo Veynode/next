@@ -53,6 +53,17 @@ test("a tab comes back by its id, whatever was closed after it, and stays where 
   expect(bench.reopen()).toBe("d");
 });
 
+test("tabs closed one after the other come back to their places in whatever order", () => {
+  const bench = new Bench(tabs("a", "b", "c", "d", "e"), () => {});
+  for (const id of ["a", "b", "c"]) bench.close([id]);
+  for (const id of ["a", "b", "c"]) bench.reopen(id);
+  expect(idsOf(bench)).toBe("abcde");
+  bench.close(["d"]);
+  bench.close(["a", "c"]);
+  for (const id of ["c", "d", "a"]) bench.reopen(id);
+  expect(idsOf(bench)).toBe("abcde");
+});
+
 test("Git is there once, and opened again it is not also the closed one", () => {
   const bench = new Bench([], () => {});
   expect(bench.open({ id: "git", kind: "own", app: "git" })).toBe("git");

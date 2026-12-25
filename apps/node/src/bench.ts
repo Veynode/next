@@ -3,7 +3,8 @@ import { addressOf, type Bench as BenchState, type BenchTab, type PageIcon } fro
 /** How long a closed tab can come back, as it was. */
 const REOPEN_MS = 60_000;
 
-type Closed = { tab: BenchTab; at: number; timer: Timer };
+/** `left`: the ids of those that stood before it, also of closed ones, which may be back first. */
+type Closed = { tab: BenchTab; left: Set<string>; timer: Timer };
 
 /** With the port: two dev servers are two sites. */
 const siteOf = (url: string): string => (URL.canParse(url) ? new URL(url).host : "");
@@ -81,7 +82,9 @@ export class Bench {
         this.#onChange(this.#tabs);
         this.#onGone(tab);
       }, REOPEN_MS);
-      this.#closed.push({ tab, at, timer });
+      const before = this.#closed.flatMap((one) => (one.left.has(tab.id) ? [] : [one.tab]));
+      const left = new Set([...this.#tabs.slice(0, at), ...before].map(({ id }) => id));
+      this.#closed.push({ tab, left, timer });
     }
     this.#set(this.#tabs.filter(({ id }) => !ids.includes(id)));
   }
@@ -122,7 +125,8 @@ export class Bench {
         id === undefined ? "There is no closed tab to reopen" : "This tab is gone. It could come back for a minute",
       );
     this.#forget((one) => one === last);
-    this.#set(this.#tabs.toSpliced(last.at, 0, last.tab));
+    const at = this.#tabs.findLastIndex((tab) => last.left.has(tab.id)) + 1;
+    this.#set(this.#tabs.toSpliced(at, 0, last.tab));
     return last.tab.id;
   }
 

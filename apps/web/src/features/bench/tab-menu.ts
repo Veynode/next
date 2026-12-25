@@ -12,6 +12,9 @@ export function tabIn(param: string | undefined): { sessionId: string; tabId: st
   return { sessionId, tabId: rest.join(":") }
 }
 
+/** The grid is over the page then, which stays at its tab until that is left. */
+export const isInGrid = (overlays: readonly { id: string }[]): boolean => overlays.some(({ id }) => id === "tabs")
+
 type Tabs = readonly { id: string }[]
 
 export const othersOf = (tabs: Tabs, id: string) => tabs.map((tab) => tab.id).filter((one) => one !== id)

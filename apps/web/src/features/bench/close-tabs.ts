@@ -19,12 +19,18 @@ const endOf = ({ kind }: BenchTab) => (kind === "terminal" || kind === "chat" ? 
 /** Tabs of one session. */
 type Closing = { place: Place; sessionId: string; tabs: BenchTab[] }
 
+type Undoable = { all: Closing[]; names: string; until: number; onBack: (() => void) | undefined; late: Timer }
+type Timer = ReturnType<typeof setTimeout>
+
+const TOAST = "closed-tabs"
+/** What the toast that is there brings back. A second one would lie over what is closed next. */
+let undoable: Undoable | undefined
+
 /**
- * Closes tabs because the person wants it. Where something would end with them, they can take it back. `onBack`: they
- * did, and it is there again.
+ * Closes tabs because the person wants it. Where something would end with them, they can take it back, with all that
+ * they closed while they still could. `onBack`: they did, and it is there again.
  */
-export function closeTabs(all: Closing[], onBack: () => void): void {
-  const until = Date.now() + KEPT_MS
+export function closeTabs(all: Closing[], onBack?: () => void): void {
   const closed = all.map(({ place, sessionId, tabs }) =>
     place.node.closeTabs(
       sessionId,
@@ -41,23 +47,50 @@ export function closeTabs(all: Closing[], onBack: () => void): void {
       return end ? [{ ...end, name: titleOf(sessionId, tab) }] : []
     }),
   )
-  const count = able.reduce((sum, { tabs }) => sum + tabs.length, 0)
   const [first] = ending
-  let takeAway: (() => void) | undefined
-  if (first) {
-    const title = count === 1 ? first.title : `${count} tabs closed`
-    const undo = () => void reopen(able, until).then(onBack, tell)
-    const names = ending.map(({ name }) => name).join(", ")
-    // One that has no name of its own is said already.
-    const detail = title === `${names} closed` ? undefined : names
-    takeAway = toast.undo(title, undo, () => clearTimeout(late), { sticker: first.sticker, detail })
-    const late = setTimeout(takeAway, KEPT_MS)
-  }
+  const takeAway = first && offerUndo(first, able, ending, onBack)
   Promise.all(closed).catch((error: Error) => {
     // Without a connection nobody knows whether the node has heard of it.
     if (!(error instanceof Disconnected)) takeAway?.()
     tell(error)
   })
+}
+
+type Ending = (typeof ENDS)[keyof typeof ENDS] & { name: string }
+
+function offerUndo(first: Ending, closed: Closing[], ending: Ending[], onBack: (() => void) | undefined): () => void {
+  const before = undoable
+  clearTimeout(before?.late)
+  const all = [...(before?.all ?? []), ...closed]
+  const names = [before?.names, ...ending.map(({ name }) => name)].filter((name) => name !== undefined).join(", ")
+  // The first of them is gone first.
+  const until = before?.until ?? Date.now() + KEPT_MS
+  const count = all.reduce((sum, { tabs }) => sum + tabs.length, 0)
+  const title = count === 1 ? first.title : `${count} tabs closed`
+  const now: Undoable = {
+    all,
+    names,
+    until,
+    // Where they were before all that.
+    onBack: before?.onBack ?? onBack,
+    late: setTimeout(() => takeAway(), until - Date.now()),
+  }
+  undoable = now
+  const takeAway = toast.undo(
+    title,
+    () => void reopen(all, until).then(now.onBack, tell),
+    () => {
+      clearTimeout(now.late)
+      undoable = undefined
+    },
+    {
+      sticker: first.sticker,
+      // One that has no name of its own is said already.
+      detail: title === `${names} closed` ? undefined : names,
+      known: TOAST,
+    },
+  )
+  return takeAway
 }
 
 async function reopen(all: Closing[], until: number): Promise<void> {
@@ -68,7 +101,6 @@ async function reopen(all: Closing[], until: number): Promise<void> {
   try {
     await Promise.all(
       all.map(async ({ place, sessionId, tabs }) => {
-        // One after the other, from the left: so each comes to where it was.
         for (const { id } of tabs)
           await place.node.reopenTab(sessionId, id, until).catch((error: Error) => {
             throw error instanceof Disconnected

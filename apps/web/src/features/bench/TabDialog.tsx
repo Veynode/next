@@ -12,6 +12,7 @@ import {
   CLOSE,
   CLOSE_OTHERS,
   CLOSE_RIGHT,
+  isInGrid,
   MOVE_TO_CHAT,
   MOVE_TO_GLOBAL,
   othersOf,
@@ -22,9 +23,6 @@ import {
 } from "./tab-menu"
 import { isBlank, useGlobalTabs } from "./use-global"
 import { useBenchTabs } from "./use-tabs"
-
-/** Over the grid the page goes on to another tab only once that is left. */
-const useIsInGrid = () => useStackState().overlays.some(({ id }) => id === "tabs")
 
 type About = { param: string; close: () => void }
 
@@ -38,13 +36,21 @@ export const TabDialog: OverlayComponent = ({ overlay: { param = "" }, close }) 
 
 function InGlobal({ param, close }: About) {
   const { tabs, canReopen, close: closeTabs, closeInGrid, reopen } = useGlobalTabs()
-  const isInGrid = useIsInGrid()
+  const { overlays } = useStackState()
   const now = {
     tabs: tabs.map(({ key, ...tab }) => ({ id: key, ...tab })),
     canReopen,
     canLeave: !isBlank(param),
   }
-  return <Choices id={param} now={now} close={close} onClose={isInGrid ? closeInGrid : closeTabs} onReopen={reopen} />
+  return (
+    <Choices
+      id={param}
+      now={now}
+      close={close}
+      onClose={isInGrid(overlays) ? closeInGrid : closeTabs}
+      onReopen={reopen}
+    />
+  )
 }
 
 function InBench({ param, close }: About) {
@@ -52,7 +58,7 @@ function InBench({ param, close }: About) {
   const place = usePlace(sessionId)
   const loaded = useOfSession(sessionId, (view) => view.loaded)
   const bench = useBenchTabs(sessionId)
-  const isInGrid = useIsInGrid()
+  const { overlays } = useStackState()
   const now = {
     tabs: bench.tabs.map((tab) => ({ id: tab.id, sessionId, tab })),
     canReopen: bench.canReopen,
@@ -64,7 +70,7 @@ function InBench({ param, close }: About) {
       now={now}
       waiting={loaded ? undefined : (newsOf(place, true) ?? "Tab")}
       close={close}
-      onClose={isInGrid ? bench.closeInGrid : bench.close}
+      onClose={isInGrid(overlays) ? bench.closeInGrid : bench.close}
       onReopen={bench.reopen}
       toGlobal={() => bench.toGlobal(tabId)}
     />
