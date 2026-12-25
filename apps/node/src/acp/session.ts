@@ -33,7 +33,6 @@ import type {
   Session,
   SessionStatus,
   Takeover,
-  Workflow,
 } from "@veynode/protocol";
 import { ALWAYS_FOR_TASK, type Letter, nameOfSelection, readLetter, readSelection } from "@veynode/protocol";
 import { beginning } from "@veynode/protocol/printed";
@@ -57,10 +56,8 @@ import type { KnownAgents } from "./known-agents";
 import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
 import { type Around, BaseSession } from "./base-session";
-import { BackgroundTasks } from "./background-tasks";
 import { STOP_TASK, TASKS_WANTED, type Unlisted } from "./claude-tasks";
 import { ClaudeTimers } from "./claude-timers";
-import { type ClaudeTaskNews, workflowAfter } from "./claude-workflow";
 import type { AgentConnection } from "./connection";
 import {
   failureIn,
@@ -84,6 +81,7 @@ import { decide } from "./permission";
 import { Questions } from "./questions";
 import { readQuota } from "./quota";
 import { suggestTitle } from "./suggest-title";
+import { TaskBoard } from "./task-board";
 import type { Outcome } from "./scheduled";
 import {
   askingFirst,
@@ -144,8 +142,6 @@ const MOST_HEARD = 50;
 const KEEP_TAKEN_MS = 10 * 60_000;
 /** How long an agent has to stop its turn when told to. */
 const CANCEL_MS = 10_000;
-/** A workflow says more often how it goes than anybody reads. */
-const TELL_MS = 500;
 /** How long a command has to ask for the secret it was started for. */
 const PUT_MS = 30_000;
 const TITLE_LENGTH = 80;
@@ -221,10 +217,11 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** The commands the person runs here. */
   readonly #shells = new Set<AbortController>();
   #starting = false;
-  readonly #background = new BackgroundTasks();
-  /** Those of its tasks that are workflows, also when they are over: what is said last may come late. */
-  readonly #workflows = new Map<string, Workflow>();
-  #telling: Timer | undefined;
+  readonly #background = new TaskBoard({
+    log: (entry) => this.log(entry),
+    tell: (shown) => this.over || this.listener.onState(this.session.id, shown),
+    clean: (said) => this.#beside.hidden.clean(said),
+  });
   /** What more its agent has: it is not to end meanwhile. */
   #unlisted: Unlisted = NONE;
   #draft: boolean;
@@ -346,7 +343,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       queue: this.#shownQueue,
       ...this.#shownLater,
       starting: this.#starting,
-      ...this.#shownTasks,
+      ...this.#background.shown,
       notes: this.apps.notes,
       retrying: this.#retrying,
       bench: this.bench.state,
@@ -460,7 +457,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       // It is theirs now, also when it could not begin as the other agent wanted.
       this.#toBegin = undefined;
       this.#later.stay();
-      if (this.#background.goOn()) this.#tellTasks();
+      this.#background.goOn();
       // Nor is it when they only gave what it asked for, or ran a command.
       if (!kept.every((block) => isAgentsWords(block) || isOfShell(block))) this.#letGoOfQueue();
     }
@@ -908,7 +905,7 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** The person has looked at what it did in the background. */
   seeTasks(): void {
-    if (this.#background.see()) this.#tellTasks();
+    this.#background.see();
   }
 
   /** What fills its context now, or null when the agent does not say. */
@@ -949,7 +946,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#pieces.flush();
     clearTimeout(this.#tellsWaiting);
     clearTimeout(this.#tellsRest);
-    this.#endWorkflows([]);
+    this.#background.close();
     this.#endShells();
     super.end();
     this.#later.close();
@@ -1297,7 +1294,7 @@ export class AgentSession extends BaseSession implements Correspondent {
         if (!this.#agentSessionId || sessionId === this.#agentSessionId) this.#setTasks(tasks);
       },
       onTask: (sessionId, news) => {
-        if (!this.#agentSessionId || sessionId === this.#agentSessionId) this.#hearTask(news);
+        if (!this.#agentSessionId || sessionId === this.#agentSessionId) this.#background.hear(news);
       },
       onUnlisted: (now) => this.#setUnlisted(now),
       onPermission: (request) => this.#askPermission(request),
@@ -1895,64 +1892,13 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   #setTasks(tasks: BackgroundTask[]): void {
-    if (tasks.length === 0 && this.#background.running.length === 0) return;
-    this.#background.set(tasks, Date.now());
+    if (!this.#background.set(tasks)) return;
     // Not when its process is gone: that says nothing more.
     if (tasks.length === 0 && this.#connection && !this.#works) this.#waitAnew(true);
-    this.#endWorkflows(tasks);
-    this.#tellTasks();
     const background = this.#worksBeside || undefined;
     if (background !== this.session.background)
       this.setSession({ background, ...(!background && this.session.status === "idle" && endedNow()) });
     this.#restWhenIdle();
-  }
-
-  #tellTasks(): void {
-    clearTimeout(this.#telling);
-    this.#telling = undefined;
-    if (!this.over) this.listener.onState(this.session.id, this.#shownTasks);
-  }
-
-  /** With how each workflow goes, or went. */
-  get #shownTasks(): Pick<SessionState, "tasks" | "endedTasks"> {
-    const shown = <T extends BackgroundTask>(task: T): T => {
-      const workflow = this.#workflows.get(task.id);
-      return this.#beside.hidden.clean(workflow ? { ...task, workflow } : task);
-    };
-    return { tasks: this.#background.running.map(shown), endedTasks: this.#background.ended.map(shown) };
-  }
-
-  /** The log gets how a workflow begins and how it ends. What is between is only told, and not at every step of it. */
-  #hearTask(news: ClaudeTaskNews): void {
-    if (news.status !== undefined) this.#background.ends(news.task_id, news.status);
-    const before = this.#workflows.get(news.task_id);
-    const workflow = workflowAfter(before, news, Date.now());
-    if (!workflow) return;
-    this.#workflows.set(news.task_id, workflow);
-    const isNew = workflow.toolCallId !== before?.toolCallId;
-    if (workflow.status !== "running") return this.#logWorkflow(workflow);
-    if (!isNew) return void (this.#telling ??= setTimeout(() => this.#tellTasks(), TELL_MS));
-    // A page that has it in the log looks for it here.
-    this.#tellTasks();
-    this.#logWorkflow(workflow);
-  }
-
-  /** Those that are not among these tasks any more are over, also when nobody said how they ended. */
-  #endWorkflows(tasks: BackgroundTask[]): void {
-    for (const [id, workflow] of this.#workflows) {
-      if (workflow.status !== "running" || tasks.some((task) => task.id === id)) continue;
-      const ended: Workflow = { ...workflow, status: "stopped", endedAt: Date.now() };
-      this.#workflows.set(id, ended);
-      this.#logWorkflow(ended);
-    }
-  }
-
-  #logWorkflow(workflow: Workflow): void {
-    const { toolCallId } = workflow;
-    this.log({
-      type: "update",
-      update: { sessionUpdate: "tool_call_update", toolCallId, _meta: { veynode: { workflow } } },
-    });
   }
 
   #setUnlisted(now: Unlisted): void {
