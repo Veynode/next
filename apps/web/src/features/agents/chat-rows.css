@@ -175,7 +175,6 @@
     &[data-asks] {
       > [data-slot="sidebar-menu-sub-button"] {
         padding-right: calc(var(--toggle) + 100px);
-        background-color: var(--asks);
       }
       [data-part="words"] {
         color: var(--foreground);

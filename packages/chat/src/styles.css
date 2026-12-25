@@ -1082,7 +1082,9 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 [data-slot="question"][data-answered] {
   gap: 8px;
 }
+/* On the card's grey a white field needs no line, as the choices above it have none. */
 [data-slot="question"] [data-slot="input"] {
+  border-color: transparent;
   background: var(--raised);
 }
 [data-slot="question-choice"] {

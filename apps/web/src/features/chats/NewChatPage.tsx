@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { AgentComposer } from "@veynode/chat"
-import { usePage, useStackState } from "@veynode/navigation/react"
+import { useMode, usePage, useStackState } from "@veynode/navigation/react"
 import type { Session } from "@veynode/protocol"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@veynode/ui"
 import { type ReactNode, useEffect, useState } from "react"
@@ -42,7 +42,9 @@ export function NewChatPage() {
     places.find(({ view }) => view.name !== "" && !view.understood) ??
     places[0]
   const asked = useAsked()
-  return <Page untitled>{isThere ? <Start key={asked} /> : <NotConnected place={waitsFor} main />}</Page>
+  // On a wide screen its row beside it is the title, and the middle of the page is all there is.
+  const phone = useMode() === "stack"
+  return <Page untitled={!phone}>{isThere ? <Start key={asked} /> : <NotConnected place={waitsFor} main />}</Page>
 }
 
 /** The last chat that the Marketplace or a folder led here for. Both can be beside this very page, which then begins anew. */
@@ -150,7 +152,7 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
       // A column of 48rem, but as wide as the page: files can be dropped beside it too.
       className="flex w-full flex-1 flex-col justify-center gap-4 px-[max(1rem,calc(50%-24rem))] py-4"
     >
-      <h1 className="sr-only">{agent ? "New chat" : "New terminal"}</h1>
+      <h2 className="sr-only">{agent ? "New chat" : "New terminal"}</h2>
       <div className="flex items-center justify-between gap-2 px-1">
         {offered && (
           <TabsList aria-label="What to start" className="flex-none">

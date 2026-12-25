@@ -62,7 +62,7 @@ export function ChatsPage() {
       {/* The first row sits level with the title of the page beside it. */}
       <Content layoutScroll className="pt-[var(--stack-inset-top,0px)] pb-[var(--stack-inset-bottom,0px)]">
         <SidebarGroup className="pt-1.5 max-md:pt-4">
-          <SidebarMenu>
+          <SidebarMenu data-tiles="">
             <NavRow page="/new" to={navigator.href("/new")} icon={<Sticker kind="newChat" size={24} />} label="New" />
             {!phone && (
               <NavRow
