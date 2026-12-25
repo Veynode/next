@@ -66,10 +66,12 @@ async function account() {
   });
   ends.push(() => relay.stop(true));
 
-  const add = async (name: string, kind: DeviceKind = "computer") => {
+  /** `controlled`: the others know that it is only controlled, and it pretends not to. */
+  const add = async (name: string, kind: DeviceKind = "computer", controlled?: true) => {
     const identity = await createIdentity();
     const id = identity.publicKey;
-    const certificate = await certify(root.privateKey, { account: "ann", id, kind });
+    const own = await certify(root.privateKey, { account: "ann", id, kind });
+    const certificate = controlled ? await certify(root.privateKey, { account: "ann", id, kind, controlled }) : own;
     const home = mkdtempSync(join(tmpdir(), "veynode-devices-"));
     const store = new AccountStore(home);
     const signIn = (members: { name: string; certificate: Certificate }[]) => {
@@ -79,7 +81,7 @@ async function account() {
         passkeys: [],
       };
       const gateway = `http://127.0.0.1:${relay.port}`;
-      store.set({ gateway, account: "ann", identity, certificate, directory } as unknown as SignedIn);
+      store.set({ gateway, account: "ann", identity, certificate: own, directory } as unknown as SignedIn);
     };
     signIn([]);
     let port = 0;
@@ -226,4 +228,17 @@ test("a message with an address that signs somebody in is not packed, and one wi
   expect(isPacked("https://a.test/hidden?q=overflow+hidden", "https://a.test/#")).toBe(true);
   expect(isPacked("https://a.test/", "http://localhost:8888/tree?token=1f")).toBe(false);
   expect(isPacked("https://ann:1f@a.test/")).toBe(false);
+});
+
+test("no computer lets in one that is only controlled, whatever that one and the relay say", async () => {
+  const { add } = await account();
+  const [mac, eve] = [await add("Mac"), await add("Eve", "computer", true)];
+  await tell([mac, eve], [mac, eve]);
+  expect(await page(eve, mac, "hello").first).toBe("closed");
+  expect(await page(mac, eve, "hello").first).toBe("Eve to 7: hello");
+  // Not over the connection that is there now, and not in the local network either.
+  expect(await page(eve, mac, "hello").first).toBe("closed");
+  eve.store.setAddresses(mac.id, [`127.0.0.1:${mac.port()}`]);
+  expect(await page(eve, mac, "hello").first).toBe("closed");
+  expect(mac.heard).toEqual([]);
 });

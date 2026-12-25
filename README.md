@@ -170,6 +170,7 @@ Make an account at [veynode.com/next](https://veynode.com/next). It shows a line
 ```bash
 vn login vn_…   # with a login code from the web app
 vn login        # opens a page in the browser, where you sign in and add it
+vn login --host-only   # as above, only to be controlled: it can use none of your other devices
 ```
 
 For your phone, press Set up beside Your phone in the list on the computer, or the phone in Settings, Account. Scan the code with its camera, and press Let in on the computer: there is nothing to type on the phone.

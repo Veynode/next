@@ -1,4 +1,4 @@
-import { readLogin } from "@veynode/link";
+import { readControlled, readLogin, writeControlled } from "@veynode/link";
 import { GATEWAY } from "@veynode/protocol";
 
 import { type Options, Usage } from "./arguments";
@@ -12,9 +12,12 @@ export type Login = {
   gateway: string;
   name?: string | undefined;
   yes: boolean;
+  /** Only to be controlled. A code says that too. */
+  controlled: boolean;
 };
 
 const NOTHING = "Nothing was changed";
+const FULL = "This code lets a computer use your others too";
 const LOOPBACK = /^(localhost|127\..*|\[::1\])$/;
 
 /**
@@ -25,13 +28,17 @@ export function readWish(words: string[], options: Options, usual: string, env =
   const { name, server, yes = false } = options;
   if (name !== undefined && !name.trim()) throw new Usage("--name needs a name for this computer");
   const text = words.join(" ") || env.VEYNODE_LOGIN_CODE;
-  const login = text ? readLogin(text) : undefined;
+  const full = text ? readLogin(text) : undefined;
+  const login = full ?? (text ? readControlled(text) : undefined);
   if (text && !login)
     throw new Usage("This is not a login code. Copy all of it: Settings, Computers in the web app shows one");
+  if (full && options["host-only"])
+    throw new Usage(`${FULL}. Make one with "Only to be controlled" switched on, or leave --host-only out`);
   // A line without a gateway is from veynode.com, also on a computer that has one of its own.
   const named = login && !env.VEYNODE_ACCOUNT_URL ? (login.gateway ?? GATEWAY) : login?.gateway;
   const gateway = server === undefined ? (named ?? usual) : addressOf(server);
-  return { ...{ gateway, name, yes }, code: login && `${login.code}.${login.secret}` };
+  const code = full ? `${full.code}.${full.secret}` : login && writeControlled({ ...login, gateway: undefined });
+  return { ...{ gateway, name, yes, code }, controlled: options["host-only"] ?? (login !== undefined && !full) };
 }
 
 /**
@@ -58,34 +65,50 @@ export async function login(
   const now = await ask("account/read", {});
   const whose = async (code: string) => {
     try {
-      return (await ask("account/peek", { code, gateway })).email;
+      return await ask("account/peek", { code, gateway });
     } catch (error) {
       // The line may have been pasted twice, and a code is good once.
       throw now ? new Error(`This computer is in ${now.email}'s account. ${(error as Error).message}`) : error;
     }
   };
-  const next = code === undefined ? undefined : await whose(code);
-  if (now && (next === undefined || (next === now.email && gateway === now.gateway))) {
+  const known = code === undefined ? undefined : await whose(code);
+  const next = known?.email;
+  const isSame = now && (next === undefined || (next === now.email && gateway === now.gateway));
+  // Without a code and without --host-only nobody has asked for the other kind.
+  const isOther = now && (wish.controlled ? !now.controlled : now.controlled === true && code !== undefined);
+  if (now && isSame && !isOther) {
     await setName();
     return `This computer is in ${now.email}'s account already. To take it out: vn logout`;
   }
+  const change = !isSame
+    ? `Move it to ${next}'s?`
+    : wish.controlled
+      ? "Have it only controlled from now on?"
+      : "It is only controlled. Let it use your other computers too?";
   if (now && !yes && !person)
-    throw new Error(`This computer is in ${now.email}'s account. ${NOTHING}. To move it to ${next}'s, add --yes`);
+    throw new Error(`This computer is in ${now.email}'s account. ${change} ${NOTHING}. To do it, add --yes`);
   // Whoever pastes a code has said already that they want this: only what they may not know is asked.
   if (now && person && !yes) {
-    const question = `This computer is in ${now.email}'s account. Move it to ${next}'s? The chats here stay.`;
+    const question = `This computer is in ${now.email}'s account. ${change} The chats here stay.`;
     if (!(await agrees(person, question))) throw new Error(`${NOTHING}. The code stays good until its time is up`);
   }
-  if (now) await ask("account/sign_out", {});
 
   const handed = code ?? (await onPage(gateway, wish.name));
-  const email = next ?? (await whose(handed));
+  const { email, controlled } = known ?? (await whose(handed));
+  // A page of an older gateway does not know the wish.
+  if (wish.controlled && !controlled) throw new Error(`${FULL}. ${NOTHING}. Your gateway has to be updated first`);
   // Whoever saw the address of the page can hand over a code too, of an account of their own.
-  if (next === undefined && !yes && !(await agrees(person!, `Add this computer to ${email}'s account?`)))
+  if (
+    next === undefined &&
+    !yes &&
+    !(await agrees(person!, `Add this computer to ${email}'s account${controlled ? ", only to be controlled" : ""}?`))
+  )
     throw new Error(NOTHING);
+  if (now) await ask("account/sign_out", {});
   await setName();
   await ask("account/join", { code: handed, gateway });
-  return `This computer is in ${email}'s account now. Reach it at ${gateway}\nTo take it out again: vn logout`;
+  const how = controlled ? ", only to be controlled: it uses none of your other devices" : "";
+  return `This computer is in ${email}'s account now${how}. Reach it at ${gateway}\nTo take it out again: vn logout`;
 }
 
 export async function logout(yes: boolean, person: Person | undefined, ask: AskNode): Promise<string> {

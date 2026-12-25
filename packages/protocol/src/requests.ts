@@ -581,6 +581,11 @@ const requestSchemas = {
   "account/forgot": z.object({ email: accountEmail, gateway }),
   /** A code that signs one more computer in, for ten minutes. `code`: all that follows `vn login`. */
   "account/login_code": z.object({}),
+  /**
+   * The same for a computer that is to be only controlled: the others can use it, and it none of them. An own request, as
+   * a node that does not know of it must not answer with a code that gives the whole account away.
+   */
+  "account/controlled_code": z.object({}),
   /** What a phone scans to be let in, for ten minutes, and then whether one has scanned it: null until then. */
   "account/show_scan": z.object({}),
   "account/scanned": z.object({ key: z.string() }),

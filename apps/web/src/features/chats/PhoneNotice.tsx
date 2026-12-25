@@ -18,7 +18,7 @@ export function PhoneNotice() {
   useEffect(() => {
     if (hasAnother) setOffered(true)
   }, [hasAnother, setOffered])
-  if (account === undefined || hasAnother) return null
+  if (account === undefined || account?.controlled || hasAnother) return null
   return (
     <SidebarFooter className="flex-none px-2 pb-2 group-data-[collapsible=icon]:hidden">
       <Notice>

@@ -2,6 +2,7 @@ import {
   certify,
   createHandedKey,
   createIdentity,
+  createLoginSecret,
   createKeptIdentity,
   createShortLogin,
   createRecoveryCode,
@@ -17,14 +18,19 @@ import {
   keysOfPasskey,
   keysOfPassword,
   halvesOfLogin,
+  lettersOfNames,
   openForLogin,
+  openInvited,
   openName,
   openSignIn,
   passwordProblem,
+  placeOfInvited,
+  readKeyOfNames,
   type PasswordKeys,
   RENEW_MS,
   sealForLogin,
   sealHanded,
+  sealInvited,
   sealName,
   sealSignIn,
   sign,
@@ -37,6 +43,7 @@ import {
 import {
   type AskingDevice,
   type Certificate,
+  controlledWords,
   type Device,
   type DeviceKind,
   type deviceRequests,
@@ -51,13 +58,14 @@ import {
 } from "@veynode/protocol";
 
 import { type Answer, Ask, Refused } from "./gateway-ask";
-import { type LoginCode, readGateway, readLogin, writeLogin } from "./login-line";
+import { type LoginCode, readControlled, readGateway, readLogin, writeControlled, writeLogin } from "./login-line";
 import { readAsker, SCAN_MS, scanPage } from "./page-login";
 
 /** What a device keeps of the account it is signed in to. */
 export type SignedIn = {
   /** The address of the gateway. */
   gateway: string;
+  /** Of its session. A computer that is only controlled has none, and this is what its gateway knows it by instead. */
   token: string;
   account: string;
   email: string;
@@ -70,9 +78,10 @@ export type SignedIn = {
   directory: Directory;
   /**
    * A computer has the root key itself. A browser has what opens it, in keys that no script can read: the copy that the
-   * gateway has, or, where nobody typed the password, `sealed`, a copy of its own.
+   * gateway has, or, where nobody typed the password, `sealed`, a copy of its own. One that is only controlled has the key
+   * of the names, and nothing that lets anybody in.
    */
-  keys: { root: string } | { wrap: CryptoKey; names: CryptoKey; sealed?: string };
+  keys: { root: string } | { nameKey: string } | { wrap: CryptoKey; names: CryptoKey; sealed?: string };
 };
 
 export type AccountClientOptions = {
@@ -101,6 +110,15 @@ type Pending = { ask: Ask; email: string; keys: PasswordKeys } & (
 );
 type User = { user: { id: string; email: string } };
 
+/** What a computer that is only controlled gets, by its code. `root`: the public half. */
+type Invited = Pick<SignedIn, "account" | "email" | "root" | "certificate"> & {
+  identity: { publicKey: string; privateKey: string };
+  nameKey: string;
+};
+
+const CONTROLLED = "This computer is only controlled. Do that on another one of your devices";
+/** The gateway keeps what it hands over so long. */
+const INVITED_MS = 10 * 60_000;
 const SIGNED_OUT = "You are signed out. Sign in again";
 /** As many as a list of the removed may have. */
 const MOST_REMOVED = 1000;
@@ -116,7 +134,7 @@ export class AccountClient {
   #news = 0;
   /** What was shown to be scanned, by its key. */
   readonly #shown = new Map<string, { until: number; open: (sealed: string) => Promise<string | undefined> }>();
-  #names: { root: string; key: Promise<CryptoKey> } | undefined;
+  #names: { from: string; key: Promise<CryptoKey> } | undefined;
 
   constructor(private readonly options: AccountClientOptions) {}
 
@@ -134,20 +152,27 @@ export class AccountClient {
     const now = this.#now;
     if (!now) return null;
     const { email, gateway, identity, directory } = now;
+    const controlled = isControlled(now);
     const passkeys = directory.passkeys.map(({ credential, name, made }) => ({ id: credential, name, made }));
-    return { email, gateway, here: identity.publicKey, devices: await this.devices(), passkeys };
+    return {
+      ...{ email, gateway, here: identity.publicKey, devices: await this.devices(), passkeys },
+      ...(controlled && { controlled, passkeys: [] }),
+    };
   }
 
-  /** Those it heard of last. */
+  /** Those it heard of last. One that is only controlled has no use for the others. */
   async devices(): Promise<Device[]> {
     const now = this.#now;
     if (!now) return [];
     const names = await this.#keyOfNames(now);
     return await Promise.all(
-      now.directory.devices.map(async ({ certificate, name, seen, online }) => {
-        const { id, kind } = certificate.claims;
-        return { id, kind, seen, online, name: (await openName(name, names)) ?? "Unknown" };
-      }),
+      now.directory.devices
+        .filter(({ certificate }) => !isControlled(now) || certificate.claims.id === now.identity.publicKey)
+        .map(async ({ certificate, name, seen, online }) => {
+          const { id, kind, controlled } = certificate.claims;
+          const device = { id, kind, seen, online, name: (await openName(name, names)) ?? "Unknown" };
+          return { ...device, ...(controlled && { controlled }) };
+        }),
     );
   }
 
@@ -247,7 +272,7 @@ export class AccountClient {
   }
 
   async #makeLogin(): Promise<{ login: LoginCode; short: string | undefined; until: number }> {
-    const { ask, gateway } = this.#signedIn();
+    const { ask, gateway } = this.#whole();
     const short = createShortLogin();
     const { code, secret } = halvesOfLogin(short);
     const sealed = await sealForLogin(await this.#root(), secret);
@@ -257,9 +282,27 @@ export class AccountClient {
     return { login, short: said.code === code ? short : undefined, until: said.expiresAt };
   }
 
+  /** For a computer that is to be only controlled: it gets keys that are made here, and never the root key. */
+  async controlledCode(): Promise<Results["account/controlled_code"]> {
+    const { ask, gateway, account, email, root: publicKey } = this.#whole();
+    const root = await this.#root();
+    // Not one that a browser keeps: it is to be sent.
+    const identity = (await createIdentity()) as Invited["identity"];
+    const about = { account, id: identity.publicKey, kind: "computer", controlled: true } as const;
+    const invited: Invited = {
+      ...{ account, email, root: publicKey, identity },
+      certificate: await certify(root, about),
+      nameKey: await lettersOfNames(root),
+    };
+    const secret = createLoginSecret();
+    const sealed = await sealInvited(JSON.stringify(invited), secret);
+    await ask.post("/api/login/hand", { to: await placeOfInvited(secret), sealed });
+    return { code: writeControlled({ secret, gateway }), until: Date.now() + INVITED_MS };
+  }
+
   /** For a phone to scan: see `askByScan`. */
   async showScan(): Promise<Results["account/show_scan"]> {
-    const { gateway } = this.#signedIn();
+    const { gateway } = this.#whole();
     const { publicKey: key, open } = await createHandedKey();
     for (const [shown, { until }] of this.#shown) if (until < Date.now()) this.#shown.delete(shown);
     const until = Date.now() + SCAN_MS;
@@ -271,7 +314,7 @@ export class AccountClient {
   async scanned({ key }: Params<"account/scanned">): Promise<AskingDevice | null> {
     const shown = this.#shown.get(key);
     if (!shown) throw new Error("This code is not good any more. Show a new one");
-    const { said } = await this.#signedIn()
+    const { said } = await this.#whole()
       .ask.post<HandedLogin>("/api/login/asked", { to: key })
       .catch((error: unknown) => {
         if (!(error instanceof Refused && error.status === 404)) throw error;
@@ -281,18 +324,22 @@ export class AccountClient {
   }
 
   /** Lets in the device that asks with this key, where `vn login` or a phone waits: see `askOnPage` and `askByScan`. */
-  async letIn({ key }: Params<"account/let_in">): Promise<void> {
+  async letIn({ key, controlled = false }: { key: string; controlled?: boolean }): Promise<void> {
     // Nobody sees it, and the one that waits may be too old for a short one.
-    const { login } = await this.#makeLogin();
-    await this.#signedIn().ask.post("/api/login/hand", { to: key, sealed: await sealHanded(writeLogin(login), key) });
+    const code = controlled ? (await this.controlledCode()).code : writeLogin((await this.#makeLogin()).login);
+    await this.#whole().ask.post("/api/login/hand", { to: key, sealed: await sealHanded(code, key) });
   }
 
-  async peek({ code, gateway }: Params<"account/peek">): Promise<{ email: string }> {
+  async peek({ code, gateway }: Params<"account/peek">): Promise<Results["account/peek"]> {
+    const controlled = readControlled(code);
+    if (controlled) return { email: (await this.#invited(controlled, gateway)).email, controlled: true };
     const { email } = await this.#peek(code, gateway);
     return { email };
   }
 
   async join({ code, gateway }: Params<"account/join">): Promise<void> {
+    const controlled = readControlled(code);
+    if (controlled) return await this.#joinControlled(await this.#invited(controlled, gateway));
     const { ask, account, email, root, login } = await this.#peek(code, gateway);
     const { token } = await ask.post("/api/auth/login-code/redeem", { code: login });
     const signedIn = ask.with(token);
@@ -303,7 +350,7 @@ export class AccountClient {
   }
 
   async changePassword({ current, password, others }: Params<"account/change_password">): Promise<void> {
-    const { ask, email } = this.#signedIn();
+    const { ask, email } = this.#whole();
     const problem = passwordProblem(password, email);
     if (problem) throw new Error(problem);
     const before = await keysOfPassword(email, current);
@@ -323,7 +370,7 @@ export class AccountClient {
   }
 
   async recoveryCode(): Promise<{ code: string }> {
-    const { ask, account } = this.#signedIn();
+    const { ask, account } = this.#whole();
     const root = await this.#root();
     const anchor = await anchorOf(ask);
     return { code: await replaceRecovery(ask, account, root, anchor.recoveryWrappedRoot) };
@@ -360,7 +407,7 @@ export class AccountClient {
   }
 
   async delete({ password }: Params<"account/delete">): Promise<{ mailed: boolean }> {
-    const { ask, email } = this.#signedIn();
+    const { ask, email } = this.#whole();
     const { authKey } = await keysOfPassword(email, password);
     const { said } = await ask.post<{ message: string }>("/api/auth/delete-user", { password: authKey });
     const mailed = /sent/i.test(said.message);
@@ -370,7 +417,7 @@ export class AccountClient {
 
   /** `secret`: what the passkey answers to `PASSKEY_INPUT`. `credential`: its id. */
   async addPasskey(passkey: { secret: Uint8Array<ArrayBuffer>; credential: string; name: string; password: string }) {
-    const { ask, email } = this.#signedIn();
+    const { ask, email } = this.#whole();
     const keys = await keysOfPassword(email, passkey.password);
     const root = await openTyped(ask, email, keys);
     const { id, key } = await keysOfPasskey(passkey.secret);
@@ -382,7 +429,7 @@ export class AccountClient {
   }
 
   async removePasskey({ id }: Params<"account/remove_passkey">): Promise<void> {
-    await this.#tell(this.#signedIn().ask, "/api/passkeys/remove", { credential: id });
+    await this.#tell(this.#whole().ask, "/api/passkeys/remove", { credential: id });
   }
 
   async signInWithPasskey(passkey: { secret: Uint8Array<ArrayBuffer>; account: string }): Promise<SignedInAs> {
@@ -422,6 +469,13 @@ export class AccountClient {
     const now = this.#now;
     if (!now) throw new Error(SIGNED_OUT);
     return { ...now, ask: this.#ask(now.gateway, now.token) };
+  }
+
+  /** Not for a computer that is only controlled. It is said here: the gateway would only call it signed out. */
+  #whole(): SignedIn & { ask: Ask } {
+    const now = this.#signedIn();
+    if (isControlled(now)) throw new Error(CONTROLLED);
+    return now;
   }
 
   #lost(): Extract<Pending, { state: "key-lost" }> {
@@ -517,11 +571,43 @@ export class AccountClient {
     return { state: "in" };
   }
 
+  /** What a code for a computer that is only controlled leads to. */
+  async #invited({ secret, gateway }: { secret: string; gateway: string | undefined }, server?: string) {
+    const ask = this.#ask(server ?? gateway);
+    const { said } = await ask.post<HandedLogin>("/api/login/take", { to: await placeOfInvited(secret) });
+    const text = said && (await openInvited(said.sealed, secret));
+    if (!text) throw new Error("This login code is not valid any more. Make a new one");
+    return { ask, ...(JSON.parse(text) as Invited) };
+  }
+
+  async #joinControlled({ ask, nameKey, ...invited }: Invited & { ask: Ask }): Promise<void> {
+    if (this.options.kind !== "computer") throw new Error("This code is for a computer");
+    const { account, root, identity, certificate } = invited;
+    const token = createLoginSecret();
+    const name = await sealName(this.options.name(), await readKeyOfNames(nameKey));
+    const signed = await signedBy(identity, "/api/controlled", account, token);
+    const { said } = await ask
+      .post<Directory>("/api/controlled", { certificate, name, ...signed })
+      .catch((error: unknown) => {
+        if (!(error instanceof Refused)) throw error;
+        if (error.status === 404)
+          throw new Error("This gateway is too old for that. It has to be updated first", { cause: error });
+        if (error.status === 401)
+          throw new Error("This login code is not valid any more. Make a new one", { cause: error });
+        throw error;
+      });
+    const directory = await checked({ account, root }, said);
+    const before = this.#now && this.#signedIn();
+    this.options.store.set({ ...invited, gateway: ask.gateway, token, directory, keys: { nameKey } });
+    this.#pending = undefined;
+    if (before) await leave(before);
+  }
+
   async #register(): Promise<void> {
     const now = this.#signedIn();
     const { ask, account, identity, directory } = now;
     let { certificate } = now;
-    if (certificate.claims.until - Date.now() < RENEW_MS) {
+    if (!isControlled(now) && certificate.claims.until - Date.now() < RENEW_MS) {
       const { kind } = this.options;
       certificate = await certify(await this.#root(), { account, id: identity.publicKey, kind });
     }
@@ -530,7 +616,12 @@ export class AccountClient {
     const before = directory.devices.find((one) => one.certificate.claims.id === identity.publicKey)?.name;
     // Sealed again it looks like another one, and the gateway would tell all the others.
     const isSame = before !== undefined && (await openName(before, names)) === name;
-    await this.#tell(ask, "/api/devices", { certificate, name: isSame ? before : await sealName(name, names) });
+    const about = { certificate, name: isSame ? before : await sealName(name, names) };
+    if (isControlled(now)) {
+      const signed = await signedBy(identity, "/api/controlled", account, now.token);
+      return await this.#tell(ask, "/api/controlled", { ...about, ...signed });
+    }
+    await this.#tell(ask, "/api/devices", about);
     const after = this.#now;
     if (certificate !== now.certificate && after?.token === now.token)
       this.options.store.set({ ...after, certificate });
@@ -541,12 +632,13 @@ export class AccountClient {
     const before = this.#news;
     const { said } = await ask.post<Directory>(path, body);
     // The relay says every change, in order. So what it said while this answer was on its way is newer.
-    const told = ({ devices }: Directory) => (this.#news === before ? undefined : { devices });
+    const told = ({ devices }: Directory) => (this.#news === before ? undefined : { devices, controlled: undefined });
     await this.#take((directory) => ({ ...said, ...told(directory), ...known }), ask.token);
   }
 
   async #root(): Promise<string> {
     const { ask, keys, root: publicKey } = this.#signedIn();
+    if ("nameKey" in keys) throw new Error(CONTROLLED);
     if ("root" in keys) return keys.root;
     const root = keys.sealed
       ? await unwrapRoot(keys.sealed, keys.wrap)
@@ -573,7 +665,9 @@ export class AccountClient {
 
   #keyOfNames({ keys }: SignedIn): Promise<CryptoKey> {
     if ("names" in keys) return Promise.resolve(keys.names);
-    if (this.#names?.root !== keys.root) this.#names = { root: keys.root, key: keyOfNames(keys.root) };
+    const from = "root" in keys ? keys.root : keys.nameKey;
+    if (this.#names?.from !== from)
+      this.#names = { from, key: "root" in keys ? keyOfNames(from) : readKeyOfNames(from) };
     return this.#names.key;
   }
 
@@ -593,8 +687,28 @@ export class AccountClient {
   }
 }
 
-async function leave({ ask, identity }: SignedIn & { ask: Ask }): Promise<void> {
+const isControlled = ({ certificate }: SignedIn): boolean => certificate.claims.controlled === true;
+
+/** What goes with what a computer asks that is only controlled. */
+async function signedBy(
+  { publicKey: id, privateKey }: Identity,
+  path: Parameters<typeof controlledWords>[0],
+  account: string,
+  session: string,
+) {
+  const at = Date.now();
+  const words = new TextEncoder().encode(controlledWords(path, { account, id, session, at }));
+  return { session, at, proof: await sign(privateKey, words) };
+}
+
+async function leave(before: SignedIn & { ask: Ask }): Promise<void> {
+  const { ask, identity, account, token } = before;
   try {
+    if (isControlled(before)) {
+      const signed = await signedBy(identity, "/api/controlled/leave", account, token);
+      await ask.post("/api/controlled/leave", { account, id: identity.publicKey, ...signed });
+      return;
+    }
     await ask.post("/api/devices/leave", { id: identity.publicKey });
     await ask.post("/api/auth/sign-out", {});
   } catch (error) {
@@ -671,7 +785,9 @@ async function checked(
   now: Pick<SignedIn, "account" | "root"> & Partial<Pick<SignedIn, "directory">>,
   said: Directory,
 ): Promise<Directory> {
-  const { devices, removals, passkeys } = directorySchema.parse(said);
+  const { controlled = [], removals, passkeys, ...all } = directorySchema.parse(said);
+  // From here on they are among the others: each says of itself what it is.
+  const devices = [...all.devices, ...controlled];
   const before = now.directory?.removals ?? null;
   const isNewer = removals && removals.claims.serial > (before?.claims.serial ?? 0) && (await isSigned(now, removals));
   const removed = isNewer ? removals : before;

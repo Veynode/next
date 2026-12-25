@@ -5,13 +5,38 @@ import { GlobeIcon, KeyRoundIcon, PlusIcon, SmartphoneIcon, UserIcon } from "luc
 
 import { useNodes } from "../../data/node"
 import { useAppNavigator } from "../../navigation"
+import { ONLY_CONTROLLED } from "../../shell/account"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { InAccount, useAccountChange } from "./InAccount"
 import { addPasskeyQuery } from "./queries"
 import { Row, RowActions, Rows, Section } from "./Rows"
 
 /** The person's account and where they are signed in, or the way in. */
-export const AccountView = () => <InAccount>{(account) => <SignedIn {...account} />}</InAccount>
+export const AccountView = () => (
+  <InAccount>{(account) => (account.controlled ? <Controlled {...account} /> : <SignedIn {...account} />)}</InAccount>
+)
+
+const gatewayOf = (gateway: string) => gateway !== GATEWAY && gateway.replace(/^https?:\/\//, "")
+
+/** What is left on a computer that is only controlled: the rest needs a device that may use the others. */
+function Controlled({ email, gateway }: MyAccount) {
+  const leaving = useAccountChange("account/sign_out")
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Rows>
+        <Row icon={<UserIcon />} name={email} detail={gatewayOf(gateway)}>
+          <RowActions of={email}>
+            <DropdownMenuItem onClick={() => leaving.mutate({})}>Sign out</DropdownMenuItem>
+          </RowActions>
+        </Row>
+      </Rows>
+      <p className="px-3 text-sm text-muted-foreground">
+        This computer is only controlled: your other devices use it, and it can use none of them. Change the account on
+        one of those.
+      </p>
+    </div>
+  )
+}
 
 function SignedIn({ email, gateway, devices, here, passkeys }: MyAccount) {
   const navigator = useAppNavigator()
@@ -19,7 +44,7 @@ function SignedIn({ email, gateway, devices, here, passkeys }: MyAccount) {
   return (
     <div className="flex flex-col gap-5">
       <Rows>
-        <Row icon={<UserIcon />} name={email} detail={gateway !== GATEWAY && gateway.replace(/^https?:\/\//, "")}>
+        <Row icon={<UserIcon />} name={email} detail={gatewayOf(gateway)}>
           <RowActions of={email}>
             <DropdownMenuItem onClick={() => navigator.openOverlay("password")}>Change password</DropdownMenuItem>
             <DropdownMenuItem onClick={() => navigator.openOverlay("recovery-code")}>
@@ -76,9 +101,10 @@ function DeviceRow({ device, isThis }: { device: Device; isThis: boolean }) {
         )
       }
       name={name}
-      detail={
-        isThis && isBrowser ? "This browser" : place?.isHere ? "This computer" : `Last seen ${dayOf(device.seen)}`
-      }
+      detail={[
+        isThis && isBrowser ? "This browser" : place?.isHere ? "This computer" : `Last seen ${dayOf(device.seen)}`,
+        ...(device.controlled ? [ONLY_CONTROLLED] : []),
+      ].join(" · ")}
     >
       {!isThis && (
         <RowActions of={name}>
