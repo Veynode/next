@@ -33,6 +33,18 @@ export function scalesOf(picture: Size, fit: Size, stage: Size): { double: numbe
   return { double, most: Math.max(double, picture.width / fit.width) }
 }
 
+/** So many times as high as wide is a screenshot of a whole page, which is read. */
+const LONG = 3
+/** As wide as that is on a wide screen. */
+const READING_PX = 960
+
+/** The scale a picture is shown with at first: all of it, but a long one as wide as it can be read. */
+export function homeOf(picture: Size, fit: Size, stage: Size, grow: boolean): number {
+  if (picture.height < picture.width * LONG) return 1
+  const scale = Math.min(stage.width, READING_PX, grow ? Infinity : picture.width) / fit.width
+  return scale >= 1.5 ? scale : 1
+}
+
 /** How far the middle of the picture may be from the stage's, so that no edge comes in further than it has to. */
 export function reachOf(fit: Size, stage: Size, scale: number): Point {
   return {
@@ -130,4 +142,48 @@ export class Speedometer {
     const ms = time - first.time
     return { x: (last.x - first.x) / ms, y: (last.y - first.y) / ms }
   }
+}
+
+type Wheel = Pick<WheelEvent, "deltaX" | "deltaY" | "deltaMode"> & { wheelDeltaX?: number; wheelDeltaY?: number }
+
+/** Whether this is a click of a mouse's wheel. A trackpad says three times its px, or some odd number. */
+export function isNotch({ deltaX, deltaY, deltaMode, wheelDeltaX = 0, wheelDeltaY = 0 }: Wheel): boolean {
+  if (deltaMode !== 0) return true
+  const [delta, told] = deltaX === 0 ? [deltaY, wheelDeltaY] : [deltaX, wheelDeltaX]
+  return (deltaX === 0 || deltaY === 0) && told !== 0 && told % 120 === 0 && told !== delta * -3
+}
+
+const NOTCH = { told: 120, px: 100, lines: 3 }
+/** How many clicks of the wheel that was, to the right and down. */
+export function notchesOf({ deltaX, deltaY, deltaMode, wheelDeltaX = 0, wheelDeltaY = 0 }: Wheel): Point {
+  // A mouse on a Mac says few px for a click, but always 120.
+  const of = (delta: number, told: number) =>
+    clamp(told === 0 ? delta / (deltaMode === 0 ? NOTCH.px : NOTCH.lines) : -told / NOTCH.told, -5, 5)
+  return { x: of(deltaX, wheelDeltaX), y: of(deltaY, wheelDeltaY) }
+}
+
+/** Of what is left of its way Chrome goes the same part in each ms when it glides to a snap point after a flick. */
+const SNAP_RATE = -Math.log(0.92) / 16
+/** It aims so many px past the point, not to creep at the end (`SnapFlingCurve` in Chromium). */
+const SNAP_PAST = 11
+
+type Place = { at: number; time: number }
+
+/**
+ * Whether these places, one for each frame, are on Chrome's way to `goal`: then the fingers are gone, which it does not
+ * say. No finger slows down just like that for four frames. One that was on that way already (`goesOn`) only has to be
+ * about there: a frame may come late.
+ */
+export function snapsTo(goal: number, places: readonly Place[], goesOn = false): boolean {
+  const seen = places.slice(goesOn ? -2 : -4)
+  if (seen.length < (goesOn ? 2 : 4)) return false
+  return seen.slice(1).every(({ at, time }, i) => {
+    const before = seen[i]!
+    const towards = Math.sign(goal - before.at)
+    const [was, is] = [before.at, at].map((one) => (goal - one) * towards + SNAP_PAST) as [number, number]
+    const due = was * Math.exp(-SNAP_RATE * (time - before.time))
+    const [step, dueStep] = [was - is, was - due]
+    if (goesOn) return step > 0 && step >= dueStep * 0.3 - 3 && step <= dueStep * 2.2 + 3
+    return step > 0 && Math.abs(step - dueStep) <= 0.75 + dueStep * 0.05
+  })
 }

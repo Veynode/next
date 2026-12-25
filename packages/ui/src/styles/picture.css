@@ -110,6 +110,34 @@
   max-width: none;
   margin: auto;
 }
+/* What two fingers on a trackpad scroll, over the pictures and with nothing to see in it: a page for each picture, and in
+   that as much as there is of it. One swipe is one page, and it settles once the fingers are lifted. */
+[data-slot="picture-track"] {
+  position: absolute;
+  z-index: 2; /* over the picture that is compared */
+  inset: 0;
+  display: flex;
+  overflow: scroll hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  & > div {
+    flex: 0 0 100%;
+    height: 100%;
+    overflow: auto;
+    scroll-snap-type: y mandatory;
+    scrollbar-width: none;
+  }
+  /* In each page what a picture is pulled down by, and the picture. */
+  & > div > div:last-child {
+    min-height: 100%;
+  }
+  & > div,
+  & > div > div {
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+}
 /* Not while it lies still: a layer keeps the sharpness it was made with. */
 [data-slot="picture-viewer"][data-moving] img {
   will-change: transform;
@@ -131,7 +159,8 @@
   text-align: center;
 }
 
-/* The bars: gone with the black as the picture is pulled away. */
+/* The bars: gone with the black as the picture is pulled away. Each thing in them has its own dark ground, which shows on
+   any picture and leaves the rest of it as bright as it is. Only a phone's clock has a shade, as high as that is. */
 [data-slot="picture-bar"] {
   position: absolute;
   inset: 0 0 auto;
@@ -140,24 +169,46 @@
   align-items: center;
   padding: calc(8px + var(--stack-inset-top, 0px)) calc(8px + var(--stack-inset-right, 0px)) 24px
     calc(8px + var(--stack-inset-left, 0px));
-  background: linear-gradient(to bottom, rgb(0 0 0 / 0.55), transparent);
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.45), transparent) top / 100% var(--stack-inset-top, 0px)
+    no-repeat;
   pointer-events: none;
 }
 [data-slot="picture-bar"] > :last-child {
   justify-self: end;
 }
 /* `data-size`: over the size that components.css gives a button, which is not the same for all of these. */
-[data-slot="picture-bar"] button[data-size] {
+[data-slot="picture-viewer"] :is([data-slot="picture-bar"], [data-slot="picture-tools"]) button[data-size] {
   width: var(--picture-button, 44px);
   height: var(--picture-button, 44px);
   border-radius: var(--corner-round);
   pointer-events: auto;
 }
+/* No blur: it would be made anew in each frame in which the picture moves. */
+:is(
+  :is([data-slot="picture-bar"], [data-slot="picture-tools"]) button[data-size],
+  [data-slot="picture-bar"] > span:not(:empty),
+  button[data-slot="picture-turn"]
+) {
+  background: rgb(48 48 48 / 0.75); /* also seen on the black beside a picture */
+  color: #fff;
+}
+@media (hover: hover) {
+  :is(
+    :is([data-slot="picture-bar"], [data-slot="picture-tools"]) button[data-size],
+    button[data-slot="picture-turn"]
+  ):hover {
+    background: rgb(80 80 80 / 0.85);
+  }
+}
+[data-slot="picture-bar"] > span:not(:empty) {
+  padding: 4px 12px;
+  border-radius: var(--corner-round);
+}
 [data-slot="picture-bar"] svg {
   width: 22px;
   height: 22px;
 }
-:is([data-slot="picture-bar"], [data-slot="picture-turn"]) {
+:is([data-slot="picture-bar"], [data-slot="picture-tools"], [data-slot="picture-turn"]) {
   opacity: var(--picture-bars, 1);
 }
 [data-slot="picture-turn"] {
@@ -172,6 +223,69 @@
 }
 [data-slot="picture-turn"][data-side="right"] {
   right: 16px;
+}
+/* What is done with a picture, where a thumb is. */
+[data-slot="picture-tools"] {
+  position: absolute;
+  bottom: calc(12px + var(--stack-inset-bottom, 0px));
+  left: 50%;
+  display: flex;
+  gap: 8px;
+  translate: -50%;
+}
+[data-slot="picture-tools"] svg {
+  width: 20px;
+  height: 20px;
+}
+[data-slot="picture-viewer"] [data-slot="picture-tools"] button[data-size]:not([data-size^="icon"]) {
+  width: auto;
+  padding-inline: 18px;
+}
+[data-slot="picture-tools"] button[aria-pressed="true"] {
+  background: #fff;
+  color: #000;
+}
+/* How large it is, for a moment, under the bar. */
+[data-slot="picture-scale"] {
+  position: absolute;
+  top: calc(60px + var(--stack-inset-top, 0px));
+  left: 50%;
+  padding: 4px 12px;
+  border-radius: var(--corner-round);
+  background: rgb(48 48 48 / 0.75);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  translate: -50%;
+  transition: opacity var(--dur-pop) var(--ease-out);
+  pointer-events: none;
+}
+[data-slot="picture-scale"][data-shown] {
+  opacity: 1;
+  transition: none;
+}
+[data-slot="picture-marks"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+/* Only what is for drawing is there then. */
+[data-slot="picture-viewer"][data-marking] [data-slot="picture-bar"] {
+  display: none;
+}
+/* The mouse lies still: nothing is over the picture. */
+[data-slot="picture-viewer"][data-idle]:not([data-marking]) {
+  cursor: none;
+  & :is([data-slot="picture-bar"], [data-slot="picture-tools"], [data-slot="picture-turn"]) {
+    opacity: 0;
+    transition: opacity 0.3s var(--ease-out);
+  }
+  & [data-slot="picture-stage"] {
+    cursor: none;
+  }
 }
 /* A finger has its own ways to do these. */
 @media (pointer: coarse) {

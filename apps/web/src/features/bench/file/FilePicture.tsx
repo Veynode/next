@@ -1,13 +1,15 @@
-import { useQuery } from "@tanstack/react-query"
+import { useQueries, useQuery } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import type { FileContent, Size } from "@veynode/protocol"
-import { PictureViewer, Spinner } from "@veynode/ui"
+import { PictureViewer, Spinner, type ViewerPicture } from "@veynode/ui"
 import { type MouseEvent, useMemo, useState } from "react"
 
-import { usePlace } from "../../../data/node"
+import { useAnySession, usePlace } from "../../../data/node"
+import { unsent } from "../../../data/unsent"
 import { useAppNavigator } from "../../../navigation"
 import { splitPath } from "../paths"
-import { fileQuery } from "../queries"
+import { fileQuery, listingQuery } from "../queries"
+import { folderIn, picturesBeside } from "./beside"
 
 type PictureFile = Extract<FileContent, { kind: "picture" }>
 
@@ -57,6 +59,7 @@ export function FilePicture({ sessionId, path, file }: { sessionId: string; path
 
 /** The picture in a file on the whole screen. The overlay is about `<session>:<path>`. */
 export const FilePictureOverlay: OverlayComponent = ({ overlay, close, closing, onGone }) => {
+  const navigator = useAppNavigator()
   const id = overlay.param ?? ""
   const cut = id.indexOf(":")
   const sessionId = id.slice(0, cut)
@@ -71,13 +74,34 @@ export const FilePictureOverlay: OverlayComponent = ({ overlay, close, closing, 
   const data = isWhole ? whole : copy
   // It is as large from the beginning.
   const size = data?.version === copy?.version ? copy?.of : undefined
-  const pictures = useMemo(
-    () =>
-      data?.kind === "picture"
-        ? [{ id, src: srcOf(data), isCopy: !isWhole, ...size, alt: path, name: splitPath(path)[0] }]
-        : [],
-    [data, isWhole, size, id, path],
-  )
+  const session = useAnySession(sessionId)
+  const folder = session && folderIn(session.cwd, path)
+  const { data: listing } = useQuery({
+    ...listingQuery(sessionId, [folder ?? ""]),
+    enabled: enabled && folder !== undefined,
+    // As the folder was when the viewer opened: a list that changes under a swipe loses its place.
+    staleTime: Number.POSITIVE_INFINITY,
+  })
+  const paths = picturesBeside(listing, path)
+  const at = paths.indexOf(path)
+  // The two beside it come in with a swipe: a copy is enough for that.
+  const near = [paths[at - 1], paths[at + 1]].filter((one) => one !== undefined)
+  const copies = useQueries({ queries: near.map((one) => ({ ...fileQuery(sessionId, one, "copy"), enabled })) })
+  const pictures: ViewerPicture[] = paths.flatMap((one): ViewerPicture[] => {
+    const own = { id: `${sessionId}:${one}`, alt: one, name: splitPath(one)[0] }
+    if (one === path) {
+      if (data?.kind === "picture") return [{ ...own, src: srcOf(data), isCopy: !isWhole, ...size }]
+      // What is wrong with it is said in its place.
+      return data || error ? [] : [{ ...own, src: undefined }]
+    }
+    const beside = copies[near.indexOf(one)]
+    const file = beside?.data
+    if (file?.kind === "picture") return [{ ...own, src: srcOf(file), isCopy: true, ...file.of }]
+    return [{ ...own, src: file || beside?.isError ? null : undefined, isCopy: true }]
+  })
+  const add = (file: File) => unsent.addMade(sessionId, file)
+  // A session that is a terminal has nobody to tell.
+  const isTalk = session?.agent !== undefined
   return (
     <PictureViewer
       pictures={pictures}
@@ -90,6 +114,9 @@ export const FilePictureOverlay: OverlayComponent = ({ overlay, close, closing, 
           .map((button) => button?.querySelector("img"))
           .find((img) => img && img.offsetWidth > 0)
       }
+      onTurn={(to) => navigator.openOverlay("file-picture", { param: to, replace: true })}
+      onAdd={isTalk ? add : undefined}
+      marked={isTalk ? { word: "Add to Context", take: add } : undefined}
       onClose={close}
       closing={closing}
       onGone={onGone}

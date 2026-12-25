@@ -45,6 +45,7 @@ export const overlays = {
   },
   "file-picture": {
     view: later(async () => (await import("./features/bench/file/FilePicture")).FilePictureOverlay, null),
+    paged: true,
     bare: true,
   },
   folder: { view: later(async () => (await import("./features/agents/FolderDialog")).FolderDialog, WAITING) },

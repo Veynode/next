@@ -1,11 +1,12 @@
 import { useQueries, useQuery } from "@tanstack/react-query"
-import { isUnsent, picturesOf, unsentPicturesOf } from "@veynode/chat"
+import { isUnsent, picturesOf, unsentId, unsentPicturesOf } from "@veynode/chat"
+import { attach } from "@veynode/chat/log"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { PictureViewer, type PictureViewerProps, Spinner } from "@veynode/ui"
 import { type ComponentProps, useCallback, useMemo } from "react"
 
 import { pictureQuery } from "../../../data/pictures"
-import { useUnsent } from "../../../data/unsent"
+import { unsent, useUnsent } from "../../../data/unsent"
 import { useAppNavigator } from "../../../navigation"
 import { useAll } from "../use-all"
 
@@ -16,7 +17,7 @@ export function useOpenPicture(chat: string): (id: string) => void {
 }
 
 type Props = ComponentProps<OverlayComponent>
-type Pictures = Pick<PictureViewerProps, "pictures" | "empty">
+type Pictures = Pick<PictureViewerProps, "pictures" | "empty" | "onAdd" | "marked">
 
 const GONE = "This picture is not in the chat any more"
 
@@ -45,22 +46,42 @@ function Sent(props: Shown) {
     const src = own?.data ?? copy.data
     return { ...picture, src: src ?? (copy.isError && (own?.isError ?? true) ? null : undefined), isCopy: !own?.data }
   })
-  return <Viewer {...props} pictures={pictures} empty={ready ? GONE : <Spinner />} />
+  const add = (file: File) => unsent.addMade(props.chat, file)
+  return (
+    <Viewer
+      {...props}
+      pictures={pictures}
+      empty={ready ? GONE : <Spinner />}
+      onAdd={add}
+      marked={{ word: "Add to Context", take: add }}
+    />
+  )
 }
 
 function Unsent(props: Shown) {
   const [{ attached }] = useUnsent(props.chat)
   const pictures = useMemo(() => unsentPicturesOf(attached), [attached])
-  return <Viewer {...props} pictures={pictures} empty={GONE} />
+  // It is in the message already: the one with the lines takes its place.
+  const take = async (file: File, id: string) => {
+    const one = attached.find((_, i) => unsentId(i) === id)
+    const made = await attach(file)
+    unsent.change(props.chat, (now) => ({
+      ...now,
+      attached: now.attached.flatMap((other) => (other === one ? made : [other])),
+    }))
+  }
+  return <Viewer {...props} pictures={pictures} empty={GONE} marked={{ word: "Done", take }} />
 }
 
-function Viewer({ chat, id, pictures, empty, close, closing, onGone }: Shown & Pictures) {
+function Viewer({ chat, id, pictures, empty, onAdd, marked, close, closing, onGone }: Shown & Pictures) {
   const navigator = useAppNavigator()
   return (
     <PictureViewer
       pictures={pictures}
       first={id}
       empty={empty}
+      onAdd={onAdd}
+      marked={marked}
       onTurn={(to) => navigator.openOverlay("picture", { param: `${chat}:${to}`, replace: true })}
       thumbOf={(of) =>
         document.querySelector<HTMLImageElement>(

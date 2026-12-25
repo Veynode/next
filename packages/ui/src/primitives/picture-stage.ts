@@ -4,9 +4,12 @@ import {
   give,
   giveScale,
   glided,
+  homeOf,
+  isNotch,
   leaves,
   mix,
   type Moving,
+  notchesOf,
   type Point,
   reachOf,
   restOf,
@@ -14,6 +17,7 @@ import {
   scalesOf,
   type Size,
   Speedometer,
+  snapsTo,
   sprung,
   turnOf,
   ungive,
@@ -36,14 +40,33 @@ const SIDE_PX = 64
 const GROUND_PX = 80
 const BARS_PX = 50
 /** How soon the springs are there, by the ms (see `sprung`). */
-const PACE = { turn: 0.016, zoom: 0.018, bounce: 0.012, fly: 0.02 }
+const PACE = { turn: 0.016, flick: 0.022, zoom: 0.018, bounce: 0.012, fly: 0.02 }
 /** Px in a ms: slower than the one nobody sees that it moves, slower than the other it stops. */
 const SEEN = 0.05
 /** What is around a picture is this much larger by its borders, in px. */
 const BORDERS = 3
 const STILL = 0.02
-/** For so long a wheel that turned to another picture does nothing more. */
-const WHEEL_REST_MS = 160
+/** A wheel or a pinch that says nothing for so long has ended. */
+const WHEEL_REST_MS = 120
+/**
+ * No browser says whether fingers that lie still in a pinch are on the trackpad or gone. What they left too small or too
+ * large stays for so long, or until the pointer moves, which takes one finger.
+ */
+const HOLD_MS = 500
+/** So long after the last bit of it a scroll is over. */
+const SCROLL_REST_MS = 150
+/** A scroll so long after the last wheel is the browser's own: the fingers are gone, and it settles. */
+const LIFTED_MS = 60
+/** How far a trackpad pulls a picture down, by the height of the stage. Let go past half of that, it goes back. */
+const PULLS = 1 / 3
+/** Pinched as small as this on a trackpad, the whole picture goes back to the page. */
+const PINCHED_AWAY = 0.75
+/** What a click of a mouse's wheel does: so much closer, or so far on in a long picture. */
+const NOTCH = { closer: 1.25, px: 120 }
+/** For so long it is said how large the picture is, once that has changed. */
+const TELL_MS = 900
+/** A mouse that lies still for so long has the buttons go. */
+const IDLE_MS = 2500
 
 /** One number that is set by a finger, or goes somewhere by itself. */
 class Track implements Moving {
@@ -62,6 +85,11 @@ class Track implements Moving {
 
   get moving(): boolean {
     return this.#to !== undefined
+  }
+
+  /** Where it will be, as far as that is known. */
+  get goal(): number {
+    return this.#to && "goal" in this.#to ? this.#to.goal : this.at
   }
 
   set(at: number): void {
@@ -118,6 +146,13 @@ export type StageOptions = {
   root: HTMLElement
   /** Has an `<img data-id>` for each picture near the one that is shown. */
   stage: HTMLElement
+  /**
+   * Over the pictures, with nothing in it to see: what two fingers on a trackpad scroll. The system does all of that, and
+   * the pictures go where it is. No page is told when the fingers are lifted, so none can do as well by itself.
+   */
+  track: HTMLElement
+  /** Says for a moment how large the picture is, against its own pixels. */
+  scale: HTMLElement
   /** The picture on the page that this one comes from and goes back to. */
   thumbOf: (id: string) => HTMLImageElement | null | undefined
   onTurn: (id: string) => void
@@ -156,6 +191,14 @@ export class PictureStage {
   #hidden: HTMLElement | undefined
   #leaving = false
   #closer = false
+  /** The picture that is where it is at first. Before its size is known that cannot be said. */
+  #placed: string | undefined
+  /** The scale it was last drawn with. */
+  #told: number | undefined
+  #telling: ReturnType<typeof setTimeout> | undefined
+  #idle: ReturnType<typeof setTimeout> | undefined
+  /** The one before is shown in the place of this one. */
+  #compares = false
 
   #pointers = new Map<number, Point>()
   #mode: Mode = "none"
@@ -166,7 +209,33 @@ export class PictureStage {
   #caught = false
   readonly #meter = new Speedometer()
   #tap: { point: Point; timer: ReturnType<typeof setTimeout> } | undefined
-  #wheel = { turned: 0, time: 0 }
+  /** What a wheel or a pinch on a trackpad does now, until it is quiet. `whole`: all of the picture was seen before. */
+  #wheel: { kind: "pinch"; at: Point; whole: boolean } | { kind: "notch" } | undefined
+  #wheelEnd: ReturnType<typeof setTimeout> | undefined
+  #scrolls: ReturnType<typeof setTimeout> | undefined
+  /**
+   * How far the pictures are behind the track. Browsers settle in a jerk of 0.15 s: the track then counts as there at once,
+   * and this runs out as softly as after a finger. What fingers scroll meanwhile is followed as ever.
+   */
+  readonly #lag = { row: new Track(0, 0.2, this.#still), pull: new Track(0, 0.2, this.#still) }
+  /**
+   * Where the track was last, and how far down its page was pulled. `goal`, `returns`: while it settles it counts as there,
+   * at that page or no longer pulled.
+   * `speed`: by the ms, how fast the pictures went with it.
+   */
+  #scrolled = {
+    left: 0,
+    pull: 0,
+    at: 0,
+    goal: undefined as number | undefined,
+    returns: false,
+    speed: { row: 0, pull: 0 },
+  }
+  #wheeled = 0
+  /** Its last frames. */
+  #places: { left: number; pull: number; time: number }[] = []
+  /** A pinch is quiet, with the picture where it cannot stay. */
+  #holds = false
   #pinched = 1
 
   #frame = 0
@@ -179,13 +248,36 @@ export class PictureStage {
   ) {
     this.#id = id
     const { stage, root } = options
+    // Before the track is laid: with no width it would stop at another picture.
+    this.#measure()
     const on = <E extends Event>(name: string, run: (event: E) => void) =>
       stage.addEventListener(name, run as (event: Event) => void, { signal: this.#stop.signal, passive: false })
     on("pointerdown", this.#onDown)
     on("pointermove", this.#onMove)
     on("pointerup", (event: PointerEvent) => this.#onUp(event, true))
     on("pointercancel", (event: PointerEvent) => this.#onUp(event, false))
-    on("wheel", this.#onWheel)
+    options.track.style.gap = `${GAP}px`
+    options.track.addEventListener("scroll", this.#onScroll, { signal: this.#stop.signal, capture: true })
+    // The browser's menu is for the picture below.
+    root.addEventListener(
+      "pointerdown",
+      ({ button, ctrlKey }) => {
+        if (button !== 2 && !ctrlKey) return
+        options.track.style.pointerEvents = "none"
+        setTimeout(() => options.track.style.removeProperty("pointer-events"), 300)
+      },
+      { signal: this.#stop.signal, capture: true },
+    )
+    // Also over the buttons.
+    root.addEventListener("wheel", this.#onWheel, { signal: this.#stop.signal, passive: false })
+    if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      const awake = { signal: this.#stop.signal }
+      // A page that changes under a mouse that lies still tells of a move by nothing.
+      root.addEventListener("pointermove", (e) => (e.movementX !== 0 || e.movementY !== 0) && this.#wake(), awake)
+      root.addEventListener("pointerdown", this.#wake, awake)
+      root.addEventListener("focusin", this.#wake, awake)
+      this.#wake()
+    }
     // A long press opens the browser's menu for the picture and takes the finger. A mouse keeps that menu.
     on("contextmenu", (event) => this.#pointers.size > 0 && this.#grow && event.preventDefault())
     // Safari on a Mac: two fingers on the trackpad. On a phone they are pointers.
@@ -196,9 +288,18 @@ export class PictureStage {
     on<GestureEvent>("gesturechange", (event) => {
       event.preventDefault()
       if (this.#pointers.size > 0) return
-      this.#scaleBy(event.scale / this.#pinched, this.#pointOf(event))
+      this.#pinch(event.scale / this.#pinched, this.#pointOf(event))
       this.#pinched = event.scale
     })
+    on("gestureend", (event) => {
+      event.preventDefault()
+      if (this.#wheel?.kind === "pinch") this.#endWheel()
+    })
+    root.addEventListener(
+      "pointermove",
+      (e) => this.#holds && (e.movementX !== 0 || e.movementY !== 0) && this.#endWheel(),
+      { signal: this.#stop.signal },
+    )
     const observer = new ResizeObserver(() => this.#resize())
     observer.observe(stage)
     this.#stop.signal.addEventListener("abort", () => observer.disconnect())
@@ -209,6 +310,10 @@ export class PictureStage {
     this.#stop.abort()
     cancelAnimationFrame(this.#frame)
     clearTimeout(this.#tap?.timer)
+    clearTimeout(this.#wheelEnd)
+    clearTimeout(this.#scrolls)
+    clearTimeout(this.#telling)
+    clearTimeout(this.#idle)
     this.#hide(undefined)
   }
 
@@ -218,21 +323,24 @@ export class PictureStage {
     this.#images = new Map(
       [...this.options.stage.querySelectorAll<HTMLImageElement>("img[data-id]")].map((img) => [img.dataset.id!, img]),
     )
+    if (this.#placed !== this.#id && !this.#leaving && this.#sizeOf(this.#id)) this.#place()
     this.#paint()
+    if (this.#frame === 0) this.#layTrack()
   }
 
   /** From its place on the page, when it is in sight. */
   open(): void {
     this.#leaving = false
     this.#measure()
-    for (const track of [this.#x, this.#y, this.#row, this.#pull, this.#away]) track.set(0)
-    this.#scale.set(1)
+    for (const track of [this.#row, this.#pull, this.#away]) track.set(0)
+    this.#place()
     this.#spot = this.#fitOf(this.#id) && this.#spotOf(this.#id)
     this.#hide(this.#id)
     if (this.#spot) {
       this.#away.set(1)
       this.#away.spring(0, PACE.fly)
     }
+    this.#layTrack()
     this.#run()
   }
 
@@ -242,13 +350,16 @@ export class PictureStage {
     this.#leaving = true
     this.#pointers.clear()
     this.#mode = "none"
+    this.#compares = false
+    this.#dropWheel()
     clearTimeout(this.#tap?.timer)
     for (const track of [this.#scale, this.#x, this.#y]) track.set(track.at)
     this.#row.spring(0, PACE.turn)
     this.#spot = this.#fitOf(this.#id) && this.#spotOf(this.#id)
     const pulled = this.#pull.at
     // On with the speed of the finger, for a little, or right off the stage.
-    const off = (this.#room.height + (this.#fitOf(this.#id)?.height ?? 0)) / 2
+    const { height } = this.#room
+    const off = this.#scale.at > 1.01 ? height : (height + (this.#fitOf(this.#id)?.height ?? 0)) / 2
     this.#pull.spring(this.#spot || pulled === 0 ? pulled + this.#pull.speed * 50 : Math.sign(pulled) * off, PACE.fly)
     this.#away.spring(1, PACE.fly)
     this.#run()
@@ -258,10 +369,12 @@ export class PictureStage {
   turn(step: -1 | 1, how: "slide" | "at once" = "slide", speed = 0): void {
     const next = this.#beside(step)
     if (!next || this.#leaving) return
+    this.#dropWheel()
     const width = this.#room.width + GAP
     this.#before = { id: this.#id, view: this.#view }
     this.#id = next.id
-    this.#show(WHOLE)
+    this.#compares = false
+    this.#place()
     this.#row.set(clamp(this.#row.at + step * width, -width, width))
     if (how === "slide") this.#row.spring(0, PACE.turn, speed)
     else this.#row.set(0)
@@ -270,18 +383,61 @@ export class PictureStage {
     this.#run()
   }
 
-  /** In to `at`, or back to the whole picture. */
+  /** In to `at`, or back to how it was at first. */
   zoom(at: Point = { x: 0, y: 0 }): void {
     const scales = this.#scales
     if (!scales || this.#leaving) return
-    this.#go(this.#scale.at > 1.01 ? WHOLE : this.#restOf(scaledAt(this.#view, at, at, scales.double), at))
+    this.#dropWheel()
+    const { scale } = this.#view
+    const { home, double } = scales
+    const out = scale > home * 1.01 || scale < home * 0.99
+    this.#scaleTo(out ? home : home > 1 ? home * 2 : double, at)
   }
 
   zoomBy(factor: number): void {
+    this.#dropWheel()
+    this.#scaleTo(this.#scale.goal * factor)
+  }
+
+  /** A px for each of the picture's. */
+  zoomToOwn(): void {
+    const size = this.#sizeOf(this.#id)
+    const fit = this.#fitOf(this.#id)
+    this.#dropWheel()
+    if (size && fit) this.#scaleTo(size.width / fit.width)
+  }
+
+  /** Down in a picture that is higher than the stage, by so many px or most of the stage. */
+  read(by: number | "page" | "page back"): void {
+    const reach = this.#reach(this.#scale.goal).y
+    if (this.#leaving || reach === 0) return
+    this.#dropWheel()
+    const page = this.#room.height * 0.85
+    const px = by === "page" ? page : by === "page back" ? -page : by
+    this.#y.spring(clamp(this.#y.goal - px, -reach, reach), PACE.zoom)
+    this.#run()
+  }
+
+  /** Has the picture before this one in its place, as close and at the same spot. */
+  compare(on: boolean): void {
     if (this.#leaving) return
-    const middle = { x: 0, y: 0 }
-    const scale = clamp(this.#scale.at * factor, 1, this.#scales?.most ?? 1)
-    this.#go(this.#restOf(scaledAt(this.#view, middle, middle, scale), middle))
+    this.#compares = on
+    this.#run()
+  }
+
+  /** Where the picture is in the stage, in px. */
+  where(): (Point & Size) | undefined {
+    const fit = this.#fitOf(this.#id)
+    if (!fit) return undefined
+    const { scale, x, y } = this.#view
+    const [width, height] = [fit.width * scale, fit.height * scale]
+    return { x: (this.#room.width - width) / 2 + x, y: (this.#room.height - height) / 2 + y, width, height }
+  }
+
+  #scaleTo(scale: number, at: Point = { x: 0, y: 0 }): void {
+    const scales = this.#scales
+    if (!scales || this.#leaving) return
+    this.#go(this.#restOf(scaledAt(this.#view, at, at, clamp(scale, 1, scales.most)), at))
   }
 
   // What there is
@@ -313,7 +469,37 @@ export class PictureStage {
 
   get #scales() {
     const size = this.#sizeOf(this.#id)
-    return size && scalesOf(size, fitted(size, this.#room, this.#grow), this.#room)
+    if (!size) return undefined
+    const fit = fitted(size, this.#room, this.#grow)
+    const home = homeOf(size, fit, this.#room, this.#grow)
+    const { double, most } = scalesOf(size, fit, this.#room)
+    // One that is read can be brought closer from there.
+    return { home, double, most: Math.max(most, home > 1 ? home * 2 : 1) }
+  }
+
+  /** How a picture is at first: all of it, or the top of a long one. */
+  #homeOf(id: string): View {
+    const size = this.#sizeOf(id)
+    if (!size) return WHOLE
+    const fit = fitted(size, this.#room, this.#grow)
+    const scale = homeOf(size, fit, this.#room, this.#grow)
+    return { scale, x: 0, y: reachOf(fit, this.#room, scale).y }
+  }
+
+  #place(): void {
+    this.#placed = this.#sizeOf(this.#id) && this.#id
+    this.#told = undefined
+    this.#show(this.#homeOf(this.#id))
+  }
+
+  /** Closer than at first. */
+  get #isCloser(): boolean {
+    return this.#scale.at > (this.#scales?.home ?? 1) * 1.01
+  }
+
+  /** It is read, and not looked at from close by: what is done past its ends is done to all of it. */
+  get #isRead(): boolean {
+    return (this.#scales?.home ?? 1) > 1 && !this.#isCloser
   }
 
   #reach(scale = this.#scale.at): Point {
@@ -346,7 +532,8 @@ export class PictureStage {
     if (this.#leaving || (width === this.#room.width && height === this.#room.height)) return
     this.#pointers.clear()
     this.#mode = "none"
-    this.#show(WHOLE)
+    this.#dropWheel()
+    this.#place()
     this.#row.set(0)
     this.#pull.set(0)
     this.#run()
@@ -380,6 +567,7 @@ export class PictureStage {
   readonly #onDown = (event: PointerEvent): void => {
     if (event.button !== 0 || this.#leaving || this.#away.at > 0.05 || this.#pointers.size >= 2) return
     this.options.stage.setPointerCapture(event.pointerId)
+    this.#dropWheel()
     this.#pointers.set(event.pointerId, this.#pointOf(event))
     if (this.#pointers.size === 1) {
       // What this finger does decides what the tap before it was.
@@ -458,6 +646,11 @@ export class PictureStage {
   #dragOf(by: Point): Mode {
     const sideways = Math.abs(by.x) > Math.abs(by.y)
     if (this.#scale.at > 1.01) {
+      if (this.#isRead && !sideways) {
+        // From inside it is read to its end. From there on it is pulled off the stage.
+        const end = this.#reach().y
+        if (this.#pull.at !== 0 || (by.y > 0 ? this.#y.at >= end - 1 : this.#y.at <= 1 - end)) return "pull"
+      }
       // As in iOS: from inside the picture a drag ends at its edge, from the edge it goes on to the next one.
       const reach = this.#reach().x
       this.#turns = sideways && (by.x < 0 ? this.#x.at <= 1 - reach : this.#x.at >= reach - 1)
@@ -516,10 +709,15 @@ export class PictureStage {
       this.#settle({ x: 0, y: 0 })
       if (tapped) this.#onTap(point, event.pointerType === "mouse")
       else this.#forgetTap()
-    } else if (mode === "pull" && leaves(this.#pull.at, speed.y, this.#room.height) && lifted) {
+    } else if (mode === "pull" && this.#leavesWith(speed.y) && lifted) {
       this.#pull.speed = speed.y
       this.#close()
     } else if (mode !== "rest") this.#settle(speed)
+  }
+
+  #leavesWith(speed: number): boolean {
+    // Who reads to the end flicks on there without a thought: only how far it is pulled counts.
+    return leaves(this.#pull.at, this.#isRead ? 0 : speed, this.#room.height)
   }
 
   /** What the fingers let go of comes to rest: this picture, or the one beside it. */
@@ -545,7 +743,7 @@ export class PictureStage {
     if (first && Math.hypot(point.x - first.x, point.y - first.y) < DOUBLE_PX) return this.zoom(point)
     if (mouse) {
       if (!this.#isOn(point)) return this.#close()
-    } else if (this.#scale.at <= 1.01) {
+    } else if (!this.#isCloser) {
       const side = Math.min(SIDE_PX, this.#room.width / 8)
       const step = point.x < side - this.#room.width / 2 ? -1 : point.x > this.#room.width / 2 - side ? 1 : 0
       if (step !== 0 && this.#beside(step)) return this.turn(step, "at once")
@@ -577,35 +775,277 @@ export class PictureStage {
   // A mouse's wheel and a trackpad
 
   readonly #onWheel = (event: WheelEvent): void => {
-    event.preventDefault()
-    if (this.#leaving || this.#pointers.size > 0) return
-    const line = event.deltaMode === 1 ? 16 : 1
-    const by = { x: event.deltaX * line, y: event.deltaY * line }
-    // Browsers tell of two fingers on a trackpad as of a wheel with Ctrl.
-    if (event.ctrlKey || event.metaKey)
-      return this.#scaleBy(Math.exp(-clamp(by.y, -30, 30) * 0.01), this.#pointOf(event))
-    if (this.#scale.at > 1.01) {
-      const reach = this.#reach()
-      this.#x.set(clamp(this.#x.at - by.x, -reach.x, reach.x))
-      this.#y.set(clamp(this.#y.at - by.y, -reach.y, reach.y))
-      return this.#run()
+    const { root, track } = this.options
+    const isOut = this.#leaving || this.#away.at > 0.05 || root.dataset.marking !== undefined
+    if (isOut || this.#pointers.size > 0 || !track.contains(event.target as Node)) return event.preventDefault()
+    // Browsers tell of two fingers that pinch as of a wheel with Ctrl.
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault()
+      const by = event.deltaY * (event.deltaMode === 1 ? 16 : 1)
+      return this.#pinch(Math.exp(clamp(-by, -30, 30) * 0.01), this.#pointOf(event))
     }
-    // One swipe, one picture: what still comes of it after that is left out.
-    const goesOn = event.timeStamp - this.#wheel.time < WHEEL_REST_MS
-    const turned = goesOn ? this.#wheel.turned : 0
-    this.#wheel = { turned, time: event.timeStamp }
-    if (turned !== 0 || Math.abs(by.x) < 8 || Math.abs(by.x) < Math.abs(by.y)) return
-    this.#wheel.turned = Math.sign(by.x)
-    this.turn(by.x > 0 ? 1 : -1)
+    const notch = isNotch(event)
+    // A mouse reads to the top, and does not pull the picture off from there.
+    if (notch && this.#isRead && event.deltaY < 0 && this.#y.at >= this.#reach().y - 1) return event.preventDefault()
+    if (notch && !(this.#isRead && event.deltaX === 0)) {
+      event.preventDefault()
+      this.#onNotch(notchesOf(event), this.#pointOf(event))
+      return this.#awaitWheelEnd()
+    }
+    // The two fingers of a pinch are not lifted at once, and what the last one does is no swipe.
+    if (this.#wheel?.kind === "pinch" && !this.#holds) return event.preventDefault()
+    if (this.#wheel) this.#endWheel()
+    if (this.#leaving) return event.preventDefault()
+    // The rest is the system's: how it goes along, glides, and stops at the next picture.
+    this.#wheeled = performance.now()
+    this.#finish()
   }
 
-  #scaleBy(factor: number, at: Point): void {
-    if (this.#leaving || !this.#scales) return
-    this.#show(this.#restOf(scaledAt(this.#view, at, at, this.#scale.at * factor), at))
+  /** A mouse's wheel brings a picture closer, and with Shift turns to the next. */
+  #onNotch(by: Point, at: Point): void {
+    const goesOn = this.#wheel !== undefined
+    this.#wheel = { kind: "notch" }
+    if (by.x !== 0) {
+      const reach = this.#reach().x
+      if (reach === 0) return goesOn ? undefined : this.turn(by.x > 0 ? 1 : -1)
+      this.#x.spring(clamp(this.#x.goal - by.x * NOTCH.px, -reach, reach), PACE.zoom)
+      return this.#run()
+    }
+    this.#scaleTo(this.#scale.goal * NOTCH.closer ** -by.y, at)
+  }
+
+  /** The track was scrolled: the pictures go where it is. */
+  readonly #onScroll = ({ target }: Event): void => {
+    const { track } = this.options
+    const now = performance.now()
+    const last = this.#scrolled
+    const rests = now - this.#wheeled > LIFTED_MS
+    const ms = Math.max(1, now - last.at)
+    // What lay still for a while begins from there.
+    const speed = ms > LIFTED_MS ? { row: 0, pull: 0 } : last.speed
+    const left = track.scrollLeft
+    const moved = left - last.left
+    this.#scrolled = {
+      ...last,
+      left,
+      at: now,
+      goal: undefined,
+      speed: { row: moved === 0 ? speed.row : -moved / ms, pull: speed.pull },
+    }
+    const isOut = this.#leaving || this.#away.at > 0.05 || this.#wheel !== undefined || this.#pointers.size > 0
+    if (isOut || this.#tracks.some(({ moving }) => moving)) return
+    const step = this.#room.width + GAP
+    // It settles at the next page that way.
+    const page = moved > 0 ? Math.ceil((left - 1) / step) : Math.floor((left + 1) / step)
+    const time = Number(document.timeline.currentTime ?? now)
+    if (this.#places.at(-1)?.time === time) this.#places.pop()
+    this.#places = [...this.#places.slice(-3), { left, pull: last.pull, time }]
+    // After a flick the wheel goes on by itself for long.
+    const glides = this.#glidesTo("left", page * step, last.goal === page * step)
+    // A page in it tells of its own scroll as well: that says nothing about the track.
+    const goal = moved === 0 ? last.goal : rests || glides ? page * step : undefined
+    this.#scrolled.goal = goal
+    const index = clamp(Math.round((goal ?? left) / step), 0, this.#pictures.length - 1)
+    const next = this.#pictures[index]
+    if (!next) return
+    if (next.id !== this.#id) {
+      this.#before = { id: this.#id, view: this.#view }
+      this.#id = next.id
+      this.#compares = false
+      this.#place()
+      this.#layCell()
+      this.#hide(next.id)
+      this.options.onTurn(next.id)
+    }
+    // The browser rounds where it is.
+    const row = index * step - (goal ?? left)
+    this.#row.set(Math.abs(row) < 1 ? 0 : row)
+    const behind = (goal ?? last.left) - (last.goal ?? last.left)
+    if (behind !== 0) this.#fallBehind(this.#lag.row, behind, speed.row, rests ? PACE.turn : PACE.flick)
+    const cell = track.children[index]
+    if (cell && target === cell) {
+      const reach = this.#reach()
+      const lead = leadOf(cell)
+      const [x, y] = [reach.x - cell.scrollLeft, reach.y - Math.max(0, cell.scrollTop - lead)]
+      if (Math.abs(x - this.#x.at) >= 1) this.#x.set(x)
+      if (Math.abs(y - this.#y.at) >= 1) this.#y.set(y)
+      const before = last.pull
+      const pulled = Math.max(0, lead - cell.scrollTop)
+      this.#places.at(-1)!.pull = pulled
+      const settles = rests || this.#glidesTo("pull", pulled > before ? lead : 0, last.returns && pulled < before)
+      // Let go far enough down, or flicked there.
+      const closes = pulled > before && (rests ? pulled > lead * 0.4 : before > 0 && (settles || pulled > lead - 1))
+      const returns = settles && (pulled < before || (pulled === before && last.returns))
+      const pull = returns ? 0 : pulled
+      this.#scrolled.pull = pulled
+      this.#scrolled.returns = returns
+      this.#scrolled.speed.pull = (pulled - before) / ms
+      this.#pull.set(pull < 1 ? 0 : pull)
+      const above = (last.returns ? 0 : before) - (returns ? 0 : before)
+      if (above !== 0) this.#fallBehind(this.#lag.pull, above, speed.pull, rests ? PACE.turn : PACE.flick)
+      if (closes) return this.#close()
+    }
+    clearTimeout(this.#scrolls)
+    this.#scrolls = setTimeout(() => {
+      this.#scrolls = undefined
+    }, SCROLL_REST_MS)
     this.#run()
   }
 
+  #glidesTo(way: "left" | "pull", goal: number, goesOn: boolean): boolean {
+    const places = this.#places.map(({ time, [way]: at }) => ({ at, time }))
+    return snapsTo(goal, places, goesOn)
+  }
+
+  /** The pictures stay where they are seen while the track goes on, and follow with the speed they had. */
+  #fallBehind(lag: Track, by: number, speed: number, pace: number): void {
+    const goes = lag.moving ? lag.speed : speed
+    lag.at += by
+    // Any faster and it would swing past.
+    const most = pace * Math.abs(lag.at)
+    lag.spring(0, pace, clamp(goes, -most, most))
+  }
+
+  /** Something else than the track moves the pictures now, from where they are seen. */
+  #leaveTrack(): void {
+    const { row, pull } = this.#lag
+    if (!this.#scrolls && !row.moving && !pull.moving) return
+    clearTimeout(this.#scrolls)
+    this.#scrolls = undefined
+    for (const [track, lag, pace] of [
+      [this.#row, row, PACE.turn],
+      [this.#pull, pull, PACE.zoom],
+    ] as const) {
+      const { at, speed } = lag
+      lag.set(0)
+      track.set(track.at + at)
+      track.spring(0, pace, speed)
+    }
+  }
+
+  /** What is on its way is there, and the track with it: the next scroll goes on from there. */
+  #finish(): void {
+    if (!this.#tracks.some(({ moving }) => moving)) return
+    for (const track of this.#tracks) track.set(track.goal)
+    this.#before = undefined
+    this.#layTrack()
+    this.#run()
+  }
+
+  /** Has the track where the picture is, with a page for each. */
+  #layTrack(): void {
+    const { track } = this.options
+    while (track.children.length > this.#pictures.length) track.lastElementChild!.remove()
+    while (track.children.length < this.#pictures.length) {
+      const cell = document.createElement("div")
+      cell.append(document.createElement("div"), document.createElement("div"))
+      track.append(cell)
+    }
+    this.#layCell()
+    scrollTo(track, this.#index * (this.#room.width + GAP) - this.#row.at, 0)
+    this.#scrolled.left = track.scrollLeft
+    this.#scrolled.goal = undefined
+  }
+
+  /**
+   * The page of the picture that is shown can be scrolled as far as that goes. Of one on its way that is already so for
+   * where it goes: a scroll that comes meanwhile would turn to the next. Over the top of one that is as at first is what
+   * it is pulled down by.
+   */
+  #layCell(): void {
+    const { track } = this.options
+    const cell = track.children[this.#index]
+    for (const other of track.children)
+      if (other !== cell) for (const part of other.children) part.removeAttribute("style")
+    if (!cell) return
+    const reach = this.#reach(this.#scale.goal)
+    const isAtTop = this.#scale.goal <= (this.#scales?.home ?? 1) * 1.01 && this.#y.goal >= reach.y - 1
+    const lead = isAtTop ? Math.round(this.#room.height * PULLS) : 0
+    ;(cell.firstElementChild as HTMLElement).style.height = `${lead}px`
+    const { style } = cell.lastElementChild as HTMLElement
+    style.width = reach.x > 0 ? `${this.#room.width + 2 * reach.x}px` : ""
+    style.height = reach.y > 0 ? `${this.#room.height + 2 * reach.y}px` : ""
+    const pull = Math.min(lead, Math.max(0, this.#pull.goal))
+    scrollTo(cell, reach.x - this.#x.goal, lead + reach.y - this.#y.goal - pull)
+    this.#scrolled.pull = pull
+    this.#scrolled.returns = false
+  }
+
+  #pinch(factor: number, at: Point): void {
+    const scales = this.#scales
+    if (this.#leaving || this.#pointers.size > 0 || !scales) return
+    if (this.#wheel?.kind !== "pinch") {
+      this.#mode = "none"
+      this.#leaveTrack()
+      this.#row.spring(0, PACE.turn)
+      this.#pull.spring(0, PACE.zoom)
+      this.#wheel = { kind: "pinch", at, whole: this.#scale.at <= 1.01 }
+    }
+    this.#wheel.at = at
+    const scale = giveScale(ungiveScale(this.#scale.at, scales.most) * factor, scales.most)
+    this.#show(scaledAt(this.#view, at, at, scale))
+    this.#awaitWheelEnd()
+    this.#run()
+  }
+
+  #awaitWheelEnd(): void {
+    clearTimeout(this.#wheelEnd)
+    this.#holds = false
+    this.#wheelEnd = setTimeout(() => {
+      if (!this.#isHalfway) return this.#endWheel()
+      this.#holds = true
+      this.#wheelEnd = setTimeout(() => this.#endWheel(), HOLD_MS - WHEEL_REST_MS)
+    }, WHEEL_REST_MS)
+  }
+
+  /** The picture is where it cannot stay once the fingers are gone. */
+  get #isHalfway(): boolean {
+    if (this.#wheel?.kind !== "pinch") return false
+    const rest = this.#restOf(this.#view, this.#wheel.at)
+    return rest.scale !== this.#scale.at || rest.x !== this.#x.at || rest.y !== this.#y.at
+  }
+
+  #endWheel(): void {
+    const wheel = this.#wheel
+    this.#dropWheel()
+    if (wheel?.kind !== "pinch" || this.#leaving) return
+    if (wheel.whole && this.#scale.at < PINCHED_AWAY) this.#close()
+    else this.#go(this.#restOf(this.#view, wheel.at))
+  }
+
+  /** Something else moves the picture now. */
+  #dropWheel(): void {
+    clearTimeout(this.#wheelEnd)
+    this.#holds = false
+    this.#wheel = undefined
+    this.#leaveTrack()
+  }
+
   // Frames
+
+  readonly #wake = (): void => {
+    const { root } = this.options
+    delete root.dataset.idle
+    clearTimeout(this.#idle)
+    this.#idle = setTimeout(() => {
+      if (root.querySelector("button:is(:hover, :focus-visible)")) this.#wake()
+      else root.dataset.idle = ""
+    }, IDLE_MS)
+  }
+
+  #tellScale(): void {
+    const { scale: label } = this.options
+    const scale = this.#scale.at
+    const before = this.#told
+    this.#told = scale
+    const size = this.#sizeOf(this.#id)
+    const fit = this.#fitOf(this.#id)
+    if (before === undefined || before === scale || this.#leaving || !size || !fit) return
+    label.textContent = `${Math.round(((fit.width * scale) / size.width) * 100)}%`
+    label.dataset.shown = ""
+    clearTimeout(this.#telling)
+    this.#telling = setTimeout(() => delete label.dataset.shown, TELL_MS)
+  }
 
   #show({ scale, x, y }: View): void {
     this.#scale.set(scale)
@@ -618,6 +1058,7 @@ export class PictureStage {
     this.#scale.spring(scale, PACE.zoom, 0)
     this.#x.spring(x, PACE.zoom, 0)
     this.#y.spring(y, PACE.zoom, 0)
+    this.#layCell()
     this.#run()
   }
 
@@ -632,17 +1073,19 @@ export class PictureStage {
     // After a while in the background it goes on, and does not jump.
     const ms = clamp(now - this.#drawn, 0, 64)
     this.#drawn = Math.max(now, this.#drawn)
-    for (const track of this.#tracks) track.step(ms)
-    if (this.#row.at === 0) this.#before = undefined
+    const lags = [this.#lag.row, this.#lag.pull]
+    for (const track of [...this.#tracks, ...lags]) track.step(ms)
+    if (this.#row.at + this.#lag.row.at === 0) this.#before = undefined
     this.#paint()
-    if (this.#tracks.some(({ moving }) => moving) || this.#pointers.size > 0) {
+    const moves = [...this.#tracks, ...lags].some(({ moving }) => moving)
+    if (moves || this.#pointers.size > 0 || this.#scrolls) {
       this.#frame = requestAnimationFrame(this.#tick)
       return
     }
     this.#frame = 0
     // Only now is a picture that is closer drawn as sharp as it is.
     delete this.options.root.dataset.moving
-    if (!this.#leaving) return
+    if (!this.#leaving) return this.#layTrack()
     this.#hide(undefined)
     this.options.onGone()
   }
@@ -650,7 +1093,7 @@ export class PictureStage {
   #paint(): void {
     const { root } = this.options
     const away = this.#away.at
-    const pull = this.#pull.at
+    const pull = this.#pull.at + this.#lag.pull.at
     const pulled = Math.abs(pull)
     root.style.setProperty("--picture-ground", String((1 - Math.min(1, pulled / GROUND_PX)) * (1 - away)))
     root.style.setProperty("--picture-bars", String((1 - Math.min(1, pulled / BARS_PX)) * (1 - away)))
@@ -659,19 +1102,22 @@ export class PictureStage {
     this.#pictures.forEach(({ id }, i) => {
       const img = this.#images.get(id)
       if (!img) return
-      const fit = this.#fitOf(id)
+      const own = this.#compares && i === index - 1 ? this.#fitOf(this.#id) : undefined
+      img.style.zIndex = own ? "1" : ""
+      const fit = own ?? this.#fitOf(id)
       img.style.visibility = fit ? "visible" : "hidden"
       if (!fit) return
       img.style.width = `${fit.width}px`
       img.style.height = `${fit.height}px`
-      if (id === this.#id) return this.#paintShown(img, fit)
-      const view = id === this.#before?.id ? this.#before.view : WHOLE
-      const x = (i - index) * width + this.#row.at + view.x
+      if (id === this.#id || own) return this.#paintShown(img, fit)
+      const view = id === this.#before?.id ? this.#before.view : this.#homeOf(id)
+      const x = (i - index) * width + this.#row.at + this.#lag.row.at + view.x
       img.style.transform = `translate3d(${x}px, ${view.y}px, 0) scale(${view.scale})`
       img.style.clipPath = ""
       img.style.opacity = ""
     })
-    const closer = this.#scale.at > 1.01
+    this.#tellScale()
+    const closer = this.#isCloser
     if (closer === this.#closer) return
     this.#closer = closer
     this.options.onCloser(closer)
@@ -682,8 +1128,8 @@ export class PictureStage {
     const away = this.#away.at
     const spot = this.#spot
     let { scale, x, y } = this.#view
-    x += this.#row.at
-    y += this.#pull.at
+    x += this.#row.at + this.#lag.row.at
+    y += this.#pull.at + this.#lag.pull.at
     img.style.clipPath = ""
     img.style.opacity = ""
     if (away > 0 && spot) {
@@ -701,6 +1147,15 @@ export class PictureStage {
     }
     img.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`
   }
+}
+
+/** What is over the picture in its page of the track. */
+const leadOf = (cell: Element) => (cell.firstElementChild as HTMLElement).offsetHeight
+
+/** Only where it is not there yet: a scroll that goes on is not to be disturbed. */
+function scrollTo(element: Element, left: number, top: number): void {
+  if (Math.abs(element.scrollLeft - left) > 1) element.scrollLeft = left
+  if (Math.abs(element.scrollTop - top) > 1) element.scrollTop = top
 }
 
 /** The corners a picture has on the page: its own, or those of what is just as large around it and cuts it. */
