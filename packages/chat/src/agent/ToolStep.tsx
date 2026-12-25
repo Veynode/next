@@ -7,6 +7,7 @@ import {
   TraceCollapsibleTrigger,
   TraceDescription,
   TraceLine,
+  TraceSpark,
   TraceTitle,
   useRise,
 } from "@veynode/ui"
@@ -25,7 +26,9 @@ import { MadePictures, type OnPicture } from "./PictureTiles"
 import { fileId } from "./rows"
 import { aroundFolder, cameToNothing, editsIn, shorten, textOf, wordsOf } from "./steps"
 import type { ToolItem } from "./timeline"
+import { ThinkingContext } from "./thinking"
 import type { OnAnswer } from "./types"
+import { useQuiet } from "./use-quiet"
 import { useWhole } from "./whole"
 
 export type ToolStepProps = {
@@ -40,14 +43,19 @@ export type ToolStepProps = {
   children?: ReactNode
   /** Something in `children` waits for the person. */
   waiting?: boolean | undefined
+  /** It is the last thing, and more may come: its line says what goes on, as that of several does (`StepRun`). */
+  live?: boolean | undefined
+  /** It is over, and the turn goes on: when the last thing came. */
+  still?: number | undefined
 }
 
 /**
  * One tool call: a line that opens to what came of it, with no icon: its words say what it does, and the light over
- * them that it still runs. Changed files are their diffs instead, a plan to agree to is its text, and what the agent
+ * them that it still runs. After it the line says that the agent thinks, until the next thing comes. Changed files are their diffs instead, a plan to agree to is its text, and what the agent
  * may not do unasked has the question under it.
  */
-export function ToolStep({ item, cwd, onAnswer, onPicture, onSteps, children, waiting = false }: ToolStepProps) {
+export function ToolStep(props: ToolStepProps) {
+  const { item, cwd, onAnswer, onPicture, onSteps, children, waiting = false, live = false, still } = props
   // Undefined until the person opens or closes it: then a question keeps it open, except one about a
   // command, whose card shows the command.
   const [chosen, setChosen] = useKept<boolean | undefined>(`${item.id} open`, undefined)
@@ -63,11 +71,16 @@ export function ToolStep({ item, cwd, onAnswer, onPicture, onSteps, children, wa
   const command = commandOf(item)
   const wanted = !onDialog && (chosen ?? ((asks && command === undefined) || waiting))
   const { calls, open, error } = useWhole(item.id, [item], wanted)
-  const title = wordsOf(item, cwd)
-  const words = useRise(title)
-  const about = aroundFolder(title, shorten(item.locations[0]?.path ?? "", cwd))
+  const quiet = useQuiet(item, still)
+  const thinking = use(ThinkingContext)
+  const thinks = quiet !== undefined
+  const title = thinks ? thinking : wordsOf(item, cwd)
+  // The same words move as well when the star before them goes.
+  const words = useRise(`${live} ${title}`)
+  const about = thinks ? undefined : aroundFolder(title, shorten(item.locations[0]?.path ?? "", cwd))
   const line = (
-    <TraceLine {...statusOf(item, asks)}>
+    <TraceLine {...(still === undefined ? statusOf(item, asks) : { status: "running" as const })}>
+      {live && <TraceSpark />}
       {about ? (
         <TraceTitle ref={words} title={title} data-about="">
           <span>{about[0]}</span>
@@ -78,7 +91,8 @@ export function ToolStep({ item, cwd, onAnswer, onPicture, onSteps, children, wa
         <TraceTitle ref={words}>{title}</TraceTitle>
       )}
       {item.status === "running" && !asks && <Elapsed since={item.startedAt} />}
-      {outcomeOf(item) && <TraceDescription>{outcomeOf(item)}</TraceDescription>}
+      {thinks && <Elapsed since={quiet} />}
+      {!thinks && outcomeOf(item) && <TraceDescription>{outcomeOf(item)}</TraceDescription>}
       {/* Without motion there is no light over the words. */}
       {item.status === "running" && !asks && (
         <TraceDescription className="hidden motion-reduce:inline">Running</TraceDescription>

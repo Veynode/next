@@ -1,5 +1,5 @@
 import { useStackState } from "@veynode/navigation/react"
-import { SidebarFooter, toast } from "@veynode/ui"
+import { Notice, SidebarFooter, toast } from "@veynode/ui"
 import { useEffect } from "react"
 
 import type { Place } from "../../data/nodes"
@@ -18,9 +18,19 @@ export function LostNotice({ place, canTry }: { place: Place; canTry: boolean })
   const toasted = isFirstPage && place.reach === "reconnecting" ? news : undefined
   useEffect(() => (toasted === undefined ? undefined : toast.busy(toasted, { sticker: "laptop" })), [toasted])
   if (news === undefined || toasted !== undefined) return null
+  // On a phone it lies over the rows, and needs a ground.
+  if (canTry)
+    return (
+      <SidebarFooter className="flex-none px-2 pb-[calc(8px+var(--foot))]">
+        {/* The line itself says it to screen readers. */}
+        <Notice role={undefined} className="min-h-14 text-sm text-muted-foreground">
+          <ConnectionLine place={place} isAll />
+        </Notice>
+      </SidebarFooter>
+    )
   return (
     <SidebarFooter className="flex-none flex-row items-center gap-2 px-4 pb-[calc(12px+var(--foot))] text-sm text-muted-foreground group-data-[collapsible=icon]:hidden">
-      <ConnectionLine place={place} isAll canTry={canTry} />
+      <ConnectionLine place={place} isAll canTry={false} />
     </SidebarFooter>
   )
 }

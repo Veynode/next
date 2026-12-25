@@ -48,7 +48,6 @@ export function DesktopPage() {
             asks && (
               <TakeoverNotice
                 session={asks}
-                className="mx-3 mt-2 flex-none"
                 // To where the agent goes on with it. This page was only for that.
                 onSettled={() =>
                   entry.params.sessionId === chatOf(asks)

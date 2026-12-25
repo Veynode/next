@@ -123,8 +123,10 @@ test("a line of steps goes on between two of them, but not while the person is a
   expect(stillOf(steps, false)).toBeUndefined()
   expect(stillOf([...steps, tool("c", { status: "running" })])).toBeUndefined()
   expect(stillOf([tool("q", { ask: { requestId: "r", options: [] } }), ...steps])).toBeUndefined()
-  // What is under a single step, or under words, is not in their row.
-  expect(stillOf([tool("a")])).toBeUndefined()
+  // Also after one that is alone, or a thought, but not under words.
+  expect(stillOf([item("h", { kind: "thought", endedAt: 1 })])).toBe(7)
+  expect(stillOf([tool("a")])).toBe(7)
+  expect(stillOf([tool("a"), item("w")])).toBeUndefined()
 })
 
 test("a row of steps is the same until one of them changes", () => {

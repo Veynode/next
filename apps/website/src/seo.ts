@@ -1,7 +1,7 @@
 import { APP, GITHUB, NPM, ORIGIN, X, YOUTUBE } from "./links";
 import { QUESTIONS } from "./sections/Questions";
 
-const TITLE = "Veynode: one ADE for all your computers";
+const TITLE = "Veynode: run Claude Code and Codex on all your computers";
 const DESCRIPTION =
   "Run Claude Code, Codex and other coding agents on your Mac, Windows and Linux computers, and work with all of them from any browser or your phone. Free and open source.";
 /** Search engines take us for others with nearly the same name. */

@@ -1,5 +1,6 @@
-import { useState } from "react"
 import { Button, Input } from "@veynode/ui"
+import { XIcon } from "lucide-react"
+import { useState } from "react"
 
 import type { ChatTakeover } from "../model"
 
@@ -14,29 +15,17 @@ export type TakeoverBarProps = {
 }
 
 /**
- * Beside the screen or the terminal while the person works for the agent: what to do, and giving it back. Only what
- * did not work asks for words.
+ * One low line over the screen or the terminal while the person works for the agent: what to do, and giving it back.
+ * What does not fit is there at a press. Only what did not work asks for words, in the same line: what is under it
+ * keeps its size.
  */
 export function TakeoverBar({ takeover, agent, sees = `${agent} may see this screen`, onHandBack }: TakeoverBarProps) {
   const [note, setNote] = useState<string>()
-  return (
-    <section data-slot="takeover-bar" aria-label="You are in control">
-      <div className="flex min-w-52 flex-1 flex-col gap-0.5">
-        <h3 className="text-sm font-semibold">{takeover.task}</h3>
-        <p className="text-sm text-muted-foreground">{sees}</p>
-      </div>
-      {note === undefined ? (
-        <div className="flex gap-2 max-sm:w-full sm:ml-auto">
-          <Button variant="outline" className="max-sm:flex-1" onClick={() => setNote("")}>
-            Couldn&apos;t do it
-          </Button>
-          <Button className="max-sm:flex-1" onClick={() => onHandBack(true, "")}>
-            Done
-          </Button>
-        </div>
-      ) : (
+  const [whole, setWhole] = useState(false)
+  if (note !== undefined)
+    return (
+      <section data-slot="takeover-bar" aria-label="You are in control">
         <form
-          className="flex w-full flex-wrap justify-end gap-2"
           onSubmit={(event) => {
             event.preventDefault()
             onHandBack(false, note.trim())
@@ -46,18 +35,42 @@ export function TakeoverBar({ takeover, agent, sees = `${agent} may see this scr
             autoFocus
             value={note}
             onChange={(event) => setNote(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setNote(undefined)
+            }}
             aria-label="What went wrong?"
             placeholder="What went wrong? (optional)"
-            className="basis-full"
+            className="min-w-0 flex-1"
           />
-          <Button type="button" variant="outline" className="max-sm:flex-1" onClick={() => setNote(undefined)}>
-            Cancel
+          <Button type="button" variant="ghost" size="icon-sm" aria-label="Cancel" onClick={() => setNote(undefined)}>
+            <XIcon />
           </Button>
-          <Button type="submit" className="max-sm:flex-1">
+          <Button type="submit" size="sm">
             Send
           </Button>
         </form>
-      )}
+      </section>
+    )
+  return (
+    <section data-slot="takeover-bar" aria-label="You are in control">
+      <div>
+        <button type="button" data-slot="takeover-words" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+          <b>{takeover.task}</b>
+          <span>{sees}</span>
+        </button>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground"
+          title="Say what went wrong"
+          onClick={() => setNote("")}
+        >
+          Can&apos;t
+        </Button>
+        <Button size="sm" onClick={() => onHandBack(true, "")}>
+          Done
+        </Button>
+      </div>
     </section>
   )
 }

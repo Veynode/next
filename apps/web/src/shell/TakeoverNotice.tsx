@@ -10,15 +10,7 @@ import { offerNotices } from "./notices"
  * What an agent asked the person to do by hand, there where they do it, with what gives it back. Nothing once it is
  * settled. `onSettled`: the person has said how it went.
  */
-export function TakeoverNotice({
-  session,
-  className = "",
-  onSettled,
-}: {
-  session: Session
-  className?: string
-  onSettled?: (() => void) | undefined
-}) {
+export function TakeoverNotice({ session, onSettled }: { session: Session; onSettled?: (() => void) | undefined }) {
   const place = usePlace(session.id)
   const { node, view } = place
   const { mutate } = useMutation({
@@ -34,24 +26,23 @@ export function TakeoverNotice({
   const { requestId, terminal, web, runs } = takeover
   const agent = view.agents.find(({ id }) => id === session.agent)?.name ?? session.agent ?? "The agent"
   return (
-    <div className={className}>
-      <TakeoverBar
-        key={requestId}
-        takeover={takeover}
-        agent={agent}
-        sees={
-          terminal
-            ? runs
-              ? `${agent} goes on when this has ended, or when you press Done`
-              : `${agent} can read what is printed here`
-            : web
-              ? `${agent} does not see this page until you are done`
-              : "Computer use is paused until you are done"
-        }
-        onHandBack={(done, note) =>
-          mutate({ sessionId, requestId, answer: { kind: "handed_back", done, ...(note && { note }) } })
-        }
-      />
-    </div>
+    <TakeoverBar
+      key={requestId}
+      takeover={takeover}
+      agent={agent}
+      // Short enough for one line of a phone, as it says what the agent gets to see.
+      sees={
+        terminal
+          ? runs
+            ? `${agent} goes on when it ends`
+            : `${agent} can read this`
+          : web
+            ? `${agent} cannot see this page`
+            : "Computer use is paused"
+      }
+      onHandBack={(done, note) =>
+        mutate({ sessionId, requestId, answer: { kind: "handed_back", done, ...(note && { note }) } })
+      }
+    />
   )
 }

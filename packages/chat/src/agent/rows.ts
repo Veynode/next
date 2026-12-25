@@ -23,7 +23,10 @@ const TIME = 8
 export type Row = {
   id: string
   item: TimelineItem
-  /** Of several steps in a row, which are one line: all of them. `item` is the first. */
+  /**
+   * Of several steps in a row, which are one line: all of them. `item` is the first. Of the last one while more may come
+   * also when it is alone.
+   */
   steps: Step[] | undefined
   /** Of several pictures of the agent in a row, which stand side by side: all of them. `item` is the first. */
   pictures?: ImageItem[] | undefined
@@ -34,7 +37,7 @@ export type Row = {
   live: boolean
   /** The turn it is in goes on. */
   running: boolean
-  /** So does this line of steps, though none of them runs: when the last thing came. */
+  /** So does this line of steps, or this thought, though nothing in it runs: when the last thing came. */
   still?: number | undefined
   /**
    * Its turn ended with it, and this is what the agent said last in that: from the last thing it did on. Under it is the
@@ -102,13 +105,13 @@ function runOf(now: Step[]): Step[] {
   return now
 }
 
-/** All that was done between two things that are said is one row. A single step stays as it is. */
-function folded(rows: Row[]): Row[] {
+/** All that was done between two things that are said is one row. A single step stays as it is once no more can come. */
+function folded(rows: Row[], running: boolean): Row[] {
   const all: Row[] = []
   let run: { row: Row; step: Step }[] = []
-  const end = () => {
+  const end = (grows = false) => {
     const first = run[0]?.row
-    if (first && run.length > 1 && run.some(({ step }) => step.item.kind === "tool"))
+    if (first && (run.length > 1 || grows) && run.some(({ step }) => step.item.kind === "tool"))
       all.push({
         ...first,
         steps: runOf(run.map(({ step }) => step)),
@@ -126,7 +129,7 @@ function folded(rows: Row[]): Row[] {
       all.push(row)
     }
   }
-  end()
+  end(running)
   return all
 }
 
@@ -281,7 +284,7 @@ export function rowsOf(timeline: Timeline): Row[] {
     if (list) row.nested = listOf(row.item, list)
     if (row.pictures) row.pictures = listOf(row.item, row.pictures)
   }
-  const all = folded(rows)
+  const all = folded(rows, running)
   if (running)
     for (const row of all.slice(
       Math.max(
@@ -298,7 +301,7 @@ export function rowsOf(timeline: Timeline): Row[] {
   const last = all.at(-1)
   if (last) last.live = running
   if (last?.item.kind === "notice" && last.item.about !== undefined && !running && !timeline.cut) last.fails = true
-  if (last?.steps && isStill(timeline, last)) last.still = timeline.at
+  if (last && (last.steps || last.item.kind === "thought") && isStill(timeline, last)) last.still = timeline.at
   return all
 }
 

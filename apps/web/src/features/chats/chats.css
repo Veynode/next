@@ -10,6 +10,50 @@
   --rest: max(8px, var(--stack-inset-bottom, 0px));
   --foot: calc(var(--rest) + 76px);
 }
+/* The notices float there as well, over the rows: these go on behind them and are gone behind the icons, as without
+   one. At its end the list stops above them, by about as much as each takes. */
+[data-slot="chats-page"]:has(> [data-slot="dock"]):has(> [data-slot="sidebar-footer"]) {
+  display: grid;
+  flex: 1;
+  grid-template: minmax(0, 1fr) auto auto auto / minmax(0, 1fr);
+  min-height: 0;
+
+  > [data-slot="sidebar-content"] {
+    --notices: 76px;
+    grid-area: 1 / 1 / -1 / 1;
+    padding-bottom: calc(var(--foot) + var(--notices));
+    mask-image: none;
+
+    &:has(~ [data-slot="sidebar-footer"] ~ [data-slot="sidebar-footer"]) {
+      --notices: 152px;
+    }
+  }
+  > [data-slot="sidebar-footer"] {
+    z-index: 2;
+    grid-area: 2 / 1;
+    /* The icons are under its lower part. */
+    pointer-events: none;
+
+    ~ [data-slot="sidebar-footer"] {
+      grid-row: 3;
+
+      ~ [data-slot="sidebar-footer"] {
+        grid-row: 4;
+      }
+    }
+    &:has(~ [data-slot="sidebar-footer"]) {
+      padding-bottom: 0;
+    }
+    > [data-slot="notice"] {
+      box-shadow: var(--shadow-float);
+      pointer-events: auto;
+      /* The rows under it have its colour: in the dark a shadow does not tell them apart. */
+      @variant dark {
+        background: color-mix(in srgb, var(--raised), white 9%);
+      }
+    }
+  }
+}
 [data-slot="dock"] {
   position: absolute;
   z-index: 1;
