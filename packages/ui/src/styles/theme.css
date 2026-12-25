@@ -142,8 +142,8 @@
   --surface: #f7f7f8;
   --surface-2: #efeff1;
   --raised: #fff;
-  /* The line around what floats: decoration. `faint` is the line that says where a field or an empty circle is, so it is
-     3:1 on what is under it. */
+  /* The line around what floats: decoration. `faint` is the line that says where an empty box or circle is, so it is 3:1
+     on what is under it. */
   --hairline: rgb(15 18 25 / 0.08);
   --faint: #8d8d93;
   /* A light line and a dark one, 1px each: they press words into the paper and lift a card of rows off it. */
