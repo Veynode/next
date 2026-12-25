@@ -247,7 +247,7 @@ export type NodeMessage =
       name: string;
       /** Whether it has a desktop that `desktop/open` can show. */
       hasDesktop: boolean;
-      /** Whether it can be kept from falling asleep, as `config.preventSleep` says. Undefined from one before 62. */
+      /** Whether it can be kept from falling asleep, as `config.preventSleep` says. Undefined from one before 63. */
       canPreventSleep?: boolean;
       /** Undefined as `global`. */
       webEngines?: WebEngines;

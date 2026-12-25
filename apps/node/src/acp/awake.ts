@@ -95,16 +95,48 @@ function holdOffWindows(): () => void {
 /** Whether the system has a way. Without one the computer sleeps when it likes, as it would without Veynode. */
 export const canHoldOffSleep = (): boolean => isWindows || command() !== undefined;
 
+/** One that ends sooner than this after its start is started again only this much after that: it may always fail. */
+const AGAIN_MS = 60_000;
+
+/** Runs a program until it is called back. One that ends before, as somebody can end it, is started again. */
+export function keepRunning(start: () => Pick<Bun.Subprocess, "exited" | "kill">): () => void {
+  let isOver = false;
+  let running: ReturnType<typeof start> | undefined;
+  let again: Timer | undefined;
+  const run = () => {
+    const startedAt = Date.now();
+    try {
+      running = start();
+    } catch {
+      return;
+    }
+    void running.exited.then(() => {
+      if (isOver) return;
+      // At once if it can be: a computer that nobody uses may fall asleep in between.
+      if (Date.now() - startedAt >= AGAIN_MS) run();
+      else again = setTimeout(run, AGAIN_MS).unref();
+    });
+  };
+  run();
+  return () => {
+    isOver = true;
+    clearTimeout(again);
+    running?.kill();
+  };
+}
+
 export const holdOffSleep: Hold = () => {
   try {
     if (isWindows) return holdOffWindows();
-    const program = command();
-    if (!program) return () => {};
-    const holding = Bun.spawn(program, { stdio: ["ignore", "ignore", "ignore"] });
-    // It does not keep the node running either.
-    holding.unref();
-    return () => holding.kill();
   } catch {
     return () => {};
   }
+  const program = command();
+  if (!program) return () => {};
+  return keepRunning(() => {
+    const holding = Bun.spawn(program, { stdio: ["ignore", "ignore", "ignore"] });
+    // It does not keep the node running either.
+    holding.unref();
+    return holding;
+  });
 };
