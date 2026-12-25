@@ -11,7 +11,7 @@ import { FindBar } from "../../../shell/FindBar"
 import { markWords, placesOrLinks } from "../../../shell/marks"
 import { findQuery } from "../queries"
 import { beginAt, lastSaid, outOfView, stepFrom } from "./find-steps"
-import { backToComposer, type Finding } from "./finding"
+import { backToComposer, type Finding, leaveAt } from "./finding"
 import { goToEntry, rowOfEntry, stayIn } from "./go-to-entry"
 
 /** Until the person has stopped typing. */
@@ -41,8 +41,9 @@ export function FindInTalk({
   const { id: sessionId } = session
   const { node: there } = usePlace(sessionId)
   const phone = useMode() === "stack"
-  const [text, setText] = useState(finding.text)
-  const [asked, setAsked] = useState(finding.text.trim())
+  const [from] = useState(() => finding.left ?? finding)
+  const [text, setText] = useState(from.text)
+  const [asked, setAsked] = useState(from.text.trim())
   useEffect(() => {
     const timer = setTimeout(() => setAsked(text.trim()), TYPING_MS)
     return () => clearTimeout(timer)
@@ -55,7 +56,8 @@ export function FindInTalk({
   const found = asked ? data?.found : undefined
   const isNone = data?.text === asked && data.found.length === 0
   /** The entry of the message that is shown. */
-  const [now, setNow] = useState(finding.seq)
+  const [now, setNow] = useState(from.seq)
+  useEffect(() => leaveAt(finding, { text, seq: now }), [finding, text, now])
   const at = found?.findIndex(({ seq }) => seq === now) ?? -1
 
   const marking = useRef<ReturnType<typeof markWords>>(undefined)
@@ -136,7 +138,7 @@ export function FindInTalk({
   const known = useRef<string>(undefined)
   const begin = useEffectEvent(() => {
     // It goes to the message it was opened for without waiting for the others.
-    if (finding.seq !== undefined && known.current === undefined) goTo(finding.seq, undefined, true)
+    if (from.seq !== undefined && known.current === undefined) goTo(from.seq, undefined, true)
   })
   useEffect(() => begin(), [])
   const answered = useEffectEvent(() => {
@@ -146,7 +148,7 @@ export function FindInTalk({
     known.current = asked
     const next = found?.find(({ seq }) => seq === now)
     if (next && (!isNew || isFirst)) return
-    if (isFirst && finding.seq !== undefined) reader.current = finding.seq
+    if (isFirst && from.seq !== undefined) reader.current = from.seq
     reader.current ??= readerAt()
     const { seq } = data.found[beginAt(data.found, isNew ? reader.current : (now ?? reader.current))] ?? {}
     setNow(seq)

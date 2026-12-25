@@ -11,6 +11,9 @@ const FindInTalk = later(async () => (await import("./FindInTalk")).FindInTalk, 
 
 const BoxContext = createContext<RefObject<HTMLElement | null>>({ current: null })
 
+/** The rooms that are drawn, and of which chat each is. */
+const rooms = new Map<object, string>()
+
 /** Around the room of a chat, which can be looked through: the bar for that is `FindInstead`. */
 export function FindRoom({ session, children }: { session: Session; children: ReactNode }) {
   const { id: sessionId } = session
@@ -20,13 +23,13 @@ export function FindRoom({ session, children }: { session: Session; children: Re
   useFinder(box, active && canFind, session.parentSessionId === undefined, () => openFind(sessionId))
 
   // It is closed when the person comes back to the chat.
-  const isHere = useRef(false)
   useEffect(() => {
-    isHere.current = true
+    const room = {}
+    rooms.set(room, sessionId)
     return () => {
-      isHere.current = false
-      // While it is developed, React takes each page away once and puts it back.
-      queueMicrotask(() => isHere.current || closeFind(sessionId))
+      rooms.delete(room)
+      // In a window of another width there is another one at once. While it is developed, React does so with each page.
+      queueMicrotask(() => [...rooms.values()].includes(sessionId) || closeFind(sessionId))
     }
   }, [sessionId])
   return (

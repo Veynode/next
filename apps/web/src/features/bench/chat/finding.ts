@@ -15,7 +15,12 @@ export type Finding = {
   seq?: number | undefined
   /** The field takes the keys, each time this is another number. */
   asked?: number | undefined
+  /** What the bar has come to. It goes on from there when the page is drawn anew, as when a phone is turned. */
+  left?: { text: string; seq: number | undefined }
 }
+
+/** Nothing that is drawn waits for it. */
+export const leaveAt = (finding: Finding, left: Finding["left"]) => void Object.assign(finding, { left })
 
 /** The chats that have the bar open. */
 export const findingAtom = atom<ReadonlyMap<string, Finding>>(new Map())
