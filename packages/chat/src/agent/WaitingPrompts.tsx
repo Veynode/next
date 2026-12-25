@@ -87,7 +87,7 @@ function Waiting({ prompts, label, children }: { prompts: SessionState["queue"];
             data-row={item.id}
             data-joins={[i > 0 && "above", i < items.length - 1 && "below"].filter(Boolean).join(" ")}
           >
-            <AgentRow item={item} nested={NONE} live={false} running={false} cwd="" onAnswer={nobody} />
+            <AgentRow item={item} unsent nested={NONE} live={false} running={false} cwd="" onAnswer={nobody} />
           </li>
         ))}
       </ul>
