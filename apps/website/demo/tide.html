@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="robots" content="noindex" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tidebook</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font:
+        16px/1.45 -apple-system,
+        system-ui;
+      background: #eef5f3;
+      color: #10302f;
+    }
+    main {
+      max-width: 760px;
+      margin: auto;
+      padding: 28px 24px 40px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 650;
+    }
+    #place {
+      font-weight: 500;
+      color: #4d6f6c;
+    }
+    h1 {
+      font-size: 40px;
+      line-height: 1.05;
+      letter-spacing: -0.015em;
+      margin: 34px 0 6px;
+      transition:
+        color 0.4s,
+        font-size 0.4s;
+    }
+    p {
+      margin: 0;
+      color: #4d6f6c;
+    }
+    #curve {
+      background: #0f4c4a;
+      color: #fff;
+      border-radius: 22px;
+      margin: 24px 0 14px;
+      padding: 22px 0 0;
+      overflow: hidden;
+      transition: background 0.4s;
+      touch-action: pan-y;
+      cursor: ew-resize;
+    }
+    #curve div {
+      padding: 0 22px;
+      display: flex;
+      justify-content: space-between;
+      font-variant-numeric: tabular-nums;
+    }
+    #curve svg {
+      display: block;
+      width: 100%;
+      height: 150px;
+      margin-top: 8px;
+      overflow: visible;
+    }
+    #curve path {
+      vector-effect: non-scaling-stroke;
+    }
+    ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      background: #fff;
+      border-radius: 18px;
+      transition: background 0.4s;
+    }
+    li {
+      display: flex;
+      justify-content: space-between;
+      padding: 14px 20px;
+    }
+    li + li {
+      border-top: 1px solid #e3eeeb;
+    }
+    li b {
+      font-weight: 600;
+    }
+    #remind {
+      margin-top: 16px;
+      width: 100%;
+      border: 0;
+      border-radius: 14px;
+      background: #ff7a59;
+      color: #fff;
+      font:
+        600 16px -apple-system,
+        system-ui;
+      padding: 15px;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    #remind.on {
+      background: #0f4c4a;
+    }
+  </style>
+  <style id="changed"></style>
+  <main>
+    <header><span id="name">Tidebook</span><span id="place">Semaphore Bay</span></header>
+    <h1 id="next">High water at 6:42</h1>
+    <p id="rising">Rising for another 2 hours</p>
+    <div id="curve">
+      <div><span id="at">Now</span><span id="metres">1.4 m</span></div>
+      <svg viewBox="0 0 400 150" preserveAspectRatio="none">
+        <path d="M0 110C50 110 70 30 130 30S210 120 260 120 340 45 400 45V150H0Z" fill="#2b8a83" />
+        <path
+          id="line"
+          d="M0 110C50 110 70 30 130 30S210 120 260 120 340 45 400 45"
+          fill="none"
+          stroke="#9fe3d6"
+          stroke-width="3"
+        />
+        <g id="dot" stroke-linecap="round">
+          <path stroke="#fff" stroke-width="20" />
+          <path stroke="#ff7a59" stroke-width="13" />
+        </g>
+      </svg>
+    </div>
+    <ul id="table">
+      <li>High<b>6:42 am, 2.1 m</b>
+      <li>Low<b>12:58 pm, 0.4 m</b>
+      <li>High<b>7:10 pm, 1.9 m</b>
+    </ul>
+    <button id="remind">Remind me before low water</button>
+  </main>
+  <script>
+    const $ = (i) => document.getElementById(i),
+      dots = document.querySelectorAll("#dot path"),
+      line = $("line"),
+      long = line.getTotalLength();
+    /* A point with a round end: it stays round, however wide the picture is drawn. */
+    const put = ({ x, y }) => dots.forEach((d) => d.setAttribute("d", `M${x} ${y}h.01`));
+    put(line.getPointAtLength(long * 0.231));
+    const to = (e) => {
+      const b = line.ownerSVGElement.getBoundingClientRect(),
+        x = Math.max(0, Math.min(400, ((e.clientX - b.left) / b.width) * 400));
+      let a = 0,
+        z = long;
+      for (let i = 0; i < 14; i++) {
+        const m = (a + z) / 2;
+        line.getPointAtLength(m).x < x ? (a = m) : (z = m);
+      }
+      const p = line.getPointAtLength(a);
+      put(p);
+      const m = Math.round((x / 400) * 288) * 5;
+      $("at").textContent = (Math.floor(m / 60) % 24) + ":" + String(m % 60).padStart(2, "0");
+      $("metres").textContent = (0.4 + ((120 - p.y) / 90) * 1.7).toFixed(1) + " m";
+    };
+    $("curve").onpointermove = (e) => {
+      if (e.pointerType === "mouse" || e.buttons) to(e);
+    };
+    $("curve").onpointerdown = to;
+    let demo;
+    try {
+      demo = parent.parent.demo;
+    } catch {}
+    const wear = () => {
+      const t = demo.tide;
+      $("changed").textContent = t.css;
+      $("remind").classList.toggle("on", t.reminded);
+      $("remind").textContent = t.reminded ? "✓ You hear 30 minutes before" : "Remind me before low water";
+    };
+    if (demo) {
+      wear();
+      demo.onTide(window, wear);
+      $("remind").onclick = () => demo.remind();
+      addEventListener(
+        "wheel",
+        (e) => {
+          const r = document.documentElement;
+          if (e.ctrlKey) return;
+          if (document.hasFocus() && (e.deltaY < 0 ? r.scrollTop > 0 : r.scrollTop < r.scrollHeight - innerHeight - 1))
+            return;
+          e.preventDefault();
+          parent.parent.scrollBy({ top: e.deltaY, behavior: "instant" });
+        },
+        { passive: false },
+      );
+    }
+  </script>
+</html>

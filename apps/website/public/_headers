@@ -1,0 +1,27 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN
+  Strict-Transport-Security: max-age=31536000
+
+# Not for longer: this holds for a "not found" too, which a visitor gets while a deploy is still spreading.
+/scripts/*
+  Cache-Control: public, max-age=600
+
+/demo/*
+  X-Robots-Tag: noindex
+
+/demo/assets/*
+  Cache-Control: public, max-age=3600
+
+/demo/pages/*
+  Cache-Control: public, max-age=86400
+
+/pictures/*
+  Cache-Control: public, max-age=86400
+
+/walls/*
+  Cache-Control: public, max-age=604800
+
+/gabarito.woff2
+  Cache-Control: public, max-age=31536000, immutable

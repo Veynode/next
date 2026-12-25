@@ -28,6 +28,7 @@ const ALLOWED: Record<string, string[]> = {
   web: ["ui", "chat", "link", "protocol", "navigation", "keyboard", "virtual-list"],
   "relay-cf": ["relay", "protocol", "crypto"],
   git: ["ui"],
+  website: ["protocol"],
   sandbox: ["protocol"],
 };
 
@@ -40,6 +41,7 @@ const LAYERS: Record<string, string[]> = {
   web: ["router", "routes", "overlays", "features/*", "features/agents", "features/bench", "shell", "data navigation"],
   node: ["main", "server", "acp", "mcp", "bench folders", "store programs"],
   git: ["main", "page server", "git"],
+  website: ["client router routeTree", "routes", "seo", "sections", "scene", "node parts", "links"],
   chat: ["index", "agent", "transcript apps", "parts composer", "room model"],
   ui: ["index", "ai composer", "diff face", "primitives sticker motion", "hooks lib"],
   navigation: ["react", "*"],

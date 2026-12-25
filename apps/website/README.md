@@ -1,0 +1,34 @@
+# The website
+
+[veynode.com](https://veynode.com/): the home page and a page for each thing that needs more room (`src/routes/`), written in full by the build (TanStack Start, prerendered), served as plain files by the Cloudflare Worker `veynode-website`.
+
+```sh
+bun run demo      # the app that runs in the page, into dist/demo: once, and when the app has changed
+bun run dev       # http://localhost:5341
+bun run build     # the page, into dist/site
+bun run preview   # that build as Cloudflare serves it
+bun run deploy    # demo, build, and out to veynode.com
+```
+
+- `src/sections/` is what the page says, `src/parts/` the pieces several sections have, `src/seo.ts` what search engines and shared links show. All of it is in the HTML; without JavaScript the page is still there to read.
+- The home page shows the bench, several computers, naming one with @, and the phone. Everything else has a page of its own and a card in `src/sections/Further.tsx`: keep the home page at about fifteen screens.
+- A page about one thing, such as `/remote-desktop`, answers one question people search for: `src/sections/RemoteDesktop.tsx`, a route with `topicHead`, and a line in `vite.config.ts`, `public/sitemap.xml` and `public/llms.txt`. What it says of others has its source and its date.
+- `src/scene/` is what moves, and starts in the browser only (`src/client.ts`). `client.ts` picks the script by the ids on the page: `scroll.ts` and `parts.ts` for the home page, `phone.ts` for `/web-app`, `apps.ts` for `/mcp-apps`, `letters.ts` for `/self-hosting`. React writes the page in the build and is not in the browser at all.
+- To stay smooth: a frame with the app starts only when a hand comes to it (or, for two of them, when somebody has stopped to look), all is measured before anything is written, and no `filter` is on what moves.
+- Behind the bars of Safari: nothing fixed reaches the edges of the screen, and what is pinned is higher than it (`.pin` in `styles.css`).
+- The frames are the real web app. `demo/build.ts` builds it from the last commit with a few places changed, and says so when a place is no longer there. `src/node/` is the computer it talks to, made up in the page: nothing goes to a network. `public/demo/pages/` are Apps as they answered once, `public/pictures/` what stands in a frame until the app is there.
+- Scripts are kept by a browser for ten minutes and not for ever (`public/_headers`): during a deploy a new page can come before its scripts, and a "not found" that is kept leaves that visitor with a dead page.
+- What others made is in `public/credits.txt`.
+
+## Addresses
+
+Cloudflare takes the most exact route, and `veynode.com` has several Workers:
+
+| Address | Worker |
+| --- | --- |
+| `veynode.com/next*` | the app and its gateway, `apps/web` and `apps/relay-cf` |
+| `veynode.com/app*`, `/api/*`, `/mesh/*`, `/ws/*` | the gateway of the Veynode before this one |
+| `veynode.com/plugins*`, `/releases/*`, `/install.*` | the website before this one, at old.veynode.com: programs that are installed ask there for updates |
+| everything else, and `www` | this one |
+
+So no file here may begin with `/app`, `/api`, `/next`, `/plugins`, `/releases` or `/install.`.

@@ -28,6 +28,8 @@ const MORE: Record<string, string[]> = {
   // `hosted`: what veynode.com/next/ has, by the Worker of `wrangler.jsonc`.
   "apps/web": ["vite.config.ts", "public", "hosted", "wrangler.jsonc"],
   "apps/git": ["vite.config.ts"],
+  // `public`: what has an address of its own. `demo`: how the app is built that runs in the page.
+  "apps/website": ["vite.config.ts", "public", "demo", "wrangler.jsonc"],
   // Without the one it cannot be deployed, and the other makes its tables.
   "apps/relay-cf": ["wrangler.jsonc", "migrations"],
   // Packages for other projects too: their manuals and the demo their manual tests run on.
