@@ -37,7 +37,7 @@
     },
     "apps/node": {
       "name": "@veynode/node",
-      "version": "0.2.0-beta.22",
+      "version": "0.2.0-beta.26",
       "dependencies": {
         "@agentclientprotocol/claude-agent-acp": "0.119.0",
         "@agentclientprotocol/codex-acp": "2.16.1",
