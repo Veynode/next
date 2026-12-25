@@ -3,6 +3,8 @@ import { contextBridge, ipcRenderer } from "electron";
 
 const bridge: WindowBridge = {
   isGlass: process.platform === "darwin",
+  // Under Wayland nobody hears them, nor gets a picture of a single window.
+  shotKeys: process.platform === "darwin" ? "⌘" : process.env.WAYLAND_DISPLAY ? undefined : "Ctrl",
   setTheme: (theme) => ipcRenderer.send("theme", theme),
   // `PARTITION` of browsing.ts, which only the program itself can load.
   partition: "persist:browser",

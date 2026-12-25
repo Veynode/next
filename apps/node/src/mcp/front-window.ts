@@ -1,17 +1,24 @@
-import type { WindowSaid } from "@veynode/protocol";
+import type { ScreenBox, WindowSaid } from "@veynode/protocol";
 import { beginning } from "@veynode/protocol/printed";
 
 import { frontWindow, pictureOfWindow, readWindow } from "../bench/windows";
 import { treeOf } from "./computer-tools";
 
-/** What scripts/build-mac-apps.ts says of the app in front. */
-type Front = { pid: number; app: string };
+/** What scripts/build-mac-apps.ts and scripts/build-window-keys.ts say of the app in front. */
+type Front = {
+  pid: number;
+  app: string;
+  /** What one sees of its window, where that is less than what agent-desktop says: Windows counts a clear frame too. */
+  at?: ScreenBox;
+  /** Its desktop draws no window that others show through: what flies over it would make all of it black. */
+  isFlat?: boolean;
+};
 
 /** So much of what is written in a window goes along. */
 const MOST_TEXT = 20_000;
 
 type Options = {
-  /** It hears the keys, on a Mac. Undefined: nothing does. */
+  /** It hears the keys. Undefined: nothing does. */
   program: string | undefined;
   /** How agent-desktop is started. */
   hands: string[] | undefined;
@@ -22,7 +29,7 @@ type Options = {
 };
 
 /**
- * Both Command keys send the window in front to a chat, as a picture and as the text that is in it. The person does it,
+ * Both Command keys, or both Ctrl keys where there is no Command, send the window in front to a chat, as a picture and as the text that is in it. The person does it,
  * so nobody is asked. The picture comes first: a large window takes seconds to read.
  */
 export class FrontWindow {
@@ -63,8 +70,16 @@ export class FrontWindow {
     }
   }
 
+  /** Windows does not let the window do that itself while the person is in another app: it would only blink below. */
+  #bringToFront(): void {
+    const pid = this.#options.windowPid();
+    if (process.platform !== "win32" || !this.#watcher || pid === undefined) return;
+    void this.#watcher.stdin.write(`${pid}\n`);
+    void this.#watcher.stdin.flush();
+  }
+
   /** One after the other: who presses twice wants one. */
-  async take({ pid, app }: Front): Promise<void> {
+  async take({ pid, app, at, isFlat }: Front): Promise<void> {
     const { hands, windowPid, say } = this.#options;
     if (this.#isBusy || !hands || pid === windowPid()) return;
     this.#isBusy = true;
@@ -74,17 +89,19 @@ export class FrontWindow {
       try {
         const window = await frontWindow(hands, pid);
         if (!window) throw new Error(`${app} shows no window`);
-        const { id, bounds } = window;
-        if (bounds) await say({ command: "shot-begins", shot, at: bounds });
+        const { id, bounds = at } = window;
+        if (bounds && !isFlat) await say({ command: "shot-begins", shot, at: at ?? bounds });
         text = readWindow(hands, id).then(
           (read) => beginning(treeOf(read, false), MOST_TEXT),
           // Such as without the permission for it: the picture is enough.
           () => undefined,
         );
         await say({ command: "shot", shot, app, picture: await pictureOfWindow(hands, id) });
+        this.#bringToFront();
       } catch (error) {
         const problem = error instanceof Error ? error.message : String(error);
-        return await say({ command: "shot", shot, app, problem });
+        await say({ command: "shot", shot, app, problem });
+        return this.#bringToFront();
       }
       await say({ command: "shot-text", shot, text: await text });
     } finally {

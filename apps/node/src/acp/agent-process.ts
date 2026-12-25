@@ -29,6 +29,8 @@ export function startAgent({ command, cwd, env }: Command): AgentProcess {
     stderr: "pipe",
     // It leads a group of its own, so that an agent that hangs can be ended with it.
     detached: OWN_GROUP,
+    // Who starts it has no console, and Windows would open one for it.
+    windowsHide: true,
   });
   let words = "";
   const listening = (async () => {

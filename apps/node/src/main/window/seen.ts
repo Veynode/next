@@ -52,6 +52,12 @@ function showWindow(opened: BrowserWindow): void {
   app.focus({ steal: true });
 }
 
+/** After a shot the person is in another app, and Windows would only let it blink below: `window-keys` does it there. */
+function showAfterShot(opened: BrowserWindow): void {
+  if (process.platform !== "win32") return showWindow(opened);
+  if (!opened.isVisible()) opened.showInactive();
+}
+
 /** The picture that is on its way into the window. */
 let flight: Flight | undefined;
 
@@ -62,12 +68,13 @@ export async function sayInWindow({ said, front }: { said: WindowSaid; front: bo
     flight = window && Flight.begin(said.shot, said.at);
     return;
   }
-  if ("command" in said && said.command === "shot") {
+  const isShot = "command" in said && said.command === "shot";
+  if (isShot) {
     const { picture } = said;
     if (picture) await flight?.show(`data:${picture.mimeType};base64,${picture.data}`);
     else flight?.end();
   }
-  if (front && window) showWindow(window);
+  if (front && window) (isShot ? showAfterShot : showWindow)(window);
   say(said);
 }
 

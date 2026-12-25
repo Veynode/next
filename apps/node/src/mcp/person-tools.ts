@@ -486,7 +486,9 @@ const change = z.strictObject({
   windowShots: z
     .boolean()
     .optional()
-    .describe("Whether both Command keys send the window in front to a chat, on a Mac while Veynode's window is open"),
+    .describe(
+      "Whether both Command keys, or both Ctrl keys on Windows and Linux with X11, send the window in front to a chat while Veynode's window is open",
+    ),
   autoUpdate: z
     .boolean()
     .optional()

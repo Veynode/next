@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import type { ComputerPermission, ComputerUseStatus } from "@veynode/protocol"
 import { Button, Spinner, Switch } from "@veynode/ui"
-import { AccessibilityIcon, CommandIcon, MonitorIcon } from "lucide-react"
+import { AccessibilityIcon, CommandIcon, KeyboardIcon, MonitorIcon } from "lucide-react"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
@@ -41,16 +41,21 @@ export function ComputerUse() {
   )
 }
 
-/** The keys are heard on this Mac, while this window is open. */
+/** The keys are heard on this computer, while this window is open. */
 function WindowShots() {
   const here = useNodes().places.find(({ isHere }) => isHere)
   const set = useMutation(nodeMutation("config/set", here?.node))
-  if (!here || !windowBridge()?.isGlass) return null
+  const key = windowBridge()?.shotKeys
+  if (!here || !key) return null
   return (
     <Rows>
-      <Row icon={<CommandIcon />} name="Send a window to a chat" detail="Press both ⌘ keys in any app">
+      <Row
+        icon={key === "⌘" ? <CommandIcon /> : <KeyboardIcon />}
+        name="Send a window to a chat"
+        detail={`Press both ${key} keys in any app`}
+      >
         <Switch
-          aria-label="Both Command keys send a window to a chat"
+          aria-label={`Both ${key === "⌘" ? "Command" : key} keys send a window to a chat`}
           checked={here.view.config.windowShots}
           onCheckedChange={(windowShots) => set.mutate({ windowShots })}
         />

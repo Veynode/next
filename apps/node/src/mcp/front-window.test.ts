@@ -44,6 +44,15 @@ test("the window in front is sent as a picture, then with its words, and Veynode
 
     await shots.take({ pid: 3, app: "Mail" });
     expect(said.at(-1)).toMatchObject({ command: "shot-text", text: undefined });
+    // Where nothing can fly it is only sent.
+    said.length = 0;
+    await shots.take({ pid: 2, app: "Notes", isFlat: true });
+    expect(said).toMatchObject([{ command: "shot" }, { command: "shot-text" }]);
+    // What the program that hears the keys says of the place is closer.
+    said.length = 0;
+    const at = { x: -2, y: 20, width: 786, height: 593 };
+    await shots.take({ pid: 2, app: "Notes", at });
+    expect(said[0]).toMatchObject({ command: "shot-begins", at });
     await shots.take({ pid: 4, app: "Finder" });
     expect(said.at(-1)).toMatchObject({ command: "shot", problem: "Finder shows no window" });
   } finally {
