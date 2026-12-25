@@ -1,6 +1,6 @@
 import type { ComputerPermission, ComputerUse, ComputerUseStatus } from "@veynode/protocol";
 
-import { type AskDesktop, isBrowser, isInside, type Kept, Limits, type Window } from "./computer-limits";
+import { type AskDesktop, isInside, type Kept, Limits, type Window } from "./computer-limits";
 import { type Envelope, type Pointer, Seat, type Seen } from "./computer-seat";
 import { type Ask, Consent, type Need } from "./consent";
 
@@ -43,6 +43,8 @@ export type Act = {
   real?: boolean;
   needs?: Need | undefined;
   many?: boolean;
+  /** The agent is told the titles of the windows it answers. */
+  titled?: boolean;
   /** How long it may take. */
   ms?: number;
 };
@@ -135,12 +137,12 @@ export class Computer {
 
   /** Does it once the person and the system let it, and answers what agent-desktop did. */
   async run(user: ComputerUser, act: Act): Promise<unknown> {
-    const { command, args, acts = false, sees, real } = act;
+    const { command, args, acts = false, sees, real, titled } = act;
     return await this.#let(user, act, this.#appsOf(args), async (signal, seat) => {
       const ask = this.#asker(seat, signal);
       const limits = this.#limits.get(seat)!;
       const check = async (inside: Record<string, unknown>) => {
-        const places = await this.#placesOf(ask, inside);
+        const places = await this.#placesOf(ask, limits, inside);
         const each = new Map(places.map((place) => [`${place.app} ${place.window_id}`, place]));
         for (const place of each.values()) await limits.check(ask, place, acts);
         signal.throwIfAborted();
@@ -150,9 +152,10 @@ export class Computer {
         if (isKept) await check(args);
         return this.#read(await seat.call(command, args, signal, real));
       };
-      let said = command === "batch" ? await this.#inSteps(args, call, signal) : await call(args);
+      const isBrowser = (app: string) => limits.isBrowser(ask, app);
+      let said = command === "batch" ? await this.#inSteps(args, call, isBrowser, signal) : await call(args);
       this.#learn(args, said);
-      if (command === "list_windows") said = await limits.withoutTitles(ask, said as Window[]);
+      if (titled) said = await limits.withoutTitles(ask, said as Window[]);
       // The page may have become another one meanwhile.
       if (isKept && !acts) await check(args);
       if (sees && this.#using.get(user.sessionId)?.seat === seat) seat.pointAt(user.pointer, sees);
@@ -181,10 +184,13 @@ export class Computer {
   async #inSteps(
     { commands_json, timeout_ms, ...args }: Record<string, unknown>,
     call: (args: Record<string, unknown>) => Promise<unknown>,
+    isBrowser: (app: string) => Promise<boolean>,
     signal: AbortSignal,
   ): Promise<unknown> {
-    if (!this.#appsOf({ commands_json }).some(isBrowser)) return await call({ commands_json, timeout_ms, ...args });
     const until = Date.now() + Number(timeout_ms);
+    const apps = [...new Set(this.#appsOf({ commands_json }))];
+    if (!(await Promise.all(apps.map(isBrowser))).includes(true))
+      return await call({ commands_json, timeout_ms, ...args });
     const steps: { command: string }[][] = [];
     for (const entry of JSON.parse(String(commands_json)) as { command: string }[])
       if (entry.command === "wait" && steps.length > 0) steps.at(-1)!.push(entry);
@@ -319,16 +325,20 @@ export class Computer {
   }
 
   /** Where a command does something or looks. Of a ref that is not known any more agent-desktop is asked. */
-  async #placesOf(ask: AskDesktop, { commands_json, ...args }: Record<string, unknown>): Promise<Seen[]> {
+  async #placesOf(
+    ask: AskDesktop,
+    limits: Limits,
+    { commands_json, ...args }: Record<string, unknown>,
+  ): Promise<Seen[]> {
     const { app, window_id, ms, window: title } = args;
     // It only waits: for some time, or for a window that is not there yet.
     if (ms !== undefined || title !== undefined) return [];
     const places: Seen[] = [];
-    for (const one of entriesOf(commands_json)) places.push(...(await this.#placesOf(ask, one)));
+    for (const one of entriesOf(commands_json)) places.push(...(await this.#placesOf(ask, limits, one)));
     for (const ref of refsOf(args)) {
       const id = snapshotOf(ref);
       const known = this.#placeOf.get(id);
-      if (!known || (known.window_id === undefined && isBrowser(known.app))) {
+      if (!known || (known.window_id === undefined && (await limits.isBrowser(ask, known.app)))) {
         const { app, window } = (await ask("snapshot", { root: ref, max_depth: 1 })) as Snapshot;
         this.#keep(id, app, window?.id ?? "");
       }
