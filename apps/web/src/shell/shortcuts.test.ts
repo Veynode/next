@@ -26,6 +26,11 @@ test("finds a letter where the keyboard has it, and a Russian one by its place",
 test("knows the signs, whatever Shift makes of them", () => {
   expect(deedOf(press(">", "Period", "cs"), false, false)).toBe("next-tab")
   expect(deedOf(press(";", "Comma", "cs"), false, false)).toBe("previous-tab")
+  // Dvorak has letters in their place, which other shortcuts of the browser use.
+  expect(deedOf(press("v", "Period", "ms"), true, false)).toBeUndefined()
+  expect(deedOf(press("W", "Comma", "cs"), false, false)).toBeUndefined()
+  expect(deedOf(press(".", "KeyE", "ms"), true, false)).toBe("next-tab")
+  expect(deedOf(press("<", "KeyW", "cs"), false, false)).toBe("previous-tab")
   // German: Shift+7 and Shift+ß.
   expect(deedOf(press("/", "Digit7", "cs"), false, false)).toBe("shortcuts")
   expect(deedOf(press("?", "Minus", "s"), false, false)).toBe("shortcuts")

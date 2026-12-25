@@ -3,7 +3,7 @@ export type Deed = "new-chat" | "next-waiting" | "next-tab" | "previous-tab" | "
 
 /**
  * `key`: the letter or sign, wherever a keyboard has it. `code`: the place on the keyboard, for signs that are another
- * one with Shift. `main`: with ⌘ on a Mac, with Ctrl elsewhere.
+ * one with Shift; where a keyboard has a letter there, the sign itself. `main`: with ⌘ on a Mac, with Ctrl elsewhere.
  */
 type Combo = { key?: string; code?: string; main?: true; shift?: true }
 
@@ -42,7 +42,8 @@ export const SHORTCUTS: Shortcut[] = [
 
 export const isMac = (): boolean => /Mac|iP(hone|ad|od)/.test(navigator.userAgent)
 
-const SIGNS = { Period: ".", Comma: "," } as Partial<Record<string, string>>
+const SIGNS: Partial<Record<string, string>> = { Period: ".", Comma: "," }
+const SHIFTED: typeof SIGNS = { Period: ">", Comma: "<" }
 
 /** "Shift+Main+K" as this device writes it: ⇧⌘K, or Ctrl+Shift+K. */
 export function written(keys: string, mac: boolean): string {
@@ -65,7 +66,12 @@ function matches({ key, code, ...combo }: Combo, press: Press, mac: boolean): bo
   const [main, shift] = [combo.main === true, combo.shift === true]
   const [asked, other] = mac ? [press.metaKey, press.ctrlKey] : [press.ctrlKey, press.metaKey]
   if (asked !== main || other || press.altKey) return false
-  if (code !== undefined) return press.code === code && press.shiftKey === shift
+  if (code !== undefined) {
+    if (press.shiftKey !== shift) return false
+    if (press.code === code) return !/^[a-z]$/i.test(press.key)
+    // Dvorak has the signs where others have E and W, and V and W in their place.
+    return press.code.startsWith("Key") && [SIGNS[code], SHIFTED[code]].includes(press.key)
+  }
   // Where a sign is, and whether with Shift, is another place on each keyboard.
   if (!/^[a-z]$/.test(key!)) return press.key === key
   if (press.shiftKey !== shift) return false
