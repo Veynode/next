@@ -4,7 +4,7 @@ import { ChevronRightIcon } from "lucide-react"
 
 import { type SettingsPart, settingsPages, useAppNavigator } from "../../navigation"
 import { Page } from "../../shell/Page"
-import { PartAction, partNames, parts, PartView } from "./parts"
+import { PartAction, PartIcon, partNames, parts, PartView } from "./parts"
 import { Rows } from "./Rows"
 
 const column = "mx-auto flex w-full max-w-[calc(48rem+2rem)] flex-1 flex-col px-4 py-4"
@@ -17,12 +17,12 @@ export function SettingsPage() {
       <div className={column}>
         <Rows>
           {partNames.map((part) => {
-            const { title, icon: Icon } = parts[part]
+            const { title } = parts[part]
             return (
               <div key={part} role="listitem">
                 <Item size="sm" render={<Link to={navigator.href(settingsPages[part])} />}>
                   <ItemMedia variant="icon">
-                    <Icon />
+                    <PartIcon part={part} size="row" />
                   </ItemMedia>
                   <ItemContent>
                     <ItemTitle>{title}</ItemTitle>
