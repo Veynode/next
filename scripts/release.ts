@@ -11,7 +11,6 @@
  * too, as neither npm nor install.sh has macOS ask who made them. Never use another kind: it has its owner's mail address
  * in it, for everybody to read.
  */
-import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -212,17 +211,27 @@ async function tryIt(): Promise<void> {
   console.log(`${version} works on ${process.platform}-${process.arch}`);
 }
 
-/** What npm says a package's content is. Empty while it does not show the package. */
-const shownAs = async (kind?: string) =>
-  (await $`npm view ${nameOf(kind)}@${version} dist.integrity --prefer-online`.nothrow().quiet()).stdout
-    .toString()
-    .trim();
+/**
+ * What npm says a package's content is. Empty while it does not show the package. Asked for the one version: the list of
+ * all, which `npm view` reads, comes out of a cache that is up to five minutes old.
+ */
+async function shownAs(kind?: string): Promise<string> {
+  try {
+    const answer = await fetch(`https://registry.npmjs.org/${nameOf(kind).replace("/", "%2f")}/${version}`);
+    return answer.ok ? (await answer.json()).dist.integrity : "";
+  } catch {
+    return "";
+  }
+}
 
 /** Whether npm gives the file itself: it shows a package minutes before that. */
 async function isGiven(kind: string): Promise<boolean> {
   const file = `${nameOf(kind)}/-/${basename(archive(kind)).slice("veynode-".length)}`;
   // Its cache may keep a "not found", so each question is another one.
-  return (await fetch(`https://registry.npmjs.org/${file}?${Date.now()}`, { method: "HEAD" })).ok;
+  return fetch(`https://registry.npmjs.org/${file}?${Date.now()}`, { method: "HEAD" }).then(
+    ({ ok }) => ok,
+    () => false,
+  );
 }
 
 async function publish(): Promise<void> {
@@ -231,21 +240,31 @@ async function publish(): Promise<void> {
   if (!process.env.GITHUB_ACTIONS) throw new Error("Only GitHub publishes: see RELEASES.md");
   // npm tells everybody where the files were that it was given, so it gets them from a folder that is nobody's.
   const work = mkdtempSync(join(tmpdir(), "veynode-publish-"));
+  // A run that broke off goes on where it was, but only with the same files: each build is another one, as Apple's time
+  // is in its signatures.
+  const give = async (kind?: string) => {
+    const there = await shownAs(kind);
+    if (there === (await integrityOf(archive(kind)))) return;
+    if (there) throw new Error(`npm has another ${nameOf(kind)}@${version}: release a higher version`);
+    const file = join(work, basename(archive(kind)));
+    cpSync(archive(kind), file);
+    const { exitCode, stderr } = await $`npm publish ${file} --access public --provenance --tag ${tag}`
+      .nothrow()
+      .quiet();
+    if (exitCode !== 0) throw new Error(`npm did not take ${nameOf(kind)}:\n${stderr.toString()}`);
+    console.log(`${nameOf(kind)}: npm has it`);
+  };
   try {
-    // The one that names the others, with their sums, is last. A run that broke off goes on where it was, but only with
-    // the same files: each build is another one, as Apple's time is in its signatures.
-    for (const kind of [...Object.keys(KINDS), undefined]) {
-      // npm takes minutes to show a package, and until then installs the last one without its program and says nothing.
-      if (kind === undefined)
-        for (const one of Object.keys(KINDS))
-          while (!(await shownAs(one)) || !(await isGiven(one))) await Bun.sleep(5000);
-      const there = await shownAs(kind);
-      if (there === (await integrityOf(archive(kind)))) continue;
-      if (there) throw new Error(`npm has another ${nameOf(kind)}@${version}: release a higher version`);
-      const file = join(work, basename(archive(kind)));
-      cpSync(archive(kind), file);
-      execFileSync("npm", ["publish", file, "--access", "public", "--provenance", "--tag", tag], { stdio: "inherit" });
+    const kinds = Object.keys(KINDS);
+    // Each to its end, also when another one fails: half of a file is no use to the next run.
+    for (const given of await Promise.allSettled(kinds.map(give))) if (given.status === "rejected") throw given.reason;
+    // The one that names the others is last: npm takes minutes to show a package, and until then installs that one
+    // without its program and says nothing.
+    for (const kind of kinds) {
+      while (!(await shownAs(kind)) || !(await isGiven(kind))) await Bun.sleep(5000);
+      console.log(`${nameOf(kind)}: npm gives it`);
     }
+    await give();
   } finally {
     rmSync(work, { recursive: true });
   }
