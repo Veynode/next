@@ -1073,6 +1073,65 @@ test("what is sent is in the talk at once, and is the same row when the log has 
   expect(shown()).toEqual({ talk: ["1", one.prompt, two.prompt], waits: [four.prompt] })
 })
 
+test("an answer shows at once, and the question waits again when it did not arrive", async () => {
+  const { store, sockets } = setup()
+  store.subscribeSession("s", () => {})
+  const [socket] = sockets
+  socket!.hello()
+  const options = [{ optionId: "yes", name: "Yes", kind: "allow_once" as const }]
+  const ask: SessionEvent = {
+    ...{ seq: 1, at: 1, type: "permission", requestId: "r", options },
+    toolCall: { toolCallId: "t", title: "ls", kind: "execute" },
+  }
+  socket!.say({ id: 1, result: { state, events: [ask] } })
+  await settled()
+  const given = () => store.session("s").timeline.items.map((item) => item.kind === "tool" && item.ask?.answer)
+  const press = () => {
+    const answer = { kind: "option", optionId: "yes" } as const
+    const done = store.request("session/answer", { sessionId: "s", requestId: "r", answer }).catch(() => {})
+    return { done, id: socket!.sent.at(-1)!.id }
+  }
+  const first = press()
+  expect(given()).toEqual(["allowed"])
+  socket!.say({ id: first.id, error: "No" })
+  await first.done
+  expect(given()).toEqual([undefined])
+  const second = press()
+  const answer = { kind: "option", optionId: "yes" } as const
+  socket!.say({ event: "log", sessionId: "s", entries: [{ seq: 2, at: 2, type: "answer", requestId: "r", answer }] })
+  await drawn()
+  // It arrived all the same: what the log says stays.
+  socket!.say({ id: second.id, error: "This question is no longer open" })
+  await second.done
+  expect(given()).toEqual(["allowed"])
+})
+
+test("a setting shows from the press on, the last one of several, and the old one again when it failed", async () => {
+  const { store, sockets } = setup()
+  store.subscribe(() => {})
+  const [socket] = sockets
+  socket!.hello()
+  const { git, terminal } = defaultConfig
+  const set = (params: { git?: boolean; terminal?: { fontSize: number } }) => {
+    const done = store.request("config/set", params).catch(() => {})
+    return { done, id: socket!.sent.at(-1)!.id }
+  }
+  const [off, on] = [set({ git: !git }), set({ git })]
+  expect(store.view().config.git).toBe(git)
+  socket!.say({ event: "config", config: { ...defaultConfig, git: !git } })
+  socket!.say({ id: off.id, result: null })
+  await off.done
+  expect(store.view().config.git).toBe(git)
+  socket!.say({ event: "config", config: defaultConfig })
+  socket!.say({ id: on.id, result: null })
+  await on.done
+  const size = set({ terminal: { fontSize: terminal.fontSize + 1 } })
+  expect(store.view().config.terminal).toEqual({ ...terminal, fontSize: terminal.fontSize + 1 })
+  socket!.say({ id: size.id, error: "config.json has a mistake in it" })
+  await size.done
+  expect(store.view().config).toEqual(defaultConfig)
+})
+
 test("what an agent writes out of the reader's sight waits a little, a question and older parts do not", async () => {
   jest.useFakeTimers()
   try {

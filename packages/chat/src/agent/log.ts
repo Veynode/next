@@ -21,6 +21,8 @@ export {
   type ToolItem,
   type Whole,
   wholeOf,
+  isWaiting,
+  withAnswer,
   withComing,
 } from "./timeline"
 export { haveRead, haveSent, nothingUnsent, promptOf, sendAll, sendingBack, type Unsent } from "./unsent"

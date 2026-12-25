@@ -20,6 +20,7 @@ import type {
   Workflow,
 } from "@veynode/protocol"
 import {
+  type Answer,
   pathIn,
   beginningOf,
   inputOf,
@@ -422,6 +423,18 @@ export function withComing(timeline: Timeline, coming: ComingPrompt[]): Timeline
   )
   return { ...all, items }
 }
+
+/** With an answer of the person's that the log does not have yet. The same timeline where nothing here waits for it. */
+export function withAnswer(timeline: Timeline, requestId: string, answer: Answer): Timeline {
+  if (!isWaiting(timeline, requestId)) return timeline
+  const next: Growing = { ...timeline, items: [...timeline.items], had: timeline.items.length, places: new Map() }
+  add(next, { type: "answer", seq: timeline.seq, at: Date.now(), requestId, answer })
+  return { ...timeline, items: next.items }
+}
+
+/** Whether this question is among the items, and not answered. */
+export const isWaiting = ({ items }: Timeline, requestId: string): boolean =>
+  items.some((item) => waits(item) && (item.kind === "tool" ? item.ask?.requestId : item.id) === requestId)
 
 /** A timeline while entries are put into it. */
 type Growing = Timeline & {
