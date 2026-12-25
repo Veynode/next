@@ -43,7 +43,7 @@ import { HOSTED } from "./hosted"
 import type { KeptChats } from "./kept-chats"
 import type { AppStorage } from "./app-storage"
 import { type KeptTalks, talksOf } from "./kept-talks"
-import { Disconnected, Link, type LinkSocket, type LinkStatus, type NodeEvent, PageSocket } from "./link"
+import { Disconnected, isHidden, Link, type LinkSocket, type LinkStatus, type NodeEvent, PageSocket } from "./link"
 import { judgeKey, linkAddress } from "./link-key"
 import { isOwnHost, Nodes, OWN, type Place } from "./nodes"
 import { Parts } from "./parts"
@@ -187,9 +187,6 @@ const AROUND = MOST_AWAY / 2
  * to date.
  */
 const UNSEEN_MS = 3000
-
-/** Nobody sees the page: another tab is in front, or its window is minimised. */
-const isHidden = () => typeof document !== "undefined" && document.visibilityState === "hidden"
 
 type Listener = () => void
 type Opened = {

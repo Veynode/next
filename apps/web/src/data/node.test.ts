@@ -6,6 +6,7 @@ import {
   type NodeMessage,
   OLDEST_PROTOCOL,
   PROTOCOL_VERSION,
+  RelayEnd,
   type Session,
   type SessionEvent,
   type Update,
@@ -191,11 +192,23 @@ test("what was taken away stays away without a connection, and the next one is t
   }
 })
 
-test("a page in a hidden tab draws words seldom, but the end of a turn at once, and all of it when it is shown", async () => {
-  jest.useFakeTimers()
+/** The page as the browser has it while another tab is in front. */
+async function inHiddenPage(does: (page: { visibilityState: string }) => Promise<void> | void) {
+  const page = { visibilityState: "hidden" }
   const before = Object.getOwnPropertyDescriptor(globalThis, "document")
-  Object.defineProperty(globalThis, "document", { value: { visibilityState: "hidden" }, configurable: true })
+  Object.defineProperty(globalThis, "document", { value: page, configurable: true })
+  jest.useFakeTimers()
   try {
+    await does(page)
+  } finally {
+    jest.useRealTimers()
+    if (before) Object.defineProperty(globalThis, "document", before)
+    else Reflect.deleteProperty(globalThis, "document")
+  }
+}
+
+test("a page in a hidden tab draws words seldom, but the end of a turn at once, and all of it when it is shown", () =>
+  inHiddenPage(async () => {
     const { store, sockets } = setup()
     store.subscribeSession("s", () => {})
     const [socket] = sockets
@@ -215,12 +228,31 @@ test("a page in a hidden tab draws words seldom, but the end of a turn at once, 
     expect(textOf(store)).toEqual(["ab"])
     hear({ seq: 4, at: 4, type: "turn_end", stopReason: "end_turn" })
     expect(textOf(store)[0]).toBe("abc")
-  } finally {
-    if (before) Object.defineProperty(globalThis, "document", before)
-    else Reflect.deleteProperty(globalThis, "document")
-    jest.useRealTimers()
-  }
-})
+  }))
+
+test("a computer that is off is not called for ever by a hidden page, but again once that is seen", () =>
+  inHiddenPage((page) => {
+    const { store, sockets } = setup()
+    store.subscribe(() => {})
+    const pass = (minutes: number) => {
+      for (let i = 0; i < 120 * minutes; i++) {
+        sockets.at(-1)!.onclose?.({ code: RelayEnd.off })
+        sockets.at(-1)!.onclose = null
+        jest.advanceTimersByTime(500)
+      }
+    }
+    // Long enough for one that only starts again.
+    pass(2)
+    const { length } = sockets
+    expect(length).toBeGreaterThan(5)
+    pass(10)
+    expect(sockets).toHaveLength(length)
+    page.visibilityState = "visible"
+    store.hurry()
+    expect(sockets).toHaveLength(length + 1)
+    pass(10)
+    expect(sockets.length).toBeGreaterThan(length + 20)
+  }))
 
 test("a prompt whose answer was lost is asked for again with the next connection, under the same id", async () => {
   jest.useFakeTimers()
