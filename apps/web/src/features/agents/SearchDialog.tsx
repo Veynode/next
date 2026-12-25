@@ -12,7 +12,7 @@ import { type Place, placeKey, tooOld } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { computerName, NO_FOLDER, useWhere } from "./folder-name"
 import { goToEntry } from "./go-to-entry"
-import { canSearch, searchQuery } from "./queries"
+import { canSearch, searchedName, searchQuery } from "./queries"
 import { SessionIcon } from "./SessionIcon"
 import { useSessionLink } from "./session-link"
 import { isArchived } from "./use-archive"
@@ -52,7 +52,7 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
     const nameOf = new Map([...place.view.agents, ...place.view.removedAgents].map(({ id, name }) => [id, name]))
     return place.view.sessions.map((session) => ({
       session,
-      about: aboutChat(session, nameOf.get(session.agent ?? "") ?? "", computerName(place)),
+      about: aboutChat(session, nameOf.get(session.agent ?? "") ?? "", searchedName(place)),
     }))
   })
   const all = new Map(chats.map((chat) => [chat.session.id, chat]))

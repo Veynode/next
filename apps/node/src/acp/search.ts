@@ -24,12 +24,15 @@ export async function searchChats(
   {
     text,
     after,
+    namesOf = () => [],
     logOf,
     signal,
   }: {
     text: string;
     /** Up to where the answer before went. */
     after?: SearchedUpTo | undefined;
+    /** What else its agent and this computer are called. */
+    namesOf?: (chat: Session) => string[];
     logOf: (id: string) => string;
     signal?: AbortSignal;
   },
@@ -43,7 +46,7 @@ export async function searchChats(
     .filter((chat) => chat.agent !== undefined && isLeft(chat))
     .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1));
   for (const [i, chat] of left.entries()) {
-    const about = aboutChat(chat);
+    const about = aboutChat(chat, ...namesOf(chat));
     const search = new Search(words, new Set(words.filter((word) => !about.includes(word))));
     try {
       await lookThrough(logOf(chat.id), (line) => {

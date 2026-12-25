@@ -60,6 +60,9 @@ test("each word is in one message, or in what the chat is called", async () => {
     ["a", 3],
   ]);
   expect(await find(chats, "button missing")).toEqual([]);
+  const namesOf = () => ["Claude Code", "Mini"];
+  const { found } = await searchChats(chats, { text: "claude code mini only", namesOf, logOf });
+  expect(found.map(({ sessionId }) => sessionId)).toEqual(["b"]);
 });
 
 test("a long message is cut to where the first word is", async () => {

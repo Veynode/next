@@ -52,6 +52,9 @@ export const historyQuery = (place: Place, agent: string, query: string, limit: 
     refetchIntervalInBackground: true,
   })
 
+/** The name by which the chats on it are found. The one the person sits at has none in the list. */
+export const searchedName = ({ isHere, name }: Place) => (isHere ? "" : name)
+
 /** Whether it can look through what was said in its chats. */
 export const canSearch = ({ view }: Place) => view.status === "online" && view.protocol >= SEARCHES_CHATS
 
@@ -71,7 +74,11 @@ export const searchQuery = (places: Place[], text: string) => {
         let after: SearchedUpTo | undefined
         let count = 0
         do {
-          const { found, next } = await place.node.request("session/search", { text, after })
+          const { found, next } = await place.node.request("session/search", {
+            text,
+            computer: searchedName(place),
+            after,
+          })
           // The person has typed on, or closed the search.
           if (signal.aborted) return
           count += found.length

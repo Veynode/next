@@ -230,9 +230,13 @@ export class Sessions {
   }
 
   /** Not in the side chats, which are in a tab of another, nor in the runs of tasks. */
-  search({ text, after }: Params<"session/search">, signal: AbortSignal): ReturnType<typeof searchChats> {
+  search(
+    { text, computer = "", after }: Params<"session/search">,
+    signal: AbortSignal,
+  ): ReturnType<typeof searchChats> {
     const chats = this.list().filter(({ parentSessionId, run }) => parentSessionId === undefined && !run);
-    return searchChats(chats, { text, after, logOf: (id) => this.#store.logOf(id), signal });
+    const namesOf = ({ agent = "" }: Session) => [this.#agents.find(agent)?.name ?? "", computer];
+    return searchChats(chats, { text, after, namesOf, logOf: (id) => this.#store.logOf(id), signal });
   }
 
   /**
