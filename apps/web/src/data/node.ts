@@ -4,23 +4,13 @@ import {
   type AgentInfo,
   type Appearance,
   type BenchTab,
-  type Computer,
-  type ComputerUse,
-  type Config,
-  defaultConfig,
-  type FolderIcons,
-  type GlobalTabs,
-  type McpServerInfo,
   type Method,
   type Notice,
   type Params,
   type PromptContent,
   type Results,
-  type ScheduledTask,
   type Session,
   type SessionState,
-  type Update,
-  type WebEngines,
 } from "@veynode/protocol"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 
@@ -32,6 +22,7 @@ import type { AppStorage } from "./app-storage"
 import { type KeptTalks, talksOf } from "./kept-talks"
 import { Disconnected, Link, type LinkSocket, type LinkStatus, type NodeEvent, PageSocket } from "./link"
 import { judgeKey, linkAddress } from "./link-key"
+import { type NodeView, nothingYet, told } from "./node-view"
 import { isOwnHost, Nodes, OWN, type Place } from "./nodes"
 import { awake, notLoaded, OpenSessions, type SessionView, UNSEEN_MS } from "./open-sessions"
 import { Parts } from "./parts"
@@ -42,86 +33,11 @@ import { WebStore } from "./web"
 /** What can be taken away, and brought back for a moment. */
 export type Leaving = "session" | "server" | "agent"
 
-/**
- * How far a connection is that went. `lapse`: a moment ago, and most are back before anybody has to hear of it.
- * `reconnecting`: it takes longer. `away`: so long that it may not come back by itself soon. `off`: its computer is known
- * not to be there. `there`: none went, also while the first one is still made.
- */
-export type Reach = "there" | "lapse" | "reconnecting" | "away" | "off"
 const LAPSE_MS = 1500
 const PATIENCE_MS = 20_000
 
-/** What the node says of itself, for the lists. */
-export type NodeView = {
-  status: LinkStatus
-  reach: Reach
-  /** The version it speaks. 0 until it said so. */
-  protocol: number
-  /** It was there, and its last hello was in a version that this page speaks with. It stays so while it is away. */
-  understood: boolean
-  agents: Agent[]
-  /** Those whose chats are still there. */
-  removedAgents: Agent[]
-  /** By agent: the page on which the person signs in to it, while they do. */
-  signInPages: Record<string, string>
-  /** The newest first, without `sides`. */
-  sessions: Session[]
-  /** Those that are in no list: the side chats, and the runs of scheduled tasks. */
-  sides: Session[]
-  folderIcons: FolderIcons
-  servers: McpServerInfo[]
-  config: Config
-  /** The session whose agent uses that computer's apps now. */
-  computerUse: ComputerUse | null
-  /** What the system of its computer calls it. Empty until it said so. For a person it is the name of its `Place`. */
-  name: string
-  /** Undefined until it said so. */
-  hasDesktop: boolean | undefined
-  /** Not where the system has nothing for it, nor where Veynode is too old to have the setting. */
-  canPreventSleep: boolean
-  /** The others of the person's account, told only to its own pages. */
-  computers: Computer[]
-  /** What can show web pages there. Undefined until it said so. */
-  webEngines: WebEngines | undefined
-  /** Its version, and a newer one. Undefined: it cannot update itself, as in development and before 0.2.0-beta.12. */
-  update: Update | undefined
-  /** What agents do there at set times. Undefined until it said so. */
-  scheduled: ScheduledTask[] | undefined
-  /** Undefined until it said so. */
-  global: GlobalTabs | undefined
-}
-
 /** Of one that the node did not start. */
 const REFUSED_STATE: SessionState = { ...notLoaded.state, starting: false }
-const nothingYet: NodeView = {
-  status: "connecting",
-  reach: "there",
-  protocol: 0,
-  understood: false,
-  agents: [],
-  removedAgents: [],
-  signInPages: {},
-  sessions: [],
-  sides: [],
-  folderIcons: {},
-  servers: [],
-  config: defaultConfig,
-  computerUse: null,
-  name: "",
-  hasDesktop: undefined,
-  canPreventSleep: false,
-  computers: [],
-  webEngines: undefined,
-  update: undefined,
-  scheduled: undefined,
-  global: undefined,
-}
-/** What a browser keeps of its own may be from an older version, without every setting. Then the usual one holds. */
-const wholeConfig = (config: Config): Config => ({
-  ...defaultConfig,
-  ...config,
-  web: { ...defaultConfig.web, ...config.web },
-})
 /** How long a prompt waits for a new connection, before the person has its words back. */
 const AWAY_MS = 10_000
 /** One that is what the connection breaks at would come again and again. */
@@ -545,87 +461,49 @@ export class NodeStore {
         // The rest may mean something else there.
         if (this.#link.status === "outdated")
           return this.#show({ protocol: event.protocol, understood: false, name: event.name, update: event.update })
-        this.#show({
-          status: "online",
-          reach: "there",
-          protocol: event.protocol,
-          understood: true,
-          agents: event.agents,
-          removedAgents: event.removedAgents,
-          ...inLists(event.sessions),
-          folderIcons: event.folderIcons,
-          servers: event.servers,
-          config: wholeConfig(event.config),
-          computerUse: event.computerUse,
-          name: event.name,
-          hasDesktop: event.hasDesktop,
-          canPreventSleep: event.canPreventSleep ?? false,
-          computers: event.computers,
-          webEngines: event.webEngines,
-          update: event.update,
-          scheduled: event.scheduled,
-          global: event.global,
-        })
+        this.#tell(event)
         if (event.global) this.#keepBench(event.global.session.id, event.global.bench.tabs)
         this.#sessions.online()
         void this.talks?.only(event.sessions.map(({ id }) => id))
         this.terminals.online()
         for (const goOn of this.#waiting.splice(0)) goOn()
         return
-      case "session": {
-        const { session } = event
-        const { sessions, sides } = this.#known
-        return this.#show(inLists([session, ...[...sessions, ...sides].filter(({ id }) => id !== session.id)]))
-      }
       case "session_removed": {
         const { sessionId } = event
         this.#sessions.forget(sessionId)
         unsent.drop(sessionId)
         this.#keepBench(sessionId, [])
         const { sessions, sides } = this.#known
-        const others = [...sessions, ...sides].filter(({ id }) => id !== sessionId)
-        void this.talks?.only(others.map(({ id }) => id))
-        return this.#show(inLists(others))
+        void this.talks?.only([...sessions, ...sides].map(({ id }) => id).filter((id) => id !== sessionId))
+        return this.#tell(event)
       }
-      case "agents":
-        return this.#show({ agents: event.agents, removedAgents: event.removedAgents })
-      case "agent_sign_in":
-        return this.#show({ signInPages: { ...this.#known.signInPages, [event.agent]: event.url } })
-      case "servers":
-        return this.#show({ servers: event.servers })
       case "global": {
         const { global } = this.#known
         if (!global) return
-        this.#show({ global: { ...global, bench: event.bench } })
+        this.#tell(event)
         return this.#keepBench(global.session.id, event.bench.tabs)
       }
       case "desktop_closed":
         return this.desktop.ended(event.channel, event.taken)
       case "web_closed":
         return this.web.ended(event.channel, event.taken, event.why)
-      case "web_engines":
-        return this.#show({ webEngines: event.webEngines })
-      case "update":
-        return this.#show({ update: event.update })
-      case "scheduled":
-        return this.#show({ scheduled: event.scheduled })
-      case "config":
-        return this.#show({ config: wholeConfig(event.config) })
-      case "computers":
-        return this.#show({ computers: event.computers })
-      case "computer_use":
-        return this.#show({ computerUse: event.using })
       case "notice":
         return this.onNotice(event.notice)
       case "appearance":
         return this.onAppearance(event.appearance)
-      case "folder_icons":
-        return this.#show({ folderIcons: event.folderIcons })
       case "state":
         return this.#sessions.hearState(event.sessionId, event.state)
       case "log":
         return this.#sessions.hearLog(event.sessionId, event.entries)
+      default:
+        return this.#tell(event)
     }
+  }
+
+  /** Shows what the node said of itself. */
+  #tell(event: NodeEvent): void {
+    const change = told(this.#known, event)
+    if (change) this.#show(change)
   }
 
   #keepTabs(sessionId: string, { bench: { tabs }, terminal }: SessionState): void {
@@ -664,12 +542,6 @@ export class NodeStore {
     for (const listener of this.#listeners) listener()
   }
 }
-
-const isListed = ({ parentSessionId, run }: Session) => parentSessionId === undefined && !run
-const inLists = (all: Session[]) => ({
-  sessions: all.filter(isListed).toSorted((a, b) => b.createdAt - a.createdAt),
-  sides: all.filter((session) => !isListed(session)),
-})
 
 /** Opens the way to the node this page comes from, or to that of another computer. */
 const connectTo = (computerId?: string) => (): LinkSocket => {
