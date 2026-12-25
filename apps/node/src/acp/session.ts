@@ -45,16 +45,16 @@ import { Consent } from "../mcp/consent";
 import type { McpEntry } from "../mcp/entry";
 import { offer } from "../mcp/offer";
 import { modelNamed, type Office, type Work } from "../mcp/letter-tools";
-import { DELETE_CHATS, type House } from "../mcp/person-tools";
+import type { House } from "../mcp/person-tools";
 import type { PageUser } from "../mcp/page-gate";
 import type { OtherComputer } from "../mcp/other-computer";
 import type { Screens } from "../mcp/screens";
 import type { SecretTarget } from "../mcp/secret";
-import { ASKING_TOOLS, veynodeServer } from "../mcp/veynode";
+import { veynodeServer } from "../mcp/veynode";
 import { linkTo, type SessionRecord } from "../store/session-store";
 import type { AgentProgram } from "./agents";
 import type { KnownAgents } from "./known-agents";
-import { allowanceOf, askingOf, isAllowedBy, isOwnTool, kindOf } from "./asking";
+import { askingOf } from "./asking";
 import type { Awake } from "./awake";
 import type { IdleAgents } from "./idle-agents";
 import { type Around, BaseSession } from "./base-session";
@@ -80,6 +80,7 @@ import type { Correspondent } from "./letters";
 import { Later } from "./later";
 import { markMentions, type Mentionable, mentionedIn, withAgentsWords } from "./mentions";
 import { OwnCalls } from "./own-calls";
+import { decide } from "./permission";
 import { readQuota } from "./quota";
 import { suggestTitle } from "./suggest-title";
 import type { Outcome } from "./scheduled";
@@ -1554,36 +1555,17 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   async #askPermission({ toolCall: asked, options }: RequestPermissionRequest): Promise<RequestPermissionResponse> {
     const toolCall = this.#ownCalls.told(asked);
-    // To begin with the work, after a plan: an agent may ask in spite of `ONLY_ANSWERS`.
-    const before = this.events.about(toolCall.toolCallId);
-    if (this.#parent && kindOf(toolCall, before) === "switch_mode") return { outcome: { outcome: "cancelled" } };
-    const [once, another] = options.filter(({ kind }) => kind === "allow_once");
-    const isOwn = (name: string) => isOwnTool(name, toolCall, before);
-    // A run that may only read deletes nothing, so it does not wait for an answer to that either.
-    const asksItself = () => ASKING_TOOLS.some(isOwn) && !(this.#task?.changes === "never" && isOwn(DELETE_CHATS));
-    // Which of two ways of it is the person's to say.
-    const isAllowed = this.#isBypassed && !another;
-    if (once && !this.#parent && !this.#isStopping && (isAllowed || asksItself()))
-      return { outcome: { outcome: "selected", optionId: once.optionId } };
-    const task = this.#isStopping ? undefined : this.#task;
-    if (task?.changes === "never") {
-      const no = options.find(({ kind }) => kind === "reject_once");
-      return { outcome: no ? { outcome: "selected", optionId: no.optionId } : { outcome: "cancelled" } };
-    }
-    // Which way of it, only the person can say.
-    const allowance = task && once && !another ? allowanceOf(toolCall, before, this.session.cwd) : undefined;
-    const isKnown = task && isAllowedBy(task.allowed, allowance);
-    if (once && !another && (task?.changes === "allowed" || isKnown))
-      return { outcome: { outcome: "selected", optionId: once.optionId } };
-    const offered: PermissionOption[] = task
-      ? [
-          // What the agent keeps itself would hold for every chat in the folder.
-          ...options.filter(({ kind }) => kind !== "allow_always"),
-          ...(allowance
-            ? [{ optionId: ALWAYS_FOR_TASK, name: "Always for this task", kind: "allow_always" as const }]
-            : []),
-        ]
-      : options;
+    // No yes any more, and nobody is asked.
+    if (this.#isStopping) return { outcome: { outcome: "cancelled" } };
+    const task = this.#task;
+    const decision = decide({ toolCall, options }, this.events.about(toolCall.toolCallId), {
+      isSideChat: this.#parent !== undefined,
+      isBypassed: this.#isBypassed,
+      task,
+      folder: this.session.cwd,
+    });
+    if ("outcome" in decision) return decision;
+    const { offered, allowance, once } = decision;
     const answer = await this.#ask((requestId) => ({ type: "permission", requestId, toolCall, options: offered }));
     if (task && allowance && once && answer.kind === "option" && answer.optionId === ALWAYS_FOR_TASK) {
       this.#scheduled.allow(task.id, allowance);
