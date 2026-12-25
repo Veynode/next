@@ -3,10 +3,11 @@ export const COMPUTER_PERMISSIONS = ["accessibility", "screen_recording"] as con
 export type ComputerPermission = (typeof COMPUTER_PERMISSIONS)[number];
 
 /**
- * An agent that sees and controls the apps of this computer. One session does at a time, of this computer or of another
- * one of the person's. `missing`: it wanted to and could not, for the person has not given these permissions.
+ * An agent that sees and controls the apps of this computer, for a session of this computer or of another one of the
+ * person's. `others`: the sessions that do so at the same time, each in apps of its own. `missing`: it wanted to and could
+ * not, for the person has not given these permissions.
  */
-export type ComputerUse = { sessionId: string; missing?: ComputerPermission[] };
+export type ComputerUse = { sessionId: string; others?: string[]; missing?: ComputerPermission[] };
 
 export type ComputerUseStatus = {
   /** Whether Veynode has what it takes on this kind of computer. */

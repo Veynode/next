@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { Bench } from "../bench";
 import { type AgentBrowser, isAboutItself, mustBeOfPage } from "../bench/web/agent-browser";
 import { smallPicture } from "../bench/windows";
-import { POINTER_COLOR } from "./computer";
+import { POINTER_COLOR } from "./computer-seat";
 import { begin, gateOf, type InTurn, isOwn, type PageUser, webTabOf } from "./page-gate";
 import { define, type OwnTool } from "./tool";
 

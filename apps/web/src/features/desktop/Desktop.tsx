@@ -8,7 +8,7 @@ import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useRef, 
 
 import type { Place } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
-import { computerUseQuery, computerUser, useStopComputerUse } from "../../shell/computer-use"
+import { computerUseQuery, computerUsers, useStopComputerUse } from "../../shell/computer-use"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { areKeysFree } from "../../shell/keys-free"
 import { NotConnected } from "../../shell/NotConnected"
@@ -107,7 +107,7 @@ export function Desktop({
   const [attempt, setAttempt] = useState(0)
   // With an error there is no button any more, for the microphone neither.
   const active = control && shown && online && error === undefined
-  const agentUses = computerUser(place)?.isBlocked === false
+  const agentUses = computerUsers(place).some((user) => !user.isBlocked)
   const { stop, isStopping } = useStopComputerUse(place)
   const navigator = useAppNavigator()
   const { onSound, ...sounds } = useSound({ screen, there: audio, active })

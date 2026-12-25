@@ -6,7 +6,7 @@ import { useAtomValue } from "jotai"
 import { usePlace, usePlaceWith } from "../../data/node"
 import { type Place, showsDesktop } from "../../data/nodes"
 import { Empty } from "../../shell/Page"
-import { computerUser } from "../../shell/computer-use"
+import { computerUsers } from "../../shell/computer-use"
 import { TakeoverNotice } from "../../shell/TakeoverNotice"
 import { watchedAtom, watchedKey } from "../bench/chat/use-at-work"
 import { useTalk } from "../bench/use-talk"
@@ -42,8 +42,8 @@ function InTab({ session, place, isOther = false }: { session: Session; place: P
   )
   const hasAgent = session.agent !== undefined
   // The agent beside another computer's screen is there only while it uses that one.
-  const user = computerUser(place)
-  const works = isOther ? user?.sessionId === session.id && !user.isBlocked : session.status === "running"
+  const user = computerUsers(place).find((one) => one.sessionId === session.id)
+  const works = isOther ? user?.isBlocked === false : session.status === "running"
   return (
     <>
       <Desktop

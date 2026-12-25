@@ -3,7 +3,7 @@ import { MousePointerClickIcon } from "lucide-react"
 
 import { useNodes } from "../data/node"
 import { type Place, placeKey } from "../data/nodes"
-import { computerUser, useComputerUseSettings, useStopComputerUse } from "./computer-use"
+import { computerUsers, useComputerUseSettings, useStopComputerUse } from "./computer-use"
 
 /**
  * An agent uses the apps of a computer: said wherever the person is, with what ends it. Or it could not, with the
@@ -11,20 +11,22 @@ import { computerUser, useComputerUseSettings, useStopComputerUse } from "./comp
  */
 export function ComputerUseNotice({
   place,
+  sessionId,
   className = "",
   onShow,
 }: {
   place: Place
+  sessionId: string
   className?: string
   /** Goes to its screen. */
   onShow?: (() => void) | undefined
 }) {
-  const user = computerUser(place)
+  const user = computerUsers(place).find((one) => one.sessionId === sessionId)
   const { sessions } = useNodes()
-  const { stop, isStopping } = useStopComputerUse(place)
+  const { stop, isStopping } = useStopComputerUse(place, sessionId)
   const openSettings = useComputerUseSettings()
   if (!user) return null
-  const { sessionId, isBlocked } = user
+  const { isBlocked } = user
   const title = sessions.find(({ id }) => id === sessionId)?.title
   const { isHere } = place
   return (
@@ -61,8 +63,8 @@ export function ComputersInUse({
 }) {
   const { places } = useNodes()
   return places
-    .filter((place) => computerUser(place)?.sessionId === sessionId)
+    .filter((place) => computerUsers(place).some((user) => user.sessionId === sessionId))
     .map((place) => (
-      <ComputerUseNotice key={placeKey(place)} place={place} className={className} onShow={onShow(place)} />
+      <ComputerUseNotice key={placeKey(place)} {...{ place, sessionId, className }} onShow={onShow(place)} />
     ))
 }

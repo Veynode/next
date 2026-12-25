@@ -44,7 +44,7 @@ export class ForOthers<Line> {
     const { stopped, pictured } = this.#userOn(line, sessionId);
     const { signal } = stopped;
     this.#options.onWork(sessionId, true);
-    const first: { need?: Need; held?: string } = {};
+    const first: { need?: Need; held?: string; acted?: boolean } = {};
     const granted: Granted = {
       get: async (need) => {
         if (signal.aborted) throw new Error(STOPPED);
@@ -55,13 +55,14 @@ export class ForOthers<Line> {
       has: () => !signal.aborted,
     };
     const onHeld = (why: string) => void (first.held = why);
-    const user = { sessionId, at, pointer, granted, held, onHeld };
+    const onAct = () => void (first.acted = true);
+    const user = { sessionId, at, pointer, granted, held, onHeld, onAct };
     const tools = computerTools(this.#options.computer, user, pictured);
     const { content, isError = false } = await runTool(tools, tool, args);
     if (isError && signal.aborted) return { stopped: true };
-    // A tool does one thing, so nothing of it was done before one of these.
-    if (first.need) return { needs: first.need };
-    if (first.held !== undefined) return { held: first.held };
+    // It is asked again after these, so not when something was done already.
+    if (!first.acted && first.need) return { needs: first.need };
+    if (!first.acted && first.held !== undefined) return { held: first.held };
     return { content: content.filter((part) => part.type === "text" || part.type === "image"), isError };
   }
 

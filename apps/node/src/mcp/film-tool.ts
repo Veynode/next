@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import type { Bench } from "../bench";
 import type { Film } from "../bench/web/film";
-import { POINTER_COLOR } from "./computer";
+import { POINTER_COLOR } from "./computer-seat";
 import { begin, type Call, gateOf, type PageUser, webTabOf } from "./page-gate";
 import { define, type OwnTool, words } from "./tool";
 

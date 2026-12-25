@@ -6,7 +6,7 @@ import { usePageIsOld } from "../../data/new-page"
 import { useNode, useNodes } from "../../data/node"
 import { hasUpdate, tooOld } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
-import { computerUser } from "../../shell/computer-use"
+import { computerUsers } from "../../shell/computer-use"
 import { later } from "../../shell/later"
 import { NavRow } from "../../shell/NavRow"
 import { newsOf } from "../../shell/reach"
@@ -105,7 +105,7 @@ export function ChatsPage() {
           </p>
         )}
       </Content>
-      {places.some(computerUser) && <UsedComputers />}
+      {places.some((place) => computerUsers(place).length > 0) && <UsedComputers />}
       {(pageIsOld || places.some(hasUpdate)) && <UpdateNotice />}
       {/* One that is too old has the notice above. */}
       {lost && sessions.length > 0 && tooOld(lost.view) !== "computer" && <LostNotice place={lost} canTry={phone} />}

@@ -1,6 +1,8 @@
 import type { CallToolResult } from "@modelcontextprotocol/client";
 import { z } from "zod";
 
+import type { AgentBrowser } from "../bench/web/agent-browser";
+import { appPageTool, type OpenApps } from "./app-page-tool";
 import { type Computer, heldBy, LOOK_MS, type OwnUser, PATIENCE_MS, STOPPED } from "./computer";
 import { computerTools, secretField } from "./computer-tools";
 import { ANSWER_MS, Consent } from "./consent";
@@ -19,6 +21,8 @@ type Options = {
   /** What this one is called. */
   name: () => string;
   others: () => OtherComputer[];
+  /** For the apps of this one that are web pages. */
+  browser?: AgentBrowser | undefined;
   /** Why an agent here has to leave every screen alone now, if it has to: as for `own`. */
   held: (acts: boolean) => string | undefined;
   /** How long an agent waits for a screen. */
@@ -34,6 +38,8 @@ export class Screens {
   readonly #options: Options;
   /** What the person lets the agent of a session do on each other computer that it has used, by both ids. */
   readonly #abroad = new Map<string, Map<string, Consent>>();
+
+  readonly #openApps: OpenApps = new Map();
 
   constructor(options: Options) {
     this.#options = options;
@@ -60,7 +66,7 @@ export class Screens {
    * done something on a screen, and not only looked. Without a computer it is this one.
    */
   tools(user: OwnUser, onUse: (there?: OtherComputer) => void = () => {}): OwnTool[] {
-    const { own, name, others } = this.#options;
+    const { own, name, others, browser } = this.#options;
     const isAlone = others().length === 0;
     const list = define({
       name: "computer_list",
@@ -100,6 +106,10 @@ export class Screens {
         },
       };
     });
+    if (browser && own.isOffered) {
+      const { tool, run } = appPageTool(own, user, browser, this.#openApps);
+      tools.push({ tool, run: async (args) => (onUse(), await run(args)) });
+    }
     return isAlone ? tools : [list, ...tools];
   }
 

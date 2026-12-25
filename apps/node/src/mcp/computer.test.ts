@@ -59,7 +59,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
       : name === "desktop_clipboard_get"
       ? { format: "text", text: "copied" }
       : name === "desktop_snapshot"
-      ? JSON.parse(readFileSync(__dirname + "/field", "utf8"))
+      ? JSON.parse(readFileSync(__dirname + (args.skeleton ? "/outline" : "/field"), "utf8"))
       : name === "desktop_permissions"
       ? { accessibility: state("accessibility"), screen_recording: state("screen") }
       : { name, args, headed: process.argv.includes("--headed"), disposition: { delivery: name } };
@@ -240,21 +240,42 @@ test("a secret goes only into a field that hides it, as long as that is the one 
   expect(readFileSync(join(folder, "set"), "utf8")).toBe("made-up");
 });
 
-test("of two chats that want the screen at once only one gets it", async () => {
-  const [first, second] = await Promise.all([click("a"), click("b")]);
+test("chats work at the same time, but only one of them in an app until its turn ends", async () => {
+  const looks = (app: string, id: string) => {
+    writeFileSync(join(folder, "field"), JSON.stringify({ app, tree: { role: "button", ref_id: `@${id}:e1` } }));
+    return call("a", "computer_look", { app });
+  };
+  await looks("Notes", "n1");
+  await looks("Mail", "m1");
+  const [first, second] = await Promise.all([click("a", "@n1:e1"), click("b", "@n1:e1")]);
   expect(first.isError).toBe(!second.isError);
-  computer.release(first.isError ? "b" : "a");
-  // With the programs there, and nothing to ask any more.
-  const again = await Promise.all([click("a"), click("b")]);
-  expect(again.filter(({ isError }) => isError)).toHaveLength(1);
+  const [one, other] = first.isError ? ["b", "a"] : ["a", "b"];
+  expect((first.isError ? first : second).text).toContain("Another chat uses Notes");
+  expect(await click(other, "@m1:e1")).toMatchObject({ isError: false });
+  // To look there disturbs nobody.
+  expect(await call(other, "computer_look", { app: "Notes" })).toMatchObject({ isError: false });
+  const steps = [{ do: "click", ref: "@m1:e1" }];
+  expect((await call(one, "computer_do", { app: "Notes", steps })).text).toContain("Another chat uses Mail");
+  expect(computer.using).toEqual({ sessionId: "a", others: ["b"] });
+  computer.release(one);
+  expect(await click(other, "@n1:e1")).toMatchObject({ isError: false });
+  expect(computer.using).toEqual({ sessionId: other });
 });
 
-test("one chat has the screen until its turn ends", async () => {
-  await click("a");
-  expect((await click("b")).text).toContain("Another chat");
-  computer.release("a");
-  expect(await click("b")).toMatchObject({ isError: false });
-  expect(shown).toEqual([{ sessionId: "a" }, null, { sessionId: "b" }]);
+test("a fifth chat has to wait for one of the four", async () => {
+  for (const id of ["a", "b", "c", "d"]) await click(id);
+  expect((await click("e")).text).toContain("4 other chats use this computer");
+  computer.release("c");
+  expect(await click("e")).toMatchObject({ isError: false });
+});
+
+test("a window with more in it than an agent can read comes as its large parts", async () => {
+  const text = { role: "statictext", name: "x".repeat(200) };
+  writeFileSync(join(folder, "field"), JSON.stringify({ app: "Web", tree: { children: Array(200).fill(text) } }));
+  const outline = { role: "scrollarea", ref_id: "@s1:e4", children_count: 200 };
+  writeFileSync(join(folder, "outline"), JSON.stringify({ app: "Web", tree: outline }));
+  const { text: said } = await call("a", "computer_look", { app: "Web" });
+  expect(said).toStartWith("Web\n@s1:e4 scrollarea … 200 inside\n(There is more");
 });
 
 test("the one who clicks has a pointer with its name, until its turn ends", async () => {
@@ -274,6 +295,7 @@ test("the one who clicks has a pointer with its name, until its turn ends", asyn
     "disable",
   ]);
   // The next programs have the same refs.
+  computer.release("b");
   await click("a");
   expect(readFileSync(join(folder, "sessions"), "utf8")).toBe("kept");
 });
@@ -310,7 +332,7 @@ test("several steps are done in one go, and the agent hears which was not and wh
   expect(all).toEqual({ text: '1. replace: Done\n2. click: Done\n\nForm\nbutton "Save"', isError: false });
   expect(JSON.parse(readFileSync(join(folder, "batch"), "utf8"))).toEqual([
     { command: "set-value", args: { ref_id: "@s1:e1", value: "Ada" } },
-    { command: "click", args: { ref_id: "@s1:e2", timeout_ms: 1500 } },
+    { command: "click", args: { ref_id: "@s1:e2", timeout_ms: 4000 } },
     { command: "wait", args: { ms: 300 } },
   ]);
   const stale = [{ do: "click", ref: "@s1:e8" }, ...steps];
@@ -433,8 +455,9 @@ test("an agent on another computer uses this one by its rules, and the person is
   held = () => "The person has taken over the screen";
   expect(await clickThere()).toMatchObject({ isError: true, text: expect.stringContaining("taken over") });
   held = () => undefined;
-  // One session at a time, wherever it is.
-  expect(await click("b")).toMatchObject({ isError: true, text: expect.stringContaining("Another chat") });
+  // One session at a time in an app, wherever it is.
+  const steps = [{ do: "press", keys: "return" }];
+  expect((await call("b", "computer_do", { app: "Notes", steps })).text).toContain("Another chat uses Notes");
   screens.release("a");
   answer = "always";
   expect(await click("b")).toMatchObject({ isError: false });
@@ -445,6 +468,15 @@ test("an agent on another computer uses this one by its rules, and the person is
   expect(await clickThere()).toMatchObject({ isError: true, text: expect.stringContaining("did not allow") });
   await clickThere();
   expect(asked).toEqual(["Use Mini"]);
+});
+
+test("steps on another computer are not done again when the person takes its screen after them", async () => {
+  const { there } = fromMac();
+  writeFileSync(join(folder, "field"), JSON.stringify({ app: "Form" }));
+  held = (acts) => (acts || !existsSync(join(folder, "batch")) ? undefined : "The person has taken over the screen");
+  const said = await there("computer_do", { app: "Form", steps: [{ do: "click", ref: "@s1:e1" }] });
+  expect(said.text).toContain("1. click: Done\n\nThe window cannot be read now: The person has taken over");
+  expect(readFileSync(join(folder, "batch"), "utf8").match(/"click"/g)).toHaveLength(1);
 });
 
 test("an agent on another computer can click a place in the last picture it got from here", async () => {

@@ -436,8 +436,8 @@ const requestSchemas = {
   "computer_use/status": z.object({}),
   /** Opens the page of the system's settings where the person gives this permission, on that computer. */
   "computer_use/settings": z.object({ permission: z.enum(COMPUTER_PERMISSIONS) }),
-  /** Ends the turn of the agent that uses the computer. It has to ask again before the next time. */
-  "computer_use/stop": z.object({}),
+  /** Ends the turn of that agent, or of all that use the computer. They have to ask again before the next time. */
+  "computer_use/stop": z.object({ sessionId: sessionId.optional() }),
   /**
    * An agent on another computer uses the apps of this one, with one of the computer_* tools its node gives it. `at`: what
    * this computer is called there, for the questions to the person. `allowed`: what they allowed, by the ids of
@@ -452,7 +452,7 @@ const requestSchemas = {
     allowed: z.array(z.string()),
     held: z.string().optional(),
   }),
-  /** The turn of that agent is over, and another one may. `stopped`: the person ended it, so what still runs is given up. */
+  /** The turn of that agent is over, and another one may use what it did. `stopped`: the person ended it, so what still runs is given up. */
   "computer_use/release": z.object({ sessionId, stopped: z.boolean() }),
   /** The MCP Apps there are to install, from the list of the Marketplace. */
   "store/apps": z.object({}),

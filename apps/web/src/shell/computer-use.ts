@@ -14,15 +14,19 @@ export const computerUseQuery = (place: Place) =>
     refetchOnWindowFocus: true,
   })
 
-/** The chat whose agent uses that computer, or wanted to and has no permission. It may be one of another computer. */
-export function computerUser({ view: { status, computerUse } }: Place) {
-  if (status !== "online" || !computerUse) return undefined
-  return { sessionId: computerUse.sessionId, isBlocked: computerUse.missing !== undefined }
+type ComputerUser = { sessionId: string; isBlocked: boolean }
+
+/** The chats whose agents use that computer, or the one that wanted to and has no permission. They may be of another one. */
+export function computerUsers({ view: { status, computerUse } }: Place): ComputerUser[] {
+  if (status !== "online" || !computerUse) return []
+  const { sessionId, others = [], missing } = computerUse
+  return [sessionId, ...others].map((id) => ({ sessionId: id, isBlocked: missing !== undefined }))
 }
 
-export function useStopComputerUse({ node: there }: Place) {
+/** Without a chat it ends them all. */
+export function useStopComputerUse({ node: there }: Place, sessionId?: string) {
   const { mutate, isPending } = useMutation(nodeMutation("computer_use/stop", there))
-  return { stop: () => mutate({}), isStopping: isPending }
+  return { stop: () => mutate(sessionId === undefined ? {} : { sessionId }), isStopping: isPending }
 }
 
 /** Goes to where Settings says how to give the permissions. */
