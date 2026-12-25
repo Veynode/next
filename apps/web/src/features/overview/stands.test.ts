@@ -39,3 +39,17 @@ test("the chats of a computer that answers late come after those that are there"
   const all = [...first, chat("late", "idle", 3), chat("latest", "idle", 9)]
   expect(ids(all, standsOf(all, stands))[2]).toBe("new old latest late")
 })
+
+test("a chat that failed stands with those that need the person until they have opened it, then among the finished", () => {
+  const all = [
+    chat("asks", "waiting", 9, { asking: { requestId: "r", at: 8, text: "?" } }),
+    chat("failed", "idle", 5, { failed: true, unseen: true }),
+    chat("opened", "idle", 4, { failed: true }),
+    chat("done", "idle", 3, { unseen: true }),
+  ]
+  const stands = standsOf(all, NOBODY)
+  expect(ids(all, stands)).toEqual(["failed asks", "", "opened done"])
+  const seen = all.map((one) => ({ ...one, unseen: undefined }))
+  expect(standsOf(seen, stands)).toBe(stands)
+  expect(ids(seen, standsOf(seen, NOBODY))).toEqual(["asks", "", "failed opened done"])
+})

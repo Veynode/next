@@ -380,16 +380,19 @@ export class AgentSession extends BaseSession implements Correspondent {
     // The log does not have where a turn begins that the agent began by itself.
     const wasAtWork = record.session.status === "running" && !events.hasFailed;
     const isCut = wasAsked || wasAtWork || wasBeside || events.isInTurn;
-    if (isCut) this.#logFailure({ kind: "restarted", agent: this.#program.name });
+    // The person had stopped it, and only its agent had not listened yet.
+    if (isCut && record.cut === "stopped") this.log({ type: "turn_end", stopReason: "cancelled" });
+    else if (isCut) this.#logFailure({ kind: "restarted", agent: this.#program.name });
     this.#setStatus("idle");
     // Once: if it is what brings the node down, it is not to do so for ever.
     if (!isCut || isLate || record.cut) return this.#keepCut(undefined);
     this.#keepCut("went on");
     this.#goesOn = true;
+    this.tellWords();
     // Not at once: the node has to be there first.
     setTimeout(() => {
       this.#goesOn = false;
-      if (!this.over) this.#again();
+      if (!this.over && !this.#again()) this.tellWords();
     }).unref();
   }
 
@@ -2018,7 +2021,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       }, WAITING_MS).unref();
     if (now.status !== status) {
       const ended = status === "idle" && !this.#worksBeside && endedNow();
-      this.setSession({ status, asking, takeover, said: lastWords(this.events), updatedAt: Date.now(), ...ended });
+      this.setSession({ status, asking, takeover, ...this.#wordsWhen(status), updatedAt: Date.now(), ...ended });
     } else if (
       now.asking !== asking ||
       now.takeover?.requestId !== takeover?.requestId ||
@@ -2029,8 +2032,14 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   /** Says in the lists what its agent said last, if that is not there yet. */
   tellWords(): void {
-    const said = lastWords(this.events);
-    if (said !== this.session.said) this.setSession({ said });
+    const words = this.#wordsWhen(this.session.status);
+    if (words.said !== this.session.said || words.failed !== this.session.failed) this.setSession(words);
+  }
+
+  /** What the lists say of its last turn. One that goes on by itself has not failed. */
+  #wordsWhen(status: SessionStatus): Pick<Session, "said" | "failed"> {
+    const goesOn = status !== "idle" || this.#goesOn || this.#later.goesOnAt !== null;
+    return { said: lastWords(this.events), failed: (!goesOn && this.events.hasFailed) || undefined };
   }
 
   /** `bypassed`: whether the person has just chosen that mode, or another one. */
@@ -2120,6 +2129,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (this.over) return;
     this.store.saveLater(this.session.id, this.#beside.hidden.clean(this.#later.kept));
     this.listener.onState(this.session.id, this.#shownLater);
+    this.tellWords();
     this.#stayAwake();
   }
 

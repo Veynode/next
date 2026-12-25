@@ -2052,6 +2052,33 @@ test("it does so once, and not when the person had stopped it", async () => {
   }
 });
 
+test("the lists say of a chat that it failed, but not while it goes on by itself or when the person had stopped it", async () => {
+  const { ask, begin, entry } = await browser();
+  const listed = async (id: string) => (await browser()).hello.sessions.find((one) => one.id === id)!;
+  const sessionId = await begin("limit");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("error");
+  expect(await listed(sessionId)).toMatchObject({ status: "idle", failed: true });
+  await ask("session/go_on", { sessionId, on: true });
+  expect((await listed(sessionId)).failed).toBeUndefined();
+  await ask("session/go_on", { sessionId, on: false });
+  expect((await listed(sessionId)).failed).toBe(true);
+  await ask("session/prompt", { sessionId, prompt: text("hello") });
+  await entry("turn_end");
+  expect((await listed(sessionId)).failed).toBeUndefined();
+
+  const cut = await begin("wait");
+  const stopped = await begin("hang");
+  await eventually(() => prompted().length === 3 && pids().length === 4);
+  await ask("session/cancel", { sessionId: stopped, stay: true });
+  await restartWith(cut);
+  expect(await listed(cut)).toMatchObject({ failed: true, unseen: true });
+  const { failed, unseen, status } = await listed(stopped);
+  expect([failed, unseen, status]).toEqual([undefined, undefined, "idle"]);
+  const { events } = await (await browser()).ask("session/open", { sessionId: stopped, after: 0 });
+  expect(kinds(events)).toEqual(["prompt", "turn_end"]);
+});
+
 /** Starts the node with the agents beside it, and again in a moment, while they go on. */
 async function withKeeper(): Promise<() => Promise<void>> {
   await node.stop();

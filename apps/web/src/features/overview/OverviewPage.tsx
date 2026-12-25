@@ -13,7 +13,7 @@ import { Computers } from "../bench/Computers"
 import { Apps } from "./Apps"
 import { CARD, ChatCard } from "./ChatCard"
 import { keyOf, type Offered, offeredBy, rowOf } from "./offered"
-import { columnsOf, NOBODY, standsOf } from "./stands"
+import { columnsOf, needsPerson, NOBODY, standsOf } from "./stands"
 import "./overview.css"
 
 const MINUTE = 60_000
@@ -47,7 +47,7 @@ export function OverviewPage() {
   const apps = useApps(places, isSettled)
   const now = useNow()
   const first = [waiting, working, finished].find((chats) => chats.length > 0)
-  const count = sessions.filter(({ status }) => status === "waiting").length
+  const count = sessions.filter(needsPerson).length
   const needs = count === 0 ? "Nothing needs you" : count === 1 ? "1 chat needs you" : `${count} chats need you`
   const column = (title: string, nothing: ReactNode, chats: Session[], hasAsked = false) => (
     <section>
@@ -78,7 +78,7 @@ export function OverviewPage() {
             {apps.length > 0 && <Apps apps={apps} />}
             <h2>{needs}</h2>
             <div data-slot="overview-chats">
-              {column(needs, <CheckIcon aria-hidden />, waiting, true)}
+              {column(needs, count === 0 ? <CheckIcon aria-hidden /> : "In the other columns", waiting, true)}
               {column("Working", "Nothing is running", working)}
               {column("Finished", "Nothing is finished yet", finished)}
             </div>
