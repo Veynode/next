@@ -3,6 +3,9 @@ import { folded } from "@veynode/protocol/search"
 // oxlint-disable-next-line no-control-regex -- all that is as long when it is folded
 const ASCII = /^[\0-\x7f]*$/
 
+/** A letter with what makes one of it: marks, also those of Japanese, and the parts of a Korean one. */
+const LETTERS = /(?:(?:[\u1100-\u1112][\u1161-\u1175]|[\uac00-\ud7a3])[\u11a8-\u11c2]?|[^])\p{M}*/gu
+
 /** Where these words stand in a text, first to last, as `wordsIn` gives them. What lies over each other is one place. */
 export function placesIn(text: string, words: string[]): [from: number, to: number][] {
   let low = ""
@@ -12,15 +15,13 @@ export function placesIn(text: string, words: string[]): [from: number, to: numb
   if (ASCII.test(text)) low = text.toLowerCase()
   else {
     let at = 0
-    for (const letter of text) {
+    for (const [letter] of text.matchAll(LETTERS)) {
       const now = folded(letter)
       const end = at + letter.length
       for (let i = 0; i < now.length; i++) {
         from.push(at)
         to.push(end)
       }
-      // An accent that stands by itself belongs to the letter before it.
-      if (!now && to.length > 0) to[to.length - 1] = end
       low += now
       at = end
     }
