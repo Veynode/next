@@ -1,6 +1,6 @@
 {
   "name": "@veynode/node",
-  "version": "0.2.0-beta.21",
+  "version": "0.2.0-beta.22",
   "private": true,
   "type": "module",
   "description": "One Bun executable: the daemon and the CLI.",
