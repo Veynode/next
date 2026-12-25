@@ -49,6 +49,7 @@ class FakeSocket {
   send(text: string) {
     this.sent.push(JSON.parse(text))
   }
+  close() {}
   say(message: NodeMessage) {
     this.onmessage?.({ data: JSON.stringify(message) })
   }
@@ -1337,4 +1338,115 @@ test("a tab shows at once where it was sent, and is back when the node says no",
 
   socket!.say({ event: "global", bench: bench("b") })
   expect(tabs()).toEqual([["desktop"], ["b"]])
+})
+
+/** A terminal of that session on the page, which says when it ends. */
+const terminalIn = (store: NodeStore, sessionId: string, tabId: string, end: () => void) => {
+  const terminal = store.terminals.get(sessionId, tabId)
+  terminal.screen = { show: () => {}, fit: () => {}, themeChanged: () => {}, end }
+  return terminal
+}
+const shell = (id: string): BenchTab => ({ id, kind: "terminal", title: "zsh", ended: false })
+const benchOf = (...tabs: BenchTab[]) => ({ tabs, canReopen: false })
+const globalOf = (...tabs: BenchTab[]): GlobalTabs => ({ session: { ...session, id: "g" }, bench: benchOf(...tabs) })
+
+test("with a new connection everything goes on in its order, a prompt that was lost at the end", async () => {
+  jest.useFakeTimers()
+  try {
+    const did: string[] = []
+    const { talks } = kept()
+    const { store, sockets } = setup({ ...talks, only: async () => void did.push("kept talks") })
+    store.subscribe(() => did.push(`list ${store.view().status}`))
+    sockets[0]!.hello(undefined, undefined, undefined, globalOf(shell("t1"), shell("t2")))
+    store.subscribeSession("s", () => {})
+    await settled()
+    sockets[0]!.say({ id: 1, result: { state, events: [say(1, "a")] } })
+    await settled()
+    terminalIn(store, "g", "t1", () => did.push("terminal ended"))
+    const stays = terminalIn(store, "g", "t2", () => did.push("wrong terminal ended"))
+    void stays.open({ cols: 80, rows: 24 })
+    void store.prompt("s", [{ type: "text", text: "hi" }])
+    sockets[0]!.onclose?.({ code: 1006 })
+    await settled()
+    jest.advanceTimersByTime(500)
+    const [, back] = sockets
+    back!.send = (text) => did.push(JSON.parse(text).method)
+    did.length = 0
+    back!.hello(undefined, undefined, undefined, globalOf(shell("t2")))
+    await settled()
+    expect(did).toEqual([
+      "list online",
+      "terminal ended",
+      "session/open",
+      "kept talks",
+      "terminal/open",
+      "session/prompt",
+    ])
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+test("a session that is removed while it is looked at ends what runs in its tabs, and nothing comes to it any more", async () => {
+  const { store, sockets } = setup()
+  const did: string[] = []
+  store.subscribe(() => did.push(store.has("s") ? "listed" : "not listed"))
+  const [socket] = sockets
+  socket!.hello()
+  store.subscribeSession("s", () => did.push("drawn"))
+  const result = { state: { ...state, bench: benchOf(shell("t")) }, events: [say(1, "a")] }
+  socket!.say({ id: 1, result })
+  await settled()
+  terminalIn(store, "s", "t", () => did.push(`ended while ${store.has("s") ? "listed" : "not listed"}`))
+  did.length = 0
+  socket!.say({ event: "session_removed", sessionId: "s" })
+  // Its tabs are told of first, as long as it is known whose they are.
+  expect(did).toEqual(["ended while listed", "not listed"])
+  const gone = store.session("s")
+  expect(gone).toMatchObject({ loaded: false, timeline: { items: [] } })
+  socket!.say({ event: "log", sessionId: "s", entries: [say(2, "b")] })
+  socket!.say({ event: "state", sessionId: "s", state })
+  await drawn()
+  expect(store.session("s")).toBe(gone)
+  expect(did).toHaveLength(2)
+})
+
+test("with its computer what runs in the tabs of all its sessions ends, and in those of Global", async () => {
+  const { store, sockets } = setup()
+  store.subscribe(() => {})
+  const [socket] = sockets
+  socket!.hello(undefined, undefined, undefined, globalOf(shell("t1")))
+  // Also of one that nobody looks at any more.
+  store.subscribeSession("s", () => {})()
+  const ended: string[] = []
+  terminalIn(store, "g", "t1", () => ended.push("Global"))
+  terminalIn(store, "s", "t2", () => ended.push("session"))
+  socket!.close = () => ended.push("connection")
+  store.end()
+  expect(ended).toEqual(["connection", "session", "Global"])
+  expect(store.view().reach).toBe("off")
+})
+
+test("a page that may be closed has the sessions kept that somebody looks at, and no others", async () => {
+  const { all, talks } = kept()
+  const { store, sockets } = setup(talks)
+  store.subscribe(() => {})
+  const [socket] = sockets
+  socket!.hello(undefined, [session, { ...session, id: "left" }])
+  const stops = new Map<string, () => void>()
+  for (const id of ["left", "s"]) {
+    stops.set(
+      id,
+      store.subscribeSession(id, () => {}),
+    )
+    await settled()
+    socket!.say({ id: socket!.sent.at(-1)!.id, result: { state, events: [say(1, "a")] } })
+    await settled()
+  }
+  stops.get("left")!()
+  // It was kept when it was left.
+  expect([...all.keys()]).toEqual(["left"])
+  all.clear()
+  store.keep()
+  expect([...all.keys()]).toEqual(["s"])
 })
