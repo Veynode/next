@@ -47,7 +47,7 @@ function Known({ agent: { id, name, installed }, there }: { agent: AgentInfo; th
       </div>
       {!(installed && there.length === 1) && (
         <p className="text-sm text-muted-foreground">
-          Install opens a terminal with the command of its maker. Press Enter to run it.
+          Install opens a terminal with the command of its maker. It runs once you press Run there.
         </p>
       )}
     </>

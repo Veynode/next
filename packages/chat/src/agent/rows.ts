@@ -1,3 +1,5 @@
+import { timeOf } from "@veynode/ui"
+
 import { cameToNothing, editsIn, runs, type Step, textOf } from "./steps"
 import { type ImageItem, type TextItem, type Timeline, type TimelineItem, waits } from "./timeline"
 
@@ -201,7 +203,6 @@ export function rowsOf(timeline: Timeline): Row[] {
   const asked = new Set(items.flatMap((item) => (item.kind === "question" && item.toolCallId ? [item.toolCallId] : [])))
   const nested = new Map<string, TimelineItem[]>()
   const rows: Row[] = []
-  const timeOf = clock()
   let before = earlier?.promptAt ?? Number.NEGATIVE_INFINITY
   for (const item of items) {
     // The question is drawn in the place of the call that asks it.
@@ -320,30 +321,3 @@ function fileOf(item: TimelineItem, id: string): number | undefined {
 /** A call that fails or is stopped may tell of no files any more. */
 const hadFile = (item: TimelineItem, id: string): boolean =>
   item.kind === "tool" && cameToNothing(item) && id.replace(/ \d+$/, "") === item.id
-
-const MINUTE = 60_000
-let made: { at: number; timeOf: (at: number) => string } | undefined
-
-/** "15:40", or "Dec 24, 09:00" on another day. */
-export const timeOf = (at: number) => clock()(at)
-
-/** The same in a sentence: "at 15:40", or "on Dec 24, 09:00". */
-export function whenOf(at: number): string {
-  const time = timeOf(at)
-  return `${time.includes(",") ? "on" : "at"} ${time}`
-}
-
-/** Formatters are slow to make, and an answer is drawn many times a second. They are not for good, as people travel. */
-function clock(): (at: number) => string {
-  const since = Date.now() - (made?.at ?? 0)
-  if (!made || since < 0 || since > MINUTE) made = { at: Date.now(), timeOf: newClock() }
-  return made.timeOf
-}
-
-function newClock(): (at: number) => string {
-  const look = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const
-  const today = new Intl.DateTimeFormat("en-US", look)
-  const earlier = new Intl.DateTimeFormat("en-US", { ...look, month: "short", day: "numeric" })
-  const now = new Date().toDateString()
-  return (at) => (new Date(at).toDateString() === now ? today : earlier).format(at)
-}

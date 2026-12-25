@@ -59,6 +59,8 @@ export type Session = {
   agent?: string;
   /** A terminal that is there only to sign in to this agent. */
   signsInTo?: string;
+  /** A terminal that is there to install this agent. `runs`: what does it goes on now. */
+  installs?: { agent: string; name: string; runs?: true | undefined } | undefined;
   /** The folder it works in, an absolute path. */
   cwd: string;
   /** Nobody chose a folder: `cwd` is one of its own, empty at first, or the home folder for a terminal. */
@@ -85,6 +87,8 @@ export type Session = {
   updatedAt: number;
   /** When it last had nothing left to do, in the background neither. */
   endedAt?: number | undefined;
+  /** Its agent was done, or failed, and the person has not looked at it since, on no device. */
+  unseen?: true | undefined;
   /** Since when the person has it put away: it is among the archived ones, until something happens in it again. */
   archivedAt?: number | undefined;
   /** A side chat of that session: it is in a tab there, and in no list. */
@@ -418,6 +422,8 @@ export type Failure = {
   advice?: string | undefined;
   /** Nobody is signed in, or the model needs it, and `agent/sign_in` can change that. */
   canSignIn?: true | undefined;
+  /** The same, but for the agent with this id a terminal beside the chat does it (`bench/open`). */
+  signsInTo?: string | undefined;
   /** When there is more of what is used up. */
   resetsAt?: number | undefined;
 };

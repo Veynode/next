@@ -2,13 +2,14 @@ import { useMutation } from "@tanstack/react-query"
 import { useMode, usePage } from "@veynode/navigation/react"
 import type { Params } from "@veynode/protocol"
 import { Spinner } from "@veynode/ui"
-import { useRef } from "react"
+import { type ComponentProps, useRef } from "react"
 
 import { nodes, useNodes, usePlace } from "../../data/node"
 import { isPlaceHeld, showsDesktop } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { NotConnected } from "../../shell/NotConnected"
 import { BackButton } from "../../shell/Page"
+import { useTabSteps } from "../../shell/use-shortcuts"
 import { BlankPage } from "./BlankPage"
 import { carry, land, putBack } from "./carry"
 import { contentOf, type FromAbove, offeredAlone } from "./kinds"
@@ -21,10 +22,16 @@ import { type GlobalTab, isBlank, useGlobalTabs, useBringGlobalTab } from "./use
 
 /** The tabs that belong to no chat, as a browser has them: those of all computers in one strip. */
 export function GlobalPage(fromAbove: FromAbove) {
-  const { backTo, goBack } = usePage()
+  const { backTo, goBack, active } = usePage()
   const phone = useMode() === "stack"
   const navigator = useAppNavigator()
   const { tabs, front, isComing, ...global } = useGlobalTabs()
+  useTabSteps(
+    tabs.map(({ key }) => key),
+    front?.key,
+    active,
+    global.select,
+  )
   /** The tab that is held outside the strip. */
   const held = useRef<string>(undefined)
   return (
@@ -70,7 +77,7 @@ export function GlobalPage(fromAbove: FromAbove) {
       ) : front && !isBlank(front.key) ? (
         <InTab {...front} key={front.key} fromAbove={fromAbove} />
       ) : (
-        <Blank />
+        <Blank onReopen={tabs.length === 0 && global.canReopen ? global.reopen : undefined} />
       )}
     </div>
   )
@@ -105,7 +112,7 @@ function useOpeningGlobalTab() {
   }
 }
 /** What can be opened on each of the computers that are there. */
-function Blank() {
+function Blank({ onReopen }: Pick<ComponentProps<typeof BlankPage>, "onReopen">) {
   const { places } = useNodes()
   const { open, opening } = useOpeningGlobalTab()
   const those = places
@@ -126,6 +133,7 @@ function Blank() {
         })}
         opening={opening}
         onOpen={open}
+        onReopen={onReopen}
       />
     )
   return <NotConnected main />

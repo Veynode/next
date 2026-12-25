@@ -1,4 +1,12 @@
-import { DiffView, type FileDiffModel, Selectable, Spinner, useHighlightedSides } from "@veynode/ui"
+import {
+  DiffView,
+  type FileDiffModel,
+  Selectable,
+  Spinner,
+  useHighlightedSides,
+  dateAndTimeOf,
+  shortWhenOf,
+} from "@veynode/ui"
 import { type CSSProperties, useMemo } from "react"
 
 import type { GitBlame, GitStatus } from "../git"
@@ -6,7 +14,6 @@ import { reasons } from "./ChangedFile"
 import { readSelection, showing } from "./selection"
 import { change, type Given, placeOf } from "./store"
 import { useAsked } from "./use-asked"
-import { momentOf, monthOf } from "./when"
 
 type BlameProps = {
   path: string
@@ -86,14 +93,14 @@ function Who({ commit, isSaid, age }: { commit: Commit; isSaid: boolean; age: nu
       type="button"
       data-slot="blame"
       style={{ "--age": age } as CSSProperties}
-      title={`${subject}\n${author}, ${momentOf(at)}`}
+      title={`${subject}\n${author}, ${dateAndTimeOf(at)}`}
       tabIndex={isSaid ? 0 : -1}
       aria-label={`${subject}, ${author}`}
       onClick={() => change({ opened: hash })}
     >
       {isSaid && (
         <>
-          <span>{monthOf(at)}</span>
+          <span>{shortWhenOf(at)}</span>
           <span data-slot="blame-author">{author}</span>
         </>
       )}

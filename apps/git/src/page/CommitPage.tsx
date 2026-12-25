@@ -1,3 +1,5 @@
+import { dateAndTimeOf } from "@veynode/ui"
+
 import type { GitCommit, GitCommitDetail, GitStatus } from "../git"
 import { commitDeeds, type Means, shortOf } from "./deeds"
 import { Opened } from "./Opened"
@@ -5,7 +7,6 @@ import { Refs } from "./Refs"
 import type { Given } from "./store"
 import { useAsked } from "./use-asked"
 import { useRun } from "./use-run"
-import { momentOf } from "./when"
 
 type CommitPageProps = {
   hash: string
@@ -46,7 +47,7 @@ export function CommitPage({ hash, known, status, path, onAdd, means, onClose }:
           <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground">
             <span title={whole?.email}>{commit.author}</span>
             <span aria-hidden>·</span>
-            {momentOf(commit.at)}
+            {dateAndTimeOf(commit.at)}
             <Refs commit={commit} branch={status.branch} />
           </p>
         </header>

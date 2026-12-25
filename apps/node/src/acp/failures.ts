@@ -104,6 +104,12 @@ function lastFailure(log: Log): Failure | undefined {
   return event?.type === "error" ? event.failure : undefined;
 }
 
+/** Whether the last turn failed for want of a sign-in. */
+export function lackedSignIn(log: Log): boolean {
+  const failure = lastFailure(log);
+  return failure !== undefined && wantsSignIn(failure);
+}
+
 /** When the limit is over that the last turn reached. Undefined when it reached none, or nobody knows. */
 export function resetIn(log: Log): number | undefined {
   const failure = lastFailure(log);

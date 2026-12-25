@@ -7,6 +7,8 @@ import {
   MarkerContent,
   type StickerKind,
   Switch,
+  timeOf,
+  atTimeOf,
 } from "@veynode/ui"
 import {
   ChevronDownIcon,
@@ -27,7 +29,6 @@ import { createContext, use, useState } from "react"
 import { useKept } from "../parts/kept"
 import { TalkCard, TalkCardFoot } from "../parts/TalkCard"
 import { canRetry, type Trouble } from "./failures"
-import { timeOf, whenOf } from "./rows"
 import type { NoticeItem } from "./timeline"
 import { useIsPast } from "./use-is-past"
 
@@ -35,8 +36,9 @@ import { useIsPast } from "./use-is-past"
 export type OnRetry = () => Promise<void>
 export const RetryContext = createContext<OnRetry | null>(null)
 
-/** Leads to where the person signs in to the agent. */
-export const SignInContext = createContext<(() => void) | null>(null)
+/** Leads to where the person signs in to the agent. `inTerminal`: to the one with this id, by its own program. */
+export type OnSignIn = (inTerminal?: string) => void
+export const SignInContext = createContext<OnSignIn | null>(null)
 
 /** Opens what chooses the model. */
 export const ChangeModelContext = createContext<(() => void) | null>(null)
@@ -118,7 +120,7 @@ export function FailureCard({ item }: { item: NoticeItem }) {
   const retry = use(RetryContext)
   const retries = retry !== null && canRetry(item)
   const signIn = use(SignInContext)
-  const signsIn = signIn !== null && item.canSignIn === true
+  const signsIn = signIn !== null && (item.canSignIn === true || item.signsInTo !== undefined)
   const changeModel = use(ChangeModelContext)
   const changesModel = changeModel !== null && item.needsModel === true
   const isPast = useIsPast(item.resetsAt)
@@ -145,7 +147,7 @@ export function FailureCard({ item }: { item: NoticeItem }) {
                 data-way-on={changesModel ? undefined : ""}
                 variant="ghost"
                 size="lg"
-                onClick={signIn}
+                onClick={() => signIn(item.signsInTo)}
               >
                 Sign in
               </Button>
@@ -182,7 +184,7 @@ function GoOnChoice({ resetsAt, isPast }: { resetsAt: number; isPast: boolean })
   const goOn = use(GoOnContext)
   const [asked, setAsked] = useState<boolean>()
   if (!goOn || (isPast && goOn.at === null)) return null
-  const words = `Continue ${whenOf(goOn.at ?? resetsAt)}`
+  const words = `Continue ${atTimeOf(goOn.at ?? resetsAt)}`
   return (
     <label data-slot="talk-card-choice">
       {words}

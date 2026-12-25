@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import { type OverlayComponent, useMode } from "@veynode/navigation/react"
 import type { Session } from "@veynode/protocol"
 import { aboutChat, folded, marked, wordsIn } from "@veynode/protocol/search"
-import { Button, DialogHeader, DialogScroll, DialogTitle, SearchInput, Spinner } from "@veynode/ui"
+import { Button, DialogHeader, DialogScroll, DialogTitle, SearchInput, Spinner, whenOf } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { ArchiveIcon } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
@@ -16,7 +16,6 @@ import { canSearch, searchedName, searchQuery } from "./queries"
 import { SessionIcon } from "./SessionIcon"
 import { useSessionLink } from "./session-link"
 import { isArchived } from "./use-archive"
-import { whenOf } from "./when"
 
 /** Until the person has stopped typing. */
 const TYPING_MS = 150

@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { agentInfo } from "./agent-info";
-import { type AgentProgram, checkAgent, codexUsesOpenAi } from "./agents";
+import { type AgentProgram, checkAgent, codexUsesOpenAi, lineOf } from "./agents";
 
 /** An agent that runs this when it is asked whether somebody is signed in. */
 const saying = (script: string): AgentProgram => ({
@@ -22,6 +22,14 @@ test("an agent is signed in, signed out, or does not say", async () => {
   // Codex says it on its error output.
   expect(await signedIn("console.error('Not logged in'); process.exit(1)")).toBe(false);
   expect(await signedIn("console.error('No such file'); process.exit(1)")).toBeUndefined();
+});
+
+test("an agent is typed by its name where a shell finds it, and by its path where only Veynode does", () => {
+  const name = basename(process.execPath);
+  expect(lineOf(name, Bun.which(name), false)).toBe(name);
+  expect(lineOf("claude", "/a/.local/bin/claude", false)).toBe("/a/.local/bin/claude");
+  expect(lineOf("claude", "/a b/claude", false)).toBe("'/a b/claude'");
+  expect(lineOf("claude", "C:\\a\\claude.cmd", true)).toBe("& 'C:\\a\\claude.cmd'");
 });
 
 test("nobody has to be signed in where the agent works without", async () => {

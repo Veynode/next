@@ -32,6 +32,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { version } from "../package.json";
 import { AgentKeeper } from "./acp/agent-keeper";
+import { meetingPlace } from "./bench/host";
 import type { AgentProgram } from "./acp/agents";
 import { KnownAgents } from "./acp/known-agents";
 import { Desktop } from "./bench/desktop";
@@ -1054,10 +1055,9 @@ test("a secret in a file is known again after a restart, before the first word i
   await node.stop();
   const folder = join(home, "data", "sessions", sessionId);
   const file = join(folder, "session.json");
-  const record = JSON.parse(readFileSync(file, "utf8"));
-  writeFileSync(join(record.session.cwd, ".env"), "KEY=hunter2-secret\n");
-  writeFileSync(file, JSON.stringify({ ...record, secrets: [{ path: ".env", name: "KEY" }] }));
-  node = start();
+  const { session } = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(join(session.cwd, ".env"), "KEY=hunter2-secret\n");
+  await restartWith(sessionId, { secrets: [{ path: ".env", name: "KEY" }] });
   const { ask, entry } = await browser();
   await ask("session/open", { sessionId, after: 0 });
   await ask("session/shell", { sessionId, command: "cat .env" });
@@ -1107,6 +1107,21 @@ test("that a chat is done which another agent began is told only once the person
   } finally {
     jest.useRealTimers();
   }
+});
+
+test("a chat that was done or broken off unseen is still so after a restart, until somebody looks at it", async () => {
+  const { begin, until } = await browser();
+  const [done, broken] = [await begin("hello"), await begin("wait")];
+  await until((m) => ("event" in m && m.event === "session" && m.session.unseen ? m : undefined));
+  await eventually(() => readFileSync(join(home, "prompted"), "utf8").includes("wait"));
+  await restartWith(broken!);
+  const { ask, until: hear } = await browser();
+  const { sessions } = await hear((m) => ("event" in m && m.event === "hello" ? m : undefined));
+  expect(sessions.filter(({ unseen }) => unseen).map(({ id }) => id)).toEqual(expect.arrayContaining([done, broken]));
+  await ask("notices/attend", { ago: 0 });
+  await ask("session/open", { sessionId: done, after: 0 });
+  const seen = await hear((m) => ("event" in m && m.event === "session" && !m.session.unseen ? m.session : undefined));
+  expect(seen.id).toBe(done);
 });
 
 test("sleep is held off once while agents work, until the last of them is done", async () => {
@@ -1178,6 +1193,36 @@ test("a turn that failed says of what, and the same is asked once more without a
     { type: "turn_end" },
   ]);
   await expect(ask("session/retry", { sessionId })).rejects.toThrow("nothing to try again");
+});
+
+test("where a sign-in has run out its program signs in beside the chat, and the agent starts anew for the next try", async () => {
+  const shell = process.env.SHELL;
+  process.env.SHELL = "/bin/sh";
+  try {
+    program.cli = join(home, "own");
+    writeFileSync(program.cli, `#!/bin/sh\necho "$@" > '${join(home, "signed")}'\n`, { mode: 0o755 });
+    program.signInWith = { here: "auth login", away: "auth login --code" };
+    const { command } = program;
+    let starts = 0;
+    program.command = () => (starts++, command());
+    const { ask, begin, entry } = await browser();
+    const sessionId = await begin("signed out");
+    await ask("session/open", { sessionId, after: 0 });
+    while (!(await ask("session/open", { sessionId, after: 0 })).events.some(({ type }) => type === "error"))
+      await Bun.sleep(20);
+    const { events } = await ask("session/open", { sessionId, after: 0 });
+    expect(events.at(-1)).toMatchObject({ failure: { kind: "sign_in", signsInTo: "fake" } });
+    const tabId = await ask("bench/open", { sessionId, kind: "terminal", signsInTo: "fake" });
+    await ask("terminal/open", { sessionId, tabId, channel: 1, after: 0, cols: 80, rows: 24 });
+    await written("signed");
+    expect(readFileSync(join(home, "signed"), "utf8")).toBe("auth login\n");
+    expect(starts).toBe(1);
+    await ask("session/retry", { sessionId });
+    await entry("turn_end");
+    expect(starts).toBe(2);
+  } finally {
+    process.env.SHELL = shell;
+  }
 });
 
 test("what nothing came of is asked for anew, without an end in between", async () => {
@@ -2078,6 +2123,8 @@ test("an agent that ended while no node was there is started again, to go on; on
   await node.stop(true);
   expect(runs(pid!)).toBe(true);
   process.kill(pid!, "SIGKILL");
+  // Its host has noticed, and had no other. Before that the next node would still take it, and see it end.
+  await eventually(() => !existsSync(join(home, "data", meetingPlace("agents"))));
   node = start();
   await eventually(() => prompted().length === 2);
   await node.stop();
@@ -2360,9 +2407,20 @@ test("a session can be a terminal that starts an agent's own program once, and i
     await page.ask("terminal/open", { sessionId: toInstall.id, tabId: terminal!.id, ...itsGrid });
     await page.prints(2, "echo one");
     // It waits for the person's Enter, so there may be more words before it.
-    page.type(2, " two\n");
+    page.type(2, " two\r");
     await eventually(() => existsSync(got) && readFileSync(got, "utf8") !== "");
     expect(readFileSync(got, "utf8")).toBe("one two\n");
+    // The page has Run for it, and hears when it is over.
+    expect((await page.ask("agent/install", { id: "fake" }))!.id).toBe(toInstall.id);
+    const installing = (runs: true | undefined, since: number) =>
+      page.until((m) => {
+        if (!("event" in m) || m.event !== "session" || m.session.id !== toInstall.id) return undefined;
+        return m.session.installs?.runs === runs && --since < 0 ? m.session : undefined;
+      });
+    await installing(undefined, 1);
+    await page.ask("terminal/install", { sessionId: toInstall.id });
+    await installing(undefined, 2);
+    expect(readFileSync(got, "utf8")).toBe("one two\none\n");
     await page.ask("session/remove", { sessionId: toInstall.id });
     expect((await page.ask("terminal/create", { cwd: home })).title).toBe("Terminal");
     expect((await page.ask("terminal/create", { cwd: home })).title).toBe("Terminal 2");
@@ -2386,6 +2444,38 @@ test("a session can be a terminal that starts an agent's own program once, and i
     expect(readFileSync(join(home, "ran"), "utf8")).toBe("ran\n");
     await later.ask("session/remove", { sessionId });
     await eventually(() => !runs(pid));
+  } finally {
+    process.env.SHELL = shell;
+  }
+});
+
+test("an install goes on over a restart of the node, and nothing that runs once it is done counts as one", async () => {
+  const shell = process.env.SHELL;
+  process.env.SHELL = "/bin/sh";
+  try {
+    const [begun, gate, got] = ["begun", "gate", "got"].map((name) => join(home, name)) as [string, string, string];
+    program.install = `touch '${begun}'; until [ -f '${gate}' ]; do sleep 0.05; done; touch '${got}'`;
+    program.installed = () => existsSync(got);
+    const page = await browser();
+    const { id: sessionId } = (await page.ask("agent/install", { id: "fake" }))!;
+    const tabId = (await page.ask("session/open", { sessionId, after: 0 })).state.terminal!.id;
+    const grid = { after: 0, cols: 200, rows: 30 };
+    await page.ask("terminal/open", { sessionId, tabId, channel: 1, ...grid });
+    await page.ask("terminal/install", { sessionId });
+    await eventually(() => existsSync(begun));
+    page.close();
+    await node.stop();
+    node = start();
+    const later = await browser();
+    const runs = ({ sessions }: typeof later.hello) => sessions.find(({ id }) => id === sessionId)!.installs!.runs;
+    expect(runs(later.hello)).toBe(true);
+    writeFileSync(gate, "");
+    await later.until((m) => ("event" in m && m.event === "session" && !m.session.installs?.runs ? true : undefined));
+    expect(existsSync(got)).toBe(true);
+    await later.ask("terminal/open", { sessionId, tabId, channel: 1, ...grid });
+    later.type(1, "echo $((20 + 22)); sleep 1\r");
+    await later.prints(1, "42");
+    expect(runs((await browser()).hello)).toBeUndefined();
   } finally {
     process.env.SHELL = shell;
   }

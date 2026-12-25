@@ -31,7 +31,7 @@ const isBrief = (words: string) => words.length <= BRIEF && !words.includes("\n"
 /** What is said of a turn that failed. */
 export function noticeOf(message: string, failure: Failure | undefined): Omit<NoticeItem, "id" | "seq" | "kind"> {
   if (!failure) return { tone: "error", about: "unknown", title: message }
-  const { kind, agent, words, advice, canSignIn, resetsAt } = failure
+  const { kind, agent, words, advice, canSignIn, signsInTo, resetsAt } = failure
   // There is no sentence of our own that says more.
   const reason = kind === "other" && words && isBrief(words) ? words : undefined
   return {
@@ -44,6 +44,7 @@ export function noticeOf(message: string, failure: Failure | undefined): Omit<No
     words: reason ? undefined : words,
     needsModel: kind === "other" && /\bmodels?\b/i.test(words ?? "") ? true : undefined,
     canSignIn,
+    signsInTo,
     resetsAt,
   }
 }

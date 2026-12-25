@@ -313,15 +313,24 @@ const requestSchemas = {
     z.object({ sessionId, kind: z.literal("app"), appId }),
     /** One of a server's `entries`: its tool is called, without arguments, and the tab is there when that is done. */
     z.object({ sessionId, kind: z.literal("entry"), server: serverName, tool: z.string().min(1), instead }),
-    /** `for`: what lets Veynode's own browser start stands behind the prompt, for the person to run. */
-    z.object({ sessionId, kind: z.literal("terminal"), instead, for: z.literal("browser").optional() }),
+    /**
+     * `for`: what lets Veynode's own browser start stands behind the prompt, for the person to run. `signsInTo`: the
+     * own program of that agent signs in there at once, as a `Failure` says it can.
+     */
+    z.object({
+      sessionId,
+      kind: z.literal("terminal"),
+      instead,
+      for: z.literal("browser").optional(),
+      signsInTo: z.string().optional(),
+    }),
     z.object({ sessionId, kind: z.literal("chat"), instead, prompt: prompt.optional() }),
   ]),
   "bench/close": z.object({ sessionId, tabIds: z.array(z.string()).min(1) }),
   /** `to`: its place among the tabs once it is there. */
   "bench/move": z.object({ sessionId, tabId: z.string(), to: z.number().int().min(0) }),
-  /** The tab that was closed last comes back to its place. */
-  "bench/reopen": z.object({ sessionId }),
+  /** The tab that was closed last comes back to its place, or the one with this id. */
+  "bench/reopen": z.object({ sessionId, tabId: z.string().optional() }),
   /** Takes a tab to another session, or to Global or from there, with what runs in it. Only one that `canMove`. */
   "bench/send": z.object({ sessionId, tabId: z.string(), to: sessionId }),
   /**
@@ -336,6 +345,8 @@ const requestSchemas = {
   "terminal/open": z.object({ sessionId, tabId: z.string(), channel, after: z.number().min(0), ...grid }),
   /** The page has another place for it now. The terminal itself is as large as where it was typed in last. */
   "terminal/resize": z.object({ channel, ...grid }),
+  /** Runs what installs the agent, in the terminal that is there for that (`installs` of the session). */
+  "terminal/install": z.object({ sessionId }),
   /** Another shell, where one has ended. */
   "terminal/restart": z.object({ sessionId, tabId: z.string() }),
   /**

@@ -159,7 +159,12 @@ function Shown({
     else page.reload()
   })
   useEffect(
-    () => (isSeen ? windowBridge()?.listen((said) => "command" in said && hear(said.command)) : undefined),
+    () =>
+      isSeen
+        ? windowBridge()?.listen((said) => {
+            if ("command" in said && (said.command === "reload" || said.command === "address")) hear(said.command)
+          })
+        : undefined,
     [isSeen],
   )
 

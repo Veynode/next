@@ -2,6 +2,7 @@ import type { DesktopSystem } from "@veynode/protocol"
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { fingerEnds } from "../../shell/finger-ends"
+import { isMac } from "../../shell/shortcuts"
 import { fillField, softKeyOf } from "../../shell/soft-keyboard"
 import { glide } from "./glide"
 import { isModifier, LostKeys, Modifiers } from "./lost-keys"
@@ -17,7 +18,6 @@ const pressed: Record<number, number> = { 0: 1, 1: 2, 2: 3 }
  * those of the app, and the space on the other side, which they pull in.
  */
 const SWIPES: Record<Way, string> = { up: "ArrowUp", down: "ArrowDown", left: "ArrowRight", right: "ArrowLeft" }
-const isMac = () => /Mac|iP(hone|ad|od)/.test(navigator.userAgent)
 const between = (value: number) => Math.max(0, Math.min(1, value))
 
 /** Where the picture is in the canvas's box, which it does not fill. */
@@ -34,7 +34,8 @@ export type Stream = "opening" | "live" | "paused"
 /**
  * The person's mouse, fingers and keys on the picture of a screen. A mouse points where it is. Fingers use the picture
  * as a trackpad, and `pad` where there is one. On a Mac three of them do what they do on its own, and do not drag.
- * `onPoint`: where the pointer is now. `onDrag`: a finger holds the button, or lets it go. What it returns is for what
+ * `onPoint`: where the pointer is now. `onDrag`: a finger holds the button, or lets it go. `onLeave`: the keys
+ * are to be this page's again. What it returns is for what
  * is on the page: `hold` keeps a key down until the next key or click, which it is for, `press` presses some together,
  * and `roll` scrolls by px, as a finger does. `stream`: only a live one tells the computer.
  */
@@ -49,6 +50,7 @@ export function useHands({
   onPoint,
   onZoom,
   onDrag,
+  onLeave,
 }: {
   canvas: RefObject<HTMLCanvasElement | null>
   pad: HTMLElement | null
@@ -60,6 +62,7 @@ export function useHands({
   onPoint: (at: Place) => void
   onZoom: (by: number) => void
   onDrag: (drags: boolean) => void
+  onLeave: () => void
 }): {
   held: readonly string[]
   hold: (code: string) => void
@@ -142,6 +145,7 @@ export function useHands({
   })
   const zoom = useEffectEvent(onZoom)
   const drag = useEffectEvent(onDrag)
+  const leave = useEffectEvent(onLeave)
   const point = useEffectEvent((place: Place) => {
     at.current = { x: between(place.x), y: between(place.y) }
     onPoint(at.current)
@@ -330,6 +334,12 @@ export function useHands({
       if (e.isComposing || e.keyCode === 229) {
         if (!down && modifiers.change(e.code, false, false)) tell({ type: "key", down, key: known! })
         return e.isComposing ? composes() : void counts()
+      }
+      // The one that stays here: with the keyboard alone there is no other way out.
+      if (down && e.key === "Escape" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault()
+        e.stopPropagation()
+        return leave()
       }
       // A Mac says "down" when Caps Lock goes on and "up" when it goes off, so what counts is the state.
       const locked = e.getModifierState("CapsLock")

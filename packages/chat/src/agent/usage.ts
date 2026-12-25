@@ -1,6 +1,5 @@
 import type { QuotaLimit, SessionState } from "@veynode/protocol"
-
-import { timeOf } from "./rows"
+import { timeOf } from "@veynode/ui"
 
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 })
 

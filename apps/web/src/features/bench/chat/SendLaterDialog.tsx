@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query"
-import { timeOf, useIsPast, whenOf } from "@veynode/chat"
+import { useIsPast } from "@veynode/chat"
 import { promptOf, sendAll } from "@veynode/chat/log"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import {
@@ -14,6 +14,8 @@ import {
   ItemContent,
   ItemTitle,
   TimePicker,
+  atTimeOf,
+  timeOf,
 } from "@veynode/ui"
 import { type ReactNode, useEffect, useState } from "react"
 
@@ -88,7 +90,7 @@ export const SendLaterDialog: OverlayComponent = ({ overlay, close }) => {
               </Part>
             </Actions>
             <Button size="lg" onClick={() => send(at)}>
-              Send {whenOf(at)}
+              Send {atTimeOf(at)}
             </Button>
           </div>
         </>

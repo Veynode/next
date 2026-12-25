@@ -8,6 +8,7 @@ import { nodeMutation } from "../../data/queries"
 import { isBench, sessionPages, useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
 import { tell } from "../../shell/tell"
+import { closeTabs } from "./close-tabs"
 import { keepFront, lastFrontOf } from "./front-tab"
 import { nextTab, placeAmongAll } from "./next-tab"
 import { usePoint } from "./pointed"
@@ -25,12 +26,13 @@ import {
   type Side,
   splitOff,
 } from "./split"
+import { isInGrid } from "./tab-menu"
 import { useBringGlobalTab } from "./use-global"
 import { keepSplit, useSplit } from "./use-split"
 
 type Wanted =
   | { kind: "blank" }
-  | { kind: "terminal"; instead?: string | undefined; for?: "browser" }
+  | { kind: "terminal"; instead?: string | undefined; for?: "browser"; signsInTo?: string }
   | { kind: "chat" | "details" | "files" | "desktop"; instead?: string | undefined }
   | { kind: "own"; app: OwnApp; instead?: string | undefined }
   | { kind: "web"; url?: string | undefined; instead?: string | undefined }
@@ -129,7 +131,8 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
   const phone = useMode() === "stack"
   const { stack, search } = useStackState()
   const page = stack.find(isBench)
-  const { node: there, view } = usePlace(sessionId)
+  const place = usePlace(sessionId)
+  const { node: there, view } = place
   const loaded = useOfSession(sessionId, (view) => view.loaded)
   const { tabs: all, canReopen } = useOfSession(sessionId, (view) => view.state.bench)
   const tabs = useMemo(() => all.filter(isShown), [all])
@@ -203,6 +206,16 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
     }
     if (page && (next === undefined || next !== front?.id)) select(next)
   }
+  const drop = (ids: string[]) => {
+    const wasInFront = front && ids.includes(front.id) ? front.id : undefined
+    const goBack = (id: string) => () => {
+      if (!isInGrid(navigator.getState().overlays)) bring()(id)
+    }
+    closeTabs(
+      [{ place, sessionId, tabs: tabs.filter(({ id }) => ids.includes(id)) }],
+      wasInFront === undefined ? undefined : goBack(wasInFront),
+    )
+  }
   const panes = panesOf(layout).map((pane) => ({
     id: pane.id,
     tabs: pane.tabs.flatMap((id) => byId(id) ?? []),
@@ -227,8 +240,8 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
     /** Among the tabs of its pane. */
     move: (id: string, to: number) => {
       if (!connected(there)) return
-      const place = placeAmongAll(idsOf(all), paneWith(now, id)?.tabs ?? idsOf(tabs), id, to)
-      void there.moveTab(sessionId, id, place).catch(tell)
+      const at = placeAmongAll(idsOf(all), paneWith(now, id)?.tabs ?? idsOf(tabs), id, to)
+      void there.moveTab(sessionId, id, at).catch(tell)
     },
     /** Gives the tab a pane of its own, on that side of `beside`. The only one there leaves a blank one behind. */
     splitOff: (id: string, side: Side, beside: number) => {
@@ -246,11 +259,11 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
     close: (ids: string[]) => {
       if (!connected(there)) return
       goOnWithout(ids)
-      there.closeTabs(sessionId, ids).catch(tell)
+      drop(ids)
     },
     /** The same, and the address stays: the grid is over the bench, and says itself where to go on. */
     closeInGrid: (ids: string[]) => {
-      if (connected(there)) there.closeTabs(sessionId, ids).catch(tell)
+      if (connected(there)) drop(ids)
     },
     /** These go to another session, which the caller sees to. */
     letGo: goOnWithout,

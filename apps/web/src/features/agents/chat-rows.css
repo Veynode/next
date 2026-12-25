@@ -133,12 +133,19 @@
       font-weight: 500;
     }
     [data-part="state"] {
+      position: relative;
       display: flex;
       grid-area: state;
       align-items: center;
+      margin-left: 6px;
       color: var(--muted-foreground);
       font-size: 14px;
       font-variant-numeric: tabular-nums;
+      /* In the gap before the time, which stays where it is. */
+      > :has([data-state-dot="done"]) {
+        position: absolute;
+        right: calc(100% + 1px);
+      }
     }
     [data-part="words"] {
       grid-area: words;

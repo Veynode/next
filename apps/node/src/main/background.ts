@@ -13,7 +13,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { version } from "../../package.json";
-import { endGroup, isWindows, ofWindows, shell } from "../programs";
+import { endGroup, isWindows, ofWindows, quoted, shell } from "../programs";
 import { type Running, runningNode } from "../store/link-key";
 import { endService, hasService, startAtLogin, startService, startUnseen } from "./service";
 
@@ -260,7 +260,3 @@ async function between(mark: string, command: string[]): Promise<string | undefi
   if (text === undefined) endGroup(child);
   return text;
 }
-
-/** A word for a shell, which on Windows is PowerShell. */
-export const quoted = (word: string, windows = isWindows): string =>
-  /^[\w./@:+-]+$/.test(word) ? word : `'${word.replaceAll("'", windows ? "''" : "'\\''")}'`;

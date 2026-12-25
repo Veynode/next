@@ -1,13 +1,20 @@
-import type { SessionStatus } from "@veynode/protocol"
 import { Spinner } from "@veynode/ui"
 
-const words: Record<SessionStatus, string> = { running: "Working", waiting: "Waiting for you", idle: "Done" }
+import type { Mark } from "./folders"
 
-/** What a session does now, as a mark beside its title. */
-export function StatusMark({ status }: { status: SessionStatus }) {
+export const markWords: Record<Mark, string> = {
+  running: "Working",
+  waiting: "Waiting for you",
+  done: "Done, not opened yet",
+}
+
+/** What a session does now, or that it was done unseen, as a mark beside its title. Without one its place is kept. */
+export function StatusMark({ mark }: { mark: Mark | undefined }) {
+  const look = "grid size-4 flex-none place-items-center"
+  if (!mark) return <span className={look} />
   return (
-    <span className="grid size-4 flex-none place-items-center" role="img" aria-label={words[status]}>
-      {status === "running" ? <Spinner className="size-3.5" /> : <span data-state-dot={status} />}
+    <span className={look} role="img" aria-label={markWords[mark]}>
+      {mark === "running" ? <Spinner className="size-3.5" /> : <span data-state-dot={mark} />}
     </span>
   )
 }

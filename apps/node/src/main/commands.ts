@@ -6,7 +6,7 @@ import { join, sep } from "node:path";
 import { appsFolder, removePlaced } from "../bench/web/app-place";
 import { TerminalClient } from "../bench/terminal-client";
 import { hasDesktop } from "../bench/displays";
-import { isWindows } from "../programs";
+import { isWindows, quoted } from "../programs";
 import { thisComputer } from "../server/devices";
 import { AccountStore } from "../store/account-store";
 import type { Command, Options } from "./arguments";
@@ -22,7 +22,6 @@ import {
   notRunning,
   older,
   pageOf,
-  quoted,
   show,
   start as startHere,
   startsByItself,

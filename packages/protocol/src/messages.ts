@@ -85,6 +85,7 @@ export type Results = {
   "terminal/create": Session;
   "terminal/open": null;
   "terminal/resize": null;
+  "terminal/install": null;
   "terminal/restart": null;
   "desktop/open": DesktopShown;
   "desktop/clipboard": string;

@@ -10,8 +10,9 @@ import { nodeMutation } from "../../data/queries"
 import { GLOBAL, isGlobal, useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
 import { tell } from "../../shell/tell"
+import { closeTabs } from "./close-tabs"
 import { nextTab, placeAmongAll, placeAmongOwn } from "./next-tab"
-import { paramOf } from "./tab-menu"
+import { isInGrid, paramOf } from "./tab-menu"
 
 /** A tab that belongs to no chat. `key`: what the address says of it, and the overlays about it. */
 export type GlobalTab = { key: string; sessionId: string; tab: BenchTab }
@@ -115,16 +116,23 @@ export function useGlobalTabs() {
   const closable = (keys: string[]) =>
     places.flatMap((place) => {
       const closing = tabsOf(place).filter(({ key }) => keys.includes(key))
-      return closing.length > 0 && connected(place.node) ? [{ node: place.node, closing }] : []
+      return closing.length > 0 && connected(place.node) ? [{ place, closing }] : []
     })
   const drop = (keys: string[]) => {
     if (keys.some(isBlank)) setBlank(false)
-    for (const { node, closing } of closable(keys)) {
+    const all = closable(keys).map(({ place, closing }) => {
       const { sessionId } = closing[0]!
-      lastClosed = sessionId
-      const ids = closing.map(({ tab }) => tab.id)
-      node.closeTabs(sessionId, ids).catch(tell)
+      return { place, sessionId, tabs: closing.map(({ tab }) => tab) }
+    })
+    if (all.length === 0) return
+    lastClosed = all.at(-1)!.sessionId
+    const wasInFront = front && keys.includes(front.key) ? front : undefined
+    const goBack = (one: GlobalTab) => () => {
+      const { stack, overlays } = navigator.getState()
+      // Whoever is elsewhere by now stays there.
+      if (stack.some(isGlobal) && !isInGrid(overlays)) bring(one.sessionId)(one.tab.id)
     }
+    closeTabs(all, wasInFront && goBack(wasInFront))
   }
   const closers = places.filter(({ view }) => view.global?.bench.canReopen)
   const closer = closers.find(({ view }) => view.global?.session.id === lastClosed) ?? closers[0]

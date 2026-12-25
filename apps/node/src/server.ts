@@ -71,7 +71,8 @@ import type { SessionStore } from "./store/session-store";
 
 /** What one browser has open, the terminals by channel, and the session it is about to start. */
 type Browser = {
-  open: Set<string>;
+  /** Since when. */
+  open: Map<string, number>;
   channels: Map<number, Watching>;
   draft?: Draft;
   /** What it looks for in the chats. */
@@ -298,7 +299,7 @@ export function serve(options: ServerOptions) {
         setTimeout(() => onStop(url.searchParams.has("again")));
         return new Response(null, { status: 204 });
       }
-      const data: Local = { open: new Set(), channels: new Map(), isLocked };
+      const data: Local = { open: new Map(), channels: new Map(), isLocked };
       if (to !== null) data.to = to;
       if (bun.upgrade(request, { data })) return undefined;
       // It is a WebSocket. Only `runningNode` asks like this.
@@ -369,6 +370,7 @@ export function serve(options: ServerOptions) {
       return end?.type === "turn_end" && end.stopReason === "cancelled";
     },
     tell: sendNotice,
+    mark: (sessionId, unseen) => sessions.withAgent(sessionId).setUnseen(unseen),
   });
   function sendNotice(notice: Notice, isDone: boolean): void {
     for (const socket of sockets) {
@@ -417,8 +419,9 @@ export function serve(options: ServerOptions) {
     {
       onSession: (session) => {
         live.flush(session.id);
-        notices.hear(session);
         toAll({ event: "session", session });
+        // It may change the session once more.
+        notices.hear(session);
       },
       onState: (sessionId, state) => {
         live.flush(sessionId);
@@ -581,7 +584,8 @@ export function serve(options: ServerOptions) {
       const session = sessions.get(params.sessionId);
       // This page gets it with the answer, the others before.
       live.flush(params.sessionId);
-      data.open.add(params.sessionId);
+      if (!data.open.has(params.sessionId)) data.open.set(params.sessionId, Date.now());
+      notices.look();
       const { events, earlier } = logAfter(session.written, params);
       return { state: toldState(session.state), events: withoutPictures(events, session), earlier };
     },
@@ -620,7 +624,9 @@ export function serve(options: ServerOptions) {
       return withoutPictures(callOf(session.events, params.toolCallId), session);
     },
     "session/leave": (params, { data }) => {
+      notices.leave(data, params.sessionId);
       data.open.delete(params.sessionId);
+      notices.look();
       return null;
     },
     "session/prompt": ({ sessionId, prompt, id, first }, { data }) => {
@@ -720,7 +726,7 @@ export function serve(options: ServerOptions) {
       const { agent, id } = params;
       return sessions.of(agent, id) ?? sessions.add(agent, await history.read(agent, id));
     },
-    "bench/open": (params) => sessions.openTab(params),
+    "bench/open": (params, { data }) => sessions.openTab(params, data.remote !== undefined),
     "bench/close": (params) => {
       sessions.get(params.sessionId).bench.close(params.tabIds);
       return null;
@@ -730,7 +736,7 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "bench/send": (params) => sessions.sendTab(params.sessionId, params.tabId, params.to),
-    "bench/reopen": (params) => sessions.get(params.sessionId).bench.reopen(),
+    "bench/reopen": (params) => sessions.get(params.sessionId).bench.reopen(params.tabId),
     "terminal/create": (params) => sessions.createTerminal(params.agent, params.cwd),
     "terminal/open": async (params, socket) => {
       const { data } = socket;
@@ -748,6 +754,10 @@ export function serve(options: ServerOptions) {
     },
     "terminal/resize": (params, { data }) => {
       data.channels.get(params.channel)?.resize({ cols: params.cols, rows: params.rows });
+      return null;
+    },
+    "terminal/install": async ({ sessionId }) => {
+      await sessions.runInstall(sessionId);
       return null;
     },
     "terminal/restart": async (params) => {
@@ -963,6 +973,7 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "notices/attend": ({ ago }, { data }) => {
+      if (ago === null) notices.leave(data);
       data.attendedAt = ago === null ? undefined : Date.now() - ago;
       if (ago !== null) updates?.used(Date.now() - ago);
       notices.look();
@@ -1058,12 +1069,13 @@ export function serve(options: ServerOptions) {
     forOthers.left(socket);
     drafts.leave(socket.data.draft);
     socket.data.search?.abort();
+    // Not `leave`: a line that broke may have been dead for a while, with what the agent said last never shown.
     notices.look();
   }
 
   function serveRemote(stream: Stream, remote: NonNullable<Browser["remote"]>, aside: (message: string) => void): void {
     const socket: Socket = {
-      data: { open: new Set(), channels: new Map(), remote, icons: new Map() },
+      data: { open: new Map(), channels: new Map(), remote, icons: new Map() },
       send: stream.send,
       aside,
       close: () => {

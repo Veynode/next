@@ -3,7 +3,8 @@ import { AgentComposer } from "@veynode/chat"
 import { useMode, usePage, useStackState } from "@veynode/navigation/react"
 import type { Session } from "@veynode/protocol"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@veynode/ui"
-import { type ReactNode, useEffect, useState } from "react"
+import { useAtom } from "jotai"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 
 import { useDraft, useNode, useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
@@ -19,7 +20,7 @@ import { tell } from "../../shell/tell"
 import { installedAgentsQuery } from "../agents/queries"
 import { PastChatsButton } from "../agents/PastChatsButton"
 import { useSessionLink } from "../agents/session-link"
-import { likeIn, wantedIn } from "../../shell/new-chat"
+import { likeIn, wantedIn, writesAtOnceAtom } from "../../shell/new-chat"
 import { startTransition } from "../agents/start-transition"
 import { useOpenPicture } from "../bench/chat/PictureOverlay"
 import { useMentions } from "../bench/chat/use-mentions"
@@ -119,7 +120,7 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
   const openPicture = useOpenPicture(NEW_CHAT)
   const queries = useQueryClient()
   // As last time, until the person says otherwise. A chat started elsewhere meanwhile changes nothing here.
-  const [last] = useState(like ?? sessions.find(({ signsInTo }) => signsInTo === undefined))
+  const [last] = useState(like ?? sessions.find(({ signsInTo, installs }) => signsInTo === undefined && !installs))
   // The first agent was installed in one, to chat with it.
   const [hadNone] = useState(agents.length === 0)
   // What was written and not sent is to be seen again. It stays the chat when that is deleted.
@@ -130,8 +131,8 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
   useQuery({ ...installedAgentsQuery(place), enabled: usePage().active })
   // Who has just signed in to an agent wants to chat with it.
   const [agentId, setAgentId] = useState(() => {
-    const recent = sessions.find(({ agent, signsInTo }) => agent !== undefined || signsInTo !== undefined)
-    return wanted ?? like?.agent ?? recent?.agent ?? recent?.signsInTo
+    const recent = sessions.find(({ agent, signsInTo, installs }) => agent ?? signsInTo ?? installs)
+    return wanted ?? like?.agent ?? recent?.agent ?? recent?.signsInTo ?? recent?.installs?.agent
   })
   const [cwd, setCwd] = useState(last?.noFolder ? undefined : last?.cwd)
   /** Without one there are only terminals. */
@@ -142,11 +143,19 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
   useEffect(() => {
     if (refusal) tell(refusal)
   }, [refusal])
+  const page = useRef<HTMLDivElement>(null)
+  const [writesAtOnce, setWritesAtOnce] = useAtom(writesAtOnceAtom)
+  useEffect(() => {
+    if (!writesAtOnce) return
+    setWritesAtOnce(false)
+    page.current?.querySelector("textarea")?.focus({ preventScroll: true })
+  }, [writesAtOnce, setWritesAtOnce])
   const mentions = useMentions(place, draft)
   const folders = new Set(sessions.flatMap((session) => (session.noFolder ? [] : [session.cwd])))
   return (
     <Tabs
       value={agent ? "chat" : "terminal"}
+      ref={page}
       onValueChange={onKind}
       data-chat={NEW_CHAT}
       // A column of 48rem, but as wide as the page: files can be dropped beside it too.

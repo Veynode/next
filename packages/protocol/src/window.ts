@@ -23,4 +23,6 @@ export type WindowBridge = {
 export type WindowSaid =
   | { page: number; method: string; params: object }
   /** `address`: they want to write one. */
-  | { command: "reload" | "address" };
+  | { command: "reload" | "address" }
+  /** A shortcut that works everywhere. */
+  | { command: "new-chat" | "next-waiting" | "next-tab" | "previous-tab" | "shortcuts" };
