@@ -7,8 +7,8 @@
  * version (`apps/node/src/main/holder.ts`) and starts the two through it.
  *
  * One changed byte is another program to macOS. So an installed one is only replaced when `REVISION` rises, and then
- * every person has to allow it again: change the source, the icon or the `Info.plist` below for nothing less than that,
- * and raise it then. The window that shows the way (`build-permission-guide.ts`) is a program of its own for that reason.
+ * every person has to allow it again: raise it for nothing less than that. What is changed below without it only comes to
+ * computers that have none yet, as the icon of the logo did: both kinds are out then, and have to do the same. The window that shows the way (`build-permission-guide.ts`) is a program of its own for that reason.
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -170,32 +170,42 @@ const INFO = `<?xml version="1.0" encoding="UTF-8"?>
 </dict></plist>
 `;
 
-/** A rounded square whose sides bend, as the face in Veynode's icon has it. */
-function squircle(x: number, y: number, width: number, height: number): string {
-  const bend = (value: number) => Math.sign(value) * Math.abs(value) ** (2 / 3.2);
-  const points = Array.from({ length: 120 }, (_, i) => {
-    const turn = (i / 120) * 2 * Math.PI;
-    return `${(x + width * bend(Math.cos(turn))).toFixed(2)} ${(y + height * bend(Math.sin(turn))).toFixed(2)}`;
-  });
-  return `M${points.join("L")}Z`;
-}
+const CASE = "M280 0C284 254 273 265 0 265S-284 254 -280 0S-265 -265 0 -265S276 -254 280 0Z";
+const SCREEN = "M222 -36C222 111 210 120 4 120S-214 111 -214 -36S-202 -192 4 -192S222 -183 222 -36Z";
+const STALK = "M8 -242C10 -290 22 -314 52 -338";
+/** What is cut out as a sticker, in one colour: its shadow, and its white edge. */
+const edge = (color: string, more = "") => `<g stroke="${color}" stroke-width="92" ${more}>
+<path d="${CASE}" fill="${color}"/><path d="${STALK}" stroke-width="122"/><circle cx="62" cy="-352" r="40" fill="${color}"/></g>`;
 
-const ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+/** Veynode's logo (`Logo.tsx` of the web app), with the room around it that an icon has on a Mac. */
+const ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
 <defs>
-<linearGradient id="back" x1=".74" y1=".22" x2=".15" y2=".95"><stop stop-color="#EFF5FD"/><stop offset="1" stop-color="#D4E3F7"/></linearGradient>
-<clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+<linearGradient id="ground" x2="0" y2="1"><stop stop-color="#5DB4FF"/><stop offset="1" stop-color="#1668F0"/></linearGradient>
+<linearGradient id="case" x2="0" y2="1"><stop stop-color="#FFF6E2"/><stop offset=".45" stop-color="#FFEAC6"/><stop offset="1" stop-color="#FBDCAB"/></linearGradient>
+<linearGradient id="screen" x2="0" y2="1"><stop stop-color="#26376B"/><stop offset="1" stop-color="#131C3D"/></linearGradient>
+<clipPath id="tile"><rect width="1024" height="1024" rx="229"/></clipPath>
+<clipPath id="in-case"><path d="${CASE}"/></clipPath>
+<clipPath id="in-screen"><path d="${SCREEN}"/></clipPath>
 </defs>
-<rect x="100" y="100" width="824" height="824" rx="185" fill="url(#back)"/>
-<g clip-path="url(#tile)"><g transform="translate(100 100) scale(.8047) translate(0 80) scale(16) rotate(-14 32 44) translate(-3 8.5) translate(32 39.5) scale(.8868) translate(-32 -34)">
-<path d="M32 9.5C32 3.5 35 1.1 38.4 -2.3" fill="none" stroke="#1A6DF5" stroke-width="2.6" stroke-linecap="round"/>
-<circle cx="40" cy="-4.9" r="4.2" fill="#B4D3FF"/>
-<path d="${squircle(32, 34, 29.5, 26.5)}" fill="#328CFF"/>
-<rect x="28" y="6.3" width="8" height="3.6" rx="1.8" fill="#1A6DF5"/>
-<rect x="13.07" y="14.73" width="8" height="3.4" rx="1.7" transform="rotate(-38 17.07 16.43)" fill="#fff" opacity=".42"/>
-<path d="${squircle(32, 33, 22, 15)}" fill="#122130"/>
-<g fill="#FF8FB3" opacity=".5"><ellipse cx="18.5" cy="42.6" rx="3.4" ry="1.9"/><ellipse cx="45.5" cy="42.6" rx="3.4" ry="1.9"/></g>
-<g fill="#E3EEFD"><rect x="24.3" y="27.2" width="4.8" height="13" rx="2.4"/><rect x="37.3" y="27.2" width="4.8" height="13" rx="2.4"/></g>
-</g></g></svg>`;
+<g transform="translate(100 100) scale(.8047)"><g clip-path="url(#tile)">
+<rect width="1024" height="1024" fill="url(#ground)"/>
+<g transform="translate(520 700) rotate(-9) scale(1.3)" stroke-linecap="round" stroke-linejoin="round">
+${edge("#0A1C44", 'opacity=".16" transform="translate(3 14)"')}
+${edge("#FFF")}
+<path d="${STALK}" stroke="#FBDCAB" stroke-width="30"/>
+<circle cx="62" cy="-352" r="40" fill="#FF9D2E"/>
+<ellipse cx="50" cy="-366" rx="13" ry="9" transform="rotate(-35 50 -366)" fill="#FFF" opacity=".75"/>
+<path d="${CASE}" fill="url(#case)"/>
+<path d="M-400 206Q0 222 400 206V400H-400Z" clip-path="url(#in-case)" fill="#EFC68C"/>
+<path d="M-238 -150Q-232 -222 -160 -232" stroke="#FFF" stroke-opacity=".8" stroke-width="22"/>
+<path d="${SCREEN}" fill="url(#screen)" stroke="#EFC68C" stroke-width="12"/>
+<path d="M-120 -260H10L-150 260H-280Z" clip-path="url(#in-screen)" fill="#FFF" opacity=".07"/>
+<g fill="#FFFAF0"><rect x="-112" y="-98" width="48" height="113" rx="24"/><rect x="72" y="-98" width="48" height="113" rx="24"/></g>
+<path d="M-31 16Q4 62 39 16" stroke="#FFFAF0" stroke-width="17"/>
+<g fill="#FF7F86"><ellipse cx="-152" cy="35" rx="40" ry="26"/><ellipse cx="160" cy="35" rx="40" ry="26"/></g>
+<circle cx="-172" cy="166" r="19" fill="#FF9D2E"/>
+<rect x="62" y="156" width="138" height="20" rx="10" fill="#1A2650"/>
+</g></g></g></svg>`;
 
 /** `identity`: the certificate to sign it with, or "-" for none. */
 export async function buildHolder(to: string, identity = "-"): Promise<void> {
