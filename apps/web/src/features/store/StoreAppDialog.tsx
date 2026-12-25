@@ -83,10 +83,12 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
         Install
       </Button>
     )
+  // On a phone three buttons, or a reason beside two, would leave no room for the name.
+  const wraps = server && stateOf(server) !== "Installed" && stateOf(server) !== "Starting"
   return (
-    <div className="flex min-h-11 items-center gap-2.5 text-sm max-md:text-base">
+    <div className={`flex min-h-11 items-center gap-2.5 text-sm max-md:text-base ${wraps ? "max-md:flex-wrap" : ""}`}>
       <ComputerIcon place={place} size={24} />
-      <div className="min-w-0 flex-1">
+      <div className={`min-w-0 flex-1 ${wraps ? "max-md:basis-[calc(100%-34px)]" : ""}`}>
         <span className="block truncate">{place.name}</span>
         {server && (
           <span className="block text-muted-foreground wrap-anywhere max-md:text-sm" aria-live="polite">
@@ -98,7 +100,11 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
           <span className="block text-muted-foreground max-md:text-sm">Needs {neededSystem(app)}</span>
         )}
       </div>
-      {server && <Manage place={place} server={server} />}
+      {server && (
+        <div className={`flex flex-none gap-2.5 ${wraps ? "max-md:w-full max-md:pl-[34px]" : ""}`}>
+          <Manage place={place} server={server} />
+        </div>
+      )}
       {!server && canRun && (
         <Button
           size="sm"
