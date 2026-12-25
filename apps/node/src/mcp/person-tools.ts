@@ -277,6 +277,7 @@ function sendLater({ later, consent, ask }: House): OwnTool {
           title: `Do not send this ${whenIs(one.at)}`,
           text: textOf(one),
           once: "always",
+          bypassed: true,
         });
         later.take(cancel);
         return "Taken back";
@@ -304,6 +305,7 @@ function sendLater({ later, consent, ask }: House): OwnTool {
         title: `Send this ${whenIs(due)}`,
         text: message,
         once: "always",
+        bypassed: true,
       });
       later.add(message, due);
       return `It waits until ${whenIs(due)}`;
@@ -365,6 +367,7 @@ function scheduleTask({ scheduled, agents, here, consent, ask }: House): OwnTool
           title: `Delete the task ${one.name}`,
           text: `${repeatText(one.when)}. What came of it so far goes with it.`,
           once: "always",
+          bypassed: true,
           yes: "Delete",
         });
         scheduled.remove(remove);
@@ -405,6 +408,7 @@ function scheduleTask({ scheduled, agents, here, consent, ask }: House): OwnTool
           (before && called !== before.name ? `Its new name is ${called}. ` : "") +
           `${when}, with ${agentName}${cwd === undefined ? "" : ` in ${cwd}`}. ${CHANGES[may]}.\n\n${text}`,
         once: "always",
+        bypassed: true,
         yes: before ? "Change" : "Schedule",
       });
       const id = scheduled.set(config, change);

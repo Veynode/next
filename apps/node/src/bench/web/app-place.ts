@@ -1,5 +1,5 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { rename } from "node:fs/promises";
+import { rename, utimes } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
 
@@ -76,6 +76,19 @@ export async function placeApp(
   } finally {
     rmSync(coming, { recursive: true, force: true });
   }
+}
+
+/** Gives an app of a Mac this icon, if it has another: Electron stays the same for many versions of Veynode. */
+export async function giveIcon(app: string, icon: string): Promise<void> {
+  if (!existsSync(app) || !existsSync(icon)) return;
+  const at = join(app, "Contents/Resources/electron.icns");
+  const wanted = readFileSync(icon);
+  if (existsSync(at) && wanted.equals(readFileSync(at))) return;
+  await Bun.write(`${at}.new`, wanted);
+  await rename(`${at}.new`, at);
+  // The Finder and the Dock keep the one before for as long as the app has the same time.
+  const now = new Date();
+  await utimes(app, now, now);
 }
 
 /** `opens`: what the app runs, which is elsewhere when Veynode was installed in another way. */

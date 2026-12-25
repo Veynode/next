@@ -107,7 +107,17 @@ function setup(answer = "once", shownOn = 1) {
     return { text: content[0]?.type === "text" ? content[0].text : "", isError };
   };
   const task = (one: ScheduledTask) => ((tasks = [one]), () => tasks[0]!);
-  return { call, did, asked, waiting, installing, agents: house.agents, task, config: () => config };
+  return {
+    call,
+    did,
+    asked,
+    waiting,
+    installing,
+    agents: house.agents,
+    consent: house.consent,
+    task,
+    config: () => config,
+  };
 }
 
 test("lists the chats nobody used for long, without side chats and archived ones", async () => {
@@ -267,4 +277,16 @@ test("changes of a task only what is said, and nothing without their yes", async
 test("says when no device was there to look different", async () => {
   expect((await setup("once", 0).call("change_settings", { appearance: { theme: "dark" } })).isError).toBe(true);
   expect((await setup().call("change_settings", { appearance: { theme: "dark" } })).text).toBe("Changed");
+});
+
+test("while the person lets the agent do all, what is for later is not asked, but what deletes, installs or allows more is", async () => {
+  const { call, did, asked, waiting, consent } = setup("no");
+  consent.isBypassed = () => true;
+  await call("send_later", { message: "Go on", in_minutes: 5 });
+  await call("schedule_task", { task: "Look at the tests", name: "Tests", changes: "allowed" });
+  expect([waiting.length, did.length, asked]).toEqual([1, 1, []]);
+  await call("delete_chats", { chats: ["old"] });
+  await call("install_agent", { agent: "gemini" });
+  await call("change_settings", { computerUse: true });
+  expect([did.length, asked.length]).toEqual([1, 3]);
 });

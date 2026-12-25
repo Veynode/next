@@ -8,7 +8,7 @@ import { removeFolder, tidyAway, whole } from "../../store/held";
 import { replaceFile } from "../../store/json-file";
 import { answerOf } from "../../programs";
 import { hasDesktop } from "../displays";
-import { OPENS, placeApp, placed, placedApp, placeEntry, removePlaced, tellApp } from "./app-place";
+import { giveIcon, OPENS, placeApp, placed, placedApp, placeEntry, removePlaced, tellApp } from "./app-place";
 import { unzip } from "./unzip";
 
 /**
@@ -110,12 +110,19 @@ export class OwnBrowser {
     this.#onChange();
   }
 
-  /** The new version in the place of the one there, before it starts. It starts all the same when that fails. */
+  /** The new version and icon in the place of those there, before it starts. It starts all the same when that fails. */
   async placeAnew(opens: string[] | undefined): Promise<void> {
+    if (IS_MAC) await this.#renewIcons().catch((error: Error) => console.error(`No new icon: ${error.message}`));
     if (!this.#apps || !opens || !placed(this.#apps)) return;
     await this.place(opens).catch((error: Error) =>
       console.error(`Veynode could not be put into ${this.#apps}: ${error.message}`),
     );
+  }
+
+  async #renewIcons(): Promise<void> {
+    const version = this.#version;
+    const apps = [version && join(this.#folder, version, APP), this.#apps && placed(this.#apps)];
+    for (const app of apps) if (app) await giveIcon(app, join(this.#window, "icon.icns"));
   }
 
   async takeAway(): Promise<void> {
@@ -212,8 +219,7 @@ export class OwnBrowser {
   async #makeOurs(folder: string): Promise<void> {
     const app = join(folder, APP);
     await rename(join(folder, "Electron.app"), app);
-    const icon = Bun.file(join(this.#window, "icon.icns"));
-    if (await icon.exists()) await Bun.write(join(app, "Contents/Resources/electron.icns"), icon);
+    await giveIcon(app, join(this.#window, "icon.icns"));
     const names = {
       CFBundleName: "Veynode",
       CFBundleDisplayName: "Veynode",

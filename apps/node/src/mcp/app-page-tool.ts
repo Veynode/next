@@ -16,6 +16,7 @@ const controlling = (app: string): Need => ({
     `The agent wants to open ${app} so that it can use the page it is made of. It can then read and do everything in ` +
     `it, with your account there. Until ${app} is closed, every other program on this computer could do that too.`,
   once: false,
+  bypassed: true,
 });
 
 /** The apps that were opened for this, by name. `pid`: the port may be another program's once that one has ended. */

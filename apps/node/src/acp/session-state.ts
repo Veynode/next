@@ -73,8 +73,11 @@ export function configOf(answer: {
 /** The mode in which Veynode says yes for the person (`bypassIn` of an agent). Claude Code calls its own the same. */
 export const BYPASS = "bypassPermissions";
 
+/** The modes in which an agent asks for nothing: that one, and Codex's own. */
+const ASKING_NOTHING: unknown[] = [BYPASS, "agent-full-access"];
+
 export const isBypassed = (config: SessionConfigOption[]): boolean =>
-  config.some(({ category, currentValue }) => category === "mode" && currentValue === BYPASS);
+  config.some(({ category, currentValue }) => category === "mode" && ASKING_NOTHING.includes(currentValue));
 
 /**
  * The settings with that mode after the agent's own, which knows nothing of it and is in its mode `behind` meanwhile.

@@ -85,3 +85,13 @@ test("two chats are asked for once, and again when they went on for long", async
   expect(asked).toEqual(["Write to another chat", "Let two chats go on"]);
   expect(did).toEqual(["send other one", "send other two"]);
 });
+
+test("while the person lets the agent do all, chats begin and are written to without a question", async () => {
+  const { call, did, asked, state, office } = setup([]);
+  office.consent.isBypassed = () => true;
+  await call("start_chat", { agent: "codex", message: "one", title: "Do", changes: "allowed" });
+  await call("send_to_chat", { chat: "other", message: "two" });
+  state.isAlone = true;
+  await call("send_to_chat", { chat: "other", message: "three" });
+  expect([did, asked]).toEqual([["begin codex one", "send other two", "send other three"], []]);
+});

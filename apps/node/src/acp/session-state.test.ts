@@ -1,7 +1,16 @@
 import { expect, test } from "bun:test";
 import type { SessionState } from "@veynode/protocol";
 
-import { configOf, sameModel, stateChange, toldState, withBypass, withModels, withoutRepeats } from "./session-state";
+import {
+  configOf,
+  isBypassed,
+  sameModel,
+  stateChange,
+  toldState,
+  withBypass,
+  withModels,
+  withoutRepeats,
+} from "./session-state";
 
 const modes = {
   currentModeId: "ask",
@@ -117,4 +126,10 @@ test("a tool's result is kept once", () => {
   expect(withoutRepeats({ sessionUpdate: "tool_call_update", toolCallId: "t", _meta: repeat })).toBeUndefined();
   const output = { ...repeat, terminal_output: { data: "ok" } };
   expect(withoutRepeats({ sessionUpdate: "tool_call_update", toolCallId: "t", _meta: output })).toBeDefined();
+});
+
+test("Codex with full access counts as one that asks for nothing, and in its other modes not", () => {
+  const availableModes = ["read-only", "agent", "agent-full-access"].map((id) => ({ id, name: id }));
+  const isFree = (currentModeId: string) => isBypassed(configOf({ modes: { availableModes, currentModeId } }));
+  expect(availableModes.map(({ id }) => isFree(id))).toEqual([false, false, true]);
 });

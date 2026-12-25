@@ -6,6 +6,8 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { buildMacIcon } from "./build-mac-icon";
+
 export async function buildWindow(folder: string): Promise<void> {
   const from = resolve(import.meta.dir, "../apps/node/src/main/window");
   rmSync(folder, { recursive: true, force: true });
@@ -41,13 +43,7 @@ export async function buildWindow(folder: string): Promise<void> {
   await Bun.write(join(folder, "icon.png"), Bun.file(icon));
   await Bun.write(join(folder, "icon.ico"), Bun.file(resolve(import.meta.dir, "../apps/web/public/favicon.ico")));
   if (process.platform !== "darwin") return;
-  const icons = join(folder, "icon.iconset");
-  mkdirSync(icons);
-  for (const size of [16, 32, 128, 256, 512])
-    for (const scale of size === 512 ? [1] : [1, 2])
-      await Bun.$`sips -z ${size * scale} ${size * scale} ${icon} --out ${join(icons, `icon_${size}x${size}${scale === 2 ? "@2x" : ""}.png`)}`.quiet();
-  await Bun.$`iconutil -c icns ${icons} -o ${join(folder, "icon.icns")}`;
-  rmSync(icons, { recursive: true });
+  await buildMacIcon(join(folder, "icon.icns"), folder);
 }
 
 if (import.meta.main) await buildWindow(resolve(process.argv[2]!));
