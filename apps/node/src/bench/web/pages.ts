@@ -72,6 +72,8 @@ type Page = State & {
   sessionId: string;
   /** The size it was given last, as `Emulation.setDeviceMetricsOverride` has it. */
   size: Fields;
+  /** What it was told to say of the device last, as `Emulation.setUserAgentOverride` has it. */
+  agent?: Fields;
   /** What shows it to who watches. Without one nobody does. */
   cast?: Cast | undefined;
   /** Begins that once more. */
@@ -879,8 +881,10 @@ export class WebPages {
     void send("Page.enable", {}, page.sessionId);
     await send("Target.detachFromTarget", { sessionId });
     this.#pages.delete(sessionId);
-    // It has lost that with the session before. Nobody waits for it here: a page that hangs does not take it.
+    // It has lost these with the session before. Nobody waits for them here: a page that hangs does not take them.
     sizeAgain(page);
+    // Else a phone that comes back to its page would take it for one that a computer had.
+    if (page.agent) nameIt(browser, page.sessionId, page.agent).catch(() => {});
     return true;
   }
 
@@ -934,7 +938,10 @@ export class WebPages {
       // One that is all at once on a phone may lose its sign-in, or have the person confirm it.
       if (method === "Emulation.setUserAgentOverride") return {};
     }
-    if (method === "Emulation.setUserAgentOverride") return await nameIt(page.browser, page.sessionId, params);
+    if (method === "Emulation.setUserAgentOverride") {
+      page.agent = params;
+      return await nameIt(page.browser, page.sessionId, params);
+    }
     if (method === "Emulation.setDeviceMetricsOverride") page.size = params;
     // Who only moves over it does nothing there.
     if (method.startsWith("Input.") && !(params.type === "mouseMoved" && !params.buttons)) tab.usedAt = Date.now();
