@@ -4,6 +4,7 @@ import { use, useEffect, useMemo, useRef, useState } from "react"
 import { AppsContext } from "../apps/AppCard"
 import { type Around, type Arrival, MessageList, type Quoting, type ReadingPlace } from "../transcript/MessageList"
 import { type Said, Spoken } from "../transcript/Spoken"
+import type { GoTo, PlaceInRow } from "../transcript/use-go-to"
 import { AgentRow } from "./AgentRow"
 import { LastLine } from "./LastLine"
 import { detailOf } from "./NoticeLine"
@@ -46,8 +47,8 @@ export type AgentTranscriptProps = ReadingPlace &
     onStopTask?: TaskActions["onStop"]
     /** The entry of a message that is being changed: what came after it is about to go, and looks so. */
     editing?: number | undefined
-    /** Brings an item into view, by its id: another object each time it is asked for. */
-    shows?: { id: string } | undefined
+    /** Brings an item into view, by its id, or a `place` in its row: another object each time it is asked for. */
+    shows?: { id: string; place?: PlaceInRow | undefined } | undefined
     /**
      * A line of steps was pressed, by what a `StepsDialog` finds it with: it leads there, as on a phone. Without it a line
      * opens in place, and one that waits for the person always does. Keep it the same function.
@@ -131,11 +132,11 @@ export function AgentTranscript({
 
   const known = useMemo(() => (tasks ? { all: tasks, onStop: onStopTask } : null), [tasks, onStopTask])
 
-  const goTo = useRef<(id: string) => void>(null)
+  const goTo = useRef<GoTo>(null)
   // Not what was asked for before it was here.
   const [showed] = useState(shows)
   useEffect(() => {
-    if (shows && shows !== showed) goTo.current?.(shows.id)
+    if (shows && shows !== showed) goTo.current?.(shows.id, shows.place)
   }, [shows, showed])
 
   return (

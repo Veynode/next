@@ -10,6 +10,7 @@ import {
   PencilIcon,
   PinIcon,
   PinOffIcon,
+  TextSearchIcon,
   Trash2Icon,
 } from "lucide-react"
 
@@ -21,6 +22,7 @@ import { SessionIcon } from "./SessionIcon"
 import { useAgentChoice } from "./use-agent-choice"
 import { useArchive } from "./use-archive"
 import { useDuplicate } from "./use-duplicate"
+import { useFind } from "./use-find"
 import { usePin } from "./use-pin"
 
 /** What can be done with a session, as a dialog, for a phone. */
@@ -30,6 +32,7 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
   const choice = useAgentChoice(session)
   const archive = useArchive(session)
   const duplicate = useDuplicate(session)
+  const find = useFind(session)
   const pin = usePin(session)
   const where = useWhere()
   if (!session) return <Missing>{missing}</Missing>
@@ -46,6 +49,16 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
               onClick={() => {
                 close()
                 pin.change()
+              }}
+            />
+          )}
+          {find && (
+            <Action
+              icon={<TextSearchIcon />}
+              name={NAMES.find}
+              onClick={() => {
+                close()
+                find()
               }}
             />
           )}

@@ -295,6 +295,20 @@ html[data-pressed] :where(a, button):focus-visible {
 [data-slot="bubble"][data-variant="default"] [data-slot="shine"] {
   -webkit-text-stroke: 0.5px transparent;
 }
+/* What was looked for in a text. The browser draws it over that by itself: see `markWords` of the web app. */
+::highlight(found) {
+  background: color-mix(in oklab, var(--primary) 15%, transparent);
+}
+::highlight(found-now) {
+  background: color-mix(in oklab, var(--primary) 42%, transparent);
+}
+[data-slot="bubble"][data-variant="default"] ::highlight(found) {
+  background: color-mix(in oklab, var(--primary-foreground) 24%, transparent);
+}
+[data-slot="bubble"][data-variant="default"] ::highlight(found-now) {
+  color: var(--primary);
+  background: var(--primary-foreground);
+}
 /* A name after an @. Its ground is a shadow and no padding, so that the words stay where they are. */
 [data-slot="mention"] {
   border-radius: 5px;

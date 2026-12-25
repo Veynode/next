@@ -10,8 +10,8 @@ import { type ReactNode, useEffect, useState } from "react"
 import { useNodes } from "../../data/node"
 import { type Place, placeKey, tooOld } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
+import { findAt } from "../bench/chat/finding"
 import { computerName, NO_FOLDER, useWhere } from "./folder-name"
-import { goToEntry } from "./go-to-entry"
 import { canSearch, searchedName, searchQuery } from "./queries"
 import { SessionIcon } from "./SessionIcon"
 import { useSessionLink } from "./session-link"
@@ -91,8 +91,8 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
   ]
   const notes = asked && isEnough(words) ? notesOn(places, data) : []
 
-  const choose = ({ id, seq }: Row) => {
-    if (seq !== undefined) void goToEntry(id, seq)
+  const choose = ({ id, session, seq }: Row) => {
+    if (seq !== undefined) findAt(session, text.trim(), seq)
     close()
     navigator.navigate(linkTo(id))
   }
