@@ -372,7 +372,8 @@ export class LivePage {
   /** Asks the page for something. Rejects when it is not open. */
   ask<T = object>(method: string, params?: object): Promise<T> {
     const { type } = (params ?? {}) as { type?: string }
-    if (method.startsWith("Input.dispatch") && /^(mouseReleased|(rawK|k)eyDown)$/.test(type ?? "")) this.#pressed()
+    if (method.startsWith("Input.dispatch") && /^(mouseReleased|touchEnd|(rawK|k)eyDown)$/.test(type ?? ""))
+      this.#pressed()
     const wire: Wire | undefined = this.#isReady ? this.#opened?.wire : undefined
     return wire ? wire.send<T>(method, params) : Promise.reject(new Error("The page is not open yet"))
   }
@@ -827,10 +828,8 @@ export class LivePage {
         ? send("Emulation.setDeviceMetricsOverride", { ...size, mobile })
         : send("Emulation.clearDeviceMetricsOverride"),
       send("Emulation.setTouchEmulationEnabled", { enabled: mobile, ...(mobile && { maxTouchPoints: 5 }) }),
-      form
-        ? // A browser that is too old for it has nothing to tell the page.
-          send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom, bottomMax: bottom } }).catch(() => {})
-        : send("Emulation.setEmitTouchEventsForMouse", { enabled: mobile, configuration: "mobile" }),
+      // A browser that is too old for it has nothing to tell the page.
+      form && send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom, bottomMax: bottom } }).catch(() => {}),
       // Empty: its own.
       send("Emulation.setUserAgentOverride", mobile ? phoneAgent(this.#version, width) : { userAgent: "" }),
       send("Emulation.setEmulatedMedia", {

@@ -1,8 +1,9 @@
 import { useAtomValue, useSetAtom } from "jotai"
-import { type CSSProperties, type MouseEvent, useEffect, useRef, useState } from "react"
+import { type CSSProperties, type MouseEvent, type PointerEvent, useEffect, useRef } from "react"
 
 import { windowBridge } from "../../../data/web"
 import { anchorOf, drawnAtom, overAtom, type PageHere, pagesHereAtom } from "./here"
+import type { LivePage } from "./page"
 import { sightOf } from "./pick"
 
 type WebviewElement = HTMLElement & { getWebContentsId: () => number }
@@ -36,7 +37,6 @@ function WebView({ tabId, live }: PageHere) {
       webview.removeEventListener("render-process-gone", broken)
     }
   }, [bridge, live])
-  const [hasFocus, setFocus] = useState(false)
   const { width = 1280, height = 800, scale = 1, corners, isTouched = false } = drawn ?? {}
   const corner = (isIn: boolean | undefined) => (isIn ? "var(--corner-sheet)" : "0px")
   const anchor = anchorOf(tabId)
@@ -64,31 +64,75 @@ function WebView({ tabId, live }: PageHere) {
         partition={bridge.partition}
         // React has it as a boolean, and then does not write it.
         allowpopups={"true" as never}
-        onFocus={() => setFocus(true)}
-        onBlur={() => setFocus(false)}
         style={{ display: "inline-flex", width, height, transformOrigin: "0 0", scale: `${scale}` }}
       />
-      {isTouched && !hasFocus && (
-        // With the focus elsewhere, Electron forgets the finger as it is put down, and the first tap comes to nothing.
-        <div
-          className="absolute inset-0"
-          onClick={(e) => {
-            frame.current?.focus()
-            const { x, y } = placeIn(e, scale)
-            const press = ({ scale: zoom }: { scale: number }) => {
-              for (const type of ["mousePressed", "mouseReleased"])
-                live.tell("Input.dispatchMouseEvent", { type, x: x / zoom, y: y / zoom, button: "left", clickCount: 1 })
-            }
-            void sightOf(live).then(press, () => {})
-          }}
-          onWheel={(e) => {
-            const roll = { type: "mouseWheel", ...placeIn(e, scale), deltaX: e.deltaX, deltaY: e.deltaY }
-            live.tell("Input.dispatchMouseEvent", roll)
-          }}
-        />
-      )}
+      {isTouched && <Finger live={live} scale={scale} onPress={() => frame.current?.focus()} />}
       <div ref={(over) => setOver((all) => ({ ...all, [tabId]: over ?? undefined }))} className="contents" />
     </div>
+  )
+}
+
+const FINGER = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26"><circle cx="13" cy="13" r="11" fill="#8886" stroke="#fff" stroke-width="1.5"/></svg>',
+)}") 13 13, pointer`
+
+/**
+ * Over a page that is shown as on a phone: the person's mouse is a finger there. Chromium can do that by itself
+ * (`Emulation.setEmitTouchEventsForMouse`), but then it is one in all of the window, also outside of the page.
+ */
+function Finger({ live, scale, onPress }: { live: LivePage; scale: number; onPress: () => void }) {
+  /** The finger that is down. How large the page is shown is known only a moment after that. */
+  const down = useRef<{ id: number; zoom: Promise<number> }>(undefined)
+  const zoomOf = () =>
+    sightOf(live).then(
+      ({ scale }) => scale,
+      () => 1,
+    )
+  const touch = (type: string, e: PointerEvent, zoom: Promise<number>) => {
+    const { x, y } = placeIn(e, scale)
+    const isOver = type === "touchEnd" || type === "touchCancel"
+    void zoom.then((zoom) =>
+      live.tell("Input.dispatchTouchEvent", { type, touchPoints: isOver ? [] : [{ x: x / zoom, y: y / zoom }] }),
+    )
+  }
+  const lift = (type: string) => (e: PointerEvent) => {
+    if (e.pointerId !== down.current?.id) return
+    touch(type, e, down.current.zoom)
+    down.current = undefined
+  }
+  return (
+    <div
+      className="absolute inset-0 touch-none"
+      style={{ cursor: FINGER }}
+      // The page keeps the keyboard.
+      onMouseDown={(e) => e.preventDefault()}
+      onPointerDown={(e) => {
+        onPress()
+        if (e.button !== 0 || down.current) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        down.current = { id: e.pointerId, zoom: zoomOf() }
+        touch("touchStart", e, down.current.zoom)
+      }}
+      onPointerMove={(e) => {
+        if (e.pointerId === down.current?.id) touch("touchMove", e, down.current.zoom)
+      }}
+      onPointerUp={lift("touchEnd")}
+      onPointerCancel={lift("touchCancel")}
+      onLostPointerCapture={lift("touchCancel")}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        const { x, y } = placeIn(e, scale)
+        void zoomOf().then((zoom) => {
+          const right = { x: x / zoom, y: y / zoom, button: "right", clickCount: 1 }
+          for (const type of ["mousePressed", "mouseReleased"])
+            live.tell("Input.dispatchMouseEvent", { type, ...right })
+        })
+      }}
+      onWheel={(e) => {
+        const roll = { type: "mouseWheel", ...placeIn(e, scale), deltaX: e.deltaX, deltaY: e.deltaY }
+        live.tell("Input.dispatchMouseEvent", roll)
+      }}
+    />
   )
 }
 
