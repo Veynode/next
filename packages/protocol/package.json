@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./keys": "./src/keys.ts",
-    "./printed": "./src/printed.ts"
+    "./printed": "./src/printed.ts",
+    "./search": "./src/search.ts"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.15.0",

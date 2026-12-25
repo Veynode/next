@@ -314,6 +314,33 @@ export class OpenSessions {
     this.#drawNow()
   }
 
+  /** Whether somebody looks at it. */
+  isOpen(sessionId: string): boolean {
+    return (this.#opened.get(sessionId)?.listeners.size ?? 0) > 0
+  }
+
+  /** Whether this entry is among what was read of its log. */
+  hasEntry(sessionId: string, seq: number): boolean {
+    const { timeline } = this.view(sessionId)
+    return timeline.seq > 0 && startOf(timeline) <= seq && seq < (timeline.later ?? Infinity)
+  }
+
+  /** Reads a session from this entry on, for a reader who goes there: now, or when its page asks for it. */
+  async readAt(sessionId: string, seq: number): Promise<void> {
+    if (this.hasEntry(sessionId, seq)) return
+    const opened = this.#entry(sessionId)
+    // The rows that were there last are of another place.
+    delete opened.around
+    if (!this.isOpen(sessionId)) {
+      this.#drop(opened)
+      opened.ready = false
+      opened.from = seq
+      return
+    }
+    opened.from = seq
+    await this.#open(sessionId, opened, true)
+  }
+
   /** The reader sees the end or is about to, or not any more. */
   seesEnd(sessionId: string, sees: boolean): void {
     const opened = this.#opened.get(sessionId)

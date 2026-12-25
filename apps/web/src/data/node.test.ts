@@ -14,7 +14,7 @@ import {
 
 import type { KeptTalk, KeptTalks } from "./kept-talks"
 import { NodeStore } from "./node"
-import { readingPlace } from "./reading"
+import { openAt, opensAt, readingPlace } from "./reading"
 
 const session: Session = {
   id: "s",
@@ -912,6 +912,32 @@ test("what was read of a beginning stays when a session was opened twice meanwhi
   expect(socket!.sent.at(-1)).toMatchObject({ method: "session/open", params: { after: 0, from: 1 } })
   expect(seqsOf(store)[0]).toBe(1)
   place.onAtEndChange?.(true)
+})
+
+test("a session opens at an entry far up, and one that is open reads up to there", async () => {
+  const { store, sockets } = setup()
+  const [seq, further] = [700, 90]
+  const stop = store.subscribeSession("s", () => {})
+  const [socket] = sockets
+  socket!.hello()
+  socket!.say({ id: 1, result: { state, events: texts(9001, 600), earlier: earlier(9001) } })
+  await settled()
+  stop()
+  openAt("s", seq)
+  await store.readAt("s", seq)
+  // Its page does not show the end first.
+  expect(store.session("s").readable).toBe(false)
+  store.subscribeSession("s", () => {})
+  await settled()
+  expect(socket!.sent.at(-1)).toMatchObject({ method: "session/open", params: { after: 0, from: seq } })
+  socket!.say({ id: socket!.sent.at(-1)!.id, result: { state, events: texts(601, 9000), earlier: earlier(601) } })
+  await settled()
+  expect(opensAt("s", store.session("s").timeline)).toMatchObject({ key: String(seq) })
+  openAt("s", further)
+  void store.readAt("s", further)
+  await settled()
+  expect(socket!.sent.at(-1)).toMatchObject({ method: "session/open", params: { after: 0, from: further } })
+  readingPlace("s").onPositionChange?.(undefined)
 })
 
 test("what the reader sees stays when much is read for a fling, and no more is read than that needs", async () => {

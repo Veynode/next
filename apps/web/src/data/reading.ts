@@ -1,6 +1,9 @@
-import type { ReadingPlace } from "@veynode/chat/log"
+import type { ReadingPlace, Timeline } from "@veynode/chat/log"
 
-const places = new Map<string, ReadingPlace["defaultPosition"]>()
+type Position = NonNullable<ReadingPlace["defaultPosition"]>
+
+/** `seq`: it is where the reader wants to go, and not where they were. */
+const places = new Map<string, Position & { seq?: number }>()
 const away = new Set<string>()
 
 /** Whether the reader is not at the end of a session, or was not when they left it: what they read there stays. */
@@ -28,4 +31,29 @@ export function readingPlace(sessionId: string, onEnd?: () => void): ReadingPlac
       moved()
     },
   }
+}
+
+/** Below the title bar, with a little of what is before it. */
+const TOP = 96
+
+/** Where a session is to open: at this entry of its log. */
+export function openAt(sessionId: string, seq: number): void {
+  places.set(sessionId, { key: String(seq), top: TOP, seen: undefined, seq })
+}
+
+/** What was said with this entry: that may be a piece in the middle of it. */
+export const entryAt = ({ items }: Timeline, seq: number): string | undefined =>
+  items.findLast(
+    (item) =>
+      item.seq <= seq &&
+      item.parent === undefined &&
+      (item.kind === "text" || item.kind === "prompt" || item.kind === "question"),
+  )?.id
+
+/** Where it opens, once its log is here. */
+export function opensAt(sessionId: string, timeline: Timeline): ReadingPlace["defaultPosition"] {
+  const place = places.get(sessionId)
+  if (place?.seq === undefined) return place
+  const { seq, ...position } = place
+  return { ...position, key: entryAt(timeline, seq) ?? position.key }
 }

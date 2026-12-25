@@ -192,6 +192,17 @@ const requestSchemas = {
     from: z.number().int().min(0),
     channel,
   }),
+  /**
+   * Finds what the person and the agents said, in the chats of the list and the archived ones, those used last first. Each
+   * word has to be in the message, or in the title, the folder or the agent of its chat, or in `computer`, which is what
+   * the page calls this one. An answer comes after a moment with what was found by then. With its `next` as `after` it goes
+   * on. The next search of a page ends the one before.
+   */
+  "session/search": z.object({
+    text: z.string().trim().min(1).max(200),
+    computer: z.string().optional(),
+    after: z.object({ at: z.number(), id: z.string() }).optional(),
+  }),
   /** All the log has of one tool call, with its long texts. */
   "session/call": z.object({ sessionId, toolCallId: z.string() }),
   /** No more new entries, please. */

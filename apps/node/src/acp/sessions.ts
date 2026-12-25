@@ -13,6 +13,7 @@ import type { Told } from "./history";
 import type { KnownAgents } from "./known-agents";
 import { Letters } from "./letters";
 import { AgentSession, type Offer, type Start } from "./session";
+import { searchChats } from "./search";
 import { modelsIn, onlyReading, readsNever, type Setting } from "./session-state";
 import { TerminalSession } from "./terminal-session";
 
@@ -235,6 +236,16 @@ export class Sessions {
 
   list(): Session[] {
     return [...this.#sessions.values()].flatMap(({ draft, session }) => (draft ? [] : [session]));
+  }
+
+  /** Not in the side chats, which are in a tab of another, nor in the runs of tasks. */
+  search(
+    { text, computer = "", after }: Params<"session/search">,
+    signal: AbortSignal,
+  ): ReturnType<typeof searchChats> {
+    const chats = this.list().filter(({ parentSessionId, run }) => parentSessionId === undefined && !run);
+    const namesOf = ({ agent = "" }: Session) => [this.#agents.find(agent)?.name ?? "", computer];
+    return searchChats(chats, { text, after, namesOf, logOf: (id) => this.#store.logOf(id), signal });
   }
 
   /**

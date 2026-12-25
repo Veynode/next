@@ -14,6 +14,7 @@ import {
   YOURS_ENGINE,
 } from "@veynode/protocol";
 import { beginning } from "@veynode/protocol/printed";
+import { aboutChat, wordsIn } from "@veynode/protocol/search";
 import { z } from "zod";
 
 import type { WebPages } from "../bench/web/pages";
@@ -133,13 +134,14 @@ function listChats(house: House, own: string): OwnTool {
       limit: z.number().int().min(1).max(MOST_CHATS).default(50),
     }),
     run: ({ words: query, archived, unused_days: days = 0, limit }) => {
-      const wanted = query.toLowerCase().split(/\s+/).filter(Boolean);
+      const wanted = wordsIn(query);
       const before = Date.now() - days * 24 * 3600_000;
       const found = inList(house)
         .filter((chat) => (chat.archivedAt !== undefined) === archived && chat.updatedAt <= before)
-        .filter(({ title, cwd, agent = "terminal" }) => {
-          const text = `${title}\n${cwd}\n${agent}`.toLowerCase();
-          return wanted.every((word) => text.includes(word));
+        .filter((chat) => {
+          // The whole folder, as this tool gives it.
+          const about = aboutChat(chat, chat.cwd);
+          return wanted.every((word) => about.includes(word));
         })
         .toSorted((a, b) => b.updatedAt - a.updatedAt);
       const chats = found
