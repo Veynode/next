@@ -49,7 +49,7 @@ const codeSplitting: Rolldown.CodeSplittingOptions = {
 }
 
 /** Every page waits for the first script and what it imports, and one import too many brings a whole chat there unseen. */
-const FIRST_SCRIPT_KB = 1100
+const FIRST_SCRIPT_KB = 990
 const firstScript: Plugin = {
   name: "veynode:first-script",
   apply: "build",
