@@ -227,8 +227,10 @@ export function serve(options: ServerOptions) {
       windowPid: () => options.web.windowPid,
     },
     onChange: (using) => toAll({ event: "computer_use", using }),
+    onPlace: () => desktop.follow(),
     onAllowed,
   });
+  desktop.agentsDisplay = () => computer.display();
   const entry = new McpEntry();
   const awake = new Awake(
     options.holdOffSleep ?? (() => () => {}),
