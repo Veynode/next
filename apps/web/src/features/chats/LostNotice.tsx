@@ -19,7 +19,7 @@ export function LostNotice({ place, canTry }: { place: Place; canTry: boolean })
   useEffect(() => (toasted === undefined ? undefined : toast.busy(toasted, { sticker: "laptop" })), [toasted])
   if (news === undefined || toasted !== undefined) return null
   return (
-    <SidebarFooter className="flex-none flex-row items-center gap-2 px-4 pb-[calc(12px+var(--stack-inset-bottom,0px))] text-sm text-muted-foreground group-data-[collapsible=icon]:hidden">
+    <SidebarFooter className="flex-none flex-row items-center gap-2 px-4 pb-[calc(12px+var(--foot))] text-sm text-muted-foreground group-data-[collapsible=icon]:hidden">
       <ConnectionLine place={place} isAll canTry={canTry} />
     </SidebarFooter>
   )
