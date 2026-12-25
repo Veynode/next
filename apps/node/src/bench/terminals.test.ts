@@ -57,18 +57,18 @@ test("a command the person runs is started by the page that shows it, once", () 
   expect(typed).toEqual(["bun run dev\r"]);
 });
 
-test("what a session's terminal is there for runs from behind its prompt, and is typed in anew once it has run", async () => {
+test("what a session's terminal is there for is typed in anew when it runs, whatever stands behind its prompt", async () => {
   const { terminals, typed, returned, shell, show } = setup("get it");
   show("main");
   await terminals.runMain("get it");
-  expect(typed).toEqual(["get it", "\r"]);
+  expect(typed).toEqual(["get it", expect.stringMatching(/[^\w\s]get it\r$/)]);
   // It runs still: Return would be an answer to what it asks.
   shell.rests = false;
   await terminals.runMain("get it");
   expect(typed).toHaveLength(2);
   shell.rests = true;
   await terminals.runMain("get it");
-  expect(typed.at(-1)).toBe("get it\r");
+  expect(typed).toHaveLength(3);
   expect(returned).toEqual([]);
 });
 
@@ -77,15 +77,13 @@ test("before the shell is there it is run by the page that shows it, and the per
   await early.terminals.runMain("get it");
   early.show("main");
   expect(early.typed).toEqual(["get it\r"]);
-  const { terminals, typed, returned } = setup("get it");
+  const { terminals, returned } = setup("get it");
   const { watching } = terminals.get("main").watch(0, GRID, () => {});
   jest.advanceTimersByTime(1000);
   watching.type(new TextEncoder().encode("x"));
   expect(returned).toEqual([]);
   watching.type(new TextEncoder().encode("\r"));
   expect(returned).toEqual(["main"]);
-  await terminals.runMain("get it");
-  expect(typed.at(-1)).toBe("get it\r");
 });
 
 test("a terminal is taken back only while nobody has seen its command", () => {

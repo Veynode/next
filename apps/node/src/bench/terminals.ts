@@ -1,6 +1,7 @@
 import { type BenchTab, type MainTerminal, readOutput } from "@veynode/protocol";
 
 import type { Bench } from "../bench";
+import { isWindows } from "../programs";
 import { plainText } from "./plain-text";
 import type { Watching } from "./terminal";
 import type { TerminalClient } from "./terminal-client";
@@ -30,6 +31,8 @@ const OVER_TIMES = 2;
 const LAST_LINES = 2;
 const LONGEST_ASK = 500;
 const RETURN = "\r";
+/** Takes away what stands behind the prompt: to its end, and from there back. PowerShell has other keys for it. */
+const CLEAR = isWindows ? "\x1b[F\x1b[1;5H" : "\x05\x15";
 /** A terminal takes no longer line, on a Mac. */
 const LONGEST_LINE = 1000;
 
@@ -47,8 +50,6 @@ export class Terminals {
   readonly #client: TerminalClient;
   readonly #main: Main | undefined;
   #mainEnded = false;
-  /** What stood behind its prompt at first does not any more. */
-  #mainReturned = false;
   /** The pages that show it. */
   readonly #mainShown = new Set<Watching>();
   /** What is typed into a terminal as soon as its shell is there, once. */
@@ -91,8 +92,8 @@ export class Terminals {
   }
 
   /**
-   * Runs a command in the terminal that the session is, where it was typed in at first. It may still stand there. Where
-   * something runs already, that goes on.
+   * Runs a command in the terminal that the session is, where it was typed in at first. It may still stand there, whole
+   * or not: it is typed anew. Where something runs already, that goes on.
    */
   async runMain(command: string): Promise<void> {
     const { id } = this.#main!;
@@ -101,9 +102,8 @@ export class Terminals {
       if ((await this.get(id).isAtPrompt()) === false) return;
       const [shown] = this.#mainShown;
       if (!shown) throw new Error("Nobody has this terminal open");
-      shown.type(new TextEncoder().encode(this.#mainReturned ? command + RETURN : RETURN));
+      shown.type(new TextEncoder().encode(CLEAR + command + RETURN));
     } else if (!first.endsWith(RETURN)) this.#first.set(id, first + RETURN);
-    this.#mainReturned = true;
   }
 
   /** Waits for a command that `run` started. False: it is not known when it is over, or `isWanted` says no. */
@@ -203,8 +203,6 @@ export class Terminals {
       this.#client.get(id, this.#cwd, (ended) => {
         if (this.#mainEnded === ended) return;
         this.#mainEnded = ended;
-        // The next shell has nothing behind its prompt.
-        if (ended) this.#mainReturned = true;
         onChange({ id, ended });
       }),
     );
@@ -237,9 +235,7 @@ export class Terminals {
         };
         const type = (bytes: Uint8Array) => {
           watching.type(bytes);
-          if (!isMain || !bytes.includes(RETURN.charCodeAt(0))) return;
-          this.#mainReturned = true;
-          this.#main?.onReturn();
+          if (isMain && bytes.includes(RETURN.charCodeAt(0))) this.#main?.onReturn();
         };
         return { watching: { ...watching, type, leave }, opened };
       },

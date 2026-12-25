@@ -2209,6 +2209,38 @@ test("a session can be a terminal that starts an agent's own program once, and i
   }
 });
 
+test("an install goes on over a restart of the node, and nothing that runs once it is done counts as one", async () => {
+  const shell = process.env.SHELL;
+  process.env.SHELL = "/bin/sh";
+  try {
+    const [begun, gate, got] = ["begun", "gate", "got"].map((name) => join(home, name)) as [string, string, string];
+    program.install = `touch '${begun}'; until [ -f '${gate}' ]; do sleep 0.05; done; touch '${got}'`;
+    program.installed = () => existsSync(got);
+    const page = await browser();
+    const { id: sessionId } = (await page.ask("agent/install", { id: "fake" }))!;
+    const tabId = (await page.ask("session/open", { sessionId, after: 0 })).state.terminal!.id;
+    const grid = { after: 0, cols: 200, rows: 30 };
+    await page.ask("terminal/open", { sessionId, tabId, channel: 1, ...grid });
+    await page.ask("terminal/install", { sessionId });
+    await eventually(() => existsSync(begun));
+    page.close();
+    await node.stop();
+    node = start();
+    const later = await browser();
+    const runs = ({ sessions }: typeof later.hello) => sessions.find(({ id }) => id === sessionId)!.installs!.runs;
+    expect(runs(later.hello)).toBe(true);
+    writeFileSync(gate, "");
+    await later.until((m) => ("event" in m && m.event === "session" && !m.session.installs?.runs ? true : undefined));
+    expect(existsSync(got)).toBe(true);
+    await later.ask("terminal/open", { sessionId, tabId, channel: 1, ...grid });
+    later.type(1, "echo $((20 + 22)); sleep 1\r");
+    await later.prints(1, "42");
+    expect(runs((await browser()).hello)).toBeUndefined();
+  } finally {
+    process.env.SHELL = shell;
+  }
+});
+
 test("Git can be switched off, which takes its tab from every session, and on again", async () => {
   const [one, other] = [await browser(), await browser()];
   expect(one.hello.config.git).toBe(true);
