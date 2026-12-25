@@ -369,7 +369,9 @@ test("a summary of the context keeps its numbers, and does not run on after its 
     })
   const begun = summing("in_progress")
   const done = summing("completed", { preTokens: 369_039, postTokens: 18_284 })
-  expect(read(prompt, begun).items[1]).toMatchObject({ summary: "running" })
+  expect(read(prompt, begun).items[1]).toMatchObject({ summary: "running", startedAt: 2000 })
+  // Told again, it goes on since then.
+  expect(read(prompt, begun, begun).items[1]).toMatchObject({ summary: "running", startedAt: 2000 })
   const { items } = read(prompt, begun, done, summing("completed"))
   expect(items).toMatchObject([{}, { summary: "done", detail: "369K → 18K" }])
   expect(read(prompt, begun, end).items[1]).toMatchObject({ summary: undefined })

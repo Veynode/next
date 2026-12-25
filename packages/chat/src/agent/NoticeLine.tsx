@@ -27,6 +27,7 @@ import {
 } from "lucide-react"
 import { createContext, use, useState } from "react"
 
+import { Elapsed } from "../parts/Elapsed"
 import { useKept } from "../parts/kept"
 import { TalkCard, TalkCardFoot } from "../parts/TalkCard"
 import { canRetry, type Trouble } from "./failures"
@@ -85,6 +86,12 @@ export function NoticeLine({ item }: { item: NoticeItem }) {
     return (
       <Marker variant="separator" data-status={item.summary} className="py-2 text-sm tabular-nums">
         <MarkerContent>{detail ? `${title} · ${detail}` : title}</MarkerContent>
+        {item.startedAt !== undefined && (
+          // With its room from the beginning, or the words would move as it comes.
+          <span className="min-w-[3ch] flex-none">
+            <Elapsed since={item.startedAt} />
+          </span>
+        )}
       </Marker>
     )
   if (chat)

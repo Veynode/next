@@ -176,7 +176,10 @@ function airAbove({ item, time, joins }: Row, before: Row | undefined): number {
 const holdsUp = (item: TimelineItem) => item.kind !== "takeover" && item.kind !== "secret" && waits(item)
 
 /** Whether an item shows by itself that work goes on. */
-const busy = (item: TimelineItem | undefined) => (item?.kind === "tool" || item?.kind === "thought") && runs({ item })
+const busy = (item: TimelineItem | undefined) =>
+  item?.kind === "notice"
+    ? item.summary === "running"
+    : (item?.kind === "tool" || item?.kind === "thought") && runs({ item })
 
 /** The agent works, and nothing says so: nothing that it does runs, and it does not wait for an answer. */
 export const isStill = ({ running, items, cut }: Timeline, end: Row | undefined): boolean =>
