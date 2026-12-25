@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test"
 import { GlobalRegistrator } from "@happy-dom/global-registrator"
 import { folded } from "@veynode/protocol/search"
 
-import { markWords, MOST, placesIn } from "./marks"
+import { markWords, MOST, placesIn, placesOrLinks } from "./marks"
 
 beforeAll(() => GlobalRegistrator.register())
 afterAll(() => GlobalRegistrator.unregister())
@@ -46,4 +46,13 @@ test("finds those that were too many before when others of them go", async () =>
   expect(marks.rangesOf(row)).toHaveLength(MOST)
   expect(last()).toBe(row.children[100] as HTMLElement)
   marks.stop()
+})
+
+test("has the link for its place where only the address it leads to has the words", () => {
+  document.body.innerHTML = `<article>On <a href="https://a.com/${encodeURI("灯塔")}/Where">the map</a> and <a href="b">it</a></article>`
+  const found = (...words: string[]) =>
+    placesOrLinks(document.querySelector("article")!, words).map((range) => range.toString())
+  expect(found("灯塔")).toEqual(["the map"])
+  expect(found("where", "map")).toEqual(["map"])
+  expect(found("nowhere")).toEqual([])
 })

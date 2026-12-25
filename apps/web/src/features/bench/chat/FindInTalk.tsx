@@ -8,7 +8,7 @@ import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "rea
 
 import { useOfSession, usePlace } from "../../../data/node"
 import { FindBar } from "../../../shell/FindBar"
-import { markWords, rangesIn } from "../../../shell/marks"
+import { markWords, placesOrLinks } from "../../../shell/marks"
 import { findQuery } from "../queries"
 import { beginAt, lastSaid, outOfView, stepFrom } from "./find-steps"
 import { backToComposer, type Finding } from "./finding"
@@ -76,7 +76,7 @@ export function FindInTalk({
   useEffect(() => {
     if (!box.current) return
     // Some of the words alone are not what was looked for.
-    const marks = markWords(box.current, ROWS, isNone ? [] : wordsIn(asked), (row) => isNow(row), drawn)
+    const marks = markWords(box.current, ROWS, isNone ? [] : wordsIn(asked), (row) => isNow(row), drawn, true)
     marking.current = marks
     return () => marks.stop()
   }, [box, asked, isNone])
@@ -123,7 +123,7 @@ export function FindInTalk({
     }
     const words = wordsIn(asked)
     void goToEntry(sessionId, seq, (row) => {
-      const places = rangesIn(row, words).filter(isDrawn)
+      const places = placesOrLinks(row, words).filter(isDrawn)
       if (index !== undefined) return places[index]
       const talk = stays ? row.closest(TALK) : null
       const view = talk && uncovered(talk)
@@ -166,7 +166,7 @@ export function FindInTalk({
     if (row && talk && now !== undefined) {
       const view = uncovered(talk)
       if (isIn(row.getBoundingClientRect(), view)) {
-        const places = rangesIn(row, wordsIn(asked)).filter(isDrawn)
+        const places = placesOrLinks(row, wordsIn(asked)).filter(isDrawn)
         const next = outOfView(
           places.map((place) => place.getBoundingClientRect()),
           view,
