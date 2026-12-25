@@ -1,5 +1,5 @@
 import { Undo2Icon } from "lucide-react"
-import { type PointerEvent, useEffect, useState } from "react"
+import { type PointerEvent, useState } from "react"
 
 import { Button } from "./button"
 import { MARK, type Marks } from "./picture-file"
@@ -8,33 +8,23 @@ import type { Point, Size } from "./picture-math"
 /** A line shorter than this was a slip, in px. */
 const LEAST_PX = 6
 
-type Place = Point & Size
-
-/** Over a picture that lies still: a finger or a mouse draws on it. `where`: the place of the picture in here. */
+/** Over a picture that lies still: a finger or a mouse draws on it. `place`: that of the picture in here. */
 export function PictureMarks({
-  where,
+  place,
   word,
   onCancel,
   onDone,
 }: {
-  where: () => Place | undefined
+  place: Point & Size
   /** On the button that ends it. */
   word: string
   onCancel: () => void
   /** `shown`: how wide the picture was then, in px. */
   onDone: (marks: Marks, shown: number) => Promise<void>
 }) {
-  const [place, setPlace] = useState(where)
   const [marks, setMarks] = useState<Marks>([])
   const [line, setLine] = useState<{ pointer: number; points: Point[] }>()
   const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    // The stage has another size first.
-    const onResize = () => requestAnimationFrame(() => setPlace(where()))
-    addEventListener("resize", onResize)
-    return () => removeEventListener("resize", onResize)
-  }, [where])
-  if (!place) return null
 
   const pointOf = ({ clientX, clientY, currentTarget }: PointerEvent<Element>): Point => {
     const box = currentTarget.getBoundingClientRect()

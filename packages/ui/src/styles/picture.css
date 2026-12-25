@@ -101,14 +101,16 @@
 /* The whole screen, also under Safari's bars: the viewer runs on past it there. */
 [data-slot="picture-stage"] {
   position: absolute;
+  isolation: isolate; /* what lies over the pictures in it stays under the buttons */
   inset: calc(var(--stack-bleed-top, 0px) - var(--stack-edge-top, 0px)) 0
     calc(var(--stack-bleed-bottom, 0px) - var(--stack-edge-bottom, 0px));
 }
 [data-slot="picture-stage"] img {
+  /* From its middle: the stage sets how large it is. */
   position: absolute;
-  inset: 0;
+  top: 50%;
+  left: 50%;
   max-width: none;
-  margin: auto;
 }
 /* What two fingers on a trackpad scroll, over the pictures and with nothing to see in it: a page for each picture, and in
    that as much as there is of it. One swipe is one page, and it settles once the fingers are lifted. */
@@ -136,6 +138,17 @@
   & > div > div {
     scroll-snap-align: start;
     scroll-snap-stop: always;
+  }
+  /* Fingers on the screen are the stage's, and `none` around a scroller does not count within it. */
+  &,
+  & * {
+    touch-action: none;
+  }
+}
+/* Nothing there to scroll it with: a phone. */
+@media not (any-pointer: fine) {
+  [data-slot="picture-track"] {
+    display: none;
   }
 }
 /* Not while it lies still: a layer keeps the sharpness it was made with. */
@@ -289,8 +302,17 @@
 }
 /* A finger has its own ways to do these. */
 @media (pointer: coarse) {
-  :is([data-slot="picture-turn"], [data-slot="picture-zoom"]) {
+  [data-slot="picture-zoom"] {
     display: none;
+  }
+  /* A screen reader has them: it cannot swipe the pictures. */
+  [data-slot="picture-viewer"] button[data-slot="picture-turn"] {
+    width: 1px;
+    height: 1px;
+    min-width: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 /* A video or a sound, in its tab or in the room of the picture viewer: as large as there is room for, but no larger than
