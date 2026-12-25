@@ -56,7 +56,7 @@ export function withoutPicture(block: ContentBlock): ContentBlock {
 
 type Image = Extract<ContentBlock, { type: "image" }>;
 
-/** In what a call brought back, a picture that the chat shows. One of Veynode's own tools gave it. */
+/** In what a call brought back, a picture that the chat shows. One of Veynode's own tools gave it, or the agent read it. */
 export const stepPicture = (content: Image): ToolCallContent => ({
   type: "content",
   content,

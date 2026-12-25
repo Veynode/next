@@ -15,12 +15,15 @@ const SCRIPT = "execute";
 
 /**
  * The agent's calls of Veynode's own tools, as the chat is to have them. An agent tells the name of the tool, and of a
- * picture only where it put it: here each call has the tool's title, and what the tool gave.
+ * picture only where it put it: here each call has the tool's title, and what the tool gave. Of the other calls those
+ * that read a file show its picture in their step.
  */
 export class OwnCalls {
   #tools: Tool[] = [];
   /** The calls that go on. */
   readonly #calls = new Map<string, { tool: Tool; about: string | undefined }>();
+  /** The calls that read a file and go on. Only their first word may say that they do. */
+  readonly #reads = new Set<string>();
   /** What came of them, until the agent says so too. */
   readonly #gave = new Map<string, { content: CallToolResult["content"]; show: boolean }>();
   /** The pictures and files that the agent shows the person, until they are in the chat. */
@@ -31,6 +34,7 @@ export class OwnCalls {
     this.#tools = own.tools;
     this.#calls.clear();
     this.#gave.clear();
+    this.#reads.clear();
     this.#shown = [];
     return {
       ...own,
@@ -54,7 +58,7 @@ export class OwnCalls {
     };
   }
 
-  /** What the agent says of a call. That of another tool stays as it is. */
+  /** What the agent says of a call. That of another tool stays as it is, but for the pictures it read. */
   told<T extends ToolCallUpdate>(call: T): T {
     const { toolCallId, title, kind, rawInput, status } = call;
     const named = this.#tools.find(({ name }) => name === NAME.exec(title ?? "")?.[1]);
@@ -62,7 +66,7 @@ export class OwnCalls {
     const tool = named ?? known?.tool;
     if (!tool) {
       const does = title === SCRIPT ? this.#titleOf(rawInput) : undefined;
-      return does === undefined ? call : { ...call, title: does };
+      return does === undefined ? this.#read(call) : { ...call, title: does };
     }
     const said = aboutOf(rawInput);
     const about = said ?? known?.about;
@@ -84,6 +88,16 @@ export class OwnCalls {
     this.#shown.push(...gave.content.filter(isShown).flatMap(pictureOf));
     const content = gave.content.filter((block) => !isShown(block)).flatMap(partOf);
     return { ...mine, content, rawOutput: undefined };
+  }
+
+  /** The person sees what the agent looks at. Pictures of all other tools are for the agent alone. */
+  #read<T extends ToolCallUpdate>(call: T): T {
+    const { toolCallId, kind, status, content } = call;
+    if (kind) this.#reads[kind === "read" ? "add" : "delete"](toolCallId);
+    const reads = this.#reads.has(toolCallId);
+    if (status === "completed" || status === "failed") this.#reads.delete(toolCallId);
+    if (!reads || !content?.some(isPicture)) return call;
+    return { ...call, content: content.map((part) => (isPicture(part) ? stepPicture(part.content) : part)) };
   }
 
   /** What a script does, by the titles of the tools it calls. Not when it calls those of others too. */
@@ -122,6 +136,11 @@ function aboutOf(rawInput: unknown): string | undefined {
 
 const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
+
+type PicturePart = { type: "content"; content: Extract<ContentBlock, { type: "image" }> };
+
+const isPicture = (part: ToolCallContent): part is PicturePart =>
+  part.type === "content" && part.content.type === "image";
 
 type Block = CallToolResult["content"][number];
 

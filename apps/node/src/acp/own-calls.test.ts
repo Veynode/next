@@ -136,3 +136,13 @@ test("a picture is shown also when nobody says which step it is from", async () 
   await call("screenshot_page", { show: true });
   expect(calls.takeShown()).toEqual([image]);
 });
+
+test("a picture that the agent reads is in its step, and one of another tool is not", () => {
+  const calls = new OwnCalls();
+  calls.of(own);
+  const content = [{ type: "content" as const, content: image }];
+  calls.told({ toolCallId: "a", title: "Read a.png", kind: "read" });
+  calls.told({ toolCallId: "b", title: "browser: look", kind: "other" });
+  expect(calls.told({ toolCallId: "a", status: "completed", content }).content).toEqual([picture] as never);
+  expect(calls.told({ toolCallId: "b", status: "completed", content }).content).toEqual(content);
+});
