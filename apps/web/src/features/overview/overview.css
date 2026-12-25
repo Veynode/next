@@ -119,7 +119,6 @@
   }
 
   &[data-status="waiting"] {
-    background: var(--asks);
     [data-part="state"] {
       display: none;
     }

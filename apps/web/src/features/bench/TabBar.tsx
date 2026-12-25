@@ -38,7 +38,7 @@ export function TabBar({
       <div className="flex h-(--title-bar) items-center gap-1 pr-2 pl-3 max-md:gap-0 max-md:pl-2">
         {back}
         {phone ? (
-          <PhoneTitle about={about} tabs={tabs} active={strip.active} onSelect={strip.onSelect}>
+          <PhoneTitle label={strip.label} about={about} tabs={tabs} active={strip.active} onSelect={strip.onSelect}>
             {add}
           </PhoneTitle>
         ) : (
