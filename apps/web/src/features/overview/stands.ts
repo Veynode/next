@@ -23,18 +23,23 @@ export const NOBODY: Stands = new Map()
 export function standsOf(sessions: Session[], before: Stands): Stands {
   const coming = sessions.filter(({ id }) => !before.has(id))
   const next = new Map(before)
-  for (const session of coming) {
-    const { id, asking, updatedAt } = session
-    const status = doingOf(session)
-    if (needsPerson(session)) next.set(id, { column: 0, at: asking?.at ?? updatedAt })
-    else if (status === "running") next.set(id, { column: 1, at: updatedAt })
+  const add = (column: Column, chats: Session[]) => {
+    const last = Math.max(0, ...[...before.values()].filter((one) => one.column === column).map(({ at }) => at + 1))
+    chats.forEach(({ id }, nth) => next.set(id, { column, at: last + nth }))
   }
+  const askedAt = ({ asking, updatedAt }: Session) => asking?.at ?? updatedAt
+  const latest = (a: Session, b: Session) => b.updatedAt - a.updatedAt
+  const needing = coming.filter(needsPerson)
+  const asks = needing.filter((one) => doingOf(one) === "waiting").toSorted((a, b) => askedAt(a) - askedAt(b))
+  // An agent that asks is held up, and one that failed is not.
+  add(0, [...asks, ...needing.filter((one) => !asks.includes(one)).toSorted(latest)])
+  add(
+    1,
+    coming.filter((one) => doingOf(one) === "running").toSorted((a, b) => a.updatedAt - b.updatedAt),
+  )
   // A terminal is never done, and a chat without a title was never begun.
-  const finished = coming
-    .filter((one) => !next.has(one.id) && doingOf(one) === "idle" && one.agent !== undefined && one.title !== "")
-    .toSorted((a, b) => b.updatedAt - a.updatedAt)
-  const last = Math.max(0, ...[...before.values()].filter(({ column }) => column === 2).map(({ at }) => at + 1))
-  finished.forEach(({ id }, nth) => next.set(id, { column: 2, at: last + nth }))
+  const isFinished = (one: Session) => doingOf(one) === "idle" && one.agent !== undefined && one.title !== ""
+  add(2, coming.filter((one) => !next.has(one.id) && isFinished(one)).toSorted(latest))
   return next.size === before.size ? before : next
 }
 
