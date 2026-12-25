@@ -29,7 +29,7 @@ import { type Stream, useHands } from "./use-hands"
 import { useSound } from "./use-sound"
 import { useView } from "./use-view"
 import type { Audio } from "./wire"
-import { ZoomHint } from "./ZoomHint"
+import { LeaveHint, ZoomHint } from "./hints"
 
 /** The display that was chosen on each computer, as long as the app is open. */
 const chosen = new Map<string | undefined, string>()
@@ -396,6 +396,7 @@ export function Desktop({
         />
         {active && <Pointer ref={pointer} shape={pointerShape} drags={drags} />}
         {active && shown && <ZoomHint />}
+        {active && full.on && <LeaveHint keys={leaving} />}
         {/* In the picture and not outside it: iOS moves the page to where the field is. */}
         <textarea
           ref={field}
