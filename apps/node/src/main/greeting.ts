@@ -1,24 +1,24 @@
-/** The bot of the logo, shown when Veynode starts: a letter is a pixel, and two rows of them make a line. */
+/** The small computer of the logo, shown when Veynode starts: a letter is a pixel, and two rows of them make a line. */
 const PIXELS = [
   "..........LL......",
   "..........LL......",
   ".........D........",
-  "........DD........",
-  "...BBBBBBBBBBBB...",
-  ".BBBBBBBBBBBBBBBB.",
-  ".BHHBBBBBBBBBBBBB.",
-  "BBHBKKKKKKKKKKBBBB",
-  "BBBKKKKKKKKKKKKBBB",
-  "BBBKKKWKKKKWKKKBBB",
-  "BBBKKKWKKKKWKKKBBB",
-  "BBBKKKWKKKKWKKKBBB",
-  "BBBKPPKKKKKKPPKBBB",
-  ".BBBKKKKKKKKKKBBB.",
-  ".BBBBBBBBBBBBBBBB.",
-  "...BBBBBBBBBBBB...",
+  "..CCCCCCCCCCCCCC..",
+  ".CHHCCCCCCCCCCCCC.",
+  ".CHCKKKKKKKKKKCCC.",
+  ".CCKKKKKKKKKKKKCC.",
+  ".CCKKKWKKKKWKKKCC.",
+  ".CCKKKWKKKKWKKKCC.",
+  ".CCKKKWKKKKWKKKCC.",
+  ".CCKPPKKWWKKPPKCC.",
+  ".CCCKKKKKKKKKKCCC.",
+  ".CCCCCCCCCCCCCCCC.",
+  ".CCLCCCCCCCKKKCCC.",
+  ".DDDDDDDDDDDDDDDD.",
+  "..DDDDDDDDDDDDDD..",
 ];
 /** Of the 256 colours that every terminal with colours has. */
-const COLORS: Record<string, number> = { B: 33, D: 26, H: 117, K: 234, L: 153, P: 132, W: 231 };
+const COLORS: Record<string, number> = { C: 223, D: 179, H: 231, K: 17, L: 208, P: 210, W: 231 };
 const WIDTH = PIXELS[0]!.length;
 const MARGIN = 2;
 const GAP = 3;
