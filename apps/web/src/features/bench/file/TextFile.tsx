@@ -12,7 +12,7 @@ import { MessageResponse } from "@veynode/ui/markdown"
 import { useMode, usePage } from "@veynode/navigation/react"
 import { heightSample, VirtualList, type VirtualListHandle, type VirtualListPosition } from "@veynode/virtual-list"
 import { CheckIcon, CodeIcon, CopyIcon, SearchIcon } from "lucide-react"
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react"
+import { lazy, type RefObject, Suspense, useEffect, useMemo, useRef, useState } from "react"
 
 import { useFinder } from "../../../shell/finders"
 import { Empty } from "../../../shell/Page"
@@ -24,6 +24,8 @@ import { FindInFile } from "./FindInFile"
 import { linesOf } from "./places"
 import { Readable } from "./Readable"
 
+const CsvTable = lazy(() => import("./sheet/CsvTable"))
+
 /** It is drawn all at once: a longer one shows as it is written. */
 const MOST_MARKDOWN = 200_000
 
@@ -33,7 +35,7 @@ type TextFileProps = FileProps & {
   note?: string | false | undefined
 }
 
-/** A text to read and to copy: code with its colours, Markdown as what it means. */
+/** A text to read and to copy: code with its colours, Markdown as what it means, CSV as a table. */
 export function TextFile({ text, note, ...file }: TextFileProps) {
   const { session, path, isTab = false } = file
   const open = useOpenFile(session)
@@ -47,7 +49,8 @@ export function TextFile({ text, note, ...file }: TextFileProps) {
     setSource(pointed !== undefined)
   }
   const isMarkdown = /\.(md|mdx|markdown)$/i.test(path) && text.length <= MOST_MARKDOWN
-  const showsLines = !isMarkdown || source
+  const isTable = /\.(csv|tsv)$/i.test(path)
+  const showsLines = !(isMarkdown || isTable) || source
   const [copied, copy] = useCopy()
   const { active } = usePage()
   const phone = useMode() === "stack"
@@ -56,7 +59,11 @@ export function TextFile({ text, note, ...file }: TextFileProps) {
   const list = useRef<VirtualListHandle>(null)
   /** How often it was asked for. Undefined: it is closed. */
   const [finds, setFinds] = useState<number>()
-  const find = () => setFinds((count = 0) => count + 1)
+  const find = () => {
+    // What is looked for is marked in the lines: a table has none.
+    if (isTable) setSource(true)
+    setFinds((count = 0) => count + 1)
+  }
   useFinder(tab, active && text !== "", phone, find)
   const follow = followLinks((to) => {
     // `/docs` in a README is a folder of the project.
@@ -72,7 +79,7 @@ export function TextFile({ text, note, ...file }: TextFileProps) {
       className="flex min-h-0 flex-1 flex-col"
     >
       <FileBar {...file}>
-        {isMarkdown && (
+        {(isMarkdown || isTable) && (
           <Toggle size="sm" aria-label="Source" title="Source" pressed={source} onPressedChange={setSource}>
             <CodeIcon />
           </Toggle>
@@ -92,7 +99,7 @@ export function TextFile({ text, note, ...file }: TextFileProps) {
           {copied ? <CheckIcon /> : <CopyIcon />}
         </Button>
       </FileBar>
-      {finds !== undefined && text !== "" && (
+      {finds !== undefined && text !== "" && (showsLines || !isTable) && (
         <FindInFile
           file={text}
           showsLines={showsLines}
@@ -108,6 +115,10 @@ export function TextFile({ text, note, ...file }: TextFileProps) {
       {note && <p className="flex-none bg-muted px-4 py-2 text-sm text-muted-foreground">{note}</p>}
       {text === "" ? (
         <Empty title="This file is empty" />
+      ) : isTable && !showsLines ? (
+        <Suspense>
+          <CsvTable path={path} text={text} />
+        </Suspense>
       ) : (
         <Readable session={session} path={path} text={text} area={area}>
           {!showsLines ? (

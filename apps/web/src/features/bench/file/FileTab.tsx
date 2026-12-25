@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { inFolder } from "@veynode/protocol"
-import { useEffect, useRef } from "react"
+import { lazy, Suspense, useEffect, useRef } from "react"
 
 import { Empty } from "../../../shell/Page"
 import { callsOn, editingCalls, outputText } from "../chat-edits"
@@ -13,10 +13,13 @@ import { FileBar, type FileProps } from "./FileBar"
 import { FileMedia } from "./FileMedia"
 import { FilePicture } from "./FilePicture"
 import { OpenWith } from "./OpenWith"
-import { noPreview } from "./no-preview"
+import { noPreview, showsWorkbook } from "./no-preview"
 import { SaveFile } from "./SaveFile"
 import { tooLarge } from "./saved-as"
 import { TextFile } from "./TextFile"
+
+/** What reads a spreadsheet only loads with the first one. */
+const WorkbookFile = lazy(() => import("./sheet/WorkbookFile"))
 
 /** A file on the chat's computer, as it is there now: also after a command or the person has changed it. */
 export function FileTab(props: FileProps) {
@@ -24,7 +27,8 @@ export function FileTab(props: FileProps) {
   const { data, error } = useQuery({ ...fileQuery(session.id, path), ...useFollowed() })
   if (!data) return <Nothing {...props} error={error} />
   if (data.kind === "missing") return <Gone {...props} />
-  const isShown = data.kind !== "other"
+  const isWorkbook = showsWorkbook(data, path)
+  const isShown = data.kind !== "other" || isWorkbook
   const saving = { sessionId: session.id, path, file: data }
   const limit = tooLarge(data)
   const file = {
@@ -47,16 +51,25 @@ export function FileTab(props: FileProps) {
         note={data.cut && ["Only the first 1 MB is shown", limit].filter(Boolean).join(". ")}
       />
     )
+  const instead = (why: string | undefined) => (
+    <Empty title={[why, limit].filter(Boolean).join(". ")}>
+      <div className="flex max-w-full flex-wrap justify-center gap-2">
+        <OpenWith {...saving} isMain />
+        <SaveFile {...saving} isMain />
+      </div>
+    </Empty>
+  )
   if (data.kind === "other")
     return (
       <>
         <FileBar {...file} />
-        <Empty title={[noPreview(data, path), limit].filter(Boolean).join(". ")}>
-          <div className="flex max-w-full flex-wrap justify-center gap-2">
-            <OpenWith {...saving} isMain />
-            <SaveFile {...saving} isMain />
-          </div>
-        </Empty>
+        {isWorkbook ? (
+          <Suspense fallback={<Pending sessionId={session.id} />}>
+            <WorkbookFile sessionId={session.id} path={path} file={data} instead={instead} />
+          </Suspense>
+        ) : (
+          instead(noPreview(data, path))
+        )}
       </>
     )
   return (
