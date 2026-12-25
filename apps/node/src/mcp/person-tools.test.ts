@@ -16,7 +16,7 @@ function setup(answer = "once", shownOn = 1) {
   let chats = [
     chat("own", 0, { status: "running" }),
     chat("old", 40),
-    chat("new", 1),
+    chat("new", 1, { cwd: "/Users/me/web" }),
     chat("busy", 50, { status: "running" }),
     chat("side", 60, { parentSessionId: "old" }),
     chat("away", 70, { archivedAt: 1 }),
@@ -114,6 +114,12 @@ test("lists the chats nobody used for long, without side chats and archived ones
   const { call } = setup();
   const { text } = await call("list_chats", { unused_days: 30, words: "shop CLAUDE" });
   expect((JSON.parse(text) as { chats: { id: string }[] }).chats.map(({ id }) => id)).toEqual(["old", "busy"]);
+});
+
+test("finds a chat by its folder as the list gives it, with the home folder", async () => {
+  const { call } = setup();
+  const { text } = await call("list_chats", { words: "/Users/me/web" });
+  expect((JSON.parse(text) as { chats: { id: string }[] }).chats.map(({ id }) => id)).toEqual(["new"]);
 });
 
 test("archives without a question, and says which it could not", async () => {

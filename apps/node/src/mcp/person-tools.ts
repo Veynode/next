@@ -139,7 +139,8 @@ function listChats(house: House, own: string): OwnTool {
       const found = inList(house)
         .filter((chat) => (chat.archivedAt !== undefined) === archived && chat.updatedAt <= before)
         .filter((chat) => {
-          const about = aboutChat(chat);
+          // The whole folder, as this tool gives it.
+          const about = aboutChat(chat, chat.cwd);
           return wanted.every((word) => about.includes(word));
         })
         .toSorted((a, b) => b.updatedAt - a.updatedAt);
