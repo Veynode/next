@@ -432,7 +432,7 @@
 [data-slot="response"] blockquote {
   font-style: normal;
 
-  > * + * {
+  > :where(:not(:first-child)) {
     margin-top: 10px;
   }
 }

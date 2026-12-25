@@ -32,6 +32,8 @@ export function ChatCard({ session, now, hasAsked }: ChatCardProps) {
   const { id, agent, title, status, asking, said, updatedAt } = session
   const waits = status === "waiting"
   const { ref, isCut } = useCut(asking?.text)
+  const where = useWhere()(session)
+  const words = waits ? asking?.text : said
   return (
     <li data-slot="overview-chat" data-status={status}>
       <span data-part="icon">
@@ -49,9 +51,14 @@ export function ChatCard({ session, now, hasAsked }: ChatCardProps) {
         {status !== "idle" && <StatusMark status={status} />}
         {waits ? waitedText(now - (asking?.at ?? updatedAt)) : status === "idle" && whenOf(updatedAt)}
       </span>
-      <span data-part="where">{useWhere()(session)}</span>
-      <span ref={ref} data-part="words" data-command={(waits && asking?.command !== undefined) || undefined}>
-        {waits ? asking?.text : said}
+      <span data-part="where">{where}</span>
+      <span
+        ref={ref}
+        data-part="words"
+        data-after={where && words ? "" : undefined}
+        data-command={(waits && asking?.command !== undefined) || undefined}
+      >
+        {words}
       </span>
       {waits ? (
         <Answers session={session} isCut={isCut} to={to} />

@@ -415,8 +415,8 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 }
 /* Under a head of one line, which is as high as its sticker, they are as near as under one of two. They come to it as
    they unroll. */
-[data-slot="talk-card-head"]:not(:has([data-slot="talk-card-detail"]))
-  + [data-slot="collapsible-content"]:not([data-starting-style], [data-ending-style]) {
+[data-slot="talk-card"][data-brief]
+  > [data-slot="collapsible-content"]:not([data-starting-style], [data-ending-style]) {
   margin-top: -6px;
 }
 /* What the person can say about it beforehand: a row of its own over the foot, under the words of its head. */
@@ -492,10 +492,10 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   gap: 12px;
   height: 32px;
 
-  > :nth-child(2) {
+  > [data-part="title"] {
     padding-inline-start: 12px;
   }
-  &[data-state="waiting"] > :nth-child(2) {
+  &[data-state="waiting"] > [data-part="title"] {
     color: var(--muted-foreground);
   }
 }
@@ -512,7 +512,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   gap: 8px;
   height: 28px;
 
-  > :nth-child(3) {
+  > [data-part="says"] {
     color: var(--muted-foreground);
   }
 }
@@ -923,7 +923,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   /* All of its cell. */
   --press: -9px -12px;
 
-  > * + * {
+  > :where(:not(:first-child)) {
     border-top: 1px solid var(--border);
   }
   > :is([data-slot="tool-step"], [data-slot="reasoning"]) {
@@ -954,7 +954,7 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 
   &:not([data-alone]) > * {
     padding-block: 10px;
-    + * {
+    &:where(:not(:first-child)) {
       border-top: 1px solid var(--border);
     }
   }

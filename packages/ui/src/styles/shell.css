@@ -72,7 +72,7 @@
 /* What to do with the text that is selected: at the text, but never out of what it is in. */
 [data-slot="selection-bar"] {
   --room: 252px;
-  &:has(> :nth-child(3)) {
+  &:has(> [data-slot="button"]:nth-child(3)) {
     --room: 356px;
     --button-side: 10px; /* a phone of 360px has room for three of them */
   }

@@ -89,7 +89,7 @@ html[data-stack-tight] [data-slot="sidebar-inset"] {
     0 1px 0 var(--emboss-dark);
 }
 /* It takes no room, or the first row would be lower than the others. */
-[data-slot="card"] > [data-slot="item-group"] > * + *::before {
+[data-slot="card"] > [data-slot="item-group"] > :where(:not(:first-child))::before {
   content: "";
   position: absolute;
   inset: 0 0 auto;
