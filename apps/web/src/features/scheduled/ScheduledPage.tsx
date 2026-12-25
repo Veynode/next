@@ -6,7 +6,8 @@ import { NotConnected } from "../../shell/NotConnected"
 import { Empty, Page } from "../../shell/Page"
 import { newsOf } from "../../shell/reach"
 import { hasScheduled, isAsking, lookOf, type Scheduled, scheduledOn } from "../../shell/scheduled"
-import { Action, Actions, Button, Sticker } from "@veynode/ui"
+import { Action, Actions, ActionsRow, Button, type CardPart, partOf, Sticker } from "@veynode/ui"
+import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { usePageHere } from "../../shell/use-fit"
 import { useSetAtom } from "jotai"
 import { ChevronRightIcon, PlusIcon } from "lucide-react"
@@ -14,6 +15,23 @@ import { useState } from "react"
 
 import { type Draft, draftFrom, draftsAtom, EXAMPLES, repeatFrom } from "./draft"
 import { repeatOf, shortWhen, whereOf } from "./words"
+
+/** Of the list: the title of a group, or a task in it. `next` is in words, which go by the day it is. */
+type Line = { id: string } & (
+  | { kind: "head"; title: string; isFirst: boolean }
+  | ({ kind: "task"; part: CardPart; next: string | undefined } & Scheduled)
+)
+
+const linesOf = (groups: [string, Scheduled[]][]): Line[] =>
+  groups
+    .filter(([, inside]) => inside.length > 0)
+    .flatMap(([title, inside], index): Line[] => [
+      { id: `head ${title}`, kind: "head", title, isFirst: index === 0 },
+      ...inside.map((one, i): Line => ({
+        ...{ id: one.task.id, kind: "task", part: partOf(i, inside.length), ...one },
+        next: one.task.next === undefined ? undefined : shortWhen(one.task.next),
+      })),
+    ])
 
 /** What agents do at set times, on all computers: a row for each task. */
 export function ScheduledPage() {
@@ -52,20 +70,14 @@ export function ScheduledPage() {
       {all.length === 0 ? (
         <NoTasks onAdd={add} />
       ) : (
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pt-5 pb-[calc(2rem+var(--stack-inset-bottom,0px))]">
-          {groups.map(
-            ([title, inside]) =>
-              inside.length > 0 && (
-                <section key={title}>
-                  <h2 className="mb-2 px-3 text-sm text-muted-foreground">{title}</h2>
-                  <Actions>
-                    {inside.map((one) => (
-                      <TaskRow key={one.task.id} {...one} />
-                    ))}
-                  </Actions>
-                </section>
-              ),
-          )}
+        <div className="mx-auto w-full max-w-3xl px-4 pt-5 pb-[calc(2rem+var(--stack-inset-bottom,0px))]">
+          <VirtualList
+            items={linesOf(groups)}
+            samples={samples}
+            height={(line, _width, by) => (line.kind === "task" ? by.row : line.isFirst ? by.first : by.head)}
+          >
+            {(line) => (line.kind === "head" ? <Head {...line} /> : <TaskRow {...line} />)}
+          </VirtualList>
         </div>
       )}
     </Page>
@@ -103,10 +115,25 @@ function NoTasks({ onAdd }: { onAdd: () => void }) {
   )
 }
 
-function TaskRow(one: Scheduled) {
+const Head = ({ title, isFirst }: { title: string; isFirst: boolean }) => (
+  <h2 className={`px-3 pb-2 text-sm text-muted-foreground ${isFirst ? "" : "pt-6"}`}>{title}</h2>
+)
+
+/** All rows, and all titles, are as high as these. */
+const samples = {
+  first: heightSample(<Head title="Sample" isFirst />),
+  head: heightSample(<Head title="Sample" isFirst={false} />),
+  row: heightSample(
+    <ActionsRow part="middle">
+      <Action icon={<Sticker kind="gear" size="row" />} name="Sample" detail="Sample" onClick={() => {}} />
+    </ActionsRow>,
+  ),
+}
+
+function TaskRow(one: Extract<Line, { kind: "task" }>) {
   const navigator = useAppNavigator()
   const pageHere = usePageHere()
-  const { place, task, run, session } = one
+  const { place, task, run, session, part, next } = one
   const look = lookOf(one)
   const asks = look === "asks"
   const plan = [repeatOf(task.when), whereOf(place, task)].filter(Boolean).join(" · ")
@@ -120,21 +147,23 @@ function TaskRow(one: Scheduled) {
           ? run?.said
           : plan
   return (
-    <Action
-      icon={<AgentIcon agent={task.agent} size="row" />}
-      name={task.name}
-      detail={<span className="block truncate">{detail || plan}</span>}
-      onClick={() => navigator.to(pageHere("/scheduled/$taskId"), { taskId: task.id })}
-      end={
-        asks ? (
-          <span className="flex-none font-medium text-primary">Answer</span>
-        ) : (
-          <span className="flex flex-none items-center gap-2 text-muted-foreground tabular-nums">
-            {look && <Dot look={look} />}
-            {task.next !== undefined && shortWhen(task.next)}
-          </span>
-        )
-      }
-    />
+    <ActionsRow part={part}>
+      <Action
+        icon={<AgentIcon agent={task.agent} size="row" />}
+        name={task.name}
+        detail={<span className="block truncate">{detail || plan}</span>}
+        onClick={() => navigator.to(pageHere("/scheduled/$taskId"), { taskId: task.id })}
+        end={
+          asks ? (
+            <span className="flex-none font-medium text-primary">Answer</span>
+          ) : (
+            <span className="flex flex-none items-center gap-2 text-muted-foreground tabular-nums">
+              {look && <Dot look={look} />}
+              {next}
+            </span>
+          )
+        }
+      />
+    </ActionsRow>
   )
 }
