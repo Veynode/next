@@ -14,6 +14,7 @@ import {
   SidebarMenuSubItem,
   transitions,
   useSidebar,
+  whenOf,
 } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useAtom } from "jotai"
@@ -47,7 +48,6 @@ import { StartedToggle } from "./StartedToggle"
 import { TitleField } from "./TitleField"
 import { isArchived } from "./use-archive"
 import { useHop } from "./use-hop"
-import { whenOf } from "./when"
 
 /** Out of sight, so nothing waits for it, and the list is there without it. */
 const FirstTalk = later(

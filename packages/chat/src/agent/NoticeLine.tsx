@@ -7,6 +7,8 @@ import {
   MarkerContent,
   type StickerKind,
   Switch,
+  timeOf,
+  atTimeOf,
 } from "@veynode/ui"
 import {
   ChevronDownIcon,
@@ -27,7 +29,6 @@ import { createContext, use, useState } from "react"
 import { useKept } from "../parts/kept"
 import { TalkCard, TalkCardFoot } from "../parts/TalkCard"
 import { canRetry, type Trouble } from "./failures"
-import { timeOf, whenOf } from "./rows"
 import type { NoticeItem } from "./timeline"
 import { useIsPast } from "./use-is-past"
 
@@ -182,7 +183,7 @@ function GoOnChoice({ resetsAt, isPast }: { resetsAt: number; isPast: boolean })
   const goOn = use(GoOnContext)
   const [asked, setAsked] = useState<boolean>()
   if (!goOn || (isPast && goOn.at === null)) return null
-  const words = `Continue ${whenOf(goOn.at ?? resetsAt)}`
+  const words = `Continue ${atTimeOf(goOn.at ?? resetsAt)}`
   return (
     <label data-slot="talk-card-choice">
       {words}

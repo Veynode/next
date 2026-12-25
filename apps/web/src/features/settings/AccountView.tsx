@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { type Device, GATEWAY, type MyAccount } from "@veynode/protocol"
-import { Button, DropdownMenuItem, Sticker } from "@veynode/ui"
+import { Button, DropdownMenuItem, Sticker, dateOf } from "@veynode/ui"
 import { GlobeIcon, KeyRoundIcon, PlusIcon, SmartphoneIcon, UserIcon } from "lucide-react"
 
 import { useNodes } from "../../data/node"
@@ -135,5 +135,4 @@ function Passkeys({ passkeys }: Pick<MyAccount, "passkeys">) {
   )
 }
 
-const dateOf = (at: number) => new Date(at).toLocaleDateString("en", { month: "short", day: "numeric" })
 const dayOf = (at: number) => (dateOf(at) === dateOf(Date.now()) ? "today" : dateOf(at))

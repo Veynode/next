@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { PastSession, Results } from "@veynode/protocol"
-import { Button, Spinner } from "@veynode/ui"
+import { Button, Spinner, dateOf } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { type ReactNode, useEffect, useState } from "react"
 
@@ -13,7 +13,6 @@ import { newsOf } from "../../shell/reach"
 import { folderName } from "./folder-name"
 import { historyFilter, historyQuery } from "./queries"
 import { useSessionLink } from "./session-link"
-import { dayOf } from "./when"
 
 /** Until the person has stopped typing. */
 const TYPING_MS = 150
@@ -82,7 +81,7 @@ export function PastChats({ place, agent, chats, onNearEnd, onImported }: PastCh
             importing ? <Spinner className="size-5" /> : <FolderIcon place={place} path={cwd} size={20} flat={false} />
           }
           title={title || "Untitled chat"}
-          detail={folderName(cwd) + (updatedAt > 0 ? ` · ${dayOf(updatedAt)}` : "")}
+          detail={folderName(cwd) + (updatedAt > 0 ? ` · ${dateOf(updatedAt)}` : "")}
           path={cwd}
           disabled={disabled}
           onClick={() => choose(id)}

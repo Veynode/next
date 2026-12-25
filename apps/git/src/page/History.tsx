@@ -1,4 +1,4 @@
-import { Button, fileSticker, Input, Spinner, Sticker, Toggle, useIsMobile } from "@veynode/ui"
+import { Button, fileSticker, Input, Spinner, Sticker, Toggle, useIsMobile, whenOf } from "@veynode/ui"
 import { ChevronDownIcon, UserPenIcon, XIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
@@ -18,7 +18,6 @@ import { Row, Rows, useRowHeight } from "./Rows"
 import { change, type Given, type LogOf, useView } from "./store"
 import { useHistory } from "./use-history"
 import { useRun } from "./use-run"
-import { whenOf } from "./when"
 
 /** Until the person has stopped typing. */
 const TYPING_MS = 200

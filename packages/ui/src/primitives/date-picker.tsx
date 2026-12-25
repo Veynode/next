@@ -3,6 +3,7 @@ import { useRef, useState } from "react"
 
 import { useIsMobile } from "../hooks/use-mobile"
 import { dayOf, onDay } from "../lib/days"
+import { dateOf, hourOf, weekdayOf } from "../lib/times"
 import { Calendar } from "./calendar"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "./dialog"
 import { Popover, PopoverContent, PopoverTrigger } from "./popover"
@@ -26,7 +27,7 @@ export function DatePicker({ label, value, min, onChange }: MomentProps) {
   const button = (
     <button type="button" data-slot="select-trigger" data-size="default" className={selectTriggerLook}>
       <span className="sr-only">{label}: </span>
-      {dateOf(value)}
+      {weekdayOf(value)}, {dateOf(value)}
       <ChevronDownIcon className="text-muted-foreground" />
     </button>
   )
@@ -75,12 +76,14 @@ export function TimePicker({ label, value, min, onChange }: MomentProps) {
         label="Hour"
         value={hour}
         among={HOURS.filter((hour) => !isOver(at(hour, 55)))}
+        write={(hour) => hourOf(at(hour, 0))}
         onChoose={(hour) => onChange(notBefore(min, at(hour, minute)))}
       />
       <Part
         label="Minute"
         value={minute}
         among={MINUTES.filter((minute) => !isOver(at(hour, minute)))}
+        write={twoDigits}
         onChoose={(minute) => onChange(at(hour, minute))}
       />
     </div>
@@ -94,15 +97,16 @@ type PartProps = {
   label: string
   value: number
   among: number[]
+  write: (value: number) => string
   onChoose: (value: number) => void
 }
 
-function Part({ label, value, among, onChoose }: PartProps) {
+function Part({ label, value, among, write, onChoose }: PartProps) {
   const choices = among.includes(value) ? among : [...among, value].toSorted((a, b) => a - b)
   return (
     <Select value={value} onValueChange={(to) => to !== null && onChoose(to)}>
       <SelectTrigger aria-label={label}>
-        <SelectValue>{twoDigits}</SelectValue>
+        <SelectValue>{write}</SelectValue>
       </SelectTrigger>
       <SelectContent
         align="end"
@@ -111,7 +115,7 @@ function Part({ label, value, among, onChoose }: PartProps) {
       >
         {choices.map((choice) => (
           <SelectItem key={choice} value={choice}>
-            {twoDigits(choice)}
+            {write(choice)}
           </SelectItem>
         ))}
       </SelectContent>
@@ -122,10 +126,3 @@ function Part({ label, value, among, onChoose }: PartProps) {
 const twoDigits = (part: number) => String(part).padStart(2, "0")
 
 const notBefore = (min = Number.NEGATIVE_INFINITY, at: number) => Math.max(min, at)
-
-/** "Fri, Dec 25", and the year if it is another one. */
-function dateOf(at: number): string {
-  const date = new Date(at)
-  const year = date.getFullYear() === new Date().getFullYear() ? undefined : "numeric"
-  return date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year })
-}
