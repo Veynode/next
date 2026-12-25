@@ -725,7 +725,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       }
       // It is about something else now.
       this.record.failedFor = undefined;
-      this.#work = this.#workOn(kept);
+      this.#work = this.#workOn(kept, undefined, id);
     }
   }
 
@@ -1260,7 +1260,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /** `content`: before what waits. `how`: also the turn of another node, which goes on. */
-  async #workOn(content?: ContentBlock[], how?: "again" | Taken): Promise<void> {
+  async #workOn(content?: ContentBlock[], how?: "again" | Taken, id?: string): Promise<void> {
     // The person may have signed in since, and one that runs may still go by what it read before.
     if (this.#connection && !this.#isBusy && lackedSignIn(this.events)) this.#disconnect();
     this.#working = true;
@@ -1274,7 +1274,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#stayAwake();
     this.#use();
     try {
-      if (content) await this.#turns([content], how);
+      if (content) await this.#turns([{ id, content }], how);
       for (let isFirst = !content; ; isFirst = false) {
         // It may bring back what the turn did not take any more.
         await this.#steering;
@@ -1282,10 +1282,7 @@ export class AgentSession extends BaseSession implements Correspondent {
         // Then what waits goes with what is asked next, or when the person says so.
         if (next.length === 0 || (!isFirst && wouldFailToo(this.events))) break;
         this.#setQueue(this.#queue.filter((prompt) => !next.includes(prompt)));
-        await this.#turns(
-          next.map((prompt) => prompt.content),
-          "waited",
-        );
+        await this.#turns(next, "waited");
       }
     } finally {
       this.#working = false;
@@ -1350,7 +1347,8 @@ export class AgentSession extends BaseSession implements Correspondent {
       }),
     );
     if (this.over) return;
-    for (const [i, { content }] of prompts.entries()) if (taken[i]) this.log({ type: "prompt", content, waited: true });
+    for (const [i, { id, content }] of prompts.entries())
+      if (taken[i]) this.log({ type: "prompt", id, content, waited: true });
     if (taken.every(Boolean)) return this.#keepQueue();
     // The turn is ending. They wait for the next one, where they were.
     const now = this.#queue;
@@ -1360,19 +1358,19 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   /** A turn, and another one when the person did not want to wait for that any more. */
-  async #turns(prompts: ContentBlock[][], how?: "waited" | "again" | Taken): Promise<void> {
+  async #turns(prompts: Asked[], how?: "waited" | "again" | Taken): Promise<void> {
     let anew = typeof how === "object" ? await this.#goThrough(how) : await this.#turn(prompts, how);
-    while (anew) anew = await this.#turn([anew], "again");
+    while (anew) anew = await this.#turn([{ content: anew }], "again");
   }
 
   /** What to ask for once more is what it gives back. */
-  async #turn(prompts: ContentBlock[][], how?: "waited" | "again"): Promise<ContentBlock[] | undefined> {
+  async #turn(prompts: Asked[], how?: "waited" | "again"): Promise<ContentBlock[] | undefined> {
     this.#cancelled = false;
     this.#anew = false;
     this.#stays = false;
     clearTimeout(this.#overdue);
     this.#tools.clear();
-    const content = prompts.flat();
+    const content = prompts.flatMap((prompt) => prompt.content);
     this.setSession({
       title: this.session.title || titleOf(content),
       status: "running",
@@ -1393,8 +1391,9 @@ export class AgentSession extends BaseSession implements Correspondent {
     for (const [i, prompt] of prompts.entries())
       this.log({
         type: "prompt",
+        ...(prompt.id !== undefined && { id: prompt.id }),
         // It is in the log already.
-        content: how === "again" ? [] : prompt,
+        content: how === "again" ? [] : prompt.content,
         ...(titles.length > 0 && i === prompts.length - 1 && { apps: titles }),
         ...(how && { [how]: true }),
       });
@@ -2344,6 +2343,9 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.store.saveQueue(this.session.id, this.#beside.hidden.clean(queue));
   }
 }
+
+/** A prompt of a turn, and what it was sent with. */
+type Asked = { id?: string | undefined; content: ContentBlock[] };
 
 const HAS_TOOLS = "You have its tools now";
 const NONE: Unlisted = { count: 0, turns: 0 };

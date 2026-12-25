@@ -28,8 +28,11 @@ const WORDS = [
   "Mulling",
 ]
 
-/** One word for a whole turn, by when it was asked for: the same one each time that is drawn, and on every computer. */
-export const thinkingWord = (askedAt: number) => `${WORDS[askedAt % WORDS.length]}…`
+/** One word for a whole turn, by the id of its prompt: the same one each time that is drawn, and on every computer. */
+export function thinkingWord(promptId: string) {
+  const sum = [...promptId].reduce((all, letter) => (all * 31 + letter.charCodeAt(0)) % 9973, 0)
+  return `${WORDS[sum % WORDS.length]}…`
+}
 
 /** The word of the turn that goes on. */
 export const ThinkingContext = createContext("Thinking…")

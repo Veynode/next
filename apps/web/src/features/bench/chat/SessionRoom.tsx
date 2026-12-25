@@ -14,7 +14,7 @@ import {
   wordsThatShine,
   openModels,
 } from "@veynode/chat"
-import { atRest } from "@veynode/chat/log"
+import { atRest, withComing } from "@veynode/chat/log"
 import { usePage, useStackState } from "@veynode/navigation/react"
 import { type BenchTab, type Mention, type PromptContent, type Session, tabOfTakeover } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
@@ -51,6 +51,7 @@ import { useOpenSteps } from "./StepsOverlay"
 import { Talk } from "./Talk"
 import { MentionIcon } from "./MentionIcon"
 import { SideChatNotice } from "./SideChatNotice"
+import { useConfigure } from "./use-configure"
 import { useEditing } from "./use-editing"
 import { useMentions } from "./use-mentions"
 import { useRowParts } from "./use-row-parts"
@@ -62,7 +63,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   const place = usePlace(sessionId)
   const { node: there } = place
   const { status, agents, removedAgents } = place.view
-  const state = useOfSession(sessionId, (view) => view.state)
+  const told = useOfSession(sessionId, (view) => view.state)
   const readable = useOfSession(sessionId, (view) => view.readable)
   const loaded = useOfSession(sessionId, (view) => view.loaded)
   const gone = isGone(place)
@@ -71,7 +72,10 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   // That it worked is in the session itself, which the node sends.
   const stop = useMutation(nodeMutation("session/cancel", there))
   const sendNow = () => stop.mutate({ sessionId })
-  const configure = useMutation(nodeMutation("session/configure", there))
+  const { config, onConfigure } = useConfigure(sessionId, told.config, (configId, value) =>
+    there.request("session/configure", { sessionId, configId, value }),
+  )
+  const state = useMemo(() => ({ ...told, config }), [told, config])
   const note = useMutation(nodeMutation("app/note", there))
   const context = useQuery(contextQuery(session))
   const quota = useQuota(session, false)
@@ -219,7 +223,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                     : state.later && (() => navigator.openOverlay("send-later", { param: sessionId }))
                 }
                 onTakeBack={takeQueue}
-                onConfigure={(configId, value) => configure.mutate({ sessionId, configId, value })}
+                onConfigure={onConfigure}
                 onForget={(appId) => note.mutate({ sessionId, appId, text: null })}
                 // What is chosen there goes to the chat the tab belongs to.
                 onFolder={isSide ? undefined : () => openTab({ kind: "files" })}
@@ -306,13 +310,16 @@ function SessionTalk({
   ComponentProps<typeof Talk>,
   "timeline" | "readable" | "history" | "onEarlier" | "onLater" | "onToEnd" | "earlierComes" | "inline"
 >) {
-  const { timeline, loaded, readable, history } = useSession(sessionId, usePage().active)
+  const { timeline, coming, loaded, readable, history } = useSession(sessionId, usePage().active)
   const place = usePlace(sessionId)
   const { node, view } = place
   const gone = isGone(place)
   // Its computer is away: what is here may be days old.
   const isOld = readable && (!loaded || gone)
-  const shown = useMemo(() => (isOld ? atRest(timeline) : timeline), [timeline, isOld])
+  const shown = useMemo(() => {
+    const all = withComing(timeline, coming)
+    return isOld ? atRest(all) : all
+  }, [timeline, coming, isOld])
   const inTalk = useAppInTalk(sessionId, loaded ? timeline : undefined)
   useShownBeside(sessionId, loaded ? timeline : undefined, talk.onShown)
   useAtWorkBeside(sessionId)

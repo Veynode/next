@@ -98,7 +98,7 @@ export function RowContexts({
   children: ReactNode
 }) {
   const prompt = items.findLast(({ kind }) => kind === "prompt")
-  const word = retrying ? RETRYING[retrying] : thinkingWord(prompt?.kind === "prompt" ? prompt.at : 0)
+  const word = retrying ? RETRYING[retrying] : thinkingWord(prompt?.id ?? "")
   return (
     <ThinkingContext value={word}>
       <RetryContext value={onRetry ?? null}>

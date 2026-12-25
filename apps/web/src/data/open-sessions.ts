@@ -1,5 +1,6 @@
 import {
   type Around,
+  type ComingPrompt,
   cutAfter,
   emptyTimeline,
   extend,
@@ -9,9 +10,21 @@ import {
   partOf,
   precede,
   type Timeline,
+  withAnswer,
 } from "@veynode/chat/log"
-import type { BenchTab, Earlier, Method, Params, Results, SessionEvent, SessionState } from "@veynode/protocol"
+import type {
+  Answer,
+  BenchTab,
+  Earlier,
+  Method,
+  Params,
+  PromptContent,
+  Results,
+  SessionEvent,
+  SessionState,
+} from "@veynode/protocol"
 
+import { blocksOf, promptsIn, without } from "./coming"
 import type { KeptTalks } from "./kept-talks"
 import { Disconnected, isHidden } from "./link"
 import { isFurtherUp, placeOf } from "./reading"
@@ -19,6 +32,8 @@ import { isFurtherUp, placeOf } from "./reading"
 /** One session, for its page. */
 export type SessionView = {
   timeline: Timeline
+  /** What the person has just sent and the timeline does not have yet (`withComing`). */
+  coming: ComingPrompt[]
   state: SessionState
   /** Its log is here. Until then the page does not know whether it is empty. */
   loaded: boolean
@@ -40,6 +55,7 @@ const EMPTY_STATE: SessionState = {
 }
 export const notLoaded: SessionView = {
   timeline: emptyTimeline,
+  coming: [],
   state: EMPTY_STATE,
   loaded: false,
   readable: false,
@@ -385,6 +401,51 @@ export class OpenSessions {
     }
   }
 
+  /**
+   * Shows what the person sends before the node has it: in the talk, or with what waits while the agent works. Returns
+   * what takes it away again, for one that did not arrive.
+   */
+  expect(sessionId: string, id: string, prompt: PromptContent[]): () => void {
+    const opened = this.#opened.get(sessionId)
+    if (!opened?.view.loaded) return () => {}
+    const { view } = opened
+    const { timeline, coming, state } = view
+    const one = { id, content: blocksOf(prompt) }
+    const waits = timeline.running || coming.length + state.queue.length > 0 || (state.goesOnAt ?? null) !== null
+    opened.view = waits
+      ? { ...view, state: { ...state, queue: [...state.queue, one] } }
+      : { ...view, coming: [{ ...one, at: Date.now() }] }
+    for (const listener of opened.listeners) listener()
+    return () => {
+      opened.view = without(opened.view, (other) => other === id)
+      for (const listener of opened.listeners) listener()
+    }
+  }
+
+  /** Shows an answer of the person's before the log has it. Returns what has it wait again, for one that failed. */
+  answer(sessionId: string, requestId: string, answer: Answer): () => void {
+    const opened = this.#opened.get(sessionId)
+    if (!opened) return () => {}
+    const show = (timeline: Timeline) => {
+      const before = opened.view.timeline
+      if (changesBefore(opened.base, before, timeline)) delete opened.base
+      opened.view = { ...opened.view, timeline }
+      for (const listener of opened.listeners) listener()
+    }
+    const { items: before } = opened.view.timeline
+    const now = withAnswer(opened.view.timeline, requestId, answer)
+    const at = now.items.findIndex((item, i) => item !== before[i])
+    if (at < 0) return () => {}
+    show(now)
+    const [was, early] = [before[at]!, now.items[at]!]
+    return () => {
+      const { timeline } = opened.view
+      // Not when more is known of it by now, as that it was answered on another device.
+      if (timeline.items.includes(early))
+        show({ ...timeline, items: timeline.items.map((item) => (item === early ? was : item)) })
+    }
+  }
+
   /** What the person did to its tabs, before the node knows. */
   changeTabs(sessionId: string, change: (tabs: BenchTab[]) => BenchTab[]): void {
     const opened = this.#opened.get(sessionId)
@@ -409,6 +470,8 @@ export class OpenSessions {
     const opened = this.#opened.get(sessionId)
     if (!opened?.ready) return
     opened.view = { ...opened.view, state: { ...opened.view.state, ...state } }
+    // The agent was at work after all, so it waits there.
+    if (state.queue) opened.view = without(opened.view, (id) => state.queue!.some((one) => one.id === id), false)
     this.#draw()
     this.needs.onTabs(sessionId, opened.view.state)
   }
@@ -480,7 +543,7 @@ export class OpenSessions {
     // Of one that was let go the state is still here, and newer.
     const state = opened.view.state === EMPTY_STATE ? kept.state : opened.view.state
     opened.base = timeline.earlier
-    opened.view = { timeline, state, loaded: false, readable: false, history: timeline.seq }
+    opened.view = { ...opened.view, timeline, state, loaded: false, readable: false, history: timeline.seq }
     if (!this.needs.isOnline()) this.#showKept(opened)
   }
 
@@ -616,7 +679,9 @@ export class OpenSessions {
       } else if (changesBefore(opened.base, known, timeline)) delete opened.base
       // What was left out until now is history.
       const history = anew && !view.timeline.cut ? view.history : timeline.seq
-      opened.view = { timeline, state, loaded: true, readable: true, history }
+      const { coming } = opened.view
+      const isHere = (id: string) => isIn(all.items, id) || state.queue.some((one) => one.id === id)
+      opened.view = without({ timeline, coming, state, loaded: true, readable: true, history }, isHere, false)
       delete opened.from
       if (isNew && from === undefined) opened.most = Math.max(MOST_ITEMS, 2 * timeline.items.length)
       opened.ready = true
@@ -662,7 +727,8 @@ export class OpenSessions {
       if (entries.length > 0) {
         const timeline = inBounds(sessionId, opened, extend(view.timeline, entries))
         if (changesBefore(opened.base, view.timeline, timeline)) delete opened.base
-        opened.view = { ...view, timeline }
+        const here = promptsIn(entries)
+        opened.view = without({ ...view, timeline }, (id) => here.has(id))
       }
       for (const listener of opened.listeners) listener()
       if (opened.listeners.size > 0 && isToRead(sessionId, opened)) void this.#open(sessionId, opened, true)

@@ -23,6 +23,7 @@ import { useSessionLink } from "../agents/session-link"
 import { likeIn, wantedIn, writesAtOnceAtom } from "../../shell/new-chat"
 import { startTransition } from "../agents/start-transition"
 import { useOpenPicture } from "../bench/chat/PictureOverlay"
+import { useConfigure } from "../bench/chat/use-configure"
 import { useMentions } from "../bench/chat/use-mentions"
 import { AgentsToGet } from "./AgentsToGet"
 import { TerminalStart } from "./TerminalStart"
@@ -138,7 +139,15 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
   /** Without one there are only terminals. */
   const offered = agents.find(({ id }) => id === agentId) ?? agents[0]
   const agent = kind === "chat" ? offered : undefined
-  const { id: draft, state, refusal } = useDraft(place, agent?.id, cwd)
+  const { id: draft, state: told, refusal } = useDraft(place, agent?.id, cwd)
+  const { config, onConfigure } = useConfigure(
+    `new ${placeKey(place)} ${agent?.id}`,
+    told.config,
+    async (id, value) => {
+      if (agent) await place.node.configureDraft(agent.id, cwd, id, value)
+    },
+  )
+  const state = { ...told, config }
   // Not only when the person has written it all and sends it.
   useEffect(() => {
     if (refusal) tell(refusal)
@@ -201,9 +210,7 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
             onRecall={async () => (draft ? place.node.request("session/prompts", { sessionId: draft }) : [])}
             // It is one already.
             onAfresh={(words) => written[1]((now) => ({ ...now, text: words }))}
-            onConfigure={(configId, value) =>
-              void place.node.configureDraft(agent.id, cwd, configId, value).catch(tell)
-            }
+            onConfigure={onConfigure}
             end={<AgentPicker agents={agents} value={agent} onChange={setAgentId} />}
             onPicture={openPicture}
           />

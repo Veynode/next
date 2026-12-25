@@ -51,12 +51,7 @@ function Git({ place }: { place: Place }) {
   const set = useMutation(nodeMutation("config/set", place.node))
   return (
     <Row icon={<Sticker kind="git" size="row" />} name="Git">
-      <Switch
-        aria-label="Use Git"
-        checked={place.view.config.git}
-        disabled={set.isPending}
-        onCheckedChange={(git) => set.mutate({ git })}
-      />
+      <Switch aria-label="Use Git" checked={place.view.config.git} onCheckedChange={(git) => set.mutate({ git })} />
       <NoRowActions />
     </Row>
   )
@@ -103,7 +98,6 @@ function Server({ place, server }: { place: Place; server: McpServerInfo }) {
       <Switch
         aria-label={`Agents can use ${name}`}
         checked={!switchedOff}
-        disabled={set.isPending}
         onCheckedChange={(on) => set.mutate({ name, on })}
       />
       <RowActions of={name}>

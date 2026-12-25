@@ -370,9 +370,9 @@ export type Earlier = {
 export type SessionEntry =
   /**
    * `apps`: whose notes went with it, by title. `waited`: it was in the queue before. `again`: the turn that failed goes
-   * on (`session/retry`), and the person wrote nothing.
+   * on (`session/retry`), and the person wrote nothing. `id`: the one it was sent with (`session/prompt`).
    */
-  | { type: "prompt"; content: ContentBlock[]; apps?: string[]; waited?: true; again?: true }
+  | { type: "prompt"; id?: string | undefined; content: ContentBlock[]; apps?: string[]; waited?: true; again?: true }
   | { type: "update"; update: SessionUpdate }
   | { type: "permission"; requestId: string; toolCall: ToolCallUpdate; options: PermissionOption[] }
   | {
