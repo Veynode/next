@@ -3,9 +3,10 @@ import { Spinner } from "@veynode/ui"
 import { type ComponentType, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { newPage } from "../data/new-page"
+import { loadFace } from "./Lost"
 import { TitleBar } from "./Page"
 
-const loads: (() => Promise<unknown>)[] = []
+const loads: (() => Promise<unknown>)[] = [loadFace]
 
 /** Only bars in the place of what is to come, or the page's own script is still on its way. */
 export const isWaiting = () => document.querySelector('[data-slot="skeleton"], [data-slot="waiting-page"]') !== null
