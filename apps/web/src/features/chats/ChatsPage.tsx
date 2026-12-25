@@ -7,6 +7,7 @@ import { usePageIsOld } from "../../data/new-page"
 import { useNode, useNodes } from "../../data/node"
 import { hasUpdate, tooOld } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
+import { unsavedCode } from "../../shell/account"
 import { computerUsers } from "../../shell/computer-use"
 import { later } from "../../shell/later"
 import { NavRow } from "../../shell/NavRow"
@@ -26,6 +27,7 @@ const SessionList = later(getSessionList, <SessionListSkeleton />)
 /** Seldom there. */
 const UsedComputers = later(async () => (await import("./UsedComputers")).UsedComputers, null)
 
+const CodeNotice = later(async () => (await import("./CodeNotice")).CodeNotice, null)
 const LostNotice = later(async () => (await import("./LostNotice")).LostNotice, null)
 const PhoneNotice = later(async () => (await import("./PhoneNotice")).PhoneNotice, null)
 const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNotice, null)
@@ -47,6 +49,7 @@ export function ChatsPage() {
   const pageIsOld = usePageIsOld()
   const hasUpdates = pageIsOld || places.some(hasUpdate)
   const wasOffered = useAtomValue(phoneOffered)
+  const isUnsaved = useAtomValue(unsavedCode) !== undefined
   // While the computers say what is in it, not after.
   useEffect(() => void getSessionList().catch(() => {}), [])
   // On a wide screen the page beside the list says it.
@@ -119,7 +122,8 @@ export function ChatsPage() {
       {places.some((place) => computerUsers(place).length > 0) && <UsedComputers />}
       {hasUpdates && <UpdateNotice />}
       {/* One card at a time. */}
-      {!hasUpdates && !phone && !wasOffered && status === "online" && <PhoneNotice />}
+      {!hasUpdates && !phone && isUnsaved && status === "online" && <CodeNotice />}
+      {!hasUpdates && !phone && !isUnsaved && !wasOffered && status === "online" && <PhoneNotice />}
       {/* One that is too old has the notice above. */}
       {lost && sessions.length > 0 && tooOld(lost.view) !== "computer" && <LostNotice place={lost} canTry={phone} />}
       {phone && <nav data-slot="dock">{pages}</nav>}

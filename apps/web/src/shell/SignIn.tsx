@@ -62,7 +62,7 @@ export function SignIn({ onDone, token }: SignInProps) {
       toast.error("This email has an account already. Sign in to it")
       setStep("in")
     } else if (said.state !== "in") setStep(said.state === "verify" ? "verify" : "lost")
-    else if (said.recoveryCode !== undefined) setRecoveryCode(said.recoveryCode)
+    else if (said.recoveryCode !== undefined) setRecoveryCode({ code: said.recoveryCode, email: written.email ?? "" })
     else ending.mutate()
   }
   const entering = useMutation({

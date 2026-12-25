@@ -7,18 +7,20 @@ import type { ReactNode } from "react"
 
 import { mailedLink } from "../../data/mailed-link"
 import { nodeMutation } from "../../data/queries"
-import { accountQuery, newRecoveryCode } from "../../shell/account"
+import { accountQuery, newRecoveryCode, unsavedCode } from "../../shell/account"
 import { AddComputer } from "../../shell/AddComputer"
 import { Heading } from "../../shell/Heading"
 import { Logo } from "../../shell/Logo"
 import { Lost, LostButton } from "../../shell/Lost"
 import { SignIn } from "../../shell/SignIn"
+import { UnsavedCode } from "../../shell/UnsavedCode"
 import { LetIn } from "./LetIn"
 import { Scanned } from "./Scanned"
 
 /** On a gateway's page, in place of all others: what a link was for, or the way to the first computer. */
 export function Gate() {
   const [link, setLink] = useAtom(mailedLink)
+  const isUnsaved = useAtomValue(unsavedCode) !== undefined
   return (
     <LonePage role="main" className="bg-background">
       <div className="h-full overflow-y-auto overscroll-contain">
@@ -31,7 +33,17 @@ export function Gate() {
               detail="Without it a browser cannot encrypt what goes to your computers."
             />
           ) : !link ? (
-            <Account>{({ email }) => <FirstComputer email={email} />}</Account>
+            <Account>
+              {({ email }) =>
+                isUnsaved ? (
+                  <Entry>
+                    <UnsavedCode email={email} />
+                  </Entry>
+                ) : (
+                  <FirstComputer email={email} />
+                )
+              }
+            </Account>
           ) : link.is === "phone" ? (
             // Loaded again, the page would not know any more what it has scanned.
             <div data-unfinished="" className="contents">
