@@ -210,6 +210,8 @@ export class WebPages {
   /** Linux did not let its own browser start. */
   #isBlocked = false;
   #hasWindow = false;
+  /** Of its own browser, as long as that runs. */
+  #ownPid: number | undefined;
   /** How it stands with the person's own browser, and what gives up on it while it asks them. */
   #link: WebLink | undefined;
   #linking: AbortController | undefined;
@@ -786,6 +788,11 @@ export class WebPages {
     return this.#hasWindow;
   }
 
+  /** The process it is of. */
+  get windowPid(): number | undefined {
+    return this.#hasWindow ? this.#ownPid : undefined;
+  }
+
   /** Opens the window with the web app, or brings it to the front. */
   async openWindow(): Promise<void> {
     if (!hasDesktop())
@@ -1352,6 +1359,7 @@ export class WebPages {
       },
     );
     const running: Running = { id, process, known: new Set(), opening: 0, films: records !== undefined };
+    if (isOwn) this.#ownPid = process.pid;
     if (!isOwn) await process.start();
     else {
       await process.start().catch((error: unknown) => {

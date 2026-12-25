@@ -217,6 +217,11 @@ export function serve(options: ServerOptions) {
     holder: options.holder?.program,
     isOn: () => config.get().computerUse,
     held,
+    kept: {
+      isVeynode: (url) => isVeynode(url),
+      closed: () => config.get().web.closedToAgents,
+      windowPid: () => options.web.windowPid,
+    },
     onChange: (using) => toAll({ event: "computer_use", using }),
   });
   const entry = new McpEntry();

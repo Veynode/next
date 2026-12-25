@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 75;
+export const PROTOCOL_VERSION = 77;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -11,6 +11,8 @@ export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: num
 export const SEARCHES_CHATS = 71;
 /** Since then a page that is watched from elsewhere takes files and gives them: `Veynode.file` and `Veynode.download`. */
 export const PAGE_FILES = 74;
+/** Since then `computer_use` keeps to `closedToAgents` too, where a browser shows its address. */
+export const GUARDS_BROWSERS = 77;
 /**
  * What never changes, whatever is raised: `protocol`, `oldest`, `name` and `update` of `hello`, the event `update`, and
  * the requests `update/check` and `update/now` with their answers, as 0.2.0-beta.12 has them (update.test.ts). With
