@@ -12,6 +12,12 @@
 [data-stack-depth="0"] {
   --stack-page-bg: var(--paper);
 }
+/* How wide the bench is (shell/Sheet.tsx). It changes with each move while its edge is dragged: handed down, it would have
+   the chat and the bench styled again each time. */
+@property --bench {
+  syntax: "*";
+  inherits: false;
+}
 /* How high the line at the top of a page is: a title, or the tabs of the bench beside it. It has 6px over and under its
    buttons, and on a phone 8px. */
 :root {

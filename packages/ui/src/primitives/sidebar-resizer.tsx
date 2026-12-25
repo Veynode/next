@@ -37,13 +37,12 @@ function SidebarResizer({
   const glideUntil = React.useRef(0)
 
   const wrapper = () => ref.current?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')
-  const draw = React.useCallback(
-    (value: number) =>
-      ref.current
-        ?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')
-        ?.style.setProperty("--sidebar-width", sidebarWidth(value)),
-    [],
-  )
+  const draw = React.useCallback((value: number) => {
+    const container = ref.current?.closest<HTMLElement>('[data-slot="sidebar-container"]')
+    // The gap that keeps its room in the page. Each has the width as its own: nothing hands it down.
+    const gap = container?.parentElement?.querySelector<HTMLElement>(':scope > [data-slot="sidebar-gap"]')
+    for (const part of [container, gap]) part?.style.setProperty("--sidebar-width", sidebarWidth(value))
+  }, [])
   React.useLayoutEffect(() => draw(width), [draw, width])
 
   const fit = (value: number) => Math.round(Math.max(min, Math.min(max, window.innerWidth - reserve, value)))
