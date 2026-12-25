@@ -46,6 +46,8 @@ export type Results = {
   "session/picture": PicturePart;
   /** `next`: there are chats that were not searched yet. */
   "session/search": { found: FoundChat[]; next?: SearchedUpTo | undefined };
+  /** Oldest first. `more`: there are older ones, which are not in it. */
+  "session/find": { found: FoundMessage[]; more?: true };
   "session/call": SessionEvent[];
   "session/leave": null;
   "session/prompt": null;
@@ -207,6 +209,8 @@ export type FileEntry = { name: string; folder?: true; ignored?: true };
 
 /** Of a chat, the message that was found: the entry it begins with, when that was, and a line of it. */
 export type FoundChat = { sessionId: string; seq: number; at: number; text: string };
+/** The entry that a message begins with, and when that was. */
+export type FoundMessage = Pick<FoundChat, "seq" | "at">;
 /** The last chat that was searched, by when it was used last. */
 export type SearchedUpTo = { at: number; id: string };
 
