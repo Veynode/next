@@ -714,7 +714,7 @@ export function serve(options: ServerOptions) {
       const { agent, id } = params;
       return sessions.of(agent, id) ?? sessions.add(agent, await history.read(agent, id));
     },
-    "bench/open": (params) => sessions.openTab(params),
+    "bench/open": (params, { data }) => sessions.openTab(params, data.remote !== undefined),
     "bench/close": (params) => {
       sessions.get(params.sessionId).bench.close(params.tabIds);
       return null;
@@ -724,7 +724,7 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "bench/send": (params) => sessions.sendTab(params.sessionId, params.tabId, params.to),
-    "bench/reopen": (params) => sessions.get(params.sessionId).bench.reopen(),
+    "bench/reopen": (params) => sessions.get(params.sessionId).bench.reopen(params.tabId),
     "terminal/create": (params) => sessions.createTerminal(params.agent, params.cwd),
     "terminal/open": async (params, socket) => {
       const { data } = socket;
@@ -742,6 +742,10 @@ export function serve(options: ServerOptions) {
     },
     "terminal/resize": (params, { data }) => {
       data.channels.get(params.channel)?.resize({ cols: params.cols, rows: params.rows });
+      return null;
+    },
+    "terminal/install": async ({ sessionId }) => {
+      await sessions.runInstall(sessionId);
       return null;
     },
     "terminal/restart": async (params) => {

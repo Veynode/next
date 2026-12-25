@@ -59,6 +59,8 @@ export type Session = {
   agent?: string;
   /** A terminal that is there only to sign in to this agent. */
   signsInTo?: string;
+  /** A terminal that is there to install this agent. `runs`: what does it goes on now. */
+  installs?: { agent: string; name: string; runs?: true | undefined } | undefined;
   /** The folder it works in, an absolute path. */
   cwd: string;
   /** Nobody chose a folder: `cwd` is one of its own, empty at first, or the home folder for a terminal. */
@@ -418,6 +420,8 @@ export type Failure = {
   advice?: string | undefined;
   /** Nobody is signed in, or the model needs it, and `agent/sign_in` can change that. */
   canSignIn?: true | undefined;
+  /** The same, but for the agent with this id a terminal beside the chat does it (`bench/open`). */
+  signsInTo?: string | undefined;
   /** When there is more of what is used up. */
   resetsAt?: number | undefined;
 };

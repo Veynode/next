@@ -6,7 +6,7 @@ import { isAbsolute } from "node:path";
 import { nextTitle } from "../bench/terminals";
 import { plainPath } from "../programs";
 import type { SessionRecord, SessionStore } from "../store/session-store";
-import { type AgentProgram, isInTerminal, lineOf } from "./agents";
+import { type AgentProgram, isInTerminal, lineOf, signInLineOf } from "./agents";
 import { type Around, isBusy, type SessionListener } from "./base-session";
 import { Global } from "./global";
 import type { Told } from "./history";
@@ -372,9 +372,21 @@ export class Sessions {
     return this.#typeInTerminal(program?.name ?? "Terminal", program?.cli && `${lineOf(program.cli)}\r`, folder);
   }
 
-  /** `line` installs the agent. The person starts it, who sees it first. */
+  /** `line` installs the agent. The person starts it, who sees it first. One that is there for that already is enough. */
   install(agent: string, line: string): Session {
-    return this.#typeInTerminal(`Install ${this.#nameOf(agent)}`, line);
+    const there = this.list().find(({ installs }) => installs?.agent === agent);
+    if (there) return there;
+    const name = this.#nameOf(agent);
+    return this.#typeInTerminal(`Install ${name}`, line, undefined, { installs: { agent, name } });
+  }
+
+  async runInstall(id: string): Promise<void> {
+    const session = this.get(id);
+    const { installs } = session.session;
+    const line = installs && this.#agents.find(installs.agent)?.install;
+    if (!(session instanceof TerminalSession) || line === undefined)
+      throw new Error("This terminal is not there to install an agent");
+    await session.install(line);
   }
 
   signIn(agent: string, line: string): Session {
@@ -390,7 +402,7 @@ export class Sessions {
     name: string,
     first: string | undefined,
     folder?: string,
-    more?: Pick<Session, "signsInTo">,
+    more?: Pick<Session, "signsInTo" | "installs">,
   ): Session {
     if (folder !== undefined) checkFolder(folder);
     const now = Date.now();
@@ -412,8 +424,8 @@ export class Sessions {
     return session;
   }
 
-  /** Opens a tab beside a session, or goes to the one that is there. */
-  openTab(params: Params<"bench/open">): string | Promise<string> {
+  /** Opens a tab beside a session, or goes to the one that is there. `isAway`: for somebody who is not at this computer. */
+  openTab(params: Params<"bench/open">, isAway = false): string | Promise<string> {
     const session = this.get(params.sessionId);
     const { bench, apps, terminals } = session;
     if (session === this.global && !ALONE.has(params.kind)) throw new Error("This needs a chat");
@@ -430,8 +442,15 @@ export class Sessions {
       return bench.open({ id: `screen-${of}`, kind: "screen", of, name });
     }
     if (params.kind === "file") return session.openFile(params.path, params.instead);
-    if (params.kind === "terminal")
-      return terminals.add(params.instead, params.for === "browser" ? this.#around.web.allowing : undefined);
+    if (params.kind === "terminal") {
+      const { instead, signsInTo } = params;
+      if (signsInTo === undefined)
+        return terminals.add(instead, params.for === "browser" ? this.#around.web.allowing : undefined);
+      const program = this.#programOf(signsInTo);
+      const line = signInLineOf(program, isAway);
+      if (line === undefined) throw new Error(`Nobody knows here how to sign in to ${program.name}`);
+      return terminals.add(instead, `${line}\r`);
+    }
     if (params.kind === "chat") return this.openSide(params.sessionId, params);
     const show = (appId: string, instead?: string) =>
       bench.open({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }, instead);

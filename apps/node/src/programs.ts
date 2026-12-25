@@ -74,6 +74,10 @@ export function shellCommand(): string[] {
   return program ? [program, "-NoLogo"] : [process.env.ComSpec ?? ofWindows("cmd.exe")];
 }
 
+/** A word for a shell, which on Windows is PowerShell. */
+export const quoted = (word: string, windows = isWindows): string =>
+  /^[\w./@:+-]+$/.test(word) ? word : `'${word.replaceAll("'", windows ? "''" : "'\\''")}'`;
+
 /** What the person allows for a program: of an app the app, not the program in it. */
 export const toAllow = (program: string): string => /^.*?\.app(?=\/)/.exec(program)?.[0] ?? program;
 

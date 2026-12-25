@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query"
 import { useMode, usePage } from "@veynode/navigation/react"
 import type { Params } from "@veynode/protocol"
 import { Spinner } from "@veynode/ui"
-import { useRef } from "react"
+import { type ComponentProps, useRef } from "react"
 
 import { nodes, useNodes, usePlace } from "../../data/node"
 import { isPlaceHeld, showsDesktop } from "../../data/nodes"
@@ -70,7 +70,7 @@ export function GlobalPage(fromAbove: FromAbove) {
       ) : front && !isBlank(front.key) ? (
         <InTab {...front} key={front.key} fromAbove={fromAbove} />
       ) : (
-        <Blank />
+        <Blank onReopen={tabs.length === 0 && global.canReopen ? global.reopen : undefined} />
       )}
     </div>
   )
@@ -105,7 +105,7 @@ function useOpeningGlobalTab() {
   }
 }
 /** What can be opened on each of the computers that are there. */
-function Blank() {
+function Blank({ onReopen }: Pick<ComponentProps<typeof BlankPage>, "onReopen">) {
   const { places } = useNodes()
   const { open, opening } = useOpeningGlobalTab()
   const those = places
@@ -126,6 +126,7 @@ function Blank() {
         })}
         opening={opening}
         onOpen={open}
+        onReopen={onReopen}
       />
     )
   return <NotConnected main />

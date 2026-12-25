@@ -1,14 +1,24 @@
 import { type BenchTab, type MainTerminal, readOutput } from "@veynode/protocol";
 
 import type { Bench } from "../bench";
+import { isWindows } from "../programs";
 import { plainText } from "./plain-text";
+import type { Watching } from "./terminal";
 import type { TerminalClient } from "./terminal-client";
 
 const PREFIX = "terminal-";
 const NAME = "Terminal";
 
-/** The terminal that a session is, in no tab. `first`: typed into it once its shell is there. */
-type Main = { id: string; first: string | undefined; onChange: (now: MainTerminal) => void };
+/**
+ * The terminal that a session is, in no tab. `first`: typed into it once its shell is there. `onReturn`: somebody has
+ * pressed Return in it.
+ */
+type Main = {
+  id: string;
+  first: string | undefined;
+  onChange: (now: MainTerminal) => void;
+  onReturn: () => void;
+};
 
 /** A shell that has said nothing more for this long has its prompt there, and listens. */
 const PROMPT_MS = 250;
@@ -20,6 +30,9 @@ const OVER_TIMES = 2;
 /** So many of the last lines say what a secret is asked for. */
 const LAST_LINES = 2;
 const LONGEST_ASK = 500;
+const RETURN = "\r";
+/** Takes away what stands behind the prompt: to its end, and from there back. PowerShell has other keys for it. */
+const CLEAR = isWindows ? "\x1b[F\x1b[1;5H" : "\x05\x15";
 /** A terminal takes no longer line, on a Mac. */
 const LONGEST_LINE = 1000;
 
@@ -37,6 +50,8 @@ export class Terminals {
   readonly #client: TerminalClient;
   readonly #main: Main | undefined;
   #mainEnded = false;
+  /** The pages that show it. */
+  readonly #mainShown = new Set<Watching>();
   /** What is typed into a terminal as soon as its shell is there, once. */
   readonly #first = new Map<string, string>();
 
@@ -74,6 +89,21 @@ export class Terminals {
     if (first === undefined)
       throw new Error("The command is in the terminal already. If it has not run, press Return there");
     if (!first.endsWith("\r")) this.#first.set(tabId, `${first}\r`);
+  }
+
+  /**
+   * Runs a command in the terminal that the session is, where it was typed in at first. It may still stand there, whole
+   * or not: it is typed anew. Where something runs already, that goes on.
+   */
+  async runMain(command: string): Promise<void> {
+    const { id } = this.#main!;
+    const first = this.#first.get(id);
+    if (first === undefined) {
+      if ((await this.get(id).isAtPrompt()) === false) return;
+      const [shown] = this.#mainShown;
+      if (!shown) throw new Error("Nobody has this terminal open");
+      shown.type(new TextEncoder().encode(CLEAR + command + RETURN));
+    } else if (!first.endsWith(RETURN)) this.#first.set(id, first + RETURN);
   }
 
   /** Waits for a command that `run` started. False: it is not known when it is over, or `isWanted` says no. */
@@ -195,12 +225,19 @@ export class Terminals {
             this.#first.delete(id);
           }, PROMPT_MS);
         });
+        const isMain = id === this.#main?.id;
+        if (isMain) this.#mainShown.add(watching);
         const leave = () => {
           // The next page that shows it does it then.
           clearTimeout(quiet);
+          this.#mainShown.delete(watching);
           watching.leave();
         };
-        return { watching: { ...watching, leave }, opened };
+        const type = (bytes: Uint8Array) => {
+          watching.type(bytes);
+          if (isMain && bytes.includes(RETURN.charCodeAt(0))) this.#main?.onReturn();
+        };
+        return { watching: { ...watching, type, leave }, opened };
       },
     };
   }

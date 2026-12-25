@@ -568,6 +568,33 @@ test("a tab that is moved or closed is there at once, and then as the node says"
   expect(shown()).toBe("abc")
 })
 
+test("a closed tab is brought back once the connection is there again, but not when that takes too long", async () => {
+  jest.useFakeTimers()
+  try {
+    const { store, sockets } = setup()
+    store.subscribe(() => {})
+    sockets[0]!.hello()
+    sockets[0]!.onclose?.({ code: 1006 })
+    const back = store.reopenTab("s", "t", Date.now() + 50_000)
+    const late = store.reopenTab("s", "u", Date.now() + 100).catch((error: Error) => error.message)
+    await settled()
+    for (let i = 0; i < 4; i++) {
+      jest.advanceTimersByTime(500)
+      await settled()
+    }
+    expect(await late).toBe("Veynode is not connected")
+    const socket = sockets.at(-1)!
+    socket.hello()
+    await settled()
+    const asked = socket.sent.filter(({ method }) => method === "bench/reopen")
+    expect(asked).toMatchObject([{ params: { sessionId: "s", tabId: "t" } }])
+    socket.say({ id: asked[0]!.id, result: "t" })
+    expect(await back).toBe("t")
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
 test("after a lost connection it asks only for what it does not have", async () => {
   const { store, sockets } = setup()
   store.subscribeSession("s", () => {})

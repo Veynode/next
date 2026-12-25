@@ -10,7 +10,7 @@ type Given = Extract<SessionEntry, { type: "answer" }>["answer"];
 export class QuietSession extends BaseSession {
   readonly #asked = new Map<string, (answer: Given) => void>();
 
-  constructor(around: Around, record: SessionRecord, main?: { id: string; first: string | undefined }) {
+  constructor(around: Around, record: SessionRecord, main?: ConstructorParameters<typeof BaseSession>[2]) {
     super(around, record, main);
     // The node stopped before they were answered.
     for (const { requestId } of this.events.open)

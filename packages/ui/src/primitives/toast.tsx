@@ -61,13 +61,23 @@ export const toast = {
     const id = manager.add({ title, description: detail, timeout: 0, data: { sticker, isBusy: true } })
     return () => manager.close(id)
   },
-  /** Something is gone, and can still be brought back. `onClose`: the time for that is over, or it was. */
-  undo: (title: string, onUndo: () => void, onClose: () => void, { sticker, detail }: ToastAbout = {}) => {
+  /**
+   * Something is gone, and can still be brought back. `onClose`: the time for that is over, or it was. The function that
+   * comes back ends it before. `known`: it takes the place of the one that is there by this id, whose `onClose` is not
+   * called.
+   */
+  undo: (
+    title: string,
+    onUndo: () => void,
+    onClose: () => void,
+    { sticker, detail, known }: ToastAbout & { known?: string } = {},
+  ) => {
     const undo = () => {
       onUndo()
       manager.close(id)
     }
     const id = manager.add({
+      ...(known !== undefined && { id: known }),
       title,
       description: detail,
       type: "undo",
@@ -76,6 +86,7 @@ export const toast = {
       actionProps: { children: "Undo", onClick: undo },
       data: { sticker },
     })
+    return () => manager.close(id)
   },
 }
 

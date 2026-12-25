@@ -15,8 +15,12 @@ afterEach(() => void jest.useRealTimers());
 function setup(first?: string) {
   const typed: string[] = [];
   const ended: string[] = [];
+  const returned: string[] = [];
+  /** Whether the shell waits for a command. */
+  const shell = { rests: true };
   const client = {
     get: () => ({
+      isAtPrompt: () => Promise.resolve(shell.rests),
       watch: (_after: number, _grid: object, send: (output: Uint8Array) => void) => {
         setTimeout(() => send(PROMPT), 10);
         const type = (bytes: Uint8Array) => void typed.push(new TextDecoder().decode(bytes));
@@ -26,13 +30,14 @@ function setup(first?: string) {
     end: (id: string) => void ended.push(id),
   } as unknown as TerminalClient;
   const bench = new Bench([], () => {});
-  const main = first === undefined ? undefined : { id: "main", first, onChange: () => {} };
+  const main =
+    first === undefined ? undefined : { id: "main", first, onChange: () => {}, onReturn: () => returned.push("main") };
   const terminals = new Terminals("/", bench, client, main);
   const show = (id: string) => {
     terminals.get(id).watch(0, GRID, () => {});
     jest.advanceTimersByTime(1000);
   };
-  return { bench, terminals, typed, ended, show };
+  return { bench, terminals, typed, ended, returned, shell, show };
 }
 
 test("a command for the person is typed in once and not started, an agent's own program is started", () => {
@@ -50,6 +55,35 @@ test("a command the person runs is started by the page that shows it, once", () 
   show(id);
   expect(() => terminals.run(id)).toThrow("already");
   expect(typed).toEqual(["bun run dev\r"]);
+});
+
+test("what a session's terminal is there for is typed in anew when it runs, whatever stands behind its prompt", async () => {
+  const { terminals, typed, returned, shell, show } = setup("get it");
+  show("main");
+  await terminals.runMain("get it");
+  expect(typed).toEqual(["get it", expect.stringMatching(/[^\w\s]get it\r$/)]);
+  // It runs still: Return would be an answer to what it asks.
+  shell.rests = false;
+  await terminals.runMain("get it");
+  expect(typed).toHaveLength(2);
+  shell.rests = true;
+  await terminals.runMain("get it");
+  expect(typed).toHaveLength(3);
+  expect(returned).toEqual([]);
+});
+
+test("before the shell is there it is run by the page that shows it, and the person can press Return themselves", async () => {
+  const early = setup("get it");
+  await early.terminals.runMain("get it");
+  early.show("main");
+  expect(early.typed).toEqual(["get it\r"]);
+  const { terminals, returned } = setup("get it");
+  const { watching } = terminals.get("main").watch(0, GRID, () => {});
+  jest.advanceTimersByTime(1000);
+  watching.type(new TextEncoder().encode("x"));
+  expect(returned).toEqual([]);
+  watching.type(new TextEncoder().encode("\r"));
+  expect(returned).toEqual(["main"]);
 });
 
 test("a terminal is taken back only while nobody has seen its command", () => {

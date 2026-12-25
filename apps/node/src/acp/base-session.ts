@@ -114,11 +114,11 @@ export abstract class BaseSession {
   readonly #given = new Set<string>();
   #forget: Timer | undefined;
 
-  /** `main`: the terminal it is, and what is typed into that first. */
+  /** `main`: the terminal it is, what is typed into that first, and what hears that Return was pressed in it. */
   constructor(
     { store, servers, config, terminals, web, listener }: Around,
     record: SessionRecord,
-    main?: { id: string; first: string | undefined },
+    main?: { id: string; first: string | undefined; onReturn: () => void },
   ) {
     this.store = store;
     this.servers = servers;

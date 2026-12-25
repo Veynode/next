@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import type { Params, Session } from "@veynode/protocol"
 import { Action, Actions, fileSticker, SearchInput, Spinner, Sticker } from "@veynode/ui"
+import { Undo2Icon } from "lucide-react"
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useState } from "react"
 
 import { useSession } from "../../data/node"
@@ -14,6 +15,7 @@ import type { AppOffer } from "./offered-apps"
 import { shortAddress } from "./links"
 import { splitPath } from "./paths"
 import { foundQuery } from "./queries"
+import { REOPEN } from "./tab-menu"
 import { useAll } from "./use-all"
 import "./blank.css"
 
@@ -52,12 +54,15 @@ export function BlankPage({
   session,
   opening,
   onOpen,
+  onReopen,
 }: {
   groups: Group[]
   session?: Session
   /** What is on its way: an App's server may have to start first. */
   opening: Params<"bench/open"> | undefined
   onOpen: OnOpen
+  /** Without it no tab was closed just now, or others are there. */
+  onReopen: (() => void) | undefined
 }) {
   const navigator = useAppNavigator()
   const [words, setWords] = useState("")
@@ -128,6 +133,11 @@ export function BlankPage({
           )
         ) : (
           <>
+            {onReopen && (
+              <Actions>
+                <Action icon={<Undo2Icon />} name={REOPEN} onClick={onReopen} />
+              </Actions>
+            )}
             {only ? (
               <>
                 <Tiles title="Open" choices={only.own} />

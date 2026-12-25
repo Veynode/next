@@ -202,6 +202,7 @@ export function BenchPage(fromAbove: FromAbove) {
                           session={session}
                           opening={bench.opening}
                           onOpen={(_, what) => bench.open({ ...what, instead: (pane.front ?? front)?.id })}
+                          onReopen={tabs.length === 0 && bench.canReopen ? bench.reopen : undefined}
                         />
                       )
                     }
