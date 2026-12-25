@@ -16,6 +16,7 @@ on:
         default: Only try
         options:
           - Only try
+          - Beta (npm beta)
           - Testers (npm next)
           - Everybody (npm latest)
       npm:
@@ -114,7 +115,7 @@ jobs:
 
   make:
     needs: [ready, gateway]
-    if: ${{ !failure() && !cancelled() && inputs.npm }}
+    if: ${{ !failure() && !cancelled() && inputs.npm && (!inputs.gateway || needs.gateway.result == 'success') }}
     # The one job that needs a Mac: some of its programs are built with what only Apple has. GitHub often has none free:
     # again.yml then starts it once more, on the Mac that the variable MACS names for that attempt, if it does.
     runs-on: ${{ fromJSON(vars.MACS || '{}')[github.run_attempt] || 'macos-15' }}
@@ -218,7 +219,7 @@ jobs:
         with:
           name: packages
           path: dist
-      - run: bun scripts/release.ts publish ${{ startsWith(inputs.for, 'Everybody') && 'latest' || 'next' }}
+      - run: bun scripts/release.ts publish ${{ startsWith(inputs.for, 'Everybody') && 'latest' || startsWith(inputs.for, 'Testers') && 'next' || 'beta' }}
       - name: Say it on GitHub
         env:
           GH_TOKEN: ${{ github.token }}
@@ -229,8 +230,13 @@ jobs:
 
   # After npm, as its button to update a computer finds nothing before.
   app:
-    needs: [ready, gateway, publish]
-    if: ${{ !failure() && !cancelled() && inputs.app }}
+    needs: [ready, gateway, try, publish]
+    # A job that never got a computer is cancelled, not failed, and what needs it is skipped: so each is asked for by name.
+    if: >-
+      ${{ !failure() && !cancelled() && inputs.app
+      && (!inputs.gateway || needs.gateway.result == 'success')
+      && (!inputs.npm || needs.publish.result == 'success'
+      || (inputs.for == 'Only try' && needs.try.result == 'success')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: ${{ inputs.for != 'Only try' && 'release' || '' }}

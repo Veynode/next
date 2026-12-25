@@ -4,7 +4,7 @@
  *
  *     bun scripts/release.ts make      packs it for every kind of computer into dist: on a Mac with Apple silicon
  *     bun scripts/release.ts try       installs that on this computer as people will, starts it and asks for its page
- *     bun scripts/release.ts publish latest | next   gives it to npm under that name: on GitHub only, so that npm can
+ *     bun scripts/release.ts publish latest | next | beta   gives it to npm under that name: on GitHub only, so that npm can
  *                                      say which commit and which run a version comes from
  *
  * `VEYNODE_SIGN_IDENTITY` is the "Developer ID Application" certificate for the Mac's programs. They work without one
@@ -207,7 +207,7 @@ async function isGiven(kind: string): Promise<boolean> {
 
 async function publish(): Promise<void> {
   const tag = process.argv[3];
-  if (tag !== "latest" && tag !== "next") throw new Error("As what: latest or next?");
+  if (tag !== "latest" && tag !== "next" && tag !== "beta") throw new Error("As what: latest, next or beta?");
   if (!process.env.GITHUB_ACTIONS) throw new Error("Only GitHub publishes: see RELEASES.md");
   // npm tells everybody where the files were that it was given, so it gets them from a folder that is nobody's.
   const work = mkdtempSync(join(tmpdir(), "veynode-publish-"));
