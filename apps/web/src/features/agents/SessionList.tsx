@@ -36,9 +36,9 @@ import { folderName, NO_FOLDER } from "./folder-name"
 import { FoldedFolders } from "./FoldedFolders"
 import { AnswerButton } from "./AnswerButton"
 import { ComputerUseButton } from "./ComputerUseButton"
-import { type Folder, keyOf, statusOf, underIn } from "./folders"
+import { doingOf, endOf, type Folder, keyOf, statusOf, underIn } from "./folders"
 import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
-import { closedAtom, inOrder, movedTo, nested, orderAtom, reordered, unfoldedAtom } from "./order"
+import { byEnd, closedAtom, inOrder, movedTo, nested, orderAtom, reordered, unfoldedAtom } from "./order"
 import { SessionMenuItems } from "./SessionActions"
 import { SessionIcon } from "./SessionIcon"
 import { useSessionLink } from "./session-link"
@@ -85,8 +85,8 @@ type Hands = {
 }
 
 /**
- * The agents' sessions on all computers, by the folder they work in. The newest come first, until the person drags them
- * into another order.
+ * The agents' sessions on all computers, by the folder they work in. The newest folder comes first, and in it the chat that
+ * was done last, until the person drags them into another order.
  */
 export function SessionList() {
   const { places, sessions } = useNodes()
@@ -142,21 +142,23 @@ export function SessionList() {
     if (folder) folder.inside.push(session)
     else byKey.set(key, { key, place, inside: [session] })
   }
-  const sorted = (name: string, ids: string[], kept: string[]) => inOrder(ids, drag?.list === name ? drag.ids : kept)
-  const folders = sorted(FOLDERS, [...byKey.keys()], order.folders).map((key): Folder => {
+  const dragged = (name: string) => (drag?.list === name ? drag.ids : undefined)
+  const folders = inOrder([...byKey.keys()], dragged(FOLDERS) ?? order.folders).map((key): Folder => {
     const { place, inside } = byKey.get(key)!
     const byId = new Map(inside.map((session) => [session.id, session]))
     const under = underIn(byId)
-    const ids = nested(sorted(key, [...byId.keys()], order.chats[key] ?? []), under)
+    const ends = new Map(inside.map((session) => [session.id, endOf(session)]))
+    const held = dragged(key)
+    const ids = nested(held ? inOrder([...byId.keys()], held) : byEnd(ends, order.chats[key]), under)
     return { key, place, under, inside: ids.map((id) => byId.get(id)!) }
   })
 
-  const keep = (name: string, ids: string[]) =>
-    setOrder(
-      name === FOLDERS
-        ? { ...order, folders: reordered(order.folders, ids) }
-        : { ...order, chats: { ...order.chats, [name]: ids } },
-    )
+  const keep = (name: string, ids: string[]) => {
+    if (name === FOLDERS) return setOrder({ ...order, folders: reordered(order.folders, ids) })
+    // Of the chats and not of this device's clock: their computer may have another time.
+    const at = Math.max(0, ...(byKey.get(name)?.inside.map(endOf) ?? []))
+    setOrder({ ...order, chats: { ...order.chats, [name]: { at, ids } } })
+  }
   /** One whose page is open is there in any case. */
   const shownIn = ({ inside, under }: Folder) =>
     inside.filter(({ id }) => !under.has(id) || id === open || unfolded.includes(under.get(id)!))
@@ -386,7 +388,7 @@ const SessionRow = memo(function SessionRow(props: {
   const { session, node, online, open, uses, folder, hands, linkTo } = props
   const phone = useMode() === "stack"
   // What it does now, nobody knows without the node.
-  const status = online ? session.status : "idle"
+  const status = online ? doingOf(session) : "idle"
   const asks = phone && status === "waiting"
   const [renaming, setRenaming] = useState(false)
   const lift = useLift({ axis: "y", onLift: () => hands.lift(folder), onDrop: (keep) => hands.drop(folder, keep) })

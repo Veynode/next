@@ -14,7 +14,7 @@ import {
 } from "@veynode/ui"
 
 import { FolderIcon } from "../../shell/FolderIcon"
-import { type Folder, nameOf, statusOf } from "./folders"
+import { doingOf, type Folder, nameOf, statusOf } from "./folders"
 import { SessionIcon } from "./SessionIcon"
 import type { useSessionLink } from "./session-link"
 import { StatusMark } from "./StatusMark"
@@ -79,7 +79,7 @@ export function FoldedFolders({ folders, open, linkTo, onUnfold }: FoldedFolders
                       >
                         <SessionIcon session={session} size={16} />
                         <span className="min-w-0 flex-1 truncate">{session.title}</span>
-                        {isOnline && session.status !== "idle" && <StatusMark status={session.status} />}
+                        {isOnline && doingOf(session) !== "idle" && <StatusMark status={doingOf(session)} />}
                       </DropdownMenuItem>
                     ))}
                     {inside.length > MOST && (

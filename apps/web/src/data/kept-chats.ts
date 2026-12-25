@@ -29,17 +29,20 @@ export const keptChats = {
 
   /** What a chat does is left out: nobody knows that while its computer is away. */
   keep(computerId: string, { sessions, folderIcons, config: { icon, name }, hasDesktop }: KeptChats): void {
-    const rows = sessions.map(({ id, agent, cwd, noFolder, title, icon, createdAt, archivedAt, startedBy }) => ({
-      id,
-      agent,
-      cwd,
-      noFolder,
-      title,
-      icon,
-      createdAt,
-      archivedAt,
-      startedBy,
-    }))
+    const rows = sessions.map(
+      ({ id, agent, cwd, noFolder, title, icon, createdAt, endedAt, archivedAt, startedBy }) => ({
+        id,
+        agent,
+        cwd,
+        noFolder,
+        title,
+        icon,
+        createdAt,
+        endedAt,
+        archivedAt,
+        startedBy,
+      }),
+    )
     try {
       localStorage.setItem(PREFIX + computerId, JSON.stringify({ sessions: rows, folderIcons, icon, name, hasDesktop }))
     } catch {

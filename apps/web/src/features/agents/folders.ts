@@ -22,10 +22,17 @@ export function underIn(inside: ReadonlyMap<string, Session>): ReadonlyMap<strin
 /** Each session without a folder has one of its own; to the person they are together. */
 export const keyOf = ({ id }: Place, { cwd, noFolder }: Session): string => `${id ?? ""} ${noFolder ? NO_FOLDER : cwd}`
 
+/** What a chat does, as a list shows it: it still works while something of its own does in the background. */
+export const doingOf = ({ status, background }: Session): SessionStatus =>
+  status === "idle" && background ? "running" : status
+
+/** When a chat was last done. One that never was has when it began: that stays as it is while it works. */
+export const endOf = ({ endedAt, createdAt }: Session): number => endedAt ?? createdAt
+
 /** What the chats of a folder do, as far as the person has to know it: one that waits for them comes first. */
 export function statusOf({ place, inside }: Pick<Folder, "place" | "inside">): SessionStatus {
   if (place.view.status !== "online") return "idle"
-  const all = inside.map(({ status }) => status)
+  const all = inside.map(doingOf)
   return (["waiting", "running"] as const).find((status) => all.includes(status)) ?? "idle"
 }
 

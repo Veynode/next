@@ -1499,6 +1499,32 @@ test("what the agent does in the background can be seen and stopped, and is over
   expect(await tasks()).toEqual([]);
 });
 
+test("a chat is done only once what its agent does in the background is over, too", async () => {
+  const { ask, begin, until } = await browser();
+  const sessionId = await begin("background");
+  const rested = (background: true | undefined) =>
+    until((m) =>
+      "event" in m && m.event === "session" && m.session.status === "idle" && m.session.background === background
+        ? m.session
+        : undefined,
+    );
+  expect((await rested(true)).endedAt).toBeUndefined();
+  await ask("session/stop_task", { sessionId, taskId: "t1" });
+  expect((await rested(undefined)).endedAt).toBeNumber();
+});
+
+test("what a chat did in the background is over after a restart, and the chat is done", async () => {
+  const { begin, until } = await browser();
+  await begin("background");
+  await until((m) => ("event" in m && m.event === "session" && m.session.background ? true : undefined));
+  await until((m) => ("event" in m && m.event === "session" && m.session.status === "idle" ? true : undefined));
+  await node.stop();
+  node = start();
+  const [session] = (await browser()).hello.sessions;
+  expect(session!.background).toBeUndefined();
+  expect(session!.endedAt).toBe(session!.updatedAt);
+});
+
 test("an agent nobody uses is stopped, but not while it does something in the background", async () => {
   const { ask, begin, entry } = await browser();
   const hour = 60 * 60_000;

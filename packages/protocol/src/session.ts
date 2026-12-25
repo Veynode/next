@@ -76,8 +76,15 @@ export type Session = {
    * started its command.
    */
   takeover?: (Takeover & { requestId: string; runs?: true | undefined }) | undefined;
+  /**
+   * An agent or a workflow of its own goes on in the background, also while it is `idle`. Not said of a command alone:
+   * that may be a server, which never ends.
+   */
+  background?: true | undefined;
   createdAt: number;
   updatedAt: number;
+  /** When it last had nothing left to do, in the background neither. */
+  endedAt?: number | undefined;
   /** Since when the person has it put away: it is among the archived ones, until something happens in it again. */
   archivedAt?: number | undefined;
   /** A side chat of that session: it is in a tab there, and in no list. */
