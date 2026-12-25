@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
+import { download } from "./download";
 import { purlOf } from "./sbom";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -118,7 +119,7 @@ function folderOf(name: string, from: string): string {
 
 async function licenceOfCrate(name: string, version: string): Promise<{ licence?: string | undefined; text: string }> {
   const crate = new Bun.Archive(
-    await (await at(`https://static.crates.io/crates/${name}/${version}/download`)).bytes(),
+    await (await download(`https://static.crates.io/crates/${name}/${version}/download`)).bytes(),
   );
   const files = [...(await crate.files())].map(([path, file]) => ({ name: path.split("/").slice(1).join("/"), file }));
   const about = Bun.TOML.parse(await files.find((file) => file.name === "Cargo.toml")!.file.text());
@@ -129,13 +130,4 @@ async function licenceOfCrate(name: string, version: string): Promise<{ licence?
   return { licence, text: [`Licence: ${license ?? "see below"}`, ...(await Promise.all(texts))].join("\n\n") };
 }
 
-async function at(url: string, tries = 3): Promise<Response> {
-  const response = await fetch(url).catch(async (error: unknown) => {
-    if (tries === 1) throw error;
-    await Bun.sleep(1000);
-    return at(url, tries - 1);
-  });
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
-  return response;
-}
-const textAt = async (url: string) => (await at(url)).text();
+const textAt = async (url: string) => (await download(url)).text();

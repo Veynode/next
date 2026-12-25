@@ -16,6 +16,7 @@ import { buildMacApps } from "./build-mac-apps";
 import { buildHolders } from "./build-holder";
 import { buildScreenRelay } from "./build-screen-relay";
 import { buildWindowKeys } from "./build-window-keys";
+import { download } from "./download";
 
 const dist = resolve(process.argv[2] ?? "");
 /** The kind of computer it is for, as in `VEYNODE_TARGET=bun-linux-x64-baseline`. */
@@ -65,8 +66,7 @@ async function agentBrowser(): Promise<Blob> {
   const lock = readFileSync(join(import.meta.dir, "../bun.lock"), "utf8");
   const [, version, sum] = lock.match(new RegExp(`"${name}": \\["${name}@([^"]+)", "", .*"sha512-([^"]+)"\\]`)) ?? [];
   if (!version || !sum) throw new Error(`bun.lock has no ${name}`);
-  const response = await fetch(`https://registry.npmjs.org/${name}/-/${name.split("/")[1]}-${version}.tgz`);
-  if (!response.ok) throw new Error(`${name}: ${response.status}`);
+  const response = await download(`https://registry.npmjs.org/${name}/-/${name.split("/")[1]}-${version}.tgz`);
   const bytes = await response.bytes();
   if (new Bun.CryptoHasher("sha512").update(bytes).digest("base64") !== sum)
     throw new Error(`${name} is not what bun.lock says`);
