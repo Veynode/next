@@ -135,6 +135,31 @@ test("what only reads is asked for once for its server, and all else for each to
   expect(did).toHaveLength(5);
 });
 
+test("a yes for this time is for one call, and not for the same one beside it or one that was given up", async () => {
+  const gone = new AbortController();
+  const [given, ...both] = [use("send", {}, { signal: gone.signal }), use("send"), use("send")];
+  const first = await question();
+  gone.abort(new Error("Given up"));
+  expect(await given).toBe("Given up");
+  first.answer("once");
+  const second = await question();
+  expect(did).toHaveLength(1);
+  second.answer("no");
+  expect((await Promise.all(both)).map((said) => said.includes("did not allow"))).toEqual([false, true]);
+  expect(did).toHaveLength(1);
+});
+
+test("what is allowed when the agent may soon give up is done with its next call, without another question", async () => {
+  const send = use("send");
+  const { answer } = await question();
+  setSystemTime(Date.now() + 40_000);
+  answer("once");
+  expect(await send).toContain("Do the same again");
+  expect(did).toEqual([]);
+  expect(await use("send")).toBe("image");
+  expect(asked).toEqual([]);
+});
+
 test("a server that took the name of another one is asked for anew", async () => {
   const look = use("look");
   (await question()).answer("always");

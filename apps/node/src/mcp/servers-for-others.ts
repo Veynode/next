@@ -3,8 +3,9 @@ import type { AppResult, AppView, Params, ServerTools } from "@veynode/protocol"
 import type { McpServer } from "./server";
 import type { McpServers } from "./servers";
 
+type Call = { stop: AbortController; server: McpServer; by: "agent" | "person" };
 /** What came by one connection: the calls that run, by their ids, and what is held for the agent of each session. */
-type There = { calls: Map<string, AbortController>; held: Map<string, Set<McpServer>> };
+type There = { calls: Map<string, Call>; held: Map<string, Set<McpServer>> };
 type Asked = Pick<Params<"server/tools">, "name" | "by">;
 
 /**
@@ -56,7 +57,7 @@ export class ServersForOthers<Line> {
       this.#onWork(call, true);
     }
     const stop = new AbortController();
-    there.calls.set(call, stop);
+    there.calls.set(call, { stop, server, by });
     try {
       return await server.call(tool, args, { signal: stop.signal });
     } finally {
@@ -67,7 +68,7 @@ export class ServersForOthers<Line> {
 
   /** Only one that came by the same connection. */
   cancel(line: Line, call: string): void {
-    this.#lines.get(line)?.calls.get(call)?.abort();
+    this.#lines.get(line)?.calls.get(call)?.stop.abort();
   }
 
   /** The agent of that session has ended. */
@@ -79,11 +80,22 @@ export class ServersForOthers<Line> {
     for (const server of servers) server.letGo(servers);
   }
 
+  /** The person has closed this server to agents there: what they have under way in it ends. */
+  close(name: string): void {
+    const server = this.#servers.get(name);
+    for (const { calls, held } of this.#lines.values()) {
+      for (const one of calls.values())
+        if (one.server === server && one.by === "agent")
+          one.stop.abort(new Error(`The person has closed ${name} to agents on other computers`));
+      for (const servers of held.values()) if (servers.delete(server)) server.letGo(servers);
+    }
+  }
+
   /** That computer is gone, and nobody waits for anything any more. */
   left(line: Line): void {
     const there = this.#lines.get(line);
     if (!there) return;
-    for (const stop of there.calls.values()) stop.abort();
+    for (const { stop } of there.calls.values()) stop.abort();
     for (const sessionId of there.held.keys()) this.letGo(line, sessionId);
     this.#lines.delete(line);
   }

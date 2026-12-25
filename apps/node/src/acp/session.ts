@@ -1752,6 +1752,7 @@ export class AgentSession extends BaseSession implements Correspondent {
         onlyReads: this.#parent !== undefined,
         hidden,
         readChat: (id) => this.#readChat(id),
+        nameOf: (of) => this.apps.nameOf(of),
         ...(!this.#parent && {
           handOver: (takeover: Takeover) => this.#handOver(takeover),
           askSecret: {

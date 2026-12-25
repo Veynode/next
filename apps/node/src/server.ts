@@ -1030,6 +1030,7 @@ export function serve(options: ServerOptions) {
     },
     "server/share": ({ name, on }) => {
       servers.share(name, on);
+      if (!on) serversForOthers.close(name);
       return null;
     },
     "server/sign_in": (params) => servers.signIn(params),

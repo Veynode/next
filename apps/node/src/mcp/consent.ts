@@ -6,9 +6,9 @@ import { Allowances } from "./allowances";
 export type Ask = (title: string, text: string, options: PermissionOption[]) => Promise<string | undefined>;
 /**
  * `always`: what "always" allows, when that is more than this or needs other words where the person can take it back.
- * `once`: it can be allowed for this time only. `"always"`: and for no longer than that. `yes`: what the button says that
- * allows it once. `about`: without it, an app of a computer. `bypassed`: nobody is asked while the person lets the agent
- * do all without a question.
+ * `once`: it can be allowed for this time only. `"always"`: and for no longer than that. `yes`: what the button says
+ * that allows it once. `single`: that is for one call, and not for all that wait beside each other. `about`: without
+ * it, an app of a computer. `bypassed`: nobody is asked while the person lets the agent do all without a question.
  */
 export type Need = {
   id: string;
@@ -17,6 +17,7 @@ export type Need = {
   once: boolean | "always";
   always?: Pick<Allowed, "id" | "title" | "site" | "isYours" | "server" | "of">;
   yes?: string;
+  single?: true;
   about?: Allowed["about"];
   bypassed?: true;
 };
@@ -33,7 +34,7 @@ type Answer = "allowed" | "declined" | "closed";
 export class Consent {
   readonly #allowances: Allowances;
   readonly #declined = new Set<string>();
-  /** Allowed for one time, by an answer that came when no call waited for it any more. */
+  /** Allowed for one time, by an answer that no call has taken yet. */
   readonly #kept = new Set<string>();
   readonly #asking = new Map<string, { answer: Promise<Answer>; waiting: number }>();
   /** Not asked for, as the person has chosen that. It holds for as long as they do. */
@@ -62,8 +63,12 @@ export class Consent {
     return this.#allowances.has(id) || (this.isBypassed() && this.#bypassed.has(id));
   }
 
-  /** Passes when the person allows it, now or before. Calls beside each other wait for the same answer. */
-  async get(ask: Ask, need: Need, ms = ANSWER_MS): Promise<void> {
+  /**
+   * Passes when the person allows it, now or before. Calls beside each other wait for the same answer. `signal`: the
+   * agent has given the call up, and an answer is not for that one any more.
+   */
+  async get(ask: Ask, need: Need, ms = ANSWER_MS, signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
     const { id, always } = need;
     if (always && this.has(always.id)) return;
     if (this.#allowances.has(id) || this.#kept.delete(id)) return;
@@ -71,22 +76,28 @@ export class Consent {
     if (this.#declined.has(id)) throw new Error(DECLINED);
     const asked = this.#asking.get(id) ?? this.#ask(ask, need);
     asked.waiting++;
-    let timer: Timer | undefined;
-    const late = new Promise<undefined>((resolve) => {
-      timer = setTimeout(() => resolve(undefined), ms);
+    const until = Date.now() + ms;
+    const late = Promise.withResolvers<undefined>();
+    const timer = setTimeout(() => late.resolve(undefined), ms);
+    const giveUp = () => late.reject(signal?.reason);
+    signal?.addEventListener("abort", giveUp, { once: true });
+    const answer = await Promise.race([asked.answer, late.promise]).finally(() => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", giveUp);
+      asked.waiting--;
     });
-    const answer = await Promise.race([asked.answer, late]).finally(() => clearTimeout(timer));
-    asked.waiting--;
     if (answer === undefined)
       throw new Error(
         "The person has not answered yet. Do the same again: it waits for the answer to the same question",
       );
     if (answer !== "allowed") throw new Error(answer === "declined" ? DECLINED : CLOSED);
+    // The first of them takes it, and the next one asks again.
+    if (need.single) await this.get(ask, need, Math.max(until - Date.now(), 0), signal);
   }
 
   #ask(
     ask: Ask,
-    { id, title, text, once, always = { id, title }, yes = "Allow", about = "computer" }: Need,
+    { id, title, text, once, always = { id, title }, yes = "Allow", about = "computer", single }: Need,
   ): { answer: Promise<Answer>; waiting: number } {
     const answer = ask(title, text, [
       ...(once ? [{ optionId: "once", name: yes, kind: "allow_once" as const }] : []),
@@ -106,7 +117,7 @@ export class Consent {
         const isAllowed = chosen === "once" || (chosen === "always" && once !== "always");
         if (!isAllowed) this.#declined.add(id);
         else if (chosen === "always") this.#allowances.allow({ ...always, about });
-        else if (asked.waiting === 0) this.#kept.add(id);
+        else if (asked.waiting === 0 || single) this.#kept.add(id);
         return isAllowed ? "allowed" : "declined";
       })
       .finally(() => this.#asking.delete(id));

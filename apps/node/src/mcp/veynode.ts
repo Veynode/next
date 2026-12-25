@@ -57,6 +57,8 @@ type Beside = {
   hidden: Hidden;
   /** What was said in another chat, by its id. An error says why the agent may not know. */
   readChat: (id: string) => Promise<string>;
+  /** What another computer is called, by its id. Undefined for one that is gone. */
+  nameOf: (of: string) => string | undefined;
   /** Shows the person what they are to do by hand. Their next prompt says how it went. */
   handOver?: (takeover: Takeover) => void;
   /** Asks the person for a secret the agent does not get to see. Their next prompt says whether it is in its place. */
@@ -133,11 +135,11 @@ Protocol), and call add_agent.`;
 
 /** Veynode's own server, by which an agent knows where it works and has the tabs beside its session. */
 export function veynodeServer(beside: Beside): OwnServer {
-  const { bench, terminals, servers, pages, onlyReads, hidden, readChat, computer = [], remote = [] } = beside;
+  const { bench, terminals, servers, pages, onlyReads, hidden, readChat, nameOf, computer = [], remote = [] } = beside;
   const { handOver, askSecret, offerServer, offerAgent, house, office } = beside;
   const hasScreen = hasDesktop();
   /** A tab as the agent gets to know it, by the names `open_tab` has. */
-  const told = (tab: BenchTab): { id: string; kind: string; title?: string } => {
+  const told = (tab: BenchTab): { id: string; kind: string; title?: string; computer?: string } => {
     const { id } = tab;
     if (tab.kind === "own") return { id, kind: tab.app };
     if (tab.kind === "file") return { id, kind: tab.kind, title: tab.path };
@@ -149,6 +151,8 @@ export function veynodeServer(beside: Beside): OwnServer {
       const title = pages.web.isClosed(hostname) ? hostname : `${tab.title ?? ""} ${withoutSecrets(tab.url)}`.trim();
       return { id, kind: tab.kind, title };
     }
+    if (tab.kind === "app" && tab.of !== undefined)
+      return { id, kind: tab.kind, title: tab.title, computer: nameOf(tab.of) ?? "one that is gone" };
     return "title" in tab ? { id, kind: tab.kind, title: tab.title } : { id, kind: tab.kind };
   };
   const own = [

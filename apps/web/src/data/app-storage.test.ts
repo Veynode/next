@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { AppStorage } from "./app-storage"
+import { AppStorage, appsGone } from "./app-storage"
 
 test("what an App keeps is there the next time, and many changes are few writes", async () => {
   const there = new Map<string, unknown>([["pdf", { page: "3" }]])
@@ -29,4 +29,16 @@ test("what an App keeps is there the next time, and many changes are few writes"
   expect(next.of("pdf")).toEqual({ page: "50" })
   await next.open("map")
   expect(next.of("map")).toEqual({})
+})
+
+test("what is kept goes with the computer of the chat, and with that of the server", () => {
+  const kept = [
+    "main notes",
+    "main mini:notes",
+    "studio notes",
+    "studio mini:notes",
+    "studio laptop:notes",
+    "mini notes",
+  ]
+  expect(appsGone(kept, "main", "laptop", ["studio"])).toEqual(["main mini:notes", "studio mini:notes", "mini notes"])
 })

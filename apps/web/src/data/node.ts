@@ -720,6 +720,14 @@ export function usePlaceAt(of: string | undefined): Place | undefined {
   return useSyncExternalStore(nodes.subscribe, read, read)
 }
 
+const namesNow = () => JSON.stringify(nodes.view().places.map(({ device, name }) => [device, name]))
+/** What the computers are called, by the ids that others know them by. Another one only when a name is. */
+export function useNameOf(): (of: string) => string | undefined {
+  const names = useSyncExternalStore(nodes.subscribe, namesNow, namesNow)
+  const all = new Map(JSON.parse(names) as [string | null, string][])
+  return (of) => all.get(of)
+}
+
 /** A chat by its id, also one that is in no list. */
 export function useAnySession(sessionId: string): Session | undefined {
   const { sessions, sides } = usePlace(sessionId).view

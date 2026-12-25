@@ -16,17 +16,20 @@ let opened: UseStore | undefined
 /** IndexedDB, not `localStorage`: the Apps would take that from Veynode. */
 const box = () => (opened ??= createStore(`${KEPT_AS}apps`, "apps"))
 
-/** Forgets what the Apps of every other computer kept, also in the chats of this one, whose place is called `own`. */
-export async function onlyAppsOf(own: string, others: string[]): Promise<void> {
-  const isGone = (key: string) => {
+/** What there is besides the Apps of these computers and in their chats. `own`, `device`: the page's own place and its id. */
+export const appsGone = (kept: string[], own: string, device: string | undefined, others: string[]): string[] =>
+  kept.filter((key) => {
     const at = key.indexOf(" ")
     const computer = key.slice(0, at)
-    if (computer !== own) return !others.includes(computer)
     const { of } = serverOfKey(key.slice(at + 1))
-    return of !== undefined && !others.includes(of)
-  }
+    const isThere = of === undefined || of === device || others.includes(of)
+    return !isThere || (computer !== own && !others.includes(computer))
+  })
+
+/** Forgets that. */
+export async function onlyAppsOf(...those: [own: string, device: string | undefined, others: string[]]): Promise<void> {
   try {
-    const gone = (await keys<string>(box())).filter(isGone)
+    const gone = appsGone(await keys<string>(box()), ...those)
     if (gone.length > 0) await delMany(gone, box())
   } catch {
     // There are none.

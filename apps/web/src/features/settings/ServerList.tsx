@@ -8,6 +8,7 @@ import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
+import { useOnlyControlled } from "../../shell/account"
 import { AppIcon } from "../../shell/AppIcon"
 import { appMicrophonesAtom, microphoneKey } from "../../shell/app-microphones"
 import { useServerSignIn, whyNoSignIn } from "../../shell/server-sign-in"
@@ -65,7 +66,10 @@ function Server({ place, server }: { place: Place; server: McpServerInfo }) {
   const connect = useMutation(nodeMutation("server/connect", node))
   const set = useMutation(nodeMutation("server/switch", node))
   const share = useMutation(nodeMutation("server/share", node))
-  const hasOthers = useNodes().places.length > 1 && place.view.protocol >= SERVERS_ELSEWHERE_SINCE
+  const isAlone = useNodes().places.length === 1
+  // One that is only controlled hears of no others, and they use it all the same.
+  const isControlled = useOnlyControlled()
+  const hasOthers = (!isAlone || isControlled) && place.view.protocol >= SERVERS_ELSEWHERE_SINCE
   const { signIn, isPending } = useServerSignIn(place)
   const [microphones, setMicrophones] = useAtom(appMicrophonesAtom)
   const key = microphoneKey(place, name)

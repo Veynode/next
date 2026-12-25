@@ -141,6 +141,24 @@ test("a call that is given up here is given up there too, and one that has not l
   expect(cancel!.params.call).toBe(asked!.params.call);
 });
 
+test("a line stays while a server there may keep something for an agent, and rests once that has ended", async () => {
+  const call = mini().callServer({ name: "notes", sessionId: "a", by: "agent", tool: "add", arguments: {} });
+  hello();
+  await settled();
+  const answer = () => say({ id: ways[0]!.heard.at(-1)!.id, result: { content: [] } });
+  answer();
+  await call;
+  jest.advanceTimersByTime(600_000);
+  expect(ways[0]!.isClosed).toBe(false);
+  mini().letGo("a");
+  await settled();
+  expect(ways[0]!.heard.at(-1)!.method).toBe("server/let_go");
+  answer();
+  await settled();
+  jest.advanceTimersByTime(90_000);
+  expect(ways[0]!.isClosed).toBe(true);
+});
+
 test("no two computers have the same name", () => {
   computers = ["mac", "Mini", "mini"].map((name, i) => ({ id: `${i}abcdef`, name, online: true }));
   expect(others.all("Mac").map(({ name }) => name)).toEqual(["mac (0abc)", "Mini", "mini (2abc)"]);

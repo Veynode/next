@@ -8,6 +8,7 @@ import {
   computerMentionOf,
   DESKTOP_MENTION,
   mentionOf,
+  SERVERS_ELSEWHERE_SINCE,
 } from "@veynode/protocol"
 import { Sticker } from "@veynode/ui"
 import { type ComponentProps, useMemo, useState } from "react"
@@ -82,8 +83,10 @@ export function useMentions(
     })
   for (const other of isSide ? [] : places) {
     const name = computerMentionOf(other.name)
-    const { status, hasDesktop, config: its } = other.view
-    const isReady = status === "online" && hasDesktop !== false && its.computerUse
+    const { status, hasDesktop, config: its, servers: theirs } = other.view
+    const hasTools =
+      view.protocol >= SERVERS_ELSEWHERE_SINCE && theirs.some(({ shared, switchedOff }) => shared && !switchedOff)
+    const isReady = status === "online" && (hasTools || (hasDesktop !== false && its.computerUse))
     if (!name || other.id === place.id || !isReady || offered.some((one) => one.name === name)) continue
     offered.push({ name, detail: "Another computer", icon: <ComputerIcon place={other} size={SIZE} /> })
   }

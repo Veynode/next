@@ -21,8 +21,9 @@ type Options = {
 };
 
 /**
- * A line ends when no agent here has asked anything over it for so long. With it ends what an agent has there, so it is
- * longer than the minute after which an unused screen is free again.
+ * A line ends when no agent here has asked anything over it for so long. With it ends what an agent has there, so it
+ * is longer than the minute after which an unused screen is free again. An MCP server there may keep something for an
+ * agent for as long as that runs, and so does its line.
  */
 const REST_MS = 90_000;
 /** So long an agent waits to hear whether it may use the apps there. */
@@ -78,6 +79,7 @@ export class Others {
         callServer: async (params, signal) => {
           const line = await toServers();
           signal?.throwIfAborted();
+          if (params.by === "agent") line.users.add(params.sessionId);
           const call = crypto.randomUUID();
           const stopped = Promise.withResolvers<never>();
           const stop = () => {
@@ -90,11 +92,10 @@ export class Others {
           );
         },
         // With a line that has ended they were let go of already.
-        letGo: (sessionId) =>
-          void this.#lines
-            .get(id)
-            ?.ask("server/let_go", { sessionId })
-            .catch(() => {}),
+        letGo: (sessionId) => {
+          const line = this.#lines.get(id);
+          if (line?.users.delete(sessionId)) line.ask("server/let_go", { sessionId }).catch(() => {});
+        },
       };
     });
   }
@@ -137,6 +138,8 @@ class Line {
   #noServers: string | undefined;
   /** These, as it said last. */
   servers: McpServerInfo[] = [];
+  /** The sessions here for whose agents one of these may keep something. */
+  readonly users = new Set<string>();
   /** Why they cannot now. */
   #why: string | undefined;
   #last = 0;
@@ -202,7 +205,7 @@ class Line {
       return await work();
     } finally {
       this.#busy--;
-      if (this.#busy === 0 && !this.#ended) this.#rest = setTimeout(() => this.end(), REST_MS);
+      if (this.#busy === 0 && this.users.size === 0 && !this.#ended) this.#rest = setTimeout(() => this.end(), REST_MS);
     }
   }
 

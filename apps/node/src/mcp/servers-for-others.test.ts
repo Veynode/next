@@ -70,3 +70,12 @@ test("a call ends with a word of its own computer only, or with the line, and wh
   expect(await Promise.all([studio, person])).toEqual(["Given up", "Given up"]);
   expect([holders.size, servers.isAtWork]).toEqual([0, false]);
 });
+
+test("a server that is closed to agents ends what they do in it, and not what the person does", async () => {
+  info = { shared: true, status: "ready" };
+  const agent = call("mini", 1);
+  void call("mini", 2, { by: "person", call: "2" });
+  servers.close("notes");
+  expect(await agent).toBe("Given up");
+  expect([running.get(2)!.aborted, holders.size]).toEqual([false, 0]);
+});

@@ -145,7 +145,7 @@ export class Nodes {
 
   /** The others are those that this computer's node tells of. */
   #follow(): void {
-    const { status, computers } = this.#own.view()
+    const { status, computers, here } = this.#own.view()
     // Not before it has said which there are.
     if (status === "online" && computers !== this.#known) {
       this.#known = computers
@@ -153,7 +153,7 @@ export class Nodes {
       keptChats.only(ids)
       void onlyTalksOf([OWN, ...ids])
       void import("./app-storage").then(
-        ({ onlyAppsOf }) => onlyAppsOf(OWN, ids),
+        ({ onlyAppsOf }) => onlyAppsOf(OWN, here, ids),
         () => {},
       )
       // Whoever uses this browser next has nothing to do with what was written to computers that are gone.

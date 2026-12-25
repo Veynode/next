@@ -88,7 +88,9 @@ function allowedIn({ events }: Kept): Map<string, Allowed> {
 /** What Apps were allowed before there was an entry for it: only the question and its answer say so. */
 function before(events: Kept["events"]): Allowed[] {
   const apps = new Map<string, { title: string; server: string }>();
-  for (const event of events("app")) if (event.type === "app") apps.set(event.app.id, event.app);
+  // None is of another computer: there was an entry for it before those were.
+  for (const event of events("app"))
+    if (event.type === "app" && event.app.of === undefined) apps.set(event.app.id, event.app);
   if (apps.size === 0) return [];
   const asked = new Map<string, Allowed>();
   const allowed: Allowed[] = [];

@@ -18,6 +18,8 @@ export const USE_REMOTE_TOOL = "use_remote_tool";
 
 /** A server that starts for the first time may take longer, and agents give up a call after a minute. */
 const TOOLS_MS = 25_000;
+/** After so long a tool does not begin any more: the agent could give it up half done. */
+const LATE_MS = 30_000;
 /** How much of what a tool is for stands in the list of all. */
 const SHORT = 120;
 /** How an agent may call this computer, where its name says nothing. */
@@ -133,12 +135,13 @@ export class RemoteTools {
           );
         mayGoOn();
         // The agent has to hear in time that nobody has answered.
-        await consent.get(
-          this.#user.ask,
-          needFor(its.server, tool, args, there),
-          Math.max(began + ANSWER_MS - Date.now(), 0),
-        );
+        const need = needFor(its.server, tool, args, there);
+        await consent.get(this.#user.ask, need, Math.max(began + ANSWER_MS - Date.now(), 0), signal);
         mayGoOn();
+        if (Date.now() - began > LATE_MS) {
+          if (!consent.has(need.always.id) && !consent.has(need.id)) consent.keep(need.id);
+          throw new Error("This may be done, but it took too long until it could begin. Do the same again now");
+        }
         return saidBy(
           await this.#user.apps.run(its.server, name, args, {
             ...(signal && { signal }),
@@ -226,7 +229,7 @@ async function infoOf(there: OtherComputer, name: string): Promise<McpServerInfo
 }
 
 /** What the person is asked: once for all that only reads on a server, and else for each tool with what goes to it. */
-function needFor(server: ServerElsewhere, tool: Tool, args: Record<string, unknown>, there: OtherComputer): Need {
+function needFor(server: ServerElsewhere, tool: Tool, args: Record<string, unknown>, there: OtherComputer) {
   const its = { server: server.name, of: server.of };
   if (tool.annotations?.readOnlyHint) {
     const id = `read ${idOfTool(server, "")}`;
@@ -237,7 +240,7 @@ function needFor(server: ServerElsewhere, tool: Tool, args: Record<string, unkno
       once: false,
       always: { id, title: `Read on ${there.name}`, ...its },
       bypassed: true,
-    };
+    } satisfies Need;
   }
   const id = `use ${idOfTool(server, tool.name)}`;
   const sent = JSON.stringify(args, null, 2);
@@ -247,9 +250,10 @@ function needFor(server: ServerElsewhere, tool: Tool, args: Record<string, unkno
     title: `${titleOf(tool)} with ${server.name} on ${there.name}`,
     text: `The agent wants to run ${tool.name} of the MCP server ${server.name} on ${there.name} with:\n\n\`\`\`json\n${sent}\n\`\`\``,
     once: true,
+    single: true,
     always: { id, title: `${titleOf(tool)} on ${there.name}`, ...its },
     bypassed: true,
-  };
+  } satisfies Need;
 }
 
 /** What a tool answered, for the agent. */

@@ -1,7 +1,7 @@
 import { useMode, usePage } from "@veynode/navigation/react"
-import { tabOfTakeover } from "@veynode/protocol"
+import { type Session, tabOfTakeover } from "@veynode/protocol"
 import { Button, Notice, Spinner } from "@veynode/ui"
-import { useEffect, useRef } from "react"
+import { type ComponentProps, useEffect, useRef } from "react"
 
 import { useAnySession, useNodes, useOfSession, usePlace } from "../../data/node"
 import { placeKey, showsDesktop } from "../../data/nodes"
@@ -53,18 +53,6 @@ export function BenchPage(fromAbove: FromAbove) {
   const offers = offered(config, { hasAgent, hasDesktop, hasWeb })
   // Without an agent there is no conversation they could belong to.
   const apps = hasAgent ? offeredApps(servers) : []
-  const { places: all } = useNodes()
-  const elsewhere = placesBeside(place, all).map((other) => {
-    const { name, view } = other
-    return {
-      sessionId,
-      of: placeKey(other),
-      title: name,
-      offers: showsDesktop(other) && view.global ? [screenOf(view.global.session.id, name)] : [],
-      apps: hasAgent ? appsFrom(other, place) : [],
-      hasWeb: false,
-    }
-  })
 
   const section = useRef<HTMLElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -212,9 +200,8 @@ export function BenchPage(fromAbove: FromAbove) {
                       bench.gone && !pane.front ? (
                         <Empty title="This tab was closed" />
                       ) : (
-                        <BlankPage
+                        <BlankBeside
                           groups={[{ sessionId, offers, apps, hasWeb }]}
-                          elsewhere={elsewhere}
                           session={session}
                           opening={bench.opening}
                           onOpen={(_, what) => bench.open({ ...what, instead: (pane.front ?? front)?.id })}
@@ -250,4 +237,24 @@ export function BenchPage(fromAbove: FromAbove) {
       )}
     </section>
   )
+}
+
+/** A blank tab beside a chat. Alone, as it is drawn again with all news of every computer. */
+function BlankBeside({ session, ...blank }: { session: Session } & ComponentProps<typeof BlankPage>) {
+  const { id: sessionId } = session
+  const place = usePlace(sessionId)
+  const { places } = useNodes()
+  const elsewhere = placesBeside(place, places).map((other) => {
+    const { name, view } = other
+    return {
+      sessionId,
+      of: placeKey(other),
+      title: name,
+      offers: showsDesktop(other) && view.global ? [screenOf(view.global.session.id, name)] : [],
+      // Without an agent there is no conversation they could belong to.
+      apps: session.agent === undefined ? [] : appsFrom(other, place),
+      hasWeb: false,
+    }
+  })
+  return <BlankPage {...blank} session={session} elsewhere={elsewhere} />
 }

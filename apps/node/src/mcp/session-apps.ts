@@ -343,7 +343,7 @@ export class SessionApps {
     if (notes.length > 0) this.#session.onNotes([]);
     return {
       titles: notes.map(({ title }) => title),
-      blocks: notes.map((note) => ({ type: "text", text: tell(note, this.#nameOf(note.of)) })),
+      blocks: notes.map((note) => ({ type: "text", text: tell(note, this.nameOf(note.of)) })),
       putBack: () => {
         if (taken.length === 0) return;
         for (const [appId, note] of taken.splice(0)) {
@@ -377,7 +377,8 @@ export class SessionApps {
     question?: { signal: AbortSignal; allow: () => void; decline: () => void },
   ): Promise<AppResult> {
     const toolCallId = `app-${crypto.randomUUID()}`;
-    const title = `${app.title}: ${titleOf(tool)}`;
+    const on = app.of === undefined ? "" : ` on ${this.nameOf(app.of) ?? "another computer"}`;
+    const title = `${app.title}${on}: ${titleOf(tool)}`;
     const sent = JSON.stringify(args, null, 2);
     const step = {
       toolCallId,
@@ -471,7 +472,8 @@ export class SessionApps {
     return server;
   }
 
-  #nameOf(of: string | undefined): string | undefined {
+  /** What another computer is called here. Undefined for this one, and for one that is gone. */
+  nameOf(of: string | undefined): string | undefined {
     return of === undefined ? undefined : this.#session.others().find(({ id }) => id === of)?.name;
   }
 
