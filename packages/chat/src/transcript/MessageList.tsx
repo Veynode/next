@@ -24,6 +24,7 @@ import { HeldRoom } from "./HeldRoom"
 import { grow, lift, useGlide } from "./use-glide"
 import { type Seen, seenIn, newsSince } from "./news"
 import { ScrollToEnd } from "./ScrollToEnd"
+import { useAppInHand } from "./use-app-in-hand"
 import { useLine } from "./use-line"
 
 /** What every row says of itself, whoever talks. */
@@ -153,6 +154,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
   }, [rows])
   const glide = useGlide(content)
   const line = useLine({ list, start, end, stopGlide: glide.stop })
+  useAppInHand({ area, list, glide })
   const { keptOf, touched } = useKeptRows()
   const first = rows[0]?.id
   /** The first row there was when the ones before it were asked for. */

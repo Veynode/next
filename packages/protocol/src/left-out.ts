@@ -82,6 +82,8 @@ export type CallMeta = {
   terminal_output?: { data: string };
   terminal_output_delta?: { data: string };
   terminal_exit?: { exit_code: number };
+  /** The adapters of Codex and Claude: it is no tool, but the context that is summarised. */
+  jetbrains?: { air: { contextCompaction: Record<string, unknown> } };
   veynode?: Record<string, unknown>;
 };
 export function metaOf(meta: ToolCallUpdate["_meta"]): CallMeta {
@@ -89,11 +91,13 @@ export function metaOf(meta: ToolCallUpdate["_meta"]): CallMeta {
   const { parentToolUseId } = record(meta.claudeCode);
   const [whole, more] = [record(meta.terminal_output).data, record(meta.terminal_output_delta).data];
   const { exit_code } = record(meta.terminal_exit);
+  const { contextCompaction } = record(record(meta.jetbrains).air);
   return {
     ...(typeof parentToolUseId === "string" && { claudeCode: { parentToolUseId } }),
     ...(typeof whole === "string" && { terminal_output: { data: whole } }),
     ...(typeof more === "string" && { terminal_output_delta: { data: more } }),
     ...(typeof exit_code === "number" && { terminal_exit: { exit_code } }),
+    ...(contextCompaction !== undefined && { jetbrains: { air: { contextCompaction: record(contextCompaction) } } }),
     ...(meta.veynode !== undefined && { veynode: record(meta.veynode) }),
   };
 }

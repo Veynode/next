@@ -110,6 +110,8 @@ export type NoticeItem = Base & {
   tone: "info" | "waiting" | "error"
   title: string
   detail?: string | undefined
+  /** The context was summarised here, or is being: a line across the talk, as a time is. */
+  summary?: "running" | "done" | undefined
   /** A turn failed with it. */
   about?: Trouble | undefined
   /** What the agent said of it itself. */
@@ -181,6 +183,8 @@ export type ToolItem = Base & {
   app?: ChatApp | undefined
   /** The person opened that App by themselves: no call of the agent's brought it. */
   byPerson?: boolean | undefined
+  /** To look at a file: that one's page opens it again, so it has no card here. */
+  forFile?: boolean | undefined
   /** The App that did it, and not the agent. */
   byApp?: string | undefined
   /** It does not end with the turn. */
@@ -482,7 +486,7 @@ function add(timeline: Growing, event: SessionEvent): void {
       const all = wordsOf(event.content)
       if (wasStopped(all)) return push(timeline, { ...base, kind: "notice", tone: "info", title: "Stopped" }, event.at)
       if (wasSummarised(all))
-        return push(timeline, { ...base, kind: "notice", tone: "info", title: SUMMARISED }, event.at)
+        return push(timeline, { ...base, kind: "notice", tone: "info", title: SUMMARISED, summary: "done" }, event.at)
       timeline.running = true
       const said = saidIn(event.content)
       if (putOutput(timeline, said)) return
@@ -535,7 +539,7 @@ function add(timeline: Growing, event: SessionEvent): void {
       })
     }
     case "app": {
-      const { id, toolCallId, title, server, input, tool: name } = event.app
+      const { id, toolCallId, title, server, input, tool: name, file } = event.app
       // The agent's call may come after its App, and then finds it here.
       const step = { toolCallId: toolCallId ?? id, title }
       if (placeOf(timeline, step.toolCallId) < 0) tool(timeline, step, base, event.at)
@@ -545,6 +549,7 @@ function add(timeline: Growing, event: SessionEvent): void {
               ...item,
               app: { id, title, server, input, call: { id: item.id, tool: name } },
               ...(toolCallId === undefined && { byPerson: true }),
+              ...(file !== undefined && { forFile: true }),
             }
           : undefined,
       )
@@ -591,7 +596,19 @@ export function lastApp({ items, cut }: Timeline): ChatApp | undefined {
 const bringsApp = (item: TimelineItem): item is ToolItem =>
   item.kind === "tool" && item.app !== undefined && !item.byPerson && !item.parent
 
-const SUMMARISED = "Earlier messages were summarised to make room"
+const SUMMARISED = "Context summarised"
+const NOT_SUMMARISED = "The context could not be summarised"
+
+/** What the adapters of Claude and Codex say of a summary, in a field of their own. */
+const compactionIn = (meta: Meta) => metaOf(meta).jetbrains?.air.contextCompaction
+
+/** "369K → 18K": what the context held before and after. Codex does not say it. */
+function savedIn(meta: Meta): string | undefined {
+  const { preTokens, postTokens } = compactionIn(meta) ?? {}
+  if (typeof preTokens !== "number" || typeof postTokens !== "number") return undefined
+  return `${tokens.format(preTokens)} → ${tokens.format(postTokens)}`
+}
+const tokens = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 0 })
 
 /** Older versions of Claude Code tell what a command printed in a message of its own: it goes to the command. */
 function putOutput(timeline: Growing, { text, files, images }: ReturnType<typeof saidIn>): boolean {
@@ -653,6 +670,8 @@ function update(timeline: Growing, said: SessionUpdate, base: { id: string; seq:
     }
     case "tool_call":
     case "tool_call_update":
+      // For Codex it is a call as any other.
+      if (compactionIn(said._meta)) return summarise(timeline, { ...said, id: said.toolCallId }, base, at)
       return tool(timeline, said, base, at)
     case "plan": {
       // One plan a turn: a change to it is a change where it stands.
@@ -670,22 +689,33 @@ function update(timeline: Growing, said: SessionUpdate, base: { id: string; seq:
         at,
       )
     }
-    case "compaction_update": {
-      const id = `compaction-${said.compactionId}`
-      const title =
-        said.status === "completed"
-          ? SUMMARISED
-          : said.status === "failed"
-            ? "Earlier messages could not be summarised"
-            : "Summarising earlier messages…"
-      const known = timeline.items.find((item): item is NoticeItem => item.id === id && item.kind === "notice")
-      const item: NoticeItem = { ...base, id, kind: "notice", tone: "info", title, detail: said.error ?? undefined }
-      return known ? replace(timeline, known, { ...item, seq: known.seq }) : push(timeline, item, at)
-    }
+    case "compaction_update":
+      return summarise(timeline, { ...said, id: said.compactionId }, base, at)
     // What a later version of ACP adds is left out, not drawn wrong.
     default:
       return
   }
+}
+
+/** One line for each summary, which changes where it stands. */
+function summarise(
+  timeline: Growing,
+  said: { id: string; status?: string | null; error?: string | null; _meta?: Meta },
+  base: { id: string; seq: number },
+  at: number,
+): void {
+  const id = `compaction-${said.id}`
+  const known = timeline.items.find((item): item is NoticeItem => item.id === id && item.kind === "notice")
+  const state: Pick<NoticeItem, "title" | "detail" | "summary"> =
+    said.status === "completed"
+      ? // It is said more than once that it is done, and only one of them has the numbers.
+        { title: SUMMARISED, detail: savedIn(said._meta) ?? known?.detail, summary: "done" }
+      : said.status === "failed"
+        ? { title: NOT_SUMMARISED, detail: said.error ?? undefined }
+        : { title: "Summarising context…", summary: "running" }
+  const item: NoticeItem = { ...base, id, kind: "notice", tone: "info", ...state, turnEndedAt: known?.turnEndedAt }
+  if (known) replace(timeline, known, { ...item, seq: known.seq })
+  else push(timeline, item, at)
 }
 
 function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: number }, at: number, ask?: Ask): void {
@@ -792,6 +822,8 @@ function finish(timeline: Growing, at: number, all = false, status: ToolItem["st
     if (item.kind === "tool" && item.status === "running" && (all || !item.outlives))
       timeline.items[i] = { ...item, status }
     if (item.kind === "thought" && item.endedAt === undefined) timeline.items[i] = { ...item, endedAt: at }
+    if (item.kind === "notice" && item.summary === "running")
+      timeline.items[i] = { ...item, title: NOT_SUMMARISED, summary: undefined }
   }
 }
 

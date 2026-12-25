@@ -104,6 +104,7 @@ function Room({
       {shown && !used && (
         <button
           type="button"
+          data-slot="app-use"
           aria-label={`Use ${title}`}
           className="absolute inset-0 hidden items-end justify-center pb-3 pointer-coarse:flex"
           onClick={() => setUsed(true)}

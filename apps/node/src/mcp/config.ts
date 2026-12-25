@@ -1,4 +1,4 @@
-import type { AppEntry, McpServerConfig } from "@veynode/protocol";
+import type { AppEntry, FileApp, McpServerConfig } from "@veynode/protocol";
 import { join } from "node:path";
 
 import { isWindows } from "../programs";
@@ -10,6 +10,7 @@ export type KeptServer = McpServerConfig & {
   switchedOff?: boolean | undefined;
   /** What it said last, so that nobody has to start it to know. */
   entries?: AppEntry[] | undefined;
+  opens?: FileApp[] | undefined;
   /** Its own icon, as a data URL, or null when it has none. */
   logo?: string | null | undefined;
   signIn?: KeptSignIn | undefined;
@@ -38,7 +39,7 @@ export class McpConfigStore {
   }
 
   /** Another thing about one of them. Nothing, when it is not there any more. */
-  change(name: string, change: Pick<KeptServer, "switchedOff" | "entries" | "logo" | "signIn">): void {
+  change(name: string, change: Pick<KeptServer, "switchedOff" | "entries" | "opens" | "logo" | "signIn">): void {
     const known = this.#configs[name];
     if (known) this.set(name, { ...known, ...change });
   }

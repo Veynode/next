@@ -1,5 +1,5 @@
 import { useAtomValue, useSetAtom } from "jotai"
-import { type CSSProperties, type MouseEvent, type PointerEvent, useEffect, useRef } from "react"
+import { type CSSProperties, type MouseEvent, type PointerEvent, useEffect, useEffectEvent, useRef } from "react"
 
 import { windowBridge } from "../../../data/web"
 import { anchorOf, drawnAtom, overAtom, type PageHere, pagesHereAtom } from "./here"
@@ -95,6 +95,22 @@ function Finger({ live, scale, onPress }: { live: LivePage; scale: number; onPre
       live.tell("Input.dispatchTouchEvent", { type, touchPoints: isOver ? [] : [{ x: x / zoom, y: y / zoom }] }),
     )
   }
+  const over = useRef<HTMLDivElement>(null)
+  const wheel = useEffectEvent((e: WheelEvent, pinch: ReturnType<typeof pinchOn>) => {
+    e.preventDefault()
+    const at = placeIn({ clientX: e.clientX, clientY: e.clientY, currentTarget: over.current! }, scale)
+    // So a browser tells of two fingers on a trackpad that go apart.
+    if (e.ctrlKey) return void pinch(at, Math.exp(-e.deltaY / 100), scale)
+    live.tell("Input.dispatchMouseEvent", { type: "mouseWheel", ...at, deltaX: e.deltaX, deltaY: e.deltaY })
+  })
+  useEffect(() => {
+    const el = over.current!
+    const pinch = pinchOn(live)
+    // React's own could not keep the window from being zoomed as well.
+    const hear = (e: WheelEvent) => wheel(e, pinch)
+    el.addEventListener("wheel", hear, { passive: false })
+    return () => el.removeEventListener("wheel", hear)
+  }, [live])
   const lift = (type: string) => (e: PointerEvent) => {
     if (e.pointerId !== down.current?.id) return
     touch(type, e, down.current.zoom)
@@ -102,6 +118,7 @@ function Finger({ live, scale, onPress }: { live: LivePage; scale: number; onPre
   }
   return (
     <div
+      ref={over}
       className="absolute inset-0 touch-none"
       style={{ cursor: FINGER }}
       // The page keeps the keyboard.
@@ -128,15 +145,46 @@ function Finger({ live, scale, onPress }: { live: LivePage; scale: number; onPre
             live.tell("Input.dispatchMouseEvent", { type, ...right })
         })
       }}
-      onWheel={(e) => {
-        const roll = { type: "mouseWheel", ...placeIn(e, scale), deltaX: e.deltaX, deltaY: e.deltaY }
-        live.tell("Input.dispatchMouseEvent", roll)
-      }}
     />
   )
 }
 
-function placeIn({ clientX, clientY, currentTarget }: MouseEvent, scale: number) {
+/**
+ * Shows the page larger or smaller, as two fingers do: Electron hears no pinch for a page in a webview. What is under the
+ * mouse stays there. One step after the other, and what comes meanwhile is the next.
+ */
+function pinchOn(live: LivePage) {
+  let next: { x: number; y: number; times: number } | undefined
+  let isAtIt = false
+  return async (at: { x: number; y: number }, times: number, scale: number) => {
+    next = { ...at, times: (next?.times ?? 1) * times }
+    if (isAtIt) return
+    isAtIt = true
+    try {
+      let { scale: before } = await sightOf(live)
+      while (next) {
+        const { x, y, times } = next
+        next = undefined
+        await live.ask("Emulation.setPageScaleFactor", { pageScaleFactor: before * times })
+        // The page has a say in how large and how small it can be.
+        const { scale: now } = await sightOf(live)
+        const by = (now / before - 1) * scale
+        before = now
+        const roll = { type: "mouseWheel", x: x / now, y: y / now, deltaX: x * by, deltaY: y * by }
+        if (Math.abs(by) > 0.0001) await live.ask("Input.dispatchMouseEvent", roll)
+      }
+    } catch {
+      // It is another page by now.
+      next = undefined
+    }
+    isAtIt = false
+  }
+}
+
+function placeIn(
+  { clientX, clientY, currentTarget }: Pick<MouseEvent, "clientX" | "clientY" | "currentTarget">,
+  scale: number,
+) {
   const { left, top } = currentTarget.getBoundingClientRect()
   return { x: (clientX - left) / scale, y: (clientY - top) / scale }
 }

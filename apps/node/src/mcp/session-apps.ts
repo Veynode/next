@@ -6,6 +6,7 @@ import {
   type AppResult,
   type BenchTab,
   type ContentBlock,
+  opensFile,
   OWN_APPS,
   type OwnApp,
   type Params,
@@ -14,16 +15,20 @@ import {
   type SessionEvent,
 } from "@veynode/protocol";
 import { beginning } from "@veynode/protocol/printed";
+import { basename } from "node:path";
 
 import type { AppView } from "../store/session-store";
+import { inputFor, isFileOf, mustOpen, readFor } from "./file-apps";
 import type { RunTool } from "./offer";
-import { isEntry, isFor, titleOf, viewOf } from "./server";
+import { isEntry, isFor, opensOf, titleOf, viewOf } from "./server";
 import type { McpServers } from "./servers";
 
 /** What the Apps of a session need of it. */
 export type AppsSession = {
   /** Where Veynode's own Apps work. They are told, and cannot choose another. */
   where: { folder: string; alone: boolean };
+  /** Where a file is that may be read here, without links. */
+  fileAt: (path: string) => Promise<string>;
   /** What its log has of these types. */
   events: (...types: SessionEvent["type"][]) => Iterable<SessionEvent>;
   log: (entry: SessionEntry) => void;
@@ -119,26 +124,41 @@ export class SessionApps {
     return calling;
   };
 
-  /** The person opens one by themselves. Its id, once there is something to show: until then nothing is in the chat. */
-  async open(name: string, toolName: string): Promise<string> {
+  /**
+   * The person opens one by themselves, or a file with it. Its id, once there is something to show: until then nothing is
+   * in the chat.
+   */
+  async open(name: string, toolName: string, path?: string): Promise<string> {
     const server = this.#servers.get(name);
+    const file = path === undefined ? undefined : await this.#session.fileAt(path);
+    if (file !== undefined) await mustOpen(file);
     const tools = await server.tools().catch((error: unknown) => {
       // What a program prints as it fails is long. Its row in Settings has it.
       if (server.info.status === "failed") throw new Error(`${name} does not start. Settings, MCP servers, says why`);
+      if (server.info.status === "sign_in") throw new Error(`${name} needs you to sign in: Settings, MCP servers`);
       throw error;
     });
     const tool = tools.find((one) => one.name === toolName);
     const uri = tool && viewOf(tool);
-    if (!uri || !isEntry(tool)) throw new Error(`${name} does not have this App any more`);
-    const [page, result] = await Promise.all([server.view(uri), server.call(toolName, {})]);
+    const isThere = tool && (path === undefined ? isEntry(tool) : opensOf(tool).some((one) => opensFile(one, path)));
+    if (!uri || !isThere) throw new Error(`${name} does not have this App any more`);
+    const input = path === undefined ? {} : inputFor(path);
+    const [page, result] = await Promise.all([server.view(uri), server.call(toolName, input)]);
     if (result.isError) throw new Error(beginning(textOf(result), LONGEST_REASON));
     const id = crypto.randomUUID();
     const view = this.#session.keepView(page);
-    const app = { id, server: name, tool: toolName, title: titleOf(tool), input: {}, view };
+    const title = path === undefined ? titleOf(tool) : basename(path);
+    const app = { id, server: name, tool: toolName, title, input, view, ...(file !== undefined && { file }) };
     // The agent is not told: to look at something is not to talk about it.
     this.#session.log({ type: "app", app });
     this.#session.log({ type: "app_result", appId: id, result });
     return id;
+  }
+
+  /** Whether this one shows the same file, in the same App. */
+  isAgain(appId: string, before: string): boolean {
+    const [now, then] = [this.#find(appId), this.#find(before)];
+    return now?.file !== undefined && now.file === then?.file && now.server === then.server && now.tool === then.tool;
   }
 
   /** One comes from another session, with what its tool had to show and what an agent is to know of it. */
@@ -243,7 +263,11 @@ export class SessionApps {
   }
 
   async read(appId: string, uri: string): Promise<AppResult> {
-    const server = isOwn(appId) ? this.#servers.own(appId) : this.#servers.get(this.#app(appId).server);
+    if (isOwn(appId)) return this.#servers.own(appId).read(uri);
+    const app = this.#app(appId);
+    // Whether it may was settled as it was opened. The chat it is in now may be another.
+    if (app.file !== undefined && isFileOf(app.input, uri)) return readFor(app.file, uri);
+    const server = this.#servers.get(app.server);
     return server.read(uri);
   }
 
@@ -378,10 +402,16 @@ export class SessionApps {
     return last;
   }
 
-  #app(appId: string): AppCall {
+  #find(appId: string): AppCall | undefined {
     for (const event of this.#session.events("app"))
       if (event.type === "app" && event.app.id === appId) return event.app;
-    throw new Error("This App is not in the chat any more");
+    return undefined;
+  }
+
+  #app(appId: string): AppCall {
+    const app = this.#find(appId);
+    if (!app) throw new Error("This App is not in the chat any more");
+    return app;
   }
 }
 
