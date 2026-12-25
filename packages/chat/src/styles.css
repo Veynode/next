@@ -1196,14 +1196,68 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     margin-inline-start: -10px;
   }
 }
+/* A line of the page and no card on it: the screen or the terminal under it needs the room. */
 [data-slot="takeover-bar"] {
+  container-type: inline-size;
+  flex: none;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--background);
+
+  > * {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    /* As high with the field in it. */
+    min-height: calc(40px + var(--finger));
+    padding: 3px 8px 3px 16px;
+  }
+  /* Its ground, not its words, begins further out. */
+  > form {
+    padding-inline-start: 8px;
+  }
+  [data-slot="input"] {
+    --control: calc(28px + var(--finger));
+  }
+}
+[data-slot="takeover-words"] {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: var(--corner-panel);
-  background: var(--muted);
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  margin-inline-end: 4px;
+  font-size: 13px;
+  line-height: 17px;
+  text-align: start;
+
+  > * {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  > b {
+    font-weight: 600;
+  }
+  > span {
+    color: var(--muted-foreground);
+    font-size: 12px;
+  }
+  &[aria-expanded="true"] > * {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@container (width >= 640px) {
+  [data-slot="takeover-words"]:not([aria-expanded="true"]) {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 10px;
+
+    /* What to do is cut last. */
+    > span {
+      flex: 1 1000 auto;
+    }
+  }
 }
 
 /* It floats over an App, which can have any colour, as the composer does over the talk. */

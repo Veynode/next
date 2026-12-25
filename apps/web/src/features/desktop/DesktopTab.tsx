@@ -57,11 +57,7 @@ function InTab({ session, place, isOther = false }: { session: Session; place: P
         notice={
           asks && (
             // Beside the conversation the person sees how it goes on.
-            <TakeoverNotice
-              session={asks}
-              className="mx-3 my-2 flex-none"
-              onSettled={phone && !isInGlobal ? goBack : undefined}
-            />
+            <TakeoverNotice session={asks} onSettled={phone && !isInGlobal ? goBack : undefined} />
           )
         }
         // Also where the chat is beside it: on a phone on its side only the screen is there.

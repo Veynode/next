@@ -9,5 +9,5 @@ export function TabTakeover({ session, tabId }: { session: Session; tabId: strin
   const phone = useMode() === "stack"
   if (!session.takeover || tabOfTakeover(session.takeover) !== tabId) return null
   // Beside the conversation the person sees how it goes on.
-  return <TakeoverNotice session={session} className="mx-3 my-2 flex-none" onSettled={phone ? goBack : undefined} />
+  return <TakeoverNotice session={session} onSettled={phone ? goBack : undefined} />
 }
