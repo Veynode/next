@@ -41,13 +41,26 @@ function showInBoxes(place: Range, row: Element) {
   }
 }
 
-type Refs = { area: RefObject<HTMLElement | null>; list: RefObject<VirtualListHandle | null> }
+/** Has a place seen that is in the page as a whole, in what scrolls it. What is in sight already does not move. */
+export function bringPlace(area: Element, place: Range) {
+  showInBoxes(place, area)
+  const seen = uncovered(area)
+  const { top, bottom } = place.getBoundingClientRect()
+  if (top < seen.top || bottom > seen.bottom) area.scrollTop += top - seen.top - (seen.bottom - seen.top) / 3
+}
+
+type GoToOptions = {
+  area: RefObject<HTMLElement | null>
+  list: RefObject<VirtualListHandle | null>
+  /** Where a row comes from far away. A line of a file is read with those before it. */
+  align?: "start" | "center"
+}
 
 /**
  * Goes at once to a place in a row, however far away and however long that is. What is in sight already does not move.
  * What is found stays where it is, whatever is drawn around it, until the person does something in the talk.
  */
-export function useGoTo({ area, list }: Refs) {
+export function useGoTo({ area, list, align = "start" }: GoToOptions) {
   const going = useMemo(() => {
     let frame = 0
     let timer = 0
@@ -80,7 +93,8 @@ export function useGoTo({ area, list }: Refs) {
       let askedAt = Number.NEGATIVE_INFINITY
       let isAtRow = false
       const look = () => {
-        const row = view.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`)
+        // Not the one that the list may draw out of sight, to know how high it is.
+        const row = view.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]:not([inert] *)`)
         const place = row ? placeIn(row) : undefined
         const el = place?.startContainer.parentElement
         if (row && place && el) {
@@ -95,7 +109,7 @@ export function useGoTo({ area, list }: Refs) {
         if (row) {
           if (!isAtRow) bring(row, row.getBoundingClientRect(), true)
         } else if (performance.now() - askedAt > AGAIN) {
-          list.current?.scrollTo(id, { align: "start" })
+          list.current?.scrollTo(id, { align })
           askedAt = performance.now()
         }
         isAtRow = row !== null
@@ -106,7 +120,7 @@ export function useGoTo({ area, list }: Refs) {
       look()
     }
     return { go, stop }
-  }, [area, list])
+  }, [area, list, align])
   useEffect(() => going.stop, [going])
   return going.go
 }

@@ -9,15 +9,19 @@ import {
   useHighlightedSides,
 } from "@veynode/ui"
 import { MessageResponse } from "@veynode/ui/markdown"
-import { heightSample, VirtualList, type VirtualListPosition } from "@veynode/virtual-list"
-import { CheckIcon, CodeIcon, CopyIcon } from "lucide-react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMode, usePage } from "@veynode/navigation/react"
+import { heightSample, VirtualList, type VirtualListHandle, type VirtualListPosition } from "@veynode/virtual-list"
+import { CheckIcon, CodeIcon, CopyIcon, SearchIcon } from "lucide-react"
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react"
 
+import { useFinder } from "../../../shell/finders"
 import { Empty } from "../../../shell/Page"
 import { followLinks } from "../follow-links"
 import { type Pointed, usePointed } from "../pointed"
 import { useOpenFile } from "../use-open-file"
 import { FileBar, type FileProps } from "./FileBar"
+import { FindInFile } from "./FindInFile"
+import { linesOf } from "./places"
 import { Readable } from "./Readable"
 
 /** It is drawn all at once: a longer one shows as it is written. */
@@ -43,19 +47,40 @@ export function TextFile({ text, note, ...file }: TextFileProps) {
     setSource(pointed !== undefined)
   }
   const isMarkdown = /\.(md|mdx|markdown)$/i.test(path) && text.length <= MOST_MARKDOWN
+  const showsLines = !isMarkdown || source
   const [copied, copy] = useCopy()
+  const { active } = usePage()
+  const phone = useMode() === "stack"
+  const tab = useRef<Element>(null)
+  const area = useRef<HTMLDivElement>(null)
+  const list = useRef<VirtualListHandle>(null)
+  /** How often it was asked for. Undefined: it is closed. */
+  const [finds, setFinds] = useState<number>()
+  const find = () => setFinds((count = 0) => count + 1)
+  useFinder(tab, active && text !== "", phone, find)
   const follow = followLinks((to) => {
     // `/docs` in a README is a folder of the project.
     const ofProject = !to.fromRoot && to.path.startsWith("/") && !to.path.startsWith(`${session.cwd}/`)
     open(ofProject ? { ...to, path: session.cwd + to.path } : to, path.slice(0, path.lastIndexOf("/")))
   })
   return (
-    <>
+    <div
+      // Also with the focus in what is beside the file, such as the tree of files.
+      ref={(box) => {
+        tab.current = box?.closest("[data-pane]") ?? box
+      }}
+      className="flex min-h-0 flex-1 flex-col"
+    >
       <FileBar {...file}>
         {isMarkdown && (
           <Toggle size="sm" aria-label="Source" title="Source" pressed={source} onPressedChange={setSource}>
             <CodeIcon />
           </Toggle>
+        )}
+        {text !== "" && (
+          <Button variant="ghost" size="icon-sm" aria-label="Find in file" title="Find in file" onClick={find}>
+            <SearchIcon />
+          </Button>
         )}
         <Button
           variant="ghost"
@@ -67,21 +92,34 @@ export function TextFile({ text, note, ...file }: TextFileProps) {
           {copied ? <CheckIcon /> : <CopyIcon />}
         </Button>
       </FileBar>
+      {finds !== undefined && text !== "" && (
+        <FindInFile
+          file={text}
+          showsLines={showsLines}
+          area={area}
+          list={list}
+          asked={finds}
+          onClose={() => {
+            setFinds(undefined)
+            if (!phone) area.current?.focus({ preventScroll: true })
+          }}
+        />
+      )}
       {note && <p className="flex-none bg-muted px-4 py-2 text-sm text-muted-foreground">{note}</p>}
       {text === "" ? (
         <Empty title="This file is empty" />
       ) : (
-        <Readable session={session} path={path} text={text}>
-          {isMarkdown && !source ? (
-            <div className="mx-auto max-w-3xl px-4 py-2" {...follow}>
+        <Readable session={session} path={path} text={text} area={area}>
+          {!showsLines ? (
+            <div data-slot="file-prose" className="mx-auto max-w-3xl px-4 py-2" {...follow}>
               <MessageResponse>{withFrontMatter(text)}</MessageResponse>
             </div>
           ) : (
-            <Lines id={`${session.id}:${path}`} path={path} text={text} pointed={pointed} />
+            <Lines id={`${session.id}:${path}`} path={path} text={text} pointed={pointed} list={list} />
           )}
         </Readable>
       )}
-    </>
+    </div>
   )
 }
 
@@ -113,9 +151,15 @@ const samples = {
   },
 }
 
-type LinesProps = { id: string; path: string; text: string; pointed: Pointed | undefined }
+type LinesProps = {
+  id: string
+  path: string
+  text: string
+  pointed: Pointed | undefined
+  list: RefObject<VirtualListHandle | null>
+}
 
-function Lines({ id, path, text, pointed }: LinesProps) {
+function Lines({ id, path, text, pointed, list }: LinesProps) {
   const now = useHighlightedSides(path, undefined, text)?.new
   // After a change the lines keep the colours they had, where they still are the same.
   const last = useRef<Coloured>(undefined)
@@ -123,13 +167,10 @@ function Lines({ id, path, text, pointed }: LinesProps) {
   const coloured = last.current
   const lines = useMemo(
     () =>
-      text
-        .replace(/\r?\n$/, "")
-        .split(/\r?\n/)
-        .map((line, i): Line => {
-          const no = i + 1
-          return { id: no, text: line, coloured, pointed: pointed ? no >= pointed.first && no <= pointed.last : false }
-        }),
+      linesOf(text).map((line, i): Line => {
+        const no = i + 1
+        return { id: no, text: line, coloured, pointed: pointed ? no >= pointed.first && no <= pointed.last : false }
+      }),
     [text, coloured, pointed],
   )
   useEffect(() => {
@@ -137,7 +178,7 @@ function Lines({ id, path, text, pointed }: LinesProps) {
   }, [pointed])
   // The file may have become shorter.
   const opensAt =
-    pointed && !reached.has(pointed) ? { key: Math.min(pointed.first, lines.length), top: ABOVE } : left.get(id)
+    pointed && !reached.has(pointed) ? { key: String(Math.min(pointed.first, lines.length)), top: ABOVE } : left.get(id)
   // The colours come a moment later: until then it would flash without them. It does not wait long.
   const waits = !coloured && languageOf(path) !== undefined
   return (
@@ -145,7 +186,10 @@ function Lines({ id, path, text, pointed }: LinesProps) {
       <VirtualList
         // One that is open already opens again, at the line.
         key={pointed?.press}
+        ref={list}
         items={lines}
+        // As `data-row` has it.
+        keyOf={({ id }) => String(id)}
         samples={samples}
         // Letters of other scripts are not all as wide as these, and where a line breaks only the browser knows.
         height={(line, _width, by) => {
@@ -158,7 +202,7 @@ function Lines({ id, path, text, pointed }: LinesProps) {
         onPositionChange={(at) => (at ? left.set(id, at) : left.delete(id))}
       >
         {({ id, text, coloured, pointed }) => (
-          <div className={pointed ? "bg-primary/10" : undefined}>
+          <div data-row={id} className={pointed ? "bg-primary/10" : undefined}>
             <CodeLine no={id} text={text} tokens={coloured && tokensOf(coloured, id - 1)} />
           </div>
         )}

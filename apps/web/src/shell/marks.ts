@@ -44,7 +44,7 @@ export function placesIn(text: string, words: string[]): [from: number, to: numb
 /** Not what is read: buttons, and what is only drawn. */
 const SKIPPED = 'button, svg, style, script, [aria-hidden="true"], [hidden]'
 /** In one row. More are not told apart anyway. */
-const MOST = 1000
+export const MOST = 1000
 
 /** Where these words stand in what is drawn. One may go on from an element to the next, but not to another paragraph. */
 export function rangesIn(root: Element, words: string[]): Range[] {
@@ -99,7 +99,8 @@ export function rangesIn(root: Element, words: string[]): Range[] {
     if (now !== block) end()
     block = now
     parts.push({ node, from: text.length })
-    text += node.data
+    // Where a paragraph goes on in another line of its source, a space is seen.
+    text += node.parentElement!.closest("pre") ? node.data : node.data.replaceAll("\n", " ")
   }
   end()
   return ranges
@@ -119,41 +120,46 @@ function highlight(isNow: boolean): Highlight | undefined {
   return made
 }
 
+/** Whether it is the present row, or only that one of the places in it. */
+type Now = boolean | number
+
 type Marking = {
   /** Where the words stand in a row, first to last. */
   rangesOf: (row: Element) => Range[]
-  /** `isNow` says another one. */
+  /** `nowIn` says something else. */
   renew: () => void
   stop: () => void
 }
 
+const isNow = (now: Now, index: number) => now === true || now === index
+
 /**
  * Marks these words in all that is in `box` and fits `rows` (a selector), and keeps that right as rows come, go and
- * change. Those of the row that `isNow` are stronger. `onDrawn`: something in them is another now.
+ * change. What is present by `nowIn` is stronger. `onDrawn`: something in them is another now.
  */
 export function markWords(
   box: Element,
   rows: string,
   words: string[],
-  isNow: (row: Element) => boolean,
+  nowIn: (row: Element) => Now,
   onDrawn?: () => void,
 ): Marking {
-  const marked = new Map<Element, { ranges: Range[]; now: boolean }>()
+  const marked = new Map<Element, { ranges: Range[]; now: Now }>()
   const clear = (row: Element) => {
     const last = marked.get(row)
     if (!last) return
-    for (const range of last.ranges) highlight(last.now)?.delete(range)
+    for (const [i, range] of last.ranges.entries()) highlight(isNow(last.now, i))?.delete(range)
     marked.delete(row)
   }
   const put = (row: Element, ranges: Range[]) => {
     clear(row)
-    const now = isNow(row)
+    const now = nowIn(row)
     marked.set(row, { ranges, now })
-    for (const range of ranges) highlight(now)?.add(range)
+    for (const [i, range] of ranges.entries()) highlight(isNow(now, i))?.add(range)
   }
   const mark = (row: Element) => put(row, rangesIn(row, words))
   const renew = () => {
-    for (const [row, { ranges, now }] of marked) if (isNow(row) !== now) put(row, ranges)
+    for (const [row, { ranges, now }] of marked) if (nowIn(row) !== now) put(row, ranges)
   }
 
   const watch = new MutationObserver((records) => {

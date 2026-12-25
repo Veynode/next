@@ -1,14 +1,21 @@
 import type { Session } from "@veynode/protocol"
 import { Selectable } from "@veynode/ui"
-import type { ReactNode } from "react"
+import type { ReactNode, RefObject } from "react"
 
 import { unsent } from "../../../data/unsent"
 import { useTalk } from "../use-talk"
 
-type ReadableProps = { session: Session; path: string; text: string; children: ReactNode }
+type ReadableProps = {
+  session: Session
+  path: string
+  text: string
+  /** What scrolls. */
+  area?: RefObject<HTMLDivElement | null>
+  children: ReactNode
+}
 
 /** A file's text to scroll through. What is selected in it can be copied, or go to the chat: of code whole lines. */
-export function Readable({ session, path, text, children }: ReadableProps) {
+export function Readable({ session, path, text, area, children }: ReadableProps) {
   const talk = useTalk()
   const add = ({ lines }: { lines: readonly [number, number] | undefined }, words: string) => {
     const whole = lines && text.split(/\r?\n/).slice(lines[0] - 1, lines[1])
@@ -18,7 +25,8 @@ export function Readable({ session, path, text, children }: ReadableProps) {
   return (
     <>
       <Selectable
-        className="pb-[calc(var(--stack-inset-bottom,0px)+16px)]"
+        area={area}
+        className="scroll-pb-[var(--stack-inset-bottom,0px)] pb-[calc(var(--stack-inset-bottom,0px)+16px)]"
         inset="var(--stack-inset-bottom,0px)"
         read={(range) => ({ lines: linesOf(range) })}
         // A session that is a terminal has nobody to tell.

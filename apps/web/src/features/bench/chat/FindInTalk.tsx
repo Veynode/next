@@ -15,7 +15,8 @@ import { goToEntry, rowOfEntry } from "./go-to-entry"
 
 /** Until the person has stopped typing. */
 const TYPING_MS = 150
-const ROWS = "[data-row]"
+/** Not those that the list draws out of sight, to know how high they are. */
+const ROWS = "[data-row]:not([inert] *)"
 const TALK = '[data-slot="transcript-viewport"]'
 /** What the reader does in the talk by themselves. */
 const ACTS = ["wheel", "touchmove", "pointerdown", "keydown"] as const
@@ -57,7 +58,9 @@ export function FindInTalk({
   const waiting = useRef<() => void>(undefined)
   const rowNow = () => {
     const id = now === undefined ? undefined : rowOfEntry(sessionId, now)
-    return id === undefined ? undefined : (box.current?.querySelector(`[data-row="${CSS.escape(id)}"]`) ?? undefined)
+    return id === undefined
+      ? undefined
+      : (box.current?.querySelector(`[data-row="${CSS.escape(id)}"]:not([inert] *)`) ?? undefined)
   }
   const isNow = useEffectEvent((row: Element) => row === rowNow())
   const drawn = useEffectEvent(() => {
