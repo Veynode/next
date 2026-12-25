@@ -45,7 +45,7 @@ body,
   /* What is not seen through is a hole in the dark glass. */
   html.dark[data-glass] {
     --paper: color-mix(in srgb, var(--paper-color) 50%, transparent);
-    --sidebar-accent: rgb(255 255 255 / 0.1);
+    --sidebar-accent: rgb(255 255 255 / 0.14);
   }
 }
 [data-slot="sidebar-menu-button"][data-active="true"] {
