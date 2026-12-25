@@ -181,6 +181,33 @@ test("whoever has the chat before them when it is done has seen it, unless they 
   expect(isUnseen()).toBe(false);
 });
 
+test("a glance at a chat that was left open elsewhere does not count, and an archived one stays without a mark", () => {
+  const [desk, phone]: Attending[] = [{ open: new Map([["s", Date.now()]]) }, { open: new Map() }];
+  pages = [desk!, phone!];
+  const finishAtDesk = () => {
+    jest.advanceTimersByTime(5000);
+    attend(desk!);
+    become({ status: "running" });
+    jest.advanceTimersByTime(5000);
+    become({ status: "idle" });
+  };
+  finishAtDesk();
+  jest.advanceTimersByTime(5000);
+  attend(phone!);
+  phone!.open = new Map([["s", Date.now()]]);
+  notices.look();
+  jest.advanceTimersByTime(150);
+  notices.leave(phone!, "s");
+  phone!.open = new Map();
+  notices.look();
+  jest.advanceTimersByTime(60_000);
+  expect(isUnseen()).toBe(true);
+  finishAtDesk();
+  become({ archivedAt: Date.now() });
+  jest.advanceTimersByTime(120_000);
+  expect(isUnseen()).toBe(false);
+});
+
 test("what the person stopped, a side chat and a run are never unseen", () => {
   for (const change of [{ parentSessionId: "p" }, { run: { task: "t" } }, {}]) {
     stopped = Object.keys(change).length === 0;

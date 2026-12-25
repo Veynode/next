@@ -1059,6 +1059,7 @@ export function serve(options: ServerOptions) {
     forOthers.left(socket);
     drafts.leave(socket.data.draft);
     socket.data.search?.abort();
+    // Not `leave`: a line that broke may have been dead for a while, with what the agent said last never shown.
     notices.look();
   }
 

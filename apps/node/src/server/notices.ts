@@ -58,7 +58,7 @@ export class Notices {
   hear(session: Session): void {
     // Whoever types in a terminal is there.
     if (session.agent === undefined) return;
-    const { id, status, parentSessionId } = session;
+    const { id, status, parentSessionId, archivedAt } = session;
     const before = this.#told.get(id);
     const now = toldOf(session);
     this.#told.set(id, now);
@@ -66,7 +66,7 @@ export class Notices {
     if (now.asked !== undefined) {
       if (now.asked !== before?.asked) this.#waiting.set(id, { at: Date.now(), asked: now.asked });
     } else if (waits?.asked !== undefined || status !== "idle") this.#waiting.delete(id);
-    if (status !== "idle") this.#ended.delete(id);
+    if (status !== "idle" || archivedAt !== undefined) this.#ended.delete(id);
     // A side chat is beside what the person does, and nobody waits for it elsewhere.
     if (before?.isBusy && status === "idle" && parentSessionId === undefined && !this.options.isNothing(session)) {
       this.#waiting.set(id, { at: Date.now() });
@@ -84,8 +84,10 @@ export class Notices {
 
   /** The person was at this page until now, and goes away from it, or only from that session. To be called before. */
   leave(page: Attending, sessionId?: string): void {
-    if (thereUntil(page) <= Date.now()) return;
-    for (const id of sessionId === undefined ? page.open.keys() : [sessionId]) this.#ended.delete(id);
+    const now = Date.now();
+    if (thereUntil(page) <= now) return;
+    for (const [id, since] of page.open)
+      if ((sessionId ?? id) === id && since + GLANCE_MS <= now) this.#ended.delete(id);
   }
 
   /** Tells what is due. To be called whenever a page says something about the person, too. */
@@ -117,9 +119,14 @@ export class Notices {
     const marks: [sessionId: string, unseen: boolean][] = [];
     for (const [id, at] of this.#ended) {
       const session = this.options.find(id);
-      if (session && !pages.some(isSeen(session, at))) {
+      // The first moment at which it is more than a glance.
+      const seen = session
+        ? Math.min(...pages.filter(isSeen(session, at)).map(({ open }) => open.get(id)! + GLANCE_MS))
+        : 0;
+      if (seen > now) {
         // Who has it before them may only read.
-        const until = Math.max(...pages.filter(({ open }) => open.has(id)).map(thereUntil), -Infinity);
+        const there = Math.max(...pages.filter(({ open }) => open.has(id)).map(thereUntil), -Infinity);
+        const until = seen < Infinity ? seen : there;
         if (until > now) {
           next = Math.min(next, until);
           continue;
