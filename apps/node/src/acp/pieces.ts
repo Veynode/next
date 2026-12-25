@@ -2,7 +2,7 @@ import { metaOf, type SessionEntry } from "@veynode/protocol";
 
 import { type Hidden, HiddenInPieces } from "../bench/hidden";
 import { outputOf, thoughtOf } from "./live-log";
-import { parentOf } from "./outline";
+import { callIn, parentOf } from "./outline";
 
 /** An agent that says nothing for this long is not in the middle of a word. */
 const PAUSE_MS = 1000;
@@ -13,15 +13,14 @@ type Update = Extract<SessionEntry, { type: "update" }>["update"];
  * is this piece.
  */
 type Piece = { of: string; beside: string; text: string; more: boolean; with: (text: string) => SessionEntry };
-type Text = { piece: Piece; pieces: HiddenInPieces };
+type Text = { piece: Piece; pieces: HiddenInPieces; pause: Timer };
 
 /**
  * Takes the secrets of a session out of what comes to its log, also one that an agent says in pieces. What may be the
- * beginning of one waits for the next piece, for what else is said, or for a pause.
+ * beginning of one waits for the next piece, for what else is said there, or for a pause.
  */
 export class Pieces {
   readonly #texts = new Map<string, Text>();
-  #pause: Timer | undefined;
 
   constructor(
     private readonly hidden: () => Hidden,
@@ -32,24 +31,26 @@ export class Pieces {
     const hidden = this.hidden();
     if (hidden.longest === 0) return this.tell(entry);
     const piece = entry.type === "update" ? pieceIn(entry.update) : undefined;
-    // What goes on beside it is not cut by it. All else comes after what was said before.
-    this.#let(({ of, beside }) => of !== piece?.of && (!piece?.more || beside === piece.beside));
+    // It comes after what was said before it. What goes on beside it is not cut by it.
+    const cut = piece?.more ? [piece.beside] : cutBy(entry);
+    this.#let(({ of, beside }) => of !== piece?.of && (cut?.includes(beside) ?? true));
     if (!piece) {
-      if (entry.type !== "update") this.#texts.clear();
+      // Until then a secret may go on after what cut it: its rest is known by how it began.
+      if (entry.type === "turn_end" || entry.type === "error") this.#texts.clear();
       return this.tell(hidden.clean(entry));
     }
-    const { pieces } = this.#texts.get(piece.of) ?? { pieces: new HiddenInPieces(hidden) };
-    this.#texts.set(piece.of, { piece, pieces });
+    const before = this.#texts.get(piece.of);
+    clearTimeout(before?.pause);
+    const pieces = before?.pieces ?? new HiddenInPieces(hidden);
+    const pause = setTimeout(() => this.#let(({ of }) => of === piece.of), PAUSE_MS).unref();
+    this.#texts.set(piece.of, { piece, pieces, pause });
     let text = pieces.add(piece.text);
     if (!piece.more) text += pieces.rest();
     if (text !== "" || !piece.more) this.tell(hidden.clean(piece.with(text)));
-    clearTimeout(this.#pause);
-    this.#pause = setTimeout(() => this.flush(), PAUSE_MS).unref();
   }
 
   /** Tells what is held back. */
   flush(): void {
-    clearTimeout(this.#pause);
     this.#let(() => true);
   }
 
@@ -60,6 +61,13 @@ export class Pieces {
       if (text !== "") this.tell(this.hidden().clean(piece.with(text)));
     }
   }
+}
+
+/** The texts that what is no piece ends, by what they are beside. Undefined: all. */
+function cutBy(entry: SessionEntry): string[] | undefined {
+  const call = callIn(entry);
+  if (call) return [thoughtOf(parentOf(call)), outputOf(call.toolCallId)];
+  return entry.type === "update" ? [thoughtOf(parentOf(entry.update))] : undefined;
 }
 
 function pieceIn(update: Update): Piece | undefined {

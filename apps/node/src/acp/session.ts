@@ -109,7 +109,7 @@ import {
   type State,
 } from "./session-state";
 
-type Beside = Pick<BaseSession, "bench" | "terminals" | "hidden" | "knowSecrets">;
+type Beside = Pick<BaseSession, "bench" | "terminals" | "hidden">;
 /** What a side chat needs of the session it belongs to. */
 export type Parent = {
   /** Its id in the side chat's agent, once that has it for good. */
@@ -1318,7 +1318,6 @@ export class AgentSession extends BaseSession implements Correspondent {
     let mine: AgentConnection | undefined;
     // Not before: this is what the node takes most memory for, and one where nobody works does without it.
     const { connectAgent } = await import("./connection");
-    await this.#beside.knowSecrets();
     const connection = await connectAgent(this.#program, this.session.cwd, process.signal, {
       onUpdate: (sessionId, update) => {
         // Not of a copy that is only asked for its context.

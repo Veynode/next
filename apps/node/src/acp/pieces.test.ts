@@ -51,6 +51,20 @@ test("what is held back comes before what is said next, and what a command print
   expect(told).toEqual(["? Is ", "? it", "It is ", "$ KEY=", "[hidden]", "!", "$ [hidden]\n (over)", "turn_end"]);
 });
 
+test("a secret does not go on in clear after a question, and a step of a subagent does not cut it", () => {
+  const step = (parentToolUseId?: string): SessionEntry => ({
+    type: "update",
+    update: { sessionUpdate: "tool_call", toolCallId: "s", title: "Read", _meta: { claudeCode: { parentToolUseId } } },
+  });
+  for (const entry of [says("It is hunter2-"), step("task"), says("secret, "), says("or hunter2-se")])
+    pieces.add(entry);
+  expect(told.join("|")).toBe("It is |tool_call|[hidden]|, or ");
+  told = [];
+  pieces.add({ type: "permission", requestId: "r", toolCall: { toolCallId: "s" }, options: [] });
+  for (const entry of [says("cret ok"), step()]) pieces.add(entry);
+  expect(told.join("|")).toBe("hunter2-se|permission|[hidden] |ok|tool_call");
+});
+
 test("after a pause it is there without a word more, once", () => {
   pieces.add(says("Done"));
   expect(told).toEqual(["Do"]);

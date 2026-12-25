@@ -1020,6 +1020,23 @@ test("what waits stays when the person stops the turn, until they write again", 
   expect(events.at(-2)).toMatchObject({ update: { content: { text: "You said next, last" } } });
 });
 
+test("a secret in a file is known again after a restart, before the first word is written", async () => {
+  const { begin } = await browser();
+  const sessionId = await begin("hello");
+  await written("prompted");
+  await node.stop();
+  const folder = join(home, "data", "sessions", sessionId);
+  const file = join(folder, "session.json");
+  const record = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(join(record.session.cwd, ".env"), "KEY=hunter2-secret\n");
+  writeFileSync(file, JSON.stringify({ ...record, secrets: [{ path: ".env", name: "KEY" }] }));
+  node = start();
+  const { ask, entry } = await browser();
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/shell", { sessionId, command: "cat .env" });
+  expect(await entry("prompt")).toMatchObject({ content: [{ text: expect.stringContaining("KEY=[hidden]") }] });
+});
+
 test("whoever asked hears that a chat was stopped, also when something stays in it", async () => {
   const { ask, begin, entry } = await browser();
   const sessionId = await begin("hello");

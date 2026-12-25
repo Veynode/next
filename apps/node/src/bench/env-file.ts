@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { stat } from "node:fs/promises";
 import { basename, dirname, relative, resolve } from "node:path";
 
 import { isInside, realPath } from "./file";
@@ -34,11 +34,11 @@ export async function setInEnvFile(folder: string, path: string, name: string, v
 }
 
 /** The value of that name in such a file now, for whoever knows that it is a secret. Undefined: it cannot be read there. */
-export async function readFromEnvFile(folder: string, path: string, name: string): Promise<string | undefined> {
+export function readFromEnvFile(folder: string, path: string, name: string): string | undefined {
   const at = resolve(folder, path);
   try {
     // Not a pipe, as some keepers of passwords make one: that asks the person.
-    return (await stat(at)).isFile() ? variableIn(await readFile(at, "utf8"), name) : undefined;
+    return statSync(at).isFile() ? variableIn(readFileSync(at, "utf8"), name) : undefined;
   } catch {
     return undefined;
   }

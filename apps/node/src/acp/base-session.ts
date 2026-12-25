@@ -106,9 +106,7 @@ export abstract class BaseSession {
   readonly apps: SessionApps;
   /** What its agent uses now. */
   protected readonly atWork: AtWork;
-  /** What the person gave for a place and nobody else is to see. */
-  readonly hidden = new Hidden();
-  #secrets: Promise<void> | undefined;
+  #hidden: Hidden | undefined;
   /** The node is done with it: what still happens in it goes nowhere. */
   protected over = false;
   #events: Log | undefined;
@@ -330,15 +328,18 @@ export abstract class BaseSession {
     this.bench.end();
   }
 
-  /** Knows again, once, the secrets that were given before the node was started. Those in no file are not known any more. */
-  knowSecrets(): Promise<void> {
-    this.#secrets ??= Promise.all(
-      (this.record.secrets ?? []).map(async ({ path, name }) => {
-        const secret = await readFromEnvFile(this.session.cwd, path, name);
-        if (secret) this.hidden.add(secret);
-      }),
-    ).then(() => {});
-    return this.#secrets;
+  /**
+   * What the person gave for a place and nobody else is to see. Of what was given before the node was started it knows
+   * what is in a file, before anything is told or written.
+   */
+  get hidden(): Hidden {
+    if (this.#hidden) return this.#hidden;
+    this.#hidden = new Hidden();
+    for (const { path, name } of this.record.secrets ?? []) {
+      const secret = readFromEnvFile(this.session.cwd, path, name);
+      if (secret) this.#hidden.add(secret);
+    }
+    return this.#hidden;
   }
 
   protected log(entry: SessionEntry): void {
