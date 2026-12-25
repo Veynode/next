@@ -249,7 +249,7 @@ function BlankBeside({ session, ...blank }: { session: Session } & ComponentProp
     return {
       sessionId,
       of: placeKey(other),
-      title: name,
+      place: other,
       offers: showsDesktop(other) && view.global ? [screenOf(view.global.session.id, name)] : [],
       // Without an agent there is no conversation they could belong to.
       apps: session.agent === undefined ? [] : appsFrom(other, place),

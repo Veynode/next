@@ -6,8 +6,10 @@ import { Undo2Icon } from "lucide-react"
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useState } from "react"
 
 import { useSession } from "../../data/node"
+import type { Place } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { SessionAppIcon } from "../../shell/AppIcon"
+import { ComputerIcon } from "../../shell/ComputerIcon"
 import { Empty } from "../../shell/Page"
 import { localPages, type Written, writtenAs } from "./blank"
 import { editingCalls, lastChanged } from "./chat-edits"
@@ -32,8 +34,8 @@ type Group = {
   sessionId: string
   /** Beside a chat: the other computer they are on. */
   of?: string | undefined
-  /** Whose they are, where there are several. */
-  title?: string | undefined
+  /** The computer they are on, where there are several. */
+  place?: Place | undefined
   offers: Offer[]
   apps: AppOffer[]
   hasWeb: boolean
@@ -157,14 +159,14 @@ export function BlankPage({
             ) : (
               <>
                 {parts.map(({ group, own, apps }) => (
-                  <Tiles key={group.sessionId} title={group.title ?? ""} choices={[...own, ...apps]} />
+                  <Tiles key={group.sessionId} title={group.place ?? ""} choices={[...own, ...apps]} />
                 ))}
                 <Tiles title="More" choices={[marketplace]} />
               </>
             )}
             {session && <Recent session={session} hasWeb={groups.some(({ hasWeb }) => hasWeb)} onOpen={onOpen} />}
             {others.map(({ group, own, apps }) => (
-              <Tiles key={group.of} title={group.title ?? ""} choices={[...own, ...apps]} />
+              <Tiles key={group.of} title={group.place ?? ""} choices={[...own, ...apps]} />
             ))}
           </>
         )}
@@ -176,7 +178,8 @@ export function BlankPage({
 type OnOpen = (sessionId: string, what: Chosen) => void
 
 function choicesOf(group: Group, opening: Params<"bench/open"> | undefined, open: OnOpen) {
-  const { sessionId, of: elsewhere = "", title, offers, apps } = group
+  const { sessionId, of: elsewhere = "", place, offers, apps } = group
+  const title = place?.name
   return {
     own: offers.map(({ what, title: name, sticker }): Choice => ({
       key: `${sessionId} ${elsewhere} ${name}`,
@@ -206,10 +209,10 @@ function choicesOf(group: Group, opening: Params<"bench/open"> | undefined, open
 
 const globe: Choice["icon"] = (size) => <Sticker kind="globe" size={size} />
 
-const pageChoice = ({ sessionId, title }: Group, { url, is }: Written, open: OnOpen): Choice => ({
+const pageChoice = ({ sessionId, place }: Group, { url, is }: Written, open: OnOpen): Choice => ({
   key: `${sessionId} page`,
   title: is === "search" ? "Search the web" : shortAddress(url),
-  detail: title ?? (is === "search" ? undefined : "Open in Browser"),
+  detail: place?.name ?? (is === "search" ? undefined : "Open in Browser"),
   icon: globe,
   onClick: () => open(sessionId, { kind: "web", url }),
 })
@@ -225,11 +228,21 @@ function fileChoice(sessionId: string, path: string, open: OnOpen): Choice {
   }
 }
 
-function Tiles({ title, choices }: { title: string; choices: Choice[] }) {
+/** `title`: a computer has its icon beside its name, so that it is not taken for one more kind of thing. */
+function Tiles({ title, choices }: { title: string | Place; choices: Choice[] }) {
+  const isPlace = typeof title !== "string"
   return (
     <section>
-      <h2>{title}</h2>
-      <ul data-slot="tiles" aria-label={title}>
+      {isPlace ? (
+        <h2 data-computer="">
+          <ComputerIcon place={title} size={20} />
+          <span>{title.name}</span>
+          {title.isHere && <small>This computer</small>}
+        </h2>
+      ) : (
+        <h2>{title}</h2>
+      )}
+      <ul data-slot="tiles" aria-label={isPlace ? title.name : title}>
         {choices.map(({ key, title: name, icon, busy = false, onClick }) => (
           <li key={key}>
             <button type="button" aria-busy={busy} onClick={onClick}>
