@@ -60,7 +60,7 @@ export type RowProps = {
 /** One thing. */
 export function Row({ icon, name, detail, value, problem, reason, children }: RowProps) {
   return (
-    <div role="listitem">
+    <div role="listitem" className="relative">
       <Item size="sm">
         <ItemMedia variant="icon">{icon}</ItemMedia>
         <ItemContent className="min-w-0">

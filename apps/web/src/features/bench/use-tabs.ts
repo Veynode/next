@@ -57,6 +57,10 @@ const KINDS: Record<BenchTab["kind"], true> = {
 /** Not a kind that only a newer Veynode, on another computer, has. */
 const isShown = (tab: BenchTab) => Object.hasOwn(KINDS, tab.kind) && (tab.kind !== "own" || OWN_APPS.includes(tab.app))
 
+/** How many tabs are beside a session. */
+export const useTabCount = (sessionId: string) =>
+  useOfSession(sessionId, (view) => view.state.bench).tabs.filter(isShown).length
+
 /**
  * Goes to a tab beside a session, and opens the bench for it. Called when the tab is asked for: what it gives goes there
  * once the tab is known, but not if the person has left the chat or closed the bench meanwhile. One of Global is on the

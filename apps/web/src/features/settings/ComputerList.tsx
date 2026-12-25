@@ -85,17 +85,26 @@ function Sleep({ place }: { place: Place }) {
   return (
     <Row
       icon={<ComputerIcon place={place} size="row" />}
-      // On a phone the choice leaves too little room for one line of it.
-      name={<span className="line-clamp-2 wrap-anywhere whitespace-normal">{name}</span>}
+      name={name}
+      // Under the name and not beside it: on a phone there is no room for both in one line.
+      detail={SLEEP_NAMES[view.config.preventSleep]}
     >
       <Select
         value={view.config.preventSleep}
         onValueChange={(preventSleep) => preventSleep && set.mutate({ preventSleep })}
       >
-        <SelectTrigger aria-label={`Prevent sleep of ${name}`}>
-          <SelectValue>{(value: PreventSleep) => SLEEP_NAMES[value]}</SelectValue>
+        {/* The whole row opens it. */}
+        <SelectTrigger
+          aria-label={`Prevent sleep of ${name}`}
+          className="static! after:absolute after:inset-0! after:content-['']"
+        >
+          <SelectValue className="sr-only">{(value: PreventSleep) => SLEEP_NAMES[value]}</SelectValue>
         </SelectTrigger>
-        <SelectContent align="end" className="w-auto max-w-(--available-width) min-w-(--anchor-width)">
+        <SelectContent
+          align="end"
+          alignItemWithTrigger={false}
+          className="w-auto max-w-(--available-width) min-w-(--anchor-width)"
+        >
           {PREVENT_SLEEP.map((value) => (
             <SelectItem key={value} value={value}>
               {SLEEP_NAMES[value]}
