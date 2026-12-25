@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { basename, dirname, relative, resolve } from "node:path";
 
 import { isInside, realPath } from "./file";
@@ -33,12 +33,32 @@ export async function setInEnvFile(folder: string, path: string, name: string, v
   writeFileSync(at, withVariable(before, name, value, start), { mode: 0o600 });
 }
 
+/** The value of that name in such a file now, for whoever knows that it is a secret. Undefined: it cannot be read there. */
+export async function readFromEnvFile(folder: string, path: string, name: string): Promise<string | undefined> {
+  const at = resolve(folder, path);
+  try {
+    // Not a pipe, as some keepers of passwords make one: that asks the person.
+    return (await stat(at)).isFile() ? variableIn(await readFile(at, "utf8"), name) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** What comes before that name in a line, and what is behind it. Of several the last one counts. */
+const lineWith = (name: string) => new RegExp(`^(\\s*(?:export\\s+)?)${name}\\s*=\\s*(.*)$`);
+
+/** What stands under this name in the text of such a file, without its quotes. */
+export function variableIn(text: string, name: string): string | undefined {
+  const isIt = lineWith(name);
+  const value = isIt.exec(text.split(/\r?\n/).findLast((line) => isIt.test(line)) ?? "")?.[2];
+  return value && (/^(["'`])(.*?)\1/.exec(value)?.[2] ?? value.replace(/\s+#.*$/, "").trim());
+}
+
 /** The text of such a file with this value under this name: where it was, or at the end after `first`. */
 export function withVariable(text: string, name: string, value: string, first = ""): string {
   const end = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(/\r?\n/);
-  const isIt = new RegExp(`^(\\s*(?:export\\s+)?)${name}\\s*=\\s*(.*)$`);
-  // Of several the last one counts.
+  const isIt = lineWith(name);
   const at = lines.findLastIndex((line) => isIt.test(line));
   const [, start = first, old = ""] = isIt.exec(lines[at] ?? "") ?? [];
   const quote = /^["'`]/.exec(old)?.[0];

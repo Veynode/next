@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { Hidden } from "./hidden";
+import { Hidden, HiddenInPieces } from "./hidden";
 
 test("a secret is taken out wherever it is said, and nothing else is", () => {
   const hidden = new Hidden();
@@ -25,4 +25,21 @@ test("a secret is taken out wherever it is said, and nothing else is", () => {
   });
   const long = "ab\n".repeat(200_000);
   expect(hidden.clean(`${long}aab1${long}`)).toBe(`${long}[hidden]${long}`);
+});
+
+test("a secret that comes in pieces is taken out, and only what may be its beginning is held back", () => {
+  const hidden = new Hidden();
+  hidden.add("hunter2-secret");
+  hidden.add("hunter2-secret-token");
+  const text = new HiddenInPieces(hidden);
+  const told = ["Set hun", "gry to hunter2-s", "ecret", ", or hunter2-secret-to", "ken. ", "Done"].map((piece) =>
+    text.add(piece),
+  );
+  expect(told.join("") + text.rest()).toBe("Set hungry to [hidden], or [hidden]. Done");
+  expect(told.slice(0, 3)).toEqual(["Set ", "hungry to ", ""]);
+  // It paused in the middle: what was let go is told, and what comes after it is not.
+  expect(text.add(" hunter2-s") + text.rest()).toBe(" hunter2-s");
+  expect(text.add("ecret-tok") + text.add("en!") + text.rest()).toBe("[hidden]!");
+  for (const letter of "😀 hunter2-secret") expect(text.add(letter)).not.toMatch(/hu|[\uD800-\uDBFF]$/);
+  expect(text.rest()).toBe("[hidden]");
 });

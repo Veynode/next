@@ -17,6 +17,7 @@ import {
 import { basename, dirname, resolve } from "node:path";
 
 import { Bench } from "../bench";
+import { readFromEnvFile } from "../bench/env-file";
 import { isElsewhere } from "../bench/elsewhere";
 import { isInside, readFile, readPart, realPath } from "../bench/file";
 import { findFiles, listFiles, placesOf } from "../bench/files";
@@ -107,6 +108,7 @@ export abstract class BaseSession {
   protected readonly atWork: AtWork;
   /** What the person gave for a place and nobody else is to see. */
   readonly hidden = new Hidden();
+  #secrets: Promise<void> | undefined;
   /** The node is done with it: what still happens in it goes nowhere. */
   protected over = false;
   #events: Log | undefined;
@@ -326,6 +328,17 @@ export abstract class BaseSession {
     // What could not be written is tried once more.
     if (!this.draft) this.write();
     this.bench.end();
+  }
+
+  /** Knows again, once, the secrets that were given before the node was started. Those in no file are not known any more. */
+  knowSecrets(): Promise<void> {
+    this.#secrets ??= Promise.all(
+      (this.record.secrets ?? []).map(async ({ path, name }) => {
+        const secret = await readFromEnvFile(this.session.cwd, path, name);
+        if (secret) this.hidden.add(secret);
+      }),
+    ).then(() => {});
+    return this.#secrets;
   }
 
   protected log(entry: SessionEntry): void {

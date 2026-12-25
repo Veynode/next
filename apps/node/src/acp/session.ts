@@ -80,6 +80,7 @@ import type { Correspondent } from "./letters";
 import { Later } from "./later";
 import { isAgentsWords, markMentions, type Mentionable, mentionedIn, withAgentsWords } from "./mentions";
 import { OwnCalls } from "./own-calls";
+import { Pieces } from "./pieces";
 import { decide } from "./permission";
 import { readQuota } from "./quota";
 import { suggestTitle } from "./suggest-title";
@@ -108,7 +109,7 @@ import {
   type State,
 } from "./session-state";
 
-type Beside = Pick<BaseSession, "bench" | "terminals" | "hidden">;
+type Beside = Pick<BaseSession, "bench" | "terminals" | "hidden" | "knowSecrets">;
 /** What a side chat needs of the session it belongs to. */
 export type Parent = {
   /** Its id in the side chat's agent, once that has it for good. */
@@ -222,6 +223,10 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** The tools it runs now, without those of its subagents. */
   readonly #tools = new Set<string>();
   readonly #ownCalls = new OwnCalls();
+  readonly #pieces = new Pieces(
+    () => this.#beside.hidden,
+    (entry) => super.log(entry),
+  );
   #steering: Promise<void> | undefined;
   /** The commands the person runs here. */
   readonly #shells = new Set<AbortController>();
@@ -975,6 +980,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   override end(): void {
+    this.#pieces.flush();
     clearTimeout(this.#tellsWaiting);
     clearTimeout(this.#tellsRest);
     this.#endWorkflows([]);
@@ -990,7 +996,7 @@ export class AgentSession extends BaseSession implements Correspondent {
 
   protected override log(entry: SessionEntry): void {
     // An agent may have come across a secret all the same, such as in the file it is in.
-    super.log(this.#beside.hidden.clean(entry));
+    this.#pieces.add(entry);
   }
 
   /** The session its tabs are of. */
@@ -1312,6 +1318,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     let mine: AgentConnection | undefined;
     // Not before: this is what the node takes most memory for, and one where nobody works does without it.
     const { connectAgent } = await import("./connection");
+    await this.#beside.knowSecrets();
     const connection = await connectAgent(this.#program, this.session.cwd, process.signal, {
       onUpdate: (sessionId, update) => {
         // Not of a copy that is only asked for its context.
@@ -1557,7 +1564,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       // A side chat would be called what its parent is.
       // One that came later knows only a part of what it is about.
       if (update.title && !this.#parent && !this.record.renamed && !this.record.earlier)
-        this.setSession({ title: update.title });
+        this.setSession({ title: this.#beside.hidden.clean(update.title) });
       return;
     }
     // Our own prompts, said back.
@@ -1648,6 +1655,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       hidden.add(given);
       try {
         went = await target.put(given, AbortSignal.any([stopped.signal, AbortSignal.timeout(PUT_MS)]));
+        if (target.place.kind === "file") this.#keepPlace(target.place);
       } catch (error) {
         went = hidden.clean((error as Error).message);
         // The one before may have it.
@@ -1659,6 +1667,12 @@ export class AgentSession extends BaseSession implements Correspondent {
       stopped.abort();
       if (answer.kind !== "cancelled") this.prompt([withAgentsWords(secretGiven(secret, answer, went))]);
     });
+  }
+
+  #keepPlace({ path, name }: { path: string; name: string }): void {
+    const others = (this.record.secrets ?? []).filter((one) => one.path !== path || one.name !== name);
+    this.record.secrets = [...others, { path, name }];
+    this.save();
   }
 
   /**
@@ -1748,7 +1762,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   ): Promise<Given> {
     if (this.#isStopping && by !== "app") return Promise.resolve({ kind: "cancelled" });
     const requestId = crypto.randomUUID();
-    const entry = question(requestId);
+    // The lists have it too.
+    const entry = this.#beside.hidden.clean(question(requestId));
     const before = entry.type === "permission" ? this.events.about(entry.toolCall.toolCallId) : [];
     const asking = askingOf(entry, before, Date.now());
     this.log(entry);
@@ -1875,6 +1890,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   #setStatus(status: SessionStatus): void {
+    // Whoever hears that it rests reads what it said last.
+    this.#pieces.flush();
     if (status === "idle") this.atWork.end();
     const asking = status === "waiting" ? this.#asked.values().next().value?.asking : undefined;
     const [requestId, open] = [...this.#asked].find(([, { takeover }]) => takeover) ?? [];
@@ -1977,7 +1994,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   get #shownTasks(): Pick<SessionState, "tasks" | "endedTasks"> {
     const shown = <T extends BackgroundTask>(task: T): T => {
       const workflow = this.#workflows.get(task.id);
-      return workflow ? { ...task, workflow: this.#beside.hidden.clean(workflow) } : task;
+      return this.#beside.hidden.clean(workflow ? { ...task, workflow } : task);
     };
     return { tasks: this.#background.running.map(shown), endedTasks: this.#background.ended.map(shown) };
   }

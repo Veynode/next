@@ -64,6 +64,8 @@ export type SessionRecord = AgentRecord & {
   toldAt?: number | undefined;
   /** Those that heard that it failed: they hear how it ends if it goes on with the same. */
   failedFor?: string[] | undefined;
+  /** Where the secrets are that the person gave for a file. Only where: the rest of what is known of them is nowhere. */
+  secrets?: { path: string; name: string }[];
   /** The id that a page gave the last prompt the agent began with. */
   lastPrompt?: string;
 };

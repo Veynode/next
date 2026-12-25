@@ -79,8 +79,8 @@ export class LiveLog {
 type Update = Extract<SessionEvent, { type: "update" }>;
 
 /** The agent's own, or those of the subagent that a call is for. */
-const thoughtOf = (parent: string | undefined) => `thought ${parent ?? ""}`;
-const outputOf = (toolCallId: string) => `output ${toolCallId}`;
+export const thoughtOf = (parent: string | undefined) => `thought ${parent ?? ""}`;
+export const outputOf = (toolCallId: string) => `output ${toolCallId}`;
 
 /** The thought or the command that this only adds to. */
 function foldedIn({ update }: Update): string | undefined {
