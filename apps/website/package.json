@@ -1,0 +1,28 @@
+{
+  "name": "@veynode/website",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The website at veynode.com (TanStack Start, every page written by the build).",
+  "dependencies": {
+    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-start": "^1.170.1",
+    "@veynode/protocol": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "vite": "^8.4.5",
+    "wrangler": "^4.176.2"
+  },
+  "scripts": {
+    "demo": "bun demo/build.ts",
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "wrangler dev --port 5341",
+    "deploy": "bun run demo && bun run build && wrangler deploy"
+  }
+}

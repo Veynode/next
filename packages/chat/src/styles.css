@@ -17,6 +17,18 @@
 html[data-stack-tight] [data-slot="chat-room"] {
   --composer-foot: 3px;
 }
+/* On a phone a chat is started at the end of the page too, where the composer then stays. The page has the room for the
+   phone's own bar, and the agent's settings stay while the person types: over the 20px in which Safari takes the taps. */
+[data-slot="chat-start"] {
+  --config-bar-closer: min(16px, var(--stack-inset-bottom, 0px) / 2);
+  padding-bottom: 16px;
+}
+html[data-stack-keyboard] [data-slot="chat-start"] {
+  padding-bottom: 28px;
+}
+html[data-stack-tight] [data-slot="chat-start"] {
+  padding-bottom: 3px;
+}
 /* The command menu asks how high the room is. Not of the room itself: Safari goes through all that is in a container
    each time its height changes, and with the keyboard that would be the whole transcript. */
 [data-slot="chat-over"] {
@@ -1389,11 +1401,14 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
   box-shadow: var(--shadow-float);
 }
 
-/* Where a chat is started the composer stands high on the page, and the room is under it. */
-[data-slot="command-menu"]:not([data-slot="chat-room"] *) {
+/* Where a chat is started on a wide screen the composer stands high on the page, and the room is under it. */
+[data-slot="command-menu"]:not(:is([data-slot="chat-room"], [data-slot="chat-start"]) *) {
   top: calc(100% + 8px);
   bottom: auto;
   max-height: clamp(96px, 100dvh - var(--stack-keyboard, 0px) - 200px, 260px);
+}
+[data-slot="chat-start"] [data-slot="command-menu"] {
+  max-height: clamp(96px, 100dvh - var(--stack-keyboard, 0px) - 240px, 260px);
 }
 /* What lies over the ends of the talk, for a field in it that is brought into view: the title bar, the composer and
    the button above that. */

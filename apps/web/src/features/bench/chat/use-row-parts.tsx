@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query"
 import type { DrawLinkedPicture, DrawPicture, RowParts } from "@veynode/chat"
-import type { ShownItem, ToolItem } from "@veynode/chat/log"
+import { isWaiting, type ShownItem, type ToolItem } from "@veynode/chat/log"
 import { type Answer, mediaType, type Session } from "@veynode/protocol"
 import { useCallback, useMemo } from "react"
 
@@ -25,10 +25,10 @@ export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Sess
   const { status } = view
   const retrying = useOfSession(sessionId, ({ state }) => state.retrying)
   const onAnswer = useCallback(
-    // What was answered comes back in the log. An answer nobody waits for any more is nothing to tell.
+    // It shows at once. An answer nobody waits for any more is nothing to tell.
     (requestId: string, answer: Answer) =>
       void there.request("session/answer", { sessionId, requestId, answer }).catch((error: Error) => {
-        if (error instanceof Disconnected) tell(error)
+        if (error instanceof Disconnected || isWaiting(there.session(sessionId).timeline, requestId)) tell(error)
       }),
     [there, sessionId],
   )

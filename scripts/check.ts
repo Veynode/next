@@ -21,13 +21,23 @@ const CHECKS = [
   // Writes every page without a window. The second is the one for veynode.com/next/, with its policy.
   "bun run --cwd apps/web build --logLevel error --bypass-lock",
   "bun run --cwd apps/web build:hosted --logLevel error --bypass-lock",
+  "bun run --cwd apps/website build --logLevel error",
 ];
 
 /** Not `dist`: another session may be building too, or checking. */
 const VEYNODE_WEB_OUT = `${ROOT}/apps/web/node_modules/.check/${process.pid}`;
-process.on("exit", () => rmSync(VEYNODE_WEB_OUT, { recursive: true, force: true }));
+const VEYNODE_WEBSITE_OUT = `${ROOT}/apps/website/node_modules/.check/${process.pid}`;
+process.on("exit", () => {
+  for (const out of [VEYNODE_WEB_OUT, VEYNODE_WEBSITE_OUT]) rmSync(out, { recursive: true, force: true });
+});
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
-const env = { ...process.env, VEYNODE_WEB_OUT, PATH: `${ROOT}/node_modules/.bin:${process.env.PATH}`, NO_COLOR: "1" };
+const env = {
+  ...process.env,
+  VEYNODE_WEB_OUT,
+  VEYNODE_WEBSITE_OUT,
+  PATH: `${ROOT}/node_modules/.bin:${process.env.PATH}`,
+  NO_COLOR: "1",
+};
 
 /** Whether it went well; what it said, if not. */
 async function passes(command: string): Promise<boolean> {

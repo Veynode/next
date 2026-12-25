@@ -18,6 +18,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { AppStore } from "./apps"
 import { DesktopStore } from "./desktop"
 import { HOSTED } from "./hosted"
+import { earlyOf } from "./early"
 import type { KeptChats } from "./kept-chats"
 import type { AppStorage } from "./app-storage"
 import { type KeptTalks, talksOf } from "./kept-talks"
@@ -76,6 +77,8 @@ export class NodeStore {
   #view = nothingYet
   /** What the person took away and can still bring back, each with what tells the node. */
   #leaving = new Map<string, () => Promise<void>>()
+  /** What the person has changed, and the node has not answered yet. */
+  readonly #early = new Set<(view: NodeView) => NodeView>()
   /** What goes on with the next connection. */
   #waiting: (() => void)[] = []
   #isOver = false
@@ -345,8 +348,25 @@ export class NodeStore {
     }
   }
 
+  /** What the person changes with it shows at once, and is as it was when it fails. */
   request<M extends Method>(method: M, params: Params<M>): Promise<Results[M]> {
-    return this.#link.request(method, params)
+    const asked = this.#link.request(method, params)
+    if (method === "session/answer") {
+      const { sessionId, requestId, answer } = params as Params<"session/answer">
+      const takeBack = this.#sessions.answer(sessionId, requestId, answer)
+      return asked.catch((error: unknown) => {
+        takeBack()
+        throw error
+      })
+    }
+    const change = earlyOf(method, params)
+    if (!change) return asked
+    this.#early.add(change)
+    this.#show({})
+    return asked.finally(() => {
+      this.#early.delete(change)
+      this.#show({})
+    })
   }
 
   /** How the agents are now. One that was installed since can be chosen from here on. `quick`: only which there are. */
@@ -568,7 +588,7 @@ export class NodeStore {
     this.#known = { ...this.#known, ...change }
     const { sessions, servers, agents, removedAgents } = this.#known
     const isLeaving = ({ id }: Agent) => this.#leaving.has(`agent ${id}`)
-    this.#view =
+    const view =
       this.#leaving.size === 0
         ? this.#known
         : {
@@ -579,6 +599,7 @@ export class NodeStore {
             // Its chats still show its name and its mark.
             removedAgents: [...removedAgents, ...agents.filter(isLeaving)],
           }
+    this.#view = [...this.#early].reduce((all, change) => change(all), view)
     for (const listener of this.#listeners) listener()
   }
 }

@@ -131,7 +131,6 @@ function AutoUpdate({ place, isChecked }: { place: Place; isChecked: boolean }) 
         <Switch
           aria-label={`${name} updates by itself`}
           checked={view.config.autoUpdate}
-          disabled={set.isPending}
           onCheckedChange={(autoUpdate) => set.mutate({ autoUpdate })}
         />
       )}

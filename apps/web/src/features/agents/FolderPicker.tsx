@@ -81,7 +81,7 @@ export function FolderPicker({ place, value, recent, onChange }: FolderPickerPro
       <PopoverTrigger render={button}>{label}</PopoverTrigger>
       {/* As high in every folder, as for a finger. */}
       <PopoverContent
-        align="end"
+        align="start"
         className="flex h-[min(520px,var(--available-height))] w-80 flex-col gap-0 overflow-hidden p-0"
       >
         <Walk place={place} from={value} recent={recent} onChoose={choose} />

@@ -16,6 +16,7 @@
     { "path": "apps/git" },
     { "path": "apps/node" },
     { "path": "apps/relay-cf" },
-    { "path": "apps/web" }
+    { "path": "apps/web" },
+    { "path": "apps/website" }
   ]
 }

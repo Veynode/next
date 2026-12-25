@@ -1,0 +1,1697 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Android simulator</title>
+    <style>
+      /* The colours are the host's (MCP Apps, `styles.variables`). Those here are for one that gives none. */
+      :root {
+        --back: var(--color-background-primary, light-dark(#fff, #1a1a1a));
+        --soft: var(--color-background-secondary, light-dark(#f4f4f5, #2a2a2a));
+        --text: var(--color-text-primary, light-dark(#18181b, #fafafa));
+        --quiet: var(--color-text-secondary, light-dark(#71717a, #a1a1aa));
+        --line: var(--color-border-primary, light-dark(#e4e4e7, #363636));
+        --ring: var(--color-ring-primary, light-dark(#a1a1aa, #71717a));
+        --mark: #0a84ff;
+        color-scheme: light dark;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+
+      html,
+      body {
+        height: 100%;
+      }
+
+      body {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        background: var(--back);
+        color: var(--text);
+        font: 14px/1.4 var(--font-sans, system-ui, sans-serif);
+      }
+
+      /* In a conversation it has no height of its own, so it says one, and shows the device alone. */
+      html[data-inline],
+      html[data-inline] body {
+        height: 480px;
+      }
+
+      html[data-inline] :is(header, #tools) {
+        display: none;
+      }
+
+      /* A phone's keyboard leaves little room for the device. */
+      html[data-typing] header {
+        display: none;
+      }
+
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+      }
+
+      button:disabled {
+        opacity: 0.4;
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: 1px;
+      }
+
+      svg {
+        flex: none;
+        width: 16px;
+        height: 16px;
+      }
+
+      header {
+        flex: none;
+        padding: 0 8px 4px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      #menus,
+      #choices,
+      #zoom {
+        display: flex;
+        align-items: center;
+      }
+
+      #menus {
+        height: 36px;
+      }
+
+      #choices {
+        height: 34px;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      #menus button,
+      #choice {
+        min-width: 0;
+        height: 28px;
+        gap: 4px;
+        padding: 0 8px 0 12px;
+        border-radius: 8px;
+      }
+
+      #choice span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      #choice small {
+        flex: none;
+        margin-left: 2px;
+        color: var(--quiet);
+        font-size: 12px;
+      }
+
+      header svg.chevron {
+        color: var(--quiet);
+      }
+
+      #zoom {
+        flex: none;
+      }
+
+      #zoom button {
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
+      }
+
+      /* A thin line between them. */
+      #zoom button + button {
+        position: relative;
+        margin-left: 9px;
+      }
+
+      #zoom button + button::before {
+        position: absolute;
+        top: 6px;
+        bottom: 6px;
+        left: -5px;
+        width: 1px;
+        background: var(--line);
+        content: "";
+      }
+
+      :is(#menus, #choices, #tools) button:not(:disabled):is(:hover, [aria-expanded="true"]),
+      :is(#zoom, #tools) button[aria-pressed="true"] {
+        background: var(--soft);
+      }
+
+      [popover] {
+        position: fixed;
+        inset: auto;
+        min-width: 200px;
+        max-width: calc(100vw - 16px);
+        max-height: calc(100vh - 60px);
+        padding: 5px;
+        overflow: auto;
+        border: 1px solid var(--line);
+        border-radius: var(--border-radius-md, 10px);
+        background: var(--back);
+        color: inherit;
+        box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+      }
+
+      [role="menu"] button {
+        display: flex;
+        width: 100%;
+        min-height: 30px;
+        justify-content: flex-start;
+        padding: 0 10px;
+        border-radius: 6px;
+        text-align: left;
+      }
+
+      [role="menu"] button:not(:disabled):is(:hover, :focus-visible) {
+        outline: none;
+        background: var(--soft);
+      }
+
+      [role="menu"] button svg {
+        width: 14px;
+        height: 14px;
+      }
+
+      [role="menu"] button svg.off {
+        visibility: hidden;
+      }
+
+      [role="menu"] :is(kbd, small) {
+        margin-left: auto;
+        padding-left: 24px;
+        color: var(--quiet);
+        font: inherit;
+        font-size: 13px;
+      }
+
+      [role="menu"] hr {
+        margin: 5px 8px;
+        border: 0;
+        border-top: 1px solid var(--line);
+      }
+
+      /* It scrolls once the device is larger than the room for it. */
+      main {
+        position: relative;
+        display: grid;
+        flex: 1;
+        place-items: safe center;
+        min-height: 0;
+        overflow: auto;
+      }
+
+      /* As large as the device is with its size, which is drawn only (`device.ts`). */
+      #room {
+        position: relative;
+      }
+
+      #device {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        translate: -50% -50%;
+      }
+
+      #device > *,
+      #screen > * {
+        position: absolute;
+      }
+
+      /* A phone of no maker: Android has no pictures of its devices to draw. */
+      #body {
+        background: #0b0b0c;
+        box-shadow: inset 0 0 0 3px light-dark(#46474c, #6b6c72);
+        pointer-events: none;
+      }
+
+      .key {
+        background: light-dark(#46474c, #6b6c72);
+      }
+
+      .key:hover {
+        background: light-dark(#5a5b61, #96979d);
+      }
+
+      .key[data-side="right"],
+      .key[data-side="left"] {
+        width: 5px;
+      }
+
+      .key[data-side="top"],
+      .key[data-side="bottom"] {
+        height: 5px;
+      }
+
+      .key[data-side="right"] {
+        border-radius: 0 2px 2px 0;
+      }
+
+      .key[data-side="left"] {
+        border-radius: 2px 0 0 2px;
+      }
+
+      .key[data-side="top"] {
+        border-radius: 2px 2px 0 0;
+      }
+
+      .key[data-side="bottom"] {
+        border-radius: 0 0 2px 2px;
+      }
+
+      /* It is thin, so there is more to press than what is seen. */
+      .key::after {
+        position: absolute;
+        inset: -4px;
+        content: "";
+      }
+
+      #screen {
+        overflow: hidden;
+        background: #000;
+      }
+
+      #screen > canvas {
+        width: 100%;
+        height: 100%;
+        outline: none;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+      }
+
+      #drawing {
+        cursor: crosshair;
+      }
+
+      #picked {
+        border: 2px solid var(--mark);
+        border-radius: 6px;
+        background: rgb(10 132 255 / 0.15);
+        pointer-events: none;
+      }
+
+      /* It only brings up a phone's keyboard. With smaller letters iOS would zoom to it. */
+      #screen > textarea {
+        top: 50%;
+        left: 50%;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        border: 0;
+        opacity: 0;
+        font-size: 16px;
+        resize: none;
+        pointer-events: none;
+      }
+
+      /* Not on the device: it is as large on a small one. */
+      #label {
+        position: absolute;
+        max-width: 260px;
+        padding: 2px 6px;
+        overflow: hidden;
+        border-radius: 5px;
+        background: var(--mark);
+        color: #fff;
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+
+      #words {
+        position: absolute;
+        display: grid;
+        justify-items: center;
+        gap: 12px;
+        max-width: 320px;
+        padding: 16px;
+        color: var(--quiet);
+        text-align: center;
+      }
+
+      #words button {
+        min-height: 34px;
+        padding: 0 14px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: var(--back);
+        color: var(--text);
+        font-weight: 500;
+      }
+
+      #words button:hover {
+        background: var(--soft);
+      }
+
+      /* The host's insets, set by the script: something of its own may lie over the foot. */
+      footer {
+        position: relative;
+        display: flex;
+        flex: none;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 12px max(16px, var(--bottom, 0px));
+      }
+
+      html[data-inline] footer {
+        padding: 0;
+      }
+
+      #toast {
+        position: absolute;
+        bottom: 100%;
+        max-width: calc(100% - 24px);
+        padding: 7px 12px;
+        border-radius: 9px;
+        background: var(--text);
+        color: var(--back);
+        overflow-wrap: anywhere;
+      }
+
+      #toast:empty {
+        display: none;
+      }
+
+      #tools {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 4px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: light-dark(var(--back), color-mix(in srgb, var(--back), #000 30%));
+      }
+
+      #tools button {
+        min-width: 28px;
+        height: 28px;
+        border-radius: 8px;
+      }
+
+      #tools button.words {
+        padding: 0 10px;
+      }
+
+      #tools button.on {
+        color: #ff453a;
+      }
+
+      @media (pointer: coarse) {
+        #tools button,
+        #zoom button {
+          min-width: 36px;
+          height: 36px;
+        }
+
+        [role="menu"] button,
+        #words button {
+          min-height: 44px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav id="menus" aria-label="Device"></nav>
+      <div id="choices">
+        <button type="button" id="choice" aria-label="Device"></button>
+        <div id="zoom" role="group" aria-label="Zoom"></div>
+      </div>
+    </header>
+    <main>
+      <div id="room">
+        <div id="device" hidden>
+          <div id="body"></div>
+          <div id="screen">
+            <canvas role="img" tabindex="0"></canvas>
+            <textarea
+              aria-label="Keys for the device"
+              tabindex="-1"
+              autocapitalize="none"
+              autocomplete="off"
+              autocorrect="off"
+              spellcheck="false"
+            ></textarea>
+            <canvas id="drawing" hidden></canvas>
+            <div id="picked" hidden></div>
+          </div>
+        </div>
+        <span id="label" hidden></span>
+      </div>
+      <div id="words" role="status">
+        <p></p>
+        <button type="button" hidden></button>
+      </div>
+    </main>
+    <footer>
+      <div id="toast" role="status"></div>
+      <div id="tools" role="toolbar" aria-label="Tools"></div>
+    </footer>
+    <script type="module">
+      var I = { home: 3, back: 4, volumeUp: 24, volumeDown: 25, power: 26, recents: 187 };
+      var te = (e) => document.querySelector(e),
+        nt = te("main"),
+        it = te("#room"),
+        pe = te("#device"),
+        Me = te("#body"),
+        mt = te("#screen"),
+        ne = 12,
+        ie = [0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 3],
+        Qt = 890,
+        xt = ({ width: e, height: a }) => Math.min(e, a) >= 600,
+        Te = 3,
+        _t = [
+          { name: "Power button", code: I.power, from: 0.21, length: 0.07 },
+          { name: "Volume up", code: I.volumeUp, from: 0.32, length: 0.07 },
+          { name: "Volume down", code: I.volumeDown, from: 0.392, length: 0.07 },
+        ];
+      class ve {
+        #t;
+        #r;
+        #e;
+        #a = { width: 1, height: 1 };
+        scale = 1;
+        zoom = "fit";
+        framed = !0;
+        constructor(e, a) {
+          ((this.#t = e), (this.#r = a), new ResizeObserver(() => this.#o()).observe(nt));
+        }
+        get rotation() {
+          return this.#e?.rotation ?? 0;
+        }
+        show(e, a) {
+          let r = Qt / Math.max(a.width, a.height),
+            t = e ?? { width: a.width * r, height: a.height * r, rotation: 0 };
+          this.#e = t;
+          let o = a.width > a.height !== t.width > t.height,
+            f = o ? { width: t.height, height: t.width } : t,
+            s = o === (t.rotation % 2 === 1) ? t.rotation : o ? 1 : 0,
+            u = this.framed ? (xt(t) ? 20 : 11) + Te : 0;
+          ((this.#a = { width: f.width + 2 * u, height: f.height + 2 * u }), jt(mt, { x: u, y: u, ...f }));
+          let p = xt(t) ? 14 : 30;
+          ((mt.style.borderRadius = `${p}px`),
+            (pe.style.width = `${this.#a.width}px`),
+            (pe.style.height = `${this.#a.height}px`),
+            (Me.hidden = !this.framed),
+            Object.assign(Me.style, { inset: `${Te}px`, borderRadius: `${p + u - Te}px` }));
+          for (let w of pe.querySelectorAll(".key")) w.remove();
+          if (this.framed) Me.before(..._t.map((w) => this.#f(w, s)));
+          this.#o();
+        }
+        set(e) {
+          if (e === "in") this.zoom = ie.find((a) => a > this.scale + 0.01) ?? ie.at(-1);
+          else if (e === "out") this.zoom = ie.findLast((a) => a < this.scale - 0.01) ?? ie[0];
+          else this.zoom = e;
+          this.#o();
+        }
+        frame(e, a) {
+          ((this.framed = e), this.show(this.#e, a));
+        }
+        #o() {
+          let { width: e, height: a } = this.#a,
+            { clientWidth: r, clientHeight: t } = nt,
+            o = Math.min((r - 2 * ne) / e, (t - 2 * ne) / a);
+          ((this.scale = this.zoom === "fit" ? Math.max(0.1, o) : this.zoom),
+            (pe.style.scale = String(this.scale)),
+            (it.style.width = `${e * this.scale + 2 * ne}px`),
+            (it.style.height = `${a * this.scale + 2 * ne}px`),
+            this.#r(this.zoom, this.scale));
+        }
+        #f({ name: e, code: a, from: r, length: t }, o) {
+          let f = document.createElement("button");
+          ((f.type = "button"), (f.className = "key"), (f.title = e), (f.ariaLabel = e));
+          let s = ["right", "top", "left", "bottom"][o],
+            u = o < 2 ? r : 1 - r - t,
+            [p, w] = o % 2 === 0 ? ["top", "height"] : ["left", "width"];
+          ((f.dataset.side = s), Object.assign(f.style, { [s]: "0", [p]: `${u * 100}%`, [w]: `${t * 100}%` }));
+          let d = !1,
+            n = (L) => {
+              if (d === L) return;
+              ((d = L), this.#t({ key: L ? "down" : "up", code: a }));
+            };
+          return (
+            f.addEventListener("pointerdown", ({ button: L, pointerId: c }) => {
+              if (L !== 0) return;
+              (f.setPointerCapture(c), n(!0));
+            }),
+            f.addEventListener("pointerup", () => n(!1)),
+            f.addEventListener("pointercancel", () => n(!1)),
+            f.addEventListener("click", ({ detail: L }) => {
+              if (L !== 0) return;
+              (n(!0), n(!1));
+            }),
+            f
+          );
+        }
+      }
+      function jt({ style: e }, { x: a, y: r, width: t, height: o }) {
+        Object.assign(e, { left: `${a}px`, top: `${r}px`, width: `${t}px`, height: `${o}px` });
+      }
+      var ct = 0,
+        De = new Map(),
+        Be = (e) => parent.postMessage({ jsonrpc: "2.0", ...e }, "*"),
+        Re = (e, a) =>
+          new Promise((r, t) => {
+            (De.set(++ct, { resolve: r, reject: t }), Be({ id: ct, method: e, params: a }));
+          }),
+        N = (e, a) => Be({ method: e, params: a });
+      async function me(e, a = {}) {
+        let r = await Re("tools/call", { name: e, arguments: a }),
+          t = (r.content ?? []).map(({ text: o = "" }) => o).join(`
+`);
+        if (r.isError) throw Error(t || "It did not work");
+        return r.structuredContent;
+      }
+      async function ht({ onContext: e, onAllowed: a, onEnd: r }) {
+        addEventListener("message", ({ source: f, data: s }) => {
+          if (f !== parent || s?.jsonrpc !== "2.0") return;
+          if (s.method === void 0) {
+            let u = De.get(s.id);
+            if ((De.delete(s.id), s.error)) u?.reject(Error(String(s.error.message)));
+            else u?.resolve(s.result);
+            return;
+          }
+          if (s.method === "ui/notifications/host-context-changed") e(s.params ?? {});
+          if (s.method === "ui/resource-teardown") r();
+          if (s.id !== void 0) Be({ id: s.id, result: {} });
+        });
+        let { hostContext: t = {}, hostCapabilities: o } = await Re("ui/initialize", {
+          protocolVersion: "2026-01-26",
+          appInfo: { name: "Android simulator", version: "0.0.0" },
+          appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+        });
+        (a(o?.sandbox?.permissions ?? {}), e(t), N("ui/notifications/initialized", {}));
+      }
+      var gt = (e) => Re("ui/update-model-context", { content: [{ type: "text", text: e }] });
+      var Ct = {
+        xmlns: "http://www.w3.org/2000/svg",
+        width: 24,
+        height: 24,
+        viewBox: "0 0 24 24",
+        fill: "none",
+        stroke: "currentColor",
+        "stroke-width": 2,
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round",
+      };
+      var St = ([e, a, r]) => {
+          let t = document.createElementNS("http://www.w3.org/2000/svg", e);
+          if (
+            (Object.keys(a).forEach((o) => {
+              if (a[o] != null) t.setAttribute(o, String(a[o]));
+            }),
+            r?.length)
+          )
+            r.forEach((o) => {
+              let f = St(o);
+              t.appendChild(f);
+            });
+          return t;
+        },
+        Fe = (e, a = {}) => {
+          let t = { ...Ct, ...a };
+          return St(["svg", t, e]);
+        };
+      var Ee = [
+        [
+          "path",
+          {
+            d: "M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z",
+          },
+        ],
+        ["circle", { cx: "12", cy: "13", r: "3" }],
+      ];
+      var qe = [["path", { d: "M20 6 9 17l-5-5" }]];
+      var He = [["path", { d: "m6 9 6 6 6-6" }]];
+      var Oe = [["path", { d: "m15 18-6-6 6-6" }]];
+      var xe = [
+        ["path", { d: "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" }],
+        [
+          "path",
+          {
+            d: "M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+          },
+        ],
+      ];
+      var Ue = [
+        ["path", { d: "M10 8h.01" }],
+        ["path", { d: "M12 12h.01" }],
+        ["path", { d: "M14 8h.01" }],
+        ["path", { d: "M16 12h.01" }],
+        ["path", { d: "M18 8h.01" }],
+        ["path", { d: "M6 8h.01" }],
+        ["path", { d: "M7 16h10" }],
+        ["path", { d: "M8 12h.01" }],
+        ["rect", { width: "20", height: "16", x: "2", y: "4", rx: "2" }],
+      ];
+      var ce = [
+        [
+          "path",
+          {
+            d: "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z",
+          },
+        ],
+        ["path", { d: "M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" }],
+        ["path", { d: "M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" }],
+      ];
+      var We = [
+        [
+          "path",
+          {
+            d: "M13.97 15.76a3 3 0 0 1 1.8-1.8l5.71-2.08a1 1 0 0 0-.1-1.8l-17-7a1 1 0 0 0-1.3 1.3l7 17a1 1 0 0 0 1.86-.04z",
+          },
+        ],
+      ];
+      var Ie = [
+        [
+          "path",
+          {
+            d: "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z",
+          },
+        ],
+        ["path", { d: "m15 5 4 4" }],
+      ];
+      var Ge = [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }]];
+      var he = [
+        ["path", { d: "M10 11v6" }],
+        ["path", { d: "M14 11v6" }],
+        ["path", { d: "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" }],
+        ["path", { d: "M3 6h18" }],
+        ["path", { d: "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" }],
+      ];
+      var Ve = [
+        ["path", { d: "M9 14 4 9l5-5" }],
+        ["path", { d: "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" }],
+      ];
+      var ze = [
+        ["path", { d: "m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" }],
+        ["rect", { x: "2", y: "6", width: "14", height: "12", rx: "2" }],
+      ];
+      var Ne = [
+        ["circle", { cx: "11", cy: "11", r: "8" }],
+        ["line", { x1: "21", x2: "16.65", y1: "21", y2: "16.65" }],
+        ["line", { x1: "11", x2: "11", y1: "8", y2: "14" }],
+        ["line", { x1: "8", x2: "14", y1: "11", y2: "11" }],
+      ];
+      var Ke = [
+        ["circle", { cx: "11", cy: "11", r: "8" }],
+        ["line", { x1: "21", x2: "16.65", y1: "21", y2: "16.65" }],
+        ["line", { x1: "8", x2: "14", y1: "11", y2: "11" }],
+      ];
+      var wt = [
+          ["circle", { cx: 11, cy: 11, r: 8 }],
+          ["path", { d: "m21 21-4.3-4.3" }],
+        ],
+        Yt = {
+          back: Oe,
+          camera: Ee,
+          check: qe,
+          chevron: He,
+          home: xe,
+          keyboard: Ue,
+          recents: ce,
+          pointer: We,
+          pencil: Ie,
+          stop: Ge,
+          clear: he,
+          undo: Ve,
+          video: ze,
+          in: Ne,
+          out: Ke,
+          fit: [...wt, ["path", { d: "M7.5 9.5v-2h2M12.5 7.5h2v2M14.5 12.5v2h-2M9.5 14.5h-2v-2" }]],
+          actual: [...wt, ["path", { d: "m9.7 8.8 1.5-1v6.4" }]],
+          turn: [
+            ["rect", { x: 3, y: 8, width: 11, height: 14, rx: 2 }],
+            ["path", { d: "M7.5 11.5h2" }],
+            ["path", { d: "M12 3.5h3a5 5 0 0 1 5 5V10" }],
+            ["path", { d: "m17.5 8 2.5 2.5L22.5 8" }],
+          ],
+        };
+      function K(e, a = "") {
+        let r = Fe(Yt[e], { "aria-hidden": "true", "stroke-width": 1.75 });
+        if (a) r.setAttribute("class", a);
+        return r;
+      }
+      var yt = {
+        Enter: 66,
+        Backspace: 67,
+        Delete: 112,
+        Tab: 61,
+        Escape: 111,
+        ArrowUp: 19,
+        ArrowDown: 20,
+        ArrowLeft: 21,
+        ArrowRight: 22,
+        PageUp: 92,
+        PageDown: 93,
+        Home: 122,
+        End: 123,
+      };
+      var ea = (e) => e.length === 1 || (e.length === 2 && e.codePointAt(0) > 65535);
+      function ge(e) {
+        let { key: a } = e,
+          r = e.type === "keydown" ? "down" : "up",
+          t = (e.shiftKey ? 65 : 0) | (e.altKey ? 18 : 0),
+          o = Object.hasOwn(yt, a) ? yt[a] : void 0;
+        if (e.ctrlKey || e.metaKey) {
+          let f = a.toLowerCase();
+          if (f === "c" || f === "v") return r === "down" ? { do: f === "c" ? "copy" : "paste" } : void 0;
+          let s = o ?? (a.length === 1 && "abfuixyz".includes(f) ? 29 + f.charCodeAt(0) - 97 : void 0);
+          return s === void 0 ? void 0 : { key: r, code: s, held: t | 12288 };
+        }
+        if (o !== void 0) return { key: r, code: o, ...(t && { held: t }) };
+        return r === "down" && ea(a) ? { text: a } : void 0;
+      }
+      var ta = 16;
+      function G(e, { clientX: a, clientY: r }) {
+        let { left: t, top: o, width: f, height: s } = e.getBoundingClientRect();
+        return { x: (a - t) / f, y: (r - o) / s };
+      }
+      function kt(e, a, r, t) {
+        let o = new Map(),
+          f,
+          s = (d, n) => {
+            let L = o.get(n.pointerId);
+            if (L === void 0) return;
+            let { x: c, y: B } = G(e, n);
+            if ((a({ touch: d, finger: L, x: c, y: B }), f === n.pointerId))
+              a({ touch: d, finger: L + 1, x: 1 - c, y: 1 - B });
+          };
+        (e.addEventListener("pointerdown", (d) => {
+          if (!r() || d.button !== 0 || f !== void 0) return;
+          let n = 0;
+          while ([...o.values()].includes(n)) n++;
+          if ((o.set(d.pointerId, n), d.altKey && n === 0)) f = d.pointerId;
+          (e.setPointerCapture(d.pointerId), s("down", d));
+        }),
+          e.addEventListener("pointermove", (d) => s("move", d)));
+        let u = (d) => {
+          if ((s("up", d), o.delete(d.pointerId), f === d.pointerId)) f = void 0;
+        };
+        (e.addEventListener("pointerup", u),
+          e.addEventListener("pointercancel", u),
+          e.addEventListener("contextmenu", (d) => {
+            if ((d.preventDefault(), !r())) return;
+            (a({ key: "down", code: 4 }), a({ key: "up", code: 4 }));
+          }),
+          e.addEventListener(
+            "wheel",
+            (d) => {
+              if (d.ctrlKey) return;
+              if ((d.preventDefault(), !r())) return;
+              let n = (d.deltaMode === d.DOM_DELTA_LINE ? ta : 1) / t();
+              a({ scroll: { ...G(e, d), across: -d.deltaX * n, down: -d.deltaY * n } });
+            },
+            { passive: !1 },
+          ));
+        let p = new Map();
+        e.addEventListener("keydown", (d) => {
+          let n = r() ? ge(d) : void 0;
+          if (!n) return;
+          if ((d.preventDefault(), "key" in n)) p.set(d.code, n);
+          a(n);
+        });
+        let w = (d) => {
+          let n = p.get(d);
+          if (n && p.delete(d)) a({ ...n, key: "up" });
+        };
+        (e.addEventListener("keyup", (d) => {
+          if ((w(d.code), d.key === "Meta")) for (let n of p.keys()) w(n);
+        }),
+          e.addEventListener("blur", () => {
+            for (let d of p.keys()) w(d);
+          }));
+      }
+      var Ce = (e) =>
+        JSON.stringify(e.length > 500 ? `${e.slice(0, 500)}…` : e).replaceAll(
+          /[\u007F-\u009F\u2028\u2029]/g,
+          (a) => `\\u${a.charCodeAt(0).toString(16).padStart(4, "0")}`,
+        );
+      var aa = "#ff453a",
+        ra = 0.012;
+      class Xe {
+        #t;
+        #r;
+        #e = [];
+        constructor(e, a) {
+          ((this.#t = e), (this.#r = a));
+          let r,
+            t = (f) => {
+              (r?.push(G(e, f)), this.#a());
+            };
+          (e.addEventListener("pointerdown", (f) => {
+            if (r || f.button !== 0) return;
+            (e.setPointerCapture(f.pointerId), (r = []), this.#e.push(r), t(f));
+          }),
+            e.addEventListener("pointermove", (f) => {
+              if (r) t(f);
+            }));
+          let o = () => (r = void 0);
+          (e.addEventListener("pointerup", o), e.addEventListener("pointercancel", o));
+        }
+        get isEmpty() {
+          return this.#e.length === 0;
+        }
+        open() {
+          let { width: e, height: a } = this.#r;
+          (Object.assign(this.#t, { width: e, height: a, hidden: !1 }), this.clear());
+        }
+        close() {
+          ((this.#t.hidden = !0), (this.#e = []));
+        }
+        undo() {
+          (this.#e.pop(), this.#a());
+        }
+        clear() {
+          ((this.#e = []), this.#a());
+        }
+        async picture() {
+          let { width: e, height: a } = this.#r,
+            r = new OffscreenCanvas(e, a),
+            t = r.getContext("2d");
+          for (let o of [this.#r, this.#t]) t.drawImage(o, 0, 0);
+          return r.convertToBlob({ type: "image/png" });
+        }
+        #a() {
+          let { width: e, height: a } = this.#t,
+            r = this.#t.getContext("2d");
+          (r.clearRect(0, 0, e, a),
+            Object.assign(r, { strokeStyle: aa, lineWidth: Math.min(e, a) * ra, lineCap: "round", lineJoin: "round" }));
+          for (let [t, ...o] of this.#e) {
+            if (!t) continue;
+            (r.beginPath(), r.moveTo(t.x * e, t.y * a));
+            for (let { x: f, y: s } of o.length > 0 ? o : [{ ...t, x: t.x + 0.0001 }]) r.lineTo(f * e, s * a);
+            r.stroke();
+          }
+        }
+      }
+      function $e(e, { x: a, y: r }) {
+        return e
+          .filter((o) => a >= o.x && a <= o.x + o.width && r >= o.y && r <= o.y + o.height)
+          .toSorted((o, f) => o.width * o.height - f.width * f.height)[0];
+      }
+      function Pt({ kind: e, label: a, id: r, value: t }) {
+        let o = [r && `resource-id ${Ce(r)}`, t && `value ${Ce(t)}`].filter(Boolean).join(", ");
+        return `${e}${a ? ` ${Ce(a)}` : ""}${o ? ` (${o})` : ""}`;
+      }
+      function Ze(e, a) {
+        let r = document.createElement("div");
+        ((r.popover = "auto"),
+          (r.role = "menu"),
+          (r.ariaLabel = e.ariaLabel ?? e.textContent),
+          (e.ariaHasPopup = "menu"),
+          (e.ariaExpanded = "false"),
+          (e.popoverTargetElement = r),
+          document.body.append(r));
+        let t = () => [...r.querySelectorAll("button:not(:disabled)")];
+        (r.addEventListener("beforetoggle", ({ newState: o }) => {
+          if (((e.ariaExpanded = String(o === "open")), o === "open"))
+            r.replaceChildren(...oa(a(), () => r.hidePopover()));
+        }),
+          r.addEventListener("toggle", ({ newState: o }) => {
+            if (o !== "open") return;
+            let { left: f, bottom: s } = e.getBoundingClientRect();
+            ((r.style.top = `${s + 4}px`),
+              (r.style.left = `${Math.max(8, Math.min(f, innerWidth - r.offsetWidth - 8))}px`),
+              t()[0]?.focus({ focusVisible: !1 }));
+          }),
+          r.addEventListener("keydown", (o) => {
+            let f = { ArrowDown: 1, ArrowUp: -1 }[o.key];
+            if (f === void 0) return;
+            o.preventDefault();
+            let s = t(),
+              u = s.indexOf(document.activeElement);
+            s.at((u + f) % s.length)?.focus();
+          }));
+      }
+      function oa(e, a) {
+        let r = e.some((t) => t !== "line" && t.checked !== void 0);
+        return e.map((t) => {
+          if (t === "line") return document.createElement("hr");
+          let o = document.createElement("button");
+          if (
+            ((o.type = "button"), (o.role = t.checked === void 0 ? "menuitem" : "menuitemradio"), t.checked !== void 0)
+          )
+            o.ariaChecked = String(t.checked);
+          if (((o.disabled = t.disabled ?? !1), r)) o.append(K("check", t.checked ? "" : "off"));
+          if ((o.append(t.label), t.hint !== void 0)) {
+            let f = document.createElement("small");
+            ((f.textContent = t.hint), o.append(f));
+          }
+          return (
+            o.addEventListener("click", () => {
+              (a(), t.run());
+            }),
+            o
+          );
+        });
+      }
+      var Lt = () => !1;
+      function At(e, a, r) {
+        ((a.width = 1030), (a.height = 2287.5));
+        let t = a.getContext("2d"),
+          o = 1,
+          f = 1,
+          s =
+            matchMedia("(prefers-color-scheme:dark)").matches ||
+            document.documentElement.style.colorScheme === "dark" ||
+            document.documentElement.dataset.theme === "dark",
+          u = 0,
+          p = 0.24,
+          w = !1,
+          d,
+          n = !1,
+          L = 0,
+          c = (l, m, i, x, C, h = "left") => {
+            ((t.font = `${x} -apple-system,system-ui,Roboto,sans-serif`),
+              (t.fillStyle = C),
+              (t.textAlign = h),
+              t.fillText(l, m, i));
+          },
+          B = (l, m, i, x, C, h) => {
+            ((t.fillStyle = h), t.beginPath(), t.roundRect(l, m, i, x, C), t.fill());
+          },
+          ft = ["Semaphore", "Noarlunga", "Victor Harbor"],
+          le = [
+            ["6:42", "Rising for another 2 hours"],
+            ["7:05", "Rising for another 3 hours"],
+            ["5:51", "Rising for another hour"],
+          ],
+          st = (l) => Math.sin(l * 7.2 + u * 0.9 - 0.4) * 0.5 + 0.5,
+          lt = [
+            ["Tidebook", "#0f8f86", "≈"],
+            ["Mail", "#2f7cf6", "✉"],
+            ["Maps", "#34b36a", "➤"],
+            ["Notes", "#f6b73c", "✎"],
+            ["Music", "#f0506e", "♪"],
+            ["Clock", "#3b3f4a", "◷"],
+            ["Weather", "#4aa8ff", "☀"],
+            ["Settings", "#7b818d", "⚙"],
+          ],
+          de = (l) => ({ x: 32 + (l % 4) * 93, y: 560 + Math.floor(l / 4) * 104, s: 60 }),
+          Kt = (l) => {
+            c("9:41", 24, 34, "600 16px", l);
+            let m = 350;
+            for (let i = 0; i < 4; i++) B(m + i * 5, 29 - i * 2.4, 3.4, 4 + i * 2.4, 1, l);
+            ((t.strokeStyle = l),
+              (t.lineWidth = 1.2),
+              t.beginPath(),
+              t.roundRect(m + 27, 23, 23, 11, 3),
+              t.stroke(),
+              B(m + 29, 25, 17, 7, 1.5, l),
+              (t.fillStyle = "#000"),
+              t.beginPath(),
+              t.arc(206, 28, 10, 0, 7),
+              t.fill());
+          },
+          Xt = () => {
+            let l = t.createLinearGradient(0, 0, 412, 915);
+            for (let [m, i] of ["#12352f", "#2f7f6d", "#cfe39b"].entries()) l.addColorStop(m / 2, i);
+            ((t.fillStyle = l), t.fillRect(0, 0, 412, 915), (t.fillStyle = "#ffffff1c"));
+            for (let [m, i, x] of [
+              [300, 520, 210],
+              [70, 700, 170],
+            ])
+              (t.beginPath(), t.arc(m, i, x, 0, 7), t.fill());
+            (c("9:41", 32, 190, "300 84px", "#fff"),
+              c("Thu, 24 Dec", 36, 226, "500 19px", "#fff"),
+              B(24, 817, 364, 54, 27, "#ffffffdd"),
+              c("Search", 58, 850, "17px", "#4c5250"),
+              lt.forEach(([m, i, x], C) => {
+                let { x: h, y: P, s: y } = de(C);
+                (B(h, P, y, y, y / 2, i),
+                  c(x, h + y / 2, P + y / 2 + 11, "700 30px", "#fff", "center"),
+                  c(m, h + y / 2, P + y + 18, "500 12px", "#fff", "center"));
+              }));
+          },
+          $t = () => {
+            let l = s ? "#eef5f3" : "#10302f",
+              m = s ? "#9dbab6" : "#4d6f6c",
+              i = s ? "#1b2b2b" : "#fff",
+              x = s ? "#0e1818" : "#eef5f3";
+            ((t.fillStyle = x), t.fillRect(0, 0, 412, 915));
+            let C = 62;
+            (c("Tidebook", 22, C + 22, "700 19px", l),
+              c("Today", 390, C + 22, "500 16px", m, "right"),
+              ft.forEach((M, Y) => {
+                let pt = 22 + Y * 125.33333333333333;
+                (B(pt, C + 42, 117.33333333333333, 36, 10, Y === u ? "#0f4c4a" : i),
+                  c(M, pt + 58.666666666666664, C + 65, "600 13.5px", Y === u ? "#fff" : l, "center"));
+              }),
+              c("High water", 22, C + 128, "700 40px", l),
+              c(`at ${le[u][0]}`, 22, C + 170, "700 40px", l),
+              c(le[u][1], 22, C + 200, "17px", m));
+            let h = C + 222,
+              P = 208,
+              y = 368;
+            (t.save(),
+              t.beginPath(),
+              t.roundRect(22, h, y, P, 24),
+              t.clip(),
+              (t.fillStyle = "#0f4c4a"),
+              t.fillRect(22, h, y, P));
+            let be = (M) => h + P - 34 - st(M) * 92;
+            (t.beginPath(), t.moveTo(22, h + P));
+            for (let M = 0; M <= 1.001; M += 0.01) t.lineTo(22 + M * y, be(M));
+            (t.lineTo(22 + y, h + P), (t.fillStyle = "#2b8a83"), t.fill(), t.beginPath());
+            for (let M = 0; M <= 1.001; M += 0.01) t.lineTo(22 + M * y, be(M));
+            ((t.strokeStyle = "#9fe3d6"),
+              (t.lineWidth = 3),
+              t.stroke(),
+              t.setLineDash([3, 5]),
+              t.beginPath(),
+              t.moveTo(22 + p * y, h + 48),
+              t.lineTo(22 + p * y, h + P),
+              (t.strokeStyle = "#ffffff66"),
+              (t.lineWidth = 1.5),
+              t.stroke(),
+              t.setLineDash([]),
+              t.beginPath(),
+              t.arc(22 + p * y, be(p), 9, 0, 7),
+              (t.fillStyle = "#ff7a59"),
+              t.fill(),
+              (t.strokeStyle = "#fff"),
+              (t.lineWidth = 3),
+              t.stroke());
+            let ut = Math.round((p * 24 * 60) / 5) * 5;
+            (c(`${Math.floor(ut / 60)}:${String(ut % 60).padStart(2, "0")}`, 42, h + 33, "500 16px", "#fff"),
+              c(`${(0.4 + st(p) * 1.7).toFixed(1)} m`, 370, h + 33, "700 16px", "#fff", "right"),
+              t.restore());
+            let z = h + P + 14;
+            (B(22, z, y, 138, 20, i),
+              [
+                ["High", `${le[u][0]} am, 2.1 m`],
+                ["Low", "12:58 pm, 0.4 m"],
+                ["High", "7:10 pm, 1.9 m"],
+              ].forEach(([M, Y], ee) => {
+                if ((c(M, 40, z + 29 + ee * 46, "16px", l), c(Y, 372, z + 29 + ee * 46, "600 16px", l, "right"), ee))
+                  B(40, z + ee * 46, y - 36, 1, 0, s ? "#ffffff14" : "#0000000f");
+              }),
+              B(22, z + 154, y, 52, 26, w ? "#0f4c4a" : "#ff7a59"),
+              c(
+                w ? "✓ 30 minutes before low water" : "Remind me before low water",
+                206,
+                z + 186,
+                "600 16.5px",
+                "#fff",
+                "center",
+              ));
+          },
+          dt = () => {
+            if (((L = 0), n)) return;
+            if (((o += (f - o) * 0.24), Math.abs(f - o) < 0.004)) o = f;
+            if ((t.setTransform(2.5, 0, 0, 2.5, 0, 0), Xt(), o > 0)) {
+              let l = de(0),
+                m = l.x * (1 - o),
+                i = l.y * (1 - o),
+                x = l.s + (412 - l.s) * o,
+                C = l.s + (915 - l.s) * o;
+              (t.save(),
+                (t.globalAlpha = Math.min(1, o * 3)),
+                t.beginPath(),
+                t.roundRect(m, i, x, C, 16 + 40 * (o < 1 ? o : 0)),
+                t.clip(),
+                t.translate(m, i),
+                t.scale(x / 412, C / 915),
+                $t(),
+                t.restore());
+            }
+            if (
+              (Kt(o > 0.5 && !s ? "#10302f" : "#fff"),
+              B(138, 904, 136, 5, 3, o > 0.5 && !s ? "#10302f" : "#fff"),
+              r.onPicture(),
+              o !== f)
+            )
+              Ae();
+          },
+          Ae = () => {
+            L ||= requestAnimationFrame(dt);
+          },
+          W = 62,
+          ue = (l, m, i, x, C) => l.x >= m && l.x <= m + x && l.y >= i && l.y <= i + C,
+          Zt = (l, m, i) => {
+            let x = { x: m * 412, y: i * 915 },
+              C = ue(x, 22, W + 222, 368, 208);
+            if (l === "begin" || l === "down") d = { ...x, on: f && x.y < 881 && C ? "mark" : "", from: x.y };
+            if (!d) return;
+            if (d.on === "mark") p = Math.max(0, Math.min(1, (x.x - 22) / 368));
+            if (l === "end" || l === "up") {
+              let h = Math.hypot(x.x - d.x, x.y - d.y) < 12;
+              if (!h && d.y > 845 && d.y - x.y > 50) f = 0;
+              else if (h && f === 0) {
+                let P = de(0);
+                if (ue(x, P.x - 8, P.y - 8, P.s + 16, P.s + 34)) f = 1;
+              } else if (h && ue(x, 22, W + 40, 368, 40)) u = Math.min(2, Math.floor((x.x - 22) / 122.66666666666667));
+              else if (h && ue(x, 22, W + 598, 368, 52)) w = !w;
+              d = void 0;
+            }
+            Ae();
+          },
+          j = (l, m, i, x, C, h, P) => ({
+            label: l,
+            kind: m,
+            id: P,
+            x: i / 412,
+            y: x / 915,
+            width: C / 412,
+            height: h / 915,
+            depth: 1,
+            states: [],
+          }),
+          Jt = () =>
+            f
+              ? [
+                  ...ft.map((l, m) =>
+                    j(l, "Button", 22 + m * 125.33333333333333, W + 42, 117.33333333333333, 36, `place-${m}`),
+                  ),
+                  j(`High water at ${le[u][0]}`, "StaticText", 22, W + 96, 368, 80, "next"),
+                  j("Tide curve", "Slider", 22, W + 222, 368, 208, "curve"),
+                  j("Remind me before low water", "Button", 22, W + 598, 368, 52, "remind"),
+                ]
+              : lt.map(([l], m) => {
+                  let i = de(m);
+                  return j(l, "Icon", i.x, i.y, i.s, i.s + 20, l.toLowerCase());
+                }),
+          Sa = (l) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" ${l}`)}`;
+        return (
+          setTimeout(() => {
+            (r.onNews({ screen: { width: 412, height: 915, rotation: 0 } }), dt());
+          }, 30),
+          {
+            leave: () => {
+              n = !0;
+            },
+            send: (l) => {
+              if (l.touch) Zt(l.touch, l.x, l.y);
+              else if (l.do === "home" || (l.key === "down" && l.code === 3) || (l.key === "down" && l.code === 4))
+                f = 0;
+              else if (l.do === "appearance") s = !s;
+              else if (l.do === "elements") r.onNews({ elements: Jt(), app: f ? "Tidebook" : "Home" });
+              else if (l.do === "screenshot" || l.do === "record")
+                r.onNews({ failed: "This is an example on a website, so nothing is saved" });
+              else if (l.turn !== void 0) r.onNews({ failed: "This example stays upright" });
+              Ae();
+            },
+          }
+        );
+      }
+      var bt = { codec: "opus", sampleRate: 48000, numberOfChannels: 2 };
+      var Je = () => typeof AudioDecoder < "u";
+      function Mt(e) {
+        let a = new AudioContext({ sampleRate: bt.sampleRate, latencyHint: "interactive" });
+        a.resume();
+        let r = 0,
+          t = 0,
+          o = !1,
+          f = new AudioDecoder({
+            output: (s) => {
+              let { numberOfFrames: u, numberOfChannels: p, sampleRate: w } = s,
+                d = a.createBuffer(p, u, w);
+              for (let c = 0; c < p; c++) s.copyTo(d.getChannelData(c), { planeIndex: c, format: "f32-planar" });
+              s.close();
+              let n = a.currentTime;
+              if (r < n) r = n + 0.08;
+              if (((o = r > n + (o ? 0.08 : 0.4)), o)) return;
+              let L = new AudioBufferSourceNode(a, { buffer: d });
+              (L.connect(a.destination), L.start(r), (r += d.duration));
+            },
+            error: (s) => e(s.message),
+          });
+        return (
+          f.configure(bt),
+          {
+            play: (s) => {
+              if (f.state !== "configured") return;
+              (f.decode(new EncodedAudioChunk({ type: "key", timestamp: t, data: s })), (t += 20000));
+            },
+            close: () => {
+              if (f.state !== "closed") f.close();
+              a.close();
+            },
+          }
+        );
+      }
+      async function Tt(e, a) {
+        let r = await navigator.mediaDevices.getUserMedia({
+            audio: { channelCount: 1, echoCancellation: !0, noiseSuppression: !0, autoGainControl: !0 },
+          }),
+          t = new AudioContext({ sampleRate: 16000 }),
+          o = () => {
+            for (let f of r.getTracks()) f.stop();
+            t.close();
+          };
+        try {
+          for (let s of r.getTracks()) s.addEventListener("ended", a);
+          let f = t.createScriptProcessor(512, 1, 1);
+          (f.addEventListener("audioprocess", ({ inputBuffer: s }) => {
+            let u = Int16Array.from(s.getChannelData(0), (p) => Math.max(-1, Math.min(1, p)) * 32767);
+            e({ speak: btoa(String.fromCharCode(...new Uint8Array(u.buffer))) });
+          }),
+            t.createMediaStreamSource(r).connect(f),
+            f.connect(t.destination),
+            await t.resume());
+        } catch (f) {
+          throw (o(), f);
+        }
+        return o;
+      }
+      var fa = "  ",
+        Qe,
+        vt = (e) => void (Qe = e);
+      function Dt(e, a, r) {
+        let t = () => {
+            ((e.value = fa), e.setSelectionRange(1, 1));
+          },
+          o = (f) => f && a({ text: f });
+        (e.addEventListener("beforeinput", (f) => {
+          if (f.isComposing) return;
+          if ((f.preventDefault(), f.inputType === "deleteContentBackward")) o("\b");
+          else if (f.inputType === "insertLineBreak" || f.inputType === "insertParagraph")
+            o(`
+`);
+          else if (f.inputType.startsWith("insert")) o(f.data ?? f.dataTransfer?.getData("text/plain") ?? "");
+        }),
+          e.addEventListener("compositionend", ({ data: f }) => {
+            (o(f), t());
+          }),
+          e.addEventListener("focus", () => {
+            (t(), sa(e), N("veynode/notifications/typing", { typing: !0 }), r());
+          }),
+          e.addEventListener("blur", () => {
+            (N("veynode/notifications/typing", { typing: !1 }), r());
+          }));
+      }
+      function sa(e) {
+        if (Qe === void 0) return;
+        let { top: a, height: r } = e.getBoundingClientRect();
+        e.style.translate = `0 ${Math.round(Qe - a - r / 2)}px`;
+        let t = () => (e.style.translate = "");
+        (setTimeout(t), requestAnimationFrame(t));
+      }
+      var la = 4000,
+        da = 700,
+        ua = 10,
+        pa = 1500,
+        k = (e) => document.querySelector(e),
+        q = document.documentElement,
+        D = k("#screen canvas"),
+        Et = k("#words"),
+        et = k("#words button"),
+        qt = k("#choice"),
+        _e = k("#picked"),
+        re = k("#screen textarea"),
+        na = matchMedia("(pointer: coarse)").matches,
+        ae = [],
+        S,
+        J,
+        we,
+        H = !1,
+        Q,
+        X,
+        tt = !1,
+        R = 0,
+        oe = 0,
+        b = "use",
+        Z = { all: [], app: "" },
+        F = (e) => J?.send(e),
+        A = (e) => F({ do: e }),
+        V = (e) => {
+          (F({ key: "down", code: I[e] }), F({ key: "up", code: I[e] }));
+        },
+        rt = (e) => (e instanceof Error ? e.message : String(e)),
+        v = new ve(F, Wt),
+        _ = new Xe(k("#drawing"), D);
+      kt(
+        D,
+        F,
+        () => b === "use",
+        () => v.scale,
+      );
+      Dt(re, F, () => {
+        (q.toggleAttribute("data-typing", ye()), se());
+      });
+      var ye = () => document.activeElement === re;
+      D.addEventListener("mousedown", (e) => ye() && e.preventDefault());
+      function E(e, a) {
+        ((k("#device").hidden = !0),
+          (Et.hidden = !1),
+          (k("#words p").textContent = e),
+          (et.hidden = a === void 0),
+          (et.textContent = a ?? ""),
+          se());
+      }
+      var Bt;
+      function O(e) {
+        ((k("#toast").textContent = e), clearTimeout(Bt), (Bt = setTimeout(() => (k("#toast").textContent = ""), la)));
+      }
+      function ke() {
+        (R++, J?.leave(), (J = void 0), (we = void 0), (H = !1), Pe(), Le(), U("use"));
+      }
+      function ia() {
+        if (Q) return (A("no-sound"), Pe());
+        ((Q = Mt((e) => {
+          (A("no-sound"), Pe(), O(e));
+        })),
+          A("sound"));
+      }
+      function Pe() {
+        (Q?.close(), (Q = void 0));
+      }
+      async function ma() {
+        if (X) return (A("no-microphone"), Le());
+        let e = R;
+        try {
+          let a = await Tt(F, () => {
+            (A("no-microphone"), Le());
+          });
+          if (e !== R || X) return a();
+          ((X = a), A("microphone"));
+        } catch (a) {
+          let r = a instanceof DOMException && a.name === "NotAllowedError";
+          O(r ? "The browser does not let this page use the microphone" : rt(a));
+        }
+      }
+      function Le() {
+        (X?.(), (X = void 0));
+      }
+      async function fe() {
+        ke();
+        let e = R;
+        if (typeof VideoDecoder > "u") return E("This browser cannot show the screen: it has no WebCodecs");
+        E("Connecting…");
+        try {
+          let a = await me("simulator");
+          if (e !== R) return;
+          ({ devices: ae } = a);
+          let r = S?.id ?? a.shown;
+          if (((S = ae.find(({ id: f }) => f === r) ?? ae.find(({ running: f }) => f)), Ut(), ae.length === 0))
+            return E(
+              "There is no Android emulator, and no device is connected. Android Studio makes emulators.",
+              "Look again",
+            );
+          if (!S) return E("No Android emulator is running. Choose one above to start it.", "Look again");
+          if (!S.running) {
+            E(`Starting ${S.name}…`);
+            while (!(await me("start", { id: S.id })).isReady) if (e !== R) return;
+            if (e !== R) return;
+            S.running = !0;
+          }
+          let t = await me("watch", { id: S.id });
+          if (e !== R) return;
+          D.ariaLabel = `The screen of ${S.name}`;
+          let o = !1;
+          J = At(t, D, {
+            onPicture: () => {
+              ((o = !0), (oe = 0), v.show(we, D), (k("#device").hidden = !1), (Et.hidden = !0), se());
+            },
+            onNews: xa,
+            onSound: (f) => Q?.play(f),
+            onEnd: (f, s) => {
+              if ((ke(), o)) oe = s ? ua : 0;
+              if (s) Rt(f);
+              else E(f || "The connection to the device broke off", S?.isReal ? "Try again" : "Start again");
+            },
+          });
+        } catch (a) {
+          if (e === R) Rt(rt(a));
+        }
+      }
+      function Rt(e) {
+        if (oe === 0) return E(e, "Try again");
+        (oe--, E("Connecting…"));
+        let a = R;
+        setTimeout(() => a === R && void fe(), pa);
+      }
+      function xa(e) {
+        if ("screen" in e) {
+          if ((({ screen: we } = e), !k("#device").hidden)) v.show(we, D);
+        } else if ("recording" in e) (({ recording: H } = e), se());
+        else if ("sound" in e) {
+          if (!e.sound) Pe();
+        } else if ("microphone" in e)
+          if (e.microphone) O(`${S?.name ?? "The device"} hears you`);
+          else Le();
+        else if ("elements" in e) {
+          if (((Z = { all: e.elements, app: e.app }), (D.style.cursor = ""), b === "pick")) setTimeout(Gt, da);
+        } else if ("failed" in e) {
+          if ((O(e.failed), b === "pick")) U("use");
+        } else if (e.saved === "drawing")
+          Ot(`The person drew on a picture of the screen of ${Ht(S)}. It is in ${e.path}`);
+        else O(`Saved in ${e.path.split("/").at(-2)}`);
+      }
+      var Ht = (e) =>
+        e ? `the Android ${e.isReal ? "device" : "emulator"} ${e.name} (${e.system})` : "the Android device";
+      function Ot(e) {
+        gt(e).then(
+          () => O("Added to the chat"),
+          (a) => O(rt(a)),
+        );
+      }
+      function ca(e) {
+        if (e.id === S?.id && J) return;
+        ((S = e), fe());
+      }
+      function Ut() {
+        let e = document.createElement("span");
+        e.textContent = S?.name ?? "Choose a device";
+        let a = document.createElement("small");
+        ((a.textContent = S?.system ?? ""), qt.replaceChildren(e, ...(S ? [a] : []), K("chevron", "chevron")));
+      }
+      function at(e) {
+        F({ turn: (v.rotation - e + 4) % 4 });
+      }
+      var g = (e, a, r = {}) => ({ label: e, run: a, disabled: !J, ...r }),
+        je = (e) => {
+          for (let a of ["keydown", "keyup"]) {
+            let r = ge({ key: e, type: a, shiftKey: e !== e.toLowerCase(), altKey: !1, ctrlKey: !0, metaKey: !1 });
+            if (r) F(r);
+          }
+        },
+        ha = {
+          Edit: () => [
+            g("Undo", () => je("z")),
+            g("Redo", () => je("Z")),
+            "line",
+            g("Copy", () => A("copy")),
+            g("Paste", () => A("paste")),
+            g("Select all", () => je("a")),
+          ],
+          Device: () => [
+            g("Back", () => V("back")),
+            g("Home", () => V("home")),
+            g("Recent apps", () => V("recents")),
+            g("Notifications", () => A("notifications")),
+            g("Lock or wake", () => V("power")),
+            "line",
+            g("Rotate left", () => at(-1)),
+            g("Rotate right", () => at(1)),
+            "line",
+            g("Light or dark", () => A("appearance")),
+            "line",
+            ...(Je() ? [g("Sound", ia, { checked: Q !== void 0 })] : []),
+            ...(tt ? [g("Speak into its microphone", () => void ma(), { checked: X !== void 0 })] : []),
+            ...(Je() || tt ? ["line"] : []),
+            g("Take a screenshot", () => A("screenshot")),
+            g(H ? "Stop recording" : "Record the screen", It),
+            "line",
+            ...(S?.isReal
+              ? [g("Turn its own screen off", () => A("screen-off")), g("Turn its own screen on", () => A("screen-on"))]
+              : [g("Shut down", () => A("shut-down"))]),
+          ],
+          View: () => [
+            g("Zoom in", () => v.set("in")),
+            g("Zoom out", () => v.set("out")),
+            g("Fit", () => v.set("fit")),
+            g("Actual size", () => v.set(1)),
+            "line",
+            g("Device frame", () => v.frame(!v.framed, D), { checked: v.framed }),
+          ],
+        };
+      for (let [e, a] of Object.entries(ha)) {
+        let r = document.createElement("button");
+        ((r.type = "button"), r.append(e, K("chevron", "chevron")), k("#menus").append(r), Ze(r, a));
+      }
+      Ut();
+      Ze(qt, () =>
+        ae.map((e) => ({
+          label: e.name,
+          hint: e.running ? e.system : `${e.system}, off`,
+          checked: e.id === S?.id,
+          run: () => ca(e),
+        })),
+      );
+      function T(e, a, r) {
+        let t = document.createElement("button");
+        return (
+          (t.type = "button"), (t.title = a), (t.ariaLabel = a), t.append(K(e)), t.addEventListener("click", r), t
+        );
+      }
+      var Se = {
+        out: T("out", "Zoom out", () => v.set("out")),
+        fit: T("fit", "Fit", () => v.set("fit")),
+        actual: T("actual", "Actual size", () => v.set(1)),
+        in: T("in", "Zoom in", () => v.set("in")),
+      };
+      k("#zoom").append(...Object.values(Se));
+      function Wt(e, a) {
+        ((Se.fit.ariaPressed = String(e === "fit")),
+          (Se.actual.ariaPressed = String(e === 1)),
+          (Se.fit.title = `Fit (${Math.round(a * 100)}%)`));
+      }
+      Wt("fit", 1);
+      function It() {
+        A(H ? "stop-recording" : "record");
+      }
+      function se() {
+        let e = k("#device").hidden === !0,
+          a = (s, u) => {
+            let p = document.createElement("button");
+            return ((p.type = "button"), (p.className = "words"), p.append(s), p.addEventListener("click", u), p);
+          },
+          r = T(H ? "stop" : "video", H ? "Stop recording" : "Record the screen", It);
+        r.classList.toggle("on", H);
+        let t = T("pointer", "Choose something on the screen for the chat", () => U(b === "pick" ? "use" : "pick"));
+        t.ariaPressed = String(b === "pick");
+        let o = T("keyboard", "Type", () => (ye() ? re.blur() : re.focus({ preventScroll: !0 })));
+        ((o.ariaPressed = String(ye())), o.addEventListener("mousedown", (s) => s.preventDefault()));
+        let f =
+          b === "draw"
+            ? [
+                T("undo", "Undo", () => _.undo()),
+                T("clear", "Clear", () => _.clear()),
+                a("Cancel", () => U("use")),
+                a("Add to the chat", () => void ga()),
+              ]
+            : [
+                T("back", "Back", () => V("back")),
+                T("home", "Home", () => V("home")),
+                ...(na ? [o] : []),
+                T("recents", "Recent apps", () => V("recents")),
+                T("turn", "Rotate", () => at(1)),
+                T("camera", "Take a screenshot", () => A("screenshot")),
+                r,
+                t,
+                T("pencil", "Draw on the screen for the chat", () => U("draw")),
+              ];
+        for (let s of f) s.disabled = e;
+        k("#tools").replaceChildren(...f);
+      }
+      function U(e) {
+        if (b === "draw") _.close();
+        if (((b = e), b !== "use")) re.blur();
+        if ((ot(void 0), (D.style.cursor = b === "pick" ? "progress" : ""), (Z = { all: [], app: "" }), b === "draw"))
+          _.open();
+        if (b === "pick") Gt();
+        se();
+      }
+      function Gt() {
+        if (b === "pick") A("elements");
+      }
+      async function ga() {
+        if (_.isEmpty) return O("Draw something first");
+        (F(await _.picture()), U("use"));
+      }
+      function ot(e) {
+        let a = k("#label");
+        if (((_e.hidden = !e), (a.hidden = !e), !e)) return;
+        let { x: r, y: t, width: o, height: f } = e,
+          s = (d) => `${d * 100}%`;
+        (Object.assign(_e.style, { left: s(r), top: s(t), width: s(o), height: s(f) }),
+          (a.textContent = e.label || e.kind));
+        let u = _e.getBoundingClientRect(),
+          p = k("#room").getBoundingClientRect(),
+          w = u.top - p.top - a.offsetHeight - 2;
+        ((a.style.top = `${w > 0 ? w : u.bottom - p.top + 2}px`),
+          (a.style.left = `${Math.max(0, Math.min(u.left - p.left, p.width - a.offsetWidth))}px`));
+      }
+      D.addEventListener("pointermove", (e) => {
+        if (b === "pick") ot($e(Z.all, G(D, e)));
+      });
+      D.addEventListener("pointerleave", () => ot(void 0));
+      D.addEventListener("click", (e) => {
+        if (b !== "pick") return;
+        let a = $e(Z.all, G(D, e));
+        if (!a) return;
+        let r = Z.app && ` in the app ${Z.app}`;
+        (Ot(`The person chose this${r} on the screen of ${Ht(S)}: ${Pt(a)}`), U("use"));
+      });
+      addEventListener(
+        "keydown",
+        (e) => {
+          if (e.key !== "Escape" || b === "use" || document.querySelector(":popover-open")) return;
+          (e.stopPropagation(), U("use"));
+        },
+        { capture: !0 },
+      );
+      et.addEventListener("click", () => {
+        ((oe = 0), fe());
+      });
+      var Ca = 1000,
+        Ft,
+        Ye = !1,
+        Vt = !0,
+        zt = () => {
+          if ((clearTimeout(Ft), !Vt || (document.hidden && Lt())))
+            Ft = setTimeout(() => {
+              if (H) return;
+              ((Ye = !0), ke());
+            }, Ca);
+          else if (Ye) ((Ye = !1), Nt.then(fe));
+        };
+      new IntersectionObserver((e) => {
+        ((Vt = e.at(-1).isIntersecting), zt());
+      }).observe(document.body);
+      document.addEventListener("visibilitychange", zt);
+      var Nt = ht({
+        onContext: ({ theme: e, displayMode: a, styles: r, safeAreaInsets: t, "veynode/field-middle": o }) => {
+          if (o !== void 0) vt(o);
+          if (e) ((q.style.colorScheme = e), (q.dataset.theme = e));
+          for (let [f, s] of Object.entries(r?.variables ?? {})) q.style.setProperty(f, s);
+          if (t?.bottom !== void 0) q.style.setProperty("--bottom", `${t.bottom}px`);
+          if (a !== void 0) q.toggleAttribute("data-inline", a === "inline");
+        },
+        onAllowed: ({ microphone: e }) => (tt = e !== void 0),
+        onEnd: ke,
+      });
+      Nt.then(() => {
+        if (q.hasAttribute("data-inline")) N("ui/notifications/size-changed", { height: q.offsetHeight });
+        return fe();
+      });
+    </script>
+  </body>
+</html>

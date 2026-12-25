@@ -267,7 +267,8 @@ function Setup({ place, task }: Scheduled) {
         {!isOver && (
           <SwitchAction
             name="On"
-            checked={task.paused === undefined}
+            // From the press on.
+            checked={pause.isPending ? !pause.variables.paused : task.paused === undefined}
             onChange={(on) => pause.mutate({ id: task.id, paused: !on })}
           />
         )}

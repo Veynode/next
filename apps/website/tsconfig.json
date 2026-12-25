@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist/types",
+    "jsx": "react-jsx",
+    // TanStack Start: with it on, server code can leak into the client bundle.
+    "verbatimModuleSyntax": false,
+    "types": ["bun", "vite/client"]
+  },
+  "include": ["src", "demo", "vite.config.ts"],
+  // They belong to the web app: demo/build.ts puts them there.
+  "exclude": ["demo/wire.ts", "demo/RemotePage.tsx"],
+  "references": [{ "path": "../../packages/protocol" }]
+}

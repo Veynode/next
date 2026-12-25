@@ -1,0 +1,1810 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Simulator</title>
+    <style>
+      /* The colours are the host's (MCP Apps, `styles.variables`). Those here are for one that gives none. */
+      :root {
+        --back: var(--color-background-primary, light-dark(#fff, #1a1a1a));
+        --soft: var(--color-background-secondary, light-dark(#f4f4f5, #2a2a2a));
+        --text: var(--color-text-primary, light-dark(#18181b, #fafafa));
+        --quiet: var(--color-text-secondary, light-dark(#71717a, #a1a1aa));
+        --line: var(--color-border-primary, light-dark(#e4e4e7, #363636));
+        --ring: var(--color-ring-primary, light-dark(#a1a1aa, #71717a));
+        --mark: #0a84ff;
+        color-scheme: light dark;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+
+      html,
+      body {
+        height: 100%;
+      }
+
+      body {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        background: var(--back);
+        color: var(--text);
+        font: 14px/1.4 var(--font-sans, system-ui, sans-serif);
+      }
+
+      /* In a conversation it has no height of its own, so it says one, and shows the device alone. */
+      html[data-inline],
+      html[data-inline] body {
+        height: 480px;
+      }
+
+      html[data-inline] :is(header, #tools) {
+        display: none;
+      }
+
+      /* A phone's keyboard leaves little room for the device. */
+      html[data-typing] header {
+        display: none;
+      }
+
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+      }
+
+      button:disabled {
+        opacity: 0.4;
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: 1px;
+      }
+
+      svg {
+        flex: none;
+        width: 16px;
+        height: 16px;
+      }
+
+      header {
+        flex: none;
+        padding: 0 8px 4px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      #menus,
+      #choices,
+      #zoom {
+        display: flex;
+        align-items: center;
+      }
+
+      #menus {
+        height: 36px;
+      }
+
+      #choices {
+        height: 34px;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      #menus button,
+      #choice {
+        min-width: 0;
+        height: 28px;
+        gap: 4px;
+        padding: 0 8px 0 12px;
+        border-radius: 8px;
+      }
+
+      #choice span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      #choice small {
+        flex: none;
+        margin-left: 2px;
+        color: var(--quiet);
+        font-size: 12px;
+      }
+
+      header svg.chevron {
+        color: var(--quiet);
+      }
+
+      #zoom {
+        flex: none;
+      }
+
+      #zoom button {
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
+      }
+
+      /* A thin line between them. */
+      #zoom button + button {
+        position: relative;
+        margin-left: 9px;
+      }
+
+      #zoom button + button::before {
+        position: absolute;
+        top: 6px;
+        bottom: 6px;
+        left: -5px;
+        width: 1px;
+        background: var(--line);
+        content: "";
+      }
+
+      :is(#menus, #choices, #tools) button:not(:disabled):is(:hover, [aria-expanded="true"]),
+      :is(#zoom, #tools) button[aria-pressed="true"] {
+        background: var(--soft);
+      }
+
+      [popover] {
+        position: fixed;
+        inset: auto;
+        min-width: 200px;
+        max-width: calc(100vw - 16px);
+        max-height: calc(100vh - 60px);
+        padding: 5px;
+        overflow: auto;
+        border: 1px solid var(--line);
+        border-radius: var(--border-radius-md, 10px);
+        background: var(--back);
+        color: inherit;
+        box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+      }
+
+      [role="menu"] button {
+        display: flex;
+        width: 100%;
+        min-height: 30px;
+        justify-content: flex-start;
+        padding: 0 10px;
+        border-radius: 6px;
+        text-align: left;
+      }
+
+      [role="menu"] button:not(:disabled):is(:hover, :focus-visible) {
+        outline: none;
+        background: var(--soft);
+      }
+
+      [role="menu"] button svg {
+        width: 14px;
+        height: 14px;
+      }
+
+      [role="menu"] button svg.off {
+        visibility: hidden;
+      }
+
+      [role="menu"] :is(kbd, small) {
+        margin-left: auto;
+        padding-left: 24px;
+        color: var(--quiet);
+        font: inherit;
+        font-size: 13px;
+      }
+
+      [role="menu"] hr {
+        margin: 5px 8px;
+        border: 0;
+        border-top: 1px solid var(--line);
+      }
+
+      /* It scrolls once the device is larger than the room for it. */
+      main {
+        position: relative;
+        display: grid;
+        flex: 1;
+        place-items: safe center;
+        min-height: 0;
+        overflow: auto;
+      }
+
+      /* As large as the device is with its size and turn, which are drawn only (`device.ts`). */
+      #room {
+        position: relative;
+      }
+
+      #device {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        translate: -50% -50%;
+        transition: rotate 0.3s ease;
+      }
+
+      #device > *,
+      #screen > * {
+        position: absolute;
+      }
+
+      #body {
+        inset: 0;
+        pointer-events: none;
+      }
+
+      #body img,
+      .key img {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      #body img {
+        position: absolute;
+      }
+
+      html[data-theme="dark"] :is(#body, .key) img {
+        filter: url("#lighter");
+      }
+
+      .key {
+        transition: translate 0.12s ease;
+      }
+
+      .key:hover {
+        translate: var(--out-x) var(--out-y);
+      }
+
+      .key .pressed,
+      .key:active :not(.pressed) {
+        display: none;
+      }
+
+      .key:active .pressed {
+        display: block;
+      }
+
+      #screen {
+        overflow: hidden;
+        background: #000;
+        mask-size: 100% 100%;
+      }
+
+      #screen > canvas {
+        width: 100%;
+        height: 100%;
+        outline: none;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+      }
+
+      /* It only brings up a phone's keyboard. With smaller letters iOS would zoom to it. */
+      #screen > textarea {
+        top: 50%;
+        left: 50%;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        border: 0;
+        opacity: 0;
+        font-size: 16px;
+        resize: none;
+        pointer-events: none;
+      }
+
+      #drawing {
+        cursor: crosshair;
+      }
+
+      #picked {
+        border: 2px solid var(--mark);
+        border-radius: 6px;
+        background: rgb(10 132 255 / 0.15);
+        pointer-events: none;
+      }
+
+      /* Where two fingers are. */
+      .dot {
+        width: 30px;
+        height: 30px;
+        translate: -50% -50%;
+        border: 1px solid rgb(0 0 0 / 0.35);
+        border-radius: 50%;
+        background: rgb(255 255 255 / 0.55);
+        pointer-events: none;
+      }
+
+      /* Not on the device: it is to be read on a turned one too, and as large on a small one. */
+      #label {
+        position: absolute;
+        max-width: 260px;
+        padding: 2px 6px;
+        overflow: hidden;
+        border-radius: 5px;
+        background: var(--mark);
+        color: #fff;
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+
+      #words {
+        position: absolute;
+        display: grid;
+        justify-items: center;
+        gap: 12px;
+        max-width: 320px;
+        padding: 16px;
+        color: var(--quiet);
+        text-align: center;
+      }
+
+      #words button,
+      #deaf button {
+        min-height: 34px;
+        padding: 0 14px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: var(--back);
+        color: var(--text);
+        font-weight: 500;
+      }
+
+      :is(#words, #deaf) button:hover {
+        background: var(--soft);
+      }
+
+      /* The host's insets, set by the script: something of its own may lie over the foot. */
+      footer {
+        position: relative;
+        display: flex;
+        flex: none;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 12px max(16px, var(--bottom, 0px));
+      }
+
+      html[data-inline] footer {
+        padding: 0;
+      }
+
+      #deaf {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 8px 12px;
+        max-width: 480px;
+        padding: 10px 12px;
+        border-radius: var(--border-radius-md, 10px);
+        background: var(--soft);
+      }
+
+      #deaf p {
+        flex: 1 1 200px;
+      }
+
+      #toast {
+        position: absolute;
+        bottom: 100%;
+        max-width: calc(100% - 24px);
+        padding: 7px 12px;
+        border-radius: 9px;
+        background: var(--text);
+        color: var(--back);
+        overflow-wrap: anywhere;
+      }
+
+      #toast:empty {
+        display: none;
+      }
+
+      #tools {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 4px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: light-dark(var(--back), color-mix(in srgb, var(--back), #000 30%));
+      }
+
+      #tools button {
+        min-width: 28px;
+        height: 28px;
+        border-radius: 8px;
+      }
+
+      #tools button.words {
+        padding: 0 10px;
+      }
+
+      #tools button.on {
+        color: #ff453a;
+      }
+
+      @media (pointer: coarse) {
+        #tools button,
+        #zoom button {
+          min-width: 36px;
+          height: 36px;
+        }
+
+        [role="menu"] button,
+        #words button {
+          min-height: 44px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav id="menus" aria-label="Simulator"></nav>
+      <div id="choices">
+        <button type="button" id="choice" aria-label="Device"></button>
+        <div id="zoom" role="group" aria-label="Zoom"></div>
+      </div>
+    </header>
+    <main>
+      <div id="room">
+        <div id="device" hidden>
+          <div id="body"></div>
+          <div id="screen">
+            <canvas role="img" tabindex="0"></canvas>
+            <textarea
+              aria-label="Keys for the simulator"
+              tabindex="-1"
+              autocapitalize="none"
+              autocomplete="off"
+              autocorrect="off"
+              spellcheck="false"
+            ></textarea>
+            <canvas id="drawing" hidden></canvas>
+            <div id="picked" hidden></div>
+            <div class="dot" hidden></div>
+            <div class="dot" hidden></div>
+          </div>
+        </div>
+        <span id="label" hidden></span>
+      </div>
+      <div id="words" role="status">
+        <p></p>
+        <button type="button" hidden></button>
+      </div>
+    </main>
+    <footer>
+      <div id="deaf" hidden>
+        <p>Touches do not reach this simulator. To reconnect, its Home Screen restarts and its open apps close.</p>
+        <button type="button">Reconnect touch</button>
+      </div>
+      <div id="toast" role="status"></div>
+      <div id="tools" role="toolbar" aria-label="Tools"></div>
+    </footer>
+    <!-- Xcode's frames are nearly black. On a dark page they are lighter, and what is black in them stays so. -->
+    <svg width="0" height="0" aria-hidden="true">
+      <filter id="lighter" color-interpolation-filters="sRGB">
+        <feComponentTransfer>
+          <feFuncR type="table" tableValues="0 0.41 0.46 0.51 0.67 0.84 1" />
+          <feFuncG type="table" tableValues="0 0.41 0.46 0.51 0.67 0.84 1" />
+          <feFuncB type="table" tableValues="0 0.42 0.47 0.52 0.68 0.84 1" />
+        </feComponentTransfer>
+      </filter>
+    </svg>
+    <script type="module">
+      var ht = ["closed", "book", "open"],
+        I = { none: 0, left: 1, top: 2, bottom: 3, right: 4 };
+      var ie = ["portrait", "landscape_left", "portrait_upside_down", "landscape_right"];
+      var _ = (e) => ie.indexOf(e) * 90,
+        Se = (e, a) => ie.at((ie.indexOf(e) + a) % ie.length);
+      function we({ x: e, y: a }, o) {
+        if (o === "landscape_left") return { x: a, y: 1 - e };
+        if (o === "landscape_right") return { x: 1 - a, y: e };
+        if (o === "portrait_upside_down") return { x: 1 - e, y: 1 - a };
+        return { x: e, y: a };
+      }
+      var gt = (e) => [I.bottom, I.right, I.top, I.left][ie.indexOf(e)];
+      var pe = (e) => document.querySelector(e),
+        Ct = pe("main"),
+        St = pe("#room"),
+        J = pe("#device"),
+        He = pe("#body"),
+        Q = pe("#screen"),
+        ye = 12,
+        ke = [0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 3],
+        ea = {
+          action: "Action button",
+          "volume-up": "Volume up",
+          "volume-down": "Volume down",
+          power: "Side button",
+          home: "Home button",
+        };
+      class Oe {
+        #t;
+        #o;
+        #a;
+        #e = { width: 1, height: 1 };
+        #r = 1;
+        zoom = "fit";
+        framed = !0;
+        orientation = "portrait";
+        constructor(e, a) {
+          ((this.#t = e), (this.#o = a), new ResizeObserver(() => this.#f()).observe(Ct));
+        }
+        show(e, a) {
+          this.#a = e;
+          let o = e !== void 0 && !ta(e.screen, a),
+            t = o ? void 0 : e,
+            r = this.framed ? t : void 0,
+            f = a.width > 1400 && !o ? 2 : 3,
+            s = t?.screen ?? { width: a.width / f, height: a.height / f };
+          ((this.#e = r ?? s),
+            Pe(Q, { width: s.width, height: s.height, x: r?.screen.x ?? 0, y: r?.screen.y ?? 0 }),
+            (Q.style.maskImage = r?.mask ? `url(${r.mask})` : ""),
+            (Q.style.borderRadius = r?.mask ? "" : `${Math.round(s.width / 9)}px`),
+            (J.style.width = `${this.#e.width}px`),
+            (J.style.height = `${this.#e.height}px`));
+          for (let u of J.querySelectorAll(".key")) u.remove();
+          if ((He.replaceChildren(), r)) {
+            let u = document.createElement("img");
+            ((u.src = r.body.image), (u.alt = ""), Pe(u, r.body), He.append(u));
+            for (let i of r.keys) (i.onTop ? Q : He)[i.onTop ? "after" : "before"](this.#l(i));
+          }
+          if ((Q.querySelector(".bar")?.remove(), r?.bar)) {
+            let u = document.createElement("img");
+            ((u.className = "bar"),
+              (u.src = r.bar.image),
+              (u.alt = ""),
+              (u.style.pointerEvents = "none"),
+              Pe(u, r.bar),
+              Q.append(u));
+          }
+          this.#f();
+        }
+        turn(e) {
+          let a = _(this.orientation);
+          this.orientation = e;
+          let o = ((_(e) - a + 540) % 360) - 180;
+          ((J.style.rotate = `${Number.parseFloat(J.style.rotate || "0") + o}deg`), this.#f());
+        }
+        set(e) {
+          if (e === "in") this.zoom = ke.find((a) => a > this.#r + 0.01) ?? ke.at(-1);
+          else if (e === "out") this.zoom = ke.findLast((a) => a < this.#r - 0.01) ?? ke[0];
+          else this.zoom = e;
+          this.#f();
+        }
+        frame(e, a) {
+          ((this.framed = e), this.show(this.#a, a));
+        }
+        #f() {
+          let e = _(this.orientation) % 180 !== 0,
+            { width: a, height: o } = e ? { width: this.#e.height, height: this.#e.width } : this.#e,
+            { clientWidth: t, clientHeight: r } = Ct,
+            f = Math.min((t - 2 * ye) / a, (r - 2 * ye) / o);
+          ((this.#r = this.zoom === "fit" ? Math.max(0.1, f) : this.zoom),
+            (J.style.scale = String(this.#r)),
+            (St.style.width = `${a * this.#r + 2 * ye}px`),
+            (St.style.height = `${o * this.#r + 2 * ye}px`),
+            this.#o(this.zoom, this.#r));
+        }
+        #l({ name: e, image: a, pressed: o, out: t, page: r, usage: f, ...s }) {
+          let u = document.createElement("button");
+          ((u.type = "button"),
+            (u.className = "key"),
+            (u.title = ea[e] ?? e),
+            Pe(u, s),
+            u.style.setProperty("--out-x", `${t.x * s.width}px`),
+            u.style.setProperty("--out-y", `${t.y * s.height}px`));
+          for (let [m, E] of [
+            [a, "up"],
+            [o ?? a, "pressed"],
+          ]) {
+            let H = document.createElement("img");
+            (Object.assign(H, { src: m, className: E, alt: "", draggable: !1 }), u.append(H));
+          }
+          let i = !1,
+            k = (m) => {
+              if (i === m) return;
+              ((i = m), this.#t({ side: m ? "down" : "up", page: r, usage: f }));
+            };
+          return (
+            u.addEventListener("pointerdown", ({ button: m, pointerId: E }) => {
+              if (m !== 0) return;
+              (u.setPointerCapture(E), k(!0));
+            }),
+            u.addEventListener("pointerup", () => k(!1)),
+            u.addEventListener("pointercancel", () => k(!1)),
+            u.addEventListener("click", ({ detail: m }) => {
+              if (m !== 0) return;
+              (k(!0), k(!1));
+            }),
+            u
+          );
+        }
+      }
+      var ta = (e, a) => Math.abs(a.width / e.width - a.height / e.height) < 0.05;
+      function Pe({ style: e }, { x: a, y: o, width: t, height: r }) {
+        Object.assign(e, { left: `${a}px`, top: `${o}px`, width: `${t}px`, height: `${r}px` });
+      }
+      var wt = 0,
+        Ue = new Map(),
+        We = (e) => parent.postMessage({ jsonrpc: "2.0", ...e }, "*"),
+        Ie = (e, a) =>
+          new Promise((o, t) => {
+            (Ue.set(++wt, { resolve: o, reject: t }), We({ id: wt, method: e, params: a }));
+          }),
+        j = (e, a) => We({ method: e, params: a });
+      async function ne(e, a = {}) {
+        let o = await Ie("tools/call", { name: e, arguments: a }),
+          t = (o.content ?? []).map(({ text: r = "" }) => r).join(`
+`);
+        if (o.isError) throw Error(t || "It did not work");
+        return o.structuredContent;
+      }
+      async function yt({ onContext: e, onEnd: a }) {
+        addEventListener("message", ({ source: t, data: r }) => {
+          if (t !== parent || r?.jsonrpc !== "2.0") return;
+          if (r.method === void 0) {
+            let f = Ue.get(r.id);
+            if ((Ue.delete(r.id), r.error)) f?.reject(Error(String(r.error.message)));
+            else f?.resolve(r.result);
+            return;
+          }
+          if (r.method === "ui/notifications/host-context-changed") e(r.params ?? {});
+          if (r.method === "ui/resource-teardown") a();
+          if (r.id !== void 0) We({ id: r.id, result: {} });
+        });
+        let { hostContext: o = {} } = await Ie("ui/initialize", {
+          protocolVersion: "2026-01-26",
+          appInfo: { name: "iOS simulator", version: "0.0.0" },
+          appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+        });
+        (e(o), j("ui/notifications/initialized", {}));
+      }
+      var kt = (e) => Ie("ui/update-model-context", { content: [{ type: "text", text: e }] });
+      var Pt = {
+        xmlns: "http://www.w3.org/2000/svg",
+        width: 24,
+        height: 24,
+        viewBox: "0 0 24 24",
+        fill: "none",
+        stroke: "currentColor",
+        "stroke-width": 2,
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round",
+      };
+      var Lt = ([e, a, o]) => {
+          let t = document.createElementNS("http://www.w3.org/2000/svg", e);
+          if (
+            (Object.keys(a).forEach((r) => {
+              if (a[r] != null) t.setAttribute(r, String(a[r]));
+            }),
+            o?.length)
+          )
+            o.forEach((r) => {
+              let f = Lt(r);
+              t.appendChild(f);
+            });
+          return t;
+        },
+        Ge = (e, a = {}) => {
+          let t = { ...Pt, ...a };
+          return Lt(["svg", t, e]);
+        };
+      var Ve = [
+        [
+          "path",
+          {
+            d: "M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z",
+          },
+        ],
+        ["circle", { cx: "12", cy: "13", r: "3" }],
+      ];
+      var ze = [["path", { d: "M20 6 9 17l-5-5" }]];
+      var Ne = [["path", { d: "m6 9 6 6 6-6" }]];
+      var Le = [
+        ["path", { d: "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" }],
+        [
+          "path",
+          {
+            d: "M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+          },
+        ],
+      ];
+      var Xe = [
+        ["path", { d: "M10 8h.01" }],
+        ["path", { d: "M12 12h.01" }],
+        ["path", { d: "M14 8h.01" }],
+        ["path", { d: "M16 12h.01" }],
+        ["path", { d: "M18 8h.01" }],
+        ["path", { d: "M6 8h.01" }],
+        ["path", { d: "M7 16h10" }],
+        ["path", { d: "M8 12h.01" }],
+        ["rect", { width: "20", height: "16", x: "2", y: "4", rx: "2" }],
+      ];
+      var $e = [
+        [
+          "path",
+          {
+            d: "M13.97 15.76a3 3 0 0 1 1.8-1.8l5.71-2.08a1 1 0 0 0-.1-1.8l-17-7a1 1 0 0 0-1.3 1.3l7 17a1 1 0 0 0 1.86-.04z",
+          },
+        ],
+      ];
+      var Ke = [
+        [
+          "path",
+          {
+            d: "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z",
+          },
+        ],
+        ["path", { d: "m15 5 4 4" }],
+      ];
+      var Ze = [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }]];
+      var be = [
+        ["path", { d: "M10 11v6" }],
+        ["path", { d: "M14 11v6" }],
+        ["path", { d: "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" }],
+        ["path", { d: "M3 6h18" }],
+        ["path", { d: "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" }],
+      ];
+      var _e = [
+        ["path", { d: "M9 14 4 9l5-5" }],
+        ["path", { d: "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" }],
+      ];
+      var Je = [
+        ["path", { d: "m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" }],
+        ["rect", { x: "2", y: "6", width: "14", height: "12", rx: "2" }],
+      ];
+      var Qe = [
+        ["circle", { cx: "11", cy: "11", r: "8" }],
+        ["line", { x1: "21", x2: "16.65", y1: "21", y2: "16.65" }],
+        ["line", { x1: "11", x2: "11", y1: "8", y2: "14" }],
+        ["line", { x1: "8", x2: "14", y1: "11", y2: "11" }],
+      ];
+      var je = [
+        ["circle", { cx: "11", cy: "11", r: "8" }],
+        ["line", { x1: "21", x2: "16.65", y1: "21", y2: "16.65" }],
+        ["line", { x1: "8", x2: "14", y1: "11", y2: "11" }],
+      ];
+      var bt = [
+          ["circle", { cx: 11, cy: 11, r: 8 }],
+          ["path", { d: "m21 21-4.3-4.3" }],
+        ],
+        aa = {
+          camera: Ve,
+          check: ze,
+          chevron: Ne,
+          home: Le,
+          keyboard: Xe,
+          pointer: $e,
+          pencil: Ke,
+          stop: Ze,
+          clear: be,
+          undo: _e,
+          video: Je,
+          in: Qe,
+          out: je,
+          fit: [...bt, ["path", { d: "M7.5 9.5v-2h2M12.5 7.5h2v2M14.5 12.5v2h-2M9.5 14.5h-2v-2" }]],
+          actual: [...bt, ["path", { d: "m9.7 8.8 1.5-1v6.4" }]],
+          turn: [
+            ["rect", { x: 3, y: 8, width: 11, height: 14, rx: 2 }],
+            ["path", { d: "M7.5 11.5h2" }],
+            ["path", { d: "M12 3.5h3a5 5 0 0 1 5 5V10" }],
+            ["path", { d: "m17.5 8 2.5 2.5L22.5 8" }],
+          ],
+        };
+      function Y(e, a = "") {
+        let o = Ge(aa[e], { "aria-hidden": "true", "stroke-width": 1.75 });
+        if (a) o.setAttribute("class", a);
+        return o;
+      }
+      var X = (e, a) => a.map((o, t) => [o, e + t]),
+        ra = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((e) => `Key${e}`),
+        oa = "1234567890".split("").map((e) => `Digit${e}`),
+        fa = new Map([
+          ...X(4, ra),
+          ...X(30, oa),
+          ...X(40, ["Enter", "Escape", "Backspace", "Tab", "Space", "Minus", "Equal", "BracketLeft", "BracketRight"]),
+          ...X(49, [
+            "Backslash",
+            "IntlHash",
+            "Semicolon",
+            "Quote",
+            "Backquote",
+            "Comma",
+            "Period",
+            "Slash",
+            "CapsLock",
+          ]),
+          ...X(74, ["Home", "PageUp", "Delete", "End", "PageDown", "ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"]),
+          ["IntlBackslash", 100],
+          ...X(224, ["ControlLeft", "ShiftLeft", "AltLeft", "MetaLeft"]),
+          ...X(228, ["ControlRight", "ShiftRight", "AltRight", "MetaRight"]),
+        ]),
+        At = (e) => fa.get(e);
+      var Mt = { x: 0.5, y: 0.5 };
+      class Ye {
+        #t = Mt;
+        #o;
+        at({ x: e, y: a }, o) {
+          if (o && this.#o) this.#t = { x: this.#t.x + e - this.#o.x, y: this.#t.y + a - this.#o.y };
+          return (
+            (this.#o = { x: e, y: a }),
+            [
+              { x: e, y: a },
+              { x: 2 * this.#t.x - e, y: 2 * this.#t.y - a },
+            ]
+          );
+        }
+        end() {
+          ((this.#t = Mt), (this.#o = void 0));
+        }
+      }
+      class et {
+        #t;
+        #o = { x: 0, y: 0 };
+        #a = { x: 0, y: 0 };
+        #e = { x: 0, y: 0 };
+        #r = !1;
+        #f = 0;
+        #l = 0;
+        #s;
+        constructor(e) {
+          this.#t = e;
+        }
+        turn(e, a) {
+          if (this.#s === void 0)
+            ((this.#o = this.#a = e),
+              (this.#e = { x: 0, y: 0 }),
+              (this.#l = performance.now()),
+              (this.#s = requestAnimationFrame(this.#d)));
+          ((this.#e = { x: this.#e.x + a.x, y: this.#e.y + a.y }), (this.#f = performance.now()));
+        }
+        end() {
+          if (this.#s !== void 0) cancelAnimationFrame(this.#s);
+          ((this.#s = void 0), this.#u());
+        }
+        #d = () => {
+          let e = performance.now(),
+            a = e - this.#l;
+          this.#l = e;
+          let o = Math.hypot(this.#e.x, this.#e.y);
+          if (!this.#r && o >= 0.02) ((this.#r = !0), this.#t("begin", this.#a));
+          else if (this.#r && o > 0.0005) (this.#i(1 - Math.exp(-a / 50)), (this.#f = e));
+          else if (e - this.#f > 100) return this.end();
+          this.#s = requestAnimationFrame(this.#d);
+        };
+        #i(e) {
+          let [a, o] = [this.#e.x * e, this.#e.y * e];
+          if (
+            ((this.#a = { x: this.#a.x + a, y: this.#a.y + o }),
+            (this.#e = { x: this.#e.x - a, y: this.#e.y - o }),
+            this.#t("move", this.#a),
+            Math.min(this.#a.x, this.#a.y) > 0 && Math.max(this.#a.x, this.#a.y) < 1)
+          )
+            return;
+          (this.#u(), (this.#a = this.#o));
+        }
+        #u() {
+          if (this.#r) this.#t("end", this.#a);
+          this.#r = !1;
+        }
+      }
+      var sa = 0.93,
+        la = 16;
+      function W(e, { clientX: a, clientY: o }, t) {
+        let { left: r, top: f, width: s, height: u } = e.getBoundingClientRect(),
+          i = { x: (a - r) / s, y: (o - f) / u };
+        return { seen: i, ...we(i, t) };
+      }
+      function Tt(e, a, o, t, r) {
+        let f,
+          s = new Ye(),
+          u = (d) => {
+            let w = s.at(W(e, d, t()).seen, d.shiftKey).map((R) => we(R, t()));
+            for (let [R, { x: Re, y: Ee }] of w.entries())
+              ((a[R].hidden = !1), Object.assign(a[R].style, { left: `${Re * 100}%`, top: `${Ee * 100}%` }));
+            let [M, B] = w;
+            return { x1: M.x, y1: M.y, x2: B.x, y2: B.y };
+          },
+          i = () => {
+            s.end();
+            for (let d of a) d.hidden = !0;
+          },
+          k = (d) => d.pointerId === f?.id || d.pointerId === f?.other?.id,
+          m = (d, w) => {
+            if (!f) return;
+            if (f.two) return o({ fingers: d, ...u(w) });
+            let { x: M, y: B } = W(e, w, t()),
+              { other: R } = f;
+            if ((((w.pointerId === R?.id ? R : f).at = { x: M, y: B }), R))
+              o({ fingers: d, x1: f.at.x, y1: f.at.y, x2: R.at.x, y2: R.at.y });
+            else o({ touch: d, x: M, y: B, edge: f.edge });
+          };
+        (e.addEventListener("pointerdown", (d) => {
+          if (d.button !== 0 || !r()) return;
+          if (f) {
+            if (f.two || f.other || d.pointerType !== "touch") return;
+            return ((f.other = { id: d.pointerId, at: f.at }), e.setPointerCapture(d.pointerId), m("begin", d));
+          }
+          H.end();
+          let { seen: w, ...M } = W(e, d, t()),
+            B = w.y >= sa ? gt(t()) : I.none;
+          ((f = { id: d.pointerId, at: M, edge: B, two: d.altKey }), e.setPointerCapture(d.pointerId), m("begin", d));
+        }),
+          e.addEventListener("pointermove", (d) => {
+            if (k(d)) m("move", d);
+            else if (!f && d.altKey && r()) u(d);
+            else if (!f) i();
+          }));
+        let E = (d) => {
+          if (!k(d)) return;
+          if ((m("end", d), (f = void 0), !d.altKey)) i();
+        };
+        (e.addEventListener("pointerup", E),
+          e.addEventListener("pointercancel", E),
+          e.addEventListener("pointerleave", () => !f && i()),
+          addEventListener("keyup", (d) => d.key === "Alt" && !f && i()));
+        let H = new et((d, w) => {
+          if (!f && r()) o({ touch: d, ...we(w, t()), edge: I.none });
+        });
+        e.addEventListener(
+          "wheel",
+          (d) => {
+            if (d.ctrlKey) return;
+            d.preventDefault();
+            let { width: w, height: M } = e.getBoundingClientRect(),
+              B = d.deltaMode === d.DOM_DELTA_LINE ? la : 1,
+              R = { x: (-d.deltaX * B) / w, y: (-d.deltaY * B) / M };
+            H.turn(W(e, d, t()).seen, R);
+          },
+          { passive: !1 },
+        );
+        let h = new Set(),
+          q = (d) => {
+            let w = At(d.code),
+              M = d.type === "keydown";
+            if (w === void 0 || (M && !r())) return;
+            if ((d.preventDefault(), M)) h.add(w);
+            else if (!h.delete(w)) return;
+            if ((o({ key: M ? "down" : "up", usage: w }), !M && d.key === "Meta")) se();
+          },
+          se = () => {
+            for (let d of h) o({ key: "up", usage: d });
+            h.clear();
+          };
+        (e.addEventListener("keydown", q), e.addEventListener("keyup", q), e.addEventListener("blur", se));
+      }
+      var Ae = (e) =>
+        JSON.stringify(e.length > 500 ? `${e.slice(0, 500)}…` : e).replaceAll(
+          /[\u007F-\u009F\u2028\u2029]/g,
+          (a) => `\\u${a.charCodeAt(0).toString(16).padStart(4, "0")}`,
+        );
+      var da = "#ff453a",
+        ua = 0.012;
+      class tt {
+        #t;
+        #o;
+        #a;
+        #e = [];
+        constructor(e, a, o) {
+          ((this.#t = e), (this.#o = a), (this.#a = o));
+          let t,
+            r = (s) => {
+              let { x: u, y: i } = W(e, s, o());
+              (t?.push({ x: u, y: i }), this.#r());
+            };
+          (e.addEventListener("pointerdown", (s) => {
+            if (t || s.button !== 0) return;
+            (e.setPointerCapture(s.pointerId), (t = []), this.#e.push(t), r(s));
+          }),
+            e.addEventListener("pointermove", (s) => {
+              if (t) r(s);
+            }));
+          let f = () => (t = void 0);
+          (e.addEventListener("pointerup", f), e.addEventListener("pointercancel", f));
+        }
+        get isEmpty() {
+          return this.#e.length === 0;
+        }
+        open() {
+          let { width: e, height: a } = this.#o;
+          (Object.assign(this.#t, { width: e, height: a, hidden: !1 }), this.clear());
+        }
+        close() {
+          ((this.#t.hidden = !0), (this.#e = []));
+        }
+        undo() {
+          (this.#e.pop(), this.#r());
+        }
+        clear() {
+          ((this.#e = []), this.#r());
+        }
+        async picture() {
+          let { width: e, height: a } = this.#o,
+            o = _(this.#a()),
+            t = o % 180 !== 0,
+            r = new OffscreenCanvas(t ? a : e, t ? e : a),
+            f = r.getContext("2d");
+          (f.translate(r.width / 2, r.height / 2), f.rotate((o * Math.PI) / 180));
+          for (let s of [this.#o, this.#t]) f.drawImage(s, -e / 2, -a / 2);
+          return r.convertToBlob({ type: "image/png" });
+        }
+        #r() {
+          let { width: e, height: a } = this.#t,
+            o = this.#t.getContext("2d");
+          (o.clearRect(0, 0, e, a),
+            Object.assign(o, { strokeStyle: da, lineWidth: e * ua, lineCap: "round", lineJoin: "round" }));
+          for (let [t, ...r] of this.#e) {
+            if (!t) continue;
+            (o.beginPath(), o.moveTo(t.x * e, t.y * a));
+            for (let { x: f, y: s } of r.length > 0 ? r : [{ ...t, x: t.x + 0.0001 }]) o.lineTo(f * e, s * a);
+            o.stroke();
+          }
+        }
+      }
+      function at(e, { x: a, y: o }) {
+        return e
+          .filter((r) => a >= r.x && a <= r.x + r.width && o >= r.y && o <= r.y + r.height)
+          .toSorted((r, f) => r.width * r.height - f.width * f.height)[0];
+      }
+      function Bt({ kind: e, label: a, id: o, value: t }) {
+        let r = [o && `identifier ${Ae(o)}`, t && `value ${Ae(t)}`].filter(Boolean).join(", ");
+        return `${e}${a ? ` ${Ae(a)}` : ""}${r ? ` (${r})` : ""}`;
+      }
+      function rt(e, a) {
+        let o = document.createElement("div");
+        ((o.popover = "auto"),
+          (o.role = "menu"),
+          (o.ariaLabel = e.ariaLabel ?? e.textContent),
+          (e.ariaHasPopup = "menu"),
+          (e.ariaExpanded = "false"),
+          (e.popoverTargetElement = o),
+          document.body.append(o));
+        let t = () => [...o.querySelectorAll("button:not(:disabled)")];
+        (o.addEventListener("beforetoggle", ({ newState: r }) => {
+          if (((e.ariaExpanded = String(r === "open")), r === "open"))
+            o.replaceChildren(...ia(a(), () => o.hidePopover()));
+        }),
+          o.addEventListener("toggle", ({ newState: r }) => {
+            if (r !== "open") return;
+            let { left: f, bottom: s } = e.getBoundingClientRect();
+            ((o.style.top = `${s + 4}px`),
+              (o.style.left = `${Math.max(8, Math.min(f, innerWidth - o.offsetWidth - 8))}px`),
+              t()[0]?.focus({ focusVisible: !1 }));
+          }),
+          o.addEventListener("keydown", (r) => {
+            let f = { ArrowDown: 1, ArrowUp: -1 }[r.key];
+            if (f === void 0) return;
+            r.preventDefault();
+            let s = t(),
+              u = s.indexOf(document.activeElement);
+            s.at((u + f) % s.length)?.focus();
+          }));
+      }
+      function ia(e, a) {
+        let o = e.some((t) => t !== "line" && t.checked !== void 0);
+        return e.map((t) => {
+          if (t === "line") return document.createElement("hr");
+          let r = document.createElement("button");
+          if (
+            ((r.type = "button"), (r.role = t.checked === void 0 ? "menuitem" : "menuitemradio"), t.checked !== void 0)
+          )
+            r.ariaChecked = String(t.checked);
+          if (((r.disabled = t.disabled ?? !1), o)) r.append(Y("check", t.checked ? "" : "off"));
+          if ((r.append(t.label), t.hint !== void 0)) {
+            let f = document.createElement("small");
+            ((f.textContent = t.hint), r.append(f));
+          }
+          return (
+            r.addEventListener("click", () => {
+              (a(), t.run());
+            }),
+            r
+          );
+        });
+      }
+      var pa = "  ",
+        ot,
+        Dt = (e) => void (ot = e);
+      function vt(e, a, o) {
+        let t = () => {
+            ((e.value = pa), e.setSelectionRange(1, 1));
+          },
+          r = (f) => f && a({ text: f });
+        (e.addEventListener("beforeinput", (f) => {
+          if (f.isComposing) return;
+          if ((f.preventDefault(), f.inputType === "deleteContentBackward")) r("\b");
+          else if (f.inputType === "insertLineBreak" || f.inputType === "insertParagraph")
+            r(`
+`);
+          else if (f.inputType.startsWith("insert")) r(f.data ?? f.dataTransfer?.getData("text/plain") ?? "");
+        }),
+          e.addEventListener("compositionend", ({ data: f }) => {
+            (r(f), t());
+          }),
+          e.addEventListener("focus", () => {
+            (t(), na(e), j("veynode/notifications/typing", { typing: !0 }), o());
+          }),
+          e.addEventListener("blur", () => {
+            (j("veynode/notifications/typing", { typing: !1 }), o());
+          }));
+      }
+      function na(e) {
+        if (ot === void 0) return;
+        let { top: a, height: o } = e.getBoundingClientRect();
+        e.style.translate = `0 ${Math.round(ot - a - o / 2)}px`;
+        let t = () => (e.style.translate = "");
+        (setTimeout(t), requestAnimationFrame(t));
+      }
+      var Rt = () => !1;
+      function Et(e, a, o) {
+        ((a.width = 982.5), (a.height = 2130));
+        let t = a.getContext("2d"),
+          r = 1,
+          f = 1,
+          s =
+            matchMedia("(prefers-color-scheme:dark)").matches ||
+            document.documentElement.style.colorScheme === "dark" ||
+            document.documentElement.dataset.theme === "dark",
+          u = 0,
+          i = 0.24,
+          k = !1,
+          m,
+          E = !1,
+          H = 0,
+          h = (l, n, p, x, g, c = "left") => {
+            ((t.font = `${x} -apple-system,system-ui,Roboto,sans-serif`),
+              (t.fillStyle = g),
+              (t.textAlign = c),
+              t.fillText(l, n, p));
+          },
+          q = (l, n, p, x, g, c) => {
+            ((t.fillStyle = c), t.beginPath(), t.roundRect(l, n, p, x, g), t.fill());
+          },
+          se = ["Semaphore", "Noarlunga", "Victor Harbor"],
+          d = [
+            ["6:42", "Rising for another 2 hours"],
+            ["7:05", "Rising for another 3 hours"],
+            ["5:51", "Rising for another hour"],
+          ],
+          w = (l) => Math.sin(l * 7.2 + u * 0.9 - 0.4) * 0.5 + 0.5,
+          M = [
+            ["Tidebook", "#0f8f86", "≈"],
+            ["Mail", "#2f7cf6", "✉"],
+            ["Maps", "#34b36a", "➤"],
+            ["Notes", "#f6b73c", "✎"],
+            ["Music", "#f0506e", "♪"],
+            ["Clock", "#3b3f4a", "◷"],
+            ["Weather", "#4aa8ff", "☀"],
+            ["Settings", "#7b818d", "⚙"],
+          ],
+          B = (l) => ({ x: 28 + (l % 4) * 89, y: 92 + Math.floor(l / 4) * 102, s: 62 }),
+          R = (l) => {
+            h("9:41", 52, 37, "600 16px", l);
+            let n = 317;
+            for (let p = 0; p < 4; p++) q(n + p * 5, 32 - p * 2.4, 3.4, 4 + p * 2.4, 1, l);
+            ((t.strokeStyle = l),
+              (t.lineWidth = 1.2),
+              t.beginPath(),
+              t.roundRect(n + 27, 26, 23, 11, 3),
+              t.stroke(),
+              q(n + 29, 28, 17, 7, 1.5, l),
+              q(134.5, 12, 124, 36, 18, "#000"));
+          },
+          Re = () => {
+            let l = t.createLinearGradient(0, 0, 393, 852);
+            for (let [n, p] of ["#173b6c", "#5c6fb8", "#f0a58f"].entries()) l.addColorStop(n / 2, p);
+            ((t.fillStyle = l), t.fillRect(0, 0, 393, 852), (t.fillStyle = "#ffffff1c"));
+            for (let [n, p, x] of [
+              [300, 520, 210],
+              [70, 700, 170],
+            ])
+              (t.beginPath(), t.arc(n, p, x, 0, 7), t.fill());
+            M.forEach(([n, p, x], g) => {
+              let { x: c, y: P, s: L } = B(g);
+              (q(c, P, L, L, 15, p),
+                h(x, c + L / 2, P + L / 2 + 11, "700 30px", "#fff", "center"),
+                h(n, c + L / 2, P + L + 18, "500 12px", "#fff", "center"));
+            });
+          },
+          Ee = () => {
+            let l = s ? "#eef5f3" : "#10302f",
+              n = s ? "#9dbab6" : "#4d6f6c",
+              p = s ? "#1b2b2b" : "#fff",
+              x = s ? "#0e1818" : "#eef5f3";
+            ((t.fillStyle = x), t.fillRect(0, 0, 393, 852));
+            let g = 74;
+            (h("Tidebook", 22, g + 22, "700 19px", l),
+              h("Today", 371, g + 22, "500 16px", n, "right"),
+              se.forEach((D, de) => {
+                let ct = 22 + de * 119;
+                (q(ct, g + 42, 111, 36, 18, de === u ? "#0f4c4a" : p),
+                  h(D, ct + 55.5, g + 65, "600 13.5px", de === u ? "#fff" : l, "center"));
+              }),
+              h("High water", 22, g + 128, "700 40px", l),
+              h(`at ${d[u][0]}`, 22, g + 170, "700 40px", l),
+              h(d[u][1], 22, g + 200, "17px", n));
+            let c = g + 222,
+              P = 208,
+              L = 349;
+            (t.save(),
+              t.beginPath(),
+              t.roundRect(22, c, L, P, 24),
+              t.clip(),
+              (t.fillStyle = "#0f4c4a"),
+              t.fillRect(22, c, L, P));
+            let qe = (D) => c + P - 34 - w(D) * 92;
+            (t.beginPath(), t.moveTo(22, c + P));
+            for (let D = 0; D <= 1.001; D += 0.01) t.lineTo(22 + D * L, qe(D));
+            (t.lineTo(22 + L, c + P), (t.fillStyle = "#2b8a83"), t.fill(), t.beginPath());
+            for (let D = 0; D <= 1.001; D += 0.01) t.lineTo(22 + D * L, qe(D));
+            ((t.strokeStyle = "#9fe3d6"),
+              (t.lineWidth = 3),
+              t.stroke(),
+              t.setLineDash([3, 5]),
+              t.beginPath(),
+              t.moveTo(22 + i * L, c + 48),
+              t.lineTo(22 + i * L, c + P),
+              (t.strokeStyle = "#ffffff66"),
+              (t.lineWidth = 1.5),
+              t.stroke(),
+              t.setLineDash([]),
+              t.beginPath(),
+              t.arc(22 + i * L, qe(i), 9, 0, 7),
+              (t.fillStyle = "#ff7a59"),
+              t.fill(),
+              (t.strokeStyle = "#fff"),
+              (t.lineWidth = 3),
+              t.stroke());
+            let xt = Math.round((i * 24 * 60) / 5) * 5;
+            (h(`${Math.floor(xt / 60)}:${String(xt % 60).padStart(2, "0")}`, 42, c + 33, "500 16px", "#fff"),
+              h(`${(0.4 + w(i) * 1.7).toFixed(1)} m`, 351, c + 33, "700 16px", "#fff", "right"),
+              t.restore());
+            let Z = c + P + 14;
+            (q(22, Z, L, 138, 20, p),
+              [
+                ["High", `${d[u][0]} am, 2.1 m`],
+                ["Low", "12:58 pm, 0.4 m"],
+                ["High", "7:10 pm, 1.9 m"],
+              ].forEach(([D, de], ue) => {
+                if ((h(D, 40, Z + 29 + ue * 46, "16px", l), h(de, 353, Z + 29 + ue * 46, "600 16px", l, "right"), ue))
+                  q(40, Z + ue * 46, L - 36, 1, 0, s ? "#ffffff14" : "#0000000f");
+              }),
+              q(22, Z + 154, L, 52, 16, k ? "#0f4c4a" : "#ff7a59"),
+              h(
+                k ? "✓ 30 minutes before low water" : "Remind me before low water",
+                196.5,
+                Z + 186,
+                "600 16.5px",
+                "#fff",
+                "center",
+              ));
+          },
+          nt = () => {
+            if (((H = 0), E)) return;
+            if (((r += (f - r) * 0.24), Math.abs(f - r) < 0.004)) r = f;
+            if ((t.setTransform(2.5, 0, 0, 2.5, 0, 0), Re(), r > 0)) {
+              let l = B(0),
+                n = l.x * (1 - r),
+                p = l.y * (1 - r),
+                x = l.s + (393 - l.s) * r,
+                g = l.s + (852 - l.s) * r;
+              (t.save(),
+                (t.globalAlpha = Math.min(1, r * 3)),
+                t.beginPath(),
+                t.roundRect(n, p, x, g, 16 + 40 * (r < 1 ? r : 0)),
+                t.clip(),
+                t.translate(n, p),
+                t.scale(x / 393, g / 852),
+                Ee(),
+                t.restore());
+            }
+            if (
+              (R(r > 0.5 && !s ? "#10302f" : "#fff"),
+              q(128.5, 839, 136, 5, 3, r > 0.5 && !s ? "#10302f" : "#fff"),
+              o.onPicture(),
+              r !== f)
+            )
+              Fe();
+          },
+          Fe = () => {
+            H ||= requestAnimationFrame(nt);
+          },
+          N = 74,
+          Ce = (l, n, p, x, g) => l.x >= n && l.x <= n + x && l.y >= p && l.y <= p + g,
+          jt = (l, n, p) => {
+            let x = { x: n * 393, y: p * 852 },
+              g = Ce(x, 22, N + 222, 349, 208);
+            if (l === "begin" || l === "down") m = { ...x, on: f && x.y < 818 && g ? "mark" : "", from: x.y };
+            if (!m) return;
+            if (m.on === "mark") i = Math.max(0, Math.min(1, (x.x - 22) / 349));
+            if (l === "end" || l === "up") {
+              let c = Math.hypot(x.x - m.x, x.y - m.y) < 12;
+              if (!c && m.y > 782 && m.y - x.y > 50) f = 0;
+              else if (c && f === 0) {
+                let P = B(0);
+                if (Ce(x, P.x - 8, P.y - 8, P.s + 16, P.s + 34)) f = 1;
+              } else if (c && Ce(x, 22, N + 40, 349, 40)) u = Math.min(2, Math.floor((x.x - 22) / 116.33333333333333));
+              else if (c && Ce(x, 22, N + 598, 349, 52)) k = !k;
+              m = void 0;
+            }
+            Fe();
+          },
+          le = (l, n, p, x, g, c, P) => ({
+            label: l,
+            kind: n,
+            id: P,
+            x: p / 393,
+            y: x / 852,
+            width: g / 393,
+            height: c / 852,
+            depth: 1,
+            states: [],
+          }),
+          Yt = () =>
+            f
+              ? [
+                  ...se.map((l, n) => le(l, "Button", 22 + n * 119, N + 42, 111, 36, `place-${n}`)),
+                  le(`High water at ${d[u][0]}`, "StaticText", 22, N + 96, 349, 80, "next"),
+                  le("Tide curve", "Slider", 22, N + 222, 349, 208, "curve"),
+                  le("Remind me before low water", "Button", 22, N + 598, 349, 52, "remind"),
+                ]
+              : M.map(([l], n) => {
+                  let p = B(n);
+                  return le(l, "Icon", p.x, p.y, p.s, p.s + 20, l.toLowerCase());
+                }),
+          mt = (l) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" ${l}`)}`;
+        return (
+          setTimeout(() => {
+            (o.onNews({
+              frame: {
+                width: 433,
+                height: 892,
+                screen: { x: 20, y: 20, width: 393, height: 852 },
+                keys: [],
+                mask: mt(
+                  'viewBox="0 0 393 852" preserveAspectRatio="none"><rect width="393" height="852" rx="55"/></svg>',
+                ),
+                body: {
+                  x: 0,
+                  y: 0,
+                  width: 433,
+                  height: 892,
+                  image: mt(
+                    'viewBox="0 0 433 892"><rect x="1" y="180" width="6" height="34" rx="2" fill="#77797f"/><rect x="1" y="240" width="6" height="62" rx="2" fill="#77797f"/><rect x="1" y="316" width="6" height="62" rx="2" fill="#77797f"/><rect x="426" y="262" width="6" height="96" rx="2" fill="#77797f"/><rect x="3" y="0" width="427" height="892" rx="74" fill="#8d9096"/><rect x="6" y="3" width="421" height="886" rx="71" fill="#0a0a0b"/></svg>',
+                  ),
+                },
+              },
+            }),
+              nt());
+          }, 30),
+          {
+            leave: () => {
+              E = !0;
+            },
+            send: (l) => {
+              if (l.touch) jt(l.touch, l.x, l.y);
+              else if (l.do === "home" || (l.key === "down" && l.code === 3) || (l.key === "down" && l.code === 4))
+                f = 0;
+              else if (l.do === "appearance") s = !s;
+              else if (l.do === "elements") o.onNews({ elements: Yt(), app: f ? "Tidebook" : "Home" });
+              else if (l.do === "screenshot" || l.do === "record")
+                o.onNews({ failed: "This is an example on a website, so nothing is saved" });
+              else if (l.turn !== void 0) o.onNews({ failed: "This example stays upright" });
+              Fe();
+            },
+          }
+        );
+      }
+      var Ft = { codec: "opus", sampleRate: 48000, numberOfChannels: 2 };
+      var qt = () => typeof AudioDecoder < "u";
+      function Ht(e) {
+        let a = new AudioContext({ sampleRate: Ft.sampleRate, latencyHint: "interactive" });
+        a.resume();
+        let o = 0,
+          t = 0,
+          r = !1,
+          f = new AudioDecoder({
+            output: (s) => {
+              let { numberOfFrames: u, numberOfChannels: i, sampleRate: k } = s,
+                m = a.createBuffer(i, u, k);
+              for (let h = 0; h < i; h++) s.copyTo(m.getChannelData(h), { planeIndex: h, format: "f32-planar" });
+              s.close();
+              let E = a.currentTime;
+              if (o < E) o = E + 0.08;
+              if (((r = o > E + (r ? 0.08 : 0.4)), r)) return;
+              let H = new AudioBufferSourceNode(a, { buffer: m });
+              (H.connect(a.destination), H.start(o), (o += m.duration));
+            },
+            error: (s) => e(s.message),
+          });
+        return (
+          f.configure(Ft),
+          {
+            play: (s) => {
+              if (f.state !== "configured") return;
+              (f.decode(new EncodedAudioChunk({ type: "key", timestamp: t, data: s })), (t += 20000));
+            },
+            close: () => {
+              if (f.state !== "closed") f.close();
+              a.close();
+            },
+          }
+        );
+      }
+      var ma = 4000,
+        xa = 700,
+        ca = 10,
+        ha = 1500,
+        C = (e) => document.querySelector(e),
+        G = document.documentElement,
+        v = C("#screen canvas"),
+        Gt = C("#words"),
+        lt = C("#words button"),
+        Vt = C("#choice"),
+        ga = C("#deaf button"),
+        ft = C("#picked"),
+        xe = C("#screen textarea"),
+        Ca = matchMedia("(pointer: coarse)").matches,
+        me = [],
+        y,
+        te,
+        Te,
+        V = !1,
+        ae,
+        ut,
+        O = 0,
+        ce = 0,
+        T = "use",
+        ee = { all: [], app: "" },
+        K = (e) => te?.send(e),
+        b = (e) => K({ do: e }),
+        it = (e) => (e instanceof Error ? e.message : String(e)),
+        A = new Oe(K, $t),
+        ve = () => A.orientation,
+        re = new tt(C("#drawing"), v, ve),
+        Ot = document.querySelectorAll(".dot");
+      Tt(v, [Ot[0], Ot[1]], K, ve, () => T === "use");
+      vt(xe, K, () => {
+        (G.toggleAttribute("data-typing", Be()), ge());
+      });
+      var Be = () => document.activeElement === xe;
+      v.addEventListener("mousedown", (e) => Be() && e.preventDefault());
+      function U(e, a) {
+        ((C("#device").hidden = !0),
+          (Gt.hidden = !1),
+          (C("#words p").textContent = e),
+          (lt.hidden = a === void 0),
+          (lt.textContent = a ?? ""),
+          ge());
+      }
+      var Ut;
+      function oe(e) {
+        ((C("#toast").textContent = e), clearTimeout(Ut), (Ut = setTimeout(() => (C("#toast").textContent = ""), ma)));
+      }
+      function he() {
+        (O++,
+          te?.leave(),
+          (te = void 0),
+          (Te = void 0),
+          (V = !1),
+          De(),
+          (ut = void 0),
+          z("use"),
+          (C("#deaf").hidden = !0));
+      }
+      function Sa() {
+        if (ae) return (b("no-sound"), De());
+        ((ae = Ht((e) => {
+          (b("no-sound"), De(), oe(e));
+        })),
+          b("sound"));
+      }
+      function De() {
+        (ae?.close(), (ae = void 0));
+      }
+      async function fe() {
+        he();
+        let e = O;
+        if (typeof VideoDecoder > "u") return U("This browser cannot show the screen: it has no WebCodecs");
+        U("Connecting…");
+        try {
+          let a = await ne("simulator");
+          if (e !== O) return;
+          ({ simulators: me } = a);
+          let o = y?.id ?? a.shown;
+          if (((y = me.find(({ id: f }) => f === o) ?? me.find(({ running: f }) => f)), Xt(), me.length === 0))
+            return U("There is no iOS simulator. Xcode adds them.", "Look again");
+          if (!y) return U("No iOS simulator is running. Choose one above to start it.", "Look again");
+          if (!y.running) {
+            if ((U(`Starting ${y.name}…`), await ne("start", { id: y.id }), e !== O)) return;
+            y.running = !0;
+          }
+          let t = await ne("watch", { id: y.id });
+          if (e !== O) return;
+          v.ariaLabel = `The screen of ${y.name}`;
+          let r = !1;
+          te = Et(t, v, {
+            onPicture: () => {
+              ((r = !0), (ce = 0), A.show(Te, v), (C("#device").hidden = !1), (Gt.hidden = !0), ge());
+            },
+            onNews: wa,
+            onSound: (f) => ae?.play(f),
+            onEnd: (f, s) => {
+              if ((he(), r)) ce = s ? ca : 0;
+              if (s) Wt(f);
+              else U(f || "The simulator was shut down", "Start again");
+            },
+          });
+        } catch (a) {
+          if (e === O) Wt(it(a));
+        }
+      }
+      function Wt(e) {
+        if (ce === 0) return U(e, "Try again");
+        (ce--, U("Connecting…"));
+        let a = O;
+        setTimeout(() => a === O && void fe(), ha);
+      }
+      function wa(e) {
+        if ("deaf" in e) C("#deaf").hidden = !1;
+        else if ("frame" in e) {
+          if ((({ frame: Te } = e), !C("#device").hidden)) A.show(Te, v);
+        } else if ("orientation" in e) A.turn(e.orientation);
+        else if ("pose" in e) ({ pose: ut } = e);
+        else if ("recording" in e) (({ recording: V } = e), ge());
+        else if ("sound" in e) {
+          if (!e.sound) De();
+        } else if ("elements" in e) {
+          if (((ee = { all: e.elements, app: e.app }), (v.style.cursor = ""), T === "pick")) setTimeout(Zt, xa);
+        } else if ("failed" in e) {
+          if ((oe(e.failed), T === "pick")) z("use");
+        } else if (e.saved === "drawing")
+          Nt(`The person drew on a picture of the screen of ${zt(y)}. It is in ${e.path}`);
+        else oe(`Saved in ${e.path.split("/").at(-2)}`);
+      }
+      var zt = (e) => (e ? `the iOS simulator ${e.name} (${e.system}, ${e.id})` : "the iOS simulator");
+      function Nt(e) {
+        kt(e).then(
+          () => oe("Added to the chat"),
+          (a) => oe(it(a)),
+        );
+      }
+      function ya(e) {
+        if (e.id === y?.id && te) return;
+        ((y = e), fe());
+      }
+      function Xt() {
+        let e = document.createElement("span");
+        e.textContent = y?.name ?? "Choose a simulator";
+        let a = document.createElement("small");
+        ((a.textContent = y?.system ?? ""), Vt.replaceChildren(e, ...(y ? [a] : []), Y("chevron", "chevron")));
+      }
+      function dt(e) {
+        K({ turn: e });
+      }
+      var S = (e, a, o = {}) => ({ label: e, run: a, disabled: !te, ...o }),
+        ka = { closed: "Closed", book: "Half open", open: "Open" },
+        Pa = (e) => S(ka[e], () => K({ fold: e }), { checked: ut === e }),
+        La = {
+          Edit: () => [
+            S("Undo", () => b("undo")),
+            S("Redo", () => b("redo")),
+            "line",
+            S("Copy", () => b("copy")),
+            S("Paste", () => b("paste")),
+            S("Select all", () => b("select-all")),
+          ],
+          Device: () => [
+            S("Home", () => b("home")),
+            S("Lock", () => b("lock")),
+            S("Siri", () => b("siri")),
+            "line",
+            S("Rotate left", () => dt(Se(A.orientation, -1))),
+            S("Rotate right", () => dt(Se(A.orientation, 1))),
+            ...(y?.folds ? ["line", ...ht.map(Pa)] : []),
+            "line",
+            S("Light or dark", () => b("appearance")),
+            S("On-screen keyboard", () => b("keyboard")),
+            "line",
+            ...(qt() ? [S("Sound", Sa, { checked: ae !== void 0 }), "line"] : []),
+            S("Take a screenshot", () => b("screenshot")),
+            S(V ? "Stop recording" : "Record the screen", Kt),
+          ],
+          View: () => [
+            S("Zoom in", () => A.set("in")),
+            S("Zoom out", () => A.set("out")),
+            S("Fit", () => A.set("fit")),
+            S("Actual size", () => A.set(1)),
+            "line",
+            S("Device frame", () => A.frame(!A.framed, v), { checked: A.framed }),
+          ],
+        };
+      for (let [e, a] of Object.entries(La)) {
+        let o = document.createElement("button");
+        ((o.type = "button"), o.append(e, Y("chevron", "chevron")), C("#menus").append(o), rt(o, a));
+      }
+      Xt();
+      rt(Vt, () =>
+        me.map((e) => ({
+          label: e.name,
+          hint: e.running ? e.system : `${e.system}, off`,
+          checked: e.id === y?.id,
+          run: () => ya(e),
+        })),
+      );
+      function F(e, a, o) {
+        let t = document.createElement("button");
+        return (
+          (t.type = "button"), (t.title = a), (t.ariaLabel = a), t.append(Y(e)), t.addEventListener("click", o), t
+        );
+      }
+      var Me = {
+        out: F("out", "Zoom out", () => A.set("out")),
+        fit: F("fit", "Fit", () => A.set("fit")),
+        actual: F("actual", "Actual size", () => A.set(1)),
+        in: F("in", "Zoom in", () => A.set("in")),
+      };
+      C("#zoom").append(...Object.values(Me));
+      function $t(e, a) {
+        ((Me.fit.ariaPressed = String(e === "fit")),
+          (Me.actual.ariaPressed = String(e === 1)),
+          (Me.fit.title = `Fit (${Math.round(a * 100)}%)`));
+      }
+      $t("fit", 1);
+      function Kt() {
+        b(V ? "stop-recording" : "record");
+      }
+      function ge() {
+        let e = C("#device").hidden === !0,
+          a = (s, u) => {
+            let i = document.createElement("button");
+            return ((i.type = "button"), (i.className = "words"), i.append(s), i.addEventListener("click", u), i);
+          },
+          o = F(V ? "stop" : "video", V ? "Stop recording" : "Record the screen", Kt);
+        o.classList.toggle("on", V);
+        let t = F("pointer", "Choose something on the screen for the chat", () => z(T === "pick" ? "use" : "pick"));
+        t.ariaPressed = String(T === "pick");
+        let r = F("keyboard", "Type", () => (Be() ? xe.blur() : xe.focus({ preventScroll: !0 })));
+        ((r.ariaPressed = String(Be())), r.addEventListener("mousedown", (s) => s.preventDefault()));
+        let f =
+          T === "draw"
+            ? [
+                F("undo", "Undo", () => re.undo()),
+                F("clear", "Clear", () => re.clear()),
+                a("Cancel", () => z("use")),
+                a("Add to the chat", () => void ba()),
+              ]
+            : [
+                F("home", "Home", () => b("home")),
+                ...(Ca ? [r] : []),
+                F("turn", "Rotate", () => dt(Se(A.orientation, 1))),
+                F("camera", "Take a screenshot", () => b("screenshot")),
+                o,
+                t,
+                F("pencil", "Draw on the screen for the chat", () => z("draw")),
+              ];
+        for (let s of f) s.disabled = e;
+        C("#tools").replaceChildren(...f);
+      }
+      function z(e) {
+        if (T === "draw") re.close();
+        if (((T = e), T !== "use")) xe.blur();
+        if ((pt(void 0), (v.style.cursor = T === "pick" ? "progress" : ""), (ee = { all: [], app: "" }), T === "draw"))
+          re.open();
+        if (T === "pick") Zt();
+        ge();
+      }
+      function Zt() {
+        if (T === "pick") b("elements");
+      }
+      async function ba() {
+        if (re.isEmpty) return oe("Draw something first");
+        (K(await re.picture()), z("use"));
+      }
+      function pt(e) {
+        let a = C("#label");
+        if (((ft.hidden = !e), (a.hidden = !e), !e)) return;
+        let { x: o, y: t, width: r, height: f } = e,
+          s = (m) => `${m * 100}%`;
+        (Object.assign(ft.style, { left: s(o), top: s(t), width: s(r), height: s(f) }),
+          (a.textContent = e.label || e.kind));
+        let u = ft.getBoundingClientRect(),
+          i = C("#room").getBoundingClientRect(),
+          k = u.top - i.top - a.offsetHeight - 2;
+        ((a.style.top = `${k > 0 ? k : u.bottom - i.top + 2}px`),
+          (a.style.left = `${Math.max(0, Math.min(u.left - i.left, i.width - a.offsetWidth))}px`));
+      }
+      v.addEventListener("pointermove", (e) => {
+        if (T === "pick") pt(at(ee.all, W(v, e, ve())));
+      });
+      v.addEventListener("pointerleave", () => pt(void 0));
+      v.addEventListener("click", (e) => {
+        if (T !== "pick") return;
+        let a = at(ee.all, W(v, e, ve()));
+        if (!a) return;
+        let o = ee.app && ` in the app ${ee.app}`;
+        (Nt(`The person chose this${o} on the screen of ${zt(y)}: ${Bt(a)}`), z("use"));
+      });
+      addEventListener(
+        "keydown",
+        (e) => {
+          if (e.key !== "Escape" || T === "use" || document.querySelector(":popover-open")) return;
+          (e.stopPropagation(), z("use"));
+        },
+        { capture: !0 },
+      );
+      lt.addEventListener("click", () => {
+        ((ce = 0), fe());
+      });
+      ga.addEventListener("click", async () => {
+        let e = y?.id;
+        he();
+        let a = O;
+        U("Reconnecting touch…");
+        try {
+          if ((await ne("reconnect", { id: e }), a === O)) await fe();
+        } catch (o) {
+          if (a === O) U(it(o), "Try again");
+        }
+      });
+      var Aa = 1000,
+        It,
+        st = !1,
+        _t = !0,
+        Jt = () => {
+          if ((clearTimeout(It), !_t || (document.hidden && Rt())))
+            It = setTimeout(() => {
+              if (V) return;
+              ((st = !0), he());
+            }, Aa);
+          else if (st) ((st = !1), Qt.then(fe));
+        };
+      new IntersectionObserver((e) => {
+        ((_t = e.at(-1).isIntersecting), Jt());
+      }).observe(document.body);
+      document.addEventListener("visibilitychange", Jt);
+      var Qt = yt({
+        onContext: ({ theme: e, displayMode: a, styles: o, safeAreaInsets: t, "veynode/field-middle": r }) => {
+          if (r !== void 0) Dt(r);
+          if (e) ((G.style.colorScheme = e), (G.dataset.theme = e));
+          for (let [f, s] of Object.entries(o?.variables ?? {})) G.style.setProperty(f, s);
+          if (t?.bottom !== void 0) G.style.setProperty("--bottom", `${t.bottom}px`);
+          if (a !== void 0) G.toggleAttribute("data-inline", a === "inline");
+        },
+        onEnd: he,
+      });
+      Qt.then(() => {
+        if (G.hasAttribute("data-inline")) j("ui/notifications/size-changed", { height: G.offsetHeight });
+        return fe();
+      });
+    </script>
+  </body>
+</html>

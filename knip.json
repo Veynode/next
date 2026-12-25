@@ -16,6 +16,9 @@
     "apps/web": {
       "entry": ["src/routes/**/*.tsx", "src/router/client.tsx"]
     },
+    "apps/website": {
+      "entry": ["src/routes/**/*.tsx", "demo/*.{ts,tsx,js}"]
+    },
     "packages/chat": {
       "includeEntryExports": true
     },

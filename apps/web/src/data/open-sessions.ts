@@ -10,8 +10,10 @@ import {
   partOf,
   precede,
   type Timeline,
+  withAnswer,
 } from "@veynode/chat/log"
 import type {
+  Answer,
   BenchTab,
   Earlier,
   Method,
@@ -417,6 +419,30 @@ export class OpenSessions {
     return () => {
       opened.view = without(opened.view, (other) => other === id)
       for (const listener of opened.listeners) listener()
+    }
+  }
+
+  /** Shows an answer of the person's before the log has it. Returns what has it wait again, for one that failed. */
+  answer(sessionId: string, requestId: string, answer: Answer): () => void {
+    const opened = this.#opened.get(sessionId)
+    if (!opened) return () => {}
+    const show = (timeline: Timeline) => {
+      const before = opened.view.timeline
+      if (changesBefore(opened.base, before, timeline)) delete opened.base
+      opened.view = { ...opened.view, timeline }
+      for (const listener of opened.listeners) listener()
+    }
+    const { items: before } = opened.view.timeline
+    const now = withAnswer(opened.view.timeline, requestId, answer)
+    const at = now.items.findIndex((item, i) => item !== before[i])
+    if (at < 0) return () => {}
+    show(now)
+    const [was, early] = [before[at]!, now.items[at]!]
+    return () => {
+      const { timeline } = opened.view
+      // Not when more is known of it by now, as that it was answered on another device.
+      if (timeline.items.includes(early))
+        show({ ...timeline, items: timeline.items.map((item) => (item === early ? was : item)) })
     }
   }
 

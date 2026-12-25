@@ -59,7 +59,6 @@ function ComputerRow({ place }: { place: Place }) {
         <Switch
           aria-label={`Agents can use ${isHere ? "this computer" : name}`}
           checked={isOn}
-          disabled={set.isPending}
           onCheckedChange={(computerUse) => set.mutate({ computerUse })}
         />
       )}

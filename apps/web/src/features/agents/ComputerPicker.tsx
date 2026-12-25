@@ -1,5 +1,4 @@
 import { SettingButton } from "@veynode/chat"
-import { useMode } from "@veynode/navigation/react"
 import { Picker } from "@veynode/ui"
 import { ChevronDownIcon } from "lucide-react"
 
@@ -21,7 +20,6 @@ const labelOf = (place: Place) => (isAway(place) ? `${computerName(place)} (not 
 
 /** The computer a new chat works on. One that is not connected is there to see, not to choose. */
 export function ComputerPicker({ places, value, onChange }: ComputerPickerProps) {
-  const phone = useMode() === "stack"
   return (
     <Picker
       title="Work on"
@@ -34,12 +32,11 @@ export function ComputerPicker({ places, value, onChange }: ComputerPickerProps)
       }))}
       value={value.id ?? HERE}
       onChoose={(id) => onChange(id === HERE ? undefined : id)}
-      align="end"
+      align="start"
       className="w-64"
     >
       <ComputerIcon place={value} size={20} />
-      {/* On a phone the picture says it: the one that is not a laptop has its name. */}
-      {!(phone && value.isHere) && <span className="truncate">{computerName(value)}</span>}
+      <span className="truncate">{computerName(value)}</span>
       <ChevronDownIcon />
     </Picker>
   )
