@@ -18,6 +18,7 @@ bun run deploy    # demo, build, and out to veynode.com
 - Behind the bars of Safari: nothing fixed reaches the edges of the screen, and what is pinned is higher than it (`.pin` in `styles.css`).
 - The frames are the real web app. `demo/build.ts` builds it from the last commit with a few places changed, and says so when a place is no longer there. `src/node/` is the computer it talks to, made up in the page: nothing goes to a network. `public/demo/pages/` are Apps as they answered once, `public/pictures/` what stands in a frame until the app is there.
 - Scripts are kept by a browser for ten minutes and not for ever (`public/_headers`): during a deploy a new page can come before its scripts, and a "not found" that is kept leaves that visitor with a dead page.
+- Each page may load only what its policy names (`vite.config.ts`): its own scripts by their hashes, and nothing of another host. The policy goes into `_headers` with the build, so `bun run dev` has none: try something new that loads or runs anything with `bun run preview`.
 - What others made is in `public/credits.txt`.
 
 ## Addresses
