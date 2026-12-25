@@ -31,6 +31,7 @@ navigator.openOverlay("new-session");            // ?sheet=new-session
 navigator.openOverlay("rename", { param: "42" }); // ?sheet=rename:42; the view reads overlay.param
 navigator.up();                                  // up one level
 navigator.back();                                // browser back
+navigator.backTo(url);                           // the same if url is the page before, otherwise replaces
 
 function Shell() {
   return useMode() === "stack"

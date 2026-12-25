@@ -1,4 +1,3 @@
-import { useMode, usePage } from "@veynode/navigation/react"
 import type { BenchTab, Session, TabSignIn } from "@veynode/protocol"
 import { Button } from "@veynode/ui"
 
@@ -6,14 +5,12 @@ import { usePlace } from "../../data/node"
 import { useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
 import { Empty } from "../../shell/Page"
-import { takeCameFrom, useServerSignIn, whyNoSignIn } from "../../shell/server-sign-in"
+import { cameFromOf, useServerSignIn, whyNoSignIn } from "../../shell/server-sign-in"
 import { tell } from "../../shell/tell"
 
 /** The person signs in to an MCP server in this tab. Over its page while that goes on, and in its place after that. */
 export function SignInTab({ session, tab, signIn }: { session: Session; tab: BenchTab; signIn: TabSignIn }) {
   const place = usePlace(session.id)
-  const { goBack } = usePage()
-  const phone = useMode() === "stack"
   const navigator = useAppNavigator()
   const again = useServerSignIn(place)
   const { server: name, is } = signIn
@@ -21,9 +18,8 @@ export function SignInTab({ session, tab, signIn }: { session: Session; tab: Ben
   const leave = () => {
     if (!connected(place.node)) return
     place.node.closeTabs(session.id, [tab.id]).catch(tell)
-    const from = takeCameFrom(tab.id)
-    if (from !== undefined) navigator.navigate(from, { replace: true })
-    else if (phone) goBack()
+    const from = cameFromOf(tab.id)
+    if (from !== undefined) navigator.backTo(from)
   }
   if (is === "going")
     return (
@@ -42,7 +38,7 @@ export function SignInTab({ session, tab, signIn }: { session: Session; tab: Ben
       <Empty title={is === "done" ? `Signed in to ${name}` : `Not signed in to ${name}`}>
         <div className="flex gap-2">
           {is === "over" && server?.status === "sign_in" && whyNoSignIn(place) === undefined && (
-            <Button busy={again.isPending} onClick={() => again.signIn(server)}>
+            <Button busy={again.isPending} onClick={() => again.signInAgain(server, tab.id)}>
               Sign in again
             </Button>
           )}

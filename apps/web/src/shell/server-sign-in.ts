@@ -8,7 +8,11 @@ import { GLOBAL, isGlobal, useAppNavigator } from "../navigation"
 import { paramOf } from "./tab-param"
 
 type Client = Params<"server/sign_in">["client"]
-type Asked = { place: Place | undefined; name: string; client?: Client }
+type Server = Pick<McpServerInfo, "name" | "needsClient">
+/** `from`: the address the person comes back to once it is over. Those who begin in Tabs have none, and stay there. */
+type Asked = { place: Place | undefined; name: string; client?: Client; from: string | undefined }
+
+const CLIENT_DIALOG = "server-client"
 
 const hasBrowser = ({ view: { webEngines, config } }: Place): boolean =>
   webEngines !== undefined && engineOf(webEngines, config.web) !== undefined
@@ -24,34 +28,34 @@ export function whyNoSignIn(place: Place): string | undefined {
   return hasBrowser(place) ? undefined : `Get a browser for ${name} in Settings, Browser, to sign in from here.`
 }
 
-/** Where the person pressed Sign in last, and by the tab it goes on in. */
-let askedAt: string | undefined
+/** Where to come back to, by the tab the sign-in goes on in. */
 const cameFrom = new Map<string, string>()
-/** Where the person was before that tab, if it was on this page. */
-export function takeCameFrom(tabId: string): string | undefined {
-  const url = cameFrom.get(tabId)
-  cameFrom.delete(tabId)
-  return url
-}
+export const cameFromOf = (tabId: string): string | undefined => cameFrom.get(tabId)
+/** The same, of the sign-in that the dialog for a client is open for. */
+let clientFrom: Asked["from"]
 
 /** Signs in to a server of any computer. */
 function useSigningIn(options: { onSuccess?: () => void } = {}) {
   const navigator = useAppNavigator()
-  const askClient = (place: Place, name: string) =>
-    navigator.openOverlay("server-client", { param: `${placeKey(place)} ${name}` })
+  const askClient = (place: Place, name: string, from: Asked["from"]) => {
+    clientFrom = from
+    navigator.openOverlay(CLIENT_DIALOG, { param: `${placeKey(place)} ${name}` })
+  }
   const { mutate, ...signing } = useMutation({
-    mutationFn: async ({ place, name, client }: Asked) => {
+    mutationFn: async ({ place, name, client, from }: Asked) => {
       if (!place) throw new Error("This computer is not connected")
       const { isHere, node, view } = place
       const params = { name, ...(client && { client }) }
       if (!isHere) {
-        const from = navigator.getState().stack.at(-1)?.key
+        const page = navigator.getState().stack.at(-1)?.key
         const tabId = await node.request("server/sign_in_tab", params)
-        if (tabId === null) return askClient(place, name)
-        const { stack } = navigator.getState()
+        if (tabId === null) return askClient(place, name, from)
+        const { stack, overlays } = navigator.getState()
         // Who has gone elsewhere meanwhile stays there, and finds it in Tabs.
-        if (stack.at(-1)?.key !== from) return
-        if (askedAt !== undefined) cameFrom.set(tabId, askedAt)
+        if (stack.at(-1)?.key !== page) return
+        if (from !== undefined) cameFrom.set(tabId, from)
+        // Or Back would lead from the tab to it.
+        if (overlays.at(-1)?.id === CLIENT_DIALOG) navigator.closeOverlay()
         const search = { tab: paramOf(view.global!.session.id, tabId) }
         return navigator.to(GLOBAL, {}, { search, replace: stack.some(isGlobal) })
       }
@@ -65,7 +69,7 @@ function useSigningIn(options: { onSuccess?: () => void } = {}) {
       })
       if (page === null) {
         tab?.close()
-        askClient(place, name)
+        askClient(place, name, from)
       } else if (tab) tab.location.replace(page)
       else {
         const open = () => window.open(page, "_blank", "noopener,noreferrer")
@@ -74,12 +78,13 @@ function useSigningIn(options: { onSuccess?: () => void } = {}) {
     },
     ...options,
   })
-  const signIn = (place: Place, { name, needsClient }: Pick<McpServerInfo, "name" | "needsClient">) => {
+  const here = () => {
     const { stack, overlays, url } = navigator.getState()
-    // From the tab of one that came to nothing it goes on from where that was.
-    if (!stack.some(isGlobal) || overlays.length > 0) askedAt = url
-    if (needsClient === undefined) mutate({ place, name })
-    else askClient(place, name)
+    return !stack.some(isGlobal) || overlays.length > 0 ? url : undefined
+  }
+  const signIn = (place: Place, { name, needsClient }: Server, from = here()) => {
+    if (needsClient === undefined) mutate({ place, name, from })
+    else askClient(place, name, from)
   }
   return { ...signing, signIn, mutate }
 }
@@ -92,8 +97,10 @@ export function useServerSignIn(place: Place | undefined, options?: { onSuccess?
   const { signIn, mutate, ...signing } = useSigningIn(options)
   return {
     ...signing,
-    signIn: (server: Pick<McpServerInfo, "name" | "needsClient">) => place && signIn(place, server),
-    signInAs: (name: string, client: NonNullable<Client>) => mutate({ place, name, client }),
+    signIn: (server: Server) => place && signIn(place, server),
+    signInAs: (name: string, client: NonNullable<Client>) => mutate({ place, name, client, from: clientFrom }),
+    /** After one in that tab came to nothing. */
+    signInAgain: (server: Server, tabId: string) => place && signIn(place, server, cameFrom.get(tabId)),
   }
 }
 
