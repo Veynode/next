@@ -5,11 +5,12 @@ import { aboutChat, folded, marked, wordsIn } from "@veynode/protocol/search"
 import { Button, DialogHeader, DialogScroll, DialogTitle, SearchInput, Spinner, whenOf } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { ArchiveIcon } from "lucide-react"
-import { type ReactNode, useEffect, useState } from "react"
+import { type PointerEvent, type ReactNode, useEffect, useState } from "react"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey, tooOld } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
+import { chosenLook, useRowChoice } from "../../shell/use-row-choice"
 import { findAt } from "../bench/chat/finding"
 import { computerName, NO_FOLDER, useWhere } from "./folder-name"
 import { canSearch, searchedName, searchQuery } from "./queries"
@@ -96,6 +97,11 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
     close()
     navigator.navigate(linkTo(id))
   }
+  const { field, forget, chosen, point, list } = useRowChoice(
+    "Chats",
+    rows.map(({ id }) => id),
+    (id) => choose(rows.find((row) => row.id === id)!),
+  )
   return (
     <div className="flex min-h-0 flex-col gap-6">
       <DialogHeader>
@@ -106,16 +112,25 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
         className="z-10"
         autoFocus={!phone}
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        {...field}
+        onChange={(event) => {
+          setText(event.target.value)
+          forget()
+        }}
       />
       {/* It scrolls away behind the field. Other words start from the top. */}
       <DialogScroll
         key={text}
         data-tall=""
-        className="-mt-11 px-3 pt-11 max-md:flex-1 md:h-[min(28.75rem,50dvh+2.75rem)]"
+        className="-mt-11 scroll-pt-11 px-3 pt-11 max-md:flex-1 md:h-[min(28.75rem,50dvh+2.75rem)]"
       >
-        <VirtualList items={rows} samples={samples} height={(_row, _width, by) => by.row}>
-          {(row) => <FoundRow {...row} onClick={() => choose(row)} />}
+        <VirtualList
+          {...list}
+          items={rows.map((row) => ({ ...row, chosen: row.id === chosen }))}
+          samples={samples}
+          height={(_row, _width, by) => by.row}
+        >
+          {(row) => <FoundRow {...row} onPointerMove={point(row.id)} onClick={() => choose(row)} />}
         </VirtualList>
         <div
           role="status"
@@ -148,13 +163,17 @@ function notesOn(places: Place[], data: { failed: string[]; more: boolean } | un
   ]
 }
 
-function FoundRow({ session, line, at, words, onClick }: Row & { onClick?: () => void }) {
+type FoundRowProps = Row & { chosen?: boolean; onPointerMove?: (event: PointerEvent) => void; onClick?: () => void }
+
+function FoundRow({ session, line, at, words, chosen = false, onPointerMove, onClick }: FoundRowProps) {
   const all = words.split(" ")
   return (
     <Button
       data-wide
       variant="ghost"
-      className="h-14 w-full justify-start gap-2.5 px-3 text-left font-normal max-md:text-base"
+      className={`h-14 w-full justify-start gap-2.5 px-3 text-left font-normal max-md:text-base ${chosenLook(chosen)}`}
+      tabIndex={-1}
+      onPointerMove={onPointerMove}
       onClick={onClick}
     >
       <SessionIcon session={session} size={20} />

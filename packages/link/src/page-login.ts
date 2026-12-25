@@ -18,7 +18,12 @@ export type PageLogin = {
 };
 
 /** The way into an account for a computer where nobody types a password: a page of the gateway hands it a login code. */
-export async function askOnPage(gateway: string, name: string, lookMs = LOOK_MS): Promise<PageLogin> {
+export async function askOnPage(
+  gateway: string,
+  name: string,
+  controlled = false,
+  lookMs = LOOK_MS,
+): Promise<PageLogin> {
   const { publicKey, take } = await waiting(new Ask(gateway, gateway, undefined, () => {}));
   await take().catch((error: unknown) => {
     if (error instanceof Refused && error.status === 404)
@@ -27,7 +32,7 @@ export async function askOnPage(gateway: string, name: string, lookMs = LOOK_MS)
   });
   return {
     // After the `#`, so that no server on the way hears of it.
-    page: `${gateway}/login#${new URLSearchParams({ key: publicKey, name }).toString()}`,
+    page: `${gateway}/login#${new URLSearchParams({ key: publicKey, name, controlled: controlled ? "1" : "0" }).toString()}`,
     word: wordOfKey(publicKey),
     code: async () => {
       const code = await until(take, PATIENCE_MS, lookMs);

@@ -19,6 +19,12 @@ export type ComputerUseStatus = {
 };
 
 /**
+ * Full Disk Access of macOS, for the agents and terminals. `program`: the one it is given to, a path. `restart`: it was
+ * given, and Veynode has it once it starts again.
+ */
+export type DiskAccess = { program: string; state: "missing" | "restart" | "allowed" };
+
+/**
  * What came of a computer_* tool, for an agent on another computer. `needs`: nothing yet, for the person has to allow this
  * first. They are asked where the agent is, in its chat. `held`: nothing yet, for something else keeps the screen now. It
  * is the agent's computer that waits and asks again, as something there may keep it too. `stopped`: nothing, for the person

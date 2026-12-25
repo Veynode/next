@@ -526,6 +526,10 @@ const requestSchemas = {
   "computer_use/status": z.object({}),
   /** Opens the page of the system's settings where the person gives this permission, on that computer. */
   "computer_use/settings": z.object({ permission: z.enum(COMPUTER_PERMISSIONS) }),
+  /** Whether macOS lets the agents and terminals of this computer at every file. */
+  "disk/status": z.object({}),
+  /** Opens the page of the system's settings where the person allows that, on that computer. */
+  "disk/settings": z.object({}),
   /** Ends the turn of that agent, or of all that use the computer. They have to ask again before the next time. */
   "computer_use/stop": z.object({ sessionId: sessionId.optional() }),
   /**
@@ -581,6 +585,11 @@ const requestSchemas = {
   "account/forgot": z.object({ email: accountEmail, gateway }),
   /** A code that signs one more computer in, for ten minutes. `code`: all that follows `vn login`. */
   "account/login_code": z.object({}),
+  /**
+   * The same for a computer that is to be only controlled: the others can use it, and it none of them. An own request, as
+   * a node that does not know of it must not answer with a code that gives the whole account away.
+   */
+  "account/controlled_code": z.object({}),
   /** What a phone scans to be let in, for ten minutes, and then whether one has scanned it: null until then. */
   "account/show_scan": z.object({}),
   "account/scanned": z.object({ key: z.string() }),

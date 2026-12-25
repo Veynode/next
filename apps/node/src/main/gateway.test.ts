@@ -162,7 +162,7 @@ test("a computer that asks on the page gets a login code that no other one can o
   const [phone, mini] = [device("browser", "Phone"), device("computer", "Mini")];
   const eve = "eve-on-page@example.com";
   await phone.client.signUp({ email: eve, password });
-  const { page, code } = await askOnPage(url, "Mini & co", 5);
+  const { page, code } = await askOnPage(url, "Mini & co", false, 5);
   const { key, name } = readAsking(new URL(page).hash)!;
   expect(name).toBe("Mini & co");
   await phone.client.letIn({ key });
@@ -270,4 +270,44 @@ test("a passkey signs in without the password, also after that has changed", asy
   expect(await mac.client.read()).toBeNull();
   const stranger = { secret: crypto.getRandomValues(new Uint8Array(32)), account };
   expect(await phone.client.signInWithPasskey(stranger).catch(String)).toContain("Sign in with your password");
+});
+
+test("a computer that is only controlled has nothing that lets it, or another one, further into the account", async () => {
+  const [phone, mini, second] = [device("browser", "Phone"), device("computer", "Mini"), device("computer", "Second")];
+  const ivy = "ivy@example.com";
+  await phone.client.signUp({ email: ivy, password });
+  const { code } = await phone.client.controlledCode();
+  expect(await mini.client.peek({ code })).toEqual({ email: ivy, controlled: true });
+  await mini.client.join({ code });
+  expect(await second.client.join({ code }).catch((error: Error) => error.message)).toContain("signed in already");
+
+  const now = mini.store.now()!;
+  expect(Object.keys(now.keys)).toEqual(["nameKey"]);
+  const headers = { "content-type": "application/json", authorization: `Bearer ${now.token}` };
+  const guest = await globalThis.fetch(`${url}/api/auth/login-code/guest`, { method: "POST", headers, body: "{}" });
+  expect(guest.status).toBe(401);
+  for (const more of [() => mini.client.loginCode(), () => mini.client.controlledCode(), () => mini.client.showScan()])
+    expect(await more().catch((error: Error) => error.message)).toContain("only controlled");
+  expect((await mini.client.read())!).toMatchObject({
+    controlled: true,
+    devices: [{ name: "Mini", controlled: true }],
+  });
+
+  const theirs = (await phone.client.read())!.devices;
+  expect(theirs.map(({ name, controlled }) => `${name} ${controlled}`).toSorted()).toEqual([
+    "Mini true",
+    "Phone undefined",
+  ]);
+  const line = await relay(mini);
+  await line.next("directory");
+  expect(await (await relay(mini, { to: phone.store.now()!.identity.publicKey })).closed).toBe(4401);
+  const calls = await relay(phone, { to: now.identity.publicKey });
+  const { call } = JSON.parse(await line.next("call")) as { call: string };
+  const answers = await relay(mini, { answer: call });
+  await Promise.all([calls.opened, answers.opened]);
+
+  await phone.client.removeDevice({ id: now.identity.publicKey });
+  expect(await line.closed).toBe(4401);
+  expect(await mini.client.read()).toBeNull();
+  expect(await mini.client.join({ code }).catch((error: Error) => error.message)).toContain("not valid any more");
 });

@@ -193,6 +193,7 @@ export class Devices {
     const { store } = this.options;
     const now = store.now();
     if (!now || !store.has(id) || id === this.#me) throw new Error("This computer is not one of the account");
+    if (store.isControlled) throw new Error("This computer is only controlled, and uses no other one");
     // It answers something long on a stream of its own.
     const aside: Events["stream"] = (stream, page) => {
       const to = pages.get(page);
@@ -274,7 +275,7 @@ export class Devices {
           });
         },
       }),
-      (from) => store.has(from),
+      (from) => store.mayCome(from),
     );
     strangers.add(connection);
     return connection;
@@ -338,7 +339,9 @@ export class Devices {
   #listen(): void {
     const others = this.options.store
       .now()
-      ?.directory.devices.some(({ certificate: { claims } }) => claims.kind === "computer" && claims.id !== this.#me);
+      ?.directory.devices.some(
+        ({ certificate: { claims } }) => claims.kind === "computer" && !claims.controlled && claims.id !== this.#me,
+      );
     if (this.#isStopped || !others) {
       void this.#listener?.stop();
       this.#listener = undefined;

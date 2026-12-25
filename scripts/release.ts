@@ -174,6 +174,7 @@ async function tryIt(): Promise<void> {
         "browser/agent-browser",
         "screen-relay/relay-engine",
         "holder/Veynode Computer Use.app",
+        "holder/access/Veynode.app",
       ])
         await $`codesign --verify --strict ${join(home, ".veynode/program", version, name)}`.quiet();
   } finally {

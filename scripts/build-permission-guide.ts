@@ -6,7 +6,7 @@
 import { rmSync, writeFileSync } from "node:fs";
 
 const SOURCE = String.raw`
-/* permission-guide <the program in its app> accessibility | screen_recording */
+/* permission-guide <the program in its app> accessibility | screen_recording | full_disk */
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
 
@@ -165,9 +165,9 @@ static NSRect settingsFrame(void) {
 
 - (void)start {
   [self build];
-  /* Screen Recording has it in the list once it was asked for. For Accessibility macOS 27 has a page of its own, whose
+  /* Screen Recording and Full Disk Access have it in the list once it was asked for. For Accessibility macOS 27 has a page of its own, whose
    * list takes nothing that is dragged there, but whose + offers what has asked. Before that one drags it. */
-  if ([self.permission isEqualToString:@"screen_recording"])
+  if (![self.permission isEqualToString:@"accessibility"])
     [self say:[NSString stringWithFormat:@"Turn on %@ in the list", self.name]
          text:@"If it is not there, press + under the list, then ⌘⇧G, and paste its path."];
   else if (@available(macOS 27.0, *))

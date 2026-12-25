@@ -7,11 +7,11 @@ const MARKS = /[\u0300-\u036f]/g;
 // oxlint-disable-next-line no-control-regex -- all that has no accents
 const ASCII = /^[\0-\x7f]*$/;
 
-/** A text as it is searched: capitals and accents count for nothing. */
+/** A text as it is searched: capitals and accents count for nothing. A sigma is another one at the end of a word. */
 export const folded = (text: string): string =>
   ASCII.test(text)
     ? text.toLowerCase()
-    : text.normalize("NFD").replace(MARKS, "").normalize("NFC").toLowerCase().replace(MARKS, "");
+    : text.normalize("NFD").replace(MARKS, "").normalize("NFC").toLowerCase().replace(MARKS, "").replaceAll("ς", "σ");
 
 /** What there is to look for in what the person typed. Each of them has to occur, wherever. */
 export const wordsIn = (query: string): string[] => [...new Set(folded(query).split(/\s+/).filter(Boolean))];

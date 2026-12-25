@@ -1,29 +1,125 @@
 /**
- * Builds the program that macOS gives its permissions to: `bun scripts/build-holder.ts <folder>`.
+ * Builds the two programs that macOS gives its permissions to: `bun scripts/build-holder.ts <folder>`.
  *
  * macOS gives Accessibility and Screen Recording to the program that started the one that needs them, and knows a program
  * without a certificate by its bytes. agent-desktop and the engine of screen-relay change with Veynode, and
  * would be asked about after each update. This one stays the same: the node puts it once at a place outside every
  * version (`apps/node/src/main/holder.ts`) and starts the two through it.
  *
- * One changed byte is another program to macOS. So an installed one is only replaced when `REVISION` rises, and then
+ * One changed byte is another program to macOS. So an installed one is only replaced when its `revision` rises, and then
  * every person has to allow it again: raise it for nothing less than that. What is changed below without it only comes to
  * computers that have none yet, as the icon of the logo did: both kinds are out then, and have to do the same. The window that shows the way (`build-permission-guide.ts`) is a program of its own for that reason.
+ *
+ * The second one, in the folder `access`, is the same for the node, the agents and the terminals: files, the microphone,
+ * the calendar and whatever else a command there may want. It is another program, so that who lets agents see the screen
+ * has not given them every file with it, and the other way round.
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { buildPermissionGuide } from "./build-permission-guide";
 
-const REVISION = 1;
-/** What System Settings calls it. */
-const NAME = "Veynode Computer Use";
+type Holder = {
+  /** What System Settings calls it. */
+  name: string;
+  id: string;
+  /** See above. */
+  revision: number;
+  /** In C: whether `name` is not the name of a program that it runs. */
+  refuses: string;
+  /** In C: `check` and `ask`, for the permissions one can ask about. */
+  permissions: string;
+  frameworks: string[];
+  /** Why it wants what macOS asks the person about. Without a reason macOS ends the program that wants it. */
+  reasons?: Record<string, string>;
+  /** What a program with the hardened runtime may not even ask for otherwise. */
+  entitlements?: string[];
+};
 
-const SOURCE = String.raw`
+const COMPUTER_USE: Holder = {
+  name: "Veynode Computer Use",
+  id: "com.veynode.computer-use",
+  revision: 1,
+  refuses: `strcmp(name, "relay-engine") != 0 && strcmp(name, "agent-desktop") != 0 &&
+      strncmp(name, "agent-desktop-darwin-", 21) != 0`,
+  permissions: String.raw`static int check(const char *permission) {
+  if (strcmp(permission, "screen_recording") == 0) return CGPreflightScreenCaptureAccess() ? 0 : 1;
+  return strcmp(permission, "accessibility") != 0 ? 2 : AXIsProcessTrusted() ? 0 : 1;
+}
+
+static int ask(const char *permission) {
+  if (strcmp(permission, "screen_recording") == 0) return CGRequestScreenCaptureAccess() ? 0 : 1;
+  if (strcmp(permission, "accessibility") != 0) return 2;
+  const void *keys[] = {kAXTrustedCheckOptionPrompt};
+  const void *values[] = {kCFBooleanTrue};
+  CFDictionaryRef options = CFDictionaryCreate(NULL, keys, values, 1, &kCFTypeDictionaryKeyCallBacks,
+                                               &kCFTypeDictionaryValueCallBacks);
+  int allowed = AXIsProcessTrustedWithOptions(options);
+  CFRelease(options);
+  return allowed ? 0 : 1;
+}`,
+  frameworks: ["ApplicationServices"],
+};
+
+const ACCESS: Holder = {
+  name: "Veynode",
+  id: "com.veynode.access",
+  revision: 1,
+  refuses: `strcmp(name, "veynode") != 0`,
+  // macOS has no call for Full Disk Access. This file is there for everybody, and only opens with it. To try puts the
+  // program into the list, and asks the person nothing.
+  permissions: String.raw`static int check(const char *permission) {
+  if (strcmp(permission, "full_disk") != 0) return 2;
+  int file = open("/Library/Application Support/com.apple.TCC/TCC.db", O_RDONLY | O_CLOEXEC);
+  if (file < 0) return 1;
+  close(file);
+  return 0;
+}
+
+static int ask(const char *permission) { return check(permission); }`,
+  frameworks: [],
+  reasons: Object.fromEntries(
+    Object.entries({
+      DesktopFolder: "use files on your desktop",
+      DocumentsFolder: "use files in your Documents folder",
+      DownloadsFolder: "use files in your Downloads folder",
+      RemovableVolumes: "use files on an external disk",
+      NetworkVolumes: "use files on a network disk",
+      FileProviderDomain: "use files in your cloud storage",
+      AppData: "use the data of another app",
+      AppleEvents: "control another app",
+      AppleMusic: "use your music and media library",
+      PhotoLibrary: "use your photos",
+      Calendars: "use your calendar",
+      CalendarsFullAccess: "use your calendar",
+      Reminders: "use your reminders",
+      RemindersFullAccess: "use your reminders",
+      Contacts: "use your contacts",
+      Microphone: "use the microphone",
+      Camera: "use the camera",
+      AudioCapture: "record the sound of this Mac",
+      SpeechRecognition: "turn speech into text",
+      BluetoothAlways: "use Bluetooth",
+      LocalNetwork: "reach devices on your network",
+      LocationWhenInUse: "know where this Mac is",
+    }).map(([what, why]) => [`NS${what}UsageDescription`, `An agent or a terminal in Veynode wants to ${why}.`]),
+  ),
+  entitlements: [
+    "automation.apple-events",
+    "device.audio-input",
+    "device.camera",
+    "personal-information.addressbook",
+    "personal-information.calendars",
+    "personal-information.location",
+    "personal-information.photos-library",
+  ],
+};
+
+const sourceOf = ({ name, refuses, permissions, frameworks }: Holder) => String.raw`
 /*
- * Veynode Computer Use <program> [arguments...]
- * Veynode Computer Use --ask accessibility | screen_recording
- * Veynode Computer Use --check accessibility | screen_recording
+ * ${name} <program> [arguments...]
+ * ${name} --ask <permission>
+ * ${name} --check <permission>
  *
  * Holds the permissions of this Mac for the programs it runs. It takes itself out of the chain of whatever started it,
  * so that macOS asks for it and not for a terminal, and stays as the parent of the program: one that took its place
@@ -35,9 +131,9 @@ const SOURCE = String.raw`
  * With --ask it has macOS ask the person for a permission, which can also put it into the list in System Settings. With
  * --check it only looks. Both end with 0 when it has the permission.
  */
-#include <ApplicationServices/ApplicationServices.h>
-#include <dlfcn.h>
+${frameworks.map((one) => `#include <${one}/${one}.h>\n`).join("")}#include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <mach-o/dyld.h>
 #include <signal.h>
 #include <spawn.h>
@@ -61,7 +157,7 @@ static void pass(int number) {
 }
 
 static int refuse(const char *program, const char *why) {
-  fprintf(stderr, "Veynode Computer Use does not run %s: %s\n", program, why);
+  fprintf(stderr, "${name} does not run %s: %s\n", program, why);
   return 126;
 }
 
@@ -87,22 +183,7 @@ static void stand_alone(char **argv) {
   posix_spawnattr_destroy(&how);
 }
 
-static int check(const char *permission) {
-  if (strcmp(permission, "screen_recording") == 0) return CGPreflightScreenCaptureAccess() ? 0 : 1;
-  return strcmp(permission, "accessibility") != 0 ? 2 : AXIsProcessTrusted() ? 0 : 1;
-}
-
-static int ask(const char *permission) {
-  if (strcmp(permission, "screen_recording") == 0) return CGRequestScreenCaptureAccess() ? 0 : 1;
-  if (strcmp(permission, "accessibility") != 0) return 2;
-  const void *keys[] = {kAXTrustedCheckOptionPrompt};
-  const void *values[] = {kCFBooleanTrue};
-  CFDictionaryRef options = CFDictionaryCreate(NULL, keys, values, 1, &kCFTypeDictionaryKeyCallBacks,
-                                               &kCFTypeDictionaryValueCallBacks);
-  int allowed = AXIsProcessTrustedWithOptions(options);
-  CFRelease(options);
-  return allowed ? 0 : 1;
-}
+${permissions}
 
 int main(int argc, char **argv) {
   if (argc == 3 && (strcmp(argv[1], "--ask") == 0 || strcmp(argv[1], "--check") == 0)) {
@@ -116,8 +197,7 @@ int main(int argc, char **argv) {
   const char *program = argv[1];
   const char *slash = strrchr(program, '/');
   const char *name = slash ? slash + 1 : program;
-  if (strcmp(name, "relay-engine") != 0 && strcmp(name, "agent-desktop") != 0 &&
-      strncmp(name, "agent-desktop-darwin-", 21) != 0)
+  if (${refuses})
     return refuse(program, "it is none of Veynode's");
   struct stat file;
   if (stat(program, &file) != 0) return refuse(program, strerror(errno));
@@ -156,19 +236,24 @@ int main(int argc, char **argv) {
 }
 `;
 
-const INFO = `<?xml version="1.0" encoding="UTF-8"?>
+const plist = (inside: string) => `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.veynode.computer-use</string>
-<key>CFBundleName</key><string>${NAME}</string>
-<key>CFBundleExecutable</key><string>${NAME}</string>
-<key>CFBundleIconFile</key><string>icon</string>
-<key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>${REVISION}</string>
-<key>CFBundleVersion</key><string>${REVISION}</string>
-<key>LSMinimumSystemVersion</key><string>13.0</string>
-<key>LSUIElement</key><true/>
+${inside}
 </dict></plist>
 `;
+
+const infoOf = ({ name, id, revision, reasons = {} }: Holder) =>
+  plist(`<key>CFBundleIdentifier</key><string>${id}</string>
+<key>CFBundleName</key><string>${name}</string>
+<key>CFBundleExecutable</key><string>${name}</string>
+<key>CFBundleIconFile</key><string>icon</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>${revision}</string>
+<key>CFBundleVersion</key><string>${revision}</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>LSUIElement</key><true/>${Object.entries(reasons)
+    .map(([key, why]) => `\n<key>${key}</key><string>${why}</string>`)
+    .join("")}`);
 
 const CASE = "M280 0C284 254 273 265 0 265S-284 254 -280 0S-265 -265 0 -265S276 -254 280 0Z";
 const SCREEN = "M222 -36C222 111 210 120 4 120S-214 111 -214 -36S-202 -192 4 -192S222 -183 222 -36Z";
@@ -208,14 +293,15 @@ ${edge("#FFF")}
 </g></g></g></svg>`;
 
 /** `identity`: the certificate to sign it with, or "-" for none. */
-export async function buildHolder(to: string, identity = "-"): Promise<void> {
-  rmSync(to, { recursive: true, force: true });
-  const contents = join(to, `${NAME}.app`, "Contents");
+async function build(to: string, holder: Holder, identity: string): Promise<void> {
+  const { name, revision, frameworks, entitlements } = holder;
+  const app = join(to, `${name}.app`);
+  const contents = join(app, "Contents");
   const making = join(to, "making");
   const icons = join(making, "icon.iconset");
   for (const folder of [join(contents, "MacOS"), join(contents, "Resources"), icons])
     mkdirSync(folder, { recursive: true });
-  writeFileSync(join(contents, "Info.plist"), INFO);
+  writeFileSync(join(contents, "Info.plist"), infoOf(holder));
 
   writeFileSync(join(making, "icon.svg"), ICON);
   for (const size of [16, 32, 128, 256, 512])
@@ -226,14 +312,27 @@ export async function buildHolder(to: string, identity = "-"): Promise<void> {
   await Bun.$`iconutil -c icns -o ${join(contents, "Resources", "icon.icns")} ${icons}`;
 
   const source = join(making, "holder.c");
-  writeFileSync(source, SOURCE);
-  await Bun.$`xcrun clang -Os -Wall -Wextra -Werror -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -framework ApplicationServices -o ${join(contents, "MacOS", NAME)} ${source}`;
-  rmSync(making, { recursive: true });
+  writeFileSync(source, sourceOf(holder));
+  const linked = frameworks.flatMap((one) => ["-framework", one]);
+  await Bun.$`xcrun clang -Os -Wall -Wextra -Werror -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 ${linked} -o ${join(contents, "MacOS", name)} ${source}`;
   const time = identity === "-" ? "--timestamp=none" : "--timestamp";
-  await Bun.$`codesign --force --options runtime ${time} --sign ${identity} ${join(to, `${NAME}.app`)}`.quiet();
-  writeFileSync(join(to, "revision"), `${REVISION}\n`);
+  const may: string[] = [];
+  if (entitlements) {
+    const file = join(making, "entitlements.plist");
+    writeFileSync(file, plist(entitlements.map((one) => `<key>com.apple.security.${one}</key><true/>`).join("\n")));
+    may.push("--entitlements", file);
+  }
+  await Bun.$`codesign --force --options runtime ${time} --sign ${identity} ${may} ${app}`.quiet();
+  rmSync(making, { recursive: true });
+  writeFileSync(join(to, "revision"), `${revision}\n`);
+}
+
+export async function buildHolders(to: string, identity = "-"): Promise<void> {
+  rmSync(to, { recursive: true, force: true });
+  await build(to, COMPUTER_USE, identity);
+  await build(join(to, "access"), ACCESS, identity);
   await buildPermissionGuide(join(to, "permission-guide"), identity);
 }
 
 const [to] = process.argv.slice(2);
-if (import.meta.main && to) await buildHolder(resolve(to));
+if (import.meta.main && to) await buildHolders(resolve(to));

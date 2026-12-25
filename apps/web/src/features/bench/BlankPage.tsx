@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import type { Params, Session } from "@veynode/protocol"
-import { Action, Actions, fileSticker, SearchInput, Spinner, Sticker } from "@veynode/ui"
+import { Action, Actions, Button, fileSticker, SearchInput, Spinner, Sticker } from "@veynode/ui"
+import { useAtomValue, useSetAtom } from "jotai"
 import { Undo2Icon } from "lucide-react"
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useState } from "react"
 
@@ -10,6 +11,7 @@ import { SessionAppIcon } from "../../shell/AppIcon"
 import { Empty } from "../../shell/Page"
 import { localPages, type Written, writtenAs } from "./blank"
 import { editingCalls, lastChanged } from "./chat-edits"
+import { clearedAtom, clearRecentAtom } from "./cleared"
 import type { Offer } from "./kinds"
 import type { AppOffer } from "./offered-apps"
 import { shortAddress } from "./links"
@@ -242,8 +244,20 @@ const Rows = ({ choices }: { choices: Choice[] }) => (
 function Recent({ session: { id, cwd }, hasWeb, onOpen }: { session: Session; hasWeb: boolean; onOpen: OnOpen }) {
   const { timeline } = useSession(id)
   const { all } = useAll(id, "edits")
-  const pages = useMemo(() => (hasWeb ? localPages(timeline.items).slice(0, MOST_PAGES) : []), [hasWeb, timeline])
-  const files = useMemo(() => lastChanged(editingCalls(all), cwd), [all, cwd])
+  const cleared = useAtomValue(clearedAtom).find(([sessionId]) => sessionId === id)?.[1] ?? 0
+  const clear = useSetAtom(clearRecentAtom)
+  const pages = useMemo(
+    () => (hasWeb ? localPages(timeline.items.filter(({ seq }) => seq > cleared)).slice(0, MOST_PAGES) : []),
+    [hasWeb, timeline, cleared],
+  )
+  const files = useMemo(
+    () =>
+      lastChanged(
+        editingCalls(all).filter(({ seq }) => seq > cleared),
+        cwd,
+      ),
+    [all, cwd, cleared],
+  )
   const choices = [
     ...pages.map((url): Choice => ({
       key: url,
@@ -257,7 +271,18 @@ function Recent({ session: { id, cwd }, hasWeb, onOpen }: { session: Session; ha
   if (choices.length === 0) return null
   return (
     <section>
-      <h2>From this chat</h2>
+      <header>
+        <h2>From this chat</h2>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label="Clear what is from this chat"
+          // Of a long chat the end may not be here, but how far it is.
+          onClick={() => clear(id, Math.max(timeline.seq, timeline.missing ?? 0))}
+        >
+          Clear
+        </Button>
+      </header>
       <Rows choices={choices} />
     </section>
   )

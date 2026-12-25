@@ -1,5 +1,5 @@
 import { stateOf } from "../../shell/reach"
-import { useMutation } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 import { PREVENT_SLEEP, type PreventSleep } from "@veynode/protocol"
 import {
   Button,
@@ -18,8 +18,10 @@ import { useNodes } from "../../data/node"
 import { hasUpdate, type Place, placeKey, showsDesktop, tooOld } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
+import { accountQuery, ONLY_CONTROLLED, useOnlyControlled } from "../../shell/account"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { useScreenTab } from "../bench/use-global"
+import { DiskAccess } from "./DiskAccess"
 import { Row, RowActions, Rows, Section } from "./Rows"
 import { whyByHand } from "./updates"
 
@@ -48,6 +50,7 @@ export function ComputerList() {
           </p>
         </Section>
       )}
+      <DiskAccess />
       {updatable.length > 0 && (
         <Section
           name="Updates"
@@ -152,8 +155,13 @@ function ComputerRow({ place }: { place: Place }) {
   const navigator = useAppNavigator()
   const online = view.status === "online"
   const old = tooOld(view)
+  const { data: account } = useQuery(accountQuery)
+  const isControlled = place.isHere ? account?.controlled : account?.devices.find((one) => one.id === id)?.controlled
+  const state = stateOf(place)
+  // On a phone there is no room for both beside Control, which says too that it is connected.
+  const detail = isControlled ? (online && !place.isHere ? ONLY_CONTROLLED : `${state} · ${ONLY_CONTROLLED}`) : state
   return (
-    <Row icon={<ComputerIcon place={place} size="row" />} name={name} detail={stateOf(place)}>
+    <Row icon={<ComputerIcon place={place} size="row" />} name={name} detail={detail}>
       {hasUpdate(place) && (
         <Button
           size="sm"
@@ -216,6 +224,7 @@ function Control({ place }: { place: Place }) {
 /** Beside the page's title. */
 export function OpenAddComputer() {
   const navigator = useAppNavigator()
+  if (useOnlyControlled()) return null
   return (
     <Button
       variant="ghost"

@@ -19,6 +19,21 @@
     font-size: 14px;
     line-height: 20px;
   }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    /* As high as a title alone: the button, higher on phones, reaches over it. */
+    height: 20px;
+    margin-bottom: 8px;
+    > h2 {
+      margin-bottom: 0;
+    }
+    > button {
+      color: var(--muted-foreground);
+      font-weight: 400;
+    }
+  }
 }
 
 [data-slot="tiles"] {

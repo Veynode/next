@@ -64,16 +64,20 @@ type SelectableProps<What> = Pick<SelectedTextProps<What>, "read" | "onAdd"> & {
   className?: string | undefined
   /** How much of its foot something else covers, as a length in CSS. */
   inset: string
+  /** What scrolls. */
+  area?: RefObject<HTMLDivElement | null> | undefined
   children: ReactNode
 }
 
 /** A text to scroll through. What is selected in it can be copied, or go to the chat. */
-export function Selectable<What>({ className, read, onAdd, inset, children }: SelectableProps<What>) {
-  const box = useRef<HTMLDivElement>(null)
+export function Selectable<What>({ className, read, onAdd, inset, area, children }: SelectableProps<What>) {
+  const own = useRef<HTMLDivElement>(null)
+  const box = area ?? own
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       {/* `relative`: what is only for a screen reader scrolls along, and does not make the page longer. */}
-      <div ref={box} className={cn("relative min-h-0 flex-1 overflow-y-auto", className)}>
+      {/* A press in it gives it the focus, so that keys and shortcuts are for it. */}
+      <div ref={box} tabIndex={-1} className={cn("relative min-h-0 flex-1 overflow-y-auto outline-none", className)}>
         {children}
       </div>
       <SelectedText box={box} read={read} onAdd={onAdd} inset={{ bottom: inset }} />

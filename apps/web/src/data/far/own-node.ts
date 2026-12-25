@@ -29,6 +29,7 @@ const answers: { [M in Method]?: (params: Params<M>) => Promise<Results[M]> } = 
   "account/start_over": () => account.startOver(),
   "account/forgot": (params) => done(account.forgot(params)),
   "account/login_code": () => account.loginCode(),
+  "account/controlled_code": () => account.controlledCode(),
   "account/show_scan": () => account.showScan(),
   "account/scanned": (params) => account.scanned(params),
   "account/let_in": (params) => done(account.letIn(params)),

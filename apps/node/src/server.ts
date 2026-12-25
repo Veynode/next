@@ -49,7 +49,7 @@ import type { TerminalClient } from "./bench/terminal-client";
 import type { WebPages } from "./bench/web/pages";
 import { createFolder, listFolders } from "./folders";
 import { Computer } from "./mcp/computer";
-import { openPermission, type PermissionHolder } from "./mcp/computer-permissions";
+import { type AccessHolder, diskAccess, openPermission, type PermissionHolder } from "./mcp/computer-permissions";
 import type { McpConfigStore } from "./mcp/config";
 import { McpEntry } from "./mcp/entry";
 import { ForOthers } from "./mcp/for-others";
@@ -145,6 +145,8 @@ export type ServerOptions = {
   agentDesktop?: string | undefined;
   /** What macOS gives its permissions to, and starts that one. */
   holder?: PermissionHolder | undefined;
+  /** The one it gives all others to, for the node, the agents and the terminals. */
+  access?: AccessHolder | undefined;
   /** Holds off this computer's sleep, when `config.preventSleep` says so. Undefined: nothing here can. */
   holdOffSleep?: Hold | undefined;
   account: AccountStore;
@@ -986,6 +988,11 @@ export function serve(options: ServerOptions) {
       openPermission(params.permission, options.holder);
       return null;
     },
+    "disk/status": () => diskAccess(options.access),
+    "disk/settings": () => {
+      openPermission("full_disk", options.access);
+      return null;
+    },
     "computer_use/stop": async ({ sessionId: one }) => {
       const { sessionId, others = [] } = computer.using ?? {};
       const all = sessionId === undefined ? [] : [sessionId, ...others];
@@ -1035,6 +1042,7 @@ export function serve(options: ServerOptions) {
     "account/start_over": () => account.startOver(),
     "account/forgot": (params) => done(account.forgot(params)),
     "account/login_code": () => account.loginCode(),
+    "account/controlled_code": () => account.controlledCode(),
     "account/show_scan": () => account.showScan(),
     "account/scanned": (params) => account.scanned(params),
     "account/let_in": (params) => done(account.letIn(params)),

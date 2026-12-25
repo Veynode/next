@@ -1,6 +1,7 @@
 import { isCertified, isSigned, verify } from "@veynode/crypto";
 import {
   type Certificate,
+  controlledWords,
   type deviceRequests,
   type Directory,
   type HandedLogin,
@@ -28,8 +29,12 @@ const SAID_MS = 25 * 3_600_000;
 const PROOF_MS = DAY_MS;
 /** As long as a login code is good. */
 const HANDED_MS = 10 * 60_000;
+const NOT_IN = "This computer does not belong to the account any more. Sign in again";
 const MOST_DEVICES = 200;
 const MOST_PASSKEYS = 20;
+/** Before the session of a computer that is only controlled: that is none of the account. */
+const OWN = "own:";
+const isOwn = (session: string) => session.startsWith(OWN);
 /** Of the phones at one address that wait to be let in: anybody can ask. */
 const MOST_ASKING = 20;
 
@@ -52,9 +57,9 @@ export class Devices {
     // Another root key: the person started over, and nothing of before counts.
     const wiped = await this.db.run("DELETE FROM directory WHERE account = ? AND root <> ?", account, root);
     await this.db.run("INSERT INTO directory (account, root) VALUES (?, ?) ON CONFLICT DO NOTHING", account, root);
-    const { id } = certificate.claims;
+    const { id, controlled } = certificate.claims;
     const isRemoved = (await this.#removals(account))?.claims.ids.includes(id);
-    if (isRemoved || !(await isCertified({ account, root }, certificate, this.now())))
+    if (controlled || isRemoved || !(await isCertified({ account, root }, certificate, this.now())))
       throw new Refusal(403, "This device does not belong to the account any more. Sign in again");
     // A device goes with its session, as when the password was changed. Not one that came since they were asked for.
     const asked = this.now();
@@ -62,9 +67,53 @@ export class Devices {
     const out =
       live !== null &&
       (await this.db.run(
-        "DELETE FROM member WHERE account = ? AND seen < ? AND session NOT IN (SELECT value FROM json_each(?))",
+        `DELETE FROM member WHERE account = ? AND seen < ? AND session NOT LIKE '${OWN}%'
+         AND session NOT IN (SELECT value FROM json_each(?))`,
         ...[account, asked, JSON.stringify(live)],
       )) > 0;
+    const isNews = await this.#write({ account, session }, { certificate, name });
+    return out || wiped > 0 || isNews;
+  }
+
+  /** The same for a computer that is only controlled: its key and its certificate say who it is. */
+  async registerControlled({ certificate, name, ...signed }: Body<"/api/controlled">) {
+    const { account, id, kind, controlled } = certificate.claims;
+    const root = await this.#rootOf(account);
+    if (
+      !(root && controlled && kind === "computer") ||
+      !(await this.#isSignedBy("/api/controlled", { account, id, ...signed })) ||
+      (await this.#removals(account))?.claims.ids.includes(id) ||
+      !(await isCertified({ account, root }, certificate, this.now()))
+    )
+      throw new Refusal(401, NOT_IN);
+    const isNews = await this.#write({ account, session: OWN + signed.session }, { certificate, name });
+    return { account, isNews };
+  }
+
+  async leaveControlled({ account, id, ...signed }: Body<"/api/controlled/leave">): Promise<void> {
+    if (!(await this.#isSignedBy("/api/controlled/leave", { account, id, ...signed }))) throw new Refusal(401, NOT_IN);
+    await this.leave({ account, session: OWN + signed.session }, { id });
+  }
+
+  async #isSignedBy(
+    path: Parameters<typeof controlledWords>[0],
+    asked: { account: string; id: string; session: string; at: number; proof: string },
+  ): Promise<boolean> {
+    if (!(Math.abs(this.now() - asked.at) < PROOF_MS)) return false;
+    return await verify(asked.id, asked.proof, new TextEncoder().encode(controlledWords(path, asked)));
+  }
+
+  async #rootOf(account: string): Promise<string | undefined> {
+    const [found] = await this.db.all<{ root: string }>("SELECT root FROM directory WHERE account = ?", account);
+    return found?.root;
+  }
+
+  /** True when the others have to hear of it. */
+  async #write(
+    { account, session }: Pick<Member, "account" | "session">,
+    { certificate, name }: Body<"/api/devices">,
+  ): Promise<boolean> {
+    const { id } = certificate.claims;
     const [known] = await this.db.all<{ name: string; certificate: string }>(
       "SELECT name, certificate FROM member WHERE account = ? AND id = ?",
       ...[account, id],
@@ -83,7 +132,7 @@ export class Devices {
       ...[account, id, saved, name, session, this.now()],
     );
     if (written === 0) throw new Refusal(403, "This device is signed in already");
-    return out || wiped > 0 || known?.name !== name || known.certificate !== saved;
+    return known?.name !== name || known.certificate !== saved;
   }
 
   /** `end`: ends the sessions of those. */
@@ -94,10 +143,13 @@ export class Devices {
   ): Promise<void> {
     if (!(await isSigned({ account, root }, removals))) throw new Refusal(403, "This device may not remove others");
     const { serial, ids } = removals.claims;
-    const members = await this.db.all<{ certificate: string; session: string }>(
-      "SELECT certificate, session FROM member WHERE account = ?",
-      account,
-    );
+    // One that is only controlled has no session to end, and goes by its id.
+    const members = (
+      await this.db.all<{ certificate: string; session: string }>(
+        "SELECT certificate, session FROM member WHERE account = ?",
+        account,
+      )
+    ).filter((one) => !isOwn(one.session));
     const isIn = (one: { certificate: string }) => this.#isIn(JSON.parse(one.certificate) as Certificate, removals);
     const gone = members.flatMap((one) => (isIn(one) || one.session === session ? [] : [one.session]));
     const kept = members.flatMap((one) => (isIn(one) && !gone.includes(one.session) ? [one.session] : []));
@@ -116,7 +168,10 @@ export class Devices {
     );
   }
 
-  async leave({ account, session }: Member, { id }: Body<"/api/devices/leave">): Promise<void> {
+  async leave(
+    { account, session }: Pick<Member, "account" | "session">,
+    { id }: Body<"/api/devices/leave">,
+  ): Promise<void> {
     await this.db.run("DELETE FROM member WHERE account = ? AND id = ? AND session = ?", account, id, session);
   }
 
@@ -136,18 +191,23 @@ export class Devices {
       return { ...member, certificate, online: online.includes(certificate.claims.id), session: "" };
     });
     const isIn = ({ certificate }: (typeof devices)[number]) => this.#isIn(certificate, removals);
-    return { devices: devices.filter(isIn), removals: removals ?? null, passkeys };
+    const now = devices.filter(isIn);
+    const controlled = now.filter(({ certificate }) => certificate.claims.controlled);
+    const others = now.filter((one) => !controlled.includes(one));
+    return { devices: others, ...(controlled.length > 0 && { controlled }), removals: removals ?? null, passkeys };
   }
 
   /** Whether a device of that account asks this of the relay itself, and was signed in when it last said so. */
   async admits(ask: RelayAsk, at: number, proof: string): Promise<boolean> {
     if (!(Math.abs(this.now() - at) < PROOF_MS)) return false;
     if (!(await verify(ask.from, proof, new TextEncoder().encode(relayWords(ask, at))))) return false;
-    const found = await this.db.all(
-      "SELECT 1 FROM member WHERE account = ? AND id = ? AND seen > ?",
+    const [found] = await this.db.all<{ session: string }>(
+      "SELECT session FROM member WHERE account = ? AND id = ? AND seen > ?",
       ...[ask.account, ask.from, this.now() - SAID_MS],
     );
-    return found.length > 0 && !(await this.#removals(ask.account))?.claims.ids.includes(ask.from);
+    // One that is only controlled calls nobody. The others would not let it in either.
+    if (!found || (ask.to && isOwn(found.session))) return false;
+    return !(await this.#removals(ask.account))?.claims.ids.includes(ask.from);
   }
 
   async addPasskey({ account }: Member, { id, credential, name, root, signIn }: Body<"/api/passkeys/add">) {
@@ -231,7 +291,7 @@ export class Devices {
   async quiet(most: number): Promise<string[]> {
     const found = await this.db.all<{ account: string }>(
       `SELECT account FROM directory WHERE NOT EXISTS
-         (SELECT 1 FROM member WHERE account = directory.account AND seen > ?) ORDER BY random() LIMIT ?`,
+         (SELECT 1 FROM member WHERE account = directory.account AND seen > ? AND session NOT LIKE '${OWN}%') ORDER BY random() LIMIT ?`,
       ...[this.now() - LIVES_MS, most],
     );
     return found.map(({ account }) => account);

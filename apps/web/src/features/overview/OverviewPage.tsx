@@ -7,6 +7,7 @@ import { type ReactNode, useEffect, useState } from "react"
 import { useNode, useNodes } from "../../data/node"
 import { isHeld, isPlaceHeld, type Place } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
+import { useOnlyControlled } from "../../shell/account"
 import { NotConnected } from "../../shell/NotConnected"
 import { Page } from "../../shell/Page"
 import { Computers } from "../bench/Computers"
@@ -92,6 +93,7 @@ export function OverviewPage() {
 /** The place of the computer that comes next, with the way to add it. */
 function NextComputer() {
   const navigator = useAppNavigator()
+  if (useOnlyControlled()) return null
   return (
     <li data-slot="computer">
       <button type="button" data-part="screen" data-empty onClick={() => navigator.openOverlay("computer")}>
