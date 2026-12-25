@@ -84,12 +84,12 @@ export function AddComputer() {
         </TabsList>
         <TabsContent value="unix">
           <Way {...way} around={onUnix}>
-            On that computer, open <b>Terminal</b>, paste this and press Enter. When it asks, type <b>y</b>.
+            On that computer, open <b>Terminal</b>, paste this and press Enter.
           </Way>
         </TabsContent>
         <TabsContent value="windows">
           <Way {...way} around={onWindows}>
-            On that computer, open <b>PowerShell</b>, paste this and press Enter. When it asks, type <b>y</b>.
+            On that computer, open <b>PowerShell</b>, paste this and press Enter.
           </Way>
         </TabsContent>
         <TabsContent value="agent">
@@ -99,10 +99,13 @@ export function AddComputer() {
         </TabsContent>
         <TabsContent value="installed">
           <Way {...way} around={(it) => `vn login ${it}`}>
-            If that computer has Veynode already, run this in a terminal there. When it asks, type <b>y</b>.
+            If that computer has Veynode already, run this in a terminal there.
           </Way>
         </TabsContent>
       </Tabs>
+      <p className="px-3 text-muted-foreground [&_b]:font-medium [&_b]:text-foreground">
+        If the terminal asks whether to add or move this computer, it waits for you: type <b>y</b> and press Enter.
+      </p>
       {error && code === undefined ? (
         <div role="alert" className="flex items-center justify-between gap-3 pl-3 text-sm text-muted-foreground">
           <p className="min-w-0 wrap-anywhere">{error.message}</p>

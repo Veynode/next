@@ -34,14 +34,21 @@
 
 ## Install
 
+On a Mac or Linux, in a terminal:
+
 ```bash
-npm install -g @veynode/cli
-vn
+curl -fsSL https://veynode.com/next/install.sh | sh
 ```
 
-Or without npm: `curl -fsSL https://veynode.com/next/install.sh | sh`. On Windows, in PowerShell: `irm https://veynode.com/next/install.ps1 | iex`. There that is the better way, as PowerShell does not run what npm installs until you allow scripts.
+On Windows, in PowerShell:
 
-`vn` prints an address with a key. Open it in a browser on that computer, and start a chat. You can close the terminal: Veynode goes on in the background, and starts by itself when you log in.
+```powershell
+irm https://veynode.com/next/install.ps1 | iex
+```
+
+That installs Veynode and starts it. Its page opens in your browser; on Linux, open the address that it prints. Over SSH, or on a server without a desktop, it shows a page to open on any device instead, which puts the computer into your account. When it asks you something, it waits for you: type `y` and press Enter.
+
+With npm it is `npm install -g @veynode/cli`, and then `vn`. You can close the terminal: Veynode goes on in the background, and starts by itself when you log in.
 
 It is in beta, free, and runs on **macOS 13 or later with Apple silicon**, on **Linux** (x64 and arm64, with glibc) and on **Windows 11** (x64 and arm64).
 
@@ -51,10 +58,10 @@ Paste this into Claude Code, Codex or any other agent with a shell:
 
 ```text
 Install Veynode on this computer: https://github.com/Veynode/veynode
-1. Run `npm install -g @veynode/cli`.
-   Without npm: `curl -fsSL https://veynode.com/next/install.sh | sh`
+1. Run `curl -fsSL https://veynode.com/next/install.sh | sh`
    On Windows, in PowerShell: `irm https://veynode.com/next/install.ps1 | iex`
-2. Run `vn start`. It goes on in the background and returns.
+   It starts Veynode too, which goes on in the background.
+2. If `vn` is not found after that, use `~/.local/bin/vn`.
 3. Check with `vn status --json` that "running" is true. If not, read `vn logs`.
 4. Run `vn open`, which opens it in my browser.
 Do not run `vn login`: I do that myself when I want to reach this computer from elsewhere.
@@ -226,6 +233,7 @@ docker run -d --name veynode -p 127.0.0.1:11480:11480 -v veynode:/root/.veynode 
 - They end with `0` when it is done, `1` when that failed, `2` when the command is wrong, and `3` when `vn status` finds that Veynode does not run.
 - `vn status --json` has `running`, `version`, `page`, `account`, `gateway`, `data`, `log` and `startsByItself`. The account has the person's mail address in it.
 - `-y` answers the questions of `vn login`, `vn logout` and `vn uninstall`, and `vn login --no-open` only prints the page instead of opening it.
+- `VEYNODE_NO_START=1` has the install script only install it, such as in an image: `curl … | VEYNODE_NO_START=1 sh`.
 - `vn start --foreground` stays in the terminal, for containers and service managers.
 - A short text about all of it: [veynode.com/llms.txt](https://veynode.com/llms.txt).
 

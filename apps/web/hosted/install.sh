@@ -5,11 +5,14 @@
 #
 # It is the same program as `npm install -g @veynode/cli`, taken from npm's registry and checked against the SHA-256
 # that @veynode/cli names for it. It goes to ~/.veynode/program/<version>, with a link to it at ~/.local/bin/vn.
-# Nothing else is changed, and nothing needs root. Run it again to update.
+# Nothing needs root. Then it starts Veynode, which from then on starts by itself when you log in. Where no browser can
+# show its page, over SSH or without a desktop, it goes on with `vn login`, whose page opens on any device. Run it again
+# to update.
 #
 # With VEYNODE_LOGIN_CODE='…' before that sh it goes on with `vn login`, which starts Veynode and puts this computer into
 # the account that the code is of. The web app shows this line, with a code, where you add a computer.
 #
+# VEYNODE_NO_START=1: only install it.
 # VEYNODE_VERSION: another version than the latest. VEYNODE_REGISTRY: a mirror of npm's registry.
 set -eu
 
@@ -30,6 +33,11 @@ sum_of() {
 # What `name` is in the "vn" of @veynode/cli's package.json: one flat object, for this script to read without jq.
 said() {
   printf '%s' "$ABOUT" | sed -n 's/.*"'"$1"'":"\([0-9A-Za-z.+-]*\)".*/\1/p'
+}
+
+# Whoever sits here has no browser on this computer.
+is_elsewhere() {
+  [ -n "${SSH_CONNECTION:-}" ] || { [ "$system" = linux ] && [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; }
 }
 
 # All of it is read before any of it runs: a download that breaks off does nothing.
@@ -93,23 +101,40 @@ main() {
   if [ "$(command -v vn)" = "$vn" ]; then
     vn=vn
   else
-    echo "For the command vn, put this into your shell's profile: export PATH=\"$bin:\$PATH\""
+    echo "To type only vn later, put this into your shell's profile: export PATH=\"$bin:\$PATH\""
   fi
+  is_running=
   if curl -s -o /dev/null --noproxy '*' --max-time 3 http://127.0.0.1:11421/; then
+    is_running=1
     # One that runs starts its terminals and agents from its own folder, whichever that is.
     [ "$before" = "$now" ] || echo "Veynode is running. This version starts with: $vn restart (where it runs in a terminal: Ctrl+C there, then $vn)"
   else
     for old in "$programs"/*; do [ "$old/veynode" = "$now" ] || rm -rf "$old"; done
-    [ -n "${VEYNODE_LOGIN_CODE:-}" ] || echo "Start it with: $vn"
   fi
-  [ -n "${VEYNODE_LOGIN_CODE:-}" ] || return 0
   # This script itself may be what comes in here. Nobody is asked where there is no terminal.
   # Not /dev/tty: on a Mac that gives the program nothing of what is typed. Nor its name: after `su` it is another's.
   if [ -t 2 ]; then exec 3<&2; else exec 3</dev/null; fi
-  "$bin/vn" login <&3 || {
-    echo "Veynode is installed. To try again to sign in, paste the line once more" >&2
-    exit 1
-  }
+  if [ -n "${VEYNODE_LOGIN_CODE:-}" ]; then
+    "$bin/vn" login <&3 || {
+      echo "Veynode is installed. To try again to sign in, paste the line once more" >&2
+      exit 1
+    }
+  elif [ -n "$is_running" ]; then
+    [ "$before" != "$now" ] || echo "Veynode is running already. Its page opens with: $vn open"
+  elif [ -n "${VEYNODE_NO_START:-}" ]; then
+    echo "Start it with: $vn"
+  elif [ -t 1 ] && [ -t 2 ] && is_elsewhere; then
+    echo "Next, put this computer into your account, to use it from your other devices"
+    "$bin/vn" login <&3 || {
+      echo "Veynode is installed. To put this computer into your account: $vn login" >&2
+      exit 1
+    }
+  else
+    "$bin/vn" start <&3 || {
+      echo "Veynode is installed, but did not start. To try again: $vn" >&2
+      exit 1
+    }
+  fi
 }
 
 main

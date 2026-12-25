@@ -19,7 +19,9 @@ export function LetIn({ asking: { key, name }, email, onDone }: LetInProps) {
     return (
       <>
         <Sticker kind="laptop" size={88} />
-        <Heading title="Go back to the terminal">Say yes there if it asks, and {name} is in your account.</Heading>
+        <Heading title="Go back to the terminal">
+          It waits for you there: type <b>y</b> and press Enter, and {name} is in your account.
+        </Heading>
         <Button variant="outline" size="lg" onClick={onDone}>
           Open Veynode here
         </Button>

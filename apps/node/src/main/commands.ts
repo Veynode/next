@@ -5,6 +5,7 @@ import { join, sep } from "node:path";
 
 import { appsFolder, placed, removePlaced } from "../bench/web/app-place";
 import { TerminalClient } from "../bench/terminal-client";
+import { hasDesktop } from "../bench/displays";
 import { isWindows } from "../programs";
 import { thisComputer } from "../server/devices";
 import { AccountStore } from "../store/account-store";
@@ -12,6 +13,7 @@ import type { Command, Options } from "./arguments";
 import { askNode } from "./ask-node";
 import { openDesktop } from "./desktop";
 import {
+  begin,
   end,
   find,
   type Here,
@@ -24,13 +26,14 @@ import {
   show,
   start as startHere,
   startsByItself,
+  startWords,
   stop,
 } from "./background";
-import { greet } from "./greeting";
+import { hasColors, type Hint, welcome } from "./greeting";
 import { login, logout, readWish } from "./login";
 import { gatewayWords, keepGateway, ownGateway, usualGateway } from "./own-gateway";
-import { isYes, person } from "./person";
-import { removeService } from "./service";
+import { agrees, person } from "./person";
+import { LINK, removeService } from "./service";
 import { status } from "./status";
 
 type Given = Pick<Command, "words" | "options">;
@@ -44,10 +47,28 @@ export async function start(here: Here, options: Options): Promise<string | unde
   const isAnother = await keepGateway(here.home, options);
   if (isForeground) return undefined;
   if (running && isAnother) await stop(here, running);
-  const said = await startHere(here);
+  const begun = await begin(here);
   // Later the person knows where it is, and a page that is open connects by itself.
   if (here.isFirst && process.stdout.isTTY) show(pageOf(here));
-  return greet(options.gateway ? `${said}\n${gatewayWords(ownGateway(here.home)!)}` : said);
+  const own = options.gateway ? [gatewayWords(ownGateway(here.home)!)] : [];
+  // For a script, and an agent, what it says stays as it was.
+  if (!hasColors()) return [startWords(here, begun), ...own].join("\n");
+  const more = [begun.running && older(begun.running).trim(), begun.note, ...own].filter((words) => !!words);
+  const lines = more.flatMap((words) => words!.split("\n"));
+  return welcome("Veynode runs in the background", hints(here), pageOf(here), lines, process.stdout.columns);
+}
+
+/** What they can do next, the most useful first. */
+function hints({ home }: Here): Hint[] {
+  // As a person can type it here: what install.sh has just put there, the shell may not find by its short name yet.
+  const vn = Bun.which("vn") || isWindows || !existsSync(LINK) ? "vn" : "~/.local/bin/vn";
+  const isInAccount = new AccountStore(home).now() !== undefined;
+  const hasWindow = hasDesktop() && !process.env.SSH_CONNECTION;
+  return [
+    ...(isInAccount ? [] : [[`${vn} login`, "use it on your phone"] satisfies Hint]),
+    ...(hasWindow ? [[`${vn} desktop`, "open it as an app"] satisfies Hint] : []),
+    [`${vn} stop`, "stop it"],
+  ];
 }
 
 /** `run`: in this terminal, as from its source it is not a program of its own that the system could start. */
@@ -118,7 +139,7 @@ export const COMMANDS = {
       const isOpen = isShown && show(page);
       console.log(
         `${isOpen ? "Sign in on the page that has opened, or here" : "Open this in a browser, on any device"}:\n\n  ${page}\n\n` +
-          `Add this computer there if the page shows the code ${word}. This waits for it; Ctrl+C ends it`,
+          `Add this computer there if the page shows the code ${word}. This waits for it, and then asks you here once more; Ctrl+C ends it`,
       );
       return await code();
     };
@@ -134,10 +155,10 @@ export const COMMANDS = {
   /** The program itself stays: whoever put it there takes it away. */
   uninstall: async (here: Here, { options }: Given) => {
     const question =
-      "Stop Veynode and its terminals for good, and take this computer out of your account? The chats here stay. [y/N] ";
+      "Stop Veynode and its terminals for good, and take this computer out of your account? The chats here stay.";
     const somebody = person();
     if (!options.yes && !somebody) throw new Error("There is nobody to ask. To do it all the same: vn uninstall --yes");
-    if (!options.yes && !isYes(await somebody!.ask(question))) throw new Error("Nothing was changed");
+    if (!options.yes && !(await agrees(somebody!, question))) throw new Error("Nothing was changed");
     const running = await find(here);
     if (running) {
       const ask = askNode(here, true);

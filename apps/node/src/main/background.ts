@@ -86,10 +86,23 @@ export const older = ({ version: its, pid }: Running) =>
     ? ""
     : `\nThis is ${version}, which starts with: ${pid === undefined ? "Ctrl+C where that one runs, and then vn" : "vn restart"}`;
 
-/** Starts Veynode so that it goes on without this terminal, unless it runs already. It says how it went. */
+/** Starts Veynode as `begin` does, and says how it went. */
 export async function start(here: Here): Promise<string> {
+  return startWords(here, await begin(here));
+}
+
+export const startWords = (here: Here, { running, note }: Begun): string =>
+  running
+    ? `Veynode ${running.version} runs already: ${pageOf(here)}${older(running)}`
+    : `Veynode runs: ${pageOf(here)}\nYou can close this terminal. vn stop ends it${note === undefined ? "" : `\n${note}`}`;
+
+/** `running`: it did so before. `note`: what the person has to know of how it starts later. */
+export type Begun = { running?: Running; note?: string | undefined };
+
+/** Starts Veynode so that it goes on without this terminal, unless it runs already. */
+export async function begin(here: Here): Promise<Begun> {
   const running = await find(here);
-  if (running) return `Veynode ${running.version} runs already: ${pageOf(here)}${older(running)}`;
+  if (running) return { running };
   if (await isTaken(here.port)) throw new Error(portIsTaken(here));
   const log = logOf(here.home);
   mkdirSync(here.home, { recursive: true, mode: 0o700 });
@@ -139,9 +152,7 @@ export async function start(here: Here): Promise<string> {
     const said = written.trim().split("\n").slice(-LAST_LINES).join("\n");
     throw new Error(`Veynode does not start. The end of ${log}:\n${said}`);
   }
-  return `Veynode runs: ${pageOf(here)}\nYou can close this terminal. vn stop ends it${
-    note === undefined ? "" : `\n${note}`
-  }`;
+  return { note };
 }
 
 /** Ends it, and leaves its terminals. */
