@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 87;
+export const PROTOCOL_VERSION = 88;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
 /** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
@@ -16,6 +16,8 @@ export const FOLDERS_SINCE = 83;
 export const PAUSES_SINCE = 85;
 /** Since when the apps of a computer can be named: `desktop/apps`. */
 export const APPS_SINCE = 86;
+/** Since when a Mac says whether its agents and terminals get at every file: `disk/status`. */
+export const DISK_SINCE = 88;
 /** Whether this version and that of somebody's `hello` still speak with each other. */
 export const speaksWith = ({ protocol, oldest }: { protocol: number; oldest: number }): boolean =>
   OLDEST_PROTOCOL <= protocol && oldest <= PROTOCOL_VERSION;

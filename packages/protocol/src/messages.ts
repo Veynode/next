@@ -1,6 +1,6 @@
 import type { AskingDevice, MyAccount, SignedInAs } from "./account";
 import type { AppPage, AppResult, McpServerInfo, StoreApp } from "./apps";
-import type { ComputerUse, ComputerUseStatus, ScreenAnswer } from "./computer-use";
+import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
 import type { Computer } from "./computers";
 import type { Appearance, Config } from "./config";
 import type { Notice } from "./notices";
@@ -129,6 +129,8 @@ export type Results = {
   "config/set": null;
   "computer_use/status": ComputerUseStatus;
   "computer_use/settings": null;
+  "disk/status": DiskAccess | null;
+  "disk/settings": null;
   "computer_use/stop": null;
   "computer_use/run": ScreenAnswer;
   "computer_use/release": null;

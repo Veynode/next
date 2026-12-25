@@ -526,6 +526,10 @@ const requestSchemas = {
   "computer_use/status": z.object({}),
   /** Opens the page of the system's settings where the person gives this permission, on that computer. */
   "computer_use/settings": z.object({ permission: z.enum(COMPUTER_PERMISSIONS) }),
+  /** Whether macOS lets the agents and terminals of this computer at every file. */
+  "disk/status": z.object({}),
+  /** Opens the page of the system's settings where the person allows that, on that computer. */
+  "disk/settings": z.object({}),
   /** Ends the turn of that agent, or of all that use the computer. They have to ask again before the next time. */
   "computer_use/stop": z.object({ sessionId: sessionId.optional() }),
   /**
