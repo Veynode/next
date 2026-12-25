@@ -1,4 +1,4 @@
-import type { Session, SessionStatus } from "@veynode/protocol"
+import type { Session } from "@veynode/protocol"
 import { Link, useMode, useStackState } from "@veynode/navigation/react"
 import {
   Button,
@@ -38,7 +38,7 @@ import { folderName, NO_FOLDER } from "./folder-name"
 import { FoldedFolders } from "./FoldedFolders"
 import { AnswerButton } from "./AnswerButton"
 import { ComputerUseButton } from "./ComputerUseButton"
-import { doingOf, endOf, type Folder, keyOf, statusOf, underIn } from "./folders"
+import { endOf, type Folder, keyOf, type Mark, markIn, markOf, underIn } from "./folders"
 import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
 import { byEnd, closedAtom, inOrder, movedTo, nested, orderAtom, reordered, unfoldedAtom } from "./order"
 import { SessionMenuItems } from "./SessionActions"
@@ -331,7 +331,7 @@ function FolderGroup(props: {
       <Collapsible open={!closed} onOpenChange={(opens) => props.onClose(!opens)}>
         <FolderRow
           folder={folder}
-          hides={closed ? { status: statusOf(folder), open: isOpenInside } : undefined}
+          hides={closed ? { mark: markIn(folder, props.open), open: isOpenInside } : undefined}
           lift={lift}
         />
         {/* It cuts off what is over its edges, so there is room in it for the ring and the shadow of a row. */}
@@ -355,7 +355,7 @@ function FolderGroup(props: {
                   id: session.id,
                   session,
                   isUnder: under.has(session.id),
-                  ...startedIn(folder, session.id),
+                  ...startedIn(folder, session.id, props.open),
                   isUnfolded: props.unfolded.includes(session.id),
                   node: place.node,
                   online: place.view.status === "online",
@@ -379,9 +379,9 @@ function FolderGroup(props: {
 }
 
 /** How many are under a chat, and what they do. */
-function startedIn({ place, inside, under }: Folder, id: string) {
+function startedIn({ place, inside, under }: Folder, id: string, open: string | undefined) {
   const started = inside.filter((one) => under.get(one.id) === id)
-  return { started: started.length, startedStatus: statusOf({ place, inside: started }) }
+  return { started: started.length, startedMark: markIn({ place, inside: started }, open) }
 }
 
 /**
@@ -394,7 +394,7 @@ const SessionRow = memo(function SessionRow(props: {
   isUnder: boolean
   /** How many it began itself, and what they do. */
   started: number
-  startedStatus: SessionStatus
+  startedMark: Mark | undefined
   isUnfolded: boolean
   node: Place["node"]
   online: boolean
@@ -412,8 +412,8 @@ const SessionRow = memo(function SessionRow(props: {
   const { session, node, online, open, uses, folder, hands, linkTo } = props
   const phone = useMode() === "stack"
   // What it does now, nobody knows without the node.
-  const status = online ? doingOf(session) : "idle"
-  const asks = phone && status === "waiting"
+  const mark = online ? markOf(session, open ? session.id : undefined) : undefined
+  const asks = phone && mark === "waiting"
   const [renaming, setRenaming] = useState(false)
   const lift = useLift({ axis: "y", onLift: () => hands.lift(folder), onDrop: (keep) => hands.drop(folder, keep) })
   const icon = useHop(online ? Number(session.status === "waiting") : undefined)
@@ -492,14 +492,14 @@ const SessionRow = memo(function SessionRow(props: {
           </span>
         )}
         {phone ? (
-          <Lines session={session} status={status} />
+          <Lines session={session} mark={mark} />
         ) : uses ? (
           <MousePointerClickIcon
             className="text-muted-foreground"
             aria-label={`Uses ${uses.isHere ? "this computer" : uses.name}`}
           />
         ) : (
-          status !== "idle" && <StatusMark status={status} />
+          <StatusMark mark={mark} />
         )}
       </SidebarMenuSubButton>
       {asks && (
@@ -516,7 +516,7 @@ const SessionRow = memo(function SessionRow(props: {
       {props.started > 0 && (
         <StartedToggle
           count={props.started}
-          status={props.startedStatus}
+          mark={props.startedMark}
           isOpen={props.isUnfolded}
           onPress={() => hands.unfold(session.id)}
         />
@@ -526,14 +526,17 @@ const SessionRow = memo(function SessionRow(props: {
 })
 
 /** What the row of a phone says besides the title: what its agent said last, and when; or what it asks. */
-function Lines({ session, status }: { session: Session; status: SessionStatus }) {
+function Lines({ session, mark }: { session: Session; mark: Mark | undefined }) {
   const { said, asking, updatedAt } = session
-  const waits = status === "waiting"
+  const waits = mark === "waiting"
   const words = waits ? asking?.text : said
   return (
     <>
       {!waits && (
-        <span data-part="state">{status === "running" ? <StatusMark status={status} /> : whenOf(updatedAt)}</span>
+        <span data-part="state">
+          {mark && <StatusMark mark={mark} />}
+          {mark !== "running" && whenOf(updatedAt)}
+        </span>
       )}
       {words && (
         <span data-part="words" data-command={(waits && asking?.command !== undefined) || undefined}>
@@ -547,7 +550,7 @@ function Lines({ session, status }: { session: Session; status: SessionStatus })
 function FolderRow(props: {
   folder: Folder
   /** Its chats are folded away: what they do, and whether the page of one is open. */
-  hides: { status: SessionStatus; open: boolean } | undefined
+  hides: { mark: Mark | undefined; open: boolean } | undefined
   lift: ReturnType<typeof useLift>
 }) {
   const { folder, hides, lift } = props
@@ -568,7 +571,7 @@ function FolderRow(props: {
       </span>
       <ChevronDownIcon data-chevron className="-ml-1 size-3.5 flex-none text-muted-foreground" />
       <span className="flex-1" />
-      {hides && hides.status !== "idle" && <StatusMark status={hides.status} />}
+      {hides && <StatusMark mark={hides.mark} />}
     </>
   )
   const look = `${FOLDER_ROW} outline-hidden select-none ring-sidebar-ring ${hides?.open ? "bg-sidebar-accent" : "hover:bg-sidebar-hover data-popup-open:bg-sidebar-hover"}`

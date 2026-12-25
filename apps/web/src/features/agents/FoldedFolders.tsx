@@ -14,7 +14,7 @@ import {
 } from "@veynode/ui"
 
 import { FolderIcon } from "../../shell/FolderIcon"
-import { doingOf, type Folder, nameOf, statusOf } from "./folders"
+import { type Folder, markIn, markOf, nameOf } from "./folders"
 import { SessionIcon } from "./SessionIcon"
 import type { useSessionLink } from "./session-link"
 import { StatusMark } from "./StatusMark"
@@ -42,7 +42,7 @@ export function FoldedFolders({ folders, open, linkTo, onUnfold }: FoldedFolders
       <SidebarMenu>
         {folders.map((folder) => {
           const { key, place, inside } = folder
-          const status = statusOf(folder)
+          const mark = markIn(folder, open)
           const isOnline = place.view.status === "online"
           const { cwd, noFolder } = inside[0]!
           return (
@@ -58,9 +58,9 @@ export function FoldedFolders({ folders, open, linkTo, onUnfold }: FoldedFolders
                 >
                   <FolderIcon place={place} path={noFolder ? undefined : cwd} size={24} />
                 </DropdownMenuTrigger>
-                {status !== "idle" && (
+                {mark && (
                   <span className="pointer-events-none absolute -right-1 -bottom-1">
-                    <StatusMark status={status} />
+                    <StatusMark mark={mark} />
                   </span>
                 )}
                 <DropdownMenuContent side="right" sideOffset={10} className="w-64" {...KEEPS_FOCUS}>
@@ -79,7 +79,7 @@ export function FoldedFolders({ folders, open, linkTo, onUnfold }: FoldedFolders
                       >
                         <SessionIcon session={session} size={16} />
                         <span className="min-w-0 flex-1 truncate">{session.title}</span>
-                        {isOnline && doingOf(session) !== "idle" && <StatusMark status={doingOf(session)} />}
+                        <StatusMark mark={isOnline ? markOf(session, open) : undefined} />
                       </DropdownMenuItem>
                     ))}
                     {inside.length > MOST && (

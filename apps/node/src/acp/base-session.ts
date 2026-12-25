@@ -225,7 +225,12 @@ export abstract class BaseSession {
       throw new Error("Only a chat of the list can be archived");
     if (archived && isBusy(this.session)) throw new Error("This chat is still working or waits for you");
     if (archived !== (this.session.archivedAt !== undefined))
-      this.setSession({ archivedAt: archived ? at : undefined });
+      this.setSession({ archivedAt: archived ? at : undefined, unseen: undefined });
+  }
+
+  /** Whether the person has yet to look at what came of it. */
+  setUnseen(unseen: boolean): void {
+    if (unseen !== (this.session.unseen === true)) this.setSession({ unseen: unseen || undefined });
   }
 
   setIcon(icon: ChosenIcon | null): void {

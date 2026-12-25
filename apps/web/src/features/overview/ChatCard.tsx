@@ -8,7 +8,7 @@ import { nodes } from "../../data/node"
 import { AnswerButton } from "../agents/AnswerButton"
 import { SessionIcon } from "../agents/SessionIcon"
 import { StatusMark } from "../agents/StatusMark"
-import { doingOf } from "../agents/folders"
+import { doingOf, markOf } from "../agents/folders"
 import { useWhere } from "../agents/folder-name"
 import { useSessionLink } from "../agents/session-link"
 import { useAnswer, useAnswered } from "../agents/use-answer"
@@ -34,6 +34,7 @@ export function ChatCard({ session, now, hasAsked }: ChatCardProps) {
   const answered = useAnswered(session)
   const { id, agent, title, asking, said, updatedAt } = session
   const status = doingOf(session)
+  const mark = markOf(session)
   const waits = status === "waiting"
   const { ref, isCut } = useCut(asking?.text)
   const where = useWhere()(session)
@@ -53,7 +54,7 @@ export function ChatCard({ session, now, hasAsked }: ChatCardProps) {
           {title}
         </Link>
         <span data-part="state">
-          {status !== "idle" && <StatusMark status={status} />}
+          {mark && <StatusMark mark={mark} />}
           {waits ? waitedText(now - (asking?.at ?? updatedAt)) : status === "idle" && whenOf(updatedAt)}
         </span>
         <span data-part="where">{where}</span>

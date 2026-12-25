@@ -1097,6 +1097,22 @@ test("that a chat is done which another agent began is told only once the person
   }
 });
 
+test("a chat that was done or broken off unseen is still so after a restart, until somebody looks at it", async () => {
+  const { begin, until } = await browser();
+  const [done, broken] = [await begin("hello"), await begin("wait")];
+  await until((m) => ("event" in m && m.event === "session" && m.session.unseen ? m : undefined));
+  await eventually(() => readFileSync(join(home, "prompted"), "utf8").includes("wait"));
+  await node.stop();
+  node = start();
+  const { ask, until: hear } = await browser();
+  const { sessions } = await hear((m) => ("event" in m && m.event === "hello" ? m : undefined));
+  expect(sessions.filter(({ unseen }) => unseen).map(({ id }) => id)).toEqual(expect.arrayContaining([done, broken]));
+  await ask("notices/attend", { ago: 0 });
+  await ask("session/open", { sessionId: done, after: 0 });
+  const seen = await hear((m) => ("event" in m && m.event === "session" && !m.session.unseen ? m.session : undefined));
+  expect(seen.id).toBe(done);
+});
+
 test("sleep is held off once while agents work, until the last of them is done", async () => {
   const { ask, begin, entry } = await browser();
   const [first, second] = [await begin("wait"), await begin("wait")];

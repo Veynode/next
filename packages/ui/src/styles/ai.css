@@ -124,6 +124,12 @@
 [data-state-dot="waiting"] {
   background: #ff9f1a;
 }
+/* Something new to look at, which has time: smaller than what waits. */
+[data-state-dot="done"] {
+  width: 6px;
+  height: 6px;
+  background: var(--primary);
+}
 [data-state-dot="idle"] {
   border: 1.5px solid var(--faint);
 }

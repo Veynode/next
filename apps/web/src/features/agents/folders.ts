@@ -26,14 +26,25 @@ export const keyOf = ({ id }: Place, { cwd, noFolder }: Session): string => `${i
 export const doingOf = ({ status, background }: Session): SessionStatus =>
   status === "idle" && background ? "running" : status
 
+/**
+ * What there is to say of a chat beside its title. `done`: its agent is, and nobody has looked at that yet. The person
+ * sees it now in the chat that is `open`.
+ */
+export type Mark = Exclude<SessionStatus, "idle"> | "done"
+
+export function markOf(session: Session, open?: string): Mark | undefined {
+  const status = doingOf(session)
+  return status === "idle" ? (session.unseen && session.id !== open ? "done" : undefined) : status
+}
+
 /** When a chat was last done. One that never was has when it began: that stays as it is while it works. */
 export const endOf = ({ endedAt, createdAt }: Session): number => endedAt ?? createdAt
 
-/** What the chats of a folder do, as far as the person has to know it: one that waits for them comes first. */
-export function statusOf({ place, inside }: Pick<Folder, "place" | "inside">): SessionStatus {
-  if (place.view.status !== "online") return "idle"
-  const all = inside.map(doingOf)
-  return (["waiting", "running"] as const).find((status) => all.includes(status)) ?? "idle"
+/** The one mark for the chats of a folder: one that waits for the person comes first. */
+export function markIn({ place, inside }: Pick<Folder, "place" | "inside">, open?: string): Mark | undefined {
+  if (place.view.status !== "online") return undefined
+  const all = inside.map((session) => markOf(session, open))
+  return (["waiting", "running", "done"] as const).find((mark) => all.includes(mark))
 }
 
 export const nameOf = ({ inside: [first] }: Folder): string => (first!.noFolder ? NO_FOLDER : folderName(first!.cwd))

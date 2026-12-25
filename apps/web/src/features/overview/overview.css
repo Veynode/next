@@ -181,15 +181,21 @@
     }
   }
   [data-part="state"] {
+    position: relative;
     display: flex;
     grid-area: end;
     align-items: center;
     gap: 6px;
     height: 20px;
-    margin-left: 12px;
+    margin-left: 16px;
     color: var(--muted-foreground);
     font-size: 12px;
     font-variant-numeric: tabular-nums;
+    /* In the gap before the time, which stays where it is. */
+    > :has([data-state-dot="done"]) {
+      position: absolute;
+      right: calc(100% + 1px);
+    }
   }
   [data-part="where"],
   [data-part="words"] {
