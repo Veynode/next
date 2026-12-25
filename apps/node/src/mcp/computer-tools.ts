@@ -85,33 +85,53 @@ const wasNotDone = (error: unknown) =>
 const STEPS_MS = 40_000;
 /** Until a window shows what came of the last step, where the agent does not say what to wait for. */
 const SETTLE_MS = 300;
+/** Behind another agent's click one waits longer than for its own, and here nobody tries again. */
+const STEP_CLICK_MS = 4000;
+const opens = z.enum(["window", "menu", "sheet", "popover", "alert"]);
 const step = z.object({
   do: z.enum(["click", "right_click", "type", "replace", "press", "select", "scroll", "wait"]),
-  ref: ref.optional().describe("For all but press and wait"),
+  ref: ref.optional().describe("For all but press; for wait with `value`"),
   text: z.string().optional().describe("What to type, the option to select, or what wait waits for in the app"),
   keys: z.string().optional().describe("For press, such as return or tab"),
   direction: z.enum(["up", "down", "left", "right"]).optional().describe("For scroll"),
+  value: z.string().optional().describe("For wait: until the ref has this value"),
+  opens: opens.optional().describe("For wait: until the step before has opened one"),
+  closes: opens.optional().describe("For wait: until the step before has closed one"),
   seconds: z.number().min(0.1).max(20).optional().describe("For wait: how long at most"),
 });
 type Step = z.output<typeof step>;
+type In = { app: string; window_id: string | undefined };
 
 /** A step as agent-desktop's `batch` takes it. */
-function entryOf(one: Step, window: { app: string; window_id: string | undefined }) {
-  const { do: what, ref, text, keys, direction, seconds = 5 } = one;
+function entryOf(one: Step, window: In): { command: string; args: Record<string, unknown> } {
+  const { do: what, ref, text, keys, direction } = one;
   const need = <Value>(value: Value | undefined, name: string): Value => {
     if (value === undefined) throw new Error(`${what} needs \`${name}\``);
     return value;
   };
-  const ms = Math.round(seconds * 1000);
   if (what === "press") return { command: "press", args: { app: window.app, combo: need(keys, "keys") } };
-  if (what === "wait") return { command: "wait", args: text === undefined ? { ms } : { ...window, text, timeout: ms } };
+  if (what === "wait") return { command: "wait", args: waitOf(one, window) };
   const ref_id = need(ref, "ref");
   if (what === "type") return { command: "type", args: { ref_id, text: need(text, "text") } };
   if (what === "replace") return { command: "set-value", args: { ref_id, value: need(text, "text") } };
   if (what === "scroll") return { command: "scroll", args: { ref_id, direction: direction ?? "down", amount: 3 } };
-  const quick = { ref_id, timeout_ms: CLICK_MS };
+  const quick = { ref_id, timeout_ms: STEP_CLICK_MS };
   if (what === "select") return { command: "select", args: { ...quick, value: need(text, "text") } };
   return { command: what === "click" ? "click" : "right-click", args: quick };
+}
+
+/** An event counts from before the step it follows: agent-desktop looks ahead for it in a `batch`. */
+function waitOf({ ref, text, value, opens, closes, seconds = 5 }: Step, { app, window_id }: In) {
+  const ms = Math.round(seconds * 1000);
+  const all = [
+    ...(text === undefined ? [] : [{ app, window_id, text }]),
+    ...(value === undefined ? [] : [{ element: ref, predicate: "value", value }]),
+    ...(opens === undefined ? [] : [opens === "window" ? { app, event: "window-opened" } : { app, surface: opens }]),
+    ...(closes === undefined ? [] : [{ app, event: closes === "window" ? "window-closed" : "surface-dismissed" }]),
+  ];
+  if (all.length > 1) throw new Error("wait waits for one thing: `text`, `value`, `opens` or `closes`");
+  if (value !== undefined && ref === undefined) throw new Error("wait needs the `ref` that is to have the `value`");
+  return all[0] ? { ...all[0], timeout: ms } : { ms };
 }
 
 /** The tools by which an agent sees and uses the apps of this computer: those of agent-desktop's it needs, in short. */
@@ -127,6 +147,13 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
       if (wasNotDone(error)) return act(command, args);
       throw error;
     });
+  /** With `skeleton` only what is around the rest, and that by itself for a window that is too much to read at once. */
+  const see = async (args: Record<string, unknown>, more: Pick<Act, "sees"> = {}, skeleton = false) => {
+    const outline = async () => treeOf(await look("snapshot", { ...args, compact: true, skeleton: true }, more));
+    if (skeleton) return await outline();
+    const all = linesOf(await look("snapshot", { max_depth: 20, ...args, compact: true }, more));
+    return all.length <= MOST_TEXT ? all : `${await outline()}\n${TOO_MUCH}`;
+  };
   const windows = async (args: Record<string, unknown>) => (await look("list_windows", args)) as Window[];
   const clickAt = async (window: string, at: Place) => {
     const seen = pictured.get(window);
@@ -159,18 +186,19 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
           .default("window")
           .describe("Another surface of the app, such as a menu that is open"),
         depth: z.number().int().min(1).max(50).default(20),
+        outline: z
+          .boolean()
+          .default(false)
+          .describe("Only the large parts, each with a ref for `inside`: quick, for a window with very much in it"),
       }),
-      run: async ({ app, window, inside, part, depth }) =>
-        treeOf(
-          await look(
-            "snapshot",
-            {
-              ...(inside === undefined ? { app, window_id: window, surface: part } : { root: inside }),
-              compact: true,
-              max_depth: depth,
-            },
-            inside === undefined && part === "window" ? { sees: { app, window_id: window } } : {},
-          ),
+      run: async ({ app, window, inside, part, depth, outline }) =>
+        await see(
+          {
+            ...(inside === undefined ? { app, window_id: window, surface: part } : { root: inside }),
+            ...(!outline && { max_depth: depth }),
+          },
+          inside === undefined && part === "window" ? { sees: { app, window_id: window } } : {},
+          outline,
         ),
     }),
     define({
@@ -225,25 +253,36 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
       name: "computer_wait",
       title: "Wait",
       description:
-        "Waits for a text to show in an app, for a thing that can be used, for a menu or the like to open, or only for " +
-        "some time.",
+        "Waits for a text to show in an app, for a thing that can be used or has a value, for a window, a menu or the " +
+        "like, or only for some time. After a click computer_do waits better: it misses nothing in between.",
       reads: true,
       input: z.object({
         app: app.optional(),
         window: where.window.describe("With `text` or `opens`, where the app has several windows"),
         text: z.string().optional().describe("Until this shows in the app"),
-        ref: ref.optional().describe("Until this can be clicked"),
+        ref: ref.optional().describe("Until this can be clicked, or has the `value`"),
+        value: z.string().optional(),
+        title: z.string().optional().describe("Until a window with this in its title is open"),
         opens: z.enum(["menu", "sheet", "popover", "alert"]).optional().describe("Until the app has one open"),
         seconds: z.number().min(0.1).max(40).default(10).describe("How long at most"),
       }),
-      run: async ({ app, window: window_id, text, ref, opens, seconds }) => {
+      run: async ({ app, window: window_id, text, ref, value, title, opens, seconds }) => {
+        if (value !== undefined && ref === undefined) throw new Error("Say which `ref` is to have the `value`");
         const ms = Math.round(seconds * 1000);
         const all = [
           ...(text === undefined ? [] : [{ app, window_id, text }]),
-          ...(ref === undefined ? [] : [{ element: ref, predicate: "actionable" }]),
+          ...(ref === undefined
+            ? []
+            : [
+                {
+                  element: ref,
+                  ...(value === undefined ? { predicate: "actionable" } : { predicate: "value", value }),
+                },
+              ]),
+          ...(title === undefined ? [] : [{ app, window: title }]),
           ...(opens === undefined ? [] : [{ app, window_id, surface: opens }]),
         ];
-        if (all.length > 1) throw new Error("Wait for one thing at a time: `text`, `ref` or `opens`");
+        if (all.length > 1) throw new Error("Wait for one thing at a time: `text`, `ref`, `title` or `opens`");
         await look("wait", all[0] ? { ...all[0], timeout: ms } : { ms }, { ms: ms + 10_000 });
         return all[0] ? "It is there" : "Waited";
       },
@@ -277,7 +316,7 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
       title: "Do several steps",
       description:
         "Does steps you already know in one window, one after the other, such as filling in a form and saving it. It " +
-        "stops at the first that fails, and says what is in the window then, with new refs. Let a wait follow what " +
+        "stops at the first that fails, and says what is in the window then, or in the one it opened, with new refs. Let a wait follow what " +
         "takes time. Not for what the person has to allow first, such as sending or buying: do that by itself.",
       reads: false,
       input: z.object({ app, window: where.window, steps: z.array(step).min(1).max(20) }),
@@ -289,9 +328,8 @@ export function computerTools(computer: Computer, user: ComputerUser, pictured: 
           args: { commands_json: JSON.stringify(entries), stop_on_error: true, timeout_ms: STEPS_MS },
           ...{ acts: true, many: true, ms: STEPS_MS + 5000 },
         });
-        const { text, isDone } = stepsOf(said, steps);
-        const seen = await look("snapshot", { app, window_id, compact: true, max_depth: 20 }).then(
-          treeOf,
+        const { text, isDone, opened } = stepsOf(said, steps);
+        const seen = await see(opened === undefined ? { app, window_id } : { window_id: opened }).catch(
           (error: Error) => `The window cannot be read now: ${error.message}`,
         );
         const all = `${text}\n\n${seen}`;
@@ -455,7 +493,13 @@ type Node = {
 };
 
 /** What agent-desktop says of a window as JSON, in a line for each thing: a quarter of the length. */
-export function treeOf(said: unknown): string {
+export const treeOf = (said: unknown): string => short(linesOf(said));
+
+const TOO_MUCH =
+  "(There is more in it than can be read at once, so these are only its large parts. Use computer_find, or " +
+  "computer_look with one of them as `inside`)";
+
+function linesOf(said: unknown): string {
   const { app, tree, complete } = said as { app?: string; tree?: Node; complete?: boolean };
   const lines: string[] = [];
   const add = (node: Node, depth: number) => {
@@ -477,7 +521,7 @@ export function treeOf(said: unknown): string {
   };
   if (tree) add(tree, 0);
   if (complete === false) lines.push("(Not all of it could be read)");
-  return short([...(app ? [app] : []), ...lines].join("\n"));
+  return [...(app ? [app] : []), ...lines].join("\n");
 }
 
 type Window = {
@@ -529,7 +573,7 @@ function windowsOf(windows: Window[]): string {
 }
 
 /** What came of each step: agent-desktop says that all went well when one of them did not. */
-function stepsOf(said: unknown, steps: Step[]): { text: string; isDone: boolean } {
+function stepsOf(said: unknown, steps: Step[]): { text: string; isDone: boolean; opened: string | undefined } {
   const { results = [] } = (said ?? {}) as { results?: { ok: boolean; data?: unknown; error?: unknown }[] };
   const lines = steps.map(({ do: what }, i) => {
     const one = results[i];
@@ -542,7 +586,9 @@ function stepsOf(said: unknown, steps: Step[]): { text: string; isDone: boolean 
         : JSON.stringify(one.error);
     return `${i + 1}. ${what}: ${came}`;
   });
-  return { text: lines.join("\n"), isDone: steps.every((_, i) => results[i]?.ok) };
+  const events = results.map(({ data }) => (data as { event?: { kind?: string; window_id?: string } } | null)?.event);
+  const opened = events.findLast((event) => event?.kind === "window_opened")?.window_id;
+  return { text: lines.join("\n"), isDone: steps.every((_, i) => results[i]?.ok), opened };
 }
 
 /** Whether it was done, as far as agent-desktop could see. */

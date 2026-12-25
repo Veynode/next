@@ -6,7 +6,7 @@ import type { Bench } from "../bench";
 import { type Dialog, type Hand, keyOf, type Place, type Thing } from "../bench/web/act";
 import { Hangs, type PageLook } from "../bench/web/look";
 import { elementOf } from "../bench/web/page-text";
-import { POINTER_COLOR } from "./computer";
+import { POINTER_COLOR } from "./computer-seat";
 import type { Need } from "./consent";
 import {
   begin,

@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import type { Bench } from "../bench";
-import { type AgentBrowser, isAboutItself, mustBeOfPage } from "../bench/web/agent-browser";
+import { type AgentBrowser, isAboutItself, mustBeOfPage, wordsOf } from "../bench/web/agent-browser";
 import { smallPicture } from "../bench/windows";
-import { POINTER_COLOR } from "./computer";
+import { POINTER_COLOR } from "./computer-seat";
 import { begin, gateOf, type InTurn, isOwn, type PageUser, webTabOf } from "./page-gate";
 import { define, type OwnTool } from "./tool";
 
@@ -46,7 +46,7 @@ export function browserTool(bench: Bench, user: PageUser, browser: AgentBrowser,
     if (url === "") throw new Error("There is no page in this tab yet");
     const gate = gateOf(user, begin(), tab, "all");
     if (!user.web.isOpen(tab)) await gate.allow(url);
-    for (const word of args) if (/^https?:\/\//i.test(word) && URL.canParse(word)) await gate.allow(word);
+    for (const word of wordsOf(args)) if (/^https?:\/\//i.test(word) && URL.canParse(word)) await gate.allow(word);
     const who = { name: user.pointer.name, color: user.pointer.color ?? POINTER_COLOR };
     return await user.web.act(tab, url, who, async (look, hand) => {
       await look.settled();
@@ -73,7 +73,10 @@ export function browserTool(bench: Bench, user: PageUser, browser: AgentBrowser,
     title: "Use agent-browser",
     description:
       "Runs a command of agent-browser with the web page of a tab, such as network requests, eval, vitals, react tree, " +
-      'set viewport, upload. ["skills", "get", "core"] says how to use it. The person sees the page.',
+      "set viewport, upload, a11y (what is wrong for a screen reader), network route (an answer of your own, or --abort). " +
+      'Several in one call are much faster: ["batch", "--bail", "fill #name Ada", "click @e3", "wait --text Saved", ' +
+      '"get text #total"], with JSON in single quotes. --observe after a click says which controls changed and which ' +
+      'requests failed, but not other text. ["skills", "get", "core"] says more. The person sees the page.',
     reads: false,
     destroys: true,
     input: z.object({

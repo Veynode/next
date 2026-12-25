@@ -1,13 +1,13 @@
 import { Button } from "@veynode/ui"
 
 import type { Place } from "../../data/nodes"
-import { computerUser, useComputerUseSettings, useStopComputerUse } from "../../shell/computer-use"
+import { computerUsers, useComputerUseSettings, useStopComputerUse } from "../../shell/computer-use"
 
 /** On the row of the chat whose agent uses this computer: what ends it, or the way to the permission it needs. */
-export function ComputerUseButton({ place }: { place: Place }) {
-  const { stop, isStopping } = useStopComputerUse(place)
+export function ComputerUseButton({ place, sessionId }: { place: Place; sessionId: string }) {
+  const { stop, isStopping } = useStopComputerUse(place, sessionId)
   const openSettings = useComputerUseSettings()
-  const isBlocked = computerUser(place)?.isBlocked === true
+  const isBlocked = computerUsers(place).some((user) => user.isBlocked)
   // Only the person at that computer can give a permission.
   if (isBlocked && !place.isHere) return null
   const name = place.isHere ? "this computer" : place.name

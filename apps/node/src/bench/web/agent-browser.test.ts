@@ -73,6 +73,7 @@ test("takes only commands for the page of the tab", () => {
     ["network", "requests"],
     ["skills", "get", "core"],
     ["batch", "get title"],
+    ["read", "--filter", "a.b", "--outline"],
   ])
     expect(() => mustBeOfPage(args)).not.toThrow();
   for (const args of [
@@ -80,6 +81,10 @@ test("takes only commands for the page of the tab", () => {
     ["get", "title", "--cdp=9222"],
     ["--profile", "Default", "open", "x"],
     ["batch", "get title", '"connect" 9222'],
+    ["auth", "list"],
+    ["batch", "flow run order"],
+    ["read", "shop.test/cart"],
+    ["batch", "read --outline https://shop.test"],
   ])
     expect(() => mustBeOfPage(args)).toThrow();
 });

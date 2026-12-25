@@ -4,7 +4,7 @@ import { useAtomValue } from "jotai"
 
 import { useNodes } from "../../data/node"
 import { placeKey } from "../../data/nodes"
-import { computerUser } from "../../shell/computer-use"
+import { computerUsers } from "../../shell/computer-use"
 import { ComputerUseNotice } from "../../shell/ComputerUseNotice"
 import { keyOf } from "../agents/folders"
 import { closedAtom } from "../agents/order"
@@ -26,16 +26,17 @@ export function UsedComputers() {
       // On a phone the button of a chat that asks is in that place.
       return chat && !isArchived(chat) && !closed.includes(keyOf(place, chat)) && !(phone && chat.status === "waiting")
     })
-  const used = places.filter((place) => {
-    const user = computerUser(place)
-    // That chat's own page says it, when it is beside the list.
-    return user && (phone || user.sessionId !== open) && !hasRow(user.sessionId)
-  })
+  const used = places.flatMap((place) =>
+    computerUsers(place)
+      // That chat's own page says it, when it is beside the list.
+      .filter(({ sessionId }) => (phone || sessionId !== open) && !hasRow(sessionId))
+      .map(({ sessionId }) => ({ place, sessionId })),
+  )
   if (used.length === 0) return null
   return (
     <SidebarFooter className="flex-none px-2 pb-[calc(8px+var(--stack-inset-bottom,0px))] group-data-[collapsible=icon]:hidden">
-      {used.map((place) => (
-        <ComputerUseNotice key={placeKey(place)} place={place} />
+      {used.map(({ place, sessionId }) => (
+        <ComputerUseNotice key={`${placeKey(place)} ${sessionId}`} place={place} sessionId={sessionId} />
       ))}
     </SidebarFooter>
   )

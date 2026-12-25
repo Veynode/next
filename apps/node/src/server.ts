@@ -230,7 +230,13 @@ export function serve(options: ServerOptions) {
       void cancel(sessionId).catch(() => {});
     },
   });
-  const screens = new Screens({ own: computer, name, others: () => others.all(name()), held });
+  const screens = new Screens({
+    own: computer,
+    name,
+    others: () => others.all(name()),
+    held,
+    browser: options.web.agentBrowser,
+  });
   const account = new AccountClient({
     kind: "computer",
     gateway: options.gateway,
@@ -837,9 +843,11 @@ export function serve(options: ServerOptions) {
       openPermission(params.permission, options.holder);
       return null;
     },
-    "computer_use/stop": async () => {
-      const { sessionId } = computer.using ?? {};
-      if (sessionId !== undefined && !forOthers.stop(sessionId)) await cancel(sessionId);
+    "computer_use/stop": async ({ sessionId: one }) => {
+      const { sessionId, others = [] } = computer.using ?? {};
+      const all = sessionId === undefined ? [] : [sessionId, ...others];
+      const ended = one === undefined ? all : all.filter((id) => id === one);
+      await Promise.all(ended.map(async (id) => forOthers.stop(id) || (await cancel(id))));
       return null;
     },
     "computer_use/run": (params, socket) => forOthers.run(socket, params),

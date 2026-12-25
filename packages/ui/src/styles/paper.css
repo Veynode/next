@@ -50,6 +50,29 @@ body,
   border-radius: var(--corner-panel);
   box-shadow: 0 1px 3px rgb(11 13 18 / 0.12);
 }
+/* News under the list lies on the paper as a card does, and the list fades out over it. */
+[data-slot="sidebar-footer"] > [data-slot="notice"] {
+  background: var(--raised);
+  box-shadow:
+    inset 0 1px 0 var(--emboss-light),
+    0 1px 0 var(--emboss-dark);
+  @variant max-md {
+    margin-inline: 8px; /* in line with the cards of the list */
+    border-radius: var(--corner-card);
+    padding: 10px 12px 10px 14px;
+    gap: 12px;
+  }
+  /* The column is narrow there: the icon stands under those of the list, and the words have room. */
+  @variant md {
+    > [data-sticker] {
+      margin-inline: -4px -3px;
+    }
+  }
+}
+[data-slot="sidebar-content"]:has(~ [data-slot="sidebar-footer"]) {
+  padding-bottom: 2rem;
+  mask-image: linear-gradient(to top, transparent, #000 2rem);
+}
 [data-slot="sidebar-inset"] {
   border-radius: var(--corner-sheet);
   box-shadow:

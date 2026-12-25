@@ -23,7 +23,7 @@ import { type KeyboardEvent, memo, type RefObject, useEffect, useLayoutEffect, u
 import { useNodes } from "../../data/node"
 import type { Place } from "../../data/nodes"
 import { isSession, useAppNavigator } from "../../navigation"
-import { computerUser } from "../../shell/computer-use"
+import { computerUsers } from "../../shell/computer-use"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { later } from "../../shell/later"
 import { NEW_CHAT_HERE, startIn } from "../../shell/new-chat"
@@ -131,10 +131,7 @@ export function SessionList() {
   const placeOf = new Map(places.flatMap((place) => place.view.sessions.map(({ id }) => [id, place] as const)))
   /** The computers that agents use, by the chat. */
   const used = new Map(
-    places.toReversed().flatMap((place) => {
-      const user = computerUser(place)
-      return user ? [[user.sessionId, place] as const] : []
-    }),
+    places.toReversed().flatMap((place) => computerUsers(place).map(({ sessionId }) => [sessionId, place] as const)),
   )
   const byKey = new Map<string, Pick<Folder, "key" | "place" | "inside">>()
   for (const session of sessions) {
@@ -487,7 +484,7 @@ const SessionRow = memo(function SessionRow(props: {
       )}
       {uses && !asks && (
         <span data-part="stop" onPointerDown={(press) => press.stopPropagation()}>
-          <ComputerUseButton place={uses} />
+          <ComputerUseButton place={uses} sessionId={session.id} />
         </span>
       )}
       {props.started > 0 && (
