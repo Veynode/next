@@ -127,8 +127,8 @@ jobs:
         with:
           path: node_modules/.cache/screen-relay
           key: engines-${{ hashFiles('scripts/build-screen-relay.ts') }}
-      - if: steps.engines.outputs.cache-hit != 'true'
-        run: brew install zig@0.15 nasm ninja
+      # Zig is for the keys of windows too, which are built each time.
+      - run: brew install zig@0.15 ${{ steps.engines.outputs.cache-hit != 'true' && 'nasm ninja' || '' }}
       # All else that `ready` looked at is the same on a Mac.
       - run: bun run test --only-failures
       - name: Certificate
