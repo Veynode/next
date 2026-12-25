@@ -29,6 +29,7 @@ import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { Missing } from "../../shell/Missing"
 import { scheduledOn } from "../../shell/scheduled"
+import { usePageHere } from "../../shell/use-fit"
 import { ComputerPicker } from "../agents/ComputerPicker"
 import { FolderPicker } from "../agents/FolderPicker"
 import { draftFrom, draftsAtom, type Draft, EVERY, EXAMPLES, nameFrom, repeatFrom } from "./draft"
@@ -52,6 +53,7 @@ type FormProps = { able: Place[]; at: Place | undefined; task: ScheduledTask | u
 
 function Form({ able, at, task, close }: FormProps) {
   const navigator = useAppNavigator()
+  const pageHere = usePageHere()
   const key = task?.id ?? ""
   const [drafts, setDrafts] = useAtom(draftsAtom)
   const [first] = useState(() => draftFrom(task, Date.now()))
@@ -70,7 +72,7 @@ function Form({ able, at, task, close }: FormProps) {
     onSuccess: (id) => {
       setDrafts((all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== key)))
       close()
-      if (!task) navigator.to("/scheduled/$taskId", { taskId: id })
+      if (!task) navigator.to(pageHere("/scheduled/$taskId"), { taskId: id })
     },
   })
   const submit = () => {

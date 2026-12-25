@@ -7,6 +7,7 @@ import { Empty, Page } from "../../shell/Page"
 import { newsOf } from "../../shell/reach"
 import { hasScheduled, isAsking, lookOf, type Scheduled, scheduledOn } from "../../shell/scheduled"
 import { Action, Actions, Button, Sticker } from "@veynode/ui"
+import { usePageHere } from "../../shell/use-fit"
 import { useSetAtom } from "jotai"
 import { ChevronRightIcon, PlusIcon } from "lucide-react"
 import { useState } from "react"
@@ -104,6 +105,7 @@ function NoTasks({ onAdd }: { onAdd: () => void }) {
 
 function TaskRow(one: Scheduled) {
   const navigator = useAppNavigator()
+  const pageHere = usePageHere()
   const { place, task, run, session } = one
   const look = lookOf(one)
   const asks = look === "asks"
@@ -122,7 +124,7 @@ function TaskRow(one: Scheduled) {
       icon={<AgentIcon agent={task.agent} size="row" />}
       name={task.name}
       detail={<span className="block truncate">{detail || plan}</span>}
-      onClick={() => navigator.to("/scheduled/$taskId", { taskId: task.id })}
+      onClick={() => navigator.to(pageHere("/scheduled/$taskId"), { taskId: task.id })}
       end={
         asks ? (
           <span className="flex-none font-medium text-primary">Answer</span>

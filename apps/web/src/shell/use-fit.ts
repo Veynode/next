@@ -1,12 +1,22 @@
 import { useMode, useStackState } from "@veynode/navigation/react"
 import { useLayoutEffect } from "react"
 
-import { HOME, isSettingsPart, settingsPages, useAppNavigator } from "../navigation"
+import { HOME, isSettingsPart, pagesInSettings, settingsPages, useAppNavigator } from "../navigation"
+
+type Movable = keyof typeof pagesInSettings
+const movable = Object.keys(pagesInSettings) as Movable[]
+
+/** The name that a page of `pagesInSettings` has on this screen. */
+export function usePageHere() {
+  const phone = useMode() === "stack"
+  return <P extends Movable>(page: P): P | (typeof pagesInSettings)[P] => (phone ? pagesInSettings[page] : page)
+}
 
 /**
- * Three things are elsewhere on a wide screen than on a phone: beside the list there is always a page, Overview is a
- * page and not part of the list, and Settings is a dialog over the page, not pages of its own. An address made for the other one, by a link or by a window that
- * was made wider or narrower, is changed for its own here.
+ * Four things are elsewhere on a wide screen than on a phone: beside the list there is always a page, Overview is a
+ * page and not part of the list, Settings is a dialog over the page, not pages of its own, and the pages of
+ * `pagesInSettings` are not in it. An address made for the other one, by a link or by a window that was made wider or
+ * narrower, is changed for its own here.
  */
 export function useFit() {
   const navigator = useAppNavigator()
@@ -22,10 +32,17 @@ export function useFit() {
   const part = asDialog
     ? Object.keys(settingsPages).find((name) => isSettingsPart(name) && settingsPages[name] === page?.name)
     : overlays[0]?.param
+  const pageHere = usePageHere()
+  const own = movable.find((name) => name === page?.name || pagesInSettings[name] === page?.name)
+  const movedTo =
+    page && own && overlays.length === 0 && pageHere(own) !== page.name
+      ? navigator.href(pageHere(own), page.params as { taskId: string })
+      : undefined
   useLayoutEffect(() => {
     if (nothingOpen || asDialog) navigator.to(HOME, {}, { replace: true })
     if (asDialog) navigator.openOverlay("settings", { param: part, replace: true })
     if (asPage) navigator.to(isSettingsPart(part) ? settingsPages[part] : "/settings", {}, { replace: true })
+    if (movedTo) navigator.navigate(movedTo, { replace: true, animate: false })
     if (overview) navigator.to("/", {}, { replace: true })
-  }, [navigator, nothingOpen, asDialog, asPage, part, overview])
+  }, [navigator, nothingOpen, asDialog, asPage, part, movedTo, overview])
 }
