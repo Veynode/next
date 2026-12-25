@@ -1,4 +1,4 @@
-import type { VirtualListHandle } from "@veynode/virtual-list"
+import { DRAWN_AHEAD, type VirtualListHandle } from "@veynode/virtual-list"
 import { type RefObject, useEffect, useMemo } from "react"
 
 /** Finds what is to be seen in a row that is drawn, such as a word. Undefined when it is not there, or not yet. */
@@ -94,7 +94,7 @@ export function useGoTo({ area, list, align = "start" }: GoToOptions) {
       let isAtRow = false
       const look = () => {
         // Not the one that the list may draw out of sight, to know how high it is.
-        const row = view.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]:not([inert] *)`)
+        const row = view.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]:not(${DRAWN_AHEAD})`)
         const place = row ? placeIn(row) : undefined
         const el = place?.startContainer.parentElement
         if (row && place && el) {

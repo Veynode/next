@@ -3,6 +3,7 @@ import { uncovered } from "@veynode/chat"
 import { useMode } from "@veynode/navigation/react"
 import type { Session } from "@veynode/protocol"
 import { wordsIn } from "@veynode/protocol/search"
+import { DRAWN_AHEAD } from "@veynode/virtual-list"
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { useOfSession, usePlace } from "../../../data/node"
@@ -15,8 +16,7 @@ import { goToEntry, rowOfEntry } from "./go-to-entry"
 
 /** Until the person has stopped typing. */
 const TYPING_MS = 150
-/** Not those that the list draws out of sight, to know how high they are. */
-const ROWS = "[data-row]:not([inert] *)"
+const ROWS = `[data-row]:not(${DRAWN_AHEAD})`
 const TALK = '[data-slot="transcript-viewport"]'
 /** What the reader does in the talk by themselves. */
 const ACTS = ["wheel", "touchmove", "pointerdown", "keydown"] as const
@@ -62,7 +62,7 @@ export function FindInTalk({
     const id = now === undefined ? undefined : rowOfEntry(sessionId, now)
     return id === undefined
       ? undefined
-      : (box.current?.querySelector(`[data-row="${CSS.escape(id)}"]:not([inert] *)`) ?? undefined)
+      : (box.current?.querySelector(`${ROWS}[data-row="${CSS.escape(id)}"]`) ?? undefined)
   }
   const isNow = useEffectEvent((row: Element) => row === rowNow())
   const drawn = useEffectEvent(() => {

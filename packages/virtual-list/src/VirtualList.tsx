@@ -180,6 +180,11 @@ const OUT_OF_SIGHT: CSSProperties = {
   overflow: "hidden",
   visibility: "hidden",
 };
+/**
+ * For `:not()`, to leave out rows that are only drawn to know how high they are. Not by `inert`: a page under a dialog has
+ * that, too.
+ */
+export const DRAWN_AHEAD = "[data-drawn-ahead] *";
 /** `flow-root`: a margin inside counts for the row's height instead of leaving it. No rule of the page moves it slowly. */
 const ROW: CSSProperties = { position: "absolute", insetInline: 0, display: "flow-root", transition: "none" };
 /** What is inside its padding gets another width with the list, and with the size of `rem`. */
@@ -1158,7 +1163,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   return (
     <Fragment>
       {ahead.length > 0 && (
-        <div ref={stage} aria-hidden="true" inert style={OUT_OF_SIGHT}>
+        <div ref={stage} data-drawn-ahead="" aria-hidden="true" inert style={OUT_OF_SIGHT}>
           {ahead.map((index) => (
             <div key={keyOf(items[index]!)} style={ROW}>
               <Content id={keyOf(items[index]!)} item={items[index]!} index={index} render={render} roomOf={roomOf} />

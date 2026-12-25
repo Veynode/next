@@ -1,4 +1,5 @@
 export {
+  DRAWN_AHEAD,
   VirtualList,
   type VirtualListAround,
   type VirtualListChoice,

@@ -1,6 +1,6 @@
 import { bringPlace, uncovered, useGoTo } from "@veynode/chat"
 import { folded } from "@veynode/protocol/search"
-import type { VirtualListHandle } from "@veynode/virtual-list"
+import { DRAWN_AHEAD, type VirtualListHandle } from "@veynode/virtual-list"
 import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import { FindBar } from "../../../shell/FindBar"
@@ -10,8 +10,7 @@ import { firstFrom, linesOf, placesInFile } from "./places"
 
 /** Until the person has stopped typing. */
 const TYPING_MS = 150
-/** Not those that the list draws out of sight, to know how high they are. */
-const LINES = '[data-slot="code-text"]:not([inert] *)'
+const LINES = `[data-slot="code-text"]:not(${DRAWN_AHEAD})`
 const PROSE = '[data-slot="file-prose"]'
 
 const lineOf = (el: Element) => Number(el.closest<HTMLElement>("[data-no]")?.dataset.no)
