@@ -31,32 +31,49 @@ const MOST_NEW = 4_000;
 const ANOTHER = "The page is another one now: read_page has the marks of this one";
 
 const place = z.object({ x: z.number(), y: z.number() });
-/** What it is stands once, with the steps. */
 const on = z.union([z.string().regex(/^e\d+$/), place]);
 const step = z.discriminatedUnion("do", [
   z.object({ do: z.literal("click"), on, double: z.boolean().optional(), right: z.boolean().optional() }),
   z.object({
     do: z.literal("type"),
-    on: on.optional().describe("The field. Without it: where the cursor is"),
-    text: z.string().max(20_000).describe("For a date: 2026-12-24. It does not send the form: Enter does"),
-    clear: z.boolean().optional().describe("Instead of what is there. Without it: behind that, also after Meta+A"),
+    on: on.optional(),
+    text: z.string().max(20_000),
+    clear: z.boolean().optional(),
   }),
-  z.object({ do: z.literal("key"), key: z.string().max(40).describe("Enter, Escape, Tab, ArrowDown, Meta+A") }),
-  z.object({ do: z.literal("choose"), on, option: z.string().describe("Of a combobox with its options behind it") }),
-  z.object({
-    do: z.literal("scroll"),
-    on: on.optional().describe("To this, or with `by` what is there, such as a list"),
-    by: z.number().optional().describe("So many px down, or up when it is less than 0"),
-  }),
+  z.object({ do: z.literal("key"), key: z.string().max(40) }),
+  z.object({ do: z.literal("choose"), on, option: z.string() }),
+  z.object({ do: z.literal("scroll"), on: on.optional(), by: z.number().optional() }),
   z.object({ do: z.literal("hover"), on }),
   z.object({ do: z.literal("drag"), on, to: on }),
-  z.object({ do: z.literal("wait"), for: z.string().min(1).describe("A text, until it is there: 5 s at most") }),
-  z.object({
-    do: z.literal("answer"),
-    accept: z.boolean(),
-    text: z.string().optional().describe("For a prompt"),
-  }),
+  z.object({ do: z.literal("wait"), for: z.string().min(1) }),
+  z.object({ do: z.literal("answer"), accept: z.boolean(), text: z.string().optional() }),
 ]);
+/** The same as the agent reads it: in one, or what a step is done to would stand there for each kind of step. */
+const anyStep = z.object({
+  do: z.enum(step.options.map((one) => one.shape.do.value)),
+  on: on
+    .optional()
+    .describe(
+      "For click, choose, hover and drag. For type the field, or without it where the cursor is. For scroll: to this, " +
+        "or with `by` what is there, such as a list",
+    ),
+  to: on.optional().describe("For drag"),
+  double: z.boolean().optional().describe("For click"),
+  right: z.boolean().optional().describe("For click"),
+  text: z
+    .string()
+    .optional()
+    .describe("For type; a date as 2026-12-24. It does not send the form: Enter does. For answer: what a prompt gets"),
+  clear: z
+    .boolean()
+    .optional()
+    .describe("For type: instead of what is there. Without it: behind that, also after Meta+A"),
+  key: z.string().optional().describe("For key: Enter, Escape, Tab, ArrowDown, Meta+A"),
+  option: z.string().optional().describe("For choose: of a combobox with its options behind it"),
+  by: z.number().optional().describe("For scroll: so many px down, or up when it is less than 0"),
+  for: z.string().optional().describe("For wait: a text, until it is there: 5 s at most"),
+  accept: z.boolean().optional().describe("For answer, to a dialog of the page"),
+});
 type Step = z.output<typeof step>;
 
 /** Words of a control that does what nobody takes back. */
@@ -113,7 +130,7 @@ export function usePageTool(bench: Bench, user: PageUser, read: Map<string, Read
     input: z.object({
       tab: z.string().describe("The id of a web tab, from list_tabs or open_page"),
       steps: z
-        .array(step)
+        .array(anyStep.pipe(step))
         .min(1)
         .max(MOST_STEPS)
         .describe("`on` and `to`: a mark of read_page such as e42, or a place on what is seen of the page, in its px"),

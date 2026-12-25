@@ -15,6 +15,16 @@ type Said = string | CallToolResult["content"];
 /** A tool of Veynode's own, and what it does. */
 export type OwnTool = { tool: Tool; run: (args: Record<string, unknown>) => Promise<Said> | Said };
 
+/** A limit that nobody meets by chance. */
+const FAR = 1000;
+
+/** Some agents read the whole list of tools with every prompt. Who goes past such a limit hears of it from the tool. */
+function withoutFarLimits({ jsonSchema: schema }: { jsonSchema: z.core.JSONSchema.BaseSchema }): void {
+  if (schema.minLength === 1) delete schema.minLength;
+  for (const limit of ["maxLength", "maxItems", "maximum"] as const)
+    if ((schema[limit] ?? 0) >= FAR) delete schema[limit];
+}
+
 export function define<Input extends z.ZodObject>({
   name,
   title,
@@ -35,7 +45,7 @@ export function define<Input extends z.ZodObject>({
   run: (args: z.output<Input>) => Promise<Said> | Said;
 }): OwnTool {
   // Which JSON Schema it is needs no word: MCP takes this one where none is said.
-  const { $schema: _, ...inputSchema } = z.toJSONSchema(input, { io: "input" });
+  const { $schema: _, ...inputSchema } = z.toJSONSchema(input, { io: "input", override: withoutFarLimits });
   const annotations = { readOnlyHint: reads, destructiveHint: destroys, openWorldHint: false };
   return {
     tool: { name, title, description, inputSchema: inputSchema as Tool["inputSchema"], annotations },
