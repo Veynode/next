@@ -21,6 +21,7 @@ import { ShownCard } from "./ShownCard"
 import { SentTextPart } from "./SentTextPart"
 import { ShowMore } from "./ShowMore"
 import { StepRun } from "./StepRun"
+import { editsOf } from "./steps"
 import { TakeoverStep } from "./TakeoverStep"
 import { ThinkingContext } from "./thinking"
 import {
@@ -59,7 +60,10 @@ export type AgentRowProps = Pick<Row, "item" | "nested" | "live" | "running"> & 
 /** One thing in an agent's session. How high it is, is worked out in row-heights.tsx: what changes here may change there. */
 export const AgentRow = memo((props: AgentRowProps) => {
   const { item, steps, still, fails, pictures, nested, time, live, running, cwd, onAnswer, onPicture, onSteps } = props
-  if (steps)
+  const [first] = steps ?? []
+  // One alone is the line that it stays, so what was opened of it stays open. A changed file has another one then.
+  const isAlone = steps?.length === 1 && first?.item.kind === "tool" && editsOf(first).length === 0
+  if (steps && !isAlone)
     return (
       <StepRun id={item.id} steps={steps} live={live} still={still} cwd={cwd} onSteps={onSteps}>
         {(step) => (
@@ -92,7 +96,13 @@ export const AgentRow = memo((props: AgentRowProps) => {
     case "shown":
       return <ShownCard item={item} />
     case "thought":
-      return <Thought item={item} streaming={running && item.endedAt === undefined} onSteps={onSteps} />
+      return (
+        <Thought
+          item={item}
+          streaming={still !== undefined || (running && item.endedAt === undefined)}
+          onSteps={onSteps}
+        />
+      )
     case "plan":
       return <PlanList entries={item.entries} running={running} />
     case "question":
@@ -106,7 +116,12 @@ export const AgentRow = memo((props: AgentRowProps) => {
     case "tool":
       if (isWorkflow(item)) return <WorkflowCard item={item} onSteps={onSteps} />
       return (
-        <ToolStep {...{ item, cwd, onAnswer, onPicture, onSteps }} waiting={nested.some(waits)}>
+        <ToolStep
+          {...{ item, cwd, onAnswer, onPicture, onSteps }}
+          waiting={nested.some(waits)}
+          live={isAlone}
+          still={still}
+        >
           {nested.length > 0 && <Nested {...{ nested, live, running, cwd, onAnswer, onPicture, onSteps }} />}
         </ToolStep>
       )
