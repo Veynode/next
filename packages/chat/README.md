@@ -52,7 +52,7 @@ Words that make the agent work in another way, as "ultracode" does, shine (`agen
 
 To open a chat again where the person was reading, keep what `onPositionChange` says and give it back as `defaultPosition`. Undefined is the end.
 
-A chat can have thousands of rows. They are a `VirtualList` (`@veynode/virtual-list`), so only those near the view are in the page. Find in page therefore finds only those, and a row has no live role: it would be news each time it is scrolled to. What comes is said to screen readers outside the list (`Spoken.tsx`). Three files go with a row, the first two once in `transcript/` and once in `agent/`:
+A chat can have thousands of rows. They are a `VirtualList` (`@veynode/virtual-list`), so only those near the view are in the page. The browser's own search therefore finds only those: a page that has a better one brings a place in a row into view with `shows` (`use-go-to.ts`). A row has no live role: it would be news each time it is scrolled to. What comes is said to screen readers outside the list (`Spoken.tsx`). Three files go with a row, the first two once in `transcript/` and once in `agent/`:
 
 - `rows.ts`: the rows, each with all that its look depends on, also the space above it, which goes by the row before, and the sides on which its bubble meets the next. The turn that goes on changes only its own rows.
 - `row-heights.tsx`: how high a row is before it is drawn. The list says in the console when that is wrong. What was worked out for an answer is kept with its item, for the next time the chat is opened.

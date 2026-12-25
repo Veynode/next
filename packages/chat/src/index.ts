@@ -5,6 +5,7 @@
 export * from "./model"
 export { ChatAction } from "./room/ChatAction"
 export { ChatRoom } from "./room/ChatRoom"
+export { type PlaceInRow, uncovered } from "./transcript/use-go-to"
 export { AgentComposer } from "./agent/AgentComposer"
 export { putBack } from "./agent/attachments"
 export { useIsPast } from "./agent/use-is-past"

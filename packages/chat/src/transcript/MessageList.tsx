@@ -22,6 +22,7 @@ import { type Kept, KeptContext } from "../parts/kept"
 import { useChatRoom } from "../room/context"
 import { HeldRoom } from "./HeldRoom"
 import { grow, lift, useGlide } from "./use-glide"
+import { type GoTo, useGoTo } from "./use-go-to"
 import { type Seen, seenIn, newsSince } from "./news"
 import { ScrollToEnd } from "./ScrollToEnd"
 import { useAppInHand } from "./use-app-in-hand"
@@ -107,8 +108,8 @@ export type MessageListProps<T extends ListRow, S extends Samples> = ReadingPlac
   /** Under the last row. */
   after?: ReactNode
   quoting?: Quoting | undefined
-  /** Brings a row into view, by its id. */
-  goTo?: RefObject<((id: string) => void) | null> | undefined
+  /** Brings a row into view, by its id, or a place in it. */
+  goTo?: RefObject<GoTo | null> | undefined
 }
 
 /**
@@ -175,7 +176,11 @@ export function MessageList<T extends ListRow, S extends Samples>({
     else go()
   }
 
-  useImperativeHandle(goTo, () => (id) => list.current?.scrollTo(id, { align: "center", smooth: true }))
+  const goToPlace = useGoTo({ area, list })
+  useImperativeHandle(goTo, () => (id, place) => {
+    if (place) goToPlace(id, place)
+    else list.current?.scrollTo(id, { align: "center", smooth: true })
+  })
 
   const [shown] = useState(() => new Set<string>())
   useLayoutEffect(() => {

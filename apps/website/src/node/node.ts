@@ -12,6 +12,7 @@ import {
   readSelection,
   withMentions,
 } from "@veynode/protocol";
+import { folded, wordsIn } from "@veynode/protocol/search";
 
 import { type Desk, makeDesk } from "./desk";
 import { LIGHTHOUSE, SEA, SHANTY } from "./inputs";
@@ -642,12 +643,36 @@ const folders: Record<string, Any[]> = {
   src: ["Today.tsx", "next.ts", "page.css", "tides.ts"].map((name) => ({ name })),
 };
 
+/** What was said in a chat: an answer comes in pieces. */
+function messagesOf(events: Any[]): { seq: number; at: number; text: string }[] {
+  const all: { seq: number; at: number; text: string }[] = [];
+  let open = false;
+  for (const { seq, at, type, content, update } of events) {
+    const said = type === "update" && update.sessionUpdate === "agent_message_chunk" ? update.content.text : undefined;
+    if (said && open) all.at(-1)!.text += said;
+    else if (said) all.push({ seq, at, text: said });
+    else if (type === "prompt") all.push({ seq, at, text: content.map((block: Any) => block.text ?? "").join("\n") });
+    // What goes on with a step of its work is drawn where that is.
+    if (update?.sessionUpdate !== "tool_call_update") open = Boolean(said);
+  }
+  return all;
+}
+
 const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
   "agent/list": (_, pc) => pc.agents,
   "agent/store": () => [],
   "store/apps": () => [],
   "store/picture": () => null,
   "session/search": () => ({ found: [] }),
+  "session/find": ({ sessionId, text }, pc) => {
+    const words = wordsIn(text);
+    const said = messagesOf(find(pc, sessionId).events).map(({ seq, at, text }) => {
+      const low = folded(text);
+      return { seq, at, has: words.filter((word) => low.includes(word)).length };
+    });
+    const most = Math.max(1, ...said.map(({ has }) => has));
+    return { found: said.flatMap(({ seq, at, has }) => (has === most ? [{ seq, at }] : [])) };
+  },
   "agent/size": () => null,
   "agent/sign_ins": () => [],
   "session/open": ({ sessionId, after }, pc, c) => {

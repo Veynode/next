@@ -120,3 +120,22 @@ export const wholeQuery = (sessionId: string, { id, more }: ToolItem) =>
     networkMode: "always",
     refetchOnReconnect: true,
   })
+
+/** The most that `session/find` takes. */
+const LONGEST = 200
+
+/**
+ * The messages of a chat that have these words, wherever in its log. `said`: what was said last in it, as there is more
+ * to find with that. What was found last stays until the next answer: `text` says what that is for.
+ */
+export const findQuery = (sessionId: string, text: string, said: string) =>
+  queryOptions({
+    queryKey: ["find-in-chat", sessionId, text, said],
+    queryFn: async () => {
+      const { node } = nodes.of(sessionId)
+      return { text, ...(await node.request("session/find", { sessionId, text: text.slice(0, LONGEST) })) }
+    },
+    enabled: text !== "",
+    placeholderData: (last) => last,
+    gcTime: 0,
+  })

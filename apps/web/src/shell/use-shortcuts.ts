@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent } from "react"
 
 import { windowBridge } from "../data/web"
 import { useAppNavigator } from "../navigation"
+import { finderHere } from "./finders"
 import { stayThere } from "./keys-free"
 import { type Deed, deedOf, isMac } from "./shortcuts"
 
@@ -42,26 +43,34 @@ const isField = (at: EventTarget | null) =>
 
 /** Hears the shortcuts, from the keyboard and from the menu of the window. In one place of the app. */
 export function useShortcuts(
-  deeds: Record<Exclude<Deed, "next-tab" | "previous-tab" | "search" | "shortcuts">, () => void>,
+  deeds: Record<Exclude<Deed, "next-tab" | "previous-tab" | "search" | "find" | "shortcuts">, () => void>,
 ) {
   const navigator = useAppNavigator()
   const tabs = useAtomValue(stepTabsAtom)
-  const act = useEffectEvent((deed: Deed) => {
-    const isCovered = navigator.getState().overlays.length > 0
+  const isCovered = () => navigator.getState().overlays.length > 0
+  const act = useEffectEvent((deed: Exclude<Deed, "find">) => {
     // What leads to another page closes what lies over this one.
     if (deed === "new-chat" || deed === "next-waiting") deeds[deed]()
-    else if (isCovered) return
+    else if (isCovered()) return
     else if (deed === "shortcuts" || deed === "search") navigator.openOverlay(deed)
     else if (deed === "sidebar") deeds.sidebar()
     else tabs?.step(deed === "next-tab" ? 1 : -1)
   })
+  const covered = useEffectEvent(isCovered)
   useEffect(() => {
     const bridge = windowBridge()
     const key = (e: KeyboardEvent) => {
       // 229: a key for the input method, which Safari reports when it has ended.
-      if (e.defaultPrevented || e.repeat || e.isComposing || e.keyCode === 229 || isTheirs(e.target)) return
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || isTheirs(e.target)) return
       const deed = deedOf(e, isMac(), bridge !== undefined)
-      if (deed === undefined || (e.key === "?" && isField(e.target))) return
+      // The browser has a search of its own, which is there where the page has none.
+      if (deed === "find") {
+        const find = covered() ? undefined : finderHere()
+        if (find && !e.repeat) find()
+        if (find || e.repeat) e.preventDefault()
+        return
+      }
+      if (e.repeat || deed === undefined || (e.key === "?" && isField(e.target))) return
       e.preventDefault()
       act(deed)
     }
