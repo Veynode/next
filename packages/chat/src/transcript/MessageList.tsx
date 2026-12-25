@@ -86,9 +86,9 @@ export type MessageListProps<T extends ListRow, S extends Samples> = ReadingPlac
   still?: boolean | undefined
   /**
    * What was last goes, and something else comes in its place: the talk stays as high as it was until that has filled
-   * the room. It is an id for each time it happens, and undefined once the talk goes on after that.
+   * the room. `by` is an id for each time it happens in a turn, and `turn` the row that began that.
    */
-  holdsRoom?: string | undefined
+  holdsRoom?: { turn?: string | undefined; by?: string | undefined } | undefined
   /**
    * There is more before the first row. It is called early enough for a fling, and again when the reader `isClose` to
    * that.
@@ -254,7 +254,15 @@ export function MessageList<T extends ListRow, S extends Samples>({
             >
               {onEarlier && earlierComes && earlierThan === first && <Spinner className="size-4" />}
             </div>
-            <HeldRoom content={content} ruler={start} by={holdsRoom} still={still} />
+            <HeldRoom
+              content={content}
+              start={start}
+              end={end}
+              turn={holdsRoom?.turn}
+              by={holdsRoom?.by}
+              has={(id) => rows.some((row) => row.id === id)}
+              still={still}
+            />
             <VirtualList
               ref={list}
               items={rows.map((row) => ({ ...row, touched: touched.has(row.id) }))}

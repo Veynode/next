@@ -196,6 +196,29 @@ export function isUnanswered({ running, items }: Timeline): boolean {
   return !before || ((before.kind === "text" || before.kind === "notice") && before.turnEndedAt !== undefined)
 }
 
+/** It asked the person something, and does not any more: its card went, and a line or two is in its place. */
+const hasAsked = (item: TimelineItem) => {
+  if (item.kind === "tool")
+    return item.ask !== undefined && (!waits(item) || item.status === "stopped" || item.status === "unknown")
+  return (item.kind === "question" || item.kind === "takeover" || item.kind === "secret") && !waits(item)
+}
+
+/**
+ * What the talk keeps its height for (`holdsRoom` of `MessageList`). `by` is another id with each card that goes: that of
+ * a failure after which it was asked to go on, and those that asked the person something. What comes next fills the
+ * room, so the talk does not come down with each answer and go up again. A prompt that waited comes in the middle of the
+ * work, and begins no `turn`.
+ */
+export function roomHeldFor({ items, cut }: Timeline): { turn?: string | undefined; by?: string | undefined } {
+  // The end is not here: the room would be in the middle of the talk.
+  if (cut) return {}
+  const at = items.findLastIndex((item) => item.kind === "prompt" && !item.waited)
+  const turn = items.slice(at + 1)
+  const failed = turn.findLast((item) => item.kind === "notice" && item.past)
+  const asked = turn.filter(hasAsked).length
+  return { turn: items[at]?.id, by: failed || asked > 0 ? `${failed?.id ?? ""} ${asked}` : undefined }
+}
+
 /** The rows of a session: its own items, with those of its subagents under the calls that started them. */
 export function rowsOf(timeline: Timeline): Row[] {
   const { items, running, earlier } = timeline

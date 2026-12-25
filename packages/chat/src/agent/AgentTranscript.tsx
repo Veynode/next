@@ -10,7 +10,7 @@ import { LastLine } from "./LastLine"
 import { detailOf } from "./NoticeLine"
 import { agentRowHeight, agentSamples } from "./row-heights"
 import { RowContexts, type RowParts } from "./RowContexts"
-import { isStill, isUnanswered, rowsOf } from "./rows"
+import { isStill, isUnanswered, roomHeldFor, rowsOf } from "./rows"
 import { type Timeline, type TimelineItem, waits } from "./timeline"
 import type { TaskActions } from "./TaskRow"
 import { TurnEnd } from "./TurnEnd"
@@ -111,8 +111,6 @@ export function AgentTranscript({
   // It was asked to go on, and nothing came of that yet.
   const newest = timeline.items.at(-1)
   const again = newest?.kind === "notice" && newest.past === true
-  /** The failure after which it was, until the next prompt: its card went for what comes now. */
-  const failed = timeline.items.findLast((item) => item.kind === "prompt" || (item.kind === "notice" && item.past))
 
   const apps = use(AppsContext) !== null
   const prompt = all.findLast(({ item }) => item.kind === "prompt")?.item
@@ -165,7 +163,7 @@ export function AgentTranscript({
             height={(row, width, by) => agentRowHeight(row, width, by, apps)}
             arrivals={arrivals}
             still={timeline.seq <= opened}
-            holdsRoom={failed?.kind === "notice" ? failed.id : undefined}
+            holdsRoom={roomHeldFor(timeline)}
             onEarlier={timeline.earlier && onEarlier}
             onLater={cut && onLater}
             onToEnd={cut && onToEnd}
