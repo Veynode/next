@@ -1806,11 +1806,21 @@ export class AgentSession extends BaseSession implements Correspondent {
     const forkOf = async (sessionId: string, cursorId?: string) =>
       (await agent.request<NewSessionResponse>("session/fork", { sessionId, cursorId, ...place })).sessionId;
     try {
-      const sessionId = record.agentSessionId ?? (record.from === undefined ? undefined : await forkOf(record.from));
-      if (sessionId === undefined) throw new Error("It has no session of this chat");
-      const replay: Replay = (this.#replay = []);
+      const origin = record.agentSessionId ?? record.from;
+      if (origin === undefined) throw new Error("It has no session of this chat");
+      let sessionId = record.agentSessionId ?? (await forkOf(origin));
+      let replay: Replay = [];
       this.#loading = true;
-      const loaded = await agent.request(methods.agent.session.load, { sessionId, ...place });
+      const load = () => {
+        this.#replay = replay = [];
+        return agent.request(methods.agent.session.load, { sessionId, ...place });
+      };
+      const loaded = await load().catch(async (error: unknown) => {
+        if (hasDied(error) || sessionId !== origin) throw error;
+        // Codex opens none that its process before still has open, which ends a few seconds later. A copy it does make.
+        sessionId = await forkOf(origin);
+        return load();
+      });
       const cursor = cursorBefore(replay, back);
       if (!cursor) throw new Error("There is no place to go back to");
       const { cursorId, capabilities } = cursor;

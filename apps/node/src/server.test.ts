@@ -116,6 +116,8 @@ agent({ name: "fake" })
       : { sessions: [past("p1", "Fix the header"), past("p2", "Lost", "/nowhere")], nextCursor: "2" };
   })
   .onRequest(methods.agent.session.load, async ({ params: { sessionId }, client }) => {
+    // As Codex, while the process before has it open.
+    if (sessionId === "s1" && existsSync(join(dirname(process.argv[1]), "in-use"))) throw new Error("in use");
     const text = (sessionUpdate, words) =>
       client.notify(methods.client.session.update, {
         sessionId,
@@ -2009,6 +2011,18 @@ test("a message that is changed takes the place of the first, and the agent has 
   await node.stop();
   node = start();
   expect((await answer(await browser(), sessionId, 2)).events).toEqual(after.events);
+});
+
+test("an agent goes back in a copy of its session while its process before still has that open", async () => {
+  const page = await browser();
+  const sessionId = await page.begin("one");
+  await answer(page, sessionId, 1);
+  await page.ask("session/prompt", { sessionId, prompt: text("two") });
+  const { events } = await answer(page, sessionId, 2);
+  const { seq } = promptsIn(events)[1]!;
+  writeFileSync(join(home, "in-use"), "");
+  await page.ask("session/edit", { sessionId, seq, prompt: text("said"), id: crypto.randomUUID() });
+  expect((await answer(page, sessionId, 2)).said).toBe("Before: one");
 });
 
 test("the first message can be changed as well: the agent begins anew", async () => {
