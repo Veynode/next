@@ -1,6 +1,18 @@
 import { expect, jest, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
+import { readFile } from "./file";
 import { news } from "./news";
+
+const pass = async (seconds: number) => {
+  for (let i = 0; i < seconds; i++) {
+    for (let turns = 0; turns < 5; turns++) await Promise.resolve();
+    jest.advanceTimersByTime(1000);
+    for (let turns = 0; turns < 5; turns++) await Promise.resolve();
+  }
+};
 
 test("an answer waits until there is news, nobody waits for it, or it has been long", async () => {
   jest.useFakeTimers();
@@ -9,20 +21,14 @@ test("an answer waits until there is news, nobody waits for it, or it has been l
     let isHere = true;
     let looks = 0;
     const ask = () =>
-      news(
-        async () => {
+      news({
+        look: async () => {
           looks++;
           return found;
         },
-        () => isHere,
-      );
-    const pass = async (seconds: number) => {
-      for (let i = 0; i < seconds; i++) {
-        await Promise.resolve().then(() => {});
-        jest.advanceTimersByTime(1000);
-        await Promise.resolve().then(() => {});
-      }
-    };
+        isWanted: () => isHere,
+        where: async () => ({ folders: [] }),
+      });
     const answer = ask();
     await pass(5);
     found = "news";
@@ -44,3 +50,59 @@ test("an answer waits until there is news, nobody waits for it, or it has been l
     jest.useRealTimers();
   }
 });
+
+test("what changes without end is looked at with rests, also from one question to the next", async () => {
+  jest.useFakeTimers();
+  try {
+    let looks = 0;
+    const ask = (follows?: string) =>
+      news({
+        // Each takes a second, and finds something.
+        look: async () => {
+          jest.setSystemTime(Date.now() + 1000);
+          return ++looks;
+        },
+        isWanted: () => true,
+        where: async () => ({ folders: [] }),
+        follows,
+      });
+    expect(await ask("log")).toBe(1);
+    const next = ask("log");
+    await pass(3);
+    expect(looks).toBe(1);
+    // Others do not wait for that, nor does a page that has nothing yet.
+    expect(await ask("other")).toBe(2);
+    expect(await ask()).toBe(3);
+    await pass(2);
+    expect(await next).toBe(4);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+// The longest a test may take is shorter than until it is looked again anyway.
+test("a change in a folder is heard, by all who ask", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "news-"));
+  try {
+    const path = join(folder, "a.txt");
+    writeFileSync(path, "1");
+    const known = (await readFile(path))!.version;
+    let looks = 0;
+    const answers = Array.from({ length: 5 }, () =>
+      news({
+        look: () => {
+          looks++;
+          return readFile(path, known);
+        },
+        isWanted: () => true,
+        where: async () => ({ folders: [folder] }),
+      }),
+    );
+    // Then all of them wait.
+    while (looks < 10) await Bun.sleep(1);
+    writeFileSync(path, "22");
+    for (const answer of await Promise.all(answers)) expect(answer).toMatchObject({ text: "22" });
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+}, 5000);

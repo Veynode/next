@@ -900,16 +900,23 @@ export function serve(options: ServerOptions) {
     "account/sign_out": () => done(account.signOut()),
     "account/delete": (params) => account.delete(params),
     "file/read": ({ sessionId, ...file }, socket) =>
-      news(
-        () => sessions.get(sessionId).readFile(file),
-        () => sockets.has(socket),
-      ),
+      news({
+        look: () => sessions.get(sessionId).readFile(file),
+        isWanted: () => sockets.has(socket),
+        where: () => sessions.get(sessionId).whereFile(file.path),
+        follows: file.known && `${sessionId} ${file.path}`,
+      }),
     "file/part": async ({ sessionId, channel, ...which }, socket) => {
       socket.send(packFrame(channel, await sessions.get(sessionId).readPart(which)));
       return null;
     },
-    "file/list": (params, socket) =>
-      news(sessions.get(params.sessionId).listFiles(params.folders, params.known), () => sockets.has(socket)),
+    "file/list": ({ sessionId, folders, known }, socket) =>
+      news({
+        look: sessions.get(sessionId).listFiles(folders, known),
+        isWanted: () => sockets.has(socket),
+        where: () => sessions.get(sessionId).whereListed(folders),
+        follows: known && [sessionId, ...folders].join("\n"),
+      }),
     "file/find": (params) => sessions.get(params.sessionId).findFiles(params.text),
     "file/where": (params) => sessions.get(params.sessionId).whereIs(params.path),
     "folder/list": (params) => listFolders(params.path),
