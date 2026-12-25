@@ -36,11 +36,12 @@ const typed = z.object({ code: z.string().max(100) });
 
 /**
  * A code that signs one more device in, once and within ten minutes. `sealed`: the account's root key, encrypted with what
- * the person carries over beside the code.
+ * the person carries over beside the code, or what that was made of: then the client makes the code too, and says it.
  */
 export const loginCodes = () => {
-  const make = async (userId: string, sealed?: string) => {
-    const code = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => LETTERS[byte & 31]).join("");
+  const make = async (userId: string, sealed?: string, made?: string) => {
+    const code =
+      made?.slice(3) ?? Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => LETTERS[byte & 31]).join("");
     const expiresAt = new Date(Date.now() + LASTS_MS);
     const row = { identifier: await identifierOf(code), value: JSON.stringify({ userId, sealed }), expiresAt };
     return { row, answer: { code: `vn_${code}`, expiresAt: expiresAt.getTime() } };
@@ -51,9 +52,18 @@ export const loginCodes = () => {
     endpoints: {
       createLoginCode: createAuthEndpoint(
         "/login-code",
-        { method: "POST", use, body: z.object({ sealed: z.string().regex(/^[\w-]{16,2048}$/) }) },
+        {
+          ...{ method: "POST", use },
+          body: z.object({
+            sealed: z.string().regex(/^[\w-]{16,2048}$/),
+            code: z
+              .string()
+              .regex(/^vn_[A-Z2-7]{32}$/)
+              .optional(),
+          }),
+        },
         async (ctx) => {
-          const { row, answer } = await make(ctx.context.session.user.id, ctx.body.sealed);
+          const { row, answer } = await make(ctx.context.session.user.id, ctx.body.sealed, ctx.body.code);
           await ctx.context.internalAdapter.createVerificationValue(row);
           return ctx.json(answer);
         },
