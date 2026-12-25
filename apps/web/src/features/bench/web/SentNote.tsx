@@ -32,7 +32,7 @@ export function SentNote({
   onTalk: (() => void) | undefined
 }) {
   const [{ [tabId]: sent }, setAll] = useAtom(sentAtom)
-  const queued = useOfSession(session.id, ({ state }) => state.queue.length)
+  const queued = useOfSession(session.id, ({ state }) => state.queue.filter(({ stays }) => !stays).length)
   const isOpen = usePageView(page).status === "open"
   const now = stageOf(session, queued)
   const stage = sent?.isOver ? "over" : now

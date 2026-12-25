@@ -15,7 +15,7 @@ export type WaitingPromptsProps = {
   goesOnAt?: SessionState["goesOnAt"]
   /** Takes all of the queue back into the composer. */
   onTakeBack?: (() => void) | undefined
-  /** Stops the turn, so that they are sent at once. */
+  /** Sends them at once, and stops the turn for that. */
   onSendNow?: (() => void) | undefined
   /** Takes back one that is sent at a time. */
   onTakeLater?: ((id: string) => void) | undefined
@@ -23,7 +23,7 @@ export type WaitingPromptsProps = {
 
 /**
  * What the person wrote and the agent did not read yet, grey under the talk: while it works, as in Claude Code, and what
- * they want sent at a time.
+ * they want sent at a time. Once they have stopped it, it stays there until they send it.
  */
 export function WaitingPrompts({
   queue,
@@ -33,10 +33,12 @@ export function WaitingPrompts({
   onSendNow,
   onTakeLater,
 }: WaitingPromptsProps) {
+  const stays = queue.some((prompt) => prompt.stays)
   return (
     <>
       {queue.length > 0 && (
-        <Waiting prompts={queue} label="Not read by the agent yet">
+        <Waiting prompts={queue} label={stays ? "Not sent yet" : "Not read by the agent yet"}>
+          {stays && <span className="self-center px-2 text-xs text-muted-foreground">Not sent yet</span>}
           <Edit onEdit={onTakeBack}>
             Edit <kbd>↑</kbd>
           </Edit>

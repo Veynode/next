@@ -996,6 +996,46 @@ test("a prompt written during a turn is sent after it, and stopping ends only th
   expect(await entry("turn_end", 2)).toMatchObject({ stopReason: "end_turn" });
 });
 
+test("what waits stays when the person stops the turn, until they write again", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("wait");
+  await ask("session/prompt", { sessionId, prompt: text("next") });
+  await ask("session/open", { sessionId, after: 0 });
+  await written("prompted");
+  await ask("session/cancel", { sessionId, stay: true });
+  expect(await entry("turn_end")).toMatchObject({ stopReason: "cancelled" });
+  await node.stop();
+  node = start();
+  const again = await browser();
+  const { state } = await again.ask("session/open", { sessionId, after: 0 });
+  expect(state.queue).toMatchObject([{ content: text("next"), stays: true }]);
+  // What comes by itself does not take it along.
+  await again.ask("session/send_later", { sessionId, at: Date.now(), id: "3", prompt: text("later") });
+  await again.entry("turn_end");
+  await again.ask("session/prompt", { sessionId, prompt: text("last") });
+  await again.entry("turn_end", 2);
+  expect(readFileSync(join(home, "prompted"), "utf8")).toBe("wait\nlater\nnext\n");
+  const { events } = await again.ask("session/open", { sessionId, after: 0 });
+  expect(events.at(-2)).toMatchObject({ update: { content: { text: "You said next, last" } } });
+});
+
+test("whoever asked hears that a chat was stopped, also when something stays in it", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("hello");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  const worker = await begin("wait");
+  await eventually(() => readFileSync(join(home, "prompted"), "utf8").includes("wait"));
+  await restartFor(sessionId, worker);
+  const again = await browser();
+  expect(await lettersTo(again, sessionId, 1)).toMatchObject([{ kind: "failed" }]);
+  await again.ask("session/retry", { sessionId: worker });
+  await eventually(() => readFileSync(join(home, "prompted"), "utf8").match(/^wait$/gm)?.length === 2);
+  await again.ask("session/prompt", { sessionId: worker, prompt: text("next") });
+  await again.ask("session/cancel", { sessionId: worker, stay: true });
+  expect(await lettersTo(again, sessionId, 2)).toMatchObject([{ kind: "failed" }, { kind: "stopped" }]);
+});
+
 test("sleep is held off once while agents work, until the last of them is done", async () => {
   const { ask, begin, entry } = await browser();
   const [first, second] = [await begin("wait"), await begin("wait")];

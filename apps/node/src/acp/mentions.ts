@@ -38,12 +38,15 @@ type Text = Extract<ContentBlock, { type: "text" }>;
 /** A text that Veynode writes as the person, with words in it that the agent chose. */
 export const withAgentsWords = (text: string): Text => ({ type: "text", text, _meta: { veynode: { agents: true } } });
 
+export const isAgentsWords = ({ _meta }: ContentBlock): boolean =>
+  (_meta?.veynode as { agents?: true } | undefined)?.agents === true;
+
 /** What a page, a file, a command or the agent itself says is not the person's word: it names nothing. */
-const isTheirs = ({ text, _meta }: Text) =>
-  !(_meta?.veynode as { agents?: true } | undefined)?.agents &&
-  !text.startsWith("<bash-input>") &&
-  readSelection(text) === undefined &&
-  readLetter(text) === undefined;
+const isTheirs = (block: Text) =>
+  !isAgentsWords(block) &&
+  !block.text.startsWith("<bash-input>") &&
+  readSelection(block.text) === undefined &&
+  readLetter(block.text) === undefined;
 
 const NOTHING: Mentioned = { blocks: [], chats: [], mentions: [] };
 

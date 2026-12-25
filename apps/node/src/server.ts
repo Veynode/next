@@ -525,7 +525,7 @@ export function serve(options: ServerOptions) {
     toolsMayChange();
   });
 
-  const cancel = async (sessionId: string) => await sessions.withAgent(sessionId).cancel();
+  const cancel = async (sessionId: string) => await sessions.withAgent(sessionId).cancel("stop");
 
   let listing: Promise<AgentInfo[]> | undefined;
   const done = async (doing: Promise<void>) => {
@@ -624,8 +624,8 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "session/unqueue": (params) => sessions.withAgent(params.sessionId).unqueue(params.promptId, params.again),
-    "session/cancel": async (params) => {
-      await cancel(params.sessionId);
+    "session/cancel": async ({ sessionId, stay }) => {
+      await sessions.withAgent(sessionId).cancel(stay ? "stop" : "send");
       return null;
     },
     "session/shell": async ({ sessionId, command }) => {
