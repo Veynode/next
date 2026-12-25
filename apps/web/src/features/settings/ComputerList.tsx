@@ -20,6 +20,7 @@ import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { useScreenTab } from "../bench/use-global"
+import { DiskAccess } from "./DiskAccess"
 import { Row, RowActions, Rows, Section } from "./Rows"
 import { whyByHand } from "./updates"
 
@@ -48,6 +49,7 @@ export function ComputerList() {
           </p>
         </Section>
       )}
+      <DiskAccess />
       {updatable.length > 0 && (
         <Section
           name="Updates"

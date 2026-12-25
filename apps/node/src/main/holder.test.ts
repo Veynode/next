@@ -13,17 +13,17 @@ test("an update leaves the program with the permissions as it is, until its revi
     mkdirSync(programs, { recursive: true });
     writeFileSync(join(programs, "Veynode Computer Use"), bytes);
     writeFileSync(join(brought, "revision"), `${revision}\n`);
-    const placed = placeHolder(brought, join(root, "home"));
+    const placed = placeHolder(brought, join(root, "home"), "computerUse");
     return placed && readFileSync(placed, "utf8");
   };
   try {
-    expect(placeHolder(brought, join(root, "home"))).toBeUndefined();
+    expect(placeHolder(brought, join(root, "home"), "computerUse")).toBeUndefined();
     expect(bring(1, "one")).toBe("one");
     expect(bring(1, "one, built again")).toBe("one");
     expect(bring(2, "two")).toBe("two");
     expect(bring(1, "one")).toBe("two");
     rmSync(brought, { recursive: true });
-    expect(placeHolder(brought, join(root, "home"))).toBeDefined();
+    expect(placeHolder(brought, join(root, "home"), "computerUse")).toBeDefined();
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
