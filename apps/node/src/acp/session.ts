@@ -382,7 +382,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** The node stopped in the middle of a turn, or while something was asked. That cannot be answered any more. */
   #findCut(wasBeside: boolean): void {
     const { record, events } = this;
-    if (record.session.status === "idle" && !wasBeside) return;
+    const wasBusy = record.session.status !== "idle";
+    if (!wasBusy && !wasBeside) return;
     const isLate = events.length > 0 && Date.now() - events.at(events.length - 1).at > TOO_LATE_MS;
     const wasAsked = this.#questions.closeOld();
     this.apps.endComing();
@@ -394,7 +395,11 @@ export class AgentSession extends BaseSession implements Correspondent {
     else if (isCut) this.#logFailure({ kind: "restarted", agent: this.#program.name });
     this.#setStatus("idle");
     // Once: if it is what brings the node down, it is not to do so for ever.
-    if (!isCut || isLate || record.cut) return this.#keepCut(undefined);
+    if (!isCut || isLate || record.cut) {
+      // It does not go on, and nobody has seen that.
+      if (wasBusy && events.hasFailed && !this.#parent && !record.session.run && !this.isForAgent) this.setUnseen(true);
+      return this.#keepCut(undefined);
+    }
     this.#keepCut("went on");
     this.#goesOn = true;
     this.tellWords();

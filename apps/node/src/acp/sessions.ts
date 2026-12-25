@@ -118,11 +118,8 @@ export class Sessions {
       const program = agent === undefined ? undefined : agents.find(agent);
       try {
         if (program) {
-          const { status, parentSessionId, run, background } = record.session;
-          const session = this.#add(program, { ...record, session: asLeft(record.session) }, undefined, background);
-          // The node stopped in the middle of its work, which does not go on, and nobody has seen that.
-          const isOver = status !== "idle" && !session.isAtWork && session.events.hasFailed;
-          if (isOver && parentSessionId === undefined && !run && !session.isForAgent) session.setUnseen(true);
+          const { background } = record.session;
+          this.#add(program, { ...record, session: asLeft(record.session) }, undefined, background);
         } else if (agent === undefined) this.#sessions.set(id, new TerminalSession(this.#around, record));
       } catch (error) {
         console.warn(`Session ${id} is left out:`, error);

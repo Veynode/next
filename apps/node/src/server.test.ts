@@ -2404,6 +2404,25 @@ test("an agent that ended while no node was there is started again, to go on; on
   await again();
 });
 
+test("a chat whose agent is lost and that does not go on by itself is one the person has yet to look at", async () => {
+  await withKeeper();
+  const { begin } = await browser();
+  const sessionId = await begin("wait");
+  await written("prompted");
+  await node.stop(true);
+  process.kill(pids()[0]!, "SIGKILL");
+  await eventually(() => !existsSync(join(home, "data", meetingPlace("agents"))));
+  // It went on once already.
+  const file = join(home, "data", "sessions", sessionId, "session.json");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), cut: "went on" }));
+  node = start();
+  const { hello, until } = await browser();
+  const isTold = (one?: { failed?: boolean | undefined; unseen?: boolean | undefined }) => one?.failed && one.unseen;
+  if (!isTold(hello.sessions.find(({ id }) => id === sessionId)))
+    await until((m) => ("event" in m && m.event === "session" && isTold(m.session) ? m : undefined));
+  expect(prompted()).toEqual(["wait"]);
+});
+
 test("another MCP server does not end what an agent does in the background", async () => {
   const { ask, begin, entry } = await browser();
   const sessionId = await begin("background");
