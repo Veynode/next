@@ -493,6 +493,11 @@ const requestSchemas = {
   "account/forgot": z.object({ email: accountEmail, gateway }),
   /** A code that signs one more computer in, for ten minutes. `code`: all that follows `vn login`. */
   "account/login_code": z.object({}),
+  /** What a phone scans to be let in, for ten minutes, and then whether one has scanned it: null until then. */
+  "account/show_scan": z.object({}),
+  "account/scanned": z.object({ key: z.string() }),
+  /** Lets in the phone that asked with this key, once the person has said yes. */
+  "account/let_in": z.object({ key: z.string() }),
   /** Whose account a login code is of, and then signing in with it. */
   "account/peek": z.object({ code: loginCode, gateway }),
   "account/join": z.object({ code: loginCode, gateway }),

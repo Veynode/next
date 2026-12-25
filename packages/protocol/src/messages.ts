@@ -1,4 +1,4 @@
-import type { MyAccount, SignedInAs } from "./account";
+import type { AskingDevice, MyAccount, SignedInAs } from "./account";
 import type { AppPage, AppResult, McpServerInfo, StoreApp } from "./apps";
 import type { ComputerUse, ComputerUseStatus, ScreenAnswer } from "./computer-use";
 import type { Computer } from "./computers";
@@ -133,6 +133,10 @@ export type Results = {
   "account/start_over": SignedInAs;
   "account/forgot": null;
   "account/login_code": { code: string; until: number };
+  /** `page`: the address that is scanned. `key`: how to ask for who has. `until`: when it is good no more. */
+  "account/show_scan": { page: string; key: string; until: number };
+  "account/scanned": AskingDevice | null;
+  "account/let_in": null;
   "account/peek": { email: string };
   "account/join": null;
   "account/change_password": null;

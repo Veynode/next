@@ -5,7 +5,7 @@ import { appsFolder, placed } from "../bench/web/app-place";
 import { isWindows } from "../programs";
 import { replaceFile } from "../store/json-file";
 import type { AskNode } from "./ask-node";
-import { isYes, type Person } from "./person";
+import { agrees, type Person } from "./person";
 
 const WHERE =
   process.platform === "darwin"
@@ -20,9 +20,7 @@ const ASKED = "app-asked.json";
 export async function wantsApp(home: string, somebody: Person | undefined): Promise<boolean> {
   const file = join(home, ASKED);
   if (!somebody || existsSync(file) || placed(appsFolder())) return false;
-  const wants = isYes(
-    await somebody.ask(`Add Veynode to ${WHERE}, to open it from there and not with this command? [y/N] `),
-  );
+  const wants = await agrees(somebody, `Add Veynode to ${WHERE}, to open it from there and not with this command?`);
   replaceFile(file, JSON.stringify({ wants }));
   if (!wants) console.log("Later you can add it in Settings, Browser");
   return wants;

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { type Device, GATEWAY, type MyAccount } from "@veynode/protocol"
 import { Button, DropdownMenuItem, Sticker } from "@veynode/ui"
-import { GlobeIcon, KeyRoundIcon, PlusIcon, UserIcon } from "lucide-react"
+import { GlobeIcon, KeyRoundIcon, PlusIcon, SmartphoneIcon, UserIcon } from "lucide-react"
 
 import { useNodes } from "../../data/node"
 import { useAppNavigator } from "../../navigation"
@@ -32,7 +32,20 @@ function SignedIn({ email, gateway, devices, here, passkeys }: MyAccount) {
           </RowActions>
         </Row>
       </Rows>
-      <Section name="Devices">
+      <Section
+        name="Devices"
+        action={
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Add your phone"
+            title="Add your phone"
+            onClick={() => navigator.openOverlay("phone")}
+          >
+            <SmartphoneIcon />
+          </Button>
+        }
+      >
         <Rows>
           {devices.map((device) => (
             <DeviceRow key={device.id} device={device} isThis={device.id === here} />

@@ -60,10 +60,17 @@ test("a script joins with a code unasked, but does not leave another account for
   expect(moves.asked.slice(2)).toEqual(["account/sign_out", "account/join"]);
 });
 
-test("nobody's no is taken for a yes", async () => {
-  const one = fake({ "account/peek": { email: "ada@example.com" } }, [""]);
-  expect(await one.login({ code })).toContain("Nothing was changed");
-  expect(one.asked).not.toContain("account/join");
+test("a person with a code is asked only before the computer leaves another account, and no is not taken for yes", async () => {
+  const peek = { "account/peek": { email: "ada@example.com" } };
+  const free = fake(peek, []);
+  expect(await free.login({ code })).toContain("in ada@example.com's account");
+  const taken = { ...peek, "account/read": { email: "bob@example.com", gateway: GATEWAY } };
+  const stays = fake(taken, [""]);
+  expect(await stays.login({ code })).toContain("Nothing was changed");
+  expect(stays.asked).not.toContain("account/sign_out");
+  const moves = fake(taken, ["y"]);
+  await moves.login({ code });
+  expect(moves.asked.slice(2)).toEqual(["account/sign_out", "account/join"]);
 });
 
 test("without a code a page hands one over, but not to a computer that is in an account already", async () => {

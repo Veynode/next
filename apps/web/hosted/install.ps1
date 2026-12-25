@@ -4,12 +4,14 @@
 #
 # It is the same program as `npm install -g @veynode/cli`, taken from npm's registry and checked against the SHA-256
 # that @veynode/cli names for it. It goes to ~\.veynode\program\<version>. The folder `current` beside that leads to it,
-# and is put into the person's own PATH, as is `bin`, for a session over SSH, which may not follow `current`. Nothing else is changed, and nobody has to be an administrator. Run it again to
-# update.
+# and is put into the person's own PATH, as is `bin`, for a session over SSH, which may not follow `current`. Nobody has
+# to be an administrator. Then it starts Veynode, which from then on starts by itself when you log in; over SSH it goes
+# on with `vn login`, whose page opens on any device. Run it again to update.
 #
 # With $env:VEYNODE_LOGIN_CODE='…' before it, it goes on with `vn login`, which starts Veynode and puts this computer
 # into the account that the code is of. The web app shows this line, with a code, where you add a computer.
 #
+# $env:VEYNODE_NO_START=1: only install it.
 # $env:VEYNODE_VERSION: another version than the latest. $env:VEYNODE_REGISTRY: a mirror of npm's registry.
 
 # In a function of its own, so that a download that breaks off does nothing and the person's terminal stays as it is.
@@ -95,14 +97,25 @@ function Install-Veynode {
 
   $vn = Join-Path $folder 'vn.exe'
   & $vn status *> $null
-  if ($LASTEXITCODE -eq 0) { Write-Host 'Veynode is running. This version starts with: vn restart' }
-  elseif (-not $env:VEYNODE_LOGIN_CODE) { Write-Host 'Start it with: vn' }
+  $isRunning = $LASTEXITCODE -eq 0
+  if ($isRunning) { Write-Host 'Veynode is running. This version starts with: vn restart' }
   if ($env:VEYNODE_LOGIN_CODE) {
     & $vn login
     $code = $LASTEXITCODE
     # It is good for one computer, and is not for what else is started here.
     $env:VEYNODE_LOGIN_CODE = $null
     if ($code -ne 0) { throw 'Veynode is installed. To try again to sign in, paste the line once more' }
+  } elseif ($isRunning) {
+    return
+  } elseif ($env:VEYNODE_NO_START) {
+    Write-Host 'Start it with: vn'
+  } elseif ($env:SSH_CONNECTION -and -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected) {
+    Write-Host 'Next, put this computer into your account, to use it from your other devices'
+    & $vn login
+    if ($LASTEXITCODE -ne 0) { throw 'Veynode is installed. To put this computer into your account: vn login' }
+  } else {
+    & $vn start
+    if ($LASTEXITCODE -ne 0) { throw 'Veynode is installed, but did not start. To try again: vn' }
   }
 }
 

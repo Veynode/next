@@ -42,16 +42,38 @@ export function besidePicture(words: string, columns: number): string {
   const said = words.split("\n");
   const drawn = picture().map((line) => " ".repeat(MARGIN) + line);
   if (columns < MARGIN + WIDTH) return words;
-  if (Math.max(...said.map((line) => line.length)) > columns - MARGIN - WIDTH - GAP || said.length > drawn.length)
+  if (
+    Math.max(...said.map((line) => Bun.stripANSI(line).length)) > columns - MARGIN - WIDTH - GAP ||
+    said.length > drawn.length
+  )
     return ["", ...drawn, "", ...said].join("\n");
   const first = Math.floor((drawn.length - said.length) / 2);
   const lines = drawn.map((line, i) => (said[i - first] ? line + " ".repeat(GAP) + said[i - first] : line));
   return ["", ...lines, ""].join("\n");
 }
 
+/** A command, and in a few words what it is for. */
+export type Hint = [command: string, use: string];
+
+/**
+ * What a person sees who has typed `vn`: few words, as nobody reads many. The address is under all of it, as it is long.
+ * `more`: what has to be said besides.
+ */
+export function welcome(title: string, hints: Hint[], page: string, more: string[], columns: number): string {
+  const width = Math.max(...hints.map(([command]) => command.length));
+  const words = [
+    `\x1b[1m${title}\x1b[0m`,
+    "",
+    ...hints.map(([command, use]) => `\x1b[36m${command.padEnd(width)}\x1b[0m  ${use}`),
+  ];
+  const under = [page, ...more].map((line) => " ".repeat(MARGIN) + line);
+  return `${besidePicture(words.join("\n"), columns).trimEnd()}\n\n${under.join("\n")}\n`;
+}
+
+/** Whether what is written here may have colours. */
+export const hasColors = (): boolean => process.stdout.isTTY && !process.env.NO_COLOR && process.env.TERM !== "dumb";
+
 /** Only for a person who looks at it: a script, a log and a terminal without colours get the words alone. */
 export function greet(words: string): string {
-  const { isTTY, columns } = process.stdout;
-  const isPlain = !isTTY || process.env.NO_COLOR || process.env.TERM === "dumb";
-  return isPlain ? words : besidePicture(words, columns);
+  return hasColors() ? besidePicture(words, process.stdout.columns) : words;
 }
