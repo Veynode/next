@@ -376,6 +376,8 @@ agent({ name: "fake" })
   ));
 `;
 
+/** Not /bin/sh: Linux has dash there, which edits no line, so nobody can see it at its prompt. */
+const LINE_SHELL = "/bin/bash";
 let home: string;
 let program: AgentProgram;
 let engineFile: string | undefined;
@@ -1255,8 +1257,8 @@ test("a turn that failed says of what, and the same is asked once more without a
 });
 
 test("where a sign-in has run out its program signs in beside the chat, and the agent starts anew for the next try", async () => {
-  const shell = process.env.SHELL;
-  process.env.SHELL = "/bin/sh";
+  const shell = process.env.SHELL ?? LINE_SHELL;
+  process.env.SHELL = LINE_SHELL;
   try {
     program.cli = join(home, "own");
     writeFileSync(program.cli, `#!/bin/sh\necho "$@" > '${join(home, "signed")}'\n`, { mode: 0o755 });
@@ -2683,8 +2685,8 @@ test("a file that is opened from an empty tab takes its place", async () => {
 });
 
 test("a terminal goes on without a page and without the node, until its session is removed", async () => {
-  const shell = process.env.SHELL;
-  process.env.SHELL = "/bin/sh";
+  const shell = process.env.SHELL ?? LINE_SHELL;
+  process.env.SHELL = LINE_SHELL;
   try {
     const page = await browser();
     const sessionId = await page.begin("hello");
@@ -2713,8 +2715,8 @@ test("a terminal goes on without a page and without the node, until its session 
 });
 
 test("a terminal goes to Global with its shell, and one that starts there is in the folder it came from", async () => {
-  const shell = process.env.SHELL;
-  process.env.SHELL = "/bin/sh";
+  const shell = process.env.SHELL ?? LINE_SHELL;
+  process.env.SHELL = LINE_SHELL;
   try {
     const [page, other] = [await browser(), await browser()];
     const to = page.hello.global!.session.id;
@@ -2752,8 +2754,8 @@ test("a terminal goes to Global with its shell, and one that starts there is in 
 });
 
 test("a session can be a terminal that starts an agent's own program once, and is there after a restart", async () => {
-  const shell = process.env.SHELL;
-  process.env.SHELL = "/bin/sh";
+  const shell = process.env.SHELL ?? LINE_SHELL;
+  process.env.SHELL = LINE_SHELL;
   try {
     const cli = join(home, "own");
     writeFileSync(cli, `#!/bin/sh\necho ran >> '${join(home, "ran")}'\necho "at $(pwd -P), it is $((20 + 22))"\n`, {
@@ -2815,8 +2817,8 @@ test("a session can be a terminal that starts an agent's own program once, and i
 });
 
 test("an install goes on over a restart of the node, and nothing that runs once it is done counts as one", async () => {
-  const shell = process.env.SHELL;
-  process.env.SHELL = "/bin/sh";
+  const shell = process.env.SHELL ?? LINE_SHELL;
+  process.env.SHELL = LINE_SHELL;
   try {
     const [begun, gate, got] = ["begun", "gate", "got"].map((name) => join(home, name)) as [string, string, string];
     program.install = `touch '${begun}'; until [ -f '${gate}' ]; do sleep 0.05; done; touch '${got}'`;

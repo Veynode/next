@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { readOutput } from "@veynode/protocol";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,6 +9,10 @@ import { TerminalClient } from "./terminal-client";
 import { Terminals } from "./terminals";
 
 const GRID = { cols: 80, rows: 24 };
+const before = process.env.SHELL ?? "/bin/bash";
+// One that edits its line: nobody can see another at its prompt, such as the dash that is /bin/sh on Linux.
+beforeAll(() => void (process.env.SHELL = "/bin/bash"));
+afterAll(() => void (process.env.SHELL = before));
 const ends: (() => void)[] = [];
 afterEach(() => ends.splice(0).forEach((end) => end()));
 

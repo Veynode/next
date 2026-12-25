@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 
 import { runOnce } from "./run-once";
 
-const before = process.env.SHELL;
+const before = process.env.SHELL ?? "/bin/sh";
 beforeAll(() => void (process.env.SHELL = "/bin/sh"));
 afterAll(() => void (process.env.SHELL = before));
 
