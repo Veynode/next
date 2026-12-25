@@ -41,6 +41,63 @@ const NEVER = [
   "The keys that open all this",
 ];
 
+/** Who answers for it. */
+const OPERATOR = "Jayden X";
+const COUNTRY = "Australia";
+
+const mail = (to: string) => <a href={`mailto:${to}@veynode.com`}>{to}@veynode.com</a>;
+
+/** Why it may be kept, as the GDPR asks, and for how long. */
+const KEPT: [what: string, why: string, until: string][] = [
+  [
+    "Your email address, the proof of your password and the locked copies of your account’s key",
+    "To give you the account you asked for (contract, Article 6(1)(b) GDPR)",
+    "Until you delete the account",
+  ],
+  [
+    "Your sign-ins, with the IP address and the kind of browser",
+    "To keep you signed in (contract), and others out of your account (legitimate interest, Article 6(1)(f))",
+    "A sign-in is no longer good after 30 days without use. Its record goes when you sign out or delete the account, if not before",
+  ],
+  [
+    "The list of your devices, with their names encrypted, and your passkeys",
+    "To let your devices find each other (contract)",
+    "Until you remove them or delete the account: then they normally go within minutes. If you delete it in the previous Veynode, a daily check clears them, once no device has connected for 31 days",
+  ],
+  [
+    "How often an IP address tried to sign in, and that a mail was sent, with the address only as a hash",
+    "To stop guessing and floods of mail (legitimate interest)",
+    "Only for the limits: these are cleared by themselves as new ones come in",
+  ],
+  [
+    "How often a wrong password was typed for an email address, and how often an IP address asked for a mail, both addresses only as a hash",
+    "To stop guessing from many places at once, and floods of mail (legitimate interest)",
+    "It counts for an hour for passwords and for a day for mails, and is then cleared as new ones come in",
+  ],
+  [
+    "Technical logs of the gateway, mostly errors",
+    "To find out what went wrong (legitimate interest)",
+    "7 days at most",
+  ],
+  [
+    "Visits to this website, counted without cookies",
+    "To see which pages help (legitimate interest)",
+    "As long as Cloudflare Web Analytics keeps them. We get counts, not who you are",
+  ],
+  [
+    "What you write to us by mail",
+    "To answer you (legitimate interest)",
+    "Until it is settled, and for as long as the law may ask for it",
+  ],
+];
+
+const RIGHTS = [
+  "Get a copy of what we have about you, also in a form that another service can read",
+  "Have it corrected or deleted",
+  "Have us stop using it for a time, or object where we name a legitimate interest",
+  "Complain to the data protection authority where you live or work",
+];
+
 const list = (all: string[]) => (
   <ul>
     {all.map((one) => (
@@ -118,8 +175,48 @@ export function Privacy() {
         trust us with that, <a href="/self-hosting">run a gateway of your own</a>. Then none of this reaches us.
       </p>
       <p>
-        You can delete your account in Settings, with your password. That signs out all your devices and deletes the
-        account. The chats stay on your computers.
+        You can delete your account in Settings, with your password and a link that we then mail you. That signs out all
+        your devices and deletes the account. The chats stay on your computers. Backups of the database are written over
+        within 30 days.
+      </p>
+      <p>
+        You need an email address and a password for an account, and no account to use Veynode on one computer. Nothing
+        about you is decided by a machine alone.
+      </p>
+
+      <h2>Why we keep it, and how long</h2>
+      <dl>
+        {KEPT.map(([what, why, until]) => (
+          <div key={what}>
+            <dt>{what}</dt>
+            <dd>{why}</dd>
+            <dd className="soft">{until}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <h2>Who is responsible</h2>
+      <p>
+        Veynode is run by {OPERATOR}, a private person in {COUNTRY}, who is the controller of this data. For anything
+        about it, write to {mail("privacy")}. If you run a gateway of your own, you are responsible for what it keeps,
+        and none of it reaches us.
+      </p>
+
+      <h2>Where it goes</h2>
+      <p>
+        Cloudflare runs the gateway, the mail and the website for us, under its{" "}
+        <a href="https://www.cloudflare.com/cloudflare-customer-dpa/">data processing addendum</a>. It works all over
+        the world, also in the United States. For data from the EU it relies on the EU–U.S. Data Privacy Framework and
+        on the standard contractual clauses of the European Commission. We look after the service from {COUNTRY},
+        outside the EU. Nobody else gets the data, unless a law forces us to hand it over.
+      </p>
+
+      <h2>Your rights</h2>
+      <p>If the GDPR or a law like it protects you, you can:</p>
+      {list(RIGHTS)}
+      <p>
+        Write to {mail("privacy")}, best from the address of your account, so that we know it is you. You get an answer
+        within a month, and it costs nothing.
       </p>
 
       <h2>This website</h2>
@@ -132,10 +229,10 @@ export function Privacy() {
       <p>
         If we ever want to know how Veynode is used, it will be off until you turn it on, and you will see what is sent
         before it is. This page will say so first. You need not take our word for any of it:{" "}
-        <a href={GITHUB}>the code is open</a>, and if you find something that is not as it says here,{" "}
-        <a href={`${GITHUB}/issues`}>tell us</a>.
+        <a href={GITHUB}>the code is open</a>, and if you find something that is not as it says here, write to{" "}
+        {mail("privacy")}. A hole in the security goes to {mail("security")}, not into a public issue.
       </p>
-      <p className="soft">Last changed on 25 December 2026.</p>
+      <p className="soft">Last changed on 26 December 2026.</p>
     </main>
   );
 }

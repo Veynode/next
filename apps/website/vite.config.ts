@@ -25,12 +25,14 @@ const out = process.env.VEYNODE_WEBSITE_OUT ?? "dist/site";
  * here would reach it.
  */
 const COMMON = ["base-uri 'none'", "form-action 'none'", "frame-ancestors 'self'"];
+const COUNTING = "https://static.cloudflareinsights.com";
 const PAGE = [
   "default-src 'none'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  "connect-src 'self'",
+  // What Cloudflare counts visits with: it puts this script into each page as it hands that out.
+  "connect-src 'self' https://cloudflareinsights.com",
   "frame-src 'self'",
   "manifest-src 'self'",
   ...COMMON,
@@ -59,7 +61,7 @@ const rule = (path: string, policy: string) => {
 /** For `_headers` of the pages in `out`. `appPolicy`: the file with that of the page an App of the demo runs in. */
 async function policiesOf(out: string, appPolicy: string): Promise<string> {
   const pages = (await readdir(out)).filter((name) => name.endsWith(".html")).map((name) => join(out, name));
-  const rules = [rule("/*", [...PAGE, `script-src 'self' ${await scriptsIn(pages)}`].join("; "))];
+  const rules = [rule("/*", [...PAGE, `script-src 'self' ${COUNTING} ${await scriptsIn(pages)}`].join("; "))];
   const demo = join(out, "demo");
   if (existsSync(join(demo, "start.html")))
     rules.push(
@@ -67,7 +69,7 @@ async function policiesOf(out: string, appPolicy: string): Promise<string> {
       rule(
         "/demo/*",
         [
-          ...PAGE.map((part) => (part.startsWith("connect-src") ? `${part} data: blob:` : part)),
+          ...PAGE.map((part) => (part.startsWith("connect-src") ? "connect-src 'self' data: blob:" : part)),
           `script-src 'self' 'wasm-unsafe-eval' ${await scriptsIn([join(demo, "start.html")])}`,
           "media-src blob:",
           "worker-src 'self'",

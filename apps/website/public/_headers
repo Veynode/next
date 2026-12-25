@@ -11,6 +11,16 @@
 /demo/*
   X-Robots-Tag: noindex
 
+# Cloudflare puts its script that counts visits into no page with `no-transform`: these are parts of another one.
+/demo/start
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/demo/tide
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/demo/app
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
 /demo/assets/*
   Cache-Control: public, max-age=3600
 
