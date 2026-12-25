@@ -170,6 +170,8 @@ const HELD_AT = 80;
 const ARROWS_MS = 200;
 /** A focus this soon after a finger or a key is theirs. The arrows are not the page's, which hears of no press. */
 const PRESSED_MS = 300;
+/** After a key that only types the page moves the focus at once, as from digit to digit of a code. An arrow comes later. */
+const TYPED_MS = 50;
 /** The height a tall field is shown to iOS with, about that of a line of text. */
 const LOW = 44;
 /** A smooth scroll to a field is over after this long. */
@@ -1013,7 +1015,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     const at = middle ? middleOf(layoutHeight()) - box.height / 2 : HELD_AT;
     const by = Math.round(at - box.top);
     if (middle ? by === 0 : by >= 0 && box.top >= 0) return false;
-    const byArrow = to > 0 && performance.now() - pressedAt > PRESSED_MS;
+    const byArrow = to > 0 && performance.now() - pressedAt > pressedFor;
     // On its way into view at once, from where it really is.
     if (byArrow) follow();
     const { transform, transition } = el.style;
@@ -1228,9 +1230,16 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   let tap: { x: number; y: number; id: number; target: EventTarget | null } | undefined;
   /** The last thing the person did, by finger or key. */
   let pressedAt = Number.NEGATIVE_INFINITY;
+  /** How long after it a focus is still taken for its doing. */
+  let pressedFor = PRESSED_MS;
   const onPress = (): void => {
     pressedAt = performance.now();
+    pressedFor = PRESSED_MS;
     release?.();
+  };
+  const onKeyDown = (e: KeyboardEvent): void => {
+    onPress();
+    if (e.key !== "Tab" && e.key !== "Enter") pressedFor = TYPED_MS;
   };
   const onPointerDown = (e: PointerEvent): void => {
     onPress();
@@ -1270,7 +1279,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   document.addEventListener("touchmove", onTouchMove, { passive: true });
   document.addEventListener("touchend", onTouchEnd, { passive: true });
   document.addEventListener("touchcancel", onTouchEnd, { passive: true });
-  document.addEventListener("keydown", onPress, { capture: true, passive: true });
+  document.addEventListener("keydown", onKeyDown, { capture: true, passive: true });
   document.addEventListener("pointerdown", onPointerDown, { passive: true });
   document.addEventListener("pointerup", onPointerUp, { passive: true });
   queue();
@@ -1299,7 +1308,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     document.removeEventListener("touchmove", onTouchMove);
     document.removeEventListener("touchend", onTouchEnd);
     document.removeEventListener("touchcancel", onTouchEnd);
-    document.removeEventListener("keydown", onPress, { capture: true });
+    document.removeEventListener("keydown", onKeyDown, { capture: true });
     document.removeEventListener("pointerdown", onPointerDown);
     document.removeEventListener("pointerup", onPointerUp);
     undoResize?.();

@@ -370,6 +370,19 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     expect(copies().length).toBe(0);
     advance(16);
     expect(second.style.transform).toBe("");
+
+    // How many copies there are for a focus this long after a key.
+    const after = (key: string, ms: number): number => {
+      first.focus();
+      advance(400);
+      first.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      advance(ms);
+      second.focus();
+      return copies().length;
+    };
+    expect(after("a", 150)).toBe(1); // an arrow right after the last letter
+    expect(after("a", 0)).toBe(0); // the page itself, which goes on to the next field
+    expect(after("Enter", 150)).toBe(0);
   });
 
   test("a field that is already near the top, or in a page that scrolls the window, is left alone", () => {
