@@ -3,6 +3,7 @@ import { bearer } from "better-auth/plugins";
 
 import type { Database } from "./database";
 import { endsBrowsers, LOGIN_CODE_OF, loginCodes, VIA } from "./login-codes";
+import { passwordTries } from "./password-tries";
 import { Refusal } from "./refusal";
 import { Roots } from "./roots";
 
@@ -82,7 +83,7 @@ export class OwnAccounts implements Accounts {
       // `freshAge`: else it would not say which sessions there are to who signed in more than a day ago.
       session: { expiresIn: 30 * DAY_S, updateAge: DAY_S, freshAge: 0, additionalFields: VIA },
       user: { deleteUser: { enabled: true, afterDelete: async ({ id }) => await onDeleted(id) } },
-      plugins: [bearer(), loginCodes(), endsBrowsers()],
+      plugins: [bearer(), loginCodes(), endsBrowsers(), passwordTries()],
       rateLimit: {
         enabled: true,
         storage: "database",
