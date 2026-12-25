@@ -21,6 +21,7 @@ html[data-stack-tight] [data-slot="chat-room"] {
    each time its height changes, and with the keyboard that would be the whole transcript. */
 [data-slot="chat-over"] {
   container-type: size;
+  contain: layout; /* a letter typed is laid out in here, and not from the top of the page */
 }
 /* Over a talk that glides, Safari draws this in a picture of its own: without the rule, one as large as the room. */
 @media (pointer: coarse) {
