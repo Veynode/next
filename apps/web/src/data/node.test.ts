@@ -16,7 +16,7 @@ import { withComing } from "@veynode/chat/log"
 
 import type { KeptTalk, KeptTalks } from "./kept-talks"
 import { NodeStore } from "./node"
-import { openAt, opensAt, readingPlace } from "./reading"
+import { opensAt, placeOf, readingPlace } from "./reading"
 
 const session: Session = {
   id: "s",
@@ -952,7 +952,6 @@ test("a session opens at an entry far up, and one that is open reads up to there
   socket!.say({ id: 1, result: { state, events: texts(9001, 600), earlier: earlier(9001) } })
   await settled()
   stop()
-  openAt("s", seq)
   await store.readAt("s", seq)
   // Its page does not show the end first.
   expect(store.session("s").readable).toBe(false)
@@ -962,10 +961,52 @@ test("a session opens at an entry far up, and one that is open reads up to there
   socket!.say({ id: socket!.sent.at(-1)!.id, result: { state, events: texts(601, 9000), earlier: earlier(601) } })
   await settled()
   expect(opensAt("s", store.session("s").timeline)).toMatchObject({ key: String(seq) })
-  openAt("s", further)
   void store.readAt("s", further)
   await settled()
   expect(socket!.sent.at(-1)).toMatchObject({ method: "session/open", params: { after: 0, from: further } })
+  readingPlace("s").onPositionChange?.(undefined)
+})
+
+test("a part of the log is not shown when the reader wants something else before it is here", async () => {
+  const { store, sockets } = setup()
+  store.subscribeSession("s", () => {})
+  const [socket] = sockets
+  const asked = () => socket!.sent.at(-1)!
+  const range = () => [seqsOf(store)[0], seqsOf(store).at(-1)]
+  socket!.hello()
+  socket!.say({ id: 1, result: { state, events: texts(9001, 600), earlier: earlier(9001) } })
+  await settled()
+
+  // They close the bar, or scroll.
+  const far = store.readAt("s", 90)
+  const first = asked()
+  expect(first.params).toMatchObject({ after: 0, from: 90 })
+  store.stay("s")
+  await settled()
+  expect(placeOf("s")).toBeUndefined()
+  // What came meanwhile is still asked for.
+  expect(asked()).toMatchObject({ method: "session/open", params: { after: 9600 } })
+  expect(asked().params).not.toMatchObject({ from: 90 })
+  socket!.say({ id: first.id, result: { state, events: texts(1, 9600) } })
+  expect(await far).toBe(false)
+  expect(range()).toEqual([9001, 9600])
+  socket!.say({ id: asked().id, result: { state, events: texts(9601, 2) } })
+  await drawn()
+  expect(range()).toEqual([9001, 9602])
+
+  // They go on to what is here, and then to another part: only that is shown.
+  const second = store.readAt("s", 90)
+  const { id: voided } = asked()
+  expect(await store.readAt("s", 9100)).toBe(true)
+  const third = store.readAt("s", 5000)
+  await settled()
+  expect(asked().params).toMatchObject({ after: 0, from: 5000 })
+  socket!.say({ id: voided, result: { state, events: texts(1, 9602) } })
+  expect(await second).toBe(false)
+  expect(range()).toEqual([9001, 9602])
+  socket!.say({ id: asked().id, result: { state, events: texts(4801, 4802), earlier: earlier(4801) } })
+  expect(await third).toBe(true)
+  expect(range()[0]).toBe(4801)
   readingPlace("s").onPositionChange?.(undefined)
 })
 

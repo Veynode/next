@@ -36,9 +36,15 @@ export function readingPlace(sessionId: string, onEnd?: () => void): ReadingPlac
 /** Below the title bar, with a little of what is before it. */
 const TOP = 96
 
-/** Where a session is to open: at this entry of its log. */
-export function openAt(sessionId: string, seq: number): void {
-  places.set(sessionId, { key: String(seq), top: TOP, seen: undefined, seq })
+/** Where a session is to open: at this entry of its log. Returns what takes that back, unless they are elsewhere by then. */
+export function openAt(sessionId: string, seq: number): () => void {
+  const [before, place] = [places.get(sessionId), { key: String(seq), top: TOP, seen: undefined, seq }]
+  places.set(sessionId, place)
+  return () => {
+    if (places.get(sessionId) !== place) return
+    if (before) places.set(sessionId, before)
+    else places.delete(sessionId)
+  }
 }
 
 /** What was said with this entry: that may be a piece in the middle of it. */

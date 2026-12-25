@@ -3,7 +3,8 @@ import { type RefObject, useEffect, useMemo } from "react"
 
 /** Finds what is to be seen in a row that is drawn, such as a word. Undefined when it is not there, or not yet. */
 export type PlaceInRow = (row: HTMLElement) => Range | undefined
-export type GoTo = (id: string, place?: PlaceInRow) => void
+/** Returns what ends it: nothing is brought into view any more, and a reader who is at the end follows it again. */
+export type GoTo = (id: string, place?: PlaceInRow) => () => void
 
 /** So long a row may take to come, and what is in it to be drawn. */
 const LONGEST = 2000
@@ -84,9 +85,10 @@ export function useGoTo({ area, list, align = "start" }: GoToOptions) {
         // Of a row that is higher than the view its top is enough.
         if (at.top >= seen.top && (isRow ? at.top < seen.bottom - AIR : at.bottom <= seen.bottom)) return
         const to = seen.top + (isRow ? AIR : (seen.bottom - seen.top) / 3)
+        const before = view.scrollTop
         list.current?.hold(el, at.top - to)
-        // At an end of the talk it cannot go so far, and stays where it is then.
-        list.current?.hold(el)
+        // At an end of the talk it cannot go so far, and stays where it is then. A reader who was there goes on with it.
+        list.current?.hold(view.scrollTop === before ? null : el)
       }
       let until = performance.now() + LONGEST
       let isThere = false
@@ -119,8 +121,12 @@ export function useGoTo({ area, list, align = "start" }: GoToOptions) {
       }
       look()
     }
-    return { go, stop }
+    const leaveOff = () => {
+      stop()
+      list.current?.hold(null)
+    }
+    return { go, stop, leaveOff }
   }, [area, list, align])
   useEffect(() => going.stop, [going])
-  return going.go
+  return going
 }

@@ -12,12 +12,14 @@ import { markWords, rangesIn } from "../../../shell/marks"
 import { findQuery } from "../queries"
 import { beginAt, lastSaid, outOfView, stepFrom } from "./find-steps"
 import { closeFind, type Finding } from "./finding"
-import { goToEntry, rowOfEntry } from "./go-to-entry"
+import { goToEntry, rowOfEntry, stayIn } from "./go-to-entry"
 
 /** Until the person has stopped typing. */
 const TYPING_MS = 150
 const ROWS = `[data-row]:not(${DRAWN_AHEAD})`
 const TALK = '[data-slot="transcript-viewport"]'
+/** With the button that goes to its end. */
+const AROUND_TALK = '[data-slot="transcript"]'
 /** What the reader does in the talk by themselves. */
 const ACTS = ["wheel", "touchmove", "pointerdown", "keydown"] as const
 
@@ -84,13 +86,15 @@ export function FindInTalk({
     const el = box.current
     if (!el) return
     const act = ({ target }: Event) => {
-      if (target instanceof Element && target.closest(TALK)) reader.current = undefined
+      if (!(target instanceof Element && target.closest(AROUND_TALK))) return
+      reader.current = undefined
+      there.stay(sessionId)
     }
     for (const name of ACTS) el.addEventListener(name, act, { passive: true, capture: true })
     return () => {
       for (const name of ACTS) el.removeEventListener(name, act, { capture: true })
     }
-  }, [box])
+  }, [box, there, sessionId])
   const readerAt = () => {
     const talk = box.current?.querySelector(TALK)
     if (!talk) return Infinity
@@ -99,6 +103,13 @@ export function FindInTalk({
     const { items, later = Infinity } = there.session(sessionId).timeline
     return (items.find(({ id }) => id === below?.dataset.row)?.seq ?? later) - 1
   }
+
+  /** What the person wants last counts: other words and closing the bar end a step that is still on its way. */
+  const stay = () => {
+    waiting.current = undefined
+    stayIn(sessionId)
+  }
+  useEffect(() => () => stayIn(sessionId), [sessionId])
 
   /** `index`: to that one of its words. Without it to the first, unless the reader is to stay where some are seen. */
   const goTo = (seq: number, index?: number, stays = false) => {
@@ -180,7 +191,10 @@ export function FindInTalk({
           inColumn
           label="Find in chat"
           text={text}
-          onText={setText}
+          onText={(next) => {
+            stay()
+            setText(next)
+          }}
           found={found && { count: found.length, at: Math.max(at, 0) + 1, more: data?.more }}
           onStep={step}
           onClose={close}

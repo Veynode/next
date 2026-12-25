@@ -56,7 +56,7 @@ export function FindInFile({ file, showsLines, area, list, asked, onClose }: Fin
     const place = inLines.places[at]
     return place?.line === lineOf(row) && place.nth
   })
-  const goToRow = useGoTo({ area, list, align: "center" })
+  const going = useGoTo({ area, list, align: "center" })
   /** Where it was last. With other letters it goes on from there. */
   const last = useRef<{ line: number; from: number } | Range>(undefined)
   const goTo = (index: number) => {
@@ -64,7 +64,7 @@ export function FindInFile({ file, showsLines, area, list, asked, onClose }: Fin
     const place = inLines?.places[index]
     if (place) {
       last.current = place
-      goToRow(String(place.line), (row) => {
+      going.go(String(place.line), (row) => {
         const words = row.querySelector(LINES)
         return words ? rangesIn(words, [sought])[place.nth] : undefined
       })

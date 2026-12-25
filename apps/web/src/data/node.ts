@@ -284,8 +284,11 @@ export class NodeStore {
   hasEntry(sessionId: string, seq: number): boolean {
     return this.#sessions.hasEntry(sessionId, seq)
   }
-  readAt(sessionId: string, seq: number): Promise<void> {
+  readAt(sessionId: string, seq: number): Promise<boolean> {
     return this.#sessions.readAt(sessionId, seq)
+  }
+  stay(sessionId: string): void {
+    this.#sessions.stay(sessionId)
   }
   seesEnd(sessionId: string, sees: boolean): void {
     this.#sessions.seesEnd(sessionId, sees)
