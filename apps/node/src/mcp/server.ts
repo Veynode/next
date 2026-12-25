@@ -1,12 +1,13 @@
 import type { CallToolResult, Client, StreamableHTTPClientTransport, Tool } from "@modelcontextprotocol/client";
 import type { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import type { AppCsp, AppEntry, AppResult, McpServerConfig, McpServerInfo } from "@veynode/protocol";
+import type { AppCsp, AppEntry, AppResult, FileApp, McpServerConfig, McpServerInfo } from "@veynode/protocol";
 import { homedir } from "node:os";
 
 import { version } from "../../package.json";
 import { endTree, isWindows, withSearchPath } from "../programs";
 import type { AppView } from "../store/session-store";
 import { wordsOf } from "./config";
+import { FILE_APPS, filesOf } from "./file-apps";
 import { iconOf } from "./logo";
 import type { SignIn } from "./sign-in";
 
@@ -35,7 +36,9 @@ export type McpServerOptions = {
   switchedOff?: boolean | undefined;
   /** What the person can open of it by themselves, as it was known last, and what keeps it when it is another. */
   entries?: AppEntry[] | undefined;
-  keepEntries?: ((entries: AppEntry[]) => void) | undefined;
+  /** And with a file. */
+  opens?: FileApp[] | undefined;
+  keepEntries?: ((known: { entries: AppEntry[]; opens: FileApp[] }) => void) | undefined;
   /** The same of its own icon. Null: it has none. */
   logo?: string | null | undefined;
   keepLogo?: ((logo: string | null) => void) | undefined;
@@ -59,6 +62,7 @@ export class McpServer {
   #closed = false;
   #switchedOff: boolean;
   #entries: AppEntry[];
+  #opens: FileApp[];
   readonly #keepEntries: McpServerOptions["keepEntries"];
   #logo: string | null | undefined;
   readonly #keepLogo: McpServerOptions["keepLogo"];
@@ -77,6 +81,7 @@ export class McpServer {
     this.#idleMs = options.idleMs;
     this.#switchedOff = options.switchedOff ?? false;
     this.#entries = options.entries ?? [];
+    this.#opens = options.opens ?? [];
     this.#keepEntries = options.keepEntries;
     this.#logo = options.logo;
     this.#keepLogo = options.keepLogo;
@@ -91,6 +96,7 @@ export class McpServer {
       error: this.#error,
       ...(this.#switchedOff && { switchedOff: true }),
       ...(this.#entries.length > 0 && { entries: this.#entries }),
+      ...(this.#opens.length > 0 && { opens: this.#opens }),
       ...(this.signIn?.needsClient && { needsClient: this.signIn.back }),
     };
   }
@@ -146,9 +152,11 @@ export class McpServer {
     const entries = tools
       .filter(isEntry)
       .map((tool) => ({ tool: tool.name, title: titleOf(tool), alone: mayBeAlone(tool) }));
-    if (!Bun.deepEquals(entries, this.#entries)) {
+    const opens = tools.flatMap(opensOf);
+    if (!Bun.deepEquals([entries, opens], [this.#entries, this.#opens])) {
       this.#entries = entries;
-      this.#keepEntries?.(entries);
+      this.#opens = opens;
+      this.#keepEntries?.({ entries, opens });
       this.#onChange();
     }
     return tools;
@@ -236,7 +244,9 @@ export class McpServer {
     const client = new Client(
       { name: "veynode", title: "Veynode", version },
       {
-        capabilities: { extensions: { [UI]: { mimeTypes: [APP_HTML] } } },
+        capabilities: {
+          extensions: { [UI]: { mimeTypes: [APP_HTML] }, ...FILE_APPS },
+        },
         // Most servers still speak an older revision than the agents do. This one speaks both. To find out, a second
         // process is started: not for ours, which is known.
         versionNegotiation: { mode: this.#isOwn ? "legacy" : "auto" },
@@ -332,9 +342,17 @@ export function viewOf({ _meta }: Tool): string | undefined {
   return typeof uri === "string" && uri.startsWith("ui://") ? uri : undefined;
 }
 
+/** The files its App opens. */
+export const opensOf = (tool: Tool): FileApp[] =>
+  viewOf(tool)
+    ? filesOf(tool).map(({ title, extensions }) => ({ tool: tool.name, title: title ?? titleOf(tool), extensions }))
+    : [];
+
 /** Whether a tool is for the agent, or for the Apps of its server. Both, when it does not say. */
-export function isFor(who: "model" | "app", { _meta }: Tool): boolean {
-  const { visibility } = record(_meta?.ui);
+export function isFor(who: "model" | "app", tool: Tool): boolean {
+  // Only the person opens a file, whatever else it says.
+  if (who === "model" && opensOf(tool).length > 0) return false;
+  const { visibility } = record(tool._meta?.ui);
   return !Array.isArray(visibility) || visibility.includes(who);
 }
 

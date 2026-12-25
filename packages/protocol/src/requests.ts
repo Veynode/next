@@ -311,8 +311,18 @@ const requestSchemas = {
     /** Each is a new one, but not for a page that has a tab. Without `url` the person says it there. */
     z.object({ sessionId, kind: z.literal("web"), url: webAddress.optional(), instead }),
     z.object({ sessionId, kind: z.literal("app"), appId }),
-    /** One of a server's `entries`: its tool is called, without arguments, and the tab is there when that is done. */
-    z.object({ sessionId, kind: z.literal("entry"), server: serverName, tool: z.string().min(1), instead }),
+    /**
+     * One of a server's `entries`: its tool is called, without arguments, and the tab is there when that is done. With
+     * `file`, a path, one of its `opens`: that App is given the file, and takes the place of one that shows it already.
+     */
+    z.object({
+      sessionId,
+      kind: z.literal("entry"),
+      server: serverName,
+      tool: z.string().min(1),
+      file: z.string().min(1).optional(),
+      instead,
+    }),
     /**
      * `for`: what lets Veynode's own browser start stands behind the prompt, for the person to run. `signsInTo`: the
      * own program of that agent signs in there at once, as a `Failure` says it can.

@@ -208,6 +208,7 @@ export function rowsOf(timeline: Timeline): Row[] {
     // The question is drawn in the place of the call that asks it.
     if (item.kind === "tool" && asked.has(item.id)) continue
     if (item.kind === "notice" && item.past) continue
+    if (item.kind === "tool" && item.forFile) continue
     // However deep subagents go, their work is one list under the first.
     let root = item
     for (let up = item.parent; up !== undefined; up = root.parent) {

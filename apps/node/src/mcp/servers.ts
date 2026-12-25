@@ -223,7 +223,8 @@ export class McpServers {
     return new McpServer(name, config, () => this.#tell("status"), {
       switchedOff: config.switchedOff,
       entries: config.entries,
-      keepEntries: (entries) => this.#store.change(name, { entries }),
+      opens: config.opens,
+      keepEntries: (known) => this.#store.change(name, known),
       logo: config.logo,
       keepLogo: (logo) => this.#store.change(name, { logo }),
       ...(isRemote ? {} : { idleMs: IDLE_MS }),

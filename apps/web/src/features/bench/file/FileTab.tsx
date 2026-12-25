@@ -12,6 +12,7 @@ import { AddToContext } from "./AddToContext"
 import { FileBar, type FileProps } from "./FileBar"
 import { FileMedia } from "./FileMedia"
 import { FilePicture } from "./FilePicture"
+import { OpenWith } from "./OpenWith"
 import { noPreview } from "./no-preview"
 import { SaveFile } from "./SaveFile"
 import { tooLarge } from "./saved-as"
@@ -30,6 +31,7 @@ export function FileTab(props: FileProps) {
     ...props,
     end: (
       <>
+        {isShown && <OpenWith {...saving} />}
         {isShown && <SaveFile {...saving} />}
         {/* A session that is a terminal has nobody to tell. */}
         {session.agent !== undefined && <AddToContext sessionId={session.id} path={path} />}
@@ -50,7 +52,10 @@ export function FileTab(props: FileProps) {
       <>
         <FileBar {...file} />
         <Empty title={[noPreview(data, path), limit].filter(Boolean).join(". ")}>
-          <SaveFile {...saving} isMain />
+          <div className="flex max-w-full flex-wrap justify-center gap-2">
+            <OpenWith {...saving} isMain />
+            <SaveFile {...saving} isMain />
+          </div>
         </Empty>
       </>
     )

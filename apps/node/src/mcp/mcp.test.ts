@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import type { Method, NodeMessage, Params, Results, SessionEntry, SessionEvent } from "@veynode/protocol";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -42,6 +52,10 @@ const tools = [
   tool("look", { annotations: { readOnlyHint: true }, _meta: { ui: { visibility: ["app"] } } }),
   tool("secret", { _meta: { ui: { visibility: ["model"] } } }),
   tool("overview", { title: "Overview", _meta: ui({ visibility: ["app"], entrypoints: [null, { type: "thread" }] }) }),
+  tool("list", {
+    inputSchema: { type: "object", properties: { file: { type: "object" } }, required: ["file"] },
+    _meta: { ...ui(), "com.google.antigravity/ui": { entrypoints: [{ type: "file", title: "Price list", extensions: ["PRC"] }] } },
+  }),
   tool("asks", {
     inputSchema: { type: "object", required: ["a"] },
     _meta: ui({ visibility: ["app"], entrypoints: [{ type: "global" }] }),
@@ -474,6 +488,77 @@ test("the person opens an App by themselves where its server declares it, and no
   await node.stop();
   node = start();
   expect(await (await browser()).find(known)).toMatchObject({ entries, status: "off" });
+});
+
+test("the person opens a file in an App that says it can, which gets what is in it and not where it is", async () => {
+  const { ask, find, turn } = await browser();
+  const chat = async () => {
+    const { id: sessionId, cwd } = await ask("session/create", { agent: "fake", config: {} });
+    await ask("session/open", { sessionId, after: 0 });
+    return { sessionId, cwd, tools: await turn(sessionId, "tools") };
+  };
+  await addPrices(ask);
+  const opens = [{ tool: "list", title: "Price list", extensions: [".prc"] }];
+  await find((heard) => ("event" in heard && heard.event === "servers" && heard.servers[0]?.opens ? true : undefined));
+  const other = await chat();
+  const { sessionId, cwd, tools } = await chat();
+  expect(tools).not.toContain("list");
+  const path = join(cwd, "May #1.PRC");
+  const large = join(cwd, "large.prc");
+  const elsewhere = join(home, "elsewhere.prc");
+  for (const [at, text] of [
+    [path, "first"],
+    [join(cwd, "a.txt"), "text"],
+    [elsewhere, "secret"],
+  ] as const)
+    writeFileSync(at, text);
+  writeFileSync(large, Buffer.alloc(10 * 1024 * 1024 + 1));
+
+  const open = (file: string) => ask("bench/open", { sessionId, kind: "entry", server: "prices", tool: "list", file });
+  expect(await refusal(open("a.txt"))).toContain("does not have this App");
+  expect(await refusal(open(large))).toContain("limit of 10 MiB");
+  expect(await refusal(open(elsewhere))).toContain("outside the chat's folder");
+  expect(await refusal(open("gone.prc"))).toContain("not there any more");
+
+  const stateOf = async (id: string) => ask("session/open", { sessionId: id, after: 0 });
+  const before = await open("May #1.PRC");
+  const tab = await open(path);
+  const { state, events } = await stateOf(sessionId);
+  // The second time it is in the place of the first.
+  expect(before).not.toBe(tab);
+  expect(state.bench.tabs).toMatchObject([{ id: tab, kind: "app", title: "May #1.PRC" }]);
+  const app = events.flatMap((one) => (one.type === "app" ? [one.app] : [])).at(-1)!;
+  const { file } = app.input as { file: { name: string; resourceUri: string } };
+  expect(file.name).toBe("May #1.PRC");
+  expect(file.resourceUri).toMatch(/^antigravity-file:\/\/[0-9a-f-]{36}\/May%20%231\.PRC$/);
+  const { type: _, ...result } = events.findLast(({ type }) => type === "app_result")!;
+  expect(JSON.stringify([app.input, result])).not.toContain(cwd);
+
+  const read = async (at: string) => {
+    const { contents } = await ask("app/read", { sessionId: at, appId: app.id, uri: file.resourceUri });
+    return (contents as { blob: string }[]).map(({ blob }) => Buffer.from(blob, "base64").toString());
+  };
+  expect(await read(sessionId)).toEqual(["first"]);
+  writeFileSync(path, "second");
+  expect(await read(sessionId)).toEqual(["second"]);
+  // Every other address is its server's.
+  expect(await ask("app/read", { sessionId, appId: app.id, uri: `${file.resourceUri}x` })).toMatchObject({
+    contents: [{ text: "<p>Prices</p>" }],
+  });
+  await ask("bench/send", { sessionId, tabId: tab, to: other.sessionId });
+  expect(await read(other.sessionId)).toEqual(["second"]);
+  // What is put there later may lead out of the folder.
+  unlinkSync(path);
+  symlinkSync(elsewhere, path);
+  expect(await refusal(read(other.sessionId))).toContain("not there any more");
+
+  // It is known without starting the server.
+  await node.stop();
+  node = start();
+  const hello = await (
+    await browser()
+  ).find((heard) => ("event" in heard && heard.event === "hello" ? heard : undefined));
+  expect(hello.servers[0]).toMatchObject({ opens, status: "off" });
 });
 
 test("an App that starts with the call that brought it gets its result, and nothing runs again", async () => {

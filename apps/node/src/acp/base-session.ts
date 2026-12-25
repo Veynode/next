@@ -155,6 +155,11 @@ export abstract class BaseSession {
     );
     this.apps = new SessionApps(servers, {
       where: { folder: cwd, alone: noFolder === true },
+      fileAt: async (path) => {
+        const at = resolve(cwd, path);
+        if (!(await this.mayRead(at))) throw new Error("This file is outside the chat's folder");
+        return realPath(at);
+      },
       events: (...types) => this.events.only(types),
       log: (entry) => this.log(entry),
       ask: (toolCall, options, signal) => this.askForApp(toolCall, options, signal),

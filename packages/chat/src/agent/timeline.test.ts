@@ -495,6 +495,13 @@ test("an App that the person opened does not run in the conversation, nor end th
   expect(lastApp(cutAfter(all, 1))).toMatchObject({ id: "a1" })
 })
 
+test("an App opened for a file has no card, however often, and its tab still finds it", () => {
+  const opened = (id: string): SessionEntry => ({ type: "app", app: { ...priceApp, id, file: "/work/a.prc" } })
+  const all = read(prompt, say("One"), end, opened("a2"), opened("a3"))
+  expect(all.items.flatMap((item) => (item.kind === "tool" && item.app ? [item.app.id] : []))).toEqual(["a2", "a3"])
+  expect(rowsOf(all).map(({ item }) => item.kind)).toEqual(["prompt", "text"])
+})
+
 test.each([{ app: "a1" }, { server: "dice" }])("what %p asks outlives the turn, but not the node", (veynode) => {
   const toolCall = { toolCallId: "x", title: "Price preview: Apply", _meta: { veynode } }
   const asks: SessionEntry = { type: "permission", requestId: "r", toolCall, options: [] }

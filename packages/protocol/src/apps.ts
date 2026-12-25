@@ -16,6 +16,13 @@ export type OwnApp = (typeof OWN_APPS)[number];
  */
 export type AppEntry = { tool: string; title: string; alone?: boolean };
 
+/** A tool whose App shows files with these endings, in lower case and with their dot: its server says so. */
+export type FileApp = { tool: string; title: string; extensions: string[] };
+/** An App has all of a file at once. */
+export const MOST_APP_FILE = 10 * 1024 * 1024;
+export const opensFile = ({ extensions }: FileApp, path: string): boolean =>
+  extensions.some((ending) => path.toLowerCase().endsWith(ending));
+
 /** An MCP server the person added. Every agent on this computer gets it, through the node. */
 export type McpServerInfo = {
   name: string;
@@ -30,6 +37,8 @@ export type McpServerInfo = {
   switchedOff?: boolean | undefined;
   /** As far as is known: it says so when it is asked for its tools. */
   entries?: AppEntry[] | undefined;
+  /** The same for files. */
+  opens?: FileApp[] | undefined;
   /**
    * Its service only signs people in to apps it knows. The person has to make one there, for this address, and give its
    * client ID with `server/sign_in`.
@@ -69,6 +78,8 @@ export type AppCall = {
   /** Names the page among those kept with the session. */
   view: string;
   input: Record<string, unknown>;
+  /** The path of the file it was opened for. The App itself does not get it. */
+  file?: string | undefined;
 };
 
 /** A tool's result, as MCP has it. The App reads it, Veynode does not. */

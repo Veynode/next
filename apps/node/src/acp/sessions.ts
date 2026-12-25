@@ -473,7 +473,12 @@ export class Sessions {
       bench.open({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }, instead);
     if (params.kind === "app") return show(params.appId);
     if (params.kind === "web") return bench.openWeb(params.url, params.instead);
-    return apps.open(params.server, params.tool).then((appId) => show(appId, params.instead));
+    return apps.open(params.server, params.tool, params.file).then((appId) => {
+      const before = bench.all.find((tab) => tab.kind === "app" && apps.isAgain(appId, tab.appId));
+      // The file may be another by now. It stays where the person has it.
+      if (before) bench.change(before.id, () => ({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }));
+      return show(appId, params.instead);
+    });
   }
 
   /**

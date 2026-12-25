@@ -181,6 +181,8 @@ export type ToolItem = Base & {
   app?: ChatApp | undefined
   /** The person opened that App by themselves: no call of the agent's brought it. */
   byPerson?: boolean | undefined
+  /** To look at a file: that one's page opens it again, so it has no card here. */
+  forFile?: boolean | undefined
   /** The App that did it, and not the agent. */
   byApp?: string | undefined
   /** It does not end with the turn. */
@@ -535,7 +537,7 @@ function add(timeline: Growing, event: SessionEvent): void {
       })
     }
     case "app": {
-      const { id, toolCallId, title, server, input, tool: name } = event.app
+      const { id, toolCallId, title, server, input, tool: name, file } = event.app
       // The agent's call may come after its App, and then finds it here.
       const step = { toolCallId: toolCallId ?? id, title }
       if (placeOf(timeline, step.toolCallId) < 0) tool(timeline, step, base, event.at)
@@ -545,6 +547,7 @@ function add(timeline: Growing, event: SessionEvent): void {
               ...item,
               app: { id, title, server, input, call: { id: item.id, tool: name } },
               ...(toolCallId === undefined && { byPerson: true }),
+              ...(file !== undefined && { forFile: true }),
             }
           : undefined,
       )
