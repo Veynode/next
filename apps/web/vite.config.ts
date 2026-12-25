@@ -73,6 +73,57 @@ const firstScript: Plugin = {
   },
 }
 
+/**
+ * Has the documents that a wide screen opens on Overview name the code of it: that is asked for together with the
+ * first script then, and not after it. A phone never shows that page, and does without.
+ */
+const wideHome: Plugin = (() => {
+  let script = ""
+  return {
+    name: "veynode:wide-home",
+    enforce: "post",
+    apply: "build",
+    generateBundle(_, bundle) {
+      if (this.environment.name !== "client") return
+      const chunks = Object.values(bundle).filter((file) => file.type === "chunk")
+      const filesOf = (name: string, found = new Set<string>()): Set<string> => {
+        const chunk = bundle[name]
+        if (chunk?.type !== "chunk" || found.has(name)) return found
+        found.add(name)
+        chunk.imports.forEach((other) => filesOf(other, found))
+        return found
+      }
+      const first = new Set(chunks.filter(({ isEntry }) => isEntry).flatMap(({ fileName }) => [...filesOf(fileName)]))
+      const page = chunks.find(({ facadeModuleId }) => facadeModuleId?.endsWith("/overview/OverviewPage.tsx"))
+      if (!page) return this.error("Overview has no script of its own: see src/routes/overview.tsx")
+      const names = [...filesOf(page.fileName)].filter((name) => !first.has(name))
+      const styles = names.flatMap((name) => {
+        const chunk = bundle[name]
+        return chunk?.type === "chunk" ? [...(chunk.viteMetadata?.importedCss ?? [])] : []
+      })
+      const { base } = this.environment.config
+      const files = JSON.stringify([...names, ...new Set(styles)].map((name) => base + name))
+      // `md` of the styles, from which on there is a list beside the page. Browsers do not heed `media` on such a link.
+      // `crossOrigin` as Vite asks for the styles, or they come twice.
+      script = `if(matchMedia("(min-width:768px)").matches)for(const href of ${files})document.head.append(Object.assign(document.createElement("link"),href.endsWith(".css")?{rel:"preload",as:"style",crossOrigin:"",href}:{rel:"modulepreload",href}))`
+    },
+    buildApp: {
+      // As in `policy`: the pages are written before.
+      order: "post",
+      async handler({ environments }) {
+        const out = environments.client!.config.build.outDir
+        for (const page of ["index.html", "overview/index.html"]) {
+          const file = join(out, page)
+          await writeFile(
+            file,
+            (await readFile(file, "utf8")).replace("</head>", () => `<script>${script}</script></head>`),
+          )
+        }
+      },
+    },
+  }
+})()
+
 const WORKER = new URL("./src/router/service-worker.ts", import.meta.url)
 /** What is behind `HOSTED`: a computer's page never loads it (src/data/hosted.ts). */
 const ONLY_GATEWAY = /\/src\/(data\/far|features\/gate)\//
@@ -234,6 +285,7 @@ export default defineConfig({
     reloadOnRouteChange,
     oneVite,
     firstScript,
+    wideHome,
     serviceWorker,
     policy,
   ],
