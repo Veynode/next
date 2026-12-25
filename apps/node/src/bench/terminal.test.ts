@@ -57,6 +57,21 @@ test("a page that comes back goes on where it was, and a new one sees what there
   expect(other.got.some(({ answers }) => answers)).toBe(false);
 });
 
+test("a page gets what was printed with the size it was printed in, and the size of now at the end", async () => {
+  const terminal = start();
+  const first = page(terminal, { cols: 40 });
+  first.type("echo nar''row\n");
+  await first.until(() => first.text().includes("narrow"));
+  first.resize({ cols: 90, rows: 24 });
+  first.type("echo wi''de\n");
+  await first.until(() => first.text().includes("wide"));
+  first.resize({ cols: 100, rows: 24 });
+  const other = page(terminal, { cols: 100 });
+  await other.until(() => other.got.at(-1)!.cols === 100);
+  const sizeOf = (word: string) => other.got.find(({ bytes }) => Buffer.from(bytes).includes(word))!.cols;
+  expect([sizeOf("narrow"), sizeOf("wide")]).toEqual([40, 90]);
+});
+
 test("it is as large as where it was typed in last, and that page alone answers its programs", async () => {
   const terminal = start();
   const wide = page(terminal, { cols: 120, rows: 40 });

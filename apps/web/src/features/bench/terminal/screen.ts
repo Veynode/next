@@ -7,6 +7,7 @@ import type { TerminalOutput } from "@veynode/protocol"
 import type { Grid, Terminal, TerminalScreen } from "../../../data/terminals"
 import { Finger } from "./finger"
 import { HeldText } from "./held-text"
+import { KeptRows } from "./kept-rows"
 import { tellMovedRows } from "./moved-rows"
 import { usedRows } from "./used-rows"
 import { drag, follow } from "./window"
@@ -37,6 +38,7 @@ export class Screen implements TerminalScreen {
   readonly #terminal: Terminal
   readonly #element = document.createElement("div")
   readonly #core: GhosttyCore
+  readonly #rows: KeptRows
   readonly #resized = new ResizeObserver(() => this.#fitSoon())
   #wterm: WTerm | undefined
   #host: HTMLElement | undefined
@@ -89,6 +91,7 @@ export class Screen implements TerminalScreen {
   constructor(terminal: Terminal, core: GhosttyCore) {
     this.#terminal = terminal
     this.#core = core
+    this.#rows = new KeptRows(core)
     tellMovedRows(core)
     terminal.screen = this
     // Kept as it goes: when the page lets go of the element, it has lost its place already.
@@ -180,7 +183,10 @@ export class Screen implements TerminalScreen {
     this.#answers = prints && output.answers
     try {
       if (output.cols !== wterm.cols || output.rows !== wterm.rows) this.#resize(wterm, output)
-      if (prints) wterm.write(output.bytes)
+      if (prints) {
+        this.#rows.makeRoom(output.bytes)
+        wterm.write(output.bytes)
+      }
     } finally {
       this.#printing = false
     }
@@ -449,7 +455,7 @@ export class Screen implements TerminalScreen {
   /** It goes on at its end only if it is there now. */
   #resize(wterm: WTerm, { cols, rows }: Grid): void {
     this.#stayAtEnd()
-    wterm.resize(cols, rows)
+    this.#rows.resize(() => wterm.resize(cols, rows))
   }
 
   #fullChanged(): void {
