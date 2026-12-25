@@ -38,7 +38,7 @@ export function SignInTab({ session, tab, signIn }: { session: Session; tab: Ben
       <Empty title={is === "done" ? `Signed in to ${name}` : `Not signed in to ${name}`}>
         <div className="flex gap-2">
           {is === "over" && server?.status === "sign_in" && whyNoSignIn(place) === undefined && (
-            <Button busy={again.isPending} onClick={() => again.signInAgain(server, tab.id)}>
+            <Button busy={again.isPending} onClick={() => again.signInAgain(name, tab.id)}>
               Sign in again
             </Button>
           )}

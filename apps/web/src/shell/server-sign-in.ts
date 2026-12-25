@@ -34,6 +34,13 @@ export const cameFromOf = (tabId: string): string | undefined => cameFrom.get(ta
 /** The same, of the sign-in that the dialog for a client is open for. */
 let clientFrom: Asked["from"]
 
+/** Whether the person is at it in a tab there, on whichever device they began. */
+const goesOn = ({ isHere, view }: Place, server: string): boolean =>
+  !isHere &&
+  view.global?.bench.tabs.some(
+    (tab) => tab.kind === "web" && tab.signIn?.server === server && tab.signIn.is === "going",
+  ) === true
+
 /** Signs in to a server of any computer. */
 function useSigningIn(options: { onSuccess?: () => void } = {}) {
   const navigator = useAppNavigator()
@@ -78,12 +85,10 @@ function useSigningIn(options: { onSuccess?: () => void } = {}) {
     },
     ...options,
   })
-  const here = () => {
+  const signIn = (place: Place, { name, needsClient }: Server) => {
     const { stack, overlays, url } = navigator.getState()
-    return !stack.some(isGlobal) || overlays.length > 0 ? url : undefined
-  }
-  const signIn = (place: Place, { name, needsClient }: Server, from = here()) => {
-    if (needsClient === undefined) mutate({ place, name, from })
+    const from = !stack.some(isGlobal) || overlays.length > 0 ? url : undefined
+    if (needsClient === undefined || goesOn(place, name)) mutate({ place, name, from })
     else askClient(place, name, from)
   }
   return { ...signing, signIn, mutate }
@@ -99,8 +104,8 @@ export function useServerSignIn(place: Place | undefined, options?: { onSuccess?
     ...signing,
     signIn: (server: Server) => place && signIn(place, server),
     signInAs: (name: string, client: NonNullable<Client>) => mutate({ place, name, client, from: clientFrom }),
-    /** After one in that tab came to nothing. */
-    signInAgain: (server: Server, tabId: string) => place && signIn(place, server, cameFrom.get(tabId)),
+    /** After one in that tab came to nothing. The computer still has the client, if there was one. */
+    signInAgain: (name: string, tabId: string) => mutate({ place, name, from: cameFrom.get(tabId) }),
   }
 }
 

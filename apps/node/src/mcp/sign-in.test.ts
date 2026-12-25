@@ -238,6 +238,7 @@ test("a tab of a sign-in is over when its time is, and one with a client begins 
   expect(await tabs.open({ name: "notes" })).toBeNull();
   expect(now()).toEqual([]);
   const first = await tabs.open({ name: "notes", client: { id: "wrong" } });
+  expect(await tabs.open({ name: "notes" })).toBe(first);
   jest.useFakeTimers();
   try {
     expect(await tabs.open({ name: "notes", client: { id: "mine" } })).not.toBe(first);
@@ -245,6 +246,9 @@ test("a tab of a sign-in is over when its time is, and one with a client begins 
     expect(now()[0]!.url).toContain("client_id=mine");
     jest.advanceTimersByTime(BEGUN_MS);
     expect(now()).toEqual([{ url: "", is: "over" }]);
+    // Again with the client it has.
+    await tabs.open({ name: "notes" });
+    expect(now()[0]!.url).toContain("client_id=mine");
   } finally {
     jest.useRealTimers();
   }
