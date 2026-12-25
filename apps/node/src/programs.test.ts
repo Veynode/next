@@ -1,5 +1,5 @@
 import { afterEach, expect, jest, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -53,8 +53,14 @@ test.skipIf(process.platform !== "win32")(
       // Everyone, whatever they are called there.
       icacls(folder, "/grant", "*S-1-1-0:(OI)(CI)R");
       expect(allowed()).toBeGreaterThan(2);
+      // And a file that is closed to the person too.
+      const closed = join(folder, "closed");
+      writeFileSync(closed, "");
+      icacls(closed, "/inheritance:r");
+      expect(() => readFileSync(closed)).toThrow();
       keepPrivate(folder);
       expect(allowed()).toBe(2);
+      expect(readFileSync(closed, "utf8")).toBe("");
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }

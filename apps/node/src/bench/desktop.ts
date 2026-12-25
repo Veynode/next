@@ -294,10 +294,10 @@ export class Desktop {
       mkdirSync(folder, { recursive: true, mode: 0o700 });
       const tokenFile = join(folder, "token");
       const pidFile = join(folder, "pid");
-      endLeft(tokenFile, pidFile);
-      // The engine takes no token that others could read, and one that was there would stay open to them.
-      onceFreeSync(() => rmSync(tokenFile, { force: true }));
+      // The engine takes no token that others could read. Before all else, as what was left there may be closed to us.
       keepPrivate(folder);
+      endLeft(tokenFile, pidFile);
+      for (const file of [tokenFile, pidFile]) onceFreeSync(() => rmSync(file, { force: true }));
       writeFileSync(tokenFile, `${token}\n`, { mode: 0o600 });
       // It does not start without a page of its own, which nobody opens here.
       for (const name of ["index.html", "viewer.js"]) writeFileSync(join(folder, name), "");
