@@ -813,6 +813,7 @@ export function serve(options: ServerOptions) {
       await pages.openWindow();
       return null;
     },
+    "window/place": ({ on }) => done(pages.place(on)),
     "desktop/picture": () => desktop.picture(),
     "channel/ack": (params, { data }) => {
       data.channels.get(params.channel)?.ack(params.bytes);

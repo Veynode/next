@@ -72,6 +72,7 @@ export class OwnBrowser {
       isInstalled: this.program !== undefined,
       ...(this.#part !== undefined && { coming: this.#part }),
       bytes: this.#wanted?.bytes ?? 0,
+      ...(this.#apps && { isPlaced: placed(this.#apps) !== undefined }),
     };
   }
 
@@ -90,31 +91,36 @@ export class OwnBrowser {
     return this.program?.slice(this.#folder.length + 1).split(/[\\/]/)[0];
   }
 
-  /**
-   * Puts it among the person's apps, or the new version in the place of the one there. `isAsked`: they open the window.
-   * Otherwise only who has it there gets it: they may have thrown it away. Without it the window opens all the same.
-   */
-  async place(opens: string[] | undefined, isAsked: boolean): Promise<void> {
+  /** Puts it among the person's apps, who wants it there. `opens`: what it runs when they start it. */
+  async place(opens: string[] | undefined): Promise<void> {
     const version = this.#version;
-    if (!this.#apps || !opens || !version) return;
-    const there = placed(this.#apps);
-    if (!there && !isAsked) return;
-    try {
-      if (!IS_MAC) {
-        const icon = join(this.#folder, ICON);
-        await Bun.write(icon, Bun.file(join(this.#window, ICON)));
-        return await placeEntry(this.#apps, opens, icon);
-      }
-      // One that runs stays until the next start.
-      if (!there || (!isAsked && !placedApp(this.#apps, version))) {
+    if (!this.#apps || !opens || !version) throw new Error("This Veynode cannot be one of your apps");
+    if (!IS_MAC) {
+      const icon = join(this.#folder, ICON);
+      await Bun.write(icon, Bun.file(join(this.#window, ICON)));
+      await placeEntry(this.#apps, opens, icon);
+    } else {
+      if (!placedApp(this.#apps, version)) {
         const [from, starter] = [join(this.#folder, version, APP), join(this.#window, "starter")];
         await placeApp({ from, version, starter, apps: this.#apps });
       }
       const app = placed(this.#apps);
       if (app) tellApp(app, opens);
-    } catch (error) {
-      console.error(`Veynode could not be put into ${this.#apps}: ${(error as Error).message}`);
     }
+    this.#onChange();
+  }
+
+  /** The new version in the place of the one there, before it starts. It starts all the same when that fails. */
+  async placeAnew(opens: string[] | undefined): Promise<void> {
+    if (!this.#apps || !opens || !placed(this.#apps)) return;
+    await this.place(opens).catch((error: Error) =>
+      console.error(`Veynode could not be put into ${this.#apps}: ${error.message}`),
+    );
+  }
+
+  async takeAway(): Promise<void> {
+    if (this.#apps) await removePlaced(this.#apps);
+    this.#onChange();
   }
 
   readonly #programOf = (version: string) => join(this.#folder, version, PROGRAM);

@@ -35,9 +35,16 @@ export type WebEngines = {
   found: { id: string; name: string; onlyYours?: boolean | undefined }[];
   /**
    * Veynode's own. `coming`: how much of it is here, from 0 to 1. `bytes`: how large it is to get. `isBlocked`: Linux did
-   * not let it start. The person allows it there once, in the terminal that `bench/open` has `for` that.
+   * not let it start. The person allows it there once, in the terminal that `bench/open` has `for` that. `isPlaced`:
+   * Veynode is with the person's other apps. Undefined where it cannot be.
    */
-  own: { isInstalled: boolean; coming?: number | undefined; bytes: number; isBlocked?: boolean | undefined };
+  own: {
+    isInstalled: boolean;
+    coming?: number | undefined;
+    bytes: number;
+    isBlocked?: boolean | undefined;
+    isPlaced?: boolean | undefined;
+  };
   /** How it stands with the person's own, when that is chosen. Undefined: nobody has wanted a page of it yet. */
   link?: WebLink | undefined;
 };

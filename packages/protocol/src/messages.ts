@@ -101,6 +101,7 @@ export type Results = {
   "web/sign_out": null;
   "web/link": null;
   "window/open": null;
+  "window/place": null;
   "channel/ack": null;
   "channel/close": null;
   "app/open": AppPage;
