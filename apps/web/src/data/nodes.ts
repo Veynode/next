@@ -23,15 +23,16 @@ export type Place = {
 /** Gone for so long that nobody knows what goes on there now. */
 export const isGone = ({ reach }: Pick<Place, "reach">): boolean => reach === "away" || reach === "off"
 
+const REST = { asking: undefined, takeover: undefined, background: undefined, unseen: undefined }
 const rested = new WeakMap<Session[], Session[]>()
 /** Its chats without what they were doing. The same ones give the same again. */
 function atRest(sessions: Session[]): Session[] {
   const known = rested.get(sessions)
   if (known) return known
   const all = sessions.map((session) =>
-    session.status === "idle" && !session.background
+    session.status === "idle" && !session.background && !session.unseen
       ? session
-      : { ...session, status: "idle" as const, asking: undefined, takeover: undefined, background: undefined },
+      : { ...session, status: "idle" as const, ...REST },
   )
   rested.set(sessions, all)
   return all

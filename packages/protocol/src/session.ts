@@ -85,6 +85,8 @@ export type Session = {
   updatedAt: number;
   /** When it last had nothing left to do, in the background neither. */
   endedAt?: number | undefined;
+  /** Its agent was done, or failed, and the person has not looked at it since, on no device. */
+  unseen?: true | undefined;
   /** Since when the person has it put away: it is among the archived ones, until something happens in it again. */
   archivedAt?: number | undefined;
   /** A side chat of that session: it is in a tab there, and in no list. */

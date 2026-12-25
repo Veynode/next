@@ -46,12 +46,16 @@ export async function endNotices(): Promise<void> {
   await Promise.allSettled(reachable().map(({ node }) => node.request("notices/remove", { endpoint })))
 }
 
-/** Tells each computer that this browser wants to hear of its chats, whenever one is connected anew. */
-function useRegister() {
+/** The computers that are there: another text once one is connected anew. */
+function useThere(): string {
   const { places } = useNodes()
-  const wanted = useAtomValue(noticesAtom)
   const there = places.filter(({ view }) => view.status === "online")
-  const names = there.map(placeKey).join(" ")
+  return there.map(placeKey).join(" ")
+}
+
+/** Tells each computer that this browser wants to hear of its chats, whenever one is connected anew. */
+function useRegister(names: string) {
+  const wanted = useAtomValue(noticesAtom)
   useEffect(() => {
     if (wanted === "off" || names === "" || noNotices() || Notification.permission !== "granted") return
     void (async () => {
@@ -79,19 +83,24 @@ export function offerNotices(): void {
 const SAY_MS = 10_000
 const USES = ["pointerdown", "pointermove", "keydown", "wheel", "touchmove"] as const
 
+/** When the person last used this page. */
+let usedAt = 0
+// A phone that nobody uses turns itself off, and who reads there touches nothing.
+const isHeld = () => matchMedia("(pointer: coarse)").matches
+const isInFront = () => !document.hidden && (isHeld() || document.hasFocus())
+const sayUsed = (ago: number | null) => {
+  for (const { node } of reachable()) node.request("notices/attend", { ago }).catch(() => {})
+}
+
 /** Tells the computers while the person uses this page. They need no notification then, on no device. */
 function attend(): () => void {
-  let usedAt = 0
   let saidAt = 0
   let later: ReturnType<typeof setTimeout> | undefined
-  // A phone that nobody uses turns itself off, and who reads there touches nothing.
-  const isHeld = matchMedia("(pointer: coarse)").matches
-  const isInFront = () => !document.hidden && (isHeld || document.hasFocus())
   const say = (ago: number | null) => {
     clearTimeout(later)
     later = undefined
     saidAt = ago === null ? 0 : Date.now()
-    for (const { node } of reachable()) node.request("notices/attend", { ago }).catch(() => {})
+    sayUsed(ago)
   }
   const use = () => {
     if (!isInFront()) return
@@ -106,7 +115,7 @@ function attend(): () => void {
   }
   // The focus may only have gone into an App on the page.
   const blurred = () => setTimeout(look)
-  const holding = isHeld ? setInterval(look, 2 * SAY_MS) : undefined
+  const holding = isHeld() ? setInterval(look, 2 * SAY_MS) : undefined
   for (const type of USES) window.addEventListener(type, use, { capture: true, passive: true })
   window.addEventListener("focus", look)
   window.addEventListener("blur", blurred)
@@ -134,8 +143,13 @@ async function clearShown(): Promise<void> {
 export function Notices(): null {
   const navigator = useAppNavigator()
   const { places } = useNodes()
-  useRegister()
+  const there = useThere()
+  useRegister(there)
   useEffect(attend, [])
+  // One that was not there yet did not hear it, and takes a chat for unseen that is open here.
+  useEffect(() => {
+    if (there !== "" && usedAt > 0 && isInFront()) sayUsed(Date.now() - usedAt)
+  }, [there])
   useEffect(() => {
     // The chat goes on to what is to be done by hand: see `useTakeFromAddress`.
     const open = (sessionId: string, take?: string, task?: string) => {
