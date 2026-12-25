@@ -83,10 +83,11 @@ test("a run that only reads may use the tools that ask the person, but not the o
   expect(said(own("delete_chats"), run("never"), [yes, other])).toBe("cancelled");
 });
 
-test("bypass comes before what a run may do", () => {
-  expect(said(command, { ...run("never"), isBypassed: true })).toBe("yes");
+test("a run whose task the person lets only read stays so, also when it began without questions", () => {
+  expect(said(command, { ...run("never"), isBypassed: true })).toBe("no");
   expect(said(command, { ...run("never"), isBypassed: true }, [yes, other, no])).toBe("no");
-  expect(said(own("delete_chats"), { ...run("never"), isBypassed: true })).toBe("yes");
+  expect(said(own("delete_chats"), { ...run("never"), isBypassed: true })).toBe("no");
+  expect(said(command, { ...run("ask"), isBypassed: true })).toBe("yes");
 });
 
 test("a run that asks is not asked again for what its task was allowed, and for nothing else", () => {

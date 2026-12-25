@@ -36,8 +36,8 @@ export function decide(
   const isOwn = (name: string) => isOwnTool(name, toolCall, before);
   // A run that may only read deletes nothing, so it does not wait for an answer to that either.
   const asksItself = () => ASKING_TOOLS.some(isOwn) && !(task?.changes === "never" && isOwn(DELETE_CHATS));
-  // Which of two ways of it is the person's to say.
-  const isAllowed = isBypassed && !another;
+  // Which of two ways of it is the person's to say. A task that they let only read, also since the run began, stays so.
+  const isAllowed = isBypassed && !another && task?.changes !== "never";
   if (once && !isSideChat && (isAllowed || asksItself()))
     return { outcome: { outcome: "selected", optionId: once.optionId } };
   if (task?.changes === "never") {
