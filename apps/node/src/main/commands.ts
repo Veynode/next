@@ -3,14 +3,14 @@ import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
 
-import { appsFolder, placed, removePlaced } from "../bench/web/app-place";
+import { appsFolder, removePlaced } from "../bench/web/app-place";
 import { TerminalClient } from "../bench/terminal-client";
 import { isWindows } from "../programs";
 import { thisComputer } from "../server/devices";
 import { AccountStore } from "../store/account-store";
 import type { Command, Options } from "./arguments";
 import { askNode } from "./ask-node";
-import { openDesktop } from "./desktop";
+import { openDesktop, wantsApp } from "./desktop";
 import {
   end,
   find,
@@ -57,13 +57,11 @@ export async function desktop(here: Here, run: () => Promise<void>): Promise<str
   if (isForeground) await run();
   else if (!running) console.log(await startHere(here));
   else if (older(running)) console.log(`Veynode ${running.version} runs here.${older(running)}`);
-  const before = placed(appsFolder());
-  const opened = openDesktop(askNode(here));
+  const isApp = here.isUsual && !isForeground && (await wantsApp(here.home, person()));
+  const opened = openDesktop(askNode(here), isApp);
   // What has just started in this terminal goes on without a window.
   if (isForeground) await opened.catch((error: Error) => console.error(error.message));
   else await opened;
-  const at = here.isUsual && before === undefined ? placed(appsFolder()) : undefined;
-  if (at) console.log(`From now on you can open it like any other app: ${at}`);
   return isForeground ? undefined : "Opened its window";
 }
 

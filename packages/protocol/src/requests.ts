@@ -384,6 +384,8 @@ const requestSchemas = {
   "web/link": z.object({ on: z.boolean() }),
   /** Opens the window of `vn desktop`. */
   "window/open": z.object({}),
+  /** Puts Veynode with the apps of the person at this computer, or takes it away there: only when they want it. */
+  "window/place": z.object({ on: z.boolean() }),
   /** So many bytes more are dealt with. The node sends only a little ahead of this. */
   "channel/ack": z.object({ channel, bytes: z.number().int().min(1) }),
   "channel/close": z.object({ channel }),

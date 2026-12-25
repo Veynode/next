@@ -19,9 +19,10 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Switch,
   useIsMobile,
 } from "@veynode/ui"
-import { AppWindowIcon, CookieIcon, DownloadIcon, GlobeIcon, LinkIcon } from "lucide-react"
+import { AppWindowIcon, CookieIcon, DownloadIcon, GlobeIcon, LayoutGridIcon, LinkIcon } from "lucide-react"
 import { useState } from "react"
 
 import { type Place, yoursAt } from "../../data/nodes"
@@ -53,6 +54,7 @@ function Browser({ place }: { place: Place }) {
   const { webEngines, config, hasDesktop } = view
   const set = useMutation(nodeMutation("config/set", node))
   const open = useMutation(nodeMutation("window/open", node))
+  const put = useMutation(nodeMutation("window/place", node))
   if (!webEngines) return null
   const { own, found } = webEngines
   const { engine } = config.web
@@ -111,10 +113,20 @@ function Browser({ place }: { place: Place }) {
       {yours && <YourBrowser place={place} name={yours.name} />}
       <OwnBrowser place={place} own={own} />
       {isHere && own.isInstalled && hasDesktop !== false && !windowBridge() && (
-        <Row icon={<AppWindowIcon />} name="Veynode in a window" detail="Also puts it with your other apps">
+        <Row icon={<AppWindowIcon />} name="Veynode in a window" detail="Or type vn desktop">
           <Button size="sm" variant="outline" disabled={open.isPending} onClick={() => open.mutate({})}>
             Open
           </Button>
+        </Row>
+      )}
+      {isHere && own.isInstalled && own.isPlaced !== undefined && (
+        <Row icon={<LayoutGridIcon />} name="With your other apps" detail="Open Veynode without a command">
+          <Switch
+            aria-label="Veynode with your other apps"
+            checked={own.isPlaced}
+            disabled={put.isPending}
+            onCheckedChange={(on) => put.mutate({ on })}
+          />
         </Row>
       )}
       <ClearData place={place} />
