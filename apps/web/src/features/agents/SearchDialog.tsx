@@ -26,7 +26,8 @@ type Row = { id: string; session: Session; line: string; at: number; words: stri
 
 /**
  * The chats of all computers with these words, archived ones too. Those whose title, folder, agent or last words have
- * them are there at once, and below them come those in which they were said.
+ * them are there at once, and below them come those in which they were said. Each shows the place where they were said, as
+ * soon as that is found, and opens there.
  */
 export const SearchDialog: OverlayComponent = ({ close }) => {
   const navigator = useAppNavigator()
@@ -56,9 +57,12 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
   })
   const all = new Map(chats.map((chat) => [chat.session.id, chat]))
   const has = (about: string) => words.every((word) => about.includes(word))
+  /** Whether a line that was found for other words fits these too. */
+  const stillFits = (about: string | undefined, line: string) =>
+    has(`${about}\n${line}`) && words.some((word) => line.includes(word))
   const said = new Map(
     (isEnough(words) ? (data?.found ?? []) : [])
-      .filter((one) => !isLast || has(`${all.get(one.sessionId)?.about}\n${folded(one.text)}`))
+      .filter((one) => !isLast || stillFits(all.get(one.sessionId)?.about, folded(one.text)))
       .map((one) => [one.sessionId, one]),
   )
   const known = chats
@@ -73,7 +77,7 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
         at,
         words: words.join(" "),
       }
-      const found = isCalled ? undefined : said.get(id)
+      const found = said.get(id)
       return [found ? { ...row, line: found.text, at: found.at, seq: found.seq } : row]
     })
     .toSorted((a, b) => b.session.updatedAt - a.session.updatedAt)
