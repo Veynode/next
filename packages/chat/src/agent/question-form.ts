@@ -24,8 +24,17 @@ export function contentOf(fields: Field[], values: Values): Values | undefined {
 /** The words that ask for it: a choice has a whole question, the others a name. */
 export const askedOf = (field: Field) => ("choices" in field ? (field.description ?? field.label) : field.label)
 
+/** As many letters as an empty field shows on a phone. */
+const FITS = 34
+
+/** What an empty field says. Undefined: that is too long for it, and stands over the field. */
+export const hintOf = ({ description = "" }: Field) => (description.length > FITS ? undefined : description)
+
 /** The same in the form, where some have to be filled in and others not. A switch always says something. */
 export function askedIn(fields: Field[]): (field: Field) => string {
   const isMixed = fields.some(({ required, type }) => required && type !== "boolean")
-  return (field) => `${askedOf(field)}${isMixed && !field.required && field.type !== "boolean" ? " (optional)" : ""}`
+  const isWritten = ({ type }: Field) => type === "text" || type === "number"
+  const said = (field: Field) =>
+    isWritten(field) && hintOf(field) === undefined ? `${field.label}: ${field.description}` : askedOf(field)
+  return (field) => `${said(field)}${isMixed && !field.required && field.type !== "boolean" ? " (optional)" : ""}`
 }
