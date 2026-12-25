@@ -56,6 +56,11 @@ export type McpServerInfo = {
  * computer. No server's name has a colon.
  */
 export const serverKey = (name: string, of?: string): string => (of === undefined ? name : `${of}:${name}`);
+/** What `serverKey` made it of. */
+export function serverOfKey(key: string): { name: string; of?: string } {
+  const at = key.indexOf(":");
+  return at < 0 ? { name: key } : { name: key.slice(at + 1), of: key.slice(0, at) };
+}
 
 /** An MCP App that the Marketplace has. */
 export type StoreApp = {

@@ -714,6 +714,12 @@ export function usePlaceWith(sessionId: string): Place | undefined {
   return useSyncExternalStore(nodes.subscribe, read, read)
 }
 
+/** The computer that others know by this id. `of`: as in an App. Undefined for none, and for one that is gone. */
+export function usePlaceAt(of: string | undefined): Place | undefined {
+  const read = () => (of === undefined ? undefined : nodes.at(of))
+  return useSyncExternalStore(nodes.subscribe, read, read)
+}
+
 /** A chat by its id, also one that is in no list. */
 export function useAnySession(sessionId: string): Session | undefined {
   const { sessions, sides } = usePlace(sessionId).view

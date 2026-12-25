@@ -90,6 +90,11 @@ export class Devices {
     return this.#list;
   }
 
+  /** What they know this one by. */
+  get here(): string | undefined {
+    return this.#me;
+  }
+
   /** The account has other devices now, or it is another one. */
   changed(): Promise<void> {
     const { store } = this.options;
@@ -325,7 +330,10 @@ export class Devices {
       online || this.#live.has(id) || (!this.#isTold && this.options.store.addresses(id).length > 0);
     this.#list = devices
       .filter(({ id, kind }) => kind === "computer" && id !== this.#me)
-      .map((device) => ({ id: device.id, name: device.name, online: isThere(device) }))
+      .map((device) => ({
+        ...{ id: device.id, name: device.name, online: isThere(device) },
+        ...(device.controlled && { controlled: true as const }),
+      }))
       .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     const said = JSON.stringify([this.#me, this.#list]);
     if (said === this.#said) return;

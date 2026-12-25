@@ -11,6 +11,8 @@ export type ChatApp = {
   /** What a person calls it ("Price preview"), and the MCP server it comes from. Drawn by us, never by the App. */
   title: string
   server: string
+  /** The id of the other computer that is on. */
+  of?: string | undefined
   input: Record<string, unknown>
   /** The agent's call that brought it, and the tool. One of Veynode's own has none. */
   call?: { id: string; tool: string } | undefined

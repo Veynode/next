@@ -1,8 +1,9 @@
+import { serverKey } from "@veynode/protocol"
 import { Button } from "@veynode/ui"
 import { ArrowUpRightIcon, XIcon } from "lucide-react"
 import { type ReactNode, use, useEffect, useRef, useState } from "react"
 
-import { AppCard, AppIconContext } from "./AppCard"
+import { AppCard, AppIconContext, useOrigin } from "./AppCard"
 import { AppSlot } from "./AppSlot"
 import type { ChatApp } from "./bridge"
 import type { AppHost } from "./host"
@@ -39,41 +40,37 @@ export const InlineAppFrame = ({ app }: { app: ChatApp }) => (
   </div>
 )
 
-const Bar = ({
-  app: { title, server },
-  onOpen,
-  onClose,
-}: {
-  app: ChatApp
-  onOpen?: () => void
-  onClose?: () => void
-}) => (
-  <div data-slot="app-bar">
-    {use(AppIconContext)(server, 20)}
-    <span className="min-w-0 flex-1 truncate">
-      <span className="font-medium">{title}</span>
-      {server !== title && <span className="text-muted-foreground"> · {server}</span>}
-    </span>
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      className="text-muted-foreground"
-      aria-label={`Open ${title} beside the chat`}
-      onClick={onOpen}
-    >
-      <ArrowUpRightIcon />
-    </Button>
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      className="text-muted-foreground"
-      aria-label={`Close ${title}`}
-      onClick={onClose}
-    >
-      <XIcon />
-    </Button>
-  </div>
-)
+const Bar = ({ app, onOpen, onClose }: { app: ChatApp; onOpen?: () => void; onClose?: () => void }) => {
+  const { title, server, of } = app
+  const from = useOrigin(app)
+  return (
+    <div data-slot="app-bar">
+      {use(AppIconContext)(serverKey(server, of), 20)}
+      <span className="min-w-0 flex-1 truncate">
+        <span className="font-medium">{title}</span>
+        {from !== undefined && <span className="text-muted-foreground"> · {from}</span>}
+      </span>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="text-muted-foreground"
+        aria-label={`Open ${title} beside the chat`}
+        onClick={onOpen}
+      >
+        <ArrowUpRightIcon />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="text-muted-foreground"
+        aria-label={`Close ${title}`}
+        onClick={onClose}
+      >
+        <XIcon />
+      </Button>
+    </div>
+  )
+}
 
 /**
  * A finger that scrolls the conversation goes over the App, which would keep it. So on a touch screen the App has the

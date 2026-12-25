@@ -4,4 +4,6 @@ export type Computer = {
   id: string;
   name: string;
   online: boolean;
+  /** It is only controlled: it uses no other one, so its chats cannot have their Apps. */
+  controlled?: true | undefined;
 };

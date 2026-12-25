@@ -117,11 +117,17 @@ export function useOpenTabThere() {
     try {
       return await node.request("bench/open", params)
     } catch (error) {
-      const place = nodes.of(params.sessionId)
-      const server = params.kind === "entry" && place.view.servers.find(({ name }) => name === params.server)
-      if (!server || server.status !== "sign_in" || whyNoSignIn(place) !== undefined) throw error
+      if (params.kind !== "entry") throw error
+      const place = params.of === undefined ? nodes.of(params.sessionId) : nodes.at(params.of)
+      const server = place?.view.servers.find(({ name }) => name === params.server)
+      if (!place || !server || server.status !== "sign_in" || whyNoSignIn(place) !== undefined) throw error
       const about = { sticker: "cloud", detail: "Its Apps need your account" } as const
-      toast.offer(`Not signed in to ${server.name}`, "Sign in", () => signIn(place, server), about)
+      toast.offer(
+        `Not signed in to ${server.name}${params.of === undefined ? "" : ` on ${place.name}`}`,
+        "Sign in",
+        () => signIn(place, server),
+        about,
+      )
       // It is told.
       throw new DOMException("", "AbortError")
     }

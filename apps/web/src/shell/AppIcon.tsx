@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query"
+import { serverOfKey } from "@veynode/protocol"
 import { AppSticker, ROW_STICKER } from "@veynode/ui"
 
-import { usePlace } from "../data/node"
+import { usePlace, usePlaceAt } from "../data/node"
 import type { Place } from "../data/nodes"
 
 type AppIconProps = {
@@ -29,9 +30,15 @@ export function AppIcon({ place, server, size }: AppIconProps) {
   return <AppSticker name={server} logo={logo ?? undefined} size={size} flat={false} />
 }
 
+/** `server`: its `serverKey`. */
 type SessionAppIconProps = Omit<AppIconProps, "place"> & { sessionId: string }
 
-/** The same, where only the chat is known that the App is in. */
-export function SessionAppIcon({ sessionId, ...icon }: SessionAppIconProps) {
-  return <AppIcon place={usePlace(sessionId)} {...icon} />
+/** The same, where only the chat is known that the App is in. Of a computer that is gone it is the letter. */
+export function SessionAppIcon({ sessionId, server, size }: SessionAppIconProps) {
+  const { name, of } = serverOfKey(server)
+  const own = usePlace(sessionId)
+  const other = usePlaceAt(of)
+  const place = of === undefined ? own : other
+  if (!place) return <AppSticker name={name} size={size} flat={false} />
+  return <AppIcon place={place} server={name} size={size} />
 }

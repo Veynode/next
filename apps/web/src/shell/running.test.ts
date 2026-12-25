@@ -20,7 +20,7 @@ const terminal: BenchTab = { id: "t", kind: "terminal", title: "Terminal", ended
 const task = { id: "1", title: "Dev server", kind: "command" as const, canStop: true }
 
 const place = (running: Running[], reach: Place["reach"] = "there"): Place => ({
-  id: undefined,
+  ...{ id: undefined, device: undefined, isControlled: false },
   isHere: true,
   name: "Mac",
   node: {} as NodeStore,

@@ -3,8 +3,8 @@ import { tabOfTakeover } from "@veynode/protocol"
 import { Button, Notice, Spinner } from "@veynode/ui"
 import { useEffect, useRef } from "react"
 
-import { useAnySession, useOfSession, usePlace } from "../../data/node"
-import { showsDesktop } from "../../data/nodes"
+import { useAnySession, useNodes, useOfSession, usePlace } from "../../data/node"
+import { placeKey, showsDesktop } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { NoChat, NotConnected } from "../../shell/NotConnected"
 import { BackButton, Empty } from "../../shell/Page"
@@ -15,8 +15,8 @@ import { BenchPane } from "./BenchPane"
 import { BenchToggle } from "./BenchToggle"
 import { BlankPage } from "./BlankPage"
 import { carry, land, putBack } from "./carry"
-import { type FromAbove, offered } from "./kinds"
-import { offeredApps } from "./offered-apps"
+import { type FromAbove, offered, screenOf } from "./kinds"
+import { appsFrom, offeredApps, placesBeside } from "./offered-apps"
 import { Panes } from "./Panes"
 import { countOf, isSplit, type Layout, MOST_PANES, panesOf, paneWith, type Side, splitOff, stacked } from "./split"
 import { MOVE_TO_CHAT, MOVE_TO_GLOBAL, paramOf } from "./tab-menu"
@@ -53,6 +53,18 @@ export function BenchPage(fromAbove: FromAbove) {
   const offers = offered(config, { hasAgent, hasDesktop, hasWeb })
   // Without an agent there is no conversation they could belong to.
   const apps = hasAgent ? offeredApps(servers) : []
+  const { places: all } = useNodes()
+  const elsewhere = placesBeside(place, all).map((other) => {
+    const { name, view } = other
+    return {
+      sessionId,
+      of: placeKey(other),
+      title: name,
+      offers: showsDesktop(other) && view.global ? [screenOf(view.global.session.id, name)] : [],
+      apps: hasAgent ? appsFrom(other, place) : [],
+      hasWeb: false,
+    }
+  })
 
   const section = useRef<HTMLElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -202,6 +214,7 @@ export function BenchPage(fromAbove: FromAbove) {
                       ) : (
                         <BlankPage
                           groups={[{ sessionId, offers, apps, hasWeb }]}
+                          elsewhere={elsewhere}
                           session={session}
                           opening={bench.opening}
                           onOpen={(_, what) => bench.open({ ...what, instead: (pane.front ?? front)?.id })}

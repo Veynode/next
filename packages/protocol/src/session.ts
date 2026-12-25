@@ -434,7 +434,7 @@ export type Earlier = {
   running: boolean;
   /** When the person wrote last before it. */
   promptAt?: number | undefined;
-  /** The Apps shown before it: the title of each and its server. */
+  /** The Apps shown before it: the title of each and the `serverKey` of its server. */
   apps?: [title: string, server: string][] | undefined;
 };
 

@@ -38,7 +38,8 @@ type Wanted =
   | { kind: "own"; app: OwnApp; instead?: string | undefined }
   | { kind: "web"; url?: string | undefined; instead?: string | undefined }
   | { kind: "app"; appId: string }
-  | { kind: "entry"; server: string; tool: string; instead?: string | undefined }
+  | { kind: "screen"; of: string; name: string; instead?: string | undefined }
+  | { kind: "entry"; server: string; of?: string | undefined; tool: string; instead?: string | undefined }
   | { kind: "file"; path: string; instead?: string | undefined }
 
 const KINDS: Record<BenchTab["kind"], true> = {

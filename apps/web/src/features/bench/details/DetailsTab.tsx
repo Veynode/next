@@ -8,6 +8,7 @@ import {
   type McpServerInfo,
   type Session,
   type SessionState,
+  serverKey,
 } from "@veynode/protocol"
 import { Button, fileSticker, Spinner, Sticker, type StickerKind, UsageLines } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
@@ -16,12 +17,12 @@ import { PlusIcon, XIcon } from "lucide-react"
 import { type ReactNode, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
-import { useOfSession, usePlace } from "../../../data/node"
+import { useOfSession, usePlace, usePlaceAt } from "../../../data/node"
 import type { Place } from "../../../data/nodes"
 import { nodeMutation } from "../../../data/queries"
 import { useAppNavigator } from "../../../navigation"
 import { AgentIcon } from "../../../shell/AgentIcon"
-import { AppIcon } from "../../../shell/AppIcon"
+import { AppIcon, SessionAppIcon } from "../../../shell/AppIcon"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { FolderIcon } from "../../../shell/FolderIcon"
 import { Problem } from "../../../shell/Problem"
@@ -261,7 +262,8 @@ const allowedStickers = { app: "store", site: "globe", chat: "newChat", computer
 
 type AllowedRowProps = { place: Place; sessionId: string; allowed: Allowed }
 
-function AllowedRow({ place, sessionId, allowed: { id, title, about, site, server, isYours } }: AllowedRowProps) {
+function AllowedRow({ place, sessionId, allowed: { id, title, about, site, server, of, isYours } }: AllowedRowProps) {
+  const other = usePlaceAt(of)
   const whole = isYours ? `${title} in your own browser` : title
   const { mutate, isPending } = useMutation(nodeMutation("session/disallow", place.node))
   // It holds again once the person lets agents ask for that site.
@@ -274,7 +276,11 @@ function AllowedRow({ place, sessionId, allowed: { id, title, about, site, serve
   return (
     <Row
       icon={
-        server === undefined ? sticker(allowedStickers[about]) : <AppIcon place={place} server={server} size={20} />
+        server === undefined ? (
+          sticker(allowedStickers[about])
+        ) : (
+          <SessionAppIcon sessionId={sessionId} server={serverKey(server, of)} size={20} />
+        )
       }
       name={
         note ? (
@@ -290,7 +296,8 @@ function AllowedRow({ place, sessionId, allowed: { id, title, about, site, serve
           title
         )
       }
-      detail={server}
+      // What an agent may do on another computer says itself which one.
+      detail={about === "app" && of !== undefined ? `${server} on ${other?.name ?? "another computer"}` : server}
       title={whole}
     >
       <Button

@@ -58,7 +58,10 @@ export const contentOf = (tab: BenchTab, session: Session, fromAbove: FromAbove)
   contents[tab.kind](tab as never, session, fromAbove)
 
 export type Offer = {
-  what: { kind: "terminal" | "chat" | "details" | "files" | "desktop" | "web" } | { kind: "own"; app: OwnApp }
+  what:
+    | { kind: "terminal" | "chat" | "details" | "files" | "desktop" | "web" }
+    | { kind: "own"; app: OwnApp }
+    | { kind: "screen"; of: string; name: string }
   title: string
   sticker: StickerKind
 }
@@ -86,6 +89,9 @@ const terminal: Offer = {
   title: "Terminal",
   sticker: "terminal",
 }
+
+/** The screen of another computer beside a chat. `of`: its Global. */
+export const screenOf = (of: string, name: string): Offer => ({ ...desktop, what: { kind: "screen", of, name } })
 
 /** What a blank page of Global can become, besides an App. */
 export const offeredAlone = ({ hasDesktop, hasWeb }: { hasDesktop: boolean; hasWeb: boolean }): Offer[] => [

@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
-import type { Params, Session } from "@veynode/protocol"
+import { type Params, serverKey, type Session } from "@veynode/protocol"
 import { Action, Actions, Button, fileSticker, SearchInput, Spinner, Sticker } from "@veynode/ui"
 import { useAtomValue, useSetAtom } from "jotai"
 import { Undo2Icon } from "lucide-react"
@@ -30,6 +30,8 @@ type Chosen = Offer["what"] | Omit<AppOffer, "title"> | { kind: "web"; url: stri
 /** What can be opened in one session. */
 type Group = {
   sessionId: string
+  /** Beside a chat: the other computer they are on. */
+  of?: string | undefined
   /** Whose they are, where there are several. */
   title?: string | undefined
   offers: Offer[]
@@ -53,12 +55,15 @@ type Choice = {
  */
 export function BlankPage({
   groups,
+  elsewhere = [],
   session,
   opening,
   onOpen,
   onReopen,
 }: {
   groups: Group[]
+  /** What the other computers have for the chat. */
+  elsewhere?: Group[]
   session?: Session
   /** What is on its way: an App's server may have to start first. */
   opening: Params<"bench/open"> | undefined
@@ -70,6 +75,9 @@ export function BlankPage({
   const [words, setWords] = useState("")
   const said = words.trim()
   const parts = groups.map((group) => ({ group, ...choicesOf(group, opening, onOpen) }))
+  const others = elsewhere
+    .map((group) => ({ group, ...choicesOf(group, opening, onOpen) }))
+    .filter(({ own, apps }) => own.length + apps.length > 0)
   const [only] = parts.length === 1 ? parts : []
   const marketplace: Choice = {
     key: "store",
@@ -86,7 +94,8 @@ export function BlankPage({
   const written = writtenAs(words)
   const isSure = written?.is === "sure"
   const pages = written ? groups.filter(({ hasWeb }) => hasWeb).map((group) => pageChoice(group, written, onOpen)) : []
-  const all = [...parts.flatMap(({ own, apps }) => [...own, ...apps]), marketplace]
+  const choicesIn = (those: typeof parts) => those.flatMap(({ own, apps }) => [...own, ...apps])
+  const all = [...choicesIn(parts), marketplace, ...choicesIn(others)]
   const found: Choice[] =
     said === ""
       ? []
@@ -154,6 +163,9 @@ export function BlankPage({
               </>
             )}
             {session && <Recent session={session} hasWeb={groups.some(({ hasWeb }) => hasWeb)} onOpen={onOpen} />}
+            {others.map(({ group, own, apps }) => (
+              <Tiles key={group.of} title={group.title ?? ""} choices={[...own, ...apps]} />
+            ))}
           </>
         )}
       </div>
@@ -163,28 +175,30 @@ export function BlankPage({
 
 type OnOpen = (sessionId: string, what: Chosen) => void
 
-function choicesOf({ sessionId, title, offers, apps }: Group, opening: Params<"bench/open"> | undefined, open: OnOpen) {
+function choicesOf(group: Group, opening: Params<"bench/open"> | undefined, open: OnOpen) {
+  const { sessionId, of: elsewhere = "", title, offers, apps } = group
   return {
     own: offers.map(({ what, title: name, sticker }): Choice => ({
-      key: `${sessionId} ${name}`,
+      key: `${sessionId} ${elsewhere} ${name}`,
       title: name,
       detail: title,
       icon: (size) => <Sticker kind={sticker} size={size} />,
       onClick: () => open(sessionId, what),
     })),
-    apps: apps.map(({ kind, server, tool, title: name }): Choice => {
+    apps: apps.map(({ kind, server, of, tool, title: name }): Choice => {
       const busy =
         opening?.kind === "entry" &&
         opening.sessionId === sessionId &&
         opening.server === server &&
+        opening.of === of &&
         opening.tool === tool
       return {
-        key: `${sessionId} ${server} ${tool}`,
+        key: `${sessionId} ${elsewhere} ${server} ${tool}`,
         title: name,
         detail: title,
-        icon: (size) => <SessionAppIcon sessionId={sessionId} server={server} size={size} />,
+        icon: (size) => <SessionAppIcon sessionId={sessionId} server={serverKey(server, of)} size={size} />,
         busy,
-        onClick: () => !busy && open(sessionId, { kind, server, tool }),
+        onClick: () => !busy && open(sessionId, { kind, server, of, tool }),
       }
     }),
   }

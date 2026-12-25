@@ -299,6 +299,8 @@ export type NodeMessage =
       scheduled: ScheduledTask[];
       /** The others of the person's account. Only a page on the computer itself hears of them. */
       computers: Computer[];
+      /** The id that those know this one by. Undefined as `computers` is empty, and from a node before 91. */
+      here?: string | undefined;
     }
   /** A session is new or its line in the list changed. */
   | { event: "session"; session: Session }
@@ -320,7 +322,7 @@ export type NodeMessage =
   | { event: "scheduled"; scheduled: ScheduledTask[] }
   /** The agent of a chat that this page has open changes how the page looks, as the person asked it to. */
   | { event: "appearance"; appearance: Appearance }
-  | { event: "computers"; computers: Computer[] }
+  | { event: "computers"; computers: Computer[]; here?: string | undefined }
   /** An agent began to use this computer's apps, or is done with it. */
   | { event: "computer_use"; using: ComputerUse | null }
   /** The person at that computer ended what the agent of this session does there. For the computer the session is on. */

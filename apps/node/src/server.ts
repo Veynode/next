@@ -516,7 +516,7 @@ export function serve(options: ServerOptions) {
     name,
     serve: serveRemote,
     onChange: () => {
-      const told: NodeMessage = { event: "computers", computers: devices.list() };
+      const told: NodeMessage = { event: "computers", computers: devices.list(), here: devices.here };
       for (const socket of sockets) if (!socket.data.remote) send(socket, told);
       toolsMayChange();
     },
@@ -1183,7 +1183,7 @@ export function serve(options: ServerOptions) {
       webEngines: pages.engines,
       update: updates?.now,
       scheduled: scheduled.told(),
-      computers: socket.data.remote ? [] : devices.list(),
+      ...(socket.data.remote ? { computers: [] } : { computers: devices.list(), here: devices.here }),
     });
   }
 
