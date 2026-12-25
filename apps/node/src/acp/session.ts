@@ -43,7 +43,6 @@ import { resolve } from "node:path";
 
 import { runOnce } from "../bench/run-once";
 import type { OwnUser } from "../mcp/computer";
-import { Allowances } from "../mcp/allowances";
 import { Consent } from "../mcp/consent";
 import type { McpEntry } from "../mcp/entry";
 import { offer } from "../mcp/offer";
@@ -324,9 +323,11 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#letters = around.letters;
     this.#scheduled = around.scheduled;
     this.#appear = around.appear;
+    // A side chat has no Details to take it back in: there it ends with the node or with the tab.
+    const consent = new Consent(parent ? undefined : this.allowances);
     this.#pages = {
       ...{ web: around.web, isVeynode: around.isVeynode, isTaken: around.isTaken },
-      ...{ consent: new Consent(new Allowances(() => this.tellAllowed())), pointer: program, cwd: record.session.cwd },
+      ...{ consent, pointer: program, cwd: record.session.cwd },
       ask: (title, text, options) => this.#questions.askInStep({ title }, text, options),
       onOpen: (tabId) => {
         const tab = this.bench.state.tabs.find(({ id }) => id === tabId);
@@ -565,12 +566,11 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   override get allowed(): Allowed[] {
-    return [...super.allowed, ...this.#pages.consent.allowed, ...this.#screens.allowedIn(this.session.id)];
+    return [...super.allowed, ...this.#screens.allowedIn(this.session.id)];
   }
 
   override disallow(id: string): void {
     super.disallow(id);
-    this.#pages.consent.takeBack(id);
     this.#screens.disallow(this.session.id, id);
   }
 
