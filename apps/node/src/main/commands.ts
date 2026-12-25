@@ -12,6 +12,7 @@ import { AccountStore } from "../store/account-store";
 import type { Command, Options } from "./arguments";
 import { askNode } from "./ask-node";
 import { openDesktop, wantsApp } from "./desktop";
+import { erase, whatIsKept } from "./erase";
 import {
   begin,
   end,
@@ -149,14 +150,23 @@ export const COMMANDS = {
     if (!(await find(here))) throw new Error("Veynode does not run. Start it with vn, and then run vn logout again");
     return await logout(options.yes === true, person(), askNode(here));
   },
-  /** The program itself stays: whoever put it there takes it away. */
+  /** The program itself stays: whoever put it there takes it away. The chats too, but with `--erase`. */
   uninstall: async (here: Here, { options }: Given) => {
-    const question =
-      "Stop Veynode and its terminals for good, and take this computer out of your account? The chats here stay.";
+    const erases = options.erase === true;
+    const question = erases
+      ? `Stop Veynode and its terminals for good, take this computer out of your account, and delete all of ${here.home}?\n` +
+        `This cannot be undone. It has:\n${whatIsKept(here.home)
+          .map((one) => `- ${one}`)
+          .join("\n")}`
+      : "Stop Veynode and its terminals for good, and take this computer out of your account? The chats here stay.";
     const somebody = person();
-    if (!options.yes && !somebody) throw new Error("There is nobody to ask. To do it all the same: vn uninstall --yes");
+    if (!options.yes && !somebody)
+      throw new Error(`There is nobody to ask. To do it all the same: vn uninstall ${erases ? "--erase " : ""}--yes`);
     if (!options.yes && !(await agrees(somebody!, question))) throw new Error("Nothing was changed");
     const running = await find(here);
+    // One that hangs may still write there.
+    if (erases && !running && (await isTaken(here.port)))
+      throw new Error(`Nothing was deleted. ${await notRunning(here)}`);
     if (running) {
       const ask = askNode(here, true);
       // Else it would stay in the list of the others, where nobody could reach it.
@@ -171,6 +181,7 @@ export const COMMANDS = {
     await new TerminalClient(here.home, []).keep([]);
     // It did not run, so nobody could tell the account.
     const left = new AccountStore(here.home).now();
+    if (erases) await erase(here.home);
     const programs = join(here.root, "program");
     const gone = (...paths: string[]) =>
       `${isWindows ? "Remove-Item -Recurse -Force" : "rm -r"} ${paths.map((path) => quoted(path)).join(isWindows ? ", " : " ")}`;
@@ -180,7 +191,12 @@ export const COMMANDS = {
     const signIns = join(here.home, "web");
     // What macOS lets see and control this computer, and what the agents and updates needed.
     const holder = join(here.root, "computer-use");
-    const others = [holder, join(here.root, "claude-agent-sdk"), join(here.root, "update")].filter(existsSync);
+    const others = [
+      holder,
+      join(here.root, "access"),
+      join(here.root, "claude-agent-sdk"),
+      join(here.root, "update"),
+    ].filter(existsSync);
     const remove = isFromScript
       ? gone(programs, ...(isWindows ? [] : [join(homedir(), ".local/bin/vn")]))
       : `${isWindows ? "npm.cmd" : "npm"} uninstall -g @veynode/cli`;
@@ -196,7 +212,12 @@ export const COMMANDS = {
             "And if macOS allowed it to see and control this computer: remove Veynode Computer Use in System Settings, Privacy & Security, from Accessibility and Screen Recording",
           ]
         : []),
-      `Your chats stay in ${here.home}`,
+      ...(erases
+        ? [
+            `All that was in ${here.home} is deleted`,
+            `What is not there: a browser that you used it in keeps a copy of recent chats, until you delete the data of ${here.origin} in its settings. And agents such as Claude Code keep a history of their own`,
+          ]
+        : [`Your chats stay in ${here.home}. To delete them: ${gone(here.home)}`]),
     ].join("\n");
   },
 };

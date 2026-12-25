@@ -17,6 +17,7 @@ const OPTIONS = {
   server: text,
   "host-only": flag,
   "no-open": flag,
+  erase: flag,
   yes: { ...flag, short: "y" },
   help: { ...flag, short: "h" },
 } as const;
@@ -33,7 +34,7 @@ const COMMANDS = {
   desktop: [],
   login: ["name", "server", "host-only", "no-open", "yes"],
   logout: ["yes"],
-  uninstall: ["yes"],
+  uninstall: ["erase", "yes"],
   version: [],
   help: [],
   // Not for a person: see main.ts.
