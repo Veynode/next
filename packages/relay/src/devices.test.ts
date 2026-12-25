@@ -3,7 +3,7 @@ import { type RelayAsk, relayWords } from "@veynode/protocol";
 import { Database } from "bun:sqlite";
 import { beforeEach, expect, test } from "bun:test";
 
-import { DEVICE_TABLES, LOGIN_TABLE } from "./database";
+import { ASK_TABLE, DEVICE_TABLES, LOGIN_TABLE } from "./database";
 import { Devices } from "./devices";
 import { Refusal } from "./refusal";
 
@@ -17,7 +17,7 @@ let devices: Devices;
 beforeEach(() => {
   const sqlite = new Database(":memory:");
   sqlite.run("PRAGMA foreign_keys = ON");
-  sqlite.run(DEVICE_TABLES + LOGIN_TABLE);
+  sqlite.run(DEVICE_TABLES + LOGIN_TABLE + ASK_TABLE);
   now = Date.now();
   devices = new Devices(
     {
@@ -197,4 +197,14 @@ test("a login code waits for its computer only as long as it is good", async () 
   expect(await devices.takeLogin({ to: mac.publicKey })).toEqual({ sealed: "sealed" });
   now += 10 * 60_000;
   expect(await devices.takeLogin({ to: mac.publicKey })).toBeNull();
+});
+
+test("phones that ask from one address are so many at most, until the first ones are forgotten", async () => {
+  const ask = (nth: number, ip = "10.0.0.1") => statusOf(devices.askLogin({ to: `key ${nth}`, sealed: "sealed" }, ip));
+  for (let nth = 0; nth < 20; nth++) expect(await ask(nth)).toBe(200);
+  expect(await ask(20)).toBe(429);
+  expect(await ask(20, "10.0.0.2")).toBe(200);
+  now += 10 * 60_000;
+  expect(await ask(21)).toBe(200);
+  expect(await devices.askedLogin({ to: "key 0" })).toBeNull();
 });

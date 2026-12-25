@@ -100,8 +100,18 @@ export const deviceRequests = {
   "/api/login/hand": z.strictObject({ to: key, sealed }),
   /** These two are for somebody who is not signed in. This one asks whether there is a login code: `HandedLogin`. */
   "/api/login/take": z.strictObject({ to: key }),
+  /**
+   * These two are for a phone that scanned what a computer shows: it says what its key is, sealed for the key in what it
+   * scanned, and the computer asks whether one has: `HandedLogin`. Neither lets anybody in: then the computer hands the
+   * phone a login code as above.
+   */
+  "/api/login/ask": z.strictObject({ to: key, sealed }),
+  "/api/login/asked": z.strictObject({ to: key }),
   "/api/passkeys/open": z.strictObject({ account: accountId, id: key }),
 };
-/** Null: nobody has let the computer in yet. */
+/** A device that asks to be let in. `key`: what its login code is sealed for. `name`: what it says it is called. */
+export type AskingDevice = { key: string; name: string };
+
+/** Null: nobody has let the computer in yet, or nobody has asked. */
 export type HandedLogin = { sealed: string } | null;
 export type OpenedPasskey = { root: string; signIn: string };

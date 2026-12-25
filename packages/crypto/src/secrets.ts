@@ -48,6 +48,10 @@ export async function keysOfPassword(email: string, password: string): Promise<P
 export const importWrapKey = (wrapKey: string): Promise<CryptoKey> =>
   subtle.importKey("raw", fromBase64Url(wrapKey), "AES-GCM", false, usages);
 
+/** One that only this device has, for a root key that no password was typed for. */
+export const createWrapKey = (): Promise<CryptoKey> =>
+  subtle.generateKey({ name: "AES-GCM", length: 256 }, false, usages);
+
 export const PASSWORD_LENGTH = { least: 12, most: 128 };
 
 /** The gateway never sees the password, so this is the only place that looks at it. */
@@ -116,7 +120,10 @@ export async function openForLogin(sealed: string, secret: string): Promise<stri
 const HANDED = "veynode-handed-login-1";
 const keyOfHanded = (secret: Bytes, to: string, ephemeral: string) =>
   keyFrom(secret, bytesOf(`${to}\n${ephemeral}`), HANDED);
-/** Seals a login code for the computer that has the key `to`: it goes there over the gateway, which cannot open it. */
+/**
+ * Seals a login code for the device that has the key `to`, or what a phone says to the computer that let itself be
+ * scanned: it goes there over the gateway, which cannot open it.
+ */
 export async function sealHanded(login: string, to: string): Promise<string> {
   const { publicKey, privateKey } = await createEphemeral();
   const key = await keyOfHanded(await agree(privateKey, to), to, publicKey);

@@ -172,6 +172,8 @@ vn login vn_…   # with a login code from the web app
 vn login        # opens a page in the browser, where you sign in and add it
 ```
 
+For your phone, press Set up beside Your phone in the list on the computer, or the phone in Settings, Account. Scan the code with its camera, and press Let in on the computer: there is nothing to type on the phone.
+
 From then on every browser that you sign in there reaches all of your computers, and they reach one another.
 
 ```mermaid

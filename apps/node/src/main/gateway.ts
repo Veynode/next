@@ -1,6 +1,7 @@
 import { RELAY, RELAY_PING, RELAY_PONG, RelayEnd, SHARED_SANDBOX, sharedSandboxResponse } from "@veynode/protocol";
 import {
   ACCOUNT_TABLES,
+  ASK_TABLE,
   type Database as Tables,
   DEVICE_TABLES,
   Devices,
@@ -152,6 +153,6 @@ function openDatabase(file: string): Database {
   database.run("PRAGMA journal_mode = WAL");
   database.run("PRAGMA foreign_keys = ON");
   if (isNew) database.transaction(() => database.run(ACCOUNT_TABLES + DEVICE_TABLES))();
-  database.run(LOGIN_TABLE);
+  database.run(LOGIN_TABLE + ASK_TABLE);
   return database;
 }

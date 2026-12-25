@@ -1,5 +1,6 @@
 import { useMode } from "@veynode/navigation/react"
 import { motion, SidebarContent, SidebarGroup, SidebarMenu, Sticker } from "@veynode/ui"
+import { useAtomValue } from "jotai"
 import { useEffect } from "react"
 
 import { usePageIsOld } from "../../data/new-page"
@@ -15,6 +16,7 @@ import { StartVeynode, useNeverStarted } from "../../shell/NotConnected"
 import { SessionListSkeleton } from "../agents/SessionListSkeleton"
 import { Computers } from "../bench/Computers"
 import { GlobalRow } from "../bench/GlobalRow"
+import { phoneOffered } from "./phone-offered"
 
 /** With what a long list needs, which the first script has no room for. */
 const getSessionList = async () => (await import("../agents/SessionList")).SessionList
@@ -24,6 +26,7 @@ const SessionList = later(getSessionList, <SessionListSkeleton />)
 const UsedComputers = later(async () => (await import("./UsedComputers")).UsedComputers, null)
 
 const LostNotice = later(async () => (await import("./LostNotice")).LostNotice, null)
+const PhoneNotice = later(async () => (await import("./PhoneNotice")).PhoneNotice, null)
 const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNotice, null)
 
 /** With `layoutScroll` a chat that is dragged stays under the pointer while the list scrolls. */
@@ -40,6 +43,8 @@ export function ChatsPage() {
   const { status } = useNode()
   const { places, sessions } = useNodes()
   const pageIsOld = usePageIsOld()
+  const hasUpdates = pageIsOld || places.some(hasUpdate)
+  const wasOffered = useAtomValue(phoneOffered)
   // While the computers say what is in it, not after.
   useEffect(() => void getSessionList().catch(() => {}), [])
   // On a wide screen the page beside the list says it.
@@ -106,7 +111,9 @@ export function ChatsPage() {
         )}
       </Content>
       {places.some((place) => computerUsers(place).length > 0) && <UsedComputers />}
-      {(pageIsOld || places.some(hasUpdate)) && <UpdateNotice />}
+      {hasUpdates && <UpdateNotice />}
+      {/* One card at a time. */}
+      {!hasUpdates && !phone && !wasOffered && status === "online" && <PhoneNotice />}
       {/* One that is too old has the notice above. */}
       {lost && sessions.length > 0 && tooOld(lost.view) !== "computer" && <LostNotice place={lost} canTry={phone} />}
     </>

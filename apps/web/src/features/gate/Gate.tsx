@@ -14,6 +14,7 @@ import { Logo } from "../../shell/Logo"
 import { Lost, LostButton } from "../../shell/Lost"
 import { SignIn } from "../../shell/SignIn"
 import { LetIn } from "./LetIn"
+import { Scanned } from "./Scanned"
 
 /** On a gateway's page, in place of all others: what a link was for, or the way to the first computer. */
 export function Gate() {
@@ -31,6 +32,11 @@ export function Gate() {
             />
           ) : !link ? (
             <Account>{({ email }) => <FirstComputer email={email} />}</Account>
+          ) : link.is === "phone" ? (
+            // Loaded again, the page would not know any more what it has scanned.
+            <div data-unfinished="" className="contents">
+              <Scanned of={link.key} onDone={() => setLink(undefined)} />
+            </div>
           ) : link.is === "login" ? (
             // Loaded again, the page would not know any more which computer waits.
             <div data-unfinished="" className="contents">

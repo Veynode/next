@@ -19,6 +19,7 @@ type Preference =
   | "script"
   | "notices"
   | "notices-offered"
+  | "phone-offered"
   | "desktop-sound"
   | "desktop-volume"
   | "desktop-speaker"

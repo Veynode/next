@@ -4,6 +4,7 @@ import { Button, Sticker } from "@veynode/ui"
 
 import { account } from "../../data/far/account"
 import { accountQuery } from "../../shell/account"
+import { DeviceWord } from "../../shell/DeviceWord"
 import { Heading } from "../../shell/Heading"
 
 type LetInProps = { asking: Asking; email: string; onDone: () => void }
@@ -12,7 +13,7 @@ type LetInProps = { asking: Asking; email: string; onDone: () => void }
 export function LetIn({ asking: { key, name }, email, onDone }: LetInProps) {
   const queries = useQueryClient()
   const adding = useMutation({
-    mutationFn: () => account.letIn(key),
+    mutationFn: () => account.letIn({ key }),
     onSuccess: () => queries.invalidateQueries(accountQuery),
   })
   if (adding.isSuccess)
@@ -34,9 +35,7 @@ export function LetIn({ asking: { key, name }, email, onDone }: LetInProps) {
         It joins the account of {email}, and can then reach all of your computers. Add it only if your own terminal
         shows this code:
       </Heading>
-      <code className="w-full max-w-sm rounded-xl bg-muted px-2 py-4 text-center font-mono text-xl font-semibold">
-        {wordOfKey(key)}
-      </code>
+      <DeviceWord>{wordOfKey(key)}</DeviceWord>
       <div className="flex w-full max-w-sm flex-col gap-1">
         <Button size="lg" busy={adding.isPending} onClick={() => adding.mutate()}>
           Add computer
