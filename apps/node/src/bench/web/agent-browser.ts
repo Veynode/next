@@ -50,15 +50,26 @@ const MOST_TEXT = 30_000;
 const NOT_HERE = new Set([
   ...["connect", "close", "quit", "exit", "session", "state", "profiles", "install", "upgrade", "doctor"],
   ...["mcp", "dashboard", "stream", "chat", "plugin", "poppy", "inspect"],
+  // It would keep passwords, and send what it has recorded without the page, where nobody is asked.
+  ...["auth", "flow"],
 ]);
 const NOT_AN_OPTION = new RegExp(
   `^(-p|--(${[
     "cdp|cdp-headers|auto-connect|session|session-name|namespace|profile|restore|state|provider|engine|executable-path",
-    "extension|args|proxy|config|headed|relaunch|allow-file-access|idle-timeout|capabilities|device",
+    "extension|args|proxy|config|headed|relaunch|allow-file-access|idle-timeout|capabilities|device|capture",
   ].join("|")}))(=|$)`,
 );
 /** These say something of the program, and need no page. */
 export const isAboutItself = ([command = ""]: string[]): boolean => /^(skills|--help|--version)$/.test(command);
+
+/** `read` with an address gets that by itself, past what the person allows. These options of it have a value. */
+const OF_READ = /^--(llms|filter|timeout|headers|max-output)$/;
+const isAddress = (word: string, i: number, rest: string[]) =>
+  /[.:/]/.test(word) && !word.startsWith("--") && !OF_READ.test(rest[i - 1] ?? "");
+
+/** The words of a command, also of those in a batch. */
+export const wordsOf = (args: string[]): string[] =>
+  args[0] === "batch" ? args.flatMap((one) => one.split(/[\s"']+/).filter(Boolean)) : args;
 
 /** Throws when a command is not about the page of the tab. `also`: what else is not to be. */
 export function mustBeOfPage(args: string[], also: ReadonlySet<string> = new Set()): void {
@@ -66,6 +77,8 @@ export function mustBeOfPage(args: string[], also: ReadonlySet<string> = new Set
   if (command.startsWith("-") && !isAboutItself(args)) throw new Error("The command comes first, its options after it");
   if (also.has(command)) throw new Error(`There is no ${command} here`);
   if (NOT_HERE.has(command)) throw new Error(`There is no ${command} here: it is always the page of the tab`);
+  if (command === "read" && rest.some(isAddress))
+    throw new Error("read has no address here: it is the page of the tab");
   const option = rest.find((word) => NOT_AN_OPTION.test(word));
   if (option !== undefined) throw new Error(`${option} is not for a page in a tab`);
   if (command === "batch")

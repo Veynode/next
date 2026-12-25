@@ -55,8 +55,8 @@ export function appPageTool(computer: Computer, user: OwnUser, browser: AgentBro
     description:
       "Opens an app that is made with Electron or Chromium, such as Slack or VS Code, and runs a command of " +
       'agent-browser in its page, much faster than clicks: ["snapshot", "-i"], ["click", "@e3"], ["fill", "@e1", "Ada"], ' +
-      '["tab"] for its windows. An app that is open has to be closed first. The person is asked. Its menus and dialogs ' +
-      "are for the other computer_* tools.",
+      '["tab"] for its windows, ["batch", "--bail", "click @e3", "wait --text Saved"] for several at once. An app that ' +
+      "is open has to be closed first. The person is asked. Its menus and dialogs are for the other computer_* tools.",
     reads: false,
     input: z.object({
       app: z.string().min(1).max(100),
