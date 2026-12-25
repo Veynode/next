@@ -847,6 +847,22 @@ test("an agent may do everything while the person has chosen that, but not in a 
   await asks(sessionId);
 });
 
+test("what an agent asks in a mode of its own for no questions is a yes too, but not how to begin after a plan", async () => {
+  const { command } = program;
+  program = { ...program, command: () => [...command(), "bypassPermissions"] };
+  await node.stop();
+  node = start();
+  const { ask, entry } = await browser();
+  const { id: sessionId } = await ask("session/create", { agent: "fake", cwd: home, config: {} });
+  await ask("session/open", { sessionId, after: 0 });
+  await ask("session/prompt", { sessionId, prompt: text("ask") });
+  await entry("turn_end");
+  const { events } = await ask("session/open", { sessionId, after: 0 });
+  expect(kinds(events)).not.toContain("permission");
+  await ask("session/prompt", { sessionId, prompt: text("begin") });
+  await entry("permission");
+});
+
 test("nothing is allowed any more in a turn that the person has stopped, also where they had chosen everything", async () => {
   const { command } = program;
   program = { ...program, command: () => [...command(), "work"], bypassIn: "work" };

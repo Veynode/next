@@ -7,7 +7,8 @@ export type Ask = (title: string, text: string, options: PermissionOption[]) => 
 /**
  * `always`: what "always" allows, when that is more than this or needs other words where the person can take it back.
  * `once`: it can be allowed for this time only. `"always"`: and for no longer than that. `yes`: what the button says that
- * allows it once. `about`: without it, an app of a computer.
+ * allows it once. `about`: without it, an app of a computer. `bypassed`: nobody is asked while the person lets the agent
+ * do all without a question.
  */
 export type Need = {
   id: string;
@@ -17,6 +18,7 @@ export type Need = {
   always?: Pick<Allowed, "id" | "title" | "site" | "isYours">;
   yes?: string;
   about?: Allowed["about"];
+  bypassed?: true;
 };
 
 /** Agents give up a call after a minute. They are told before that, so that they know how it stands. */
@@ -34,6 +36,10 @@ export class Consent {
   /** Allowed for one time, by an answer that came when no call waited for it any more. */
   readonly #kept = new Set<string>();
   readonly #asking = new Map<string, { answer: Promise<Answer>; waiting: number }>();
+  /** Not asked for, as the person has chosen that. It holds for as long as they do. */
+  readonly #bypassed = new Set<string>();
+  /** Whether they have chosen that now. */
+  isBypassed: () => boolean = () => false;
   /** How many turns of the chat are over. */
   turns = 0;
 
@@ -46,16 +52,22 @@ export class Consent {
     return this.#allowances.all;
   }
 
+  /** By its ids, with what nobody is asked for now. */
+  get ids(): string[] {
+    return [...this.allowed.map(({ id }) => id), ...(this.isBypassed() ? this.#bypassed : [])];
+  }
+
   /** Whether it is allowed in this chat, and not only once. */
   has(id: string): boolean {
-    return this.#allowances.has(id);
+    return this.#allowances.has(id) || (this.isBypassed() && this.#bypassed.has(id));
   }
 
   /** Passes when the person allows it, now or before. Calls beside each other wait for the same answer. */
   async get(ask: Ask, need: Need, ms = ANSWER_MS): Promise<void> {
     const { id, always } = need;
     if (always && this.has(always.id)) return;
-    if (this.has(id) || this.#kept.delete(id)) return;
+    if (this.#allowances.has(id) || this.#kept.delete(id)) return;
+    if (need.bypassed && this.isBypassed()) return void this.#bypassed.add(id);
     if (this.#declined.has(id)) throw new Error(DECLINED);
     const asked = this.#asking.get(id) ?? this.#ask(ask, need);
     asked.waiting++;
@@ -124,6 +136,7 @@ export class Consent {
   /** Nothing is allowed any more. */
   revoke(): void {
     for (const { id } of this.allowed) this.takeBack(id);
+    this.#bypassed.clear();
     this.release();
   }
 }

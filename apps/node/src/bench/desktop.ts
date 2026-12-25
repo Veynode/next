@@ -18,6 +18,8 @@ const START_MS = 8_000;
  * the end only after the pictures that were on their way, which on a slow line takes some seconds.
  */
 const AWAY_MS = 15_000;
+/** Who watches an agent sees a display at least this long before it is another one: each begins a new stream. */
+const STAY_MS = 5_000;
 /** Pages that ask for a picture of the screen within this get the same one. */
 const SAME_MS = 5_000;
 /** The longer side of that picture, in px. Sharp enough for a card on any screen, and less than 100 KB. */
@@ -96,6 +98,11 @@ export class Desktop {
   #process: Bun.Subprocess | undefined;
   #idle: Timer | undefined;
   #isOver = false;
+  /** When it went to another display after an agent, and when it looks again whether to. */
+  #followed = -STAY_MS;
+  #following: Timer | undefined;
+  /** The display with the window that an agent uses, if one does. */
+  agentsDisplay: (() => Promise<string | undefined>) | undefined;
 
   /** `holder`: the program with the permissions of macOS, which starts the engine. */
   constructor(home: string, find = () => findEngine(home), holder?: string, programs?: Programs) {
@@ -109,6 +116,21 @@ export class Desktop {
   /** Whether somebody has taken over the screen from a page. */
   get isControlled(): boolean {
     return this.#hands.size > 0 || this.#away !== undefined;
+  }
+
+  /** The agent may be on another display now: those who only watch go there with it. */
+  follow(): void {
+    if (this.#following || !this.#isFree || this.#sockets.size === 0) return;
+    const wait = Math.max(this.#followed + STAY_MS - performance.now(), 0);
+    this.#following = setTimeout(async () => {
+      const display = await this.#whereAgentIs();
+      this.#following = undefined;
+      if (display === undefined || display === this.#display || !this.#isFree || this.#sockets.size === 0) return;
+      const displays = await listDisplays(this.#displays);
+      if (!displays.some(({ id }) => id === display) || !this.#isFree || !this.#engine) return;
+      this.#followed = performance.now();
+      this.#turnTo(display);
+    }, wait);
   }
 
   /** Puts this into the clipboard, or gives the text that is there. Only for who controls the screen. */
@@ -167,12 +189,12 @@ export class Desktop {
       const displays = await listDisplays(this.#displays);
       if (left) return { displays, display: this.#display };
       const [main] = displays;
-      const wanted = displays.find(({ id }) => id === display)?.id;
-      // Who only watches sees what is shown, and does not change it for the one that controls it.
-      if (this.#engine && control && wanted !== undefined && wanted !== this.#display) {
-        for (const other of this.#sockets) this.#turned.add(other);
-        this.#stopEngine();
-      }
+      const agents = !control && displays.length > 1 && this.#isFree ? await this.#whereAgentIs() : undefined;
+      if (left) return { displays, display: this.#display };
+      const wanted = displays.find(({ id }) => id === (agents ?? display))?.id;
+      // Who only watches sees what is shown or where the agent is, and does not change it for the one that controls it.
+      const chooses = control || (agents !== undefined && this.#isFree);
+      if (this.#engine && chooses && wanted !== undefined && wanted !== this.#display) this.#turnTo(wanted);
       if (!this.#engine) this.#display = wanted ?? main?.id;
       clearTimeout(this.#idle);
       // Started a moment later: one that fails at once clears `#engine` before it is set, and would be kept for good.
@@ -250,7 +272,24 @@ export class Desktop {
   stop(): void {
     // A page may have asked just before, and its displays are still being listed.
     this.#isOver = true;
+    clearTimeout(this.#following);
     this.#stopEngine();
+  }
+
+  /** Nobody controls it, or is about to. */
+  get #isFree(): boolean {
+    return this.#controls.size === 0 && !this.isControlled;
+  }
+
+  async #whereAgentIs(): Promise<string | undefined> {
+    return await this.agentsDisplay?.().catch(() => undefined);
+  }
+
+  /** Ends the engine, which shows one display only. The pages ask for the next stream, and that one shows this. */
+  #turnTo(display: string): void {
+    for (const other of this.#sockets) this.#turned.add(other);
+    this.#stopEngine();
+    this.#display = display;
   }
 
   #eyes(): string[] {

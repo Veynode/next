@@ -136,6 +136,51 @@ test("a display that is chosen while the engine starts for another one stays", a
   }
 });
 
+test("who only watches goes with the agent to its display, unless somebody has the control", async () => {
+  const home = mkdtempSync(join(tmpdir(), "veynode-desktop-"));
+  const program = (name: string, code: string) => {
+    writeFileSync(join(home, name), `#!${process.execPath}\n${code}`, { mode: 0o755 });
+    return join(home, name);
+  };
+  const displays = program("displays", 'console.log(\'[{"id":"1","name":"Main"},{"id":"2","name":"Other"}]\')');
+  const engine = program(
+    "engine",
+    `Bun.serve({
+      hostname: "127.0.0.1",
+      port: Number(process.argv[process.argv.indexOf("--port") + 1]),
+      fetch: (request, server) => (server.upgrade(request) ? undefined : new Response("")),
+      websocket: { message() {} },
+    });`,
+  );
+  const desktop = new Desktop(home, () => engine, undefined, { displays, hands: [] });
+  let agent: string | undefined;
+  desktop.agentsDisplay = () => Promise.resolve(agent);
+  const open = async (control: boolean, display?: string) => {
+    const { promise: closed, resolve } = Promise.withResolvers<boolean>();
+    const { opened, watching } = desktop.watch(control, { send: () => {}, closed: resolve }, { display });
+    return { ...(await opened), watching, closed };
+  };
+  try {
+    const first = await open(false);
+    expect(first.display).toBe("1");
+    agent = "2";
+    desktop.follow();
+    expect(await first.closed).toBe(true);
+    // The page asks for the display it had.
+    const second = await open(false, "1");
+    expect(second.display).toBe("2");
+    const person = await open(true, "1");
+    expect(await second.closed).toBe(true);
+    expect(await open(false)).toMatchObject({ display: "1" });
+    expect(desktop.isControlled).toBe(true);
+    person.watching.leave();
+    expect(await open(false)).toMatchObject({ display: "2" });
+  } finally {
+    desktop.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("a page whose stream has ended by itself has the control until it comes back, but not against another one", async () => {
   const home = mkdtempSync(join(tmpdir(), "veynode-desktop-"));
   const engine = join(home, "engine");

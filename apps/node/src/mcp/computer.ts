@@ -12,8 +12,11 @@ type User = {
   sessionId: string;
   pointer: Pointer;
 };
-/** The session of this computer whose agent uses it, or another one. */
-export type OwnUser = User & { ask: Ask };
+/**
+ * The session of this computer whose agent uses it, or another one. `isBypassed`: whether the person lets it do all
+ * without a question now.
+ */
+export type OwnUser = User & { ask: Ask; isBypassed?: () => boolean };
 /**
  * One on another computer, where the person is asked, and where it waits. `at`: what this one is called there. `held`: why
  * it may use no screen now, for something there. `onHeld`: something keeps this one from it, there or here. `onAct`: from
@@ -61,6 +64,8 @@ type Options = {
   /** Why no agent may do anything on the screen now, in words for it. `acts`: it wants to do more than look. */
   held: (acts: boolean) => string | undefined;
   onChange: (using: ComputerUse | null) => void;
+  /** An agent does something in a window, or looks at it: `display` may be another one now. */
+  onPlace?: () => void;
   /** What the person allows that session here is another now. */
   onAllowed?: (sessionId: string) => void;
   /** How long an agent waits for the screen before it is told why it cannot have it. */
@@ -70,6 +75,8 @@ type Options = {
 export const PATIENCE_MS = 20_000;
 export const LOOK_MS = 200;
 const ACT_MS = 50_000;
+/** The person waits for the screen so long at most until it is known which display is the right one. */
+const DISPLAY_MS = 2_000;
 /** What agent-desktop keeps for Veynode has this name. */
 const SESSION = "veynode";
 /** Each has programs of its own, and in agent-desktop they wait for each other. */
@@ -83,6 +90,7 @@ const useOf = (at = "this computer"): Need => ({
   title: `Use ${at}`,
   text: `The agent wants to see the apps on ${at}, click in them and type. That holds for every app but Veynode, in this chat, until you press Stop.`,
   once: false,
+  bypassed: true,
 });
 export const STOPPED = "The person stopped this";
 /** An agent that has waited for the screen long enough hears this. */
@@ -96,8 +104,11 @@ export const heldBy = (why: string) => `${why}. Nothing was done. Tell the perso
 export class Computer {
   readonly #options: Options;
   readonly #seats: Seat[] = [];
-  /** Those at work, by session. `apps`: where they did something, in small letters, theirs until their turn ends. */
-  readonly #using = new Map<string, { seat: Seat; apps: Set<string> }>();
+  /**
+   * Those at work, by session. `apps`: where they did something, in small letters, theirs until their turn ends. `at`:
+   * where they did something or looked last.
+   */
+  readonly #using = new Map<string, { seat: Seat; apps: Set<string>; at?: Seen }>();
   /** Where a session was last, for its refs are there. */
   readonly #before = new Map<string, Seat>();
   readonly #limits = new Map<Seat, Limits>();
@@ -131,6 +142,22 @@ export class Computer {
     return { sessionId, ...(others.length > 0 && { others }) };
   }
 
+  /**
+   * The display with the window that the agent is at, as the system numbers it. Of several agents it is the one that
+   * began first, or the picture would go to and fro between them.
+   */
+  async display(): Promise<string | undefined> {
+    const one = [...this.#using.values()].find(({ at }) => at !== undefined);
+    if (!one?.at) return undefined;
+    const { seat, at } = one;
+    const signal = AbortSignal.timeout(DISPLAY_MS);
+    return await seat.during(async () => {
+      const ask = this.#asker(seat, signal);
+      const [windows, displays] = await Promise.all([ask("list_windows", {}), ask("list_displays", {})]);
+      return displayOf(at, windows as Placed[], displays as Display[]);
+    });
+  }
+
   async status(): Promise<Omit<ComputerUseStatus, "program">> {
     if (!this.isThere) return { available: false, missing: [] };
     const missing = await this.#missing();
@@ -156,8 +183,11 @@ export class Computer {
         return this.#read(await seat.call(command, args, signal, real));
       };
       const isBrowser = (app: string) => limits.isBrowser(ask, app);
+      this.#goTo(user.sessionId, this.#placeIn(args));
       let said = command === "batch" ? await this.#inSteps(args, call, isBrowser, signal) : await call(args);
       this.#learn(args, said);
+      const { window } = (said ?? {}) as Snapshot;
+      this.#goTo(user.sessionId, window?.id === undefined ? this.#placeIn(args) : { window_id: window.id });
       if (titled) said = await limits.withoutTitles(ask, said as Window[]);
       // The page may have become another one meanwhile.
       if (isKept && !acts) await check(args);
@@ -175,6 +205,7 @@ export class Computer {
     return await this.#let(user, { acts: true, many: true, needs, ms }, [app], async (signal, seat) => {
       const limits = this.#limits.get(seat)!;
       await limits.checkApp(this.#asker(seat, signal), app);
+      this.#goTo(user.sessionId, { app });
       return await how(signal, (urls) => limits.checkPages(urls));
     });
   }
@@ -297,10 +328,11 @@ export class Computer {
     return this.#consents.get(sessionId);
   }
 
-  #grantedTo({ sessionId, ask }: OwnUser): Granted {
+  #grantedTo({ sessionId, ask, isBypassed = () => false }: OwnUser): Granted {
     const consent =
       this.#consents.get(sessionId) ?? new Consent(new Allowances(() => this.#options.onAllowed?.(sessionId)));
     this.#consents.set(sessionId, consent);
+    consent.isBypassed = isBypassed;
     return { get: (need) => consent.get(ask, need), has: (id) => consent.has(id) };
   }
 
@@ -360,6 +392,23 @@ export class Computer {
     } else if (typeof app === "string") places.push({ app });
     else if (commands_json === undefined && refsOf(args).length === 0) places.push({});
     return places;
+  }
+
+  /** Where a command does something or looks, as far as is known: of several the last one. */
+  #placeIn({ app, window_id, commands_json, ...args }: Record<string, unknown>): Seen | undefined {
+    const inside = entriesOf(commands_json).map((one) => this.#placeIn(one));
+    const known = refsOf(args).map((ref) => this.#placeOf.get(snapshotOf(ref)));
+    const place = [...inside, ...known].findLast((one) => one !== undefined);
+    if (place) return { app: place.app, window_id: place.window_id || undefined };
+    if (typeof window_id === "string") return { window_id };
+    return typeof app === "string" ? { app } : undefined;
+  }
+
+  #goTo(sessionId: string, at: Seen | undefined): void {
+    const using = this.#using.get(sessionId);
+    if (!using || !at) return;
+    using.at = at;
+    this.#options.onPlace?.();
   }
 
   #keep(id: string | undefined, app: string | undefined, window_id: string | undefined): void {
@@ -457,6 +506,37 @@ export class Computer {
     using?.seat.hidePointer();
     this.#options.onChange(this.using);
   }
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+type Placed = {
+  id: string;
+  app_name: string;
+  is_focused?: boolean;
+  visible?: boolean;
+  minimized?: boolean;
+  bounds?: Box;
+};
+type Display = { id: string; bounds: Box };
+
+/** The display with most of that window on it. Of an app it is the window in front. */
+function displayOf({ app, window_id }: Seen, windows: Placed[], displays: Display[]): string | undefined {
+  const shown = windows.filter(({ visible, minimized, bounds }) => bounds && visible !== false && !minimized);
+  const its = shown.filter(({ app_name }) => app_name.toLowerCase() === app?.toLowerCase());
+  const window =
+    window_id === undefined
+      ? (its.find(({ is_focused }) => is_focused) ?? its[0])
+      : shown.find(({ id }) => id === window_id);
+  if (!window) return undefined;
+  const on = displays.map(({ id, bounds }) => ({ id, size: overlap(window.bounds!, bounds) }));
+  const most = on.toSorted((a, b) => b.size - a.size)[0];
+  return most && most.size > 0 ? most.id : undefined;
+}
+
+function overlap(a: Box, b: Box): number {
+  const across = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const down = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  return Math.max(across, 0) * Math.max(down, 0);
 }
 
 /** What an answer says of where it is from. */

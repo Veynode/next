@@ -229,8 +229,10 @@ export function serve(options: ServerOptions) {
       windowPid: () => options.web.windowPid,
     },
     onChange: (using) => toAll({ event: "computer_use", using }),
+    onPlace: () => desktop.follow(),
     onAllowed,
   });
+  desktop.agentsDisplay = () => computer.display();
   const entry = new McpEntry();
   const awake = new Awake(
     options.holdOffSleep ?? (() => () => {}),
@@ -664,7 +666,7 @@ export function serve(options: ServerOptions) {
       finds.get(params.sessionId)?.abort();
       finds.set(params.sessionId, find);
       try {
-        return await sessions.findIn(params, find.signal);
+        return await sessions.withAgent(params.sessionId).findSaid(params, find.signal);
       } finally {
         if (finds.get(params.sessionId) === find) finds.delete(params.sessionId);
       }
