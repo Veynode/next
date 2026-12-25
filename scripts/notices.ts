@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-import { download } from "./download";
+import { download, fileOnGitHub } from "./download";
 import { purlOf } from "./sbom";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -69,13 +69,12 @@ export async function notices(): Promise<{ text: string; parts: Part[] }> {
   };
   for (const folder of OURS) add(realpathSync(join(ROOT, folder)));
 
-  const github = "https://raw.githubusercontent.com";
-  found.set(`Bun ${Bun.version}`, await textAt(`${github}/oven-sh/bun/bun-v${Bun.version}/LICENSE.md`));
+  found.set(`Bun ${Bun.version}`, await fileOnGitHub("oven-sh/bun", `bun-v${Bun.version}`, "LICENSE.md"));
   parts.set("bun", {
     ...{ id: "bun", name: "bun", version: Bun.version, licence: "MIT", isProgram: true, isOurs: true, needs: [] },
     url: `https://github.com/oven-sh/bun/releases/tag/bun-v${Bun.version}`,
   });
-  found.set("Ghostty, in @wterm/ghostty", await textAt(`${github}/ghostty-org/ghostty/main/LICENSE`));
+  found.set("Ghostty, in @wterm/ghostty", await fileOnGitHub("ghostty-org/ghostty", "main", "LICENSE"));
   // Which version, that package does not say.
   parts.set("ghostty", { id: "ghostty", name: "ghostty", licence: "MIT", needs: [] });
   [...parts.values()].find(({ name }) => name === "@wterm/ghostty")!.needs.push("ghostty");
@@ -86,7 +85,7 @@ export async function notices(): Promise<{ text: string; parts: Part[] }> {
     const its = [...parts.values()].find(({ name }) => name === program)!;
     its.isProgram = true;
     const { version } = its;
-    const lock = Bun.TOML.parse(await textAt(`${github}/vercel-labs/${program}/v${version}/${folder}Cargo.lock`));
+    const lock = Bun.TOML.parse(await fileOnGitHub(`vercel-labs/${program}`, `v${version}`, `${folder}Cargo.lock`));
     // Those without a source are its own.
     const crates = (lock as { package: (Package & { source?: string })[] }).package.filter(({ source }) => source);
     // Hundreds at once, and crates.io closes the connection.
@@ -129,5 +128,3 @@ async function licenceOfCrate(name: string, version: string): Promise<{ licence?
   const licence = license?.replaceAll(/\s*\/\s*/g, " OR ");
   return { licence, text: [`Licence: ${license ?? "see below"}`, ...(await Promise.all(texts))].join("\n\n") };
 }
-
-const textAt = async (url: string) => (await download(url)).text();

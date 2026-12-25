@@ -151,6 +151,9 @@ jobs:
           rm "$RUNNER_TEMP/signing.p12"
           echo "VEYNODE_SIGN_IDENTITY=Developer ID Application" >> "$GITHUB_ENV"
       - run: bun scripts/release.ts make
+        env:
+          # For the licences it reads from other repositories: without it GitHub answers only a few questions an hour.
+          GITHUB_TOKEN: ${{ github.token }}
       # Before they are tried: when that fails, the next run has them all the same.
       - if: steps.engines.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
