@@ -464,6 +464,10 @@ html[data-pressed] :where(a, button):focus-visible {
   border-color: var(--faint);
   background: var(--raised);
 }
+/* What is looked for in a file or a page is written in it all the time. */
+[data-slot="find-bar"] [data-slot="input"][data-filled]:focus {
+  border-color: var(--primary);
+}
 /* What is around it is quiet as well: only what is on, or wrong, stands out. */
 [data-slot="page-bar"]
   > :is([data-slot="button"], [data-slot="toggle"]):not(:hover, :disabled, [data-pressed], .text-destructive) {
