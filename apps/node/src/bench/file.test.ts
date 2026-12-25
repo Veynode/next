@@ -1,6 +1,6 @@
 import { type FileContent, pictureSize } from "@veynode/protocol";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -33,9 +33,14 @@ test("a long text is cut between two characters, and what is no text is not sent
   const path = join(home, "long.txt");
   // The limit is in the middle of a character of three bytes.
   writeFileSync(path, "文".repeat(400_000));
-  expect(await readFile(path)).toMatchObject({ text: "文".repeat(Math.floor((1024 * 1024) / 3)), cut: true });
+  expect(await readFile(path)).toMatchObject({
+    text: "文".repeat(Math.floor((1024 * 1024) / 3)),
+    cut: true,
+    bytes: 1_200_000,
+  });
   writeFileSync(path, new Uint8Array([80, 75, 0, 4]));
-  expect(await readFile(path)).toMatchObject({ kind: "other", why: "format" });
+  // It can still be saved, and that a page may refuse for its size.
+  expect(await readFile(path)).toMatchObject({ kind: "other", why: "format", bytes: 4 });
   await expect(readFile(home)).rejects.toThrow("not a file");
 });
 
@@ -135,4 +140,22 @@ test("a video is told as one, and comes in parts until it changes", async () => 
   expect(Buffer.concat([first, rest]).equals(all)).toBeTrue();
   writeFileSync(path, "another");
   await expect(readPart(path, file.version, 0)).rejects.toThrow("has changed");
+});
+
+test("a log that is written to is saved as it was, but not one that was made anew", async () => {
+  const path = join(home, "server.log");
+  const all = "a line\n".repeat(200_000);
+  writeFileSync(path, all);
+  const { version } = (await readFile(path))!;
+  const first = await readPart(path, version, 0, true);
+  appendFileSync(path, "one more\n");
+  await expect(readPart(path, version, first.length)).rejects.toThrow("has changed");
+  const rest = await readPart(path, version, first.length, true);
+  expect(Buffer.concat([first, rest]).toString()).toBe(all);
+  writeFileSync(path, "anew\n");
+  await expect(readPart(path, version, first.length, true)).rejects.toThrow("has changed");
+  rmSync(path);
+  writeFileSync(join(home, "other"), "");
+  writeFileSync(path, all + all);
+  await expect(readPart(path, version, first.length, true)).rejects.toThrow("has changed");
 });

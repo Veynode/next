@@ -527,12 +527,16 @@ const requestSchemas = {
     known: z.string().optional(),
     within,
   }),
-  /** The next part of such a file, on `channel`, just before the answer. An error once it is not that `version`. */
+  /**
+   * The next part of such a file, whatever is in it, on `channel`, just before the answer. An error once it is not that `version`.
+   * `grown`: it may have become longer since, as a log does, and what comes is what it was then. Since 66.
+   */
   "file/part": z.object({
     sessionId,
     path: z.string().min(1),
     version: z.string(),
     from: z.number().int().min(0),
+    grown: z.boolean().optional(),
     channel,
   }),
   /**

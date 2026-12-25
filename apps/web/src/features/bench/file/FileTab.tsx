@@ -13,6 +13,8 @@ import { FileBar, type FileProps } from "./FileBar"
 import { FileMedia } from "./FileMedia"
 import { FilePicture } from "./FilePicture"
 import { noPreview } from "./no-preview"
+import { SaveFile } from "./SaveFile"
+import { tooLarge } from "./saved-as"
 import { TextFile } from "./TextFile"
 
 /** A file on the chat's computer, as it is there now: also after a command or the person has changed it. */
@@ -21,10 +23,14 @@ export function FileTab(props: FileProps) {
   const { data, error } = useQuery({ ...fileQuery(session.id, path), ...useFollowed() })
   if (!data) return <Nothing {...props} error={error} />
   if (data.kind === "missing") return <Gone {...props} />
+  const isShown = data.kind !== "other"
+  const saving = { sessionId: session.id, path, file: data }
+  const limit = tooLarge(data)
   const file = {
     ...props,
     end: (
       <>
+        {isShown && <SaveFile {...saving} />}
         {/* A session that is a terminal has nobody to tell. */}
         {session.agent !== undefined && <AddToContext sessionId={session.id} path={path} />}
         {props.end}
@@ -32,8 +38,22 @@ export function FileTab(props: FileProps) {
     ),
   }
   if (data.kind === "text")
-    return <TextFile {...file} text={data.text} note={data.cut && "Only the first 1 MB is shown"} />
-  if (data.kind === "other") return <Nothing {...file} why={noPreview(data, path)!} />
+    return (
+      <TextFile
+        {...file}
+        text={data.text}
+        note={data.cut && ["Only the first 1 MB is shown", limit].filter(Boolean).join(". ")}
+      />
+    )
+  if (data.kind === "other")
+    return (
+      <>
+        <FileBar {...file} />
+        <Empty title={[noPreview(data, path), limit].filter(Boolean).join(". ")}>
+          <SaveFile {...saving} isMain />
+        </Empty>
+      </>
+    )
   return (
     <>
       <FileBar {...file} />

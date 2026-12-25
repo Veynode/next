@@ -43,35 +43,48 @@ export async function readFile(path: string, known?: string, within?: Size): Pro
   const version = versionOf(about);
   if (version === known) return null;
   const file = Bun.file(path);
+  const other = (why: "format" | "size") => ({
+    kind: "other" as const,
+    version,
+    why,
+    bytes: size,
+    mimeType: file.type,
+  });
   const mimeType = PICTURES[extname(path).toLowerCase()];
   if (mimeType !== undefined) {
-    if (size > MOST_PICTURE) return { kind: "other", version, why: "size" };
+    if (size > MOST_PICTURE) return other("size");
     const read = async () => Buffer.from(await file.bytes());
     const picture = within
       ? await fewAtOnce(async () => shownOf(mimeType, await read(), within))
       : { mimeType, bytes: await read() };
-    if (typeof picture === "string") return { kind: "other", version, why: picture };
+    if (typeof picture === "string") return other(picture);
     const { bytes: data, ...rest } = picture;
     return { kind: "picture", version, ...rest, data: data.toString("base64") };
   }
   const played = mediaType(path);
   if (played !== undefined && size > 0)
-    return size > MOST_MEDIA
-      ? { kind: "other", version, why: "size" }
-      : { kind: "media", version, mimeType: played, bytes: size };
+    return size > MOST_MEDIA ? other("size") : { kind: "media", version, mimeType: played, bytes: size };
   const bytes = await file.slice(0, MOST_TEXT).bytes();
-  if (bytes.includes(0)) return { kind: "other", version, why: "format" };
+  if (bytes.includes(0)) return other("format");
   const cut = size > MOST_TEXT;
   // A character that the cut goes through is left out.
-  return { kind: "text", version, text: new TextDecoder().decode(bytes, { stream: cut }), cut };
+  return { kind: "text", version, text: new TextDecoder().decode(bytes, { stream: cut }), cut, bytes: size };
 }
 
-/** The next part of a file that is still this version. */
-export async function readPart(path: string, version: string, from: number): Promise<Uint8Array> {
+/** Whether a file is that version with nothing but more at its end, as far as its size and its place on the disk tell. */
+function hasGrown({ size, ino }: Stats, version: string): boolean {
+  const [was, at] = version.split("-").slice(-2);
+  return at === String(ino) && size >= Number(was);
+}
+
+/** The next part of a file that is still this version. `grown`: or that was written on since, of which it is what was there. */
+export async function readPart(path: string, version: string, from: number, grown = false): Promise<Uint8Array> {
   const about = await stat(path).catch(() => undefined);
-  if (!about?.isFile() || versionOf(about) !== version) throw new Error("This file has changed");
+  if (!about?.isFile() || (versionOf(about) !== version && !(grown && hasGrown(about, version))))
+    throw new Error("This file has changed");
+  const end = Number(version.split("-").at(-2));
   return Bun.file(path)
-    .slice(from, from + PART)
+    .slice(from, Math.min(from + PART, end))
     .bytes();
 }
 
