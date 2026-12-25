@@ -6,7 +6,7 @@ import { devNull, homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { answerOf, find, isWindows, withSearchPath } from "../programs";
+import { answerOf, find, isWindows, quoted, withSearchPath } from "../programs";
 import { antigravityQuota } from "./antigravity-quota";
 import type { Bridge } from "./bridge";
 import { type ClaudeContext, readClaudeContext } from "./claude-context";
@@ -149,8 +149,15 @@ export function codexUsesOpenAi(): boolean {
   }
 }
 
-/** What is typed to start it there. On Windows with its ending: see `installer`. */
-export const lineOf = (cli: string): string => (isWindows ? basename(find(cli) ?? cli) : cli);
+/**
+ * What is typed to start it there. On Windows with its ending: see `installer`. The shell of the person may not look
+ * where Veynode has found it: then with its path.
+ */
+export function lineOf(cli: string, found = find(cli), windows = isWindows): string {
+  if (!found || found === Bun.which(cli)) return windows ? basename(found ?? cli) : cli;
+  // PowerShell takes a word in quotes for a text.
+  return `${windows ? "& " : ""}${quoted(found, windows)}`;
+}
 
 export const isInTerminal = ({ cli }: AgentProgram): boolean => cli !== undefined && find(cli) !== null;
 
