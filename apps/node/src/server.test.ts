@@ -1967,6 +1967,30 @@ test("another agent goes on with a chat, and each hears once what it has not see
   expect(events.flatMap((one) => (one.type === "agent" ? [one.name] : []))).toEqual(["Other", "Fake"]);
 });
 
+test("an agent has missed nothing when the person only took back a right while another one had the chat", async () => {
+  const { ask, begin, entry } = await browser();
+  const sessionId = await begin("title");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  const { events: before } = await ask("session/open", { sessionId, after: 0 });
+  await ask("session/agent", { sessionId, agent: "other" });
+  await node.stop();
+  const taken = { seq: before.at(-1)!.seq + 1, at: Date.now(), type: "disallow", id: "a" };
+  appendFileSync(join(home, "data", "sessions", sessionId, "events.jsonl"), `${JSON.stringify(taken)}\n`);
+  node = start();
+  const page = await browser();
+  await page.ask("session/agent", { sessionId, agent: "fake" });
+  await page.ask("session/prompt", { sessionId, prompt: text("second") });
+  const { events } = await answer(page, sessionId, 2);
+  expect(kinds(events).filter((kind) => kind !== "update")).toEqual([
+    "prompt",
+    "turn_end",
+    "disallow",
+    "prompt",
+    "turn_end",
+  ]);
+});
+
 /** What the agent said last, once it is done with so many prompts. */
 async function answer({ ask }: Awaited<ReturnType<typeof browser>>, sessionId: string, prompts: number) {
   for (;;) {

@@ -36,8 +36,9 @@ test("the last words are the agent's own from their beginning, or why the turn f
   expect(wordsAfter(says("First. "), says("I look.\n"), says("\nThen I say."))).toBe("First. I look. Then I say.");
   expect(wordsAfter(call, says("Found it", "t1"))).toBe("First. I look. Then I say.");
   expect(wordsAfter(says("Done."), says(" All of it."))).toBe("Done. All of it.");
+  expect(wordsAfter({ type: "disallow", id: "a" }, says(" It is out."))).toBe("Done. All of it. It is out.");
   expect(wordsAfter({ type: "error", message: "The limit\nis reached" })).toBe("The limit is reached");
-  expect(wordsAfter(prompt)).toBe("Done. All of it.");
+  expect(wordsAfter(prompt)).toBe("Done. All of it. It is out.");
 });
 
 test("markdown becomes one line of words, and names with underscores stay as they are", () => {

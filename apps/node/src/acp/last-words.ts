@@ -41,7 +41,12 @@ function* messagesBack(events: Log, enough: number): Generator<{ at: number; tex
     // What a subagent said is about the call that it works for.
     const isOwn = (i: number) => events.reachOf(i) === Infinity;
     if (!isOwn(at)) continue;
-    while (events.is(end, "more") && isOwn(end - 1)) end--;
+    while (events.is(end, "more")) {
+      let before = end - 1;
+      while (events.isAllowance(before)) before--;
+      if (!isOwn(before)) break;
+      end = before;
+    }
     let text = "";
     for (const event of events.entries(end, at + 1)) {
       if (event.type === "update" && event.update.sessionUpdate === "agent_message_chunk")

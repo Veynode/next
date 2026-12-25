@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { failureIn, failureOf, NotStarted, onceMore, retryIn, wantsSignIn } from "./failures";
+import { failureIn, failureOf, isUnanswered, NotStarted, onceMore, retryIn, wantsSignIn } from "./failures";
 import { Log } from "./log";
 
 const meta = (category: string, actions: string[] = [], severity = "error") => ({
@@ -73,6 +73,12 @@ test("the same is asked once more, all of it, until something was done of it", (
     expect(say(again, call, failed)).toEqual(["Continue"]);
     expect(say(again, failed)).toEqual(["Continue"]);
     expect(say(prompt("three"), failed)).toEqual(["three"]);
+    // What the person takes back meanwhile is no answer.
+    const asked = log.length;
+    say(prompt("four"), { type: "disallow", id: "a" });
+    expect(isUnanswered(log, asked + 1)).toBe(true);
+    say(call);
+    expect(isUnanswered(log, asked + 1)).toBe(false);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

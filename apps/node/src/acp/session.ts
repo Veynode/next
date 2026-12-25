@@ -514,7 +514,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (known && known.seen === undefined) return undefined;
     const { events } = this;
     const from = events.indexOf((known?.seen ?? 0) + 1);
-    return from < events.length ? events.entries(from) : undefined;
+    return events.hasMore(from) ? events.entries(from) : undefined;
   }
 
   #timersOf(record: SessionRecord): ClaudeTimers {
