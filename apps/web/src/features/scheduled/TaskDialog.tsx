@@ -20,7 +20,7 @@ import {
   Textarea,
   TimePicker,
 } from "@veynode/ui"
-import { atom, useAtom } from "jotai"
+import { useAtom } from "jotai"
 import { type ReactNode, useState } from "react"
 
 import { useNodes } from "../../data/node"
@@ -31,31 +31,10 @@ import { Missing } from "../../shell/Missing"
 import { scheduledOn } from "../../shell/scheduled"
 import { ComputerPicker } from "../agents/ComputerPicker"
 import { FolderPicker } from "../agents/FolderPicker"
-import { draftFrom, type Draft, EVERY, nameFrom, repeatFrom } from "./draft"
+import { draftFrom, draftsAtom, type Draft, EVERY, EXAMPLES, nameFrom, repeatFrom } from "./draft"
 import { CHANGES } from "./words"
 
-const EXAMPLES: { name: string; text: string; every: Draft["every"] }[] = [
-  {
-    name: "Morning brief",
-    text: "Tell me what changed in this folder since yesterday: commits, open branches and what is unfinished. Keep it short.",
-    every: "weekdays",
-  },
-  {
-    name: "Yesterday's commits",
-    text: "Read the commits of yesterday and look for mistakes. Say nothing if you find none.",
-    every: "weekdays",
-  },
-  {
-    name: "Sort new issues",
-    text: "Read the new issues of this project. Say which are urgent, and which are the same as another.",
-    every: "daily",
-  },
-]
-
 const DAYS = { 1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday", 5: "Friday", 6: "Saturday", 7: "Sunday" }
-
-/** What was written and not kept, by the task, or "" for a new one: it is there when the dialog is opened again. */
-const draftsAtom = atom<Record<string, Draft>>({})
 
 /** A new task, or how one is set up. */
 export const TaskDialog: OverlayComponent = ({ overlay, close }) => {
