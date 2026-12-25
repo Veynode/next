@@ -106,12 +106,14 @@ export function FindInTalk({
     return (items.find(({ id }) => id === below?.dataset.row)?.seq ?? later) - 1
   }
 
-  /** What the person wants last counts: other words and closing the bar end a step that is still on its way. */
-  const stay = () => {
-    waiting.current = undefined
-    stayIn(sessionId)
-  }
-  useEffect(() => () => stayIn(sessionId), [sessionId])
+  // What the person wants last counts: other words and closing the bar end a step that is still on its way.
+  useEffect(
+    () => () => {
+      waiting.current = undefined
+      stayIn(sessionId)
+    },
+    [sessionId, asked],
+  )
 
   /** `index`: to that one of its words. Without it to the first, unless the reader is to stay where some are seen. */
   const goTo = (seq: number, index?: number, stays = false) => {
@@ -196,10 +198,7 @@ export function FindInTalk({
         asComposer
         label="Find in chat"
         text={text}
-        onText={(next) => {
-          stay()
-          setText(next)
-        }}
+        onText={setText}
         found={found && { count: found.length, at: Math.max(at, 0) + 1, more: data?.more }}
         onStep={step}
         onClose={close}
