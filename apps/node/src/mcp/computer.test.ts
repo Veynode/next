@@ -597,6 +597,19 @@ test("what the person takes back while a call waits for another computer is aske
   expect(screens.allowedIn("a")).toEqual([]);
 });
 
+test("what was allowed on another computer is no more in the list once Veynode there has started again", async () => {
+  const { mini, screens, clickThere } = fromMac();
+  await clickThere();
+  mini.restart();
+  await clickThere();
+  expect(asked).toEqual(["Use Mini", "Use Mini"]);
+  const [use, ...others] = screens.allowedIn("a");
+  expect(others).toEqual([]);
+  screens.disallow("a", use!.id);
+  await clickThere();
+  expect(asked).toHaveLength(3);
+});
+
 test("what the person does or is asked where the agent is keeps it from the other screens too", async () => {
   const { mac, there, clickThere } = fromMac();
   await clickThere();

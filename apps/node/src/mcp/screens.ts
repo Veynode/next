@@ -215,6 +215,9 @@ export class Screens {
         await Bun.sleep(LOOK_MS);
       } else {
         if (allowed.includes(said.needs.id)) throw new Error(`${name} did not take the person's answer`);
+        // Before the first space is the process there (`#run` in `for-others.ts`): what was allowed to one before has ended.
+        const its = said.needs.id.split(" ", 1)[0]!;
+        for (const one of consent.allowed) if (!one.id.startsWith(`${its} `)) consent.takeBack(one.id);
         // What it has waited for already counts: the agent has to hear in time that nobody has answered.
         await consent.get(askPerson, said.needs, Math.max(began + ANSWER_MS - Date.now(), 0));
         if (!consent.has(said.needs.id)) once.push(said.needs.id);
