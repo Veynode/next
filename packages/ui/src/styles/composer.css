@@ -39,10 +39,10 @@
 }
 /* The keyboard leaves about a line, on a phone on its side: the words take one, between the buttons, and scroll there. */
 html[data-stack-tight] [data-slot="composer"] {
-  > :last-child > * {
+  > [data-slot="composer-row"] > * {
     grid-area: 1 / auto;
   }
-  > :last-child > :has(> [data-slot="composer-editor"]) {
+  > [data-slot="composer-row"] > :has(> [data-slot="composer-editor"]) {
     margin: 0;
   }
   [data-slot="composer-editor"] {

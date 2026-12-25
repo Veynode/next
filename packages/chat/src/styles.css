@@ -1377,19 +1377,23 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
 }
 /* While the person types on the screen in a chat there is only the composer. The line keeps its place and the room
    lowers it out of the pane: were it taken out, the transcript would hear of the other height only after the move with
-   the keyboard has begun. It stays with a hardware keyboard, and behind a sheet that has the field. */
-html[data-stack-keyboard=""] :not(:is([inert], [aria-hidden="true"], [data-stack-behind]) *) {
-  &[data-slot="chat-room"] [data-slot="config-bar"] {
+   the keyboard has begun. It stays with a hardware keyboard, and behind a sheet that has the field. That is asked of the room by its
+   name: with a `*` at the end, Chrome styles the whole page again for each dialog that opens or closes over it. */
+html[data-stack-keyboard=""]
+  [data-slot="chat-room"]:not(:is([inert], [aria-hidden="true"], [data-stack-behind]) [data-slot="chat-room"]) {
+  [data-slot="config-bar"] {
     opacity: 0;
     visibility: hidden; /* its buttons follow this one a little later */
   }
-  &[data-slot="chat-room"]:has([data-slot="config-bar"]) {
+  &:has([data-slot="config-bar"]) {
     --composer-lowered: calc(26px - var(--config-bar-closer)); /* its height and margins */
   }
 }
 /* Where the page follows the keyboard down frame by frame, the room rises on the way. */
 html[data-stack-keyboard="leaving"]
-  [data-slot="chat-room"]:has([data-slot="config-bar"]):not(:is([inert], [aria-hidden="true"], [data-stack-behind]) *) {
+  [data-slot="chat-room"]:has([data-slot="config-bar"]):not(
+    :is([inert], [aria-hidden="true"], [data-stack-behind]) [data-slot="chat-room"]
+  ) {
   animation: composer-rises 250ms var(--ease-out); /* the time a keyboard takes */
 }
 @property --composer-lowered {
