@@ -93,8 +93,8 @@ where to click: their chats (list_chats, read_chat, rename_chat, archive_chats, 
 
 const ONLY_THEIRS =
   "Only the person: the account, its devices and " +
-  "passkeys (Settings, Account); signing in to an agent (Settings, Agents) or an MCP server, and the keys of one " +
-  "(Settings, MCP servers)";
+  "passkeys (Settings, Account); signing in to an agent (Settings, Agents) or an MCP server, the keys of one, and " +
+  "whether agents on their other computers may use it (Settings, MCP servers)";
 
 /** `own`: the chat the agent is in. */
 export function houseTools(house: House, own: string): OwnTool[] {
@@ -470,8 +470,9 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
           ...(own.isInstalled ? [{ id: "electron", is: "Veynode's own browser" }] : []),
           ...found.map((one) => ({ id: YOURS_ENGINE + one.id, is: `${one.name}, with the person's own sign-ins` })),
         ],
-        servers: servers.list().map(({ name: called, target, switchedOff, status, error }) => ({
+        servers: servers.list().map(({ name: called, target, switchedOff, shared, status, error }) => ({
           ...{ name: called, target: plainTarget(target), on: !switchedOff, status },
+          openToOtherComputers: shared,
           error: error && plainError(error, target),
         })),
         agents: agents.installed().map(({ id, name: called }) => ({ id, name: called })),
@@ -533,7 +534,8 @@ function changeSettings({ config, servers, web: pages, consent, ask, appear }: H
       for (const name of Object.keys(switched))
         if (!known.has(name)) throw new Error(`There is no MCP server called ${name}. Nothing was changed`);
       const turned = Object.entries(switched).filter(([name, on]) => known.get(name) !== on);
-      const more = widened(config.get(), wanted, turned);
+      const isShared = (name: string) => servers.list().some((one) => one.name === name && one.shared);
+      const more = widened(config.get(), wanted, turned, isShared);
       if (more.length > 0)
         await consent.get(ask, {
           id: `settings ${more.join("\n")}`,
@@ -542,7 +544,7 @@ function changeSettings({ config, servers, web: pages, consent, ask, appear }: H
           once: "always",
         });
       // They may have set something themselves before they answered.
-      if (widened(config.get(), wanted, turned).some((one) => !more.includes(one)))
+      if (widened(config.get(), wanted, turned, isShared).some((one) => !more.includes(one)))
         throw new Error("The settings have changed meanwhile. Read them again");
       if (Object.keys(wanted).length > 0) config.set(wanted);
       for (const [name, on] of turned) servers.switch(name, on);
@@ -560,6 +562,7 @@ function widened(
   now: ReturnType<ConfigStore["get"]>,
   { computerUse, web: { engine, closedToAgents } = {} }: Params<"config/set">,
   turned: [string, boolean][],
+  isShared: (server: string) => boolean,
 ): string[] {
   const opened = closedToAgents ? now.web.closedToAgents.filter((site) => !closedToAgents.includes(site)) : [];
   return [
@@ -568,7 +571,13 @@ function widened(
       ? [`Show web pages in your own browser (${engine.slice(YOURS_ENGINE.length)}), where you are signed in`]
       : []),
     ...(opened.length > 0 ? [`Let agents ask to see ${opened.join(", ")} again`] : []),
-    ...turned.flatMap(([name, on]) => (on ? [`Switch on the MCP server ${name} for all agents`] : [])),
+    ...turned.flatMap(([name, on]) =>
+      on
+        ? [
+            `Switch on the MCP server ${name} for all agents${isShared(name) ? ", also those on your other computers" : ""}`,
+          ]
+        : [],
+    ),
   ];
 }
 

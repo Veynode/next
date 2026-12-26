@@ -28,6 +28,7 @@ import type { TerminalClient } from "../bench/terminal-client";
 import { Terminals } from "../bench/terminals";
 import type { WebPages } from "../bench/web/pages";
 import type { Work } from "../mcp/letter-tools";
+import type { OtherComputer } from "../mcp/other-computer";
 import type { House } from "../mcp/person-tools";
 import type { McpEntry } from "../mcp/entry";
 import type { Screens } from "../mcp/screens";
@@ -85,6 +86,8 @@ export type Around = {
   originMoved: (agentSessionId: string, backTo?: () => BackTo | undefined) => void;
   terminals: TerminalClient;
   screens: Screens;
+  /** The person's other computers, as they are now. */
+  others: () => OtherComputer[];
   web: WebPages;
   /** Whether this address of this computer is one of Veynode's own. */
   isVeynode: (url: string) => boolean;
@@ -127,7 +130,7 @@ export abstract class BaseSession {
 
   /** `main`: the terminal it is, what is typed into that first, and what hears that Return was pressed in it. */
   constructor(
-    { store, servers, config, terminals, web, listener }: Around,
+    { store, servers, others, config, terminals, web, listener }: Around,
     record: SessionRecord,
     main?: { id: string; first: string | undefined; onReturn: () => void },
   ) {
@@ -171,6 +174,8 @@ export abstract class BaseSession {
     const isSide = record.session.parentSessionId !== undefined;
     this.allowances = new Allowances(() => this.tellAllowed(), isSide ? undefined : kept);
     this.apps = new SessionApps(servers, {
+      id,
+      others,
       allowances: this.allowances,
       where: { folder: cwd, alone: noFolder === true },
       fileAt: async (path) => {

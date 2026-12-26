@@ -257,3 +257,16 @@ test("the chats of a computer are kept until this one does not know it any more"
   expect(chats([])).toEqual([])
   expect(chats([mini(false)])).toEqual([])
 })
+
+test("a computer is found by the id that the others know it by, also the one the page comes from", () => {
+  const { nodes, sockets } = setup()
+  nodes.subscribe(() => {})
+  const own = sockets[""]![0]!
+  own.hello("Laptop", [], [{ ...mini(true), controlled: true }])
+  expect(nodes.at("laptop")).toBeUndefined()
+  own.say({ event: "computers", computers: [mini(true)], here: "laptop" })
+  expect(nodes.at("laptop")).toMatchObject({ id: undefined, name: "Laptop" })
+  expect(nodes.at("mini")).toMatchObject({ id: "mini", isControlled: false })
+  own.say({ event: "computers", computers: [{ ...mini(true), controlled: true }], here: "laptop" })
+  expect(nodes.at("mini")?.isControlled).toBe(true)
+})

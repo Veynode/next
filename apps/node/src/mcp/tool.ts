@@ -12,8 +12,14 @@ export const plainLine = (most: number) =>
 /** What a tool of Veynode's own says: a text, or parts of which some are pictures. */
 type Said = string | CallToolResult["content"];
 
+/** What is known of a call. `toolCallId`: what the agent calls it in the chat. `signal`: it has given it up. */
+export type Calling = { toolCallId?: string | undefined; signal?: AbortSignal | undefined };
+
 /** A tool of Veynode's own, and what it does. */
-export type OwnTool = { tool: Tool; run: (args: Record<string, unknown>) => Promise<Said> | Said };
+export type OwnTool = {
+  tool: Tool;
+  run: (args: Record<string, unknown>, calling?: Calling) => Promise<Said> | Said;
+};
 
 /** A limit that nobody meets by chance. */
 const FAR = 1000;
@@ -42,23 +48,28 @@ export function define<Input extends z.ZodObject>({
   /** Something may be lost by it. */
   destroys?: boolean;
   input: Input;
-  run: (args: z.output<Input>) => Promise<Said> | Said;
+  run: (args: z.output<Input>, calling: Calling) => Promise<Said> | Said;
 }): OwnTool {
   // Which JSON Schema it is needs no word: MCP takes this one where none is said.
   const { $schema: _, ...inputSchema } = z.toJSONSchema(input, { io: "input", override: withoutFarLimits });
   const annotations = { readOnlyHint: reads, destructiveHint: destroys, openWorldHint: false };
   return {
     tool: { name, title, description, inputSchema: inputSchema as Tool["inputSchema"], annotations },
-    run: (args) => run(input.parse(args)),
+    run: (args, calling = {}) => run(input.parse(args), calling),
   };
 }
 
 /** Runs one of them. What goes wrong is for the agent to read. */
-export async function runTool(tools: OwnTool[], name: string, args: Record<string, unknown>): Promise<CallToolResult> {
+export async function runTool(
+  tools: OwnTool[],
+  name: string,
+  args: Record<string, unknown>,
+  calling?: Calling,
+): Promise<CallToolResult> {
   try {
     const found = tools.find(({ tool }) => tool.name === name);
     if (!found) throw new Error(`There is no tool called ${name}`);
-    const said = await found.run(args);
+    const said = await found.run(args, calling);
     return { content: typeof said === "string" ? [{ type: "text", text: said }] : said };
   } catch (error) {
     const text = error instanceof z.ZodError ? z.prettifyError(error) : String((error as Error).message);

@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   AgentComposer,
-  AppIconContext,
   BackgroundShelf,
   EditingLine,
   ChatRoom,
@@ -37,7 +36,6 @@ import { opensAt, readingPlace } from "../../../data/reading"
 import { editOf, NEW_CHAT, unsent, useUnsent } from "../../../data/unsent"
 import { sessionPages, useAppNavigator } from "../../../navigation"
 import { AgentIcon } from "../../../shell/AgentIcon"
-import { SessionAppIcon } from "../../../shell/AppIcon"
 import { connected } from "../../../shell/connected"
 import { ComputersNotAllowed } from "../../../shell/ComputerUseNotice"
 import { ConnectionLine } from "../../../shell/ConnectionLine"
@@ -52,6 +50,7 @@ import { useQuota } from "../use-quota"
 import { shownItemAtom, useTaskActions } from "../use-tasks"
 import { useUsing } from "./use-using"
 import { useAtWorkBeside } from "./use-at-work"
+import { AppLooks } from "./AppLooks"
 import { AppInTalkContext, useAppInTalk } from "./app-in-talk"
 import { useOpenSteps } from "./StepsOverlay"
 import { FindInstead, FindRoom } from "./FindRoom"
@@ -108,10 +107,6 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   const queries = useQueryClient()
   const { onStop: onStopTask, onSee: onSeeTasks, onGoal } = useTaskActions(sessionId)
   const [shows, show] = useAtom(shownItemAtom)
-  const drawAppIcon = useCallback(
-    (server: string, size: number) => <SessionAppIcon sessionId={sessionId} server={server} size={size} />,
-    [sessionId],
-  )
   // A side chat is itself a tab beside its chat, and so is what it leads to.
   const beside = session.parentSessionId ?? sessionId
   const drawMention = useCallback(
@@ -180,7 +175,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
     [isSide, state],
   )
   return (
-    <AppIconContext value={drawAppIcon}>
+    <AppLooks sessionId={sessionId}>
       <MentionIconContext value={drawMention}>
         <FindRoom key={sessionId} session={session}>
           <ChatRoom
@@ -297,7 +292,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
           </ChatRoom>
         </FindRoom>
       </MentionIconContext>
-    </AppIconContext>
+    </AppLooks>
   )
 }
 

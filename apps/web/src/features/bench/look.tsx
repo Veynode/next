@@ -1,4 +1,4 @@
-import { type BenchTab, isLocalAddress, type OwnApp, type PageIcon } from "@veynode/protocol"
+import { type BenchTab, isLocalAddress, type OwnApp, type PageIcon, serverOfKey } from "@veynode/protocol"
 import { defaultColor, fileSticker, paintOf, paints, Sticker, type StickerKind } from "@veynode/ui"
 
 import { nodes, usePlace, usePlaceWith } from "../../data/node"
@@ -57,12 +57,18 @@ export function titleOf(sessionId: string, tab: BenchTab): string {
     const place = nodes.of(tab.of)
     if (place.node.has(tab.of)) return place.name
   }
+  // Another computer's may be called as one of this one's is.
+  if (tab.kind === "app") {
+    const { of } = serverOfKey(tab.server)
+    const place = of === undefined ? undefined : nodes.at(of)
+    if (place) return `${tab.title} · ${place.name}`
+  }
   return lookOf(tab).title(tab as never)
 }
 
 /** The colour of a tab's sticker, for what lies under it. */
 export function tintOf(tab: BenchTab): string {
-  if (tab.kind === "app") return paintOf(tab.server)[0]
+  if (tab.kind === "app") return paintOf(serverOfKey(tab.server).name)[0]
   const kind = lookOf(tab).sticker(tab as never)
   return kind ? paints[defaultColor[kind]][0] : "transparent"
 }

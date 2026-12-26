@@ -9,6 +9,7 @@ import { computerTools, secretField } from "./computer-tools";
 import { Allowances } from "./allowances";
 import { ANSWER_MS, Consent } from "./consent";
 import { computerCalled, type OtherComputer } from "./other-computer";
+import { LIST_REMOTE_TOOLS } from "./remote-tools";
 import type { SecretPlaces } from "./secret";
 import { define, type OwnTool } from "./tool";
 
@@ -60,12 +61,12 @@ export class Screens {
   }
 
   /** What the person can name: whether this one lets agents use its apps, these, and the others. */
-  get named(): { own: boolean; apps: DesktopApp[]; others: { name: string; said: string }[] } {
+  get named(): { own: boolean; apps: DesktopApp[]; others: OtherComputer[] } {
     const own = this.#options.own.isOffered;
     return {
       own,
       apps: own ? (this.#options.apps?.() ?? []) : [],
-      others: this.#options.others().map(({ name, said }) => ({ name, said })),
+      others: this.#options.others(),
     };
   }
 
@@ -93,7 +94,7 @@ export class Screens {
         return [
           `${name()} (this one${own.isOffered ? "" : `, which ${why}`})`,
           ...(await Promise.all(lines)),
-          "The other computer_* tools take the name of one as `computer`.",
+          `The other computer_* tools take the name of one as \`computer\`. Look with ${LIST_REMOTE_TOOLS} first whether a tool there does it.`,
         ].join("\n");
       },
     });

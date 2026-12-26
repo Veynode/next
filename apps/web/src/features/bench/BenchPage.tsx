@@ -1,10 +1,10 @@
 import { useMode, usePage } from "@veynode/navigation/react"
-import { tabOfTakeover } from "@veynode/protocol"
+import { type Session, tabOfTakeover } from "@veynode/protocol"
 import { Button, Notice, Spinner } from "@veynode/ui"
-import { useEffect, useRef } from "react"
+import { type ComponentProps, useEffect, useRef } from "react"
 
-import { useAnySession, useOfSession, usePlace } from "../../data/node"
-import { showsDesktop } from "../../data/nodes"
+import { useAnySession, useNodes, useOfSession, usePlace } from "../../data/node"
+import { placeKey, showsDesktop } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { NoChat, NotConnected } from "../../shell/NotConnected"
 import { BackButton, Empty } from "../../shell/Page"
@@ -15,8 +15,8 @@ import { BenchPane } from "./BenchPane"
 import { BenchToggle } from "./BenchToggle"
 import { BlankPage } from "./BlankPage"
 import { carry, land, putBack } from "./carry"
-import { type FromAbove, offered } from "./kinds"
-import { offeredApps } from "./offered-apps"
+import { type FromAbove, offered, screenOf } from "./kinds"
+import { appsFrom, offeredApps, placesBeside } from "./offered-apps"
 import { Panes } from "./Panes"
 import { countOf, isSplit, type Layout, MOST_PANES, panesOf, paneWith, type Side, splitOff, stacked } from "./split"
 import { MOVE_TO_CHAT, MOVE_TO_GLOBAL, paramOf } from "./tab-menu"
@@ -113,7 +113,7 @@ export function BenchPage(fromAbove: FromAbove) {
       ...(next === from ? [] : [{ label: "Move to next pane", onChoose: () => bench.moveOver(id, next) }]),
       ...(bench.canLeave(id)
         ? [
-            { label: MOVE_TO_GLOBAL, onChoose: () => bench.toGlobal(id) },
+            ...(bench.canGoGlobal(id) ? [{ label: MOVE_TO_GLOBAL, onChoose: () => bench.toGlobal(id) }] : []),
             {
               label: MOVE_TO_CHAT,
               onChoose: () => navigator.openOverlay("move-tab", { param: paramOf(sessionId, id) }),
@@ -200,7 +200,7 @@ export function BenchPage(fromAbove: FromAbove) {
                       bench.gone && !pane.front ? (
                         <Empty title="This tab was closed" />
                       ) : (
-                        <BlankPage
+                        <BlankBeside
                           groups={[{ sessionId, offers, apps, hasWeb }]}
                           session={session}
                           opening={bench.opening}
@@ -237,4 +237,27 @@ export function BenchPage(fromAbove: FromAbove) {
       )}
     </section>
   )
+}
+
+/** A blank tab beside a chat. Alone, as it is drawn again with all news of every computer. */
+function BlankBeside({ session, groups, ...blank }: { session: Session } & ComponentProps<typeof BlankPage>) {
+  const { id: sessionId } = session
+  const place = usePlace(sessionId)
+  const { places } = useNodes()
+  const elsewhere = placesBeside(place, places).map((other) => {
+    const { name, view } = other
+    return {
+      sessionId,
+      of: placeKey(other),
+      place: other,
+      offers: showsDesktop(other) && view.global ? [screenOf(view.global.session.id, name)] : [],
+      // Without an agent there is no conversation they could belong to.
+      apps: session.agent === undefined ? [] : appsFrom(other, place),
+      hasWeb: false,
+    }
+  })
+  // With things of others beside them it has to be said whose these are, too.
+  const isAlone = elsewhere.every(({ offers, apps }) => offers.length + apps.length === 0)
+  const own = isAlone ? groups : groups.map((group) => ({ ...group, place }))
+  return <BlankPage {...blank} groups={own} session={session} elsewhere={elsewhere} />
 }

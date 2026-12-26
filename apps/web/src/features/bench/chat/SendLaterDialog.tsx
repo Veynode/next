@@ -31,7 +31,7 @@ export const SendLaterDialog: OverlayComponent = ({ overlay, close }) => {
   const chat = overlay.param ?? ""
   const { node: there } = usePlace(chat)
   const queries = useQueryClient()
-  const [{ text, attached }] = useUnsent(chat)
+  const [{ text, attached, named }] = useUnsent(chat)
   const resetsAt = useOfSession(chat, ({ timeline }) => {
     const last = timeline.items.findLast(({ kind }) => kind === "notice" || kind === "prompt")
     return last?.kind === "notice" ? last.resetsAt : undefined
@@ -52,12 +52,12 @@ export const SendLaterDialog: OverlayComponent = ({ overlay, close }) => {
   if (hasWords && !hadWords) setHadWords(true)
 
   const send = (when: number) => {
-    const words = text.trim()
-    const prompt = promptOf({ text: words, attached })
+    const sent = { text: text.trim(), attached, named }
+    const prompt = promptOf(sent)
     keepSent(queries, chat, prompt)
     sendAll(
       (change) => unsent.change(chat, change),
-      { text: words, attached },
+      sent,
       () => there.promptLater(chat, prompt, when),
     ).catch(tell)
     close()

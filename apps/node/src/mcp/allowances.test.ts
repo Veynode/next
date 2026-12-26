@@ -51,6 +51,20 @@ test("what an App was allowed before there was an entry for it counts, until it 
   expect(start().all).toEqual([]);
 });
 
+test("what an App of another computer was allowed is not allowed for the server of that name here", () => {
+  const far = { name: "prices", of: "mini", id: undefined };
+  const allowed = { id: idOfTool(far, "apply"), title: "apply", about: "app" as const, server: "mini:prices" };
+  const app = { id: "a", server: "mini:prices", tool: "preview", title: "Prices", input: {}, view: "v" };
+  const toolCall = { toolCallId: "1", title: "Prices: apply", _meta: { veynode: { app: "a", tool: "apply" } } };
+  const { start } = logOf([
+    { type: "app", app },
+    { type: "permission", requestId: "1", toolCall, options: [] },
+    { type: "allow", allowed },
+    { type: "answer", requestId: "1", answer: { kind: "option", optionId: "always" } },
+  ]);
+  expect(start().all).toEqual([allowed]);
+});
+
 test("what was taken back stays so when the end of the log is cut off, and what is allowed too", () => {
   const { start, events } = logOf([{ type: "allow", allowed: site }]);
   const other = { ...site, id: "read shop.example" };

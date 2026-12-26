@@ -1,15 +1,17 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
-import type { Params, Session } from "@veynode/protocol"
+import { type Params, serverKey, type Session } from "@veynode/protocol"
 import { Action, Actions, Button, fileSticker, SearchInput, Spinner, Sticker } from "@veynode/ui"
 import { useAtomValue, useSetAtom } from "jotai"
 import { Undo2Icon } from "lucide-react"
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useState } from "react"
 
 import { useSession } from "../../data/node"
+import type { Place } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { SessionAppIcon } from "../../shell/AppIcon"
+import { ComputerIcon } from "../../shell/ComputerIcon"
 import { Empty } from "../../shell/Page"
-import { localPages, type Written, writtenAs } from "./blank"
+import { localPages, matching, type Written, writtenAs } from "./blank"
 import { editingCalls, lastChanged } from "./chat-edits"
 import { clearedAtom, clearRecentAtom } from "./cleared"
 import type { Offer } from "./kinds"
@@ -30,8 +32,10 @@ type Chosen = Offer["what"] | Omit<AppOffer, "title"> | { kind: "web"; url: stri
 /** What can be opened in one session. */
 type Group = {
   sessionId: string
-  /** Whose they are, where there are several. */
-  title?: string | undefined
+  /** Beside a chat: the other computer they are on. */
+  of?: string | undefined
+  /** The computer they are on, where there are several. */
+  place?: Place | undefined
   offers: Offer[]
   apps: AppOffer[]
   hasWeb: boolean
@@ -53,12 +57,15 @@ type Choice = {
  */
 export function BlankPage({
   groups,
+  elsewhere = [],
   session,
   opening,
   onOpen,
   onReopen,
 }: {
   groups: Group[]
+  /** What the other computers have for the chat. */
+  elsewhere?: Group[]
   session?: Session
   /** What is on its way: an App's server may have to start first. */
   opening: Params<"bench/open"> | undefined
@@ -70,7 +77,10 @@ export function BlankPage({
   const [words, setWords] = useState("")
   const said = words.trim()
   const parts = groups.map((group) => ({ group, ...choicesOf(group, opening, onOpen) }))
-  const [only] = parts.length === 1 ? parts : []
+  const others = elsewhere
+    .map((group) => ({ group, ...choicesOf(group, opening, onOpen) }))
+    .filter(({ own, apps }) => own.length + apps.length > 0)
+  const [only] = parts.length === 1 && !parts[0]!.group.place ? parts : []
   const marketplace: Choice = {
     key: "store",
     title: "Marketplace",
@@ -86,16 +96,19 @@ export function BlankPage({
   const written = writtenAs(words)
   const isSure = written?.is === "sure"
   const pages = written ? groups.filter(({ hasWeb }) => hasWeb).map((group) => pageChoice(group, written, onOpen)) : []
-  const all = [...parts.flatMap(({ own, apps }) => [...own, ...apps]), marketplace]
+  const choicesIn = (those: typeof parts) => those.flatMap(({ own, apps }) => [...own, ...apps])
+  const all = [...choicesIn(parts), marketplace, ...choicesIn(others)]
+  const { called, beside } = matching(all, said)
   const found: Choice[] =
     said === ""
       ? []
       : [
           ...(isSure ? pages : []),
-          ...all.filter(({ title }) => title.toLowerCase().includes(said.toLowerCase())),
+          ...called,
           ...(session ? (files.data?.paths ?? []) : [])
             .slice(0, MOST_FOUND)
             .map((path) => fileChoice(session!.id, path, onOpen)),
+          ...beside,
           ...(isSure ? [] : pages),
         ]
 
@@ -148,12 +161,19 @@ export function BlankPage({
             ) : (
               <>
                 {parts.map(({ group, own, apps }) => (
-                  <Tiles key={group.sessionId} title={group.title ?? ""} choices={[...own, ...apps]} />
+                  <Tiles
+                    key={group.sessionId}
+                    title={group.place ?? ""}
+                    choices={[...own, ...apps, ...(session ? [marketplace] : [])]}
+                  />
                 ))}
-                <Tiles title="More" choices={[marketplace]} />
+                {!session && <Tiles title="More" choices={[marketplace]} />}
               </>
             )}
             {session && <Recent session={session} hasWeb={groups.some(({ hasWeb }) => hasWeb)} onOpen={onOpen} />}
+            {others.map(({ group, own, apps }) => (
+              <Tiles key={group.of} title={group.place ?? ""} choices={[...own, ...apps]} />
+            ))}
           </>
         )}
       </div>
@@ -163,28 +183,31 @@ export function BlankPage({
 
 type OnOpen = (sessionId: string, what: Chosen) => void
 
-function choicesOf({ sessionId, title, offers, apps }: Group, opening: Params<"bench/open"> | undefined, open: OnOpen) {
+function choicesOf(group: Group, opening: Params<"bench/open"> | undefined, open: OnOpen) {
+  const { sessionId, of: elsewhere = "", place, offers, apps } = group
+  const title = place?.name
   return {
     own: offers.map(({ what, title: name, sticker }): Choice => ({
-      key: `${sessionId} ${name}`,
+      key: `${sessionId} ${elsewhere} ${name}`,
       title: name,
       detail: title,
       icon: (size) => <Sticker kind={sticker} size={size} />,
       onClick: () => open(sessionId, what),
     })),
-    apps: apps.map(({ kind, server, tool, title: name }): Choice => {
+    apps: apps.map(({ kind, server, of, tool, title: name }): Choice => {
       const busy =
         opening?.kind === "entry" &&
         opening.sessionId === sessionId &&
         opening.server === server &&
+        opening.of === of &&
         opening.tool === tool
       return {
-        key: `${sessionId} ${server} ${tool}`,
+        key: `${sessionId} ${elsewhere} ${server} ${tool}`,
         title: name,
         detail: title,
-        icon: (size) => <SessionAppIcon sessionId={sessionId} server={server} size={size} />,
+        icon: (size) => <SessionAppIcon sessionId={sessionId} server={serverKey(server, of)} size={size} />,
         busy,
-        onClick: () => !busy && open(sessionId, { kind, server, tool }),
+        onClick: () => !busy && open(sessionId, { kind, server, of, tool }),
       }
     }),
   }
@@ -192,10 +215,10 @@ function choicesOf({ sessionId, title, offers, apps }: Group, opening: Params<"b
 
 const globe: Choice["icon"] = (size) => <Sticker kind="globe" size={size} />
 
-const pageChoice = ({ sessionId, title }: Group, { url, is }: Written, open: OnOpen): Choice => ({
+const pageChoice = ({ sessionId, place }: Group, { url, is }: Written, open: OnOpen): Choice => ({
   key: `${sessionId} page`,
   title: is === "search" ? "Search the web" : shortAddress(url),
-  detail: title ?? (is === "search" ? undefined : "Open in Browser"),
+  detail: place?.name ?? (is === "search" ? undefined : "Open in Browser"),
   icon: globe,
   onClick: () => open(sessionId, { kind: "web", url }),
 })
@@ -211,11 +234,21 @@ function fileChoice(sessionId: string, path: string, open: OnOpen): Choice {
   }
 }
 
-function Tiles({ title, choices }: { title: string; choices: Choice[] }) {
+/** `title`: a computer has its icon beside its name, so that it is not taken for one more kind of thing. */
+function Tiles({ title, choices }: { title: string | Place; choices: Choice[] }) {
+  const isPlace = typeof title !== "string"
   return (
     <section>
-      <h2>{title}</h2>
-      <ul data-slot="tiles" aria-label={title}>
+      {isPlace ? (
+        <h2 data-computer="">
+          <ComputerIcon place={title} size={20} />
+          <span>{title.name}</span>
+          {title.isHere && <small>This computer</small>}
+        </h2>
+      ) : (
+        <h2>{title}</h2>
+      )}
+      <ul data-slot="tiles" aria-label={isPlace ? title.name : title}>
         {choices.map(({ key, title: name, icon, busy = false, onClick }) => (
           <li key={key}>
             <button type="button" aria-busy={busy} onClick={onClick}>

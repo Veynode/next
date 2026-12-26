@@ -3,6 +3,7 @@ import { type ContentBlock, stepPicture, type ToolCallContent, type ToolCallUpda
 
 import { VEYNODE } from "../mcp/servers";
 import { RECORD_PAGE } from "../mcp/film-tool";
+import { LIST_REMOTE_TOOLS, USE_REMOTE_TOOL } from "../mcp/remote-tools";
 import { SHOW_RESULT } from "../mcp/show-tool";
 import type { OwnServer } from "../mcp/veynode";
 import { parentOf } from "./outline";
@@ -38,8 +39,9 @@ export class OwnCalls {
     this.#shown = [];
     return {
       ...own,
-      call: async (name, args, toolCallId) => {
-        const result = await own.call(name, args);
+      call: async (name, args, calling) => {
+        const { toolCallId } = calling ?? {};
+        const result = await own.call(name, args, calling);
         if (name === SHOW_RESULT || name === RECORD_PAGE) {
           // The agent knows what it shows: a picture would only fill its context.
           const { content, ...rest } = result;
@@ -68,7 +70,7 @@ export class OwnCalls {
       const does = title === SCRIPT ? this.#titleOf(rawInput) : undefined;
       return does === undefined ? this.#read(call) : { ...call, title: does };
     }
-    const said = aboutOf(rawInput);
+    const said = REMOTE.has(tool.name) ? aboutRemote(rawInput) : aboutOf(rawInput);
     const about = said ?? known?.about;
     this.#calls.set(toolCallId, { tool, about });
     const mine: T = {
@@ -124,14 +126,29 @@ export class OwnCalls {
   }
 }
 
-/** What the call is about, where it says that in a word: the place of a page, or an app, and on which other computer. */
-function aboutOf(rawInput: unknown): string | undefined {
+/** Codex has them in there, and the name of our own tool beside them. What goes to a tool on another computer is called so too. */
+function argumentsIn(rawInput: unknown): Record<string, unknown> {
   const input = record(rawInput);
-  // Codex has them in there.
-  const { url, app, computer } = "arguments" in input ? record(input.arguments) : input;
+  return "arguments" in input && !("computer" in input) ? record(input.arguments) : input;
+}
+
+const onComputer = (computer: unknown) => (typeof computer === "string" && computer ? ` on ${computer}` : "");
+
+/** What the call is about, where it says that in a word: the place of a page or an app, and on which other computer. */
+function aboutOf(rawInput: unknown): string | undefined {
+  const { url, app, computer } = argumentsIn(rawInput);
   const what = typeof url === "string" && URL.canParse(url) ? new URL(url).host : app;
   const about = typeof what === "string" && what ? `: ${what}` : "";
-  return `${about}${typeof computer === "string" && computer ? ` on ${computer}` : ""}` || undefined;
+  return `${about}${onComputer(computer)}` || undefined;
+}
+
+const REMOTE = new Set([LIST_REMOTE_TOOLS, USE_REMOTE_TOOL]);
+
+/** The same for a tool on another computer: only what says which one it is, whatever else the agent has put there. */
+function aboutRemote(rawInput: unknown): string | undefined {
+  const { computer, server, tool } = argumentsIn(rawInput);
+  const what = [tool, server].filter((one) => typeof one === "string" && one).join(" of ");
+  return `${what && `: ${what}`}${onComputer(computer)}` || undefined;
 }
 
 const record = (value: unknown): Record<string, unknown> =>

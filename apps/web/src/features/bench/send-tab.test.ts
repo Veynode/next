@@ -66,3 +66,11 @@ test("a screen that did not get there stays where it was", async () => {
   await expect(sendTab("ubuntu-global", desktop, "mac-chat")).rejects.toThrow("Not connected")
   expect(asked).toEqual([])
 })
+
+test("an App of another computer does not go to the Tabs of the chat's one, where it would pass for one of that", () => {
+  computers()
+  const app = (server: string) => ({ id: "a", kind: "app", server }) as BenchTab
+  expect(globalOf("mac-chat", app("prices"))).toBe("mac-global")
+  expect(globalOf("mac-chat", app("ubuntu:prices"))).toBeUndefined()
+  expect(canTake("mac-chat", app("ubuntu:prices"), "mac-global")).toBe(false)
+})

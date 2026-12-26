@@ -15,6 +15,7 @@ import { followLinks } from "../follow-links"
 import { useLinks } from "../links"
 import { backToQuery } from "../queries"
 import { useOpenFile } from "../use-open-file"
+import { AppLooks } from "./AppLooks"
 import { SessionApp } from "./SessionApp"
 import { useRowParts } from "./use-row-parts"
 
@@ -88,14 +89,16 @@ function Steps({ session, line, close }: { session: Session; line: string; close
     >
       {/* A side chat draws none in its talk either. */}
       <AppsContext value={parentSessionId === undefined ? drawApp : null}>
-        <StepsDialog
-          {...own}
-          timeline={shown}
-          tasks={loaded && !gone ? tasks : undefined}
-          missing={
-            loaded ? <FurtherBack {...own} chat={chat} timeline={timeline} /> : <Instead>{newsOf(place)}</Instead>
-          }
-        />
+        <AppLooks sessionId={chat}>
+          <StepsDialog
+            {...own}
+            timeline={shown}
+            tasks={loaded && !gone ? tasks : undefined}
+            missing={
+              loaded ? <FurtherBack {...own} chat={chat} timeline={timeline} /> : <Instead>{newsOf(place)}</Instead>
+            }
+          />
+        </AppLooks>
       </AppsContext>
     </div>
   )

@@ -38,7 +38,8 @@ type Wanted =
   | { kind: "own"; app: OwnApp; instead?: string | undefined }
   | { kind: "web"; url?: string | undefined; instead?: string | undefined }
   | { kind: "app"; appId: string }
-  | { kind: "entry"; server: string; tool: string; instead?: string | undefined }
+  | { kind: "screen"; of: string; name: string; instead?: string | undefined }
+  | { kind: "entry"; server: string; of?: string | undefined; tool: string; instead?: string | undefined }
   | { kind: "file"; path: string; instead?: string | undefined }
 
 const KINDS: Record<BenchTab["kind"], true> = {
@@ -273,6 +274,10 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
     letGo: goOnWithout,
     /** To Global, or to another chat. */
     canLeave: (id: string) => view.global !== undefined && all.some((tab) => tab.id === id && canSend(tab)),
+    canGoGlobal: (id: string) => {
+      const tab = all.find((one) => one.id === id)
+      return tab !== undefined && canSend(tab) && globalOf(sessionId, tab) !== undefined
+    },
     toGlobal: (id: string) => {
       const tab = all.find((one) => one.id === id)
       const to = tab && globalOf(sessionId, tab)

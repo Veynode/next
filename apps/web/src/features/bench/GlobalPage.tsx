@@ -126,7 +126,7 @@ function Blank({ onReopen }: Pick<ComponentProps<typeof BlankPage>, "onReopen">)
           const hasWeb = place.view.webEngines !== undefined
           return {
             sessionId,
-            title: those.length > 1 ? place.name : undefined,
+            place: those.length > 1 ? place : undefined,
             offers: offeredAlone({ hasDesktop: showsDesktop(place), hasWeb }),
             apps: offeredApps(place.view.servers, true),
             hasWeb,

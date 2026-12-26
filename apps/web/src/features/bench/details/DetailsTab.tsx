@@ -8,6 +8,7 @@ import {
   type McpServerInfo,
   type Session,
   type SessionState,
+  serverOfKey,
 } from "@veynode/protocol"
 import { Button, fileSticker, Spinner, Sticker, type StickerKind, UsageLines } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
@@ -16,18 +17,19 @@ import { PlusIcon, XIcon } from "lucide-react"
 import { type ReactNode, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
-import { useOfSession, usePlace } from "../../../data/node"
-import type { Place } from "../../../data/nodes"
+import { useNodes, useOfSession, usePlace, usePlaceAt } from "../../../data/node"
+import { isPlaceHeld, type Place, placeKey } from "../../../data/nodes"
 import { nodeMutation } from "../../../data/queries"
 import { useAppNavigator } from "../../../navigation"
 import { AgentIcon } from "../../../shell/AgentIcon"
-import { AppIcon } from "../../../shell/AppIcon"
+import { AppIcon, SessionAppIcon } from "../../../shell/AppIcon"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { FolderIcon } from "../../../shell/FolderIcon"
 import { Problem } from "../../../shell/Problem"
 import { useServerSignIn, whyNoSignIn } from "../../../shell/server-sign-in"
 import { tell } from "../../../shell/tell"
 import { editingCalls, outputsOf } from "../chat-edits"
+import { lentServers } from "../offered-apps"
 import { splitPath } from "../paths"
 import { useAll } from "../use-all"
 import { useGit } from "../use-git"
@@ -59,8 +61,17 @@ export function DetailsTab({ session }: { session: Session }) {
   const { open } = useBenchTabs(id)
   const git = useGit(id)
   const outputs = useMemo(() => outputsOf(editingCalls(all), cwd), [all, cwd])
-  // The others the agent does not have.
-  const usable = servers.filter(({ switchedOff }) => !switchedOff)
+  const { places } = useNodes()
+  // The others the agent does not have. Those of this computer that need something come first.
+  const usable = [
+    ...servers
+      .filter(({ switchedOff }) => !switchedOff)
+      .toSorted((a, b) => Number(needsPerson(b)) - Number(needsPerson(a)))
+      .map((server) => ({ place, server })),
+    ...places
+      .filter((other) => other !== place && isPlaceHeld(other))
+      .flatMap((other) => lentServers(other, place).map((server) => ({ place: other, server }))),
+  ]
   const [folder, parent] = splitPath(cwd)
   const tasks = useMemo(() => tasksOf(state.tasks, state.endedTasks), [state.tasks, state.endedTasks])
   const taskActions = useTaskActions(id)
@@ -130,11 +141,10 @@ export function DetailsTab({ session }: { session: Session }) {
         <LongSection
           title="MCP servers"
           most={MOST_SERVERS}
-          // Those that need something first.
-          items={usable.toSorted((a, b) => Number(needsPerson(b)) - Number(needsPerson(a)))}
-          keyOf={(server) => server.name}
+          items={usable}
+          keyOf={(one) => `${placeKey(one.place)} ${one.server.name}`}
         >
-          {(server) => <Server place={place} server={server} />}
+          {(one) => (one.place === place ? <Server {...one} /> : <Lent {...one} />)}
         </LongSection>
       )}
       {/* Not what an agent allows itself, by its own settings: nobody here knows of that. */}
@@ -257,11 +267,26 @@ function Server({ place, server }: ServerProps) {
   )
 }
 
+/** One of another computer, which the person has opened to agents there. */
+function Lent({ place, server: { name } }: ServerProps) {
+  const navigator = useAppNavigator()
+  return (
+    <Row
+      icon={<AppIcon place={place} server={name} size={20} />}
+      name={name}
+      detail={place.name}
+      onClick={() => navigator.openOverlay("settings", { param: "servers" })}
+    />
+  )
+}
+
 const allowedStickers = { app: "store", site: "globe", chat: "newChat", computer: "monitor" } as const
 
 type AllowedRowProps = { place: Place; sessionId: string; allowed: Allowed }
 
-function AllowedRow({ place, sessionId, allowed: { id, title, about, site, server, isYours } }: AllowedRowProps) {
+function AllowedRow({ place, sessionId, allowed: { id, title, about, site, server: key, isYours } }: AllowedRowProps) {
+  const { name: server, of } = key === undefined ? {} : serverOfKey(key)
+  const other = usePlaceAt(of)
   const whole = isYours ? `${title} in your own browser` : title
   const { mutate, isPending } = useMutation(nodeMutation("session/disallow", place.node))
   // It holds again once the person lets agents ask for that site.
@@ -274,7 +299,11 @@ function AllowedRow({ place, sessionId, allowed: { id, title, about, site, serve
   return (
     <Row
       icon={
-        server === undefined ? sticker(allowedStickers[about]) : <AppIcon place={place} server={server} size={20} />
+        key === undefined ? (
+          sticker(allowedStickers[about])
+        ) : (
+          <SessionAppIcon sessionId={sessionId} server={key} size={20} />
+        )
       }
       name={
         note ? (
@@ -290,7 +319,8 @@ function AllowedRow({ place, sessionId, allowed: { id, title, about, site, serve
           title
         )
       }
-      detail={server}
+      // What an agent may do on another computer says itself which one.
+      detail={about === "app" && of !== undefined ? `${server} on ${other?.name ?? "another computer"}` : server}
       title={whole}
     >
       <Button

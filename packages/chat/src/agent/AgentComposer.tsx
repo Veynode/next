@@ -1,8 +1,9 @@
 import type { Command, PromptContent, SessionState } from "@veynode/protocol"
 import { Spinner, toast } from "@veynode/ui"
 import { XIcon } from "lucide-react"
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { use, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
+import { useElsewhere } from "../apps/AppCard"
 import { Composer } from "../composer/Composer"
 import { AddMenu, type Source } from "./AddMenu"
 import { shellIn } from "./asked"
@@ -11,7 +12,7 @@ import { attach, MOST_BYTES, PICTURE_TYPES, sizeOf, weightOf } from "./attachmen
 import type { OnConfigure } from "./choices"
 import { askedAfresh, withCommand } from "./commands"
 import { ConfigBar, type ConfigBarProps } from "./ConfigBar"
-import { mentionsIn, PathIcon } from "./mentions"
+import { farIn, MentionIconContext, mentionsIn, PathIcon } from "./mentions"
 import { shownOf, unsentId } from "./pictures"
 import { CardPicture } from "./PictureTiles"
 import { askedAside } from "./prompt-text"
@@ -109,8 +110,16 @@ export function AgentComposer({
   onPicture,
 }: AgentComposerProps) {
   const own = useState(nothingUnsent)
-  const [{ text, attached, starting, reading }, change] = unsent ?? own
-  const setText = (words: string) => change((now) => (now.starting ? now : { ...now, text: words }))
+  const [{ text, attached, named = [], starting, reading }, change] = unsent ?? own
+  /** What the words ask on the side, if they do. */
+  const asideIn = (words: string) => (onAside ? askedAside(words) : undefined)
+  const nameable = mentions ? [...mentions.offered, ...mentions.chats, ...mentions.apps] : []
+  // A side chat has nothing of the other computers.
+  const isNear = ({ far }: { far?: unknown }) => far === undefined
+  const isAside = asideIn(text) !== undefined
+  const offered = isAside ? nameable.filter(isNear) : nameable
+  const setText = (words: string) =>
+    change((now) => (now.starting ? now : { ...now, text: words, named: farIn(words, nameable, now.named) }))
   const box = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const hasAside = onAside !== undefined
@@ -140,12 +149,22 @@ export function AgentComposer({
   }
   const replace = (from: number, to: number, words: string) =>
     put(text.slice(0, from) + words + text.slice(to), from + words.length)
-  const menu = useSuggestions({ text, caret, commands, named: state.commands, mentions, onTake: replace })
-  const nameable = mentions ? [...mentions.offered, ...mentions.chats, ...mentions.apps] : []
-  const marks = mentionsIn(text, nameable).map(({ from, to, known: one, path }) => ({
+  const menu = useSuggestions({
+    ...{ text, caret, commands, named: state.commands, onTake: replace },
+    mentions: mentions && {
+      ...mentions,
+      ...(isAside && { offered: mentions.offered.filter(isNear), apps: mentions.apps.filter(isNear) }),
+    },
+  })
+  const iconOf = use(MentionIconContext)
+  // Its tab was closed, or its computer is away.
+  const noted = named.map((far) => ({ name: far.name, icon: iconOf(far, 20), far }))
+  const found = mentionsIn(text, [...nameable, ...noted]).filter(({ known }) => !isAside || !known || isNear(known))
+  const marks = found.map(({ from, to, known: one, path }) => ({
     ...{ from, to },
     icon: one ? one.icon : <PathIcon path={path} size={20} />,
   }))
+  const elsewhere = useElsewhere()
   const recall = useRecall(onRecall, (words) => {
     menu.close(words)
     put(words, words.length)
@@ -160,8 +179,6 @@ export function AgentComposer({
   /** Those of the person's commands that run now. */
   const [shells, setShells] = useState<{ command: string }[]>([])
   const shell = onShell && shellIn(text)
-  /** What the words ask on the side, if they do. */
-  const asideIn = (words: string) => (onAside ? askedAside(words) : undefined)
 
   const afreshIn = (words: string) => (onAfresh ? askedAfresh(words, state.commands) : undefined)
   /** Not for the turn that runs, nor for a later one. */
@@ -239,9 +256,10 @@ export function AgentComposer({
     }
     const aside = asideIn(words)
     const to = aside === undefined || !onAside ? onSend : onAside
-    const prompt = promptOf({ text: aside ?? words, attached })
+    const sent = { attached, named: farIn(words, nameable, named) }
+    const prompt = promptOf({ ...sent, text: aside ?? words })
     try {
-      if (!first) return await sendAll(change, { text: words, attached }, () => to(prompt))
+      if (!first) return await sendAll(change, { ...sent, text: words }, () => to(prompt))
       change((now) => ({ ...now, starting: true }))
       await to(prompt)
     } catch (error) {
@@ -331,7 +349,7 @@ export function AgentComposer({
               starting={state.starting}
               text={text}
               onCommand={(name) => setText(withCommand(text, name, commands))}
-              mentions={mentions && nameable}
+              mentions={mentions && offered}
               onMention={mention}
               editor={field}
             />
@@ -351,7 +369,12 @@ export function AgentComposer({
                 ))}
                 {state.notes.map(({ appId, title, server }) => (
                   <div key={appId} className="relative max-w-full min-w-0">
-                    <AttachedFile app={server} name={title} className="h-14 max-w-56 rounded-lg border pr-6 pl-2.5" />
+                    <AttachedFile
+                      app={server}
+                      name={title}
+                      detail={elsewhere(server) && `App on ${elsewhere(server)}`}
+                      className="h-14 max-w-56 rounded-lg border pr-6 pl-2.5"
+                    />
                     <button
                       type="button"
                       data-slot="composer-remove"

@@ -5,7 +5,7 @@ import { KEPT_AS } from "./hosted"
 
 type Items = Record<string, string>
 
-/** Where what the Apps of one computer keep is, by their server. */
+/** Where what Apps keep is, by the computer their server is on and its name. */
 export type AppBox = { read(server: string): Promise<unknown>; write(server: string, items: Items): Promise<void> }
 
 /** Storage may never answer. Then an App starts with nothing. */
@@ -26,7 +26,7 @@ export async function onlyAppsOf(computerIds: string[]): Promise<void> {
 }
 
 /**
- * What the Apps of a computer keep in this browser where they have no origin, and so no storage of their own. Those of
+ * What the Apps keep in this browser where they have no origin, and so no storage of their own. Those of
  * one server share it, as they would share an origin.
  */
 export class AppStorage {
@@ -76,8 +76,8 @@ export class AppStorage {
   }
 }
 
-export const storageOf = (computerId: string): AppStorage =>
-  new AppStorage({
-    read: (server) => get(`${computerId} ${server}`, box()),
-    write: (server, items) => set(`${computerId} ${server}`, items, box()),
-  })
+/** One for all chats: an App of a server may run in those of several computers at once. */
+export const appStorage = new AppStorage({
+  read: (server) => get(server, box()),
+  write: (server, items) => set(server, items, box()),
+})

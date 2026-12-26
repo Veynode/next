@@ -73,6 +73,7 @@ function setup({ onlyReads = false, isWhole = false, output = undefined as strin
       ask: () => Promise.resolve("no"),
     },
     onlyReads,
+    nameOf: () => undefined,
     readChat: (id) => Promise.resolve(id),
     hidden,
     ...(!onlyReads && {

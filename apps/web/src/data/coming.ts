@@ -1,5 +1,11 @@
 import type { ComingPrompt } from "@veynode/chat/log"
-import { type PromptContent, type SessionEvent, type SessionState, withoutPicture } from "@veynode/protocol"
+import {
+  blockOfText,
+  type PromptContent,
+  type SessionEvent,
+  type SessionState,
+  withoutPicture,
+} from "@veynode/protocol"
 
 type Block = ComingPrompt["content"][number]
 
@@ -12,6 +18,7 @@ export const blocksOf = (prompt: PromptContent[]): Block[] =>
     }
     if (part.type === "file")
       return { type: "resource_link", uri: "", name: part.name, size: Math.floor((part.data.length * 3) / 4) }
+    if (part.type === "text") return blockOfText(part)
     // By its name, as it will be: what is drawn for it stays.
     return withoutPicture(part)
   })

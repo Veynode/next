@@ -1,7 +1,8 @@
+import { serverOfKey } from "@veynode/protocol"
 import { useStore } from "jotai"
 import { useEffect } from "react"
 
-import { useNodes } from "../data/node"
+import { nodes, useNodes } from "../data/node"
 import { type Place, placeKey } from "../data/nodes"
 import type { AppNavigator } from "../navigation"
 import { savedAtom } from "./use-saved"
@@ -27,9 +28,15 @@ export function useAppMicrophones(navigator: AppNavigator) {
   useEffect(() => {
     for (const place of places) {
       const { apps } = place.node
-      apps.mayListen = (server) => store.get(appMicrophonesAtom)[microphoneKey(place, server)]
+      // Wherever its chat is: the person answers for the server, and takes it back where that is in Settings.
+      const keyOf = (server: string) => {
+        const { name, of } = serverOfKey(server)
+        const its = of === undefined ? place : nodes.at(of)
+        return its ? microphoneKey(its, name) : `${of} ${name}`
+      }
+      apps.mayListen = (server) => store.get(appMicrophonesAtom)[keyOf(server)]
       apps.onAskToListen = (server) => {
-        const key = microphoneKey(place, server)
+        const key = keyOf(server)
         // However the dialog is closed, that is a no, unless it was the button.
         store.set(appMicrophonesAtom, { ...store.get(appMicrophonesAtom), [key]: false })
         navigator.openOverlay("app-microphone", { param: key })

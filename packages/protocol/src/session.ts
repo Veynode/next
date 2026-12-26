@@ -225,13 +225,16 @@ export type Allowed = {
   id: string;
   /** What may be done without a question: "Use example.com". Of an App it is the name of the tool. */
   title: string;
-  /** Who has it is the agent, but for an `app`. `computer`: something on the screen of this one or another. */
+  /**
+   * Who has it is the agent, but for an `app`. `computer`: something on the screen of this one or another, or with
+   * `server` what an MCP server on another one does.
+   */
   about: "app" | "site" | "chat" | "computer";
   /** Of a site: its host. */
   site?: string | undefined;
   /** That site in the person's own browser, where they are signed in. */
   isYours?: boolean | undefined;
-  /** The MCP server of that App. */
+  /** The `serverKey` of that server, or of the App's. */
   server?: string | undefined;
 };
 
@@ -338,6 +341,7 @@ export type BenchTab =
     }
   /** One of the Apps that come with Veynode. Its id is its name. */
   | { id: string; kind: "own"; app: OwnApp }
+  /** `server`: as in `AppCall`. */
   | { id: string; kind: "app"; appId: string; title: string; server: string }
   /** `sessionId`: the side chat in it, a session with this one as its parent. */
   | { id: string; kind: "chat"; title: string; sessionId: string }
@@ -430,7 +434,7 @@ export type Earlier = {
   running: boolean;
   /** When the person wrote last before it. */
   promptAt?: number | undefined;
-  /** The Apps shown before it: the title of each and its server. */
+  /** The Apps shown before it: the title of each and the `serverKey` of its server. */
   apps?: [title: string, server: string][] | undefined;
 };
 

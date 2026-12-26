@@ -950,11 +950,11 @@ function change({ items }: Growing, to: (item: TimelineItem) => TimelineItem | u
   }
 }
 
-/** Of the App in the conversation that is called so. One that is not in it goes by its own name. */
-const serverOf = ({ items, earlier }: Timeline, title: string): string =>
-  items.findLast((item): item is ToolItem => item.kind === "tool" && item.app?.title === title)?.app?.server ??
-  new Map(earlier?.apps).get(title) ??
-  title
+/** The `serverKey` of the App in the conversation that is called so. One that is not in it goes by its own name. */
+function serverOf({ items, earlier }: Timeline, title: string): string {
+  const app = items.findLast((item): item is ToolItem => item.kind === "tool" && item.app?.title === title)?.app
+  return app?.server ?? new Map(earlier?.apps).get(title) ?? title
+}
 
 const pictureOf = (block: Extract<ContentBlock, { type: "image" }>): Picture => {
   const { data, mimeType } = block

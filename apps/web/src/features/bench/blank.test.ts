@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import type { TimelineItem } from "@veynode/chat/log"
 
-import { localPages, writtenAs } from "./blank"
+import { localPages, matching, writtenAs } from "./blank"
 
 test("words are an address, what may also be a file, or something to look for", () => {
   expect(writtenAs(" 3000 ")).toEqual({ url: "http://localhost:3000/", is: "sure" })
@@ -23,4 +23,16 @@ test("the pages an agent spoke of are each there once, the last one first, witho
     say("Again at `http://localhost:3000`，and https://example.com is not here."),
   ]
   expect(localPages(items)).toEqual(["http://localhost:3000/", "http://127.0.0.1:8080/", "http://localhost:3000/a?b=1"])
+})
+
+test("the name of a computer finds what is on it, but apart from what is called so itself", () => {
+  const all = [
+    { title: "Terminal", detail: "Mini" },
+    { title: "Minify" },
+    { title: "Terminal", detail: "Studio" },
+    { title: "Notes", detail: "Mini" },
+  ]
+  expect(matching(all, "mini")).toEqual({ called: [all[1]!], beside: [all[0]!, all[3]!] })
+  expect(matching(all, "term mini")).toEqual({ called: [all[0]!], beside: [] })
+  expect(matching(all, "term")).toEqual({ called: [all[0]!, all[2]!], beside: [] })
 })

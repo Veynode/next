@@ -56,6 +56,8 @@ export type NodeView = {
   canPreventSleep: boolean
   /** The others of the person's account, told only to its own pages. */
   computers: Computer[]
+  /** The id that those know it by. */
+  here: string | undefined
   /** What can show web pages there. Undefined until it said so. */
   webEngines: WebEngines | undefined
   /** Its version, and a newer one. Undefined: it cannot update itself, as in development and before 0.2.0-beta.12. */
@@ -87,6 +89,7 @@ export const nothingYet: NodeView = {
   hasDesktop: undefined,
   canPreventSleep: false,
   computers: [],
+  here: undefined,
   webEngines: undefined,
   update: undefined,
   scheduled: undefined,
@@ -127,6 +130,7 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
         hasDesktop: event.hasDesktop,
         canPreventSleep: event.canPreventSleep ?? false,
         computers: event.computers,
+        here: event.here,
         webEngines: event.webEngines,
         update: event.update,
         scheduled: event.scheduled,
@@ -161,7 +165,7 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
     case "config":
       return { config: wholeConfig(event.config) }
     case "computers":
-      return { computers: event.computers }
+      return { computers: event.computers, here: event.here }
     case "computer_use":
       return { computerUse: event.using }
     case "folder_icons":

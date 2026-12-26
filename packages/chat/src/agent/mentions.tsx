@@ -1,4 +1,4 @@
-import { type Mention as Named, mentionPattern } from "@veynode/protocol"
+import { type FarMention, type Mention as Named, mentionPattern } from "@veynode/protocol"
 import { AppSticker, fileSticker, Mention, ShiningText, Sticker, type StickerKind } from "@veynode/ui"
 import { createContext, type ReactNode, use } from "react"
 
@@ -48,6 +48,19 @@ export function mentionsIn<T extends { name: string }>(text: string, known: T[])
     found.push({ from: index, to: index + (quoted === undefined ? path.length + 1 : all.length), path })
   }
   return found.toSorted((a, b) => a.from - b.from)
+}
+
+/**
+ * What the words name on other computers. What is offered under a name now goes before what it was when it was `noted`:
+ * the person sees that one.
+ */
+export function farIn(
+  text: string,
+  offered: { name: string; far?: FarMention | undefined }[],
+  noted: FarMention[] = [],
+): FarMention[] {
+  const all = mentionsIn(text, [...offered, ...noted.map((far) => ({ name: far.name, far }))])
+  return [...new Set(all.flatMap(({ known }) => known?.far ?? []))]
 }
 
 export const PathIcon = ({ path, size }: { path: string; size: number }) => (

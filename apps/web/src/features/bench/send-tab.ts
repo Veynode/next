@@ -1,4 +1,4 @@
-import { type BenchTab, canSend } from "@veynode/protocol"
+import { type BenchTab, canSend, serverOfKey } from "@veynode/protocol"
 
 import { nodes } from "../../data/node"
 
@@ -9,9 +9,14 @@ import { nodes } from "../../data/node"
 const screenIn = (sessionId: string, tab: BenchTab): string | undefined =>
   tab.kind === "screen" ? tab.of : tab.kind === "desktop" ? nodes.of(sessionId).view.global?.session.id : undefined
 
-/** The Global a tab goes to: a screen to the one of its own computer. */
+/**
+ * The Global a tab goes to: a screen to the one of its own computer. An App of another computer goes to none: there it
+ * would look like one of that computer, but need this one too. In Tabs the person opens it from its own.
+ */
 export const globalOf = (sessionId: string, tab: BenchTab): string | undefined =>
-  screenIn(sessionId, tab) ?? nodes.of(sessionId).view.global?.session.id
+  tab.kind === "app" && serverOfKey(tab.server).of !== undefined
+    ? undefined
+    : (screenIn(sessionId, tab) ?? nodes.of(sessionId).view.global?.session.id)
 
 /** Whether a tab can go to that session. */
 export function canTake(from: string, tab: BenchTab, to: string): boolean {
@@ -23,7 +28,7 @@ export function canTake(from: string, tab: BenchTab, to: string): boolean {
   if (!there.node.has(to)) return false
   const screen = screenIn(from, tab)
   const { global, status } = there.view
-  if (to === global?.session.id && screen !== undefined && screen !== to) return false
+  if (to === global?.session.id && globalOf(from, tab) !== to) return false
   if (there.node === node) return true
   return screen !== undefined && status === "online"
 }

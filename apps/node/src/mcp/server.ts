@@ -1,11 +1,10 @@
 import type { CallToolResult, Client, StreamableHTTPClientTransport, Tool } from "@modelcontextprotocol/client";
 import type { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import type { AppCsp, AppEntry, AppResult, FileApp, McpServerConfig, McpServerInfo } from "@veynode/protocol";
+import type { AppCsp, AppEntry, AppResult, AppView, FileApp, McpServerConfig, McpServerInfo } from "@veynode/protocol";
 import { homedir } from "node:os";
 
 import { version } from "../../package.json";
 import { endTree, isWindows, withSearchPath } from "../programs";
-import type { AppView } from "../store/session-store";
 import { wordsOf } from "./config";
 import { FILE_APPS, filesOf } from "./file-apps";
 import { iconOf } from "./logo";
@@ -36,6 +35,7 @@ export type McpServerOptions = {
   /** It ends when nothing was asked of it for so long, and nobody holds it. */
   idleMs?: number | undefined;
   switchedOff?: boolean | undefined;
+  shared?: boolean | undefined;
   /** What the person can open of it by themselves, as it was known last, and what keeps it when it is another. */
   entries?: AppEntry[] | undefined;
   /** And with a file. */
@@ -64,6 +64,7 @@ export class McpServer {
   #error: string | undefined;
   #closed = false;
   #switchedOff: boolean;
+  #shared: boolean;
   #entries: AppEntry[];
   #opens: FileApp[];
   readonly #keepEntries: McpServerOptions["keepEntries"];
@@ -84,6 +85,7 @@ export class McpServer {
     this.#isOwn = options.isOwn ?? false;
     this.#idleMs = options.idleMs;
     this.#switchedOff = options.switchedOff ?? false;
+    this.#shared = options.shared ?? false;
     this.#entries = options.entries ?? [];
     this.#opens = options.opens ?? [];
     this.#keepEntries = options.keepEntries;
@@ -99,6 +101,7 @@ export class McpServer {
       status: this.#status,
       error: this.#error,
       ...(this.#switchedOff && { switchedOff: true }),
+      ...(this.#shared && { shared: true }),
       ...(this.#entries.length > 0 && { entries: this.#entries }),
       ...(this.#opens.length > 0 && { opens: this.#opens }),
       ...(this.signIn?.needsClient && { needsClient: this.signIn.back }),
@@ -107,6 +110,12 @@ export class McpServer {
 
   get isOn(): boolean {
     return !this.#switchedOff;
+  }
+
+  /** Whether the agents on the person's other computers may use it. */
+  share(on: boolean): void {
+    this.#shared = on;
+    this.#onChange();
   }
 
   /** Off, it runs for nobody. */
@@ -165,6 +174,18 @@ export class McpServer {
     }
     return tools;
   };
+
+  /** The same for the person. What a program prints as it fails is long: its row in Settings, at `where`, has it. */
+  async toolsToOpen(where: string): Promise<Tool[]> {
+    try {
+      return await this.tools();
+    } catch (error) {
+      if (this.#status === "failed")
+        throw new Error(`${this.name} does not start. ${where}, says why`, { cause: error });
+      if (this.#status === "sign_in") throw new Error(`${this.name} needs you to sign in: ${where}`, { cause: error });
+      throw error;
+    }
+  }
 
   /** Its own icon, or null. A program that never said is asked now. */
   async logo(): Promise<string | null> {

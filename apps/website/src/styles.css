@@ -1098,7 +1098,7 @@ section {
   pointer-events: none;
 }
 /* Safari on the way to the Home Screen, laid out in points as in the recording of iOS 27.3. */
-#pwa .saf {
+:is(#pwa, .guide) .saf {
   --p: 0.23cqw;
   --glass: #fbfbfde0;
   --row: #e9e9eb;
@@ -1120,7 +1120,7 @@ section {
   user-select: none;
   -webkit-user-select: none;
 }
-[data-theme="dark"] #pwa .saf {
+[data-theme="dark"] :is(#pwa, .guide) .saf {
   --glass: #29292ee6;
   --row: #ffffff17;
   --card: #2b2b30;
@@ -2668,10 +2668,15 @@ footer li a:hover {
   }
   #pwa .two > .phone {
     order: 1;
-    width: min(82%, calc((100svh - 205px) * 0.462), 350px);
+    width: min(82%, calc((100svh - 237px) * 0.462), 350px);
   }
+  /* Only the way to the steps is left of it. */
   #pwa .lead {
-    display: none;
+    margin-top: 8px !important;
+    font-size: 16px;
+    span {
+      display: none;
+    }
   }
   #pwa .say {
     margin-top: 12px;
@@ -3045,6 +3050,12 @@ main > section > #topic:last-child {
 #topic .lead + .beside {
   margin-top: 64px;
 }
+#topic h3 {
+  margin-top: 44px;
+}
+#topic h3 + * {
+  margin-top: 12px;
+}
 #topic .cmd {
   margin-top: 10px;
 }
@@ -3122,6 +3133,405 @@ main > section > #topic:last-child {
     padding: 4px var(--pad) 40px;
   }
   #topic .shots .shot {
+    scroll-snap-align: center;
+  }
+}
+/* guide: how each browser installs it, a picture for each step */
+#topic .guide {
+  list-style: none;
+  max-width: none;
+  margin: 20px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--steps), minmax(0, 1fr));
+  gap: clamp(20px, 2.6vw, 36px);
+  counter-reset: step;
+}
+#topic .guide.few {
+  max-width: 1040px;
+}
+#topic .guide > li {
+  margin: 0;
+  counter-increment: step;
+}
+/* Over the shadow of the phone. */
+.guide > li > p {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  margin-top: 18px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.guide > li > p:before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 14px;
+  font-weight: 600;
+}
+.guide .glass > .top,
+.guide .glass .stack:after {
+  content: none;
+  display: none;
+}
+#topic .guide .saf {
+  aspect-ratio: 390/844;
+  visibility: visible;
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+:root[data-theme="dark"] .guide .light,
+:root:not([data-theme="dark"]) .guide .dark {
+  display: none;
+}
+/* What to press. */
+.guide .saf[data-step="0"] .pill > .ic:first-child,
+.guide .saf[data-step="1"] .menu [data-to="2"],
+.guide .saf[data-step="2"] .less i,
+.guide .saf[data-step="3"] .list [data-to="4"],
+.guide .saf[data-step="4"] .add,
+.guide .here {
+  outline: 3px solid #0a84ff;
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.guide .saf[data-step="2"] .less i {
+  border-radius: 50%;
+}
+.guide .saf[data-step="1"] .menu [data-to="2"] {
+  outline-offset: -1px;
+}
+/* Round the icon too. */
+.guide .saf[data-step="3"] .list [data-to="4"] {
+  width: calc(100% + 24 * var(--p));
+  margin-inline: calc(-12 * var(--p));
+  padding-inline: calc(12 * var(--p));
+  outline-offset: -4px;
+}
+.guide .saf[data-step="4"] .add,
+.guide button.here {
+  border-radius: 99px;
+}
+.guide .bit {
+  --card: #fff;
+  --on: #1b1b1f;
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 4/3;
+  border-radius: 16px;
+  background: linear-gradient(150deg, #9cc8f6, #3a7fe0 60%, #2357b8);
+  box-shadow: 0 0 0 1px var(--edge);
+  color: var(--on);
+  font-size: 14px;
+  line-height: 1.3;
+  user-select: none;
+}
+[data-theme="dark"] .guide .bit {
+  --card: #2b2b30;
+  --on: #f5f5f7;
+}
+.bit .ic {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.bit .window {
+  position: absolute;
+  inset: 26px -60px -20px 26px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 16px 40px -10px #0008;
+}
+/* The end of the address bar is what matters. */
+.bit .window.end {
+  inset: 26px 26px -20px -60px;
+}
+.bit .window > img {
+  position: absolute;
+  inset: 50px 0 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 0 0;
+}
+.bit .tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 50px;
+  padding: 0 14px 0 70px;
+}
+.bit .field {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  background: #7f7f8a26;
+  white-space: nowrap;
+}
+.bit .field span {
+  flex: 1;
+  overflow: hidden;
+}
+.bit .ask {
+  position: absolute;
+  z-index: 1;
+  width: 230px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow:
+    0 0 0 1px var(--edge),
+    0 16px 40px -8px #0007;
+}
+.bit .window.end + .ask {
+  top: 70px;
+  right: 42px;
+}
+.bit .ask.middle {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.bit .who {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 12px;
+  align-items: center;
+  margin-block: 14px 16px;
+}
+.bit .who b {
+  display: block;
+}
+.bit .ends {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  align-items: center;
+}
+.bit .ends span {
+  padding: 5px 12px;
+}
+.bit .ends b {
+  padding: 5px 16px;
+  border-radius: 99px;
+  background: #0a6cdf;
+  color: #fff;
+}
+.bit .menus {
+  display: flex;
+  gap: 4px;
+  padding: 4px 14px;
+  background: color-mix(in srgb, var(--card) 80%, transparent);
+}
+.bit .menus > * {
+  padding: 2px 9px;
+  border-radius: 6px;
+}
+.bit .menus .on {
+  background: #7f7f8a40;
+}
+.bit .drop {
+  position: absolute;
+  z-index: 1;
+  width: 210px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 16px 40px -8px #0007;
+}
+.bit .drop.mac {
+  top: 34px;
+  left: 78px;
+}
+.bit .drop > span {
+  display: block;
+  padding: 6px 12px;
+  border-radius: 7px;
+}
+.guide .bit .drop > .here {
+  outline-offset: -2px;
+  font-weight: 600;
+}
+.bit .shelf {
+  position: absolute;
+  inset: auto 0 26px;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  width: max-content;
+  margin: auto;
+  padding: 10px 12px;
+  border-radius: 20px;
+  background: #ffffff59;
+}
+.bit .shelf > * {
+  width: 48px;
+  height: 48px;
+  filter: none;
+}
+.guide .bit .shelf .here {
+  border-radius: 12px;
+}
+.guide .droid .top:before {
+  width: 4.4cqw;
+  height: 4.4cqw;
+  margin-left: -2.2cqw;
+  background: #000;
+}
+.guide .bit .tools > .ic:last-child {
+  rotate: 90deg;
+}
+.guide .droid {
+  position: relative;
+  aspect-ratio: 390/844;
+  overflow: hidden;
+  background: var(--sheet);
+  font: 400 3.7cqw/1.3 system-ui;
+}
+.droid .page {
+  position: absolute;
+  inset: 13cqw 0 0;
+  width: 100%;
+}
+.droid .address {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2.5cqw;
+  height: 26cqw;
+  padding: 12cqw 4cqw 2cqw;
+  background: var(--sheet);
+  > span {
+    flex: 1;
+    padding: 1.7cqw 4cqw;
+    border-radius: 9cqw;
+    background: #7f7f8a26;
+  }
+  .ic {
+    width: 6cqw;
+    height: 6cqw;
+    rotate: 90deg;
+  }
+}
+.droid .offer {
+  position: absolute;
+  inset: auto 4cqw 25cqw;
+  display: flex;
+  align-items: center;
+  gap: 2.5cqw;
+  padding: 3cqw;
+  border-radius: 5cqw;
+  background: var(--sheet);
+  box-shadow:
+    0 0 0 1px var(--edge),
+    0 2cqw 7cqw #0003;
+  font-weight: 600;
+  img {
+    width: 8cqw;
+    border-radius: 2cqw;
+  }
+  span {
+    flex: 1;
+    white-space: nowrap;
+  }
+  b {
+    padding: 1.5cqw 3.5cqw;
+    border-radius: 9cqw;
+    box-shadow: inset 0 0 0 1px var(--rule);
+  }
+}
+.guide .droid .offer .here {
+  border-radius: 9cqw;
+}
+.droid .veil {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: #0006;
+}
+.droid .over {
+  position: absolute;
+  z-index: 2;
+  border-radius: 6cqw;
+  background: var(--sheet);
+  box-shadow: 0 2cqw 8cqw #0004;
+}
+.droid .over.menu {
+  top: 13cqw;
+  right: 3cqw;
+  width: 66cqw;
+  padding: 2cqw;
+  > span {
+    display: block;
+    padding: 2.6cqw 3.5cqw;
+    white-space: nowrap;
+  }
+  .here {
+    outline-offset: -2px;
+    font-weight: 600;
+  }
+}
+.droid .over.question {
+  inset: 68cqw 8cqw auto;
+  padding: 6cqw;
+  > b {
+    font-size: 5cqw;
+  }
+  > div {
+    display: flex;
+    align-items: center;
+    gap: 3cqw;
+    margin-block: 5cqw;
+  }
+  img {
+    width: 12cqw;
+    border-radius: 3cqw;
+  }
+  p {
+    display: flex;
+    justify-content: flex-end;
+    gap: 5cqw;
+    margin: 0;
+    font-size: inherit;
+    color: var(--blue);
+    font-weight: 600;
+  }
+  p > * {
+    padding: 1cqw 2.5cqw;
+  }
+}
+@media (max-width: 1000px) {
+  #topic .guide,
+  #topic .guide.few {
+    grid-template-columns: repeat(var(--steps), min(66vw, 250px));
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    margin-inline: calc(-1 * var(--pad));
+    margin-top: 0;
+    /* With room for the shadows. */
+    padding: 24px var(--pad) 40px;
+  }
+  #topic .guide.few.flat {
+    grid-template-columns: repeat(var(--steps), min(82vw, 340px));
+  }
+  #topic .guide > li {
     scroll-snap-align: center;
   }
 }

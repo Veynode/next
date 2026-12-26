@@ -72,7 +72,7 @@ function InBench({ param, close }: About) {
       close={close}
       onClose={isInGrid(overlays) ? bench.closeInGrid : bench.close}
       onReopen={bench.reopen}
-      toGlobal={() => bench.toGlobal(tabId)}
+      toGlobal={bench.canGoGlobal(tabId) ? () => bench.toGlobal(tabId) : undefined}
     />
   )
 }
@@ -96,7 +96,7 @@ function Choices({
   onClose: (ids: string[]) => void
   onReopen: () => void
   /** Not for one that is there. */
-  toGlobal?: () => void
+  toGlobal?: (() => void) | undefined
 }) {
   const navigator = useAppNavigator()
   // What was done here is not to be seen here: the dialog leaves as it was.

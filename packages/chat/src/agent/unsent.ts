@@ -1,4 +1,4 @@
-import type { PromptContent } from "@veynode/protocol"
+import type { FarMention, PromptContent } from "@veynode/protocol"
 
 import type { Attachment } from "./attachments"
 
@@ -6,6 +6,8 @@ import type { Attachment } from "./attachments"
 export type Unsent = {
   text: string
   attached: Attachment[]
+  /** What the words name on other computers, which may be called something else until this is sent. */
+  named?: FarMention[] | undefined
   /** The first prompt is on its way: the words stay as they are until its page goes. */
   starting: boolean
   /** Files that are still being read. A photo is made smaller first, which takes a phone its time. */
@@ -20,7 +22,7 @@ export type Reading = {
   /** It takes the place of this one, which is shown until then. */
   to?: Attachment | undefined
 }
-export type Sending = Pick<Unsent, "text" | "attached"> & { failed?: true }
+export type Sending = Pick<Unsent, "text" | "attached" | "named"> & { failed?: true }
 export const nothingUnsent: Unsent = { text: "", attached: [], starting: false, reading: [], sending: [] }
 
 /** A file was read. Nobody wants it any more when it was given up, or everything was emptied since. */
@@ -46,10 +48,12 @@ export function replaced(now: Unsent, one: Attachment, by: Attachment[] = []): U
 /** What was on its way is to be sent again, before what was written since. */
 export function sendingBack(now: Unsent): Unsent {
   if (now.sending.length === 0) return now
+  const named = [...now.sending, now].flatMap((one) => one.named ?? [])
   return {
     ...now,
     text: [...now.sending.map(({ text }) => text), now.text].filter(Boolean).join("\n"),
     attached: [...now.sending.flatMap(({ attached }) => attached), ...now.attached],
+    ...(named.length > 0 && { named }),
     sending: [],
   }
 }
@@ -65,8 +69,8 @@ export function haveSent(now: Unsent, one: Sending, arrived: boolean): Unsent {
 }
 
 /** What the agent is told with it. */
-export const promptOf = ({ text, attached }: Pick<Unsent, "text" | "attached">): PromptContent[] => [
-  ...(text ? [{ type: "text" as const, text }] : []),
+export const promptOf = ({ text, attached, named = [] }: Omit<Sending, "failed">): PromptContent[] => [
+  ...(text ? [{ type: "text" as const, text, ...(named.length > 0 && { mentions: named }) }] : []),
   ...attached.flatMap(({ content, pictures = [] }) => [content, ...pictures]),
 ]
 

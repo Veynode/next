@@ -36,7 +36,7 @@ export {
 } from "./agent/pictures"
 export { spent, useSeconds } from "./parts/Elapsed"
 export { TakeoverBar } from "./parts/TakeoverBar"
-export { AppCard, AppIconContext, AppsContext } from "./apps/AppCard"
+export { AppCard, AppIconContext, AppsContext, ComputerNameContext } from "./apps/AppCard"
 export { MentionIconContext } from "./agent/mentions"
 export { AppSlot } from "./apps/AppSlot"
 export { InlineApp } from "./apps/InlineApp"

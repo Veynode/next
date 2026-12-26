@@ -3,7 +3,7 @@ import { AppAsk, AppSlot } from "@veynode/chat"
 import type { AppHost, ChatApp, ToolItem } from "@veynode/chat/log"
 import type { BenchTab, OwnApp, Session } from "@veynode/protocol"
 import { usePage } from "@veynode/navigation/react"
-import { Spinner } from "@veynode/ui"
+import { Notice, Spinner } from "@veynode/ui"
 import { memo, useEffect, useRef } from "react"
 
 import { Disconnected } from "../../data/link"
@@ -15,6 +15,7 @@ import { SwipeEdge } from "../../shell/SwipeEdge"
 import { appAskIn } from "./app-ask"
 import { callsOn, editingCalls, editsOf, filesChanged } from "./chat-edits"
 import { wholeQuery } from "./queries"
+import { useServerNews } from "./server-news"
 import { useAll } from "./use-all"
 import { useTalk } from "./use-talk"
 
@@ -26,7 +27,7 @@ export function AppTab({ session, tab }: { session: Session; tab: Extract<BenchT
   const app = call?.kind === "tool" ? call.app : undefined
   // It may have come with its tab from another session, and is here before the node has said what it is.
   const host = app ? apps.host(session.id, app) : apps.running(session.id, tab.appId)
-  if (host) return <Running session={session} appId={tab.appId} app={app} host={host} />
+  if (host) return <Running session={session} appId={tab.appId} server={tab.server} app={app} host={host} />
   if (ready || error) return <Empty title={error ? error.message : "This App is not in the chat any more"} />
   return (
     <div className="grid flex-1 place-items-center">
@@ -106,45 +107,57 @@ function useSame(calls: ToolItem[]): ToolItem[] {
 const Running = memo(function Running({
   session,
   appId,
+  server,
   app,
   host,
 }: {
   session: Session
   appId: string
+  /** The key of its server. */
+  server: string
   app: ChatApp | undefined
   host: AppHost
 }) {
   const navigator = useAppNavigator()
   const talk = useTalk()
-  const there = usePlace(session.id).node
+  const place = usePlace(session.id)
+  const news = useServerNews(session.id, server)
   // The tool may still be working.
   useEffect(() => app && host.update(app), [host, app])
   const call = useOfSession(session.id, (view) => appAskIn(view, appId))
   const requestId = call?.ask?.requestId
   const hasAgent = session.agent !== undefined
-  const answer = useMutation(nodeMutation("session/answer", there))
+  const answer = useMutation(nodeMutation("session/answer", place.node))
   return (
-    <div className="relative min-h-0 flex-1">
-      {talk.mark}
-      <AppSlot
-        host={host}
-        // To the composer, where its words are now.
-        onMessage={() => (hasAgent ? talk.show() : navigator.to("/new"))}
-      />
-      <SwipeEdge />
-      {call && requestId !== undefined && (
-        // Only there too: beside the App the conversation asks, and once is enough. Without an agent there is none.
-        <div
-          className={`absolute inset-x-3 bottom-[calc(12px+var(--stack-inset-bottom,0px))] mx-auto max-w-md ${hasAgent ? "@min-[720px]:hidden" : ""}`}
-        >
-          <AppAsk
-            key={requestId}
-            call={call}
-            busy={answer.isPending}
-            onAnswer={(given) => answer.mutate({ sessionId: session.id, requestId, answer: given })}
-          />
-        </div>
+    <>
+      {news && (
+        // The page is kept with the chat, and what it asks of its server fails.
+        <Notice className="mx-3 my-2">
+          <span className="min-w-0 flex-1">{news.all}</span>
+        </Notice>
       )}
-    </div>
+      <div className="relative min-h-0 flex-1">
+        {talk.mark}
+        <AppSlot
+          host={host}
+          // To the composer, where its words are now.
+          onMessage={() => (hasAgent ? talk.show() : navigator.to("/new"))}
+        />
+        <SwipeEdge />
+        {call && requestId !== undefined && (
+          // Only there too: beside the App the conversation asks, and once is enough. Without an agent there is none.
+          <div
+            className={`absolute inset-x-3 bottom-[calc(12px+var(--stack-inset-bottom,0px))] mx-auto max-w-md ${hasAgent ? "@min-[720px]:hidden" : ""}`}
+          >
+            <AppAsk
+              key={requestId}
+              call={call}
+              busy={answer.isPending}
+              onAnswer={(given) => answer.mutate({ sessionId: session.id, requestId, answer: given })}
+            />
+          </div>
+        )}
+      </div>
+    </>
   )
 })

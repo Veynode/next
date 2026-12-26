@@ -33,6 +33,10 @@ const early: Early = {
     ...view,
     servers: view.servers.map((server) => (server.name === name ? { ...server, switchedOff: !on } : server)),
   }),
+  "server/share": (view, { name, on }) => ({
+    ...view,
+    servers: view.servers.map((server) => (server.name === name ? { ...server, shared: on } : server)),
+  }),
 }
 
 /** What a request changes in the view until it is answered. Undefined: nothing that is known before. */

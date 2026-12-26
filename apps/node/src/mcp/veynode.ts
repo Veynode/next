@@ -4,6 +4,7 @@ import {
   type BenchTab,
   type McpServerConfig,
   serverName,
+  serverOfKey,
   type Takeover,
   withoutSecrets,
 } from "@veynode/protocol";
@@ -17,6 +18,7 @@ import { plainText } from "../bench/plain-text";
 import type { Terminals } from "../bench/terminals";
 import { BROWSER_INSTRUCTIONS } from "./browser-tool";
 import { COMPUTER_INSTRUCTIONS, COMPUTER_RULES } from "./computer-tools";
+import { REMOTE_INSTRUCTIONS, USE_REMOTE_TOOL } from "./remote-tools";
 import { madeBy, type PageUser, siteOf } from "./page-gate";
 import { plainError, plainTarget } from "./plain-target";
 import { LOOK_INSTRUCTIONS, PAGE_INSTRUCTIONS, pageTools, reloadPage } from "./page-tools";
@@ -35,15 +37,14 @@ import { SHOW_INSTRUCTIONS, showTool } from "./show-tool";
 import { ASK_SECRET, askSecretTool, type SecretPlaces } from "./secret";
 import { isFor } from "./server";
 import { type McpServers, VEYNODE } from "./servers";
-import { define, type OwnTool, plainLine, runTool, words } from "./tool";
+import { type Calling, define, type OwnTool, plainLine, runTool, words } from "./tool";
 
 /** A server that is part of the node. Unlike the person's own it runs in no process, and each session has its own. */
 export type OwnServer = {
   name: string;
   instructions: string;
   tools: Tool[];
-  /** `toolCallId`: what the agent calls this call in the chat, where it says so. */
-  call: (name: string, args: Record<string, unknown>, toolCallId?: string) => Promise<CallToolResult>;
+  call: (name: string, args: Record<string, unknown>, calling?: Calling) => Promise<CallToolResult>;
 };
 
 /** `onlyReads`: for the agent of a side chat, which must not get in the way of the work. */
@@ -57,6 +58,8 @@ type Beside = {
   hidden: Hidden;
   /** What was said in another chat, by its id. An error says why the agent may not know. */
   readChat: (id: string) => Promise<string>;
+  /** What another computer is called, by its id. Undefined for one that is gone. */
+  nameOf: (of: string) => string | undefined;
   /** Shows the person what they are to do by hand. Their next prompt says how it went. */
   handOver?: (takeover: Takeover) => void;
   /** Asks the person for a secret the agent does not get to see. Their next prompt says whether it is in its place. */
@@ -74,6 +77,8 @@ type Beside = {
   office?: Office;
   /** Those for the apps of this computer, when the agent may have them. */
   computer?: OwnTool[];
+  /** Those for the MCP servers of the person's other computers, when there are any. */
+  remote?: OwnTool[];
 };
 
 const HAND_OVER = "hand_over";
@@ -93,6 +98,7 @@ export const ASKING_TOOLS = [
   SEND_TO_CHAT,
   SEND_LATER,
   SCHEDULE,
+  USE_REMOTE_TOOL,
 ];
 
 /** `web` was one before there was open_page, and an agent may remember it. */
@@ -130,11 +136,11 @@ Protocol), and call add_agent.`;
 
 /** Veynode's own server, by which an agent knows where it works and has the tabs beside its session. */
 export function veynodeServer(beside: Beside): OwnServer {
-  const { bench, terminals, servers, pages, onlyReads, hidden, readChat, computer = [] } = beside;
+  const { bench, terminals, servers, pages, onlyReads, hidden, readChat, nameOf, computer = [], remote = [] } = beside;
   const { handOver, askSecret, offerServer, offerAgent, house, office } = beside;
   const hasScreen = hasDesktop();
   /** A tab as the agent gets to know it, by the names `open_tab` has. */
-  const told = (tab: BenchTab): { id: string; kind: string; title?: string } => {
+  const told = (tab: BenchTab): { id: string; kind: string; title?: string; computer?: string } => {
     const { id } = tab;
     if (tab.kind === "own") return { id, kind: tab.app };
     if (tab.kind === "file") return { id, kind: tab.kind, title: tab.path };
@@ -146,6 +152,9 @@ export function veynodeServer(beside: Beside): OwnServer {
       const title = pages.web.isClosed(hostname) ? hostname : `${tab.title ?? ""} ${withoutSecrets(tab.url)}`.trim();
       return { id, kind: tab.kind, title };
     }
+    const of = tab.kind === "app" ? serverOfKey(tab.server).of : undefined;
+    if (tab.kind === "app" && of !== undefined)
+      return { id, kind: tab.kind, title: tab.title, computer: nameOf(of) ?? "one that is gone" };
     return "title" in tab ? { id, kind: tab.kind, title: tab.title } : { id, kind: tab.kind };
   };
   const own = [
@@ -265,6 +274,7 @@ export function veynodeServer(beside: Beside): OwnServer {
     ...(house ? houseTools(house.all, house.own) : []),
     ...(office ? officeTools(office) : []),
     ...computer,
+    ...remote,
   ];
   // Claude Code cuts them off after 4,096 characters: what no tool sees to comes first.
   const about = [
@@ -280,6 +290,7 @@ export function veynodeServer(beside: Beside): OwnServer {
     ...(pages.web.film && !onlyReads ? [FILM_INSTRUCTIONS] : []),
     ...(handOver ? [HANDING_OVER] : []),
     ...(computer.length > 0 ? [COMPUTER_INSTRUCTIONS] : []),
+    ...(remote.length > 0 ? [REMOTE_INSTRUCTIONS] : []),
     ...(office ? [OFFICE_INSTRUCTIONS] : []),
     ...(house ? [HOUSE_INSTRUCTIONS] : []),
     ...(offerServer ? [ADDING] : []),
@@ -288,7 +299,7 @@ export function veynodeServer(beside: Beside): OwnServer {
     name: VEYNODE,
     instructions: about.join("\n\n"),
     tools: tools.map(({ tool }) => tool),
-    call: async (name, args) => hidden.clean(await runTool(tools, name, args)),
+    call: async (name, args, calling) => hidden.clean(await runTool(tools, name, args, calling)),
   };
 }
 
@@ -422,7 +433,7 @@ export function answerOwn(
   revision: string,
   method: string,
   params: Record<string, unknown>,
-  toolCallId?: string,
+  calling?: Calling,
 ): Promise<object> | object | undefined {
   const about = { capabilities: { tools: {} }, serverInfo: { name, title: "Veynode", version }, instructions };
   const { arguments: args } = params;
@@ -437,7 +448,7 @@ export function answerOwn(
     case "tools/list":
       return { tools, ...FRESH };
     case "tools/call":
-      return call(String(params.name), args !== null && typeof args === "object" ? { ...args } : {}, toolCallId);
+      return call(String(params.name), args !== null && typeof args === "object" ? { ...args } : {}, calling);
     default:
       return undefined;
   }

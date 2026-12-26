@@ -1,12 +1,14 @@
 import { useMutation } from "@tanstack/react-query"
-import type { McpServerInfo } from "@veynode/protocol"
-import { Button, DropdownMenuItem, Spinner, Sticker, Switch } from "@veynode/ui"
+import { type McpServerInfo, SERVERS_ELSEWHERE_SINCE } from "@veynode/protocol"
+import { Button, DropdownMenuItem, DropdownMenuSwitchItem, Spinner, Sticker, Switch } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { PlusIcon } from "lucide-react"
 
+import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
+import { useOnlyControlled } from "../../shell/account"
 import { AppIcon } from "../../shell/AppIcon"
 import { appMicrophonesAtom, microphoneKey } from "../../shell/app-microphones"
 import { useServerSignIn, whyNoSignIn } from "../../shell/server-sign-in"
@@ -59,23 +61,32 @@ function Git({ place }: { place: Place }) {
 
 function Server({ place, server }: { place: Place; server: McpServerInfo }) {
   const { node } = place
-  const { name, target, status, error, switchedOff = false } = server
+  const { name, target, status, error, switchedOff = false, shared = false } = server
   const navigator = useAppNavigator()
   const connect = useMutation(nodeMutation("server/connect", node))
   const set = useMutation(nodeMutation("server/switch", node))
+  const share = useMutation(nodeMutation("server/share", node))
+  // One that is only controlled uses none. It hears of no others itself, and they use it all the same.
+  const isControlled = useOnlyControlled()
+  const isUsed = useNodes().places.some((one) => one !== place && !one.isControlled)
+  const hasOthers = (isUsed || isControlled) && place.view.protocol >= SERVERS_ELSEWHERE_SINCE
   const { signIn, isPending } = useServerSignIn(place)
   const [microphones, setMicrophones] = useAtom(appMicrophonesAtom)
   const key = microphoneKey(place, name)
   const mayListen = microphones[key]
   const wantsSignIn = status === "sign_in" && !switchedOff
   const whyNot = wantsSignIn ? whyNoSignIn(place) : undefined
+  const uses = [
+    ...(shared && hasOthers ? ["Open to other computers"] : []),
+    ...(mayListen ? ["May use the microphone"] : []),
+  ]
   const [problem, reason] =
     status === "failed" ? ["Not working", error] : whyNot !== undefined ? ["Not signed in", whyNot] : []
   return (
     <Row
       icon={<AppIcon place={place} server={name} size="row" />}
       name={<span title={target}>{name}</span>}
-      detail={mayListen ? "May use the microphone" : undefined}
+      detail={uses.join(" · ")}
       value={status === "connecting" && <Spinner className="size-3.5" />}
       problem={problem}
       reason={reason}
@@ -96,7 +107,12 @@ function Server({ place, server }: { place: Place; server: McpServerInfo }) {
         checked={!switchedOff}
         onCheckedChange={(on) => set.mutate({ name, on })}
       />
-      <RowActions of={name}>
+      <RowActions of={name} wide={hasOthers}>
+        {hasOthers && (
+          <DropdownMenuSwitchItem checked={shared} onCheckedChange={(on) => share.mutate({ name, on })}>
+            Open to agents on other computers
+          </DropdownMenuSwitchItem>
+        )}
         <DropdownMenuItem onClick={() => navigator.openOverlay("server-edit", { param: `${placeKey(place)} ${name}` })}>
           Edit
         </DropdownMenuItem>

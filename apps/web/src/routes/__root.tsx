@@ -134,7 +134,7 @@ function Live({ isSeen }: { isSeen: boolean }) {
   const { places } = useNodes()
   useEffect(() => {
     for (const { node } of places) {
-      node.apps.onLink = (url, sessionId) => askWhere({ url, sessionId })
+      node.apps.onLink = (url, sessionId, server) => askWhere({ url, sessionId, server })
       node.apps.onFail = (message) => toast.error(message)
       node.onAppearance = setAppearance
     }

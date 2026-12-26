@@ -54,6 +54,7 @@ function start(): void {
       config: new ConfigStore(home),
       terminals: new TerminalClient(home, []),
       screens: {} as Screens,
+      others: () => [],
       web: {} as WebPages,
       isVeynode: () => false,
       isTaken: () => false,
@@ -99,7 +100,7 @@ async function openBoard(): Promise<{ appId: string; tabId: string }> {
   const { apps, bench } = sessions.global;
   if (servers.all().length === 0)
     servers.add("board", { command: `"${process.execPath}" "${join(home, "server.cjs")}"`, env: {} });
-  const appId = await apps.open("board", "board");
+  const appId = await apps.open({ server: "board", tool: "board" });
   return { appId, tabId: bench.open({ id: `app-${appId}`, kind: "app", appId, ...apps.tab(appId) }) };
 }
 

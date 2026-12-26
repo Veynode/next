@@ -4,6 +4,8 @@ import { atom } from "jotai"
 export type AskedLink = {
   sessionId: string
   url: string
+  /** The key of the server of the App that asks. */
+  server?: string
   /** The line that was pressed. Without it an App asks, whose link has no place on this page. */
   at?: DOMRect
 }

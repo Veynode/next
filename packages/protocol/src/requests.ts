@@ -12,8 +12,17 @@ import { MOST_ADDRESS, MOST_ICON, siteIn } from "./web";
 const sessionId = z.string().min(1);
 const seq = z.number().int().min(1);
 
+/** What the person chose from the list after an @, on another computer: its name may be another one by now. */
+const farMention = z.object({
+  name: z.string().min(1).max(300),
+  kind: z.enum(["server", "app", "computer"]),
+  of: z.string().max(1000).optional(),
+  on: z.string().min(1).max(200),
+  called: z.string().max(300).optional(),
+});
 const promptContent = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("text"), text: z.string() }),
+  /** `mentions`: since `SERVERS_ELSEWHERE_SINCE`. An older node only has the words. */
+  z.object({ type: z.literal("text"), text: z.string(), mentions: z.array(farMention).max(100).optional() }),
   z.object({ type: z.literal("image"), data: z.string(), mimeType: z.string().startsWith("image/") }),
   /** The node keeps it with the session. The agent gets its path and the log a `resource_link`, not what is in it. */
   z.object({ type: z.literal("file"), name: z.string().min(1), mimeType: z.string().optional(), data: z.string() }),
@@ -108,6 +117,9 @@ const signIn = z.object({
     .object({ id: z.string().trim().min(1).max(500), secret: z.string().trim().max(2000).optional() })
     .optional(),
 });
+/** `sessionId`: the one it is for, on the computer that asks. `by`: on whose behalf. */
+const forServer = { name: serverName, sessionId, by: z.enum(["agent", "person"]) };
+const call = z.string().min(1).max(100);
 const webConfig = z.object({ engine: z.string().min(1).max(40), closedToAgents: z.array(site).max(1000) });
 const webAddress = z.string().max(MOST_ADDRESS);
 const computerName = z.string().trim().min(1).max(100);
@@ -355,7 +367,7 @@ const requestSchemas = {
     /** Only its tab: what is in it comes with `desktop/open`. */
     z.object({ sessionId, kind: z.literal("desktop"), instead }),
     /** The screen of another computer, beside a chat. */
-    z.object({ sessionId, kind: z.literal("screen"), of: sessionId, name: z.string().max(200) }),
+    z.object({ sessionId, kind: z.literal("screen"), of: sessionId, name: z.string().max(200), instead }),
     z.object({ sessionId, kind: z.literal("file"), path: z.string().min(1), instead }),
     /** Each is a new one, but not for a page that has a tab. Without `url` the person says it there. */
     z.object({ sessionId, kind: z.literal("web"), url: webAddress.optional(), instead }),
@@ -363,11 +375,13 @@ const requestSchemas = {
     /**
      * One of a server's `entries`: its tool is called, without arguments, and the tab is there when that is done. With
      * `file`, a path, one of its `opens`: that App is given the file, and takes the place of one that shows it already.
+     * `of`: the server is on that other computer, which gets no files. Only with one since `SERVERS_ELSEWHERE_SINCE`.
      */
     z.object({
       sessionId,
       kind: z.literal("entry"),
       server: serverName,
+      of: sessionId.optional(),
       tool: z.string().min(1),
       file: z.string().min(1).optional(),
       instead,
@@ -559,6 +573,8 @@ const requestSchemas = {
   "server/remove": z.object({ name: serverName }),
   /** Off, it does not run, and no agent gets it. */
   "server/switch": z.object({ name: serverName, on: z.boolean() }),
+  /** Whether the agents on the person's other computers may use it too. */
+  "server/share": z.object({ name: serverName, on: z.boolean() }),
   /** `client`: what the person made at a service that takes no app it does not know. */
   "server/sign_in": signIn,
   /**
@@ -570,8 +586,33 @@ const requestSchemas = {
   "server/connect": z.object({ name: serverName }),
   /** Its own icon, or the logo of the service behind its address, as a data URL. Null: it has none. */
   "server/logo": z.object({ name: serverName }),
-  /** One of its Apps is in front of the person: it is not to rest yet. Asked now and then. */
-  "server/stay": z.object({ name: serverName }),
+  /** One of its Apps is in front of the person: it is not to rest yet. Asked now and then. `of`: as in `bench/open`. */
+  "server/stay": z.object({ name: serverName, of: sessionId.optional() }),
+  /**
+   * From here on a node asks for a session of its own computer. What its `agent` wants is refused unless the server is
+   * shared; the `person` may do here what they may on a page of this computer.
+   */
+  "server/tools": z.object(forServer),
+  /** The page behind a `ui://` address, and a resource. */
+  "server/view": z.object({ ...forServer, uri: z.string() }),
+  "server/read": z.object({ ...forServer, uri: z.string() }),
+  /**
+   * An agent's keeps the server from resting until `server/let_go`, and the computer awake until `server/rest`. `call`:
+   * how `server/cancel` names it. `id`: which server was meant, as another one may have its name by now.
+   */
+  "server/call": z.object({
+    ...forServer,
+    id: z.string().max(100).optional(),
+    tool: z.string(),
+    arguments: z.record(z.string(), z.unknown()),
+    call,
+  }),
+  /** Nobody waits for that call any more: the server is told to give it up. */
+  "server/cancel": z.object({ call }),
+  /** The work of that session's agent is over. It goes on having what a server keeps for it. */
+  "server/rest": z.object({ sessionId }),
+  /** The agent of that session has ended. */
+  "server/let_go": z.object({ sessionId }),
   /** The account this computer is signed in to, or null. */
   "account/read": z.object({}),
   /** Makes an account. After `verify` the person opens the link in a mail, and `account/verified` asks if they did. */

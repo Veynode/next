@@ -1,0 +1,299 @@
+import type { Tool } from "@modelcontextprotocol/client";
+import type { McpServerInfo } from "@veynode/protocol";
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
+
+import type { OtherComputer } from "./other-computer";
+import { RemoteTools } from "./remote-tools";
+import type { McpServers } from "./servers";
+import { type AppsSession, SessionApps } from "./session-apps";
+import { type Calling, runTool } from "./tool";
+
+const server = (name: string, more: Partial<McpServerInfo> = {}): McpServerInfo => ({
+  ...{ name, target: "node /prices.js --token made-up", pairs: [], status: "ready" },
+  ...more,
+});
+const tool = (name: string, more: Partial<Tool> = {}): Tool => ({ name, inputSchema: { type: "object" }, ...more });
+
+let isBypassed: boolean;
+let onlyReads: boolean;
+let id: string;
+/** What the servers did, and what ends the call that goes on. */
+let did: [name: string, tool: string, args: unknown][];
+let ended: (AbortSignal | undefined)[];
+/** What the person was asked, and how they answer. */
+let asked: {
+  title: string;
+  text: string;
+  options: string[];
+  answer: (chosen?: string) => void;
+  signal?: AbortSignal | undefined;
+}[];
+let others: OtherComputer[];
+let tools: RemoteTools;
+
+const mini = (more: Partial<OtherComputer> = {}): OtherComputer =>
+  ({
+    ...{ id: "far", name: "Mini" },
+    servers: async () => [server("prices", { shared: true }), server("mail")],
+    askServer: async (_: string, { name, by }: { name: string; by: string }) => {
+      // As that computer does, for whatever says that it is an agent's.
+      if (by !== "agent" || name !== "prices") throw new Error(`The person has not let agents use ${name}`);
+      return {
+        ...{ id, instructions: "In euros" },
+        tools: [
+          tool("look", {
+            annotations: { readOnlyHint: true, openWorldHint: false },
+            description: "Says prices.\nAll of them",
+          }),
+          tool("find", { annotations: { readOnlyHint: true, openWorldHint: false } }),
+          tool("send"),
+          tool("wait", { annotations: { readOnlyHint: true } }),
+          tool("sell", { inputSchema: { type: "object", properties: { what: {} }, required: ["what"] } }),
+          tool("save", { _meta: { ui: { visibility: ["app"] } } }),
+        ],
+      };
+    },
+    callServer: ({ name, tool, arguments: args }, signal) => {
+      did.push([name, tool, args]);
+      ended.push(signal);
+      if (tool === "wait")
+        return new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
+      return Promise.resolve({ content: [{ type: "image", data: "AA==", mimeType: "image/png" }] });
+    },
+    rest: () => {},
+    ...more,
+  }) as OtherComputer;
+
+beforeEach(() => {
+  [isBypassed, onlyReads, id, did, ended, asked, others] = [false, false, "1", [], [], [], [mini()]];
+  const session = { id: "a", others: () => others, events: () => [] } as unknown as AppsSession;
+  tools = new RemoteTools({
+    apps: new SessionApps({} as McpServers, session),
+    others: () => others,
+    ask: (title, text, options, signal) =>
+      new Promise((answer) =>
+        asked.push({ title, text, options: options.map(({ optionId }) => optionId), answer, signal }),
+      ),
+    isBypassed: () => isBypassed,
+    onlyReads: () => onlyReads,
+    onAllowed: () => {},
+    patience: 20,
+  });
+});
+
+afterEach(() => void setSystemTime());
+
+const run = async (name: string, args = {}, calling?: Calling) => {
+  const { content } = await runTool(tools.tools(), name, args, calling);
+  return content.map((part) => (part.type === "text" ? part.text : part.type)).join("\n");
+};
+const use = (name: string, args = {}, calling?: Calling, on = "prices") =>
+  run("use_remote_tool", { computer: "mini", server: on, tool: name, arguments: args }, calling);
+/** The question that comes next. */
+const question = async () => {
+  while (asked.length === 0) await new Promise(setImmediate);
+  return asked.shift()!;
+};
+
+test("the list has what is open on each computer and only the names of the rest, whoever does not answer", async () => {
+  others.push(
+    mini({ name: "Studio", servers: () => Promise.reject(new Error("Studio is not connected now")) }),
+    mini({ id: "slow", name: "Old", askServer: () => new Promise(() => {}) }),
+    mini({
+      ...{ id: "bad", name: "Bad" },
+      askServer: () => Promise.reject(new Error("Cannot run node /prices.js --token made-up")),
+    }),
+  );
+  const said = await run("list_remote_tools");
+  expect(said).toContain(
+    "# Mini\nprices:\n- look: Says prices.\n- find: find\n- send: send\n- wait: wait\n- sell: sell\nNot open to you: mail.",
+  );
+  expect(said).toContain("Studio is not connected now");
+  expect(said).toContain("# Old\nprices: prices has not answered yet");
+  expect(said).toContain("Cannot run node /prices.js");
+  expect(said).not.toContain("made-up");
+  expect(said).not.toContain("save");
+  const all = JSON.parse(await run("list_remote_tools", { computer: "Mini", server: "prices" })) as { tools: Tool[] };
+  expect(all).toMatchObject({ instructions: "In euros", tools: [{ inputSchema: { type: "object" } }, {}, {}, {}, {}] });
+  const one = JSON.parse(await run("list_remote_tools", { computer: "Mini", server: "prices", tool: "send" }));
+  expect(one.tools).toMatchObject([{ name: "send" }]);
+});
+
+test("what only reads is asked for once for its server, and all else for each tool, with what goes to it", async () => {
+  const look = use("look");
+  const { title, options, answer } = await question();
+  expect([title, options]).toEqual(["look with prices on Mini", ["once", "always", "no"]]);
+  answer("always");
+  expect(await look).toBe("image");
+  await use("find");
+  expect(did.map(([, name]) => name)).toEqual(["look", "find"]);
+  // It does not say that it asks nobody else, who would then hear of it.
+  void use("wait");
+  expect((await question()).title).toBe("wait with prices on Mini");
+
+  const [one, two] = [use("send", { to: "Ann" }), use("send", { to: "Bob" })];
+  const first = await question();
+  expect(first.title).toBe("send with prices on Mini");
+  expect(first.text).toContain('"to": "Ann"');
+  // A yes to the one is none to the other.
+  first.answer("once");
+  await one;
+  expect(did.slice(2)).toEqual([["prices", "send", { to: "Ann" }]]);
+  const second = await question();
+  expect(second.text).toContain('"to": "Bob"');
+  second.answer("always");
+  await two;
+  await use("send", { to: "Cid" });
+  expect(did).toHaveLength(5);
+  expect(asked).toEqual([]);
+
+  // Another server by that name was not meant, and what was taken back is asked for again.
+  expect(tools.allowed).toMatchObject([{ server: "far:prices" }, { title: "send on Mini" }]);
+  tools.disallow(tools.allowed[1]!.id);
+  const again = use("send");
+  (await question()).answer("no");
+  expect(await again).toContain("did not allow");
+  expect(did).toHaveLength(5);
+});
+
+test("a yes for this time is for one call, and not for the same one beside it or one that was given up", async () => {
+  const gone = new AbortController();
+  const [given, ...both] = [use("send", {}, { signal: gone.signal }), use("send"), use("send")];
+  const first = await question();
+  gone.abort(new Error("Given up"));
+  expect(await given).toBe("Given up");
+  first.answer("once");
+  const second = await question();
+  expect(did).toHaveLength(1);
+  second.answer("no");
+  expect((await Promise.all(both)).map((said) => said.includes("did not allow"))).toEqual([false, true]);
+  expect(did).toHaveLength(1);
+});
+
+test("what is allowed when the agent may soon give up is done with its next call, without another question", async () => {
+  for (const answer of ["once", "always"]) {
+    const send = use("send", { to: answer });
+    const { answer: give } = await question();
+    setSystemTime(Date.now() + 40_000);
+    give(answer);
+    expect(await send).toContain("exactly the same again");
+    expect(did).toEqual([]);
+    expect(await use("send", { to: answer })).toBe("image");
+    expect([did.splice(0).length, asked.length]).toEqual([1, 0]);
+  }
+});
+
+test("a call that was given up does not have the person answer for the one that came instead", async () => {
+  const gone = new AbortController();
+  const wrong = use("send", { to: "Wrong" }, { signal: gone.signal });
+  const old = await question();
+  gone.abort(new Error("Given up"));
+  await wrong;
+  const right = use("send", { to: "Right" });
+  const { text, answer } = await question();
+  expect([old.signal?.aborted, text.includes("Right")]).toEqual([true, true]);
+  // Closed, it says so only now: the new one stays open.
+  old.answer(undefined);
+  await new Promise(setImmediate);
+  const same = use("send", { to: "Right" });
+  answer("no");
+  expect(await right).toContain("did not allow");
+  expect([await same, asked.length]).toEqual([expect.stringContaining("did not allow"), 0]);
+  // They are not said to have seen what they did not.
+  expect(await use("send", { to: "Bob" })).toContain("not asked about this");
+});
+
+test("a yes that came too late is for the same call again, in whichever order its arguments are", async () => {
+  const gone = new AbortController();
+  const send = use("send", { to: "Ann", at: { from: 1, till: 2 } }, { signal: gone.signal });
+  const { answer } = await question();
+  gone.abort(new Error("Given up"));
+  await send;
+  answer("once");
+  await new Promise(setImmediate);
+  expect(await use("send", { at: { till: 2, from: 1 }, to: "Ann" })).toBe("image");
+  expect(asked).toEqual([]);
+});
+
+test("a no is for the tool, whatever goes to it, until the person says something new", async () => {
+  const send = use("send", { to: "Ann" });
+  (await question()).answer("no");
+  expect(await send).toContain("did not allow");
+  expect(await use("send", { to: "Bob" })).toContain("has just declined");
+  expect(asked).toEqual([]);
+  tools.forgive();
+  void use("send", { to: "Bob" });
+  expect((await question()).title).toBe("send with prices on Mini");
+});
+
+test("nobody is asked for what cannot be done: a chat that only reads, or arguments that do not fit", async () => {
+  expect(await use("sell")).toContain("needs what");
+  onlyReads = true;
+  isBypassed = true;
+  expect(await use("send")).toContain("only reads");
+  expect(did).toEqual([]);
+  expect(await use("look")).toBe("image");
+  expect(asked).toEqual([]);
+});
+
+test("what they always allow stays when the person goes on with something else", async () => {
+  const send = use("send");
+  (await question()).answer("always");
+  await send;
+  tools.interrupt();
+  expect(await use("send")).toBe("image");
+});
+
+test("a server that took the name of another one is asked for anew", async () => {
+  const look = use("look");
+  (await question()).answer("always");
+  await look;
+  id = "2";
+  // For a while it is not asked again who it is.
+  setSystemTime(Date.now() + 60_000);
+  void use("look");
+  expect((await question()).title).toBe("look with prices on Mini");
+});
+
+test("an agent gets neither what is not open, nor what is for the App alone, and nobody is asked for it", async () => {
+  isBypassed = true;
+  expect(await use("read", {}, {}, "mail")).toContain("has not let agents use mail");
+  expect(await use("save")).toContain("has no tool save");
+  expect(
+    await run("use_remote_tool", { computer: "this one", server: "prices", tool: "send", arguments: {} }),
+  ).toContain("by yourself");
+  expect([did, asked]).toEqual([[], []]);
+});
+
+test("while the person wants no questions there are none, and what went so is not allowed afterwards", async () => {
+  isBypassed = true;
+  await use("send");
+  await use("look");
+  expect([did.length, asked.length, tools.allowed.length]).toEqual([2, 0, 0]);
+  isBypassed = false;
+  void use("look");
+  expect((await question()).title).toContain("look with");
+});
+
+test("Stop ends what runs there and all that was allowed, and what waited for an answer is not done", async () => {
+  const waiting = use("wait");
+  (await question()).answer("always");
+  while (did.length === 0) await new Promise(setImmediate);
+  const send = use("send");
+  const { answer } = await question();
+  tools.stop();
+  expect(ended[0]!.aborted).toBe(true);
+  expect(await waiting).toContain("stopped");
+  answer("always");
+  expect(await send).toContain("stopped");
+  expect([did.length, tools.allowed]).toEqual([1, []]);
+});
+
+test("a call that the agent gives up is given up there too", async () => {
+  isBypassed = true;
+  const gone = new AbortController();
+  const waiting = use("wait", {}, { signal: gone.signal });
+  while (did.length === 0) await new Promise(setImmediate);
+  gone.abort(new Error("Given up"));
+  expect(await waiting).toBe("Given up");
+});

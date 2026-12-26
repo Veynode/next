@@ -1,4 +1,4 @@
-import type { Allowed, SessionEntry, SessionEvent } from "@veynode/protocol";
+import { type Allowed, type SessionEntry, type SessionEvent, serverKey, serverOfKey } from "@veynode/protocol";
 
 /** The log of a chat, for what is to hold there also after a restart. */
 type Kept = {
@@ -63,14 +63,16 @@ export class Allowances {
   }
 }
 
+type Whose = { name: string; of?: string | undefined; id: string | undefined };
+
 /** The id of server is in it, as another one may get its name. One from before servers had ids has none. */
-export const idOfTool = (server: { name: string; id: string | undefined }, tool: string): string =>
-  JSON.stringify([server.name, tool, ...(server.id === undefined ? [] : [server.id])]);
+export const idOfTool = (server: Whose, tool: string): string =>
+  JSON.stringify([serverKey(server.name, server.of), tool, ...(server.id === undefined ? [] : [server.id])]);
 
 /** Whether that is what `idOfTool` made for a tool of this server. */
-export function isOfServer(id: string, server: { name: string; id: string | undefined }): boolean {
-  const [name, , of] = JSON.parse(id) as [string, string, string?];
-  return name === server.name && of === server.id;
+export function isOfServer(id: string, server: Whose): boolean {
+  const [key, , its] = JSON.parse(id) as [string, string, string?];
+  return key === serverKey(server.name, server.of) && its === server.id;
 }
 
 function allowedIn({ events }: Kept): Map<string, Allowed> {
@@ -86,7 +88,9 @@ function allowedIn({ events }: Kept): Map<string, Allowed> {
 /** What Apps were allowed before there was an entry for it: only the question and its answer say so. */
 function before(events: Kept["events"]): Allowed[] {
   const apps = new Map<string, { title: string; server: string }>();
-  for (const event of events("app")) if (event.type === "app") apps.set(event.app.id, event.app);
+  // None is of another computer: there was an entry for it before those were.
+  for (const event of events("app"))
+    if (event.type === "app" && serverOfKey(event.app.server).of === undefined) apps.set(event.app.id, event.app);
   if (apps.size === 0) return [];
   const asked = new Map<string, Allowed>();
   const allowed: Allowed[] = [];

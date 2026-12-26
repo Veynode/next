@@ -78,7 +78,7 @@ export function Row({ icon, name, detail, value, problem, reason, children }: Ro
 }
 
 /** What can be done with a row's thing. Its glyph ends where the words of the other rows do. */
-export function RowActions({ of, children }: { of: string; children: ReactNode }) {
+export function RowActions({ of, wide = false, children }: { of: string; wide?: boolean; children: ReactNode }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -86,7 +86,7 @@ export function RowActions({ of, children }: { of: string; children: ReactNode }
       >
         <EllipsisIcon />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
+      <DropdownMenuContent align="end" className={wide ? "w-64" : "w-48"}>
         {children}
       </DropdownMenuContent>
     </DropdownMenu>

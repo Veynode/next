@@ -52,7 +52,7 @@ const ofBrowser = (config: Config): Config => ({ ...config, git: false })
 const computers = async (): Promise<Computer[]> =>
   (await account.devices())
     .filter(({ kind }) => kind === "computer")
-    .map(({ id, name }) => ({ id, name, online: true }))
+    .map(({ id, name, controlled }) => ({ id, name, online: true, ...(controlled && { controlled }) }))
 
 const isSame = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other)
 

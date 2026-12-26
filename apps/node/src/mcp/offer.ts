@@ -9,14 +9,15 @@ import type { CallToolResult, Client } from "@modelcontextprotocol/client";
 
 import { wordsOf } from "./config";
 import { isFor, type McpServer } from "./server";
+import type { AppServer } from "./server-elsewhere";
 import { answerOwn, FRESH, type OwnServer } from "./veynode";
 
 /** Runs a tool for the agent, and shows its App if it brings one. */
 export type RunTool = (
-  server: McpServer,
+  server: AppServer,
   name: string,
   args: Record<string, unknown>,
-  context: McpOperationContext,
+  context: Partial<Pick<McpOperationContext, "signal" | "toolCallId" | "params" | "notify">>,
 ) => Promise<CallToolResult>;
 
 const METHOD_NOT_FOUND = -32601;
@@ -76,8 +77,8 @@ function serve(server: McpServer, run: RunTool): McpRequestHandler {
 
 /** Answers with what is in the node. */
 function serveOwn(own: OwnServer): McpRequestHandler {
-  return async ({ method, params = {}, toolCallId }) => {
-    const result = await answerOwn(own, REVISION, method, params, toolCallId);
+  return async ({ method, params = {}, toolCallId, signal }) => {
+    const result = await answerOwn(own, REVISION, method, params, { toolCallId, signal });
     if (!result) throw new McpProtocolError(METHOD_NOT_FOUND, `Not supported: ${method}`);
     return { result: { resultType: "complete", ...result } };
   };

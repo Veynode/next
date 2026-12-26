@@ -1,5 +1,5 @@
 import type { AskingDevice, MyAccount, SignedInAs } from "./account";
-import type { AppPage, AppResult, McpServerInfo, StoreApp } from "./apps";
+import type { AppPage, AppResult, AppView, McpServerInfo, ServerTools, StoreApp } from "./apps";
 import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
 import type { Computer } from "./computers";
 import type { Appearance, Config } from "./config";
@@ -140,6 +140,7 @@ export type Results = {
   "server/edit": null;
   "server/remove": null;
   "server/switch": null;
+  "server/share": null;
   /** The page to sign in on, for a browser on that computer. Null: it wants a client first (`needsClient`). */
   "server/sign_in": string | null;
   /** The id of its tab. Null: as above. */
@@ -147,6 +148,13 @@ export type Results = {
   "server/connect": null;
   "server/logo": string | null;
   "server/stay": null;
+  "server/tools": ServerTools;
+  "server/view": AppView;
+  "server/read": AppResult;
+  "server/call": AppResult;
+  "server/cancel": null;
+  "server/rest": null;
+  "server/let_go": null;
   "account/read": MyAccount | null;
   "account/sign_up": SignedInAs;
   "account/sign_in": SignedInAs;
@@ -292,6 +300,8 @@ export type NodeMessage =
       scheduled: ScheduledTask[];
       /** The others of the person's account. Only a page on the computer itself hears of them. */
       computers: Computer[];
+      /** The id that those know this one by. Undefined as `computers` is empty, and from a node before 91. */
+      here?: string | undefined;
     }
   /** A session is new or its line in the list changed. */
   | { event: "session"; session: Session }
@@ -313,7 +323,7 @@ export type NodeMessage =
   | { event: "scheduled"; scheduled: ScheduledTask[] }
   /** The agent of a chat that this page has open changes how the page looks, as the person asked it to. */
   | { event: "appearance"; appearance: Appearance }
-  | { event: "computers"; computers: Computer[] }
+  | { event: "computers"; computers: Computer[]; here?: string | undefined }
   /** An agent began to use this computer's apps, or is done with it. */
   | { event: "computer_use"; using: ComputerUse | null }
   /** The person at that computer ended what the agent of this session does there. For the computer the session is on. */

@@ -40,7 +40,15 @@ import type {
   Takeover,
   Wake,
 } from "@veynode/protocol";
-import { ALWAYS_FOR_TASK, type Letter, nameOfSelection, readLetter, readSelection } from "@veynode/protocol";
+import {
+  ALWAYS_FOR_TASK,
+  type Letter,
+  nameOfSelection,
+  readLetter,
+  readSelection,
+  blockOfText,
+  sentText,
+} from "@veynode/protocol";
 import { beginning } from "@veynode/protocol/printed";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -55,6 +63,7 @@ import { modelNamed, type Office, type Work } from "../mcp/letter-tools";
 import type { House } from "../mcp/person-tools";
 import type { PageUser } from "../mcp/page-gate";
 import type { OtherComputer } from "../mcp/other-computer";
+import { RemoteTools } from "../mcp/remote-tools";
 import type { Screens } from "../mcp/screens";
 import type { SecretTarget } from "../mcp/secret";
 import { veynodeServer } from "../mcp/veynode";
@@ -87,7 +96,16 @@ import { handoff, LEFT_OUT, transcriptOf } from "./handoff";
 import { lastMessage, lastWords } from "./last-words";
 import type { Correspondent } from "./letters";
 import { Later } from "./later";
-import { isAgentsWords, isOfShell, markMentions, type Mentionable, mentionedIn, withAgentsWords } from "./mentions";
+import {
+  hasTheirWords,
+  isAgentsWords,
+  isOfShell,
+  markMentions,
+  type Mentionable,
+  mentionedIn,
+  toAskIn,
+  withAgentsWords,
+} from "./mentions";
 import { onceFree } from "./once-free";
 import { OwnCalls } from "./own-calls";
 import { Pieces } from "./pieces";
@@ -207,6 +225,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   readonly #parent: Parent | undefined;
   readonly #agents: KnownAgents;
   readonly #screens: Screens;
+  readonly #remote: RemoteTools;
   readonly #house: Pick<House, "config" | "web"> & Pick<Around, "chats">;
   readonly #letters: Around["letters"];
   readonly #scheduled: Around["scheduled"];
@@ -335,6 +354,13 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#parent = parent;
     this.#agents = around.agents;
     this.#screens = around.screens;
+    this.#remote = new RemoteTools({
+      ...{ apps: this.apps, others: around.others },
+      ask: (title, text, options, signal) => this.#questions.askInStep({ title }, text, options, undefined, signal),
+      isBypassed: () => this.#asksNothing,
+      onlyReads: () => this.#onlyReads,
+      onAllowed: () => this.tellAllowed(),
+    });
     this.#house = { chats: around.chats, config: around.config, web: around.web };
     this.#logOf = around.logOf;
     this.#originMoved = around.originMoved;
@@ -637,7 +663,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   sent(seq: number): PromptContent[] {
     return this.#sentAt(seq).content.flatMap((block): PromptContent[] => {
       if (block.type === "resource_link") return [{ type: "path", path: fileURLToPath(block.uri) }];
-      if (block.type === "text") return [{ type: "text", text: block.text }];
+      if (block.type === "text") return [sentText(block)];
       return block.type === "image" ? [{ type: "image", data: block.data, mimeType: block.mimeType }] : [];
     });
   }
@@ -707,12 +733,13 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   override get allowed(): Allowed[] {
-    return [...super.allowed, ...this.#screens.allowedIn(this.session.id)];
+    return [...super.allowed, ...this.#screens.allowedIn(this.session.id), ...this.#remote.allowed];
   }
 
   override disallow(id: string): void {
     super.disallow(id);
     this.#screens.disallow(this.session.id, id);
+    this.#remote.disallow(id);
   }
 
   /** An agent learns of its servers only when it opens a session. */
@@ -734,6 +761,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     else {
       // Not `cancel`: that would end a command of the person's.
       this.#screens.stop(this.session.id);
+      this.#remote.stop();
       this.#questions.drop("agent", "app", "takeover", "secret", "server");
     }
     this.#disconnect();
@@ -990,15 +1018,25 @@ export class AgentSession extends BaseSession implements Correspondent {
     return [...blocks, ...note];
   }
 
+  /** Has other computers say what they have, where these words name something there that nobody here knows. */
+  async #hearOfNamed(content: ContentBlock[]): Promise<void> {
+    if (this.#parent) return;
+    const asked = toAskIn(content, this.#mentionable.computers);
+    const { others } = this.#screens.named;
+    await Promise.all(others.filter(({ id }) => asked.includes(id)).map((one) => one.askOffers()));
+  }
+
   get #mentionable(): Mentionable {
-    // The agent of a side chat has no screens.
-    const { own, apps, others } = this.#parent ? { own: false, apps: [], others: [] } : this.#screens.named;
+    // The agent of a side chat has no screens, and nothing of the other computers.
+    const isAside = this.#parent !== undefined;
+    const { own, apps, others } = this.#screens.named;
     return {
       servers: this.servers.on().map(({ name }) => name),
       tabs: (this.#parent?.beside() ?? this).bench.state.tabs,
-      desktop: own,
-      apps,
-      computers: others,
+      desktop: own && !isAside,
+      apps: isAside ? [] : apps,
+      isAside,
+      computers: others.map(({ id, name, offers }) => ({ id, name, offers: offers() })),
       chats: this.#house.chats.list().filter(({ id }) => id !== this.session.id),
     };
   }
@@ -1050,8 +1088,11 @@ export class AgentSession extends BaseSession implements Correspondent {
   #kept(content: PromptContent[]): ContentBlock[] {
     const blocks = content.map((block): ContentBlock => {
       if (block.type === "path") return linkTo(resolve(this.session.cwd, block.path));
-      return block.type === "file" ? this.store.keepFile(this.session.id, block) : block;
+      if (block.type === "file") return this.store.keepFile(this.session.id, block);
+      return block.type === "text" ? blockOfText(block) : block;
     });
+    // Already now: the agent waits for it before it gets this.
+    void this.#hearOfNamed(blocks);
     return markMentions(blocks, this.#mentionable);
   }
 
@@ -1105,7 +1146,8 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (!prompt) return (again && this.#taken.get(promptId)) || null;
     const content = prompt.content.flatMap((block): PromptContent[] => {
       if (block.type === "resource_link") return [this.store.takeFile(this.session.id, block)];
-      return block.type === "text" || block.type === "image" ? [block] : [];
+      if (block.type === "text") return [sentText(block)];
+      return block.type === "image" ? [block] : [];
     });
     if (!this.#later.take(promptId)) this.#setQueue(this.#queue.filter((one) => one !== prompt));
     this.#taken.set(promptId, content);
@@ -1136,6 +1178,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (!this.#works) {
       // Something the agent does in the background may have come after its turn.
       this.#screens.stop(this.session.id);
+      this.#stopRemote(how);
       this.#questions.drop("agent", "app", "takeover", "secret", "server");
       if (sends) {
         this.#later.stay();
@@ -1147,6 +1190,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#cancelled = true;
     if (how === "stop") this.#keepCut("stopped");
     this.#screens.stop(this.session.id);
+    this.#stopRemote(how);
     this.#questions.drop("agent", "takeover", "secret", "server");
     // One that does not listen is ended, and the turn with it.
     clearTimeout(this.#overdue);
@@ -1154,6 +1198,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     const connection = await this.#connection?.catch(() => undefined);
     const sessionId = this.#agentSessionId;
     if (connection && sessionId) await connection.agent.notify(methods.agent.session.cancel, { sessionId });
+  }
+
+  /** What was allowed there ends only with a Stop, and not because the person says something at once. */
+  #stopRemote(how: "stop" | "send" | "again"): void {
+    if (how === "stop") this.#remote.stop();
+    else this.#remote.interrupt();
   }
 
   /** What stayed when they stopped the turn may go now. */
@@ -1308,6 +1358,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#queue = [];
     this.#questions.drop("agent", "app", "takeover", "secret", "server");
     this.#screens.stop(this.session.id);
+    this.#remote.stop();
     this.#rest();
   }
 
@@ -1396,6 +1447,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       if (this.#later.goesOnAt === null) this.#later.stay();
       this.#stayAwake();
       this.#screens.release(this.session.id);
+      this.#remote.release();
       this.#pages.consent.release();
       this.#restWhenIdle();
     }
@@ -1427,6 +1479,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   /** Between two steps of its work the agent reads what was written meanwhile, as Claude Code does in a terminal. */
   async #steer(): Promise<void> {
     const connection = await this.#connection?.catch(() => undefined);
+    if (connection?.steers) await this.#hearOfNamed(this.#queue.flatMap(({ content }) => content));
     const sessionId = this.#agentSessionId;
     if (!connection?.steers || !sessionId || !this.#working || this.#cancelled) return;
     // What an App said belongs to the next prompt, and only one that begins a turn takes it along.
@@ -1441,6 +1494,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     );
     const taken = await Promise.all(
       prompts.map(({ content }) => {
+        if (hasTheirWords(content)) this.#remote.forgive();
         const prompt = [...content, ...this.#mentionedIn(content)];
         const request = { sessionId, prompt, _meta: { steering: { idleBehavior: "promptRequired" } } };
         return connection.agent.request<{ outcome: string }>(STEER, request).then(
@@ -1503,6 +1557,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (this.record.agentSessionId)
       this.#originMoved(this.record.agentSessionId, () => backTo(this.events.only(["prompt"]), next));
     this.#content = content;
+    if (how !== "again" && hasTheirWords(content)) this.#remote.forgive();
     this.#askedAt = this.events.length;
     this.#suggest(null);
     const { goal } = this.record.state;
@@ -1512,6 +1567,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.tellWords();
     return await this.#endOf(async (uses) => {
       if (failed) throw failed.error;
+      await this.#hearOfNamed(content);
       // Behind the person's words: a command of the agent's is only one at the start.
       const { run } = this.session;
       const note = run && this.#scheduled.noteFor(run.task);
@@ -1739,6 +1795,7 @@ export class AgentSession extends BaseSession implements Correspondent {
         onlyReads: this.#parent !== undefined,
         hidden,
         readChat: (id) => this.#readChat(id),
+        nameOf: (of) => this.apps.nameOf(of),
         ...(!this.#parent && {
           handOver: (takeover: Takeover) => this.#handOver(takeover),
           askSecret: {
@@ -1769,6 +1826,7 @@ export class AgentSession extends BaseSession implements Correspondent {
           this.#screens.isOffered && {
             computer: this.#screens.tools(this.#computerUser(), (there) => this.#usesScreen(there)),
           }),
+        ...(!this.#parent && { remote: this.#remote.tools() }),
       }),
     );
     this.#known = { servers: {} };
@@ -2047,6 +2105,12 @@ export class AgentSession extends BaseSession implements Correspondent {
     return this.session.run ? this.#task?.changes === "allowed" : this.#isBypassed;
   }
 
+  /** Whether its agent changes nothing now: the person has it plan, or it was begun for that. */
+  get #onlyReads(): boolean {
+    const isPlanning = onlyReading(this.record.state.config)?.isSet === true;
+    return isPlanning || this.#task?.changes === "never" || this.record.onlyTells === true;
+  }
+
   #withBypass(config: SessionConfigOption[], isOn = this.#isBypassed): SessionConfigOption[] {
     const { bypassIn } = this.#program;
     return bypassIn === undefined || this.#parent ? config : withBypass(config, bypassIn, isOn);
@@ -2283,7 +2347,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   #usesScreen(there: OtherComputer | undefined): void {
     if (!there) return this.atWork.uses({ id: "desktop", kind: "desktop" });
     const of = there.global();
-    if (of !== undefined) this.atWork.uses({ id: `screen-${of}`, kind: "screen", of, name: there.said });
+    if (of !== undefined) this.atWork.uses({ id: `screen-${of}`, kind: "screen", of, name: there.name });
   }
 
   #computerUser(): OwnUser {
