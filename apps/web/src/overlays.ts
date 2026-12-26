@@ -92,6 +92,7 @@ export const overlays = {
   shortcuts: {
     view: later(async () => (await import("./features/settings/ShortcutsDialog")).ShortcutsDialog, WAITING),
   },
+  smooth: { view: later(async () => (await import("./features/settings/SmoothDialog")).SmoothDialog, WAITING) },
   steps: { view: later(async () => (await import("./features/bench/chat/StepsOverlay")).StepsOverlay, WAITING) },
   "store-app": { view: later(async () => (await import("./features/store/StoreAppDialog")).StoreAppDialog, WAITING) },
   tab: { view: later(async () => (await import("./features/bench/TabDialog")).TabDialog, WAITING) },

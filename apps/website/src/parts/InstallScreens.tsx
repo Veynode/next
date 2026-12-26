@@ -157,3 +157,72 @@ export const Droid = ({ shows }: { shows: "card" | "question" | "menu" }) => (
     </div>
   </Phone>
 );
+
+type Row = [name: string, isOn?: boolean];
+/** The pages of iOS 27's Settings on the way to the switch, cut to what is round the row to press. */
+const PAGES: Record<string, { groups: Row[][]; here: string }> = {
+  Settings: {
+    groups: [
+      [["Face ID & Passcode"], ["Emergency SOS"], ["Privacy & Security"]],
+      [["Game Center"], ["iCloud"], ["Wallet & Apple Pay"]],
+      [["Apps"]],
+    ],
+    here: "Apps",
+  },
+  Apps: {
+    groups: [[["Photos"], ["Podcasts"]], [["Reminders"]], [["Safari"], ["Shortcuts"], ["Stocks"]], [["Tips"]]],
+    here: "Safari",
+  },
+  Safari: {
+    groups: [
+      [["Page Zoom"], ["Reader"], ["Camera"], ["Microphone"], ["Location"]],
+      [["Automatically Save Offline", false]],
+      [["Advanced"]],
+    ],
+    here: "Advanced",
+  },
+  Advanced: {
+    groups: [
+      [
+        ["Block All Cookies", false],
+        ["Use Global Privacy Control", false],
+      ],
+      [["Check for Apple Pay", true]],
+      [["JavaScript", true]],
+      [["Feature Flags"]],
+    ],
+    here: "Feature Flags",
+  },
+  "WebKit Feature Flags": {
+    groups: [
+      [
+        ["Origin API", true],
+        ["Origin-Agent-Cluster header", true],
+        ["Permissions API", true],
+        ["Prefer Page Rendering Updates near 60fps", false],
+        ["Private Click Measurement Debug Mode", false],
+        ["Private Token usage by third party", true],
+      ],
+    ],
+    here: "Prefer Page Rendering Updates near 60fps",
+  },
+};
+
+export const IosSettings = ({ page }: { page: string }) => (
+  <Phone>
+    <div className="prefs" aria-hidden="true">
+      <StatusBar />
+      <b>{page}</b>
+      {PAGES[page]?.groups.map((rows) => (
+        <div key={rows[0]?.[0]}>
+          {rows.map(([name, isOn]) => (
+            <span key={name} className={name === PAGES[page]?.here ? "here" : ""}>
+              {name}
+              {isOn === undefined ? <Icon name="back" /> : <i className={isOn ? "on" : ""} />}
+            </span>
+          ))}
+        </div>
+      ))}
+    </div>
+  </Phone>
+);
