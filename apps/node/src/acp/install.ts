@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 
+import { isInside } from "../bench/file";
 import { unzip } from "../bench/web/unzip";
 import { answerOf, find, isWindows, ofWindows, withSearchPath } from "../programs";
 import type { InstalledProgram } from "../store/added-agents";
@@ -51,8 +52,9 @@ function scriptOf({ bin }: Package, name: string): string | undefined {
 }
 
 function inside(folder: string, path: string): string {
-  const file = resolve(folder, path);
-  if (!file.startsWith(folder + sep)) throw new Error(`${path} is not in what was downloaded`);
+  const root = resolve(folder);
+  const file = resolve(root, path);
+  if (!file.startsWith(root + sep)) throw new Error(`${path} is not in what was downloaded`);
   return file;
 }
 
@@ -67,7 +69,8 @@ export function install(folder: string, download: Download): Promise<InstalledPr
       const about = JSON.parse(readFileSync(join(at, root, "package.json"), "utf8")) as Package;
       const script = scriptOf(about, name);
       if (script === undefined) throw new Error(`npm's ${name} has no program`);
-      inside(at, join(root, script));
+      const file = inside(at, join(root, script));
+      if (!(await isInside(file, at))) throw new Error(`${script} is not in what was downloaded`);
       return { kind: "script", file: join(root, script), args, env, node: about.engines?.node };
     }
     const bytes = await bytesAt(new URL(download.url));
@@ -79,7 +82,8 @@ export function install(folder: string, download: Download): Promise<InstalledPr
       mkdirSync(dirname(program), { recursive: true });
       writeFileSync(program, bytes);
     }
-    if (!existsSync(program)) throw new Error(`${download.program} is not in what was downloaded`);
+    if (!existsSync(program) || !(await isInside(program, at)))
+      throw new Error(`${download.program} is not in what was downloaded`);
     chmodSync(program, 0o755);
     return { kind: "program", file: download.program, args, env };
   });
