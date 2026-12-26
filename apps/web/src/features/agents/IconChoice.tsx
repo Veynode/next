@@ -27,6 +27,18 @@ const KINDS: Partial<Record<StickerKind, string>> = {
   picture: "Picture",
   calendar: "Calendar",
   cards: "Cards",
+  book: "Book",
+  palette: "Palette",
+  film: "Film",
+  phone: "Phone",
+  rocket: "Rocket",
+  chart: "Chart",
+  gauge: "Gauge",
+  flask: "Flask",
+  bug: "Bug",
+  wrench: "Wrench",
+  shield: "Shield",
+  gamepad: "Gamepad",
 }
 /** What a computer can be. */
 export const COMPUTERS: typeof KINDS = {

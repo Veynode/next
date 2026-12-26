@@ -78,6 +78,23 @@ const CLOUD = "M20 49a12.5 12.5 0 0 1-2-24.8A15.5 15.5 0 0 1 47.3 21 14 14 0 0 1
 const DISC = "M32 8a24 24 0 0 1 0 48a24 24 0 0 1 0-48Z"
 const MINI = "M14 20h36a9 9 0 0 1 9 9v10a9 9 0 0 1-9 9H14a9 9 0 0 1-9-9V29a9 9 0 0 1 9-9Z"
 const CHIP = "M19 10h26a9 9 0 0 1 9 9v26a9 9 0 0 1-9 9H19a9 9 0 0 1-9-9V19a9 9 0 0 1 9-9Z"
+const BUG = "M32 8a11 11 0 0 1 11 10a17 17 0 0 1 6 13v8a17 17 0 0 1-34 0v-8a17 17 0 0 1 6-13A11 11 0 0 1 32 8Z"
+const LEGS = "M17 27l-8-5 M15 38H6 M18 48l-7 5 M47 27l8-5 M49 38h9 M46 48l7 5"
+const LEGS_SIL = "M9 20l9 6v24l-9 4-2-4 5-4v-6H5v-6h7v-6l-5-4Z M55 20l-9 6v24l9 4 2-4-5-4v-6h7v-6h-7v-6l5-4Z"
+const ROCKET = "M32 5c9 6 13 15 13 25v14H19V30c0-10 4-19 13-25Z"
+const FINS = "M45 30l8 9a4 4 0 0 1 1 3v9l-12-6H22l-12 6v-9a4 4 0 0 1 1-3l8-9Z"
+const PALETTE = "M32 9c14 0 25 9 25 21 0 8-6 12-13 12h-5c-4 0-5 3-3.5 6 2 4 0 8-5 8C17 56 7 46 7 33 7 19 18 9 32 9Z"
+const SHIELD =
+  "M29.5 7.8a6 6 0 0 1 5 0L50 14a5 5 0 0 1 3 4.6V31c0 12-8 20-18.5 25a6 6 0 0 1-5 0C19 51 11 43 11 31V18.6A5 5 0 0 1 14 14Z"
+const PHONE = "M22 6h20a7 7 0 0 1 7 7v38a7 7 0 0 1-7 7H22a7 7 0 0 1-7-7V13a7 7 0 0 1 7-7Z"
+const FILM = "M13 12h38a6 6 0 0 1 6 6v28a6 6 0 0 1-6 6H13a6 6 0 0 1-6-6V18a6 6 0 0 1 6-6Z"
+const FLASK = "M24 7h16a3 3 0 0 1 1 5.8V25l12 21a7 7 0 0 1-6 10.5H17A7 7 0 0 1 11 46l12-21V12.8A3 3 0 0 1 24 7Z"
+const BOOK = "M17 8h31a5 5 0 0 1 5 5v38a5 5 0 0 1-5 5H17a7 7 0 0 1-7-7V15a7 7 0 0 1 7-7Z"
+const WRENCH = "M44.5 7.5a15 15 0 0 0-17 20.5L9.5 46a6.4 6.4 0 0 0 9 9l18-18a15 15 0 0 0 20.5-17l-8.5 8.5-9-2.5-2.5-9Z"
+const GAUGE =
+  "M32 12a25 25 0 0 1 25 25 24 24 0 0 1-4 13 5 5 0 0 1-4 2H15a5 5 0 0 1-4-2A24 24 0 0 1 7 37a25 25 0 0 1 25-25Z"
+const GAMEPAD =
+  "M20 17h24a14 14 0 0 1 13.6 10.8l3 13.2a8 8 0 0 1-14 7L42 43H22l-4.6 5a8 8 0 0 1-14-7l3-13.2A14 14 0 0 1 20 17Z"
 
 const FOUR =
   "M28 11Q31 7 36 7L42.5 7Q47.5 7 47.5 12L47.5 35Q47.5 37 49.5 37L52 37Q56 37 56 41L56 45.5Q56 49.5 52 49.5L49.5 49.5Q47.5 49.5 47.5 51.5L47.5 53.8Q47.5 58 43 58L38 58Q33.5 58 33.5 53.8L33.5 51.5Q33.5 49.5 31.5 49.5L13 49.5Q8 49.5 8 44.5L8 43Q8 38 11 34ZM32.3 37Q33.5 37 33.5 35.8L33.5 23.1Q33.5 21.5 32.6 22.8L23.4 35.7Q22.5 37 24.1 37Z"
@@ -414,6 +431,109 @@ export const drawings = {
     art: ([m, s, , ink]) =>
       `<path d="M23.5 8h17a5 5 0 0 1 3.5 1.5L54.5 20a5 5 0 0 1 1.5 3.5v17a5 5 0 0 1-1.5 3.5L44 54.5a5 5 0 0 1-3.5 1.5h-17a5 5 0 0 1-3.5-1.5L9.5 44A5 5 0 0 1 8 40.5v-17A5 5 0 0 1 9.5 20L20 9.5A5 5 0 0 1 23.5 8Z" fill="${m}"/><path d="M4 43h56v18H4Z" fill="${s}"/><rect x="18" y="27.5" width="28" height="8" rx="4" fill="${ink}"/>`,
   },
+  /** What a folder can be about. The rest from here on is only for the person to choose. */
+  bug: {
+    tilt: -5,
+    sil: `${BUG} ${LEGS_SIL}`,
+    art: ([m, s, , ink]) =>
+      `<path d="${LEGS}" stroke="${s}" stroke-width="5" stroke-linecap="round"/>` +
+      `<path d="${BUG}" fill="${m}"/><path d="M15 39h34a17 17 0 0 1-34 0Z" fill="${s}"/>` +
+      `<path d="M21 18a11 11 0 0 1 22 0 17 17 0 0 1 3 4H18a17 17 0 0 1 3-4Z" fill="${BEZEL}"/>` +
+      line("M32 25v28", ink) +
+      `<circle cx="23.5" cy="36" r="3.6" fill="${ink}"/><circle cx="40.5" cy="36" r="3.6" fill="${ink}"/>`,
+  },
+  rocket: {
+    tilt: 9,
+    sil: `${ROCKET} ${FINS} M25 44h14l-3 11-4 5-4-5Z`,
+    art: ([m, s, l]) =>
+      `<path d="M25 44h14l-3 11-4 5-4-5Z" fill="#ffb337"/><path d="${FINS}" fill="${s}"/>` +
+      `<path d="${ROCKET}" fill="#eef2f8"/><path d="M32 5c9 6 13 15 13 25v14H32Z" fill="${l}"/>` +
+      `<path d="M32 5c5 3.3 8.5 7.6 10.7 12.5H21.3C23.5 12.6 27 8.3 32 5Z" fill="${m}"/>` +
+      `<circle cx="32" cy="29" r="6.5" fill="${s}"/>`,
+  },
+  palette: {
+    tilt: -5,
+    sil: PALETTE,
+    art: ([m, s]) =>
+      `<path d="${PALETTE}" fill="${m}"/>` +
+      `<path d="M7 33h1c2 12 11 18 22 18 4 0 6-1 6.5-2.5C38 53 35 56 30.5 56 17 56 7 46 7 33Z" fill="${s}"/>` +
+      `<circle cx="18" cy="31" r="4.5" fill="#f0443e"/><circle cx="26" cy="20" r="4.5" fill="#fff"/>` +
+      `<circle cx="39" cy="20" r="4.5" fill="#328cff"/><circle cx="47.5" cy="30" r="4.5" fill="#8454ea"/>`,
+  },
+  shield: {
+    tilt: 4,
+    sil: SHIELD,
+    art: ([m, s, , ink]) =>
+      `<path d="${SHIELD}" fill="${m}"/>` +
+      `<path d="M11.7 37h40.6C50 46 43 52 34.5 56a6 6 0 0 1-5 0C21 52 14 46 11.7 37Z" fill="${s}"/>${pill(17, 18)}` +
+      `<path d="M23 32l6.5 6.5L42 26" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`,
+  },
+  phone: {
+    tilt: 6,
+    sil: PHONE,
+    art: ([m, s, l]) =>
+      `<path d="${PHONE}" fill="${BEZEL}"/><rect x="18.5" y="10" width="27" height="44" rx="4" fill="${m}"/>` +
+      `<path d="M18.5 40h27v10a4 4 0 0 1-4 4h-19a4 4 0 0 1-4-4Z" fill="${s}"/>` +
+      `<rect x="27" y="12.5" width="10" height="3" rx="1.5" fill="${BEZEL}"/>` +
+      `<rect x="23" y="21" width="18" height="6" rx="3" fill="#fff"/><rect x="23" y="30" width="12" height="6" rx="3" fill="${l}"/>`,
+  },
+  film: {
+    tilt: -4,
+    sil: FILM,
+    art: ([m, s, l]) =>
+      `<path d="${FILM}" fill="${m}"/><path d="M7 43h50v3a6 6 0 0 1-6 6H13a6 6 0 0 1-6-6Z" fill="${s}"/>` +
+      [13, 24, 35, 46].map((x) => `<path d="M${x} 17.5h6 M${x} 47h6" stroke="${l}" stroke-width="4"/>`).join("") +
+      `<path d="M27 25.5a2 2 0 0 1 3-1.7l11 6.5a2 2 0 0 1 0 3.4l-11 6.5a2 2 0 0 1-3-1.7Z" fill="#fff"/>`,
+  },
+  flask: {
+    tilt: -6,
+    sil: FLASK,
+    art: ([m, s, l]) =>
+      `<path d="${FLASK}" fill="${l}"/><path d="M17.5 35h29L53 46a7 7 0 0 1-6 10.5H17A7 7 0 0 1 11 46Z" fill="${m}"/>` +
+      `<path d="M11 48h42a7 7 0 0 1-6 8.5H17A7 7 0 0 1 11 48Z" fill="${s}"/>` +
+      `<rect x="21" y="7" width="22" height="6" rx="3" fill="${s}"/>` +
+      `<circle cx="27" cy="42" r="3" fill="#fff"/><circle cx="37" cy="46" r="2.2" fill="#fff"/>`,
+  },
+  book: {
+    tilt: 5,
+    sil: BOOK,
+    art: ([m, s, l, ink]) =>
+      `<path d="${BOOK}" fill="${m}"/><path d="M17 8h2v41h-9V15a7 7 0 0 1 7-7Z" fill="${s}"/>` +
+      `<path d="M16 46h37v5a5 5 0 0 1-5 5H16a5 5 0 0 1 0-10Z" fill="${l}"/>` +
+      `<path d="M17 50.5h36" stroke="${s}" stroke-width="2"/>${line("M27 20h17 M27 28h11", ink)}`,
+  },
+  wrench: {
+    tilt: 0,
+    sil: WRENCH,
+    art: ([m, s, l]) =>
+      `<path d="${WRENCH}" fill="${m}"/><path d="M33 40l-15 15a6.4 6.4 0 0 1-9-9l3-3Z" fill="${s}"/>` +
+      `<circle cx="14.5" cy="49.5" r="2.6" fill="${l}"/>${shine("M31 15.5a10.5 10.5 0 0 1 5-4")}`,
+  },
+  gauge: {
+    tilt: -3,
+    sil: GAUGE,
+    art: ([m, s, l, ink]) =>
+      `<path d="${GAUGE}" fill="${m}"/><path d="M8 44h48a24 24 0 0 1-3 6 5 5 0 0 1-4 2H15a5 5 0 0 1-4-2 24 24 0 0 1-3-6Z" fill="${s}"/>` +
+      `<path d="M16 36a16 16 0 0 1 32 0" fill="none" stroke="${l}" stroke-width="4" stroke-linecap="round"/>` +
+      `<path d="M32 38l8-11" stroke="${ink}" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="38" r="4.5" fill="${ink}"/>`,
+  },
+  gamepad: {
+    tilt: -5,
+    sil: GAMEPAD,
+    art: ([m, s, l, ink]) =>
+      `<path d="${GAMEPAD}" fill="${m}"/>` +
+      `<path d="M4 38h56l.6 3a8 8 0 0 1-14 7L42 43H22l-4.6 5a8 8 0 0 1-14-7Z" fill="${s}"/>` +
+      `<path d="M21 24v11 M15.5 29.5h11" stroke="${ink}" stroke-width="4.5" stroke-linecap="round"/>` +
+      `<circle cx="40" cy="32.5" r="3.2" fill="${l}"/><circle cx="46.5" cy="26.5" r="3.2" fill="${ink}"/>`,
+  },
+  chart: {
+    tilt: 4,
+    sil: CHIP,
+    art: ([m, s, l, ink]) =>
+      `<path d="${CHIP}" fill="${m}"/><path d="M10 44h44v1a9 9 0 0 1-9 9H19a9 9 0 0 1-9-9Z" fill="${s}"/>` +
+      `<path d="M21 34v6 M43 22v18" stroke="${ink}" stroke-width="7" stroke-linecap="round"/>` +
+      `<path d="M32 27v13" stroke="${l}" stroke-width="7" stroke-linecap="round"/>`,
+  },
 } satisfies Record<string, Drawing>
 
 export type StickerKind = keyof typeof drawings
@@ -465,4 +585,16 @@ export const defaultColor: Record<StickerKind, StickerColor> = {
   robot: "mauve",
   pointer: "slate",
   four: "blue",
+  bug: "orange",
+  rocket: "blue",
+  palette: "yellow",
+  shield: "green",
+  phone: "teal",
+  film: "purple",
+  flask: "teal",
+  book: "blue",
+  wrench: "slate",
+  gauge: "orange",
+  gamepad: "purple",
+  chart: "green",
 }
