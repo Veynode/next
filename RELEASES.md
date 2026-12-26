@@ -60,7 +60,7 @@ Reports come to **Security, Advisories** of the repository on GitHub, and [audit
 To end the sessions of one account, or of all (leave out the `WHERE`), such as when somebody got at the database. Devices then have to sign in again:
 
 ```sh
-# veynode.com: first the accounts (in ../core/apps/gateway), then the devices (in apps/relay-cf)
+# veynode.com: first the accounts (in ../backend/apps/gateway), then the devices (in apps/relay-cf)
 bunx wrangler d1 execute veynode-cloud-index --remote --command "DELETE FROM session WHERE userId = '<account>'"
 bunx wrangler d1 execute veynode-beta-accounts --remote --command "DELETE FROM member WHERE account = '<account>'"
 # a gateway of one's own, while it does not run; ~/.veynode/node/gateway/gateway.sqlite
