@@ -68,6 +68,8 @@ export type SessionRecord = AgentRecord & {
   earlier?: Record<string, AgentRecord>;
   /** Not there until the person changes them. */
   bench?: BenchTab[];
+  /** The tabs that were closed because it was archived. They come back with it. */
+  putAway?: BenchTab[] | undefined;
   /** It keeps the tabs of Global, the row Tabs in the sidebar, and is in no list. There is one. */
   isSidebar?: true;
   /** It was begun only to read and tell, until the person chooses another mode. */

@@ -237,8 +237,7 @@ export class Sessions {
 
   /** Whether a side chat still has its tab. */
   #hasTab({ id, parentSessionId = "" }: Session): boolean {
-    const tabs = this.#sessions.get(parentSessionId)?.bench.all ?? [];
-    return tabs.some((tab) => tab.kind === "chat" && tab.sessionId === id);
+    return this.#sessions.get(parentSessionId)?.hasSideChat(id) ?? false;
   }
 
   /** The tab of a side chat has its title, once it has one. */
@@ -268,7 +267,10 @@ export class Sessions {
   archive(id: string, archived: boolean, at = Date.now()): void {
     const chat = this.withAgent(id);
     const { archivedAt } = chat.session;
-    chat.archive(archived, at);
+    chat.archive(archived, at, (side) => {
+      const session = this.find(side)?.session;
+      return session !== undefined && (isBusy(session) || session.background === true);
+    });
     for (const { session, draft } of this.#agentSessions()) {
       if (session.startedBy !== id || draft) continue;
       const goesAlong = archived

@@ -1615,6 +1615,32 @@ test("an archived chat stays so until something happens in it, and one that work
   await expect(ask("session/archive", { sessionId, archived: true })).rejects.toThrow("still working");
 });
 
+test("the tabs of a chat are closed while it is archived, and come back with it", async () => {
+  const before = await browser();
+  const sessionId = await before.begin("hello");
+  await before.until((m) => ("event" in m && m.event === "session" && m.session.status === "idle" ? true : undefined));
+  await before.ask("bench/open", { sessionId, kind: "web", url: "http://localhost:5173/" });
+  await before.ask("bench/open", { sessionId, kind: "terminal" });
+  await before.ask("bench/open", { sessionId, kind: "chat" });
+  await before.ask("bench/open", { sessionId, kind: "details" });
+  const kinds = async ({ ask }: Pick<typeof before, "ask">) =>
+    (await ask("session/open", { sessionId, after: 0 })).state.bench.tabs.map(({ kind }): string => kind).toSorted();
+  const all = ["chat", "details", "terminal", "web"];
+  expect(await kinds(before)).toEqual(all);
+  await before.ask("session/archive", { sessionId, archived: true });
+  expect(await kinds(before)).toEqual(["details"]);
+  await before.ask("session/archive", { sessionId, archived: false });
+  expect(await kinds(before)).toEqual(all);
+  await before.ask("session/archive", { sessionId, archived: true });
+  await node.stop();
+  node = start();
+  const later = await browser();
+  expect(await kinds(later)).toEqual(["details"]);
+  // It comes back by itself. The shell has ended meanwhile.
+  await later.ask("session/prompt", { sessionId, prompt: text("wait") });
+  expect(await kinds(later)).toEqual(["chat", "details", "web"]);
+});
+
 test("a chat stays pinned when the node starts anew, and while it is archived", async () => {
   const before = await browser();
   const sessionId = await before.begin("hello");
