@@ -244,7 +244,7 @@ export class RemoteTools {
             "In this chat, some tools that only read then run right away, and all others still ask you."
       }`,
       once: "always",
-      yes: "Open",
+      yes: "Open to agents",
       does: this.#opening(there, info),
     } satisfies Need;
     try {
