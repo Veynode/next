@@ -6,6 +6,7 @@ import {
   BotIcon,
   CopyIcon,
   CopyPlusIcon,
+  FlagIcon,
   PaletteIcon,
   PencilIcon,
   PinIcon,
@@ -28,7 +29,7 @@ import { usePin } from "./use-pin"
 /** What can be done with a session, as a dialog, for a phone. */
 export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
   const { session, missing } = useSessionOf(overlay)
-  const { rename, changeAgent, changeIcon, copyPath, remove } = useSessionActions({ replace: true })
+  const { rename, changeAgent, changeIcon, copyPath, report, remove } = useSessionActions({ replace: true })
   const choice = useAgentChoice(session)
   const archive = useArchive(session)
   const duplicate = useDuplicate(session)
@@ -93,6 +94,9 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
               close()
             }}
           />
+          {session.agent !== undefined && (
+            <Action icon={<FlagIcon />} name={NAMES.report} onClick={() => report(session)} />
+          )}
           {archive && (
             <Action
               icon={archive.isArchived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}

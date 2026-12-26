@@ -27,6 +27,7 @@ export const NAMES = {
   icon: "Change icon",
   duplicate: "Duplicate",
   copy: "Copy folder path",
+  report: "Report an answer",
   archive: "Archive",
   unarchive: "Unarchive",
   remove: "Delete",
@@ -44,6 +45,8 @@ export function useSessionActions({ replace = false } = {}) {
     changeAgent: open("chat-agent"),
     /** Of a terminal: a chat has its agent's. */
     changeIcon: open("terminal-icon"),
+    /** Of a chat: in a terminal nobody knows what an agent wrote. */
+    report: open("report"),
     copyPath: ({ cwd }: Session) => void copyText(cwd),
     /** Asks first. */
     remove: open("delete-chat"),
@@ -52,7 +55,7 @@ export function useSessionActions({ replace = false } = {}) {
 
 /** As the items of a menu, on a wide screen: there a title is changed where it stands. */
 export function SessionMenuItems({ session, onRename }: { session: Session; onRename: () => void }) {
-  const { changeIcon, copyPath, remove } = useSessionActions()
+  const { changeIcon, copyPath, report, remove } = useSessionActions()
   const choice = useAgentChoice(session)
   const archive = useArchive(session)
   const duplicate = useDuplicate(session)
@@ -89,6 +92,9 @@ export function SessionMenuItems({ session, onRename }: { session: Session; onRe
         </DropdownMenuItem>
       )}
       <DropdownMenuItem onClick={() => copyPath(session)}>{NAMES.copy}</DropdownMenuItem>
+      {session.agent !== undefined && (
+        <DropdownMenuItem onClick={() => report(session)}>{NAMES.report}</DropdownMenuItem>
+      )}
       {archive && (
         <DropdownMenuItem disabled={archive.isBusy} onClick={archive.change}>
           {archive.isArchived ? NAMES.unarchive : NAMES.archive}
