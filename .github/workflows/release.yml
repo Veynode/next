@@ -59,6 +59,11 @@ jobs:
   ready:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions: &looks
+      contents: read
+      actions: read
+    outputs:
+      packed: ${{ steps.packed.outputs.run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Something is ticked
@@ -72,6 +77,25 @@ jobs:
             echo "::error::npm has $version already: raise it in apps/node/package.json"; exit 1
           fi
           if git ls-remote --exit-code --tags origin "v$version"; then echo "::error::There is a tag v$version"; exit 1; fi
+      # A version has its commit in it, so each commit is packed, but only once: a release takes what a trial of the same
+      # commit has packed, or a release that broke off. So it can go on with a version that npm has a part of.
+      - name: Is it packed already?
+        id: packed
+        if: inputs.npm
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=packages&per_page=100" --jq ".artifacts[]
+            | select((.expired | not) and .workflow_run.head_sha == \"$GITHUB_SHA\"
+              and .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id" |
+          while read -r run; do
+            # Only this workflow is trusted with it.
+            its=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.path + " " + .event')
+            [ "$its" = ".github/workflows/release.yml workflow_dispatch" ] || continue
+            echo "Packed in run $run"
+            echo "run=$run" >> "$GITHUB_OUTPUT"
+            break
+          done
 
   # check.yml did the same on the same kind of computer when this commit was pushed: that counts. Without it, or when it
   # failed, the checks run here.
@@ -79,9 +103,7 @@ jobs:
     needs: ready
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    permissions:
-      contents: read
-      actions: read
+    permissions: *looks
     steps:
       - name: Look at the checks of the push
         id: before
@@ -113,13 +135,14 @@ jobs:
       - run: bun run check
         if: steps.before.outputs.passed != 'true'
 
-  make:
+  # Only what is for a Mac: some of its programs are built with what only Apple has, and Macs are few and cost. GitHub
+  # often has none free: again.yml then starts this once more, on the Mac that the variable MACS names for that attempt,
+  # if it does.
+  mac:
     needs: ready
-    if: inputs.npm
-    # The one job that needs a Mac: some of its programs are built with what only Apple has. GitHub often has none free:
-    # again.yml then starts it once more, on the Mac that the variable MACS names for that attempt, if it does.
+    if: inputs.npm && !needs.ready.outputs.packed
     runs-on: ${{ fromJSON(vars.MACS || '{}')[github.run_attempt] || 'macos-15' }}
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -129,26 +152,16 @@ jobs:
         with:
           node-version: 24
       - run: bun install --frozen-lockfile
-      # The engines of the desktop take ten minutes, and are the same until this file changes.
+      # The engine of the desktop is the same until this file changes.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: engines
         with:
           path: node_modules/.cache/screen-relay
-          key: engines-${{ hashFiles('scripts/build-screen-relay.ts') }}
-      - run: brew install nasm ninja
-        if: steps.engines.outputs.cache-hit != 'true'
-      # For the engines, and for the keys of windows, which are built each time. Homebrew takes 20 seconds for it.
-      - name: Zig
-        run: |
-          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/zig.tar.xz" https://ziglang.org/download/0.15.2/zig-aarch64-macos-0.15.2.tar.xz
-          echo "3cc2bab367e185cdfb27501c4b30b1b0653c28d9f73df8dc91488e66ece5fa6b  $RUNNER_TEMP/zig.tar.xz" | shasum -a 256 -c
-          mkdir "$RUNNER_TEMP/zig"
-          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components 1
-          echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
+          key: engines-mac-${{ hashFiles('scripts/build-screen-relay.ts') }}
       # All else that `checked` looked at is the same on a Mac.
       - run: bun run test --only-failures
+      # Also in a trial, as a release may take what that has packed.
       - name: Certificate
-        if: env.GOES_OUT == 'true'
         env:
           P12: ${{ secrets.APPLE_CODESIGN_P12 }}
           P12_PASSWORD: ${{ secrets.APPLE_CODESIGN_P12_PASSWORD }}
@@ -166,11 +179,10 @@ jobs:
           security list-keychains -d user -s "$keychain" login.keychain-db
           rm "$RUNNER_TEMP/signing.p12"
           echo "VEYNODE_SIGN_IDENTITY=Developer ID Application" >> "$GITHUB_ENV"
-      - run: bun scripts/release.ts make
+      - run: bun scripts/release.ts make darwin-arm64
         env:
           # For the licences it reads from other repositories: without it GitHub answers only a few questions an hour.
           GITHUB_TOKEN: ${{ github.token }}
-      # Before they are tried: when that fails, the next run has them all the same.
       - if: steps.engines.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -179,13 +191,87 @@ jobs:
       - run: bun scripts/release.ts try
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          name: mac
+          path: dist/veynode-cli-darwin-arm64-*.tgz
+          if-no-files-found: error
+          compression-level: 0
+
+  # All others, and then the package that names them all.
+  make:
+    needs: ready
+    if: inputs.npm && !needs.ready.outputs.packed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: *looks
+    env:
+      BEFORE: mac
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .tool-versions
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      # The engines for Windows take many minutes, and are the same until this file changes.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: engines
+        with:
+          path: node_modules/.cache/screen-relay
+          key: engines-windows-${{ hashFiles('scripts/build-screen-relay.ts') }}
+      - run: sudo apt-get update -q && sudo apt-get install -qy nasm ninja-build
+        if: steps.engines.outputs.cache-hit != 'true'
+      # For those engines, and for the keys of windows, which are built each time.
+      - name: Zig
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/zig.tar.xz" https://ziglang.org/download/0.15.2/zig-x86_64-linux-0.15.2.tar.xz
+          echo "02aa270f183da276e5b5920b1dac44a63f1a49e55050ebde3aecc9eb82f93239  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/zig"
+          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components 1
+          echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
+      - run: bun scripts/release.ts make linux-x64 linux-arm64 win32-x64 win32-arm64
+        env:
+          # For the licences it reads from other repositories: without it GitHub answers only a few questions an hour.
+          GITHUB_TOKEN: ${{ github.token }}
+      - if: steps.engines.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.cache/screen-relay
+          key: ${{ steps.engines.outputs.cache-primary-key }}
+      - &turn
+        name: Its turn
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for job in $BEFORE; do
+            while :; do
+              # Nothing while it runs, and while GitHub does not answer.
+              said=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+                --jq ".jobs[] | select(.name == \"$job\") | .conclusion // empty") || said=
+              case $said in
+                success) echo "$job went well"; break ;;
+                "") sleep 10 ;;
+                *) echo "::error::Nothing goes out here, as $job is $said"; exit 1 ;;
+              esac
+            done
+          done
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac
+          path: dist
+      - run: bun scripts/release.ts whole
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
           name: packages
           path: dist/*.tgz
           if-no-files-found: error
           compression-level: 0
 
   try:
-    needs: make
+    needs: [ready, make]
+    if: ${{ !failure() && !cancelled() && (needs.make.result == 'success' || needs.ready.outputs.packed) }}
+    permissions: *looks
     strategy:
       fail-fast: false
       matrix:
@@ -204,11 +290,15 @@ jobs:
         with:
           name: packages
           path: dist
+          run-id: ${{ needs.ready.outputs.packed || github.run_id }}
+          # With one it looks in other runs too.
+          github-token: ${{ needs.ready.outputs.packed && github.token || '' }}
       - run: bun scripts/release.ts try
 
   # One name for all of them, for BEFORE.
   tried:
     needs: try
+    if: ${{ !failure() && !cancelled() && needs.try.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -220,9 +310,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     environment: ${{ inputs.for != 'Only try' && 'release' || '' }}
-    permissions: &looks
-      contents: read
-      actions: read
+    permissions: *looks
     env:
       BEFORE: checked ${{ inputs.npm && 'tried' || '' }}
     steps: &deploy
@@ -234,23 +322,7 @@ jobs:
         with:
           node-version: 24
       - run: bun install --frozen-lockfile
-      - &turn
-        name: Its turn
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for job in $BEFORE; do
-            while :; do
-              # Nothing while it runs, and while GitHub does not answer.
-              said=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
-                --jq ".jobs[] | select(.name == \"$job\") | .conclusion // empty") || said=
-              case $said in
-                success) echo "$job went well"; break ;;
-                "") sleep 10 ;;
-                *) echo "::error::Nothing goes out here, as $job is $said"; exit 1 ;;
-              esac
-            done
-          done
+      - *turn
       - name: Deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -291,6 +363,9 @@ jobs:
         with:
           name: packages
           path: dist
+          run-id: ${{ needs.ready.outputs.packed || github.run_id }}
+          # With one it looks in other runs too.
+          github-token: ${{ needs.ready.outputs.packed && github.token || '' }}
       - run: bun scripts/release.ts publish ${{ startsWith(inputs.for, 'Everybody') && 'latest' || startsWith(inputs.for, 'Testers') && 'next' || 'beta' }}
       - name: Say it on GitHub
         env:

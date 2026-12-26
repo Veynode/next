@@ -23,5 +23,5 @@ jobs:
     steps:
       - run: |
           never=$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs" \
-            --jq '[.jobs[] | select(.name == "make" and .conclusion == "cancelled" and .runner_id == 0)] | length')
+            --jq '[.jobs[] | select(.name == "mac" and .conclusion == "cancelled" and .runner_id == 0)] | length')
           if [ "$never" = 1 ]; then gh run rerun "$RUN" --failed; else echo "It had its Mac"; fi

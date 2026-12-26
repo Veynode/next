@@ -19,9 +19,9 @@ The checks that ran when the commit was pushed count, so push first, and start t
 
 A version is the one in `apps/node/package.json`: raise it, run `bun install`, which has it in `bun.lock` too, and push that first. [release.yml](.github/workflows/release.yml) packs it for every kind of computer with [scripts/release.ts](scripts/release.ts), installs and starts it on each, publishes it to npm, and makes the tag and the release on GitHub. npm is the only place it is kept: `install.sh` gets it from there too.
 
-Do not run Only try before each release: a release is tried on every kind of computer too, before anything goes out. Only try is for a change of the workflow, of the installers or of `scripts/release.ts`. Put several changes into one release: npm keeps each version for good, and every computer gets it.
+A commit is packed once: a release takes what Only try, or a release that broke off, has packed of the same commit, and tries it again. Still, Only try is not needed before each release: a release is tried on every kind of computer too, before anything goes out. Only try is for a change of the workflow, of the installers or of `scripts/release.ts`. Put several changes into one release: npm keeps each version for good, and every computer gets it.
 
-When GitHub has no Mac free for `make` within 15 minutes, [again.yml](.github/workflows/again.yml) starts it again by itself, once what waits for it was approved, and then asks for the approval again. When something else breaks off, run only the failed jobs again: each build is another one, and npm does not take a second one of a version.
+A Mac only packs what is for a Mac, and Linux all else. When GitHub has no Mac free within 15 minutes, [again.yml](.github/workflows/again.yml) starts it again by itself, once what waits for it was approved, and then asks for the approval again. When something else breaks off, run only the failed jobs again, or start it anew on the same commit: npm takes no second build of a version, and both go on with the first.
 
 ## Where a version comes from
 

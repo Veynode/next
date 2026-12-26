@@ -2,7 +2,9 @@
  * What `npm install -g @veynode/cli`, and install.sh and install.ps1 of apps/web/hosted, bring. .github/workflows/release.yml runs all of it
  * by hand; RELEASES.md says how. The version is the one in apps/node/package.json.
  *
- *     bun scripts/release.ts make      packs it for every kind of computer into dist: on a Mac with Apple silicon
+ *     bun scripts/release.ts make [kind …]   packs it for these kinds of computer into dist, or for all. The Mac's needs
+ *                                      a Mac with Apple silicon, the others that or Linux, with Zig
+ *     bun scripts/release.ts whole     packs the package that names the others anew, once all of them are in dist
  *     bun scripts/release.ts try       installs that on this computer as people will, starts it and asks for its page
  *     bun scripts/release.ts publish latest | next | beta   gives it to npm under that name: on GitHub only, so that npm can
  *                                      say which commit and which run a version comes from
@@ -62,13 +64,15 @@ const integrityOf = async (file: string) =>
   `sha512-${new Bun.CryptoHasher("sha512").update(await Bun.file(file).bytes()).digest("base64")}`;
 
 async function make(): Promise<void> {
+  const asked = process.argv.slice(3);
+  const kinds = Object.entries(KINDS).filter(([kind]) => asked.length === 0 || asked.includes(kind));
+  if (kinds.length < asked.length) throw new Error(`Which of ${Object.keys(KINDS).join(", ")}?`);
   rmSync(OUT, { recursive: true, force: true });
   const { text, parts } = await notices();
-  const sums: Record<string, string> = {};
   const packing: Promise<void>[] = [];
   // The same for every kind of computer.
   await $`bun run --cwd ../web build`.cwd(NODE).quiet();
-  for (const [kind, VEYNODE_TARGET] of Object.entries(KINDS)) {
+  for (const [kind, VEYNODE_TARGET] of kinds) {
     console.log(`${kind} …`);
     for (const part of PARTS) rmSync(join(NODE, "dist", part), { recursive: true, force: true });
     await $`bun run build:program`
@@ -103,7 +107,14 @@ async function make(): Promise<void> {
     packing.push(pack(folder, kind, more));
   }
   await Promise.all(packing);
-  for (const kind of Object.keys(KINDS))
+  // With only some of them it is for trying those.
+  await packMain(kinds.map(([kind]) => kind));
+}
+
+/** The package that people install, which brings the one for their computer. */
+async function packMain(kinds = Object.keys(KINDS)): Promise<void> {
+  const sums: Record<string, string> = {};
+  for (const kind of kinds)
     sums[kind] = new Bun.CryptoHasher("sha256").update(await Bun.file(archive(kind)).bytes()).digest("hex");
   const folder = join(OUT, "cli");
   await $`bun build scripts/vn.ts --target node --outfile ${join(folder, "vn.js")}`.cwd(ROOT).quiet();
@@ -117,7 +128,7 @@ async function make(): Promise<void> {
     ],
     type: "module",
     bin: { vn: "vn.js" },
-    optionalDependencies: Object.fromEntries(Object.keys(KINDS).map((kind) => [nameOf(kind), version])),
+    optionalDependencies: Object.fromEntries(kinds.map((kind) => [nameOf(kind), version])),
     // For install.sh and install.ps1.
     vn: { version, ...sums },
   });
@@ -270,10 +281,10 @@ async function publish(): Promise<void> {
   }
 }
 
-const steps: Record<string, () => Promise<void>> = { make, try: tryIt, publish };
+const steps: Record<string, () => Promise<void>> = { make, whole: () => packMain(), try: tryIt, publish };
 const step = steps[process.argv[2] ?? ""];
 if (!step) throw new Error(`bun scripts/release.ts ${Object.keys(steps).join(" | ")}`);
 await step();
 for (const file of existsSync(OUT) ? readdirSync(OUT) : [])
-  if (step === make && file.endsWith(".tgz"))
+  if (process.argv[2] !== "publish" && process.argv[2] !== "try" && file.endsWith(".tgz"))
     console.log(`${file}  ${(Bun.file(join(OUT, file)).size / 1e6).toFixed(1)} MB`);

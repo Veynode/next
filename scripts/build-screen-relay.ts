@@ -1,6 +1,6 @@
 /**
  * Builds the engine of screen-relay so that it needs nothing but the system: `bun scripts/build-screen-relay.ts
- * <folder> [win32-arm64 | win32-x64]`, on a Mac. As its own installer builds it, it needs libraries of Homebrew's or
+ * <folder> [win32-arm64 | win32-x64]`, on a Mac, or for Windows also on Linux. As its own installer builds it, it needs libraries of Homebrew's or
  * MSYS2's, by their version there. Here x264 and libwebsockets are built from their sources into it, and Opus for the
  * sound. OpenSSL is left out, as Veynode only listens on the loopback address, without TLS, and so is ffmpeg: on a Mac
  * the engine speaks to VideoToolbox itself, and on Windows x264 encodes. There only the part of ffmpeg is in it that
@@ -54,7 +54,7 @@ const MACOS = "13.0";
 
 const ROOT = resolve(import.meta.dir, "..");
 
-/** `kind`: of the computer it is for. This Mac, or one with Windows. */
+/** `kind`: of the computer it is for. This one, if it is a Mac, or one with Windows. */
 export async function buildScreenRelay(to: string, kind = `darwin-${process.arch}`): Promise<void> {
   const isWindows = kind.startsWith("win32-");
   const from = isWindows ? [SOURCES, MORE, X264, kind, WINDOWS_BUILD] : [SOURCES, X264, MACOS, process.arch, BUILD];
