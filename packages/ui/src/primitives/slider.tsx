@@ -19,7 +19,7 @@ function Slider({ className, children, ...props }: SliderPrimitive.Root.Props<nu
       </div>
       <SliderPrimitive.Control
         data-slot="slider-control"
-        className="flex h-6 w-full cursor-pointer touch-none items-center select-none pointer-coarse:h-8"
+        className="flex h-6 w-full cursor-(--hand) touch-none items-center select-none pointer-coarse:h-8"
         // A drawer it is in would go with the finger.
         data-base-ui-swipe-ignore=""
       >

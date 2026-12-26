@@ -132,7 +132,15 @@
   border-radius: 6px;
 }
 /* What a click does something with has the hand, whatever it is drawn as, and what is off the arrow. Only here: no part
-   says it of itself, but for what is dragged or drawn on. Outside the layers, so that it wins over shadcn's own. */
+   says it of itself, but for what is dragged or drawn on. Outside the layers, so that it wins over shadcn's own.
+   In the Mac's own window (`data-glass`) it keeps the arrow, as in other Mac apps: with each move of the mouse macOS
+   sets the arrow over Electron's hand, which flickers (electron/electron#54817). */
+:root {
+  --hand: pointer;
+}
+html[data-glass] {
+  --hand: default;
+}
 :where(
   a[href],
   button,
@@ -147,7 +155,7 @@
   [role^="menuitem"],
   label:has([role="switch"], [role="checkbox"], [role="radio"])
 ) {
-  cursor: pointer;
+  cursor: var(--hand);
 }
 :where(button, input, select, textarea):where(:disabled),
 :where([role]):where([data-disabled], [aria-disabled="true"]),
@@ -553,7 +561,7 @@ html[data-pressed] :where(a, button):focus-visible {
     background: var(--muted-foreground);
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E")
       center / contain no-repeat;
-    cursor: pointer;
+    cursor: var(--hand);
   }
 }
 /* A colour to choose: `data-accent` says which. The chosen one has a ring of its own colour around it. */
