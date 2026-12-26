@@ -1,7 +1,7 @@
 name: Release
 
 # Started by hand: what is ticked goes out, from the commit it is started on. RELEASES.md says in which order. A version
-# is packed and tried on each kind of computer before anybody gets it.
+# goes out once its checks went well. "Only try" also installs and starts it on each kind of computer.
 #
 # What sends something out asks for its approval at the start, all of it at once, so that one yes is enough. Then each
 # job waits by itself, in the step "Its turn", until the jobs named in BEFORE went well: were that `needs`, GitHub would
@@ -64,9 +64,8 @@ jobs:
       contents: read
       actions: read
     outputs:
-      # The run that packed this commit, and whether that also tried it on every kind of computer.
+      # The run that packed this commit.
       packed: ${{ steps.packed.outputs.run }}
-      tried: ${{ steps.packed.outputs.tried }}
       # The kinds of computer whose runtime npm lacks. It changes seldom: see scripts/release.ts.
       runtimes: ${{ steps.runtimes.outputs.kinds }}
     steps:
@@ -102,8 +101,6 @@ jobs:
             [ "$its" = ".github/workflows/release.yml workflow_dispatch" ] || continue
             echo "Packed in run $run"
             echo "run=$run" >> "$GITHUB_OUTPUT"
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
-              --jq '.jobs[] | select(.name == "tried" and .conclusion == "success") | "tried=true"' >> "$GITHUB_OUTPUT"
             break
           done
       - name: npm has no programs of another commit under this version
@@ -342,17 +339,18 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  # Only when it is asked for: a release goes out by the checks alone. Its Mac is GitHub's own, which costs nothing.
   try:
     needs: [ready, make]
     if: >-
-      ${{ !failure() && !cancelled() && (needs.make.result == 'success' || needs.ready.outputs.packed)
-      && (!needs.ready.outputs.tried || inputs.for == 'Only try') }}
+      ${{ !failure() && !cancelled() && inputs.for == 'Only try'
+      && (needs.make.result == 'success' || needs.ready.outputs.packed) }}
     permissions: *looks
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm, mac]
-    runs-on: ${{ matrix.os != 'mac' && matrix.os || fromJSON(vars.MACS || '{}')[github.run_attempt] || 'macos-15' }}
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm, macos-15]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -390,7 +388,7 @@ jobs:
     environment: ${{ inputs.for != 'Only try' && 'release' || '' }}
     permissions: *looks
     env:
-      BEFORE: checked ${{ inputs.npm && !needs.ready.outputs.tried && 'tried' || '' }}
+      BEFORE: checked ${{ inputs.npm && (inputs.for == 'Only try' && 'tried' || !needs.ready.outputs.packed && 'make') || '' }}
     steps: &deploy
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -420,7 +418,7 @@ jobs:
           if [ "$PLACE" = web ]; then bun scripts/deploy.ts web next; fi
 
   # The programs, which npm takes minutes to show. Nobody gets them before `publish` has sent the package that names them,
-  # so they go while they are still tried: when that fails, only the number is lost. With Prepare it ends here.
+  # so they go as soon as they are packed and checked. With Prepare it ends here.
   programs:
     needs: ready
     if: inputs.npm && inputs.for != 'Only try'
@@ -465,7 +463,7 @@ jobs:
       # Says to npm which workflow and which commit this is.
       id-token: write
     env:
-      BEFORE: checked programs ${{ !needs.ready.outputs.tried && 'tried' || '' }} ${{ inputs.gateway && 'gateway' || '' }}
+      BEFORE: checked programs ${{ inputs.gateway && 'gateway' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0

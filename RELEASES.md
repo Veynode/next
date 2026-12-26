@@ -2,8 +2,8 @@
 
 Everything goes out from GitHub, by hand: **Actions, Release, Run workflow**, on `main`. Tick what goes out, and choose for whom:
 
-- **Only try**: builds and tries what is ticked, on any branch, and nothing goes out.
-- **Prepare**: does the slow part of npm ahead, and nobody gets anything yet: packs the version, tries it, and gives npm all but the package that people ask for. Later one of the three below, on the same commit, only sends that one. If `main` has moved on by then, raise the version and prepare that.
+- **Only try**: builds what is ticked, installs and starts the program on every kind of computer, on any branch, and nothing goes out.
+- **Prepare**: does the slow part of npm ahead, and nobody gets anything yet: packs the version and gives npm all but the package that people ask for. Later one of the three below, on the same commit, only sends that one. If `main` has moved on by then, raise the version and prepare that.
 - **Beta**: npm has the version as `beta`. Only who asks for it gets it, with `npm install -g @veynode/cli@beta`: no computer updates to it by itself. From there a computer goes on to the next higher version of the two below.
 - **Testers**: npm has the version as `next`. It comes with `npm install -g @veynode/cli@next`, and to computers that have a beta.
 - **Everybody**: npm has it as `latest`.
@@ -14,11 +14,11 @@ The gateway, the app and the website are there for everybody at once, whichever 
 gh workflow run release.yml -R Veynode/veynode -f for="Everybody (npm latest)" -f npm=true -f gateway=true -f app=true
 ```
 
-Whatever is ticked, one approval is enough: **Review deployments** is there half a minute after the start, and what is approved then goes out by itself, in the right order, once all before it went well. When a check or a try fails, nobody gets anything. Only the number may be lost then, as npm gets the programs while they are still tried: raise it. Approve before that or after, as you like.
+Whatever is ticked, one approval is enough: **Review deployments** is there half a minute after the start, and what is approved then goes out by itself, in the right order, once all before it went well. When a check fails, nobody gets anything. Approve before that or after, as you like.
 
 The checks that ran when the commit was pushed, on Linux and on a Mac, count, so push first, and start the release when you like: it waits for them. The website, the app or the gateway alone take about a minute then. So does the program take a few, unless its runtime is a new one (below): that is built first, and npm then takes minutes to show it. With Prepare before, nobody waits for that.
 
-A version is the one in `apps/node/package.json`: raise it, run `bun install`, which has it in `bun.lock` too, and push that first. [release.yml](.github/workflows/release.yml) packs it for every kind of computer with [scripts/release.ts](scripts/release.ts), installs and starts it on each, publishes it to npm, and makes the tag and the release on GitHub. npm is the only place it is kept: `install.sh` gets it from there too.
+A version is the one in `apps/node/package.json`: raise it, run `bun install`, which has it in `bun.lock` too, and push that first. [release.yml](.github/workflows/release.yml) packs it for every kind of computer with [scripts/release.ts](scripts/release.ts), publishes it to npm, and makes the tag and the release on GitHub. npm is the only place it is kept: `install.sh` gets it from there too.
 
 The program is in two parts, so that a release is small and quick, and so are the updates:
 
@@ -27,9 +27,9 @@ The program is in two parts, so that a release is small and quick, and so are th
 
 Up to 0.2.5 npm also gets both together as `@veynode/cli-<system>@<version>`: the updates of versions up to 0.2.1 know nothing else, and get away from there only through one of these. They are only put together from the two, and nobody waits for them. `LAST_WITH_BOTH` in `scripts/release.ts` says which is the last with both: raise it while many still have such a version, which the downloads of these packages on npm tell. Have the app live (`install.sh` and `install.ps1` are in it) before the version after it. From then on a release is one package, and whoever still has a version up to 0.2.1 hears of no update and installs anew.
 
-A commit is packed once: a release takes what Only try, or a release that broke off, has packed of the same commit, and tries it again. Still, Only try is not needed before each release: a release is tried on every kind of computer too, before anything goes out. Only try is for a change of the workflow, of the installers or of `scripts/release.ts`. Put several changes into one release: npm keeps each version for good, and every computer gets it.
+A commit is packed once: a release takes what Only try, or a release that broke off, has packed of the same commit. A release itself is tried on no computer, to save the machines: only the checks stand before it, and computers update to it by themselves. So start Only try before it after a change of the workflow, of the installers, of the update, of the runtime or of `scripts/release.ts`: nothing else sees that a version does not install or start on one of the systems. Put several changes into one release: npm keeps each version for good, and every computer gets it.
 
-A Mac only packs the runtime for a Mac, when that is new, and tries the version for some seconds. Linux does all else. When GitHub has no Mac free within 15 minutes, [again.yml](.github/workflows/again.yml) starts it again by itself, once what waits for it was approved, and then asks for the approval again. When something else breaks off, run only the failed jobs again, or start it anew on the same commit: npm takes no second build of a version, and both go on with the first.
+A Mac only packs the runtime for a Mac, when that is new, and runs the tests where the push had none. Only try takes one of GitHub's own. Linux does all else. When GitHub has no Mac free within 15 minutes, [again.yml](.github/workflows/again.yml) starts it again by itself, once what waits for it was approved, and then asks for the approval again. When something else breaks off, run only the failed jobs again, or start it anew on the same commit: npm takes no second build of a version, and both go on with the first.
 
 ## Where a version comes from
 
@@ -99,7 +99,7 @@ The web app there, `install.sh` beside it, and the gateway under it are no part 
 
 All of it was at veynode.com/next before, up to 0.2.3, and still answers there: the gateway is the same one with the same accounts, for programs that were not updated, and the app goes on for browsers that are signed in there, as nothing they keep comes along to another address. `/next/api` and the install scripts stay for good. The first time app.veynode.com goes out, the gateway goes first, in a run of its own, then the app, and only then a program that asks there, or the website. A change that needs more than one of them goes out in this order, which the workflow keeps when all are ticked:
 
-1. The gateway, and before it its tables (`migrations/`). All programs that are out use it from then on, so what it says only grows. Where it cannot, and signs them out, have the program packed and tried before.
+1. The gateway, and before it its tables (`migrations/`). All programs that are out use it from then on, so what it says only grows. Where it cannot, and signs them out, have the program tried before, with Only try.
 2. The program, until npm has it. The line that the app shows installs `latest`: so for everybody, also when it is a beta.
 3. The app. A page that is open gets it when the person comes back to it.
 
