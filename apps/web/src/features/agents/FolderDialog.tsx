@@ -11,7 +11,7 @@ import { Missing } from "../../shell/Missing"
 import { NEW_CHAT_HERE, startIn } from "../../shell/new-chat"
 import { useSessionOf } from "../../shell/use-session-of"
 import { folderName } from "./folder-name"
-import { IconChoice } from "./IconChoice"
+import { IconChoice } from "../../shell/IconChoice"
 
 /**
  * A folder's icon, to choose, and on a phone the rest of its menu. The address names a session in the folder: a path in

@@ -4,9 +4,9 @@ import { DialogSubject } from "@veynode/ui"
 
 import { nodeMutation } from "../../data/queries"
 import { ComputerIcon, usualComputer } from "../../shell/ComputerIcon"
+import { COMPUTERS, IconChoice } from "../../shell/IconChoice"
 import { Missing } from "../../shell/Missing"
 import { usePlaceOf } from "../../shell/use-place-of"
-import { COMPUTERS, IconChoice } from "../agents/IconChoice"
 
 /** A computer's icon, to choose. The computer keeps it itself, so it is the same on every device. */
 export const ComputerIconDialog: OverlayComponent = ({ overlay }) => {

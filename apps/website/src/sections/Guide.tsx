@@ -171,6 +171,9 @@ export function Guide() {
     <main className="wrap" id="install">
       <h1>Install Veynode</h1>
       <p className="lead">Paste one line, and it opens in your browser. You need not have used a terminal before.</p>
+      <p className="soft">
+        Adding a computer from the app? Follow the steps here, but copy the line from there: it has your code in it.
+      </p>
       <nav className="systems" aria-label="Your system">
         <a href="#windows" data-system="windows">
           Windows

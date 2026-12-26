@@ -1,11 +1,27 @@
 import { queryOptions, useQuery } from "@tanstack/react-query"
-import type { MyAccount } from "@veynode/protocol"
-import { Button, Spinner, Tabs, TabsContent, TabsList, TabsTrigger, useCopy } from "@veynode/ui"
+import { type ComputerLook, type MyAccount, writeLook } from "@veynode/protocol"
+import {
+  Button,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  Input,
+  Spinner,
+  Sticker,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  useCopy,
+} from "@veynode/ui"
+import { ChevronDownIcon } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
 
 import { node } from "../data/node"
 import { accountQuery } from "./account"
+import { COMPUTERS, IconChoice } from "./IconChoice"
 import { INSTALL, INSTALL_WINDOWS } from "./InstallSteps"
+import { lookOf } from "./look"
 import { OnlyControlled } from "./OnlyControlled"
 
 /** While somebody looks here, a computer that has just joined is soon in the account. */
@@ -21,8 +37,15 @@ const endOf = ({ until }: { until: number }) => until - SPARE_MS
 /** Who has copied it and still waits after this long is told where to look. */
 const LONG_MS = 60_000
 
-/** In quotes only where a shell would make something else of the gateway's address, such as http://[::1]. */
-const onUnix = (code: string) => `${INSTALL} sh -s -- ${/[[\]~]/.test(code) ? `'${code}'` : code}`
+/** With pictures, for whoever has never used a terminal. */
+const GUIDE = "https://veynode.com/install"
+
+/**
+ * In quotes only where a shell would make something else of it: of a gateway's address such as http://[::1], or of a name
+ * with spaces. A `vn` from before does not know --icon, and in quotes it does not look at it.
+ */
+const inShell = (code: string) => (/[[\]~]| --(icon|name) /.test(code) ? `'${code}'` : code)
+const onUnix = (code: string) => `${INSTALL} sh -s -- ${inShell(code)}`
 const onWindows = (code: string) => `$env:VEYNODE_LOGIN_CODE='${code}'; ${INSTALL_WINDOWS}`
 
 /** For a coding agent that runs on that computer. Its shell may have no terminal: then nobody is asked anything. */
@@ -67,6 +90,7 @@ export function AddComputer() {
     refetchInterval: () => (Date.now() - since < SOON_MS ? LOOK_MS : LATER_MS),
   })
   const { data, error, isFetching, refetch } = useQuery(codeQuery(account, controlled))
+  const [look, setLook] = useState<ComputerLook>({})
   const [now, setNow] = useState(Date.now)
   const [copiedAt, setCopiedAt] = useState<number>()
   const [first] = useState(() => (/Windows/.test(navigator.userAgent) ? "windows" : "unix"))
@@ -75,7 +99,7 @@ export function AddComputer() {
     return () => clearInterval(timer)
   }, [])
   const left = data ? Math.max(Math.ceil((endOf(data) - now) / 1000), 0) : 0
-  const code = left > 0 ? data?.code : undefined
+  const code = left > 0 && data ? data.code + writeLook(look) : undefined
   const way = { code, onCopied: () => setCopiedAt(Date.now()) }
   return (
     <div className="flex w-full min-w-0 flex-col gap-4">
@@ -84,40 +108,23 @@ export function AddComputer() {
           <TabsTrigger value="unix">Mac, Linux</TabsTrigger>
           <TabsTrigger value="windows">Windows</TabsTrigger>
           <TabsTrigger value="agent">With AI</TabsTrigger>
-          <TabsTrigger value="installed">Installed</TabsTrigger>
         </TabsList>
         <TabsContent value="unix">
-          <Way {...way} around={onUnix}>
-            On that computer, open <b>Terminal</b>, paste this and press Enter.
+          <Way {...way} around={onUnix} guide={/Linux/.test(navigator.userAgent) ? "linux" : "mac"}>
+            In <b>Terminal</b> on that computer
           </Way>
         </TabsContent>
         <TabsContent value="windows">
-          <Way {...way} around={onWindows}>
-            On that computer, open <b>PowerShell</b>, paste this and press Enter.
+          <Way {...way} around={onWindows} guide="windows">
+            In <b>PowerShell</b> on that computer
           </Way>
         </TabsContent>
         <TabsContent value="agent">
           <Way {...way} button="Copy prompt" around={(it) => forAgent(it, account?.email ?? "")}>
-            Give this to Claude Code, Codex or another coding agent <b>on that computer</b>.
-          </Way>
-        </TabsContent>
-        <TabsContent value="installed">
-          <Way {...way} around={(it) => `vn login ${it}`}>
-            If that computer has Veynode already, run this in a terminal there.
+            For a coding agent on that computer
           </Way>
         </TabsContent>
       </Tabs>
-      <OnlyControlled
-        checked={controlled}
-        onChange={(is) => {
-          setControlled(is)
-          // The line copied before is of the other kind.
-          setCopiedAt(undefined)
-        }}
-      />
-      <p className="px-3 text-sm text-muted-foreground [&_b]:font-medium [&_b]:text-foreground">
-        If the terminal asks whether to add or move this computer, it waits for you: type <b>y</b> and press Enter.
-      </p>
       {error && code === undefined ? (
         <div role="alert" className="flex items-center justify-between gap-3 pl-3 text-sm text-muted-foreground">
           <p className="min-w-0 wrap-anywhere">{error.message}</p>
@@ -126,27 +133,84 @@ export function AddComputer() {
           </Button>
         </div>
       ) : (
-        <div className="flex flex-col gap-1.5 px-3 text-sm text-muted-foreground">
-          <div className="flex items-center justify-between gap-3">
-            <p role="status" className="flex items-center gap-2">
-              {copiedAt !== undefined && <Spinner />}
-              {copiedAt === undefined ? "This page then goes on by itself" : "Waiting for that computer"}
-            </p>
-            {code !== undefined && (
-              <p className="flex-none tabular-nums">
-                New code in {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
+        copiedAt !== undefined && (
+          <div
+            role="status"
+            className="flex items-center gap-2 px-3 text-sm text-muted-foreground [&_b]:font-medium [&_b]:text-foreground"
+          >
+            <Spinner className="flex-none" />
+            {now - copiedAt > LONG_MS ? (
+              <p>
+                Still nothing? Look there: it may wait for your y, or say what went wrong. Then copy and run it again.
+              </p>
+            ) : (
+              <p>
+                Waiting for that computer. If it asks, type <b>y</b> there.
               </p>
             )}
           </div>
-          {copiedAt !== undefined && now - copiedAt > LONG_MS && (
-            <p role="status">
-              Still nothing? Look there: it may wait for your y, or say what went wrong. Then copy again and run it once
-              more.
-            </p>
-          )}
-        </div>
+        )
       )}
+      <Collapsible>
+        <CollapsibleTrigger render={<Button variant="ghost" className="group w-full text-muted-foreground" />}>
+          Options
+          <ChevronDownIcon className="transition-transform group-aria-expanded:rotate-180" />
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <div className="flex flex-col gap-3 pt-3">
+            <Look
+              look={look}
+              onChange={(changed) => {
+                setLook(changed)
+                // The line copied before does not say it.
+                setCopiedAt(undefined)
+              }}
+            />
+            <OnlyControlled
+              checked={controlled}
+              onChange={(is) => {
+                setControlled(is)
+                // The line copied before is of the other kind.
+                setCopiedAt(undefined)
+              }}
+            />
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
     </div>
+  )
+}
+
+/** What the computer is to be called and look like. Left alone, it is called as its system says. */
+function Look({ look, onChange }: { look: ComputerLook; onChange: (look: ComputerLook) => void }) {
+  return (
+    <Collapsible className="flex flex-col gap-3">
+      <div data-field="" className="flex items-center gap-2">
+        <CollapsibleTrigger
+          render={<Button variant="secondary" size="icon" aria-label="Icon" title="Icon" className="flex-none" />}
+        >
+          <Sticker {...lookOf(look.icon, "monitor")} size={24} />
+        </CollapsibleTrigger>
+        <Input
+          aria-label="Name of the computer"
+          placeholder="Name (optional)"
+          enterKeyHint="done"
+          autoComplete="off"
+          maxLength={100}
+          value={look.name ?? ""}
+          onChange={(event) => onChange({ ...look, name: event.target.value })}
+        />
+      </div>
+      <CollapsibleContent>
+        <IconChoice
+          icon={look.icon}
+          kinds={COMPUTERS}
+          usual="monitor"
+          usualVaries
+          onChoose={(icon) => onChange({ ...look, icon: icon ?? undefined })}
+        />
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
@@ -157,16 +221,30 @@ type WayProps = {
   code: string | undefined
   around: (code: string) => string
   button?: string
+  /** The system whose steps are shown one by one on the website. */
+  guide?: "mac" | "linux" | "windows"
   onCopied: () => void
 }
 
 /** One text to copy. Its code is shown shortened, and copied whole, also by hand. */
-function Way({ children, code, around, button = "Copy command", onCopied }: WayProps) {
+function Way({ children, code, around, button = "Copy command", guide, onCopied }: WayProps) {
   const [copied, copy] = useCopy("Could not copy. Select the text instead")
   const whole = code === undefined ? undefined : around(code)
   return (
     <div className="flex flex-col gap-3">
-      <p className="px-3 text-muted-foreground [&_b]:font-medium [&_b]:text-foreground">{children}</p>
+      <div className="flex items-baseline justify-between gap-3 px-3 text-muted-foreground [&_b]:font-medium [&_b]:text-foreground">
+        <p className="min-w-0">{children}</p>
+        {guide && (
+          <a
+            href={`${GUIDE}#${guide}`}
+            target="_blank"
+            rel="noreferrer"
+            className="flex-none text-sm underline-offset-4 hover:underline"
+          >
+            Step by step
+          </a>
+        )}
+      </div>
       <code
         className="max-h-56 overflow-y-auto overscroll-contain rounded-xl bg-muted p-3 font-mono text-sm wrap-anywhere whitespace-pre-wrap select-all"
         onCopy={(event) => {
@@ -176,8 +254,8 @@ function Way({ children, code, around, button = "Copy command", onCopied }: WayP
           onCopied()
         }}
       >
-        {/* With a word joiner after each hyphen, or a line could end within `-s`. Copied is the text without. */}
-        {around(code?.replace(/^(vn_.{4})\S+/, "$1…") ?? "…").replace(/-(?=\w)/g, "-\u2060")}
+        {/* With a word joiner after each hyphen, or a line could end within `-s` or `--`. Copied is the text without. */}
+        {around(code?.replace(/^(vn_.{4})\S+/, "$1…") ?? "…").replace(/-(?=[\w-])/g, "-\u2060")}
       </code>
       <Button
         size="lg"

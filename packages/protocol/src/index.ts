@@ -57,6 +57,7 @@ export const LOCKED = 4001;
 export const LINK_PROTOCOL = "veynode-link";
 
 export * from "./account";
+export * from "./computer-look";
 export type * from "./acp";
 export * from "./apps";
 export * from "./channels";

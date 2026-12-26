@@ -1,5 +1,5 @@
 import { readControlled, readLogin, writeControlled } from "@veynode/link";
-import { GATEWAY } from "@veynode/protocol";
+import { type ComputerLook, GATEWAY, readLook } from "@veynode/protocol";
 
 import { type Options, Usage } from "./arguments";
 import type { AskNode } from "./ask-node";
@@ -7,10 +7,9 @@ import { addressOf } from "./own-gateway";
 import { agrees, type Person } from "./person";
 
 /** `code`: without one a page of the gateway hands it over. */
-export type Login = {
+export type Login = ComputerLook & {
   code?: string | undefined;
   gateway: string;
-  name?: string | undefined;
   yes: boolean;
   /** Only to be controlled. A code says that too. */
   controlled: boolean;
@@ -38,7 +37,13 @@ export function readWish(words: string[], options: Options, usual: string, env =
   const named = login && !env.VEYNODE_ACCOUNT_URL ? (login.gateway ?? GATEWAY) : login?.gateway;
   const gateway = server === undefined ? (named ?? usual) : addressOf(server);
   const code = full ? `${full.code}.${full.secret}` : login && writeControlled({ ...login, gateway: undefined });
-  return { ...{ gateway, name, yes, code }, controlled: options["host-only"] ?? (login !== undefined && !full) };
+  const look = readLook(text ?? "");
+  return {
+    ...look,
+    name: name ?? look.name,
+    ...{ gateway, yes, code },
+    controlled: options["host-only"] ?? (login !== undefined && !full),
+  };
 }
 
 /**
@@ -54,7 +59,11 @@ export async function login(
   const { code, gateway, yes } = wish;
   if (!code && !person) throw new Error("Nobody is here to sign in on a page. Use a login code: vn login vn_…");
   const ask = await reach();
-  const setName = async () => wish.name !== undefined && (await ask("config/set", { name: wish.name }));
+  const { name, icon } = wish;
+  const setLook = async () => {
+    if (name !== undefined || icon)
+      await ask("config/set", { ...(name !== undefined && { name }), ...(icon && { icon }) });
+  };
 
   const { protocol, hostname } = new URL(gateway);
   if (protocol === "http:" && !LOOPBACK.test(hostname))
@@ -77,7 +86,7 @@ export async function login(
   // Without a code and without --host-only nobody has asked for the other kind.
   const isOther = now && (wish.controlled ? !now.controlled : now.controlled === true && code !== undefined);
   if (now && isSame && !isOther) {
-    await setName();
+    await setLook();
     return `This computer is in ${now.email}'s account already. To take it out: vn logout`;
   }
   const change = !isSame
@@ -105,7 +114,7 @@ export async function login(
   )
     throw new Error(NOTHING);
   if (now) await ask("account/sign_out", {});
-  await setName();
+  await setLook();
   await ask("account/join", { code: handed, gateway });
   const how = controlled ? ", only to be controlled: it uses none of your other devices" : "";
   return `This computer is in ${email}'s account now${how}. Reach it at ${gateway}\nTo take it out again: vn logout`;

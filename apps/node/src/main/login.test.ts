@@ -51,6 +51,17 @@ test("a code is found in the whole line that a page shows, and the gateway in it
   expect(() => readWish([code.slice(0, 40)], {}, usual, {})).toThrow(Usage);
 });
 
+test("a line with a name and an icon gives them to the computer, and --name counts more", async () => {
+  const env = { VEYNODE_LOGIN_CODE: `${code} --server ${GATEWAY} --icon server:blue --name Studio Mac` };
+  const look = { name: "Studio Mac", icon: { kind: "server", color: "blue" } };
+  const wish = readWish([], {}, "https://own.example.com", env);
+  expect(wish).toMatchObject({ code, gateway: GATEWAY, ...look });
+  expect(readWish([], { name: "Mini" }, GATEWAY, env).name).toBe("Mini");
+  const free = fake({ "account/peek": { email: "ada@example.com" } });
+  await free.login(wish);
+  expect(free.asked).toEqual(["account/read", "account/peek", "config/set", "account/join"]);
+});
+
 test("a script joins with a code unasked, but does not leave another account for it without --yes", async () => {
   const free = fake({ "account/peek": { email: "ada@example.com" } });
   expect(await free.login({ code })).toContain("in ada@example.com's account");

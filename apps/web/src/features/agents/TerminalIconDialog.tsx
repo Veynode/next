@@ -7,7 +7,7 @@ import { nodeMutation } from "../../data/queries"
 import { Missing } from "../../shell/Missing"
 import { useSessionOf } from "../../shell/use-session-of"
 import { useWhere } from "./folder-name"
-import { IconChoice } from "./IconChoice"
+import { IconChoice } from "../../shell/IconChoice"
 import { SessionIcon } from "./SessionIcon"
 
 /** The icon of a session that is a terminal, to choose. */

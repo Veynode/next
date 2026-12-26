@@ -11,7 +11,7 @@ import {
 } from "@veynode/ui"
 import type { ReactNode } from "react"
 
-import { lookOf } from "../../shell/look"
+import { lookOf } from "./look"
 
 /** The stickers there are to choose from. Those of the app's own places are not among them. */
 const KINDS: Partial<Record<StickerKind, string>> = {
