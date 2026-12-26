@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { Allowances, idOfTool } from "./allowances";
 import { STOPPED } from "./computer";
-import { ANSWER_MS, type Ask, Consent, type Need } from "./consent";
+import { ANSWER_MS, type Ask, Consent, DECLINED, type Need } from "./consent";
 import { computerCalled, type OtherComputer } from "./other-computer";
 import { plainError } from "./plain-target";
 import { isFor, titleOf } from "./server";
@@ -18,6 +18,8 @@ export const USE_REMOTE_TOOL = "use_remote_tool";
 
 /** A server that starts for the first time may take longer, and agents give up a call after a minute. */
 const TOOLS_MS = 25_000;
+/** So long its computer has to open one. */
+const OPEN_MS = 10_000;
 /**
  * After so long nothing that changes something begins any more: the agent could give it up half done, and do it twice.
  * Nor does a server that the person has only now opened.
@@ -29,6 +31,8 @@ const SHORT = 120;
 const MOST_TEXT = 30_000;
 /** How an agent may call this computer, where its name says nothing. */
 const HERE = "this one";
+/** As tools are called. What an agent takes for a name may be anything, and the person reads it. */
+const TOOL_NAME = /^[\w./-]{1,64}$/;
 const WHERE = "Files, paths and localhost are those of the computer that a tool is on, not of this one.";
 
 export const REMOTE_INSTRUCTIONS = `For something on another computer of the person's, such as an account or data that is \
@@ -46,9 +50,11 @@ type User = {
   onlyReads: () => boolean;
   /** What they always allow it is another now. */
   onAllowed: () => void;
-  /** How long a server has to say which tools it has. */
+  /** How long a server has to say which tools it has, and its computer to open it. */
   patience?: number;
 };
+
+type Wanted = { began: number; mayGoOn: () => void; signal: AbortSignal | undefined; tool?: string };
 
 /**
  * The MCP servers of the person's other computers, for the agent of one session: of each those that the person has opened
@@ -123,7 +129,8 @@ export class RemoteTools {
       title: "List tools on other computers",
       description:
         "The MCP tools on the person's other computers, a line for each: for what you have no tool for here. With `computer`, `server` and `tool` all about " +
-        `that one, with the arguments it takes: read that before ${USE_REMOTE_TOOL}. Without \`tool\`, of all that the server has.`,
+        `that one, with the arguments it takes: read that before ${USE_REMOTE_TOOL}. Without \`tool\`, of all that the server has. ` +
+        "Naming a server that is not open to you asks the person to open it.",
       reads: true,
       input: z.strictObject({
         computer: z.string().optional(),
@@ -134,7 +141,7 @@ export class RemoteTools {
         if (server !== undefined) {
           const there = this.#computer(computer);
           const mayGoOn = this.#untilStopped(signal);
-          const info = await this.#opened(there, server, Date.now(), signal);
+          const info = await this.#opened(there, server, { began: Date.now(), mayGoOn, signal });
           mayGoOn();
           return await this.#allOf(there, info, tool);
         }
@@ -163,7 +170,7 @@ export class RemoteTools {
         const began = Date.now();
         const mayGoOn = this.#untilStopped(signal);
         const there = this.#computer(computer);
-        const info = await this.#opened(there, server, began, signal);
+        const info = await this.#opened(there, server, { began, mayGoOn, signal, tool: name });
         mayGoOn();
         const its = await this.#toolsOf(there, info);
         const tool = toolCalled(name, its.tools, `${server} on ${there.name}`);
@@ -204,22 +211,38 @@ export class RemoteTools {
 
   /**
    * The server with this name. When it is closed to agents here the person is asked to open it, also while they let the
-   * agent do all: that lasts, and is for all their agents. `began`: when the agent's call did.
+   * agent do all: that lasts, and is for all their agents. `began`: when the agent's call did. `tool`: what it wants to
+   * run, and without it only to look.
    */
-  async #opened(there: OtherComputer, name: string, began: number, signal?: AbortSignal): Promise<McpServerInfo> {
+  async #opened(there: OtherComputer, name: string, { began, mayGoOn, signal, tool }: Wanted): Promise<McpServerInfo> {
     const info = await infoOf(there, name);
-    const id = `open ${serverKey(name, there.id)}`;
+    mayGoOn();
+    const key = serverKey(name, there.id);
+    const id = `open ${key}`;
     if (info.shared) {
-      // They did that in Settings meanwhile.
+      // They did that in Settings meanwhile, or in another chat.
       this.#openings.close(id);
+      // Their no was to this agent.
+      if (this.#openings.hasDeclined(id)) throw new Error(DECLINED);
       return info;
     }
-    const why = whyNotAsked(info);
-    if (why !== undefined) throw new Error(`${name} on ${there.name} ${why}. ${openedIn(there)}`);
+    // They have closed it since: what they allowed here went with that.
+    for (const one of this.allowed) if (one.server === key) this.#consent.takeBack(one.id);
+    const first = whyNotAsked(info, there);
+    if (first) throw new Error(`${name} on ${there.name} is ${first.is}. ${first.todo}`);
+    if (tool !== undefined && this.#user.onlyReads())
+      throw new Error(
+        `${name} on ${there.name} is not open to you. This chat only reads, so the person was not asked to open it for ${tool}. If what they want needs it, look with ${LIST_REMOTE_TOOLS} what it has that only reads: that asks them`,
+      );
     const need = {
       id,
       title: `Open ${name} on ${there.name} to agents`,
-      text: `Agents on all your computers can then use it, until you close it in Settings, MCP servers, under ${there.name}. The agent in this chat can read with it without asking you again.`,
+      text: `The agent wants to ${wish(tool)} the MCP server ${name} on ${there.name}, which only agents there can use now.\n\nOnce open, agents on all your computers can use it, until you close it in ${settingsOf(there)}. ${
+        this.#user.isBypassed()
+          ? "This chat asks nothing, so its agent can then also change things with it."
+          : // Not of all that only read: see `needFor`.
+            "In this chat, some tools that only read then run right away, and all others still ask you."
+      }`,
       once: "always",
       yes: "Open",
       does: this.#opening(there, info),
@@ -227,7 +250,8 @@ export class RemoteTools {
     try {
       await this.#openings.get(this.#user.ask, need, Math.max(began + ANSWER_MS - Date.now(), 0), signal);
     } catch (error) {
-      const now = signal?.aborted ? undefined : await infoOf(there, name).catch(() => undefined);
+      if (signal?.aborted || this.#openings.hasDeclined(id)) throw error;
+      const now = await infoOf(there, name).catch(() => undefined);
       if (!now?.shared) throw error;
       this.#openings.close(id);
     }
@@ -244,7 +268,17 @@ export class RemoteTools {
       // It may have gone since they were asked.
       const there = this.#user.others().find((one) => one.id === of);
       if (!there) throw new Error(`${computer} is not in your account any more`);
-      await there.openServer(name, id ?? null);
+      const late = `${computer} has not answered`;
+      try {
+        await inTime(there.openServer(name, id ?? null), this.#user.patience ?? OPEN_MS, late);
+      } catch (error) {
+        // Maybe only its answer was lost.
+        const now = await infoOf(there, name).catch(() => undefined);
+        const { message } = error as Error;
+        if (!now || (message === late && !now.shared))
+          throw new Error(`${message}. ${settingsOf(there)}, says whether ${name} is open`, { cause: error });
+        if (!now.shared || now.id !== id) throw error;
+      }
       consent.allow({ ...readingWith({ name, of, id: id ?? undefined }, computer), about: "computer" });
     };
   }
@@ -259,18 +293,19 @@ export class RemoteTools {
   /** What an agent may use of a server, which starts for this if it does not run. */
   async #toolsOf(there: OtherComputer, info: McpServerInfo): Promise<{ server: ServerElsewhere; tools: Tool[] }> {
     const server = this.#user.apps.forAgent(there.id, info.name);
-    const late = Promise.withResolvers<never>();
-    const timer = setTimeout(
-      () => late.reject(new Error(`${info.name} has not answered yet. It may still be starting: try again`)),
-      this.#user.patience ?? TOOLS_MS,
-    );
+    const late = `${info.name} has not answered yet. It may still be starting: try again`;
     try {
-      const tools = await Promise.race([server.tools(), late.promise]);
+      const tools = await inTime(server.tools(), this.#user.patience ?? TOOLS_MS, late);
       return { server, tools: tools.filter((tool) => isFor("model", tool)) };
     } catch (error) {
+      // That may show only once it is asked for something.
+      const now = await infoOf(there, info.name).catch(() => undefined);
+      if (now?.shared && now.status === "sign_in")
+        throw new Error(
+          `${info.name} is open to you, but needs the person to sign in to it, in ${settingsOf(there)}. Then do the same again`,
+          { cause: error },
+        );
       throw new Error(plainError((error as Error).message, info.target), { cause: error });
-    } finally {
-      clearTimeout(timer);
     }
   }
 
@@ -293,19 +328,23 @@ export class RemoteTools {
         }
       });
     const closed = all.filter(({ shared }) => !shared);
-    const [toAsk, others] = [true, false].map((can) =>
-      closed.filter((info) => (whyNotAsked(info) === undefined) === can).map(({ name }) => name),
-    ) as [string[], string[]];
+    const toAsk = closed.filter((info) => !whyNotAsked(info, there)).map(({ name }) => name);
+    const others = closed.flatMap((info) => {
+      const first = whyNotAsked(info, there);
+      return first ? `${info.name} (${first.is})` : [];
+    });
     return [
       `# ${there.name}`,
       ...(await Promise.all(open)),
       ...(toAsk.length > 0
         ? [
-            `Not open to you: ${toAsk.join(", ")}. Naming one as \`server\` asks the person to open it: do that only when what they want needs it`,
+            `Not open to you: ${toAsk.join(", ")}. Naming one as \`server\` asks the person to open it: do that only when what they want needs it, and with one at a time`,
           ]
         : []),
       ...(others.length > 0
-        ? [`Not open to you, nor can you ask for it: ${others.join(", ")}. ${openedIn(there)}`]
+        ? [
+            `Not open to you, nor can you ask for it yet: ${others.join(", ")}. Naming one as \`server\` says what the person has to do first`,
+          ]
         : []),
       ...(all.length === 0 ? ["It has no MCP servers"] : []),
     ].join("\n");
@@ -356,15 +395,40 @@ async function infoOf(there: OtherComputer, name: string): Promise<McpServerInfo
   throw new Error(`${there.name} has no MCP server ${name}: ${all.map((one) => one.name).join(", ") || "it has none"}`);
 }
 
-/** Why the person is not asked to open a closed server: it would be of no use yet, or its computer cannot be told which. */
-function whyNotAsked({ id, switchedOff, status }: McpServerInfo): string | undefined {
-  if (switchedOff) return "is switched off, and not open to agents on other computers";
-  if (status === "sign_in") return "needs the person to sign in, and is not open to agents on other computers";
-  return id === undefined ? "is not open to agents on other computers" : undefined;
+const settingsOf = ({ name }: OtherComputer): string => `Settings, MCP servers, under ${name}`;
+
+/** Why the person is not asked to open a closed server, which would be of no use yet, and what they have to do first. */
+function whyNotAsked(
+  { id, switchedOff, status }: McpServerInfo,
+  there: OtherComputer,
+): { is: string; todo: string } | undefined {
+  const where = `in Veynode's ${settingsOf(there)}`;
+  // Its computer cannot be told which one is meant.
+  if (id === undefined)
+    return {
+      is: "not open to agents on other computers",
+      todo: `Only the person can change that: ${where}, the menu beside it has "Open to agents on other computers"`,
+    };
+  const then = "Then do the same again, and they are asked in this chat to open it to you";
+  if (switchedOff) return { is: "switched off", todo: `The person has to switch it on ${where}. ${then}` };
+  if (status === "sign_in") return { is: "not signed in", todo: `The person has to sign in to it ${where}. ${then}` };
+  if (status === "failed")
+    return { is: "not working", todo: `The person sees why ${where}, and can connect it again there. ${then}` };
+  return undefined;
 }
 
-const openedIn = ({ name }: OtherComputer): string =>
-  `Only the person can change that: in Veynode's Settings, MCP servers, under ${name}, where the menu beside it has "Open to agents on other computers"`;
+/** What the agent wants of a server that is closed, for the person. Nobody knows yet whether it has that tool. */
+const wish = (tool: string | undefined): string => {
+  if (tool === undefined) return "see what there is in";
+  return TOOL_NAME.test(tool) ? `run \`${tool}\` of` : "run a tool of";
+};
+
+/** Fails with `late` after so long. */
+async function inTime<T>(work: Promise<T>, ms: number, late: string): Promise<T> {
+  const over = Promise.withResolvers<never>();
+  const timer = setTimeout(() => over.reject(new Error(late)), ms);
+  return await Promise.race([work, over.promise]).finally(() => clearTimeout(timer));
+}
 
 /** What covers all of a server that only reads and asks nobody else. */
 const readingWith = (server: Parameters<typeof idOfTool>[0], computer: string) => ({

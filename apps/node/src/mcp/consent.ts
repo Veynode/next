@@ -38,16 +38,18 @@ export type Need = {
 
 /** Agents give up a call after a minute. They are told before that, so that they know how it stands. */
 export const ANSWER_MS = 45_000;
-const DECLINED = "The person did not allow this. Do not ask again, go on without it";
+export const DECLINED = "The person did not allow this. Do not ask again, go on without it";
 /** They have not seen this one. */
 const DECLINED_BEFORE =
   "The person has just declined the same with something else in it, so they were not asked about this. Go on without it, or ask them in the chat";
+/** The yes was given, and its `does` goes on. */
+const BEING_DONE = "The person has allowed this, and it is being done. Do the same again to hear what came of it";
 /** They wrote the next prompt instead, or stopped the turn: that is no answer to it. */
 const CLOSED = "The question was closed before the person answered it. Go by what they say now";
 
 type Answer = "allowed" | "declined" | "closed";
-/** `id`: of the need that the person sees. */
-type Asked = { id: string; answer: Promise<Answer>; waiting: number; close: () => void };
+/** `id`: of the need that the person sees. `isDoing`: they said yes, and what that does is not over. */
+type Asked = { id: string; answer: Promise<Answer>; waiting: number; isDoing: boolean; close: () => void };
 
 /** What there is only one open question about. */
 const oneOf = ({ id, single, always }: Need): string => (single && always ? always.id : id);
@@ -86,6 +88,11 @@ export class Consent {
     return this.#allowances.has(id) || (this.isBypassed() && this.#bypassed.has(id));
   }
 
+  /** Whether a no to this holds. */
+  hasDeclined(id: string): boolean {
+    return this.#declined.has(id);
+  }
+
   /**
    * Passes when the person allows it, now or before. Calls beside each other wait for the same answer. `signal`: the
    * agent has given the call up, and an answer is not for that one any more.
@@ -117,6 +124,7 @@ export class Consent {
       asked.waiting--;
     });
     const isIt = asked.id === id;
+    if (answer === undefined && isIt && asked.isDoing) throw new Error(BEING_DONE);
     if (answer === undefined)
       throw new Error(
         isIt
@@ -138,7 +146,11 @@ export class Consent {
       ...(once === "always" ? [] : [{ optionId: "always", name: longer, kind: "allow_always" as const }]),
       { optionId: "no", name: "Decline", kind: "reject_once" },
     ];
-    const answer = ask(title, text, options, closing.signal, does)
+    const doIt = async () => {
+      asked.isDoing = true;
+      await does?.();
+    };
+    const answer = ask(title, text, options, closing.signal, does && doIt)
       .then((chosen): Answer => {
         if (chosen === undefined) return "closed";
         const isAllowed = chosen === "once" || (chosen === "always" && once !== "always");
@@ -150,7 +162,7 @@ export class Consent {
       .finally(() => this.#asking.get(oneOf(need)) === asked && this.#asking.delete(oneOf(need)));
     // Maybe nobody waits for it any more.
     answer.catch(() => {});
-    const asked: Asked = { id, answer, waiting: 0, close: () => closing.abort() };
+    const asked: Asked = { id, answer, waiting: 0, isDoing: false, close: () => closing.abort() };
     this.#asking.set(oneOf(need), asked);
     return asked;
   }

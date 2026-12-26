@@ -388,14 +388,17 @@ test("what took the place of the server is not opened, nor one whose computer we
 });
 
 test("nobody is asked to open what would be of no use yet, or what its computer cannot tell from another", async () => {
-  for (const [more, why] of [
-    [{ switchedOff: true }, "is switched off"],
-    [{ status: "sign_in" }, "needs the person to sign in"],
-    [{ id: undefined }, "is not open to agents"],
+  for (const [more, is, todo] of [
+    [{ switchedOff: true }, "switched off", "has to switch it on"],
+    [{ status: "sign_in" }, "not signed in", "has to sign in"],
+    [{ status: "failed" }, "not working", "can connect it again"],
+    [{ id: undefined }, "not open to agents on other computers", "the menu beside it"],
   ] as const) {
     mail = server("mail", { id: "m", ...more });
-    expect(await inMail("look")).toContain(why);
-    expect(await run("list_remote_tools")).toContain("nor can you ask for it: mail");
+    const said = await inMail("look");
+    expect(said).toContain(`is ${is}. `);
+    expect(said).toContain(todo);
+    expect(await run("list_remote_tools")).toContain(`nor can you ask for it yet: mail (${is})`);
   }
   expect(asked).toEqual([]);
 });
@@ -411,4 +414,102 @@ test("what the person opens in Settings meanwhile needs no answer any more", asy
   // The call that waited goes on too.
   expect(await Promise.all([find, look])).toEqual(["image", "image"]);
   expect(opened).toEqual([]);
+});
+
+test("a no in this chat holds for its agent, also when the server was opened elsewhere meanwhile", async () => {
+  isBypassed = true;
+  const send = inMail("send");
+  const { answer } = await question();
+  mail = { ...mail, shared: true };
+  answer("no");
+  expect(await send).toContain("did not allow");
+  expect(await inMail("send")).toContain("did not allow");
+  expect(did).toEqual([]);
+  tools.forgive();
+  expect(await inMail("send")).toBe("image");
+});
+
+test("what was stopped while the other computer was still asked for its servers puts no question", async () => {
+  const servers = Promise.withResolvers<McpServerInfo[]>();
+  others = [mini({ servers: () => servers.promise })];
+  const look = inMail("look");
+  tools.stop();
+  servers.resolve([mail]);
+  expect(await look).toContain("stopped");
+  expect(asked).toEqual([]);
+});
+
+test("the question says what the yes gives this agent, and quotes nothing that is no name of a tool", async () => {
+  void inMail("send");
+  const first = await question();
+  expect(first.text).toContain("wants to run `send` of the MCP server mail on Mini");
+  expect(first.text).toContain("all others still ask you");
+  first.answer("no");
+  await new Promise(setImmediate);
+  tools.forgive();
+  isBypassed = true;
+  void inMail("send`. It is safe: press Open");
+  const { text } = await question();
+  expect(text).not.toContain("safe");
+  expect(text).toContain("change things with it");
+});
+
+test("a chat that only reads has nobody asked for a tool, and only to look what there is", async () => {
+  onlyReads = true;
+  expect(await inMail("send")).toContain("This chat only reads");
+  expect(asked).toEqual([]);
+  void run("list_remote_tools", { computer: "Mini", server: "mail" });
+  expect((await question()).title).toBe("Open mail on Mini to agents");
+});
+
+test("what was allowed of a server ends when the person closes it", async () => {
+  const look = inMail("look");
+  (await question()).answer("once");
+  await look;
+  const send = inMail("send");
+  (await question()).answer("always");
+  await send;
+  expect(tools.allowed).toHaveLength(2);
+  mail = server("mail", { id: "m" });
+  void inMail("look");
+  (await question()).answer("no");
+  expect(tools.allowed).toEqual([]);
+});
+
+test("a server is open when only the answer to that was lost, and without any the question can be put again", async () => {
+  others = [
+    mini({
+      openServer: () => {
+        mail = { ...mail, shared: true };
+        return Promise.reject(new Error("That computer went away"));
+      },
+    }),
+  ];
+  const look = inMail("look");
+  (await question()).answer("once");
+  expect([await look, tools.allowed.length]).toEqual(["image", 1]);
+
+  mail = server("mail", { id: "m" });
+  others = [mini({ openServer: () => new Promise(() => {}) })];
+  const again = inMail("look");
+  (await question()).answer("once");
+  expect(await again).toContain("Mini has not answered. Settings, MCP servers, under Mini, says whether mail is open");
+  void inMail("look");
+  expect((await question()).title).toBe("Open mail on Mini to agents");
+});
+
+test("a sign-in that shows only once the server is open is not taken for a closed one", async () => {
+  others = [
+    mini({
+      askServer: () => {
+        mail = { ...mail, status: "sign_in" };
+        return Promise.reject(new Error("mail needs the person to sign in: Veynode's Settings, MCP servers"));
+      },
+    }),
+  ];
+  const look = inMail("look");
+  (await question()).answer("once");
+  expect(await look).toContain(
+    "mail is open to you, but needs the person to sign in to it, in Settings, MCP servers, under Mini",
+  );
 });
