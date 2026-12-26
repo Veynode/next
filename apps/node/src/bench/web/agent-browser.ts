@@ -1,6 +1,7 @@
 import { beginning } from "@veynode/protocol/printed";
 import type { Server, ServerWebSocket } from "bun";
 import { tmpdir } from "node:os";
+import { Script } from "node:vm";
 
 import { codeOf } from "../../programs";
 import type { BrowserEvent, Fields } from "./cdp";
@@ -56,7 +57,7 @@ const NOT_HERE = new Set([
 const NOT_AN_OPTION = new RegExp(
   `^(-p|--(${[
     "cdp|cdp-headers|auto-connect|session|session-name|namespace|profile|restore|state|provider|engine|executable-path",
-    "extension|args|proxy|config|headed|relaunch|allow-file-access|idle-timeout|capabilities|device|capture",
+    "extension|init-script|args|proxy|config|headed|relaunch|allow-file-access|idle-timeout|capabilities|device|capture",
   ].join("|")}))(=|$)`,
 );
 /** These say something of the program, and need no page. */
@@ -318,12 +319,7 @@ async function inPage({ reached, isFree }: Line, method: string, params: Fields,
       break;
     case "Page.addScriptToEvaluateOnNewDocument": {
       // It stays, and would run in whatever site comes next.
-      const origin = JSON.stringify(new URL(url).origin);
-      return await send(
-        method,
-        { ...params, source: `if (origin === ${origin}) {${String(params.source)}\n}` },
-        sessionId,
-      );
+      return await send(method, { ...params, source: scopedToOrigin(url, params.source) }, sessionId);
     }
   }
   if (/^(Browser|Storage|Extensions)\.|^Network\.clearBrowser|^Target\.(create|close|attach|expose)/.test(method))
@@ -336,4 +332,18 @@ function mustBeCookieOf(page: string, { url, domain }: Fields): void {
   const isIt = (host: string) => hostname === host || hostname.endsWith(`.${host}`);
   if (typeof url === "string" && new URL(url).hostname !== hostname) throw new Error("A cookie of another site");
   if (typeof domain === "string" && !isIt(domain.replace(/^\./, ""))) throw new Error("A cookie of another site");
+}
+
+/** Confines a document init script to the current page's origin, rejecting opaque origins and syntax breakouts. */
+function scopedToOrigin(url: string, source: unknown): string {
+  if (typeof source !== "string") throw new Error("Init script source must be a string");
+  const { origin } = new URL(url);
+  if (origin === "null") throw new Error("Init scripts are not allowed on pages without an origin");
+  // Parse as a standalone script so unbalanced braces or comments cannot break out of the origin guard.
+  try {
+    void new Script(source);
+  } catch {
+    throw new Error("Init script is not valid JavaScript");
+  }
+  return `if (globalThis.location?.origin === ${JSON.stringify(origin)}) (function () {\n${source}\n}).call(globalThis);`;
 }

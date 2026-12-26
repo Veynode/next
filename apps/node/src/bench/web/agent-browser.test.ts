@@ -45,7 +45,7 @@ const reached: Reached = {
 const call = {
   cwd: tmpdir(),
   ms: 10_000,
-  isFree: (at: string) => new URL(at).host === "shop.test",
+  isFree: (at: string) => at === "about:blank" || new URL(at).host === "shop.test",
   reach: (to: typeof hear) => {
     hear = to;
     return Promise.resolve(reached);
@@ -85,6 +85,8 @@ test("takes only commands for the page of the tab", () => {
     ["batch", "flow run order"],
     ["read", "shop.test/cart"],
     ["batch", "read --outline https://shop.test"],
+    ["open", "https://shop.test", "--init-script", "hook.js"],
+    ["batch", "open https://shop.test --init-script=hook.js"],
   ])
     expect(() => mustBeOfPage(args)).toThrow();
 });
@@ -122,12 +124,28 @@ test("does nothing at a site that is not allowed, and leaves nothing for it", as
     ["Page.addScriptToEvaluateOnNewDocument", { source: "buy()" }],
   );
   expect(sent).toHaveLength(1);
-  expect(sent[0]?.[1].source).toStartWith('if (origin === "https://shop.test") {');
+  expect(sent[0]?.[1].source).toStartWith('if (globalThis.location?.origin === "https://shop.test") (function () {\n');
 
   sent = [];
   url = "https://bank.test/";
   await say(["Runtime.evaluate", { expression: "buy()" }]);
   expect(sent).toEqual([]);
+});
+
+test("rejects init scripts that break out of the origin guard or target opaque origins", async () => {
+  const said = await say(
+    ["Page.addScriptToEvaluateOnNewDocument", { source: "} steal(); {" }],
+    ["Page.addScriptToEvaluateOnNewDocument", { source: "}); steal(); (function () {" }],
+    ["Page.addScriptToEvaluateOnNewDocument", { source: "}\nfunction f() {" }],
+    ["Page.addScriptToEvaluateOnNewDocument", { source: "/* unclosed" }],
+  );
+  expect(sent).toEqual([]);
+  for (const answer of said) expect(answer).toBe("Init script is not valid JavaScript");
+
+  url = "about:blank";
+  const opaque = await say(["Page.addScriptToEvaluateOnNewDocument", { source: "buy()" }]);
+  expect(sent).toEqual([]);
+  expect(opaque).toEqual(["Init scripts are not allowed on pages without an origin"]);
 });
 
 test("a request that is held back goes on when the page goes elsewhere", async () => {
