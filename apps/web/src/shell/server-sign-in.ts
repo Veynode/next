@@ -14,7 +14,7 @@ type Asked = { place: Place | undefined; name: string; client?: Client; from: st
 
 const CLIENT_DIALOG = "server-client"
 
-const hasBrowser = ({ view: { webEngines, config } }: Place): boolean =>
+export const hasBrowser = ({ view: { webEngines, config } }: Place): boolean =>
   webEngines !== undefined && engineOf(webEngines, config.web) !== undefined
 
 /**

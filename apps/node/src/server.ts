@@ -23,6 +23,7 @@ import {
   type ToldIcons,
   serverKey,
   serverOfKey,
+  type SignInPage,
 } from "@veynode/protocol";
 import { AccountClient, type Stream } from "@veynode/link";
 
@@ -35,6 +36,7 @@ import { IdleAgents } from "./acp/idle-agents";
 import type { KnownAgents } from "./acp/known-agents";
 import { LiveLog } from "./acp/live-log";
 import { callOf } from "./acp/outline";
+import { IN_TERMINAL, UNSEEN } from "./acp/own-sign-in";
 import { logAfter, logBefore, logFrom, pick } from "./acp/parts";
 import { toldState } from "./acp/session-state";
 import { partOf, pictureIn, withoutPictures } from "./acp/pictures";
@@ -636,10 +638,14 @@ export function serve(options: ServerOptions) {
     },
     "agent/store": () => agents.store(),
     "agent/size": ({ id }) => agents.size(id),
-    "agent/install": async ({ id }) => {
+    "agent/install": async ({ id, inTerminal }) => {
       const line = agents.find(id)?.install;
-      if (line !== undefined) return sessions.install(id, line);
+      if (inTerminal && line !== undefined) return sessions.install(id, line);
       await agents.install(id);
+      return null;
+    },
+    "agent/update": async ({ id }) => {
+      await sessions.update(id);
       return null;
     },
     "agent/add": async (params) => {
@@ -651,9 +657,32 @@ export function serve(options: ServerOptions) {
       return null;
     },
     "agent/sign_ins": ({ id }) => agents.signIns(id),
-    "agent/sign_in": async ({ id, way }, socket) => {
-      const line = await agents.signIn(id, way, (url) => send(socket, { event: "agent_sign_in", agent: id, url }));
+    "agent/sign_in": async ({ id, way, keys, goesOn }, socket) => {
+      const isAway = socket.data.remote !== undefined;
+      const onPage = (page: SignInPage) => send(socket, { event: "agent_sign_in", agent: id, ...page });
+      if (goesOn) {
+        await agents.going.join(id, onPage);
+        return null;
+      }
+      const isAdded = agents.find(id)?.isAdded;
+      if (way === undefined || (way === IN_TERMINAL && !isAdded)) {
+        agents.going.stop(id);
+        return sessions.signInWithItself(id, isAway);
+      }
+      if (way === UNSEEN && !isAdded) {
+        await sessions.signInUnseen(id, isAway, onPage);
+        return null;
+      }
+      const line = await agents.signIn(id, way, onPage, keys);
       return line === null ? null : sessions.signIn(id, line);
+    },
+    "agent/sign_in_code": ({ id, code }) => {
+      agents.going.give(id, code);
+      return null;
+    },
+    "agent/sign_in_stop": ({ id }) => {
+      agents.going.stop(id);
+      return null;
     },
     "session/create": (params, { data }) => {
       const session =

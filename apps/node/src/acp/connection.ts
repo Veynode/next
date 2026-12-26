@@ -14,7 +14,7 @@ import {
   type SessionUpdate,
 } from "@agentclientprotocol/sdk";
 import { MCP_MESSAGE_METHOD, type McpMessageParams, McpOverAcpProvider } from "@agentclientprotocol/sdk/unstable";
-import type { BackgroundTask } from "@veynode/protocol";
+import type { BackgroundTask, SignInPage } from "@veynode/protocol";
 
 import { version } from "../../package.json";
 import type { AgentKeeper } from "./agent-keeper";
@@ -44,7 +44,7 @@ export type AgentHandlers = {
   /** How many more tasks it has. */
   onUnlisted?: (now: Unlisted) => void;
   /** The page on which the person signs in, which it opens itself in the browser here. */
-  onSignInPage?: (url: string) => void;
+  onSignInPage?: (page: SignInPage) => void;
   /** The process is gone, whoever ended it. */
   onExit: () => void;
 };
@@ -129,10 +129,16 @@ export async function connectAgent(
       if (message.tasks) handlers.onTasks?.(sessionId, tasksOf(message.tasks));
     })
     .onNotification(SIGN_IN_PAGE, { parse: (params) => params as { authUrl?: string } }, ({ params }) => {
-      if (params.authUrl && /^https?:/.test(params.authUrl)) handlers.onSignInPage?.(params.authUrl);
+      if (params.authUrl && /^https?:/.test(params.authUrl)) handlers.onSignInPage?.({ url: params.authUrl });
     })
     .onRequest(methods.client.session.requestPermission, ({ params }) => handlers.onPermission(params))
-    .onRequest(methods.client.elicitation.create, ({ params }) => handlers.onQuestion(params))
+    .onRequest(methods.client.elicitation.create, ({ params }) => {
+      if (params.mode !== "url" || !handlers.onSignInPage) return handlers.onQuestion(params);
+      const { url, message } = params;
+      if (typeof url !== "string" || !/^https?:/.test(url)) return { action: "decline" };
+      handlers.onSignInPage({ url, words: message });
+      return { action: "accept" };
+    })
     .onRequest(MCP_MESSAGE_METHOD, { parse: (params) => params as McpMessageParams }, provider.handleRequest)
     .connect({
       writable,
@@ -175,7 +181,8 @@ export async function connectAgent(
         clientInfo: { name: "veynode", title: "Veynode", version },
         // No `fs` and no `terminal`: the agent is on the same computer and uses its own.
         clientCapabilities: {
-          elicitation: { form: {} },
+          // Else some show neither the address of their page nor the code for it.
+          elicitation: { form: {}, ...(handlers.onSignInPage && { url: {} }) },
           // The others are signed in to in their own program, as `signIn` says.
           ...(program.isAdded && { auth: { terminal: true } }),
           session: { compaction: {}, configOptions: { boolean: {} }, notices: {}, ...GOES_BACK },
@@ -220,7 +227,9 @@ async function reachAgent(program: AgentProgram, cwd: string, keeping: Keeping |
   }
   // What it needs may have to come first, and nobody waits for that who has stopped it.
   await checkAgent(program);
-  const start = { command: program.command(), cwd, env: { ...environment(), ...(await program.env?.()) } };
+  // First: it gets what the command names.
+  const own = await program.env?.();
+  const start = { command: program.command(), cwd, env: { ...environment(), ...own } };
   if (!keeping) return { process: startAgent(start), held: undefined };
   const process = await keeping.keeper.start(start).catch((error: Error) => {
     console.warn(`${program.name} ends with this node:`, error.message);

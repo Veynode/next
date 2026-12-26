@@ -1292,6 +1292,13 @@ test("where a sign-in has run out its program signs in beside the chat, and the 
     await written("signed");
     expect(readFileSync(join(home, "signed"), "utf8")).toBe("auth login\n");
     expect(starts).toBe(1);
+    rmSync(join(home, "signed"));
+    const itself = (await ask("agent/sign_in", { id: "fake" }))!;
+    expect(itself).toMatchObject({ title: "Sign in to Fake", signsInTo: "fake" });
+    const { terminal } = (await ask("session/open", { sessionId: itself.id, after: 0 })).state;
+    const grid = { channel: 2, after: 0, cols: 80, rows: 24 };
+    await ask("terminal/open", { sessionId: itself.id, tabId: terminal!.id, ...grid });
+    await written("signed");
     await ask("session/retry", { sessionId });
     await entry("turn_end");
     expect(starts).toBe(2);
@@ -2781,7 +2788,7 @@ test("a session can be a terminal that starts an agent's own program once, and i
     expect({ agent, title }).toEqual({ agent: undefined, title: "Fake" });
     const got = join(home, "got");
     program.install = `echo one >> '${got}'`;
-    const toInstall = (await page.ask("agent/install", { id: "fake" }))!;
+    const toInstall = (await page.ask("agent/install", { id: "fake", inTerminal: true }))!;
     expect(toInstall.title).toBe("Install Fake");
     const { terminal } = (await page.ask("session/open", { sessionId: toInstall.id, after: 0 })).state;
     const itsGrid = { channel: 2, after: 0, cols: 200, rows: 30 };
@@ -2792,7 +2799,7 @@ test("a session can be a terminal that starts an agent's own program once, and i
     await eventually(() => existsSync(got) && readFileSync(got, "utf8") !== "");
     expect(readFileSync(got, "utf8")).toBe("one two\n");
     // The page has Run for it, and hears when it is over.
-    expect((await page.ask("agent/install", { id: "fake" }))!.id).toBe(toInstall.id);
+    expect((await page.ask("agent/install", { id: "fake", inTerminal: true }))!.id).toBe(toInstall.id);
     const installing = (runs: true | undefined, since: number) =>
       page.until((m) => {
         if (!("event" in m) || m.event !== "session" || m.session.id !== toInstall.id) return undefined;
@@ -2838,7 +2845,7 @@ test("an install goes on over a restart of the node, and nothing that runs once 
     program.install = `touch '${begun}'; until [ -f '${gate}' ]; do sleep 0.05; done; touch '${got}'`;
     program.installed = () => existsSync(got);
     const page = await browser();
-    const { id: sessionId } = (await page.ask("agent/install", { id: "fake" }))!;
+    const { id: sessionId } = (await page.ask("agent/install", { id: "fake", inTerminal: true }))!;
     const tabId = (await page.ask("session/open", { sessionId, after: 0 })).state.terminal!.id;
     const grid = { after: 0, cols: 200, rows: 30 };
     await page.ask("terminal/open", { sessionId, tabId, channel: 1, ...grid });

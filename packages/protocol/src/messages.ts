@@ -10,6 +10,7 @@ import type {
   Agent,
   AgentInfo,
   AgentSignIn,
+  SignInPage,
   Bench,
   ContextReport,
   GlobalTabs,
@@ -33,10 +34,13 @@ export type Results = {
   "agent/store": StoreAgent[];
   "agent/size": number | null;
   "agent/install": Session | null;
+  "agent/update": null;
   "agent/add": null;
   "agent/remove": null;
   "agent/sign_ins": AgentSignIn[];
   "agent/sign_in": Session | null;
+  "agent/sign_in_code": null;
+  "agent/sign_in_stop": null;
   "session/create": Session;
   /** With `earlier` the entries are not all after `after`: a page has nothing before them now. */
   "session/open": { state: SessionState } & LogPart;
@@ -317,7 +321,7 @@ export type NodeMessage =
   /** Those that are installed, after one came or went. */
   | { event: "agents"; agents: Agent[]; removedAgents: Agent[] }
   /** The page on which the person signs in to an agent, as `agent/sign_in` asked. */
-  | { event: "agent_sign_in"; agent: string; url: string }
+  | ({ event: "agent_sign_in"; agent: string } & SignInPage)
   | { event: "servers"; servers: McpServerInfo[] }
   | { event: "config"; config: Config }
   | { event: "update"; update: Update }

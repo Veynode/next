@@ -29,6 +29,7 @@ import { useOpenPicture } from "../bench/chat/PictureOverlay"
 import { useConfigure } from "../bench/chat/use-configure"
 import { useMentions } from "../bench/chat/use-mentions"
 import { AgentsToGet } from "./AgentsToGet"
+import { FirstStep } from "./FirstStep"
 import { TerminalStart } from "./TerminalStart"
 
 const RECENT = 5
@@ -205,6 +206,7 @@ function StartOn({ place, like, wanted, chosen, onKind, children }: StartOnProps
             <h2 className="max-w-full text-[22px] leading-[30px] font-semibold text-balance wrap-anywhere">
               {titleOf(agent ? "chat" : "terminal", cwd)}
             </h2>
+            {agent && <FirstStep place={place} agent={agent} />}
             {/* It comes later than the rest, which stays where it is. */}
             {phone && <div className="-mt-2 flex h-9 items-center">{earlier}</div>}
           </div>

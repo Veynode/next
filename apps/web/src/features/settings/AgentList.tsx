@@ -4,11 +4,11 @@ import { Button, DropdownMenuItem, Spinner } from "@veynode/ui"
 import { PlusIcon, TriangleAlertIcon } from "lucide-react"
 
 import { useNodes } from "../../data/node"
-import { type Place, placeKey } from "../../data/nodes"
+import type { Place } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { AgentIcon } from "../../shell/AgentIcon"
 import { takeAway } from "../../shell/take-away"
-import { agentsQuery } from "../agents/queries"
+import { agentsQuery, useAgentSignIn, useAgentUpdate } from "../../shell/agent-sign-in"
 import { useInstall } from "../agents/use-install"
 import { AddTo, PerComputer } from "./PerComputer"
 import { Row, RowActions, Rows } from "./Rows"
@@ -62,41 +62,67 @@ function Agents({ place }: { place: Place }) {
 }
 
 function AgentRow({ place, agent }: { place: Place; agent: AgentInfo }) {
-  const { id, name, version, installed, installs, signedIn, signIn, added } = agent
-  const navigator = useAppNavigator()
-  const { install, canInstall } = useInstall(place)
-  const openSignIn = () => navigator.openOverlay("agent-sign-in", { param: `${id}:${placeKey(place)}` })
+  const { id, name, version, installed, installs, signedIn, signIn, signsIn, updates, tooOld, added } = agent
+  const { install, isInstalling, canInstall } = useInstall(place, agent)
+  const own = useAgentSignIn(place)
+  const { update, isUpdating } = useAgentUpdate(place, id)
+  const mustUpdate = tooOld === true && updates === true
+  const canSignIn = added !== undefined || signsIn === true
+  // First the one, then the other.
+  const toDo = mustUpdate || isUpdating ? "update" : canSignIn && signedIn === false ? "signIn" : undefined
+  const openSignIn = () => own.signIn(id)
   return (
     <Row
       icon={<AgentIcon agent={id} size="row" />}
       name={name}
-      value={installed ? version : !installs && "Not installed"}
-      problem={signedIn === false && !added && "Not signed in"}
+      detail={installed && version}
+      value={!installed && !installs && "Not installed"}
+      problem={tooOld ? !mustUpdate && "Too old" : signedIn === false && !canSignIn && "Not signed in"}
       // What is between backticks is to be typed.
-      reason={signIn.split("`").map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part))}
+      reason={
+        tooOld
+          ? `Veynode needs a newer version of ${name}.`
+          : signIn.split("`").map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part))
+      }
     >
       {installs && (
         <Button
           size="sm"
           variant="outline"
           aria-label={`Install ${name}`}
+          busy={isInstalling}
           disabled={!canInstall}
-          onClick={() => install(id)}
+          onClick={install}
         >
           Install
         </Button>
       )}
-      {added && signedIn === false && (
-        <Button size="sm" variant="outline" aria-label={`Sign in to ${name}`} onClick={openSignIn}>
+      {toDo === "update" && (
+        <Button size="sm" variant="outline" aria-label={`Update ${name}`} busy={isUpdating} onClick={update}>
+          Update
+        </Button>
+      )}
+      {toDo === "signIn" && (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={own.isPending}
+          aria-label={`Sign in to ${name}`}
+          onClick={openSignIn}
+        >
           Sign in
         </Button>
       )}
-      {added && (
+      {/* While there is something to do, its button is at the end, as Install is. */}
+      {(added || (!toDo && (canSignIn || updates))) && (
         <RowActions of={name}>
-          {signedIn !== false && <DropdownMenuItem onClick={openSignIn}>Sign in</DropdownMenuItem>}
-          <DropdownMenuItem variant="destructive" onClick={() => takeAway("agent", id, name, place.node)}>
-            Remove
-          </DropdownMenuItem>
+          {updates && <DropdownMenuItem onClick={update}>Update</DropdownMenuItem>}
+          {canSignIn && !toDo && <DropdownMenuItem onClick={openSignIn}>Sign in</DropdownMenuItem>}
+          {added && (
+            <DropdownMenuItem variant="destructive" onClick={() => takeAway("agent", id, name, place.node)}>
+              Remove
+            </DropdownMenuItem>
+          )}
         </RowActions>
       )}
     </Row>

@@ -10,7 +10,7 @@ import { useAppNavigator } from "../../navigation"
 import { AgentIcon, AgentMark } from "../../shell/AgentIcon"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { startWith } from "../../shell/new-chat"
-import { agentsQuery } from "../agents/queries"
+import { agentsQuery } from "../../shell/agent-sign-in"
 import { KnownAgentButton } from "./KnownAgentButton"
 import { isKnown, makerOf } from "./known-agents"
 import { Facts } from "./parts"
@@ -47,7 +47,7 @@ function Known({ agent: { id, name, installed }, there }: { agent: AgentInfo; th
       </div>
       {!(installed && there.length === 1) && (
         <p className="text-sm text-muted-foreground">
-          Install opens a terminal with the command of its maker. It runs once you press Run there.
+          Install runs the command of its maker on that computer, with all your rights there.
         </p>
       )}
     </>
@@ -148,7 +148,7 @@ const inMegabytes = (bytes: number) => (bytes < 1e6 ? "Less than 1 MB" : `${Math
 function Install({ place, id, isOnly }: { place: Place; id: string; isOnly: boolean }) {
   const { data, error, refetch } = useQuery(storeQuery(place))
   const agent: StoreAgent | undefined = data?.find((one) => one.id === id)
-  const { install, isInstalling } = useInstallAgent(place, { id })
+  const { install, isInstalling } = useInstallAgent(place, { id, installed: agent?.installed })
   const navigator = useAppNavigator()
   const { version, installed, canInstall = false } = agent ?? {}
   const isCurrent = installed !== undefined && installed === version

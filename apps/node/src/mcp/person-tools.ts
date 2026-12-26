@@ -198,9 +198,9 @@ function archiveChats(house: House): OwnTool {
     name: "archive_chats",
     title: "Archive chats",
     description:
-      "Archives chats, or takes them back from there. Nothing is lost by it, and a chat comes back by itself when " +
-      "something happens in it. One that works or waits for the person cannot be archived, and so not this one; neither " +
-      "can a terminal.",
+      "Archives chats, or takes them back from there. Their tabs are closed and come back with them, but what runs in " +
+      "their terminals ends. A chat comes back by itself when something happens in it. One that works or waits for " +
+      "the person cannot be archived, and so not this one; neither can a terminal.",
     reads: false,
     input: z.object({
       chats: ids.max(MOST_CHATS),
@@ -587,12 +587,23 @@ function installAgent({ agents, consent, ask }: House): OwnTool {
     title: "Install an agent",
     description:
       "Gets a coding agent from the public registry of ACP, or its newer version, after the person said yes. They can then " +
-      "have chats with it. Some come by a command of their maker's, which it then says. With words that are no agent's " +
-      "name it says which there are.",
+      "have chats with it. With words that are no agent's name it says which there are.",
     reads: false,
     input: z.object({ agent: words(100).describe("Its name or id, or words to look for: gemini") }),
     run: async ({ agent }) => {
       const until = Date.now() + INSTALL_MS;
+      const get = async ({ id, name }: { id: string; name: string }, asks: string, what: string, words: string) => {
+        if (!agents.isInstalling(id))
+          await consent.get(ask, { id: asks, title: `${what} ${name}`, text: words, once: "always" });
+        const doing = agents.install(id);
+        // Nobody may be waiting for it any more.
+        doing.catch(() => {});
+        const late = Promise.withResolvers<"late">();
+        const timer = setTimeout(() => late.resolve("late"), Math.max(until - Date.now(), 0));
+        const how = await Promise.race([doing, late.promise]).finally(() => clearTimeout(timer));
+        if (how === "late") return `${name} is still on its way. Call this again to wait for it`;
+        return `${name} is installed. The person chooses it in a new chat; if it wants a sign-in, that is in Settings, Agents`;
+      };
       const text = agent.toLowerCase();
       const isIt = ({ id, name }: { id: string; name: string }) =>
         id.toLowerCase() === text || name.toLowerCase() === text;
@@ -600,7 +611,7 @@ function installAgent({ agents, consent, ask }: House): OwnTool {
       const known = builtIn.find(isIt);
       if (known?.isHere) return `${known.name} is here already`;
       if (known?.install)
-        return `The person installs ${known.name} themself, with the command of its maker. Give it to them with offer_command: ${known.install}`;
+        return await get(known, `install ${known.id}`, "Install", `With the command of its maker: ${known.install}`);
       const store = await agents.store();
       const one = store.find(isIt);
       if (!one) {
@@ -616,21 +627,8 @@ function installAgent({ agents, consent, ask }: House): OwnTool {
       const { id, name, by, version, installed, canInstall } = one;
       if (installed === version) return `${name} ${version} is here already`;
       if (!canInstall) throw new Error(`${name} has nothing to install for this computer`);
-      if (!agents.isInstalling(id))
-        await consent.get(ask, {
-          id: `install ${id} ${version}`,
-          title: `${installed ? "Update" : "Install"} ${name}`,
-          text: `${name} ${version}${by && ` by ${by}`}, from the public registry of agents. It runs on this computer as you.`,
-          once: "always",
-        });
-      const doing = agents.install(id);
-      // Nobody may be waiting for it any more.
-      doing.catch(() => {});
-      const late = Promise.withResolvers<"late">();
-      const timer = setTimeout(() => late.resolve("late"), Math.max(until - Date.now(), 0));
-      const how = await Promise.race([doing, late.promise]).finally(() => clearTimeout(timer));
-      if (how === "late") return `${name} is still on its way. Call this again to wait for it`;
-      return `${name} is installed. The person chooses it in a new chat; if it wants a sign-in, that is in Settings, Agents`;
+      const from = `${name} ${version}${by && ` by ${by}`}, from the public registry of agents. It runs on this computer as you.`;
+      return await get(one, `install ${id} ${version}`, installed ? "Update" : "Install", from);
     },
   });
 }

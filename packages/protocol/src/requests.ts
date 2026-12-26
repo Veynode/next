@@ -163,10 +163,12 @@ const requestSchemas = {
   "agent/size": z.object({ id: z.string() }),
   /**
    * Gets one of them, or its newer version, and tries whether it starts: null, when it is there. One that Veynode knows
-   * by itself is not among them: the answer is a session that is a terminal, where what installs it stands behind the
-   * prompt, for the person to start.
+   * by itself comes with the command of its maker, which nobody sees run. `inTerminal`: the answer is a session that is
+   * a terminal, where that command stands behind the prompt, for the person to start.
    */
-  "agent/install": z.object({ id: z.string() }),
+  "agent/install": z.object({ id: z.string(), inTerminal: z.boolean().optional() }),
+  /** The own program of one that `updates` gets its newest version. It answers when that is there. */
+  "agent/update": z.object({ id: z.string() }),
   /** A program of the person's own that speaks ACP on its standard input and output. It is kept if it starts. */
   "agent/add": z.object({ name: agentName, command: z.string().trim().min(1).max(4000), env: pairs }),
   /** One that was installed or added. Its chats stay. */
@@ -174,9 +176,21 @@ const requestSchemas = {
   "agent/sign_ins": z.object({ id: z.string() }),
   /**
    * `way`: one of `agent/sign_ins`. In a terminal it answers with the session that is one. In a browser it answers when
-   * the person is signed in; `agent_sign_in` tells the page's address, where the agent does.
+   * the person is signed in; `agent_sign_in` tells the page's address, where it is known. With a key it is given `keys`,
+   * by the names of its `variables`: it answers once the agent takes them, and has them from then on.
+   * Without `way` the agent's own program does it in a terminal, for one that `signsIn`.
    */
-  "agent/sign_in": z.object({ id: z.string(), way: z.string() }),
+  "agent/sign_in": z.object({
+    id: z.string(),
+    way: z.string().optional(),
+    keys: pairs.optional(),
+    /** The one in a browser that was begun before the connection was lost, and none anew. */
+    goesOn: z.boolean().optional(),
+  }),
+  /** What the page gave the person for the agent, where `agent_sign_in` said `takesCode`. */
+  "agent/sign_in_code": z.object({ id: z.string(), code: z.string().trim().min(1).max(4000) }),
+  /** The person does not want to sign in after all. */
+  "agent/sign_in_stop": z.object({ id: z.string() }),
   /**
    * A session to be: its agent starts, so that it says what it can be set to. Only this connection knows of
    * it, and it goes with the connection or when the connection creates another, until its first prompt makes

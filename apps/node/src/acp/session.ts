@@ -1688,7 +1688,9 @@ export class AgentSession extends BaseSession implements Correspondent {
       ...why,
       ...(why.kind === "sign_in" && { advice }),
       ...(wantsSignIn(why) &&
-        (canSignIn ? { canSignIn } : signInLineOf(this.#program) !== undefined && { signsInTo: id })),
+        (canSignIn
+          ? { canSignIn, ...(this.#program.hasKey?.() && { hasKey: true as const }) }
+          : signInLineOf(this.#program) !== undefined && { signsInTo: id })),
     };
     this.log({ type: "error", message: sentenceOf(failure), failure });
     if (failure.kind === "limit") this.#later.limited(failure.resetsAt);

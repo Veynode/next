@@ -1,4 +1,4 @@
-import type { Params, PromptContent, ScheduledTask, Session } from "@veynode/protocol";
+import type { Params, PromptContent, ScheduledTask, Session, SignInPage } from "@veynode/protocol";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, sep } from "node:path";
@@ -6,13 +6,14 @@ import { isAbsolute, join, sep } from "node:path";
 import { nextTitle } from "../bench/terminals";
 import { plainPath } from "../programs";
 import type { SessionRecord, SessionStore } from "../store/session-store";
-import { type AgentProgram, isInTerminal, lineOf, signInLineOf } from "./agents";
+import { type AgentProgram, isInTerminal, lineOf, signInLineOf, updateAgent } from "./agents";
 import { type Around, isBusy, type SessionListener } from "./base-session";
 import { Global } from "./global";
 import type { Told } from "./history";
 import type { KnownAgents } from "./known-agents";
 import { Letters } from "./letters";
 import { AgentSession, type Offer, type Start } from "./session";
+import { signInItself } from "./own-sign-in";
 import { searchChats } from "./search";
 import { modelsIn, onlyReading, readsNever, type Setting } from "./session-state";
 import { TerminalSession } from "./terminal-session";
@@ -431,6 +432,41 @@ export class Sessions {
 
   #nameOf(agent: string): string {
     return this.#around.agents.find(agent)?.name ?? agent;
+  /** Its own program updates it. A page where a chat is to begin with it then hears what that can be set to. */
+  async update(agent: string): Promise<void> {
+    await updateAgent(this.#programOf(agent));
+    this.#begunAnew(agent);
+  }
+
+  /** The same for one that somebody has signed in to, with nothing to see but the page for that. */
+  async signInUnseen(agent: string, isAway: boolean, onPage: (page: SignInPage) => void): Promise<void> {
+    const program = this.#programOf(agent);
+    await this.#agents.going.run(agent, isAway ? "away" : "here", onPage, (told) =>
+      signInItself(program, isAway, told),
+    );
+    this.#begunAnew(agent);
+  }
+
+  #begunAnew(agent: string): void {
+    for (const session of this.#sessions.values()) {
+      if (!(session instanceof AgentSession) || session.session.agent !== agent) continue;
+      session.agentChanged();
+      if (session.draft) session.prepare();
+    }
+  }
+
+  /** The same with the agent's own program. `isAway`: for somebody who is not at this computer. */
+  signInWithItself(agent: string, isAway: boolean): Session {
+    return this.signIn(agent, this.#signInLine(agent, isAway));
+  }
+
+  #signInLine(agent: string, isAway: boolean): string {
+    const program = this.#programOf(agent);
+    const line = signInLineOf(program, isAway);
+    if (line === undefined) throw new Error(`Nobody knows here how to sign in to ${program.name}`);
+    return `${line}\r`;
+  }
+
   }
 
   /** A session that is a terminal, with a line typed into it. */
@@ -482,10 +518,7 @@ export class Sessions {
       const { instead, signsInTo } = params;
       if (signsInTo === undefined)
         return terminals.add(instead, params.for === "browser" ? this.#around.web.allowing : undefined);
-      const program = this.#programOf(signsInTo);
-      const line = signInLineOf(program, isAway);
-      if (line === undefined) throw new Error(`Nobody knows here how to sign in to ${program.name}`);
-      return terminals.add(instead, `${line}\r`);
+      return terminals.add(instead, this.#signInLine(signsInTo, isAway));
     }
     if (params.kind === "chat") return this.openSide(params.sessionId, params);
     const show = (appId: string, instead?: string) =>

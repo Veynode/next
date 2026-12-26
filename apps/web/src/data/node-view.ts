@@ -11,6 +11,7 @@ import {
   type Running,
   type ScheduledTask,
   type Session,
+  type SignInPage,
   type Update,
   type WebEngines,
 } from "@veynode/protocol"
@@ -36,7 +37,7 @@ export type NodeView = {
   /** Those whose chats are still there. */
   removedAgents: Agent[]
   /** By agent: the page on which the person signs in to it, while they do. */
-  signInPages: Record<string, string>
+  signInPages: Record<string, SignInPage>
   /** The newest first, without `sides`. */
   sessions: Session[]
   /** Those that are in no list: the side chats, and the runs of scheduled tasks. */
@@ -151,7 +152,7 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
     case "agents":
       return { agents: event.agents, removedAgents: event.removedAgents }
     case "agent_sign_in":
-      return { signInPages: { ...known.signInPages, [event.agent]: event.url } }
+      return { signInPages: { ...known.signInPages, [event.agent]: event } }
     case "servers":
       return { servers: event.servers }
     case "global":

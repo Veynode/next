@@ -49,6 +49,7 @@ test("a model that needs an account is told apart from other errors by what the 
   const needed = said("You need to sign in to use this model.");
   expect(needed).toMatchObject({ kind: "other", words: "You need to sign in to use this model." });
   expect(wantsSignIn(needed)).toBe(true);
+  expect(wantsSignIn(said("401 token expired or incorrect"))).toBe(true);
   expect(wantsSignIn(said("Invalid design input"))).toBe(false);
 });
 

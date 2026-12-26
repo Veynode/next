@@ -5,14 +5,14 @@ import { Button, DialogDescription, DialogHeader, DialogTitle, Input, Textarea, 
 import { useRef, useState } from "react"
 
 import { useNodes } from "../../data/node"
-import { type Place, placeKey } from "../../data/nodes"
+import type { Place } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { Labeled } from "../../shell/Labeled"
 import { Missing } from "../../shell/Missing"
 import { usePlaceOf } from "../../shell/use-place-of"
 import { useShake } from "../../shell/use-shake"
-import { agentsQuery } from "../agents/queries"
-import { pairsOf } from "./pairs"
+import { agentsQuery, signInParam } from "../../shell/agent-sign-in"
+import { pairsOf } from "../../shell/pairs"
 
 const field = { autoCapitalize: "none", autoCorrect: "off", spellCheck: false } as const
 
@@ -62,8 +62,7 @@ function AgentForm({ place, close }: { place: Place; close: () => void }) {
       {
         onSuccess: (agent) => {
           if (agent?.signedIn !== false) return close()
-          const param = `${agent.id}:${placeKey(place)}`
-          navigator.openOverlay("agent-sign-in", { param, replace: true })
+          navigator.openOverlay("agent-sign-in", { param: signInParam(place, agent.id, "new"), replace: true })
         },
       },
     )

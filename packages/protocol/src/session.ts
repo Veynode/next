@@ -27,7 +27,13 @@ export type AgentInfo = Agent & {
   signedIn?: boolean | undefined;
   /** How to sign in, in a terminal. */
   signIn: string;
-  /** It is not installed, and `agent/install` opens a terminal with what installs it. */
+  /** Its own program does that: `agent/sign_in` without a `way` opens a terminal with it. */
+  signsIn?: true | undefined;
+  /** It can update itself: `agent/update`. */
+  updates?: true | undefined;
+  /** Veynode does not work with a version this old. */
+  tooOld?: true | undefined;
+  /** It is not installed, and `agent/install` gets it with the command of its maker. */
   installs?: true | undefined;
   /** The person got it from the Marketplace, or added a program of their own. Then it can be removed, and `agent/sign_in` works. */
   added?: "store" | "own" | undefined;
@@ -46,8 +52,29 @@ export type StoreAgent = Pick<Agent, "id" | "name" | "icon"> & {
   canInstall: boolean;
 };
 
-/** A way to sign in to an agent. `browser`: the agent opens a page in the browser of its computer. */
-export type AgentSignIn = { id: string; name: string; detail?: string | undefined; place: "terminal" | "browser" };
+/** A way to sign in to an agent, of several the first is the one to take. `browser`: the agent opens a page in the browser of its computer. `key`: with a key. */
+export type AgentSignIn = {
+  id: string;
+  name: string;
+  detail?: string | undefined;
+  place: "terminal" | "browser" | "key";
+  /** What it wants for `key`. None: nobody knows what they are called. `isPlain`: it is no secret. */
+  variables?: { name: string; label?: string | undefined; isPlain?: true; isOptional?: true }[] | undefined;
+  /** As nearly everybody does it: it begins without a question. */
+  isUsual?: true | undefined;
+  /** The agent has a key from this one. */
+  isUsed?: true | undefined;
+};
+
+/** Where the person signs in to an agent. `words`: what it says of that. */
+export type SignInPage = {
+  url: string;
+  words?: string | undefined;
+  /** To be written there. */
+  code?: string | undefined;
+  /** The page may give one, for `agent/sign_in_code`. */
+  takesCode?: true | undefined;
+};
 
 /** `waiting`: it asked something and goes on once the person answers. */
 export type SessionStatus = "idle" | "running" | "waiting";
@@ -498,6 +525,8 @@ export type Failure = {
   advice?: string | undefined;
   /** Nobody is signed in, or the model needs it, and `agent/sign_in` can change that. */
   canSignIn?: true | undefined;
+  /** The person gave the agent a key: that may be a wrong one. */
+  hasKey?: true | undefined;
   /** The same, but for the agent with this id a terminal beside the chat does it (`bench/open`). */
   signsInTo?: string | undefined;
   /** When there is more of what is used up. */

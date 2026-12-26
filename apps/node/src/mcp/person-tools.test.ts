@@ -183,15 +183,17 @@ test("does not say that it changed a setting it does not know", async () => {
   }
 });
 
-test("an agent that Veynode knows by itself is here, or has a command for the person to run", async () => {
-  const { call, asked } = setup();
+test("an agent that Veynode knows by itself is here, or comes with the command its maker has for it", async () => {
+  const { call, asked, did, installing } = setup();
   expect((await call("install_agent", { agent: "claude code" })).text).toBe("Claude Code is here already");
-  expect((await call("install_agent", { agent: "codex" })).text).toContain("get codex");
   expect((await call("install_agent", { agent: "cod" })).text).toBe(
     "Which of these: Claude Code (claude), Codex (codex)",
   );
   expect((await call("install_agent", { agent: "what" })).text).toContain("Codex (codex), Gemini CLI (gemini)");
   expect(asked).toEqual([]);
+  installing.resolve();
+  expect((await call("install_agent", { agent: "codex" })).text).toStartWith("Codex is installed");
+  expect([asked, did]).toEqual([["Install Codex: With the command of its maker: get codex"], ["install codex"]]);
 });
 
 test("installs an agent once, after the person said yes", async () => {

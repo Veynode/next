@@ -132,6 +132,8 @@ export type NoticeItem = Base & {
   /** When there is more of what is used up. */
   /** The person can sign in to the agent from here. */
   canSignIn?: true | undefined
+  /** With another key than it has. */
+  hasKey?: true | undefined
   signsInTo?: string | undefined
   /** Another model may work. */
   needsModel?: true | undefined

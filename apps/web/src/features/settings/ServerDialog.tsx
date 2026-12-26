@@ -21,7 +21,7 @@ import { Missing } from "../../shell/Missing"
 import { useServerSignIn } from "../../shell/server-sign-in"
 import { usePlaceOf } from "../../shell/use-place-of"
 import { useShake } from "../../shell/use-shake"
-import { changedPairs, keptPairs, pairsOf } from "./pairs"
+import { changedPairs, keptPairs, pairsOf } from "../../shell/pairs"
 
 const field: ComponentProps<"input"> = {
   autoCapitalize: "none",

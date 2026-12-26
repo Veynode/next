@@ -6,7 +6,7 @@ import { devNull, homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { answerOf, besideCode, find, isInstalled, isWindows, quoted, withSearchPath } from "../programs";
+import { answerOf, besideCode, find, isInstalled, isWindows, quoted, shell, withSearchPath } from "../programs";
 import { antigravityQuota } from "./antigravity-quota";
 import type { Bridge } from "./bridge";
 import { type ClaudeContext, readClaudeContext } from "./claude-context";
@@ -28,9 +28,13 @@ export type AgentProgram = Agent & {
   signIn: string;
   /**
    * What its own program is given for that. `away`: by whoever is not at this computer, where a page that leads back to
-   * it cannot be opened.
+   * it cannot be opened. `unseen`: it does without a terminal, says the address of its page, and takes a code as a line.
    */
-  signInWith?: { here: string; away?: string };
+  signInWith?: { here: string; away?: string; unseen?: true };
+  /** Whether the person gave it a key here. */
+  hasKey?: () => boolean;
+  /** What its own program is given to update itself. */
+  updateWith?: string;
   /** What installs it for this account, as its maker's own page has it. It needs nothing that may not be there, as npm. */
   install?: string;
   /** The agent's own program, where `command` is an adapter of it. */
@@ -122,11 +126,15 @@ const adapter = (
   };
 };
 
+export const isTooOld = ({ oldest }: AgentProgram, version: string | undefined): boolean =>
+  oldest !== undefined && version !== undefined && Bun.semver.order(version, oldest) < 0;
+
 /** Throws what keeps an agent from working here, in words for the person. */
-export async function checkAgent({ name, installed, oldest, version }: AgentProgram): Promise<void> {
+export async function checkAgent(program: AgentProgram): Promise<void> {
+  const { name, installed, oldest, version } = program;
   if (installed?.() === false) throw new Error(`${name} is not installed on this computer. Install it first.`);
   const has = oldest && (await version?.());
-  if (has && Bun.semver.order(has, oldest) < 0)
+  if (isTooOld(program, has))
     throw new Error(`${name} ${has} is too old for Veynode. Update it to ${oldest} or newer.`);
 }
 
@@ -167,6 +175,65 @@ export function signInLineOf(program: AgentProgram, isAway = false): string | un
   return `${lineOf(cli)} ${(isAway && signInWith.away) || signInWith.here}`;
 }
 
+/** The command with which it updates itself. Undefined: nobody knows, or its program is not here. */
+export function updateOf({ cli, own, updateWith }: AgentProgram): string[] | undefined {
+  const path = own?.() ?? (cli && find(cli));
+  return path && updateWith ? [path, updateWith] : undefined;
+}
+
+const UPDATE_MS = 10 * 60_000;
+/** It gets the whole program, which may be 200 MB, over any line. */
+const INSTALL_MS = 20 * 60_000;
+/** Of what it printed: the end, which says why. */
+const MOST_WORDS = 300;
+const lastWords = (text: string): string => {
+  const words = Bun.stripANSI(text).trim().slice(-MOST_WORDS);
+  return words && `: ${words}`;
+};
+const updating = new Map<string, Promise<void>>();
+
+/** Has it update itself. Whoever asks meanwhile waits for the same. */
+export function updateAgent(program: AgentProgram): Promise<void> {
+  const { id } = program;
+  const now = updating.get(id) ?? update(program).finally(() => updating.delete(id));
+  updating.set(id, now);
+  return now;
+}
+
+async function update(program: AgentProgram): Promise<void> {
+  const { name, version } = program;
+  const command = updateOf(program);
+  if (!command) throw new Error(`Nobody knows here how to update ${name}`);
+  const said = await answerOf(command, environment(), UPDATE_MS);
+  if (!said) throw new Error(`${name} could not be updated: it did not come to an end`);
+  // One of a package manager may only say what to run instead.
+  if (said.code === 0 && !isTooOld(program, await version?.())) return;
+  throw new Error(`${name} could not be updated${lastWords(said.text)}`);
+}
+
+/** What runs a line of `install` where nobody sees it. Without its bar of progress Windows gets a file far sooner. */
+const unseen = (line: string): string[] =>
+  isWindows
+    ? [
+        ...[find("pwsh") ?? find("powershell") ?? "powershell.exe", "-NoProfile", "-NonInteractive", "-Command"],
+        `$ProgressPreference = 'SilentlyContinue'; ${line}`,
+      ]
+    : ["/bin/sh", "-c", line];
+
+/** Runs what its maker has to install it, where nobody could answer a question. */
+export async function installAgent({ name, install, installed }: AgentProgram): Promise<void> {
+  if (install === undefined) throw new Error(`Nobody knows here how to install ${name}`);
+  // They write into the files of the person's shell where the program is, unless the path has that already: so the path
+  // is without the places that only Veynode looks in. A service may not be told which shell it is.
+  const own = { PATH: process.env.PATH, ...(!isWindows && { SHELL: shell() }) };
+  const env = { ...environment(), ...own, CODEX_NON_INTERACTIVE: "1" };
+  const said = await answerOf(unseen(install), env, INSTALL_MS);
+  // Of `curl … | sh` nobody hears that the first has failed.
+  if (installed?.() !== false) return;
+  if (!said) throw new Error(`${name} could not be installed: it did not come to an end`);
+  throw new Error(`${name} could not be installed${lastWords(said.text)}`);
+}
+
 const agyVersion = () => versionOf(find("agy") ?? "agy");
 
 /**
@@ -192,7 +259,8 @@ export const agentsIn = (root: string): AgentProgram[] => [
     ),
     oldest: minimumClaudeCodeVersion,
     signIn: "Run `claude` in a terminal and sign in.",
-    signInWith: { here: "auth login" },
+    signInWith: { here: "auth login", unseen: true },
+    updateWith: "update",
     install: installer("curl -fsSL https://claude.ai/install.sh | bash", "irm https://claude.ai/install.ps1 | iex"),
     signInStatus: { args: ["auth", "status"], signedOut: /"loggedIn":\s*false/ },
     small: {
@@ -218,7 +286,8 @@ export const agentsIn = (root: string): AgentProgram[] => [
     color: "#7a9dff",
     ...adapter(() => import.meta.resolve("@agentclientprotocol/codex-acp"), "codex", "CODEX_PATH"),
     signIn: "Run `codex login` in a terminal.",
-    signInWith: { here: "login", away: "login --device-auth" },
+    signInWith: { here: "login", away: "login --device-auth", unseen: true },
+    updateWith: "update",
     install: installer(
       "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
       "irm https://chatgpt.com/codex/install.ps1 | iex",
@@ -234,6 +303,7 @@ export const agentsIn = (root: string): AgentProgram[] => [
     // Without a sign-in it still has models, so whether there is one says nothing.
     signIn: "Choose a model of a provider you are signed in to, or run `opencode auth login` in a terminal.",
     signInWith: { here: "auth login" },
+    updateWith: "upgrade",
     install: installer("curl -fsSL https://opencode.ai/v2/install | bash", "npm.cmd install -g opencode-ai"),
     version: async () => versionOf(find("opencode") ?? "opencode"),
     installed: () => find("opencode") !== null,
@@ -247,7 +317,8 @@ export const agentsIn = (root: string): AgentProgram[] => [
     command: () => [find("agy") ?? "agy", "acp"],
     bypassIn: "auto",
     signIn: "Run `agy login` in a terminal.",
-    signInWith: { here: "login", away: "login --no-browser" },
+    signInWith: { here: "login", away: "login --no-browser", unseen: true },
+    signInStatus: { args: ["login", "--status"], signedOut: /not signed in/i },
     install: installer(
       "curl -fsSL https://antigravity.google/cli/install.sh | bash",
       "irm https://antigravity.google/cli/install.ps1 | iex",
