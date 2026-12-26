@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `navigator.reset(url)`: begins anew at an address, with no page before it to go back to.
 - `routerHistory(history, base)`: for an app that is not at the root of its host.
 - A page takes a pinch on what does not scroll too, such as its title bar. Zoomed in there, it could not be zoomed out again.
 - `createBrowserHistory` and `createMemoryHistory` are gone: use those of `@tanstack/history` through `routerHistory()`. `history` is required in `createNavigator`.
