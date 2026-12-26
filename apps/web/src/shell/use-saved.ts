@@ -28,6 +28,7 @@ type Preference =
   | "desktop-microphone"
   | "desktop-shortcuts"
   | "desktop-zoom-hint"
+  | "trackpad-found"
   | "unsaved-code"
 
 /** Where a preference is in `localStorage`. */

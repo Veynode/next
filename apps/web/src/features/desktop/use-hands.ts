@@ -11,6 +11,9 @@ import { codeOf, type Input, KEYS, keyThere, LINE_PX, MOST_NOTCHES, notchesOf, t
 
 /** A finger on a button of the trackpad moves the pointer when it has gone so far. */
 const STILL_PX = 6
+/** A tap so soon after one on the picture, and so near, is a double click: at the same place, however the finger shook. */
+const TWICE_MS = 500
+const TWICE_PX = 40
 
 const pressed: Record<number, number> = { 0: 1, 1: 2, 2: 3 }
 /**
@@ -33,9 +36,9 @@ export type Stream = "opening" | "live" | "paused"
 
 /**
  * The person's mouse, fingers and keys on the picture of a screen. A mouse points where it is. Fingers use the picture
- * as a trackpad, and `pad` where there is one. On a Mac three of them do what they do on its own, and do not drag.
- * `onPoint`: where the pointer is now. `onDrag`: a finger holds the button, or lets it go. `onLeave`: the keys
- * are to be this page's again. What it returns is for what
+ * as a trackpad, and `pad` where there is one: then a tap on the picture clicks where the finger is. On a Mac three of
+ * them do what they do on its own, and do not drag. `onPoint`: where the pointer is now. `onDrag`: a finger holds the
+ * button, or lets it go. `onLeave`: the keys are to be this page's again. What it returns is for what
  * is on the page: `hold` keeps a key down until the next key or click, which it is for, `press` presses some together,
  * and `roll` scrolls by px, as a finger does. `stream`: only a live one tells the computer.
  */
@@ -166,7 +169,7 @@ export function useHands({
     if (!el || !active) return
     point(at.current)
 
-    const follow = (e: PointerEvent) => {
+    const follow = (e: Pick<PointerEvent, "clientX" | "clientY">) => {
       const picture = pictureIn(el)
       point({ x: (e.clientX - picture.left) / picture.width, y: (e.clientY - picture.top) / picture.height })
     }
@@ -177,6 +180,19 @@ export function useHands({
     const click = (which: number) => {
       button(true, which)
       button(false, which)
+    }
+    /** Where the first finger came down, if on the picture while there is a trackpad to be exact with. */
+    let touched: { x: number; y: number } | undefined
+    let tapped: { x: number; y: number; at: number } | undefined
+    const tap = (which: number) => {
+      const again =
+        touched &&
+        tapped &&
+        performance.now() - tapped.at < TWICE_MS &&
+        Math.hypot(touched.x - tapped.x, touched.y - tapped.y) < TWICE_PX
+      if (touched && !again) follow({ clientX: touched.x, clientY: touched.y })
+      tapped = touched && { ...touched, at: performance.now() }
+      click(which)
     }
     const rolls = glide((x, y) => scroll(x, y, LINE_PX))
     const movePointer = (x: number, y: number, reach: number) => {
@@ -197,7 +213,7 @@ export function useHands({
       },
       scroll: rolls.by,
       zoom,
-      click,
+      click: tap,
       hold: (down: boolean) => {
         button(down, 1)
         drag(down)
@@ -242,6 +258,8 @@ export function useHands({
           if (which === 1) drag(true)
           return
         }
+        if (e.isPrimary)
+          touched = e.currentTarget === el && pad?.checkVisibility() ? { x: e.clientX, y: e.clientY } : undefined
         return fingers.down(e.pointerId, { x: e.clientX, y: e.clientY })
       }
       // The field keeps the focus.

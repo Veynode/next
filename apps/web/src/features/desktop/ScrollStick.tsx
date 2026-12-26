@@ -1,10 +1,14 @@
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react"
-import { type PointerEvent, type TouchEvent, useEffect, useEffectEvent, useRef } from "react"
+import { useAtomValue } from "jotai"
+import { ChevronsUpDownIcon } from "lucide-react"
+import { type PointerEvent, type TouchEvent, useEffect, useEffectEvent, useRef, useState } from "react"
 
+import { foundAtom } from "../../shell/pad/found"
 import { pushStick, stickPlace, stickSpeed } from "../../shell/pad/glide"
 
 /** How far the ball goes along, in px. */
-const TRAVEL = 8
+const TRAVEL = 6
+/** The words stay so long after the finger, which may only have tapped. */
+const READ_MS = 2500
 /** What an arrow key scrolls, in px. */
 const STEP = 80
 const KEYS: Partial<Record<string, [x: number, y: number]>> = {
@@ -12,13 +16,20 @@ const KEYS: Partial<Record<string, [x: number, y: number]>> = {
   ...{ ArrowLeft: [-STEP, 0], ArrowRight: [STEP, 0] },
 }
 
-/** Scrolls as long as its ball is pushed, and faster the further. For one hand, where two fingers are hard. */
+/**
+ * Scrolls as long as its ball is pushed, and faster the further. For one hand, where two fingers are hard. Pressed, it
+ * says so: some take it for what moves the pointer.
+ */
 export function ScrollStick({ onScroll }: { onScroll: (x: number, y: number) => void }) {
   const ball = useRef<HTMLSpanElement>(null)
   const frame = useRef(0)
   /** The finger that has it, and where it took it. */
   const taken = useRef<{ id: number; x: number; y: number } | undefined>(undefined)
   const by = useRef({ x: 0, y: 0 })
+  const [says, setSays] = useState(false)
+  const [pushes, setPushes] = useState(false)
+  const found = useAtomValue(foundAtom)
+  const hush = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   const show = () => {
     const { x, y } = stickPlace(by.current)
@@ -30,6 +41,7 @@ export function ScrollStick({ onScroll }: { onScroll: (x: number, y: number) => 
     taken.current = undefined
     by.current = { x: 0, y: 0 }
     if (ball.current) delete ball.current.dataset.held
+    hush.current = setTimeout(() => setSays(false), READ_MS)
     show()
   }
   const press = (e: PointerEvent<HTMLButtonElement>) => {
@@ -37,6 +49,9 @@ export function ScrollStick({ onScroll }: { onScroll: (x: number, y: number) => 
     e.currentTarget.setPointerCapture(e.pointerId)
     taken.current = { id: e.pointerId, x: e.clientX, y: e.clientY }
     if (ball.current) ball.current.dataset.held = ""
+    clearTimeout(hush.current)
+    setSays(true)
+    setPushes(false)
     let before = performance.now()
     const go = (now: number) => {
       const ms = Math.max(0, now - before)
@@ -51,6 +66,7 @@ export function ScrollStick({ onScroll }: { onScroll: (x: number, y: number) => 
     const pushed = pushStick(taken.current, { x: e.clientX, y: e.clientY })
     taken.current = { id: e.pointerId, ...pushed.from }
     by.current = pushed.by
+    if (stickSpeed(Math.max(Math.abs(pushed.by.x), Math.abs(pushed.by.y))) > 0) setPushes(true)
     show()
   }
   const left = useEffectEvent(leave)
@@ -66,6 +82,7 @@ export function ScrollStick({ onScroll }: { onScroll: (x: number, y: number) => 
       document.removeEventListener("pointercancel", ended, true)
       document.removeEventListener("visibilitychange", hidden)
       cancelAnimationFrame(frame.current)
+      clearTimeout(hush.current)
       taken.current = undefined
     }
   }, [])
@@ -90,11 +107,15 @@ export function ScrollStick({ onScroll }: { onScroll: (x: number, y: number) => 
         onScroll(...step)
       }}
     >
-      <ChevronUpIcon className="absolute top-px size-2.5" />
-      <ChevronDownIcon className="absolute bottom-px size-2.5" />
-      <ChevronLeftIcon className="absolute left-px size-2.5" />
-      <ChevronRightIcon className="absolute right-px size-2.5" />
-      <span ref={ball} data-slot="scroll-ball" className="relative size-4 rounded-full" />
+      <span ref={ball} data-slot="scroll-ball" className="grid size-7 place-items-center rounded-full">
+        <ChevronsUpDownIcon className="size-4" />
+      </span>
+      {/* Above the finger. Whoever knows the trackpad needs no words while it scrolls. */}
+      {says && !(found && pushes) && (
+        <span className="pointer-events-none absolute bottom-full z-10 mb-3 animate-in rounded-full bg-black/75 px-3 py-1 text-xs whitespace-nowrap text-white fade-in">
+          {found ? "Push to scroll" : "This scrolls. Slide below to move the pointer"}
+        </span>
+      )}
     </button>
   )
 }

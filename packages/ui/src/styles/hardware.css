@@ -62,6 +62,7 @@
 }
 .dark [data-slot="scroll-ball"] {
   background: var(--foreground);
+  color: var(--background);
 }
 [data-slot="scroll-ball"]:not([data-held]) {
   transition: translate var(--dur-glide) var(--ease-spring);

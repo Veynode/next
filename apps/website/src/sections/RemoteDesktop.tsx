@@ -5,9 +5,9 @@ import { PhonePicture } from "../parts/PhonePicture";
 /** As the app says it: features/desktop/GuideDialog.tsx of apps/web. */
 const HANDS: [does: string, how: string][] = [
   ["Move the pointer", "One finger on the trackpad. A fast one goes further"],
-  ["Click", "Tap"],
+  ["Click", "Tap the picture right where you want it, or the trackpad to click at the pointer"],
   ["Right click", "Tap with two fingers"],
-  ["Scroll", "Two fingers"],
+  ["Scroll", "Two fingers, or hold the ball and push it"],
   ["Drag", "Tap and move at once"],
   ["Zoom into the picture", "Pinch"],
   ["All windows, or another space, on a Mac", "Three fingers up, or to the side"],
