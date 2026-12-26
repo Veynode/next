@@ -32,6 +32,7 @@ navigator.openOverlay("rename", { param: "42" }); // ?sheet=rename:42; the view 
 navigator.up();                                  // up one level
 navigator.back();                                // browser back
 navigator.backTo(url);                           // the same if url is the page before, otherwise replaces
+navigator.reset(url);                            // begins anew there, with nothing to go back to, such as after signing out
 
 function Shell() {
   return useMode() === "stack"

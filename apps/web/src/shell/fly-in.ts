@@ -2,7 +2,7 @@ import { type Attachment } from "@veynode/chat/log"
 import { settle } from "@veynode/ui"
 import { useEffect } from "react"
 
-import { type AddedFrom, unsent } from "../data/unsent"
+import { type AddedFrom, chatOf, unsent } from "../data/unsent"
 
 /** The page of a new chat is drawn by then, and one that lies over the composer is gone, or nobody waits any more. */
 const DRAWN_MS = 2000
@@ -31,7 +31,9 @@ const frame = () => new Promise(requestAnimationFrame)
 function placeOf(chat: string, one: Attachment): HTMLElement | undefined {
   const at = unsent.of(chat).attached.indexOf(one)
   if (at < 0) return undefined
-  const cards = document.querySelectorAll<HTMLElement>(`[data-chat="${CSS.escape(chat)}"] [data-attached="${at}"]`)
+  const cards = document.querySelectorAll<HTMLElement>(
+    `[data-chat="${CSS.escape(chatOf(chat))}"] [data-attached="${at}"]`,
+  )
   const card = [...cards].find((card) => card.offsetWidth > 0) ?? cards[0]
   return card?.querySelector<HTMLElement>("[data-picture]") ?? card
 }
@@ -163,7 +165,7 @@ async function flyIn(chat: string, one: Attachment, from: AddedFrom | undefined,
 
 /**
  * Whatever a part of the app adds to a composer flies there: from where it says, or from where the person pressed.
- * On a phone, `wide` false, only what `leads` there: it shows one page at a time, and the composer is often on another one.
+ * On a phone, `wide` false, only what says that the composer is in sight (`phone`): often it is on another page.
  */
 export function useFlyIn(wide: boolean) {
   useEffect(() => {
@@ -171,7 +173,8 @@ export function useFlyIn(wide: boolean) {
     const press = ({ clientX: x, clientY: y }: PointerEvent) => void (pressed = { x, y, at: performance.now() })
     window.addEventListener("pointerdown", press, true)
     const unlisten = unsent.onAdded((chat, one, from) => {
-      if (!wide && !(from && "leads" in from && from.leads)) return
+      const phone = from && "phone" in from ? from.phone : undefined
+      if (!wide && !phone) return
       if (document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return
       // A press in an App or in a page is not heard here.
       const { activeElement } = document
@@ -184,7 +187,7 @@ export function useFlyIn(wide: boolean) {
           x: last.x + ("width" in last ? last.width / 2 : 0),
           y: last.y + ("height" in last ? last.height / 2 : 0),
         })
-      flyIn(chat, one, start, wide ? FLY_MS : LEAD_MS).catch(() => {})
+      flyIn(chat, one, start, !wide && phone === "leads" ? LEAD_MS : FLY_MS).catch(() => {})
     })
     return () => {
       window.removeEventListener("pointerdown", press, true)

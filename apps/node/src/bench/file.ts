@@ -4,9 +4,10 @@ import { realpath, stat } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 
 import { shownOf } from "./picture-copy";
+import { canEdit } from "./text-form";
 
 /** Of a longer text a page gets the beginning. */
-const MOST_TEXT = 1024 * 1024;
+export const MOST_TEXT = 1024 * 1024;
 export const MOST_PICTURE = 16 * 1024 * 1024;
 /** A page has all of it in memory, a phone's too. */
 const MOST_MEDIA = 64 * 1024 * 1024;
@@ -14,7 +15,7 @@ const MOST_MEDIA = 64 * 1024 * 1024;
 const PART = 1024 * 1024;
 
 /** The version of a file that is not there. */
-const MISSING = "missing";
+export const MISSING = "missing";
 
 /** The pictures every browser draws. */
 const PICTURES: Record<string, string> = {
@@ -28,7 +29,7 @@ const PICTURES: Record<string, string> = {
   ".webp": "image/webp",
 };
 
-const versionOf = ({ mtimeMs, size, ino }: Stats) => [mtimeMs, size, ino].join("-");
+export const versionOf = ({ mtimeMs, size, ino }: Stats) => [mtimeMs, size, ino].join("-");
 
 /** What is in a file now. Null: it is still the `known` version. `within`: of a picture a copy will do (`shownOf`). */
 export async function readFile(path: string, known?: string, within?: Size): Promise<FileContent | null> {
@@ -59,7 +60,8 @@ export async function readFile(path: string, known?: string, within?: Size): Pro
       : { mimeType, bytes: await read() };
     if (typeof picture === "string") return other(picture);
     const { bytes: data, ...rest } = picture;
-    return { kind: "picture", version, ...rest, data: data.toString("base64") };
+    const edit = !within && mimeType === PICTURES[".svg"] && (await canEdit(path, data)) ? { edit: true as const } : {};
+    return { kind: "picture", version, ...rest, data: data.toString("base64"), ...edit };
   }
   const played = mediaType(path);
   if (played !== undefined && size > 0)
@@ -68,7 +70,9 @@ export async function readFile(path: string, known?: string, within?: Size): Pro
   if (bytes.includes(0)) return other("format");
   const cut = size > MOST_TEXT;
   // A character that the cut goes through is left out.
-  return { kind: "text", version, text: new TextDecoder().decode(bytes, { stream: cut }), cut, bytes: size };
+  const text = new TextDecoder().decode(bytes, { stream: cut });
+  const edit = !cut && (await canEdit(path, bytes)) ? { edit: true as const } : {};
+  return { kind: "text", version, text, cut, bytes: size, ...edit };
 }
 
 /** Whether a file is that version with nothing but more at its end, as far as its size and its place on the disk tell. */

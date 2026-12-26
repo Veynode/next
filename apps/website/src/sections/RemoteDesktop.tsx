@@ -89,7 +89,7 @@ export function RemoteDesktop() {
         </li>
         <li>Your microphone reaches Linux computers only.</li>
         <li>There is no sending of files by dropping them on the screen.</li>
-        <li>Veynode is in beta, and Windows is the newest of its systems.</li>
+        <li>Windows is the newest of the systems that Veynode runs on.</li>
       </ul>
 
       <h2>When something else is better</h2>

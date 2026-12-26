@@ -25,6 +25,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -147,7 +148,7 @@ agent({ name: "fake" })
     if (said[sessionId]) return { configOptions: options() };
     appendFileSync(PROMPTED, "elsewhere\\n");
     await text("user_message_chunk", "Fix it");
-    await text("agent_message_chunk", "Fixed");
+    await text("agent_message_chunk", "Fixed with hunter2-secret");
     return { configOptions: options() };
   })
   .onRequest(methods.agent.session.new, async ({ params: { cwd, additionalDirectories }, client }) => {
@@ -419,6 +420,7 @@ const start = (port = 0, key = "", onStop?: () => void) =>
     },
     account: new AccountStore(join(home, "data")),
     gateway: "http://127.0.0.1:1",
+    passing: [],
     config: new ConfigStore(join(home, "data")),
     peers: { port: 0 },
   });
@@ -1613,6 +1615,32 @@ test("an archived chat stays so until something happens in it, and one that work
   await expect(ask("session/archive", { sessionId, archived: true })).rejects.toThrow("still working");
 });
 
+test("the tabs of a chat are closed while it is archived, and come back with it", async () => {
+  const before = await browser();
+  const sessionId = await before.begin("hello");
+  await before.until((m) => ("event" in m && m.event === "session" && m.session.status === "idle" ? true : undefined));
+  await before.ask("bench/open", { sessionId, kind: "web", url: "http://localhost:5173/" });
+  await before.ask("bench/open", { sessionId, kind: "terminal" });
+  await before.ask("bench/open", { sessionId, kind: "chat" });
+  await before.ask("bench/open", { sessionId, kind: "details" });
+  const kinds = async ({ ask }: Pick<typeof before, "ask">) =>
+    (await ask("session/open", { sessionId, after: 0 })).state.bench.tabs.map(({ kind }): string => kind).toSorted();
+  const all = ["chat", "details", "terminal", "web"];
+  expect(await kinds(before)).toEqual(all);
+  await before.ask("session/archive", { sessionId, archived: true });
+  expect(await kinds(before)).toEqual(["details"]);
+  await before.ask("session/archive", { sessionId, archived: false });
+  expect(await kinds(before)).toEqual(all);
+  await before.ask("session/archive", { sessionId, archived: true });
+  await node.stop();
+  node = start();
+  const later = await browser();
+  expect(await kinds(later)).toEqual(["details"]);
+  // It comes back by itself. The shell has ended meanwhile.
+  await later.ask("session/prompt", { sessionId, prompt: text("wait") });
+  expect(await kinds(later)).toEqual(["chat", "details", "web"]);
+});
+
 test("a chat stays pinned when the node starts anew, and while it is archived", async () => {
   const before = await browser();
   const sessionId = await before.begin("hello");
@@ -2622,6 +2650,53 @@ test("a chat the agent has from elsewhere can be found, imported once, and goes 
   await expect(ask("history/import", { agent: "fake", id: "p9" })).rejects.toThrow("does not have this chat");
 });
 
+test("what Veynode itself keeps is not in a chat that comes from elsewhere either", async () => {
+  const { ask, until } = await browser();
+  // The agent says just that in both.
+  await ask("server/add", {
+    name: "shop",
+    config: { url: "http://127.0.0.1:9/mcp", headers: { Authorization: "Bearer hunter2-secret" } },
+  });
+  const imported = await ask("history/import", { agent: "fake", id: "p1" });
+  await ask("config/set", { syncChats: true, syncSince: "all" });
+  const synced = await until((m) =>
+    "event" in m && m.event === "session" && m.session.title === "Fix the footer" ? m.session : undefined,
+  );
+  for (const { id } of [imported, synced]) {
+    const { events } = await ask("session/open", { sessionId: id, after: 0 });
+    expect(events[1]).toMatchObject({ update: { content: { text: "Fixed with [hidden]" } } });
+  }
+});
+
+test("all sessions of an agent are chats while the person wants that, but none that they deleted", async () => {
+  const { ask, until } = await browser();
+  const comes = (title: string, after = 0) => {
+    let seen = 0;
+    return until((m) =>
+      "event" in m && m.event === "session" && m.session.title === title && seen++ === after ? m.session : undefined,
+    );
+  };
+  const goes = (id: string) =>
+    until((m) => ("event" in m && m.event === "session_removed" && m.sessionId === id ? true : undefined));
+  await ask("config/set", { syncChats: true, syncSince: "all" });
+  const [header, footer] = await Promise.all([comes("Fix the header"), comes("Fix the footer")]);
+  expect(footer.updatedAt).toBe(Date.parse("2026-12-01T10:00:00Z"));
+  expect(kinds((await ask("session/open", { sessionId: footer.id, after: 0 })).events)).toEqual([
+    "prompt",
+    "update",
+    "turn_end",
+  ]);
+  await ask("session/remove", { sessionId: header.id });
+  await ask("session/prompt", { sessionId: footer.id, prompt: text("more") });
+  await ask("config/set", { syncChats: false });
+  await ask("history/import", { agent: "fake", id: "p1" }).then(({ id }) => ask("session/remove", { sessionId: id }));
+  const own = await browser();
+  // What they have written in stays.
+  const { sessions } = await own.until((m) => ("event" in m && m.event === "hello" ? m : undefined));
+  expect(sessions.map(({ title }) => title)).toEqual(["Fix the footer"]);
+  await goes(header.id);
+});
+
 test("a command of the person's goes to the agent with what it printed, and comes back with the arrows", async () => {
   const { ask, begin, entry } = await browser();
   const before = await begin("hello");
@@ -2717,6 +2792,30 @@ test("a file has one tab, and only those of the chat's folder are read", async (
   await expect(ask("file/read", { sessionId, path: "/etc/hosts" })).rejects.toThrow("outside the chat's folder");
   const listing = await ask("file/list", { sessionId, folders: ["src", "/etc", "../.."] });
   expect(listing?.folders).toEqual([{ path: "src", entries: [{ name: "a.ts" }] }]);
+});
+
+test("only a file that is in the chat's folder, or that its agent wrote, is written", async () => {
+  const { ask, begin } = await browser();
+  const sessionId = await begin("hello");
+  const outside = mkdtempSync(join(tmpdir(), "outside-"));
+  try {
+    writeFileSync(join(outside, "a.txt"), "theirs");
+    symlinkSync(join(outside, "a.txt"), join(home, "link.txt"));
+    writeFileSync(join(home, "own.txt"), "one");
+    const own = await ask("file/read", { sessionId, path: "own.txt" });
+    expect(own).toMatchObject({ edit: true });
+    const { version } = own!;
+    expect(await ask("file/write", { sessionId, path: "own.txt", text: "two", version })).toMatchObject({
+      kind: "saved",
+    });
+    for (const path of ["link.txt", join(outside, "a.txt"), join(outside, "new.txt"), "../new.txt"])
+      await expect(ask("file/write", { sessionId, path, text: "x", version: "missing" })).rejects.toThrow(
+        "outside the chat's folder",
+      );
+    expect(readFileSync(join(outside, "a.txt"), "utf8")).toBe("theirs");
+  } finally {
+    rmSync(outside, { recursive: true });
+  }
 });
 
 test("a file that is opened from an empty tab takes its place", async () => {

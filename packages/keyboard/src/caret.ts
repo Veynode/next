@@ -3,7 +3,14 @@ const SET_TYPE = [
   "box-sizing",
   "padding",
   "border-width",
-  "font",
+  // Not `font`: it is empty once there is something it cannot say, such as `font-variant-ligatures`.
+  "font-family",
+  "font-size",
+  "font-style",
+  "font-weight",
+  "font-stretch",
+  "font-kerning",
+  "font-variant-ligatures",
   "font-feature-settings",
   "font-variation-settings",
   "letter-spacing",
@@ -19,6 +26,15 @@ const SET_TYPE = [
   "overflow-wrap",
 ];
 
+/**
+ * How high the text is up to a place in it: `data-caret-after="<place> <px>"`, from whoever knows that, such as an editor
+ * of its lines. Of a long text only the rest is set then. The place begins a line, and nothing before it has changed.
+ */
+function knownUpTo(field: HTMLTextAreaElement, at: number): { from: number; px: number } {
+  const [from = 0, px = 0] = field.dataset.caretAfter?.split(" ").map(Number) ?? [];
+  return from <= at ? { from, px } : { from: 0, px: 0 };
+}
+
 /** A textarea does not tell where its caret is, so its text is set once more in a box that does. From that box's edges. */
 function caretIn(field: HTMLTextAreaElement, atStart: boolean): { top: number; height: number; left: number } {
   const copy = document.createElement("div");
@@ -27,14 +43,15 @@ function caretIn(field: HTMLTextAreaElement, atStart: boolean): { top: number; h
   copy.style.cssText += `;position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;border-style:solid;white-space:pre-wrap;width:${field.offsetWidth}px`;
   const caret = document.createElement("span");
   const at = atStart ? field.selectionStart : field.selectionEnd;
+  const { from, px } = knownUpTo(field, at);
   // With the rest of its word, which can be what does not fit on the line before.
   caret.textContent = /^\S+/.exec(field.value.slice(at))?.[0] ?? "\u200b";
-  copy.append(field.value.slice(0, at), caret);
+  copy.append(field.value.slice(from, at), caret);
   document.body.append(copy);
   const mark = caret.getClientRects()[0] ?? caret.getBoundingClientRect();
   const start = copy.getBoundingClientRect();
   copy.remove();
-  return { top: mark.top - start.top, height: mark.height, left: mark.left - start.left };
+  return { top: mark.top - start.top + px, height: mark.height, left: mark.left - start.left };
 }
 
 /** Scrolls a textarea as far as it takes to show the line of its caret: one that is made lower keeps its first lines. */

@@ -1,5 +1,6 @@
 import { Button, fileSticker, Sticker } from "@veynode/ui"
 import { ChevronRightIcon } from "lucide-react"
+import type { ReactNode } from "react"
 
 import type { Mark } from "./tree"
 
@@ -23,12 +24,15 @@ type FileRowProps = {
   open?: boolean
   ignored?: boolean
   mark?: Mark | undefined
+  /** Before that. */
+  children?: ReactNode
   /** It is the one that is shown. */
   chosen?: boolean
   onClick?: () => void
 }
 
-export function FileRow({ path, name, detail, depth, folder, open, ignored, mark, chosen, onClick }: FileRowProps) {
+export function FileRow(props: FileRowProps) {
+  const { path, name, detail, depth, folder, open, ignored, mark, chosen, children, onClick } = props
   const { sign, says, look } = (mark && marks[mark]) ?? {}
   return (
     <Button
@@ -65,6 +69,7 @@ export function FileRow({ path, name, detail, depth, folder, open, ignored, mark
       {detail !== undefined && (
         <span className="min-w-0 flex-1 truncate text-left text-xs text-muted-foreground">{detail}</span>
       )}
+      {children}
       {sign && (
         <span className={`w-3 flex-none text-center text-xs ${look}`} title={says}>
           <span aria-hidden>{sign}</span>

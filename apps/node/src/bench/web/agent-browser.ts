@@ -209,6 +209,7 @@ export class AgentBrowser {
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
+      windowsHide: true,
     });
     let isLate = false;
     const late = Promise.withResolvers<[string, string]>();

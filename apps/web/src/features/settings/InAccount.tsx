@@ -13,12 +13,13 @@ import { Row, Rows } from "./Rows"
 
 /** What is only for who is signed in, or the way there. */
 export function InAccount({ children }: { children: (account: MyAccount) => ReactNode }) {
-  const { data: account, error } = useQuery(accountQuery)
+  const { data: account, error, isFetchedAfterMount } = useQuery(accountQuery)
   // A new account may be known here before the person has its code.
   const isNew = useAtomValue(newRecoveryCode) !== undefined
   const isUnsaved = useAtomValue(unsavedCode) !== undefined
-  // Nothing to do when it is done: the account is there then.
-  if (account === null || isNew) return <SignIn onDone={() => {}} />
+  // Somebody who has just signed in at the gate may come back to this page, which still knows of no account. Nothing to
+  // do when it is done: the account is there then.
+  if (isNew || (account === null && isFetchedAfterMount)) return <SignIn onDone={() => {}} />
   if (account) return isUnsaved ? <UnsavedCode email={account.email} /> : children(account)
   return (
     <Rows>

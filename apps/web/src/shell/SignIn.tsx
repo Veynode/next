@@ -15,8 +15,8 @@ import { NewPassword } from "./NewPassword"
 import { RecoveryCode } from "./RecoveryCode"
 import { useShake } from "./use-shake"
 
-/** While somebody waits here, it is soon seen that they opened the link, which may be on another device. */
-const LOOK_MS = 10_000
+/** While somebody waits here, it is soon seen that they opened the link, which may be on another device. The gateway answers 20 times a minute. */
+const LOOK_MS = 4000
 
 const PasskeyButton = HOSTED && later(async () => (await import("./PasskeyButton")).PasskeyButton, null)
 
@@ -322,7 +322,6 @@ function Verify({ written, onSignedIn, back }: VerifyProps) {
         We sent a link to {written.email}. Open it on any device, then come back here. No mail after a minute? Look in
         your spam folder.
       </Heading>
-      <Spinner className="mx-auto" />
       <Others>
         <SendAgain send={async () => onSignedIn(await signIn(written))} />
         {back}

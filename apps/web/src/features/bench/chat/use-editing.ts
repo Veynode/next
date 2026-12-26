@@ -1,6 +1,6 @@
 import { putBack, type SentActions } from "@veynode/chat"
 import { EDITS_SINCE, type PromptContent, type Session } from "@veynode/protocol"
-import { atom, useAtom } from "jotai"
+import { atom, useAtom, useAtomValue } from "jotai"
 import { type RefObject, useCallback, useMemo } from "react"
 
 import { usePlace } from "../../../data/node"
@@ -11,6 +11,10 @@ import { backToComposer } from "./finding"
 
 /** The message of each chat that is being changed, by its entry in the log. The page of a chat may go meanwhile. */
 const editingAtom = atom<ReadonlyMap<string, number>>(new Map())
+
+/** Where what is in the composer of a chat is kept: a message that is being changed has a place of its own. */
+export const useWritingIn = (sessionId: string) =>
+  useAtomValue(editingAtom).has(sessionId) ? editOf(sessionId) : sessionId
 
 /** Changes a message that was sent, in the composer, and begins other chats from one. */
 export function useEditing(

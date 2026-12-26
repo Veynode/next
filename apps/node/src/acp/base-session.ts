@@ -4,6 +4,7 @@ import {
   type Answer,
   type Appearance,
   type BenchTab,
+  canRun,
   canSend,
   type ChosenIcon,
   type FileContent,
@@ -15,6 +16,7 @@ import {
   type SessionEntry,
   type SessionEvent,
   type StoreApp,
+  type WrittenFile,
 } from "@veynode/protocol";
 import { basename, dirname, resolve } from "node:path";
 
@@ -28,6 +30,7 @@ import { Hidden } from "../bench/hidden";
 import type { TerminalClient } from "../bench/terminal-client";
 import { Terminals } from "../bench/terminals";
 import type { WebPages } from "../bench/web/pages";
+import { writeFile } from "../bench/write-file";
 import type { Work } from "../mcp/letter-tools";
 import type { OtherComputer } from "../mcp/other-computer";
 import type { AllRunning } from "../mcp/running-tools";
@@ -152,6 +155,11 @@ export abstract class BaseSession {
     this.record = record;
     this.#secrets = secrets;
     const { id, cwd, noFolder } = record.session;
+    // Archived when that did not close its tabs yet.
+    if (record.session.archivedAt !== undefined && !record.putAway) {
+      record.putAway = (record.bench ?? []).filter(canRun);
+      record.bench = (record.bench ?? []).filter((tab) => !canRun(tab));
+    }
     const tabs = (record.bench ?? [])
       // What it had begun has ended with the node before.
       .filter((tab) => tab.kind !== "web" || !tab.signIn)
@@ -280,13 +288,45 @@ export abstract class BaseSession {
     this.setSession({ title });
   }
 
-  /** Puts it away, or takes it back. */
-  archive(archived: boolean, at = Date.now()): void {
+  /** Puts it away with its tabs, or takes it back. `isAtWork`: whether that side chat still does something. */
+  archive(archived: boolean, at = Date.now(), isAtWork: (sideChat: string) => boolean = () => false): void {
     if (this.draft || this.session.parentSessionId !== undefined)
       throw new Error("Only a chat of the list can be archived");
     if (archived && isBusy(this.session)) throw new Error("This chat is still working or waits for you");
-    if (archived !== (this.session.archivedAt !== undefined))
-      this.setSession({ archivedAt: archived ? at : undefined, unseen: undefined });
+    if (archived === (this.session.archivedAt !== undefined)) return;
+    this.setSession({ archivedAt: archived ? at : undefined, unseen: undefined });
+    if (archived) this.#putTabsAway(isAtWork);
+  }
+
+  /** Nothing goes on in what is archived. The tabs that only show what is there stay. */
+  #putTabsAway(isAtWork: (sideChat: string) => boolean): void {
+    const away = this.bench.state.tabs.filter(
+      (tab) => canRun(tab) && !(tab.kind === "chat" && isAtWork(tab.sessionId)),
+    );
+    this.record.putAway = away;
+    // A side chat whose tab is closed is deleted a minute later: it is only taken off.
+    for (const tab of away) if (tab.kind === "chat") this.bench.drop(tab.id);
+    this.bench.close(away.map(({ id }) => id));
+    this.save();
+  }
+
+  #bringTabsBack(): void {
+    const away = this.record.putAway ?? [];
+    this.record.putAway = undefined;
+    const kept = new Set(this.bench.all.map(({ id }) => id));
+    for (const tab of away) {
+      if (kept.has(tab.id)) this.bench.reopen(tab.id);
+      // The shell of a terminal has ended by now, with all that was in it.
+      else if (tab.kind !== "terminal") this.bench.open(tab);
+    }
+    this.save();
+  }
+
+  /** Whether it has the tab of this side chat, or gets it back once it is not archived any more. */
+  hasSideChat(id: string): boolean {
+    return [...this.bench.all, ...(this.record.putAway ?? [])].some(
+      (tab) => tab.kind === "chat" && tab.sessionId === id,
+    );
   }
 
   /** Keeps it at the top of the list, or no longer. */
@@ -317,7 +357,17 @@ export abstract class BaseSession {
     const at = resolve(this.session.cwd, path);
     if (within && isElsewhere(at)) throw new Error("This is on another computer");
     if (!(await this.mayRead(at))) throw new Error("This file is outside the chat's folder");
-    return readFile(at, known, within);
+    const found = await readFile(at, known, within);
+    if (!found || !("edit" in found) || (await this.#mayWrite(at))) return found;
+    const { edit: _, ...shown } = found;
+    return shown;
+  }
+
+  /** Changes a file for the person, unless somebody else has done so since they read that `version`. */
+  async writeFile({ path, text, version }: Omit<Params<"file/write">, "sessionId">): Promise<WrittenFile> {
+    const at = resolve(this.session.cwd, path);
+    if (!(await this.#mayWrite(at))) throw new Error("This file is outside the chat's folder");
+    return writeFile(at, text, version);
   }
 
   /** Where that file changes. A link and what it leads to may be in two folders. */
@@ -353,6 +403,13 @@ export abstract class BaseSession {
     }
     this.#given.add(path);
     return true;
+  }
+
+  /** Fewer than are read: one in its folders, wherever a link on the way leads, or one that its agent wrote. */
+  async #mayWrite(path: string): Promise<boolean> {
+    const { cwd, folders = [] } = this.session;
+    for (const folder of [cwd, ...folders]) if (await isInside(path, folder)) return true;
+    return wrote(this.events, cwd, path);
   }
 
   /** It was read in another session, and its tab came from there. */
@@ -467,6 +524,7 @@ export abstract class BaseSession {
     if (this.draft || this.over) return;
     this.save();
     this.listener.onSession(this.session);
+    if (this.session.archivedAt === undefined && this.record.putAway) this.#bringTabsBack();
   }
 
   #keepBench(tabs: BenchTab[]): void {

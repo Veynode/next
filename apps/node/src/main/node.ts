@@ -178,7 +178,10 @@ export async function runNode(here: Options): Promise<void> {
     key,
     onStop: stop,
     client,
-    agents: new KnownAgents(agentsIn(root), home),
+    agents: new KnownAgents(
+      agentsIn(root, { file: join(home, "codex-line"), command: [program, ...words, "codex"] }),
+      home,
+    ),
     store: new SessionStore(home),
     folderIcons: new FolderIconStore(home),
     pushes: new PushStore(home),

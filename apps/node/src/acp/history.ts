@@ -13,6 +13,8 @@ import { configOf } from "./session-state";
 /** What an agent told of a session it has. */
 export type Told = { past: PastSession; entries: SessionEntry[]; config: SessionConfigOption[] };
 
+/** Not in ACP, but what the adapters of Claude Code and Codex agreed on. */
+const READ = "_session/read";
 /** An agent nobody asks for this long is stopped. */
 const IDLE_MS = 60_000;
 /** After this, a list is read again. */
@@ -53,25 +55,58 @@ class AgentHistory {
 
   read(id: string): Promise<Told> {
     return this.#run(async (connection) => {
-      const { agent, capabilities } = connection;
+      const { capabilities, reads } = connection;
       const past = await this.#until(connection, (list) => list.find((one) => one.id === id));
       if (!past) throw new Error(`${this.#program.name} does not have this chat any more`);
-      if (!capabilities.loadSession) throw new Error(`${this.#program.name} cannot show an earlier chat`);
-      const updates: SessionUpdate[] = [];
-      this.#told.set(id, updates);
-      try {
-        const loaded = await agent.request(methods.agent.session.load, {
-          sessionId: id,
-          cwd: past.cwd,
-          mcpServers: [],
-        });
-        return { past, entries: replayed(updates), config: configOf(loaded) };
-      } finally {
-        this.#told.delete(id);
-        if (capabilities.sessionCapabilities?.close)
-          await agent.request(methods.agent.session.close, { sessionId: id }).catch(() => undefined);
-      }
+      if (!capabilities.loadSession && !reads) throw new Error(`${this.#program.name} cannot show an earlier chat`);
+      // Before: what comes meanwhile is found by whoever follows it.
+      const elsewhere = await this.#program.elsewhere?.(id, past.cwd);
+      const { updates, config } = await this.#tell(connection, id, past.cwd);
+      const entries = replayed(updates);
+      if (elsewhere?.works && entries.at(-1)?.type === "turn_end") entries.pop();
+      return { past, entries, config };
     });
+  }
+
+  /** All that was said and done in a session, as it is now. */
+  updates(id: string, cwd: string): Promise<SessionUpdate[]> {
+    return this.#run(async (connection) => (await this.#tell(connection, id, cwd)).updates);
+  }
+
+  /** So many of its sessions as it tells at once, the last used first, and where the next ones begin. */
+  page(cursor?: string): Promise<{ past: PastSession[]; next: string | undefined }> {
+    return this.#run((connection) => this.#page(connection, cursor));
+  }
+
+  async #page({ agent, capabilities }: AgentConnection, cursor: string | undefined) {
+    if (!capabilities.sessionCapabilities?.list)
+      throw new Error(`${this.#program.name} does not say which chats it has`);
+    const { sessions, nextCursor } = await agent.request(methods.agent.session.list, cursor ? { cursor } : {});
+    const past = sessions
+      // An agent cannot go on in a folder that is gone.
+      .filter(({ cwd }) => existsSync(cwd))
+      .map(({ sessionId, cwd, title, updatedAt }): PastSession => {
+        return { id: sessionId, title: title ?? "", cwd: plainPath(cwd), updatedAt: Date.parse(updatedAt ?? "") || 0 };
+      });
+    return { past, next: nextCursor || undefined };
+  }
+
+  async #tell({ agent, capabilities, reads }: AgentConnection, sessionId: string, cwd: string) {
+    const updates: SessionUpdate[] = [];
+    this.#told.set(sessionId, updates);
+    try {
+      if (reads) {
+        await agent.request(READ, { sessionId, cwd });
+        // The session itself says how it is set once the agent opens it.
+        return { updates, config: [] };
+      }
+      const loaded = await agent.request(methods.agent.session.load, { sessionId, cwd, mcpServers: [] });
+      return { updates, config: configOf(loaded) };
+    } finally {
+      this.#told.delete(sessionId);
+      if (!reads && capabilities.sessionCapabilities?.close)
+        await agent.request(methods.agent.session.close, { sessionId }).catch(() => undefined);
+    }
   }
 
   stop(): void {
@@ -95,29 +130,16 @@ class AgentHistory {
   }
 
   /** Reads on until `find` has what it wants, or there is no more. */
-  async #until<T>({ agent, capabilities }: AgentConnection, find: (past: PastSession[]) => T | undefined) {
-    if (!capabilities.sessionCapabilities?.list)
-      throw new Error(`${this.#program.name} does not say which chats it has`);
+  async #until<T>(connection: AgentConnection, find: (past: PastSession[]) => T | undefined) {
     const list = (this.#list ??= { past: [], cursor: undefined, pages: 0, at: Date.now() });
     for (;;) {
       const found = find(list.past);
       if (found !== undefined || list.cursor === null || list.pages >= MOST_PAGES) return found;
-      const { sessions, nextCursor } = await agent.request(
-        methods.agent.session.list,
-        list.cursor ? { cursor: list.cursor } : {},
-      );
+      const { past, next } = await this.#page(connection, list.cursor);
       list.pages++;
       list.at = Date.now();
-      list.cursor = nextCursor || null;
-      for (const { sessionId, cwd, title, updatedAt } of sessions)
-        // An agent cannot go on in a folder that is gone.
-        if (existsSync(cwd))
-          list.past.push({
-            id: sessionId,
-            title: title ?? "",
-            cwd: plainPath(cwd),
-            updatedAt: Date.parse(updatedAt ?? "") || 0,
-          });
+      list.cursor = next ?? null;
+      list.past.push(...past);
     }
   }
 
@@ -165,6 +187,14 @@ export class History {
 
   read(agent: string, id: string): Promise<Told> {
     return this.#of(agent).read(id);
+  }
+
+  page(agent: string, cursor?: string): ReturnType<AgentHistory["page"]> {
+    return this.#of(agent).page(cursor);
+  }
+
+  updates(agent: string, id: string, cwd: string): Promise<SessionUpdate[]> {
+    return this.#of(agent).updates(id, cwd);
   }
 
   close(): void {

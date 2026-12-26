@@ -1,6 +1,7 @@
 import { type BenchTab, REOPENS_BY_ID } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 
+import { fileDrafts } from "../../data/file-drafts"
 import { Disconnected } from "../../data/link"
 import type { Place } from "../../data/nodes"
 import { tell } from "../../shell/tell"
@@ -9,12 +10,17 @@ import { titleOf } from "./look"
 /** The node has a closed tab for a minute. Under the pointer the toast would stay for longer than that. */
 const KEPT_MS = 55_000
 
-/** What ends with its tab, or is deleted: any other tab can be opened again as it was. */
+/** What ends with its tab, is deleted, or was not saved: any other tab can be opened again as it was. */
 const ENDS = {
   terminal: { title: "Terminal closed", sticker: "terminal" },
   chat: { title: "Side chat closed", sticker: "cards" },
+  /** With changes that are not saved. They are there again whenever the file is opened. */
+  file: { title: "Closed, not saved yet", sticker: "doc" },
 } as const
-const endOf = ({ kind }: BenchTab) => (kind === "terminal" || kind === "chat" ? ENDS[kind] : undefined)
+function endOf(sessionId: string, tab: BenchTab) {
+  if (tab.kind === "file") return fileDrafts.of(sessionId, tab.path) && ENDS.file
+  return tab.kind === "terminal" || tab.kind === "chat" ? ENDS[tab.kind] : undefined
+}
 
 /** Tabs of one session. */
 type Closing = { place: Place; sessionId: string; tabs: BenchTab[] }
@@ -43,7 +49,7 @@ export function closeTabs(all: Closing[], onBack?: () => void): void {
     .map((one) => ({ ...one, tabs: one.tabs.filter(({ kind }) => kind !== "blank") }))
   const ending = able.flatMap(({ sessionId, tabs }) =>
     tabs.flatMap((tab) => {
-      const end = endOf(tab)
+      const end = endOf(sessionId, tab)
       return end ? [{ ...end, name: titleOf(sessionId, tab) }] : []
     }),
   )

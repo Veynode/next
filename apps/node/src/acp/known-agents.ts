@@ -107,6 +107,11 @@ export class KnownAgents {
   }
 
   /** Those a chat can be with. */
+  /** The programs of those that are installed. */
+  programs(): AgentProgram[] {
+    return [...this.#own, ...this.#programs.values()].filter((program) => program.installed?.() !== false);
+  }
+
   installed(): Agent[] {
     return [...this.#own, ...this.#programs.values()].flatMap((program) => {
       if (program.installed?.() === false) return [];

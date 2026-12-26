@@ -114,9 +114,12 @@ export function ChatsPage() {
     </SidebarMenu>
   )
   return (
-    <div data-slot="chats-page" className="contents">
+    <div data-slot="chats-page" data-floats={phone || undefined} className="contents">
       {/* The first row sits level with the title of the page beside it. */}
-      <Content layoutScroll className="pt-(--head) pb-(--foot)">
+      <Content
+        layoutScroll
+        className="pt-(--head) pb-(--foot) md:scroll-fade-t md:[--scroll-fade-reveal:1.5rem] md:[--scroll-fade-t-size:1.5rem]"
+      >
         {!phone && <SidebarGroup className="pt-1.5">{pages}</SidebarGroup>}
         {phone && !start && places.length > 0 && <Computers places={places} />}
         {sessions.length > 0 ? (

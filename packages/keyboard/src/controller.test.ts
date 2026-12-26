@@ -214,6 +214,7 @@ beforeEach(() => {
   pageZoom = 1;
   scrolled = [];
   document.body.innerHTML = "";
+  localStorage.clear();
   root().removeAttribute("style");
   Object.defineProperty(window, "visualViewport", { value: viewport, configurable: true });
   Object.defineProperty(window, "innerWidth", { value: 402, configurable: true });
@@ -330,6 +331,12 @@ describe("on iOS (the layout stays, the visual viewport shrinks)", () => {
     expect(Math.abs(heldAt(first, 640) - (384 - 40) / 2)).toBeLessThan(5); // the keyboard's size is a guess
     raise(384);
     expect(heldAt(second, 60)).toBe((384 - 40) / 2); // now it is known; this one is moved down to it
+    second.blur();
+    viewport.set(714);
+    advance(600);
+    stop();
+    stop = installKeyboard(); // the page is opened again
+    expect(heldAt(first, 640)).toBe((384 - 40) / 2);
     setBleed({ top: 0, bottom: 0 });
   });
 
@@ -1338,8 +1345,18 @@ describe("putting the keyboard away", () => {
     el.scrollTop = 40;
     down(el, 200);
     expect(keepsFocus(el)).toBe(true);
-    // The finger rested on it first.
+    // Or what scrolls its text, as in an editor.
     el.scrollTop = 0;
+    const lines = document.createElement("div");
+    lines.setAttribute("data-stack-text", "");
+    el.replaceWith(lines);
+    lines.append(el);
+    el.focus();
+    lines.scrollTop = 40;
+    down(el, 200);
+    expect(keepsFocus(el)).toBe(true);
+    lines.scrollTop = 0;
+    // The finger rested on it first.
     down(el, 200, 600);
     expect(keepsFocus(el)).toBe(true);
     // It selected something on the way.

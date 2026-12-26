@@ -18,15 +18,24 @@ type FindBarProps = {
   onClose: () => void
   /** With each other number the field takes the keys. Without one it leaves them where they are. */
   asked: number | undefined
-  /** It is in the place of a composer, and looks like one. */
-  asComposer?: boolean
+  /** In the place of a composer, or `float`ing over what it looks in. Else it is a row over that. */
+  look?: "composer" | "float" | undefined
+  /** `onClose` gives the focus to another field, and the keyboard of a phone stays for that. */
+  passesFocus?: boolean
 }
 
 /** The keyboard of a phone stays, and with it the bar under the finger. */
 const keepFocus = (event: MouseEvent) => event.preventDefault()
 
+const LOOKS = {
+  row: "h-10 flex-none border-b bg-background px-2 max-md:h-12",
+  composer: "h-11 rounded-(--corner-card) bg-(--raised) pr-1.5 pl-1 shadow-(--shadow-rest)",
+  float: "h-10 rounded-(--corner-panel) bg-popover pr-1.5 pl-1 shadow-(--shadow-float) max-md:h-12",
+}
+
 /** Looks for words in what is under it, or over it in the place of a composer. */
-export function FindBar({ label, text, onText, found, onStep, onClose, asked, asComposer = false }: FindBarProps) {
+export function FindBar(props: FindBarProps) {
+  const { label, text, onText, found, onStep, onClose, asked, look, passesFocus = false } = props
   const field = useRef<HTMLInputElement>(null)
   const isCovered = useStackState().overlays.length > 0
   const taken = useRef<number>(undefined)
@@ -42,11 +51,7 @@ export function FindBar({ label, text, onText, found, onStep, onClose, asked, as
     <form
       role="search"
       data-slot="find-bar"
-      className={
-        asComposer
-          ? "h-11 rounded-(--corner-card) bg-(--raised) pr-1.5 pl-1 shadow-(--shadow-rest)"
-          : "h-10 flex-none border-b bg-background px-2 max-md:h-12"
-      }
+      className={LOOKS[look ?? "row"]}
       onSubmit={(e) => {
         e.preventDefault()
         onStep(1)
@@ -69,10 +74,11 @@ export function FindBar({ label, text, onText, found, onStep, onClose, asked, as
           spellCheck={false}
           aria-label={label}
           placeholder={label}
-          {...(asComposer ? { "data-bare": "" } : { "data-filled": "" })}
+          // What floats is the field itself: another box in it would have corners of its own.
+          {...(look ? { "data-bare": "" } : { "data-filled": "" })}
           className={
-            asComposer
-              ? "flex-1 border-0 bg-transparent [--control:36px] md:text-[15px]"
+            look
+              ? `flex-1 border-0 bg-transparent [--control:36px] ${look === "float" ? "md:text-sm" : "md:text-[15px]"}`
               : "flex-1 [--control:28px] md:text-xs max-md:[--control:36px]"
           }
           value={text}
@@ -109,7 +115,15 @@ export function FindBar({ label, text, onText, found, onStep, onClose, asked, as
         >
           <ChevronDownIcon />
         </Button>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="Close" title="Close" onClick={onClose}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Close"
+          title="Close"
+          onMouseDown={passesFocus ? keepFocus : undefined}
+          onClick={onClose}
+        >
           <XIcon />
         </Button>
       </div>

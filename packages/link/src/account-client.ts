@@ -121,6 +121,8 @@ const CONTROLLED = "This computer is only controlled. Do that on another one of 
 /** The gateway keeps what it hands over so long. */
 const INVITED_MS = 10 * 60_000;
 const SIGNED_OUT = "You are signed out. Sign in again";
+/** So long what the gateway said when this device signed in is as good as asking it again. */
+const JUST_MS = 5000;
 /** As many as a list of the removed may have. */
 const MOST_REMOVED = 1000;
 
@@ -131,6 +133,8 @@ const MOST_REMOVED = 1000;
 export class AccountClient {
   #pending: Pending | undefined;
   #hearing = Promise.resolve();
+  /** When this device signed in. More than one part of a page reads the account then. */
+  #joinedAt = 0;
   /** How often the relay has said which devices there are. */
   #news = 0;
   /** What was shown to be scanned, by its key. */
@@ -141,12 +145,14 @@ export class AccountClient {
 
   /**
    * Says that this device is there, and hears of the others. Null: signed out, here or from another device. When the
-   * gateway does not answer it is what was known last.
+   * gateway does not answer it is what was known last. `toShow`: right after signing in it is not asked again. Not for
+   * whoever has to know whether this device was signed out.
    */
-  async read(): Promise<MyAccount | null> {
+  async read({ toShow = false } = {}): Promise<MyAccount | null> {
     if (!this.#now) return null;
+    const isKnown = toShow && Date.now() - this.#joinedAt < JUST_MS;
     try {
-      await this.#register();
+      if (!isKnown) await this.#register();
     } catch (error) {
       if (error instanceof Refused && !error.isSignedOut) console.warn("The gateway does not take this device:", error);
     }
@@ -396,10 +402,12 @@ export class AccountClient {
       throw new Error("This gateway is too old for that. It has to be updated first", { cause: error });
     });
     const byPassword = ask.with(token);
-    const mine = await sessionOfComputer(byPassword).catch((error: unknown) => {
-      console.warn("This computer keeps the session of the password:", error);
-      return byPassword;
-    });
+    const mine = await codeOfComputer(byPassword)
+      .then((code) => sessionOfComputer(byPassword, code))
+      .catch((error: unknown) => {
+        console.warn("This computer keeps the session of the password:", error);
+        return byPassword;
+      });
     // Something it asked with the session of before may have signed it out meanwhile.
     this.options.store.set({ ...(this.#now ?? now), token: mine.token! });
     await commit(mine).catch((error: unknown) => console.warn(NOT_IN_PLACE, error));
@@ -555,6 +563,10 @@ export class AccountClient {
   /** The password was right: opens the root key, or makes one for an account that has none. */
   async #enter(entering: Entering): Promise<SignedInAs> {
     const { ask, keys } = entering;
+    // Asked for at once, as each question may take long. One that is not used is soon over.
+    const code = this.options.kind === "computer" ? codeOfComputer(ask) : undefined;
+    // Whoever waits for it hears of it. It may also go wrong before, or nobody wants it any more.
+    code?.catch(() => {});
     const anchor = await anchorOf(ask).catch((error: unknown) => {
       if (error instanceof Refused && error.status === 404) return undefined;
       throw error;
@@ -563,7 +575,7 @@ export class AccountClient {
       const { privateKey: root, publicKey } = await createRoot();
       const wrappedRoot = await wrapRoot(root, await importWrapKey(keys.wrapKey));
       await ask.post("/api/keys/bootstrap", { rootPublicKey: publicKey, wrappedRoot });
-      return await this.#joinWithCode(entering, root, { rootPublicKey: publicKey });
+      return await this.#joinWithCode({ ...entering, code }, root, { rootPublicKey: publicKey });
     }
     const root = await openAnchor(ask, keys, anchor);
     if (!root) {
@@ -571,8 +583,8 @@ export class AccountClient {
       return { state: "key-lost" };
     }
     // Without a recovery code it was cut off before it had one.
-    if (!anchor.recoveryWrappedRoot) return await this.#joinWithCode(entering, root, anchor);
-    return await this.#join(entering, root, anchor.rootPublicKey);
+    if (!anchor.recoveryWrappedRoot) return await this.#joinWithCode({ ...entering, code }, root, anchor);
+    return await this.#join({ ...entering, code }, root, anchor.rootPublicKey);
   }
 
   /**
@@ -580,7 +592,7 @@ export class AccountClient {
    * after it the person is told that they have none.
    */
   async #joinWithCode(
-    entering: Entering,
+    entering: Entering & { code?: Promise<string> | undefined },
     root: string,
     { rootPublicKey, recoveryWrappedRoot }: Pick<Anchor, "rootPublicKey" | "recoveryWrappedRoot">,
   ): Promise<SignedInAs> {
@@ -594,15 +606,21 @@ export class AccountClient {
     }
   }
 
-  /** Makes this device one of the account. `keys`: of the password, if that was typed. */
+  /** Makes this device one of the account. `keys`: of the password, if that was typed. `code`: for its session. */
   async #join(
-    { ask, account, email, keys }: Omit<Entering, "keys"> & { keys?: PasswordKeys },
+    {
+      ask,
+      account,
+      email,
+      keys,
+      code,
+    }: Omit<Entering, "keys"> & { keys?: PasswordKeys; code?: Promise<string> | undefined },
     root: string,
     publicKey: string,
   ): Promise<{ state: "in" }> {
     const { kind, store, name } = this.options;
     const isComputer = kind === "computer";
-    const mine = isComputer && keys ? await sessionOfComputer(ask) : ask;
+    const mine = isComputer && keys ? await sessionOfComputer(ask, await (code ?? codeOfComputer(ask))) : ask;
     const identity = await (isComputer ? createIdentity() : createKeptIdentity());
     const certificate = await certify(root, { account, id: identity.publicKey, kind });
     const names = await keyOfNames(root);
@@ -627,6 +645,7 @@ export class AccountClient {
           ? { wrap: await importWrapKey(keys.wrapKey), names }
           : { ...(await sealedHere(root)), names },
     });
+    this.#joinedAt = Date.now();
     this.#pending = undefined;
     // It was signed in already: there it would stay in the list, with a session that is good for a month.
     if (before) await leave(before);
@@ -779,11 +798,16 @@ async function leave(before: SignedIn & { ask: Ask }): Promise<void> {
   }
 }
 
+const codeOfComputer = async (ask: Ask): Promise<string> =>
+  (await ask.post<{ code: string }>("/api/auth/login-code/guest", {})).said.code;
+
 /** A computer's session is not one of the browsers: those can all be signed out, and the computers stay. */
-async function sessionOfComputer(ask: Ask): Promise<Ask> {
-  const { said } = await ask.post<{ code: string }>("/api/auth/login-code/guest", {});
-  const { token } = await ask.with(undefined).post("/api/auth/login-code/redeem", { code: said.code });
-  await ask.post("/api/auth/sign-out", {});
+async function sessionOfComputer(ask: Ask, code: string): Promise<Ask> {
+  const { token } = await ask.with(undefined).post("/api/auth/login-code/redeem", { code });
+  // Nobody waits for that. The token of the other session is kept nowhere.
+  void ask
+    .post("/api/auth/sign-out", {})
+    .catch((error: unknown) => console.warn("The session of the password is not over yet:", error));
   return ask.with(token);
 }
 

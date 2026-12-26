@@ -17,6 +17,7 @@ import {
   PROTOCOL_VERSION,
   readFrame,
   type Results,
+  type SyncSince,
   sandboxResponse,
   sandboxUrl,
   tabOf,
@@ -33,6 +34,7 @@ import { Awake, type Hold } from "./acp/awake";
 import { configured, type Draft, Drafts } from "./acp/drafts";
 import type { AgentKeeper } from "./acp/agent-keeper";
 import { agentsEnded } from "./acp/ending";
+import { Following } from "./acp/following";
 import { History } from "./acp/history";
 import { IdleAgents } from "./acp/idle-agents";
 import type { KnownAgents } from "./acp/known-agents";
@@ -45,6 +47,7 @@ import { partOf, pictureIn, withoutPictures } from "./acp/pictures";
 import { lastMessage } from "./acp/last-words";
 import { RunningBoard } from "./acp/running";
 import { isNothing, Scheduled } from "./acp/scheduled";
+import { Syncing } from "./acp/syncing";
 import { Sessions } from "./acp/sessions";
 import { InstalledApps } from "./bench/apps";
 import type { Desktop } from "./bench/desktop";
@@ -122,6 +125,10 @@ type Local = Browser & { to?: string; stream?: Stream | undefined; isLocked: boo
 const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
 const SYSTEM = isWindows ? "windows" : process.platform === "darwin" ? "mac" : "linux";
 
+const DAY_MS = 86_400_000;
+/** How long ago a session of an agent may have been used to be among the chats. */
+const SYNCED_MS: Record<SyncSince, number> = { week: 7 * DAY_MS, month: 30 * DAY_MS, all: Infinity };
+
 export type ServerOptions = {
   port: number;
   /** The pages that may connect. Whoever connects can run programs here, so there is no "any". */
@@ -164,6 +171,8 @@ export type ServerOptions = {
   account: AccountStore;
   /** The address of the gateway for whoever names none. */
   gateway: string;
+  /** The folders whose sessions are no chats of the person's. Without it those for what is there for a while only. */
+  passing?: string[] | undefined;
   config: ConfigStore;
   /** Where the other computers in the local network connect. */
   peers: Pick<DevicesOptions, "port" | "addresses">;
@@ -532,6 +541,18 @@ export function serve(options: ServerOptions) {
 
   const drafts = new Drafts(sessions);
   const history = new History(agents);
+  const following = new Following(history, () => {
+    const looks = [...sockets].flatMap(({ data }) => [...data.open.keys()].filter((id) => !data.paused.has(id)));
+    return sessions.toFollow(new Set(looks));
+  });
+
+  const syncing = new Syncing({
+    ...{ history, sessions },
+    agents: () => agents.programs(),
+    isWanted: () => sockets.size > 0 && config.get().syncChats,
+    since: () => Date.now() - SYNCED_MS[config.get().syncSince],
+    passing: options.passing,
+  });
 
   const devices = new Devices({
     ...options.peers,
@@ -621,13 +642,18 @@ export function serve(options: ServerOptions) {
   };
 
   let called = name();
-  let { git } = config.get();
+  for (const agent of agents.programs()) agent.share?.(() => config.get().syncChats);
+  let { git, syncChats, syncSince } = config.get();
   config.onChange(() => {
     if (git && !config.get().git) {
       sessions.dropTab("git");
       servers.endOwn("git");
     }
-    ({ git } = config.get());
+    if (syncChats && !config.get().syncChats) sessions.dropSynced();
+    // Those that run have their sessions for themselves, or not.
+    if (syncChats !== config.get().syncChats) sessions.sharingChanged();
+    if (syncSince !== config.get().syncSince) syncing.again();
+    ({ git, syncChats, syncSince } = config.get());
     awake.settle();
     watchKeys();
     toAll({ event: "config", config: config.get() });
@@ -717,7 +743,9 @@ export function serve(options: ServerOptions) {
       data.draft = { id: session.id, params };
       return session;
     },
-    "session/open": (params, { data }) => {
+    "session/open": async (params, { data }) => {
+      const unread = sessions.unread(params.sessionId);
+      if (unread) await following.fill(unread);
       const session = sessions.get(params.sessionId);
       // This page gets it with the answer, the others before.
       live.flush(params.sessionId);
@@ -1133,7 +1161,7 @@ export function serve(options: ServerOptions) {
       await servers.restart(name);
       return null;
     },
-    "account/read": () => account.read(),
+    "account/read": () => account.read({ toShow: true }),
     "account/sign_up": (params) => account.signUp(params),
     "account/sign_in": (params) => account.signIn(params),
     "account/verified": () => account.verified(),
@@ -1166,6 +1194,7 @@ export function serve(options: ServerOptions) {
       socket.send(packFrame(channel, await sessions.get(sessionId).readPart(which)));
       return null;
     },
+    "file/write": ({ sessionId, ...file }) => sessions.get(sessionId).writeFile(file),
     "file/list": ({ sessionId, folders, known }, socket) =>
       news({
         look: sessions.get(sessionId).listFiles(folders, known),
@@ -1339,6 +1368,8 @@ export function serve(options: ServerOptions) {
       sessions.close();
       const ended = agentsEnded();
       options.terminals.close();
+      following.close();
+      syncing.close();
       history.close();
       agents.close();
       signInTabs.close();

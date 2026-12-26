@@ -3,6 +3,7 @@ import { currentGateway, type Device, GATEWAY, type MyAccount } from "@veynode/p
 import { Button, DropdownMenuItem, Sticker, dateOf } from "@veynode/ui"
 import { GlobeIcon, KeyRoundIcon, PlusIcon, SmartphoneIcon, UserIcon } from "lucide-react"
 
+import { HOSTED } from "../../data/hosted"
 import { useNodes } from "../../data/node"
 import { useAppNavigator } from "../../navigation"
 import { ONLY_CONTROLLED } from "../../shell/account"
@@ -41,6 +42,12 @@ function Controlled({ email, gateway }: MyAccount) {
 function SignedIn({ email, gateway, devices, here, passkeys }: MyAccount) {
   const navigator = useAppNavigator()
   const leaving = useAccountChange("account/sign_out")
+  const leave = () => {
+    leaving.mutate({})
+    // The gate takes the place of every page, and whoever signs in there again begins with the chats. Not once it is
+    // done: that waits for the gateway, and they may be in again by then.
+    if (HOSTED) navigator.reset("/")
+  }
   return (
     <div className="flex flex-col gap-5">
       <Rows>
@@ -50,7 +57,7 @@ function SignedIn({ email, gateway, devices, here, passkeys }: MyAccount) {
             <DropdownMenuItem onClick={() => navigator.openOverlay("recovery-code")}>
               New recovery code
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => leaving.mutate({})}>Sign out</DropdownMenuItem>
+            <DropdownMenuItem onClick={leave}>Sign out</DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onClick={() => navigator.openOverlay("delete-account")}>
               Delete account
             </DropdownMenuItem>

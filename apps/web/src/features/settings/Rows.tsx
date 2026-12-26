@@ -43,7 +43,7 @@ export const Section = ({ icon, name, note, action, children }: SectionProps) =>
 )
 
 export type RowProps = {
-  icon: ReactNode
+  icon?: ReactNode
   name: ReactNode
   /** Under the name: how it is now. */
   detail?: ReactNode
@@ -62,7 +62,7 @@ export function Row({ icon, name, detail, value, problem, reason, children }: Ro
   return (
     <div role="listitem" className="relative">
       <Item size="sm">
-        <ItemMedia variant="icon">{icon}</ItemMedia>
+        {icon && <ItemMedia variant="icon">{icon}</ItemMedia>}
         <ItemContent className="min-w-0">
           <ItemTitle>{name}</ItemTitle>
           {detail && <ItemDescription>{detail}</ItemDescription>}

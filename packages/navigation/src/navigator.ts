@@ -72,6 +72,8 @@ export interface Navigator<R extends Record<string, RouteConfig> = Record<string
   back(options?: { readonly animate?: boolean | undefined }): void;
   /** Goes back to an address: a browser back when the entry before this one is it, otherwise it takes this one's place. */
   backTo(url: string): void;
+  /** Begins anew at an address: it goes back over all the app's entries at once, and that one takes the place of the first. */
+  reset(url: string): void;
   /**
    * Opens an overlay on top of the current page. It is a history entry, so Back closes it. `param`: what it is about.
    * `replace`: it takes the place of the top overlay, if there is one, and is no history entry of its own.
@@ -193,13 +195,13 @@ export function createNavigator<R extends Record<string, RouteConfig>>(
     commit(source, animate);
   };
 
-  const goBack = (source: NavigationSource, animate: boolean | undefined): void => {
+  const goBack = (source: NavigationSource, animate: boolean | undefined, steps = 1): void => {
     pending = { source, animate };
     landing = setTimeout(() => {
       settled();
       drain();
     }, LANDING_TIMEOUT_MS);
-    history.back();
+    history.back(steps);
   };
 
   const unlisten = history.listen((change) => {
@@ -242,6 +244,14 @@ export function createNavigator<R extends Record<string, RouteConfig>>(
     else go(url, true, "replace", undefined);
   };
 
+  const reset = (url: string): void => {
+    const begin = () => go(url, true, "replace", false);
+    if (state.index === 0) return begin();
+    // Before any move that waits already. Should the back never land, this takes the place of the page there is.
+    waiting.unshift(begin);
+    goBack("replace", false, state.index);
+  };
+
   const closeOverlay = (from?: OverlayEntry): void => {
     const top = state.overlays.at(-1);
     if (!top || (from && from.key !== top.key)) return;
@@ -281,6 +291,7 @@ export function createNavigator<R extends Record<string, RouteConfig>>(
         else up(opts);
       }),
     backTo: (url) => inTurn(() => backTo(normalizeUrl(url))),
+    reset: (url) => inTurn(() => reset(url)),
     openOverlay: (id, opts) => {
       if (!Object.hasOwn(table.overlays, id)) throw new RouteError(`No overlay named "${id}"`);
       inTurn(() => {

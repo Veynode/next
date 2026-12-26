@@ -1,12 +1,13 @@
 import { useQueries, useQuery } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import type { FileContent, Size } from "@veynode/protocol"
-import { PictureViewer, Spinner, type ViewerPicture } from "@veynode/ui"
-import { type MouseEvent, useMemo, useState } from "react"
+import { fileSticker, PictureViewer, Spinner, type ViewerPicture } from "@veynode/ui"
+import { type MouseEvent, useState } from "react"
 
 import { useAnySession, usePlace } from "../../../data/node"
 import { unsent } from "../../../data/unsent"
 import { useAppNavigator } from "../../../navigation"
+import { Empty } from "../../../shell/Page"
 import { splitPath } from "../paths"
 import { fileQuery, listingQuery } from "../queries"
 import { folderIn, picturesBeside } from "./beside"
@@ -34,20 +35,30 @@ export function useOpenFilePicture(sessionId: string, path: string, name = split
   }
 }
 
+type FilePictureProps = {
+  sessionId: string
+  path: string
+  src: string
+  /** It is as somebody is writing it: on the whole screen would be the one in the file. */
+  isDraft?: boolean
+}
+
 /** A picture in its tab, all of it. */
-export function FilePicture({ sessionId, path, file }: { sessionId: string; path: string; file: PictureFile }) {
+export function FilePicture({ sessionId, path, src, isDraft = false }: FilePictureProps) {
   const open = useOpenFilePicture(sessionId, path)
-  const src = useMemo(() => srcOf(file), [file])
+  const [broken, setBroken] = useState<string>()
   // An SVG often says only its shape. As wide as it goes it would have no width in here.
   const [size, setSize] = useState<Size>()
+  if (broken === src) return <Empty title="This picture cannot be shown" sticker={fileSticker(path)} state="failed" />
   return (
     <div className="[container-type:size] grid min-h-0 flex-1 place-items-center overflow-hidden p-4 pb-[calc(var(--stack-inset-bottom,0px)+16px)]">
-      <button type="button" className="block rounded-lg outline-none" {...open}>
+      <button type="button" className="block rounded-lg outline-none" disabled={isDraft} {...open}>
         <img
           src={src}
           alt={path}
           className="block max-h-[100cqh] max-w-[100cqw] rounded-[inherit] object-contain"
           style={size && { width: `min(${size.width}px, 100cqw, ${(100 * size.width) / size.height}cqh)` }}
+          onError={() => setBroken(src)}
           onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) =>
             setSize(width > 0 && height > 0 ? { width, height } : undefined)
           }

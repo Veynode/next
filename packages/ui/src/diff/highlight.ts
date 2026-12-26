@@ -3,7 +3,7 @@ import type { PluginConfig } from "streamdown"
 
 import { inStretches } from "./code-stretches"
 import { type Coloured, type Token, tokensOf } from "./coloured"
-import { colourLater } from "./highlight-queue"
+import { colouredBefore, colourLater } from "./highlight-queue"
 import { LANGUAGES } from "./languages"
 
 export { type Coloured, type Token, tokensOf }
@@ -26,6 +26,13 @@ const colourSide = async (path: string, text: string | null | undefined): Promis
   text?.trim() ? colourLater(extensionIn(path), text) : NONE
 
 export type HighlightedSides = { old: Coloured; new: Coloured }
+type Side = string | null | undefined
+
+function sidesBefore(path: string | undefined, oldText: Side, newText: Side): HighlightedSides | undefined {
+  if (!path || !languageOf(path)) return undefined
+  const [o, n] = [oldText, newText].map((text) => (text?.trim() ? colouredBefore(extensionIn(path), text) : NONE))
+  return o && n && { old: o, new: n }
+}
 
 /**
  * Both sides of a file, coloured (`tokensOf` has their lines, by line number - 1), once their language
@@ -33,15 +40,12 @@ export type HighlightedSides = { old: Coloured; new: Coloured }
  * is coloured whole, so a line keeps the colour it has in its file (a line inside a string or a
  * comment block stays one).
  */
-export function useHighlightedSides(
-  path: string | undefined,
-  oldText: string | null | undefined,
-  newText: string | null | undefined,
-) {
-  const [sides, setSides] = useState<HighlightedSides | undefined>(undefined)
+export function useHighlightedSides(path: string | undefined, oldText: Side, newText: Side) {
+  const [sides, setSides] = useState(() => sidesBefore(path, oldText, newText))
   useEffect(() => {
-    setSides(undefined)
-    if (!path || !languageOf(path)) return
+    const known = sidesBefore(path, oldText, newText)
+    setSides(known)
+    if (known || !path || !languageOf(path)) return
     let live = true
     void Promise.all([colourSide(path, oldText), colourSide(path, newText)]).then(([o, n]) => {
       if (live && o && n) setSides({ old: o, new: n })

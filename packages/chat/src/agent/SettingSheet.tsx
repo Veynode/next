@@ -14,11 +14,11 @@ import {
   duration,
   ease,
   hasWords,
-  motion,
   PageRow,
   partOf,
   SearchInput,
   SwitchAction,
+  usePresence,
   useReducedMotion,
 } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
@@ -56,8 +56,8 @@ export type SheetProps = {
   children: (sheet: { close: () => void; go: (page: string) => void }) => ReactNode
 }
 
-/** The pages lie side by side: the menu left, what it leads to right of it. */
-const TURN = { type: "tween", duration: duration.travel, ease: ease.out } as const
+const TURN = { duration: duration.travel * 1000, easing: `cubic-bezier(${ease.out.join()})` }
+const MENU = "menu"
 
 /** A menu on a phone: a drawer with rows for a finger, and pages where the menu has menus. */
 export function Sheet({ trigger, title, pages = {}, onOpen, finalFocus, children }: SheetProps) {
@@ -65,9 +65,9 @@ export function Sheet({ trigger, title, pages = {}, onOpen, finalFocus, children
   const [at, setAt] = useState<string>()
   const close = () => setOpen(false)
   const page = at === undefined ? undefined : pages[at]
-  const shown = page && at !== undefined ? `page ${at}` : "menu"
+  const shown = page && at !== undefined ? `page ${at}` : MENU
   const high = page?.tall
-  const { popup, frame, leave } = useTurn(shown)
+  const { popup, frame, name, gone, leave } = useTurn(shown)
   const go = (to: string | undefined) => {
     leave()
     setAt(to)
@@ -99,35 +99,17 @@ export function Sheet({ trigger, title, pages = {}, onOpen, finalFocus, children
             </Button>
           )}
           <DialogTitle className="relative min-w-0">
-            <AnimatePresence initial={false} mode="popLayout">
-              <motion.span
-                key={shown}
-                className="block truncate"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                // At once: the next title starts beside it, over its letters.
-                exit={{ opacity: 0, transition: { duration: 0 } }}
-                transition={TURN}
-              >
-                {(page ?? { title }).title}
-              </motion.span>
-            </AnimatePresence>
+            <span ref={name} className="block truncate">
+              {(page ?? { title }).title}
+            </span>
           </DialogTitle>
         </DialogHeader>
         {/* As wide as the drawer, so that a page comes from its edge and leaves over it. */}
         <div ref={frame} className={cn("relative -mx-6 grid grid-cols-1", high && "min-h-0 grid-rows-1")}>
-          <AnimatePresence initial={false} mode="popLayout">
-            <motion.div
-              key={shown}
-              data-page={shown}
-              className={cn("flex min-w-0 flex-col gap-3 px-6", high && "min-h-0")}
-              initial={{ x: page ? "100%" : "-100%" }}
-              animate={{ x: "0%" }}
-              exit={{ x: page ? "100%" : "-100%" }}
-              transition={TURN}
-            >
+          <AnimatePresence initial={false}>
+            <TurnedPage key={shown} name={shown} gone={gone} high={high}>
               {page ? page.content(close) : children({ close, go })}
-            </motion.div>
+            </TurnedPage>
           </AnimatePresence>
         </div>
       </DialogContent>
@@ -153,38 +135,117 @@ export function SettingSheet({ label, isModel, button, className, ...sheet }: Se
   return <Sheet trigger={trigger} {...sheet} />
 }
 
+/** What takes a page out that has left, by the name of the page. */
+type Gone = Map<string, () => void>
+type TurnedPageProps = { name: string; gone: Gone; high: boolean | undefined; children: ReactNode }
+
+/** One of the pages. It stays until `useTurn` has moved it out of sight. */
+function TurnedPage({ name, gone, high, children }: TurnedPageProps) {
+  const [isPresent, remove] = usePresence()
+  useLayoutEffect(() => {
+    if (isPresent) return
+    gone.set(name, remove)
+    return () => void gone.delete(name)
+  }, [isPresent, remove, name, gone])
+  return (
+    <div data-page={name} className={cn("flex min-w-0 flex-col gap-3 px-6", high && "min-h-0")}>
+      {children}
+    </div>
+  )
+}
+
 /**
- * The drawer goes from the height of one page to that of the next, and the next starts at its top. `leave` is called
- * before the page changes.
+ * The pages lie side by side: the menu left, what it leads to right of it. The drawer goes from the height of one to that
+ * of the next, and the next starts at its top. `leave` is called before the page changes.
+ *
+ * The browser moves the pages by itself, also while the script is busy, and all of it sets off once the next page is
+ * drawn: reckoned from the tap, half of the way would be over by then.
  */
 function useTurn(shown: string) {
   const popup = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLDivElement>(null)
-  const left = useRef<{ height: number; scrolled: number }>(undefined)
-  const growing = useRef<Animation>(undefined)
+  const name = useRef<HTMLSpanElement>(null)
+  const [gone] = useState((): Gone => new Map())
+  const left = useRef<{ height: number; bodyHeight: number; scrolled: number; pageHeight: number }>(undefined)
+  const stop = useRef<() => void>(undefined)
   const still = useReducedMotion()
-  const body = () => frame.current?.closest('[data-slot="dialog-body"]')
+  const body = () => frame.current?.closest<HTMLElement>('[data-slot="dialog-body"]')
   const leave = () => {
-    if (popup.current) left.current = { height: popup.current.offsetHeight, scrolled: body()?.scrollTop ?? 0 }
+    const page = [...(frame.current?.children ?? [])].find((one) => one.getAttribute("data-page") === shown)
+    if (popup.current && page instanceof HTMLElement)
+      left.current = {
+        height: popup.current.offsetHeight,
+        bodyHeight: body()?.offsetHeight ?? 0,
+        scrolled: body()?.scrollTop ?? 0,
+        pageHeight: page.offsetHeight,
+      }
   }
   useLayoutEffect(() => {
     const from = left.current
     left.current = undefined
-    if (!from || !popup.current || !frame.current) return
-    // The page that leaves stays as far scrolled as it was.
-    for (const page of frame.current.children)
-      if (page instanceof HTMLElement)
-        page.style.translate = page.dataset["page"] === shown ? "" : `0 ${-from.scrolled}px`
-    body()?.scrollTo({ top: 0, behavior: "instant" })
-    growing.current?.cancel()
-    if (still) return
-    const height = [from.height, popup.current.offsetHeight].map((px) => `${px}px`)
-    growing.current = popup.current.animate(
-      { height },
-      { duration: TURN.duration * 1000, easing: `cubic-bezier(${TURN.ease.join()})` },
+    const inside = body()
+    if (!popup.current || !frame.current || !inside) return
+    const pages = [...frame.current.children].filter((page) => page instanceof HTMLElement)
+    // Turned back on the way, each goes on from where it is.
+    const wasAt = new Map(
+      pages.map((page) => [page, page.getAnimations().length > 0 && getComputedStyle(page).transform]),
     )
-  }, [shown, still])
-  return { popup, frame, leave }
+    stop.current?.()
+    for (const page of pages) for (const way of page.getAnimations()) way.cancel()
+    for (const page of pages) {
+      const leaves = page.dataset["page"] !== shown
+      // The page that leaves stays as high and as far scrolled as it was, and takes no room.
+      const height = page.style.height || (from ? `${from.pageHeight}px` : "")
+      Object.assign(page.style, {
+        position: leaves ? "absolute" : "",
+        width: leaves ? "100%" : "",
+        height: leaves ? height : "",
+        translate: leaves && from ? `0 ${-from.scrolled}px` : "",
+      })
+    }
+    inside.scrollTo({ top: 0, behavior: "instant" })
+    const takeOut = () => {
+      for (const remove of [...gone.values()]) remove()
+    }
+    if (still || !from) return takeOut()
+
+    // As high as the higher of the two all the way: a list in it would be laid out and drawn again for each height there
+    // is between them, and one that leaves would be cut off.
+    const height = popup.current.offsetHeight
+    const bodyHeight = Math.max(from.bodyHeight, inside.offsetHeight)
+    Object.assign(inside.style, { flex: "none", height: `${bodyHeight}px` })
+    const growing = popup.current.animate({ height: [`${from.height}px`, `${height}px`] }, TURN)
+    const ways = [growing, name.current?.animate({ opacity: [0, 1] }, TURN)]
+    const leaving: Animation[] = []
+    for (const page of pages) {
+      const beside = `translateX(${page.dataset["page"] === MENU ? "-100%" : "100%"})`
+      const comes = page.dataset["page"] === shown
+      const now = wasAt.get(page) || (comes ? beside : "none")
+      // What left stays out of sight until it is out of the page.
+      const way = page.animate({ transform: [now, comes ? "none" : beside] }, { ...TURN, fill: "forwards" })
+      ;(comes ? ways : leaving).push(way)
+    }
+    const all = [...ways, ...leaving]
+    for (const way of all) way?.pause()
+    // The first is still before it is drawn.
+    let next = requestAnimationFrame(() => {
+      next = requestAnimationFrame(() => {
+        for (const way of all) way?.play()
+      })
+    })
+    stop.current = () => {
+      cancelAnimationFrame(next)
+      stop.current = undefined
+      Object.assign(inside.style, { flex: "", height: "" })
+      for (const way of ways) way?.cancel()
+    }
+    growing.onfinish = () => {
+      stop.current?.()
+      takeOut()
+    }
+  }, [shown, still, gone])
+  useLayoutEffect(() => () => stop.current?.(), [])
+  return { popup, frame, name, gone, leave }
 }
 
 /** The rows of one setting. */

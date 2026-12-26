@@ -1,4 +1,4 @@
-import { Link } from "@veynode/navigation/react"
+import { Link, usePage } from "@veynode/navigation/react"
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle, Sticker } from "@veynode/ui"
 import { ChevronRightIcon } from "lucide-react"
 import type { ReactElement, ReactNode } from "react"
@@ -6,9 +6,11 @@ import type { ReactElement, ReactNode } from "react"
 import { useNodes } from "../../data/node"
 import { pagesInSettings, type SettingsPart, settingsPages, useAppNavigator } from "../../navigation"
 import { Dot } from "../../shell/Dot"
-import { Page } from "../../shell/Page"
+import { Empty, Page } from "../../shell/Page"
 import { countRunning, hasRunning, runningOn } from "../../shell/running"
 import { hasScheduled, markOf, scheduledOn } from "../../shell/scheduled"
+import { usePlaceOf } from "../../shell/use-place-of"
+import { ComputerActions, ComputerSettings } from "./ComputerSettings"
 import { PartAction, PartIcon, partNames, parts, PartView } from "./parts"
 import { Rows } from "./Rows"
 
@@ -89,6 +91,32 @@ export function SettingsPartPage({ part }: { part: SettingsPart }) {
       <div className={column}>
         <PartView part={part} />
       </div>
+    </Page>
+  )
+}
+
+/** One of the computers. */
+export function ComputerSettingsPage() {
+  const { place, missing } = usePlaceOf(usePage().entry.params.computerId)
+  return (
+    <Page
+      title={place?.name}
+      action={
+        place && (
+          // Where the list has its "+": the button of a menu reaches 12px further.
+          <div className="mr-7 flex empty:hidden">
+            <ComputerActions place={place} />
+          </div>
+        )
+      }
+    >
+      {place ? (
+        <div className={column}>
+          <ComputerSettings place={place} />
+        </div>
+      ) : (
+        <Empty title={missing} />
+      )}
     </Page>
   )
 }

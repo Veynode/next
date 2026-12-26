@@ -13,7 +13,7 @@ import type { StickerKind } from "@veynode/ui"
 import { detailOf, stickerOf } from "./prompt-text"
 import { PICTURE_BYTES, smaller } from "./smaller"
 
-type ImageContent = Extract<PromptContent, { type: "image" }>
+export type ImageContent = Extract<PromptContent, { type: "image" }>
 
 /** What goes with a prompt besides its words. A text is what was selected in a terminal, a file or the chat. */
 export type Attachment = {

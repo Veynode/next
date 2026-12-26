@@ -91,7 +91,7 @@ async function answer({ name, words, options }: Command): Promise<string | undef
     // The system starts it when a notification was pressed.
     case "notice":
       return void (await (await import("./main/commands")).openNotice(findHere(), words[0] ?? ""));
-    // Seven that are not for a person. What the system starts, or `vn start` where that cannot:
+    // Eight that are not for a person. What the system starts, or `vn start` where that cannot:
     case "run": {
       const here = findHere();
       const { cutLog, logOf, sayWhen, shellEnvironment } = await import("./main/background");
@@ -116,6 +116,9 @@ async function answer({ name, words, options }: Command): Promise<string | undef
       return (await import("./bench/terminal-host")).hostTerminals(words[0]!) as undefined;
     case "agents":
       return (await import("./acp/agent-host")).hostAgents(words[0]!) as undefined;
+    // `words`: the program that it stands in for, and what that is given.
+    case "codex":
+      return process.exit(await (await import("./acp/codex-line")).lineToCodex(words));
     // `words`: the program it becomes.
     case "alone":
       return (await import("./main/alone")).becomeAlone(words);

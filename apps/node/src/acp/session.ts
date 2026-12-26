@@ -81,6 +81,7 @@ import { STOP_TASK, stopItself, TASKS_WANTED, type Unlisted } from "./claude-tas
 import { ClaudeTimers } from "./claude-timers";
 import { GOAL_CONTROL, goalAfter, goalIn, suggestionIn } from "./goal";
 import { HOLD_MS } from "./agent-host";
+import { isElsewhere } from "./codex-shared";
 import type { AgentConnection, AgentHandlers, Taken } from "./connection";
 import {
   failureIn,
@@ -318,6 +319,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   #work: Promise<void> | undefined;
   /** The agent runs with other MCP servers than there are now. */
   #outdated = false;
+  #worksElsewhere = false;
   /** By its name, what takes back the question about a server the agent wants. */
   readonly #offered = new Map<string, AbortController>();
   #cancelled = false;
@@ -561,7 +563,82 @@ export class AgentSession extends BaseSession implements Correspondent {
       retrying: this.#retrying,
       bench: this.bench.state,
       atWork: this.atWork.tab,
+      worksElsewhere: this.#worksElsewhere,
     };
+  }
+
+  /** What somebody has to know to follow it where another program goes on with it. Undefined while its agent works here. */
+  get toFollow(): { agent: AgentProgram; id: string; waits: boolean } | undefined {
+    const { agentSessionId: id, backTo } = this.record;
+    if (this.over || this.#draft || this.#parent || this.#isBusy || this.#goesOn || !id || backTo) return undefined;
+    return { agent: this.#program, id, waits: this.#worksElsewhere && this.#queue.length > 0 };
+  }
+
+  get canBeShared(): boolean {
+    return this.#program.share !== undefined;
+  }
+
+  /** Its agent runs, and tells at once what is said in the session elsewhere. */
+  get hearsAll(): boolean {
+    return this.#connection !== undefined && this.#program.isShared?.() === true;
+  }
+
+  get isSynced(): boolean {
+    return this.record.synced === true;
+  }
+
+  /** What was said in it is not here yet. */
+  get isUnread(): boolean {
+    return this.isSynced && this.events.length === 0;
+  }
+
+  /** As its log has it. What is compared with that has to be the same. */
+  withoutSecrets<T>(said: T): T {
+    return this.#beside.hidden.clean(said);
+  }
+
+  /** All that was said in it before, without the secrets. */
+  fill(entries: SessionEntry[]): void {
+    if (!this.isUnread) return;
+    const at = this.session.updatedAt;
+    for (const [i, entry] of entries.entries()) this.events.add({ seq: i + 1, at, ...entry });
+    this.write();
+    this.tellWords();
+  }
+
+  /** Its agent says how it is now. */
+  resync(title: string, updatedAt: number): void {
+    const { title: before, updatedAt: at } = this.session;
+    const now = this.record.renamed || !title ? before : title;
+    if (updatedAt <= at && now === before) return;
+    // One that was put away and goes on is there again.
+    const goesOn = updatedAt > at && { updatedAt, archivedAt: undefined };
+    this.setSession({ title: now, ...goesOn });
+  }
+
+  /** Something was said or done in it elsewhere. */
+  catchUp(entries: SessionEntry[]): void {
+    if (this.#isBusy || entries.length === 0) return;
+    // Its own process has read the session before that, or hears of it too.
+    if (this.#connection && !this.#program.isShared?.()) this.#disconnect();
+    if (entries[0]!.type === "prompt" && this.events.isInTurn) this.log({ type: "turn_end", stopReason: "end_turn" });
+    for (const entry of entries) this.log(entry);
+    // It is all there already: nothing goes on after it.
+    this.#pieces.flush();
+    this.setSession({ updatedAt: Date.now(), said: lastWords(this.events) });
+  }
+
+  setElsewhere(works: boolean): void {
+    if (works === this.#worksElsewhere) return;
+    this.#worksElsewhere = works;
+    this.listener.onState(this.session.id, { worksElsewhere: works });
+    if (!works && !this.#working && this.#queue.some(({ stays }) => !stays)) this.#work = this.#workOn();
+  }
+
+  /** Its ids in all the agents that work or worked in it. */
+  get idsInAgents(): string[] {
+    const all = [this.record, ...Object.values(this.record.earlier ?? {})];
+    return all.flatMap(({ agentSessionId }) => agentSessionId ?? []);
   }
 
   /** Its id in an agent that works or worked in it, once that has it for good. */
@@ -808,6 +885,8 @@ export class AgentSession extends BaseSession implements Correspondent {
       // Nor is it when they only gave what it asked for, or ran a command.
       if (!kept.every((block) => isAgentsWords(block) || isOfShell(block))) this.#letGoOfQueue();
     }
+    // It is one of theirs here from now on.
+    this.record.synced = undefined;
     if (id !== undefined) this.#heard = [...this.#heard.slice(1 - MOST_HEARD), id];
     if (this.#draft) {
       this.#draft = false;
@@ -816,6 +895,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     }
     // Before the limit is over a letter would only fail, with all that waits, and then be what is asked for once more.
     const isHeld =
+      this.#worksElsewhere ||
       this.#later.goesOnAt !== null ||
       (isFromChat && wouldFailToo(this.events) && (resetIn(this.events) ?? Infinity) > Date.now());
     // After what waits since before the node was started again, in the same turn.
@@ -1105,7 +1185,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     const news = due.filter(({ id }) => !this.#queue.some((prompt) => prompt.id === id));
     this.#heard = [...this.#heard, ...news.map(({ id }) => id)].slice(-MOST_HEARD);
     this.#setQueue([...this.#queue, ...news.map(({ id, content }) => ({ id, content }))]);
-    if (!this.#working) this.#work = this.#workOn();
+    if (!this.#working && !this.#worksElsewhere) this.#work = this.#workOn();
   }
 
   /** What was sent, as it waits and is in the log. */
@@ -1206,7 +1286,7 @@ export class AgentSession extends BaseSession implements Correspondent {
       this.#questions.drop("agent", "app", "takeover", "secret", "server");
       if (sends) {
         this.#later.stay();
-        this.#work = this.#workOn();
+        if (!this.#worksElsewhere) this.#work = this.#workOn();
       }
       return;
     }
@@ -1775,8 +1855,8 @@ export class AgentSession extends BaseSession implements Correspondent {
         if (!this.#agentSessionId || sessionId === this.#agentSessionId) this.#background.hear(news);
       },
       onUnlisted: (now) => this.#setUnlisted(now),
-      onPermission: (request) => this.#askPermission(request),
-      onQuestion: (request) => this.#askQuestion(request),
+      onPermission: (request, signal) => this.#askPermission(request, signal),
+      onQuestion: (request, signal) => this.#askQuestion(request, signal),
       onExit: () => {
         // Not if another one has taken its place.
         void this.#connection?.then(
@@ -2173,6 +2253,13 @@ export class AgentSession extends BaseSession implements Correspondent {
         this.setSession({ title: this.#beside.hidden.clean(update.title) });
       return;
     }
+    // Written in another window, while the agent works in both.
+    if (update.sessionUpdate === "user_message_chunk" && isElsewhere(update) && !this.#loading) {
+      if (this.events.isInTurn && !this.#working) this.log({ type: "turn_end", stopReason: "end_turn" });
+      this.log({ type: "prompt", content: [update.content] });
+      this.setSession({ updatedAt: Date.now() });
+      return;
+    }
     // Our own prompts, said back.
     if (update.sessionUpdate === "user_message_chunk") return void this.#replay?.push(update);
     if (this.#loading) return;
@@ -2203,7 +2290,10 @@ export class AgentSession extends BaseSession implements Correspondent {
       this.#steering ??= this.#steer().finally(() => (this.#steering = undefined));
   }
 
-  async #askPermission({ toolCall: asked, options }: RequestPermissionRequest): Promise<RequestPermissionResponse> {
+  async #askPermission(
+    { toolCall: asked, options }: RequestPermissionRequest,
+    signal?: AbortSignal,
+  ): Promise<RequestPermissionResponse> {
     const toolCall = this.#ownCalls.told(asked);
     // No yes any more, and nobody is asked.
     if (this.#isStopping) return { outcome: { outcome: "cancelled" } };
@@ -2219,12 +2309,15 @@ export class AgentSession extends BaseSession implements Correspondent {
     });
     if ("outcome" in decision) return decision;
     const { offered, allowance, once } = decision;
-    const answer = await this.#questions.askOfAgent((requestId) => ({
-      type: "permission",
-      requestId,
-      toolCall,
-      options: offered,
-    }));
+    const answer = await this.#questions.askOfAgent(
+      (requestId) => ({
+        type: "permission",
+        requestId,
+        toolCall,
+        options: offered,
+      }),
+      signal,
+    );
     if (task && allowance && once && answer.kind === "option" && answer.optionId === ALWAYS_FOR_TASK) {
       this.#scheduled.allow(task.id, allowance);
       return { outcome: { outcome: "selected", optionId: once.optionId } };
@@ -2234,15 +2327,18 @@ export class AgentSession extends BaseSession implements Correspondent {
     };
   }
 
-  async #askQuestion(request: CreateElicitationRequest): Promise<CreateElicitationResponse> {
+  async #askQuestion(request: CreateElicitationRequest, signal?: AbortSignal): Promise<CreateElicitationResponse> {
     if (!isForm(request)) return { action: "decline" };
-    const answer = await this.#questions.askOfAgent((requestId) => ({
-      type: "question",
-      requestId,
-      toolCallId: request.toolCallId ?? undefined,
-      message: request.message,
-      schema: request.requestedSchema,
-    }));
+    const answer = await this.#questions.askOfAgent(
+      (requestId) => ({
+        type: "question",
+        requestId,
+        toolCallId: request.toolCallId ?? undefined,
+        message: request.message,
+        schema: request.requestedSchema,
+      }),
+      signal,
+    );
     if (answer.kind === "form") return { action: "accept", content: answer.content };
     return { action: answer.kind === "decline" ? "decline" : "cancel" };
   }
@@ -2598,6 +2694,8 @@ export class AgentSession extends BaseSession implements Correspondent {
         clearTimeout(this.#overdue);
         // Stop was said to what is over now, or to a turn before this one.
         if (!does) this.#endGoal(this.#cancelled ? "stopped" : "well");
+        // One that was begun in another window.
+        if (!does && this.events.isInTurn) this.log({ type: "turn_end", stopReason: "end_turn" });
         this.#cancelled = false;
         this.#keepCut(undefined);
         if (!this.#questions.isOpen) this.#setStatus(does ? "running" : "idle");

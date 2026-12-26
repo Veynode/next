@@ -197,7 +197,7 @@ export function FindInTalk({
       className="relative mx-auto w-full max-w-3xl [&~*]:hidden!"
     >
       <FindBar
-        asComposer
+        look="composer"
         label="Find in chat"
         text={text}
         onText={setText}

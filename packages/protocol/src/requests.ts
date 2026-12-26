@@ -4,7 +4,7 @@ import { accountEmail } from "./account";
 import { OWN_APPS } from "./apps";
 import { LONGEST_COPY } from "./channels";
 import { COMPUTER_PERMISSIONS } from "./computer-use";
-import { type Config, PREVENT_SLEEP, TERMINAL_THEMES } from "./config";
+import { type Config, PREVENT_SLEEP, SYNC_SINCE, TERMINAL_THEMES } from "./config";
 import type { PushAddress } from "./notices";
 import { scheduledConfig } from "./scheduled";
 import { MOST_ADDRESS, MOST_ICON, siteIn } from "./web";
@@ -130,6 +130,8 @@ export const settings = z.object({
   windowShots: z.boolean(),
   autoUpdate: z.boolean(),
   preventSleep: z.enum(PREVENT_SLEEP),
+  syncChats: z.boolean(),
+  syncSince: z.enum(SYNC_SINCE),
   web: webConfig,
   git: z.boolean(),
   icon: chosenIcon.optional(),
@@ -712,6 +714,12 @@ const requestSchemas = {
     grown: z.boolean().optional(),
     channel,
   }),
+  /**
+   * Puts a text in the place of all that is in such a file, if that still is the `version` the person began with; "missing"
+   * for one that is gone. Only one in the session's folders, or that its agent wrote. Lines end with `\n`, and in the
+   * file as they did there. Since 101.
+   */
+  "file/write": z.object({ sessionId, path: z.string().min(1), text: z.string(), version: z.string() }),
   /**
    * What is in some folders of the session's folder now. They are named from there, with `/`; empty: that folder itself.
    * `known`: the version the page has of these, as above.

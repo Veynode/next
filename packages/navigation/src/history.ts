@@ -27,8 +27,8 @@ export interface HistoryAdapter {
   read(): HistoryLocation;
   push(url: string, state: HistoryState): void;
   replace(url: string, state: HistoryState): void;
-  /** Goes back one entry. It may land later, as a browser does; `listen` reports the landing. */
-  back(): void;
+  /** Goes back one entry, or `steps` at once. It may land later, as a browser does; `listen` reports the landing. */
+  back(steps?: number): void;
   /** Called when the location changes from outside: browser back and forward, or `back()`. */
   listen(listener: (change?: HistoryChange) => void): () => void;
   /** The `href` an anchor should carry for an app URL. */
@@ -57,10 +57,10 @@ export function routerHistory(history: RouterHistory, base = ""): HistoryAdapter
     read: () => ({ url: history.location.pathname.slice(base.length) + history.location.search, state: stateOf() }),
     push: (url, state) => write("push", base + url, state),
     replace: (url, state) => write("replace", base + url, state),
-    back: () => {
+    back: (steps = 1) => {
       // The router writes to the browser a moment late; a back must not overtake that.
       history.flush();
-      history.back();
+      history.go(-steps);
     },
     listen: (listener) => {
       let animated = false;

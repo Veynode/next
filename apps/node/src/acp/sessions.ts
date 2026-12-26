@@ -3,6 +3,7 @@ import {
   canSend,
   type Interrupted,
   type Params,
+  type PastSession,
   type PromptContent,
   type ScheduledTask,
   type Session,
@@ -60,6 +61,8 @@ export class Sessions {
   readonly #store: SessionStore;
   readonly #around: Around;
   readonly #listener: SessionListener;
+  /** What the agents still have of chats that were deleted here. */
+  readonly #deleted: Set<string>;
   readonly #onRemoved: Listener["onRemoved"];
   readonly #sessions = new Map<string, AgentSession | TerminalSession>();
   readonly global: Global;
@@ -73,6 +76,7 @@ export class Sessions {
     const { agents, store, servers, terminals } = around;
     this.#agents = agents;
     this.#store = store;
+    this.#deleted = store.deleted();
     this.#onRemoved = onRemoved;
     this.#listener = {
       ...listener,
@@ -234,8 +238,7 @@ export class Sessions {
 
   /** Whether a side chat still has its tab. */
   #hasTab({ id, parentSessionId = "" }: Session): boolean {
-    const tabs = this.#sessions.get(parentSessionId)?.bench.all ?? [];
-    return tabs.some((tab) => tab.kind === "chat" && tab.sessionId === id);
+    return this.#sessions.get(parentSessionId)?.hasSideChat(id) ?? false;
   }
 
   /** The tab of a side chat has its title, once it has one. */
@@ -265,7 +268,10 @@ export class Sessions {
   archive(id: string, archived: boolean, at = Date.now()): void {
     const chat = this.withAgent(id);
     const { archivedAt } = chat.session;
-    chat.archive(archived, at);
+    chat.archive(archived, at, (side) => {
+      const session = this.find(side)?.session;
+      return session !== undefined && (isBusy(session) || session.background === true);
+    });
     for (const { session, draft } of this.#agentSessions()) {
       if (session.startedBy !== id || draft) continue;
       const goesAlong = archived
@@ -276,6 +282,12 @@ export class Sessions {
   }
 
   /** The agents get other tools from now on. */
+  /** Whether other programs can be at work in the sessions of an agent, where it can be shared. */
+  sharingChanged(): void {
+    for (const session of this.#sessions.values())
+      if (session instanceof AgentSession && session.canBeShared) session.serversChanged();
+  }
+
   serversChanged(): void {
     for (const session of [this.global, ...this.#sessions.values()]) session.serversChanged();
   }
@@ -689,6 +701,55 @@ export class Sessions {
     return undefined;
   }
 
+  /** Those that another program may go on with: of these, and those where something waits until it rests. */
+  toFollow(open: Set<string>): AgentSession[] {
+    return [...this.#sessions.values()].filter(
+      (one): one is AgentSession =>
+        one instanceof AgentSession && (open.has(one.session.id) || one.toFollow?.waits === true),
+    );
+  }
+
+  /** One of which only the title is known here yet. */
+  unread(id: string): AgentSession | undefined {
+    const one = this.get(id);
+    return one instanceof AgentSession && one.isUnread ? one : undefined;
+  }
+
+  /** Has these sessions of an agent among the chats, as they are now. */
+  sync(agent: string, past: PastSession[]): void {
+    const program = this.#programOf(agent);
+    const known = new Map(this.#agentSessions().map((one) => [one.idIn(agent), one]));
+    for (const { id: agentSessionId, title, cwd, updatedAt } of past) {
+      const one = known.get(agentSessionId);
+      if (one?.isSynced) one.resync(title, updatedAt);
+      if (one || this.#deleted.has(agentSessionId)) continue;
+      const id = crypto.randomUUID();
+      const record: SessionRecord = {
+        session: { id, agent, cwd, title: title || "Untitled chat", status: "idle", createdAt: updatedAt, updatedAt },
+        agentSessionId,
+        state: { config: [], commands: [], usage: null },
+        synced: true,
+      };
+      this.#store.save(record);
+      this.#listener.onSession(this.#add(program, record).session);
+    }
+  }
+
+  /** Something was written in these a moment ago. */
+  wentOn(agent: string, agentSessionIds: string[]): void {
+    if (agentSessionIds.length === 0) return;
+    const those = new Set(agentSessionIds);
+    for (const one of this.#agentSessions())
+      if (one.isSynced && those.has(one.idIn(agent) ?? "")) one.resync("", Date.now());
+  }
+
+  /** Takes away those last used before then that are only here because an agent has them. The agents keep them. */
+  dropSynced(before = Infinity): void {
+    for (const one of this.#agentSessions())
+      if (one.isSynced && one.session.pinnedAt === undefined && one.session.updatedAt < before)
+        this.#drop(one.session.id);
+  }
+
   /** Makes a session of one that its agent told. */
   add(agent: string, { past, entries, config }: Told): Session {
     const known = this.of(agent, past.id);
@@ -704,7 +765,7 @@ export class Sessions {
     };
     this.#store.save(record);
     const added = this.#add(program, record);
-    entries.forEach((entry, i) => added.events.add({ seq: i + 1, at: updatedAt, ...entry }));
+    added.withoutSecrets(entries).forEach((entry, i) => added.events.add({ seq: i + 1, at: updatedAt, ...entry }));
     added.write();
     this.#listener.onSession(added.session);
     return added.session;
@@ -738,6 +799,15 @@ export class Sessions {
   }
 
   remove(id: string): void {
+    const session = this.get(id);
+    const known = session instanceof AgentSession ? session.idsInAgents : [];
+    this.#drop(id);
+    if (known.length === 0) return;
+    for (const one of known) this.#deleted.add(one);
+    this.#store.saveDeleted(this.#deleted);
+  }
+
+  #drop(id: string): void {
     const session = this.get(id);
     if (session === this.global) throw new Error("Tabs cannot be removed");
     this.#sessions.delete(id);

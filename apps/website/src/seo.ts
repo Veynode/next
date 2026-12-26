@@ -8,7 +8,7 @@ const DESCRIPTION =
 const NOT_THEM =
   "The open-source app for coding agents at veynode.com. Not veynode.app, a hosting service for client websites, and not Veynod.";
 /** Another name with another picture: who has shown the page before keeps the old one by its name. */
-const PICTURE = `${ORIGIN}/share-ade.png`;
+const PICTURE = `${ORIGIN}/share-computer.png`;
 const PICTURE_ALT = "Veynode: one ADE for all your computers, with the app on a laptop and on a phone";
 
 const ABOUT = {

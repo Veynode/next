@@ -18,6 +18,8 @@ export type Using = {
   /** 18px. */
   icon: ReactNode
   name: string
+  /** What the line says when it has it for itself, in place of "Using" and the name. */
+  words?: string | undefined
   /** Goes there. */
   onShow?: (() => void) | undefined
   onStop?: (() => void) | undefined
@@ -204,11 +206,18 @@ const isSame = (a: Using[], b: Using[]) =>
   a.length === b.length && a.every(({ id, name }, at) => id === b[at]!.id && name === b[at]!.name)
 
 /** `isAlone`: it has the line for itself, and room to say what it is. */
-function UsingItem({ icon, name, onShow, onStop, isAlone }: Using & { isAlone: boolean }) {
+function UsingItem({
+  icon,
+  name,
+  words: said = `Using ${name}`,
+  onShow,
+  onStop,
+  isAlone,
+}: Using & { isAlone: boolean }) {
   const words = (
     <>
       {icon}
-      {!isAlone && onShow ? <b>{name}</b> : <span>{isAlone ? `Using ${name}` : name}</span>}
+      {!isAlone && onShow ? <b>{name}</b> : <span>{isAlone ? said : name}</span>}
       {isAlone && onShow && <b>Show</b>}
     </>
   )

@@ -17,7 +17,7 @@ export async function runOnce(
   const child = Bun.spawn(outside(commandOf(command)), {
     cwd,
     env: withSearchPath(process.env),
-    ...{ stdin: "ignore", stdout: "pipe", stderr: "pipe", detached: OWN_GROUP },
+    ...{ stdin: "ignore", stdout: "pipe", stderr: "pipe", detached: OWN_GROUP, windowsHide: true },
   });
   const [stdout, stderr] = [new Kept(), new Kept()];
   let timer: Timer | undefined;

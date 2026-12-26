@@ -121,7 +121,9 @@ export function lasting(program: string): string {
 export const hasService = () =>
   // The package says so itself, until the person turns it off in the settings of Windows.
   isPackaged ||
-  (isWindows ? Bun.spawnSync([ofWindows("reg.exe"), "query", RUN, "/v", RUN_NAME]).success : existsSync(file()));
+  (isWindows
+    ? Bun.spawnSync([ofWindows("reg.exe"), "query", RUN, "/v", RUN_NAME], { windowsHide: true }).success
+    : existsSync(file()));
 
 /**
  * Starts it as Windows does at a login: that console ends at once when it is given an input that is empty, as a program

@@ -22,7 +22,8 @@
   <a href="#install">Install</a> ·
   <a href="#let-your-agent-install-it">Let your agent install it</a> ·
   <a href="#what-agents-can-do-in-it">For agents</a> ·
-  <a href="#a-gateway-of-your-own">Self-host</a>
+  <a href="#a-gateway-of-your-own">Self-host</a> ·
+  <a href="https://x.com/veynode">X</a>
 </p>
 
 <p align="center">
@@ -50,7 +51,7 @@ That installs Veynode and starts it. Its page opens in your browser; on Linux, o
 
 With npm it is `npm install -g @veynode/cli`, and then `vn`. You can close the terminal: Veynode goes on in the background, and starts by itself when you log in.
 
-It is in beta, free, and runs on **macOS 13 or later with Apple silicon**, on **Linux** (x64 and arm64, with glibc) and on **Windows 11** (x64 and arm64).
+It is free, and runs on **macOS 13 or later with Apple silicon**, on **Linux** (x64 and arm64, with glibc) and on **Windows 11** (x64 and arm64).
 
 ### Let your agent install it
 

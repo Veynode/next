@@ -369,19 +369,97 @@
     }
   }
 }
+/* The letters of a file, the same to read and to write in. */
+:root {
+  --code: 14px/20px var(--font-mono);
+  /* iOS zooms in on a field with smaller letters. */
+  @media (pointer: coarse) {
+    --code: max(16px / var(--stack-page-zoom, 1), 1rem) / 24px var(--font-mono);
+  }
+}
+/* Markdown has those that it is shown in once it is drawn as what it means. */
+[data-prose] {
+  --code: max(16px / var(--stack-page-zoom, 1), 1rem) / 24px var(--font-sans);
+  /* The field has one weight. */
+  [data-slot="code-text"] span {
+    font-weight: inherit !important;
+    font-style: inherit !important;
+  }
+}
 /* A file, line by line, from edge to edge. */
 [data-slot="code-line"] {
   display: grid;
   grid-template-columns: 5ch minmax(0, 1fr);
   column-gap: 16px;
   padding-right: 16px;
-  font: 14px/20px var(--font-mono);
+  font: var(--code);
+  /* Its colours cut a line in pieces, and the field has it in one: letters would be closer together there. */
+  font-kerning: none;
   font-variant-ligatures: none;
 }
 [data-slot="code-text"] {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   tab-size: 4;
+}
+/* One to write in: the field lies over the lines, and its text breaks where theirs does. */
+[data-slot="code-editor"] {
+  position: relative;
+  min-height: 100%;
+  padding-block: 8px;
+  [data-slot="code-field"] {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    min-height: 0;
+    /* By its text it would be laid out once more with every key. */
+    field-sizing: fixed;
+    padding: 8px 16px 8px calc(5ch + 16px);
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: transparent;
+    caret-color: var(--foreground);
+    font: var(--code);
+    font-kerning: none;
+    font-variant-ligatures: none;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    tab-size: 4;
+    &::selection {
+      background: color-mix(in srgb, var(--primary) 25%, transparent);
+      color: transparent;
+    }
+  }
+  [data-slot="code-line"][data-now] {
+    background: color-mix(in srgb, var(--foreground) 4%, transparent);
+    [data-slot="code-no"] {
+      color: var(--foreground);
+    }
+  }
+}
+/* The lines go on to the edge of the screen, under the browser's bars. The last one, and the one being written, come to
+   rest above it. */
+[data-slot="code-scroll"] {
+  --foot: calc(var(--stack-inset-bottom, 0px) + 16px);
+  padding-bottom: var(--foot);
+  scroll-padding-bottom: var(--foot);
+  html[data-stack-tight] & {
+    --foot: 0px;
+  }
+}
+/* What is looked for is written in something that floats over the start of the text. */
+[data-find-room] {
+  --find-room: 56px;
+  padding-top: var(--find-room);
+  scroll-padding-top: var(--find-room);
+  @variant max-md {
+    --find-room: 64px;
+  }
+  /* A short text can be scrolled as far too. */
+  > * {
+    min-height: calc(100% + var(--find-room));
+  }
 }
 @media (hover: hover) {
   [data-slot="diff-fold"]:hover {
