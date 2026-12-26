@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
@@ -92,9 +92,13 @@ function pictured(width: number, height: number, alphaAt: (x: number, y: number)
   return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), ...parts]);
 }
 
-/** Only where it was built: `bun run --cwd apps/node build`. */
+/** Only where it was built since its source changed, or it may not know `shrink` yet: `bun run --cwd apps/node build`. */
 const MAC_APPS = join(import.meta.dir, "../../dist/mac-apps");
-const isBuilt = process.platform === "darwin" && existsSync(MAC_APPS);
+const MAC_APPS_SOURCE = join(import.meta.dir, "../../../../scripts/build-mac-apps.ts");
+const isBuilt =
+  process.platform === "darwin" &&
+  existsSync(MAC_APPS) &&
+  statSync(MAC_APPS).mtimeMs >= statSync(MAC_APPS_SOURCE).mtimeMs;
 
 test.each(isBuilt ? [undefined, MAC_APPS] : [undefined])("a picture gets smaller, not larger (%p)", async (program) => {
   const home = mkdtempSync(join(tmpdir(), "veynode-picture-"));
