@@ -5,6 +5,8 @@ import { type By, Questions } from "./questions";
 
 /** What the session hears, one after the other. */
 let heard: string[];
+/** How steps went on. */
+let steps: object[];
 let isStopped: boolean;
 let questions: Questions;
 
@@ -13,10 +15,14 @@ const waits = () => (questions.isOpen ? `waits for ${questions.asking?.text}` : 
 
 beforeEach(() => {
   heard = [];
+  steps = [];
   isStopped = false;
   questions = new Questions({
     events: () => ({ about: () => [], open: [] }),
-    log: (entry) => heard.push(nameOf(entry)),
+    log: (entry) => {
+      heard.push(nameOf(entry));
+      if (entry.type === "update") steps.push(entry.update);
+    },
     clean: (said) => said,
     isStopped: () => isStopped,
     onChange: () => heard.push(waits()),
@@ -100,4 +106,15 @@ test("the person can still say how a command went of which nobody knows when it 
   await new Promise(setImmediate);
   expect(heard).toEqual(["runs", "runs no more"]);
   expect(questions.takeover).toMatchObject({ task: "Start it", runs: undefined });
+});
+
+test("a step whose yes could not be done has failed, and whoever asked hears why", async () => {
+  const asked = questions.askInStep({ title: "Open it" }, "", options, undefined, undefined, async () => {
+    throw new Error("Mini is not connected now");
+  });
+  questions.answer(questions.asking!.requestId, { kind: "option", optionId: "yes" });
+  await expect(asked).rejects.toThrow("Mini is not connected now");
+  expect(steps).toMatchObject([
+    { status: "failed", content: [{ content: { text: "This did not work: Mini is not connected now" } }] },
+  ]);
 });

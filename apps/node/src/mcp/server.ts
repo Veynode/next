@@ -96,6 +96,7 @@ export class McpServer {
   get info(): McpServerInfo {
     return {
       name: this.name,
+      id: this.id ?? null,
       target: "url" in this.config ? this.config.url : this.config.command,
       pairs: Object.keys("url" in this.config ? this.config.headers : this.config.env),
       status: this.#status,

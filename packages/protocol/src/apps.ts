@@ -29,6 +29,11 @@ export const opensFile = ({ extensions }: FileApp, path: string): boolean =>
 /** An MCP server the person added. Every agent on this computer gets it, through the node. */
 export type McpServerInfo = {
   name: string;
+  /**
+   * Tells it from another one that gets its name later. Null: it is from before there were ids. Undefined: so is its
+   * node, before version 92, and `server/share` cannot say there which one is meant.
+   */
+  id?: string | null | undefined;
   /** The program it is, or its address. Without what is secret: variables and headers stay on the node. */
   target: string;
   /** The names of its variables or headers. */

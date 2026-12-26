@@ -573,8 +573,11 @@ const requestSchemas = {
   "server/remove": z.object({ name: serverName }),
   /** Off, it does not run, and no agent gets it. */
   "server/switch": z.object({ name: serverName, on: z.boolean() }),
-  /** Whether the agents on the person's other computers may use it too. */
-  "server/share": z.object({ name: serverName, on: z.boolean() }),
+  /**
+   * Whether the agents on the person's other computers may use it too. `id`: of the server that is meant, as the node
+   * said it. When another one has its name by now, nothing changes.
+   */
+  "server/share": z.object({ name: serverName, on: z.boolean(), id: z.string().nullable().optional() }),
   /** `client`: what the person made at a service that takes no app it does not know. */
   "server/sign_in": signIn,
   /**

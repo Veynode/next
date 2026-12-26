@@ -761,7 +761,7 @@ test("an App of another computer's server works here, and is not taken for one o
   }
 });
 
-test("an agent uses a server of another computer once the person has opened it there and says so here", async () => {
+test("an agent uses a server of another computer once the person has opened it from the chat, and says so", async () => {
   const far = start("new", join(home, "far"));
   const list = spyOn(Devices.prototype, "list").mockReturnValue([{ id: "far", name: "Mini", online: true }]);
   const open = spyOn(Devices.prototype, "open").mockImplementation(() => wayTo(far.port!));
@@ -773,9 +773,25 @@ test("an agent uses a server of another computer once the person has opened it t
     await ask("session/open", { sessionId, after: 0 });
     expect(await turn(sessionId, "own list_remote_tools {}")).toContain("Not open to you: prices");
     const use = `own use_remote_tool ${JSON.stringify({ computer: "Mini", server: "prices", tool: "preview", arguments: { discount: 5 } })}`;
-    expect(await turn(sessionId, use)).toContain("has not let agents on other computers");
+    const isShared = () => there.ask("server/tools", { name: "prices", sessionId: "a", by: "agent" });
+    const answered = async (optionId: string) => {
+      const refused = turn(sessionId, use);
+      const { requestId: card, toolCall: step } = await entry("permission");
+      expect(step.title).toBe("Open prices on Mini to agents");
+      await ask("session/answer", { sessionId, requestId: card, answer: { kind: "option", optionId } });
+      return await refused;
+    };
+    expect(await answered("no")).toContain("did not allow");
+    expect(await refusal(isShared())).toContain("has not let agents on other computers");
+    expect(await refusal(there.ask("server/share", { name: "prices", on: true, id: "other" }))).toContain(
+      "another server now",
+    );
+    const opening = answered("once");
+    await entry("permission", ({ toolCall: { title } }) => title === "Price preview with prices on Mini");
+    await ask("session/cancel", { sessionId });
+    await opening;
+    expect((await isShared()).tools).not.toBeEmpty();
 
-    await there.ask("server/share", { name: "prices", on: true });
     forget();
     const said = turn(sessionId, use);
     const { requestId, toolCall } = await entry("permission");
@@ -785,9 +801,10 @@ test("an agent uses a server of another computer once the person has opened it t
     // Its App is in the chat, with the agent's own call.
     expect((await entry("app")).app).toMatchObject({ server: "far:prices", toolCallId: "t1" });
     const allowed = async () => (await ask("session/open", { sessionId, after: 0 })).state.allowed;
-    const [one] = (await allowed()) ?? [];
-    expect(one).toMatchObject({ title: "Price preview on Mini", server: "far:prices" });
-    await ask("session/disallow", { sessionId, id: one!.id });
+    const all = (await allowed()) ?? [];
+    // The first of them came with the opening.
+    expect(all.map(({ title }) => title)).toEqual(["Read on Mini", "Price preview on Mini"]);
+    for (const { id } of all) await ask("session/disallow", { sessionId, id });
     expect(await allowed()).toEqual([]);
   } finally {
     await node.stop();

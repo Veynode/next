@@ -356,7 +356,8 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#screens = around.screens;
     this.#remote = new RemoteTools({
       ...{ apps: this.apps, others: around.others },
-      ask: (title, text, options, signal) => this.#questions.askInStep({ title }, text, options, undefined, signal),
+      ask: (title, text, options, signal, does) =>
+        this.#questions.askInStep({ title }, text, options, undefined, signal, does),
       isBypassed: () => this.#asksNothing,
       onlyReads: () => this.#onlyReads,
       onAllowed: () => this.tellAllowed(),

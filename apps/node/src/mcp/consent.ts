@@ -4,13 +4,14 @@ import { Allowances } from "./allowances";
 
 /**
  * Asks the person in the conversation: the option they chose, or undefined when nobody answered. `signal`: the question
- * is not open any more.
+ * is not open any more. `does`: what a yes does at once. It fails when that does.
  */
 export type Ask = (
   title: string,
   text: string,
   options: PermissionOption[],
   signal?: AbortSignal,
+  does?: () => Promise<void>,
 ) => Promise<string | undefined>;
 /**
  * `always`: what "always" allows, when that is more than this or needs other words where the person can take it back.
@@ -18,6 +19,7 @@ export type Ask = (
  * that allows it once, and `longer` the other. `single`: that is for one call, and not for all that wait beside each
  * other, and of those with the same `always` one is asked about at a time. `no`: what a no is for, when that is more
  * than this. `about`: without it, an app of a computer. `bypassed`: nobody is asked while the person lets the agent do all without a question.
+ * `does`: what a yes does at once, also when no call waits for it any more. It is then done, and nothing is kept for the next.
  */
 export type Need = {
   id: string;
@@ -31,6 +33,7 @@ export type Need = {
   no?: string;
   about?: Allowed["about"];
   bypassed?: true;
+  does?: () => Promise<void>;
 };
 
 /** Agents give up a call after a minute. They are told before that, so that they know how it stands. */
@@ -127,7 +130,7 @@ export class Consent {
   }
 
   #ask(ask: Ask, need: Need): Asked {
-    const { id, title, text, once, always = { id, title }, yes = "Allow", about = "computer", single } = need;
+    const { id, title, text, once, always = { id, title }, yes = "Allow", about = "computer", single, does } = need;
     const { longer = once ? "Always in this chat" : "Allow in this chat", no = id } = need;
     const closing = new AbortController();
     const options: PermissionOption[] = [
@@ -135,16 +138,18 @@ export class Consent {
       ...(once === "always" ? [] : [{ optionId: "always", name: longer, kind: "allow_always" as const }]),
       { optionId: "no", name: "Decline", kind: "reject_once" },
     ];
-    const answer = ask(title, text, options, closing.signal)
+    const answer = ask(title, text, options, closing.signal, does)
       .then((chosen): Answer => {
         if (chosen === undefined) return "closed";
         const isAllowed = chosen === "once" || (chosen === "always" && once !== "always");
         if (!isAllowed) this.#declined.set(no, id);
         else if (chosen === "always") this.#allowances.allow({ ...always, about });
-        else if (asked.waiting === 0 || single) this.#kept.add(id);
+        else if (!does && (asked.waiting === 0 || single)) this.#kept.add(id);
         return isAllowed ? "allowed" : "declined";
       })
       .finally(() => this.#asking.get(oneOf(need)) === asked && this.#asking.delete(oneOf(need)));
+    // Maybe nobody waits for it any more.
+    answer.catch(() => {});
     const asked: Asked = { id, answer, waiting: 0, close: () => closing.abort() };
     this.#asking.set(oneOf(need), asked);
     return asked;
@@ -153,6 +158,16 @@ export class Consent {
   /** What was allowed for one time was not done: it still holds for the next call. */
   keep(id: string): void {
     this.#kept.add(id);
+  }
+
+  /** What they allow in this chat with an answer to something else. */
+  allow(allowed: Allowed): void {
+    this.#allowances.allow(allowed);
+  }
+
+  /** It needs no answer any more. */
+  close(id: string): void {
+    this.#asking.get(id)?.close();
   }
 
   /** The person has said something new: what they declined before that may be asked for again. */

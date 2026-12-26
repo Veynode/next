@@ -183,9 +183,11 @@ export class McpServers {
     if (on) this.#look(name);
   }
 
-  /** Opens it to the agents on the person's other computers, or closes it. Only the person does. */
-  share(name: string, on: boolean): void {
+  /** Opens it to the agents on the person's other computers, or closes it. Only the person does. `id`: of the one they mean. */
+  share(name: string, on: boolean, id?: string | null): void {
     const server = this.get(name);
+    if (id !== undefined && id !== (server.id ?? null))
+      throw new Error(`${name} is another server now than the one this was meant for`);
     this.#store.change(name, { shared: on || undefined });
     server.share(on);
   }

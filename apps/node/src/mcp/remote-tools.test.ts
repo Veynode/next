@@ -29,17 +29,26 @@ let asked: {
   signal?: AbortSignal | undefined;
 }[];
 let others: OtherComputer[];
+/** The second server there, closed at first, and what opened it: by the ids that were meant. */
+let mail: McpServerInfo;
+let opened: (string | null)[];
 let tools: RemoteTools;
 
 const mini = (more: Partial<OtherComputer> = {}): OtherComputer =>
   ({
     ...{ id: "far", name: "Mini" },
-    servers: async () => [server("prices", { shared: true }), server("mail")],
+    servers: async () => [server("prices", { shared: true }), mail],
+    openServer: async (_: string, id: string | null) => {
+      if (id !== mail.id) throw new Error("mail is another server now");
+      opened.push(id);
+      mail = { ...mail, shared: true };
+    },
     askServer: async (_: string, { name, by }: { name: string; by: string }) => {
       // As that computer does, for whatever says that it is an agent's.
-      if (by !== "agent" || name !== "prices") throw new Error(`The person has not let agents use ${name}`);
+      if (by !== "agent" || (name === "mail" && !mail.shared))
+        throw new Error(`The person has not let agents use ${name}`);
       return {
-        ...{ id, instructions: "In euros" },
+        ...{ id: name === "mail" ? mail.id : id, instructions: "In euros" },
         tools: [
           tool("look", {
             annotations: { readOnlyHint: true, openWorldHint: false },
@@ -66,14 +75,19 @@ const mini = (more: Partial<OtherComputer> = {}): OtherComputer =>
 
 beforeEach(() => {
   [isBypassed, onlyReads, id, did, ended, asked, others] = [false, false, "1", [], [], [], [mini()]];
+  [mail, opened] = [server("mail", { id: "m" }), []];
   const session = { id: "a", others: () => others, events: () => [] } as unknown as AppsSession;
   tools = new RemoteTools({
     apps: new SessionApps({} as McpServers, session),
     others: () => others,
-    ask: (title, text, options, signal) =>
-      new Promise((answer) =>
-        asked.push({ title, text, options: options.map(({ optionId }) => optionId), answer, signal }),
-      ),
+    ask: async (title, text, options, signal, does) => {
+      const chosen = await new Promise<string | undefined>((answer) => {
+        asked.push({ title, text, options: options.map(({ optionId }) => optionId), answer, signal });
+        signal?.addEventListener("abort", () => answer(undefined));
+      });
+      if (chosen === "once") await does?.();
+      return chosen;
+    },
     isBypassed: () => isBypassed,
     onlyReads: () => onlyReads,
     onAllowed: () => {},
@@ -255,9 +269,8 @@ test("a server that took the name of another one is asked for anew", async () =>
   expect((await question()).title).toBe("look with prices on Mini");
 });
 
-test("an agent gets neither what is not open, nor what is for the App alone, and nobody is asked for it", async () => {
+test("an agent gets nothing that is for the App alone, and nobody is asked for it", async () => {
   isBypassed = true;
-  expect(await use("read", {}, {}, "mail")).toContain("has not let agents use mail");
   expect(await use("save")).toContain("has no tool save");
   expect(
     await run("use_remote_tool", { computer: "this one", server: "prices", tool: "send", arguments: {} }),
@@ -296,4 +309,106 @@ test("a call that the agent gives up is given up there too", async () => {
   while (did.length === 0) await new Promise(setImmediate);
   gone.abort(new Error("Given up"));
   expect(await waiting).toBe("Given up");
+});
+
+const inMail = (name: string, calling?: Calling) => use(name, {}, calling, "mail");
+
+test("a closed server is opened by the person's yes alone, also in Bypass, and the call goes on after it", async () => {
+  isBypassed = true;
+  await run("list_remote_tools");
+  await run("list_remote_tools", { computer: "Mini" });
+  expect(asked).toEqual([]);
+  const both = [inMail("look"), run("list_remote_tools", { computer: "Mini", server: "mail" })];
+  const { title, options, answer } = await question();
+  await new Promise(setImmediate);
+  expect([title, options, asked.length]).toEqual(["Open mail on Mini to agents", ["once", "no"], 0]);
+  expect([opened, did]).toEqual([[], []]);
+  isBypassed = false;
+  answer("once");
+  const [looked, listed] = await Promise.all(both);
+  expect([looked, opened]).toEqual(["image", ["m"]]);
+  expect(listed).toContain("In euros");
+  // It counts for what only reads, and not for what may change something.
+  expect(tools.allowed).toMatchObject([{ title: "Read on Mini", server: "far:mail" }]);
+  void inMail("send");
+  expect((await question()).title).toBe("send with mail on Mini");
+});
+
+test("a no to opening a server holds over turns and stops until the person writes again", async () => {
+  const look = inMail("look");
+  (await question()).answer("no");
+  expect(await look).toContain("did not allow");
+  tools.release();
+  tools.stop();
+  expect(await inMail("send")).toContain("did not allow");
+  expect([asked, opened]).toEqual([[], []]);
+  tools.forgive();
+  void inMail("look");
+  expect((await question()).title).toBe("Open mail on Mini to agents");
+});
+
+test("a yes that comes after the agent has given up opens the server all the same, and only that once", async () => {
+  const gone = new AbortController();
+  const look = inMail("look", { signal: gone.signal });
+  const { answer } = await question();
+  gone.abort(new Error("Given up"));
+  expect(await look).toBe("Given up");
+  answer("once");
+  await new Promise(setImmediate);
+  expect([opened, did]).toEqual([["m"], []]);
+  // Closed again in Settings, the answer from before is used up.
+  mail = server("mail", { id: "m" });
+  void inMail("look");
+  expect((await question()).title).toBe("Open mail on Mini to agents");
+  expect(opened).toHaveLength(1);
+});
+
+test("a yes when the agent may soon give up opens the server, and has the agent call again", async () => {
+  const look = inMail("look");
+  const { answer } = await question();
+  setSystemTime(Date.now() + 40_000);
+  answer("once");
+  expect(await look).toContain("exactly the same again");
+  expect(await inMail("look")).toBe("image");
+  expect([opened, asked]).toEqual([["m"], []]);
+});
+
+test("what took the place of the server is not opened, nor one whose computer went away, and nothing is allowed", async () => {
+  const replaced = inMail("look");
+  const first = await question();
+  mail = server("mail", { id: "other" });
+  first.answer("once");
+  expect(await replaced).toContain("another server now");
+  const away = inMail("look");
+  const second = await question();
+  others = [mini({ openServer: () => Promise.reject(new Error("Mini is not connected now")) })];
+  second.answer("once");
+  expect(await away).toBe("Mini is not connected now");
+  expect([opened, did, tools.allowed]).toEqual([[], [], []]);
+});
+
+test("nobody is asked to open what would be of no use yet, or what its computer cannot tell from another", async () => {
+  for (const [more, why] of [
+    [{ switchedOff: true }, "is switched off"],
+    [{ status: "sign_in" }, "needs the person to sign in"],
+    [{ id: undefined }, "is not open to agents"],
+  ] as const) {
+    mail = server("mail", { id: "m", ...more });
+    expect(await inMail("look")).toContain(why);
+    expect(await run("list_remote_tools")).toContain("nor can you ask for it: mail");
+  }
+  expect(asked).toEqual([]);
+});
+
+test("what the person opens in Settings meanwhile needs no answer any more", async () => {
+  const look = inMail("look");
+  const { signal } = await question();
+  mail = { ...mail, shared: true };
+  const find = inMail("find");
+  const next = await question();
+  expect([next.title, signal!.aborted]).toEqual(["find with mail on Mini", true]);
+  next.answer("always");
+  // The call that waited goes on too.
+  expect(await Promise.all([find, look])).toEqual(["image", "image"]);
+  expect(opened).toEqual([]);
 });

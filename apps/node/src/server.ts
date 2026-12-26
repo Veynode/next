@@ -1036,8 +1036,8 @@ export function serve(options: ServerOptions) {
       servers.switch(params.name, params.on);
       return null;
     },
-    "server/share": ({ name, on }) => {
-      servers.share(name, on);
+    "server/share": ({ name, on, id }) => {
+      servers.share(name, on, id);
       if (!on) serversForOthers.close(name);
       return null;
     },

@@ -128,13 +128,17 @@ export class Questions {
     });
   }
 
-  /** Asks in a step of its own, which ends with the answer: the option they chose, or undefined when nobody answered. */
+  /**
+   * Asks in a step of its own, which ends with the answer: the option they chose, or undefined when nobody answered.
+   * `does`: what a yes does at once. The step goes on until then, and says what went wrong.
+   */
   async askInStep(
     step: Pick<ToolCallUpdate, "title" | "_meta">,
     text: string,
     options: PermissionOption[],
     by?: By,
     signal?: AbortSignal,
+    does?: () => Promise<void>,
   ): Promise<string | undefined> {
     const toolCallId = crypto.randomUUID();
     const toolCall: ToolCallUpdate = {
@@ -147,8 +151,16 @@ export class Questions {
     const answer = await this.ask((requestId) => ({ type: "permission", requestId, toolCall, options }), by, signal);
     const chosen = answer.kind === "option" ? answer.optionId : undefined;
     const isAllowed = options.some(({ optionId, kind }) => optionId === chosen && kind.startsWith("allow"));
-    const status = isAllowed ? "completed" : "failed";
-    this.needs.log({ type: "update", update: { sessionUpdate: "tool_call_update", toolCallId, status } });
+    const end = (update: Pick<ToolCallUpdate, "status" | "content">) =>
+      this.needs.log({ type: "update", update: { sessionUpdate: "tool_call_update", toolCallId, ...update } });
+    try {
+      if (isAllowed) await does?.();
+    } catch (error) {
+      const why = `This did not work: ${(error as Error).message}`;
+      end({ status: "failed", content: [{ type: "content", content: { type: "text", text: why } }] });
+      throw error;
+    }
+    end({ status: isAllowed ? "completed" : "failed" });
     return chosen;
   }
 

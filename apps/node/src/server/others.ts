@@ -96,6 +96,7 @@ export class Others {
               .catch(() => {});
         },
         servers: async () => (await toServers()).servers,
+        openServer: async (name, id) => void (await (await toServers()).ask("server/share", { name, on: true, id })),
         askServer: async (method, params) => await (await toServers()).ask(method, params),
         callServer: async (params, signal) => {
           const line = await toServers();

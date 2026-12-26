@@ -22,6 +22,8 @@ export type OtherComputer = {
   release: (params: Params<"computer_use/release">) => void;
   /** All its MCP servers, as the person has them there. This and what follows fails in words for whoever asked. */
   servers: () => Promise<McpServerInfo[]>;
+  /** Opens the one with this id to agents on other computers. Only for a yes of the person's to just that. */
+  openServer: (name: string, id: string | null) => Promise<void>;
   /** Asks something of one of them. */
   askServer: <M extends "server/tools" | "server/view" | "server/read" | "server/stay">(
     method: M,
