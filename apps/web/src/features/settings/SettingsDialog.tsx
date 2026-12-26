@@ -25,7 +25,7 @@ export const SettingsDialog: OverlayComponent = ({ overlay }) => {
                 <TabsTrigger
                   key={name}
                   value={name}
-                  className="flex-none gap-2.5 hover:bg-muted/60 data-active:bg-muted dark:data-active:bg-muted"
+                  className="flex-none justify-start gap-2.5 hover:bg-muted/60 data-active:bg-muted dark:data-active:bg-muted"
                 >
                   <PartIcon part={name} size={24} />
                   {title}

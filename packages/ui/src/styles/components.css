@@ -116,6 +116,10 @@
 [data-slot="tabs-trigger"] {
   border-radius: calc(var(--control) / 2 - 9px);
 }
+/* Vertical tabs align at the start, outside Tailwind's layer so unlayered `.justify-center` rules cannot center them. */
+[data-slot="tabs-list"][data-orientation="vertical"] > [data-slot="tabs-trigger"] {
+  justify-content: flex-start;
+}
 /* A line of news. In a layer: a place may hide it, or lay it over a picture. */
 @layer components {
   [data-slot="notice"] {
