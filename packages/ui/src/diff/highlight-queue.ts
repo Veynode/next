@@ -22,8 +22,18 @@ export function highlightWith(start: () => Worker): void {
   startWorker = start
 }
 
+/** So many texts are kept with their colours: one that is drawn anew, such as to write in it, has them at once. */
+const KEPT = 3
+let kept: { extension: string; coloured: Coloured }[] = []
+
+/** The colours of a text that was coloured a moment ago. */
+export const colouredBefore = (extension: string, text: string): Coloured | undefined =>
+  kept.find((one) => one.extension === extension && one.coloured.text === text)?.coloured
+
 /** A text with its colours; undefined if it stays plain. */
 export function colourLater(extension: string, text: string, growing = false): Promise<Coloured | undefined> {
+  const known = colouredBefore(extension, text)
+  if (known) return Promise.resolve(known)
   return new Promise((done) => {
     // Of a text that is being written only the last state counts: they come faster than they may be coloured.
     waiting = waiting.filter((job) => {
@@ -61,7 +71,9 @@ function rest(): void {
 function answer(colours: Answer): void {
   const job = current
   current = undefined
-  job?.done(colours && { ...colours, text: job.text })
+  const coloured = job && colours && { ...colours, text: job.text }
+  if (coloured && !job.growing) kept = [{ extension: job.extension, coloured }, ...kept].slice(0, KEPT)
+  job?.done(coloured)
   next()
 }
 

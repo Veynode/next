@@ -1,12 +1,12 @@
 import { bringPlace, uncovered, useGoTo } from "@veynode/chat"
 import { folded } from "@veynode/protocol/search"
 import { DRAWN_AHEAD, type VirtualListHandle } from "@veynode/virtual-list"
-import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
+import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { FindBar } from "../../../shell/FindBar"
 import { markWords, MOST, rangesIn } from "../../../shell/marks"
 import { stepFrom } from "../chat/find-steps"
-import { firstFrom, linesOf, placesInFile } from "./places"
+import { firstFrom, linesOf, type PlaceInFile, placesInFile } from "./places"
 
 /** Until the person has stopped typing. */
 const TYPING_MS = 150
@@ -14,6 +14,9 @@ const LINES = `[data-slot="code-text"]:not(${DRAWN_AHEAD})`
 const PROSE = '[data-slot="file-prose"]'
 
 const lineOf = (el: Element) => Number(el.closest<HTMLElement>("[data-no]")?.dataset.no)
+
+/** Where the reader sees it from: what is under the words that are looked for was seen before they came. */
+const topOf = (area: Element) => area.getBoundingClientRect().top
 
 /** The first one from there on, or else from the start of the view, and else the first of all. */
 function nextIn(ranges: Range[], top: number, from?: Range): number {
@@ -31,11 +34,45 @@ type FindInFileProps = {
   area: RefObject<HTMLElement | null>
   list: RefObject<VirtualListHandle | null>
   asked: number
-  onClose: () => void
+  /** The lines are a field, which has the focus next. */
+  isEdited: boolean
+  /** `at`: the place it was at last, in lines. */
+  onClose: (at?: PlaceInFile) => void
+}
+
+/**
+ * What floats over the start of a text covers nothing for good: there is room above the first line to scroll to. What the
+ * reader sees stays where it is.
+ */
+function useRoomAbove({ area, list, showsLines }: Pick<FindInFileProps, "area" | "list" | "showsLines">) {
+  useLayoutEffect(() => {
+    const view = area.current
+    if (!view) return
+    const change = (isThere: boolean) => {
+      const top = topOf(view)
+      const drawn = [...view.querySelectorAll(`[data-row]:not(${DRAWN_AHEAD})`)]
+      const seen = drawn.find((row) => row.getBoundingClientRect().bottom > top) ?? view.firstElementChild
+      const before = seen ? topOf(seen) : 0
+      view.toggleAttribute("data-find-room", isThere)
+      if (!seen) return
+      const up = topOf(seen) - before
+      const rows = list.current
+      if (!rows) {
+        view.scrollTop += up
+        return
+      }
+      // It makes up for some of it by itself, a moment later, but not twice for what it holds.
+      rows.hold(seen, up)
+      requestAnimationFrame(() => requestAnimationFrame(() => rows.hold(null)))
+    }
+    change(true)
+    return () => change(false)
+  }, [area, list, showsLines])
 }
 
 /** Looks for these very letters in a file. In lines it goes by the text, and in Markdown by what is drawn of it. */
-export function FindInFile({ file, showsLines, area, list, asked, onClose }: FindInFileProps) {
+export function FindInFile({ file, showsLines, area, list, asked, isEdited, onClose }: FindInFileProps) {
+  useRoomAbove({ area, list, showsLines })
   const [text, setText] = useState("")
   const [settled, setSettled] = useState("")
   useEffect(() => {
@@ -87,7 +124,8 @@ export function FindInFile({ file, showsLines, area, list, asked, onClose }: Fin
   /** At the place it was at, if that is still in view, or else at the start of what the reader sees. */
   const begin = useEffectEvent(() => {
     if (!area.current) return
-    const { top, bottom } = uncovered(area.current)
+    const { bottom } = uncovered(area.current)
+    const top = topOf(area.current)
     const isSeen = (el: Element | Range) => {
       const box = el.getBoundingClientRect()
       return box.bottom > top && box.top < bottom
@@ -122,7 +160,7 @@ export function FindInFile({ file, showsLines, area, list, asked, onClose }: Fin
     const isThere = before instanceof Range && before.startContainer.isConnected && !before.collapsed
     // The same ones, only drawn anew, as when code gets its colours.
     const isSame = !isThere && ranges.length === drawn
-    const next = isSame ? Math.max(at, 0) : nextIn(ranges, uncovered(area.current).top, isThere ? before : undefined)
+    const next = isSame ? Math.max(at, 0) : nextIn(ranges, topOf(area.current), isThere ? before : undefined)
     setDrawn(ranges.length)
     setChosen(next)
     last.current = ranges[next]
@@ -147,17 +185,21 @@ export function FindInFile({ file, showsLines, area, list, asked, onClose }: Fin
   useEffect(() => marking.current?.renew(), [at, inLines])
 
   return (
-    <FindBar
-      label="Find in file"
-      text={text}
-      onText={setText}
-      found={sought ? { count, at: at + 1, more: inLines?.more ?? count >= MOST } : undefined}
-      onStep={(by) => {
-        if (settled !== text) setSettled(text)
-        else if (count > 0) goTo(stepFrom(count, at, by))
-      }}
-      onClose={onClose}
-      asked={asked}
-    />
+    <div className="absolute top-2 right-3 w-80 max-w-[calc(100%-24px)] max-md:right-2 max-md:left-2 max-md:w-auto max-md:max-w-none">
+      <FindBar
+        look="float"
+        label="Find in file"
+        text={text}
+        onText={setText}
+        found={sought ? { count, at: at + 1, more: inLines?.more ?? count >= MOST } : undefined}
+        onStep={(by) => {
+          if (settled !== text) setSettled(text)
+          else if (count > 0) goTo(stepFrom(count, at, by))
+        }}
+        onClose={() => onClose(inLines?.places[at])}
+        asked={asked}
+        passesFocus={isEdited}
+      />
+    </div>
   )
 }

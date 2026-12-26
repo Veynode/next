@@ -1193,6 +1193,7 @@ export function serve(options: ServerOptions) {
       socket.send(packFrame(channel, await sessions.get(sessionId).readPart(which)));
       return null;
     },
+    "file/write": ({ sessionId, ...file }) => sessions.get(sessionId).writeFile(file),
     "file/list": ({ sessionId, folders, known }, socket) =>
       news({
         look: sessions.get(sessionId).listFiles(folders, known),

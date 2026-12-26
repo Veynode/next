@@ -2,8 +2,8 @@ import { folded } from "@veynode/protocol/search"
 
 import { MOST, placesIn } from "../../../shell/marks"
 
-/** The lines of a file as they are numbered. What ends the last one begins no other. */
-export const linesOf = (text: string): string[] => text.replace(/\r?\n$/, "").split(/\r?\n/)
+/** The lines of a file as they are numbered, to read and to write in: after the end of the last one is another. */
+export const linesOf = (text: string): string[] => text.split(/\r?\n/)
 
 /** `line`: its number. `from`: where it begins in that. `nth`: of those in the same line, from 0. */
 export type PlaceInFile = { line: number; from: number; nth: number }

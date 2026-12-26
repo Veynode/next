@@ -123,6 +123,9 @@ const SHEET = "[data-stack-sheet]";
 /** On a box of `avoidKeyboard` while the keyboard is there for a sheet over it, until it is gone, also once the sheet is. */
 const BEHIND_ATTRIBUTE = "data-stack-behind";
 
+/** What scrolls the text of one field as if it was that field: of an editor. */
+const TEXT = "[data-stack-text]";
+
 /** An area that stays where it is, whichever field in it has the focus. It may come and go as the area is scrolled. */
 const STAY = "[data-stack-stay]";
 
@@ -183,9 +186,23 @@ const QUIET_MS = 150;
 /** How much of the field shows, in twentieths: each one more or less is told. */
 const PARTS = Array.from({ length: 21 }, (_, i) => i / 20);
 /** The share of the layout a phone's keyboard takes, bar above it included, until one has been seen. */
-const LIKELY_SHARE = 0.46;
+const LIKELY_SHARE = 0.47;
 /** What the last keyboard took of the layout. */
 let lastLift = 0;
+/** Kept for the next time the page is opened, by the width: on its side a phone has another keyboard. */
+const liftKey = (): string => `stack-keyboard ${window.innerWidth}`;
+const keptLift = (): number => {
+  try {
+    return Number(localStorage.getItem(liftKey())) || 0;
+  } catch {
+    return 0; // no storage: it is a guess again
+  }
+};
+const keepLift = (): void => {
+  try {
+    localStorage.setItem(liftKey(), String(lastLift));
+  } catch {}
+};
 /** The middle of what the keyboard leaves of a layout this high. */
 const middleOf = (height: number): number => (height - (lastLift || height * LIKELY_SHARE)) / 2;
 
@@ -392,7 +409,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
 
   const ios = onIos(navigator);
   const undoResize = ios ? undefined : askToResize();
-  lastLift = 0;
+  lastLift = ios ? keptLift() : 0;
   const motions: Record<KeyboardDirection, KeyboardMotion> = { ...IOS_KEYBOARD_MOTION, ...options.motion };
 
   // A probe in the layout viewport. `100dvh` is the layout's height: `innerHeight` follows the
@@ -956,7 +973,10 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       tight = layoutHeight() - frameNow.lift < TIGHT;
       isBar = frameNow.height < LEAST_KEYS;
       forFrame = !typing;
-      if (frameNow.lift > 0) lastLift = frameNow.lift;
+      if (frameNow.lift > 0 && frameNow.lift !== lastLift) {
+        lastLift = frameNow.lift;
+        if (ios && !isBar) keepLift();
+      }
       // iOS pans the page to the field; the layout makes room, so undo the pan, down to what the
       // field still needs. A page that scrolls the window itself keeps the browser's own pan.
       if (!documentMode) holdPan();
@@ -1176,6 +1196,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   /** The field has text selected (its handles are dragged) or is scrolled down (a drag scrolls it back up). */
   const holdsText = (el: HTMLElement): boolean =>
     el.scrollTop > 0 ||
+    (el.closest(TEXT)?.scrollTop ?? 0) > 0 ||
     (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
       ? el.selectionStart !== el.selectionEnd
       : document.getSelection()?.isCollapsed === false);

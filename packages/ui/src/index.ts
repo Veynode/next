@@ -70,8 +70,10 @@ export * from "./face/GroupFace"
 export * from "./face/AvatarPicker"
 
 // Diffs: an edit, line by line. And a file.
+export * from "./diff/CodeEditor"
 export * from "./diff/CodeLine"
 export * from "./diff/line-diff"
+export * from "./diff/merge"
 export * from "./diff/DiffView"
 export * from "./diff/FileDiff"
 export * from "./diff/selected-lines"

@@ -15,6 +15,7 @@ import {
   type SessionEntry,
   type SessionEvent,
   type StoreApp,
+  type WrittenFile,
 } from "@veynode/protocol";
 import { basename, dirname, resolve } from "node:path";
 
@@ -28,6 +29,7 @@ import { Hidden } from "../bench/hidden";
 import type { TerminalClient } from "../bench/terminal-client";
 import { Terminals } from "../bench/terminals";
 import type { WebPages } from "../bench/web/pages";
+import { writeFile } from "../bench/write-file";
 import type { Work } from "../mcp/letter-tools";
 import type { OtherComputer } from "../mcp/other-computer";
 import type { AllRunning } from "../mcp/running-tools";
@@ -317,7 +319,17 @@ export abstract class BaseSession {
     const at = resolve(this.session.cwd, path);
     if (within && isElsewhere(at)) throw new Error("This is on another computer");
     if (!(await this.mayRead(at))) throw new Error("This file is outside the chat's folder");
-    return readFile(at, known, within);
+    const found = await readFile(at, known, within);
+    if (!found || !("edit" in found) || (await this.#mayWrite(at))) return found;
+    const { edit: _, ...shown } = found;
+    return shown;
+  }
+
+  /** Changes a file for the person, unless somebody else has done so since they read that `version`. */
+  async writeFile({ path, text, version }: Omit<Params<"file/write">, "sessionId">): Promise<WrittenFile> {
+    const at = resolve(this.session.cwd, path);
+    if (!(await this.#mayWrite(at))) throw new Error("This file is outside the chat's folder");
+    return writeFile(at, text, version);
   }
 
   /** Where that file changes. A link and what it leads to may be in two folders. */
@@ -353,6 +365,13 @@ export abstract class BaseSession {
     }
     this.#given.add(path);
     return true;
+  }
+
+  /** Fewer than are read: one in its folders, wherever a link on the way leads, or one that its agent wrote. */
+  async #mayWrite(path: string): Promise<boolean> {
+    const { cwd, folders = [] } = this.session;
+    for (const folder of [cwd, ...folders]) if (await isInside(path, folder)) return true;
+    return wrote(this.events, cwd, path);
   }
 
   /** It was read in another session, and its tab came from there. */

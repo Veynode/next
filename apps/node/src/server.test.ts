@@ -25,6 +25,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -2765,6 +2766,30 @@ test("a file has one tab, and only those of the chat's folder are read", async (
   await expect(ask("file/read", { sessionId, path: "/etc/hosts" })).rejects.toThrow("outside the chat's folder");
   const listing = await ask("file/list", { sessionId, folders: ["src", "/etc", "../.."] });
   expect(listing?.folders).toEqual([{ path: "src", entries: [{ name: "a.ts" }] }]);
+});
+
+test("only a file that is in the chat's folder, or that its agent wrote, is written", async () => {
+  const { ask, begin } = await browser();
+  const sessionId = await begin("hello");
+  const outside = mkdtempSync(join(tmpdir(), "outside-"));
+  try {
+    writeFileSync(join(outside, "a.txt"), "theirs");
+    symlinkSync(join(outside, "a.txt"), join(home, "link.txt"));
+    writeFileSync(join(home, "own.txt"), "one");
+    const own = await ask("file/read", { sessionId, path: "own.txt" });
+    expect(own).toMatchObject({ edit: true });
+    const { version } = own!;
+    expect(await ask("file/write", { sessionId, path: "own.txt", text: "two", version })).toMatchObject({
+      kind: "saved",
+    });
+    for (const path of ["link.txt", join(outside, "a.txt"), join(outside, "new.txt"), "../new.txt"])
+      await expect(ask("file/write", { sessionId, path, text: "x", version: "missing" })).rejects.toThrow(
+        "outside the chat's folder",
+      );
+    expect(readFileSync(join(outside, "a.txt"), "utf8")).toBe("theirs");
+  } finally {
+    rmSync(outside, { recursive: true });
+  }
 });
 
 test("a file that is opened from an empty tab takes its place", async () => {

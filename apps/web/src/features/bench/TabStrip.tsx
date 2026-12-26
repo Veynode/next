@@ -23,7 +23,7 @@ import {
 import { useLift } from "../../shell/use-lift"
 import { CLOSE, CLOSE_OTHERS, CLOSE_RIGHT, othersOf, REOPEN, rightOf } from "./tab-menu"
 
-export type StripTab = { id: string; title: string; icon: ReactNode; count?: number | undefined }
+export type StripTab = { id: string; title: string; icon: ReactNode; count?: number | undefined; mark?: ReactNode }
 
 /** So much of the next tab is seen beside the one in front. */
 const EDGE = 20
@@ -338,6 +338,7 @@ function Tab(props: TabProps) {
           {tab.title}
         </span>
         {tab.count ? <span className="pr-1 text-xs text-muted-foreground tabular-nums">{tab.count}</span> : null}
+        {tab.mark}
         {/* Delete does the same from the keyboard. */}
         <span
           data-close=""

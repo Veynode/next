@@ -1,4 +1,5 @@
 import { BASE } from "../data/hosted"
+import { wouldLoseDrafts } from "../data/file-drafts"
 import { wouldLoseUnsent } from "../data/kept-unsent"
 import { pageIsOld, setPageOld } from "../data/new-page"
 import { node, nodes } from "../data/node"
@@ -11,6 +12,7 @@ const LOOK_MS = 60_000
 /** What a page has that would not be there after it is loaded again. */
 const wouldLose = () =>
   wouldLoseUnsent() ||
+  wouldLoseDrafts() ||
   // An MCP App that was used, also one out of sight, a dialog, which may have words in it, and who is about to sign in.
   document.querySelector("iframe:not([data-unused]), webview, [role=dialog], [role=alertdialog], [data-unfinished]") !==
     null

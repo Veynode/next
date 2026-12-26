@@ -4,6 +4,7 @@ import { Button } from "@veynode/ui"
 import { PlusIcon } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 
+import { NotSaved } from "./file/NotSaved"
 import { PhoneTitle } from "./grid/PhoneTitle"
 import { TabIcon, titleOf } from "./look"
 import { TabStrip } from "./TabStrip"
@@ -49,6 +50,7 @@ export function TabBar({
               title: titleOf(sessionId, tab),
               icon: <TabIcon sessionId={sessionId} tab={tab} size={20} />,
               count,
+              mark: tab.kind === "file" && <NotSaved sessionId={sessionId} path={tab.path} />,
             }))}
           >
             {add}
