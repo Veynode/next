@@ -4,6 +4,15 @@
   --foot: var(--stack-inset-bottom, 0px);
 }
 
+/* In the sidebar the rows go on to the edge of the window, over the 8px that lie around the list, unless a notice is
+   under it. At its end the last one stops as far from the edge as before. */
+@media (width >= 48rem) {
+  [data-slot="chats-page"] > [data-slot="sidebar-content"]:not(:has(~ [data-slot="sidebar-footer"])) {
+    --foot: calc(var(--stack-inset-bottom, 0px) + 8px);
+    margin-bottom: -8px;
+  }
+}
+
 /* On a phone New, Tabs and so on float over the foot of the list, in reach of the thumb wherever it is scrolled to.
    No `:has()` on the page itself: with one, each row that comes while the list scrolls has all of it styled anew. */
 [data-slot="chats-page"][data-floats] {
