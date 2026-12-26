@@ -27,7 +27,7 @@ const Help = ({ asks, children }: { asks: string; children: ReactNode }) => (
 const runs = (vn: string) =>
   `\nVeynode runs in the background\n\n${vn} login    use it on your phone\n${vn} desktop  open it as an app\n${vn} stop     stop it\n\nhttp://127.0.0.1:11421/#key=…`;
 const printed = (kind: string, more = "", vn = "vn") =>
-  `Getting Veynode 0.2.0-beta.15 for ${kind}\nInstalled Veynode 0.2.0-beta.15\n${more}${runs(vn)}`;
+  `Getting Veynode 0.2.4 for ${kind}\nInstalled Veynode 0.2.4\n${more}${runs(vn)}`;
 /** What it says where the shell does not look into this folder yet, as on a new Mac. */
 const byPath = (home: string) =>
   `To type only vn later, put this into your shell's profile: export PATH="${home}/.local/bin:$PATH"\n`;

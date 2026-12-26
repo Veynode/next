@@ -140,7 +140,7 @@ export function Versus() {
       </p>
       <p className="soft">
         We make Veynode, so check us: every fact about the others links to its source. Read on 25 December 2026, in Orca
-        1.4.322, T3 Code 0.1.17 and Veynode 0.2.0-beta.15.
+        1.4.322, T3 Code 0.1.17 and the Veynode of that day.
       </p>
 
       <h2>Which one to take</h2>
