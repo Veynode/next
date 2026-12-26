@@ -28,13 +28,13 @@ export function PhoneNotice() {
           Set up
         </Button>
         <Button
-          size="icon-sm"
+          size="icon-xs"
           variant="ghost"
-          className="-mr-2 -ml-1.5"
+          className="-ml-1 text-muted-foreground hover:text-foreground"
           aria-label="Do not offer this"
           onClick={() => setOffered(true)}
         >
-          <XIcon />
+          <XIcon className="size-3.5" />
         </Button>
       </Notice>
     </SidebarFooter>
