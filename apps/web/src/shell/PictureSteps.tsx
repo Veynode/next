@@ -1,8 +1,8 @@
 import { InstallPicture, type PictureName } from "./InstallPicture"
 
-export type Step = [picture: PictureName, what: string, detail?: string]
+export type Step = [picture: PictureName | undefined, what: string, detail?: string]
 
-/** What to do outside of Veynode, one after another, with a picture of what to press for each. */
+/** What to do outside of Veynode, one after another, with a picture of what to press where there is one. */
 export const PictureSteps = ({ steps }: { steps: Step[] }) => (
   <ol className="flex w-full flex-col gap-5">
     {steps.map(([picture, what, detail], n) => (
@@ -16,7 +16,7 @@ export const PictureSteps = ({ steps }: { steps: Step[] }) => (
             {detail && <span className="block text-sm text-muted-foreground">{detail}</span>}
           </span>
         </div>
-        <InstallPicture of={picture} />
+        {picture && <InstallPicture of={picture} />}
       </li>
     ))}
   </ol>

@@ -4,6 +4,7 @@ import type { Session } from "@veynode/protocol"
 
 import { usePlace } from "../data/node"
 import { nodeMutation } from "../data/queries"
+import { useAppNavigator } from "../navigation"
 import { offerNotices } from "./notices"
 
 /**
@@ -13,12 +14,13 @@ import { offerNotices } from "./notices"
 export function TakeoverNotice({ session, onSettled }: { session: Session; onSettled?: (() => void) | undefined }) {
   const place = usePlace(session.id)
   const { node, view } = place
+  const navigator = useAppNavigator()
   const { mutate } = useMutation({
     ...nodeMutation("session/answer", node),
     onSuccess: () => {
       onSettled?.()
       // Who sits at the computer sees it there.
-      if (!place.isHere) offerNotices()
+      if (!place.isHere) offerNotices(() => navigator.openOverlay("brave-push"))
     },
   })
   const { id: sessionId, takeover } = session

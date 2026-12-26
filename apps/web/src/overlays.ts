@@ -22,6 +22,9 @@ export const overlays = {
     view: later(async () => (await import("./features/bench/AppMicrophoneDialog")).AppMicrophoneDialog, WAITING),
   },
   archived: { view: later(async () => (await import("./features/agents/ArchivedDialog")).ArchivedDialog, WAITING) },
+  "brave-push": {
+    view: later(async () => (await import("./features/settings/BravePushDialog")).BravePushDialog, WAITING),
+  },
   chat: { view: later(async () => (await import("./features/agents/SessionDialog")).SessionDialog, WAITING) },
   "chat-agent": { view: later(async () => (await import("./features/agents/AgentDialog")).AgentDialog, WAITING) },
   computer: {

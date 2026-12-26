@@ -5,7 +5,7 @@ import { useEffect } from "react"
 
 import { nodes, useNodes } from "../data/node"
 import { placeKey } from "../data/nodes"
-import { endPush, pushAddress } from "../data/push"
+import { BravePushOff, endPush, pushAddress } from "../data/push"
 import { windowBridge } from "../data/web"
 import { sessionPages, useAppNavigator } from "../navigation"
 import { isIos } from "./install"
@@ -69,12 +69,19 @@ function useRegister(names: string) {
 
 const offeredAtom = savedAtom("notices-offered", (saved) => saved === true)
 
-/** To somebody who has just done by hand what an agent waited for: once on each device, where it has none yet. */
-export function offerNotices(): void {
+/**
+ * To somebody who has just done by hand what an agent waited for: once on each device, where it has none yet.
+ * `onPushOff`: shows what to do in Brave.
+ */
+export function offerNotices(onPushOff: () => void): void {
   const store = getDefaultStore()
   if (store.get(noticesAtom) !== "off" || store.get(offeredAtom) || noNotices()) return
   store.set(offeredAtom, true)
-  const allow = () => void allowNotices().then(() => store.set(noticesAtom, "waits"), tell)
+  const allow = () =>
+    void allowNotices().then(
+      () => store.set(noticesAtom, "waits"),
+      (error: Error) => (error instanceof BravePushOff ? onPushOff() : tell(error)),
+    )
   toast.offer("Hear when an agent needs you", "Turn on", allow, { sticker: "laptop", detail: "On this device" })
 }
 

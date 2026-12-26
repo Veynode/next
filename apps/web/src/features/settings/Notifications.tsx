@@ -3,6 +3,7 @@ import { Button, Spinner, Switch } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { BellIcon, CircleCheckIcon } from "lucide-react"
 
+import { BravePushOff } from "../../data/push"
 import { useAppNavigator } from "../../navigation"
 import { installWay } from "../../shell/install"
 import { allowNotices, endNotices, noNotices, noticesAtom } from "../../shell/notices"
@@ -10,16 +11,27 @@ import { Row, Rows } from "./Rows"
 
 /** What this browser tells the person of while they do not look at Veynode. */
 export function Notifications() {
+  const navigator = useAppNavigator()
   const [wanted, setWanted] = useAtom(noticesAtom)
   const turn = useMutation({
     networkMode: "always",
     mutationFn: async (on: boolean) => {
-      if (on) await allowNotices()
-      else await endNotices()
+      if (!on) {
+        await endNotices()
+        return "off"
+      }
+      try {
+        await allowNotices()
+      } catch (error) {
+        if (!(error instanceof BravePushOff)) throw error
+        // Too much to do for a toast.
+        navigator.openOverlay("brave-push")
+        return "off"
+      }
+      return "all"
     },
-    onSuccess: (_, on) => setWanted(on ? "all" : "off"),
+    onSuccess: setWanted,
   })
-  const navigator = useAppNavigator()
   const [problem, reason] = noNotices() ?? []
   // An iPhone has them only for an app.
   const isAppFirst = problem !== undefined && installWay() === "ios"

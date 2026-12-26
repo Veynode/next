@@ -33,6 +33,13 @@ async function ownKey(): Promise<Key> {
 
 const manager = async () => (await navigator.serviceWorker.getRegistration())?.pushManager
 
+/** Brave comes with its push service off, and only the person can switch it on: the dialog `brave-push` says how. */
+export class BravePushOff extends Error {
+  constructor(options?: ErrorOptions) {
+    super("Brave still has its push service off. Switch it on in Brave's settings, and restart Brave", options)
+  }
+}
+
 /** A new browser takes some seconds. One whose push service it cannot reach may never answer. */
 const MOST_MS = 30_000
 
@@ -43,12 +50,9 @@ async function subscribe(push: PushManager, applicationServerKey: Uint8Array<Arr
   } catch (error) {
     console.warn(error)
     // What the browser says is an `AbortError`, as if the person had not wanted it.
-    throw new Error(
-      "brave" in navigator
-        ? "Brave has its push service off: switch on “Use Google services for push messaging” in its settings"
-        : "This browser cannot reach its push service",
-      { cause: error },
-    )
+    if ("brave" in navigator && error instanceof DOMException && error.name === "AbortError")
+      throw new BravePushOff({ cause: error })
+    throw new Error("This browser cannot reach its push service", { cause: error })
   }
 }
 
