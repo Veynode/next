@@ -1,5 +1,6 @@
 import { APP, BEFORE, GITHUB, NPM, X, YOUTUBE } from "../links";
 import { InstallCommand } from "../parts/Command";
+import { Glow } from "../parts/Glow";
 import { Sticker, type StickerName } from "../parts/Sticker";
 
 const HERE: [href: string, name: string, StickerName][] = [
@@ -25,6 +26,7 @@ const links = (all: typeof HERE) =>
 export function End() {
   return (
     <div className="wrap" id="end">
+      <Glow />
       <h2>Start with the computer in front of you</h2>
       <div className="act">
         <InstallCommand />

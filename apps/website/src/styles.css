@@ -12,7 +12,9 @@
   --sheet: #fff;
   --line: #dfdfe2;
   --rule: #cfcfd4;
-  --dot: #d3d3d7;
+  --glow-1: #4d9bff47;
+  --glow-2: #8f7bff3d;
+  --lit: #0a6cdf8c;
   --blue: #0a6cdf;
   --blue-2: #095fc4;
   --own: #3d348f;
@@ -35,7 +37,9 @@
   --sheet: #1b1b1f;
   --line: #2c2c31;
   --rule: #34343a;
-  --dot: #27272c;
+  --glow-1: #1f6fe052;
+  --glow-2: #6a4be047;
+  --lit: #8fc0ffa6;
   --blue: #1073e4;
   --blue-2: #2b86f0;
   --own: #241d5c;
@@ -328,26 +332,74 @@ nav .btn {
   position: absolute;
   inset: auto 0 0;
 }
-/* Paper with dots, around the two large headings only: behind words they would be noise. */
-:is(.hero, #end):before {
-  content: "";
+/*
+ * Light behind the two large headings. It is painted once and only moved then, without a filter or a blur: what is soft
+ * in it are gradients. It ends before the edges of the screen, as Safari's bars have the colour of the paper.
+ */
+.glow {
   position: absolute;
   inset: -80px calc(50% - 50vw) 0;
-  background: radial-gradient(var(--dot) 1px, transparent 1.2px) 50% 0/16px 16px;
-  /* Not behind the navigation, and not behind the words. */
-  -webkit-mask:
-    linear-gradient(transparent 80px, #000 220px),
-    radial-gradient(75% 62% at 50% 50%, transparent 45%, #000 72%, transparent 100%);
-  mask:
-    linear-gradient(transparent 80px, #000 220px),
-    radial-gradient(75% 62% at 50% 50%, transparent 45%, #000 72%, transparent 100%);
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
+  overflow: clip;
   pointer-events: none;
 }
-/* What is asked above it is read too. */
-#end:before {
-  top: 40px;
+/* Wider than the page: each ends within its box, whose edge would be seen as it moves. */
+.glow b {
+  position: absolute;
+  inset: 0 -20%;
+  background: radial-gradient(
+    33% 42% at 39% 46%,
+    var(--glow-1),
+    color-mix(in srgb, var(--glow-1) 62%, transparent) 34%,
+    color-mix(in srgb, var(--glow-1) 20%, transparent) 68%,
+    transparent
+  );
+}
+.glow b + b {
+  background: radial-gradient(
+    32% 40% at 62% 55%,
+    var(--glow-2),
+    color-mix(in srgb, var(--glow-2) 62%, transparent) 34%,
+    color-mix(in srgb, var(--glow-2) 20%, transparent) 68%,
+    transparent
+  );
+}
+.moves .glow b {
+  animation: drift 15s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.moves .glow b + b {
+  animation-duration: 19s;
+  animation-direction: alternate-reverse;
+}
+@keyframes drift {
+  from {
+    transform: translate3d(-4%, -2%, 0);
+  }
+  to {
+    transform: translate3d(5%, 3%, 0) scale(1.04);
+  }
+}
+.lamp {
+  position: absolute;
+  left: -230px;
+  top: -230px;
+  width: 460px;
+  height: 460px;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.5s;
+  background: radial-gradient(closest-side, var(--glow-1), transparent);
+  -webkit-mask: radial-gradient(closest-side, #000, #0009 45%, transparent);
+  mask: radial-gradient(closest-side, #000, #0009 45%, transparent);
+}
+.lamp.on {
+  opacity: 1;
+}
+/* As far as the lamp and one dot more on each side: they are moved against it, by less than one. */
+.lamp i {
+  position: absolute;
+  inset: -16px;
+  background: radial-gradient(var(--lit) 1px, transparent 1.4px) 0 0/16px 16px;
 }
 /* hero */
 .hero {
@@ -363,7 +415,7 @@ nav .btn {
 .hero h1 {
   max-width: 8.4em;
 }
-.hero > * {
+.hero > :not(.glow) {
   position: relative;
   z-index: 6;
 }
@@ -434,7 +486,19 @@ nav .btn {
   padding-right: 21.6%;
   transform-origin: 50% 0;
 }
+/* The window shines on what is behind it. */
+.stage:before {
+  content: "";
+  position: absolute;
+  inset: -16% -14%;
+  /* Each ends within the box, or its edge would be seen. */
+  background:
+    radial-gradient(42% 50% at 42% 50%, var(--glow-1) 30%, transparent),
+    radial-gradient(42% 50% at 58% 50%, var(--glow-2) 30%, transparent);
+  pointer-events: none;
+}
 .screen {
+  position: relative;
   border-radius: 16px;
   overflow: hidden;
   background: var(--sheet);
@@ -2427,7 +2491,7 @@ details p {
   line-height: 1;
   max-width: 11em;
 }
-#end > * {
+#end > :not(.glow) {
   position: relative;
   z-index: 6;
 }
@@ -2836,10 +2900,6 @@ footer li a:hover {
   tbody td:nth-child(2) {
     border-radius: 10px;
     padding-block: 8px;
-  }
-  :is(.hero, #end):before {
-    -webkit-mask: linear-gradient(#000 10%, transparent 24% 74%, #000 86%, transparent);
-    mask: linear-gradient(#000 10%, transparent 24% 74%, #000 86%, transparent);
   }
   footer > div > :first-child {
     grid-column: 1/-1;

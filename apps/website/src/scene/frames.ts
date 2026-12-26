@@ -279,7 +279,25 @@ export function startFrames() {
 
   // Most wait for a hand. What moves by itself starts once somebody has stopped to look at it.
   let scrolled = 0;
-  addEventListener("scroll", () => (scrolled = performance.now()), { passive: true });
+  let isMoving = false;
+  let rest = 0;
+  // While the page moves, no frame is under the mouse: the browser then scrolls by itself, and asks no app first.
+  const letThrough = (isThrough: boolean) => {
+    if (touch || isMoving === isThrough) return;
+    isMoving = isThrough;
+    for (const l of all)
+      if (l.frame && l.frame !== document.activeElement) l.frame.style.pointerEvents = isThrough ? "none" : "";
+  };
+  addEventListener(
+    "scroll",
+    () => {
+      scrolled = performance.now();
+      letThrough(true);
+      clearTimeout(rest);
+      rest = window.setTimeout(letThrough, 120, false);
+    },
+    { passive: true },
+  );
   const inView = new Set<Live>();
   const byItself = all.filter(({ id }) => id === "hand" || (id === "apps" && !touch));
   const look = new IntersectionObserver(
@@ -294,7 +312,7 @@ export function startFrames() {
   );
   for (const l of byItself) look.observe(l.el);
   setInterval(() => {
-    if (document.hidden || performance.now() - scrolled < 500) return;
+    if (document.hidden || performance.now() - scrolled < 900) return;
     for (const l of inView) if (l.isNear && !l.frame) return mount(l);
   }, 250);
 
@@ -317,7 +335,22 @@ export function startFrames() {
   const watch = () => new Set(all.map((l) => l.zone)).forEach((zone) => near.observe(zone));
   if (document.readyState === "complete") watch();
   else addEventListener("load", watch);
-  if (!touch) for (const l of all) l.el.addEventListener("pointerenter", () => l.frame || want(l));
+  if (touch) return;
+  // A mouse that lies still while the page goes by under it wants nothing: only one that is moved is a hand that comes.
+  let [x, y] = [NaN, NaN];
+  window.addEventListener(
+    "pointermove",
+    (e) => {
+      const isStill = e.screenX === x && e.screenY === y;
+      [x, y] = [e.screenX, e.screenY];
+      if (isStill) return;
+      letThrough(false);
+      if (performance.now() - scrolled < 200) return;
+      const l = all.find(({ el }) => el.contains(e.target as Node));
+      if (l && !l.frame) want(l);
+    },
+    { passive: true },
+  );
 }
 
 /** The app is in the cache when a hand comes, and has not run yet. */

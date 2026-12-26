@@ -2,6 +2,7 @@ import type { StickerName } from "../parts/Sticker";
 import { $, $$, moves, scrollInto } from "./dom";
 import { lives, pathOf, turn } from "./frames";
 import { add, hide, put } from "./fly";
+import { startLamp } from "./lamp";
 import { isSeen, startLoop, through } from "./loop";
 import { back, clamp, ease, middle, mix, part } from "./maths";
 import { HAND } from "./parts";
@@ -87,6 +88,7 @@ export function startScroll() {
   const born = performance.now();
   let step = 0;
   const pointer = { x: 0, y: 0 };
+  const lamps = [startLamp(hero), startLamp(end)];
   const lean = { x: 0, y: 0 };
   window.addEventListener(
     "pointermove",
@@ -101,12 +103,12 @@ export function startScroll() {
   type Words = { box: DOMRect; above: number; under: number };
   const read = (words: HTMLElement): Words => ({
     box: words.getBoundingClientRect(),
-    above: words.firstElementChild!.getBoundingClientRect().top,
+    above: $("h1,h2", words).getBoundingClientRect().top,
     under: words.lastElementChild!.getBoundingClientRect().bottom,
   });
   /** Draws the stickers of the heading that is seen again, where nothing but they moves: it asks the page nothing. */
   let rest: ((now: number) => void) | null = null;
-  let isOdd = false;
+  let rested = 0;
 
   /**
    * `arrive`: how far the nth has come from outside. `leave`: how far the page is past them, and `tabs` then the places
@@ -244,11 +246,14 @@ export function startScroll() {
     if (!rest) return;
     const [dx, dy] = [pointer.x - lean.x, pointer.y - lean.y];
     const isLeaning = Math.abs(dx) + Math.abs(dy) > 0.002;
-    isOdd = !isOdd;
-    // They are slow, and every second picture is enough for them.
-    if (isOdd && !isLeaning && now - born > 1500) return;
-    lean.x += dx * 0.07;
-    lean.y += dy * 0.07;
+    // 60 pictures a second are enough for them, also on a screen that has 120.
+    const since = now - rested;
+    if (since < 12 && !isLeaning) return;
+    rested = now;
+    const by = 1 - Math.exp(-Math.min(since, 50) / 230);
+    lean.x += dx * by;
+    lean.y += dy * by;
+    for (const lamp of lamps) lamp(since);
     rest(now);
   }
   startLoop(
