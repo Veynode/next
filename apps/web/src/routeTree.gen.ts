@@ -29,6 +29,7 @@ import { Route as SettingsScheduledRouteImport } from "./routes/settings.schedul
 import { Route as SettingsServersRouteImport } from "./routes/settings.servers"
 import { Route as SettingsWebRouteImport } from "./routes/settings.web"
 import { Route as SSessionIdBenchRouteImport } from "./routes/s.$sessionId.bench"
+import { Route as SettingsComputersComputerIdRouteImport } from "./routes/settings.computers.$computerId"
 import { Route as SettingsScheduledTaskIdRouteImport } from "./routes/settings.scheduled.$taskId"
 import { Route as SSessionIdComputersComputerIdRouteImport } from "./routes/s.$sessionId.computers.$computerId"
 
@@ -132,6 +133,12 @@ const SSessionIdBenchRoute = SSessionIdBenchRouteImport.update({
   path: "/bench",
   getParentRoute: () => SSessionIdRoute,
 } as any)
+const SettingsComputersComputerIdRoute =
+  SettingsComputersComputerIdRouteImport.update({
+    id: "/$computerId",
+    path: "/$computerId",
+    getParentRoute: () => SettingsComputersRoute,
+  } as any)
 const SettingsScheduledTaskIdRoute = SettingsScheduledTaskIdRouteImport.update({
   id: "/$taskId",
   path: "/$taskId",
@@ -158,13 +165,14 @@ export interface FileRoutesByFullPath {
   "/settings/agents": typeof SettingsAgentsRoute
   "/settings/appearance": typeof SettingsAppearanceRoute
   "/settings/computer-use": typeof SettingsComputerUseRoute
-  "/settings/computers": typeof SettingsComputersRoute
+  "/settings/computers": typeof SettingsComputersRouteWithChildren
   "/settings/notifications": typeof SettingsNotificationsRoute
   "/settings/running": typeof SettingsRunningRoute
   "/settings/scheduled": typeof SettingsScheduledRouteWithChildren
   "/settings/servers": typeof SettingsServersRoute
   "/settings/web": typeof SettingsWebRoute
   "/s/$sessionId/bench": typeof SSessionIdBenchRoute
+  "/settings/computers/$computerId": typeof SettingsComputersComputerIdRoute
   "/settings/scheduled/$taskId": typeof SettingsScheduledTaskIdRoute
   "/s/$sessionId/computers/$computerId": typeof SSessionIdComputersComputerIdRoute
 }
@@ -182,13 +190,14 @@ export interface FileRoutesByTo {
   "/settings/agents": typeof SettingsAgentsRoute
   "/settings/appearance": typeof SettingsAppearanceRoute
   "/settings/computer-use": typeof SettingsComputerUseRoute
-  "/settings/computers": typeof SettingsComputersRoute
+  "/settings/computers": typeof SettingsComputersRouteWithChildren
   "/settings/notifications": typeof SettingsNotificationsRoute
   "/settings/running": typeof SettingsRunningRoute
   "/settings/scheduled": typeof SettingsScheduledRouteWithChildren
   "/settings/servers": typeof SettingsServersRoute
   "/settings/web": typeof SettingsWebRoute
   "/s/$sessionId/bench": typeof SSessionIdBenchRoute
+  "/settings/computers/$computerId": typeof SettingsComputersComputerIdRoute
   "/settings/scheduled/$taskId": typeof SettingsScheduledTaskIdRoute
   "/s/$sessionId/computers/$computerId": typeof SSessionIdComputersComputerIdRoute
 }
@@ -207,13 +216,14 @@ export interface FileRoutesById {
   "/settings/agents": typeof SettingsAgentsRoute
   "/settings/appearance": typeof SettingsAppearanceRoute
   "/settings/computer-use": typeof SettingsComputerUseRoute
-  "/settings/computers": typeof SettingsComputersRoute
+  "/settings/computers": typeof SettingsComputersRouteWithChildren
   "/settings/notifications": typeof SettingsNotificationsRoute
   "/settings/running": typeof SettingsRunningRoute
   "/settings/scheduled": typeof SettingsScheduledRouteWithChildren
   "/settings/servers": typeof SettingsServersRoute
   "/settings/web": typeof SettingsWebRoute
   "/s/$sessionId/bench": typeof SSessionIdBenchRoute
+  "/settings/computers/$computerId": typeof SettingsComputersComputerIdRoute
   "/settings/scheduled/$taskId": typeof SettingsScheduledTaskIdRoute
   "/s/$sessionId/computers/$computerId": typeof SSessionIdComputersComputerIdRoute
 }
@@ -240,6 +250,7 @@ export interface FileRouteTypes {
     | "/settings/servers"
     | "/settings/web"
     | "/s/$sessionId/bench"
+    | "/settings/computers/$computerId"
     | "/settings/scheduled/$taskId"
     | "/s/$sessionId/computers/$computerId"
   fileRoutesByTo: FileRoutesByTo
@@ -264,6 +275,7 @@ export interface FileRouteTypes {
     | "/settings/servers"
     | "/settings/web"
     | "/s/$sessionId/bench"
+    | "/settings/computers/$computerId"
     | "/settings/scheduled/$taskId"
     | "/s/$sessionId/computers/$computerId"
   id:
@@ -288,6 +300,7 @@ export interface FileRouteTypes {
     | "/settings/servers"
     | "/settings/web"
     | "/s/$sessionId/bench"
+    | "/settings/computers/$computerId"
     | "/settings/scheduled/$taskId"
     | "/s/$sessionId/computers/$computerId"
   fileRoutesById: FileRoutesById
@@ -445,6 +458,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SSessionIdBenchRouteImport
       parentRoute: typeof SSessionIdRoute
     }
+    "/settings/computers/$computerId": {
+      id: "/settings/computers/$computerId"
+      path: "/$computerId"
+      fullPath: "/settings/computers/$computerId"
+      preLoaderRoute: typeof SettingsComputersComputerIdRouteImport
+      parentRoute: typeof SettingsComputersRoute
+    }
     "/settings/scheduled/$taskId": {
       id: "/settings/scheduled/$taskId"
       path: "/$taskId"
@@ -474,6 +494,17 @@ const ScheduledRouteWithChildren = ScheduledRoute._addFileChildren(
   ScheduledRouteChildren,
 )
 
+interface SettingsComputersRouteChildren {
+  SettingsComputersComputerIdRoute: typeof SettingsComputersComputerIdRoute
+}
+
+const SettingsComputersRouteChildren: SettingsComputersRouteChildren = {
+  SettingsComputersComputerIdRoute: SettingsComputersComputerIdRoute,
+}
+
+const SettingsComputersRouteWithChildren =
+  SettingsComputersRoute._addFileChildren(SettingsComputersRouteChildren)
+
 interface SettingsScheduledRouteChildren {
   SettingsScheduledTaskIdRoute: typeof SettingsScheduledTaskIdRoute
 }
@@ -490,7 +521,7 @@ interface SettingsRouteChildren {
   SettingsAgentsRoute: typeof SettingsAgentsRoute
   SettingsAppearanceRoute: typeof SettingsAppearanceRoute
   SettingsComputerUseRoute: typeof SettingsComputerUseRoute
-  SettingsComputersRoute: typeof SettingsComputersRoute
+  SettingsComputersRoute: typeof SettingsComputersRouteWithChildren
   SettingsNotificationsRoute: typeof SettingsNotificationsRoute
   SettingsRunningRoute: typeof SettingsRunningRoute
   SettingsScheduledRoute: typeof SettingsScheduledRouteWithChildren
@@ -503,7 +534,7 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsAgentsRoute: SettingsAgentsRoute,
   SettingsAppearanceRoute: SettingsAppearanceRoute,
   SettingsComputerUseRoute: SettingsComputerUseRoute,
-  SettingsComputersRoute: SettingsComputersRoute,
+  SettingsComputersRoute: SettingsComputersRouteWithChildren,
   SettingsNotificationsRoute: SettingsNotificationsRoute,
   SettingsRunningRoute: SettingsRunningRoute,
   SettingsScheduledRoute: SettingsScheduledRouteWithChildren,

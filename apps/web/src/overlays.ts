@@ -56,6 +56,9 @@ export const overlays = {
     paged: true,
     bare: true,
   },
+  "disk-access": {
+    view: later(async () => (await import("./features/settings/DiskAccessDialog")).DiskAccessDialog, WAITING),
+  },
   folder: { view: later(async () => (await import("./features/agents/FolderDialog")).FolderDialog, WAITING) },
   history: { view: later(async () => (await import("./features/agents/HistoryDialog")).HistoryDialog, WAITING) },
   install: { view: later(async () => (await import("./features/settings/InstallDialog")).InstallDialog, WAITING) },

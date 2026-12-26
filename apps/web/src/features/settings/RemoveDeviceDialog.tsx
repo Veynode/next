@@ -4,15 +4,25 @@ import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle } f
 import { useState } from "react"
 
 import { useNodes } from "../../data/node"
+import { COMPUTER_SETTINGS, computerOfParam, useAppNavigator } from "../../navigation"
 import { accountQuery } from "../../shell/account"
 import { Missing } from "../../shell/Missing"
 import { useAccountChange } from "./InAccount"
 
 /** Asks before a device has to leave the account. `overlay.param`: which. */
 export const RemoveDeviceDialog: OverlayComponent = ({ overlay, close }) => {
+  const navigator = useAppNavigator()
   const { data: account } = useQuery(accountQuery)
   const { places } = useNodes()
-  const removing = useAccountChange("account/remove_device", close)
+  const removing = useAccountChange("account/remove_device", () => {
+    close()
+    // From its own settings to the list: a page on a phone, in the dialog on a wide screen.
+    const { stack, overlays } = navigator.getState()
+    const page = stack.find(({ name, params }) => name === COMPUTER_SETTINGS && params.computerId === overlay.param)
+    if (page) navigator.up({ from: page })
+    if (overlays.some((one) => one.id === "settings" && computerOfParam(one.param) === overlay.param))
+      navigator.openOverlay("settings", { param: "computers", replace: true })
+  })
   const device = account?.devices.find(({ id }) => id === overlay.param)
   // It is still named while the dialog leaves.
   const [shown, setShown] = useState(device)

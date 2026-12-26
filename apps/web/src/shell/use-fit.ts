@@ -1,7 +1,16 @@
 import { useMode, useStackState } from "@veynode/navigation/react"
 import { useLayoutEffect } from "react"
 
-import { HOME, isSettingsPart, pagesInSettings, settingsPages, useAppNavigator } from "../navigation"
+import {
+  COMPUTER_SETTINGS,
+  computerOfParam,
+  computerParam,
+  HOME,
+  isSettingsPart,
+  pagesInSettings,
+  settingsPages,
+  useAppNavigator,
+} from "../navigation"
 
 type Movable = keyof typeof pagesInSettings
 const movable = Object.keys(pagesInSettings) as Movable[]
@@ -24,13 +33,19 @@ export function useFit() {
   const { stack, overlays, notFound } = useStackState()
   const page = notFound ? undefined : stack.at(-1)
   const nothingOpen = wide && page?.route.slot === "list"
-  const settings = page?.name === "/settings" || Object.values<string | undefined>(settingsPages).includes(page?.name)
+  const computer = page?.name === COMPUTER_SETTINGS ? page.params.computerId : undefined
+  const settings =
+    page?.name === "/settings" ||
+    computer !== undefined ||
+    Object.values<string | undefined>(settingsPages).includes(page?.name)
   // Neither this nor `overview` under another dialog: what is typed in that would be lost.
   const asDialog = wide && settings && overlays.length === 0
   const asPage = !wide && overlays.length === 1 && overlays[0]?.id === "settings"
   const overview = !wide && overlays.length === 0 && stack.some(({ name }) => name === "/overview") ? page : undefined
   const part = asDialog
-    ? Object.keys(settingsPages).find((name) => isSettingsPart(name) && settingsPages[name] === page?.name)
+    ? computer !== undefined
+      ? computerParam(computer)
+      : Object.keys(settingsPages).find((name) => isSettingsPart(name) && settingsPages[name] === page?.name)
     : overlays[0]?.param
   const pageHere = usePageHere()
   const own = movable.find((name) => name === page?.name || pagesInSettings[name] === page?.name)
@@ -41,7 +56,11 @@ export function useFit() {
   useLayoutEffect(() => {
     if (nothingOpen || asDialog) navigator.to(HOME, {}, { replace: true })
     if (asDialog) navigator.openOverlay("settings", { param: part, replace: true })
-    if (asPage) navigator.to(isSettingsPart(part) ? settingsPages[part] : "/settings", {}, { replace: true })
+    if (asPage) {
+      const computerId = computerOfParam(part)
+      if (computerId !== undefined) navigator.to(COMPUTER_SETTINGS, { computerId }, { replace: true })
+      else navigator.to(isSettingsPart(part) ? settingsPages[part] : "/settings", {}, { replace: true })
+    }
     if (movedTo) navigator.navigate(movedTo, { replace: true, animate: false })
     if (overview) navigator.to("/", {}, { replace: true })
   }, [navigator, nothingOpen, asDialog, asPage, part, movedTo, overview])

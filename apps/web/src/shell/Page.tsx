@@ -7,6 +7,8 @@ import { Lost, LostButton } from "./Lost"
 
 type PageProps = {
   children: ReactNode
+  /** In place of the route's: the name of what the page is about. */
+  title?: string | undefined
   /** The content says itself what the page is. */
   untitled?: boolean
   /** What can be done with the page: one button, at the end of its title. */
@@ -21,11 +23,16 @@ type PageProps = {
  * A page: its content, which scrolls below its title bar. That does not stick to the top of what scrolls: Safari fills
  * the status bar with the colour of what does, and leaves it so when a dialog or a picture covers the page.
  */
-export function Page({ children, untitled = false, action, broad = false, over = false }: PageProps) {
+export function Page({ children, title, untitled = false, action, broad = false, over = false }: PageProps) {
   const { entry, backTo, goBack } = usePage()
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col bg-background">
-      <TitleBar title={untitled ? undefined : entry.title} broad={broad} over={over} onBack={backTo && goBack}>
+      <TitleBar
+        title={untitled ? undefined : (title ?? entry.title)}
+        broad={broad}
+        over={over}
+        onBack={backTo && goBack}
+      >
         {action}
       </TitleBar>
       <PageScroll className="flex flex-col">{children}</PageScroll>

@@ -51,5 +51,4 @@ test("what was open under Overview is found at its address of now", () => {
     createAppNavigator(router, { history: createMemoryHistory({ initialEntries: [url] }) }).getState().url
   expect(at("/overview/s/1/bench?sheet=a")).toBe("/s/1/bench?sheet=a")
   expect(at("/overview/computers/2")).toBe("/tabs")
-  expect(at("/settings/computers/2")).toBe("/tabs")
 })
