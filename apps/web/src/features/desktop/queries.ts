@@ -7,6 +7,10 @@ import { listAudioDevices } from "../../shell/sound/player"
 export const windowsQuery = (chat: string, ask: () => Promise<DesktopWindow[]>) =>
   queryOptions({ queryKey: ["desktop-windows", chat], queryFn: ask, gcTime: 0 })
 
+/** The text in the clipboard of the desktop that is open, as it is when somebody looks. */
+export const clipboardQuery = ({ name, clipboard }: { name: string; clipboard: () => Promise<string> }) =>
+  queryOptions({ queryKey: ["desktop-clipboard", name], queryFn: () => clipboard(), gcTime: 0, retry: false })
+
 /** Of this computer, so no connection is needed. */
 export const audioDevicesQuery = queryOptions({
   queryKey: ["audio-devices"],

@@ -162,6 +162,8 @@ class Computer {
   }
 }
 const recorded = (data as Any).computers;
+/** What is in the clipboard of each, by its key. */
+const copied = new Map<string, string>();
 const SCREENS = ["linux", "mini", "mac"];
 const desks: Record<string, Desk> = {};
 const painted = (key: string) => () => {
@@ -962,7 +964,10 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
     t.drawImage(pc.desk.canvas, 0, 0, c.width, c.height);
     return { data: c.toDataURL("image/jpeg", 0.92).split(",")[1], mimeType: "image/jpeg" };
   },
-  "desktop/clipboard": ({ text }) => text ?? "",
+  "desktop/clipboard": ({ text }, pc) => {
+    if (text !== undefined) copied.set(pc.key, text);
+    return copied.get(pc.key) ?? "bun run import";
+  },
   "desktop/windows": () => [],
   "desktop/apps": () => [],
   "web/open": () => ({ engine: "brave", isYours: false }),

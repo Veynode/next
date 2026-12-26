@@ -3,7 +3,15 @@ import { usePage } from "@veynode/navigation/react"
 import type { DesktopShown } from "@veynode/protocol"
 import { Button, Notice, Picker, Spinner } from "@veynode/ui"
 import { useSetAtom } from "jotai"
-import { ChevronLeft, CircleQuestionMarkIcon, CommandIcon, MaximizeIcon, MinimizeIcon, MonitorIcon } from "lucide-react"
+import {
+  ChevronLeft,
+  CircleQuestionMarkIcon,
+  ClipboardIcon,
+  CommandIcon,
+  MaximizeIcon,
+  MinimizeIcon,
+  MonitorIcon,
+} from "lucide-react"
 import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import type { Place } from "../../data/nodes"
@@ -350,6 +358,7 @@ export function Desktop({
     </>
   )
   const shortcuts = active && tool("Shortcuts", <CommandIcon />, () => navigator.openOverlay("desktop-shortcuts"))
+  const clipboard = active && tool("Clipboard", <ClipboardIcon />, () => navigator.openOverlay("desktop-clipboard"))
   const toggleFull = () => {
     full.toggle()
     // Where the keys went may be gone with the chat.
@@ -389,6 +398,7 @@ export function Desktop({
             {notice}
             <FullScreenBar>
               {tools}
+              {clipboard}
               {shortcuts}
               {fullScreen}
             </FullScreenBar>
@@ -397,6 +407,7 @@ export function Desktop({
           bar(
             <div className="contents pointer-coarse:hidden">
               {tools}
+              {clipboard}
               {shortcuts}
               {fullScreen}
             </div>,
@@ -477,6 +488,7 @@ export function Desktop({
           <div className={GROUP}>{tools}</div>
           <ScrollStick onScroll={roll} />
           <div className={`${GROUP} justify-self-end`}>
+            {clipboard}
             {tool("How to use", <CircleQuestionMarkIcon />, () => navigator.openOverlay("desktop-guide"))}
             {shortcuts}
           </div>
@@ -506,6 +518,7 @@ export function Desktop({
           </Button>
         )}
         {tools}
+        {clipboard}
         {shortcuts}
       </div>
     </div>

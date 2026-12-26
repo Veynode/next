@@ -37,6 +37,9 @@ export const overlays = {
     view: later(async () => (await import("./features/settings/DeleteAccountDialog")).DeleteAccountDialog, WAITING),
   },
   "delete-chat": { view: later(async () => (await import("./features/agents/DeleteDialog")).DeleteDialog, WAITING) },
+  "desktop-clipboard": {
+    view: later(async () => (await import("./features/desktop/ClipboardDialog")).ClipboardDialog, WAITING),
+  },
   "desktop-guide": { view: later(async () => (await import("./features/desktop/GuideDialog")).GuideDialog, WAITING) },
   "desktop-shortcuts": {
     view: later(async () => (await import("./features/desktop/ShortcutsDialog")).ShortcutsDialog, WAITING),
