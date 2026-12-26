@@ -6,8 +6,7 @@ import { z } from "zod";
 import type { Bench } from "../bench";
 import { type AgentBrowser, isAboutItself, mustBeOfPage, wordsOf } from "../bench/web/agent-browser";
 import { smallPicture } from "../bench/windows";
-import { POINTER_COLOR } from "./computer-seat";
-import { begin, gateOf, type InTurn, isOwn, type PageUser, webTabOf } from "./page-gate";
+import { begin, gateOf, type InTurn, isOwn, type PageUser, webTabOf, whoOf } from "./page-gate";
 import { define, type OwnTool } from "./tool";
 
 /** An agent gives up after a minute, in which the person may be asked too. */
@@ -47,7 +46,7 @@ export function browserTool(bench: Bench, user: PageUser, browser: AgentBrowser,
     const gate = gateOf(user, begin(), tab, "all");
     if (!user.web.isOpen(tab)) await gate.allow(url);
     for (const word of wordsOf(args)) if (/^https?:\/\//i.test(word) && URL.canParse(word)) await gate.allow(word);
-    const who = { name: user.pointer.name, color: user.pointer.color ?? POINTER_COLOR };
+    const who = whoOf(user.pointer);
     return await user.web.act(tab, url, who, async (look, hand) => {
       await look.settled();
       await gate.enter(look);

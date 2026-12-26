@@ -75,6 +75,9 @@ type Options = {
 export const PATIENCE_MS = 20_000;
 export const LOOK_MS = 200;
 const ACT_MS = 50_000;
+/** Whether something is over the window of a pointer is looked at so often, until the pointer has faded by itself. */
+const COVERED_MS = 1_000;
+const FADED_MS = 7_000;
 /** The person waits for the screen so long at most until it is known which display is the right one. */
 const DISPLAY_MS = 2_000;
 /** What agent-desktop keeps for Veynode has this name. */
@@ -108,7 +111,7 @@ export class Computer {
    * Those at work, by session. `apps`: where they did something, in small letters, theirs until their turn ends. `at`:
    * where they did something or looked last.
    */
-  readonly #using = new Map<string, { seat: Seat; apps: Set<string>; at?: Seen }>();
+  readonly #using = new Map<string, { seat: Seat; apps: Set<string>; at?: Seen; watch?: Timer }>();
   /** Where a session was last, for its refs are there. */
   readonly #before = new Map<string, Seat>();
   readonly #limits = new Map<Seat, Limits>();
@@ -168,7 +171,7 @@ export class Computer {
   /** Does it once the person and the system let it, and answers what agent-desktop did. */
   async run(user: ComputerUser, act: Act): Promise<unknown> {
     const { command, args, acts = false, sees, real, titled } = act;
-    return await this.#let(user, act, this.#appsOf(args), async (signal, seat) => {
+    return await this.#let(user, { ...act, at: this.#placeIn(args) }, this.#appsOf(args), async (signal, seat) => {
       const ask = this.#asker(seat, signal);
       const limits = this.#limits.get(seat)!;
       const check = async (inside: Record<string, unknown>) => {
@@ -191,7 +194,8 @@ export class Computer {
       if (titled) said = await limits.withoutTitles(ask, said as Window[]);
       // The page may have become another one meanwhile.
       if (isKept && !acts) await check(args);
-      if (sees && this.#using.get(user.sessionId)?.seat === seat) seat.pointAt(user.pointer, sees);
+      if (sees && this.#using.get(user.sessionId)?.seat === seat && !(await this.#isCovered(seat, sees)))
+        seat.pointAt(user.pointer, sees);
       return said;
     });
   }
@@ -202,7 +206,7 @@ export class Computer {
     { app, needs, ms }: { app: string; needs: Need; ms: number },
     how: (signal: AbortSignal, checkPages: (urls: string[]) => void) => Promise<T>,
   ): Promise<T> {
-    return await this.#let(user, { acts: true, many: true, needs, ms }, [app], async (signal, seat) => {
+    return await this.#let(user, { acts: true, many: true, needs, ms, at: { app } }, [app], async (signal, seat) => {
       const limits = this.#limits.get(seat)!;
       await limits.checkApp(this.#asker(seat, signal), app);
       this.#goTo(user.sessionId, { app });
@@ -247,7 +251,13 @@ export class Computer {
 
   async #let<T>(
     user: ComputerUser,
-    { acts = false, needs, many = false, ms = ACT_MS }: Pick<Act, "acts" | "needs" | "many" | "ms">,
+    {
+      acts = false,
+      needs,
+      many = false,
+      ms = ACT_MS,
+      at: goal,
+    }: Pick<Act, "acts" | "needs" | "many" | "ms"> & { at?: Seen | undefined },
     apps: string[],
     how: (signal: AbortSignal, seat: Seat) => Promise<T>,
   ): Promise<T> {
@@ -270,7 +280,10 @@ export class Computer {
     const { stop, seat } = await this.#take(user, granted, acts, apps);
     const { signal } = stop;
     return await seat.during(async () => {
-      if (acts) await seat.showPointer(user.pointer);
+      if (acts) {
+        if (await this.#isCovered(seat, goal)) seat.hidePointer();
+        else await seat.showPointer(user.pointer);
+      }
       if (acts && "onAct" in user) user.onAct();
       const late = AbortSignal.timeout(ms);
       const held = new AbortController();
@@ -295,8 +308,47 @@ export class Computer {
         throw error;
       } finally {
         clearInterval(watch);
+        this.#watchCover(user.sessionId);
       }
     });
+  }
+
+  /**
+   * Whether the person cannot see that window, so that a pointer would be over something else. agent-desktop draws it
+   * over all there is, and says of the windows only which is in front: that one has to be over most of it. Goes once
+   * agent-desktop draws it right above the window: github.com/vercel-labs/agent-desktop/pull/968.
+   */
+  async #isCovered(seat: Seat, at: Seen | undefined): Promise<boolean> {
+    if (!at) return false;
+    try {
+      const ask = this.#asker(seat, AbortSignal.timeout(COVERED_MS));
+      return isCovered(at, (await ask("list_windows", {})) as Placed[]);
+    } catch {
+      return false;
+    }
+  }
+
+  /** The person may bring another window to the front while the pointer is still there. */
+  #watchCover(sessionId: string): void {
+    const using = this.#using.get(sessionId);
+    if (!using) return;
+    clearTimeout(using.watch);
+    const until = Date.now() + FADED_MS;
+    const look = async () => {
+      const { seat, at } = using;
+      if (!seat.isPointerOn || this.#using.get(sessionId) !== using) return;
+      const watch = using.watch;
+      const covered = await this.#isCovered(seat, at);
+      // Something was done meanwhile, which looks by itself.
+      if (using.watch !== watch || this.#using.get(sessionId) !== using) return;
+      if (covered) seat.hidePointer();
+      else if (Date.now() < until) later();
+    };
+    const later = () => {
+      using.watch = setTimeout(() => void look(), COVERED_MS);
+      using.watch.unref();
+    };
+    later();
   }
 
   /** The session's turn is over: another may have the screen, and what was declined may be asked for again. */
@@ -503,6 +555,7 @@ export class Computer {
   #letGo(sessionId: string): void {
     const using = this.#using.get(sessionId);
     this.#using.delete(sessionId);
+    clearTimeout(using?.watch);
     using?.seat.hidePointer();
     this.#options.onChange(this.using);
   }
@@ -519,14 +572,28 @@ type Placed = {
 };
 type Display = { id: string; bounds: Box };
 
-/** The display with most of that window on it. Of an app it is the window in front. */
-function displayOf({ app, window_id }: Seen, windows: Placed[], displays: Display[]): string | undefined {
-  const shown = windows.filter(({ visible, minimized, bounds }) => bounds && visible !== false && !minimized);
-  const its = shown.filter(({ app_name }) => app_name.toLowerCase() === app?.toLowerCase());
-  const window =
-    window_id === undefined
-      ? (its.find(({ is_focused }) => is_focused) ?? its[0])
-      : shown.find(({ id }) => id === window_id);
+const isShown = ({ visible, minimized, bounds }: Placed) => bounds && visible !== false && !minimized;
+
+/** Of an app it is the window in front. */
+function windowAt({ app, window_id }: Seen, windows: Placed[]): Placed | undefined {
+  if (window_id !== undefined) return windows.find(({ id }) => id === window_id);
+  const its = windows.filter(({ app_name }) => app_name.toLowerCase() === app?.toLowerCase());
+  return its.find(({ is_focused }) => is_focused) ?? its.find(isShown) ?? its[0];
+}
+
+function isCovered(at: Seen, windows: Placed[]): boolean {
+  const window = windowAt(at, windows);
+  if (!window) return false;
+  if (!isShown(window)) return true;
+  const front = windows.find(({ is_focused }) => is_focused);
+  if (!front?.bounds || front.id === window.id) return false;
+  const { width, height } = window.bounds!;
+  return overlap(front.bounds, window.bounds!) > (width * height) / 2;
+}
+
+/** The display with most of that window on it. */
+function displayOf(at: Seen, windows: Placed[], displays: Display[]): string | undefined {
+  const window = windowAt(at, windows.filter(isShown));
   if (!window) return undefined;
   const on = displays.map(({ id, bounds }) => ({ id, size: overlap(window.bounds!, bounds) }));
   const most = on.toSorted((a, b) => b.size - a.size)[0];

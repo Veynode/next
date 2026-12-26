@@ -133,6 +133,8 @@ export type WebPointer = {
   /** Whose it is, and in which color: as its pointer on the screen of the computer. */
   name: string;
   color: string;
+  /** The agent's id, whose mark is at the pointer. Pages before 97 have the name there. */
+  agent?: string | undefined;
 };
 
 /**

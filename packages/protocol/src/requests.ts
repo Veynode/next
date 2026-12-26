@@ -569,7 +569,13 @@ const requestSchemas = {
   "computer_use/run": z.object({
     sessionId,
     at: z.string().min(1).max(200),
-    pointer: z.object({ name: z.string().max(100), color: z.string().max(32).optional() }),
+    /** `id`, `icon`: of the agent, for the mark at its pointer. */
+    pointer: z.object({
+      name: z.string().max(100),
+      color: z.string().max(32).optional(),
+      id: z.string().max(200).optional(),
+      icon: z.string().max(200_000).optional(),
+    }),
     tool: z.string(),
     args: z.record(z.string(), z.unknown()),
     allowed: z.array(z.string()),

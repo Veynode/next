@@ -1,11 +1,14 @@
-import { chmodSync, statSync } from "node:fs";
-import { dirname } from "node:path";
+import { chmodSync, existsSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 
 import { answerOf } from "../programs";
+import { tidyAway } from "../store/held";
+import { POINTER_TIP, pointerPicture } from "./pointer-picture";
 import { McpServer } from "./server";
 
-/** How the person sees on the screen who clicks there. `color`: as #rrggbb. */
-export type Pointer = { name: string; color?: string | undefined };
+/** How the person sees on the screen who clicks there. `color`: as #rrggbb. `id`, `icon`: of the agent, for its mark. */
+export type Pointer = { name: string; color?: string | undefined; id?: string | undefined; icon?: string | undefined };
 export type Seen = { app?: string | undefined; window_id?: string | undefined };
 type Program = { program: string; holder: string | undefined };
 /** What an agent-desktop command says. */
@@ -36,6 +39,8 @@ export class Seat {
   /** How many calls the programs work at. */
   #running = 0;
   #isPointerOn = false;
+  /** Where the picture of the pointer is, as long as the programs run. */
+  #pictures: string | undefined;
   /** Ends when what was last asked of the pointer is done. */
   #pointing = Promise.resolve();
 
@@ -66,11 +71,26 @@ export class Seat {
     return content[0]?.type === "text" ? content[0].text : "";
   }
 
-  showPointer({ name, color = POINTER_COLOR }: Pointer): Promise<void> {
+  get isPointerOn(): boolean {
+    return this.#isPointerOn;
+  }
+
+  showPointer({ name, color = POINTER_COLOR, id, icon }: Pointer): Promise<void> {
     if (this.#isPointerOn) return this.#pointing;
     this.#isPointerOn = true;
+    let image: string | undefined;
+    try {
+      this.#pictures ??= mkdtempSync(join(tmpdir(), "veynode-pointer-"));
+      // Another picture has another name, or the one before would stay.
+      image = join(this.#pictures, `${Bun.hash([color, id, icon].join()).toString(36)}.png`);
+      if (!existsSync(image)) writeFileSync(image, pointerPicture(color, id, icon));
+    } catch {
+      // Then it has the arrow of agent-desktop, and its name.
+      image = undefined;
+    }
     // The most words it takes: by itself it would cut a name after six.
-    return this.#draw("cursor_overlay_enable", { label: name, max_words: 12, accent: color, rim: "#ffffff" });
+    const look = image === undefined ? { label: name, max_words: 12, rim: "#ffffff" } : { image, hotspot: POINTER_TIP };
+    return this.#draw("cursor_overlay_enable", { accent: color, no_highlight: true, ...look });
   }
 
   hidePointer(): void {
@@ -104,6 +124,10 @@ export class Seat {
     if (this.#programs === programs) this.#programs = undefined;
     const { background, hand } = (await programs) ?? {};
     await Promise.all([background?.close(), hand?.close()]);
+    // Another may have begun meanwhile, and shows its own.
+    if (this.#isPointerOn || this.#pictures === undefined) return;
+    tidyAway(this.#pictures);
+    this.#pictures = undefined;
   }
 
   #start(): Promise<Programs> {

@@ -5,6 +5,7 @@ import type { Bench } from "../bench";
 import type { Film } from "../bench/web/film";
 import { POINTER_COLOR } from "./computer-seat";
 import { begin, type Call, gateOf, type PageUser, webTabOf } from "./page-gate";
+import { badgePicture } from "./pointer-picture";
 import { define, type OwnTool, words } from "./tool";
 
 export const RECORD_PAGE = "record_page";
@@ -59,7 +60,8 @@ export function filmTool(bench: Bench, user: PageUser, { web, keep, mustSee }: F
       await film.rest();
       const filmed = await film.end();
       if (filmed.shots.length === 0) throw new Error("There is nothing in it that you may show");
-      const who = { name: user.pointer.name, color: user.pointer.color ?? POINTER_COLOR };
+      const { color = POINTER_COLOR, id, icon } = user.pointer;
+      const who = { color, badge: badgePicture(id, icon).toString("base64") };
       const data = await web.develop(tab, filmed, who);
       const name = `${title ?? "Recording"}.mp4`;
       const link = keep(name, data);

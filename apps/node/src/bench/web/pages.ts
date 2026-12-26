@@ -541,7 +541,7 @@ export class WebPages {
   async act<T>(
     tabId: string,
     url: string,
-    who: Pick<WebPointer, "name" | "color">,
+    who: Pick<WebPointer, "name" | "color" | "agent">,
     does: (look: Look, hand: Hand) => Promise<T>,
   ): Promise<T> {
     const tab: Tab = this.#tabs.get(tabId) ?? {};
@@ -620,7 +620,7 @@ export class WebPages {
   /** The page of a tab that is open, for a program that speaks the DevTools protocol itself. `who`: whose pointer it has. */
   async reach(
     tabId: string,
-    who: Pick<WebPointer, "name" | "color">,
+    who: Pick<WebPointer, "name" | "color" | "agent">,
     hear: (event: BrowserEvent) => void,
   ): Promise<Reached> {
     const tab = this.#tabs.get(tabId);

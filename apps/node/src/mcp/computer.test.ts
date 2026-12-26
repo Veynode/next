@@ -303,26 +303,37 @@ test("a window with more in it than an agent can read comes as its large parts",
   expect(said).toStartWith("Web\n@s1:e4 scrollarea … 200 inside\n(There is more");
 });
 
-test("the one who clicks has a pointer with its name, until its turn ends", async () => {
+test("the one who clicks has a pointer in its colour, until its turn ends", async () => {
   const onScreen = () => readFileSync(join(folder, "screen"), "utf8").trim().split("\n");
   await call("a", "computer_windows");
   await Promise.all([click("a"), click("a")]);
   computer.release("a");
   await click("b");
   await computer.close();
-  expect(onScreen()).toEqual([
-    "enable Claude Code #d97757",
-    "click",
-    "click",
-    "disable",
-    "enable Codex #328cff",
-    "click",
-    "disable",
-  ]);
+  expect(onScreen()).toEqual(["enable #d97757", "click", "click", "disable", "enable #328cff", "click", "disable"]);
   // The next programs have the same refs.
   computer.release("b");
   await click("a");
   expect(readFileSync(join(folder, "sessions"), "utf8")).toBe("kept");
+});
+
+test("there is no pointer over another window that covers the one it is in", async () => {
+  const box = (x: number) => ({ x, y: 0, width: 800, height: 600 });
+  const notes = { id: "w-1", app_name: "Notes", visible: true, bounds: box(0) };
+  const front = { id: "w-2", app_name: "Mail", visible: true, is_focused: true };
+  const windows = (...all: unknown[]) => writeFileSync(join(folder, "windows"), JSON.stringify(all));
+  const type = () => computer.run(user("a"), { command: "press", args: { app: "Notes" }, acts: true });
+  windows(notes, { ...front, bounds: box(700) });
+  await type();
+  windows(notes, { ...front, bounds: box(100) });
+  await type();
+  windows({ ...notes, minimized: true });
+  await type();
+  windows({ ...notes, is_focused: true });
+  await type();
+  await computer.close();
+  const onScreen = readFileSync(join(folder, "screen"), "utf8").trim().split("\n");
+  expect(onScreen).toEqual(["enable #d97757", "disable", "enable #d97757", "disable"]);
 });
 
 test("the one who only looks has a pointer too, on the frame of that window", async () => {
@@ -340,7 +351,7 @@ test("the one who only looks has a pointer too, on the frame of that window", as
   await click("a");
   await computer.close();
   expect(readFileSync(join(folder, "screen"), "utf8").trim().split("\n")).toEqual([
-    "enable Claude Code #d97757",
+    "enable #d97757",
     "to @s1:e3",
     "click",
     "disable",

@@ -202,7 +202,7 @@ export class Screens {
       const allowed = [...consent.ids, ...once];
       const said = await run({
         ...{ sessionId, at: name, tool: tool.name, args: tool.args, allowed },
-        pointer: { name: pointer.name, color: pointer.color },
+        pointer: { name: pointer.name, color: pointer.color, id: pointer.id, icon: pointer.icon },
         // A page there may show what the person does or is asked here.
         held: this.#options.held(tool.acts),
       });

@@ -6,7 +6,6 @@ import type { Bench } from "../bench";
 import { type Dialog, type Hand, keyOf, type Place, type Thing } from "../bench/web/act";
 import { Hangs, type PageLook } from "../bench/web/look";
 import { elementOf } from "../bench/web/page-text";
-import { POINTER_COLOR } from "./computer-seat";
 import type { Need } from "./consent";
 import {
   begin,
@@ -19,6 +18,7 @@ import {
   type PageUser,
   siteOf,
   webTabOf,
+  whoOf,
 } from "./page-gate";
 import { define, type OwnTool } from "./tool";
 
@@ -175,7 +175,7 @@ class Use {
     const first = await web.asks(this.#tab);
     const before = first && this.#read.get(this.#tab)?.lines;
     if (first) await this.#tried(() => this.#answer(this.#steps[0]!, first));
-    const who = { name: pointer.name, color: pointer.color ?? POINTER_COLOR };
+    const who = whoOf(pointer);
     return await web.act(this.#tab, this.#url, who, (look, hand) => this.#on(look, hand, before));
   }
 

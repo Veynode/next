@@ -2,14 +2,15 @@ import type { WebPointer } from "@veynode/protocol"
 import { MousePointer2Icon } from "lucide-react"
 import { type CSSProperties, useEffect, useState } from "react"
 
+import { AgentIcon, AgentMark } from "../../../shell/AgentIcon"
 import type { LivePage } from "./page"
 
 /** It fades so long after the last that was heard of it. */
 const STAY_MS = 3_000
-/** How high its name is, and how far that is from where it points: under it, or over it at the foot of the page. */
-const NAME = 20
-const AWAY = { mouse: { under: 20, over: 6 }, finger: { under: 24, over: 24 } }
-/** Of the name, from the page's edges. */
+/** How large the disc with its mark is, and how far that is from where it points: under it, or over it at the foot of the page. */
+const BADGE = 22
+const AWAY = { mouse: { under: 15, over: 5 }, finger: { under: 23, over: 23 } }
+/** Of the disc, from the page's edges. */
 const EDGE = 4
 
 /**
@@ -50,11 +51,12 @@ export function AgentPointer({
   }, [page])
   if (!pointer) return null
 
-  const { by, isDown, ms, name, color } = pointer
+  const { by, isDown, ms, agent, color } = pointer
   const [x, y] = [pointer.x * scale, pointer.y * scale]
   const { under, over } = AWAY[by]
-  const top = y + under + NAME + EDGE <= height * scale ? y + under : y - over - NAME
-  const left = by === "mouse" ? `${x + 14}px` : `${x}px - 50%`
+  const top = y + under + BADGE + EDGE <= height * scale ? y + under : y - over - BADGE
+  const beside = by === "mouse" ? x + 13 : x - BADGE / 2
+  const left = Math.max(EDGE, Math.min(beside, width * scale - EDGE - BADGE))
   return (
     <div
       // A finger does not come from where the mouse was.
@@ -77,12 +79,9 @@ export function AgentPointer({
       <div data-slot="agent-pointer-hand" style={{ translate: `${x}px ${y}px` }}>
         {by === "mouse" ? <MousePointer2Icon /> : <span data-slot="agent-pointer-touch" />}
       </div>
-      <div
-        data-slot="agent-pointer-name"
-        // Percent are of its own width here, so nobody has to measure it.
-        style={{ translate: `clamp(${EDGE}px, ${left}, ${width * scale - EDGE}px - 100%) ${top}px`, height: NAME }}
-      >
-        {name}
+      <div data-slot="agent-pointer-badge" style={{ translate: `${left}px ${top}px`, width: BADGE, height: BADGE }}>
+        {/* A computer that is not updated yet does not say which agent it is. */}
+        {agent === undefined ? <AgentMark icon={undefined} size={14} /> : <AgentIcon agent={agent} size={14} />}
       </div>
     </div>
   )

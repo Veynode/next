@@ -150,17 +150,12 @@
   transition: var(--dur-press) var(--ease-out);
   transition-property: scale, background-color;
 }
-[data-slot="agent-pointer-name"] {
-  max-width: calc(100% - 8px);
-  padding-inline: 7px;
-  overflow: hidden;
-  border-radius: var(--corner-small);
+[data-slot="agent-pointer-badge"] {
+  display: grid;
+  place-items: center;
+  border-radius: var(--corner-round);
+  /* White also in the dark, as the rim of the arrow is, and what a mark has in the colour of the text is dark on it. */
   color: #15171c;
-  background: var(--agent);
-  box-shadow: 0 0 0 1.5px var(--rim);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  line-height: 20px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  background: var(--rim);
+  box-shadow: 0 0.5px 3px rgb(0 0 0 / 0.3);
 }

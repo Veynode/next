@@ -4,6 +4,7 @@ import type { Bench } from "../bench";
 import type { PageLook } from "../bench/web/look";
 import type { WebPages } from "../bench/web/pages";
 import type { Ask, Consent, Need } from "./consent";
+import { type Pointer, POINTER_COLOR } from "./computer-seat";
 
 /** The web pages in the tabs of a session, and the person who lets its agent see and use them. */
 export type PageUser = {
@@ -26,9 +27,11 @@ export type PageUser = {
   onOpen?: (tabId: string) => void;
   /** The agent does something in the page of this tab, and does not only look at it. */
   onUse?: (tabId: string) => void;
-  /** How the person sees in the page who does something there. `color`: as #rrggbb. */
-  pointer: { name: string; color?: string | undefined };
+  /** How the person sees in the page who does something there. */
+  pointer: Pointer;
 };
+
+export const whoOf = ({ id, name, color = POINTER_COLOR }: Pointer) => ({ name, color, agent: id });
 
 /** An agent gives up after a minute, and a page has to be there first. */
 const ANSWER_MS = 40_000;

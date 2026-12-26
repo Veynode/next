@@ -383,6 +383,9 @@ export class KnownAgents {
       get name() {
         return now().name;
       },
+      get icon() {
+        return now().icon;
+      },
       isAdded: true,
       signIn: "Sign in to it in Settings, Agents.",
       installed: () => !now().gone,
