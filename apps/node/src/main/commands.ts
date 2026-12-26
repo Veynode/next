@@ -6,7 +6,7 @@ import { join, sep } from "node:path";
 import { appsFolder, removePlaced } from "../bench/web/app-place";
 import { TerminalClient } from "../bench/terminal-client";
 import { hasDesktop } from "../bench/displays";
-import { isWindows, quoted } from "../programs";
+import { isInstalled, isWindows, quoted } from "../programs";
 import { thisComputer } from "../server/devices";
 import { AccountStore } from "../store/account-store";
 import type { Command, Options } from "./arguments";
@@ -42,7 +42,7 @@ type Given = Pick<Command, "words" | "options">;
 export async function start(here: Here, options: Options): Promise<string | undefined> {
   const running = await find(here);
   // From its source it is not a program of its own that the system could start.
-  const isForeground = options.foreground || !Bun.isStandaloneExecutable;
+  const isForeground = options.foreground || !isInstalled;
   if (running && isForeground) throw new Error(`Veynode ${running.version} runs already. End it first: vn stop`);
   const isAnother = await keepGateway(here.home, options);
   if (isForeground) return undefined;
@@ -74,7 +74,7 @@ function hints({ home }: Here): Hint[] {
 /** `run`: in this terminal, as from its source it is not a program of its own that the system could start. */
 export async function desktop(here: Here, run: () => Promise<void>): Promise<string | undefined> {
   const running = await find(here);
-  const isForeground = !running && !Bun.isStandaloneExecutable;
+  const isForeground = !running && !isInstalled;
   if (isForeground) await run();
   else if (!running) console.log(await startHere(here));
   else if (older(running)) console.log(`Veynode ${running.version} runs here.${older(running)}`);

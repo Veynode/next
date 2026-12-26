@@ -141,10 +141,15 @@ export function moveAll(from: string, to: string, windows = isWindows): void {
   tidyAway(from);
 }
 
-async function copyAll(from: string, to: string): Promise<void> {
+/** On a Mac it takes no room, and no time, on the same disk. */
+export async function copyAll(from: string, to: string): Promise<void> {
   if (isWindows) return cpSync(from, to, { recursive: true });
   // Not `cpSync`: links and rights stay as they are.
-  const said = await answerOf(["cp", "-R", "-p", "-P", from, to], process.env, 5 * 60_000);
+  const said = await answerOf(
+    ["cp", "-R", "-p", "-P", ...(process.platform === "darwin" ? ["-c"] : []), from, to],
+    process.env,
+    5 * 60_000,
+  );
   if (said?.code !== 0) throw new Error(said?.text.trim() || "cp did not end as it should");
 }
 

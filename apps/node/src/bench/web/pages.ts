@@ -181,6 +181,8 @@ export type WebOptions = {
   own: string;
   /** The folder with what that one runs: see main/window/. */
   program: string;
+  /** What the app has as its icon on a Mac, where that is not in there. */
+  icon?: string | undefined;
   /** What opens the window when the person starts it from the Dock. */
   command?: string[] | undefined;
   /** Where the person's apps are, if the window is to be one of them. */
@@ -234,7 +236,7 @@ export class WebPages {
     this.#options = options;
     this.#files = new PageFiles(join(options.home, "web-files"));
     this.agentBrowser = options.agentBrowser && new AgentBrowser(options.agentBrowser);
-    this.#own = new OwnBrowser(options.own, options.program, () => this.#onChange(), options.apps);
+    this.#own = new OwnBrowser(options.own, options.program, () => this.#onChange(), options.apps, options.icon);
   }
 
   /**

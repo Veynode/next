@@ -3,8 +3,8 @@
 #
 #   curl -fsSL https://veynode.com/next/install.sh | sh
 #
-# It is the same program as `npm install -g @veynode/cli`, taken from npm's registry and checked against the SHA-256
-# that @veynode/cli names for it. It goes to ~/.veynode/program/<version>, with a link to it at ~/.local/bin/vn.
+# It is the same program as `npm install -g @veynode/cli`, taken from npm's registry and checked against what npm says of
+# @veynode/cli, and against the SHA-256 that this names for what it runs on. It goes to ~/.veynode/program/<version>, with a link to it at ~/.local/bin/vn.
 # Nothing needs root. Then it starts Veynode, which from then on starts by itself when you log in. Where no browser can
 # show its page, over SSH or without a desktop, it goes on with `vn login`, whose page opens on any device. Run it again
 # to update.
@@ -29,6 +29,13 @@ get() {
 
 sum_of() {
   if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1
+}
+
+# npm writes the SHA-512 of a package in base64.
+is_as_npm_says() {
+  its=$(sed -n 's/.*"integrity":"sha512-\([0-9A-Za-z+/=]*\)".*/\1/p' "$2" | base64 --decode | od -An -v -tx1 | tr -d ' \n')
+  [ ${#its} = 128 ] || return 1
+  if command -v sha512sum >/dev/null; then sha512sum "$1"; else shasum -a 512 "$1"; fi | grep -q "^$its "
 }
 
 # What `name` is in the "vn" of @veynode/cli's package.json: one flat object, for this script to read without jq.
@@ -76,7 +83,9 @@ main() {
   get "$registry/@veynode/cli/${VEYNODE_VERSION:-latest}" "$work/about" -sS
   ABOUT=$(tr -d ' \n\r\t' <"$work/about" | sed -n 's/.*"vn":{\([^}]*\)}.*/\1/p')
   version=$(said version)
-  sum=$(said "$kind")
+  # From 0.2.2 on what it runs on is a package of its own, which stays the same over versions. Before, all was in one.
+  runtime=$(said "runtime-$kind")
+  sum=$(said "${runtime:+sum-}$kind")
   [ -n "$version" ] || fail "$registry names no version"
   [ ${#sum} = 64 ] || fail "there is none for $kind yet"
 
@@ -86,10 +95,15 @@ main() {
     echo "Getting Veynode $version for $kind"
     # With its bar where somebody looks.
     if [ -t 2 ]; then shown=-#; else shown=-sS; fi
-    get "$registry/@veynode/cli-$kind/-/cli-$kind-$version.tgz" "$work/program.tgz" $shown
+    get "$registry/@veynode/cli-$kind/-/cli-$kind-${runtime:-$version}.tgz" "$work/program.tgz" $shown
     [ "$(sum_of "$work/program.tgz")" = "$sum" ] || fail "what came is not what was published"
     mkdir -p "$programs/coming-$$"
     tar -xzf "$work/program.tgz" -C "$programs/coming-$$" --strip-components 1
+    if [ -n "$runtime" ]; then
+      get "$registry/@veynode/cli/-/cli-$version.tgz" "$work/code.tgz" -sS
+      is_as_npm_says "$work/code.tgz" "$work/about" || fail "what came is not what was published"
+      tar -xzf "$work/code.tgz" -C "$programs/coming-$$" --strip-components 1 package/code
+    fi
     "$programs/coming-$$/veynode" version >/dev/null || fail "it does not run on this computer"
     rm -rf "${programs:?}/$version"
     mv "$programs/coming-$$" "$programs/$version"

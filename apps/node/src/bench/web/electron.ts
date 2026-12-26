@@ -50,6 +50,7 @@ export class OwnBrowser {
   readonly #folder: string;
   readonly #wanted: Published | undefined;
   readonly #window: string;
+  readonly #icon: string;
   readonly #onChange: () => void;
   readonly #apps: string | undefined;
   #coming: Promise<void> | undefined;
@@ -57,13 +58,21 @@ export class OwnBrowser {
 
   /**
    * `folder`: has nothing else in it. `window`: with what it runs (main/window/). `onChange`: `told` says something else.
-   * `apps`: where it is put among the person's apps, once they open the window.
+   * `apps`: where it is put among the person's apps, once they open the window. `icon`: of the app on a Mac.
    */
-  constructor(folder: string, window: string, onChange: () => void, apps?: string, wanted = published()) {
+  constructor(
+    folder: string,
+    window: string,
+    onChange: () => void,
+    apps?: string,
+    icon = join(window, "icon.icns"),
+    wanted = published(),
+  ) {
     this.#apps = apps;
     this.#folder = folder;
     this.#onChange = onChange;
     this.#window = window;
+    this.#icon = icon;
     this.#wanted = wanted;
   }
 
@@ -123,7 +132,7 @@ export class OwnBrowser {
   async #renewIcons(): Promise<void> {
     const version = this.#version;
     const apps = [version && join(this.#folder, version, APP), this.#apps && placed(this.#apps)];
-    for (const app of apps) if (app) await giveIcon(app, join(this.#window, "icon.icns"));
+    for (const app of apps) if (app) await giveIcon(app, this.#icon);
   }
 
   async takeAway(): Promise<void> {
@@ -220,7 +229,7 @@ export class OwnBrowser {
   async #makeOurs(folder: string): Promise<void> {
     const app = join(folder, APP);
     await rename(join(folder, "Electron.app"), app);
-    await giveIcon(app, join(this.#window, "icon.icns"));
+    await giveIcon(app, this.#icon);
     const names = {
       CFBundleName: "Veynode",
       CFBundleDisplayName: "Veynode",

@@ -23,6 +23,14 @@ jobs:
           node-version: 24
       - run: bun install --frozen-lockfile
       - run: bun run check
+      # GitHub throws a cache away that nobody has fetched for 7 days, and releases can be further apart than that. So this
+      # fetches the engines that `make` of release.yml keeps, with its key and path, and does nothing with them.
+      - id: engine
+        run: echo "code=$(bun build --no-bundle --minify-whitespace scripts/build-screen-relay.ts | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.cache/screen-relay
+          key: engines-windows-${{ steps.engine.outputs.code }}
 
   # The tests alone: all else is the same on a Mac. A release counts on it, by its name. This Mac is GitHub's, which costs
   # nothing but often has to be waited for: the few minutes that others give away are for releases.

@@ -6,7 +6,7 @@ import { devNull, homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { answerOf, find, isWindows, quoted, withSearchPath } from "../programs";
+import { answerOf, besideCode, find, isInstalled, isWindows, quoted, withSearchPath } from "../programs";
 import { antigravityQuota } from "./antigravity-quota";
 import type { Bridge } from "./bridge";
 import { type ClaudeContext, readClaudeContext } from "./claude-context";
@@ -84,8 +84,8 @@ async function versionOf(path: string): Promise<string | undefined> {
 }
 
 /**
- * An adapter of ours: a script in its own package. The build makes one file of it and all it needs, beside the compiled
- * program. The agent itself is the person's own: the package brings one too, which is large and which Veynode neither
+ * An adapter of ours: a script in its own package. The build makes one file of it and all it needs, beside our
+ * code. The agent itself is the person's own: the package brings one too, which is large and which Veynode neither
  * ships nor starts. `variable` names the agent's program for the adapter. `more`: what its one file does not have in it.
  */
 const adapter = (
@@ -94,8 +94,7 @@ const adapter = (
   variable: string,
   more?: (beside: string) => Promise<Record<string, string>>,
 ) => {
-  const compiled = Bun.isStandaloneExecutable;
-  const adapters = join(dirname(process.execPath), "adapters");
+  const adapters = besideCode("adapters");
   const own = () => process.env[variable] ?? find(cli) ?? undefined;
   return {
     cli,
@@ -107,14 +106,14 @@ const adapter = (
       "--no-env-file",
       // Nor would it ask before it gets from npm what a script does not find.
       "--no-install",
-      compiled
+      isInstalled
         ? join(adapters, `${cli}.js`)
         : // Both packages have their program beside their main file.
           join(dirname(realpathSync(fileURLToPath(locate()))), "index.js"),
     ],
     // `execPath` is then this program, and the variable makes it run the script it is given. The build has the script
     // delete it, or each program of Bun's that the agent starts would take itself for Bun.
-    env: async () => ({ ...(compiled && { BUN_BE_BUN: "1", ...(await more?.(adapters)) }), [variable]: own() }),
+    env: async () => ({ ...(isInstalled && { BUN_BE_BUN: "1", ...(await more?.(adapters)) }), [variable]: own() }),
     version: async () => {
       const path = own();
       return path && versionOf(path);

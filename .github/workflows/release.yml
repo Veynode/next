@@ -67,6 +67,8 @@ jobs:
       # The run that packed this commit, and whether that also tried it on every kind of computer.
       packed: ${{ steps.packed.outputs.run }}
       tried: ${{ steps.packed.outputs.tried }}
+      # The kinds of computer whose runtime npm lacks. It changes seldom: see scripts/release.ts.
+      runtimes: ${{ steps.runtimes.outputs.kinds }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Something is ticked
@@ -114,6 +116,18 @@ jobs:
               exit 1
             fi
           done
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: inputs.npm
+        with:
+          bun-version-file: .tool-versions
+      - name: Which runtimes are new?
+        id: runtimes
+        if: inputs.npm
+        run: |
+          kinds=$(bun scripts/release.ts missing)
+          echo "New: ${kinds:-none}"
+          echo "kinds=$kinds" >> "$GITHUB_OUTPUT"
 
   # check.yml looks at each commit that is pushed, on Linux and on a Mac: that counts. What it did not do, or what failed
   # there, is done here.
@@ -183,12 +197,12 @@ jobs:
     steps:
       - run: echo "All is well"
 
-  # Only what is for a Mac: some of its programs are built with what only Apple has, and Macs are few and cost. GitHub
-  # often has none free: again.yml then starts this once more, on the Mac that the variable MACS names for that attempt,
-  # if it does.
+  # Only the runtime for a Mac, and only when it is a new one: some of its programs are built with what only Apple has, and
+  # Macs are few and cost. GitHub often has none free: again.yml then starts this once more, on the Mac that the variable
+  # MACS names for that attempt, if it does.
   mac:
     needs: ready
-    if: inputs.npm && !needs.ready.outputs.packed
+    if: inputs.npm && !needs.ready.outputs.packed && contains(needs.ready.outputs.runtimes, 'darwin-arm64')
     runs-on: ${{ fromJSON(vars.MACS || '{}')[github.run_attempt] || 'macos-15' }}
     timeout-minutes: 30
     steps:
@@ -227,7 +241,7 @@ jobs:
           security list-keychains -d user -s "$keychain" login.keychain-db
           rm "$RUNNER_TEMP/signing.p12"
           echo "VEYNODE_SIGN_IDENTITY=Developer ID Application" >> "$GITHUB_ENV"
-      - run: bun scripts/release.ts make darwin-arm64
+      - run: bun scripts/release.ts runtime darwin-arm64
         env:
           # For the licences it reads from other repositories: without it GitHub answers only a few questions an hour.
           GITHUB_TOKEN: ${{ github.token }}
@@ -236,7 +250,6 @@ jobs:
         with:
           path: node_modules/.cache/screen-relay
           key: ${{ steps.engines.outputs.cache-primary-key }}
-      - run: bun scripts/release.ts try
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mac
@@ -244,7 +257,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  # All others, and then the package that names them all.
+  # The other runtimes, where they are new, and then the code, which each release has packed.
   make:
     needs: ready
     if: inputs.npm && !needs.ready.outputs.packed
@@ -252,7 +265,7 @@ jobs:
     timeout-minutes: 60
     permissions: *looks
     env:
-      BEFORE: mac
+      BEFORE: ${{ contains(needs.ready.outputs.runtimes, 'darwin-arm64') && 'mac' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -262,29 +275,37 @@ jobs:
         with:
           node-version: 24
       - run: bun install --frozen-lockfile
+      - id: others
+        env:
+          KINDS: ${{ needs.ready.outputs.runtimes }}
+        run: echo "kinds=$(tr ' ' '\n' <<< "$KINDS" | grep -v ^darwin- | xargs)" >> "$GITHUB_OUTPUT"
       # The engines for Windows take many minutes, and are the same until the code in this file changes.
       - id: engine
+        if: steps.others.outputs.kinds
         run: echo "code=$(bun build --no-bundle --minify-whitespace scripts/build-screen-relay.ts | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: engines
+        if: steps.others.outputs.kinds
         with:
           path: node_modules/.cache/screen-relay
           key: engines-windows-${{ steps.engine.outputs.code }}
       - run: sudo apt-get update -q && sudo apt-get install -qy nasm ninja-build
-        if: steps.engines.outputs.cache-hit != 'true'
+        if: steps.others.outputs.kinds && steps.engines.outputs.cache-hit != 'true'
       # For those engines, and for the keys of windows, which are built each time.
       - name: Zig
+        if: steps.others.outputs.kinds
         run: |
           curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/zig.tar.xz" https://ziglang.org/download/0.15.2/zig-x86_64-linux-0.15.2.tar.xz
           echo "02aa270f183da276e5b5920b1dac44a63f1a49e55050ebde3aecc9eb82f93239  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c
           mkdir "$RUNNER_TEMP/zig"
           tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components 1
           echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
-      - run: bun scripts/release.ts make linux-x64 linux-arm64 win32-x64 win32-arm64
+      - run: bun scripts/release.ts runtime ${{ steps.others.outputs.kinds }}
+        if: steps.others.outputs.kinds
         env:
           # For the licences it reads from other repositories: without it GitHub answers only a few questions an hour.
           GITHUB_TOKEN: ${{ github.token }}
-      - if: steps.engines.outputs.cache-hit != 'true'
+      - if: steps.others.outputs.kinds && steps.engines.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.cache/screen-relay
@@ -307,10 +328,13 @@ jobs:
             done
           done
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: contains(needs.ready.outputs.runtimes, 'darwin-arm64')
         with:
           name: mac
           path: dist
       - run: bun scripts/release.ts whole
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
@@ -327,8 +351,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm]
-    runs-on: ${{ matrix.os }}
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm, mac]
+    runs-on: ${{ matrix.os != 'mac' && matrix.os || fromJSON(vars.MACS || '{}')[github.run_attempt] || 'macos-15' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -460,10 +484,11 @@ jobs:
         run: |
           version=$(jq -r .version apps/node/package.json)
           case $version in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
-          for package in dist/veynode-cli-*-*-"$version.tgz"; do
+          for package in dist/veynode-cli-*-0.0.0-runtime.*.tgz; do
             name=${package#dist/veynode-cli-}
-            tar -xzOf "$package" package/sbom.cdx.json > "sbom-${name%.tgz}.cdx.json"
+            tar -xzOf "$package" package/sbom.cdx.json > "sbom-${name%%-0.0.0-*}-$version.cdx.json"
           done
+          tar -xzOf "dist/veynode-cli-$version.tgz" package/code/sbom.cdx.json > "sbom-code-$version.cdx.json"
           gh release create "v$version" sbom-*.cdx.json --target "$GITHUB_SHA" --generate-notes "$kind"
 
   # After npm, as its button to update a computer finds nothing before.

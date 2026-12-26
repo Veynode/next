@@ -1,14 +1,14 @@
 /**
  * Builds what Electron runs for `vn desktop` and for the web pages in the tabs, and what records these in other
  * browsers (`apps/node/src/main/window/`), into the folder that is given. On a Mac with the icon that its Dock shows:
- * other systems cannot make one.
+ * other systems cannot make one, so what is released has that among its programs (bring-programs.ts).
  */
 import { mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { buildMacIcon } from "./build-mac-icon";
 
-export async function buildWindow(folder: string): Promise<void> {
+export async function buildWindow(folder: string, withIcon = process.platform === "darwin"): Promise<void> {
   const from = resolve(import.meta.dir, "../apps/node/src/main/window");
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(join(folder, "starter"), { recursive: true });
@@ -42,8 +42,7 @@ export async function buildWindow(folder: string): Promise<void> {
   // Of its window elsewhere.
   await Bun.write(join(folder, "icon.png"), Bun.file(icon));
   await Bun.write(join(folder, "icon.ico"), Bun.file(resolve(import.meta.dir, "../apps/web/public/favicon.ico")));
-  if (process.platform !== "darwin") return;
-  await buildMacIcon(join(folder, "icon.icns"), folder);
+  if (withIcon) await buildMacIcon(join(folder, "icon.icns"), folder);
 }
 
 if (import.meta.main) await buildWindow(resolve(process.argv[2]!));

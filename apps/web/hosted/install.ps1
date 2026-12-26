@@ -2,8 +2,8 @@
 #
 #   irm https://veynode.com/next/install.ps1 | iex
 #
-# It is the same program as `npm install -g @veynode/cli`, taken from npm's registry and checked against the SHA-256
-# that @veynode/cli names for it. It goes to ~\.veynode\program\<version>. The folder `current` beside that leads to it,
+# It is the same program as `npm install -g @veynode/cli`, taken from npm's registry and checked against what npm says of
+# @veynode/cli, and against the SHA-256 that this names for what it runs on. It goes to ~\.veynode\program\<version>. The folder `current` beside that leads to it,
 # and is put into the person's own PATH, as is `bin`, for a session over SSH, which may not follow `current`. Nobody has
 # to be an administrator. Then it starts Veynode, which from then on starts by itself when you log in; over SSH it goes
 # on with `vn login`, whose page opens on any device. Run it again to update.
@@ -36,9 +36,12 @@ function Install-Veynode {
   }
 
   $wanted = if ($env:VEYNODE_VERSION) { $env:VEYNODE_VERSION } else { 'latest' }
-  $about = (Invoke-RestMethod -UseBasicParsing "$registry/@veynode/cli/$wanted").vn
+  $said = Invoke-RestMethod -UseBasicParsing "$registry/@veynode/cli/$wanted"
+  $about = $said.vn
   $version = $about.version
-  $sum = $about.$kind
+  # From 0.2.2 on what it runs on is a package of its own, which stays the same over versions. Before, all was in one.
+  $runtime = $about."runtime-$kind"
+  $sum = if ($runtime) { $about."sum-$kind" } else { $about.$kind }
   if (-not $version) { throw "Veynode was not installed: $registry names no version" }
   if (-not $sum) { throw "Veynode was not installed: there is none for $kind yet" }
 
@@ -51,15 +54,28 @@ function Install-Veynode {
     New-Item -ItemType Directory -Force $coming | Out-Null
     try {
       $archive = Join-Path $coming 'program.tgz'
-      Invoke-WebRequest -UseBasicParsing "$registry/@veynode/cli-$kind/-/cli-$kind-$version.tgz" -OutFile $archive
       # Not Get-FileHash: a Windows PowerShell that a program in PowerShell 7 has started does not find it.
-      $file = [IO.File]::OpenRead($archive)
-      try { $hash = [Security.Cryptography.SHA256]::Create().ComputeHash($file) } finally { $file.Dispose() }
-      if (([BitConverter]::ToString($hash) -replace '-') -ne $sum) { throw 'what came is not what was published' }
+      function Get-Hash($algorithm) {
+        $file = [IO.File]::OpenRead($archive)
+        try { return , $algorithm.ComputeHash($file) } finally { $file.Dispose() }
+      }
       # That of Windows: Git brings another one, which takes C: for the name of a computer.
-      & "$env:SystemRoot\System32\tar.exe" -xzf $archive -C $coming --strip-components 1
-      if ($LASTEXITCODE -ne 0) { throw 'it could not be unpacked' }
-      Remove-Item $archive
+      function Expand-Package($only) {
+        & "$env:SystemRoot\System32\tar.exe" -xzf $archive -C $coming --strip-components 1 @only
+        if ($LASTEXITCODE -ne 0) { throw 'it could not be unpacked' }
+        Remove-Item $archive
+      }
+      $its = if ($runtime) { $runtime } else { $version }
+      Invoke-WebRequest -UseBasicParsing "$registry/@veynode/cli-$kind/-/cli-$kind-$its.tgz" -OutFile $archive
+      $hash = [BitConverter]::ToString((Get-Hash ([Security.Cryptography.SHA256]::Create()))) -replace '-'
+      if ($hash -ne $sum) { throw 'what came is not what was published' }
+      Expand-Package @()
+      if ($runtime) {
+        Invoke-WebRequest -UseBasicParsing "$registry/@veynode/cli/-/cli-$version.tgz" -OutFile $archive
+        $hash = [Convert]::ToBase64String((Get-Hash ([Security.Cryptography.SHA512]::Create())))
+        if ("sha512-$hash" -cne $said.dist.integrity) { throw 'what came is not what was published' }
+        Expand-Package @('package/code')
+      }
       # The command has this name, and the program looks for its parts beside itself.
       New-Item -ItemType HardLink -Path (Join-Path $coming 'vn.exe') -Target (Join-Path $coming 'veynode.exe') | Out-Null
       & (Join-Path $coming 'vn.exe') version | Out-Null

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { version } from "../package.json";
 import { type Command, readCommand, Usage } from "./main/arguments";
 import type { Here } from "./main/background";
+import { isInstalled, itself } from "./programs";
 import { linkKey } from "./store/link-key";
 
 const HELP = `Usage: vn <command>
@@ -59,7 +60,7 @@ const findHere = (): Here => ({
   // Vite passes its page on to phones too, which could not know it.
   key: dev ? "" : linkKey(home),
   isUsual: process.env.VEYNODE_HOME === undefined && !dev,
-  program: [process.execPath, ...(Bun.isStandaloneExecutable ? [] : [script, ...(dev ? ["--dev"] : [])])],
+  program: [...itself(script), ...(dev && !isInstalled ? ["--dev"] : [])],
 });
 
 async function run(here: Here, isBackground: boolean, heldBy?: string): Promise<void> {
@@ -93,7 +94,7 @@ async function answer({ name, words, options }: Command): Promise<string | undef
       const { cutLog, logOf, sayWhen, shellEnvironment } = await import("./main/background");
       cutLog(logOf(home));
       sayWhen(logOf(home));
-      const heldBy = await (await import("./main/access")).throughHolder(root, process.argv.slice(2));
+      const heldBy = await (await import("./main/access")).throughHolder(root, here.program, process.argv.slice(2));
       Object.assign(process.env, await shellEnvironment(here.program));
       return void (await run(here, true, heldBy));
     }

@@ -3,7 +3,7 @@
 Everything goes out from GitHub, by hand: **Actions, Release, Run workflow**, on `main`. Tick what goes out, and choose for whom:
 
 - **Only try**: builds and tries what is ticked, on any branch, and nothing goes out.
-- **Prepare**: does the slow part of npm ahead, and nobody gets anything yet: packs the version, tries it, and gives npm its programs. Later one of the three below, on the same commit, only sends the small package that names them. If `main` has moved on by then, raise the version and prepare that.
+- **Prepare**: does the slow part of npm ahead, and nobody gets anything yet: packs the version, tries it, and gives npm all but the package that people ask for. Later one of the three below, on the same commit, only sends that one. If `main` has moved on by then, raise the version and prepare that.
 - **Beta**: npm has the version as `beta`. Only who asks for it gets it, with `npm install -g @veynode/cli@beta`: no computer updates to it by itself. From there a computer goes on to the next higher version of the two below.
 - **Testers**: npm has the version as `next`. It comes with `npm install -g @veynode/cli@next`, and to computers that have a beta.
 - **Everybody**: npm has it as `latest`.
@@ -16,13 +16,20 @@ gh workflow run release.yml -R Veynode/veynode -f for="Everybody (npm latest)" -
 
 Whatever is ticked, one approval is enough: **Review deployments** is there half a minute after the start, and what is approved then goes out by itself, in the right order, once all before it went well. When a check or a try fails, nobody gets anything. Only the number may be lost then, as npm gets the programs while they are still tried: raise it. Approve before that or after, as you like.
 
-The checks that ran when the commit was pushed, on Linux and on a Mac, count, so push first, and start the release when you like: it waits for them. The website, the app or the gateway alone take about a minute then. The program takes some seven, and most of that is npm, which takes minutes to show a package: with Prepare before, some two.
+The checks that ran when the commit was pushed, on Linux and on a Mac, count, so push first, and start the release when you like: it waits for them. The website, the app or the gateway alone take about a minute then. So does the program take a few, unless its runtime is a new one (below): that is built first, and npm then takes minutes to show it. With Prepare before, nobody waits for that.
 
 A version is the one in `apps/node/package.json`: raise it, run `bun install`, which has it in `bun.lock` too, and push that first. [release.yml](.github/workflows/release.yml) packs it for every kind of computer with [scripts/release.ts](scripts/release.ts), installs and starts it on each, publishes it to npm, and makes the tag and the release on GitHub. npm is the only place it is kept: `install.sh` gets it from there too.
 
+The program is in two parts, so that a release is small and quick, and so are the updates:
+
+- the **code**, some 5 MB, in `@veynode/cli`: one for all systems, new with each release;
+- the **runtime**, some 45 MB for each system, in `@veynode/cli-<system>@0.0.0-runtime.<sum>`: Bun, and the programs that are not ours or rarely change. Its version is the sum of what it is made from ([scripts/runtime-version.ts](scripts/runtime-version.ts)). Most releases take one that npm has already, and then need no Mac to pack. Raise `REVISION` there when something changes that the sum does not see, such as a certificate.
+
+Up to 0.2.5 npm also gets both together as `@veynode/cli-<system>@<version>`: the updates of versions up to 0.2.1 know nothing else, and get away from there only through one of these. They are only put together from the two, and nobody waits for them. `LAST_WITH_BOTH` in `scripts/release.ts` says which is the last with both: raise it while many still have such a version, which the downloads of these packages on npm tell. Have the app live (`install.sh` and `install.ps1` are in it) before the version after it. From then on a release is one package, and whoever still has a version up to 0.2.1 hears of no update and installs anew.
+
 A commit is packed once: a release takes what Only try, or a release that broke off, has packed of the same commit, and tries it again. Still, Only try is not needed before each release: a release is tried on every kind of computer too, before anything goes out. Only try is for a change of the workflow, of the installers or of `scripts/release.ts`. Put several changes into one release: npm keeps each version for good, and every computer gets it.
 
-A Mac only packs what is for a Mac, and Linux all else. When GitHub has no Mac free within 15 minutes, [again.yml](.github/workflows/again.yml) starts it again by itself, once what waits for it was approved, and then asks for the approval again. When something else breaks off, run only the failed jobs again, or start it anew on the same commit: npm takes no second build of a version, and both go on with the first.
+A Mac only packs the runtime for a Mac, when that is new, and tries the version for some seconds. Linux does all else. When GitHub has no Mac free within 15 minutes, [again.yml](.github/workflows/again.yml) starts it again by itself, once what waits for it was approved, and then asks for the approval again. When something else breaks off, run only the failed jobs again, or start it anew on the same commit: npm takes no second build of a version, and both go on with the first.
 
 ## Where a version comes from
 
@@ -30,7 +37,7 @@ A Mac only packs what is for a Mac, and Linux all else. When GitHub has no Mac f
 - `npm view @veynode/cli@<version> gitHead`, and `vn status` on a computer, say the commit.
 - `bunx wrangler deployments list` in `apps/web`, `apps/relay-cf` or `apps/website` has the commit as its message. It is the last one that changed something there: a release leaves alone what is live already.
 
-- `sbom.cdx.json`, in each package that has a program and on the page of the release on GitHub, lists what the program is made of (CycloneDX). Scanners such as OSV-Scanner read it, to say which known weaknesses are in a version.
+- `sbom.cdx.json`, in each runtime and in `code` of `@veynode/cli`, and both on the page of the release on GitHub, lists what they are made of (CycloneDX). Scanners such as OSV-Scanner read it, to say which known weaknesses are in a version.
 
 None of it is in versions up to 0.2.0-beta.26, which were built on a computer of ours.
 

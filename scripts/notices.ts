@@ -14,6 +14,12 @@ const NOT_IN_IT = "@anthropic-ai/claude-agent-sdk";
 
 type Package = { name: string; version: string; license?: string; dependencies?: Record<string, string> };
 
+/** These come as programs, and their code on GitHub is in this folder. */
+const PROGRAMS = [
+  ["agent-desktop", ""],
+  ["agent-browser", "cli/"],
+] as const;
+
 /** Something that others made. */
 export type Part = {
   /** No other one has it. */
@@ -35,9 +41,10 @@ export type Part = {
 /**
  * The licences of what others made that a release has parts of, to go along with it. All packages that our own depend
  * on, and what those do: a few too many, as a bundle leaves out what it does not use. And what is in the programs and
- * the WebAssembly among them, which they do not say themselves. `parts`: the same things for `sbom`.
+ * the WebAssembly among them, which they do not say themselves. `parts`: the same things for `sbom`. `of`: of the programs
+ * with Bun, or of the code, as a release has the two apart.
  */
-export async function notices(): Promise<{ text: string; parts: Part[] }> {
+export async function notices(of: "programs" | "code"): Promise<{ text: string; parts: Part[] }> {
   const found = new Map<string, string>();
   const parts = new Map<string, Part>();
   /** By their folders: what each is called in `parts`, or undefined for our own. */
@@ -69,36 +76,49 @@ export async function notices(): Promise<{ text: string; parts: Part[] }> {
   };
   for (const folder of OURS) add(realpathSync(join(ROOT, folder)));
 
-  found.set(`Bun ${Bun.version}`, await fileOnGitHub("oven-sh/bun", `bun-v${Bun.version}`, "LICENSE.md"));
-  parts.set("bun", {
-    ...{ id: "bun", name: "bun", version: Bun.version, licence: "MIT", isProgram: true, isOurs: true, needs: [] },
-    url: `https://github.com/oven-sh/bun/releases/tag/bun-v${Bun.version}`,
-  });
-  found.set("Ghostty, in @wterm/ghostty", await fileOnGitHub("ghostty-org/ghostty", "main", "LICENSE"));
-  // Which version, that package does not say.
-  parts.set("ghostty", { id: "ghostty", name: "ghostty", licence: "MIT", needs: [] });
-  [...parts.values()].find(({ name }) => name === "@wterm/ghostty")!.needs.push("ghostty");
-  for (const [program, folder] of [
-    ["agent-desktop", ""],
-    ["agent-browser", "cli/"],
-  ] as const) {
-    const its = [...parts.values()].find(({ name }) => name === program)!;
-    its.isProgram = true;
-    const { version } = its;
-    const lock = Bun.TOML.parse(await fileOnGitHub(`vercel-labs/${program}`, `v${version}`, `${folder}Cargo.lock`));
-    // Those without a source are its own.
-    const crates = (lock as { package: (Package & { source?: string })[] }).package.filter(({ source }) => source);
-    // Hundreds at once, and crates.io closes the connection.
-    for (let from = 0; from < crates.length; from += 20)
-      await Promise.all(
-        crates.slice(from, from + 20).map(async ({ name, version }) => {
-          const { licence, text } = await licenceOfCrate(name, version);
-          found.set(`${name} ${version}, in ${program}`, text);
-          const purl = purlOf("cargo", name, version);
-          parts.set(purl, { id: purl, name, version, licence, purl, needs: [] });
-          its.needs.push(purl);
-        }),
-      );
+  if (of === "programs") {
+    // Of the packages only these two have one.
+    const theirs = PROGRAMS.map(([name]) => name as string);
+    const kept = [...parts.values()].filter(({ name }) => theirs.includes(name));
+    const texts = kept.map(({ name, version }) => [`${name} ${version}`, found.get(`${name} ${version}`)!] as const);
+    parts.clear();
+    found.clear();
+    for (const part of kept) parts.set(part.id, { ...part, needs: [] });
+    for (const [name, text] of texts) found.set(name, text);
+    found.set(`Bun ${Bun.version}`, await fileOnGitHub("oven-sh/bun", `bun-v${Bun.version}`, "LICENSE.md"));
+    parts.set("bun", {
+      ...{ id: "bun", name: "bun", version: Bun.version, licence: "MIT", isProgram: true, isOurs: true, needs: [] },
+      url: `https://github.com/oven-sh/bun/releases/tag/bun-v${Bun.version}`,
+    });
+    for (const [program, folder] of PROGRAMS) {
+      const its = [...parts.values()].find(({ name }) => name === program)!;
+      its.isProgram = true;
+      const { version } = its;
+      const lock = Bun.TOML.parse(await fileOnGitHub(`vercel-labs/${program}`, `v${version}`, `${folder}Cargo.lock`));
+      // Those without a source are its own.
+      const crates = (lock as { package: (Package & { source?: string })[] }).package.filter(({ source }) => source);
+      // Hundreds at once, and crates.io closes the connection.
+      for (let from = 0; from < crates.length; from += 20)
+        await Promise.all(
+          crates.slice(from, from + 20).map(async ({ name, version }) => {
+            const { licence, text } = await licenceOfCrate(name, version);
+            found.set(`${name} ${version}, in ${program}`, text);
+            const purl = purlOf("cargo", name, version);
+            parts.set(purl, { id: purl, name, version, licence, purl, needs: [] });
+            its.needs.push(purl);
+          }),
+        );
+    }
+  } else {
+    for (const { id, name, version } of [...parts.values()])
+      if (PROGRAMS.some(([program]) => program === name)) {
+        parts.delete(id);
+        found.delete(`${name} ${version}`);
+      }
+    found.set("Ghostty, in @wterm/ghostty", await fileOnGitHub("ghostty-org/ghostty", "main", "LICENSE"));
+    // Which version, that package does not say.
+    parts.set("ghostty", { id: "ghostty", name: "ghostty", licence: "MIT", needs: [] });
+    [...parts.values()].find(({ name }) => name === "@wterm/ghostty")!.needs.push("ghostty");
   }
   const line = "=".repeat(80);
   const text = [...found]

@@ -1,8 +1,7 @@
 import { closeSync, openSync } from "node:fs";
-import { dirname, join } from "node:path";
 
 import { version } from "../../package.json";
-import { answerOf } from "../programs";
+import { answerOf, besideProgram, isInstalled } from "../programs";
 import { becomeAlone } from "./alone";
 import { placeHolder } from "./holder";
 
@@ -13,22 +12,23 @@ const TRY_MS = 10_000;
 /**
  * Has macOS ask in the name of a program that stays the same over updates, and not of this one, which it would know by
  * its bytes: becomes that program, which starts this one again. It answers with the path of it once that is so, and with
- * nothing where there is none, or where it cannot start this one: then macOS asks again after each update.
+ * nothing where there is none, or where it cannot start this one: then macOS asks again after each update. `program`: what
+ * starts this one.
  */
-export async function throughHolder(root: string, words: string[]): Promise<string | undefined> {
+export async function throughHolder(root: string, program: string[], words: string[]): Promise<string | undefined> {
   const heldBy = process.env[HELD_BY];
   // Not for what this one starts.
   delete process.env[HELD_BY];
   if (heldBy !== undefined) return heldBy;
-  if (process.platform !== "darwin" || !Bun.isStandaloneExecutable) return undefined;
+  if (process.platform !== "darwin" || !isInstalled) return undefined;
   try {
-    const holder = placeHolder(join(dirname(process.execPath), "holder", "access"), root, "access");
+    const holder = placeHolder(besideProgram("holder", "access"), root, "access");
     if (holder === undefined) return undefined;
     // It would take the place of this one before it says no.
-    const said = await answerOf([holder, process.execPath, "version"], process.env, TRY_MS);
+    const said = await answerOf([holder, ...program, "version"], process.env, TRY_MS);
     if (said?.code !== 0 || said.text.trim() !== version) throw new Error(said?.text.trim() || "It says nothing");
     process.env[HELD_BY] = holder;
-    return becomeAlone([holder, process.execPath, ...words]);
+    return becomeAlone([holder, ...program, ...words]);
   } catch (error) {
     delete process.env[HELD_BY];
     console.warn("macOS will ask for its permissions again after an update:", error);

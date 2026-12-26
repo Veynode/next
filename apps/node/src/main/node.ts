@@ -24,7 +24,7 @@ import { ScheduledStore } from "../store/scheduled-store";
 import { runningNode } from "../store/link-key";
 import { PushStore } from "../store/push-store";
 import { SessionStore } from "../store/session-store";
-import { isWindows } from "../programs";
+import { besideCode, besideProgram, isInstalled, isWindows, itself } from "../programs";
 import { hasFullDisk } from "./access";
 import { type Here, pageOf, portIsTaken } from "./background";
 import { greet } from "./greeting";
@@ -46,15 +46,12 @@ type Options = Here & {
   heldBy?: string | undefined;
 };
 
-const compiled = Bun.isStandaloneExecutable;
-/** What this program's build put beside it. */
-const beside = (...path: string[]) => join(dirname(process.execPath), ...path);
 const EXE = isWindows ? ".exe" : "";
 
 /** The program for computer use, where there is one for this kind of computer. */
 function agentDesktop(): string | undefined {
-  const path = compiled
-    ? beside("computer", `agent-desktop${EXE}`)
+  const path = isInstalled
+    ? besideProgram("computer", `agent-desktop${EXE}`)
     : join(
         dirname(fileURLToPath(import.meta.resolve("agent-desktop/package.json"))),
         `bin/agent-desktop-${process.platform}-${process.arch}${EXE}`,
@@ -65,7 +62,8 @@ function agentDesktop(): string | undefined {
 /** The program agent-browser, and what it tells agents of itself. */
 function agentBrowser(): AgentBrowserProgram | undefined {
   const found = (): AgentBrowserProgram => {
-    if (compiled) return { program: beside("browser", `agent-browser${EXE}`), skills: beside("browser", "skills") };
+    if (isInstalled)
+      return { program: besideProgram("browser", `agent-browser${EXE}`), skills: besideProgram("browser", "skills") };
     return agentBrowserIn(fileURLToPath(import.meta.resolve("agent-browser/package.json")));
   };
   try {
@@ -121,9 +119,9 @@ async function loadGateway(home: string, web: string | undefined) {
 export async function runNode(here: Options): Promise<void> {
   const { dev, nth, port, origins, key, root, home, script, isBackground, heldBy } = here;
   /** In development what the last `bun run build` made. */
-  const built = (name: string) => (compiled ? beside(name) : resolve(dirname(script), "../dist", name));
+  const built = (name: string) => (isInstalled ? besideProgram(name) : resolve(dirname(script), "../dist", name));
   /** The servers of Veynode's own Apps are programs of their own; in development `bun run --cwd apps/git build`. */
-  const programs = compiled ? beside("apps") : resolve(dirname(script), "../..");
+  const programs = isInstalled ? besideCode("apps") : resolve(dirname(script), "../..");
 
   const brought = built("holder");
   const holder = process.platform === "darwin" ? placeHolder(brought, root, "computerUse") : undefined;
@@ -141,24 +139,25 @@ export async function runNode(here: Options): Promise<void> {
     agentDesktopProgram === undefined || (process.platform === "linux" && process.env.WAYLAND_DISPLAY)
       ? undefined
       : [...(holder === undefined ? [] : [holder]), agentDesktopProgram];
-  // `--asset` of the build puts it into the program, so that the page is always the one of this version.
-  const client = compiled ? join(import.meta.dir, "client") : undefined;
+  // It is part of the code, so that the page is always the one of this version.
+  const client = isInstalled ? besideCode("client") : undefined;
 
-  const itself = [process.execPath, ...(compiled ? [] : [script])];
+  const [program, ...words] = itself(script) as [string, ...string[]];
   /** What goes on without this one needs a holder that does too. */
-  const host = [...(heldBy === undefined ? [] : [heldBy]), ...itself];
+  const host = [...(heldBy === undefined ? [] : [heldBy]), program, ...words];
   /** Whoever starts the window from the Dock has not set it. On Windows there is no program that would. */
   const inFolder = process.env.VEYNODE_HOME === undefined || isWindows ? [] : ["/usr/bin/env", `VEYNODE_HOME=${root}`];
 
   const web = new WebPages({
     home,
     own: join(root, "electron"),
-    program: built("window"),
+    program: isInstalled ? besideCode("window") : built("window"),
+    icon: isInstalled ? besideProgram("icon.icns") : undefined,
     agentBrowser: agentBrowser(),
-    command: compiled ? [...inFolder, lasting(process.execPath), "desktop"] : undefined,
+    command: isInstalled ? [...inFolder, lasting(program), ...words, "desktop"] : undefined,
     // Another one beside it, as in a trial, would take its place there.
     apps: here.isUsual ? appsFolder() : undefined,
-    alone: process.platform === "darwin" ? [...itself, "alone", "--"] : undefined,
+    alone: process.platform === "darwin" ? [program, ...words, "alone", "--"] : undefined,
     page: pageOf(here),
   });
   let server: ReturnType<typeof serve> | undefined;
@@ -185,7 +184,7 @@ export async function runNode(here: Options): Promise<void> {
     keeper: new AgentKeeper(home, [...host, "agents"]),
     desktop: new Desktop(
       home,
-      () => findEngine(home, compiled ? beside("screen-relay") : undefined),
+      () => findEngine(home, isInstalled ? besideProgram("screen-relay") : undefined),
       holder,
       hands && { hands, ...(existsSync(displays) && { displays }) },
     ),
@@ -206,6 +205,8 @@ export async function runNode(here: Options): Promise<void> {
   };
   const startGateway = await loadGateway(home, client);
   server = await start(options, here);
+  // Another version may come into this one's place by hand while it runs, and a chat needs this later. It is small.
+  void import("../acp/connection");
   // With no wait in between: where it cannot start, nobody has found the node running either.
   gateway = startGateway?.();
   // The log of a container or a service is read by others too: without the key.

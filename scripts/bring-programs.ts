@@ -11,6 +11,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFi
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { buildMacIcon } from "./build-mac-icon";
 import { buildDisplays } from "./build-displays";
 import { buildMacApps } from "./build-mac-apps";
 import { buildHolders } from "./build-holder";
@@ -84,6 +85,8 @@ if (!isMac && isWhole) await buildWindowKeys(join(dist, `window-keys${end}`), ki
 
 const identity = process.env.VEYNODE_SIGN_IDENTITY;
 if (isMac) await buildHolders(join(dist, "holder"), identity);
+// Of the window: see build-window.ts.
+if (isMac) await buildMacIcon(join(dist, "icon.icns"), dist);
 if (isMac) await buildDisplays(join(dist, "displays"), identity);
 if (isMac) await buildMacApps(join(dist, "mac-apps"), identity);
 if (isMac && identity) {

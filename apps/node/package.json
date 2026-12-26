@@ -19,11 +19,10 @@
   },
   "scripts": {
     "dev": "bun run build:window && bun ../../scripts/watch.ts src/main.ts --dev",
-    "build": "bun run --cwd ../web build && bun run build:program",
-    "build:program": "bun build --compile ${VEYNODE_TARGET:+--target=$VEYNODE_TARGET} --asset ../web/dist/client --splitting --minify-syntax --minify-whitespace --compile-autoload-package-json --no-compile-autoload-bunfig --no-compile-autoload-dotenv --env='VEYNODE_BUILD_*' src/main.ts --outfile dist/veynode && bun run build:claude && bun run build:codex && bun run --cwd ../git build && mkdir -p dist/apps/git/dist && cp -R ../git/dist/main.js ../git/dist/page.html ../git/dist/languages dist/apps/git/dist/ && bun run build:window && bun ../../scripts/bring-programs.ts dist",
-    "build:window": "bun ../../scripts/build-window.ts dist/window",
-    "build:claude": "bun ../../scripts/build-claude-adapter.ts dist/adapters",
-    "build:codex": "bun build node_modules/@agentclientprotocol/codex-acp/dist/index.js --target bun --minify --keep-names --banner 'delete process.env.BUN_BE_BUN;' --outfile dist/adapters/codex.js"
+    "build": "bun run --cwd ../web build && bun run --cwd ../git build && bun run build:runtime && bun run build:code",
+    "build:runtime": "bun build --compile ${VEYNODE_TARGET:+--target=$VEYNODE_TARGET} --minify-syntax --minify-whitespace --compile-autoload-package-json --no-compile-autoload-bunfig --no-compile-autoload-dotenv ../../scripts/runtime.ts --outfile dist/veynode && bun ../../scripts/bring-programs.ts dist",
+    "build:code": "bun ../../scripts/build-code.ts dist/code",
+    "build:window": "bun ../../scripts/build-window.ts dist/window"
   },
   "devDependencies": {
     "electron": "45.8.2"
