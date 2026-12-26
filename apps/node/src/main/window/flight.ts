@@ -8,7 +8,7 @@ import { BrowserWindow, screen, systemPreferences } from "electron";
  * draw the same at the same time.
  */
 const FLASH_MS = 360;
-const FLY_MS = 520;
+const FLY_MS = 380;
 /** Both have heard of it by then. */
 const AHEAD_MS = 40;
 /** Nobody has said by then where it goes. */

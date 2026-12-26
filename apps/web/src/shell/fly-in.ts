@@ -7,7 +7,7 @@ import { type AddedFrom, unsent } from "../data/unsent"
 /** The page of a new chat is drawn by then, and one that lies over the composer is gone, or nobody waits any more. */
 const DRAWN_MS = 2000
 /** As long and as curved as from another app: apps/node/src/main/window/flight.ts. */
-const FLY_MS = 520
+const FLY_MS = 380
 const CURVES = {
   size: "cubic-bezier(.3, .7, .1, 1)",
   left: "cubic-bezier(.45, 0, .2, 1)",

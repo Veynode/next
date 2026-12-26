@@ -90,13 +90,15 @@ export class FrontWindow {
         const window = await frontWindow(hands, pid);
         if (!window) throw new Error(`${app} shows no window`);
         const { id, bounds = at } = window;
-        if (bounds && !isFlat) await say({ command: "shot-begins", shot, at: at ?? bounds });
+        // At the same time: a picture of a window has nothing in it that is drawn over that.
+        const begun = bounds && !isFlat && say({ command: "shot-begins", shot, at: at ?? bounds });
         text = readWindow(hands, id).then(
           (read) => beginning(treeOf(read, false), MOST_TEXT),
           // Such as without the permission for it: the picture is enough.
           () => undefined,
         );
-        await say({ command: "shot", shot, app, picture: await pictureOfWindow(hands, id) });
+        const [picture] = await Promise.all([pictureOfWindow(hands, id), begun]);
+        await say({ command: "shot", shot, app, picture });
         this.#bringToFront();
       } catch (error) {
         const problem = error instanceof Error ? error.message : String(error);

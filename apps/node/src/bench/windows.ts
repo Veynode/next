@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { answerOf } from "../programs";
-import { opaqueBox } from "./opaque";
 import { tidyAway } from "../store/held";
 
 /** What agent-desktop says of one. `visible`: not in another space or hidden, where it has no picture. */
@@ -95,21 +94,20 @@ async function take(hands: string[], what: string, most: number, failed: string)
   }
 }
 
-/** A PNG made smaller: a picture stays in the conversation for good. */
+/** The program that does it on a Mac: scripts/build-mac-apps.ts. */
+let shrinker: string | undefined;
+export const shrinkWith = (program: string | undefined): void => void (shrinker = program);
+
+/** A PNG made smaller, and without the shadow a window has around it: a picture stays in the conversation for good. */
 export async function smallPicture(path: string, most: number): Promise<DesktopPicture> {
   const small = path.replace(/png$/, "jpg");
-  // A PNG has its size at the same place always. By itself sips would make a small picture larger.
-  const png = readFileSync(path);
-  // A window comes with its shadow, which would be a white frame.
-  const window = opaqueBox(png);
-  const [width, height] = window ? [window.width, window.height] : [png.readUInt32BE(16), png.readUInt32BE(20)];
-  const side = Math.min(most, Math.max(width, height));
-  const cut = window ? ["-c", `${height}`, `${width}`, "--cropOffset", `${window.y}`, `${window.x}`] : [];
-  if (process.platform === "darwin" && window) await answerOf(["/usr/bin/sips", ...cut, path], process.env);
-  const how = ["-s", "format", "jpeg", "-s", "formatOptions", "70", "-Z", String(side)];
-  // sips leaves the see-through corners of a window white, Bun makes them black. Elsewhere windows have none.
-  if (process.platform === "darwin") await answerOf(["/usr/bin/sips", ...how, path, "--out", small], process.env);
-  else await new Bun.Image(path).resize(side, side, { fit: "inside" }).jpeg({ quality: 70 }).write(small);
-  const [file, mimeType] = existsSync(small) ? [small, "image/jpeg"] : [path, "image/png"];
-  return { data: readFileSync(file).toString("base64"), mimeType };
+  if (shrinker) await answerOf([shrinker, "shrink", path, small, String(most)], process.env);
+  // Elsewhere a window comes without a shadow.
+  if (!existsSync(small)) {
+    const png = readFileSync(path);
+    // A PNG has its size at the same place always.
+    const side = Math.min(most, Math.max(png.readUInt32BE(16), png.readUInt32BE(20)));
+    await new Bun.Image(png).resize(side, side, { fit: "inside" }).jpeg({ quality: 70 }).write(small);
+  }
+  return { data: readFileSync(small).toString("base64"), mimeType: "image/jpeg" };
 }

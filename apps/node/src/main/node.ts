@@ -14,6 +14,7 @@ import { TerminalClient } from "../bench/terminal-client";
 import { appsFolder } from "../bench/web/app-place";
 import type { AgentBrowserProgram } from "../bench/web/agent-browser";
 import { WebPages } from "../bench/web/pages";
+import { shrinkWith } from "../bench/windows";
 import { McpConfigStore } from "../mcp/config";
 import { serve, type ServerOptions } from "../server";
 import { AccountStore } from "../store/account-store";
@@ -132,6 +133,7 @@ export async function runNode(here: Options): Promise<void> {
   const displays = built("displays");
   /** The same. */
   const macApps = built("mac-apps");
+  if (process.platform === "darwin") shrinkWith(macApps);
   /** What hears the keys that send a window to a chat. */
   const keys = process.platform === "darwin" ? macApps : built(isWindows ? "window-keys.exe" : "window-keys");
   // Under Wayland no program gets a picture of a single window.

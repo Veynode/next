@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 
-import { listWindows, pictureOfScreen, pictureOfWindow, smallPicture } from "./windows";
+import { listWindows, pictureOfScreen, pictureOfWindow, shrinkWith, smallPicture } from "./windows";
 
 /** A PNG of one pixel. */
 const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -70,21 +71,51 @@ test.skipIf(process.platform !== "darwin")(
   },
 );
 
-test.skipIf(process.platform !== "darwin")("a picture gets smaller, and a small one not larger", async () => {
+/** A PNG of a grey window in its shadow, with round corners as macOS draws them. */
+function pictured(width: number, height: number, alphaAt: (x: number, y: number) => number): Buffer {
+  const lines = Array.from({ length: height }, (_, y) => [
+    0,
+    ...Array.from({ length: width }, (_, x) => [90, 90, 90, alphaAt(x, y)]).flat(),
+  ]);
+  const chunk = (name: string, data: Buffer) => {
+    const whole = Buffer.concat([Buffer.alloc(4), Buffer.from(name), data, Buffer.alloc(4)]);
+    whole.writeUInt32BE(data.length);
+    whole.writeUInt32BE(crc32(whole.subarray(4, -4)), whole.length - 4);
+    return whole;
+  };
+  const head = Buffer.from([0, 0, width >> 8, width & 255, 0, 0, height >> 8, height & 255, 8, 6, 0, 0, 0]);
+  const parts = [
+    chunk("IHDR", head),
+    chunk("IDAT", deflateSync(Buffer.from(lines.flat()))),
+    chunk("IEND", Buffer.alloc(0)),
+  ];
+  return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), ...parts]);
+}
+
+/** Only where it was built: `bun run --cwd apps/node build`. */
+const MAC_APPS = join(import.meta.dir, "../../dist/mac-apps");
+const isBuilt = process.platform === "darwin" && existsSync(MAC_APPS);
+
+test.each(isBuilt ? [undefined, MAC_APPS] : [undefined])("a picture gets smaller, not larger (%p)", async (program) => {
   const home = mkdtempSync(join(tmpdir(), "veynode-picture-"));
-  const path = join(home, "window.png");
   try {
-    await Bun.write(path, Buffer.from(PIXEL, "base64"));
-    await Bun.$`/usr/bin/sips -z 300 500 ${path}`.quiet();
-    const widthOf = async (most: number) => {
+    shrinkWith(program);
+    const sizeOf = async (png: Buffer, most: number) => {
+      const path = join(mkdtempSync(join(home, "one-")), "window.png");
+      writeFileSync(path, png);
       const { data } = await smallPicture(path, most);
-      await Bun.write(join(home, "made.jpg"), Buffer.from(data, "base64"));
-      const said = await Bun.$`/usr/bin/sips -g pixelWidth ${join(home, "made.jpg")}`.text();
-      return Number(/pixelWidth: (\d+)/.exec(said)?.[1]);
+      const { width, height } = await new Bun.Image(Buffer.from(data, "base64")).metadata();
+      return [width, height];
     };
-    expect(await widthOf(100)).toBe(100);
-    expect(await widthOf(2000)).toBe(500);
+    const whole = pictured(500, 300, () => 255);
+    expect(await sizeOf(whole, 100)).toEqual([100, 60]);
+    expect(await sizeOf(whole, 2000)).toEqual([500, 300]);
+    // Without its shadow, which is not as wide on all sides.
+    const isIn = (x: number, y: number) => x >= 30 && x < 430 && y >= 10 && y < 210;
+    const inShadow = pictured(500, 300, (x, y) => (isIn(x, y) ? 255 : 100));
+    if (program) expect(await sizeOf(inShadow, 2000)).toEqual([400, 200]);
   } finally {
+    shrinkWith(undefined);
     rmSync(home, { recursive: true, force: true });
   }
 });
