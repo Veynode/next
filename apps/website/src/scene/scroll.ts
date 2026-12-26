@@ -1,7 +1,7 @@
 import type { StickerName } from "../parts/Sticker";
 import { $, $$, moves, scrollInto } from "./dom";
 import { lives, pathOf, turn } from "./frames";
-import { add, hide, put } from "./fly";
+import { add, hide, layerIn, put, readLayers } from "./fly";
 import { startLamp } from "./lamp";
 import { isSeen, startLoop, through } from "./loop";
 import { back, clamp, ease, middle, mix, part } from "./maths";
@@ -83,7 +83,8 @@ export function startScroll() {
     add(name, name);
   }
   for (const name of AT_END) add(`end-${name}`, name);
-  for (const name of PCS) add(`pc-${name}`, name);
+  const overBoard = layerIn($(".pin", pcs));
+  for (const name of PCS) add(`pc-${name}`, name, overBoard);
 
   const born = performance.now();
   let step = 0;
@@ -153,9 +154,10 @@ export function startScroll() {
         const [slotX, slotY, slotW] = middle(slot.box);
         X = mix(X, slotX, q) + Math.sin(q * Math.PI) * 90 * side * k;
         Y = mix(Y, slotY, q);
-        Z = mix(Z, slotW * (slot.n === shown && q === 1 ? 1.18 : 1), q);
+        // There the tab has its own, which goes with it.
+        Z = q === 1 ? 0 : mix(Z, slotW, q);
         R = mix(R, side * 360 - 5, q);
-        slots[slot.n]!.classList.toggle("in", q > 0.96);
+        slots[slot.n]!.classList.toggle("in", q === 1);
       } else if (places && leave > 0) {
         const far = leave * leave;
         X += (narrow ? bandX : x) * far * innerWidth * 0.55;
@@ -170,6 +172,7 @@ export function startScroll() {
   function drawBench(box: DOMRect, now: number) {
     const h = innerHeight;
     rest = null;
+    readLayers();
     if (box.bottom <= 0) return NAMES.forEach(hide);
     const p = through(box);
     const words = read(hero);

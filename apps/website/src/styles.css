@@ -275,23 +275,24 @@ nav .btn {
   align-items: center;
   justify-content: center;
 }
-/* What flies over the page: its places come from the script. */
-#fly {
-  /* Without a size: Safari fills the edges of the screen behind its bars with a colour when something fixed reaches them. */
-  position: fixed;
+/* What flies over the page: its places come from the script, and the browser scrolls it. See scene/fly.ts. */
+:is(#fly, .fly) {
+  position: absolute;
   left: 0;
   top: 0;
-  width: 0;
+  /* What flies out at the sides makes the page no wider. */
+  width: 100%;
   height: 0;
+  overflow-x: clip;
   z-index: 5;
   pointer-events: none;
 }
 /* What moves is the box around it, so that the shadow is painted once, and not for each picture on the screen. */
-#fly .st {
+:is(#fly, .fly) .st {
   width: 128px;
   height: 128px;
 }
-#fly > div {
+:is(#fly, .fly) > div {
   position: absolute;
   left: 0;
   top: 0;
@@ -443,11 +444,19 @@ nav .btn {
 .moves .slot.in {
   outline-color: transparent;
 }
+.moves .slot.in .st {
+  visibility: visible;
+  rotate: -5deg;
+  transition: scale 0.15s;
+}
+[aria-selected="true"] > .slot.in .st {
+  scale: 1.18;
+}
 .slot .st {
   width: 100%;
   height: 100%;
 }
-.moves .slot .st {
+.moves .slot:not(.in) .st {
   visibility: hidden;
 }
 .persp {

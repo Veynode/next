@@ -1,6 +1,6 @@
 import { startCopying } from "./copy";
 import { $, $$, moves } from "./dom";
-import { add, flying, hide, put } from "./fly";
+import { add, flying, hide, layerIn, put, readLayers } from "./fly";
 import { isSeen, startLoop, through } from "./loop";
 import { ease, middle, mix, part } from "./maths";
 import { startTheme } from "./theme";
@@ -13,10 +13,12 @@ startTheme();
 startCopying();
 if (moves) {
   const [gate, senders, readers] = [$(".gate"), $$("[data-a]"), $$("[data-b]")];
-  for (let i = 0; i < LETTERS; i++) add(`mail${i}`, "doc");
+  const layer = layerIn($("#own .pin"));
+  for (let i = 0; i < LETTERS; i++) add(`mail${i}`, "doc", layer);
 
   /** Pages go from device to device: each leaves as a lock, and is a page again when it is there. */
   const draw = (box: DOMRect) => {
+    readLayers();
     const p = through(box);
     const seen = isSeen(box);
     const g = gate.getBoundingClientRect();
