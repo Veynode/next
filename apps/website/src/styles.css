@@ -12,9 +12,8 @@
   --sheet: #fff;
   --line: #dfdfe2;
   --rule: #cfcfd4;
-  --glow-1: #4d9bff47;
-  --glow-2: #8f7bff3d;
-  --lit: #0a6cdf8c;
+  --dot: #d0d0d5;
+  --lit: #7d808b;
   --blue: #0a6cdf;
   --blue-2: #095fc4;
   --own: #3d348f;
@@ -37,9 +36,8 @@
   --sheet: #1b1b1f;
   --line: #2c2c31;
   --rule: #34343a;
-  --glow-1: #1f6fe052;
-  --glow-2: #6a4be047;
-  --lit: #8fc0ffa6;
+  --dot: #2b2b31;
+  --lit: #8a8c97;
   --blue: #1073e4;
   --blue-2: #2b86f0;
   --own: #241d5c;
@@ -332,74 +330,48 @@ nav .btn {
   position: absolute;
   inset: auto 0 0;
 }
-/*
- * Light behind the two large headings. It is painted once and only moved then, without a filter or a blur: what is soft
- * in it are gradients. It ends before the edges of the screen, as Safari's bars have the colour of the paper.
- */
-.glow {
+/* Paper with dots, under the two large headings. */
+.dots {
   position: absolute;
   inset: -80px calc(50% - 50vw) 0;
   overflow: clip;
   pointer-events: none;
+  /* From the top of the page, and soft where a part without dots begins. */
+  -webkit-mask: linear-gradient(#000 calc(100% - 100px), transparent);
+  mask: linear-gradient(#000 calc(100% - 100px), transparent);
 }
-/* Wider than the page: each ends within its box, whose edge would be seen as it moves. */
-.glow b {
+#end .dots {
+  -webkit-mask: linear-gradient(transparent, #000 100px calc(100% - 100px), transparent);
+  mask: linear-gradient(transparent, #000 100px calc(100% - 100px), transparent);
+}
+/* From the corner, and not from the middle: there they would lie between two pixels, and be uneven. */
+.dots:before,
+.lamp i {
+  content: "";
   position: absolute;
-  inset: 0 -20%;
-  background: radial-gradient(
-    33% 42% at 39% 46%,
-    var(--glow-1),
-    color-mix(in srgb, var(--glow-1) 62%, transparent) 34%,
-    color-mix(in srgb, var(--glow-1) 20%, transparent) 68%,
-    transparent
-  );
+  inset: 0;
+  background: radial-gradient(var(--dot) 1px, transparent 1.3px) 0 0/16px 16px;
 }
-.glow b + b {
-  background: radial-gradient(
-    32% 40% at 62% 55%,
-    var(--glow-2),
-    color-mix(in srgb, var(--glow-2) 62%, transparent) 34%,
-    color-mix(in srgb, var(--glow-2) 20%, transparent) 68%,
-    transparent
-  );
-}
-.moves .glow b {
-  animation: drift 15s ease-in-out infinite alternate;
-  will-change: transform;
-}
-.moves .glow b + b {
-  animation-duration: 19s;
-  animation-direction: alternate-reverse;
-}
-@keyframes drift {
-  from {
-    transform: translate3d(-4%, -2%, 0);
-  }
-  to {
-    transform: translate3d(5%, 3%, 0) scale(1.04);
-  }
-}
+/* The dots around the mouse are darker. Its size and place keep them on those under them. */
 .lamp {
   position: absolute;
-  left: -230px;
-  top: -230px;
-  width: 460px;
-  height: 460px;
+  left: -240px;
+  top: -240px;
+  width: 480px;
+  height: 480px;
   overflow: hidden;
   opacity: 0;
-  transition: opacity 0.5s;
-  background: radial-gradient(closest-side, var(--glow-1), transparent);
-  -webkit-mask: radial-gradient(closest-side, #000, #0009 45%, transparent);
-  mask: radial-gradient(closest-side, #000, #0009 45%, transparent);
+  transition: opacity 0.4s;
+  -webkit-mask: radial-gradient(closest-side, #000, transparent);
+  mask: radial-gradient(closest-side, #000, transparent);
 }
 .lamp.on {
   opacity: 1;
 }
 /* As far as the lamp and one dot more on each side: they are moved against it, by less than one. */
 .lamp i {
-  position: absolute;
+  --dot: var(--lit);
   inset: -16px;
-  background: radial-gradient(var(--lit) 1px, transparent 1.4px) 0 0/16px 16px;
 }
 /* hero */
 .hero {
@@ -415,7 +387,7 @@ nav .btn {
 .hero h1 {
   max-width: 8.4em;
 }
-.hero > :not(.glow) {
+.hero > :not(.dots) {
   position: relative;
   z-index: 6;
 }
@@ -486,19 +458,7 @@ nav .btn {
   padding-right: 21.6%;
   transform-origin: 50% 0;
 }
-/* The window shines on what is behind it. */
-.stage:before {
-  content: "";
-  position: absolute;
-  inset: -16% -14%;
-  /* Each ends within the box, or its edge would be seen. */
-  background:
-    radial-gradient(42% 50% at 42% 50%, var(--glow-1) 30%, transparent),
-    radial-gradient(42% 50% at 58% 50%, var(--glow-2) 30%, transparent);
-  pointer-events: none;
-}
 .screen {
-  position: relative;
   border-radius: 16px;
   overflow: hidden;
   background: var(--sheet);
@@ -2491,7 +2451,7 @@ details p {
   line-height: 1;
   max-width: 11em;
 }
-#end > :not(.glow) {
+#end > :not(.dots) {
   position: relative;
   z-index: 6;
 }
