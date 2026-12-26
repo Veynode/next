@@ -25,14 +25,14 @@ test("the pages an agent spoke of are each there once, the last one first, witho
   expect(localPages(items)).toEqual(["http://localhost:3000/", "http://127.0.0.1:8080/", "http://localhost:3000/a?b=1"])
 })
 
-test("the name of a computer finds what is on it, after what is called so itself", () => {
+test("the name of a computer finds what is on it, but apart from what is called so itself", () => {
   const all = [
     { title: "Terminal", detail: "Mini" },
     { title: "Minify" },
     { title: "Terminal", detail: "Studio" },
     { title: "Notes", detail: "Mini" },
   ]
-  expect(matching(all, "mini")).toEqual([all[1]!, all[0]!, all[3]!])
-  expect(matching(all, "term mini")).toEqual([all[0]!])
-  expect(matching(all, "term")).toEqual([all[0]!, all[2]!])
+  expect(matching(all, "mini")).toEqual({ called: [all[1]!], beside: [all[0]!, all[3]!] })
+  expect(matching(all, "term mini")).toEqual({ called: [all[0]!], beside: [] })
+  expect(matching(all, "term")).toEqual({ called: [all[0]!, all[2]!], beside: [] })
 })

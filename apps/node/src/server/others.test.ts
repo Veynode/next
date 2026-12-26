@@ -182,6 +182,9 @@ test("what a computer has is asked for once in a while, kept while it is away, a
   expect(mini().offers()).toEqual({ apps, servers: ["notes"], isOld: false });
   await mini().askOffers();
   expect(ways[0]!.heard).toHaveLength(1);
+  // Of its servers it tells by itself while there is a line.
+  say({ event: "servers", servers: [...servers, { name: "prices", shared: true, status: "off" }] });
+  expect(mini().offers()?.servers).toEqual(["notes", "prices"]);
 
   computers = [{ id: "mini", name: "Mini", online: false }];
   jest.advanceTimersByTime(600_000);

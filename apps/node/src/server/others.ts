@@ -77,7 +77,9 @@ export class Others {
         offers: () => {
           const known = this.#offers.get(id);
           if (!known) return undefined;
-          const { apps, servers, at } = known;
+          const { apps, at } = known;
+          // Of these it tells by itself while there is a line.
+          const servers = this.#lines.get(id)?.openServers ?? known.servers;
           return { apps, servers, isOld: !online || Date.now() - at > SAME_MS };
         },
         askOffers: async () => {
@@ -175,6 +177,7 @@ type Waiting = { resolve: (result: never) => void; reject: (error: Error) => voi
 class Line {
   readonly #stream: Stream;
   readonly #on: Heard;
+  #isReady = false;
   /** Once it has said hello. */
   readonly #ready = Promise.withResolvers<void>();
   readonly #waiting = new Map<number, Waiting>();
@@ -216,13 +219,18 @@ class Line {
     return this.#afterHello(() => this.#noServers);
   }
 
+  /** The names of those that agents here can use. Undefined until it has said so. */
+  get openServers(): string[] | undefined {
+    if (!this.#isReady) return undefined;
+    return this.#noServers === undefined ? this.servers.filter(isOpenToAgents).map(({ name }) => name) : [];
+  }
+
   /** What agents here can use there. Fails when it does not say so. */
   async offers(): Promise<Omit<Offers, "isOld">> {
     return await this.#during(async () => {
       await this.#ready.promise;
       const apps = this.#listsApps && this.#why === undefined ? await this.ask("desktop/apps", {}) : [];
-      const servers = this.#noServers === undefined ? this.servers.filter(isOpenToAgents) : [];
-      return { apps, servers: servers.map(({ name }) => name) };
+      return { apps, servers: this.openServers ?? [] };
     });
   }
 
@@ -288,6 +296,7 @@ class Line {
         if (!speaksWith(message)) this.#never = OTHER_VERSION;
         else if (!hasScreen) this.#never = "has no apps that agents can use";
         this.#hear({ event: "config", config });
+        this.#isReady = true;
         return this.#ready.resolve();
       }
       case "config":

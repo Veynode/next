@@ -12,8 +12,17 @@ import { MOST_ADDRESS, MOST_ICON, siteIn } from "./web";
 const sessionId = z.string().min(1);
 const seq = z.number().int().min(1);
 
+/** What the person chose from the list after an @, on another computer: its name may be another one by now. */
+const farMention = z.object({
+  name: z.string().min(1).max(300),
+  kind: z.enum(["server", "app", "computer"]),
+  of: z.string().max(1000).optional(),
+  on: z.string().min(1).max(200),
+  called: z.string().max(300).optional(),
+});
 const promptContent = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("text"), text: z.string() }),
+  /** `mentions`: since `SERVERS_ELSEWHERE_SINCE`. An older node only has the words. */
+  z.object({ type: z.literal("text"), text: z.string(), mentions: z.array(farMention).max(100).optional() }),
   z.object({ type: z.literal("image"), data: z.string(), mimeType: z.string().startsWith("image/") }),
   /** The node keeps it with the session. The agent gets its path and the log a `resource_link`, not what is in it. */
   z.object({ type: z.literal("file"), name: z.string().min(1), mimeType: z.string().optional(), data: z.string() }),

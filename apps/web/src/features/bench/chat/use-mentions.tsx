@@ -8,6 +8,7 @@ import {
   computerMentionOf,
   DESKTOP_MENTION,
   elsewhereMentionOf,
+  type FarMention,
   mentionOf,
   SERVERS_ELSEWHERE_SINCE,
 } from "@veynode/protocol"
@@ -35,6 +36,10 @@ const MOST_CHATS = 100
 
 /** Its apps, for agents on the others too. */
 const lendsApps = ({ view }: Place) => view.hasDesktop !== false && view.config.computerUse
+
+/** What the node is told of it when it was chosen: it finds the computer by this, and not by its name. */
+const farOf = (name: string, { device: on }: Place, what: Omit<FarMention, "name" | "on">): FarMention | undefined =>
+  on === undefined ? undefined : { name: name.toLowerCase(), on, ...what }
 
 /**
  * What can be named with an @ in a chat: its Apps and MCP servers, its terminals and web pages, the computer's screen
@@ -96,12 +101,16 @@ export function useMentions(
     const isReady = other.view.status === "online" && (open.length > 0 || lendsApps(other))
     if (!name || !isReady) continue
     if (!offered.some((one) => one.name === name))
-      offered.push({ name, detail: "Another computer", icon: <ComputerIcon place={other} size={SIZE} /> })
+      offered.push({
+        ...{ name, detail: "Another computer", far: farOf(name, other, { kind: "computer" }) },
+        icon: <ComputerIcon place={other} size={SIZE} />,
+      })
     for (const server of open) {
       const its = elsewhereMentionOf(server.name, other.name)
       if (!its || offered.some((one) => one.name === its)) continue
       const icon = <AppIcon place={other} server={server.name} size={SIZE} />
-      offered.push({ name: its, detail: "MCP server", icon })
+      const far = farOf(its, other, { kind: "server", of: server.name })
+      offered.push({ name: its, detail: "MCP server", icon, far })
     }
   }
   const { sessions } = view
@@ -119,7 +128,7 @@ export function useMentions(
   const namesApps = config.computerUse && !isSide && view.protocol >= APPS_SINCE
   const { data: installed } = useQuery({ ...appsQuery(place), enabled: namesApps && view.status === "online" })
   const apps = useMemo(
-    () =>
+    (): Mentions["apps"] =>
       (namesApps ? (installed ?? []) : []).flatMap(({ id, name: called }) => {
         const name = appMentionOf(called)
         return name
@@ -142,7 +151,8 @@ export function useMentions(
       const name = elsewhereMentionOf(called, its.name)
       if (!name || [...first, ...last].some((one) => one.name === name)) continue
       const icon = <DesktopAppIcon place={its} id={id} size={SIZE} />
-      ;(isInFront ? first : last).push({ name, detail: "App on another computer", icon })
+      const far = farOf(name, its, { kind: "app", of: id, called })
+      ;(isInFront ? first : last).push({ name, detail: "App on another computer", icon, far })
     }
   const taken = new Set([...offered, ...chats].map(({ name }) => name.toLowerCase()))
   // Until it was heard of nobody knows which there are.
@@ -150,7 +160,8 @@ export function useMentions(
   return {
     offered: isKnown ? offered : [],
     chats: isKnown ? chats : [],
-    apps: isKnown ? [...first, ...apps, ...last].filter(({ name }) => !taken.has(name.toLowerCase())) : [],
+    // The agent hears of both when a chat, say, has the name of what is on another computer.
+    apps: isKnown ? [...first, ...apps, ...last].filter(({ name, far }) => far || !taken.has(name.toLowerCase())) : [],
     paths,
     onSearch: setWords,
   }

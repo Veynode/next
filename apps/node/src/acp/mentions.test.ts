@@ -1,4 +1,12 @@
-import { type BenchTab, mentionsOf, type Session, writeSelection } from "@veynode/protocol";
+import {
+  type BenchTab,
+  blockOfText,
+  type ContentBlock,
+  mentionsOf,
+  sentText,
+  type Session,
+  writeSelection,
+} from "@veynode/protocol";
 import { expect, test } from "bun:test";
 
 import { markMentions, type Mentionable, mentionedIn, toAskIn, withAgentsWords } from "./mentions";
@@ -105,8 +113,8 @@ test("what is on another computer is told apart from what has its name here, and
   const text = "Copy @notes on Mini, @draw.io on Mini and @prices on mini into @Notes";
   const { blocks, mentions } = mentionedIn([{ type: "text", text }], known);
   expect(mentions).toEqual([
-    { name: "notes on mini", kind: "app", of: "com.apple.Notes", on: "far" },
-    { name: "draw.io on mini", kind: "app", of: "io.draw", on: "far" },
+    { name: "notes on mini", kind: "app", of: "com.apple.Notes", on: "far", called: "Notes" },
+    { name: "draw.io on mini", kind: "app", of: "io.draw", on: "far", called: "draw.io" },
     { name: "prices on mini", kind: "server", of: "prices", on: "far" },
     { name: "notes", kind: "app", of: "here" },
   ]);
@@ -116,23 +124,83 @@ test("what is on another computer is told apart from what has its name here, and
   expect(said).toContain('{"computer":"Mini","server":"prices"}');
 });
 
-test("what a computer has not said yet is still a name on it, but not a sentence that ends with that", () => {
-  const named = (text: string, offers?: Parameters<typeof mini>[0]) =>
-    mentionedIn([{ type: "text", text }], { ...none, tabs, computers: [mini(offers)], chats: [] }).mentions.map(
-      ({ name, of }) => [name, of],
-    );
-  expect(named("Look at @Final Cut Pro on Mini")).toEqual([["final cut pro on mini", undefined]]);
-  // Of that name is also a tab here.
-  expect(named("Look at @Terminal on Mini, and @Terminal")).toEqual([
-    ["terminal on mini", undefined],
-    ["terminal", "t1"],
-  ]);
-  expect(named("In @Terminal is what I did on Mini")).toEqual([["terminal", "t1"]]);
-  expect(named("Read @src/a.ts on Mini. @Ann, look on Mini. @Notes on Minim")).toEqual([]);
-  expect(named("@Notes on Mini", { isOld: true })).toEqual([["notes on mini", undefined]]);
-  expect(named("@Notes on Mini", {})).toEqual([]);
+/** What the agent is told, a line for each name. */
+const linesFor = (block: ContentBlock, known: Partial<Mentionable>) =>
+  mentionedIn([block], { ...none, chats: [], ...known }).blocks.flatMap((one) =>
+    one.type === "text" ? one.text.split("\n").filter((line) => line.startsWith("- ")) : [],
+  );
+const say = (text: string): ContentBlock => ({ type: "text", text });
+const here = [app("here", "Notes"), app("fox", "Firefox")];
+
+test("what a computer has not said is never taken for what has its name here, and is no name for a page", () => {
+  for (const offers of [undefined, { isOld: true }, {}])
+    for (const name of ["Notes", "prices"]) {
+      const known = { apps: here, servers: ["prices"], computers: [mini(offers)] };
+      const [line, ...more] = linesFor(say(`Clean up @${name} on Mini`), known);
+      expect(more).toEqual([]);
+      expect(line).toContain(`{"computer":"Mini","app":"${name}"}`);
+      expect(line).not.toContain("on this computer");
+      expect(mentionedIn([say(`@${name} on Mini`)], { ...none, chats: [], ...known }).mentions).toEqual([]);
+    }
+  // It may be all of the name, or its beginning and then a sentence.
+  const [first, second] = linesFor(say("@Firefox Developer Edition on Mini"), { apps: here, computers: [mini()] });
+  expect(first).toContain('"app":"Firefox Developer Edition"');
+  expect(second).toContain("or only @firefox: the app");
+  expect(linesFor(say("@Firefox and then look on Mini"), { apps: here, computers: [mini({})] })[0]).toStartWith(
+    '- @firefox: the app "Firefox"',
+  );
+  expect(linesFor(say("Read @src/a.ts on Mini. @Ann, look on Mini. @Notes on Minim"), { computers: [mini()] })).toEqual(
+    [],
+  );
+  expect(linesFor(say("Fix @Makefile on Mini"), { computers: [mini({})] })).toEqual([]);
   const quoted = writeSelection({ title: "Page", text: "@Notes on Mini" });
-  expect(named(quoted)).toEqual([]);
+  expect(linesFor(say(quoted), { computers: [mini()] })).toEqual([]);
+  const { mentions } = mentionedIn([say("In @Terminal is what I did on Mini")], {
+    ...{ ...none, tabs, chats: [], computers: [mini()] },
+  });
+  expect(mentions).toMatchObject([{ name: "terminal", of: "t1" }]);
+});
+
+test("what was chosen on a computer is that, whatever its name is now, and who has its name", () => {
+  const far = { name: "notes on mini", kind: "app", of: "r.n", on: "far", called: "Notes" } as const;
+  const chosen = blockOfText({ type: "text", text: "Clean up @Notes on Mini", mentions: [far] });
+  const lineWith = (computers: Mentionable["computers"], isAside = false) => {
+    const lines = linesFor(chosen, { apps: here, computers, isAside });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toContain("(here)");
+    return lines[0];
+  };
+  const renamed = { ...mini(), name: "Attic" };
+  expect(lineWith([renamed])).toContain('{"computer":"Attic","app":"Notes"}');
+  const other = { ...mini({ apps: [app("x", "Notes")] }), id: "other" };
+  expect(lineWith([other, { ...mini(), name: "Mini (2abc)" }])).toContain('{"computer":"Mini (2abc)","app":"Notes"}');
+  expect(lineWith([])).toContain("not among the person's others");
+  expect(lineWith([mini()], true)).toContain("this side chat cannot use");
+  expect(toAskIn([chosen], [mini()])).toEqual([]);
+  // It stays with the words when they are taken back or changed.
+  const [kept] = markMentions([chosen], { ...none, chats: [], computers: [renamed] });
+  expect(sentText(kept as Parameters<typeof sentText>[0]).mentions).toEqual([far]);
+});
+
+test("words alone that may name a computer that is gone are not surely what has that name here", () => {
+  expect(linesFor(say("Clean up @Notes on Mini"), { apps: here })[0]).toContain("ask the person which one");
+  expect(linesFor(say("Clean up @Notes"), { apps: here })[0]).not.toContain("ask the person");
+});
+
+test("a side chat hears of what is on another computer that it cannot use it", () => {
+  const known = { servers: ["prices"], isAside: true };
+  for (const offers of [undefined, { servers: ["prices"] }])
+    expect(linesFor(say("What does @prices on Mini say?"), { ...known, computers: [mini(offers)] })).toEqual([
+      expect.stringContaining("this side chat cannot use"),
+    ]);
+});
+
+test("a chat that has the name of what is on another computer does not hide it", () => {
+  const known = { computers: [mini({ servers: ["prices"] })], chats: [chat("c", "Prices on Mini")] };
+  expect(linesFor(say("Ask @prices on Mini"), known)).toEqual([
+    expect.stringContaining("the MCP server"),
+    expect.stringContaining("the chat c"),
+  ]);
 });
 
 test("a computer is only asked what it has for a name that is not known", () => {

@@ -2,8 +2,16 @@ import type { Allowed, PermissionOption } from "@veynode/protocol";
 
 import { Allowances } from "./allowances";
 
-/** Asks the person in the conversation: the option they chose, or undefined when nobody answered. */
-export type Ask = (title: string, text: string, options: PermissionOption[]) => Promise<string | undefined>;
+/**
+ * Asks the person in the conversation: the option they chose, or undefined when nobody answered. `signal`: the question
+ * is not open any more.
+ */
+export type Ask = (
+  title: string,
+  text: string,
+  options: PermissionOption[],
+  signal?: AbortSignal,
+) => Promise<string | undefined>;
 /**
  * `always`: what "always" allows, when that is more than this or needs other words where the person can take it back.
  * `once`: it can be allowed for this time only. `"always"`: and for no longer than that. `yes`: what the button says
@@ -28,10 +36,15 @@ export type Need = {
 /** Agents give up a call after a minute. They are told before that, so that they know how it stands. */
 export const ANSWER_MS = 45_000;
 const DECLINED = "The person did not allow this. Do not ask again, go on without it";
+/** They have not seen this one. */
+const DECLINED_BEFORE =
+  "The person has just declined the same with something else in it, so they were not asked about this. Go on without it, or ask them in the chat";
 /** They wrote the next prompt instead, or stopped the turn: that is no answer to it. */
 const CLOSED = "The question was closed before the person answered it. Go by what they say now";
 
 type Answer = "allowed" | "declined" | "closed";
+/** `id`: of the need that the person sees. */
+type Asked = { id: string; answer: Promise<Answer>; waiting: number; close: () => void };
 
 /** What there is only one open question about. */
 const oneOf = ({ id, single, always }: Need): string => (single && always ? always.id : id);
@@ -39,10 +52,11 @@ const oneOf = ({ id, single, always }: Need): string => (single && always ? alwa
 /** What the person lets the agent of one chat do. */
 export class Consent {
   readonly #allowances: Allowances;
-  readonly #declined = new Set<string>();
+  /** What a no is for, and the need that it was said to. */
+  readonly #declined = new Map<string, string>();
   /** Allowed for one time, by an answer that no call has taken yet. */
   readonly #kept = new Set<string>();
-  readonly #asking = new Map<string, { id: string; answer: Promise<Answer>; waiting: number }>();
+  readonly #asking = new Map<string, Asked>();
   /** Not asked for, as the person has chosen that. It holds for as long as they do. */
   readonly #bypassed = new Set<string>();
   /** Whether they have chosen that now. */
@@ -79,8 +93,15 @@ export class Consent {
     if (always && this.has(always.id)) return;
     if (this.#allowances.has(id) || this.#kept.delete(id)) return;
     if (need.bypassed && this.isBypassed()) return void this.#bypassed.add(id);
-    if (this.#declined.has(need.no ?? id)) throw new Error(DECLINED);
-    const asked = this.#asking.get(oneOf(need)) ?? this.#ask(ask, need);
+    const declined = this.#declined.get(need.no ?? id);
+    if (declined !== undefined) throw new Error(declined === id ? DECLINED : DECLINED_BEFORE);
+    let asked = this.#asking.get(oneOf(need));
+    // The agent has given that one up, and wants something else by now: an answer to it would be for nothing.
+    if (asked && asked.id !== id && asked.waiting === 0) {
+      asked.close();
+      asked = undefined;
+    }
+    asked ??= this.#ask(ask, need);
     asked.waiting++;
     const until = Date.now() + ms;
     const late = Promise.withResolvers<undefined>();
@@ -92,35 +113,39 @@ export class Consent {
       signal?.removeEventListener("abort", giveUp);
       asked.waiting--;
     });
+    const isIt = asked.id === id;
     if (answer === undefined)
       throw new Error(
-        "The person has not answered yet. Do the same again: it waits for the answer to the same question",
+        isIt
+          ? "The person has not answered yet. Do the same again: it waits for the answer to the same question"
+          : "The person has another question to answer before this one. Do the same again",
       );
     if (answer === "closed") throw new Error(CLOSED);
-    const isIt = asked.id === id;
     if (isIt && answer === "declined") throw new Error(DECLINED);
     // The first of them takes it, and the next one asks again.
     if (need.single || !isIt) await this.get(ask, need, Math.max(until - Date.now(), 0), signal);
   }
 
-  #ask(ask: Ask, need: Need): { id: string; answer: Promise<Answer>; waiting: number } {
+  #ask(ask: Ask, need: Need): Asked {
     const { id, title, text, once, always = { id, title }, yes = "Allow", about = "computer", single } = need;
     const { longer = once ? "Always in this chat" : "Allow in this chat", no = id } = need;
-    const answer = ask(title, text, [
+    const closing = new AbortController();
+    const options: PermissionOption[] = [
       ...(once ? [{ optionId: "once", name: yes, kind: "allow_once" as const }] : []),
       ...(once === "always" ? [] : [{ optionId: "always", name: longer, kind: "allow_always" as const }]),
       { optionId: "no", name: "Decline", kind: "reject_once" },
-    ])
+    ];
+    const answer = ask(title, text, options, closing.signal)
       .then((chosen): Answer => {
         if (chosen === undefined) return "closed";
         const isAllowed = chosen === "once" || (chosen === "always" && once !== "always");
-        if (!isAllowed) this.#declined.add(no);
+        if (!isAllowed) this.#declined.set(no, id);
         else if (chosen === "always") this.#allowances.allow({ ...always, about });
         else if (asked.waiting === 0 || single) this.#kept.add(id);
         return isAllowed ? "allowed" : "declined";
       })
-      .finally(() => this.#asking.delete(oneOf(need)));
-    const asked = { id, answer, waiting: 0 };
+      .finally(() => this.#asking.get(oneOf(need)) === asked && this.#asking.delete(oneOf(need)));
+    const asked: Asked = { id, answer, waiting: 0, close: () => closing.abort() };
     this.#asking.set(oneOf(need), asked);
     return asked;
   }

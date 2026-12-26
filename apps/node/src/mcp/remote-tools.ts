@@ -18,6 +18,8 @@ export const USE_REMOTE_TOOL = "use_remote_tool";
 
 /** A server that starts for the first time may take longer, and agents give up a call after a minute. */
 const TOOLS_MS = 25_000;
+/** After so long nothing that changes something begins any more: the agent could give it up half done, and do it twice. */
+const LATE_MS = 30_000;
 /** How much of what a tool is for stands in the list of all. */
 const SHORT = 120;
 /** An agent gets no more at once: it would have it before it for the rest of the chat. */
@@ -167,6 +169,10 @@ export class RemoteTools {
         await its.server.tools();
         mayGoOn();
         if (its.server.id !== id) throw new Error(`${server} on ${there.name} is another server now. Look what it has`);
+        if (!tool.annotations?.readOnlyHint && Date.now() - began > LATE_MS) {
+          if (!this.#consent.has(need.always.id)) this.#consent.keep(need.id);
+          throw new Error("This may be done, but it took too long until it could begin. Do exactly the same again now");
+        }
         return saidBy(
           await this.#user.apps.run(its.server, name, args, {
             ...(signal && { signal }),
@@ -278,10 +284,11 @@ async function infoOf(there: OtherComputer, name: string): Promise<McpServerInfo
 }
 
 /**
- * What the person is asked, with all that goes to the tool. A yes that is to hold covers all that only reads on a server,
- * and else one tool. What looks something up elsewhere also tells it there, so that is one by one too.
+ * What the person is asked, with all that goes to the tool. A yes that is to hold covers all of a server that only reads
+ * and says that it asks nobody else, and else one tool: what looks something up elsewhere also tells it there. Those that
+ * say nothing of that may do so.
  */
-function needFor(server: ServerElsewhere, tool: Tool, args: Record<string, unknown>, there: OtherComputer): Need {
+function needFor(server: ServerElsewhere, tool: Tool, args: Record<string, unknown>, there: OtherComputer) {
   const { readOnlyHint: reads = false, openWorldHint } = tool.annotations ?? {};
   const its = `use ${idOfTool(server, tool.name)}`;
   const key = serverKey(server.name, server.of);
@@ -294,14 +301,14 @@ function needFor(server: ServerElsewhere, tool: Tool, args: Record<string, unkno
     once: true,
     single: true,
     no: its,
-    ...(reads && openWorldHint !== true
+    ...(reads && openWorldHint === false
       ? {
           longer: `Always read with ${server.name} in this chat`,
           always: { id: `read ${idOfTool(server, "")}`, title: `Read on ${there.name}`, server: key },
         }
       : { always: { id: its, title: `${titleOf(tool)} on ${there.name}`, server: key } }),
     bypassed: true,
-  };
+  } satisfies Need;
 }
 
 /** The same whichever order the agent has put it in. */

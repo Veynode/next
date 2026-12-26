@@ -98,15 +98,17 @@ export function BlankPage({
   const pages = written ? groups.filter(({ hasWeb }) => hasWeb).map((group) => pageChoice(group, written, onOpen)) : []
   const choicesIn = (those: typeof parts) => those.flatMap(({ own, apps }) => [...own, ...apps])
   const all = [...choicesIn(parts), marketplace, ...choicesIn(others)]
+  const { called, beside } = matching(all, said)
   const found: Choice[] =
     said === ""
       ? []
       : [
           ...(isSure ? pages : []),
-          ...matching(all, said),
+          ...called,
           ...(session ? (files.data?.paths ?? []) : [])
             .slice(0, MOST_FOUND)
             .map((path) => fileChoice(session!.id, path, onOpen)),
+          ...beside,
           ...(isSure ? [] : pages),
         ]
 

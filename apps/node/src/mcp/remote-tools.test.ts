@@ -21,7 +21,13 @@ let id: string;
 let did: [name: string, tool: string, args: unknown][];
 let ended: (AbortSignal | undefined)[];
 /** What the person was asked, and how they answer. */
-let asked: { title: string; text: string; options: string[]; answer: (chosen?: string) => void }[];
+let asked: {
+  title: string;
+  text: string;
+  options: string[];
+  answer: (chosen?: string) => void;
+  signal?: AbortSignal | undefined;
+}[];
 let others: OtherComputer[];
 let tools: RemoteTools;
 
@@ -35,8 +41,11 @@ const mini = (more: Partial<OtherComputer> = {}): OtherComputer =>
       return {
         ...{ id, instructions: "In euros" },
         tools: [
-          tool("look", { annotations: { readOnlyHint: true }, description: "Says prices.\nAll of them" }),
-          tool("find", { annotations: { readOnlyHint: true } }),
+          tool("look", {
+            annotations: { readOnlyHint: true, openWorldHint: false },
+            description: "Says prices.\nAll of them",
+          }),
+          tool("find", { annotations: { readOnlyHint: true, openWorldHint: false } }),
           tool("send"),
           tool("wait", { annotations: { readOnlyHint: true } }),
           tool("sell", { inputSchema: { type: "object", properties: { what: {} }, required: ["what"] } }),
@@ -61,8 +70,10 @@ beforeEach(() => {
   tools = new RemoteTools({
     apps: new SessionApps({} as McpServers, session),
     others: () => others,
-    ask: (title, text, options) =>
-      new Promise((answer) => asked.push({ title, text, options: options.map(({ optionId }) => optionId), answer })),
+    ask: (title, text, options, signal) =>
+      new Promise((answer) =>
+        asked.push({ title, text, options: options.map(({ optionId }) => optionId), answer, signal }),
+      ),
     isBypassed: () => isBypassed,
     onlyReads: () => onlyReads,
     onAllowed: () => {},
@@ -116,6 +127,9 @@ test("what only reads is asked for once for its server, and all else for each to
   expect(await look).toBe("image");
   await use("find");
   expect(did.map(([, name]) => name)).toEqual(["look", "find"]);
+  // It does not say that it asks nobody else, who would then hear of it.
+  void use("wait");
+  expect((await question()).title).toBe("wait with prices on Mini");
 
   const [one, two] = [use("send", { to: "Ann" }), use("send", { to: "Bob" })];
   const first = await question();
@@ -156,12 +170,37 @@ test("a yes for this time is for one call, and not for the same one beside it or
   expect(did).toHaveLength(1);
 });
 
-test("what is allowed late is done all the same, while the agent still waits", async () => {
-  const send = use("send");
-  const { answer } = await question();
-  setSystemTime(Date.now() + 40_000);
-  answer("once");
-  expect(await send).toBe("image");
+test("what is allowed when the agent may soon give up is done with its next call, without another question", async () => {
+  for (const answer of ["once", "always"]) {
+    const send = use("send", { to: answer });
+    const { answer: give } = await question();
+    setSystemTime(Date.now() + 40_000);
+    give(answer);
+    expect(await send).toContain("exactly the same again");
+    expect(did).toEqual([]);
+    expect(await use("send", { to: answer })).toBe("image");
+    expect([did.splice(0).length, asked.length]).toEqual([1, 0]);
+  }
+});
+
+test("a call that was given up does not have the person answer for the one that came instead", async () => {
+  const gone = new AbortController();
+  const wrong = use("send", { to: "Wrong" }, { signal: gone.signal });
+  const old = await question();
+  gone.abort(new Error("Given up"));
+  await wrong;
+  const right = use("send", { to: "Right" });
+  const { text, answer } = await question();
+  expect([old.signal?.aborted, text.includes("Right")]).toEqual([true, true]);
+  // Closed, it says so only now: the new one stays open.
+  old.answer(undefined);
+  await new Promise(setImmediate);
+  const same = use("send", { to: "Right" });
+  answer("no");
+  expect(await right).toContain("did not allow");
+  expect([await same, asked.length]).toEqual([expect.stringContaining("did not allow"), 0]);
+  // They are not said to have seen what they did not.
+  expect(await use("send", { to: "Bob" })).toContain("not asked about this");
 });
 
 test("a yes that came too late is for the same call again, in whichever order its arguments are", async () => {
@@ -180,7 +219,7 @@ test("a no is for the tool, whatever goes to it, until the person says something
   const send = use("send", { to: "Ann" });
   (await question()).answer("no");
   expect(await send).toContain("did not allow");
-  expect(await use("send", { to: "Bob" })).toContain("did not allow");
+  expect(await use("send", { to: "Bob" })).toContain("has just declined");
   expect(asked).toEqual([]);
   tools.forgive();
   void use("send", { to: "Bob" });

@@ -1,4 +1,5 @@
 import {
+  type FarMention,
   nameOfSelection,
   type PageSelection,
   type PromptContent,
@@ -90,7 +91,10 @@ export const attachPath = (path: string): Attachment => ({
 })
 
 /** Puts prompts that were taken back before what is in the composer, each on a line of its own, as Claude Code does. */
-export function putBack<T extends { text: string; attached: Attachment[] }>(now: T, prompts: PromptContent[][]): T {
+export function putBack<T extends { text: string; attached: Attachment[]; named?: FarMention[] | undefined }>(
+  now: T,
+  prompts: PromptContent[][],
+): T {
   const words = prompts.map((prompt) =>
     prompt.flatMap((part) => (part.type === "text" && !readSelection(part.text) ? [part.text] : [])).join("\n"),
   )
@@ -114,7 +118,13 @@ export function putBack<T extends { text: string; attached: Attachment[] }>(now:
       return [unnamed(content)]
     })
   })
-  return { ...now, text: [...words, now.text].filter(Boolean).join("\n"), attached: [...attached, ...now.attached] }
+  const named = prompts.flat().flatMap((part) => (part.type === "text" ? (part.mentions ?? []) : []))
+  return {
+    ...now,
+    text: [...words, now.text].filter(Boolean).join("\n"),
+    attached: [...attached, ...now.attached],
+    ...(named.length > 0 && { named: [...named, ...(now.named ?? [])] }),
+  }
 }
 
 function unnamed(content: PromptContent): Attachment {

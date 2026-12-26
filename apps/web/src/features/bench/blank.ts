@@ -39,13 +39,24 @@ export function localPages(items: readonly TimelineItem[]): string[] {
   return [...pages].reverse()
 }
 
-/** What the words may mean: by its title first, and then with that of its computer, which is its detail. */
-export function matching<T extends { title: string; detail?: string | undefined }>(all: T[], said: string): T[] {
+/**
+ * What the words may mean, by its title and that of its computer, which is its detail. `beside`: only what is on a
+ * computer that is called so. Whoever types that may as well mean a file.
+ */
+export function matching<T extends { title: string; detail?: string | undefined }>(
+  all: T[],
+  said: string,
+): { called: T[]; beside: T[] } {
   const words = said.toLowerCase().split(/\s+/)
   const isCalled = ({ title }: T) => title.toLowerCase().includes(said.toLowerCase())
   const isMeant = ({ title, detail = "" }: T) => {
     const text = `${title} ${detail}`.toLowerCase()
     return words.every((word) => text.includes(word))
   }
-  return [...all.filter(isCalled), ...all.filter((one) => !isCalled(one) && isMeant(one))]
+  const isPartly = ({ title }: T) => words.some((word) => title.toLowerCase().includes(word))
+  const others = all.filter((one) => !isCalled(one) && isMeant(one))
+  return {
+    called: [...all.filter(isCalled), ...others.filter(isPartly)],
+    beside: others.filter((one) => !isPartly(one)),
+  }
 }

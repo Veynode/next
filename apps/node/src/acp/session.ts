@@ -40,7 +40,15 @@ import type {
   Takeover,
   Wake,
 } from "@veynode/protocol";
-import { ALWAYS_FOR_TASK, type Letter, nameOfSelection, readLetter, readSelection } from "@veynode/protocol";
+import {
+  ALWAYS_FOR_TASK,
+  type Letter,
+  nameOfSelection,
+  readLetter,
+  readSelection,
+  blockOfText,
+  sentText,
+} from "@veynode/protocol";
 import { beginning } from "@veynode/protocol/printed";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -348,7 +356,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#screens = around.screens;
     this.#remote = new RemoteTools({
       ...{ apps: this.apps, others: around.others },
-      ask: (title, text, options) => this.#questions.askInStep({ title }, text, options),
+      ask: (title, text, options, signal) => this.#questions.askInStep({ title }, text, options, undefined, signal),
       isBypassed: () => this.#asksNothing,
       onlyReads: () => this.#onlyReads,
       onAllowed: () => this.tellAllowed(),
@@ -655,7 +663,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   sent(seq: number): PromptContent[] {
     return this.#sentAt(seq).content.flatMap((block): PromptContent[] => {
       if (block.type === "resource_link") return [{ type: "path", path: fileURLToPath(block.uri) }];
-      if (block.type === "text") return [{ type: "text", text: block.text }];
+      if (block.type === "text") return [sentText(block)];
       return block.type === "image" ? [{ type: "image", data: block.data, mimeType: block.mimeType }] : [];
     });
   }
@@ -1019,13 +1027,15 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   get #mentionable(): Mentionable {
-    // The agent of a side chat has no screens.
-    const { own, apps, others } = this.#parent ? { own: false, apps: [], others: [] } : this.#screens.named;
+    // The agent of a side chat has no screens, and nothing of the other computers.
+    const isAside = this.#parent !== undefined;
+    const { own, apps, others } = this.#screens.named;
     return {
       servers: this.servers.on().map(({ name }) => name),
       tabs: (this.#parent?.beside() ?? this).bench.state.tabs,
-      desktop: own,
-      apps,
+      desktop: own && !isAside,
+      apps: isAside ? [] : apps,
+      isAside,
       computers: others.map(({ id, name, offers }) => ({ id, name, offers: offers() })),
       chats: this.#house.chats.list().filter(({ id }) => id !== this.session.id),
     };
@@ -1078,7 +1088,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   #kept(content: PromptContent[]): ContentBlock[] {
     const blocks = content.map((block): ContentBlock => {
       if (block.type === "path") return linkTo(resolve(this.session.cwd, block.path));
-      return block.type === "file" ? this.store.keepFile(this.session.id, block) : block;
+      if (block.type === "file") return this.store.keepFile(this.session.id, block);
+      return block.type === "text" ? blockOfText(block) : block;
     });
     // Already now: the agent waits for it before it gets this.
     void this.#hearOfNamed(blocks);
@@ -1135,7 +1146,8 @@ export class AgentSession extends BaseSession implements Correspondent {
     if (!prompt) return (again && this.#taken.get(promptId)) || null;
     const content = prompt.content.flatMap((block): PromptContent[] => {
       if (block.type === "resource_link") return [this.store.takeFile(this.session.id, block)];
-      return block.type === "text" || block.type === "image" ? [block] : [];
+      if (block.type === "text") return [sentText(block)];
+      return block.type === "image" ? [block] : [];
     });
     if (!this.#later.take(promptId)) this.#setQueue(this.#queue.filter((one) => one !== prompt));
     this.#taken.set(promptId, content);
