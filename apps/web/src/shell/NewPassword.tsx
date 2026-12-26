@@ -1,6 +1,6 @@
 import { passwordChecks } from "@veynode/link"
 import { CircleCheckIcon, CircleIcon } from "lucide-react"
-import { type Ref, useEffect, useState } from "react"
+import { type ComponentProps, type Ref, useEffect, useState } from "react"
 
 import { PasswordField } from "./Labeled"
 
@@ -11,10 +11,14 @@ const ASKED = [
   ["isHardToGuess", "Not easy to guess"],
 ] as const
 
-type NewPasswordProps = { ref: Ref<HTMLInputElement>; label: string; email: string | undefined }
+type NewPasswordProps = Pick<ComponentProps<typeof PasswordField>, "enterKeyHint"> & {
+  ref: Ref<HTMLInputElement>
+  label: string
+  email: string | undefined
+}
 
 /** The field for a password that is to be chosen, and what of it is good already. What is missing is no error yet. */
-export function NewPassword({ ref, label, email = "" }: NewPasswordProps) {
+export function NewPassword({ ref, label, email = "", ...props }: NewPasswordProps) {
   const [password, setPassword] = useState("")
   const [met, setMet] = useState(NONE)
   useEffect(() => {
@@ -34,6 +38,7 @@ export function NewPassword({ ref, label, email = "" }: NewPasswordProps) {
         autoComplete="new-password"
         required
         minLength={12}
+        {...props}
         onChange={(e) => setPassword(e.target.value)}
       />
       <ul className="flex flex-col gap-1 text-sm">

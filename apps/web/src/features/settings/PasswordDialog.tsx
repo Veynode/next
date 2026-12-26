@@ -7,6 +7,7 @@ import { useRef, useState } from "react"
 import { HOSTED } from "../../data/hosted"
 import { accountQuery } from "../../shell/account"
 import { PasswordField } from "../../shell/Labeled"
+import { NewPassword } from "../../shell/NewPassword"
 import { useShake } from "../../shell/use-shake"
 import { useAccountChange } from "./InAccount"
 import { passwordIn, Whose } from "../../shell/Whose"
@@ -75,13 +76,7 @@ export const PasswordDialog: OverlayComponent = ({ close }) => {
             }
           />
         )}
-        <PasswordField
-          ref={newField}
-          label="New password, at least 12 characters"
-          autoComplete="new-password"
-          enterKeyHint="done"
-          required
-        />
+        <NewPassword ref={newField} label="New password" email={email} enterKeyHint="done" />
         {!isForgotten && (
           <label className="flex items-center gap-2.5 py-1 text-sm">
             <Checkbox checked={others} onCheckedChange={setOthers} />
