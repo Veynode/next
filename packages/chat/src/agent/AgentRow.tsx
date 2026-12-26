@@ -35,6 +35,7 @@ import {
   waits,
 } from "./timeline"
 import { ToolStep } from "./ToolStep"
+import { VideoTile } from "./VideoTile"
 import { ShiningContext } from "./ultracode"
 import type { OnAnswer } from "./types"
 import { WorkflowCard } from "./WorkflowCard"
@@ -177,10 +178,12 @@ function Thought({ item, streaming, onSteps }: ThoughtProps) {
 
 /** A file that was sent. A press on a video or a sound plays it. */
 function SentFileCard({
+  id,
   at,
   picture,
+  video,
   ...sent
-}: Omit<SentFile, "opens" | "ran" | "pictures"> & { picture?: ReactNode }) {
+}: Omit<SentFile, "opens" | "ran" | "pictures"> & { id: string; picture?: ReactNode }) {
   const open = use(OpenMediaContext)
   if (picture)
     return (
@@ -189,6 +192,8 @@ function SentFileCard({
         <AttachedFile {...sent} sticker={null} className="py-2 pr-4 pl-2.5" />
       </div>
     )
+  if (video && at !== undefined)
+    return <VideoTile id={id} name={sent.name} path={at} video={video} onOpen={open ? () => open(at) : undefined} />
   const card = <AttachedFile {...sent} className="bg-muted py-2 pr-4 pl-2.5" />
   if (!open || at === undefined || mediaType(at) === undefined) return card
   return (
@@ -239,7 +244,7 @@ function Prompt({ item, time, unsent, onPicture }: PromptProps) {
             const file = opens ? (
               <SentTextPart key={i} id={`${item.id} ${i}`} name={sent.name} picture={picture} {...opens} />
             ) : (
-              <SentFileCard key={i} picture={picture} {...sent} />
+              <SentFileCard key={i} id={`${item.id} ${i}`} picture={picture} {...sent} />
             )
             if (!last) return file
             return (

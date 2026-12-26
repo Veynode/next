@@ -507,6 +507,61 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     }
   }
 }
+/* A video: a picture out of it, up to 480 by 320px or 320 by 480px, and its name. The numbers are those of video-room.ts. */
+[data-slot="video-tile"] {
+  display: block;
+  width: min(480px, 320px * max(1, var(--ratio)), 480px * var(--ratio));
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: var(--corner-small);
+  background: var(--muted);
+}
+[data-slot="video-room"] {
+  position: relative;
+  display: grid;
+  width: 100%;
+  aspect-ratio: var(--ratio);
+  place-items: center;
+  overflow: hidden;
+  background: #000;
+
+  > img,
+  video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    object-fit: contain;
+  }
+}
+[data-slot="video-play"] {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin: auto;
+  place-items: center;
+  border-radius: var(--corner-round);
+  background: rgb(48 48 48 / 0.75); /* as the buttons on a picture */
+  color: #fff;
+
+  > svg {
+    width: 20px;
+    height: 20px;
+    fill: currentColor;
+  }
+}
+[data-slot="video-name"] {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 8px 12px;
+  font-size: var(--text-sm);
+}
 /* An element of a page or a window: what shows it, at the head of its card, is as high as the two lines beside it. */
 [data-slot="sent-head"],
 [data-slot="composer-pictured"] {

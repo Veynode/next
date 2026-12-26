@@ -1,7 +1,7 @@
 import type { FileContent } from "@veynode/protocol"
 
 /** A page has all of it in memory, a phone's too. */
-const MOST_SAVED = 64 * 1024 * 1024
+export const MOST_SAVED = 64 * 1024 * 1024
 
 /** What of a file is saved. Undefined: there is none, or its computer has a version that does not say. */
 export function savedAs(file: FileContent): { bytes: number; mimeType: string; grown?: boolean } | undefined {

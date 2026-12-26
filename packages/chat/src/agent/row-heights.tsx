@@ -30,6 +30,7 @@ import type { Row } from "./rows"
 import { givenOf } from "./SecretCard"
 import { cameToNothing, textOf } from "./steps"
 import { TurnEnd } from "./TurnEnd"
+import { videoHeight } from "./video-room"
 import { rowsOfWorkflow } from "./workflow"
 
 /**
@@ -70,6 +71,8 @@ const find = (el: Element, slot: string) => el.querySelector(`[data-slot="${slot
 const sum = (heights: (number | undefined)[]) =>
   heights.reduce<number | undefined>((all, one) => (all === undefined || one === undefined ? undefined : all + one), 0)
 
+/** Any will do: only what is under the picture is read. */
+const VIDEO = { width: 160, height: 90, seconds: 1 }
 const RAN = { command: WORDS, output: WORDS }
 const prompt: Sample<(item: PromptItem, time: boolean, density?: number) => number | undefined> = {
   node: row(
@@ -79,7 +82,11 @@ const prompt: Sample<(item: PromptItem, time: boolean, density?: number) => numb
       text: WORDS,
       short: WORDS,
       images: [],
-      files: [{ name: "sample.txt" }, { name: "sample", ran: { ...RAN, short: RAN } }],
+      files: [
+        { name: "sample.txt" },
+        { name: "sample.mp4", at: "/sample.mp4", video: VIDEO },
+        { name: "sample", ran: { ...RAN, short: RAN } },
+      ],
     },
     "00:00",
   ),
@@ -90,6 +97,7 @@ const prompt: Sample<(item: PromptItem, time: boolean, density?: number) => numb
     const more = heightOf(find(bubble, "show-more"))
     const around = heightOf(bubble) - text.drawn - more
     const file = heightOf(find(el, "attached-file"))
+    const videoName = heightOf(find(el, "video-name"))
     const gap = px(getComputedStyle(content).rowGap)
     const separator = heightOf(el) - heightOf(content)
     const width = px(getComputedStyle(content).width)
@@ -114,7 +122,12 @@ const prompt: Sample<(item: PromptItem, time: boolean, density?: number) => numb
         ...(loose.length > 0
           ? [sentHeight(sizesOf(loose, density), item.text || item.files.length > 0 ? width : width - endRoom)]
           : []),
-        ...item.files.map((one) => (one.ran ? ranHeight(one.ran) : file)),
+        ...item.files.map((one, i) => {
+          if (one.ran) return ranHeight(one.ran)
+          if (!one.video || one.at === undefined) return file
+          const isLast = !item.text && i === item.files.length - 1
+          return videoHeight(one.video, isLast ? width - endRoom : width) + videoName
+        }),
         ...(item.text
           ? [sum([around, text.height(item.short ?? item.text), item.short === undefined ? 0 : more])]
           : []),
@@ -332,6 +345,11 @@ export const agentSamples = {
   turnEnd: heightSample(<TurnEnd words={[]} />),
   thought: heightSample(row({ kind: "thought", text: "Sample", startedAt: 0, endedAt: 1 })),
   shown: heightSample(row({ kind: "shown", name: "sample.mp4" })),
+  /** What is under the picture of a video. */
+  videoName: {
+    node: row({ kind: "shown", name: "sample.mp4", video: VIDEO }),
+    read: (el: Element) => heightOf(find(el, "video-name")),
+  },
   info,
   summary: heightSample(row({ kind: "notice", tone: "info", title: "Sample", summary: "done" })),
   failed,
@@ -401,7 +419,7 @@ function heightInside(
         width,
       )
     case "shown":
-      return by.shown
+      return item.video ? videoHeight(item.video, width) + by.videoName : by.shown
     case "thought":
       return running && item.endedAt === undefined ? undefined : by.thought
     case "plan":

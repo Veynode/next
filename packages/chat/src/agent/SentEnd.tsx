@@ -52,5 +52,5 @@ export function SentEnd({ item: { seq, at, text, fixed }, open }: { item: Prompt
 /** Whether this press was a tap of a finger on the message itself, and not on something in it or to select words. */
 export const isTapOn = (target: EventTarget): boolean =>
   matchMedia("(hover: none)").matches &&
-  !(target as Element).closest("button, a, [data-slot='sent-end']") &&
+  !(target as Element).closest("button, a, [data-slot='sent-end'], [data-slot='video-tile']") &&
   document.getSelection()?.isCollapsed !== false

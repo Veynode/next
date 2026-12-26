@@ -1,9 +1,10 @@
 import type { QueryClient } from "@tanstack/react-query"
 
-/** The queries whose data are addresses of Blobs: of `pictures.ts` and of `media.ts`, which the first page does without. */
+/** The queries whose data are addresses of Blobs: of `pictures.ts`, `media.ts` and `posters.ts`, which the first page does without. */
 export const PICTURE = "picture"
 export const MEDIA = "media"
-const BLOBS: unknown[] = [PICTURE, MEDIA]
+export const POSTER = "poster"
+const BLOBS: unknown[] = [PICTURE, MEDIA, POSTER]
 
 /** Has a picture, a video or a sound go a while after nobody has shown it, and its Blob with it. */
 export function letGoOfBlobs(queries: QueryClient): void {

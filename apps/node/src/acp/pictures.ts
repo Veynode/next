@@ -3,6 +3,7 @@ import {
   linkedPicture,
   type LinkedSizes,
   linksIn,
+  mediaType,
   type Params,
   type PicturePart,
   pictureName,
@@ -12,12 +13,15 @@ import {
   stepPictureOf,
   withLinkedSizes,
   withoutPicture,
+  withVideoLook,
 } from "@veynode/protocol";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { isElsewhere } from "../bench/elsewhere";
 import { copyOf } from "../bench/picture-copy";
 import { sizeOnDisk } from "../bench/picture-size";
+import { videoOnDisk } from "../bench/video-size";
 import type { Log } from "./log";
 import { parentOf } from "./outline";
 
@@ -37,18 +41,35 @@ type From = { events: Log; session: { cwd: string } };
 
 /**
  * Entries of a log as a page gets them: the larger pictures by their names, and with the words of an answer how large the
- * pictures are that it shows from the disk.
+ * pictures are that it shows from the disk. The same of a video that was sent or shown.
  */
 export const withoutPictures = (events: SessionEvent[], from: From): SessionEvent[] =>
   events.map((event) => {
-    if (event.type === "prompt") return { ...event, content: event.content.map(withoutPicture) };
+    if (event.type === "prompt") return { ...event, content: event.content.map(asTold) };
     if (event.type !== "update") return event;
     if (picturesInStep(event.update).length > 0) return { ...event, update: withoutStepPictures(event.update) };
     if (event.update.sessionUpdate !== "agent_message_chunk") return event;
     const sizes = sizesIn(event, from);
-    const content = sizes ? withLinkedSizes(event.update.content, sizes) : withoutPicture(event.update.content);
+    const content = sizes ? withLinkedSizes(event.update.content, sizes) : asTold(event.update.content);
     return content === event.update.content ? event : { ...event, update: { ...event.update, content } };
   });
+
+function asTold(block: ContentBlock): ContentBlock {
+  if (block.type !== "resource_link") return withoutPicture(block);
+  if (!block.uri.startsWith("file:") || !mediaType(block.uri)?.startsWith("video/")) return block;
+  const path = pathOf(block.uri);
+  const look = path === undefined || isElsewhere(path) ? undefined : videoOnDisk(path);
+  return look ? withVideoLook(block, look) : block;
+}
+
+/** Undefined for an address that is none of a file here, such as one with a host. */
+function pathOf(uri: string): string | undefined {
+  try {
+    return fileURLToPath(uri);
+  } catch {
+    return undefined;
+  }
+}
 
 const partsIn = (update: SessionUpdate) =>
   update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update" ? (update.content ?? []) : [];

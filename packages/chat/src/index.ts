@@ -27,6 +27,8 @@ export { openModels, SettingButton } from "./agent/choices"
 export { modelNameOf } from "./agent/models"
 export {
   type DrawLinkedPicture,
+  type DrawPoster,
+  type DrawVideo,
   type DrawPicture,
   drawnOver,
   isUnsent,

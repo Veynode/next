@@ -16,6 +16,10 @@ import {
   OpenMediaContext,
   type DrawLinkedPicture,
   DrawLinkedPictureContext,
+  type DrawPoster,
+  DrawPosterContext,
+  type DrawVideo,
+  DrawVideoContext,
   type DrawPicture,
   DrawPictureContext,
 } from "./pictures"
@@ -61,6 +65,10 @@ export type RowParts = {
   drawPicture?: DrawPicture | undefined
   /** Draws a picture that an answer shows from the disk. Without it that is a link. Keep it the same function. */
   drawLinked?: DrawLinkedPicture | undefined
+  /** Draws a picture out of a video. Without it the room for that stays empty. Keep it the same function. */
+  drawPoster?: DrawPoster | undefined
+  /** Plays a video where its picture is. Without it a press opens it. Keep it the same function. */
+  drawVideo?: DrawVideo | undefined
 }
 
 /** For what is deep in a row. */
@@ -74,6 +82,8 @@ export function RowContexts({
   readWhole,
   drawPicture,
   drawLinked,
+  drawPoster,
+  drawVideo,
   onMedia,
   onShown,
   sent,
@@ -89,6 +99,8 @@ export function RowContexts({
   | "readWhole"
   | "drawPicture"
   | "drawLinked"
+  | "drawPoster"
+  | "drawVideo"
   | "onMedia"
   | "onShown"
   | "sent"
@@ -108,13 +120,17 @@ export function RowContexts({
               <WholeContext value={readWhole ?? null}>
                 <DrawPictureContext value={drawPicture ?? null}>
                   <DrawLinkedPictureContext value={drawLinked ?? null}>
-                    <OpenMediaContext value={onMedia ?? null}>
-                      <OpenShownContext value={onShown ?? null}>
-                        <SentActionsContext value={sent ?? null}>
-                          <ChatContext value={onChat ?? null}>{children}</ChatContext>
-                        </SentActionsContext>
-                      </OpenShownContext>
-                    </OpenMediaContext>
+                    <DrawPosterContext value={drawPoster ?? null}>
+                      <DrawVideoContext value={drawVideo ?? null}>
+                        <OpenMediaContext value={onMedia ?? null}>
+                          <OpenShownContext value={onShown ?? null}>
+                            <SentActionsContext value={sent ?? null}>
+                              <ChatContext value={onChat ?? null}>{children}</ChatContext>
+                            </SentActionsContext>
+                          </OpenShownContext>
+                        </OpenMediaContext>
+                      </DrawVideoContext>
+                    </DrawPosterContext>
                   </DrawLinkedPictureContext>
                 </DrawPictureContext>
               </WholeContext>

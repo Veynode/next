@@ -88,6 +88,8 @@ export function AgentTranscript({
   readWhole,
   drawPicture,
   drawLinked,
+  drawPoster,
+  drawVideo,
   onMedia,
   onShown,
   ...place
@@ -149,6 +151,8 @@ export function AgentTranscript({
         readWhole,
         drawPicture,
         drawLinked,
+        drawPoster,
+        drawVideo,
         onMedia,
         onShown,
         sent,

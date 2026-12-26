@@ -183,8 +183,8 @@ const policyOf = (scripts: Iterable<string>) =>
     "style-src 'self' 'unsafe-inline'",
     // Those in a chat, the logo as a phone's launch image, and the pointer of another computer.
     "img-src 'self' data: blob:",
-    // A video or a sound of a chat, once all of it is here.
-    "media-src blob:",
+    // A video or a sound of a chat: from the service worker in parts, or once all of it is here.
+    "media-src 'self' blob:",
     // Vite puts a small one into the styles.
     "font-src 'self' data:",
     // Also the relay: Chrome and Safari 16 take 'self' for wss too. A picture that is saved is read from where it is.

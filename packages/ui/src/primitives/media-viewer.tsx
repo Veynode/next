@@ -1,8 +1,7 @@
-import { DownloadIcon, ShareIcon, XIcon } from "lucide-react"
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
+import { XIcon } from "lucide-react"
+import { type ReactNode, type SyntheticEvent, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { Button } from "./button"
-import { saveFile, sharesFile } from "./save-file"
 
 export type Media = {
   /** Undefined while it is on its way. */
@@ -18,11 +17,29 @@ export function MediaPlayer({
   name,
   waiting,
   autoPlay,
-}: Media & { waiting: ReactNode; autoPlay?: boolean }) {
+  from,
+  onTime,
+}: Media & {
+  waiting: ReactNode
+  autoPlay?: boolean
+  /** Where it begins, in seconds. */
+  from?: number | undefined
+  /** It is there now. At its end it is at 0 again. */
+  onTime?: ((seconds: number) => void) | undefined
+}) {
   /** Of which address, and what is wrong with it. */
-  const [found, setFound] = useState<{ src: string; is: "broken" | "blind" }>()
+  const [found, setFound] = useState<{ src: string; is: "broken" | "blind" | "lost" }>()
   if (src === undefined) return <div data-slot="media-note">{waiting}</div>
   const is = found?.src === src ? found.is : undefined
+  if (is === "lost")
+    return (
+      <div data-slot="media-note">
+        <p>The connection was lost</p>
+        <Button variant="outline" size="sm" className="mt-3" onClick={() => setFound(undefined)}>
+          Try again
+        </Button>
+      </div>
+    )
   if (is === "broken") return <div data-slot="media-note">This browser cannot play this file</div>
   const shared = {
     src,
@@ -30,7 +47,12 @@ export function MediaPlayer({
     // Safari may want a press first. Then its controls are there for one.
     autoPlay,
     "aria-label": name,
-    onError: () => setFound({ src, is: "broken" }),
+    onPlay: ({ currentTarget }: SyntheticEvent<HTMLMediaElement>) => pauseOthers(currentTarget),
+    onTimeUpdate: ({ currentTarget }: SyntheticEvent<HTMLMediaElement>) =>
+      onTime?.(currentTarget.ended ? 0 : currentTarget.currentTime),
+    // Of one that comes in parts, the next may not.
+    onError: ({ currentTarget: { error } }: SyntheticEvent<HTMLMediaElement>) =>
+      setFound({ src, is: error?.code === MediaError.MEDIA_ERR_NETWORK ? "lost" : "broken" }),
   }
   if (kind === "audio") return <audio data-slot="media" {...shared} />
   return (
@@ -40,7 +62,7 @@ export function MediaPlayer({
         playsInline
         {...shared}
         // Without a moment to show, Safari draws nothing before it plays.
-        src={autoPlay ? src : `${src}#t=0.001`}
+        src={autoPlay && !from ? src : `${src}#t=${from || 0.001}`}
         // Of a video whose pictures it does not know, a browser plays the sound.
         onLoadedMetadata={({ currentTarget }) => currentTarget.videoWidth === 0 && setFound({ src, is: "blind" })}
       />
@@ -49,21 +71,30 @@ export function MediaPlayer({
   )
 }
 
+/** Only one is heard at a time, wherever on the page the others are. */
+function pauseOthers(playing: HTMLMediaElement): void {
+  for (const other of document.querySelectorAll<HTMLMediaElement>('[data-slot="media"]'))
+    if (other !== playing) other.pause()
+}
+
 /** A video or a sound on the whole screen, in the room of the picture viewer. */
 export function MediaViewer({
   waiting,
+  save,
   onClose,
   closing,
   onGone,
   ...media
 }: Media & {
   waiting: ReactNode
+  /** The button that saves it. */
+  save?: ReactNode
   onClose: () => void
   /** Closed, and on its way off the screen. */
   closing: boolean
   onGone: () => void
 }) {
-  const { src, name } = media
+  const { name } = media
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => root.current?.focus({ preventScroll: true }), [])
   const gone = useEffectEvent(onGone)
@@ -78,7 +109,6 @@ export function MediaViewer({
     })
     return () => void (left = true)
   }, [closing])
-  const shares = sharesFile()
   return (
     <div
       ref={root}
@@ -104,15 +134,7 @@ export function MediaViewer({
           <XIcon />
         </Button>
         <span className="min-w-0 truncate text-sm font-medium">{name}</span>
-        <Button
-          variant="ghost"
-          size="icon-lg"
-          aria-label={shares ? "Share" : "Save"}
-          disabled={src === undefined}
-          onClick={() => void saveFile({ src: src!, name })}
-        >
-          {shares ? <ShareIcon /> : <DownloadIcon />}
-        </Button>
+        <div>{save}</div>
       </div>
     </div>
   )

@@ -196,6 +196,11 @@
   border-radius: var(--corner-round);
   pointer-events: auto;
 }
+/* While a video is on its way to be saved, it says how much of it is here. */
+[data-slot="picture-viewer"] [data-slot="picture-bar"] button[data-size]:not([data-size^="icon"]) {
+  width: auto;
+  padding-inline: 14px;
+}
 /* No blur: it would be made anew in each frame in which the picture moves. */
 :is(
   :is([data-slot="picture-bar"], [data-slot="picture-tools"]) button[data-size],

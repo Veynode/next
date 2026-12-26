@@ -26,6 +26,16 @@ export type DrawLinkedPicture = (picture: LinkedPicture) => ReactNode
 
 export const DrawLinkedPictureContext = createContext<DrawLinkedPicture | null>(null)
 
+/** Draws a picture out of a video on the disk, by its path, over all of the room it is in. Nothing while there is none. */
+export type DrawPoster = (path: string) => ReactNode
+
+export const DrawPosterContext = createContext<DrawPoster | null>(null)
+
+/** Draws the player of a video on the disk, in the same room. `pressed`: just now, so it goes on from where it was. Else it waits there. */
+export type DrawVideo = (path: string, pressed: boolean) => ReactNode
+
+export const DrawVideoContext = createContext<DrawVideo | null>(null)
+
 /** Opens a video or a sound that was sent, by its path. */
 export const OpenMediaContext = createContext<((path: string) => void) | null>(null)
 

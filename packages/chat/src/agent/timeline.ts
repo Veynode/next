@@ -26,6 +26,8 @@ import {
   inputOf,
   isLong,
   linkedSizesOf,
+  type VideoLook,
+  videoLookOf,
   mentionsOf,
   metaOf,
   namedPictureOf,
@@ -106,6 +108,8 @@ export type ShownItem = Base & {
   size?: number | undefined
   path?: string | undefined
   url?: string | undefined
+  /** It is a video, of which there is a picture to show. */
+  video?: VideoLook | undefined
 }
 export type ThoughtItem = Base & { kind: "thought"; text: string; startedAt: number; endedAt?: number | undefined }
 export type PlanItem = Base & { kind: "plan"; entries: PlanEntry[] }
@@ -216,6 +220,8 @@ export type SentFile = {
   app?: string | undefined
   /** Where it is, of one that was sent: the node reads that for a page. */
   at?: string | undefined
+  /** It is a video, of which there is a picture to show. */
+  video?: VideoLook | undefined
   /** Where it is, when it was only named. */
   path?: string | undefined
   detail?: string | undefined
@@ -543,7 +549,7 @@ export function saidIn(content: ContentBlock[]): Pick<PromptItem, "text" | "shor
       ...files,
       ...content.flatMap((block) =>
         block.type === "resource_link"
-          ? [{ name: block.name, size: block.size ?? undefined, at: pathOf(block.uri) }]
+          ? [{ name: block.name, size: block.size ?? undefined, at: pathOf(block.uri), video: videoLookOf(block) }]
           : [],
       ),
     ],
@@ -732,7 +738,12 @@ function update(timeline: Growing, said: SessionUpdate, base: { id: string; seq:
       if (content.type === "resource_link") {
         const { uri, name } = content
         const path = pathOf(uri)
-        const shown = { name, title: content.title ?? undefined, size: content.size ?? undefined }
+        const shown = {
+          name,
+          title: content.title ?? undefined,
+          size: content.size ?? undefined,
+          video: videoLookOf(content),
+        }
         const place = path === undefined ? { url: uri } : { path }
         return push(timeline, { ...base, parent, kind: "shown", ...shown, ...place }, at)
       }

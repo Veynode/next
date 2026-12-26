@@ -34,6 +34,13 @@ const shown: { title: string; tag: string; closed?: boolean }[] = []
 let pages: { url: string; visibilityState: string; focus: () => Promise<void>; postMessage: (said: object) => void }[] =
   []
 const opened: string[] = []
+/** A page that has a video of ten bytes, and sends no more than four at once. */
+const player = {
+  postMessage: ({ stream, from, to = 9 }: { stream: string; from: number; to?: number }, [port]: MessagePort[]) => {
+    const data = new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(from, Math.min(to + 1, from + 4)).buffer
+    port!.postMessage(stream === "a-video" && from < 10 ? { data, bytes: 10, mimeType: "video/mp4" } : null)
+  },
+}
 const listeners: Record<string, (event: object) => void> = {}
 
 /** What the worker does with an event, once all of it is done. `undefined`: it leaves it to the browser. */
@@ -67,6 +74,7 @@ beforeAll(async () => {
       },
       clients: {
         claim: async () => {},
+        get: async (id: string) => (id === "a-page" ? player : undefined),
         matchAll: async () => pages,
         openWindow: async (url: string) => void opened.push(url),
       },
@@ -163,4 +171,31 @@ test("a press on a notification opens its chat, in the app's page if there is on
   await press("t")
   const focus = { focus: "/next/overview" }
   expect(said).toEqual([{ open: "a", take: undefined }, focus, { open: "a", take: "t" }, focus])
+})
+
+test("a player gets a video from its page in parts", async () => {
+  const play = (name: string, range?: string, clientId = "a-page") =>
+    tell("fetch", {
+      clientId,
+      request: {
+        method: "GET",
+        url: `${BASE}stream/${name}`,
+        mode: "no-cors",
+        headers: new Headers(range ? { range } : {}),
+      },
+    })
+  // Whether this worker can do it at all.
+  expect((await play(""))?.status).toBe(204)
+  for (const [range, said, bytes] of [
+    ["bytes=0-1", "bytes 0-1/10", [0, 1]],
+    ["bytes=0-", "bytes 0-3/10", [0, 1, 2, 3]],
+    ["bytes=8-", "bytes 8-9/10", [8, 9]],
+  ] as const) {
+    const response = await play("a-video", range)
+    expect(response?.status).toBe(206)
+    expect(response?.headers.get("content-range")).toBe(said)
+    expect([...new Uint8Array(await response!.arrayBuffer())]).toEqual([...bytes])
+  }
+  expect((await play("another", "bytes=0-"))?.status).toBe(404)
+  expect((await play("a-video", "bytes=0-", "gone"))?.status).toBe(404)
 })

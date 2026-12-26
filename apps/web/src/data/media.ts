@@ -2,6 +2,7 @@ import { type QueryClient, QueryObserver, queryOptions, skipToken } from "@tanst
 
 import { MEDIA } from "./blobs"
 import { nodes } from "./node"
+import { streamOf } from "./streams"
 
 /** `grown`: it is still wanted when more was written at its end meanwhile. */
 type MediaFile = { version: string; mimeType: string; bytes: number; grown?: boolean | undefined }
@@ -39,6 +40,17 @@ export const mediaQuery = (sessionId: string, path: string, { version, mimeType,
     queryFn: async ({ signal, client }) =>
       URL.createObjectURL(await bringParts(client, sessionId, path, { version, mimeType, bytes, grown }, signal)),
     staleTime: Number.POSITIVE_INFINITY,
+  })
+
+/** Where a player gets the same as it goes on, without all of it being here. Null: it has to come whole (`streamOf`). */
+export const streamQuery = (sessionId: string, path: string, { version, mimeType, bytes }: MediaFile) =>
+  queryOptions({
+    queryKey: ["stream", sessionId, path, version],
+    queryFn: () => streamOf({ sessionId, path, version, mimeType, bytes }),
+    // Without a connection too: a player waits for that by itself.
+    networkMode: "always",
+    // There may be a way the next time.
+    staleTime: ({ state }) => (state.data === null ? 0 : Number.POSITIVE_INFINITY),
   })
 
 /** The same for one that is to be saved. It goes on coming when the person looks at something else meanwhile. */

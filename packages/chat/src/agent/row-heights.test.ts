@@ -13,6 +13,7 @@ const by: Parameters<typeof agentRowHeight>[2] = {
   summary: 36,
   failed: () => 1,
   shown: 52,
+  videoName: 36,
   branched: 24,
   plan: (entries) => entries.length,
   line: 21,
@@ -65,6 +66,15 @@ test("words", () => {
   expect(heightOf({ kind: "notice", tone: "info", title: "ab", detail: "c" })).toBe(3)
   expect(heightOf({ kind: "notice", tone: "error", title: "ab" })).toBe(1)
   expect(heightOf({ kind: "plan", entries: [1, 2] })).toBe(2)
+})
+
+test("a video is as large as there is room for, with its name under it", () => {
+  const heightWith = (width: number, height: number) => heightOf({ kind: "shown", video: { width, height } })
+  // 400 of room. One that lies is no higher than 320, one that stands no higher than 480.
+  expect(heightWith(1600, 800)).toBe(200 + 36)
+  expect(heightWith(500, 500)).toBe(320 + 36)
+  expect(heightWith(720, 1280)).toBe(480 + 36)
+  expect(heightOf({ kind: "shown" })).toBe(52)
 })
 
 test("the space above a row is part of it, also of one that is drawn to know", () => {

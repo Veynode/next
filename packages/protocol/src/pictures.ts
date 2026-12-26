@@ -24,7 +24,7 @@ export function pictureName(data: string): string {
   return [data.length.toString(36), data.slice(middle, middle + 16), data.slice(-40)].join("-");
 }
 
-type Meta = { picture?: NamedPicture; sizes?: LinkedSizes } | undefined;
+type Meta = { picture?: NamedPicture; sizes?: LinkedSizes; video?: VideoLook } | undefined;
 
 /** What it is called when it is not here. */
 export const namedPictureOf = (block: ContentBlock): NamedPicture | undefined =>
@@ -45,6 +45,17 @@ export const linkedSizesOf = (block: ContentBlock): LinkedSizes | undefined => (
 export const withLinkedSizes = <T extends ContentBlock>(block: T, sizes: LinkedSizes): T => ({
   ...block,
   _meta: { ...block._meta, veynode: { ...(block._meta?.veynode as Meta), sizes } },
+});
+
+/** How large the pictures of a video are, in px, and how long it is. */
+export type VideoLook = Size & { seconds?: number };
+
+/** Of a file that was sent or shown: the node says it with the entry, so that a page has the room for a picture of it. */
+export const videoLookOf = (block: ContentBlock): VideoLook | undefined => (block._meta?.veynode as Meta)?.video;
+
+export const withVideoLook = <T extends ContentBlock>(block: T, video: VideoLook): T => ({
+  ...block,
+  _meta: { ...block._meta, veynode: { ...(block._meta?.veynode as Meta), video } },
 });
 
 /** A larger picture by its name. Any other block stays as it is. */

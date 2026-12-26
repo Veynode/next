@@ -5,14 +5,25 @@ import { createContext, use } from "react"
 
 import { AttachedFile } from "./AttachedFile"
 import type { ShownItem } from "./timeline"
+import { VideoTile } from "./VideoTile"
 
 /** Opens what the agent shows. */
 export const OpenShownContext = createContext<((shown: ShownItem) => void) | null>(null)
 
 /** Something that the agent made for the person to see, such as a video or a page. A press opens it. */
 export function ShownCard({ item }: { item: ShownItem }) {
-  const { name, title, size, path, url } = item
+  const { name, title, size, path, url, video } = item
   const open = use(OpenShownContext)
+  if (video)
+    return (
+      <VideoTile
+        id={item.id}
+        name={title ?? name}
+        path={path}
+        video={video}
+        onOpen={open ? () => open(item) : undefined}
+      />
+    )
   const plays = path !== undefined && mediaType(path) !== undefined
   const Icon = plays ? PlayIcon : ArrowUpRightIcon
   return (

@@ -1,17 +1,16 @@
 import { useQuery } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
-import type { FileContent } from "@veynode/protocol"
 import { MediaPlayer, MediaViewer, Spinner } from "@veynode/ui"
 import { useCallback } from "react"
 
-import { mediaQuery, mediaShareQuery } from "../../../data/media"
+import { mediaQuery, mediaShareQuery, streamQuery } from "../../../data/media"
 import { usePlace } from "../../../data/node"
 import { useAppNavigator } from "../../../navigation"
 import { splitPath } from "../paths"
 import { fileQuery } from "../queries"
-import { noPreview } from "./no-preview"
-
-type MediaFile = Extract<FileContent, { kind: "media" }>
+import { mediaIn, type MediaFile, noPreview, tooLargeToPlay } from "./no-preview"
+import { SaveFile } from "./SaveFile"
+import { MOST_SAVED } from "./saved-as"
 
 /** Shows a video or a sound of a chat on the whole screen, by its path. */
 export function useOpenMedia(sessionId: string): (path: string) => void {
@@ -23,15 +22,20 @@ export function useOpenMedia(sessionId: string): (path: string) => void {
 }
 
 /** What a player of it needs, while it comes and when it is here. */
-function useMedia(sessionId: string, path: string, file: MediaFile | undefined) {
+export function useMedia(sessionId: string, path: string, file: MediaFile | undefined) {
   const about = file ?? { version: "", mimeType: "", bytes: 0 }
-  const { data: src, error } = useQuery({ ...mediaQuery(sessionId, path, about), enabled: file !== undefined })
+  const { data: stream } = useQuery({ ...streamQuery(sessionId, path, about), enabled: file !== undefined })
+  const isLarge = about.bytes > MOST_SAVED
+  // Only where it cannot come in parts.
+  const enabled = stream === null && !isLarge
+  const { data: whole, error } = useQuery({ ...mediaQuery(sessionId, path, about), enabled })
   const { data: share = 0 } = useQuery(mediaShareQuery(sessionId, path, about.version))
   return {
-    src,
+    src: stream ?? whole,
     name: splitPath(path)[0],
     kind: about.mimeType.startsWith("audio/") ? ("audio" as const) : ("video" as const),
-    waiting: error ? error.message : <Loading share={share} />,
+    waiting:
+      stream === null && isLarge ? tooLargeToPlay(about.mimeType) : error ? error.message : <Loading share={share} />,
   }
 }
 
@@ -59,7 +63,17 @@ export const FileMediaOverlay: OverlayComponent = ({ overlay, close, closing, on
   // After a reload it is not known at once on which computer the chat is.
   const enabled = usePlace(sessionId).node.has(sessionId)
   const { data, error } = useQuery({ ...fileQuery(sessionId, path), enabled })
-  const { waiting, ...media } = useMedia(sessionId, path, data?.kind === "media" ? data : undefined)
-  const why = data ? noPreview(data, path) : error?.message
-  return <MediaViewer {...media} waiting={why ?? waiting} onClose={close} closing={closing} onGone={onGone} />
+  const file = data && mediaIn(data, path)
+  const { waiting, ...media } = useMedia(sessionId, path, file)
+  const why = file ? undefined : data ? noPreview(data, path) : error?.message
+  return (
+    <MediaViewer
+      {...media}
+      waiting={why ?? waiting}
+      save={file && <SaveFile sessionId={sessionId} path={path} file={file} />}
+      onClose={close}
+      closing={closing}
+      onGone={onGone}
+    />
+  )
 }

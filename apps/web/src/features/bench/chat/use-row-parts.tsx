@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query"
-import type { DrawLinkedPicture, DrawPicture, RowParts } from "@veynode/chat"
+import type { DrawLinkedPicture, DrawPicture, DrawPoster, DrawVideo, RowParts } from "@veynode/chat"
 import { isWaiting, type ShownItem, type ToolItem } from "@veynode/chat/log"
 import { type Answer, mediaType, type Session } from "@veynode/protocol"
 import { useCallback, useMemo } from "react"
@@ -16,6 +16,8 @@ import { useOpenTab } from "../use-tabs"
 import { LinkedPicture } from "./LinkedPicture"
 import { NamedPicture } from "./NamedPicture"
 import { useOpenPicture } from "./PictureOverlay"
+import { Poster } from "./Poster"
+import { VideoInPlace } from "./VideoInPlace"
 
 /** What the rows of a session need of this page, in its talk and in the dialog of a line of steps. */
 export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Session): RowParts {
@@ -72,6 +74,11 @@ export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Sess
     (picture) => <LinkedPicture {...picture} chat={sessionId} />,
     [sessionId],
   )
+  const drawPoster = useCallback<DrawPoster>((path) => <Poster key={path} chat={sessionId} path={path} />, [sessionId])
+  const drawVideo = useCallback<DrawVideo>(
+    (path, pressed) => <VideoInPlace key={path} chat={sessionId} path={path} pressed={pressed} />,
+    [sessionId],
+  )
   const onMedia = useOpenMedia(sessionId)
   const phone = useMode() === "stack"
   const onShown = useCallback(
@@ -95,5 +102,7 @@ export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Sess
     readWhole,
     drawPicture,
     drawLinked,
+    drawPoster,
+    drawVideo,
   }
 }

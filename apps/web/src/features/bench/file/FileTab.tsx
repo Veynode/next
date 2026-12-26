@@ -13,7 +13,7 @@ import { FileBar, type FileProps } from "./FileBar"
 import { FileMedia } from "./FileMedia"
 import { FilePicture } from "./FilePicture"
 import { OpenWith } from "./OpenWith"
-import { noPreview, showsWorkbook } from "./no-preview"
+import { mediaIn, noPreview, showsWorkbook } from "./no-preview"
 import { SaveFile } from "./SaveFile"
 import { tooLarge } from "./saved-as"
 import { TextFile } from "./TextFile"
@@ -28,7 +28,8 @@ export function FileTab(props: FileProps) {
   if (!data) return <Nothing {...props} error={error} />
   if (data.kind === "missing") return <Gone {...props} />
   const isWorkbook = showsWorkbook(data, path)
-  const isShown = data.kind !== "other" || isWorkbook
+  const media = mediaIn(data, path)
+  const isShown = data.kind !== "other" || isWorkbook || media !== undefined
   const saving = { sessionId: session.id, path, file: data }
   const limit = tooLarge(data)
   const file = {
@@ -59,6 +60,13 @@ export function FileTab(props: FileProps) {
       </div>
     </Empty>
   )
+  if (media)
+    return (
+      <>
+        <FileBar {...file} />
+        <FileMedia sessionId={session.id} path={path} file={media} />
+      </>
+    )
   if (data.kind === "other")
     return (
       <>
@@ -75,11 +83,7 @@ export function FileTab(props: FileProps) {
   return (
     <>
       <FileBar {...file} />
-      {data.kind === "media" ? (
-        <FileMedia sessionId={session.id} path={path} file={data} />
-      ) : (
-        <FilePicture sessionId={session.id} path={path} file={data} />
-      )}
+      {data.kind === "picture" && <FilePicture sessionId={session.id} path={path} file={data} />}
     </>
   )
 }
