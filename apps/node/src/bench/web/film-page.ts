@@ -54,16 +54,24 @@ export function filmPage(): void {
   let encoder: VideoEncoder | undefined;
   /** The page as it is now. */
   let page: ImageBitmap | undefined;
+  /** What is beside it where it has another shape than the film: its colour at the near edge, and at the far one. */
+  let grounds: [near: string, far: string] | undefined;
   let keyAt = -Infinity;
   let failure: Error | undefined;
   let config: Uint8Array | undefined;
   const frames: Developed["frames"] = [];
   const pieces: Uint8Array[] = [];
 
-  async function begin(who: FilmMaker): Promise<void> {
+  async function begin(who: FilmMaker, like: string): Promise<void> {
     color = who.color;
     badge = await createImageBitmap(new Blob([Uint8Array.fromBase64(who.badge)], { type: "image/png" }));
+    const picture = await pictureOf(like);
+    await prepare(picture);
+    picture.close();
   }
+
+  const pictureOf = (data: string): Promise<ImageBitmap> =>
+    createImageBitmap(new Blob([Uint8Array.fromBase64(data)], { type: "image/jpeg" }));
 
   async function prepare({ width, height }: ImageBitmap): Promise<void> {
     // An encoder takes even numbers only.
@@ -97,17 +105,24 @@ export function filmPage(): void {
   async function draw({ at, data, hand }: Shot): Promise<void> {
     if (data !== undefined) {
       page?.close();
-      page = await createImageBitmap(new Blob([Uint8Array.fromBase64(data)], { type: "image/jpeg" }));
+      page = await pictureOf(data);
+      grounds = undefined;
     }
     if (!page) return;
-    if (!encoder) await prepare(page);
     // It may have got another size, as when the person opens it on a phone.
     const scale = Math.min(canvas.width / page.width, canvas.height / page.height);
     const [width, height] = [page.width * scale, page.height * scale];
     pen.resetTransform();
-    pen.fillStyle = "#000";
-    pen.fillRect(0, 0, canvas.width, canvas.height);
-    pen.translate(Math.round((canvas.width - width) / 2), Math.round((canvas.height - height) / 2));
+    const [left, top] = [Math.round((canvas.width - width) / 2), Math.round((canvas.height - height) / 2)];
+    if (left > 0 || top > 0) {
+      grounds ??= groundsOf(page, left > 0);
+      const [wide, high] = left > 0 ? [canvas.width / 2, canvas.height] : [canvas.width, canvas.height / 2];
+      grounds.forEach((ground, index) => {
+        pen.fillStyle = ground;
+        pen.fillRect(left > 0 ? index * wide : 0, left > 0 ? 0 : index * high, wide, high);
+      });
+    }
+    pen.translate(left, top);
     pen.drawImage(page, 0, 0, width, height);
     if (hand) drawHand(hand, width, height);
     while (encoder!.encodeQueueSize > MOST_WAITING && !failure)
@@ -118,6 +133,26 @@ export function filmPage(): void {
     if (keyFrame) keyAt = at;
     encoder!.encode(frame, { keyFrame });
     frame.close();
+  }
+
+  /** The colour that most of each edge has: left and right, or top and bottom. */
+  function groundsOf(picture: ImageBitmap, isBeside: boolean): [near: string, far: string] {
+    const { width, height } = picture;
+    const [wide, high] = isBeside ? [1, height] : [width, 1];
+    const edge = new OffscreenCanvas(wide, high).getContext("2d", { alpha: false, willReadFrequently: true })!;
+    const colorAt = (x: number, y: number): string => {
+      edge.drawImage(picture, -x, -y);
+      const { data } = edge.getImageData(0, 0, wide, high);
+      const counts = new Map<string, number>();
+      let most = "";
+      for (let at = 0; at < data.length; at += 4) {
+        const one = `rgb(${data[at]}, ${data[at + 1]}, ${data[at + 2]})`;
+        counts.set(one, (counts.get(one) ?? 0) + 1);
+        if (counts.get(one)! > (counts.get(most) ?? 0)) most = one;
+      }
+      return most;
+    };
+    return [colorAt(0, 0), isBeside ? colorAt(width - 1, 0) : colorAt(0, height - 1)];
   }
 
   /** As `AgentPointer` and hardware.css have it. */

@@ -706,7 +706,7 @@ export class WebPages {
   }
 
   /** Makes a video file of what was filmed. `who`: whose hand is in it. */
-  async develop(tabId: string, { shots, end }: Filmed, who: FilmMaker): Promise<Uint8Array> {
+  async develop(tabId: string, filmed: Filmed, who: FilmMaker): Promise<Uint8Array> {
     const headers = { "Content-Type": "text/html; charset=utf-8" };
     // Only a page from an address has what makes videos, and Veynode's own browser opens no file.
     const server = Bun.serve({
@@ -714,7 +714,7 @@ export class WebPages {
       fetch: () => new Response(`<!doctype html>\n<script>(${String(filmPage)})()</script>\n`, { headers }),
     });
     try {
-      return await this.lookApart(tabId, server.url.href, USUAL, (look) => develop(look, shots, end, who));
+      return await this.lookApart(tabId, server.url.href, USUAL, (look) => develop(look, filmed, who));
     } finally {
       await server.stop(true);
     }

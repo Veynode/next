@@ -8,8 +8,8 @@ import { mp4Of } from "./mp4";
 /** What the page drew, as a JPEG, and how large the page was then, in its own px. Times are in ms. */
 type Picture = { data: string; at: number; width: number; height: number };
 type Move = Pick<WebPointer, "x" | "y" | "by" | "isDown" | "ms"> & { at: number };
-/** `end`: how long it is. `isCut`: there was more. */
-export type Filmed = { shots: Shot[]; end: number; isCut: boolean };
+/** `end`: how long it is. `isCut`: there was more. `like`: a picture as large as the page is for most of it. */
+export type Filmed = { shots: Shot[]; end: number; isCut: boolean; like: string };
 export type FilmRights = { isFree: () => boolean; may: (look: Look) => Promise<boolean> };
 
 /** The longer side of the film, in px. */
@@ -27,6 +27,8 @@ const LAST_MS = 1_800;
 const RING_MS = 350;
 /** A finger is seen for so long after it was lifted. */
 const LIFTED_MS = 500;
+/** A size that the page has for less is one on the way to another, as while the person makes a panel wider. */
+const PASSING_MS = 400;
 const MOST_FILM_MS = 60_000;
 /** An agent that forgets it does not go on for ever. */
 const MOST_TAKE_MS = 5 * 60_000;
@@ -160,9 +162,10 @@ export class Film {
 }
 
 /** Leaves out where nothing happens, and says what is seen in each frame of the rest. */
-export function cut(pictures: Picture[], moves: Move[]): Filmed {
+export function cut(all: Picture[], moves: Move[]): Filmed {
+  const pictures = withoutPassing(all);
   const [first] = pictures;
-  if (!first) return { shots: [], end: 0, isCut: false };
+  if (!first) return { shots: [], end: 0, isCut: false, like: "" };
   /** From when to when something moves. */
   const busy: [from: number, to: number][] = [[first.at, first.at]];
   pictures.forEach((picture, index) => {
@@ -175,16 +178,21 @@ export function cut(pictures: Picture[], moves: Move[]): Filmed {
   /** Of the film, and of the page: how much later that is. */
   let [now, away, last] = [0, first.at, first.at];
   let [seen, shown] = [-1, ""];
+  /** For how many frames the page has each size. */
+  const sizes = new Map<string, { data: string; frames: number }>();
   /** Up to this time of the page. */
   const film = (until: number) => {
     for (; now + away < until && now < MOST_FILM_MS; now += FRAME_MS) {
       const time = now + away;
       let index = seen;
       while (index + 1 < pictures.length && pictures[index + 1]!.at <= time) index++;
+      const { data, width, height } = pictures[index]!;
+      const size = sizes.get(`${width} ${height}`) ?? { data, frames: 0 };
+      sizes.set(`${width} ${height}`, { ...size, frames: size.frames + 1 });
       const hand = handAt(time, moves, pictures[index]!);
       const how = JSON.stringify(hand) ?? "";
       if (index === seen && how === shown) continue;
-      shots.push({ at: now, ...(index !== seen && { data: pictures[index]!.data }), ...(hand && { hand }) });
+      shots.push({ at: now, ...(index !== seen && { data }), ...(hand && { hand }) });
       [seen, shown] = [index, how];
     }
   };
@@ -196,7 +204,25 @@ export function cut(pictures: Picture[], moves: Move[]): Filmed {
     last = Math.max(last, to);
   }
   film(last + LAST_MS);
-  return { shots, end: now, isCut: now >= MOST_FILM_MS };
+  const like = [...sizes.values()].reduce((most, size) => (size.frames > most.frames ? size : most)).data;
+  return { shots, end: now, isCut: now >= MOST_FILM_MS, like };
+}
+
+/** Without the pictures of a size that the page only had on the way to another. */
+function withoutPassing(pictures: Picture[]): Picture[] {
+  const isLike = (one: Picture, other: Picture) => one.width === other.width && one.height === other.height;
+  const runs: Picture[][] = [];
+  for (const picture of pictures) {
+    const run = runs.at(-1);
+    if (run && isLike(run[0]!, picture)) run.push(picture);
+    else runs.push([picture]);
+  }
+  return runs
+    .filter((run, index) => {
+      const next = runs[index + 1];
+      return index === 0 || !next || next[0]!.at - run[0]!.at >= PASSING_MS;
+    })
+    .flat();
 }
 
 const isNew = ({ data }: Picture, before: Picture[]): boolean => !before.some((one) => one.data === data);
@@ -225,7 +251,7 @@ function handAt(time: number, moves: Move[], { width, height }: Picture): Filmed
 const DEVELOP_MS = 30_000;
 
 /** Makes a video file of it, in that page. */
-export async function develop(look: Look, shots: Shot[], end: number, who: FilmMaker): Promise<Uint8Array> {
+export async function develop(look: Look, { shots, end, like }: Filmed, who: FilmMaker): Promise<Uint8Array> {
   const run = async (name: string, ...args: unknown[]): Promise<unknown> => {
     const expression = `${name}(${args.map((arg) => JSON.stringify(arg)).join(", ")})`;
     const how = { expression, awaitPromise: true, returnByValue: true };
@@ -235,7 +261,7 @@ export async function develop(look: Look, shots: Shot[], end: number, who: FilmM
     return (result as { value?: unknown }).value;
   };
   await look.settled();
-  await run("begin", who);
+  await run("begin", who, like);
   for (const shot of shots) await run("draw", shot);
   const { width, height, config, frames, data } = (await run("end")) as Developed;
   const [read, all] = [Buffer.from(config, "base64"), Buffer.from(data, "base64")];

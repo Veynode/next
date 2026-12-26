@@ -35,6 +35,14 @@ test("the hand is on its way as long as it was, and the press opens a ring", () 
   expect(near(1200)!.ring).toBeUndefined();
 });
 
+test("sizes on the way to another are not in it, and it is as large as the page is for most of it", () => {
+  const wide = (data: string, at: number, width: number) => ({ data, at, width, height: 500 });
+  const dragged = [900, 850, 800, 750].map((width, index) => wide(`${width}`, 1000 + index * 100, width));
+  const { shots, like } = cut([wide("before", 0, 1000), ...dragged, wide("after", 1400, 700)], []);
+  expect(shots.flatMap(({ data }) => data ?? [])).toEqual(["before", "after"]);
+  expect(like).toBe("after");
+});
+
 test("nothing is in it that the agent may not see", async () => {
   let isFree = true;
   const mays: ((isAllowed: boolean) => void)[] = [];
