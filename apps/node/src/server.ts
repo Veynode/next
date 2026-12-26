@@ -1160,7 +1160,7 @@ export function serve(options: ServerOptions) {
       await servers.restart(name);
       return null;
     },
-    "account/read": () => account.read(),
+    "account/read": () => account.read({ toShow: true }),
     "account/sign_up": (params) => account.signUp(params),
     "account/sign_in": (params) => account.signIn(params),
     "account/verified": () => account.verified(),

@@ -76,3 +76,38 @@ test("the gateway gets a name that looks different only when it is another one",
   await mac.client.read();
   expect(names.map((name) => name === mac.name)).toEqual([true, false]);
 });
+
+test("right after signing in the account is shown without asking the gateway again, however often it is read", async () => {
+  const asked: string[] = [];
+  const gateway = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: async (request) => {
+      const { pathname } = new URL(request.url);
+      asked.push(pathname);
+      if (pathname === "/api/auth/sign-up/email")
+        return Response.json({ user: { id: "ann" } }, { headers: { "set-auth-token": "t" } });
+      // The account has no key yet.
+      if (request.method === "GET") return Response.json({ error: "None" }, { status: 404 });
+      const { certificate, name } = (await request.json()) as { certificate?: Certificate; name?: string };
+      const devices = certificate ? [{ certificate, name, seen: 0, online: false }] : [];
+      return Response.json({ devices, removals: null, passkeys: [] });
+    },
+  });
+  try {
+    let kept: SignedIn | undefined;
+    const store = { now: () => kept, set: (next: SignedIn | undefined) => void (kept = next) };
+    const url = `http://127.0.0.1:${gateway.port}`;
+    const client = new AccountClient({ kind: "browser", store, gateway: url, name: () => "Safari" });
+    const said = await client.signUp({ email: "ann@example.com", password: "correct horse battery staple 42" });
+    expect(said.state).toBe("in");
+    const before = asked.length;
+    for (let times = 0; times < 2; times++)
+      expect(await client.read({ toShow: true })).toMatchObject({ devices: [{ name: "Safari" }] });
+    expect(asked.length).toBe(before);
+    await client.read();
+    expect(asked.slice(before)).toEqual(["/api/devices"]);
+  } finally {
+    await gateway.stop(true);
+  }
+});

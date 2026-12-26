@@ -21,7 +21,7 @@ const done = async (what: Promise<void>) => {
 
 /** What a page asks of its own node and not of a chat's. */
 const answers: { [M in Method]?: (params: Params<M>) => Promise<Results[M]> } = {
-  "account/read": () => account.read(),
+  "account/read": () => account.read({ toShow: true }),
   "account/sign_up": (params) => account.signUp(params),
   "account/sign_in": (params) => account.signIn(params),
   "account/verified": () => account.verified(),
