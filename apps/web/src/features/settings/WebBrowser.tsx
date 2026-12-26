@@ -169,6 +169,12 @@ function YourBrowser({ place, name }: { place: Place; name: string }) {
   )
 }
 
+/** Says also how much of it is here, as a bar that hardly moves looks as if nothing came. */
+const sizeOf = ({ bytes, coming }: WebEngines["own"]) => {
+  const all = `${Math.round(bytes / 1e6)} MB`
+  return coming === undefined ? all : `${Math.round((bytes * coming) / 1e6)} of ${all}`
+}
+
 /** Electron: it comes when somebody wants it, and goes again. */
 function OwnBrowser({ place, own }: { place: Place; own: WebEngines["own"] }) {
   const install = useMutation(nodeMutation("web/install", place.node))
@@ -180,7 +186,7 @@ function OwnBrowser({ place, own }: { place: Place; own: WebEngines["own"] }) {
     <Row
       icon={<DownloadIcon />}
       name="Veynode's browser"
-      detail={own.isInstalled ? "Electron" : `Electron, ${Math.round(own.bytes / 1e6)} MB`}
+      detail={own.isInstalled && !isComing ? "Electron" : `Electron, ${sizeOf(own)}`}
     >
       {isComing ? (
         <Progress aria-label="Installing" value={Math.round((own.coming ?? 0) * 100)} className="w-24" />

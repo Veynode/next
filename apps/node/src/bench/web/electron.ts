@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { rename } from "node:fs/promises";
 import { join } from "node:path";
 
-import { fileAt, withoutLogin } from "../../store/download";
+import { fileFrom, withoutLogin } from "../../store/download";
 import { removeFolder, tidyAway, whole } from "../../store/held";
 import { replaceFile } from "../../store/json-file";
 import { answerOf } from "../../programs";
@@ -21,10 +21,12 @@ const PUBLISHED: Partial<Record<string, { sha256: string; bytes: number }>> = {
   "darwin-x64": { sha256: "5f24b6b10fdc4c40ca1ff4927cc4f7f29a3743f63230a4970d10c282f5b8ab2f", bytes: 125_430_584 },
   "linux-arm64": { sha256: "95495383472fad0dd0ad369db46ec53b59ec74b47ce44efc3f67011b8b31eecc", bytes: 125_209_705 },
   "linux-x64": { sha256: "fac4e412c83c71d4fe78c098aba46486db84e76e7511bce28dfe914ee2c737a3", bytes: 124_257_934 },
-  "win32-arm64": { sha256: "5d12016a128e277d8f765daccd6102ceae349f526b6f77879fb7b75fe8a55e94", bytes: 158_598_101 },
-  "win32-x64": { sha256: "995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3", bytes: 156_279_973 },
+  "win32-arm64": { sha256: "5d12016a128e277d8f765daccd6102ceae349f526b6f77879fb7b75fe8a55e94", bytes: 156_279_973 },
+  "win32-x64": { sha256: "995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3", bytes: 158_598_101 },
 };
 const GITHUB = "https://github.com/electron/electron/releases/download";
+/** The same files for where GitHub hardly gets through, as in China. The hash says that they are the same. */
+const MIRROR = "https://registry.npmmirror.com/-/binary/electron";
 /** How often who waits hears how much is here. */
 const TELL_MS = 250;
 
@@ -191,12 +193,16 @@ export class OwnBrowser {
     this.#onChange();
     const name = `v${wanted.version}/electron-v${wanted.version}-${process.platform}-${process.arch}.zip`;
     // The same variable that Electron's own installer knows. A mirror's address ends with a slash there.
-    const from = new URL(`${(process.env.ELECTRON_MIRROR || GITHUB).replace(/\/$/, "")}/${name}`);
+    const named = process.env.ELECTRON_MIRROR;
+    // GitHub once more at the end, however slow it is.
+    const places = (named ? [named] : [GITHUB, MIRROR, GITHUB]).map(
+      (place) => new URL(`${place.replace(/\/$/, "")}/${name}`),
+    );
     mkdirSync(this.#folder, { recursive: true, mode: 0o700 });
     await whole(join(this.#folder, wanted.version), async (at) => {
       const zip = join(at, ".archive");
-      await this.#download(from, zip, wanted).catch((error: Error) => {
-        const why = `Veynode's browser could not be got from ${withoutLogin(from)} (ELECTRON_MIRROR can name a mirror): ${error.message}`;
+      await this.#download(places, zip, wanted).catch((error: Error) => {
+        const why = `Veynode's browser could not be got from ${withoutLogin(places[0]!)} (ELECTRON_MIRROR can name a mirror): ${error.message}`;
         throw new Error(why, { cause: error });
       });
       await unzip(await Bun.file(zip).bytes(), at);
@@ -208,7 +214,7 @@ export class OwnBrowser {
     });
   }
 
-  async #download(from: URL, zip: string, { sha256, bytes }: Published): Promise<void> {
+  async #download(places: URL[], zip: string, wanted: Published): Promise<void> {
     let told = 0;
     const onShare = (share: number) => {
       if (share < 1 && Date.now() - told < TELL_MS) return;
@@ -216,8 +222,7 @@ export class OwnBrowser {
       this.#part = share;
       this.#onChange();
     };
-    const hash = await fileAt(from, zip, "sha256", onShare, bytes);
-    if (hash.toString("hex") !== sha256) throw new Error("this is not what Electron published");
+    await fileFrom(places, zip, wanted, onShare);
   }
 
   #tidy(): void {

@@ -15,7 +15,9 @@ export function NoBrowser({ place: { node, name, view } }: { place: Place }) {
       <div className="flex max-w-sm flex-col gap-1.5">
         <h2 className="font-medium">{name} has no browser that can show pages here</h2>
         <p className="text-sm text-muted-foreground">
-          Veynode can get one of its own, {Math.round(bytes / 1e6)} MB. Or install Chrome, Edge or Brave there.
+          {isComing
+            ? `Getting Veynode's own: ${Math.round((bytes * (coming ?? 0)) / 1e6)} of ${Math.round(bytes / 1e6)} MB.`
+            : `Veynode can get one of its own, ${Math.round(bytes / 1e6)} MB. Or install Chrome, Edge or Brave there.`}
         </p>
       </div>
       {isComing ? (
