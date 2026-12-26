@@ -4,8 +4,7 @@ import { $, touch } from "./dom";
 const GRID = 16;
 
 /**
- * A light that follows the mouse over a heading, and shows the dots of the paper in it. Only two boxes are moved, the
- * light and the dots against it, so nothing is painted again. The function it gives moves it on by so many ms.
+ * Makes the dots around the mouse darker, over a heading. Only two boxes are moved, the lamp and the dots against it, so nothing is painted again. The function it gives moves it on by so many ms.
  */
 export function startLamp(words: HTMLElement): (ms: number) => void {
   const lamp = $(".lamp", words);
