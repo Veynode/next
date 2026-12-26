@@ -29,6 +29,6 @@ export async function addScreen(chat: ChatBeside, asSeen = false): Promise<void>
   const seen = chat.seen()
   const all = await chat.picture()
   const made = asSeen && seen ? await cut(all, seen.part) : all
-  const from = seen && { ...seen.place, leads: true }
+  const from = seen && { ...seen.place, phone: "leads" as const }
   await unsent.addMade(chat.id, new File([made], "Screen.jpg", { type: made.type }), from)
 }

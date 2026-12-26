@@ -22,12 +22,12 @@ const store = getDefaultStore()
 const clears = new Set<() => void>()
 
 /**
- * Where on the screen something was that is added: a place that shows the same as its picture, or a point. `leads`: the
- * person goes to the composer with it, also on a phone.
+ * Where on the screen something was that is added: a place that shows the same as its picture, or a point. `phone`: the
+ * composer is in sight there too, as the person goes to it with this ("leads") or as it lay right under it ("under").
  */
 export type AddedFrom =
   | { x: number; y: number }
-  | { x: number; y: number; width: number; height: number; leads?: boolean }
+  | { x: number; y: number; width: number; height: number; phone?: "leads" | "under" }
 type OnAdded = (chat: string, one: Attachment, from: AddedFrom | undefined) => void
 const listeners = new Set<OnAdded>()
 
@@ -124,6 +124,8 @@ const EDIT = "edit "
 export const editOf = (sessionId: string) => `${EDIT}${sessionId}`
 /** That is not kept for a page that is loaded again: it would not know what it is. */
 export const isEdit = (chat: string) => chat.startsWith(EDIT)
+/** The chat whose page has this composer. */
+export const chatOf = (chat: string) => (isEdit(chat) ? chat.slice(EDIT.length) : chat)
 
 /** For the composer of one chat: a session's id, or `NEW_CHAT`. */
 export function useUnsent(chat: string): [Unsent, (change: Change) => void] {

@@ -33,7 +33,7 @@ import { isGone, type Place, placeKey } from "../../../data/nodes"
 import { keepSent } from "../../../data/pictures"
 import { nodeMutation } from "../../../data/queries"
 import { opensAt, readingPlace } from "../../../data/reading"
-import { editOf, NEW_CHAT, unsent, useUnsent } from "../../../data/unsent"
+import { NEW_CHAT, unsent, useUnsent } from "../../../data/unsent"
 import { sessionPages, useAppNavigator } from "../../../navigation"
 import { AgentIcon } from "../../../shell/AgentIcon"
 import { connected } from "../../../shell/connected"
@@ -58,9 +58,10 @@ import { FindInstead, FindRoom } from "./FindRoom"
 import { backToComposer } from "./finding"
 import { Talk } from "./Talk"
 import { MentionIcon } from "./MentionIcon"
+import { useOpenPicture } from "./PictureOverlay"
 import { SideChatNotice } from "./SideChatNotice"
 import { useConfigure } from "./use-configure"
-import { useEditing } from "./use-editing"
+import { useEditing, useWritingIn } from "./use-editing"
 import { useMentions } from "./use-mentions"
 import { useRowParts } from "./use-row-parts"
 import { useShownBeside } from "./use-shown-beside"
@@ -94,7 +95,8 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
   const composer = useRef<HTMLDivElement>(null)
   const { editing, sent, ...edit } = useEditing(session, composer)
   /** Where what is in the composer is kept. */
-  const writingIn = editing === undefined ? sessionId : editOf(sessionId)
+  const writingIn = useWritingIn(sessionId)
+  const openUnsent = useOpenPicture(writingIn)
   const goToChat = useCallback((id: string) => navigator.to(sessionPages.session, { sessionId: id }), [navigator])
   const hasModels = state.config.some(({ category }) => category === "model")
   const changeModel = useCallback(() => {
@@ -246,7 +248,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                       void quota.read().catch(() => {})
                     },
                   }}
-                  onPicture={parts.onPicture}
+                  onPicture={openUnsent}
                 />
               </div>
             }

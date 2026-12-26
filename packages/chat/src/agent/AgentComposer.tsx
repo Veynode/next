@@ -22,7 +22,7 @@ import type { OnConfigure } from "./choices"
 import { askedAfresh, commandsIn, withCommand } from "./commands"
 import { ConfigBar, type ConfigBarProps } from "./ConfigBar"
 import { apartFrom, erasedAt, farIn, MentionIconContext, mentionsIn, PathIcon } from "./mentions"
-import { shownOf, unsentId } from "./pictures"
+import { isPictured, shownOf, unsentId } from "./pictures"
 import { CardPicture } from "./PictureTiles"
 import { askedAside } from "./prompt-text"
 import { getsSmaller } from "./smaller"
@@ -435,7 +435,8 @@ export function AgentComposer({
                         />
                       </div>
                     ) : (
-                      <AttachedFile
+                      <FileCard
+                        onOpen={isPictured(one) && onPicture ? () => onPicture(unsentId(i)) : undefined}
                         name={one.name}
                         {...(one.content.type === "path" ? { path: one.content.path } : { size: one.size })}
                         detail={one.detail}
@@ -498,4 +499,19 @@ function isAtTop(field: HTMLTextAreaElement): boolean {
   const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(field)
   const [line = 0, above = 0, below = 0] = [lineHeight, paddingTop, paddingBottom].map(Number.parseFloat)
   return field.selectionStart === 0 || field.scrollHeight - above - below < 2 * line
+}
+
+/** A file that goes along. A press opens it where it is a picture. */
+function FileCard({ onOpen, ...file }: ComponentProps<typeof AttachedFile> & { onOpen: (() => void) | undefined }) {
+  if (!onOpen) return <AttachedFile {...file} />
+  return (
+    <button
+      type="button"
+      aria-label={`Open ${file.name}`}
+      className="block max-w-full rounded-lg text-left outline-none"
+      onClick={onOpen}
+    >
+      <AttachedFile {...file} />
+    </button>
+  )
 }
