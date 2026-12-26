@@ -2,8 +2,10 @@ import type { SessionConfigOption } from "@veynode/protocol"
 import {
   Action,
   Actions,
+  ActionsRow,
   AnimatePresence,
   Button,
+  type CardPart,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -14,10 +16,12 @@ import {
   hasWords,
   motion,
   PageRow,
+  partOf,
   SearchInput,
   SwitchAction,
   useReducedMotion,
 } from "@veynode/ui"
+import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { cn } from "cn"
 import { ChevronLeftIcon } from "lucide-react"
 import { type ComponentProps, type ReactNode, useLayoutEffect, useRef, useState } from "react"
@@ -214,21 +218,28 @@ function Rows({
   return (
     <Actions isRead={!brief}>
       {choices.map((choice) => (
-        <Action
-          key={choice.value}
-          icon={choice.icon}
-          name={
-            <>
-              {choice.name}
-              {choice.note && <span className="ml-2 font-normal text-muted-foreground">{choice.note}</span>}
-            </>
-          }
-          detail={choice.description}
-          chosen={choice.value === value}
-          onClick={() => onChoose(choice.value)}
-        />
+        <ChoiceRow key={choice.value} choice={choice} chosen={choice.value === value} onChoose={onChoose} />
       ))}
     </Actions>
+  )
+}
+
+type ChoiceRowProps = { choice: Choice; chosen: boolean; onChoose: (value: string) => void }
+
+function ChoiceRow({ choice, chosen, onChoose }: ChoiceRowProps) {
+  return (
+    <Action
+      icon={choice.icon}
+      name={
+        <>
+          {choice.name}
+          {choice.note && <span className="ml-2 font-normal text-muted-foreground">{choice.note}</span>}
+        </>
+      }
+      detail={choice.description}
+      chosen={chosen}
+      onClick={() => onChoose(choice.value)}
+    />
   )
 }
 
@@ -283,6 +294,68 @@ export function SeveralRows({ options, onConfigure, go }: SeveralRowsProps) {
 }
 type SeveralRowsProps = { options: SessionConfigOption[]; onConfigure: OnConfigure; go: (page: string) => void }
 
+type Line = { id: string } & (
+  | { kind: "head"; title: string; isFirst: boolean }
+  | (Choice & { kind: "choice"; part: CardPart; chosen: boolean; isRead: boolean })
+)
+
+const linesOf = ({ value, choices, brief = false }: Parameters<typeof Rows>[0]): Line[] =>
+  inGroups(choices).flatMap(([group, inside], at) => [
+    ...(group ? [{ id: `head ${group}`, kind: "head" as const, title: group, isFirst: at === 0 }] : []),
+    ...inside.map((choice, i) => ({
+      ...choice,
+      ...{ id: `choice ${choice.value}`, kind: "choice" as const, part: partOf(i, inside.length) },
+      ...{ chosen: choice.value === value, isRead: !brief },
+    })),
+  ])
+
+const LineHead = ({ title, isFirst }: { title: string; isFirst: boolean }) => (
+  <h3 className={cn("px-3.5 pb-1.5 text-sm text-muted-foreground", !isFirst && "pt-4")}>{title}</h3>
+)
+
+const samples = {
+  first: heightSample(<LineHead title="Sample" isFirst />),
+  head: heightSample(<LineHead title="Sample" isFirst={false} />),
+  row: heightSample(
+    <ActionsRow part="middle">
+      <Action name="Sample" detail="Sample" onClick={() => {}} />
+    </ActionsRow>,
+  ),
+}
+
+/**
+ * `ChoiceRows` with only the rows in view in the page: there can be hundreds, and the drawer lays out all it has in each
+ * frame in which it grows.
+ */
+function LongChoiceRows(rows: Parameters<typeof Rows>[0]) {
+  return (
+    <VirtualList
+      items={linesOf(rows)}
+      samples={samples}
+      height={(line, _width, by) =>
+        line.kind === "head"
+          ? line.isFirst
+            ? by.first
+            : by.head
+          : // What is there to be read takes as many lines as it needs.
+            line.isRead && line.description
+            ? undefined
+            : by.row
+      }
+    >
+      {(line) =>
+        line.kind === "head" ? (
+          <LineHead title={line.title} isFirst={line.isFirst} />
+        ) : (
+          <ActionsRow part={line.part} isRead={line.isRead}>
+            <ChoiceRow choice={line} chosen={line.chosen} onChoose={rows.onChoose} />
+          </ActionsRow>
+        )
+      }
+    </VirtualList>
+  )
+}
+
 /** Those of a long list, under a field that leaves the ones with its words. */
 export function SearchedRows({ label, empty, ...rows }: Parameters<typeof ChoiceRows>[0] & SearchedProps) {
   const [words, setWords] = useState("")
@@ -299,7 +372,7 @@ export function SearchedRows({ label, empty, ...rows }: Parameters<typeof Choice
       {/* It scrolls away behind the field. Other words start from the top. */}
       <DialogScroll key={words} className="-mt-8 flex flex-1 scroll-pt-8 flex-col pt-8 *:flex-none">
         {found.length > 0 ? (
-          <ChoiceRows {...rows} choices={found} />
+          <LongChoiceRows {...rows} choices={found} />
         ) : (
           <p className="px-3.5 text-sm text-muted-foreground">{empty}</p>
         )}

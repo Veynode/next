@@ -41,11 +41,13 @@ export type CardPart = "only" | "first" | "middle" | "last"
 export const partOf = (index: number, count: number): CardPart =>
   count === 1 ? "only" : index === 0 ? "first" : index === count - 1 ? "last" : "middle"
 
+type ActionsRowProps = Pick<ActionsProps, "isRead" | "children"> & { part: CardPart }
+
 /** One row of `Actions` with its part of the card, for a list that has only the rows in view in the page. */
-export function ActionsRow({ part, children }: { part: CardPart; children: ReactNode }) {
+export function ActionsRow({ part, isRead = false, children }: ActionsRowProps) {
   return (
     <Card size="sm" data-part={part}>
-      <ItemGroup>{children}</ItemGroup>
+      <ItemGroup data-read={isRead ? "" : undefined}>{children}</ItemGroup>
     </Card>
   )
 }
