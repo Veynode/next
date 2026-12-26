@@ -2,16 +2,20 @@
  * What `npm install -g @veynode/cli`, and install.sh and install.ps1 of apps/web/hosted, bring. .github/workflows/release.yml runs all of it
  * by hand; RELEASES.md says how. The version is the one in apps/node/package.json.
  *
- *     bun scripts/release.ts make      packs it for every kind of computer into dist: on a Mac with Apple silicon
+ *     bun scripts/release.ts make [kind …]   packs it for these kinds of computer into dist, or for all. The Mac's needs
+ *                                      a Mac with Apple silicon, the others that or Linux, with Zig
+ *     bun scripts/release.ts whole     packs the package that names the others anew, once all of them are in dist
  *     bun scripts/release.ts try       installs that on this computer as people will, starts it and asks for its page
- *     bun scripts/release.ts publish latest | next | beta   gives it to npm under that name: on GitHub only, so that npm can
- *                                      say which commit and which run a version comes from
+ *     bun scripts/release.ts programs  gives npm the programs, which nobody gets by themselves
+ *     bun scripts/release.ts publish latest | next | beta   once npm gives those, sends the package that names them, under
+ *                                      that name: then the version is out
+ *
+ * The last two on GitHub only, so that npm can say which commit and which run a version comes from.
  *
  * `VEYNODE_SIGN_IDENTITY` is the "Developer ID Application" certificate for the Mac's programs. They work without one
  * too, as neither npm nor install.sh has macOS ask who made them. Never use another kind: it has its owner's mail address
  * in it, for everybody to read.
  */
-import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -63,13 +67,15 @@ const integrityOf = async (file: string) =>
   `sha512-${new Bun.CryptoHasher("sha512").update(await Bun.file(file).bytes()).digest("base64")}`;
 
 async function make(): Promise<void> {
+  const asked = process.argv.slice(3);
+  const kinds = Object.entries(KINDS).filter(([kind]) => asked.length === 0 || asked.includes(kind));
+  if (kinds.length < asked.length) throw new Error(`Which of ${Object.keys(KINDS).join(", ")}?`);
   rmSync(OUT, { recursive: true, force: true });
   const { text, parts } = await notices();
-  const sums: Record<string, string> = {};
   const packing: Promise<void>[] = [];
   // The same for every kind of computer.
   await $`bun run --cwd ../web build`.cwd(NODE).quiet();
-  for (const [kind, VEYNODE_TARGET] of Object.entries(KINDS)) {
+  for (const [kind, VEYNODE_TARGET] of kinds) {
     console.log(`${kind} …`);
     for (const part of PARTS) rmSync(join(NODE, "dist", part), { recursive: true, force: true });
     await $`bun run build:program`
@@ -104,7 +110,14 @@ async function make(): Promise<void> {
     packing.push(pack(folder, kind, more));
   }
   await Promise.all(packing);
-  for (const kind of Object.keys(KINDS))
+  // With only some of them it is for trying those.
+  await packMain(kinds.map(([kind]) => kind));
+}
+
+/** The package that people install, which brings the one for their computer. */
+async function packMain(kinds = Object.keys(KINDS)): Promise<void> {
+  const sums: Record<string, string> = {};
+  for (const kind of kinds)
     sums[kind] = new Bun.CryptoHasher("sha256").update(await Bun.file(archive(kind)).bytes()).digest("hex");
   const folder = join(OUT, "cli");
   await $`bun build scripts/vn.ts --target node --outfile ${join(folder, "vn.js")}`.cwd(ROOT).quiet();
@@ -118,7 +131,7 @@ async function make(): Promise<void> {
     ],
     type: "module",
     bin: { vn: "vn.js" },
-    optionalDependencies: Object.fromEntries(Object.keys(KINDS).map((kind) => [nameOf(kind), version])),
+    optionalDependencies: Object.fromEntries(kinds.map((kind) => [nameOf(kind), version])),
     // For install.sh and install.ps1.
     vn: { version, ...sums },
   });
@@ -212,49 +225,81 @@ async function tryIt(): Promise<void> {
   console.log(`${version} works on ${process.platform}-${process.arch}`);
 }
 
-/** What npm says a package's content is. Empty while it does not show the package. */
-const shownAs = async (kind?: string) =>
-  (await $`npm view ${nameOf(kind)}@${version} dist.integrity --prefer-online`.nothrow().quiet()).stdout
-    .toString()
-    .trim();
+/**
+ * What npm says a package's content is. Empty while it does not show the package. Asked for the one version: the list of
+ * all, which `npm view` reads, comes out of a cache that is up to five minutes old.
+ */
+async function shownAs(kind?: string): Promise<string> {
+  try {
+    const answer = await fetch(`https://registry.npmjs.org/${nameOf(kind).replace("/", "%2f")}/${version}`);
+    return answer.ok ? (await answer.json()).dist.integrity : "";
+  } catch {
+    return "";
+  }
+}
 
 /** Whether npm gives the file itself: it shows a package minutes before that. */
 async function isGiven(kind: string): Promise<boolean> {
   const file = `${nameOf(kind)}/-/${basename(archive(kind)).slice("veynode-".length)}`;
   // Its cache may keep a "not found", so each question is another one.
-  return (await fetch(`https://registry.npmjs.org/${file}?${Date.now()}`, { method: "HEAD" })).ok;
+  return fetch(`https://registry.npmjs.org/${file}?${Date.now()}`, { method: "HEAD" }).then(
+    ({ ok }) => ok,
+    () => false,
+  );
 }
 
-async function publish(): Promise<void> {
-  const tag = process.argv[3];
-  if (tag !== "latest" && tag !== "next" && tag !== "beta") throw new Error("As what: latest, next or beta?");
+/** Sends these to npm, all at once, unless it has them. */
+async function give(kinds: (string | undefined)[], tag: string): Promise<void> {
   if (!process.env.GITHUB_ACTIONS) throw new Error("Only GitHub publishes: see RELEASES.md");
   // npm tells everybody where the files were that it was given, so it gets them from a folder that is nobody's.
   const work = mkdtempSync(join(tmpdir(), "veynode-publish-"));
+  // A run that broke off goes on where it was, but only with the same files: each build is another one, as Apple's time
+  // is in its signatures.
+  const send = async (kind?: string) => {
+    const there = await shownAs(kind);
+    if (there === (await integrityOf(archive(kind)))) return console.log(`${nameOf(kind)}: npm had it`);
+    if (there) throw new Error(`npm has another ${nameOf(kind)}@${version}: release a higher version`);
+    const file = join(work, basename(archive(kind)));
+    cpSync(archive(kind), file);
+    const { exitCode, stderr } = await $`npm publish ${file} --access public --provenance --tag ${tag}`
+      .nothrow()
+      .quiet();
+    if (exitCode !== 0) throw new Error(`npm did not take ${nameOf(kind)}:\n${stderr.toString()}`);
+    console.log(`${nameOf(kind)}: npm has it`);
+  };
   try {
-    // The one that names the others, with their sums, is last. A run that broke off goes on where it was, but only with
-    // the same files: each build is another one, as Apple's time is in its signatures.
-    for (const kind of [...Object.keys(KINDS), undefined]) {
-      // npm takes minutes to show a package, and until then installs the last one without its program and says nothing.
-      if (kind === undefined)
-        for (const one of Object.keys(KINDS))
-          while (!(await shownAs(one)) || !(await isGiven(one))) await Bun.sleep(5000);
-      const there = await shownAs(kind);
-      if (there === (await integrityOf(archive(kind)))) continue;
-      if (there) throw new Error(`npm has another ${nameOf(kind)}@${version}: release a higher version`);
-      const file = join(work, basename(archive(kind)));
-      cpSync(archive(kind), file);
-      execFileSync("npm", ["publish", file, "--access", "public", "--provenance", "--tag", tag], { stdio: "inherit" });
-    }
+    // Each to its end, also when another one fails: half of a file is no use to the next run.
+    for (const given of await Promise.allSettled(kinds.map(send))) if (given.status === "rejected") throw given.reason;
   } finally {
     rmSync(work, { recursive: true });
   }
 }
 
-const steps: Record<string, () => Promise<void>> = { make, try: tryIt, publish };
+/** As `latest`, whoever the version is for: only the package that names them says who gets them. */
+const programs = () => give(Object.keys(KINDS), "latest");
+
+async function publish(): Promise<void> {
+  const tag = process.argv[3];
+  if (tag !== "latest" && tag !== "next" && tag !== "beta") throw new Error("As what: latest, next or beta?");
+  // npm takes minutes to show a package, and until then installs this one without its program and says nothing.
+  for (const kind of Object.keys(KINDS)) {
+    const its = await integrityOf(archive(kind));
+    for (;;) {
+      const there = await shownAs(kind);
+      if (there && there !== its)
+        throw new Error(`npm has another ${nameOf(kind)}@${version}: release a higher version`);
+      if (there && (await isGiven(kind))) break;
+      await Bun.sleep(3000);
+    }
+    console.log(`${nameOf(kind)}: npm gives it`);
+  }
+  await give([undefined], tag);
+}
+
+const steps: Record<string, () => Promise<void>> = { make, whole: () => packMain(), try: tryIt, programs, publish };
 const step = steps[process.argv[2] ?? ""];
 if (!step) throw new Error(`bun scripts/release.ts ${Object.keys(steps).join(" | ")}`);
 await step();
 for (const file of existsSync(OUT) ? readdirSync(OUT) : [])
-  if (step === make && file.endsWith(".tgz"))
+  if ((step === make || process.argv[2] === "whole") && file.endsWith(".tgz"))
     console.log(`${file}  ${(Bun.file(join(OUT, file)).size / 1e6).toFixed(1)} MB`);

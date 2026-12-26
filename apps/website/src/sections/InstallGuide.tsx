@@ -1,12 +1,18 @@
 import type { CSSProperties, ReactNode } from "react";
 
 import { APP } from "../links";
-import { ChromeAsks, ChromeBar, Dock, Droid, SafariAdd, SafariFile } from "../parts/InstallScreens";
+import { ChromeAsks, ChromeBar, Dock, Droid, IosSettings, SafariAdd, SafariFile } from "../parts/InstallScreens";
 import { Phone } from "../parts/Phone";
 import { Safari } from "./Safari";
 
 const APPLE_MAC = "https://support.apple.com/en-us/104996";
 const CHROME = "https://support.google.com/chrome/answer/9658361";
+const PROMOTION_IPHONE = "https://support.apple.com/guide/iphone/aside/iphfb8ca5aff/27/ios/27";
+const PROMOTION_IPAD = "https://support.apple.com/guide/ipad/aside/ipad1ef24f28/ipados";
+const LOW_POWER =
+  "https://support.apple.com/guide/iphone/save-battery-life-with-power-modes-on-iphone-iphcab9aecd1/ios";
+const LIMIT = "https://support.apple.com/guide/iphone/customize-onscreen-motion-iph0b691d3ed/ios";
+const HOME_SCREEN_120 = "https://bugs.webkit.org/show_bug.cgi?id=272226";
 const WEBKIT = "https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/";
 
 const Still = ({ step }: { step: number }) => (
@@ -102,6 +108,25 @@ export function InstallGuide() {
           you, also while the app is closed.
         </p>
 
+        <h3 id="120fps">120 frames a second on iPhone and iPad</h3>
+        <p>
+          Safari draws web pages at about 60 frames a second, also on a screen that can do 120. You can lift that
+          yourself, if your <a href={PROMOTION_IPHONE}>iPhone</a> or <a href={PROMOTION_IPAD}>iPad</a> has ProMotion.
+        </p>
+        <Steps columns={5}>
+          <Step shows={<IosSettings page="Settings" />}>Open Settings and press Apps, near the end.</Step>
+          <Step shows={<IosSettings page="Apps" />}>Press Safari.</Step>
+          <Step shows={<IosSettings page="Safari" />}>Press Advanced, at the very end.</Step>
+          <Step shows={<IosSettings page="Advanced" />}>Press Feature Flags, at the very end.</Step>
+          <Step shows={<IosSettings page="WebKit Feature Flags" />}>
+            Under P, switch off Prefer Page Rendering Updates near 60fps.
+          </Step>
+        </Steps>
+        <p>
+          Then swipe Veynode and Safari away in the app switcher, and open Veynode again. This changes every web page,
+          and may use more battery. To undo it, switch it on again.
+        </p>
+
         <h2>Questions</h2>
         <details open>
           <summary>Why do I have to sign in again?</summary>
@@ -115,6 +140,15 @@ export function InstallGuide() {
           <p>
             iOS has them only for web apps on the Home Screen, <a href={WEBKIT}>from iOS 16.4 on</a>. Open Veynode from
             its icon there, not in Safari.
+          </p>
+        </details>
+        <details>
+          <summary>It is still not at 120 frames a second</summary>
+          <p>
+            <a href={LOW_POWER}>Low Power Mode</a> holds the screen to 60, and so does{" "}
+            <a href={LIMIT}>Limit Frame Rate</a> in Settings, Accessibility, Motion. From the Home Screen it needs iOS
+            26 or later, as <a href={HOME_SCREEN_120}>a tester told WebKit</a>, and in Safari on a Mac web apps stay at
+            60.
           </p>
         </details>
         <details>

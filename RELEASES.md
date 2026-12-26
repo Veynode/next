@@ -3,6 +3,7 @@
 Everything goes out from GitHub, by hand: **Actions, Release, Run workflow**, on `main`. Tick what goes out, and choose for whom:
 
 - **Only try**: builds and tries what is ticked, on any branch, and nothing goes out.
+- **Prepare**: does the slow part of npm ahead, and nobody gets anything yet: packs the version, tries it, and gives npm its programs. Later one of the three below, on the same commit, only sends the small package that names them. If `main` has moved on by then, raise the version and prepare that.
 - **Beta**: npm has the version as `beta`. Only who asks for it gets it, with `npm install -g @veynode/cli@beta`: no computer updates to it by itself. From there a computer goes on to the next higher version of the two below.
 - **Testers**: npm has the version as `next`. It comes with `npm install -g @veynode/cli@next`, and to computers that have a beta.
 - **Everybody**: npm has it as `latest`.
@@ -13,11 +14,15 @@ The gateway, the app and the website are there for everybody at once, whichever 
 gh workflow run release.yml -R Veynode/veynode -f for="Everybody (npm latest)" -f npm=true -f gateway=true -f app=true
 ```
 
+Whatever is ticked, one approval is enough: **Review deployments** is there half a minute after the start, and what is approved then goes out by itself, in the right order, once all before it went well. When a check or a try fails, nobody gets anything. Only the number may be lost then, as npm gets the programs while they are still tried: raise it. Approve before that or after, as you like.
+
+The checks that ran when the commit was pushed, on Linux and on a Mac, count, so push first, and start the release when you like: it waits for them. The website, the app or the gateway alone take about a minute then. The program takes some seven, and most of that is npm, which takes minutes to show a package: with Prepare before, some two.
+
 A version is the one in `apps/node/package.json`: raise it, run `bun install`, which has it in `bun.lock` too, and push that first. [release.yml](.github/workflows/release.yml) packs it for every kind of computer with [scripts/release.ts](scripts/release.ts), installs and starts it on each, publishes it to npm, and makes the tag and the release on GitHub. npm is the only place it is kept: `install.sh` gets it from there too.
 
-Do not run Only try before each release: a release is tried on every kind of computer too, before anything goes out. Only try is for a change of the workflow, of the installers or of `scripts/release.ts`. Put several changes into one release: npm keeps each version for good, and every computer gets it.
+A commit is packed once: a release takes what Only try, or a release that broke off, has packed of the same commit, and tries it again. Still, Only try is not needed before each release: a release is tried on every kind of computer too, before anything goes out. Only try is for a change of the workflow, of the installers or of `scripts/release.ts`. Put several changes into one release: npm keeps each version for good, and every computer gets it.
 
-When GitHub has no Mac free for `make` within 15 minutes, [again.yml](.github/workflows/again.yml) starts it again by itself. When something else breaks off, run only the failed jobs again: each build is another one, and npm does not take a second one of a version.
+A Mac only packs what is for a Mac, and Linux all else. When GitHub has no Mac free within 15 minutes, [again.yml](.github/workflows/again.yml) starts it again by itself, once what waits for it was approved, and then asks for the approval again. When something else breaks off, run only the failed jobs again, or start it anew on the same commit: npm takes no second build of a version, and both go on with the first.
 
 ## Where a version comes from
 
@@ -33,7 +38,7 @@ None of it is in versions up to 0.2.0-beta.26, which were built on a computer of
 
 - npm: each of the six packages (`@veynode/cli`, and `-darwin-arm64`, `-linux-x64`, `-linux-arm64`, `-win32-x64`, `-win32-arm64`) trusts this workflow. The account needs a second factor for it: `npm trust github @veynode/cli --repo Veynode/veynode --file release.yml --env release --allow-publish` with npm 12, and so for the others, or on npmjs.com in the settings of the package.
 - Macs of others, for when GitHub has none free: the variable `MACS` of the repository says which attempt runs where, such as `{"2": "blacksmith-6vcpu-macos-15", "3": "warp-macos-15-arm64-6x"}`. All others, and all without it, run on GitHub's. Whoever is named there builds the Mac's programs, so only name whom you trust, and give their GitHub App this one repository.
-- The environment `release`: only the branch `main` may use it, and what sends something out waits there until somebody named in it approves on GitHub, as apps that may write to the repository could start a release too. Its secrets are `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, a token that may edit Workers scripts, D1, and the routes of veynode.com, and nothing else.
+- The environment `release`: only the branch `main` may use it, and what sends something out waits there until somebody named in it approves on GitHub, once for the whole run, as apps that may write to the repository could start a release too. Its secrets are `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, a token that may edit Workers scripts, D1, and the routes of veynode.com, and nothing else.
 
 ## When somebody finds a weakness
 

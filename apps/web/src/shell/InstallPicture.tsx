@@ -2,6 +2,7 @@ import {
   ArrowLeftIcon,
   BookmarkIcon,
   ChevronDownIcon,
+  ChevronRightIcon,
   CopyIcon,
   EllipsisVerticalIcon,
   GlassesIcon,
@@ -89,6 +90,29 @@ const Icons = ({ children }: { children: ReactNode }) => (
   </div>
 )
 
+const Switch = ({ isOn }: { isOn: boolean }) => (
+  <span
+    className={`flex h-5 w-9 flex-none rounded-full p-0.5 ${isOn ? "justify-end bg-[#34c759]" : "bg-foreground/20"}`}
+  >
+    <span className="size-4 rounded-full bg-white" />
+  </span>
+)
+
+/** A piece of the iPhone's Settings: rows that open a page, or with a switch, and one of them is the one. */
+const SettingsRows = ({ rows, here }: { rows: [name: string, isOn?: boolean][]; here: string }) => (
+  <div className={`w-72 max-w-[calc(100%-2rem)] rounded-2xl p-1.5 text-sm ${CARD}`}>
+    {rows.map(([name, isOn]) => (
+      <div
+        key={name}
+        className={`flex min-h-10 items-center justify-between gap-3 rounded-xl px-2.5 py-1 ${name === here ? "font-medium outline-2 -outline-offset-2 outline-primary" : "text-muted-foreground"}`}
+      >
+        {name}
+        {isOn === undefined ? <ChevronRightIcon className="size-4 flex-none opacity-50" /> : <Switch isOn={isOn} />}
+      </div>
+    ))}
+  </div>
+)
+
 const PICTURES = {
   "ios-menu": () => (
     <Bar>
@@ -138,9 +162,7 @@ const PICTURES = {
       more={
         <div className="flex items-center justify-between border-t pt-2.5">
           Open as Web App
-          <span className="flex h-5 w-9 justify-end rounded-full bg-[#34c759] p-0.5">
-            <span className="size-4 rounded-full bg-white" />
-          </span>
+          <Switch isOn />
         </div>
       }
     />
@@ -149,6 +171,22 @@ const PICTURES = {
     <Icons>
       <Logo size={48} />
     </Icons>
+  ),
+  "settings-apps": () => <SettingsRows here="Apps" rows={[["Privacy & Security"], ["Apps"]]} />,
+  "settings-safari": () => <SettingsRows here="Safari" rows={[["Reminders"], ["Safari"], ["Shortcuts"]]} />,
+  "settings-advanced": () => (
+    <SettingsRows here="Advanced" rows={[["Automatically Save Offline", false], ["Advanced"]]} />
+  ),
+  "settings-flags": () => <SettingsRows here="Feature Flags" rows={[["JavaScript", true], ["Feature Flags"]]} />,
+  "settings-60fps": () => (
+    <SettingsRows
+      here="Prefer Page Rendering Updates near 60fps"
+      rows={[
+        ["Permissions API", true],
+        ["Prefer Page Rendering Updates near 60fps", false],
+        ["Private Click Measurement Debug Mode", false],
+      ]}
+    />
   ),
   "mac-file": () => (
     <div className="flex flex-col items-start gap-1.5">

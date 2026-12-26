@@ -75,10 +75,12 @@ async function agentBrowser(): Promise<Blob> {
   return program;
 }
 
-if (process.platform === "darwin" && (isMac || end)) await buildScreenRelay(join(dist, "screen-relay"), kind);
+/** A version to give away has all there is. Who builds only for this computer needs no Zig, unless it is a Mac. */
+const isWhole = process.platform === "darwin" || !!process.env.VEYNODE_TARGET;
+if (isWhole && (isMac || end)) await buildScreenRelay(join(dist, "screen-relay"), kind);
 else console.warn("No engine for the desktop: `screen-relay install` makes one");
 
-if (!isMac && process.platform === "darwin") await buildWindowKeys(join(dist, `window-keys${end}`), kind);
+if (!isMac && isWhole) await buildWindowKeys(join(dist, `window-keys${end}`), kind);
 
 const identity = process.env.VEYNODE_SIGN_IDENTITY;
 if (isMac) await buildHolders(join(dist, "holder"), identity);
