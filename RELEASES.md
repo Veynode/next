@@ -3,6 +3,7 @@
 Everything goes out from GitHub, by hand: **Actions, Release, Run workflow**, on `main`. Tick what goes out, and choose for whom:
 
 - **Only try**: builds and tries what is ticked, on any branch, and nothing goes out.
+- **Prepare**: does the slow part of npm ahead, and nobody gets anything yet: packs the version, tries it, and gives npm its programs. Later one of the three below, on the same commit, only sends the small package that names them. If `main` has moved on by then, raise the version and prepare that.
 - **Beta**: npm has the version as `beta`. Only who asks for it gets it, with `npm install -g @veynode/cli@beta`: no computer updates to it by itself. From there a computer goes on to the next higher version of the two below.
 - **Testers**: npm has the version as `next`. It comes with `npm install -g @veynode/cli@next`, and to computers that have a beta.
 - **Everybody**: npm has it as `latest`.
@@ -13,9 +14,9 @@ The gateway, the app and the website are there for everybody at once, whichever 
 gh workflow run release.yml -R Veynode/veynode -f for="Everybody (npm latest)" -f npm=true -f gateway=true -f app=true
 ```
 
-Whatever is ticked, one approval is enough: **Review deployments** is there half a minute after the start, and what is approved then goes out by itself, in the right order, once all before it went well. Nothing goes out when a check or a try fails. Approve before that or after, as you like.
+Whatever is ticked, one approval is enough: **Review deployments** is there half a minute after the start, and what is approved then goes out by itself, in the right order, once all before it went well. When a check or a try fails, nobody gets anything. Only the number may be lost then, as npm gets the programs while they are still tried: raise it. Approve before that or after, as you like.
 
-The checks that ran when the commit was pushed count, so push first, and start the release when you like: it waits for them. The website, the app or the gateway alone take about a minute then. The program takes some eight, and half of that is npm, which takes minutes to show a package.
+The checks that ran when the commit was pushed count, so push first, and start the release when you like: it waits for them. The website, the app or the gateway alone take about a minute then. The program takes some seven, and most of that is npm, which takes minutes to show a package: with Prepare before, some two.
 
 A version is the one in `apps/node/package.json`: raise it, run `bun install`, which has it in `bun.lock` too, and push that first. [release.yml](.github/workflows/release.yml) packs it for every kind of computer with [scripts/release.ts](scripts/release.ts), installs and starts it on each, publishes it to npm, and makes the tag and the release on GitHub. npm is the only place it is kept: `install.sh` gets it from there too.
 

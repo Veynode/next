@@ -1,7 +1,7 @@
 name: Release
 
 # Started by hand: what is ticked goes out, from the commit it is started on. RELEASES.md says in which order. A version
-# is packed and tried on each kind of computer before npm gets it.
+# is packed and tried on each kind of computer before anybody gets it.
 #
 # What sends something out asks for its approval at the start, all of it at once, so that one yes is enough. Then each
 # job waits by itself, in the step "Its turn", until the jobs named in BEFORE went well: were that `needs`, GitHub would
@@ -17,11 +17,12 @@ on:
   workflow_dispatch:
     inputs:
       for:
-        description: For whom. "Only try" builds and tries what is ticked, and nothing goes out
+        description: For whom. "Only try" builds and tries what is ticked, and nothing goes out. "Prepare" does the slow part of npm ahead
         type: choice
         default: Only try
         options:
           - Only try
+          - Prepare (npm gets the programs, nobody the version)
           - Beta (npm beta)
           - Testers (npm next)
           - Everybody (npm latest)
@@ -63,12 +64,17 @@ jobs:
       contents: read
       actions: read
     outputs:
+      # The run that packed this commit, and whether that also tried it on every kind of computer.
       packed: ${{ steps.packed.outputs.run }}
+      tried: ${{ steps.packed.outputs.tried }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Something is ticked
         if: ${{ !(inputs.npm || inputs.gateway || inputs.app || inputs.website) }}
         run: echo "::error::Tick what is to go out"; exit 1
+      - name: Only npm is prepared
+        if: startsWith(inputs.for, 'Prepare') && (!inputs.npm || inputs.gateway || inputs.app || inputs.website)
+        run: echo "::error::Prepare is for npm alone"; exit 1
       - name: The version is a new one
         if: inputs.npm && env.GOES_OUT == 'true'
         run: |
@@ -94,7 +100,19 @@ jobs:
             [ "$its" = ".github/workflows/release.yml workflow_dispatch" ] || continue
             echo "Packed in run $run"
             echo "run=$run" >> "$GITHUB_OUTPUT"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name == "tried" and .conclusion == "success") | "tried=true"' >> "$GITHUB_OUTPUT"
             break
+          done
+      - name: npm has no programs of another commit under this version
+        if: inputs.npm && env.GOES_OUT == 'true' && !steps.packed.outputs.run
+        run: |
+          version=$(jq -r .version apps/node/package.json)
+          for kind in linux-x64 linux-arm64 win32-x64 win32-arm64 darwin-arm64; do
+            if curl -fsS -o /dev/null "https://registry.npmjs.org/@veynode%2fcli-$kind/$version" 2>/dev/null; then
+              echo "::error::npm has the program of $version for $kind, from another commit: raise it in apps/node/package.json"
+              exit 1
+            fi
           done
 
   # check.yml did the same on the same kind of computer when this commit was pushed: that counts. Without it, or when it
@@ -270,7 +288,9 @@ jobs:
 
   try:
     needs: [ready, make]
-    if: ${{ !failure() && !cancelled() && (needs.make.result == 'success' || needs.ready.outputs.packed) }}
+    if: >-
+      ${{ !failure() && !cancelled() && (needs.make.result == 'success' || needs.ready.outputs.packed)
+      && (!needs.ready.outputs.tried || inputs.for == 'Only try') }}
     permissions: *looks
     strategy:
       fail-fast: false
@@ -312,7 +332,7 @@ jobs:
     environment: ${{ inputs.for != 'Only try' && 'release' || '' }}
     permissions: *looks
     env:
-      BEFORE: checked ${{ inputs.npm && 'tried' || '' }}
+      BEFORE: checked ${{ inputs.npm && !needs.ready.outputs.tried && 'tried' || '' }}
     steps: &deploy
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -322,23 +342,64 @@ jobs:
         with:
           node-version: 24
       - run: bun install --frozen-lockfile
+      # While it waits for its turn. The gateway has nothing to build ahead.
+      - name: Build
+        run: |
+          case $GITHUB_JOB in
+            app) bun run --cwd apps/web build:hosted ;;
+            website) bun run --cwd apps/website demo && bun run --cwd apps/website build ;;
+          esac
       - *turn
       - name: Deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          PLACE: ${{ github.job == 'gateway' && 'relay-cf' || github.job == 'app' && 'web' || 'website' }}
         run: |
-          case $GOES_OUT-$PLACE in
-            true-*) bun run --cwd "apps/$PLACE" deploy --message "$GITHUB_SHA" ;;
-            false-web) bun run --cwd apps/web build:hosted ;;
-            false-website) bun run --cwd apps/website demo && bun run --cwd apps/website build ;;
+          case $GITHUB_JOB in
+            gateway) cd apps/relay-cf ;;
+            app) cd apps/web ;;
+            website) cd apps/website ;;
           esac
-          if [ "$GOES_OUT" = false ]; then cd "apps/$PLACE" && bunx wrangler deploy --dry-run; fi
+          if [ "$GOES_OUT" = false ]; then exec bunx wrangler deploy --dry-run; fi
+          if [ "$GITHUB_JOB" = gateway ]; then bunx wrangler d1 migrations apply DEVICES --remote; fi
+          bunx wrangler deploy --message "$GITHUB_SHA"
+
+  # The programs, which npm takes minutes to show. Nobody gets them before `publish` has sent the package that names them,
+  # so they go while they are still tried: when that fails, only the number is lost. With Prepare it ends here.
+  programs:
+    needs: ready
+    if: inputs.npm && inputs.for != 'Only try'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: release
+    permissions:
+      contents: read
+      actions: read
+      # Says to npm which workflow and which commit this is.
+      id-token: write
+    env:
+      BEFORE: checked ${{ !needs.ready.outputs.packed && 'make' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .tool-versions
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - *turn
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: dist
+          run-id: ${{ needs.ready.outputs.packed || github.run_id }}
+          # With one it looks in other runs too.
+          github-token: ${{ needs.ready.outputs.packed && github.token || '' }}
+      - run: bun scripts/release.ts programs
 
   publish:
     needs: ready
-    if: inputs.npm && inputs.for != 'Only try'
+    if: inputs.npm && inputs.for != 'Only try' && !startsWith(inputs.for, 'Prepare')
     runs-on: ubuntu-24.04
     # It waits for its turn, and npm takes its time before it gives what it has got.
     timeout-minutes: 90
@@ -349,7 +410,7 @@ jobs:
       # Says to npm which workflow and which commit this is.
       id-token: write
     env:
-      BEFORE: checked tried ${{ inputs.gateway && 'gateway' || '' }}
+      BEFORE: checked programs ${{ !needs.ready.outputs.tried && 'tried' || '' }} ${{ inputs.gateway && 'gateway' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
