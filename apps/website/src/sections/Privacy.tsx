@@ -14,7 +14,23 @@ const ASKS: [who: string, when: string, sees: string][] = [
     "Every four hours, whether there is a newer Veynode, also when it does not update by itself",
     "your IP address and which package",
   ],
+  [
+    "Microsoft Store, instead of npm, if you have Veynode from there",
+    "Every four hours, whether there is a newer Veynode. Windows asks for it",
+    "what Microsoft’s own privacy statement says",
+  ],
+  [
+    "registry.npmjs.org, once more",
+    "When Claude Code is first started, and after some updates, for the part by Anthropic that connects it",
+    "your IP address and which package",
+  ],
   ["cdn.agentclientprotocol.com", "When you look at the agents there are to install", "your IP address"],
+  ["veynode.com", "When you, or an agent for you, look at the Apps there are to install", "your IP address"],
+  [
+    "The website of an MCP server that you added by its address",
+    "When you look at your servers, for its logo",
+    "your IP address",
+  ],
   [
     "Your gateway: veynode.com or your own",
     "Only when the computer is in an account",
@@ -142,6 +158,20 @@ export function Privacy() {
       <p>
         When you install an agent, an App or the window of <code>vn desktop</code>, it comes from whoever makes it, such
         as npm or GitHub. A web page in a tab talks to its own site, as in any browser.
+      </p>
+
+      <h2>From the Microsoft Store</h2>
+      <p>
+        Microsoft handles the download and the updates, under its own{" "}
+        <a href="https://www.microsoft.com/privacy/privacystatement">privacy statement</a>. It shows us how often
+        Veynode was installed and used, and in which countries, as totals. If you let Windows send diagnostic data, it
+        may also show us how Veynode crashed. Neither says who you are. A review that you write there is public, with
+        the name you gave Microsoft.
+      </p>
+      <p>
+        If you uninstall Veynode in Windows, your chats and settings stay in the folder <code>.veynode</code> of your
+        user folder, in case you come back. Delete that folder to be rid of them. Your account, if you made one, stays
+        until you delete it in Settings.
       </p>
 
       <h2>Your agents</h2>

@@ -22,8 +22,7 @@
   <a href="#install">Install</a> ·
   <a href="#let-your-agent-install-it">Let your agent install it</a> ·
   <a href="#what-agents-can-do-in-it">For agents</a> ·
-  <a href="#a-gateway-of-your-own">Self-host</a> ·
-  <a href="https://x.com/veynode">X</a>
+  <a href="#a-gateway-of-your-own">Self-host</a>
 </p>
 
 <p align="center">
